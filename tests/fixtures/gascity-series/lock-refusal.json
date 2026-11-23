@@ -1,0 +1,12 @@
+{"Action":"run","Package":"example.org/city/internal/fixture","Test":"TestRefused"}
+{"Action":"output","Package":"example.org/city/internal/fixture","Test":"TestRefused","Output":"    fixture_test.go:9: gc storage migrate: a controller, gc stop, or another storage command holds this city's controller lock (.gc/controller.lock)\\n"}
+{"Action":"fail","Package":"example.org/city/internal/fixture","Test":"TestRefused","Elapsed":0.01}
+{"Action":"run","Package":"example.org/city/internal/fixture","Test":"TestProbed"}
+{"Action":"output","Package":"example.org/city/internal/fixture","Test":"TestProbed","Output":"gc status: runtime status probe timed out; using partial status\\n"}
+{"Action":"fail","Package":"example.org/city/internal/fixture","Test":"TestProbed","Elapsed":0.01}
+{"Action":"run","Package":"example.org/city/internal/fixture","Test":"TestGroup"}
+{"Action":"run","Package":"example.org/city/internal/fixture","Test":"TestGroup/case"}
+{"Action":"output","Package":"example.org/city/internal/fixture","Test":"TestGroup/case","Output":"holds this city's controller lock (.gc/controller.lock)\\n"}
+{"Action":"fail","Package":"example.org/city/internal/fixture","Test":"TestGroup/case","Elapsed":0.01}
+{"Action":"fail","Package":"example.org/city/internal/fixture","Test":"TestGroup","Elapsed":0.01}
+{"Action":"fail","Package":"example.org/city/internal/fixture","Elapsed":0.02}

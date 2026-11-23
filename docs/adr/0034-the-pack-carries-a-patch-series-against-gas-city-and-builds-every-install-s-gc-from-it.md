@@ -6,6 +6,10 @@ Date: 2026-11-21
 
 Proposed
 
+Amended by [ADR 0036](0036-the-pack-builds-gas-city-from-upstream-main-rebased-weekly.md),
+which adds a pinned main line and weekly rebases alongside the release line,
+and makes returning to releases the operator's choice.
+
 It supersedes and amends no record. It applies weforge-commons ADR 0025
 (`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`), which puts Gas City in the pinned set
 of the definition that every install and every city takes. ADR 0025 is itself

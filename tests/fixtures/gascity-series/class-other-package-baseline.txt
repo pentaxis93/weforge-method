@@ -1,0 +1,1 @@
+class example.org/city/other controller-lock-contention  # another package's class

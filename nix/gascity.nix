@@ -1,23 +1,9 @@
-# Gas City (gc) pinned to the release WeForge tested for the gascity-pilot
-# change, 1.5.1, with a series of patches: the operator's machines run that
-# build and no other, and Gas City is not in nixpkgs. 1.5.1 lets a worker claim
-# a drain item's workflow root, and closing it ends the item; #7497 (upstream
-# commit 2f9b10d5c22e61354b374acbe44ade592d525dfc) keeps expanded latches out
-# of worker claims and demand, and no release carries it; and 1.5.1 loads the
-# whole config at each place that needs it, so one command loads it many times,
-# and the load memo serves a command's later loads from its first. No release
-# carries the memo either. 1.5.1's hook also makes a load of its own, a mail
-# check and a nudge drain each resolve their session by a ladder of scans, and
-# a timed-out hook leaves its clients running and no record, so the hook patch
-# removes the load, resolves the session once, ends the hook's clients and
-# records the timeout. No release carries it. So gc is built from the release's
-# source with the patches of ./gascity-series.txt applied, in the order it
-# lists them, each as ./gascity-<name>.patch, in the release's own form:
-# Go 1.26.10, CGO_ENABLED=0 and so static, and the release's ldflags.
-# The build returns to a release's own, fetched by URL and SHA-256, only once
-# every patch in the series has retired: the first release that carries all of
-# them. The routine ./gascity-series.sh applies the series to a checkout of the
-# tag, runs Gas City's suite there and regenerates the patch files.
+# Gas City has two build lines. Release keeps the qualified tagged build;
+# main pins upstream's native-read lane for weekly rebases and proving before
+# deployment. The selector in gascity-line.txt changes the default outputs,
+# while both lines remain available for testing and returning to release.
+# Each line reads its series in order and builds static with its pinned Go.
+# A patch is developed in the routine's checkout and exported from its commit.
 {
   lib,
   buildGoModule,
@@ -25,53 +11,62 @@
   fetchurl,
   git,
   go_1_26,
+  go_1_27,
+  line ? "release",
   jq,
   lsof,
   procps,
   tmux,
   util-linux,
 }:
+assert builtins.elem line [ "release" "main" ];
 let
+  main = line == "main";
+  base = if main then builtins.fromJSON (builtins.readFile ./gascity-main/base.json) else null;
+  seriesFile = if main then ./gascity-main/series.txt else ./gascity-series.txt;
+  patchDir = if main then ./gascity-main else ./.;
   # The patches, one name a line, in the order they apply.
   series = lib.filter (name: name != "") (
-    map lib.strings.trim (lib.splitString "\n" (builtins.readFile ./gascity-series.txt))
+    map lib.strings.trim (lib.splitString "\n" (builtins.readFile seriesFile))
   );
   release = "1.5.1";
 
-  # The release was built with Go 1.26.10, which its go.mod requires.
-  go = go_1_26.overrideAttrs (old: rec {
-    version = "1.26.10";
+  # Each line uses the exact Go version its source requires.
+  go = (if main then go_1_27 else go_1_26).overrideAttrs (old: rec {
+    version = if main then "1.27.4" else "1.26.10";
     src = fetchurl {
       url = "https://go.dev/dl/go${version}.src.tar.gz";
-      hash = "sha256-/WPog7ovK/ypPBZGsx6+9j4rHk0rMXyXidl2po2B828=";
+      hash = if main then "sha256-c8+4VxrsDAEXdofbhxY9Rqog6XeWcncokaoXZU2aYJk=" else "sha256-/WPog7ovK/ypPBZGsx6+9j4rHk0rMXyXidl2po2B828=";
     };
   });
 in
 rec {
   gc = (buildGoModule.override { inherit go; }) rec {
     pname = "gascity";
-    # gc version reports this: the release, and the series' names joined by
-    # dots, which stay one semver build metadata.
-    version = "${release}+${lib.concatStringsSep "." series}";
-    src = fetchFromGitHub {
+    # gc version reports the line's base and the series' names joined by dots,
+    # which stay one semver build metadata.
+    version = "${if main then "${base.nextPatch}-main.${base.commitDate}" else release}+${lib.concatStringsSep "." series}";
+    src = fetchFromGitHub ({
       owner = "gastownhall";
       repo = "gascity";
+    } // (if main then {
+      inherit (base) rev hash;
+    } else {
       tag = "v${release}";
       hash = "sha256-ZvMkHGt6qG2CME1a+cE/lltB9tfG0nsKXpyExgYuiM4=";
-    };
-    patches = map (name: ./. + "/gascity-${name}.patch") series;
-    vendorHash = "sha256-m5hgZE7DLwdpDSgt91A1PgJnRopzBXndppNT5hDywdo=";
+    }));
+    patches = map (name: patchDir + "/gascity-${name}.patch") series;
+    vendorHash = if main then "sha256-Jyow1cfAnqrMt5G++WXr8YsMamEh0h7oudMsKQLE4hM=" else "sha256-m5hgZE7DLwdpDSgt91A1PgJnRopzBXndppNT5hDywdo=";
     subPackages = [ "cmd/gc" ];
     env.CGO_ENABLED = "0";
-    # The release's ldflags, with the tag's commit and commit time in place of
-    # the release's commit and build time. buildGoModule adds -trimpath and
+    # Stamp the pinned commit and its time. buildGoModule adds -trimpath and
     # -buildid=, and a build from a source tarball embeds no VCS stamps.
     ldflags = [
       "-s"
       "-w"
       "-X main.version=v${version}"
-      "-X main.commit=4f698fe2a7eefae49e545c5e38189f1b63fb9b39"
-      "-X main.date=2026-10-24T09:43:04Z"
+      "-X main.commit=${if main then base.rev else "4f698fe2a7eefae49e545c5e38189f1b63fb9b39"}"
+      "-X main.date=${if main then base.commitTime else "2026-10-24T09:43:04Z"}"
       "-X github.com/gastownhall/gascity/internal/productmetrics.compiledReleaseTag=${version}"
     ];
     # The tools gc's queries and hooks run.
@@ -103,8 +98,9 @@ rec {
     # fifty of its tests fail, the same set with the patch and without it, on
     # /usr/bin/env, /bin/echo and python3, which the sandbox lacks, and on
     # inspecting fake Dolt servers' processes; the set changed between runs.
-    # The two skipped tests match the selection by name and resolve a provider
-    # through /bin/echo.
+    # Release's two skipped tests match the selection by name and resolve a provider
+    # through /bin/echo. Main adds StagesUninstalledMergeableCodexHook with
+    # the same provider fixture, so its skip also names that test.
     checkPhase = ''
       runHook preCheck
       export HOME="$TMPDIR/home"
@@ -118,7 +114,7 @@ rec {
       go test -count=1 -v ./internal/mail/beadmail -run '^TestCheckRoutesReadsUnreadMessagesForTheGivenRoutes$'
       go test -count=1 -p "$NIX_BUILD_CORES" ./cmd/gc \
         -run 'Hook|BdTimeoutKills|MailCheck|NudgeDrain|Claim|Demand|ScaleCheck|NamedSession|WorkQuery|RunTarget|GoPredicate|SlotSuffix|TierThree|ControlRow|Agreement|Routed|Topology|Latch|LoadMemo|MeasuredCommands|MemoNeverBegins|EditThenReadBack|ImportInstallIsSeen|BuiltinRefreshThatWrites|RigAddIsSeen|SupervisorLoadsAsUpstream' \
-        -skip '^(TestMaterializeProviderOverlays_SkipsMergeableCodexHook|TestPrepareTemplateResolution_LaterOverlayLayerOverridesManagedHook)$'
+        -skip '^(TestMaterializeProviderOverlays_SkipsMergeableCodexHook|TestPrepareTemplateResolution_LaterOverlayLayerOverridesManagedHook${lib.optionalString main "|TestMaterializeProviderOverlays_StagesUninstalledMergeableCodexHook"})$'
       runHook postCheck
     '';
     meta.mainProgram = "gc";

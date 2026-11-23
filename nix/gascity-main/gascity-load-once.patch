@@ -1,0 +1,3394 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: WeForge Gas City series <series@weforge.invalid>
+Date: Sat, 21 Nov 2026 06:36:58 +0000
+Subject: [PATCH] config: compose a city once per invocation, with a
+ deep-copied load memo
+
+Within one command invocation a city's config was composed several times, each
+load reading city.toml, every pack and every convention tree for the same
+answer. Add a memo in internal/config that one invocation's slot serves.
+
+The invocation's entry point takes the slot with BeginLoadMemo and empties it
+with the returned function; LoadWithIncludesOptions serves a repeat load of the
+same city from the first. A second Begin while the slot is held marks the held
+memo contested, and a contested memo serves and stores nothing. Only a load over
+the real filesystem, with no extra includes and with provider references
+required, is stored. An entry is never served past 10 s.
+
+An entry is served only while its validation set is unchanged: every file in
+Provenance.Sources, and the city's pack.toml, packs.lock, .gc/site.toml and
+implicit-import file, keeps the existence, size, modification time, inode and
+change time it had at store (inode and change time where the platform reports
+them, so an atomic rename that keeps size and modification time is a miss). A
+member that did not exist at store is recorded absent, and a hit is a miss once
+it exists. The stat follows the load, so an edit landing mid-load can be stamped
+as unchanged for up to 10 s.
+A reset that lands between a miss's load and its store is likewise lost: the
+load stores what it read before the write, and the 10 s bound caps it.
+
+Every write gc makes to what a load reads calls config.ResetLoadMemo, which
+empties the active memo and does nothing outside a Begin, so a write the stat
+check cannot see (the pack caches, the agent and formula trees, orders/) is seen
+by the next load. Each reset is a defer, so a write that fails midway resets too.
+The writers, by function:
+
+- internal/config: AppendRigAndWriteSiteBindingsForEdit,
+  writeCityAndRigSiteBindingsForEdit (so WriteCityAndRigSiteBindingsForEdit and
+  its rig-removing form, configedit.Editor.write and writeCityConfigForEditFS),
+  configFileRestoreSnapshot.restore, persistSiteBinding,
+  ApplyCityEndpointKeyEditsInPlace, writeCityBytesForEdit, FetchPacks, WriteLock
+- internal/configedit: Editor.UpsertFormula, WriteLocalDiscoveredAgentSuspended,
+  WriteLocalDiscoveredAgentConfig, writeLocalDiscoveredAgentUpdate
+- internal/importsvc and cmd/gc: writeCityPackManifest (one in each), doAgentAdd,
+  rewriteCopiedInitFromIdentity, rewriteCopiedInitPackName,
+  restoreLegacyWorkspaceIdentity, writeInitFile, appendBuiltinProviderAliases,
+  configMutationSnapshot.restore, ensureGcBeadsBdShim (when the shim changes),
+  pruneRetiredSystemPacks (when it removes the tree)
+- internal/packman: WriteLockfile, syncLock (so SyncLock, SyncLockWithPolicy and
+  SyncLockSelectiveUpgrade), InstallLocked, ensureRepoInCacheLocked,
+  ensureBundledRepoInCacheLocked (past its validation-only return)
+- internal/migrate: Apply
+- doctor fixes: rewriteWithoutDefaultFormulasDir, v2WorkspaceNameCheck.Fix,
+  fixLegacyOrderLayouts, renameLegacySuspendedInCityTOML,
+  rewriteWithoutDeprecatedAttachmentFields, ImplicitImportCacheCheck.Fix
+
+Every hit is a deep copy, because callers change their config in place: copyCity,
+copyProvenance and checksumCity make a City and a Provenance whose maps, slices
+and pointers are all new, and hash both, including the fields tagged json:"-".
+TestCopierCoversEveryFieldKind fails on a field kind or an unexported field the
+copier does not handle, as TestAgentCloneIsDeep guards Agent.Clone. The copier
+assumes the value graph is a tree: two pointers to one value become two values,
+and a value cycle would recurse without end, so a rebase that adds a shared or
+cyclic field must change the copier first.
+
+GC_NO_LOAD_MEMO=1 keeps the slot empty. A panic in the memo's own code falls
+through to a real load. GC_LOAD_MEMO_VERIFY=1 makes each hit fail when the stored
+master changed after it was stored, and the test suites set it. GC_LOAD_COUNT=1
+makes gc print the invocation's count of real loads to standard error at exit;
+the three switches are added to the GC_* read baseline in internal/testenv.
+
+A long-lived process never begins the memo. memoNeverBegins (cmd/gc/root_argv.go)
+names the forms, read from the argv as rootCommandOptionsForArgs reads it so that
+a flag after a subcommand is found: supervisor run, supervisor logs and session
+logs with a follow flag, start with --foreground or --controller, convoy control
+with --serve or --follow, events with --follow or --watch, session attach, trace
+tail, nudge poll, and bd show with a watch flag. Where the argv grammar is
+ambiguous the match errs toward true, since a slower command is acceptable and a
+supervisor that serves a stale load is not. The entry point calls BeginLoadMemo
+only when memoNeverBegins is false, so those processes load as upstream wrote
+them; the 10 s age bound still covers every other form.
+
+EnsureBuiltinRuntimeAssets does not reset the memo as a pass: the first pass in a
+process always runs past its ready fast path, and a one-shot gc makes that pass
+after its start-up load and before the command's own, so a reset there would
+discard the entry the command needs. The pass resets only through what it
+writes: packman's cache writers, the shim when its content or mode differs, and
+the prune.
+
+TestMeasuredCommandsLoadOnce runs each of bd show, mail check, nudge drain and
+events --since 2m to its main work and asserts exit 0, so a command cannot show
+a count of one by failing before the work where a second load would happen. The
+cities hydrate the pack cache and start from a readiness state a fresh process
+has, so that the start-up load and the command's own both happen, and each row
+runs again with GC_NO_LOAD_MEMO=1. Main's bd passthrough already shares one load
+with its own invocation memo, and its control retains that count. The other
+controls must load more than once to demonstrate the load memo working.
+
+On main, copy Provenance.StorageFragments, which the tagged base lacked.
+File-store prefix lookup discards its provenance, so decline its revision
+snapshot, as the command's earlier load does; a snapshot-free memo entry cannot
+serve a snapshot request. The command regressions keep the one-load bound.
+---
+ cmd/gc/BUILD.bazel                            |   1 +
+ cmd/gc/api_state.go                           |   1 +
+ cmd/gc/cmd_agent.go                           |   1 +
+ cmd/gc/cmd_import.go                          |   1 +
+ cmd/gc/cmd_init.go                            |   4 +
+ cmd/gc/doctor_provider_catalog.go             |   1 +
+ cmd/gc/doctor_v2_checks.go                    |   3 +
+ cmd/gc/embed_builtin_packs.go                 |  24 +
+ cmd/gc/load_memo_cmd_test.go                  | 540 +++++++++++++
+ cmd/gc/main.go                                |  21 +-
+ cmd/gc/main_test.go                           |   6 +
+ cmd/gc/root_argv.go                           | 139 +++-
+ cmd/gc/root_argv_test.go                      |  74 ++
+ internal/config/BUILD.bazel                   |   7 +
+ internal/config/compose.go                    |   7 +
+ internal/config/endpoint_compat_edit.go       |   1 +
+ internal/config/load_memo.go                  | 349 ++++++++
+ internal/config/load_memo_copy.go             | 218 +++++
+ internal/config/load_memo_copy_test.go        | 348 ++++++++
+ internal/config/load_memo_stat_linux.go       |  17 +
+ internal/config/load_memo_stat_other.go       |  10 +
+ internal/config/load_memo_test.go             | 753 ++++++++++++++++++
+ internal/config/main_test.go                  |  15 +
+ internal/config/pack_fetch.go                 |   2 +
+ internal/config/site_binding.go               |   4 +
+ internal/config/site_binding_agent_suspend.go |   1 +
+ internal/configedit/configedit.go             |   3 +
+ internal/configedit/formulas.go               |   2 +
+ internal/doctor/autofix_skills.go             |   2 +
+ internal/doctor/checks_legacy_suspended.go    |   1 +
+ .../doctor/implicit_import_cache_check.go     |   3 +
+ .../implicit_import_cache_check_test.go       |  44 +
+ internal/importsvc/manifest.go                |   1 +
+ internal/migrate/migrate.go                   |   1 +
+ internal/migrate/migrate_test.go              |  32 +
+ internal/packman/cache.go                     |   5 +
+ internal/packman/install.go                   |   2 +
+ internal/packman/lockfile.go                  |   2 +
+ .../testdata/gc_env_read_baseline.golden      |   3 +
+ test/test-resource-counts.toml                |   9 +-
+ 40 files changed, 2650 insertions(+), 8 deletions(-)
+ create mode 100644 cmd/gc/load_memo_cmd_test.go
+ create mode 100644 internal/config/load_memo.go
+ create mode 100644 internal/config/load_memo_copy.go
+ create mode 100644 internal/config/load_memo_copy_test.go
+ create mode 100644 internal/config/load_memo_stat_linux.go
+ create mode 100644 internal/config/load_memo_stat_other.go
+ create mode 100644 internal/config/load_memo_test.go
+ create mode 100644 internal/config/main_test.go
+
+diff --git a/cmd/gc/BUILD.bazel b/cmd/gc/BUILD.bazel
+index aa453158a15047e7ad2368efa1f430c6dd9f721d..a3d56b39b04d8e6cb6c21de7ffec3559ae2ca4ea 100644
+--- a/cmd/gc/BUILD.bazel
++++ b/cmd/gc/BUILD.bazel
+@@ -1905,6 +1905,7 @@ go_test(
+         "mail_session_inbox_test.go",
+         "main_scope_symlink_test.go",
+         "main_test.go",
++        "load_memo_cmd_test.go",
+         "maintenance_startup_test.go",
+         "managed_dolt_flight_test.go",
+         "management_json_test.go",
+diff --git a/cmd/gc/api_state.go b/cmd/gc/api_state.go
+index f606f1a3c47c0c7d2f836e94f8c6fa209041c5b3..520249f4adfff5297d6ce8261a782a686bb6cca2 100644
+--- a/cmd/gc/api_state.go
++++ b/cmd/gc/api_state.go
+@@ -3719,6 +3719,7 @@ func capturePackFilesSnapshot(cityPath string) (*configMutationSnapshot, error)
+ }
+ 
+ func (s *configMutationSnapshot) restore() error {
++	defer config.ResetLoadMemo()
+ 	var restoreErr error
+ 
+ 	if s.agentTree != nil {
+diff --git a/cmd/gc/cmd_agent.go b/cmd/gc/cmd_agent.go
+index 7012184bcb1ce30c4627d650da3fffdc451f0ea2..654e8cdadd46f1c8ff9bca09dfb9501a53f82746 100644
+--- a/cmd/gc/cmd_agent.go
++++ b/cmd/gc/cmd_agent.go
+@@ -700,6 +700,7 @@ func cmdAgentAdd(name, promptTemplate, dir string, suspended bool, stdout, stder
+ // checks for duplicates, and writes a v2 agent scaffold under agents/<name>/.
+ // Accepts an injected FS for testability.
+ func doAgentAdd(fs fsys.FS, cityPath, name, promptTemplate, dir string, suspended bool, stdout, stderr io.Writer) int {
++	defer config.ResetLoadMemo()
+ 	tomlPath := filepath.Join(cityPath, "city.toml")
+ 	packPath := filepath.Join(cityPath, "pack.toml")
+ 	if _, err := fs.Stat(packPath); err != nil {
+diff --git a/cmd/gc/cmd_import.go b/cmd/gc/cmd_import.go
+index c7249cc9d9879f1549c7dcb7093b6e7feeff85a6..9f9aaa1823b3bd64ceaa30304addab61eb8dd1fe 100644
+--- a/cmd/gc/cmd_import.go
++++ b/cmd/gc/cmd_import.go
+@@ -1409,6 +1409,7 @@ func loadCityPackManifestFS(fs fsys.FS, cityPath string) (*cityPackManifest, err
+ }
+ 
+ func writeCityPackManifest(fs fsys.FS, cityPath string, manifest *cityPackManifest) error {
++	defer config.ResetLoadMemo()
+ 	if manifest == nil {
+ 		manifest = &cityPackManifest{}
+ 	}
+diff --git a/cmd/gc/cmd_init.go b/cmd/gc/cmd_init.go
+index db710ab45d9fb2aea7e5c2c10a172a0ef128b51a..8c5fb65fc59f638b93613268ad2cfd6947e923c1 100644
+--- a/cmd/gc/cmd_init.go
++++ b/cmd/gc/cmd_init.go
+@@ -880,6 +880,7 @@ func ensureInitConventionDirs(fs fsys.FS, cityPath string) error {
+ // scripts operating on a pre-authored workspace) use to avoid clobbering
+ // committed user files like pack.toml, city.toml, and agent prompts.
+ func writeInitFile(fs fsys.FS, path string, data []byte, preserve bool) (wrote bool, err error) {
++	defer config.ResetLoadMemo()
+ 	if preserve {
+ 		if _, err := fs.Stat(path); err == nil {
+ 			return false, nil
+@@ -2155,6 +2156,7 @@ func withNewCityIdentity(cfg config.City, cityName, cityPrefix string) config.Ci
+ // writers of the same city.toml can re-supply them and avoid erasing the site
+ // bindings just written.
+ func rewriteCopiedInitFromIdentity(fs fsys.FS, cityPath, nameOverride string, dropStorage bool) (*config.City, string, string, bool, []config.Rig, error) {
++	defer config.ResetLoadMemo()
+ 	copiedToml := filepath.Join(cityPath, "city.toml")
+ 	data, err := fs.ReadFile(copiedToml)
+ 	if err != nil {
+@@ -2221,6 +2223,7 @@ func initSiteBindingPersistError(err error) error {
+ }
+ 
+ func rewriteCopiedInitPackName(fs fsys.FS, cityPath, cityName string) error {
++	defer config.ResetLoadMemo()
+ 	packPath := filepath.Join(cityPath, "pack.toml")
+ 	data, err := fs.ReadFile(packPath)
+ 	if err != nil {
+@@ -2441,6 +2444,7 @@ func preserveBoundWorkspacePrefix(fs fsys.FS, cityPath, cityPrefix string) (stri
+ }
+ 
+ func restoreLegacyWorkspaceIdentity(fs fsys.FS, cityTomlPath string, cfg *config.City, cityName, cityPrefix string) error {
++	defer config.ResetLoadMemo()
+ 	if cfg == nil {
+ 		return nil
+ 	}
+diff --git a/cmd/gc/doctor_provider_catalog.go b/cmd/gc/doctor_provider_catalog.go
+index a136ecfa721041161f6634957303184d5049091d..effd00f36810d6f29794e5c0d6c56c0476945a61 100644
+--- a/cmd/gc/doctor_provider_catalog.go
++++ b/cmd/gc/doctor_provider_catalog.go
+@@ -185,6 +185,7 @@ func missingBuiltinProviderRefs(refs []config.ProviderReference) []string {
+ // every existing byte, so neither link identity nor unknown keys are at
+ // risk. Switching this to a temp-file + rename write revokes the exemption.
+ func appendBuiltinProviderAliases(cityPath string, providers []string) error {
++	defer config.ResetLoadMemo()
+ 	if len(providers) == 0 {
+ 		return nil
+ 	}
+diff --git a/cmd/gc/doctor_v2_checks.go b/cmd/gc/doctor_v2_checks.go
+index b4a2cee057b196789e278e789fd7674c3df114d2..ee0cdb37de3367123e6115d46d905dda331be720 100644
+--- a/cmd/gc/doctor_v2_checks.go
++++ b/cmd/gc/doctor_v2_checks.go
+@@ -268,6 +268,7 @@ func isDefaultFormulasDir(value string) bool {
+ }
+ 
+ func rewriteWithoutDefaultFormulasDir(path string) error {
++	defer config.ResetLoadMemo()
+ 	data, err := os.ReadFile(path)
+ 	if err != nil {
+ 		return err
+@@ -931,6 +932,7 @@ type legacyOrderMove struct {
+ }
+ 
+ func fixLegacyOrderLayouts(cityPath string) error {
++	defer config.ResetLoadMemo()
+ 	moves, err := planLegacyOrderMoves(legacyOrderLayoutRoots(cityPath))
+ 	if err != nil {
+ 		return err
+@@ -1125,6 +1127,7 @@ type v2WorkspaceNameCheck struct{}
+ func (v2WorkspaceNameCheck) Name() string { return "v2-workspace-name" }
+ func (v2WorkspaceNameCheck) CanFix() bool { return true }
+ func (v2WorkspaceNameCheck) Fix(ctx *doctor.CheckContext) error {
++	defer config.ResetLoadMemo()
+ 	cfg, err := config.Load(fsys.OSFS{}, filepath.Join(ctx.CityPath, "city.toml"))
+ 	if err != nil {
+ 		return err
+diff --git a/cmd/gc/embed_builtin_packs.go b/cmd/gc/embed_builtin_packs.go
+index e4e18b88b0b35ce2e44c38f425cdc879e2807508..5d35c3327dec393a09ace98f69f4de32307783a6 100644
+--- a/cmd/gc/embed_builtin_packs.go
++++ b/cmd/gc/embed_builtin_packs.go
+@@ -1,6 +1,7 @@
+ package main
+ 
+ import (
++	"bytes"
+ 	"fmt"
+ 	"io"
+ 	"os"
+@@ -97,6 +98,11 @@ func EnsureBuiltinRuntimeAssets(cityPath string, warningWriter io.Writer) error
+ 	// same question asked repeatedly.
+ 	verifier := newSyntheticCacheVerifier()
+ 	state.ready = false
++	// Past the fast path, but not yet a write: the first pass in a process always
++	// comes here, and on a healthy city it finds everything in place. The memo is
++	// reset by whatever below writes (the pack caches through packman, the shim,
++	// the prune), and by nothing else, so that a load made before this pass, the
++	// start-up load of a one-shot gc, is still there for the command's own.
+ 
+ 	var problems []error
+ 	if err := ensureBundledLockedRemoteImportsCached(cityPath, verifier); err != nil {
+@@ -343,12 +349,28 @@ func ensureGcBeadsBdShim(cityPath string) error {
+ exec %q "$@"
+ `, target)
+ 	path := gcBeadsBdScriptPath(cityPath)
++	if !gcBeadsBdShimCurrent(path, []byte(shim)) {
++		// A write the memo's validation set does not hold.
++		defer config.ResetLoadMemo()
++	}
+ 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+ 		return err
+ 	}
+ 	return fsys.WriteFileIfContentOrModeChangedAtomic(fsys.OSFS{}, path, []byte(shim), 0o755)
+ }
+ 
++// gcBeadsBdShimCurrent reports whether the shim at path already holds want, as
++// a regular file of the mode ensureGcBeadsBdShim gives it, so that the write
++// below would change nothing.
++func gcBeadsBdShimCurrent(path string, want []byte) bool {
++	info, err := os.Lstat(path)
++	if err != nil || !info.Mode().IsRegular() || fsys.ComparableMode(info.Mode()) != fsys.ComparableMode(0o755) {
++		return false
++	}
++	have, err := os.ReadFile(path)
++	return err == nil && bytes.Equal(have, want)
++}
++
+ // pruneRetiredSystemPacks removes the retired .gc/system/packs tree.
+ // Builtin packs are no longer materialized per city; everything resolves
+ // from the user-global cache. Removal failures only warn — a leftover
+@@ -380,6 +402,8 @@ func pruneRetiredSystemPacks(cityPath string, warningWriter io.Writer) {
+ 		warnLegacySystemPacksPreserved(cityPath, warningWriter)
+ 		return
+ 	}
++	// A removal that fails part way has still removed part of the tree.
++	defer config.ResetLoadMemo()
+ 	if err := os.RemoveAll(root); err != nil {
+ 		emitBuiltinRuntimeWarning(warningWriter, fmt.Errorf("pruning retired %s: %w", citylayout.SystemPacksRoot, err))
+ 	}
+diff --git a/cmd/gc/load_memo_cmd_test.go b/cmd/gc/load_memo_cmd_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..a1bff23db93f793aaacd5e936efaf43f946ae945
+--- /dev/null
++++ b/cmd/gc/load_memo_cmd_test.go
+@@ -0,0 +1,540 @@
++package main
++
++import (
++	"bytes"
++	"io"
++	"net/http"
++	"net/http/httptest"
++	"os"
++	"path/filepath"
++	"strings"
++	"testing"
++	"time"
++
++	"github.com/gastownhall/gascity/internal/beads"
++	"github.com/gastownhall/gascity/internal/citylayout"
++	"github.com/gastownhall/gascity/internal/config"
++	"github.com/gastownhall/gascity/internal/configedit"
++	"github.com/gastownhall/gascity/internal/fsys"
++	"github.com/gastownhall/gascity/internal/mail/beadmail"
++	"github.com/gastownhall/gascity/internal/packman"
++	"github.com/gastownhall/gascity/internal/session"
++)
++
++// TestMeasuredCommandsLoadOnce is the memo's reason to exist, read at the
++// command: each of the four commands the investigation measured composes the
++// city config at most once per invocation. The count is the memo's counter of
++// real loads (config.LoadMemoRealLoads), read around one run of the command, not
++// loadCityConfigCalls, which sits in front of the memo and does not fall.
++//
++// Each command runs to its main work and exits 0: a command that failed before
++// the work where a second load would happen would show a count of one by
++// failing, and the row's exit code is asserted for that reason. bd show runs
++// against the bd double; mail check and nudge drain against a file-backed city
++// holding the session "mayor", one unread message and one queued nudge; events
++// against a local server that answers the city's event list. The cities hydrate
++// the pack cache and start from the readiness state of a fresh process, so the
++// start-up pack-command discovery loads the city and the command loads it again,
++// as on a real city. Main's bd passthrough instead shares its load itself.
++// A second real load in one of them is not fixed by widening
++// the memo: record which load it is (the first candidate is a reset between the
++// start-up load and the command's, see EnsureBuiltinRuntimeAssets) and stop.
++func TestMeasuredCommandsLoadOnce(t *testing.T) {
++	type commandRow = struct {
++		name  string
++		setup func(t *testing.T) (args []string, check func(t *testing.T, stdout string))
++	}
++
++	commands := []commandRow{
++		{"bd show", func(t *testing.T) ([]string, func(*testing.T, string)) {
++			_, cityDir := bdSQLRefusalCityDir(t, "")
++			return []string{"--city", cityDir, "bd", "show", "demo-abc123"}, nil
++		}},
++		{"mail check", func(t *testing.T) ([]string, func(*testing.T, string)) {
++			cityDir, _ := measuredSessionCity(t)
++			return []string{"--city", cityDir, "mail", "check"}, func(t *testing.T, stdout string) {
++				if !strings.Contains(stdout, "1 unread message(s) for mayor") {
++					t.Errorf("mail check stdout = %q, want the one unread message counted", stdout)
++				}
++			}
++		}},
++		{"nudge drain", func(t *testing.T) ([]string, func(*testing.T, string)) {
++			cityDir, _ := measuredSessionCity(t)
++			return []string{"--city", cityDir, "nudge", "drain"}, func(t *testing.T, stdout string) {
++				if !strings.Contains(stdout, "measured nudge") {
++					t.Errorf("nudge drain stdout = %q, want the queued nudge delivered", stdout)
++				}
++			}
++		}},
++		{"events --since 2m", func(t *testing.T) ([]string, func(*testing.T, string)) {
++			cityDir, _ := measuredSessionCity(t)
++			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++				if !strings.HasPrefix(r.URL.Path, "/v0/city/") || !strings.HasSuffix(r.URL.Path, "/events") {
++					t.Errorf("unexpected request: %s", r.URL.String())
++					http.NotFound(w, r)
++					return
++				}
++				w.Header().Set("X-GC-Index", "1")
++				writeJSONResponse(t, w, cityEventsListResponse(t, []cliWireEvent{
++					{Actor: "human", Seq: 1, Subject: "demo-1", Ts: time.Now().UTC(), Type: "bead.created", OK: true},
++				}))
++			}))
++			t.Cleanup(server.Close)
++			return []string{"--city", cityDir, "events", "--api", server.URL, "--since", "2m"}, func(t *testing.T, stdout string) {
++				if !strings.Contains(stdout, "bead.created") {
++					t.Errorf("events stdout = %q, want the served event", stdout)
++				}
++			}
++		}},
++	}
++
++	// Each row runs twice, each time against a city of its own. The control runs
++	// with the memo off (GC_NO_LOAD_MEMO=1). Main's bd passthrough already shares
++	// its one load through its own invocation memo; keep that upstream result.
++	// The other controls must make more than one real load so they demonstrate
++	// this memo working. Every run with the memo on must make exactly one.
++	run1 := func(t *testing.T, c commandRow, memoOff bool) (loads int64) {
++		resetCLIStorageRoutes(t)
++		captureCLIStorageStderr(t)
++		args, check := c.setup(t)
++		// After the setup: the fixtures clear the gc environment, this switch with it.
++		if memoOff {
++			t.Setenv("GC_NO_LOAD_MEMO", "1")
++		} else {
++			t.Setenv("GC_NO_LOAD_MEMO", "")
++		}
++		t.Setenv("GC_LOAD_COUNT", "")
++		// The commands name their caller by alias, as an agent's session does.
++		t.Setenv("GC_ALIAS", "mayor")
++		// A fresh gc process has not yet made a readiness pass for the city.
++		resetBuiltinRuntimeReadyCacheFor(args[1])
++
++		var stdout, stderr bytes.Buffer
++		before := config.LoadMemoRealLoads()
++		code := run(args, &stdout, &stderr)
++		loads = config.LoadMemoRealLoads() - before
++		t.Logf("gc %v exited %d with %d real load(s), memo off=%v; stderr=%q", args[2:], code, loads, memoOff, stderr.String())
++		if code != 0 {
++			t.Fatalf("gc %v exited %d, want 0: the command must reach its main work for the count to mean anything; stderr=%q", args[2:], code, stderr.String())
++		}
++		if check != nil {
++			check(t, stdout.String())
++		}
++		return loads
++	}
++
++	total := int64(0)
++	for _, c := range commands {
++		t.Run(c.name, func(t *testing.T) {
++			t.Run("memo off", func(t *testing.T) {
++				loads := run1(t, c, true)
++				if c.name == "bd show" {
++					if loads != 1 {
++						t.Errorf("without the load memo gc bd show made %d real config load(s), want upstream's 1", loads)
++					}
++				} else if loads <= 1 {
++					t.Errorf("without the memo gc %s made %d real config load(s), want more than 1: the row does not reach the start-up load and the command's own, so it cannot show the memo working", c.name, loads)
++				}
++			})
++			t.Run("memo on", func(t *testing.T) {
++				loads := run1(t, c, false)
++				if loads < 1 {
++					t.Errorf("gc %s made no real config load; the counter is not wired to this command's loads", c.name)
++				}
++				if loads > 1 {
++					t.Errorf("gc %s made %d real config loads, want at most 1", c.name, loads)
++				}
++				total += loads
++			})
++		})
++	}
++	if total < 1 {
++		t.Fatal("none of the four commands made a real config load; the counter is not wired to the loads the commands make")
++	}
++}
++
++// measuredSessionCity writes a file-backed city holding the named session
++// "mayor", one unread message to it and one queued nudge for it, and returns
++// the city's path and the session's id. The commands it serves find their
++// recipient and their queue there, so each runs through to its own work.
++func measuredSessionCity(t *testing.T) (cityDir, sessionID string) {
++	t.Helper()
++	clearGCEnv(t)
++	disableManagedDoltRecoveryForTest(t)
++	t.Setenv("GC_BEADS", "file")
++	t.Setenv("GC_MAIL", "")
++
++	cityDir = t.TempDir()
++	writeNamedSessionCityTOML(t, cityDir)
++	t.Setenv("GC_CITY", cityDir)
++	// The city imports core from the user-global pack cache. With the cache
++	// hydrated, the start-up pack-command discovery composes the city, as it
++	// does on a real one, and the command's own load follows it.
++	materializeBuiltinPacksForTest(t, cityDir)
++
++	store, err := openCityStoreAt(cityDir)
++	if err != nil {
++		t.Fatalf("openCityStoreAt: %v", err)
++	}
++	created, err := store.Create(beads.Bead{
++		Title:  "Session: mayor",
++		Type:   session.BeadType,
++		Status: "open",
++		Labels: []string{session.LabelSession},
++		Metadata: map[string]string{
++			"alias":        "mayor",
++			"session_name": "mayor-session",
++			"agent_name":   "mayor",
++			"template":     "mayor",
++			"state":        string(session.StateActive),
++		},
++	})
++	if err != nil {
++		t.Fatalf("store.Create session: %v", err)
++	}
++	if _, err := beadmail.NewWithStores(beads.MailStore{Store: store}, beads.SessionStore{Store: store}).Send("alice", "mayor", "measured mail", "body"); err != nil {
++		t.Fatalf("Send mail: %v", err)
++	}
++	item := newQueuedNudgeWithOptions("mayor", "measured nudge", "session", time.Now().Add(-time.Minute), queuedNudgeOptions{
++		SessionID: created.ID,
++	})
++	if err := enqueueQueuedNudgeWithStore(cityDir, beads.NudgesStore{Store: store}, item); err != nil {
++		t.Fatalf("enqueueQueuedNudgeWithStore: %v", err)
++	}
++	return cityDir, created.ID
++}
++
++// memoWriteCity writes a schema-2 city for the write tests and begins a memo
++// for the test. The write tests load the city, make one write that gc itself
++// makes, and load again within the same Begin: the second load must be a real
++// one, and must see the write.
++func memoWriteCity(t *testing.T, cityToml string) (cityPath string) {
++	t.Helper()
++	clearGCEnv(t)
++	t.Setenv("GC_NO_LOAD_MEMO", "")
++	t.Setenv("GC_LOAD_MEMO_VERIFY", "1")
++	cityPath = t.TempDir()
++	writeSchema2RigCity(t, cityPath, "demo", cityToml, "")
++	end := config.BeginLoadMemo()
++	t.Cleanup(end)
++	return cityPath
++}
++
++// memoRealLoads counts the real loads fn made.
++func memoRealLoads(fn func()) int64 {
++	before := config.LoadMemoRealLoads()
++	fn()
++	return config.LoadMemoRealLoads() - before
++}
++
++// TestEditThenReadBackSeesTheEdit: a command that edits city.toml through
++// configedit and loads again sees its own edit, and so does one that rewrites
++// the city's pack.toml. The edit keeps the file's size, so only its change time
++// and inode, or the reset after the write, can tell it from the file stored.
++func TestEditThenReadBackSeesTheEdit(t *testing.T) {
++	t.Run("city.toml through configedit", func(t *testing.T) {
++		cityPath := memoWriteCity(t, "[workspace]\nname = \"alpha\"\n")
++		tomlPath := filepath.Join(cityPath, "city.toml")
++
++		first, err := loadCityConfig(cityPath)
++		if err != nil {
++			t.Fatal(err)
++		}
++		if first.Workspace.Name != "alpha" {
++			t.Fatalf("first load: workspace name = %q, want alpha", first.Workspace.Name)
++		}
++		loads := memoRealLoads(func() {
++			err := configedit.NewEditor(fsys.OSFS{}, tomlPath).Edit(func(cfg *config.City) error {
++				cfg.Workspace.Name = "bravo" // the same length as "alpha"
++				return nil
++			})
++			if err != nil {
++				t.Fatalf("Edit: %v", err)
++			}
++			second, err := loadCityConfig(cityPath)
++			if err != nil {
++				t.Fatal(err)
++			}
++			if second.Workspace.Name != "bravo" {
++				t.Fatalf("load after the edit: workspace name = %q, want bravo (a stale hit)", second.Workspace.Name)
++			}
++		})
++		if loads < 1 {
++			t.Fatalf("the load after the edit made %d real loads, want at least 1", loads)
++		}
++	})
++
++	t.Run("the city's pack.toml", func(t *testing.T) {
++		cityPath := memoWriteCity(t, "[workspace]\nname = \"alpha\"\n")
++		if _, err := loadCityConfig(cityPath); err != nil {
++			t.Fatal(err)
++		}
++		loads := memoRealLoads(func() {
++			manifest := &cityPackManifest{}
++			manifest.Pack.Name = "other"
++			if err := writeCityPackManifest(fsys.OSFS{}, cityPath, manifest); err != nil {
++				t.Fatalf("writeCityPackManifest: %v", err)
++			}
++			if _, err := loadCityConfig(cityPath); err != nil {
++				t.Fatal(err)
++			}
++		})
++		if loads != 1 {
++			t.Fatalf("the load after pack.toml was rewritten made %d real loads, want 1", loads)
++		}
++	})
++}
++
++// TestImportInstallIsSeenByTheNextLoad: gc import install writes packs.lock,
++// which a load reads when a remote import needs it; the load after the install
++// is a real one. The fetch itself is stubbed, as the install's other tests do.
++func TestImportInstallIsSeenByTheNextLoad(t *testing.T) {
++	cityPath := memoWriteCity(t, "[workspace]\nname = \"demo\"\n")
++
++	prevSync, prevInstall, prevValidate := syncImports, installLockedImports, validateComposedConfigAfterInstall
++	t.Cleanup(func() {
++		syncImports, installLockedImports, validateComposedConfigAfterInstall = prevSync, prevInstall, prevValidate
++	})
++	validateComposedConfigAfterInstall = func(string) error { return nil }
++	syncImports = func(string, map[string]config.Import, packman.InstallMode) (*packman.Lockfile, error) {
++		return &packman.Lockfile{Schema: packman.LockfileSchema, Packs: map[string]packman.LockedPack{}}, nil
++	}
++	installLockedImports = func(cityRoot string) (*packman.Lockfile, error) {
++		return packman.ReadLockfile(fsys.OSFS{}, cityRoot)
++	}
++
++	if _, err := loadCityConfig(cityPath); err != nil {
++		t.Fatal(err)
++	}
++	if _, err := os.Stat(filepath.Join(cityPath, "packs.lock")); err == nil {
++		t.Fatal("packs.lock exists before the install; the test needs it absent at store")
++	}
++	loads := memoRealLoads(func() {
++		var stdout, stderr bytes.Buffer
++		if code := doImportInstall(cityPath, &stdout, &stderr); code != 0 {
++			t.Fatalf("doImportInstall = %d, stderr: %s", code, stderr.String())
++		}
++		if _, err := loadCityConfig(cityPath); err != nil {
++			t.Fatal(err)
++		}
++	})
++	if loads != 1 {
++		t.Fatalf("the load after the install made %d real loads, want 1 (a miss)", loads)
++	}
++}
++
++// TestBuiltinRefreshThatWritesIsSeen: EnsureBuiltinRuntimeAssets writes the
++// shared pack cache, the gc-beads-bd shim and the retired .gc/system/packs
++// tree's removal, none of which the validation set holds, so the memo is reset
++// by whichever of them writes. A pass that wrote nothing leaves the memo alone,
++// and that includes the first pass in a process: a one-shot gc makes its
++// start-up load before it, and the command's own load must still find it.
++func TestBuiltinRefreshThatWritesIsSeen(t *testing.T) {
++	// refreshLoads loads the city, makes the process's first readiness pass for it
++	// (as a fresh gc makes), loads again, and returns the real loads of the second
++	// load. mutate runs between the first load and the pass.
++	refreshLoads := func(t *testing.T, cityPath string, mutate func()) int64 {
++		t.Helper()
++		if _, err := loadCityConfig(cityPath); err != nil {
++			t.Fatal(err)
++		}
++		if mutate != nil {
++			mutate()
++		}
++		resetBuiltinRuntimeReadyCacheFor(cityPath)
++		return memoRealLoads(func() {
++			if err := EnsureBuiltinRuntimeAssets(cityPath, os.Stderr); err != nil {
++				t.Fatalf("EnsureBuiltinRuntimeAssets: %v", err)
++			}
++			if _, err := loadCityConfig(cityPath); err != nil {
++				t.Fatal(err)
++			}
++		})
++	}
++
++	t.Run("a first pass that writes nothing", func(t *testing.T) {
++		cityPath := memoWriteCity(t, "[workspace]\nname = \"demo\"\n")
++		materializeBuiltinPacksForTest(t, cityPath)
++		if loads := refreshLoads(t, cityPath, nil); loads != 0 {
++			t.Fatalf("the load after a first pass that wrote nothing made %d real loads, want 0 (still a hit)", loads)
++		}
++	})
++
++	t.Run("a pass that rewrites the shim", func(t *testing.T) {
++		cityPath := memoWriteCity(t, "[workspace]\nname = \"demo\"\n")
++		materializeBuiltinPacksForTest(t, cityPath)
++		shim := gcBeadsBdScriptPath(cityPath)
++		if _, err := os.Stat(shim); err != nil {
++			t.Fatalf("the fixture city has no shim to go stale: %v", err)
++		}
++		loads := refreshLoads(t, cityPath, func() {
++			if err := os.WriteFile(shim, []byte("#!/bin/sh\necho stale\n"), 0o755); err != nil {
++				t.Fatal(err)
++			}
++		})
++		if loads != 1 {
++			t.Fatalf("the load after a pass that rewrote the shim made %d real loads, want 1", loads)
++		}
++		if data, err := os.ReadFile(shim); err != nil || strings.Contains(string(data), "stale") {
++			t.Fatalf("the pass did not rewrite the shim: %q, %v", data, err)
++		}
++	})
++
++	t.Run("a pass that prunes the retired tree", func(t *testing.T) {
++		cityPath := memoWriteCity(t, "[workspace]\nname = \"demo\"\n")
++		materializeBuiltinPacksForTest(t, cityPath)
++		retired := filepath.Join(cityPath, citylayout.SystemPacksRoot, "maintenance")
++		loads := refreshLoads(t, cityPath, func() {
++			if err := os.MkdirAll(retired, 0o755); err != nil {
++				t.Fatal(err)
++			}
++			if err := os.WriteFile(filepath.Join(retired, "pack.toml"), []byte("[pack]\nname = \"maintenance\"\nschema = 2\n"), 0o644); err != nil {
++				t.Fatal(err)
++			}
++		})
++		if loads != 1 {
++			t.Fatalf("the load after a pass that pruned the retired tree made %d real loads, want 1", loads)
++		}
++		if _, err := os.Stat(retired); !os.IsNotExist(err) {
++			t.Fatalf("the pass did not prune the retired tree: %v", err)
++		}
++	})
++
++	t.Run("a refresh that writes", func(t *testing.T) {
++		cityPath := memoWriteCity(t, "[workspace]\nname = \"demo\"\n")
++		materializeBuiltinPacksForTest(t, cityPath)
++		if _, err := loadCityConfig(cityPath); err != nil {
++			t.Fatal(err)
++		}
++		target := bundledGcBeadsBdScriptForTest(t)
++		if err := os.WriteFile(target, []byte("#!/bin/sh\necho corrupted\n"), 0o755); err != nil {
++			t.Fatal(err)
++		}
++		loads := memoRealLoads(func() {
++			if err := EnsureBuiltinRuntimeAssets(cityPath, os.Stderr); err != nil {
++				t.Fatalf("EnsureBuiltinRuntimeAssets: %v", err)
++			}
++			if _, err := loadCityConfig(cityPath); err != nil {
++				t.Fatal(err)
++			}
++		})
++		if loads != 1 {
++			t.Fatalf("the load after a refresh that rewrote the cache made %d real loads, want 1", loads)
++		}
++	})
++
++	t.Run("a refresh on its fast path", func(t *testing.T) {
++		cityPath := memoWriteCity(t, "[workspace]\nname = \"demo\"\n")
++		materializeBuiltinPacksForTest(t, cityPath)
++		if _, err := loadCityConfig(cityPath); err != nil {
++			t.Fatal(err)
++		}
++		loads := memoRealLoads(func() {
++			if err := EnsureBuiltinRuntimeAssets(cityPath, os.Stderr); err != nil {
++				t.Fatalf("EnsureBuiltinRuntimeAssets: %v", err)
++			}
++			if _, err := loadCityConfig(cityPath); err != nil {
++				t.Fatal(err)
++			}
++		})
++		if loads != 0 {
++			t.Fatalf("the load after a refresh that wrote nothing made %d real loads, want 0 (still a hit)", loads)
++		}
++	})
++}
++
++// TestRigAddIsSeen: the site binding gc rig add writes is in the second load of
++// the same invocation, so the rig it added has its path.
++func TestRigAddIsSeen(t *testing.T) {
++	cityPath := memoWriteCity(t, "[workspace]\n")
++	t.Setenv("GC_DOLT", "skip")
++	t.Setenv("GC_BEADS", "bd")
++	rigPath := filepath.Join(t.TempDir(), "my-frontend")
++	if err := os.MkdirAll(rigPath, 0o755); err != nil {
++		t.Fatal(err)
++	}
++
++	if _, err := loadCityConfig(cityPath); err != nil {
++		t.Fatal(err)
++	}
++	var stdout, stderr bytes.Buffer
++	if code := doRigAdd(fsys.OSFS{}, cityPath, rigPath, nil, "", "", "", false, false, &stdout, &stderr); code != 0 {
++		t.Fatalf("doRigAdd = %d, stderr: %s", code, stderr.String())
++	}
++	cfg, err := loadCityConfig(cityPath)
++	if err != nil {
++		t.Fatal(err)
++	}
++	var found bool
++	for _, rig := range cfg.Rigs {
++		if rig.Name == "my-frontend" {
++			found = true
++			if rig.Path != rigPath {
++				t.Fatalf("rig my-frontend has path %q in the load after rig add, want %q (the site binding was not seen)", rig.Path, rigPath)
++			}
++		}
++	}
++	if !found {
++		t.Fatalf("rig my-frontend is not in the load after rig add; rigs = %+v", cfg.Rigs)
++	}
++}
++
++// TestSupervisorLoadsAsUpstream: the supervisor's run path never begins the memo,
++// so each load its loop makes is a real one and no load is served from an earlier
++// one. The loop is replaced by two loads of one city through the seam
++// runSupervisorFunc (the real loop needs a registered city and a socket); the
++// count is the memo's counter of real loads, read around each call.
++//
++// The control comes first: the same two loads inside a Begin make one real load,
++// so a count of two under the supervisor shows the slot was empty, and not that
++// the fixture cannot be memoized.
++func TestSupervisorLoadsAsUpstream(t *testing.T) {
++	clearGCEnv(t)
++	t.Setenv("GC_NO_LOAD_MEMO", "")
++	t.Setenv("GC_LOAD_COUNT", "")
++	t.Setenv("BEADS_ACTOR", "controller") // doSupervisorRun would set it, and not restore it
++	cityPath := t.TempDir()
++	writeSchema2RigCity(t, cityPath, "demo", "[workspace]\nname = \"alpha\"\n", "")
++
++	twoLoads := func() (first, second int64) {
++		first = memoRealLoads(func() {
++			if _, err := loadCityConfig(cityPath); err != nil {
++				t.Errorf("first load: %v", err)
++			}
++		})
++		second = memoRealLoads(func() {
++			if _, err := loadCityConfig(cityPath); err != nil {
++				t.Errorf("second load: %v", err)
++			}
++		})
++		return first, second
++	}
++
++	end := config.BeginLoadMemo()
++	first, second := twoLoads()
++	end()
++	if first != 1 || second != 0 {
++		t.Fatalf("control: two loads inside a Begin made %d and %d real loads, want 1 and 0; the fixture cannot show the supervisor's absence of a memo", first, second)
++	}
++
++	origRun := runSupervisorFunc
++	t.Cleanup(func() { runSupervisorFunc = origRun })
++	var calls int
++	var supFirst, supSecond int64
++	runSupervisorFunc = func(io.Writer, io.Writer) int {
++		calls++
++		supFirst, supSecond = twoLoads()
++		return 0
++	}
++
++	var stdout, stderr bytes.Buffer
++	if code := run([]string{"supervisor", "run"}, &stdout, &stderr); code != 0 {
++		t.Fatalf("gc supervisor run exited %d; stderr=%q", code, stderr.String())
++	}
++	if calls != 1 {
++		t.Fatalf("the supervisor's run loop was called %d times, want 1", calls)
++	}
++	if supFirst != 1 || supSecond != 1 {
++		t.Fatalf("under gc supervisor run the two loads made %d and %d real loads, want 1 and 1 (the second was served from a memo the supervisor began)", supFirst, supSecond)
++	}
++}
+diff --git a/cmd/gc/main.go b/cmd/gc/main.go
+index 02d219378edc708f67a94b85714af5d659dbb233..7f39fc95542863a3d67a0b9f6becef625b560423 100644
+--- a/cmd/gc/main.go
++++ b/cmd/gc/main.go
+@@ -191,6 +191,22 @@ func runWithRootCommandOptionsAndLifecycle(args []string, stdout, stderr io.Writ
+ 	// after the command has run and before the process reports its code.
+ 	defer func() { _ = closeCLIStorageRoutes() }()
+ 
++	// One invocation composes the city config once: the memo serves its repeat
++	// loads until this returns. A long-lived entry point never begins it, so its
++	// loads are upstream's own. GC_LOAD_COUNT=1 reports how many real loads the
++	// invocation made.
++	loadsBefore := config.LoadMemoRealLoads()
++	endLoadMemo := func() {}
++	if !memoNeverBegins(args) {
++		endLoadMemo = config.BeginLoadMemo()
++	}
++	defer func() {
++		endLoadMemo()
++		if os.Getenv("GC_LOAD_COUNT") == "1" {
++			fmt.Fprintf(stderr, "gc: config loads: %d\n", config.LoadMemoRealLoads()-loadsBefore) //nolint:errcheck // best-effort stderr
++		}
++	}()
++
+ 	prevCityFlag, prevRigFlag := cityFlag, rigFlag
+ 	prevContextFlag, prevCityURLFlag, prevCityNameFlag := contextFlag, cityURLFlag, cityNameFlag
+ 	cityFlag, rigFlag = "", ""
+@@ -1648,7 +1664,10 @@ func effectiveFileStorePrefix(scopeRoot, cityPath string) string {
+ 			return ""
+ 		}
+ 	}
+-	cfg, _, err := config.LoadWithIncludes(fsys.OSFS{}, filepath.Join(cityPath, "city.toml"))
++	// Prefix lookup discards the provenance, so it needs no revision snapshot.
++	// Use the same load shape as the command that opened this store; otherwise
++	// a snapshot-free memo entry cannot serve it and the city is composed twice.
++	cfg, _, err := config.LoadWithIncludesOptions(fsys.OSFS{}, filepath.Join(cityPath, "city.toml"), skipRevisionSnapshot)
+ 	if err != nil {
+ 		return ""
+ 	}
+diff --git a/cmd/gc/main_test.go b/cmd/gc/main_test.go
+index fd500ae8d96ffe188bcdffade5b438fc28b6ffbc..111f6baca06d7ffcfc40883515ea571ebc1f3e89 100644
+--- a/cmd/gc/main_test.go
++++ b/cmd/gc/main_test.go
+@@ -251,6 +251,12 @@ func TestMain(m *testing.M) {
+ 	// tests; tests that exercise scoping install a fake (infra_scope_test.go).
+ 	disableInfraScopeForTests()
+ 
++	// Every hit the load memo serves is checked against its master, so a
++	// caller's change that reaches the stored copy fails the suite loudly.
++	if err := os.Setenv("GC_LOAD_MEMO_VERIFY", "1"); err != nil {
++		panic(err)
++	}
++
+ 	// testscript re-executes the test binary as "gc" or "bd" for each txtar
+ 	// command. On that path we must not create a new temp root — the parent
+ 	// already owns the fixtures. Just configure hooks and forward.
+diff --git a/cmd/gc/root_argv.go b/cmd/gc/root_argv.go
+index 1412f612293ca7a99ee87164627ad4309e03eed4..c797d6bc6889df7a19b3646d40fac6fab960b5c4 100644
+--- a/cmd/gc/root_argv.go
++++ b/cmd/gc/root_argv.go
+@@ -47,30 +47,159 @@ func rootCommandSkipsPackDiscovery(command string) bool {
+ 	}
+ }
+ 
++// memoNeverBegins reports whether args name a long-lived entry point: a process
++// that runs for as long as its work does, so that a load memo begun at its start
++// would serve a config long after the files it came from changed. These are the
++// forms of the plan's list; a form that is not listed is covered by the memo's
++// age bound, which fails safe.
++//
++// The match reads the argv as rootCommandOptionsForArgs does, so a root scope flag
++// before the command is skipped, and it looks at every token after the command, so
++// a flag after a subcommand (gc events --type x --follow) is found. Where the
++// grammar is ambiguous it errs toward true: a command that did not need the
++// exclusion only loads again, and a long-lived process that missed it would serve
++// a stale config. The exception is a root pre-scan that fails, on a flag before
++// the command that the root does not know: the argv is then not read, the answer
++// is false, and the memo's age bound is what keeps a long-lived process from
++// serving a stale config. The root's other persistent flags (--json-schema,
++// --help, --version) do not start a long-lived form.
++func memoNeverBegins(args []string) bool {
++	index, ok := rootCommandIndex(args)
++	if !ok {
++		return false
++	}
++	rest := args[index+1:]
++	switch args[index] {
++	case "supervisor":
++		switch firstPositional(rest) {
++		case "run":
++			return true
++		case "logs":
++			return hasFollowFlag(rest, "--follow")
++		}
++	case "start":
++		return hasLongFlag(rest, "--foreground", "--controller")
++	case "convoy":
++		return firstPositional(rest) == "control" && hasLongFlag(rest, "--serve", "--follow")
++	case "events":
++		return hasLongFlag(rest, "--follow", "--watch")
++	case "session":
++		switch firstPositional(rest) {
++		case "attach":
++			return true
++		case "logs":
++			return hasFollowFlag(rest, "--follow")
++		}
++	case "trace":
++		return firstPositional(rest) == "tail"
++	case "bd":
++		return bdServesWatch(rest)
++	case "nudge":
++		return firstPositional(rest) == "poll"
++	}
++	return false
++}
++
++// bdServesWatch reports whether a gc bd invocation's arguments (after "bd") are
++// the watch gc serves in-process: the verb show or view with --watch or -w, bd's
++// global flags allowed before the verb, as parseBdShowWatchArgs reads them. When
++// the verb cannot be located (a flag gc does not know may or may not take a
++// value) the watch flag alone decides, which errs toward true.
++func bdServesWatch(args []string) bool {
++	verb, _, resolved := bdRelocatedClassVerb(args)
++	if resolved && verb != "show" && verb != "view" {
++		return false
++	}
++	return hasLongFlag(args, "--watch", "-w")
++}
++
++// firstPositional returns the first word of args that is not a flag or a root
++// scope flag's value, and "" when there is none. It stops at "--".
++func firstPositional(args []string) string {
++	for index := 0; index < len(args); index++ {
++		arg := args[index]
++		switch {
++		case arg == "--":
++			return ""
++		case isRootPersistentValueFlag(arg):
++			index++
++		case strings.HasPrefix(arg, "-"):
++			continue
++		default:
++			return arg
++		}
++	}
++	return ""
++}
++
++// hasLongFlag reports whether any of names is among args, bare or as name=value.
++// Tokens after "--" are another command's arguments and are not read.
++func hasLongFlag(args []string, names ...string) bool {
++	for _, arg := range args {
++		if arg == "--" {
++			return false
++		}
++		name, _, _ := strings.Cut(arg, "=")
++		for _, want := range names {
++			if name == want {
++				return true
++			}
++		}
++	}
++	return false
++}
++
++// hasFollowFlag is hasLongFlag for a follow flag that also has the short form -f,
++// alone or inside a cluster of short flags (-fv).
++func hasFollowFlag(args []string, long string) bool {
++	if hasLongFlag(args, long) {
++		return true
++	}
++	for _, arg := range args {
++		if arg == "--" {
++			return false
++		}
++		if len(arg) > 1 && arg[0] == '-' && arg[1] != '-' && strings.Contains(arg, "f") {
++			return true
++		}
++	}
++	return false
++}
++
+ // firstRootCommand returns the first command word under the root's narrow
+ // persistent-scope grammar. Unknown flags fail closed because this pre-scan
+ // cannot know whether a later token is their value. A separate known value
+ // flag consumes exactly one following token, including "--", matching pflag.
+ func firstRootCommand(args []string) (string, bool) {
++	index, ok := rootCommandIndex(args)
++	if !ok {
++		return "", false
++	}
++	return args[index], true
++}
++
++// rootCommandIndex is firstRootCommand's scan, returning the command word's
++// position in args.
++func rootCommandIndex(args []string) (int, bool) {
+ 	for index := 0; index < len(args); index++ {
+ 		arg := args[index]
+ 		switch {
+ 		case arg == "--":
+-			return "", false
++			return 0, false
+ 		case isRootPersistentValueFlag(arg):
+ 			if index+1 >= len(args) {
+-				return "", false
++				return 0, false
+ 			}
+ 			index++
+ 		case isRootPersistentValueAssignment(arg):
+ 			continue
+ 		case strings.HasPrefix(arg, "-"):
+-			return "", false
++			return 0, false
+ 		default:
+-			return arg, true
++			return index, true
+ 		}
+ 	}
+-	return "", false
++	return 0, false
+ }
+ 
+ func isRootPersistentValueFlag(arg string) bool {
+diff --git a/cmd/gc/root_argv_test.go b/cmd/gc/root_argv_test.go
+index cb5c86cbe9f6087fb3916c8accfacca394360017..76a2a859b61230b1897c4c4c1d0fb8c0222f31ef 100644
+--- a/cmd/gc/root_argv_test.go
++++ b/cmd/gc/root_argv_test.go
+@@ -300,3 +300,77 @@ func TestNewRootCmdCompatibilityWrapperNeverConsultsAmbientArgs(t *testing.T) {
+ 		t.Fatal("compatibility root unexpectedly used ambient credential-helper argv to suppress discovery")
+ 	}
+ }
++
++// TestMemoNeverBeginsForLongLivedForms holds the list of long-lived entry points:
++// the forms that never begin the load memo. A long-lived form missing from the
++// list is the one unsafe error, so each form of the list is a row, with the
++// flags written the ways a caller can write them; the forms that must still
++// begin the memo are the false rows.
++func TestMemoNeverBeginsForLongLivedForms(t *testing.T) {
++	t.Parallel()
++
++	tests := []struct {
++		name string
++		args []string
++		want bool
++	}{
++		// The long-lived forms.
++		{"supervisor run", []string{"supervisor", "run"}, true},
++		{"supervisor run after a scope flag", []string{"--city", "/tmp/city", "supervisor", "run"}, true},
++		{"start --foreground", []string{"start", "--foreground"}, true},
++		{"start --controller", []string{"start", "--controller"}, true},
++		{"start with a path and --foreground", []string{"start", "/tmp/city", "--foreground"}, true},
++		{"start --foreground after a scope flag", []string{"--city=/tmp/city", "start", "--foreground"}, true},
++		{"convoy control --serve", []string{"convoy", "control", "--serve"}, true},
++		{"convoy control --follow value", []string{"convoy", "control", "--follow", "agent"}, true},
++		{"convoy control --follow=value", []string{"convoy", "control", "--follow=agent"}, true},
++		{"events --follow", []string{"events", "--follow"}, true},
++		{"events --watch", []string{"events", "--watch"}, true},
++		{"events with a flag before --follow", []string{"events", "--type", "x", "--follow"}, true},
++		{"events --watch after --since", []string{"events", "--since", "2m", "--watch"}, true},
++		{"session logs -f", []string{"session", "logs", "mayor", "-f"}, true},
++		{"session logs --follow", []string{"session", "logs", "--follow", "mayor"}, true},
++		{"supervisor logs -f", []string{"supervisor", "logs", "-f"}, true},
++		{"supervisor logs --follow", []string{"supervisor", "logs", "--follow"}, true},
++		{"trace tail", []string{"trace", "tail"}, true},
++		{"bd show --watch", []string{"bd", "show", "--watch", "demo-abc123"}, true},
++		{"bd show id --watch", []string{"bd", "show", "demo-abc123", "--watch"}, true},
++		{"bd show -w", []string{"bd", "show", "-w", "demo-abc123"}, true},
++		{"bd view id --watch", []string{"bd", "view", "demo-abc123", "--watch"}, true},
++		{"bd global flag before show --watch", []string{"bd", "--db", "/x", "show", "demo-abc123", "--watch"}, true},
++		{"bd show --current --watch", []string{"bd", "show", "--current", "--watch"}, true},
++		{"bd show --watch=true", []string{"bd", "show", "demo-abc123", "--watch=true"}, true},
++		{"nudge poll", []string{"nudge", "poll", "mayor"}, true},
++		{"session attach", []string{"session", "attach", "mayor"}, true},
++		{"session attach after a scope flag", []string{"--rig", "tower", "session", "attach", "mayor"}, true},
++
++		// Forms that begin the memo.
++		{"bd show", []string{"bd", "show", "demo-abc123"}, false},
++		{"bd view", []string{"bd", "view", "demo-abc123"}, false},
++		{"bd global flag before show", []string{"bd", "--db", "/x", "show", "demo-abc123"}, false},
++		{"bd list ignores a watch-looking value", []string{"bd", "list", "--watch"}, false},
++		{"mail check", []string{"mail", "check"}, false},
++		{"events --since 2m", []string{"events", "--since", "2m"}, false},
++		{"events", []string{"events"}, false},
++		{"hook run", []string{"hook", "run", "--", "mail", "check"}, false},
++		{"version", []string{"version"}, false},
++		{"plain start", []string{"start"}, false},
++		{"plain start with a path", []string{"start", "/tmp/city"}, false},
++		{"nudge drain", []string{"nudge", "drain"}, false},
++		{"session logs without follow", []string{"session", "logs", "mayor"}, false},
++		{"supervisor logs without follow", []string{"supervisor", "logs"}, false},
++		{"trace show", []string{"trace", "show"}, false},
++		{"session list", []string{"session", "list"}, false},
++		{"convoy control one bead", []string{"convoy", "control", "demo-abc123"}, false},
++		{"no arguments", nil, false},
++	}
++
++	for _, test := range tests {
++		t.Run(test.name, func(t *testing.T) {
++			t.Parallel()
++			if got := memoNeverBegins(test.args); got != test.want {
++				t.Fatalf("memoNeverBegins(%q) = %t, want %t", test.args, got, test.want)
++			}
++		})
++	}
++}
+diff --git a/internal/config/BUILD.bazel b/internal/config/BUILD.bazel
+index 091ab84b5e2342fa74adb3baeaa043cecd3fbf99..6bf2b7c564ef2aeba4312851b43ee8084cc2ab52 100644
+--- a/internal/config/BUILD.bazel
++++ b/internal/config/BUILD.bazel
+@@ -27,6 +27,10 @@ go_library(
+         "legacy_detector.go",
+         "legacy_v1_surfaces.go",
+         "legacy_workspace_warnings.go",
++        "load_memo.go",
++        "load_memo_copy.go",
++        "load_memo_stat_linux.go",
++        "load_memo_stat_other.go",
+         "named_sessions.go",
+         "namepool.go",
+         "openoption_other.go",
+@@ -122,6 +126,9 @@ go_test(
+         "compose_beads_test.go",
+         "compose_storage_test.go",
+         "compose_test.go",
++        "load_memo_copy_test.go",
++        "load_memo_test.go",
++        "main_test.go",
+         "config_jq_windows_test.go",
+         "config_test.go",
+         "context_advisory_test.go",
+diff --git a/internal/config/compose.go b/internal/config/compose.go
+index 0925c0472996d419a1637b0e5406259fac5c93b2..62a56e92379ed21f9bd59ffc2037b8e0e85715c5 100644
+--- a/internal/config/compose.go
++++ b/internal/config/compose.go
+@@ -144,7 +144,14 @@ func LoadWithIncludes(fs fsys.FS, path string, extraIncludes ...string) (*City,
+ }
+ 
+ // LoadWithIncludesOptions loads a city.toml with the supplied load options.
++// Inside a BeginLoadMemo scope a repeat load of the same city is served from
++// the first, as a deep copy (see load_memo.go).
+ func LoadWithIncludesOptions(fs fsys.FS, path string, opts LoadOptions, extraIncludes ...string) (*City, *Provenance, error) {
++	return loadMemoized(fs, path, opts, extraIncludes, loadWithIncludesOptionsReal)
++}
++
++// loadWithIncludesOptionsReal does the load that LoadWithIncludesOptions memoizes.
++func loadWithIncludesOptionsReal(fs fsys.FS, path string, opts LoadOptions, extraIncludes ...string) (*City, *Provenance, error) {
+ 	// Convention trees are hashed before the load reads them so an edit that
+ 	// lands mid-load cannot be stamped with a revision newer than the
+ 	// content loaded (see conventionRevisionInputs).
+diff --git a/internal/config/endpoint_compat_edit.go b/internal/config/endpoint_compat_edit.go
+index 08a1742b04724e3c7e438bd230d846632e70593b..3b04c0889468bedb6f58f4832b367142244157a5 100644
+--- a/internal/config/endpoint_compat_edit.go
++++ b/internal/config/endpoint_compat_edit.go
+@@ -41,6 +41,7 @@ type CityEndpointKeyEdit struct {
+ // struct rewrite in that case, so exotic layouts keep the old behavior
+ // instead of risking a corrupt write.
+ func ApplyCityEndpointKeyEditsInPlace(fs fsys.FS, tomlPath string, edits []CityEndpointKeyEdit) (bool, error) {
++	defer ResetLoadMemo()
+ 	writePath, err := fsys.ResolveSymlinks(fs, tomlPath)
+ 	if err != nil {
+ 		return false, fmt.Errorf("resolving %s for in-place edit: %w", tomlPath, err)
+diff --git a/internal/config/load_memo.go b/internal/config/load_memo.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..06c593bebb1c987742004d4ca18e81847e936d65
+--- /dev/null
++++ b/internal/config/load_memo.go
+@@ -0,0 +1,349 @@
++package config
++
++import (
++	"fmt"
++	"os"
++	"path/filepath"
++	"slices"
++	"sync"
++	"sync/atomic"
++	"time"
++
++	"github.com/gastownhall/gascity/internal/fsys"
++)
++
++// The load memo makes one command invocation compose the city config once.
++//
++// A command such as `gc bd show` loads the composed city several times in one
++// process: each load reads city.toml, every pack and every convention tree, and
++// each is the same answer. The invocation's entry point takes the memo's slot
++// with BeginLoadMemo; until it calls the returned end, LoadWithIncludesOptions
++// serves a second load of the same city from the first, through a deep copy,
++// because callers change their config in place.
++//
++// The memo is deliberately narrow. There is one slot per process, so a second
++// Begin while it is held cannot be told from a second invocation sharing the
++// process: it marks the held memo contested, and a contested memo serves and
++// stores nothing until its owner ends. Only a load over the real filesystem,
++// with no extra includes and with provider references required, is stored. An
++// entry is never served past loadMemoMaxAge, and only while the sources it was
++// built from still match what was read at store: the size, modification time,
++// inode and change time of every file the load read (Provenance.Sources) and of
++// pack.toml, packs.lock, .gc/site.toml and the implicit-import file, and the
++// absence of each member that was absent. A write by gc itself that the set
++// does not see resets the memo (ResetLoadMemo).
++//
++// Two switches are read at Begin. GC_NO_LOAD_MEMO=1 keeps the slot empty, so
++// every load is real. GC_LOAD_MEMO_VERIFY=1 makes each hit recompute
++// checksumCity of the stored master and fail when it differs from the one taken
++// at store, which shows that a caller's copy shared storage with the master.
++//
++// A panic inside the memo's own code (the copy, the checksum) is recovered and
++// the load falls through to a real one. An error from the real load is returned
++// and never stored.
++
++// loadMemoMaxAge is how long an entry may serve. A lookup older than this is a
++// miss.
++const loadMemoMaxAge = 10 * time.Second
++
++// Seams for the tests; production leaves them as they are.
++var (
++	// loadMemoNow is the clock the age bound reads.
++	loadMemoNow = time.Now
++	// loadMemoCopyCity is the copier a store and a hit use.
++	loadMemoCopyCity = copyCity
++	// loadMemoAfterStore is called with the master just stored, after its
++	// checksum was taken.
++	loadMemoAfterStore = func(*City, *Provenance) {}
++)
++
++// loadMemoSlot is the process's one memo, nil between invocations.
++var loadMemoSlot atomic.Pointer[loadMemo]
++
++// loadMemoRealLoads counts the loads that did the work: a miss, a load outside
++// a Begin and a load the memo declines.
++var loadMemoRealLoads atomic.Int64
++
++// LoadMemoRealLoads returns how many real loads LoadWithIncludesOptions has done
++// in this process. A caller reads it as a difference around the work it counts.
++func LoadMemoRealLoads() int64 { return loadMemoRealLoads.Load() }
++
++// loadMemoKey is what makes two loads the same load: the city.toml made absolute
++// and cleaned, and the two options that change the composed result. GC_HOME and
++// HOME are not in it; a process does not change them between its loads.
++// SkipRevisionSnapshot and RepoCacheNonBlocking are not in it either: the first
++// is held on the entry and the second changes only whether a load can wait.
++type loadMemoKey struct {
++	path                   string
++	legacyOrderLayouts     bool
++	suppressOrderDeprecate bool
++}
++
++// loadMemoFile is one file of an entry's validation set as it was at store: its
++// size, modification time, and, where the platform reports them, its inode and
++// change time. A file that did not exist is recorded as absent, and a hit
++// requires it to be absent still.
++type loadMemoFile struct {
++	path    string
++	exists  bool
++	size    int64
++	modTime time.Time
++	inode   uint64
++	ctime   int64 // nanoseconds; 0 where the platform does not report it
++}
++
++// statLoadMemoFile reads one file's identity. A file that does not exist is not
++// an error; any other failure is, and the caller does not store the entry.
++func statLoadMemoFile(path string) (loadMemoFile, error) {
++	info, err := os.Stat(path)
++	if err != nil {
++		if os.IsNotExist(err) {
++			return loadMemoFile{path: path}, nil
++		}
++		return loadMemoFile{}, err
++	}
++	inode, ctime := loadMemoFileIdentity(info)
++	return loadMemoFile{path: path, exists: true, size: info.Size(), modTime: info.ModTime(), inode: inode, ctime: ctime}, nil
++}
++
++// loadMemoValidationSet is every file whose state decides whether a stored load
++// is still the load a caller would get: the files the load read (its
++// Provenance.Sources: city.toml, its includes, the city's pack.toml, the
++// implicit-import file when it was used) and the ones it consults and may not
++// find (the city's pack.toml, packs.lock, .gc/site.toml, the implicit-import
++// file). The second group is recorded absent when absent. The set is the files
++// a stat can validate; the writers of the rest (agents/*/agent.toml, orders/,
++// the formula directories and the pack caches) call ResetLoadMemo.
++func loadMemoValidationSet(cityTomlPath string, sources []string) ([]loadMemoFile, error) {
++	cityRoot := filepath.Dir(cityTomlPath)
++	paths := slices.Clone(sources)
++	paths = append(paths,
++		filepath.Join(cityRoot, "pack.toml"),
++		filepath.Join(cityRoot, "packs.lock"),
++		SiteBindingPath(cityRoot),
++	)
++	if p := implicitImportPath(); p != "" {
++		paths = append(paths, p)
++	}
++	seen := make(map[string]bool, len(paths))
++	set := make([]loadMemoFile, 0, len(paths))
++	for _, p := range paths {
++		if seen[p] {
++			continue
++		}
++		seen[p] = true
++		f, err := statLoadMemoFile(p)
++		if err != nil {
++			return nil, err // a file that cannot be stat'ed cannot be validated
++		}
++		set = append(set, f)
++	}
++	return set, nil
++}
++
++// loadMemoEntry is one stored load. cfg and prov are the master: they are never
++// handed out and never changed, and every hit is a copy of them.
++type loadMemoEntry struct {
++	cfg      *City
++	prov     *Provenance
++	snapshot bool           // the load built the revision snapshot
++	files    []loadMemoFile // the validation set
++	stored   time.Time
++	sum      string // checksumCity of the master at store; empty unless verifying
++}
++
++type loadMemo struct {
++	verify    bool
++	contested atomic.Bool
++
++	mu      sync.Mutex
++	entries map[loadMemoKey]*loadMemoEntry
++}
++
++// BeginLoadMemo takes the process's memo slot for one invocation and returns the
++// function that empties it. The function is safe to call more than once. When
++// GC_NO_LOAD_MEMO=1 the slot stays empty. When the slot is already held, the
++// held memo becomes contested and the returned function does nothing.
++func BeginLoadMemo() (end func()) {
++	if os.Getenv("GC_NO_LOAD_MEMO") == "1" {
++		return func() {}
++	}
++	m := &loadMemo{
++		verify:  os.Getenv("GC_LOAD_MEMO_VERIFY") == "1",
++		entries: map[loadMemoKey]*loadMemoEntry{},
++	}
++	if loadMemoSlot.CompareAndSwap(nil, m) {
++		return func() { loadMemoSlot.CompareAndSwap(m, nil) }
++	}
++	if held := loadMemoSlot.Load(); held != nil {
++		held.contested.Store(true)
++	}
++	return func() {}
++}
++
++// loadMemoized is LoadWithIncludesOptions with the memo in front of load.
++func loadMemoized(
++	fs fsys.FS, path string, opts LoadOptions, extraIncludes []string,
++	load func(fsys.FS, string, LoadOptions, ...string) (*City, *Provenance, error),
++) (*City, *Provenance, error) {
++	m := loadMemoSlot.Load()
++	if m == nil {
++		loadMemoRealLoads.Add(1)
++		return load(fs, path, opts, extraIncludes...)
++	}
++	key, ok := loadMemoKeyFor(fs, path, opts, extraIncludes)
++	if !ok || m.contested.Load() {
++		loadMemoRealLoads.Add(1)
++		return load(fs, path, opts, extraIncludes...)
++	}
++
++	if cfg, prov, hit, err := m.serve(key, opts); err != nil {
++		return nil, nil, err
++	} else if hit {
++		return cfg, prov, nil
++	}
++
++	loadMemoRealLoads.Add(1)
++	cfg, prov, err := load(fs, path, opts, extraIncludes...)
++	if err != nil {
++		return cfg, prov, err
++	}
++	// Re-read the contest: a Begin that arrived during the load contested it.
++	if !m.contested.Load() {
++		m.store(key, cfg, prov)
++	}
++	return cfg, prov, nil
++}
++
++// loadMemoKeyFor reports whether a load may use the memo at all, and its key. A
++// load is left out when it is not over the real filesystem (the memo stats
++// files; a fake has none), has extra includes, tolerates missing provider
++// references (a repair tool's partial view must not serve a whole one), or
++// defers rig patches (an internal pass that returns a half-built config).
++func loadMemoKeyFor(fs fsys.FS, path string, opts LoadOptions, extraIncludes []string) (loadMemoKey, bool) {
++	if !loadMemoUsesOSFS(fs) || len(extraIncludes) > 0 ||
++		opts.AllowMissingProviderReferences || opts.deferRigPatches || opts.deferredRigPatches != nil {
++		return loadMemoKey{}, false
++	}
++	abs, err := filepath.Abs(path)
++	if err != nil {
++		return loadMemoKey{}, false
++	}
++	return loadMemoKey{
++		path:                   filepath.Clean(abs),
++		legacyOrderLayouts:     opts.allowLegacyOrderLayouts,
++		suppressOrderDeprecate: opts.SuppressDeprecatedOrderWarnings,
++	}, true
++}
++
++// loadMemoUsesOSFS is cmd/gc's usesOSFS: the real filesystem and nothing else.
++// internal/config cannot import it from package main.
++func loadMemoUsesOSFS(fs fsys.FS) bool {
++	switch fs.(type) {
++	case fsys.OSFS, *fsys.OSFS:
++		return true
++	default:
++		return false
++	}
++}
++
++// serve returns a copy of the stored load for key when one is valid for opts.
++// hit is false when there is none or when the memo's own code panicked; err is
++// set only by the verify switch.
++func (m *loadMemo) serve(key loadMemoKey, opts LoadOptions) (cfg *City, prov *Provenance, hit bool, err error) {
++	defer func() {
++		if recover() != nil {
++			cfg, prov, hit, err = nil, nil, false, nil
++		}
++	}()
++
++	m.mu.Lock()
++	e := m.entries[key]
++	m.mu.Unlock()
++	if e == nil {
++		return nil, nil, false, nil
++	}
++	if loadMemoNow().Sub(e.stored) > loadMemoMaxAge {
++		return nil, nil, false, nil
++	}
++	if !opts.SkipRevisionSnapshot && !e.snapshot {
++		return nil, nil, false, nil
++	}
++	if !e.filesUnchanged() {
++		return nil, nil, false, nil
++	}
++	if m.verify && checksumCity(e.cfg, e.prov) != e.sum {
++		return nil, nil, false, fmt.Errorf("load memo: the stored master config for %q changed after it was stored (GC_LOAD_MEMO_VERIFY=1)", key.path)
++	}
++
++	cfg, prov = new(City), new(Provenance)
++	loadMemoCopyCity(cfg, e.cfg)
++	copyProvenance(prov, e.prov)
++	return cfg, prov, true, nil
++}
++
++// store keeps a master copy of a successful load. It never fails the load: a
++// panic in the copy or the stat leaves the memo as it was.
++func (m *loadMemo) store(key loadMemoKey, cfg *City, prov *Provenance) {
++	defer func() { _ = recover() }()
++
++	e := &loadMemoEntry{
++		cfg:      new(City),
++		prov:     new(Provenance),
++		snapshot: prov.revisionSnapshot != nil,
++	}
++	loadMemoCopyCity(e.cfg, cfg)
++	copyProvenance(e.prov, prov)
++	files, err := loadMemoValidationSet(key.path, prov.Sources)
++	if err != nil {
++		return
++	}
++	e.files = files
++	if m.verify {
++		e.sum = checksumCity(e.cfg, e.prov)
++	}
++	e.stored = loadMemoNow()
++
++	m.mu.Lock()
++	m.entries[key] = e
++	m.mu.Unlock()
++
++	loadMemoAfterStore(e.cfg, e.prov)
++}
++
++// filesUnchanged reports whether every file of the validation set is as it was at
++// store: the same size, modification time, inode and change time, and a file
++// recorded absent still absent. The set is stat'ed after the load, so an edit
++// that lands during the load can be stamped as unchanged; the age bound caps how
++// long such an entry serves.
++func (e *loadMemoEntry) filesUnchanged() bool {
++	for _, was := range e.files {
++		now, err := statLoadMemoFile(was.path)
++		if err != nil || !was.sameAs(now) {
++			return false
++		}
++	}
++	return true
++}
++
++// sameAs reports whether two stats of one path describe the same file in the
++// same state. time.Time is compared with Equal, not ==.
++func (f loadMemoFile) sameAs(o loadMemoFile) bool {
++	return f.exists == o.exists && f.size == o.size && f.modTime.Equal(o.modTime) &&
++		f.inode == o.inode && f.ctime == o.ctime
++}
++
++// ResetLoadMemo empties the active memo, if there is one. Every writer of a file
++// the next load reads, or of a cache it reads through, calls it after the write,
++// so that a write the validation set cannot see (the shared pack cache is not in
++// it) is still seen by the next load in the same invocation. It does nothing
++// outside a Begin.
++func ResetLoadMemo() {
++	m := loadMemoSlot.Load()
++	if m == nil {
++		return
++	}
++	m.mu.Lock()
++	clear(m.entries)
++	m.mu.Unlock()
++}
+diff --git a/internal/config/load_memo_copy.go b/internal/config/load_memo_copy.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..29b416b2457963378484782448e588274d1d4a51
+--- /dev/null
++++ b/internal/config/load_memo_copy.go
+@@ -0,0 +1,218 @@
++package config
++
++import (
++	"bytes"
++	"crypto/sha256"
++	"encoding/hex"
++	"fmt"
++	"maps"
++	"reflect"
++	"slices"
++	"sort"
++	"strconv"
++)
++
++// copyCity makes dst a deep copy of src: no map, slice or pointer reachable
++// from dst is shared with src. The load memo serves every hit through it, so a
++// caller that changes its config in place (resolveRigPaths, the Dolt host and
++// port) never changes the stored master or another caller's copy.
++//
++// *dst = *src carries the unexported scalars of Agent (source and layout); the
++// walk then makes new every map, slice and pointer in the exported fields.
++// TestCopierCoversEveryFieldKind fails on a field kind or an unexported field
++// this does not handle.
++func copyCity(dst, src *City) {
++	copyValue(reflect.ValueOf(dst).Elem(), reflect.ValueOf(src).Elem())
++}
++
++// copyValue sets dst, which must be settable, to a deep copy of src.
++func copyValue(dst, src reflect.Value) {
++	switch src.Kind() {
++	case reflect.Struct:
++		// Carries the unexported fields; the exported ones are copied below.
++		dst.Set(src)
++		for i := 0; i < src.NumField(); i++ {
++			if src.Type().Field(i).IsExported() {
++				copyValue(dst.Field(i), src.Field(i))
++			}
++		}
++	case reflect.Pointer:
++		if src.IsNil() {
++			dst.Set(src)
++			return
++		}
++		p := reflect.New(src.Type().Elem())
++		copyValue(p.Elem(), src.Elem())
++		dst.Set(p)
++	case reflect.Slice:
++		if src.IsNil() {
++			dst.Set(src)
++			return
++		}
++		s := reflect.MakeSlice(src.Type(), src.Len(), src.Len())
++		for i := 0; i < src.Len(); i++ {
++			copyValue(s.Index(i), src.Index(i))
++		}
++		dst.Set(s)
++	case reflect.Map:
++		if src.IsNil() {
++			dst.Set(src)
++			return
++		}
++		m := reflect.MakeMapWithSize(src.Type(), src.Len())
++		iter := src.MapRange()
++		for iter.Next() {
++			k := reflect.New(src.Type().Key()).Elem()
++			copyValue(k, iter.Key())
++			e := reflect.New(src.Type().Elem()).Elem()
++			copyValue(e, iter.Value())
++			m.SetMapIndex(k, e)
++		}
++		dst.Set(m)
++	default:
++		dst.Set(src)
++	}
++}
++
++// copyProvenance makes dst a deep copy of src, field by field: Provenance's
++// two unexported fields are what a walk over exported fields would miss, so
++// they are copied here by hand.
++func copyProvenance(dst, src *Provenance) {
++	dst.Root = src.Root
++	dst.Sources = slices.Clone(src.Sources)
++	dst.Imports = maps.Clone(src.Imports)
++	dst.StorageFragments = slices.Clone(src.StorageFragments)
++	dst.Agents = maps.Clone(src.Agents)
++	dst.Rigs = maps.Clone(src.Rigs)
++	dst.Workspace = maps.Clone(src.Workspace)
++	dst.Warnings = slices.Clone(src.Warnings)
++	dst.sourceContents = cloneByteMap(src.sourceContents)
++	dst.revisionSnapshot = copyRevisionSnapshot(src.revisionSnapshot)
++}
++
++func copyRevisionSnapshot(src *revisionSnapshot) *revisionSnapshot {
++	if src == nil {
++		return nil
++	}
++	return &revisionSnapshot{
++		dirHashes:      maps.Clone(src.dirHashes),
++		fileContents:   cloneByteMap(src.fileContents),
++		fileKnown:      maps.Clone(src.fileKnown),
++		conventionDirs: slices.Clone(src.conventionDirs),
++	}
++}
++
++// cloneByteMap copies a map whose values are byte slices, and the slices.
++func cloneByteMap(src map[string][]byte) map[string][]byte {
++	if src == nil {
++		return nil
++	}
++	dst := make(map[string][]byte, len(src))
++	for k, v := range src {
++		dst[k] = slices.Clone(v)
++	}
++	return dst
++}
++
++// checksumCity returns the hex SHA-256 of a reflection encoding of the
++// config and the provenance, for the memo's verify switch. The switch takes it
++// of the stored master, before a hit and after the caller's changes to its
++// copy, and a difference shows that the copy shared storage with the master.
++// It is not taken of the caller's copy.
++//
++// It encodes by reflection, not with encoding/json: City carries dozens of
++// resolved fields tagged json:"-" (the pack directories, the discovered
++// commands and doctors, the import bindings), and Provenance's two unexported
++// fields hold the sources' bytes and the revision snapshot. A change to any of
++// them must change the checksum, and json.Marshal would skip them. Map keys are
++// sorted, a nil slice or map differs from an empty one, and every field is
++// named, so equal values give equal checksums.
++func checksumCity(cfg *City, prov *Provenance) string {
++	var buf bytes.Buffer
++	buf.WriteString("city:")
++	writeCanonical(&buf, reflect.ValueOf(cfg))
++	buf.WriteString("\nprovenance:")
++	writeCanonical(&buf, reflect.ValueOf(prov))
++	sum := sha256.Sum256(buf.Bytes())
++	return hex.EncodeToString(sum[:])
++}
++
++// writeCanonical encodes v. It reads through the kind accessors only, which
++// work on unexported fields.
++func writeCanonical(buf *bytes.Buffer, v reflect.Value) {
++	switch v.Kind() {
++	case reflect.Bool:
++		buf.WriteString(strconv.FormatBool(v.Bool()))
++	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
++		buf.WriteString(strconv.FormatInt(v.Int(), 10))
++	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
++		buf.WriteString(strconv.FormatUint(v.Uint(), 10))
++	case reflect.Float32, reflect.Float64:
++		buf.WriteString(strconv.FormatFloat(v.Float(), 'g', -1, 64))
++	case reflect.String:
++		buf.WriteString(strconv.Quote(v.String()))
++	case reflect.Pointer:
++		// A nil pointer and a pointer to a nil slice or map are different
++		// values, so the pointer's own marks keep their encodings apart.
++		if v.IsNil() {
++			buf.WriteString("nil-pointer")
++			return
++		}
++		buf.WriteByte('&')
++		writeCanonical(buf, v.Elem())
++	case reflect.Slice:
++		if v.IsNil() {
++			buf.WriteString("null")
++			return
++		}
++		buf.WriteByte('[')
++		for i := 0; i < v.Len(); i++ {
++			if i > 0 {
++				buf.WriteByte(',')
++			}
++			writeCanonical(buf, v.Index(i))
++		}
++		buf.WriteByte(']')
++	case reflect.Map:
++		if v.IsNil() {
++			buf.WriteString("null")
++			return
++		}
++		type entry struct{ key, val string }
++		entries := make([]entry, 0, v.Len())
++		iter := v.MapRange()
++		for iter.Next() {
++			var k, e bytes.Buffer
++			writeCanonical(&k, iter.Key())
++			writeCanonical(&e, iter.Value())
++			entries = append(entries, entry{k.String(), e.String()})
++		}
++		sort.Slice(entries, func(i, j int) bool { return entries[i].key < entries[j].key })
++		buf.WriteByte('{')
++		for i, e := range entries {
++			if i > 0 {
++				buf.WriteByte(',')
++			}
++			buf.WriteString(e.key)
++			buf.WriteByte(':')
++			buf.WriteString(e.val)
++		}
++		buf.WriteByte('}')
++	case reflect.Struct:
++		buf.WriteByte('{')
++		for i := 0; i < v.NumField(); i++ {
++			if i > 0 {
++				buf.WriteByte(',')
++			}
++			buf.WriteString(strconv.Quote(v.Type().Field(i).Name))
++			buf.WriteByte(':')
++			writeCanonical(buf, v.Field(i))
++		}
++		buf.WriteByte('}')
++	default:
++		// TestCopierCoversEveryFieldKind keeps the graphs free of other
++		// kinds. One that slips in is encoded as its kind alone, so its value
++		// is not part of the checksum.
++		fmt.Fprintf(buf, "<%s>", v.Kind())
++	}
++}
+diff --git a/internal/config/load_memo_copy_test.go b/internal/config/load_memo_copy_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..7daa96708b486f8248df328c4dd04176ed19a30a
+--- /dev/null
++++ b/internal/config/load_memo_copy_test.go
+@@ -0,0 +1,348 @@
++package config
++
++import (
++	"fmt"
++	"reflect"
++	"sort"
++	"strings"
++	"testing"
++)
++
++// copierUnexportedAllowList names the unexported fields the copier handles
++// without a reflection walk: Agent's two enum scalars travel with *dst = *src,
++// and Provenance's two unexported fields are copied by hand, as is every field
++// of the revision snapshot. A new unexported field anywhere else in the
++// graphs fails TestCopierCoversEveryFieldKind until it is decided here and in
++// the copier.
++var copierUnexportedAllowList = map[string]bool{
++	"Agent.source":                    true,
++	"Agent.layout":                    true,
++	"Provenance.sourceContents":       true,
++	"Provenance.revisionSnapshot":     true,
++	"revisionSnapshot.dirHashes":      true,
++	"revisionSnapshot.fileContents":   true,
++	"revisionSnapshot.fileKnown":      true,
++	"revisionSnapshot.conventionDirs": true,
++}
++
++// TestCopierCoversEveryFieldKind walks the type graphs of City and Provenance
++// and fails on any kind the copier does not handle (bool, the integer and
++// float kinds, string, map, pointer, slice and struct) and on any unexported
++// field that is not on the allow-list. It guards the copier as
++// TestAgentCloneIsDeep guards Agent.Clone: a field added upstream that the
++// copier would share, or silently zero, fails here instead.
++func TestCopierCoversEveryFieldKind(t *testing.T) {
++	seen := map[reflect.Type]bool{}
++	var problems []string
++	var walk func(path string, tp reflect.Type)
++	walk = func(path string, tp reflect.Type) {
++		switch tp.Kind() {
++		case reflect.Bool,
++			reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
++			reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr,
++			reflect.Float32, reflect.Float64,
++			reflect.String:
++			return
++		case reflect.Pointer, reflect.Slice:
++			walk(path+"[]", tp.Elem())
++		case reflect.Map:
++			walk(path+"{key}", tp.Key())
++			walk(path+"{}", tp.Elem())
++		case reflect.Struct:
++			if seen[tp] {
++				return
++			}
++			seen[tp] = true
++			for i := 0; i < tp.NumField(); i++ {
++				f := tp.Field(i)
++				name := tp.Name() + "." + f.Name
++				if !f.IsExported() && !copierUnexportedAllowList[name] {
++					problems = append(problems, fmt.Sprintf("%s (%s): unexported field not on the allow-list", path+"."+f.Name, tp))
++					continue
++				}
++				if name == "Agent.source" || name == "Agent.layout" {
++					// These travel with *dst = *src; a reference kind would be shared.
++					switch f.Type.Kind() {
++					case reflect.Map, reflect.Slice, reflect.Pointer:
++						problems = append(problems, fmt.Sprintf("%s (%s): carried by *dst = *src, so it must stay a scalar, not %s", path+"."+f.Name, tp, f.Type.Kind()))
++						continue
++					}
++				}
++				walk(path+"."+f.Name, f.Type)
++			}
++		default:
++			problems = append(problems, fmt.Sprintf("%s: kind %s is outside the kinds the copier handles", path, tp.Kind()))
++		}
++	}
++	walk("City", reflect.TypeOf(City{}))
++	walk("Provenance", reflect.TypeOf(Provenance{}))
++	sort.Strings(problems)
++	for _, p := range problems {
++		t.Error(p)
++	}
++}
++
++// fillValue gives v non-zero content: every exported field of every struct is
++// set, every map and slice holds one element, every pointer points at a new
++// value. A pointer to a type already being filled further up is left nil, so a
++// recursive type ends. Unexported fields stay zero; the callers set those they
++// own.
++func fillValue(v reflect.Value, onPath map[reflect.Type]bool, n *int) {
++	switch v.Kind() {
++	case reflect.Bool:
++		v.SetBool(true)
++	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
++		v.SetInt(7)
++	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
++		v.SetUint(7)
++	case reflect.Float32, reflect.Float64:
++		v.SetFloat(1.5)
++	case reflect.String:
++		*n++
++		v.SetString(fmt.Sprintf("s%d", *n))
++	case reflect.Slice:
++		s := reflect.MakeSlice(v.Type(), 1, 1)
++		fillValue(s.Index(0), onPath, n)
++		v.Set(s)
++	case reflect.Map:
++		m := reflect.MakeMapWithSize(v.Type(), 1)
++		k := reflect.New(v.Type().Key()).Elem()
++		fillValue(k, onPath, n)
++		e := reflect.New(v.Type().Elem()).Elem()
++		fillValue(e, onPath, n)
++		m.SetMapIndex(k, e)
++		v.Set(m)
++	case reflect.Pointer:
++		if onPath[v.Type().Elem()] {
++			return
++		}
++		p := reflect.New(v.Type().Elem())
++		fillValue(p.Elem(), onPath, n)
++		v.Set(p)
++	case reflect.Struct:
++		if onPath[v.Type()] {
++			return
++		}
++		onPath[v.Type()] = true
++		for i := 0; i < v.NumField(); i++ {
++			if f := v.Field(i); f.CanSet() {
++				fillValue(f, onPath, n)
++			}
++		}
++		delete(onPath, v.Type())
++	}
++}
++
++// assertNoSharedStorage fails for every map, slice and pointer reachable from
++// src that has the same address in dst. Unexported fields are read, not set,
++// so it walks the whole graph.
++func assertNoSharedStorage(t *testing.T, path string, src, dst reflect.Value) {
++	t.Helper()
++	switch src.Kind() {
++	case reflect.Map:
++		if src.IsNil() {
++			return
++		}
++		if dst.IsNil() || src.Pointer() == dst.Pointer() {
++			t.Errorf("%s: map shares storage with its source (or is nil in the copy)", path)
++			return
++		}
++		for _, k := range src.MapKeys() {
++			assertNoSharedStorage(t, fmt.Sprintf("%s[%v]", path, k), src.MapIndex(k), dst.MapIndex(k))
++		}
++	case reflect.Slice:
++		if src.IsNil() {
++			return
++		}
++		if dst.IsNil() || (src.Len() > 0 && src.Pointer() == dst.Pointer()) {
++			t.Errorf("%s: slice shares storage with its source (or is nil in the copy)", path)
++			return
++		}
++		for i := 0; i < src.Len() && i < dst.Len(); i++ {
++			assertNoSharedStorage(t, fmt.Sprintf("%s[%d]", path, i), src.Index(i), dst.Index(i))
++		}
++	case reflect.Pointer:
++		if src.IsNil() {
++			return
++		}
++		if dst.IsNil() || src.Pointer() == dst.Pointer() {
++			t.Errorf("%s: pointer shares its target with the source (or is nil in the copy)", path)
++			return
++		}
++		assertNoSharedStorage(t, path, src.Elem(), dst.Elem())
++	case reflect.Struct:
++		for i := 0; i < src.NumField(); i++ {
++			assertNoSharedStorage(t, path+"."+src.Type().Field(i).Name, src.Field(i), dst.Field(i))
++		}
++	}
++}
++
++// countReferences counts the maps, slices and pointers reachable from v, so a
++// fixture that fills nothing cannot pass the sharing check vacuously.
++func countReferences(v reflect.Value) int {
++	n := 0
++	switch v.Kind() {
++	case reflect.Map:
++		if !v.IsNil() {
++			n++
++			for _, k := range v.MapKeys() {
++				n += countReferences(v.MapIndex(k))
++			}
++		}
++	case reflect.Slice:
++		if !v.IsNil() {
++			n++
++			for i := 0; i < v.Len(); i++ {
++				n += countReferences(v.Index(i))
++			}
++		}
++	case reflect.Pointer:
++		if !v.IsNil() {
++			n++
++			n += countReferences(v.Elem())
++		}
++	case reflect.Struct:
++		for i := 0; i < v.NumField(); i++ {
++			n += countReferences(v.Field(i))
++		}
++	}
++	return n
++}
++
++// populatedProvenance fills every exported field of Provenance by reflection,
++// so a field added upstream is non-zero in the fixture and a copier that drops
++// it fails reflect.DeepEqual; it then writes realistic values over the fields
++// that exist today and sets the unexported ones, which fillValue leaves zero.
++func populatedProvenance() Provenance {
++	var p Provenance
++	n := 0
++	fillValue(reflect.ValueOf(&p).Elem(), map[reflect.Type]bool{}, &n)
++	p.Root = "/city/city.toml"
++	p.Sources = []string{"/city/city.toml", "/city/frag.toml"}
++	p.Imports = map[string]string{"gastown": "/city/city.toml"}
++	p.Agents = map[string]string{"mayor": "/city/city.toml"}
++	p.Rigs = map[string]string{"app": "/city/frag.toml"}
++	p.Workspace = map[string]string{"name": "/city/city.toml"}
++	p.Warnings = []string{"a warning"}
++	p.sourceContents = map[string][]byte{
++		"/city/city.toml": []byte("[workspace]\nname = \"c\"\n"),
++		"/city/frag.toml": []byte("[[rigs]]\nname = \"app\"\n"),
++	}
++	// Fill the snapshot by reflection first, so an exported field added to it
++	// is non-zero here and a copy that drops it fails reflect.DeepEqual.
++	snap := &revisionSnapshot{}
++	fillValue(reflect.ValueOf(snap).Elem(), map[reflect.Type]bool{}, &n)
++	snap.dirHashes = map[string]string{"/city/packs/p": "abc"}
++	snap.fileContents = map[string][]byte{"/city/packs/p/pack.toml": []byte("[pack]\n")}
++	snap.fileKnown = map[string]bool{"/city/packs/p/pack.toml": true, "/city/none": false}
++	snap.conventionDirs = []string{"agents", "formulas"}
++	p.revisionSnapshot = snap
++	return p
++}
++
++// TestCopyCityIsDeep fills a City through every exported field, copies it, and
++// requires that no map, slice or pointer reachable from the source has the
++// same address in the copy, that the copy is reflect.DeepEqual to the source,
++// and that a change made to the copy reaches neither the source nor its
++// checksum.
++func TestCopyCityIsDeep(t *testing.T) {
++	var src City
++	n := 0
++	fillValue(reflect.ValueOf(&src).Elem(), map[reflect.Type]bool{}, &n)
++	if refs := countReferences(reflect.ValueOf(src)); refs < 10 {
++		t.Fatalf("the fixture holds %d maps, slices and pointers; fillValue is not filling the City", refs)
++	}
++
++	// fillValue cannot set unexported fields. Agent.source and Agent.layout
++	// travel by the struct-level set, so give them non-zero values here and
++	// hold them across the copy.
++	if len(src.Agents) == 0 {
++		t.Fatalf("the fixture holds no agents; fillValue is not filling City.Agents")
++	}
++	src.Agents[0].source = sourcePack
++	src.Agents[0].layout = layoutV2Convention
++
++	var dst City
++	copyCity(&dst, &src)
++
++	if dst.Agents[0].source != sourcePack {
++		t.Errorf("Agent.source did not travel with the copy: got %v, want %v", dst.Agents[0].source, sourcePack)
++	}
++	if dst.Agents[0].layout != layoutV2Convention {
++		t.Errorf("Agent.layout did not travel with the copy: got %v, want %v", dst.Agents[0].layout, layoutV2Convention)
++	}
++	if !reflect.DeepEqual(&src, &dst) {
++		t.Fatalf("the copy is not reflect.DeepEqual to the source")
++	}
++	assertNoSharedStorage(t, "City", reflect.ValueOf(src), reflect.ValueOf(dst))
++
++	prov := populatedProvenance()
++	before := checksumCity(&src, &prov)
++	if before == "" || checksumCity(&dst, &prov) != before {
++		t.Errorf("checksumCity of a copy differs from the source's, or is empty")
++	}
++	dst.Workspace.Name += "-changed"
++	if src.Workspace.Name == dst.Workspace.Name {
++		t.Fatalf("a change to the copy's workspace name reached the source")
++	}
++	if checksumCity(&dst, &prov) == before {
++		t.Errorf("checksumCity did not change when the city did")
++	}
++	if checksumCity(&src, &prov) != before {
++		t.Errorf("checksumCity of the source changed when only the copy did")
++	}
++
++	// A field tagged json:"-" is part of the config the memo serves; a change
++	// to it must change the checksum too.
++	var hidden City
++	copyCity(&hidden, &src)
++	hidden.ResolvedWorkspaceName += "-changed"
++	if checksumCity(&hidden, &prov) == before {
++		t.Errorf("checksumCity ignored a change to a json:\"-\" field")
++	}
++	// So must a change to Provenance's unexported bytes.
++	var changed Provenance
++	copyProvenance(&changed, &prov)
++	for _, b := range changed.sourceContents {
++		b[0] = 'X'
++	}
++	if checksumCity(&src, &changed) == before {
++		t.Errorf("checksumCity ignored a change to Provenance.sourceContents")
++	}
++}
++
++// TestCopyProvenanceIsDeep does the same for Provenance, whose unexported
++// sourceContents and revisionSnapshot are the fields a reflection walk over
++// exported fields would miss.
++func TestCopyProvenanceIsDeep(t *testing.T) {
++	src := populatedProvenance()
++	if refs := countReferences(reflect.ValueOf(src)); refs < 12 {
++		t.Fatalf("the fixture holds %d maps, slices and pointers; it no longer fills Provenance", refs)
++	}
++
++	var dst Provenance
++	copyProvenance(&dst, &src)
++
++	if !reflect.DeepEqual(&src, &dst) {
++		t.Fatalf("the copy is not reflect.DeepEqual to the source")
++	}
++	assertNoSharedStorage(t, "Provenance", reflect.ValueOf(src), reflect.ValueOf(dst))
++
++	// Changing the copy's bytes in place must not show in the source.
++	for _, b := range dst.sourceContents {
++		b[0] = 'X'
++	}
++	for _, b := range dst.revisionSnapshot.fileContents {
++		b[0] = 'X'
++	}
++	for path, b := range src.sourceContents {
++		if strings.HasPrefix(string(b), "X") {
++			t.Errorf("sourceContents[%q] changed through the copy", path)
++		}
++	}
++	for path, b := range src.revisionSnapshot.fileContents {
++		if strings.HasPrefix(string(b), "X") {
++			t.Errorf("revisionSnapshot.fileContents[%q] changed through the copy", path)
++		}
++	}
++}
+diff --git a/internal/config/load_memo_stat_linux.go b/internal/config/load_memo_stat_linux.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..c73b1000c6e58e93a541c8f4a2e9d70714ffca41
+--- /dev/null
++++ b/internal/config/load_memo_stat_linux.go
+@@ -0,0 +1,17 @@
++//go:build linux
++
++package config
++
++import (
++	"os"
++	"syscall"
++)
++
++// loadMemoFileIdentity returns the inode and change time of a stat, which a
++// rename that keeps size and modification time still changes.
++func loadMemoFileIdentity(info os.FileInfo) (inode uint64, ctime int64) {
++	if st, ok := info.Sys().(*syscall.Stat_t); ok {
++		return st.Ino, st.Ctim.Nano()
++	}
++	return 0, 0
++}
+diff --git a/internal/config/load_memo_stat_other.go b/internal/config/load_memo_stat_other.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..1e538952c1b574912381bb4c59d5c406a687d9da
+--- /dev/null
++++ b/internal/config/load_memo_stat_other.go
+@@ -0,0 +1,10 @@
++//go:build !linux
++
++package config
++
++import "os"
++
++// loadMemoFileIdentity reports no inode or change time on a platform where this
++// build does not read them; the validation then rests on size and modification
++// time, and on the resets that every writer of the validation set calls.
++func loadMemoFileIdentity(os.FileInfo) (inode uint64, ctime int64) { return 0, 0 }
+diff --git a/internal/config/load_memo_test.go b/internal/config/load_memo_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..1b6e6611eb870f3d59ddac9ad29722f475518209
+--- /dev/null
++++ b/internal/config/load_memo_test.go
+@@ -0,0 +1,753 @@
++package config
++
++import (
++	"bytes"
++	"errors"
++	"os"
++	"path/filepath"
++	"strconv"
++	"strings"
++	"sync"
++	"syscall"
++	"testing"
++	"time"
++
++	"github.com/gastownhall/gascity/internal/fsys"
++)
++
++// These tests drive the per-invocation load memo.
++//
++// The memo's surface, as the tests fix it:
++//
++//	BeginLoadMemo() (end func())   takes the package slot; a second Begin while it
++//	                               is held marks the held memo contested and returns
++//	                               an end that does nothing.
++//	LoadMemoRealLoads() int64      real loads LoadWithIncludesOptions has done in
++//	                               this process (a miss, a load outside a Begin, a
++//	                               load the memo declines), read as a delta.
++//
++// and its seams, all package variables:
++//
++//	loadMemoNow         func() time.Time                 the clock the age bound reads
++//	loadMemoCopyCity    func(dst, src *City)             the copier, copyCity
++//	loadMemoAfterStore  func(cfg *City, prov *Provenance) called with the master just stored
++//
++// and its switches, read at Begin: GC_NO_LOAD_MEMO=1 keeps the slot empty, and
++// GC_LOAD_MEMO_VERIFY=1 makes a hit fail with an error naming the load memo when
++// the master's checksumCity differs from the one taken at store.
++
++// memoCity writes a city.toml with one rig that pins a Dolt endpoint and returns
++// its path. It points GC_HOME and HOME into the test's directory so a load never
++// reads the machine's own.
++func memoCity(t *testing.T, name string) string {
++	t.Helper()
++	dir := t.TempDir()
++	t.Setenv("GC_HOME", filepath.Join(dir, "gchome"))
++	t.Setenv("HOME", filepath.Join(dir, "home"))
++	t.Setenv("GC_NO_LOAD_MEMO", "")
++	t.Setenv("GC_LOAD_MEMO_VERIFY", "")
++	writeTestFile(t, dir, "city.toml", `[workspace]
++name = "`+name+`"
++
++[[rigs]]
++name = "alpha"
++path = "alpha"
++dolt_host = "10.0.0.1"
++dolt_port = "3307"
++`)
++	return filepath.Join(dir, "city.toml")
++}
++
++// memoLoads counts the real loads done by fn.
++func memoLoads(fn func()) int64 {
++	before := LoadMemoRealLoads()
++	fn()
++	return LoadMemoRealLoads() - before
++}
++
++func memoLoad(t *testing.T, path string, opts LoadOptions) (*City, *Provenance) {
++	t.Helper()
++	cfg, prov, err := LoadWithIncludesOptions(fsys.OSFS{}, path, opts)
++	if err != nil {
++		t.Fatalf("LoadWithIncludesOptions(%q): %v", path, err)
++	}
++	return cfg, prov
++}
++
++func TestLoadMemoServesOneLoadPerBegin(t *testing.T) {
++	path := memoCity(t, "memo-one")
++	end := BeginLoadMemo()
++	defer end()
++
++	loads := memoLoads(func() {
++		for i := 0; i < 3; i++ {
++			cfg, prov := memoLoad(t, path, LoadOptions{})
++			if cfg.Workspace.Name != "memo-one" {
++				t.Fatalf("load %d: workspace = %q, want memo-one", i, cfg.Workspace.Name)
++			}
++			if prov == nil || prov.Root != path {
++				t.Fatalf("load %d: provenance root = %v, want %q", i, prov, path)
++			}
++		}
++	})
++	if loads != 1 {
++		t.Fatalf("three loads within one Begin made %d real loads, want 1", loads)
++	}
++}
++
++func TestLoadMemoOffWithoutBegin(t *testing.T) {
++	path := memoCity(t, "memo-off")
++	loads := memoLoads(func() {
++		for i := 0; i < 3; i++ {
++			memoLoad(t, path, LoadOptions{})
++		}
++	})
++	if loads != 3 {
++		t.Fatalf("three loads with no Begin made %d real loads, want 3", loads)
++	}
++}
++
++func TestLoadMemoEndEmptiesTheSlot(t *testing.T) {
++	path := memoCity(t, "memo-end")
++	end := BeginLoadMemo()
++	memoLoad(t, path, LoadOptions{})
++	end()
++
++	loads := memoLoads(func() {
++		memoLoad(t, path, LoadOptions{})
++		memoLoad(t, path, LoadOptions{})
++	})
++	if loads != 2 {
++		t.Fatalf("two loads after end made %d real loads, want 2 (the slot is empty)", loads)
++	}
++	end() // a second end must not panic or take the slot
++}
++
++func TestLoadMemoStoresNoError(t *testing.T) {
++	path := memoCity(t, "memo-err")
++	good, err := os.ReadFile(path)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if err := os.Remove(path); err != nil {
++		t.Fatal(err)
++	}
++	end := BeginLoadMemo()
++	defer end()
++
++	loads := memoLoads(func() {
++		for i := 0; i < 2; i++ {
++			if _, _, err := LoadWithIncludesOptions(fsys.OSFS{}, path, LoadOptions{}); err == nil {
++				t.Fatalf("load %d of a missing city.toml returned no error", i)
++			}
++		}
++	})
++	if loads != 2 {
++		t.Fatalf("two failing loads made %d real loads, want 2 (an error is never stored)", loads)
++	}
++
++	if err := os.WriteFile(path, good, 0o644); err != nil {
++		t.Fatal(err)
++	}
++	if loads := memoLoads(func() { memoLoad(t, path, LoadOptions{}) }); loads != 1 {
++		t.Fatalf("the load after the file appeared made %d real loads, want 1", loads)
++	}
++}
++
++func TestLoadMemoBusyRepoCacheStoresNothing(t *testing.T) {
++	const ref = "https://github.com/example/packs/tree/main/gastown"
++	cityDir, cacheDir := setupLockedPackRefTest(t, ref)
++	t.Setenv("GC_NO_LOAD_MEMO", "")
++	t.Setenv("GC_LOAD_MEMO_VERIFY", "")
++	writeTestFile(t, cityDir, "city.toml", `[workspace]
++name = "memo-busy"
++includes = ["`+ref+`"]
++`)
++	path := filepath.Join(cityDir, "city.toml")
++	release := lockRepoCacheRoot(t, filepath.Dir(cacheDir), syscall.LOCK_EX)
++
++	end := BeginLoadMemo()
++	defer end()
++
++	// The fixture first: a non-blocking load against the held lock is busy
++	// whether or not a memo exists, so this guards the test's own premise.
++	busy := LoadOptions{RepoCacheNonBlocking: true}
++	var loads int64
++	loads += memoLoads(func() {
++		_, _, err := LoadWithIncludesOptions(fsys.OSFS{}, path, busy)
++		if !errors.Is(err, ErrRepoCacheBusy) {
++			t.Fatalf("non-blocking load against a held lock: err = %v, want ErrRepoCacheBusy", err)
++		}
++	})
++	if loads != 1 {
++		t.Fatalf("the busy load made %d real loads, want 1", loads)
++	}
++
++	// With the lock still held, the same load is a miss again: nothing was stored.
++	loads = memoLoads(func() {
++		_, _, err := LoadWithIncludesOptions(fsys.OSFS{}, path, busy)
++		if !errors.Is(err, ErrRepoCacheBusy) {
++			t.Fatalf("second non-blocking load: err = %v, want ErrRepoCacheBusy", err)
++		}
++	})
++	if loads != 1 {
++		t.Fatalf("the second busy load made %d real loads, want 1 (the first stored nothing)", loads)
++	}
++
++	// Released, the next load is a real load and succeeds.
++	release()
++	loads = memoLoads(func() {
++		if _, _, err := LoadWithIncludesOptions(fsys.OSFS{}, path, busy); errors.Is(err, ErrRepoCacheBusy) {
++			t.Fatalf("load after release is still busy: %v", err)
++		}
++	})
++	if loads != 1 {
++		t.Fatalf("the load after release made %d real loads, want 1", loads)
++	}
++}
++
++func TestLoadMemoDefaultOptionsNeedTheSnapshot(t *testing.T) {
++	path := memoCity(t, "memo-snap")
++	end := BeginLoadMemo()
++	defer end()
++
++	// An entry stored without the revision snapshot...
++	if loads := memoLoads(func() { memoLoad(t, path, LoadOptions{SkipRevisionSnapshot: true}) }); loads != 1 {
++		t.Fatalf("first load made %d real loads, want 1", loads)
++	}
++	// ...serves another load that skips it...
++	if loads := memoLoads(func() { memoLoad(t, path, LoadOptions{SkipRevisionSnapshot: true}) }); loads != 0 {
++		t.Fatalf("a skip-snapshot load made %d real loads, want 0 (served)", loads)
++	}
++	// ...but not a default-options load, which builds the snapshot.
++	var prov *Provenance
++	if loads := memoLoads(func() { _, prov = memoLoad(t, path, LoadOptions{}) }); loads != 1 {
++		t.Fatalf("a default-options load made %d real loads, want 1 (the entry has no snapshot)", loads)
++	}
++	if prov.revisionSnapshot == nil {
++		t.Fatal("the default-options load returned a provenance without the revision snapshot")
++	}
++	// The entry the default load stored has the snapshot and serves the next one.
++	var again *Provenance
++	if loads := memoLoads(func() { _, again = memoLoad(t, path, LoadOptions{}) }); loads != 0 {
++		t.Fatalf("the second default-options load made %d real loads, want 0", loads)
++	}
++	if again.revisionSnapshot == nil {
++		t.Fatal("the served provenance lost the revision snapshot")
++	}
++}
++
++func TestLoadMemoNeverStoresAllowMissingProviderReferences(t *testing.T) {
++	path := memoCity(t, "memo-allow")
++	end := BeginLoadMemo()
++	defer end()
++
++	allow := LoadOptions{AllowMissingProviderReferences: true}
++	if loads := memoLoads(func() {
++		memoLoad(t, path, allow)
++		memoLoad(t, path, allow)
++	}); loads != 2 {
++		t.Fatalf("two allow-missing loads made %d real loads, want 2", loads)
++	}
++	// Nothing was stored by them: the first default load is a miss, the second a hit.
++	if loads := memoLoads(func() { memoLoad(t, path, LoadOptions{}) }); loads != 1 {
++		t.Fatalf("the first default load made %d real loads, want 1 (the allow-missing loads stored nothing)", loads)
++	}
++	if loads := memoLoads(func() { memoLoad(t, path, LoadOptions{}) }); loads != 0 {
++		t.Fatalf("the second default load made %d real loads, want 0", loads)
++	}
++}
++
++func TestLoadMemoSkipsExtraIncludesAndNonOSFS(t *testing.T) {
++	t.Run("extra includes", func(t *testing.T) {
++		path := memoCity(t, "memo-extra")
++		dir := filepath.Dir(path)
++		writeTestFile(t, dir, "extra/pack.toml", "[pack]\nname = \"extra\"\nschema = 2\n")
++		extra := filepath.Join(dir, "extra")
++		end := BeginLoadMemo()
++		defer end()
++
++		loads := memoLoads(func() {
++			for i := 0; i < 2; i++ {
++				if _, _, err := LoadWithIncludesOptions(fsys.OSFS{}, path, LoadOptions{}, extra); err != nil {
++					t.Fatalf("load with an extra include: %v", err)
++				}
++			}
++		})
++		if loads != 2 {
++			t.Fatalf("two loads with an extra include made %d real loads, want 2", loads)
++		}
++		// And nothing was stored for the plain load to be served.
++		if loads := memoLoads(func() { memoLoad(t, path, LoadOptions{}) }); loads != 1 {
++			t.Fatalf("a plain load after them made %d real loads, want 1", loads)
++		}
++	})
++	t.Run("not the real filesystem", func(t *testing.T) {
++		t.Setenv("GC_NO_LOAD_MEMO", "")
++		fake := fsys.NewFake()
++		fake.Dirs["/city"] = true
++		fake.Files["/city/city.toml"] = []byte("[workspace]\nname = \"memo-fake\"\n")
++		end := BeginLoadMemo()
++		defer end()
++
++		loads := memoLoads(func() {
++			for i := 0; i < 2; i++ {
++				if _, _, err := LoadWithIncludesOptions(fake, "/city/city.toml", LoadOptions{}); err != nil {
++					t.Fatalf("load over a fake filesystem: %v", err)
++				}
++			}
++		})
++		if loads != 2 {
++			t.Fatalf("two loads over a fake filesystem made %d real loads, want 2", loads)
++		}
++	})
++}
++
++func TestLoadMemoAgeBound(t *testing.T) {
++	path := memoCity(t, "memo-age")
++	now := time.Unix(1_800_000_000, 0)
++	prev := loadMemoNow
++	loadMemoNow = func() time.Time { return now }
++	t.Cleanup(func() { loadMemoNow = prev })
++
++	end := BeginLoadMemo()
++	defer end()
++
++	if loads := memoLoads(func() { memoLoad(t, path, LoadOptions{}) }); loads != 1 {
++		t.Fatalf("first load made %d real loads, want 1", loads)
++	}
++	now = now.Add(9 * time.Second)
++	if loads := memoLoads(func() { memoLoad(t, path, LoadOptions{}) }); loads != 0 {
++		t.Fatalf("a load 9 s on made %d real loads, want 0 (within the bound)", loads)
++	}
++	now = now.Add(2 * time.Second) // 11 s after the store
++	if loads := memoLoads(func() { memoLoad(t, path, LoadOptions{}) }); loads != 1 {
++		t.Fatalf("a load 11 s on made %d real loads, want 1 (older than the bound)", loads)
++	}
++	// The miss stored afresh, so the next load is served again.
++	if loads := memoLoads(func() { memoLoad(t, path, LoadOptions{}) }); loads != 0 {
++		t.Fatalf("a load just after the refresh made %d real loads, want 0", loads)
++	}
++}
++
++func TestLoadMemoKillSwitch(t *testing.T) {
++	path := memoCity(t, "memo-kill")
++	t.Setenv("GC_NO_LOAD_MEMO", "1")
++	end := BeginLoadMemo()
++	defer end()
++
++	if loads := memoLoads(func() {
++		for i := 0; i < 3; i++ {
++			memoLoad(t, path, LoadOptions{})
++		}
++	}); loads != 3 {
++		t.Fatalf("three loads under GC_NO_LOAD_MEMO=1 made %d real loads, want 3", loads)
++	}
++	// The switch kept the slot empty: with it off, a later Begin works.
++	end()
++	t.Setenv("GC_NO_LOAD_MEMO", "")
++	end2 := BeginLoadMemo()
++	defer end2()
++	if loads := memoLoads(func() {
++		memoLoad(t, path, LoadOptions{})
++		memoLoad(t, path, LoadOptions{})
++	}); loads != 1 {
++		t.Fatalf("two loads in a Begin after the switch is off made %d real loads, want 1", loads)
++	}
++}
++
++func TestLoadMemoFaultFallsThrough(t *testing.T) {
++	path := memoCity(t, "memo-fault")
++	prev := loadMemoCopyCity
++	loadMemoCopyCity = func(_, _ *City) { panic("copier fault") }
++	t.Cleanup(func() { loadMemoCopyCity = prev })
++
++	end := BeginLoadMemo()
++	defer end()
++
++	loads := memoLoads(func() {
++		for i := 0; i < 2; i++ {
++			cfg, _, err := LoadWithIncludesOptions(fsys.OSFS{}, path, LoadOptions{})
++			if err != nil {
++				t.Fatalf("load %d with a panicking copier returned an error: %v", i, err)
++			}
++			if cfg == nil || cfg.Workspace.Name != "memo-fault" {
++				t.Fatalf("load %d returned %v, want the real config", i, cfg)
++			}
++		}
++	})
++	if loads != 2 {
++		t.Fatalf("two loads with a panicking copier made %d real loads, want 2", loads)
++	}
++}
++
++func TestCallerMutationIsPrivate(t *testing.T) {
++	path := memoCity(t, "memo-mutate")
++	cityDir := filepath.Dir(path)
++	end := BeginLoadMemo()
++	defer end()
++
++	first, firstProv := memoLoad(t, path, LoadOptions{})
++	if len(first.Rigs) != 1 {
++		t.Fatalf("fixture has %d rigs, want 1", len(first.Rigs))
++	}
++	// What resolveRigPaths and the Dolt-endpoint writers do to their copy.
++	first.Rigs[0].Path = filepath.Join(cityDir, first.Rigs[0].Path)
++	first.Rigs[0].DoltHost = "overwritten.example.com"
++	first.Rigs[0].DoltPort = "9999"
++	first.Workspace.Name = "changed by the first caller"
++	firstProv.Warnings = append(firstProv.Warnings, "added by the first caller")
++
++	second, secondProv := memoLoad(t, path, LoadOptions{})
++	if got := second.Rigs[0]; got.Path != "alpha" || got.DoltHost != "10.0.0.1" || got.DoltPort != "3307" {
++		t.Fatalf("the second caller's rig = path %q host %q port %q, want alpha 10.0.0.1 3307", got.Path, got.DoltHost, got.DoltPort)
++	}
++	if second.Workspace.Name != "memo-mutate" {
++		t.Fatalf("the second caller's workspace = %q, want memo-mutate", second.Workspace.Name)
++	}
++	for _, w := range secondProv.Warnings {
++		if strings.Contains(w, "first caller") {
++			t.Fatalf("the second caller's provenance holds the first caller's warning %q", w)
++		}
++	}
++	if &first.Rigs[0] == &second.Rigs[0] {
++		t.Fatal("two callers share one rig slice")
++	}
++}
++
++func TestVerifySwitchCatchesAMutatedMaster(t *testing.T) {
++	path := memoCity(t, "memo-verify")
++	t.Setenv("GC_LOAD_MEMO_VERIFY", "1")
++	prev := loadMemoAfterStore
++	loadMemoAfterStore = func(cfg *City, _ *Provenance) { cfg.Workspace.Name = "mutated after the store" }
++	t.Cleanup(func() { loadMemoAfterStore = prev })
++
++	end := BeginLoadMemo()
++	defer end()
++
++	// The miss returns the real load, whatever happened to the master.
++	if _, _, err := LoadWithIncludesOptions(fsys.OSFS{}, path, LoadOptions{}); err != nil {
++		t.Fatalf("the first load returned %v, want none (it is the real load)", err)
++	}
++	// The hit recomputes the master's checksum and fails on the difference.
++	_, _, err := LoadWithIncludesOptions(fsys.OSFS{}, path, LoadOptions{})
++	if err == nil {
++		t.Fatal("a hit on a mutated master returned no error under GC_LOAD_MEMO_VERIFY=1")
++	}
++	if !strings.Contains(err.Error(), "load memo") {
++		t.Fatalf("err = %q, want it to name the load memo", err)
++	}
++}
++
++func TestVerifySwitchPassesAnUntouchedMaster(t *testing.T) {
++	path := memoCity(t, "memo-verify-ok")
++	t.Setenv("GC_LOAD_MEMO_VERIFY", "1")
++	end := BeginLoadMemo()
++	defer end()
++
++	for i := 0; i < 3; i++ {
++		memoLoad(t, path, LoadOptions{}) // fatal on error
++	}
++}
++
++func TestLoadMemoContestedServesNobody(t *testing.T) {
++	path := memoCity(t, "memo-contested")
++	end1 := BeginLoadMemo()
++	end2 := BeginLoadMemo() // while the first is held: contested, and its end does nothing
++
++	if loads := memoLoads(func() {
++		for i := 0; i < 3; i++ {
++			memoLoad(t, path, LoadOptions{})
++		}
++	}); loads != 3 {
++		t.Fatalf("three loads under a contested memo made %d real loads, want 3", loads)
++	}
++
++	end2() // not the owner: must not empty the slot
++	if loads := memoLoads(func() { memoLoad(t, path, LoadOptions{}) }); loads != 1 {
++		t.Fatalf("a load after the second end made %d real loads, want 1 (still contested)", loads)
++	}
++	end1() // the owner: the slot is empty
++
++	end3 := BeginLoadMemo()
++	defer end3()
++	// Nothing was stored while it was contested, and the new memo is not.
++	if loads := memoLoads(func() { memoLoad(t, path, LoadOptions{}) }); loads != 1 {
++		t.Fatalf("the first load of the next Begin made %d real loads, want 1 (nothing was stored)", loads)
++	}
++	if loads := memoLoads(func() { memoLoad(t, path, LoadOptions{}) }); loads != 0 {
++		t.Fatalf("the second load of the next Begin made %d real loads, want 0", loads)
++	}
++}
++
++// Two goroutines each Begin, load and end. Neither is served the other's entry,
++// and the package's slot is not corrupted. Run with -race.
++func TestLoadMemoTwoBeginsUnderRace(t *testing.T) {
++	pathA := memoCity(t, "memo-race-a")
++	pathB := memoCity(t, "memo-race-b")
++	// memoCity sets the environment per test, so the second call's values stand;
++	// both cities are loadable from either.
++
++	var begun sync.WaitGroup
++	begun.Add(2)
++	var wg sync.WaitGroup
++	run := func(path, want string) {
++		defer wg.Done()
++		end := BeginLoadMemo()
++		begun.Done()
++		begun.Wait() // both have begun before either loads: the memos overlap
++		defer end()
++		for i := 0; i < 3; i++ {
++			cfg, _, err := LoadWithIncludesOptions(fsys.OSFS{}, path, LoadOptions{})
++			if err != nil {
++				t.Errorf("%s load %d: %v", want, i, err)
++				return
++			}
++			if cfg.Workspace.Name != want {
++				t.Errorf("%s load %d was served workspace %q", want, i, cfg.Workspace.Name)
++				return
++			}
++		}
++	}
++
++	loads := memoLoads(func() {
++		wg.Add(2)
++		go run(pathA, "memo-race-a")
++		go run(pathB, "memo-race-b")
++		wg.Wait()
++	})
++	if loads != 6 {
++		t.Fatalf("six loads under two overlapping Begins made %d real loads, want 6 (a contested memo serves nobody)", loads)
++	}
++}
++
++// validationCity writes a city whose load reads each file of the validation
++// set that exists at store: city.toml, an include, the city's pack.toml,
++// packs.lock and .gc/site.toml. Every file ends in a "# marker: A" comment, so a
++// rewrite of the same size is the marker's letter changed. It returns the
++// city's directory and the path of city.toml.
++func validationCity(t *testing.T) (dir, path string) {
++	t.Helper()
++	path = memoCity(t, "memo-validation")
++	dir = filepath.Dir(path)
++	writeTestFile(t, dir, "city.toml", `include = ["extra.toml"]
++
++[workspace]
++name = "memo-validation"
++
++[[rigs]]
++name = "alpha"
++dolt_host = "10.0.0.1"
++dolt_port = "3307"
++
++# marker: A
++`)
++	writeTestFile(t, dir, "extra.toml", "# marker: A\n")
++	writeTestFile(t, dir, "pack.toml", "[pack]\nname = \"memo-validation\"\nschema = 1\n\n# marker: A\n")
++	writeTestFile(t, dir, "packs.lock", "schema = 1\n\n# marker: A\n")
++	writeTestFile(t, dir, ".gc/site.toml", "[[rig]]\nname = \"alpha\"\npath = "+strconv.Quote(filepath.Join(dir, "alpha"))+"\n\n# marker: A\n")
++	return dir, path
++}
++
++// validationChange is one way a file of the validation set changes between two
++// loads. The three that keep the file readable are the three a stat check can
++// be fooled by, from the plainest to the one that keeps size and time.
++type validationChange struct {
++	name  string
++	apply func(t *testing.T, file string)
++}
++
++var validationChanges = []validationChange{
++	{"a change of size", func(t *testing.T, file string) {
++		data, err := os.ReadFile(file)
++		if err != nil {
++			t.Fatal(err)
++		}
++		if err := os.WriteFile(file, append(data, []byte("# and more\n")...), 0o644); err != nil {
++			t.Fatal(err)
++		}
++	}},
++	{"a same-size rewrite with a new modification time", func(t *testing.T, file string) {
++		old := swapMarker(t, file)
++		later := old.Add(2 * time.Second)
++		if err := os.Chtimes(file, later, later); err != nil {
++			t.Fatal(err)
++		}
++	}},
++	{"an atomic rename that keeps size and modification time", func(t *testing.T, file string) {
++		info, err := os.Stat(file)
++		if err != nil {
++			t.Fatal(err)
++		}
++		swapped := swappedMarker(t, file)
++		tmp := file + ".tmp"
++		if err := os.WriteFile(tmp, swapped, 0o644); err != nil {
++			t.Fatal(err)
++		}
++		if err := os.Chtimes(tmp, info.ModTime(), info.ModTime()); err != nil {
++			t.Fatal(err)
++		}
++		if err := os.Rename(tmp, file); err != nil {
++			t.Fatal(err)
++		}
++		after, err := os.Stat(file)
++		if err != nil {
++			t.Fatal(err)
++		}
++		if after.Size() != info.Size() || !after.ModTime().Equal(info.ModTime()) {
++			t.Fatalf("the rename did not keep size and modification time: %d %v then %d %v",
++				info.Size(), info.ModTime(), after.Size(), after.ModTime())
++		}
++	}},
++}
++
++// swappedMarker returns the file's bytes with its marker's letter changed,
++// which keeps their length. It does not write the file.
++func swappedMarker(t *testing.T, file string) []byte {
++	t.Helper()
++	data, err := os.ReadFile(file)
++	if err != nil {
++		t.Fatal(err)
++	}
++	swapped := bytes.Replace(data, []byte("# marker: A"), []byte("# marker: B"), 1)
++	if len(swapped) != len(data) || bytes.Equal(swapped, data) {
++		t.Fatalf("%s has no marker to swap", file)
++	}
++	return swapped
++}
++
++// swapMarker rewrites the file with its marker's letter changed, which keeps
++// its size, and returns the modification time it had before.
++func swapMarker(t *testing.T, file string) time.Time {
++	t.Helper()
++	info, err := os.Stat(file)
++	if err != nil {
++		t.Fatal(err)
++	}
++	swapped := swappedMarker(t, file)
++	if err := os.WriteFile(file, swapped, 0o644); err != nil {
++		t.Fatal(err)
++	}
++	return info.ModTime()
++}
++
++// TestLoadMemoSeesEachSourceChange: a hit is served only while every file of the
++// validation set is as it was at store. For each file the load reads, each of
++// the three changes makes the next load a miss.
++func TestLoadMemoSeesEachSourceChange(t *testing.T) {
++	files := []string{"city.toml", "extra.toml", "pack.toml", "packs.lock", ".gc/site.toml"}
++	for _, file := range files {
++		for _, change := range validationChanges {
++			t.Run(file+"/"+change.name, func(t *testing.T) {
++				dir, path := validationCity(t)
++				end := BeginLoadMemo()
++				defer end()
++
++				loads := memoLoads(func() {
++					memoLoad(t, path, LoadOptions{})
++					change.apply(t, filepath.Join(dir, file))
++					memoLoad(t, path, LoadOptions{})
++				})
++				if loads != 2 {
++					t.Fatalf("%s after %s: two loads made %d real loads, want 2 (the second must be a miss)", file, change.name, loads)
++				}
++			})
++		}
++	}
++}
++
++// TestLoadMemoUnchangedSourcesStayAHit is the control for the test above: the
++// same city, with nothing touched, is served from the memo.
++func TestLoadMemoUnchangedSourcesStayAHit(t *testing.T) {
++	_, path := validationCity(t)
++	end := BeginLoadMemo()
++	defer end()
++
++	loads := memoLoads(func() {
++		memoLoad(t, path, LoadOptions{})
++		memoLoad(t, path, LoadOptions{})
++	})
++	if loads != 1 {
++		t.Fatalf("two loads of an untouched city made %d real loads, want 1", loads)
++	}
++}
++
++// TestLoadMemoSeesACreatedFile: a file of the validation set that did not exist
++// at store and exists now makes a miss; one that is still absent does not.
++func TestLoadMemoSeesACreatedFile(t *testing.T) {
++	for _, file := range []string{"packs.lock", ".gc/site.toml", "pack.toml"} {
++		t.Run(file+" created", func(t *testing.T) {
++			dir, path := validationCity(t)
++			if err := os.Remove(filepath.Join(dir, file)); err != nil {
++				t.Fatal(err)
++			}
++			end := BeginLoadMemo()
++			defer end()
++
++			loads := memoLoads(func() {
++				memoLoad(t, path, LoadOptions{})
++				memoLoad(t, path, LoadOptions{})
++			})
++			if loads != 1 {
++				t.Fatalf("two loads with %s absent made %d real loads, want 1 (an absence is part of the entry)", file, loads)
++			}
++			// The file appears; the first load after it is a miss.
++			writeTestFile(t, dir, file, validationFileBody(file))
++			loads = memoLoads(func() { memoLoad(t, path, LoadOptions{}) })
++			if loads != 1 {
++				t.Fatalf("a load after %s was created made %d real loads, want 1 (a miss)", file, loads)
++			}
++		})
++	}
++}
++
++func validationFileBody(file string) string {
++	switch file {
++	case "pack.toml":
++		return "[pack]\nname = \"memo-validation\"\nschema = 1\n\n# marker: A\n"
++	case ".gc/site.toml":
++		return "# marker: A\n"
++	}
++	return "schema = 1\n\n# marker: A\n"
++}
++
++// TestResetLoadMemoMakesTheNextLoadAMiss pins the function itself: a reset
++// between two loads of an untouched city, whose stat check alone would serve
++// the second, is a miss.
++func TestResetLoadMemoMakesTheNextLoadAMiss(t *testing.T) {
++	_, path := validationCity(t)
++	end := BeginLoadMemo()
++	defer end()
++
++	memoLoad(t, path, LoadOptions{})
++	ResetLoadMemo()
++	if loads := memoLoads(func() { memoLoad(t, path, LoadOptions{}) }); loads != 1 {
++		t.Fatalf("a load after ResetLoadMemo made %d real loads, want 1 (a miss)", loads)
++	}
++}
++
++// TestPackCacheWritersResetTheMemo: pack.lock and the legacy pack cache are
++// outside the validation set, so only the reset can make the next load see a
++// write there. WriteLock and FetchPacks reset even when they write nothing the
++// stat check could see.
++func TestPackCacheWritersResetTheMemo(t *testing.T) {
++	writers := map[string]func(dir string) error{
++		"WriteLock":  func(dir string) error { return WriteLock(dir, &PackLock{Packs: map[string]LockedPack{}}) },
++		"FetchPacks": func(dir string) error { return FetchPacks(map[string]PackSource{}, dir) },
++	}
++	for name, write := range writers {
++		t.Run(name, func(t *testing.T) {
++			dir, path := validationCity(t)
++			end := BeginLoadMemo()
++			defer end()
++
++			memoLoad(t, path, LoadOptions{})
++			if err := write(dir); err != nil {
++				t.Fatalf("%s: %v", name, err)
++			}
++			if loads := memoLoads(func() { memoLoad(t, path, LoadOptions{}) }); loads != 1 {
++				t.Fatalf("a load after %s made %d real loads, want 1 (a miss)", name, loads)
++			}
++		})
++	}
++}
+diff --git a/internal/config/main_test.go b/internal/config/main_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..55f7ceb2ee7f3935d9d3ee0909ef7a4afea8d9b1
+--- /dev/null
++++ b/internal/config/main_test.go
+@@ -0,0 +1,15 @@
++package config
++
++import (
++	"os"
++	"testing"
++)
++
++func TestMain(m *testing.M) {
++	// Every hit the load memo serves is checked against its master, so a
++	// caller's change that reaches the stored copy fails the suite loudly.
++	if err := os.Setenv("GC_LOAD_MEMO_VERIFY", "1"); err != nil {
++		panic(err)
++	}
++	os.Exit(m.Run())
++}
+diff --git a/internal/config/pack_fetch.go b/internal/config/pack_fetch.go
+index 84baa305ff9356abc65e5ec4c4d528cc7f779a16..8f601f29f376f7e27c712273f78db7e2b718daa8 100644
+--- a/internal/config/pack_fetch.go
++++ b/internal/config/pack_fetch.go
+@@ -33,6 +33,7 @@ type LockedPack struct {
+ // FetchPacks ensures all remote packs are cached locally.
+ // Clones missing repos and updates existing ones to match the declared ref.
+ func FetchPacks(packs map[string]PackSource, cityRoot string) error {
++	defer ResetLoadMemo()
+ 	cacheRoot := filepath.Join(cityRoot, packCacheDir)
+ 	if err := os.MkdirAll(cacheRoot, 0o755); err != nil {
+ 		return fmt.Errorf("creating pack cache dir: %w", err)
+@@ -129,6 +130,7 @@ func ReadLock(cityRoot string) (*PackLock, error) {
+ 
+ // WriteLock writes pack.lock to the city root atomically.
+ func WriteLock(cityRoot string, lock *PackLock) error {
++	defer ResetLoadMemo()
+ 	path := filepath.Join(cityRoot, "pack.lock")
+ 	tmp := path + ".tmp"
+ 
+diff --git a/internal/config/site_binding.go b/internal/config/site_binding.go
+index 8b7412fa34f6b1f1e5bd732a3a4939007689701d..48295cb3f34579bf8b46d0a94c89760c1d9bebab 100644
+--- a/internal/config/site_binding.go
++++ b/internal/config/site_binding.go
+@@ -379,6 +379,7 @@ func WriteCityAndRigSiteBindingsForEdit(fs fsys.FS, tomlPath string, cfg *City)
+ // (.gc/site.toml) is kept consistent. If the site binding write fails after
+ // city.toml is changed, both files are restored before the error is returned.
+ func AppendRigAndWriteSiteBindingsForEdit(fs fsys.FS, tomlPath string, cfg *City, newRig Rig) error {
++	defer ResetLoadMemo()
+ 	// cityRoot intentionally stays the symlink's directory even when city.toml
+ 	// links elsewhere: that is where the city's .gc/ state lives, so the site
+ 	// binding (.gc/site.toml) is kept next to the live city, not the target.
+@@ -439,6 +440,7 @@ func WriteCityAndRigSiteBindingsForEditRemovingRigs(fs fsys.FS, tomlPath string,
+ }
+ 
+ func writeCityAndRigSiteBindingsForEdit(fs fsys.FS, tomlPath string, cfg *City, removedRigNames map[string]struct{}) error {
++	defer ResetLoadMemo()
+ 	cityRoot := filepath.Dir(tomlPath)
+ 	content, err := cfg.MarshalForWrite()
+ 	if err != nil {
+@@ -664,6 +666,7 @@ func snapshotConfigFile(fs fsys.FS, path string) (configFileSnapshot, error) {
+ }
+ 
+ func (s *configFileRestoreSnapshot) restore(fs fsys.FS) error {
++	defer ResetLoadMemo()
+ 	var restoreErr error
+ 	paths := make([]string, 0, len(s.files))
+ 	for path := range s.files {
+@@ -731,6 +734,7 @@ var (
+ // The file keeps its permission bits and is removed only when nothing at all
+ // remains.
+ func persistSiteBinding(fs fsys.FS, cityRoot string, update func(doc map[string]any, current *SiteBinding)) error {
++	defer ResetLoadMemo()
+ 	path := SiteBindingPath(cityRoot)
+ 	writePath, err := fsys.ResolveSymlinks(fs, path)
+ 	if err != nil {
+diff --git a/internal/config/site_binding_agent_suspend.go b/internal/config/site_binding_agent_suspend.go
+index 2cb5c8795740d7b166b3845a730b21e8fa68bc10..7b25bcc6bde00c68a78ad7c372576bd2a66fab93 100644
+--- a/internal/config/site_binding_agent_suspend.go
++++ b/internal/config/site_binding_agent_suspend.go
+@@ -118,6 +118,7 @@ func findAgentByIdentity(cfg *City, identity string) (Agent, bool) {
+ // AppendRigAndWriteSiteBindingsForEdit's I/O shape so byte-preserving agent
+ // edits get the same crash-safety guarantees as the rig-append path.
+ func writeCityBytesForEdit(fs fsys.FS, tomlPath string, cfg *City, mutate func(existing []byte) ([]byte, error)) error {
++	defer ResetLoadMemo()
+ 	cityRoot := filepath.Dir(tomlPath)
+ 	writePath, err := ResolveCityAppendPath(fs, tomlPath)
+ 	if err != nil {
+diff --git a/internal/configedit/configedit.go b/internal/configedit/configedit.go
+index c231b5eb74ee2bc8cabe9619a2408068a1d0d55b..c001535962d95d99d805687f7a6cfc5523c4ff59 100644
+--- a/internal/configedit/configedit.go
++++ b/internal/configedit/configedit.go
+@@ -666,6 +666,7 @@ func removeAgentTomlConvention(fs fsys.FS, agentTomlPath, name string) error {
+ // first, so a linked config is updated/cleared at the target rather than having
+ // the link replaced by a regular file (the ga-lurp5d symlink-clobber class).
+ func WriteLocalDiscoveredAgentSuspended(fs fsys.FS, cityRoot string, agent config.Agent, suspended bool) error {
++	defer config.ResetLoadMemo()
+ 	agentTomlPath := filepath.Join(cityRoot, "agents", agent.Name, "agent.toml")
+ 
+ 	values := make(map[string]any)
+@@ -855,6 +856,7 @@ func HasSchema2RootPack(fs fsys.FS, cityRoot string) (bool, error) {
+ // when agent.Dir is set; rig-scoped agents must also come from pack config or
+ // [[patches.agent]].
+ func WriteLocalDiscoveredAgentConfig(fs fsys.FS, cityRoot string, agent config.Agent) error {
++	defer config.ResetLoadMemo()
+ 	if err := validateLocalDiscoveredAgent(agent); err != nil {
+ 		return err
+ 	}
+@@ -945,6 +947,7 @@ func ensureExistingDirectoryIsNotSymlink(fs fsys.FS, path, label string) (bool,
+ }
+ 
+ func writeLocalDiscoveredAgentUpdate(fs fsys.FS, cityRoot string, agent config.Agent, patch AgentUpdate) error {
++	defer config.ResetLoadMemo()
+ 	if err := validateLocalDiscoveredAgent(agent); err != nil {
+ 		return err
+ 	}
+diff --git a/internal/configedit/formulas.go b/internal/configedit/formulas.go
+index 85f411e59c13c2b093f42c747421e41641d4afd8..b8b6337c4cce58d695fb9c6d17e3ad6ef58a9d83 100644
+--- a/internal/configedit/formulas.go
++++ b/internal/configedit/formulas.go
+@@ -9,6 +9,7 @@ import (
+ 	"strings"
+ 
+ 	"github.com/gastownhall/gascity/internal/citylayout"
++	"github.com/gastownhall/gascity/internal/config"
+ 	"github.com/gastownhall/gascity/internal/fsys"
+ )
+ 
+@@ -35,6 +36,7 @@ func ValidFormulaName(name string) error {
+ // Callers MUST validate the formula content (parse + Validate + name match)
+ // before calling; the Editor only persists the bytes safely.
+ func (e *Editor) UpsertFormula(name string, content []byte) error {
++	defer config.ResetLoadMemo()
+ 	e.mu.Lock()
+ 	defer e.mu.Unlock()
+ 	dir, target, err := e.formulaTarget(name)
+diff --git a/internal/doctor/autofix_skills.go b/internal/doctor/autofix_skills.go
+index 92586558e407cd3be5a9110d6561d38757ca78e8..97e4d84086c00cfa10d79ff8be4f4a8217ab6e9c 100644
+--- a/internal/doctor/autofix_skills.go
++++ b/internal/doctor/autofix_skills.go
+@@ -7,6 +7,7 @@ import (
+ 	"sort"
+ 	"strings"
+ 
++	"github.com/gastownhall/gascity/internal/config"
+ 	"github.com/gastownhall/gascity/internal/fsys"
+ )
+ 
+@@ -197,6 +198,7 @@ func findDeprecatedAttachmentFieldLines(source string) []deprecatedAttachmentLin
+ // are never stripped, even if their content syntactically resembles
+ // a deprecated assignment.
+ func rewriteWithoutDeprecatedAttachmentFields(path string) error {
++	defer config.ResetLoadMemo()
+ 	data, err := os.ReadFile(path)
+ 	if err != nil {
+ 		return err
+diff --git a/internal/doctor/checks_legacy_suspended.go b/internal/doctor/checks_legacy_suspended.go
+index 5d4d2a0ed74704d0478f69930c432699a4ea3e74..1a30489a810b1ad517da2a0854867b6747fef56b 100644
+--- a/internal/doctor/checks_legacy_suspended.go
++++ b/internal/doctor/checks_legacy_suspended.go
+@@ -129,6 +129,7 @@ var sectionHeaderRE = regexp.MustCompile(`^\s*\[\[?\s*([^\]\s]+)\s*\]\]?\s*(?:#.
+ // both `suspended` and `suspended_on_start` are skipped (no rewrite)
+ // so a fix can never collide an explicit user value.
+ func renameLegacySuspendedInCityTOML(path string) (int, error) {
++	defer config.ResetLoadMemo()
+ 	data, err := os.ReadFile(path)
+ 	if err != nil {
+ 		if os.IsNotExist(err) {
+diff --git a/internal/doctor/implicit_import_cache_check.go b/internal/doctor/implicit_import_cache_check.go
+index 4ec0f3361e890355d9bdd03be69d9df53d353f28..b16a33f6597f4ba8b6d94b6f18753cbdc6da41d6 100644
+--- a/internal/doctor/implicit_import_cache_check.go
++++ b/internal/doctor/implicit_import_cache_check.go
+@@ -92,6 +92,9 @@ func (c *ImplicitImportCacheCheck) CanFix() bool { return true }
+ // Fix re-materializes bootstrap-managed implicit imports and prunes stale
+ // legacy-key cache directories when a canonical cache is present.
+ func (c *ImplicitImportCacheCheck) Fix(_ *CheckContext) error {
++	// The repair rewrites the bootstrap pack cache, which a load reads through
++	// and the memo's validation set cannot see.
++	defer config.ResetLoadMemo()
+ 	importsBefore, implicitPath, err := config.ReadImplicitImports()
+ 	if err != nil {
+ 		return err
+diff --git a/internal/doctor/implicit_import_cache_check_test.go b/internal/doctor/implicit_import_cache_check_test.go
+index 89bcb7796b81f5bffc319c915f2f5f3a9b427e59..475133b9277ce70f79bb103de02de4ff140912aa 100644
+--- a/internal/doctor/implicit_import_cache_check_test.go
++++ b/internal/doctor/implicit_import_cache_check_test.go
+@@ -4,6 +4,9 @@ import (
+ 	"os"
+ 	"path/filepath"
+ 	"testing"
++
++	"github.com/gastownhall/gascity/internal/config"
++	"github.com/gastownhall/gascity/internal/fsys"
+ )
+ 
+ func TestImplicitImportCacheCheckNoopsWhenBootstrapImportsRetired(t *testing.T) {
+@@ -37,3 +40,44 @@ commit = "abc123"
+ 		t.Fatalf("implicit import file after Fix() = %q, want only schema", string(data))
+ 	}
+ }
++
++// TestImplicitImportCacheFixResetsTheLoadMemo: Fix re-materializes the bootstrap
++// pack cache under GC_HOME, which a load reads through and the memo's validation
++// set cannot see, so only the reset can make a load after Fix a real one. The
++// implicit-import file holds only its schema, so Fix has nothing to prune and the
++// stat check alone would serve the second load.
++func TestImplicitImportCacheFixResetsTheLoadMemo(t *testing.T) {
++	cityDir := t.TempDir()
++	gcHome := filepath.Join(cityDir, "gchome")
++	if err := os.MkdirAll(gcHome, 0o755); err != nil {
++		t.Fatal(err)
++	}
++	t.Setenv("GC_HOME", gcHome)
++	t.Setenv("HOME", filepath.Join(cityDir, "home"))
++	t.Setenv("GC_NO_LOAD_MEMO", "")
++	t.Setenv("GC_LOAD_MEMO_VERIFY", "")
++	if err := os.WriteFile(filepath.Join(gcHome, "implicit-import.toml"), []byte("schema = 1\n"), 0o644); err != nil {
++		t.Fatal(err)
++	}
++	cityToml := filepath.Join(cityDir, "city.toml")
++	if err := os.WriteFile(cityToml, []byte("[workspace]\nname = \"reset-city\"\n"), 0o644); err != nil {
++		t.Fatal(err)
++	}
++
++	end := config.BeginLoadMemo()
++	defer end()
++
++	if _, _, err := config.LoadWithIncludes(fsys.OSFS{}, cityToml); err != nil {
++		t.Fatalf("first load: %v", err)
++	}
++	if err := (&ImplicitImportCacheCheck{}).Fix(&CheckContext{}); err != nil {
++		t.Fatalf("Fix(): %v", err)
++	}
++	before := config.LoadMemoRealLoads()
++	if _, _, err := config.LoadWithIncludes(fsys.OSFS{}, cityToml); err != nil {
++		t.Fatalf("second load: %v", err)
++	}
++	if got := config.LoadMemoRealLoads() - before; got != 1 {
++		t.Fatalf("a load after Fix made %d real loads, want 1 (a miss)", got)
++	}
++}
+diff --git a/internal/importsvc/manifest.go b/internal/importsvc/manifest.go
+index 395da47b1107edd828647ed2bf2c7cbb4769c81c..3588b2cca9d9ffcbe4a7d0ffd3ca28b33aeec76f 100644
+--- a/internal/importsvc/manifest.go
++++ b/internal/importsvc/manifest.go
+@@ -374,6 +374,7 @@ func loadCityPackManifest(fs fsys.FS, cityPath string) (*cityPackManifest, error
+ }
+ 
+ func writeCityPackManifest(fs fsys.FS, cityPath string, manifest *cityPackManifest) error {
++	defer config.ResetLoadMemo()
+ 	if manifest == nil {
+ 		manifest = &cityPackManifest{}
+ 	}
+diff --git a/internal/migrate/migrate.go b/internal/migrate/migrate.go
+index d0d377818260a83c30fbe9df1fd28fe5210eb30e..6a4f0f1540dd16bcd1785099a39ad286d26bdb63 100644
+--- a/internal/migrate/migrate.go
++++ b/internal/migrate/migrate.go
+@@ -130,6 +130,7 @@ type agentEntry struct {
+ 
+ // Apply migrates a city directory to the pack-first agent layout.
+ func Apply(cityPath string, opts Options) (*Report, error) {
++	defer config.ResetLoadMemo()
+ 	report := &Report{}
+ 	cityPath = filepath.Clean(cityPath)
+ 
+diff --git a/internal/migrate/migrate_test.go b/internal/migrate/migrate_test.go
+index cbe149694fa7b4a2e6c99618729af61416705e12..d29d7722a70a5de82a0af146b17c30c2caab260a 100644
+--- a/internal/migrate/migrate_test.go
++++ b/internal/migrate/migrate_test.go
+@@ -1256,3 +1256,35 @@ func TestAgentConfigFromAgentCarriesAutoReclaimStaleClaims(t *testing.T) {
+ 		t.Error("agentConfigFromAgent should carry AutoReclaimStaleClaims through to the persisted agentFile")
+ 	}
+ }
++
++// TestApplyResetsTheLoadMemo: Apply writes city.toml, pack.toml and
++// agents/<name>/agent.toml, and the last is outside the memo's validation set,
++// so only the reset can make a later load in the same invocation see it. Apply
++// resets even when it finds nothing to change, so the city here needs no
++// migration and the stat check alone would serve the second load.
++func TestApplyResetsTheLoadMemo(t *testing.T) {
++	cityDir := t.TempDir()
++	t.Setenv("GC_HOME", filepath.Join(cityDir, "gchome"))
++	t.Setenv("HOME", filepath.Join(cityDir, "home"))
++	t.Setenv("GC_NO_LOAD_MEMO", "")
++	t.Setenv("GC_LOAD_MEMO_VERIFY", "")
++	writeFile(t, cityDir, "city.toml", "[workspace]\nname = \"reset-city\"\n")
++	cityToml := filepath.Join(cityDir, "city.toml")
++
++	end := config.BeginLoadMemo()
++	defer end()
++
++	if _, _, err := config.LoadWithIncludes(fsys.OSFS{}, cityToml); err != nil {
++		t.Fatalf("first load: %v", err)
++	}
++	if _, err := Apply(cityDir, Options{}); err != nil {
++		t.Fatalf("Apply: %v", err)
++	}
++	before := config.LoadMemoRealLoads()
++	if _, _, err := config.LoadWithIncludes(fsys.OSFS{}, cityToml); err != nil {
++		t.Fatalf("second load: %v", err)
++	}
++	if got := config.LoadMemoRealLoads() - before; got != 1 {
++		t.Fatalf("a load after Apply made %d real loads, want 1 (a miss)", got)
++	}
++}
+diff --git a/internal/packman/cache.go b/internal/packman/cache.go
+index 3c13149004bd16c85c4ee0bc8174282f6d158842..309d1457145ff5dfd1eb7713ceee9c9817cdc15c 100644
+--- a/internal/packman/cache.go
++++ b/internal/packman/cache.go
+@@ -133,6 +133,9 @@ func ensureBundledRepoInCacheLocked(source, commit, cachePath string) (string, e
+ 		}
+ 		return cachePath, nil
+ 	}
++	// The cache is not as it should be: everything below writes it, which a
++	// load in the same invocation may have read through.
++	defer config.ResetLoadMemo()
+ 
+ 	recoveryCause := validationErr
+ 	gitInfo, gitErr := os.Stat(filepath.Join(cachePath, ".git"))
+@@ -165,6 +168,8 @@ func ensureBundledRepoInCacheLocked(source, commit, cachePath string) (string, e
+ }
+ 
+ func ensureRepoInCacheLocked(cityRoot, source, commit string, parsed remoteSource, cachePath string) (string, error) {
++	// A checkout, a removal or a clone: any of them writes the cache.
++	defer config.ResetLoadMemo()
+ 	if gitInfo, err := os.Stat(filepath.Join(cachePath, ".git")); err == nil && !gitutil.MissingCheckoutMarker(gitInfo, err) {
+ 		if err := checkoutExistingCache(cachePath, commit); err == nil {
+ 			if err := validateCachedPackRoot(source, cachePath); err != nil {
+diff --git a/internal/packman/install.go b/internal/packman/install.go
+index 10cd9bbf4a124948864847467b0469014da16910..55656a964ce0a649f6686b19f903373e3a62f53f 100644
+--- a/internal/packman/install.go
++++ b/internal/packman/install.go
+@@ -87,6 +87,7 @@ func ReadCachedPackImports(source, commit string) (map[string]config.Import, err
+ 
+ // InstallLocked restores every entry recorded in packs.lock into the shared cache.
+ func InstallLocked(cityRoot string) (*Lockfile, error) {
++	defer config.ResetLoadMemo()
+ 	lock, err := ReadLockfile(fsys.OSFS{}, cityRoot)
+ 	if err != nil {
+ 		return nil, err
+@@ -182,6 +183,7 @@ func SyncLockSelectiveUpgrade(cityRoot string, imports map[string]config.Import,
+ }
+ 
+ func syncLock(cityRoot string, imports map[string]config.Import, mode InstallMode, upgradeSources map[string]struct{}, policy SourcePolicy) (*Lockfile, error) {
++	defer config.ResetLoadMemo()
+ 	existing, err := ReadLockfile(fsys.OSFS{}, cityRoot)
+ 	if err != nil {
+ 		return nil, err
+diff --git a/internal/packman/lockfile.go b/internal/packman/lockfile.go
+index acd6f960bc8203c1f340e00beb1ed696b8bcde17..6dbd65f06a79170f2a5fee318b7416735b4b64d4 100644
+--- a/internal/packman/lockfile.go
++++ b/internal/packman/lockfile.go
+@@ -9,6 +9,7 @@ import (
+ 	"time"
+ 
+ 	"github.com/BurntSushi/toml"
++	"github.com/gastownhall/gascity/internal/config"
+ 	"github.com/gastownhall/gascity/internal/fsys"
+ )
+ 
+@@ -72,6 +73,7 @@ func emptyLockfileIfMissing(err error) (*Lockfile, error) {
+ 
+ // WriteLockfile writes packs.lock atomically with deterministic pack ordering.
+ func WriteLockfile(fs fsys.FS, cityRoot string, lock *Lockfile) error {
++	defer config.ResetLoadMemo()
+ 	if lock == nil {
+ 		lock = &Lockfile{}
+ 	}
+diff --git a/internal/testenv/testdata/gc_env_read_baseline.golden b/internal/testenv/testdata/gc_env_read_baseline.golden
+index 08d945e19079429c72ca493bd7c91f1277598cfa..78ffefc57782569c45cb61b4234e5ad816fedc86 100644
+--- a/internal/testenv/testdata/gc_env_read_baseline.golden
++++ b/internal/testenv/testdata/gc_env_read_baseline.golden
+@@ -135,6 +135,8 @@ GC_K8S_PRIORITY_CLASS_NAME
+ GC_K8S_SERVICE_ACCOUNT
+ GC_K8S_TOLERATIONS
+ GC_LANE_FAILPOINT
++GC_LOAD_COUNT
++GC_LOAD_MEMO_VERIFY
+ GC_LOG_BD_OUTPUT
+ GC_LOG_TMUX_CACHE
+ GC_MAIL
+@@ -144,6 +146,7 @@ GC_MANAGED_DOLT_TEST_WATCHDOG
+ GC_MANAGED_SESSION_HOOK
+ GC_NATIVE_DOLTLITE_BEADS
+ GC_NO_API
++GC_NO_LOAD_MEMO
+ GC_NUDGE_POLL_MEMLIMIT_MB
+ GC_NUDGE_POLL_PPROF_ADDR
+ GC_OPERATOR_TZ
+diff --git a/test/test-resource-counts.toml b/test/test-resource-counts.toml
+index 4087f17d5b96899df8da69646b8c20131adc9f6c..4e1938d1828182a58e6b10f8d9a5fc22f7981822 100644
+--- a/test/test-resource-counts.toml
++++ b/test/test-resource-counts.toml
+@@ -1022,6 +1022,11 @@ resource = "subprocess"
+ calls = 3
+ tagged = true
+ 
++[[count]]
++path = "cmd/gc/load_memo_cmd_test.go"
++resource = "http_test_server"
++calls = 1
++
+ [[count]]
+ path = "cmd/gc/main_test.go"
+ resource = "cwd"
+@@ -1030,8 +1035,8 @@ calls = 62
+ [[count]]
+ path = "cmd/gc/main_test.go"
+ resource = "environment"
+-calls = 6
+-medium = 5
++calls = 7
++medium = 6
+ 
+ [[count]]
+ path = "cmd/gc/main_test.go"

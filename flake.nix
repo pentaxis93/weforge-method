@@ -34,7 +34,12 @@
         ];
       };
       beads = import ./nix/beads.nix { inherit pkgs; };
-      gascity = pkgs.callPackage ./nix/gascity.nix { };
+      gascityLine = pkgs.lib.strings.trim (builtins.readFile ./nix/gascity-line.txt);
+      gascityRelease = pkgs.callPackage ./nix/gascity.nix { line = "release"; };
+      gascityMain = pkgs.callPackage ./nix/gascity.nix { line = "main"; };
+      gascity = if gascityLine == "release" then gascityRelease
+        else if gascityLine == "main" then gascityMain
+        else throw "nix/gascity-line.txt must name release or main";
       version = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).package.version;
       tools = import ./nix/tools.nix {
         inherit pkgs gascity beads version;
@@ -83,6 +88,10 @@
           weforge-method = package;
           gc-unwrapped = gascity.gc;
           gascity-go = gascity.go;
+          gc-unwrapped-release = gascityRelease.gc;
+          gc-unwrapped-main = gascityMain.gc;
+          gascity-go-release = gascityRelease.go;
+          gascity-go-main = gascityMain.go;
           inherit packs;
         }
         // tools;

@@ -1,0 +1,2 @@
+# Failures of the unpatched base, by class.
+class example.org/city/internal/fixture controller-lock-contention  # the unchanged base refuses on the controller lock under load

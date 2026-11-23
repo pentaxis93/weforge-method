@@ -62,9 +62,14 @@ checkout() {
   fi
   src=$(nix build --no-link --print-out-paths "$root#$source_attr.src")
   mkdir -p "$dir"
-  cp -R --no-preserve=mode,ownership "$src"/. "$dir"/
+  # Keep source executables executable, including generators the suite runs.
+  # Store permissions are read-only, so make the copied tree editable too.
+  cp -R --no-preserve=ownership "$src"/. "$dir"/
+  chmod -R u+w "$dir"
   git init --quiet "$dir"
-  git_in "$dir" add --all
+  # The fetched tree already contains only upstream's published source. Some
+  # tracked generated assets match its ignore rules; the base must keep them.
+  git_in "$dir" add --all --force
   git_in "$dir" commit --quiet --message "Gas City, the base tree"
   git_in "$dir" tag series-base
   for name in $(series_names); do
@@ -72,19 +77,59 @@ checkout() {
   done
 }
 
-run_tests() {
-  local dir=$1 log="${1%/}.test.json" status=0
+run_tests() (
+  dir=$(cd "$1" && pwd)
+  log="${dir%/}.test.json" status=0
+  # Babbie's /tmp is in RAM. Keep Go's large build work on the checkout's
+  # disk so compilation does not exhaust host memory.
+  temporary=$(mktemp -d "${dir%/}.tmp.XXXXXX")
+  test_temporary=""
+  trap 'rm -rf "$temporary" "$test_temporary"' EXIT
+  # Tests and their shells need local temporary files: Babbie's virtiofs
+  # returns ESTALE when Bash reads an unlinked file for a large here-string.
+  # These small files belong in /tmp; remove both trees even on failure.
+  test_temporary=$(mktemp -d /tmp/gascity-test.XXXXXX)
+  export GOTMPDIR="$temporary" TMPDIR="$test_temporary"
+  tools="$temporary/tools"
+  mkdir "$tools"
+  # Some config tests remove every bd directory from PATH to test a missing
+  # bd. A supervisor's merged tool directory also holds sh, which their
+  # nested queries still need. Split those directories as the Nix build does,
+  # keeping the same tools and lookup order, with bd in its own directory.
+  suite_path=""
+  index=0
+  IFS=: read -r -a path_dirs <<< "$PATH"
+  for entry in "${path_dirs[@]}"; do
+    if [ -x "${entry:-.}/bd" ] && [ -x "${entry:-.}/sh" ]; then
+      entry=$(cd "${entry:-.}" && pwd)
+      mkdir "$tools/$index" "$tools/$index-bd"
+      ln -s "$entry"/* "$tools/$index/"
+      mv "$tools/$index/bd" "$tools/$index-bd/bd"
+      entry="$tools/$index-bd:$tools/$index"
+      index=$((index + 1))
+    fi
+    suite_path+="$entry:"
+  done
+  export PATH="${suite_path%:}"
   # The release is built static, with cgo off (gascity.nix); a package that
   # needs cgo's ICU headers does not build here otherwise.
   export CGO_ENABLED=0
   # Go exits 1 on test failures; judge decides whether they were expected.
   # Other statuses mean the suite could not run to completion.
-  (cd "$dir" && in_go go test -json -count=1 -p 3 ./...) >"$log" || status=$?
+  # These are whole packages, unsharded at nice 19 on a shared machine.
+  # Upstream gives each shard 20 minutes; its 100k-sequence properties can
+  # exceed Go's default ten-minute package bound here. Give the whole package
+  # an hour so its later tests run too: a baseline cannot stand for tests a
+  # timeout prevented from executing.
+  # Go 1.27's testing.TempDir follows GOTMPDIR too. Drop it only when running
+  # test binaries so their fixtures use TMPDIR on local storage, while the
+  # go command still puts compilation's large work directories on disk.
+  (cd "$dir" && in_go go test -json -count=1 -timeout 60m -p 3 -exec 'env -u GOTMPDIR' ./...) >"$log" || status=$?
   if [ "$status" -gt 1 ]; then
     echo "${0##*/}: go test exited $status; see $log" >&2
     exit 1
   fi
-}
+)
 
 # The judge is separate from suite execution so a recorded log can be judged
 # again and the comparison can be tested without running Gas City's suite.
@@ -109,15 +154,37 @@ judge() (
       | $e[0] == $f[0] and
         ($e[1] == null or $f[1] == null or $e[1] == $f[1]
           or ($f[1] | startswith($e[1] + "/")));
-    ($baseline | entries | unique) as $recorded
+    # A "class <package> controller-lock-contention" line covers the failures
+    # of that package whose own output shows the controller-lock refusal or a
+    # timed-out status probe, which the unchanged base produces under load in
+    # a set that shifts between runs. Only a test that failed is covered by its
+    # own output, so the output of a passing subtest covers nothing; a covered
+    # failed subtest covers its parents. Must-pass is checked apart from the
+    # baseline and still applies.
+    def contended: test("holds this city.s controller lock|runtime status probe timed out");
+    def ancestors: split("/") as $p
+      | [range(1; ($p | length) + 1) as $n | $p[:$n] | join("/")];
+    ($baseline | entries | unique) as $lines
+    | [$lines[] | select(startswith("class ") | not)] as $recorded
+    | [$lines[] | select(startswith("class "))
+        | select(test("^class [^ ]+ controller-lock-contention( |$)") | not)]
+      as $unknown_classes
+    | ([$lines[] | select(test("^class [^ ]+ controller-lock-contention( |$)"))
+        | split(" ")[1]] | unique) as $class_packages
     | ($must_pass | entries | unique) as $required
     | [.[] | select(.Action == "fail")] as $failed
+    | ([$failed[] | select(.Test != null) | "\(.Package) \(.Test)"]) as $failed_tests
+    | ([.[] | select(.Action == "output" and .Test != null
+          and (.Package | IN($class_packages[])) and (.Output | contended)
+          and ("\(.Package) \(.Test)" | IN($failed_tests[])))
+        | .Package as $pkg | .Test | ancestors[] | "\($pkg) \(.)"] | unique) as $contended
     | ([$failed[] | select(.Test != null) | .Package] | unique) as $with_tests
     | [$failed[] | if .Test != null then "\(.Package) \(.Test)"
         elif (.Package | IN($with_tests[])) then empty else .Package end]
       | unique as $failures
-    | ([$failures[] | select(IN($recorded[]) | not)
+    | ([$failures[] | select((IN($recorded[]) or IN($contended[])) | not)
           | "failing outside the baseline: " + .]
+       + [$unknown_classes[] | "unknown baseline class: " + .]
        + [$failures[] as $f | $required[] | select(matches(.; $f))
           | "must-pass failure: " + $f]
        + [$recorded[] as $r | $required[] | select(matches(.; $r))

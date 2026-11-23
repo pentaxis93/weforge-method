@@ -1,0 +1,2666 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: WeForge Gas City series <series@weforge.invalid>
+Date: Sat, 21 Nov 2026 23:06:20 +0000
+Subject: [PATCH] cmd/gc: end timed-out hook clients and record their timeout
+
+Main already skips pack discovery for the hook wrapper and resolves a hook's
+session by GC_SESSION_ID once. Keep its newer mailbox inbox, closed-session
+refusal and exact-identity rules, which prevent a stale alias from consuming a
+successor session's mail or nudges. Carry the release patch's bd-call and
+delivery regressions against those paths, with targeted alias resolution when
+there is no session id and historical routes retained when there is one.
+The CheckRoutes capability and its direct provider regression remain available.
+
+A hook's timeout ended the child's process group, but the bd the child runs
+leads a group of its own, and Pdeathsig ends only that bd, not what it started,
+so bd's children outlived the timeout. Before the group is killed, the
+wrapper now reads the child's descendants from /proc, and after it ends each
+by PID, never by group, since bd's wrapper script can leave a server in bd's own
+group. A process is never ended, nor anything below it, if it leads its own
+session (a store's proxy), if its argv is city infrastructure (gc's managed Dolt
+scope watchdog and bd's db-proxy-child, by proctable.IsCityInfrastructureArgv),
+or if it is the store's server (named dolt). Off Linux the read returns nothing
+and the group kill stands alone.
+
+A timeout left no record in the city, only a line on the provider's stderr.
+gc hook run now records one hook.timed_out in the city's events log when its
+deadline fires, after the child and its clients are ended: the wrapped
+command, the session (GC_SESSION_ID) and the timeout in whole seconds. The
+record is made in a goroutine the wrapper waits for no more than 250 ms, so a
+failed or slow write changes neither the exit code nor more than that bound of
+the hook's time; a hook that finishes records nothing. The city is found
+without a config load (resolveCityForDiscovery), also where GC_RIG is unset.
+The generated spec and client are regenerated.
+---
+ cmd/gc/BUILD.bazel                      |   5 +-
+ cmd/gc/cmd_hook.go                      |  81 ++++
+ cmd/gc/cmd_hook_test.go                 | 269 +++++++++++++
+ cmd/gc/cmd_hook_timeout_linux_test.go   | 493 ++++++++++++++++++++++++
+ cmd/gc/cmd_mail_test.go                 | 257 ++++++++++++
+ cmd/gc/cmd_nudge_test.go                | 106 +++++
+ cmd/gc/hook_descendants_linux.go        | 121 ++++++
+ cmd/gc/hook_descendants_other.go        |  10 +
+ docs/reference/schema/openapi.json      | 151 ++++++++
+ docs/reference/schema/openapi.txt       | 151 ++++++++
+ internal/api/event_payloads.go          |   3 +
+ internal/api/event_payloads_test.go     |  52 +++
+ internal/api/genclient/client_gen.go    | Bin 2345369 -> 2351088 bytes
+ internal/api/openapi.json               | 151 ++++++++
+ internal/config/BUILD.bazel             |   6 +-
+ internal/events/authorship.go           |   1 +
+ internal/events/authorship_test.go      |   2 +-
+ internal/events/events.go               |   9 +
+ internal/events/payloads.go             |  13 +
+ internal/mail/beadmail/beadmail.go      |  34 +-
+ internal/mail/beadmail/beadmail_test.go |  36 ++
+ test/test-resource-counts.toml          |  12 +
+ 22 files changed, 1957 insertions(+), 6 deletions(-)
+ create mode 100644 cmd/gc/cmd_hook_timeout_linux_test.go
+ create mode 100644 cmd/gc/hook_descendants_linux.go
+ create mode 100644 cmd/gc/hook_descendants_other.go
+
+diff --git a/cmd/gc/BUILD.bazel b/cmd/gc/BUILD.bazel
+index a3d56b39b04d8e6cb6c21de7ffec3559ae2ca4ea..54d9e753ce4cec637158a4763fad1925713c09ed 100644
+--- a/cmd/gc/BUILD.bazel
++++ b/cmd/gc/BUILD.bazel
+@@ -466,6 +466,8 @@ go_library(
+         "hook_claim_input_purge.go",
+         "hook_cross_store.go",
+         "hook_deadline.go",
++        "hook_descendants_linux.go",
++        "hook_descendants_other.go",
+         "hook_identity.go",
+         "hook_output.go",
+         "hook_session_claim.go",
+@@ -1421,6 +1423,7 @@ go_test(
+         "cmd_hook_discovery_drain_test.go",
+         "cmd_hook_stdin_drain_test.go",
+         "cmd_hook_test.go",
++        "cmd_hook_timeout_linux_test.go",
+         "cmd_hook_timeout_test.go",
+         "cmd_hook_unavailable_test.go",
+         "cmd_hook_visibility_test.go",
+@@ -1898,6 +1901,7 @@ go_test(
+         "listener_child_failure_test.go",
+         "live_pool_sessions_test.go",
+         "load_city_config_snapshot_test.go",
++        "load_memo_cmd_test.go",
+         "loopback_port_hold_guard_linux_test.go",
+         "loopback_port_hold_linux_test.go",
+         "loopback_port_hold_other_test.go",
+@@ -1905,7 +1909,6 @@ go_test(
+         "mail_session_inbox_test.go",
+         "main_scope_symlink_test.go",
+         "main_test.go",
+-        "load_memo_cmd_test.go",
+         "maintenance_startup_test.go",
+         "managed_dolt_flight_test.go",
+         "management_json_test.go",
+diff --git a/cmd/gc/cmd_hook.go b/cmd/gc/cmd_hook.go
+index 953136911da9c3947d28f3274d7dbf9c5731f403..57367f20d0ef1fbce8d39a80d2616893f70be858 100644
+--- a/cmd/gc/cmd_hook.go
++++ b/cmd/gc/cmd_hook.go
+@@ -171,6 +171,71 @@ type hookRunOptions struct {
+ 
+ var hookRunExecutable = os.Executable
+ 
++// hookTimeoutEventClock is the clock the time the timeout event adds is read
++// by: recordHookTimedOut reads it once before it starts the record and once
++// after its wait returns, in its own frame, so a test can read the time the
++// record added to a timed-out hook, whether the record finished or the wait
++// gave up on it. Production leaves it at time.Now.
++var hookTimeoutEventClock = time.Now
++
++// hookTimeoutEventBound is the most the timeout event's record may add to a
++// timed-out hook. The hook has already spent its whole budget; a slow or hung
++// events log must not spend more than this of it.
++const hookTimeoutEventBound = 250 * time.Millisecond
++
++// recordHookTimedOut records one hook.timed_out in the city's events log, after
++// the child's group and clients have been ended. The record is made in a
++// goroutine that the caller waits for no longer than hookTimeoutEventBound, so a
++// failed or slow write changes neither the exit code nor more than that bound
++// of the hook's time; the goroutine may outlive the wait, which is safe because
++// gc hook run exits right after. The city is found by resolveCityForDiscovery,
++// which reads no config where resolveCity would, for a session that has no
++// GC_RIG, compose the whole city to look for the rig the directory is in; that
++// load is the cost that times a hook out, and a record that paid it could
++// outlast its own wait. A hook run outside a city records nothing. The
++// recorder's own warnings go nowhere: the goroutine can outlive the caller's
++// writers.
++func recordHookTimedOut(args []string, timeout time.Duration) {
++	clock := hookTimeoutEventClock
++	command := strings.Join(args, " ")
++	sessionID := strings.TrimSpace(os.Getenv("GC_SESSION_ID"))
++	actor := eventActor()
++	done := make(chan struct{})
++	clock()
++	defer clock()
++	go func() {
++		defer close(done)
++		cityPath, err := resolveCityForDiscovery()
++		if err != nil {
++			return
++		}
++		payload, err := json.Marshal(events.HookTimedOutPayload{
++			Command:        command,
++			SessionID:      sessionID,
++			TimeoutSeconds: int(timeout.Round(time.Second) / time.Second),
++		})
++		if err != nil {
++			return
++		}
++		rec := openCityRecorderAt(cityPath, io.Discard)
++		if closer, ok := rec.(interface{ Close() error }); ok {
++			defer closer.Close() //nolint:errcheck // best-effort event recorder cleanup
++		}
++		rec.Record(events.Event{
++			Type:    events.HookTimedOut,
++			Actor:   actor,
++			Subject: command,
++			Payload: payload,
++		})
++	}()
++	timer := time.NewTimer(hookTimeoutEventBound)
++	defer timer.Stop()
++	select {
++	case <-done:
++	case <-timer.C:
++	}
++}
++
+ func cmdHookRun(args []string, opts hookRunOptions, stdin io.Reader, stdout, stderr io.Writer) int {
+ 	if len(args) == 0 {
+ 		fmt.Fprintln(stderr, "gc hook run: missing gc command arguments") //nolint:errcheck
+@@ -237,6 +302,21 @@ func cmdHookRun(args []string, opts hookRunOptions, stdin io.Reader, stdout, std
+ 	cmd.Stderr = stderr
+ 	cmd.WaitDelay = 2 * time.Second
+ 	prepareProviderOpCommand(cmd)
++	endChildGroup := cmd.Cancel
++	cmd.Cancel = func() error {
++		// The clients the child started (bd and gc, and what they started) may
++		// lead process groups of their own, which the kill of the child's
++		// group does not reach. Read them before that kill, which reparents
++		// what it leaves behind, and end them after it. What a store runs for
++		// every caller is never among them: hookClientDescendants says which.
++		var clients []int
++		if cmd.Process != nil {
++			clients = hookClientDescendants(cmd.Process.Pid)
++		}
++		err := endChildGroup()
++		endHookClients(clients)
++		return err
++	}
+ 	disableProductMetricsForChild(cmd)
+ 
+ 	err = cmd.Run()
+@@ -250,6 +330,7 @@ func cmdHookRun(args []string, opts hookRunOptions, stdin io.Reader, stdout, std
+ 		// Timed out: the child was killed mid-flight, so any buffered output is
+ 		// partial. Discard it and return the configured fail-open code.
+ 		fmt.Fprintf(stderr, "gc hook run: command timed out after %s\n", timeout) //nolint:errcheck
++		recordHookTimedOut(args, timeout)
+ 		return opts.TimeoutExitCode
+ 	}
+ 	// The child exited on its own with a non-zero status: its output is
+diff --git a/cmd/gc/cmd_hook_test.go b/cmd/gc/cmd_hook_test.go
+index 65b701f56358eb690fb3ac7ecc6452f28741d213..eec73ce775162ff7155410c0ae1764ecf97832e5 100644
+--- a/cmd/gc/cmd_hook_test.go
++++ b/cmd/gc/cmd_hook_test.go
+@@ -13,10 +13,12 @@ import (
+ 	goruntime "runtime"
+ 	"strconv"
+ 	"strings"
++	"sync"
+ 	"testing"
+ 	"time"
+ 
+ 	"github.com/gastownhall/gascity/internal/beads"
++	"github.com/gastownhall/gascity/internal/config"
+ 	"github.com/gastownhall/gascity/internal/dispatch"
+ 	"github.com/gastownhall/gascity/internal/events"
+ )
+@@ -3277,3 +3279,270 @@ func TestFilterUnreadyHookCandidatesExcludesClosedBeadsFromReworkDrift(t *testin
+ 		t.Fatalf("filterUnreadyHookCandidates returned %d items for closed bead, want 0; got %q", len(items), got)
+ 	}
+ }
++
++// TestHookRunMakesNoLoad pins that the wrapper itself composes no city config:
++// gc hook run only re-executes gc as a child, so the pack-command discovery at
++// the root, whose load nothing in the wrapper uses, must not run for it. The
++// city is hydrated and holds a pack command, so a discovery would load it; the
++// child is a stand-in process whose loads are not this process's.
++func TestHookRunMakesNoLoad(t *testing.T) {
++	cityDir, _ := measuredSessionCity(t)
++	resetCLIStorageRoutes(t)
++	captureCLIStorageStderr(t)
++	t.Setenv("GC_NO_LOAD_MEMO", "")
++	t.Setenv("GC_LOAD_COUNT", "")
++	resetBuiltinRuntimeReadyCacheFor(cityDir)
++
++	exe, err := exec.LookPath("true")
++	if err != nil {
++		t.Skipf("no true on PATH: %v", err)
++	}
++	original := hookRunExecutable
++	t.Cleanup(func() { hookRunExecutable = original })
++	hookRunExecutable = func() (string, error) { return exe, nil }
++
++	var stdout, stderr bytes.Buffer
++	before := config.LoadMemoRealLoads()
++	code := run([]string{"--city", cityDir, "hook", "run", "--timeout", "5s", "--", "version"}, &stdout, &stderr)
++	loads := config.LoadMemoRealLoads() - before
++	if code != 0 {
++		t.Fatalf("gc hook run exited %d, want 0 (the child must run for the count to mean anything); stderr=%q", code, stderr.String())
++	}
++	if loads != 0 {
++		t.Errorf("gc hook run made %d real config load(s) in the wrapper, want 0", loads)
++	}
++}
++
++// hookTimeoutEventCity makes a city for the timeout event's tests and points
++// the process at it the way a managed hook is: GC_CITY, GC_SESSION_ID and
++// GC_ALIAS set. It returns the city's path and its events log's path.
++func hookTimeoutEventCity(t *testing.T) (cityDir, eventsPath string) {
++	t.Helper()
++	cityDir = t.TempDir()
++	if err := os.MkdirAll(filepath.Join(cityDir, ".gc"), 0o755); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.WriteFile(filepath.Join(cityDir, "city.toml"), []byte("[workspace]\nname = \"test-city\"\n"), 0o644); err != nil {
++		t.Fatal(err)
++	}
++	t.Setenv("GC_CITY", cityDir)
++	t.Setenv("GC_SESSION_ID", "sess-timeout-1")
++	t.Setenv("GC_ALIAS", "worker-alias")
++	return cityDir, filepath.Join(cityDir, ".gc", "events.jsonl")
++}
++
++// hookTimedOutRecords reads the events log at path as raw JSON lines and
++// returns the ones whose type is hook.timed_out. It names the type by its
++// string and decodes by hand, so the test reads what a consumer of the log
++// reads and does not depend on the type the change adds. A log that does not
++// exist holds none.
++func hookTimedOutRecords(t *testing.T, path string) []events.Event {
++	t.Helper()
++	data, err := os.ReadFile(path)
++	if os.IsNotExist(err) {
++		return nil
++	}
++	if err != nil {
++		t.Fatal(err)
++	}
++	var out []events.Event
++	for _, line := range strings.Split(string(data), "\n") {
++		if strings.TrimSpace(line) == "" {
++			continue
++		}
++		var e events.Event
++		if err := json.Unmarshal([]byte(line), &e); err != nil {
++			t.Fatalf("events log line %q: %v", line, err)
++		}
++		if e.Type == "hook.timed_out" {
++			out = append(out, e)
++		}
++	}
++	return out
++}
++
++// TestHookTimeoutRecordsOneEvent holds that a hook that reaches its deadline
++// records one hook.timed_out in the city's events log, with the wrapped
++// command, the session and the timeout in whole seconds, and that the exit code
++// is still the timeout's.
++func TestHookTimeoutRecordsOneEvent(t *testing.T) {
++	if _, err := exec.LookPath("sh"); err != nil {
++		t.Skip("sh not available")
++	}
++	restore := setHookRunExecutableForTest(t)
++	defer restore()
++	_, eventsPath := hookTimeoutEventCity(t)
++
++	var stdout, stderr bytes.Buffer
++	code := cmdHookRun([]string{"-c", "sleep 10"}, hookRunOptions{
++		Timeout:         time.Second,
++		TimeoutExitCode: 124,
++	}, nil, &stdout, &stderr)
++	if code != 124 {
++		t.Fatalf("cmdHookRun timeout code = %d, want the timeout's 124; stderr=%s", code, stderr.String())
++	}
++
++	got := hookTimedOutRecords(t, eventsPath)
++	if len(got) != 1 {
++		t.Fatalf("hook.timed_out records in %s = %d, want 1", eventsPath, len(got))
++	}
++	rec := got[0]
++	if rec.Subject != "-c sleep 10" {
++		t.Errorf("Subject = %q, want the wrapped command %q", rec.Subject, "-c sleep 10")
++	}
++	if rec.Actor != "worker-alias" {
++		t.Errorf("Actor = %q, want eventActor's %q", rec.Actor, "worker-alias")
++	}
++	var payload map[string]any
++	if err := json.Unmarshal(rec.Payload, &payload); err != nil {
++		t.Fatalf("payload %s: %v", rec.Payload, err)
++	}
++	want := map[string]any{"command": "-c sleep 10", "session_id": "sess-timeout-1", "timeout_s": float64(1)}
++	if len(payload) != len(want) {
++		t.Errorf("payload = %v, want exactly the fields %v", payload, want)
++	}
++	for k, v := range want {
++		if payload[k] != v {
++			t.Errorf("payload[%q] = %v, want %v", k, payload[k], v)
++		}
++	}
++}
++
++// hookTimeoutEventReads replaces hookTimeoutEventClock with a clock that logs
++// every read, and returns a function that gives the reads so far. The deadline
++// branch reads the clock in recordHookTimedOut's own frame, once before the
++// record starts and once after the wait for it returns, so the last read less
++// the first is the time the record added to the hook.
++func hookTimeoutEventReads(t *testing.T) func() []time.Time {
++	t.Helper()
++	var (
++		mu    sync.Mutex
++		reads []time.Time
++	)
++	orig := hookTimeoutEventClock
++	hookTimeoutEventClock = func() time.Time {
++		now := orig()
++		mu.Lock()
++		reads = append(reads, now)
++		mu.Unlock()
++		return now
++	}
++	t.Cleanup(func() { hookTimeoutEventClock = orig })
++	return func() []time.Time {
++		mu.Lock()
++		defer mu.Unlock()
++		return append([]time.Time(nil), reads...)
++	}
++}
++
++// TestHookTimeoutEventWriteFailureChangesNothing holds that a failed record
++// changes neither the exit code nor more than 250 ms of the hook's time. The
++// events log is a directory, so it cannot be written; the time the record adds
++// is read through hookTimeoutEventClock, which the deadline branch reads before
++// the record starts and after the wait for it returns.
++func TestHookTimeoutEventWriteFailureChangesNothing(t *testing.T) {
++	if _, err := exec.LookPath("sh"); err != nil {
++		t.Skip("sh not available")
++	}
++	restore := setHookRunExecutableForTest(t)
++	defer restore()
++	_, eventsPath := hookTimeoutEventCity(t)
++	if err := os.MkdirAll(eventsPath, 0o755); err != nil {
++		t.Fatal(err)
++	}
++	reads := hookTimeoutEventReads(t)
++
++	var stdout, stderr bytes.Buffer
++	code := cmdHookRun([]string{"-c", "sleep 10"}, hookRunOptions{
++		Timeout:         time.Second,
++		TimeoutExitCode: 124,
++	}, nil, &stdout, &stderr)
++	if code != 124 {
++		t.Fatalf("cmdHookRun timeout code = %d with an unwritable events log, want the timeout's 124; stderr=%s", code, stderr.String())
++	}
++	if stdout.Len() != 0 {
++		t.Errorf("stdout = %q, want empty", stdout.String())
++	}
++
++	got := reads()
++	if len(got) != 2 {
++		t.Fatalf("hookTimeoutEventClock read %d time(s), want 2 (before the record starts, after the wait returns)", len(got))
++	}
++	if added := got[1].Sub(got[0]); added > 250*time.Millisecond {
++		t.Errorf("the failed record added %s to the hook, want at most 250ms", added)
++	}
++}
++
++// TestHookTimeoutRecordMakesNoLoad holds that the timeout's record finds the
++// city without composing its config, also where GC_RIG is unset, as it is for
++// every city-scoped session: the load is the cost that times a hook out, and a
++// record that paid it could outlast its own 250 ms wait and be lost.
++func TestHookTimeoutRecordMakesNoLoad(t *testing.T) {
++	if _, err := exec.LookPath("sh"); err != nil {
++		t.Skip("sh not available")
++	}
++	cityDir, _ := measuredSessionCity(t)
++	resetCLIStorageRoutes(t)
++	captureCLIStorageStderr(t)
++	t.Setenv("GC_NO_LOAD_MEMO", "")
++	t.Setenv("GC_LOAD_COUNT", "")
++	t.Setenv("GC_RIG", "")
++	t.Setenv("GC_SESSION_ID", "sess-timeout-noload")
++	resetBuiltinRuntimeReadyCacheFor(cityDir)
++	restore := setHookRunExecutableForTest(t)
++	defer restore()
++
++	var stdout, stderr bytes.Buffer
++	before := config.LoadMemoRealLoads()
++	code := cmdHookRun([]string{"-c", "sleep 10"}, hookRunOptions{
++		Timeout:         time.Second,
++		TimeoutExitCode: 124,
++	}, nil, &stdout, &stderr)
++	loads := config.LoadMemoRealLoads() - before
++	if code != 124 {
++		t.Fatalf("cmdHookRun timeout code = %d, want the timeout's 124; stderr=%s", code, stderr.String())
++	}
++	if loads != 0 {
++		t.Errorf("a timed-out gc hook run made %d real config load(s) in the wrapper with GC_RIG unset, want 0", loads)
++	}
++	if got := hookTimedOutRecords(t, filepath.Join(cityDir, ".gc", "events.jsonl")); len(got) != 1 {
++		t.Errorf("hook.timed_out records = %d, want 1 (the count of loads means something only if the event was recorded)", len(got))
++	}
++}
++
++// TestHookFinishedRecordsNoEvent holds that only the deadline records: a hook
++// that finishes, whether it exits 0 or non-zero, leaves no hook.timed_out, and
++// does not read the clock the event's write is timed by.
++func TestHookFinishedRecordsNoEvent(t *testing.T) {
++	if _, err := exec.LookPath("sh"); err != nil {
++		t.Skip("sh not available")
++	}
++	restore := setHookRunExecutableForTest(t)
++	defer restore()
++	_, eventsPath := hookTimeoutEventCity(t)
++
++	reads := hookTimeoutEventReads(t)
++
++	for _, tc := range []struct {
++		script string
++		want   int
++	}{
++		{"printf ok", 0},
++		{"exit 7", 7},
++	} {
++		var stdout, stderr bytes.Buffer
++		code := cmdHookRun([]string{"-c", tc.script}, hookRunOptions{
++			Timeout:         5 * time.Second,
++			TimeoutExitCode: 124,
++		}, nil, &stdout, &stderr)
++		if code != tc.want {
++			t.Fatalf("cmdHookRun(%q) = %d, want %d; stderr=%s", tc.script, code, tc.want, stderr.String())
++		}
++	}
++	if got := hookTimedOutRecords(t, eventsPath); len(got) != 0 {
++		t.Fatalf("hook.timed_out records after hooks that finished = %d, want 0", len(got))
++	}
++	if got := reads(); len(got) != 0 {
++		t.Errorf("hookTimeoutEventClock read %d time(s) by hooks that finished, want 0", len(got))
++	}
++}
+diff --git a/cmd/gc/cmd_hook_timeout_linux_test.go b/cmd/gc/cmd_hook_timeout_linux_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..7e3b753752fd93a010cf0c6dae5be302a01b892c
+--- /dev/null
++++ b/cmd/gc/cmd_hook_timeout_linux_test.go
+@@ -0,0 +1,493 @@
++//go:build linux
++
++package main
++
++import (
++	"bytes"
++	"context"
++	"fmt"
++	"os"
++	"os/exec"
++	"path/filepath"
++	"strconv"
++	"strings"
++	"syscall"
++	"testing"
++	"time"
++
++	"github.com/gastownhall/gascity/internal/beads"
++	proctable "github.com/gastownhall/gascity/internal/runtime/proctable"
++)
++
++// The fixture for the tests below. `gc hook run` starts this test binary as the
++// hook's child (hookRunExecutable), and the child, TestHookTimeoutHelperProcess,
++// stands in for what a real hook's `gc` command does: it runs a fake `bd`
++// through upstream's bd runner (so that bd leads a process group of its own,
++// with Pdeathsig, and starts a sleeping child), starts a fake `dolt` through the
++// managed-start path as production starts it, under gc's scope watchdog (the
++// watchdog and the server lead process groups of their own, and the watchdog
++// leads no session), starts a fake proxy that leads a session of its own, and
++// starts a fake bd db-proxy-child that leads a group of its own and no session.
++// The fake bd also starts, as bd's wrapper script's fallback does, a fake dolt
++// that stays in bd's group below bd, where no watchdog stands above it. Each
++// process records its PID in the fixture's directory; the test reads them after
++// the hook's timeout.
++//
++// No real dolt or bd runs, so the tests pass in the build's sandbox.
++const (
++	hookTimeoutDirEnv  = "HOOKTIMEOUT_FIXTURE_DIR"
++	hookTimeoutModeEnv = "HOOKTIMEOUT_FIXTURE_MODE"
++
++	hookTimeoutModeClients    = "clients"
++	hookTimeoutModeBdDeadline = "bd-deadline"
++
++	// hookTimeoutBound is how long the hook may run. It is long enough for the
++	// helper, a Go test binary, to start everything on a busy host.
++	hookTimeoutBound = 3 * time.Second
++	// hookTimeoutSettle is how long after the timeout a process may still be
++	// found alive: the plan's "3 s after the timeout".
++	hookTimeoutSettle = 3 * time.Second
++)
++
++const fakeBdScript = `#!/bin/sh
++echo $$ > "$HOOKTIMEOUT_FIXTURE_DIR/bd.pid.tmp"
++mv "$HOOKTIMEOUT_FIXTURE_DIR/bd.pid.tmp" "$HOOKTIMEOUT_FIXTURE_DIR/bd.pid"
++if [ "$HOOKTIMEOUT_FIXTURE_MODE" = clients ]; then
++	# bd's wrapper script's fallback start: a server in bd's own group, below bd.
++	nohup sh -c 'echo $$ > "$HOOKTIMEOUT_FIXTURE_DIR/bddolt.pid.tmp"; mv "$HOOKTIMEOUT_FIXTURE_DIR/bddolt.pid.tmp" "$HOOKTIMEOUT_FIXTURE_DIR/bddolt.pid"; exec dolt' >/dev/null 2>&1 &
++fi
++sleep 300 &
++echo $! > "$HOOKTIMEOUT_FIXTURE_DIR/bdchild.pid.tmp"
++mv "$HOOKTIMEOUT_FIXTURE_DIR/bdchild.pid.tmp" "$HOOKTIMEOUT_FIXTURE_DIR/bdchild.pid"
++wait
++`
++
++// fakeDoltScript blocks in a shell builtin, so the fake server has no child of
++// its own, and is run as "dolt" so that its command name is the real one's.
++const fakeDoltScript = `#!/bin/sh
++read -r _ <> "$HOOKTIMEOUT_FIXTURE_DIR/dolt.fifo"
++`
++
++func writeHookTimeoutPID(t *testing.T, dir, name string, pid int) {
++	t.Helper()
++	tmp := filepath.Join(dir, name+".pid.tmp")
++	if err := os.WriteFile(tmp, []byte(strconv.Itoa(pid)), 0o600); err != nil {
++		t.Fatalf("write %s pid: %v", name, err)
++	}
++	if err := os.Rename(tmp, filepath.Join(dir, name+".pid")); err != nil {
++		t.Fatalf("record %s pid: %v", name, err)
++	}
++}
++
++// readHookTimeoutPID returns the PID a fixture process recorded, or 0 when it
++// recorded none within a second.
++func readHookTimeoutPID(dir, name string) int {
++	deadline := time.Now().Add(time.Second)
++	for {
++		raw, err := os.ReadFile(filepath.Join(dir, name+".pid"))
++		if err == nil {
++			if pid, convErr := strconv.Atoi(strings.TrimSpace(string(raw))); convErr == nil && pid > 1 {
++				return pid
++			}
++		}
++		if time.Now().After(deadline) {
++			return 0
++		}
++		time.Sleep(10 * time.Millisecond)
++	}
++}
++
++// hookTimeoutProcessAlive reports whether pid is a live process. A zombie is
++// dead: it has ended and only awaits a parent's reap.
++func hookTimeoutProcessAlive(pid int) bool {
++	raw, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
++	if err != nil {
++		return false
++	}
++	stat := string(raw)
++	end := strings.LastIndexByte(stat, ')')
++	if end < 0 || end+2 >= len(stat) {
++		return false
++	}
++	state := stat[end+2]
++	return state != 'Z' && state != 'X'
++}
++
++// hookTimeoutSession returns pid's session ID from /proc, or 0, read by the
++// code under test.
++func hookTimeoutSession(pid int) int {
++	proc, ok := readHookProcess(pid)
++	if !ok {
++		return 0
++	}
++	return proc.sid
++}
++
++// waitHookTimeoutGone polls until pid is gone or the deadline passes.
++func waitHookTimeoutGone(pid int, within time.Duration) bool {
++	deadline := time.Now().Add(within)
++	for {
++		if !hookTimeoutProcessAlive(pid) {
++			return true
++		}
++		if time.Now().After(deadline) {
++			return false
++		}
++		time.Sleep(20 * time.Millisecond)
++	}
++}
++
++type hookTimeoutFixture struct {
++	dir string
++}
++
++// newHookTimeoutFixture puts the fake bd and dolt first on PATH, points `gc hook
++// run`'s child at this test binary's helper, and arranges that no process the
++// fixture started outlives the test.
++func newHookTimeoutFixture(t *testing.T, mode string) *hookTimeoutFixture {
++	t.Helper()
++	dir := t.TempDir()
++	binDir := filepath.Join(dir, "bin")
++	if err := os.MkdirAll(binDir, 0o755); err != nil {
++		t.Fatal(err)
++	}
++	for name, script := range map[string]string{"bd": fakeBdScript, "dolt": fakeDoltScript} {
++		if err := os.WriteFile(filepath.Join(binDir, name), []byte(script), 0o755); err != nil {
++			t.Fatal(err)
++		}
++	}
++	if err := syscall.Mkfifo(filepath.Join(dir, "dolt.fifo"), 0o600); err != nil {
++		t.Fatalf("mkfifo: %v", err)
++	}
++	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
++	t.Setenv(hookTimeoutDirEnv, dir)
++	t.Setenv(hookTimeoutModeEnv, mode)
++
++	exe, err := os.Executable()
++	if err != nil {
++		t.Fatal(err)
++	}
++	orig := hookRunExecutable
++	hookRunExecutable = func() (string, error) { return exe, nil }
++	t.Cleanup(func() { hookRunExecutable = orig })
++
++	f := &hookTimeoutFixture{dir: dir}
++	t.Cleanup(func() {
++		// Never leak the reproduction: end whatever the fixture recorded, by
++		// PID, whatever the test found.
++		for _, name := range []string{"helper", "bd", "bdchild", "dolt", "bddolt", "watchdog", "proxy", "proxychild"} {
++			if raw, err := os.ReadFile(filepath.Join(dir, name+".pid")); err == nil {
++				if pid, err := strconv.Atoi(strings.TrimSpace(string(raw))); err == nil && pid > 1 {
++					_ = syscall.Kill(pid, syscall.SIGKILL)
++				}
++			}
++		}
++	})
++	return f
++}
++
++// runHook runs `gc hook run` with the bound over the helper and returns its exit
++// code and what the helper wrote, which a failing fixture is read by.
++func (f *hookTimeoutFixture) runHook(timeout time.Duration) (int, string) {
++	args := []string{"-test.run=^TestHookTimeoutHelperProcess$", "-test.v", "-test.timeout=2m"}
++	var out, errOut bytes.Buffer
++	code := cmdHookRun(args, hookRunOptions{Timeout: timeout, TimeoutExitCode: 124},
++		strings.NewReader(""), &out, &errOut)
++	return code, out.String() + errOut.String()
++}
++
++// pid returns a recorded PID or fails the test: a missing PID means the fixture
++// did not reach that process, not that the hook left it behind.
++func (f *hookTimeoutFixture) pid(t *testing.T, name string) int {
++	t.Helper()
++	pid := readHookTimeoutPID(f.dir, name)
++	if pid == 0 {
++		t.Fatalf("the fixture never recorded the %s's PID: it did not start it within the hook's %s bound", name, hookTimeoutBound)
++	}
++	return pid
++}
++
++// TestHookTimeoutHelperProcess is the re-exec target of the tests above; it is
++// the hook's child. It does nothing when run as an ordinary test.
++func TestHookTimeoutHelperProcess(t *testing.T) {
++	dir := os.Getenv(hookTimeoutDirEnv)
++	if dir == "" {
++		t.Skip("helper process")
++	}
++	writeHookTimeoutPID(t, dir, "helper", os.Getpid())
++	// The test binary's own start-up puts stub bd and gc commands ahead of PATH;
++	// the fixture's fakes go ahead of those.
++	t.Setenv("PATH", filepath.Join(dir, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"))
++
++	switch os.Getenv(hookTimeoutModeEnv) {
++	case hookTimeoutModeClients:
++		// bd, through upstream's runner: its own group, with Pdeathsig. It
++		// blocks, as a bd stuck on a loaded store does.
++		go func() {
++			runner := beads.ExecCommandRunnerWithEnvContext(context.Background(), nil)
++			_, _ = runner(dir, "bd", "show", "fixture")
++		}()
++		if readHookTimeoutPID(dir, "bdchild") == 0 {
++			t.Fatal("the fake bd never started its child")
++		}
++
++		// dolt, through the managed-start path, outside the test mode that
++		// would spare it its own group and with the scope watchdog on, which is
++		// how production starts it: the watchdog is a re-exec of this binary
++		// (init dispatches its verb), and the server is its child. The scope
++		// is the config file, so it must exist for the watchdog to stay.
++		t.Setenv(managedDoltTestModeEnv, "")
++		t.Setenv(managedDoltScopeWatchdogEnv, "1")
++		withManagedDoltTestMode(t, false)
++		configPath := filepath.Join(dir, "dolt.yaml")
++		if err := os.WriteFile(configPath, []byte("log_level: debug\n"), 0o600); err != nil {
++			t.Fatal(err)
++		}
++		logPath := filepath.Join(dir, "dolt.log")
++		logFile, err := os.Create(logPath)
++		if err != nil {
++			t.Fatal(err)
++		}
++		defer logFile.Close() //nolint:errcheck
++		started, err := startManagedDoltSQLServer(dir, configPath, logPath, logFile)
++		if err != nil {
++			t.Fatalf("start the fake dolt: %v", err)
++		}
++		if started.WatchdogPID == 0 {
++			t.Fatal("the managed start did not run the fake dolt under the scope watchdog: the fixture is not production's")
++		}
++		writeHookTimeoutPID(t, dir, "dolt", started.PID)
++		writeHookTimeoutPID(t, dir, "watchdog", started.WatchdogPID)
++
++		// The store's proxy leads a session of its own.
++		proxy := exec.Command("sleep", "300")
++		proxy.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
++		if err := proxy.Start(); err != nil {
++			t.Fatalf("start the fake proxy: %v", err)
++		}
++		go func() { _ = proxy.Wait() }()
++		writeHookTimeoutPID(t, dir, "proxy", proxy.Process.Pid)
++
++		// bd's db-proxy-child leads a group of its own, no session, and is
++		// known by its argv alone: `sh db-proxy-child`, a shell running a file
++		// of that name, so that the verb is argv[1] as in the real re-exec (a
++		// script run by its path would put the path there).
++		if err := os.WriteFile(filepath.Join(dir, proctable.BDProxyChildVerb), []byte("read -r _ <> \"$HOOKTIMEOUT_FIXTURE_DIR/dolt.fifo\"\n"), 0o600); err != nil {
++			t.Fatal(err)
++		}
++		proxyChild := exec.Command("sh", proctable.BDProxyChildVerb)
++		proxyChild.Dir = dir
++		proxyChild.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
++		if err := proxyChild.Start(); err != nil {
++			t.Fatalf("start the fake db-proxy-child: %v", err)
++		}
++		go func() { _ = proxyChild.Wait() }()
++		writeHookTimeoutPID(t, dir, "proxychild", proxyChild.Process.Pid)
++
++	case hookTimeoutModeBdDeadline:
++		// A bd that times out inside a hook's child: the runner's own kill,
++		// on a deadline of its own, before the hook's.
++		ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
++		defer cancel()
++		runner := beads.ExecCommandRunnerWithEnvContext(ctx, nil)
++		_, _ = runner(dir, "bd", "show", "fixture")
++		writeHookTimeoutPID(t, dir, "bdtimedout", os.Getpid())
++
++	default:
++		t.Fatalf("unknown fixture mode %q", os.Getenv(hookTimeoutModeEnv))
++	}
++	writeHookTimeoutPID(t, dir, "ready", os.Getpid())
++
++	// Hold, as a hung hook does, until the hook's timeout ends this process.
++	time.Sleep(time.Minute)
++}
++
++// TestHookTimeoutLeavesNoClient: a timeout ends the hook's clients. No fake bd,
++// no child of it and no gc process the hook started is alive 3 s after the
++// timeout. The bd leads a group of its own, which the kill of the child's group
++// does not reach; Pdeathsig reaches the bd but not what the bd started.
++func TestHookTimeoutLeavesNoClient(t *testing.T) {
++	f := newHookTimeoutFixture(t, hookTimeoutModeClients)
++
++	if code, out := f.runHook(hookTimeoutBound); code != 124 {
++		t.Fatalf("gc hook run exit code = %d, want the timeout's 124; the helper wrote:\n%s", code, out)
++	}
++
++	helper := f.pid(t, "helper")
++	bd := f.pid(t, "bd")
++	bdChild := f.pid(t, "bdchild")
++	f.pid(t, "ready")
++
++	var survivors []string
++	for name, pid := range map[string]int{
++		"gc process the hook started": helper,
++		"fake bd":                     bd,
++		"child of the fake bd":        bdChild,
++	} {
++		if !waitHookTimeoutGone(pid, hookTimeoutSettle) {
++			survivors = append(survivors, fmt.Sprintf("%s (pid %d)", name, pid))
++		}
++	}
++	if len(survivors) > 0 {
++		t.Fatalf("alive %s after the hook's timeout: %s", hookTimeoutSettle, strings.Join(survivors, ", "))
++	}
++}
++
++// TestHookTimeoutNeverReachesAStoreServer: the fake server, the scope watchdog
++// that supervises it (as production starts the server), a fake dolt that bd
++// started in its own group (its wrapper script's fallback), a fake proxy that
++// leads its own session and a fake db-proxy-child that leads a group of its own
++// are alive after the timeout. They serve every other caller of the store, so a
++// hook's timeout is never to end them.
++func TestHookTimeoutNeverReachesAStoreServer(t *testing.T) {
++	f := newHookTimeoutFixture(t, hookTimeoutModeClients)
++
++	if code, out := f.runHook(hookTimeoutBound); code != 124 {
++		t.Fatalf("gc hook run exit code = %d, want the timeout's 124; the helper wrote:\n%s", code, out)
++	}
++
++	dolt := f.pid(t, "dolt")
++	bdDolt := f.pid(t, "bddolt")
++	bd := f.pid(t, "bd")
++	watchdog := f.pid(t, "watchdog")
++	proxy := f.pid(t, "proxy")
++	proxyChild := f.pid(t, "proxychild")
++	f.pid(t, "ready")
++
++	// The server must be what the test says it is: the leader of a group of its
++	// own, not the hook's, and the proxy the leader of a session of its own.
++	if pgid, err := syscall.Getpgid(dolt); err != nil || pgid != dolt {
++		t.Fatalf("fake dolt (pid %d) is in group %d (%v), want its own group: the fixture is not the live city's", dolt, pgid, err)
++	}
++	if sid := hookTimeoutSession(proxy); sid != proxy {
++		t.Fatalf("fake proxy (pid %d) is in session %d, want its own session: the fixture is not the live city's", proxy, sid)
++	}
++
++	// The fallback's server sits in bd's group, below bd and below no watchdog,
++	// and leads no session: only its name tells it from a client, and a group
++	// kill of bd's group would end it. Its shape is checked only while it is
++	// alive; a dead one fails the survival check below, not the fixture.
++	if hookTimeoutProcessAlive(bdDolt) {
++		if pgid, err := syscall.Getpgid(bdDolt); err != nil || pgid != bd {
++			t.Fatalf("fake bd-started dolt (pid %d) is in group %d (%v), want bd's group %d: the fixture is not bd's fallback", bdDolt, pgid, err, bd)
++		}
++		if sid := hookTimeoutSession(bdDolt); sid == bdDolt {
++			t.Fatalf("fake bd-started dolt (pid %d) leads its own session: the fixture would not see the name rule", bdDolt)
++		}
++	}
++
++	// The watchdog leads no session and is not named dolt: only its argv tells
++	// it from a client, and a fixture where it were a session leader would not
++	// see the rule.
++	if sid := hookTimeoutSession(watchdog); sid == watchdog {
++		t.Fatalf("fake scope watchdog (pid %d) leads its own session: the fixture is not production's", watchdog)
++	}
++	if sid := hookTimeoutSession(proxyChild); sid == proxyChild {
++		t.Fatalf("fake db-proxy-child (pid %d) leads its own session: the fixture would not see the argv rule", proxyChild)
++	}
++
++	time.Sleep(hookTimeoutSettle)
++	if !hookTimeoutProcessAlive(dolt) {
++		t.Errorf("the fake dolt server (pid %d) did not survive the hook's timeout", dolt)
++	}
++	if !hookTimeoutProcessAlive(bdDolt) {
++		t.Errorf("the dolt that bd started in its own group (pid %d) did not survive the hook's timeout", bdDolt)
++	}
++	if !hookTimeoutProcessAlive(proxy) {
++		t.Errorf("the fake store proxy (pid %d) did not survive the hook's timeout", proxy)
++	}
++	if !hookTimeoutProcessAlive(watchdog) {
++		t.Errorf("the managed dolt's scope watchdog (pid %d) did not survive the hook's timeout", watchdog)
++	}
++	if !hookTimeoutProcessAlive(proxyChild) {
++		t.Errorf("the fake db-proxy-child (pid %d) did not survive the hook's timeout", proxyChild)
++	}
++}
++
++// TestBdTimeoutKillsOnlyItsGroup: a bd that times out inside a hook's child
++// ends its own group, with its child, and leaves the hook's child running.
++func TestBdTimeoutKillsOnlyItsGroup(t *testing.T) {
++	f := newHookTimeoutFixture(t, hookTimeoutModeBdDeadline)
++
++	done := make(chan struct{})
++	go func() { f.runHook(30 * time.Second); close(done) }()
++
++	deadline := time.Now().Add(20 * time.Second)
++	for readHookTimeoutPID(f.dir, "bdtimedout") == 0 {
++		if time.Now().After(deadline) {
++			t.Fatal("the bd's own deadline never ended it inside the helper")
++		}
++	}
++
++	helper := f.pid(t, "helper")
++	bd := f.pid(t, "bd")
++	bdChild := f.pid(t, "bdchild")
++	if !waitHookTimeoutGone(bd, 3*time.Second) || !waitHookTimeoutGone(bdChild, 3*time.Second) {
++		t.Errorf("the bd (pid %d) or its child (pid %d) outlived the bd's own timeout", bd, bdChild)
++	}
++	if !hookTimeoutProcessAlive(helper) {
++		t.Errorf("the hook's child (pid %d) did not survive its bd's timeout", helper)
++	}
++
++	// End the helper now; the hook's own bound is far off.
++	_ = syscall.Kill(helper, syscall.SIGKILL)
++	select {
++	case <-done:
++	case <-time.After(10 * time.Second):
++		t.Fatal("gc hook run did not return after its child ended")
++	}
++}
++
++// TestHookTimeoutEventSlowRecordIsWaitedForNoLongerThanTheBound holds that a
++// record that does not return changes neither the exit code nor more than the
++// 250 ms bound of the hook's time. The events log is a FIFO with no reader, so
++// the recorder's open blocks for as long as the test lets it; the time the wait
++// adds is read through hookTimeoutEventClock around the wait itself, so a wait
++// without the bound would hang the test and a wait shorter than the bound would
++// not show a record that was slow.
++func TestHookTimeoutEventSlowRecordIsWaitedForNoLongerThanTheBound(t *testing.T) {
++	if _, err := exec.LookPath("sh"); err != nil {
++		t.Skip("sh not available")
++	}
++	restore := setHookRunExecutableForTest(t)
++	defer restore()
++	_, eventsPath := hookTimeoutEventCity(t)
++	if err := syscall.Mkfifo(eventsPath, 0o600); err != nil {
++		t.Skipf("no FIFO: %v", err)
++	}
++	// Release the recorder's blocked open when the test ends, so that its
++	// goroutine is released.
++	t.Cleanup(func() {
++		f, err := os.OpenFile(eventsPath, os.O_RDONLY|syscall.O_NONBLOCK, 0)
++		if err == nil {
++			time.Sleep(50 * time.Millisecond)
++			f.Close() //nolint:errcheck,gosec
++		}
++	})
++	reads := hookTimeoutEventReads(t)
++
++	var stdout, stderr bytes.Buffer
++	code := cmdHookRun([]string{"-c", "sleep 10"}, hookRunOptions{
++		Timeout:         time.Second,
++		TimeoutExitCode: 124,
++	}, nil, &stdout, &stderr)
++	if code != 124 {
++		t.Fatalf("cmdHookRun timeout code = %d with a record that does not return, want the timeout's 124; stderr=%s", code, stderr.String())
++	}
++	if stdout.Len() != 0 {
++		t.Errorf("stdout = %q, want empty", stdout.String())
++	}
++
++	got := reads()
++	if len(got) != 2 {
++		t.Fatalf("hookTimeoutEventClock read %d time(s), want 2 (before the record starts, after the wait returns)", len(got))
++	}
++	added := got[1].Sub(got[0])
++	if added < 250*time.Millisecond {
++		t.Errorf("the wait added %s, want the whole 250ms bound: the record was to be slow, and a wait that returned sooner was not waiting for it", added)
++	}
++	// A small allowance over the bound for the timer and the scheduler.
++	if added > 250*time.Millisecond+200*time.Millisecond {
++		t.Errorf("a record that did not return added %s to the hook, want at most the 250ms bound plus a small allowance", added)
++	}
++}
+diff --git a/cmd/gc/cmd_mail_test.go b/cmd/gc/cmd_mail_test.go
+index 1cd4a50f2acb630cb4162bd706bac54e38c2c55d..b919ef9a636fe0b578e13f0cee2519ad527d2319 100644
+--- a/cmd/gc/cmd_mail_test.go
++++ b/cmd/gc/cmd_mail_test.go
+@@ -5741,3 +5741,260 @@ func TestCmdMailSendAllFlagBodyWinsOverPositional(t *testing.T) {
+ func newTestBeadMail(store beads.Store) *beadmail.Provider {
+ 	return beadmail.NewWithStores(beadstest.Mail(store), beadstest.Sessions(store))
+ }
++
++// The mail check's fast path (city-performance, Decision 11). These tests run
++// `gc mail check`'s fallback against a bd on PATH that logs each call, one
++// line per call, so a test counts the bd calls the check makes.
++
++type mailCheckBdSession struct {
++	id      string
++	alias   string
++	name    string
++	history string // comma-joined alias_history, as the session bead stores it
++}
++
++type mailCheckBdMessage struct {
++	id       string
++	assignee string
++	labels   []string
++}
++
++// mailCheckBdFake sets up a city and a bd on PATH, and returns the log's path.
++// The fake answers a read of the session by ID, a lookup of its alias and of
++// its session name, a read of each message by ID, and a list of the messages;
++// every other call answers an empty list.
++func mailCheckBdFake(t *testing.T, sess mailCheckBdSession, msgs []mailCheckBdMessage) string {
++	t.Helper()
++	clearGCEnv(t)
++	disableManagedDoltRecoveryForTest(t)
++	cityDir := t.TempDir()
++	if err := os.MkdirAll(filepath.Join(cityDir, ".gc"), 0o755); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.WriteFile(filepath.Join(cityDir, "city.toml"), []byte("[workspace]\nname = \"test-city\"\n"), 0o644); err != nil {
++		t.Fatal(err)
++	}
++	t.Setenv("GC_CITY", cityDir)
++
++	fakeDir := t.TempDir()
++	write := func(name string, v any) {
++		t.Helper()
++		data, err := json.Marshal(v)
++		if err != nil {
++			t.Fatal(err)
++		}
++		if err := os.WriteFile(filepath.Join(fakeDir, name), data, 0o644); err != nil {
++			t.Fatal(err)
++		}
++	}
++	metadata := map[string]string{"alias": sess.alias, "session_name": sess.name}
++	if sess.history != "" {
++		metadata["alias_history"] = sess.history
++	}
++	write("session.json", []map[string]any{{
++		"id": sess.id, "title": sess.id, "status": "open", "issue_type": session.BeadType,
++		"labels": []string{session.LabelSession}, "metadata": metadata,
++		"created_at": "2026-11-22T00:00:00Z",
++	}})
++	var all []map[string]any
++	var showCases strings.Builder
++	for _, m := range msgs {
++		one := map[string]any{
++			"id": m.id, "title": "mail " + m.id, "status": "open", "issue_type": "message",
++			"assignee": m.assignee, "labels": m.labels, "created_at": "2026-11-22T00:00:00Z",
++		}
++		all = append(all, one)
++		write("msg-"+m.id+".json", []map[string]any{one})
++		fmt.Fprintf(&showCases, "  \"show --json %s\") cat %q ;;\n", m.id, filepath.Join(fakeDir, "msg-"+m.id+".json"))
++	}
++	write("messages.json", all)
++
++	logPath := filepath.Join(fakeDir, "bd.log")
++	script := fmt.Sprintf(`#!/bin/sh
++printf '%%s\n' "$*" >> %[1]q
++case "$*" in
++  "show --json %[2]s") cat %[3]q ;;
++%[4]s  list*"--metadata-field alias=%[5]s") cat %[3]q ;;
++  list*"--metadata-field session_name=%[6]s") cat %[3]q ;;
++  list*"--type=message"*) cat %[7]q ;;
++  *) printf '[]' ;;
++esac
++`, logPath, sess.id, filepath.Join(fakeDir, "session.json"), showCases.String(),
++		sess.alias, sess.name, filepath.Join(fakeDir, "messages.json"))
++	if err := os.WriteFile(filepath.Join(fakeDir, "bd"), []byte(script), 0o755); err != nil {
++		t.Fatal(err)
++	}
++	t.Setenv("PATH", fakeDir+string(os.PathListSeparator)+os.Getenv("PATH"))
++	return logPath
++}
++
++func mailCheckBdCalls(t *testing.T, logPath string) []string {
++	t.Helper()
++	data, err := os.ReadFile(logPath)
++	if err != nil {
++		if os.IsNotExist(err) {
++			return nil
++		}
++		t.Fatal(err)
++	}
++	return strings.Split(strings.TrimRight(string(data), "\n"), "\n")
++}
++
++// mailCheckHasScan reports whether a call is the unfiltered scan of the
++// ephemeral tier, `query --json ephemeral=true --limit 0`, which the ladder's
++// lookups each make.
++func mailCheckHasScan(calls []string) bool {
++	return slices.Contains(calls, "query --json ephemeral=true --limit 0")
++}
++
++func mailCheckCallCount(calls []string, want string) int {
++	count := 0
++	for _, call := range calls {
++		if call == want {
++			count++
++		}
++	}
++	return count
++}
++
++var mailCheckSession = mailCheckBdSession{id: "mc-sess", alias: "worker-1", name: "s-mc-sess"}
++
++func TestMailCheckFullEnvironmentResolvesOnce(t *testing.T) {
++	logPath := mailCheckBdFake(t, mailCheckSession, []mailCheckBdMessage{{id: "mc-1", assignee: "worker-1"}})
++	t.Setenv("GC_SESSION_ID", "mc-sess")
++	t.Setenv("GC_ALIAS", "worker-1")
++
++	var stdout, stderr bytes.Buffer
++	if code := doMailCheckFallback(nil, false, "", &stdout, &stderr); code != 0 {
++		t.Fatalf("doMailCheckFallback = %d, want 0 (one unread message); stdout=%q stderr=%q", code, stdout.String(), stderr.String())
++	}
++	calls := mailCheckBdCalls(t, logPath)
++	if mailCheckHasScan(calls) {
++		t.Errorf("the check scanned the whole ephemeral tier; calls:\n%s", strings.Join(calls, "\n"))
++	}
++	if count := mailCheckCallCount(calls, "show --json mc-sess"); count != 1 {
++		t.Errorf("the check read its session %d times, want 1; calls:\n%s", count, strings.Join(calls, "\n"))
++	}
++	if want := "1 unread message(s) for worker-1"; strings.TrimSpace(stdout.String()) != want {
++		t.Errorf("stdout = %q, want %q", stdout.String(), want)
++	}
++}
++
++// Without a session id, main resolves the alias through targeted queries.
++// With an id, main keeps that exact identity even when its alias has changed.
++func TestMailCheckPartialEnvironmentResolvesTheAlias(t *testing.T) {
++	logPath := mailCheckBdFake(t, mailCheckSession, []mailCheckBdMessage{{id: "mc-1", assignee: "worker-1"}})
++	t.Setenv("GC_ALIAS", "worker-1") // no GC_SESSION_ID
++
++	var stdout, stderr bytes.Buffer
++	if code := doMailCheckFallback(nil, false, "", &stdout, &stderr); code != 0 {
++		t.Fatalf("doMailCheckFallback = %d, want 0; stdout=%q stderr=%q", code, stdout.String(), stderr.String())
++	}
++	calls := mailCheckBdCalls(t, logPath)
++	if !strings.Contains(strings.Join(calls, "\n"), "--metadata-field alias=worker-1") {
++		t.Errorf("the alias was not resolved without GC_SESSION_ID; calls:\n%s", strings.Join(calls, "\n"))
++	}
++}
++
++func TestMailCheckAliasMismatchUsesTheSessionIdentity(t *testing.T) {
++	logPath := mailCheckBdFake(t, mailCheckSession, []mailCheckBdMessage{{id: "mc-1", assignee: "mc-sess"}})
++	t.Setenv("GC_SESSION_ID", "mc-sess")
++	t.Setenv("GC_ALIAS", "someone-else") // the bead's alias is worker-1
++
++	var stdout, stderr bytes.Buffer
++	if code := doMailCheckFallback(nil, false, "", &stdout, &stderr); code != 0 {
++		t.Fatalf("doMailCheckFallback = %d, want 0; stdout=%q stderr=%q", code, stdout.String(), stderr.String())
++	}
++	calls := mailCheckBdCalls(t, logPath)
++	if mailCheckCallCount(calls, "show --json mc-sess") != 1 || strings.Contains(strings.Join(calls, "\n"), "someone-else") {
++		t.Errorf("the check must use its session id without resolving the stale alias; calls:\n%s", strings.Join(calls, "\n"))
++	}
++}
++
++func TestMailCheckAliasHistoryKeepsItsRoutes(t *testing.T) {
++	sess := mailCheckSession
++	sess.history = "old-worker"
++	logPath := mailCheckBdFake(t, sess, []mailCheckBdMessage{{id: "mc-1", assignee: "worker-1"}})
++	t.Setenv("GC_SESSION_ID", "mc-sess")
++	t.Setenv("GC_ALIAS", "worker-1")
++
++	var stdout, stderr bytes.Buffer
++	if code := doMailCheckFallback(nil, false, "", &stdout, &stderr); code != 0 {
++		t.Fatalf("doMailCheckFallback = %d, want 0; stdout=%q stderr=%q", code, stdout.String(), stderr.String())
++	}
++	calls := mailCheckBdCalls(t, logPath)
++	if !strings.Contains(strings.Join(calls, "\n"), "--assignee=old-worker") {
++		t.Errorf("the check omitted the session's historical route; calls:\n%s", strings.Join(calls, "\n"))
++	}
++}
++
++// The routes the fast path reads are the union the ladder reads: mail
++// addressed to the session's ID, alias or session name arrives, and mail to
++// another does not, whichever path ran.
++func TestMailCheckRoutesAreUnchanged(t *testing.T) {
++	msgs := []mailCheckBdMessage{
++		{id: "mc-by-id", assignee: "mc-sess"},
++		{id: "mc-by-alias", assignee: "worker-1"},
++		{id: "mc-by-name", assignee: "s-mc-sess"},
++		{id: "mc-other", assignee: "worker-2"},
++	}
++	inject := func(t *testing.T, env map[string]string) []string {
++		t.Helper()
++		mailCheckBdFake(t, mailCheckSession, msgs)
++		for k, v := range env {
++			t.Setenv(k, v)
++		}
++		var stdout, stderr bytes.Buffer
++		if code := doMailCheckFallback(nil, true, "", &stdout, &stderr); code != 0 {
++			t.Fatalf("doMailCheckFallback = %d, want 0; stderr=%q", code, stderr.String())
++		}
++		var got []string
++		for _, m := range msgs {
++			if strings.Contains(stdout.String(), m.id) {
++				got = append(got, m.id)
++			}
++		}
++		return got
++	}
++	ladder := inject(t, map[string]string{"GC_ALIAS": "worker-1"})
++	fast := inject(t, map[string]string{"GC_SESSION_ID": "mc-sess", "GC_ALIAS": "worker-1"})
++	want := []string{"mc-by-id", "mc-by-alias", "mc-by-name"}
++	if !slices.Equal(ladder, want) {
++		t.Fatalf("the ladder read mail for %v, want %v", ladder, want)
++	}
++	if !slices.Equal(fast, ladder) {
++		t.Errorf("the fast path read mail for %v, the ladder for %v; the routes must be the same", fast, ladder)
++	}
++}
++
++func TestMailCheckInjectStillInjectsAndArchives(t *testing.T) {
++	handoff := []string{mail.AutoHandoffLabel, mail.ArchiveAfterInjectLabel}
++	logPath := mailCheckBdFake(t, mailCheckSession, []mailCheckBdMessage{
++		{id: "mc-handoff", assignee: "worker-1", labels: handoff},
++		{id: "mc-plain", assignee: "worker-1"},
++	})
++	t.Setenv("GC_SESSION_ID", "mc-sess")
++	t.Setenv("GC_ALIAS", "worker-1")
++
++	var stdout, stderr bytes.Buffer
++	if code := doMailCheckFallback(nil, true, "", &stdout, &stderr); code != 0 {
++		t.Fatalf("doMailCheckFallback = %d, want 0; stderr=%q", code, stderr.String())
++	}
++	for _, id := range []string{"mc-handoff", "mc-plain"} {
++		if !strings.Contains(stdout.String(), id) {
++			t.Errorf("injected output is missing %s:\n%s", id, stdout.String())
++		}
++	}
++	var archived bool
++	for _, call := range mailCheckBdCalls(t, logPath) {
++		if strings.HasPrefix(call, "close ") && strings.Contains(call, "mc-handoff") {
++			archived = true
++		}
++		if strings.HasPrefix(call, "close ") && strings.Contains(call, "mc-plain") {
++			t.Errorf("a plain message was closed by the inject: %s", call)
++		}
++	}
++	if !archived {
++		t.Errorf("the auto handoff was injected but not archived; calls:\n%s", strings.Join(mailCheckBdCalls(t, logPath), "\n"))
++	}
++}
+diff --git a/cmd/gc/cmd_nudge_test.go b/cmd/gc/cmd_nudge_test.go
+index ab218f9d487cf85eb991f35d98604b98fb88c6a0..d2ce814d0c6ac710b86972564081ae46fead4e46 100644
+--- a/cmd/gc/cmd_nudge_test.go
++++ b/cmd/gc/cmd_nudge_test.go
+@@ -9064,3 +9064,109 @@ func TestSplitStaleMailQueuedNudgesKeepsMailReminderWhenUnreadStateUnknown(t *te
+ 		t.Fatalf("keep = %#v, want only the non-mail item", keep)
+ 	}
+ }
++
++// The nudge drain's fast path (city-performance, Decision 11). The first two
++// tests drain against a bd on PATH that logs each call (mailCheckBdFake, which
++// the mail check's tests use), so a test counts the bd calls the drain makes.
++
++// Where GC_SESSION_ID and GC_ALIAS name the same session, the drain reads that
++// bead once and makes no other bd call on an empty queue.
++func TestNudgeDrainFullEnvironmentReadsOnce(t *testing.T) {
++	logPath := mailCheckBdFake(t, mailCheckSession, nil)
++	t.Setenv("GC_SESSION_ID", "mc-sess")
++	t.Setenv("GC_ALIAS", "worker-1")
++
++	var stdout, stderr bytes.Buffer
++	// An empty queue: the plain drain reports nothing to deliver with exit 1.
++	if code := cmdNudgeDrainWithFormat(nil, false, "", &stdout, &stderr); code != 1 {
++		t.Fatalf("cmdNudgeDrainWithFormat = %d, want 1 (an empty queue); stdout=%q stderr=%q", code, stdout.String(), stderr.String())
++	}
++
++	calls := mailCheckBdCalls(t, logPath)
++	if want := []string{"show --json mc-sess"}; !slices.Equal(calls, want) {
++		t.Errorf("the drain made %d bd calls, want 1 (the session's show); calls:\n%s", len(calls), strings.Join(calls, "\n"))
++	}
++}
++
++// Main uses the hook's exact session id even when its alias has changed, so
++// the drain cannot consume a successor session's queue under a reused alias.
++func TestNudgeDrainMismatchUsesTheSessionIdentity(t *testing.T) {
++	logPath := mailCheckBdFake(t, mailCheckSession, nil)
++	t.Setenv("GC_SESSION_ID", "mc-sess")
++	t.Setenv("GC_ALIAS", "someone-else")
++
++	var stdout, stderr bytes.Buffer
++	if code := cmdNudgeDrainWithFormat(nil, false, "", &stdout, &stderr); code != 1 {
++		t.Fatalf("cmdNudgeDrainWithFormat = %d, want 1 for an empty queue; stderr=%q", code, stderr.String())
++	}
++	calls := mailCheckBdCalls(t, logPath)
++	if want := []string{"show --json mc-sess"}; !slices.Equal(calls, want) {
++		t.Errorf("the drain must read its session once without probing the stale alias; calls:\n%s", strings.Join(calls, "\n"))
++	}
++}
++
++// A queued nudge is injected and the queue emptied as before, whether the
++// target comes from the fast path (both variables set and agreeing) or not.
++func TestNudgeDrainInjectStillDelivers(t *testing.T) {
++	for _, tc := range []struct {
++		name  string
++		alias func(id string) string // GC_ALIAS, given the bead's ID
++	}{
++		{name: "fast_path", alias: func(string) string { return "worker-alias" }},
++		{name: "session_id_only", alias: func(string) string { return "" }},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			clearGCEnv(t)
++			disableManagedDoltRecoveryForTest(t)
++			t.Setenv("GC_BEADS", "file")
++
++			cityDir := t.TempDir()
++			writeNamedSessionCityTOML(t, cityDir)
++			t.Setenv("GC_CITY", cityDir)
++
++			store, err := openCityStoreAt(cityDir)
++			if err != nil {
++				t.Fatalf("openCityStoreAt: %v", err)
++			}
++			created, err := store.Create(beads.Bead{
++				Title:  "Session: worker",
++				Type:   session.BeadType,
++				Status: "open",
++				Labels: []string{session.LabelSession},
++				Metadata: map[string]string{
++					"session_name": "worker-session",
++					"alias":        "worker-alias",
++					"agent_name":   "worker",
++					"template":     "worker",
++					"state":        string(session.StateActive),
++				},
++			})
++			if err != nil {
++				t.Fatalf("store.Create session: %v", err)
++			}
++			item := newQueuedNudgeWithOptions("worker", "check hook output", "session", time.Now().Add(-time.Minute), queuedNudgeOptions{
++				SessionID: created.ID,
++			})
++			if err := enqueueQueuedNudgeWithStore(cityDir, beads.NudgesStore{Store: store}, item); err != nil {
++				t.Fatalf("enqueueQueuedNudgeWithStore: %v", err)
++			}
++			t.Setenv("GC_SESSION_ID", created.ID)
++			t.Setenv("GC_ALIAS", tc.alias(created.ID))
++
++			var stdout, stderr bytes.Buffer
++			if code := cmdNudgeDrainWithFormat(nil, true, "", &stdout, &stderr); code != 0 {
++				t.Fatalf("cmdNudgeDrainWithFormat = %d, want 0; stderr=%s", code, stderr.String())
++			}
++			if !strings.Contains(stdout.String(), "check hook output") {
++				t.Fatalf("stdout = %q, want the queued nudge injected", stdout.String())
++			}
++			pending, inFlight, dead, err := listQueuedNudges(cityDir, "worker", time.Now())
++			if err != nil {
++				t.Fatalf("listQueuedNudges: %v", err)
++			}
++			if len(pending)+len(inFlight)+len(dead) != 0 {
++				t.Errorf("queue after the drain: %d pending, %d in flight, %d dead; want it empty", len(pending), len(inFlight), len(dead))
++			}
++		})
++	}
++}
+diff --git a/cmd/gc/hook_descendants_linux.go b/cmd/gc/hook_descendants_linux.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..8160b2c35a4719f4654a4fe0844f0f5bce0e38c8
+--- /dev/null
++++ b/cmd/gc/hook_descendants_linux.go
+@@ -0,0 +1,121 @@
++package main
++
++import (
++	"bytes"
++	"os"
++	"strconv"
++	"strings"
++	"syscall"
++
++	"github.com/gastownhall/gascity/internal/runtime/proctable"
++)
++
++// hookStoreServerCommand is the command name of a store's server. The managed
++// start leads it in a group of its own, and it serves every caller of the store,
++// so a hook's timeout never ends it.
++const hookStoreServerCommand = "dolt"
++
++type hookProcess struct {
++	pid, ppid, sid int
++	comm           string
++}
++
++// hookClientDescendants returns the processes below root that a hook's timeout
++// ends: the bd and gc clients the hook's child started, and what they started.
++// The bd runner puts each bd in a process group of its own, so the kill of the
++// child's group does not reach it, and Pdeathsig reaches only the bd itself,
++// not what the bd started. It must be read before that kill, which reparents
++// what the dead leave behind.
++//
++// What a store runs for every caller is never returned, nor is anything below
++// it: a process that leads a session of its own (a store's proxy), one whose
++// argv is city infrastructure (proctable.IsCityInfrastructureArgv: gc's managed
++// Dolt scope watchdog, which leads a group but no session and is not named
++// dolt, and bd's db-proxy-child), and one named dolt (the store's server). Each
++// serves every other caller, and ending the watchdog or the proxy takes the
++// city's store down with it.
++func hookClientDescendants(root int) []int {
++	if root <= 1 {
++		return nil
++	}
++	entries, err := os.ReadDir("/proc")
++	if err != nil {
++		return nil
++	}
++	children := map[int][]hookProcess{}
++	for _, entry := range entries {
++		pid, err := strconv.Atoi(entry.Name())
++		if err != nil || pid <= 1 {
++			continue
++		}
++		proc, ok := readHookProcess(pid)
++		if !ok {
++			continue
++		}
++		children[proc.ppid] = append(children[proc.ppid], proc)
++	}
++	var clients []int
++	queue := []int{root}
++	for len(queue) > 0 {
++		parent := queue[0]
++		queue = queue[1:]
++		for _, child := range children[parent] {
++			if child.sid == child.pid || child.comm == hookStoreServerCommand || hookInfrastructure(child.pid) {
++				continue
++			}
++			clients = append(clients, child.pid)
++			queue = append(queue, child.pid)
++		}
++	}
++	return clients
++}
++
++// hookInfrastructure reports whether pid's argv, read from /proc/<pid>/cmdline,
++// is city infrastructure. A process whose argv cannot be read, or that has gone,
++// is not.
++func hookInfrastructure(pid int) bool {
++	raw, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/cmdline")
++	if err != nil || len(raw) == 0 {
++		return false
++	}
++	var argv []string
++	for _, arg := range bytes.Split(bytes.TrimSuffix(raw, []byte{0}), []byte{0}) {
++		argv = append(argv, string(arg))
++	}
++	return proctable.IsCityInfrastructureArgv(argv)
++}
++
++// readHookProcess reads one process's parent, session and command name from
++// /proc/<pid>/stat. A process that has gone is not found.
++func readHookProcess(pid int) (hookProcess, bool) {
++	raw, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
++	if err != nil {
++		return hookProcess{}, false
++	}
++	stat := string(raw)
++	// The command name is in parentheses and may hold spaces and parentheses,
++	// so the fields are read from the last ')'.
++	open, end := strings.IndexByte(stat, '('), strings.LastIndexByte(stat, ')')
++	if open < 0 || end < open {
++		return hookProcess{}, false
++	}
++	// After the command: state, ppid, pgrp, session.
++	fields := strings.Fields(stat[end+1:])
++	if len(fields) < 4 {
++		return hookProcess{}, false
++	}
++	ppid, errPPID := strconv.Atoi(fields[1])
++	sid, errSID := strconv.Atoi(fields[3])
++	if errPPID != nil || errSID != nil {
++		return hookProcess{}, false
++	}
++	return hookProcess{pid: pid, ppid: ppid, sid: sid, comm: stat[open+1 : end]}, true
++}
++
++// endHookClients ends each process by PID, never by group: a group may hold a
++// process a hook's timeout must not end.
++func endHookClients(pids []int) {
++	for _, pid := range pids {
++		_ = syscall.Kill(pid, syscall.SIGKILL)
++	}
++}
+diff --git a/cmd/gc/hook_descendants_other.go b/cmd/gc/hook_descendants_other.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..b8c8f559a7b9c01241839b703f7c17ee147f6630
+--- /dev/null
++++ b/cmd/gc/hook_descendants_other.go
+@@ -0,0 +1,10 @@
++//go:build !linux
++
++package main
++
++// hookClientDescendants reads nothing off Linux, where there is no /proc to
++// read: the timeout ends the child's process group alone.
++func hookClientDescendants(int) []int { return nil }
++
++// endHookClients ends nothing off Linux.
++func endHookClients([]int) {}
+diff --git a/docs/reference/schema/openapi.json b/docs/reference/schema/openapi.json
+index 023860cb8cd8169529b5b32de4f99f3db151c63b..c95a6a376bc05f099b1c1ab690eafc0245303ebd 100644
+--- a/docs/reference/schema/openapi.json
++++ b/docs/reference/schema/openapi.json
+@@ -3524,6 +3524,9 @@
+           {
+             "$ref": "#/components/schemas/HookClaimReclaimedStalePayload"
+           },
++          {
++            "$ref": "#/components/schemas/HookTimedOutPayload"
++          },
+           {
+             "$ref": "#/components/schemas/InboundEventPayload"
+           },
+@@ -4897,6 +4900,26 @@
+         ],
+         "type": "object"
+       },
++      "HookTimedOutPayload": {
++        "additionalProperties": false,
++        "properties": {
++          "command": {
++            "type": "string"
++          },
++          "session_id": {
++            "type": "string"
++          },
++          "timeout_s": {
++            "format": "int64",
++            "type": "integer"
++          }
++        },
++        "required": [
++          "command",
++          "timeout_s"
++        ],
++        "type": "object"
++      },
+       "InboundEventPayload": {
+         "additionalProperties": false,
+         "properties": {
+@@ -15055,6 +15078,7 @@
+             "gc.store.maintenance.done": "#/components/schemas/TypedEventStreamEnvelopeGcStoreMaintenanceDone",
+             "gc.store.maintenance.failed": "#/components/schemas/TypedEventStreamEnvelopeGcStoreMaintenanceFailed",
+             "hook.claim.reclaimed_stale": "#/components/schemas/TypedEventStreamEnvelopeHookClaimReclaimedStale",
++            "hook.timed_out": "#/components/schemas/TypedEventStreamEnvelopeHookTimedOut",
+             "mail.archived": "#/components/schemas/TypedEventStreamEnvelopeMailArchived",
+             "mail.deleted": "#/components/schemas/TypedEventStreamEnvelopeMailDeleted",
+             "mail.marked_read": "#/components/schemas/TypedEventStreamEnvelopeMailMarkedRead",
+@@ -15294,6 +15318,9 @@
+           {
+             "$ref": "#/components/schemas/TypedEventStreamEnvelopeHookClaimReclaimedStale"
+           },
++          {
++            "$ref": "#/components/schemas/TypedEventStreamEnvelopeHookTimedOut"
++          },
+           {
+             "$ref": "#/components/schemas/TypedEventStreamEnvelopeMailArchived"
+           },
+@@ -17216,6 +17243,7 @@
+                 "agent.claims_stalled",
+                 "agent.claims_resumed",
+                 "hook.claim.reclaimed_stale",
++                "hook.timed_out",
+                 "bead.dead_assignee_reopened",
+                 "execution.work_associated",
+                 "execution.run_anchored",
+@@ -18690,6 +18718,63 @@
+         "title": "TypedEventStreamEnvelope hook.claim.reclaimed_stale",
+         "type": "object"
+       },
++      "TypedEventStreamEnvelopeHookTimedOut": {
++        "additionalProperties": false,
++        "properties": {
++          "actor": {
++            "type": "string"
++          },
++          "depends_on_step_ids": {
++            "items": {
++              "type": "string"
++            },
++            "type": "array"
++          },
++          "message": {
++            "type": "string"
++          },
++          "payload": {
++            "$ref": "#/components/schemas/HookTimedOutPayload"
++          },
++          "run_id": {
++            "type": "string"
++          },
++          "seq": {
++            "format": "int64",
++            "minimum": 0,
++            "type": "integer"
++          },
++          "session_id": {
++            "type": "string"
++          },
++          "step_id": {
++            "type": "string"
++          },
++          "subject": {
++            "type": "string"
++          },
++          "ts": {
++            "format": "date-time",
++            "type": "string"
++          },
++          "type": {
++            "const": "hook.timed_out",
++            "type": "string"
++          },
++          "workflow": {
++            "$ref": "#/components/schemas/WorkflowEventProjection"
++          }
++        },
++        "required": [
++          "seq",
++          "type",
++          "ts",
++          "actor",
++          "payload"
++        ],
++        "title": "TypedEventStreamEnvelope hook.timed_out",
++        "type": "object"
++      },
+       "TypedEventStreamEnvelopeMailArchived": {
+         "additionalProperties": false,
+         "properties": {
+@@ -23249,6 +23334,7 @@
+             "gc.store.maintenance.done": "#/components/schemas/TypedTaggedEventStreamEnvelopeGcStoreMaintenanceDone",
+             "gc.store.maintenance.failed": "#/components/schemas/TypedTaggedEventStreamEnvelopeGcStoreMaintenanceFailed",
+             "hook.claim.reclaimed_stale": "#/components/schemas/TypedTaggedEventStreamEnvelopeHookClaimReclaimedStale",
++            "hook.timed_out": "#/components/schemas/TypedTaggedEventStreamEnvelopeHookTimedOut",
+             "mail.archived": "#/components/schemas/TypedTaggedEventStreamEnvelopeMailArchived",
+             "mail.deleted": "#/components/schemas/TypedTaggedEventStreamEnvelopeMailDeleted",
+             "mail.marked_read": "#/components/schemas/TypedTaggedEventStreamEnvelopeMailMarkedRead",
+@@ -23488,6 +23574,9 @@
+           {
+             "$ref": "#/components/schemas/TypedTaggedEventStreamEnvelopeHookClaimReclaimedStale"
+           },
++          {
++            "$ref": "#/components/schemas/TypedTaggedEventStreamEnvelopeHookTimedOut"
++          },
+           {
+             "$ref": "#/components/schemas/TypedTaggedEventStreamEnvelopeMailArchived"
+           },
+@@ -25525,6 +25614,7 @@
+                 "agent.claims_stalled",
+                 "agent.claims_resumed",
+                 "hook.claim.reclaimed_stale",
++                "hook.timed_out",
+                 "bead.dead_assignee_reopened",
+                 "execution.work_associated",
+                 "execution.run_anchored",
+@@ -27096,6 +27186,67 @@
+         "title": "TypedTaggedEventStreamEnvelope hook.claim.reclaimed_stale",
+         "type": "object"
+       },
++      "TypedTaggedEventStreamEnvelopeHookTimedOut": {
++        "additionalProperties": false,
++        "properties": {
++          "actor": {
++            "type": "string"
++          },
++          "city": {
++            "type": "string"
++          },
++          "depends_on_step_ids": {
++            "items": {
++              "type": "string"
++            },
++            "type": "array"
++          },
++          "message": {
++            "type": "string"
++          },
++          "payload": {
++            "$ref": "#/components/schemas/HookTimedOutPayload"
++          },
++          "run_id": {
++            "type": "string"
++          },
++          "seq": {
++            "format": "int64",
++            "minimum": 0,
++            "type": "integer"
++          },
++          "session_id": {
++            "type": "string"
++          },
++          "step_id": {
++            "type": "string"
++          },
++          "subject": {
++            "type": "string"
++          },
++          "ts": {
++            "format": "date-time",
++            "type": "string"
++          },
++          "type": {
++            "const": "hook.timed_out",
++            "type": "string"
++          },
++          "workflow": {
++            "$ref": "#/components/schemas/WorkflowEventProjection"
++          }
++        },
++        "required": [
++          "seq",
++          "type",
++          "ts",
++          "actor",
++          "payload",
++          "city"
++        ],
++        "title": "TypedTaggedEventStreamEnvelope hook.timed_out",
++        "type": "object"
++      },
+       "TypedTaggedEventStreamEnvelopeMailArchived": {
+         "additionalProperties": false,
+         "properties": {
+diff --git a/docs/reference/schema/openapi.txt b/docs/reference/schema/openapi.txt
+index 023860cb8cd8169529b5b32de4f99f3db151c63b..c95a6a376bc05f099b1c1ab690eafc0245303ebd 100644
+--- a/docs/reference/schema/openapi.txt
++++ b/docs/reference/schema/openapi.txt
+@@ -3524,6 +3524,9 @@
+           {
+             "$ref": "#/components/schemas/HookClaimReclaimedStalePayload"
+           },
++          {
++            "$ref": "#/components/schemas/HookTimedOutPayload"
++          },
+           {
+             "$ref": "#/components/schemas/InboundEventPayload"
+           },
+@@ -4897,6 +4900,26 @@
+         ],
+         "type": "object"
+       },
++      "HookTimedOutPayload": {
++        "additionalProperties": false,
++        "properties": {
++          "command": {
++            "type": "string"
++          },
++          "session_id": {
++            "type": "string"
++          },
++          "timeout_s": {
++            "format": "int64",
++            "type": "integer"
++          }
++        },
++        "required": [
++          "command",
++          "timeout_s"
++        ],
++        "type": "object"
++      },
+       "InboundEventPayload": {
+         "additionalProperties": false,
+         "properties": {
+@@ -15055,6 +15078,7 @@
+             "gc.store.maintenance.done": "#/components/schemas/TypedEventStreamEnvelopeGcStoreMaintenanceDone",
+             "gc.store.maintenance.failed": "#/components/schemas/TypedEventStreamEnvelopeGcStoreMaintenanceFailed",
+             "hook.claim.reclaimed_stale": "#/components/schemas/TypedEventStreamEnvelopeHookClaimReclaimedStale",
++            "hook.timed_out": "#/components/schemas/TypedEventStreamEnvelopeHookTimedOut",
+             "mail.archived": "#/components/schemas/TypedEventStreamEnvelopeMailArchived",
+             "mail.deleted": "#/components/schemas/TypedEventStreamEnvelopeMailDeleted",
+             "mail.marked_read": "#/components/schemas/TypedEventStreamEnvelopeMailMarkedRead",
+@@ -15294,6 +15318,9 @@
+           {
+             "$ref": "#/components/schemas/TypedEventStreamEnvelopeHookClaimReclaimedStale"
+           },
++          {
++            "$ref": "#/components/schemas/TypedEventStreamEnvelopeHookTimedOut"
++          },
+           {
+             "$ref": "#/components/schemas/TypedEventStreamEnvelopeMailArchived"
+           },
+@@ -17216,6 +17243,7 @@
+                 "agent.claims_stalled",
+                 "agent.claims_resumed",
+                 "hook.claim.reclaimed_stale",
++                "hook.timed_out",
+                 "bead.dead_assignee_reopened",
+                 "execution.work_associated",
+                 "execution.run_anchored",
+@@ -18690,6 +18718,63 @@
+         "title": "TypedEventStreamEnvelope hook.claim.reclaimed_stale",
+         "type": "object"
+       },
++      "TypedEventStreamEnvelopeHookTimedOut": {
++        "additionalProperties": false,
++        "properties": {
++          "actor": {
++            "type": "string"
++          },
++          "depends_on_step_ids": {
++            "items": {
++              "type": "string"
++            },
++            "type": "array"
++          },
++          "message": {
++            "type": "string"
++          },
++          "payload": {
++            "$ref": "#/components/schemas/HookTimedOutPayload"
++          },
++          "run_id": {
++            "type": "string"
++          },
++          "seq": {
++            "format": "int64",
++            "minimum": 0,
++            "type": "integer"
++          },
++          "session_id": {
++            "type": "string"
++          },
++          "step_id": {
++            "type": "string"
++          },
++          "subject": {
++            "type": "string"
++          },
++          "ts": {
++            "format": "date-time",
++            "type": "string"
++          },
++          "type": {
++            "const": "hook.timed_out",
++            "type": "string"
++          },
++          "workflow": {
++            "$ref": "#/components/schemas/WorkflowEventProjection"
++          }
++        },
++        "required": [
++          "seq",
++          "type",
++          "ts",
++          "actor",
++          "payload"
++        ],
++        "title": "TypedEventStreamEnvelope hook.timed_out",
++        "type": "object"
++      },
+       "TypedEventStreamEnvelopeMailArchived": {
+         "additionalProperties": false,
+         "properties": {
+@@ -23249,6 +23334,7 @@
+             "gc.store.maintenance.done": "#/components/schemas/TypedTaggedEventStreamEnvelopeGcStoreMaintenanceDone",
+             "gc.store.maintenance.failed": "#/components/schemas/TypedTaggedEventStreamEnvelopeGcStoreMaintenanceFailed",
+             "hook.claim.reclaimed_stale": "#/components/schemas/TypedTaggedEventStreamEnvelopeHookClaimReclaimedStale",
++            "hook.timed_out": "#/components/schemas/TypedTaggedEventStreamEnvelopeHookTimedOut",
+             "mail.archived": "#/components/schemas/TypedTaggedEventStreamEnvelopeMailArchived",
+             "mail.deleted": "#/components/schemas/TypedTaggedEventStreamEnvelopeMailDeleted",
+             "mail.marked_read": "#/components/schemas/TypedTaggedEventStreamEnvelopeMailMarkedRead",
+@@ -23488,6 +23574,9 @@
+           {
+             "$ref": "#/components/schemas/TypedTaggedEventStreamEnvelopeHookClaimReclaimedStale"
+           },
++          {
++            "$ref": "#/components/schemas/TypedTaggedEventStreamEnvelopeHookTimedOut"
++          },
+           {
+             "$ref": "#/components/schemas/TypedTaggedEventStreamEnvelopeMailArchived"
+           },
+@@ -25525,6 +25614,7 @@
+                 "agent.claims_stalled",
+                 "agent.claims_resumed",
+                 "hook.claim.reclaimed_stale",
++                "hook.timed_out",
+                 "bead.dead_assignee_reopened",
+                 "execution.work_associated",
+                 "execution.run_anchored",
+@@ -27096,6 +27186,67 @@
+         "title": "TypedTaggedEventStreamEnvelope hook.claim.reclaimed_stale",
+         "type": "object"
+       },
++      "TypedTaggedEventStreamEnvelopeHookTimedOut": {
++        "additionalProperties": false,
++        "properties": {
++          "actor": {
++            "type": "string"
++          },
++          "city": {
++            "type": "string"
++          },
++          "depends_on_step_ids": {
++            "items": {
++              "type": "string"
++            },
++            "type": "array"
++          },
++          "message": {
++            "type": "string"
++          },
++          "payload": {
++            "$ref": "#/components/schemas/HookTimedOutPayload"
++          },
++          "run_id": {
++            "type": "string"
++          },
++          "seq": {
++            "format": "int64",
++            "minimum": 0,
++            "type": "integer"
++          },
++          "session_id": {
++            "type": "string"
++          },
++          "step_id": {
++            "type": "string"
++          },
++          "subject": {
++            "type": "string"
++          },
++          "ts": {
++            "format": "date-time",
++            "type": "string"
++          },
++          "type": {
++            "const": "hook.timed_out",
++            "type": "string"
++          },
++          "workflow": {
++            "$ref": "#/components/schemas/WorkflowEventProjection"
++          }
++        },
++        "required": [
++          "seq",
++          "type",
++          "ts",
++          "actor",
++          "payload",
++          "city"
++        ],
++        "title": "TypedTaggedEventStreamEnvelope hook.timed_out",
++        "type": "object"
++      },
+       "TypedTaggedEventStreamEnvelopeMailArchived": {
+         "additionalProperties": false,
+         "properties": {
+diff --git a/internal/api/event_payloads.go b/internal/api/event_payloads.go
+index f5fbb0be43becae99e10fa2f9a4aed472bec6c55..03094a30e61bb369fbe372ef1f6f5de498f8fb3b 100644
+--- a/internal/api/event_payloads.go
++++ b/internal/api/event_payloads.go
+@@ -969,4 +969,7 @@ func init() {
+ 	// gc.store.disk_* — ENOSPC pre-flight events emitted before CALL DOLT_GC.
+ 	events.RegisterPayload(events.StoreDiskWarn, events.StoreDiskWarnPayload{})
+ 	events.RegisterPayload(events.StoreDiskCritical, events.StoreDiskCriticalPayload{})
++
++	// hook.timed_out — gc hook run reached its deadline.
++	events.RegisterPayload(events.HookTimedOut, events.HookTimedOutPayload{})
+ }
+diff --git a/internal/api/event_payloads_test.go b/internal/api/event_payloads_test.go
+index e65baadfb9226098bec46558fb65ac9e6b7f9317..c638d0d20a4e364bd8edb9348f41d69f28e50208 100644
+--- a/internal/api/event_payloads_test.go
++++ b/internal/api/event_payloads_test.go
+@@ -206,3 +206,55 @@ func TestSessionConfigDriftDeferredPayloadContract(t *testing.T) {
+ 		t.Errorf("authorship = %v, %v; want controller", author, ok)
+ 	}
+ }
++
++// TestHookTimedOutPayloadIsRegisteredWithItsThreeFields holds that hook.timed_out
++// decodes through the registry as a payload that keeps exactly the fields
++// command, session_id and timeout_s. The type is named by its string, so the
++// test reads what a consumer of the event stream reads.
++func TestHookTimedOutPayloadIsRegisteredWithItsThreeFields(t *testing.T) {
++	raw := json.RawMessage(`{"command":"nudge drain --inject","session_id":"sess-1","timeout_s":15}`)
++	got, registered, err := events.DecodePayload("hook.timed_out", raw)
++	if err != nil {
++		t.Fatalf("DecodePayload: %v", err)
++	}
++	if !registered {
++		t.Fatal(`hook.timed_out is not registered with a payload`)
++	}
++	back, err := json.Marshal(got)
++	if err != nil {
++		t.Fatalf("Marshal(%T): %v", got, err)
++	}
++	var fields map[string]any
++	if err := json.Unmarshal(back, &fields); err != nil {
++		t.Fatalf("payload %s: %v", back, err)
++	}
++	want := map[string]any{"command": "nudge drain --inject", "session_id": "sess-1", "timeout_s": float64(15)}
++	if len(fields) != len(want) {
++		t.Errorf("payload = %v, want exactly the fields %v", fields, want)
++	}
++	for k, v := range want {
++		if fields[k] != v {
++			t.Errorf("payload[%q] = %v, want %v", k, fields[k], v)
++		}
++	}
++}
++
++// TestHookTimedOutPayloadOmitsAnEmptySessionID holds that a hook run outside a
++// session records no session_id field, and keeps command and timeout_s.
++func TestHookTimedOutPayloadOmitsAnEmptySessionID(t *testing.T) {
++	raw := json.RawMessage(`{"command":"mail check","timeout_s":3}`)
++	got, registered, err := events.DecodePayload("hook.timed_out", raw)
++	if err != nil {
++		t.Fatalf("DecodePayload: %v", err)
++	}
++	if !registered {
++		t.Fatal(`hook.timed_out is not registered with a payload`)
++	}
++	back, err := json.Marshal(got)
++	if err != nil {
++		t.Fatalf("Marshal(%T): %v", got, err)
++	}
++	if string(back) != `{"command":"mail check","timeout_s":3}` {
++		t.Errorf("payload = %s, want only command and timeout_s", back)
++	}
++}
+diff --git a/internal/api/genclient/client_gen.go b/internal/api/genclient/client_gen.go
+index 59ee304e6c25a7a9327d05b93eb585d2938c83f2..2b4b6117b826b643d416da5399afdadb8d5b3846 100644
+--- a/internal/api/genclient/client_gen.go
++++ b/internal/api/genclient/client_gen.go
+@@ -3801,6 +3801,13 @@ type HookClaimReclaimedStalePayload struct {
+ 	PreviousOwner string `json:"previous_owner"`
+ }
+ 
++// HookTimedOutPayload defines model for HookTimedOutPayload.
++type HookTimedOutPayload struct {
++	Command   string  `json:"command"`
++	SessionId *string `json:"session_id,omitempty"`
++	TimeoutS  int64   `json:"timeout_s"`
++}
++
+ // InboundEventPayload defines model for InboundEventPayload.
+ type InboundEventPayload struct {
+ 	Actor          string  `json:"actor"`
+@@ -8609,6 +8616,22 @@ type TypedEventStreamEnvelopeHookClaimReclaimedStale struct {
+ 	Workflow         *WorkflowEventProjection       `json:"workflow,omitempty"`
+ }
+ 
++// TypedEventStreamEnvelopeHookTimedOut defines model for TypedEventStreamEnvelopeHookTimedOut.
++type TypedEventStreamEnvelopeHookTimedOut struct {
++	Actor            string                   `json:"actor"`
++	DependsOnStepIds *[]string                `json:"depends_on_step_ids,omitempty"`
++	Message          *string                  `json:"message,omitempty"`
++	Payload          HookTimedOutPayload      `json:"payload"`
++	RunId            *string                  `json:"run_id,omitempty"`
++	Seq              int64                    `json:"seq"`
++	SessionId        *string                  `json:"session_id,omitempty"`
++	StepId           *string                  `json:"step_id,omitempty"`
++	Subject          *string                  `json:"subject,omitempty"`
++	Ts               time.Time                `json:"ts"`
++	Type             string                   `json:"type"`
++	Workflow         *WorkflowEventProjection `json:"workflow,omitempty"`
++}
++
+ // TypedEventStreamEnvelopeMailArchived defines model for TypedEventStreamEnvelopeMailArchived.
+ type TypedEventStreamEnvelopeMailArchived struct {
+ 	Actor            string                   `json:"actor"`
+@@ -10779,6 +10802,23 @@ type TypedTaggedEventStreamEnvelopeHookClaimReclaimedStale struct {
+ 	Workflow         *WorkflowEventProjection       `json:"workflow,omitempty"`
+ }
+ 
++// TypedTaggedEventStreamEnvelopeHookTimedOut defines model for TypedTaggedEventStreamEnvelopeHookTimedOut.
++type TypedTaggedEventStreamEnvelopeHookTimedOut struct {
++	Actor            string                   `json:"actor"`
++	City             string                   `json:"city"`
++	DependsOnStepIds *[]string                `json:"depends_on_step_ids,omitempty"`
++	Message          *string                  `json:"message,omitempty"`
++	Payload          HookTimedOutPayload      `json:"payload"`
++	RunId            *string                  `json:"run_id,omitempty"`
++	Seq              int64                    `json:"seq"`
++	SessionId        *string                  `json:"session_id,omitempty"`
++	StepId           *string                  `json:"step_id,omitempty"`
++	Subject          *string                  `json:"subject,omitempty"`
++	Ts               time.Time                `json:"ts"`
++	Type             string                   `json:"type"`
++	Workflow         *WorkflowEventProjection `json:"workflow,omitempty"`
++}
++
+ // TypedTaggedEventStreamEnvelopeMailArchived defines model for TypedTaggedEventStreamEnvelopeMailArchived.
+ type TypedTaggedEventStreamEnvelopeMailArchived struct {
+ 	Actor            string                   `json:"actor"`
+@@ -14633,6 +14673,32 @@ func (t *EventPayload) MergeHookClaimReclaimedStalePayload(v HookClaimReclaimedS
+ 	return err
+ }
+ 
++// AsHookTimedOutPayload returns the union data inside the EventPayload as a HookTimedOutPayload
++func (t EventPayload) AsHookTimedOutPayload() (HookTimedOutPayload, error) {
++	var body HookTimedOutPayload
++	err := json.Unmarshal(t.union, &body)
++	return body, err
++}
++
++// FromHookTimedOutPayload overwrites any union data inside the EventPayload as the provided HookTimedOutPayload
++func (t *EventPayload) FromHookTimedOutPayload(v HookTimedOutPayload) error {
++	b, err := json.Marshal(v)
++	t.union = b
++	return err
++}
++
++// MergeHookTimedOutPayload performs a merge with any union data inside the EventPayload, using the provided HookTimedOutPayload
++func (t *EventPayload) MergeHookTimedOutPayload(v HookTimedOutPayload) error {
++	b, err := json.Marshal(v)
++	if err != nil {
++		return err
++	}
++
++	merged, err := runtime.JSONMerge(t.union, b)
++	t.union = merged
++	return err
++}
++
+ // AsInboundEventPayload returns the union data inside the EventPayload as a InboundEventPayload
+ func (t EventPayload) AsInboundEventPayload() (InboundEventPayload, error) {
+ 	var body InboundEventPayload
+@@ -19142,6 +19208,34 @@ func (t *TypedEventStreamEnvelope) MergeTypedEventStreamEnvelopeHookClaimReclaim
+ 	return err
+ }
+ 
++// AsTypedEventStreamEnvelopeHookTimedOut returns the union data inside the TypedEventStreamEnvelope as a TypedEventStreamEnvelopeHookTimedOut
++func (t TypedEventStreamEnvelope) AsTypedEventStreamEnvelopeHookTimedOut() (TypedEventStreamEnvelopeHookTimedOut, error) {
++	var body TypedEventStreamEnvelopeHookTimedOut
++	err := json.Unmarshal(t.union, &body)
++	return body, err
++}
++
++// FromTypedEventStreamEnvelopeHookTimedOut overwrites any union data inside the TypedEventStreamEnvelope as the provided TypedEventStreamEnvelopeHookTimedOut
++func (t *TypedEventStreamEnvelope) FromTypedEventStreamEnvelopeHookTimedOut(v TypedEventStreamEnvelopeHookTimedOut) error {
++	v.Type = "hook.timed_out"
++	b, err := json.Marshal(v)
++	t.union = b
++	return err
++}
++
++// MergeTypedEventStreamEnvelopeHookTimedOut performs a merge with any union data inside the TypedEventStreamEnvelope, using the provided TypedEventStreamEnvelopeHookTimedOut
++func (t *TypedEventStreamEnvelope) MergeTypedEventStreamEnvelopeHookTimedOut(v TypedEventStreamEnvelopeHookTimedOut) error {
++	v.Type = "hook.timed_out"
++	b, err := json.Marshal(v)
++	if err != nil {
++		return err
++	}
++
++	merged, err := runtime.JSONMerge(t.union, b)
++	t.union = merged
++	return err
++}
++
+ // AsTypedEventStreamEnvelopeMailArchived returns the union data inside the TypedEventStreamEnvelope as a TypedEventStreamEnvelopeMailArchived
+ func (t TypedEventStreamEnvelope) AsTypedEventStreamEnvelopeMailArchived() (TypedEventStreamEnvelopeMailArchived, error) {
+ 	var body TypedEventStreamEnvelopeMailArchived
+@@ -21502,6 +21596,8 @@ func (t TypedEventStreamEnvelope) ValueByDiscriminator() (interface{}, error) {
+ 		return t.AsTypedEventStreamEnvelopeGcStoreMaintenanceFailed()
+ 	case "hook.claim.reclaimed_stale":
+ 		return t.AsTypedEventStreamEnvelopeHookClaimReclaimedStale()
++	case "hook.timed_out":
++		return t.AsTypedEventStreamEnvelopeHookTimedOut()
+ 	case "mail.archived":
+ 		return t.AsTypedEventStreamEnvelopeMailArchived()
+ 	case "mail.deleted":
+@@ -23131,6 +23227,34 @@ func (t *TypedTaggedEventStreamEnvelope) MergeTypedTaggedEventStreamEnvelopeHook
+ 	return err
+ }
+ 
++// AsTypedTaggedEventStreamEnvelopeHookTimedOut returns the union data inside the TypedTaggedEventStreamEnvelope as a TypedTaggedEventStreamEnvelopeHookTimedOut
++func (t TypedTaggedEventStreamEnvelope) AsTypedTaggedEventStreamEnvelopeHookTimedOut() (TypedTaggedEventStreamEnvelopeHookTimedOut, error) {
++	var body TypedTaggedEventStreamEnvelopeHookTimedOut
++	err := json.Unmarshal(t.union, &body)
++	return body, err
++}
++
++// FromTypedTaggedEventStreamEnvelopeHookTimedOut overwrites any union data inside the TypedTaggedEventStreamEnvelope as the provided TypedTaggedEventStreamEnvelopeHookTimedOut
++func (t *TypedTaggedEventStreamEnvelope) FromTypedTaggedEventStreamEnvelopeHookTimedOut(v TypedTaggedEventStreamEnvelopeHookTimedOut) error {
++	v.Type = "hook.timed_out"
++	b, err := json.Marshal(v)
++	t.union = b
++	return err
++}
++
++// MergeTypedTaggedEventStreamEnvelopeHookTimedOut performs a merge with any union data inside the TypedTaggedEventStreamEnvelope, using the provided TypedTaggedEventStreamEnvelopeHookTimedOut
++func (t *TypedTaggedEventStreamEnvelope) MergeTypedTaggedEventStreamEnvelopeHookTimedOut(v TypedTaggedEventStreamEnvelopeHookTimedOut) error {
++	v.Type = "hook.timed_out"
++	b, err := json.Marshal(v)
++	if err != nil {
++		return err
++	}
++
++	merged, err := runtime.JSONMerge(t.union, b)
++	t.union = merged
++	return err
++}
++
+ // AsTypedTaggedEventStreamEnvelopeMailArchived returns the union data inside the TypedTaggedEventStreamEnvelope as a TypedTaggedEventStreamEnvelopeMailArchived
+ func (t TypedTaggedEventStreamEnvelope) AsTypedTaggedEventStreamEnvelopeMailArchived() (TypedTaggedEventStreamEnvelopeMailArchived, error) {
+ 	var body TypedTaggedEventStreamEnvelopeMailArchived
+@@ -25491,6 +25615,8 @@ func (t TypedTaggedEventStreamEnvelope) ValueByDiscriminator() (interface{}, err
+ 		return t.AsTypedTaggedEventStreamEnvelopeGcStoreMaintenanceFailed()
+ 	case "hook.claim.reclaimed_stale":
+ 		return t.AsTypedTaggedEventStreamEnvelopeHookClaimReclaimedStale()
++	case "hook.timed_out":
++		return t.AsTypedTaggedEventStreamEnvelopeHookTimedOut()
+ 	case "mail.archived":
+ 		return t.AsTypedTaggedEventStreamEnvelopeMailArchived()
+ 	case "mail.deleted":
+diff --git a/internal/api/openapi.json b/internal/api/openapi.json
+index 023860cb8cd8169529b5b32de4f99f3db151c63b..c95a6a376bc05f099b1c1ab690eafc0245303ebd 100644
+--- a/internal/api/openapi.json
++++ b/internal/api/openapi.json
+@@ -3524,6 +3524,9 @@
+           {
+             "$ref": "#/components/schemas/HookClaimReclaimedStalePayload"
+           },
++          {
++            "$ref": "#/components/schemas/HookTimedOutPayload"
++          },
+           {
+             "$ref": "#/components/schemas/InboundEventPayload"
+           },
+@@ -4897,6 +4900,26 @@
+         ],
+         "type": "object"
+       },
++      "HookTimedOutPayload": {
++        "additionalProperties": false,
++        "properties": {
++          "command": {
++            "type": "string"
++          },
++          "session_id": {
++            "type": "string"
++          },
++          "timeout_s": {
++            "format": "int64",
++            "type": "integer"
++          }
++        },
++        "required": [
++          "command",
++          "timeout_s"
++        ],
++        "type": "object"
++      },
+       "InboundEventPayload": {
+         "additionalProperties": false,
+         "properties": {
+@@ -15055,6 +15078,7 @@
+             "gc.store.maintenance.done": "#/components/schemas/TypedEventStreamEnvelopeGcStoreMaintenanceDone",
+             "gc.store.maintenance.failed": "#/components/schemas/TypedEventStreamEnvelopeGcStoreMaintenanceFailed",
+             "hook.claim.reclaimed_stale": "#/components/schemas/TypedEventStreamEnvelopeHookClaimReclaimedStale",
++            "hook.timed_out": "#/components/schemas/TypedEventStreamEnvelopeHookTimedOut",
+             "mail.archived": "#/components/schemas/TypedEventStreamEnvelopeMailArchived",
+             "mail.deleted": "#/components/schemas/TypedEventStreamEnvelopeMailDeleted",
+             "mail.marked_read": "#/components/schemas/TypedEventStreamEnvelopeMailMarkedRead",
+@@ -15294,6 +15318,9 @@
+           {
+             "$ref": "#/components/schemas/TypedEventStreamEnvelopeHookClaimReclaimedStale"
+           },
++          {
++            "$ref": "#/components/schemas/TypedEventStreamEnvelopeHookTimedOut"
++          },
+           {
+             "$ref": "#/components/schemas/TypedEventStreamEnvelopeMailArchived"
+           },
+@@ -17216,6 +17243,7 @@
+                 "agent.claims_stalled",
+                 "agent.claims_resumed",
+                 "hook.claim.reclaimed_stale",
++                "hook.timed_out",
+                 "bead.dead_assignee_reopened",
+                 "execution.work_associated",
+                 "execution.run_anchored",
+@@ -18690,6 +18718,63 @@
+         "title": "TypedEventStreamEnvelope hook.claim.reclaimed_stale",
+         "type": "object"
+       },
++      "TypedEventStreamEnvelopeHookTimedOut": {
++        "additionalProperties": false,
++        "properties": {
++          "actor": {
++            "type": "string"
++          },
++          "depends_on_step_ids": {
++            "items": {
++              "type": "string"
++            },
++            "type": "array"
++          },
++          "message": {
++            "type": "string"
++          },
++          "payload": {
++            "$ref": "#/components/schemas/HookTimedOutPayload"
++          },
++          "run_id": {
++            "type": "string"
++          },
++          "seq": {
++            "format": "int64",
++            "minimum": 0,
++            "type": "integer"
++          },
++          "session_id": {
++            "type": "string"
++          },
++          "step_id": {
++            "type": "string"
++          },
++          "subject": {
++            "type": "string"
++          },
++          "ts": {
++            "format": "date-time",
++            "type": "string"
++          },
++          "type": {
++            "const": "hook.timed_out",
++            "type": "string"
++          },
++          "workflow": {
++            "$ref": "#/components/schemas/WorkflowEventProjection"
++          }
++        },
++        "required": [
++          "seq",
++          "type",
++          "ts",
++          "actor",
++          "payload"
++        ],
++        "title": "TypedEventStreamEnvelope hook.timed_out",
++        "type": "object"
++      },
+       "TypedEventStreamEnvelopeMailArchived": {
+         "additionalProperties": false,
+         "properties": {
+@@ -23249,6 +23334,7 @@
+             "gc.store.maintenance.done": "#/components/schemas/TypedTaggedEventStreamEnvelopeGcStoreMaintenanceDone",
+             "gc.store.maintenance.failed": "#/components/schemas/TypedTaggedEventStreamEnvelopeGcStoreMaintenanceFailed",
+             "hook.claim.reclaimed_stale": "#/components/schemas/TypedTaggedEventStreamEnvelopeHookClaimReclaimedStale",
++            "hook.timed_out": "#/components/schemas/TypedTaggedEventStreamEnvelopeHookTimedOut",
+             "mail.archived": "#/components/schemas/TypedTaggedEventStreamEnvelopeMailArchived",
+             "mail.deleted": "#/components/schemas/TypedTaggedEventStreamEnvelopeMailDeleted",
+             "mail.marked_read": "#/components/schemas/TypedTaggedEventStreamEnvelopeMailMarkedRead",
+@@ -23488,6 +23574,9 @@
+           {
+             "$ref": "#/components/schemas/TypedTaggedEventStreamEnvelopeHookClaimReclaimedStale"
+           },
++          {
++            "$ref": "#/components/schemas/TypedTaggedEventStreamEnvelopeHookTimedOut"
++          },
+           {
+             "$ref": "#/components/schemas/TypedTaggedEventStreamEnvelopeMailArchived"
+           },
+@@ -25525,6 +25614,7 @@
+                 "agent.claims_stalled",
+                 "agent.claims_resumed",
+                 "hook.claim.reclaimed_stale",
++                "hook.timed_out",
+                 "bead.dead_assignee_reopened",
+                 "execution.work_associated",
+                 "execution.run_anchored",
+@@ -27096,6 +27186,67 @@
+         "title": "TypedTaggedEventStreamEnvelope hook.claim.reclaimed_stale",
+         "type": "object"
+       },
++      "TypedTaggedEventStreamEnvelopeHookTimedOut": {
++        "additionalProperties": false,
++        "properties": {
++          "actor": {
++            "type": "string"
++          },
++          "city": {
++            "type": "string"
++          },
++          "depends_on_step_ids": {
++            "items": {
++              "type": "string"
++            },
++            "type": "array"
++          },
++          "message": {
++            "type": "string"
++          },
++          "payload": {
++            "$ref": "#/components/schemas/HookTimedOutPayload"
++          },
++          "run_id": {
++            "type": "string"
++          },
++          "seq": {
++            "format": "int64",
++            "minimum": 0,
++            "type": "integer"
++          },
++          "session_id": {
++            "type": "string"
++          },
++          "step_id": {
++            "type": "string"
++          },
++          "subject": {
++            "type": "string"
++          },
++          "ts": {
++            "format": "date-time",
++            "type": "string"
++          },
++          "type": {
++            "const": "hook.timed_out",
++            "type": "string"
++          },
++          "workflow": {
++            "$ref": "#/components/schemas/WorkflowEventProjection"
++          }
++        },
++        "required": [
++          "seq",
++          "type",
++          "ts",
++          "actor",
++          "payload",
++          "city"
++        ],
++        "title": "TypedTaggedEventStreamEnvelope hook.timed_out",
++        "type": "object"
++      },
+       "TypedTaggedEventStreamEnvelopeMailArchived": {
+         "additionalProperties": false,
+         "properties": {
+diff --git a/internal/config/BUILD.bazel b/internal/config/BUILD.bazel
+index 6bf2b7c564ef2aeba4312851b43ee8084cc2ab52..fbb842a671a9036d1848bdefae8edd621ec6b86f 100644
+--- a/internal/config/BUILD.bazel
++++ b/internal/config/BUILD.bazel
+@@ -126,9 +126,6 @@ go_test(
+         "compose_beads_test.go",
+         "compose_storage_test.go",
+         "compose_test.go",
+-        "load_memo_copy_test.go",
+-        "load_memo_test.go",
+-        "main_test.go",
+         "config_jq_windows_test.go",
+         "config_test.go",
+         "context_advisory_test.go",
+@@ -154,7 +151,10 @@ go_test(
+         "legacy_detector_test.go",
+         "legacy_v1_surfaces_test.go",
+         "legacy_workspace_warnings_test.go",
++        "load_memo_copy_test.go",
++        "load_memo_test.go",
+         "loader_coverage_test.go",
++        "main_test.go",
+         "maintenance_test.go",
+         "migration_guide_overlay_test.go",
+         "named_sessions_test.go",
+diff --git a/internal/events/authorship.go b/internal/events/authorship.go
+index ba26768d64489f0f71a1096439633ee26ef662ed..747deb3e592a64999bc5b0069e4df2e98e198ada 100644
+--- a/internal/events/authorship.go
++++ b/internal/events/authorship.go
+@@ -152,6 +152,7 @@ var builtinAuthorship = map[string]Authorship{
+ 	BeadClaimReleased:              AuthorWorker,
+ 	BeadClaimFailed:                AuthorWorker,
+ 	HookClaimReclaimedStale:        AuthorWorker,
++	HookTimedOut:                   AuthorWorker,
+ 	ExecutionStepStarted:           AuthorWorker, // re-derived by the projector from a live step read (D13, CD §5)
+ 	ExecutionClaimWindowExpired:    AuthorWorker,
+ 	MailSent:                       AuthorWorker,
+diff --git a/internal/events/authorship_test.go b/internal/events/authorship_test.go
+index 9ccab3ce1b9cd3343e4b756e8fc3bbba5c877c99..d21bfbae8557312ec14f2773ecb402f089d91932 100644
+--- a/internal/events/authorship_test.go
++++ b/internal/events/authorship_test.go
+@@ -101,7 +101,7 @@ func TestAuthorshipKeepsTheRecordedDecisions(t *testing.T) {
+ 			SessionWoke, SessionCrashed, SessionQuarantined, SessionIdleKilled, SessionMaxAgeKilled,
+ 		},
+ 		AuthorWorker: {
+-			BeadClaimRejected, BeadClaimReleased, HookClaimReclaimedStale,
++			BeadClaimRejected, BeadClaimReleased, HookClaimReclaimedStale, HookTimedOut,
+ 			ExecutionClaimWindowExpired, ExecutionStepStarted,
+ 			ExecutionWorkAssociated, ExecutionRunAnchored, ExecutionStepDefined,
+ 			MailSent, MailRead, MailArchived, MailMarkedRead, MailMarkedUnread, MailReplied, MailDeleted,
+diff --git a/internal/events/events.go b/internal/events/events.go
+index 92a71ee7e1d6b43aa8b2d9a66de1bf5913d7f4a7..a4593881830aa2681f3424147aa85848979cdbaf 100644
+--- a/internal/events/events.go
++++ b/internal/events/events.go
+@@ -95,6 +95,14 @@ const (
+ 	// of only ever observing the fresh claim with no story for how the prior
+ 	// assignee's abandoned work moved.
+ 	HookClaimReclaimedStale = "hook.claim.reclaimed_stale"
++	// HookTimedOut fires when gc hook run reaches its deadline: the wrapped
++	// command (and the clients it started) was ended and the wrapper returns its
++	// timeout exit code. The payload names the wrapped command, the session it
++	// ran for and the timeout in whole seconds, so a breach of the hook's bound
++	// is a record in the city's log and not only a line on the provider's
++	// stderr. Written by the deadline branch alone; a hook that finishes,
++	// whatever its exit code, records nothing.
++	HookTimedOut = "hook.timed_out"
+ 	// ExecutionClaimWindowExpired fires when gc hook --claim reaches a claim
+ 	// mutation after its invocation window has elapsed — the signature of a
+ 	// claim command that outlived the agent turn that invoked it (an abandoned
+@@ -740,6 +748,7 @@ var KnownEventTypes = []string{
+ 	BeadClaimFailed, BeadClaimLoopHeld,
+ 	AgentClaimsStalled, AgentClaimsResumed,
+ 	HookClaimReclaimedStale,
++	HookTimedOut,
+ 	BeadDeadAssigneeReopened,
+ 	ExecutionWorkAssociated, ExecutionRunAnchored, ExecutionStepDefined, ExecutionStepStarted, ExecutionStepCompleted,
+ 	ExecutionClaimWindowExpired,
+diff --git a/internal/events/payloads.go b/internal/events/payloads.go
+index 1c9d52bbf8e2b094f9e10c416ec805d4b6c50b0e..71b11972c57fab3289ea0ccad352305b07f3fa68 100644
+--- a/internal/events/payloads.go
++++ b/internal/events/payloads.go
+@@ -144,6 +144,19 @@ type HookClaimReclaimedStalePayload struct {
+ // IsEventPayload marks HookClaimReclaimedStalePayload as an events.Payload variant.
+ func (HookClaimReclaimedStalePayload) IsEventPayload() {}
+ 
++// HookTimedOutPayload is the typed payload for hook.timed_out events. Emitted by
++// gc hook run when its deadline fires: Command is the wrapped gc argv, SessionID
++// the session the hook ran for (omitted outside one), and TimeoutSeconds the
++// hook's bound in whole seconds.
++type HookTimedOutPayload struct {
++	Command        string `json:"command"`
++	SessionID      string `json:"session_id,omitempty"`
++	TimeoutSeconds int    `json:"timeout_s"`
++}
++
++// IsEventPayload marks HookTimedOutPayload as an events.Payload variant.
++func (HookTimedOutPayload) IsEventPayload() {}
++
+ func init() {
+ 	RegisterPayload(BeadWorktreeReaped, BeadWorktreeReapedPayload{})
+ 	RegisterPayload(BeadWorktreeReapSkipped, BeadWorktreeReapSkippedPayload{})
+diff --git a/internal/mail/beadmail/beadmail.go b/internal/mail/beadmail/beadmail.go
+index 50fc73a967fff69d03f9a873e824aabec857d33c..968ccba39e7e4a62d8df16fb5f32155b9424fca3 100644
+--- a/internal/mail/beadmail/beadmail.go
++++ b/internal/mail/beadmail/beadmail.go
+@@ -819,6 +819,33 @@ func (p *Provider) Check(recipient string) ([]mail.Message, error) {
+ 	return p.filterMessages(recipient, false)
+ }
+ 
++// CheckRoutes returns unread messages assigned to any of routes, in one read of
++// the messages. The routes are taken as given: a caller that holds a session's
++// own addresses (session.RecipientRoutesFromInfo) passes them here and skips the
++// resolution Check does for each recipient. No routes read nothing, never every
++// message, so a caller whose routes came out empty cannot widen the check.
++func (p *Provider) CheckRoutes(routes []string) ([]mail.Message, error) {
++	var unique []string
++	for _, route := range routes {
++		unique = appendRecipientRoute(unique, route)
++	}
++	if len(unique) == 0 {
++		return nil, nil
++	}
++	messages, err := p.filterMessagesForRoutes(unique, false)
++	if err != nil {
++		return nil, err
++	}
++	// Oldest first, as the mail check orders what it reads across recipients.
++	sort.Slice(messages, func(i, j int) bool {
++		if messages[i].CreatedAt.Equal(messages[j].CreatedAt) {
++			return messages[i].ID < messages[j].ID
++		}
++		return messages[i].CreatedAt.Before(messages[j].CreatedAt)
++	})
++	return messages, nil
++}
++
+ // CheckAutoHandoffs returns unread continuation mail carrying both labels that
+ // opt it into automatic SessionStart delivery. It deliberately excludes normal
+ // mail so a recycle does not duplicate the UserPromptSubmit inbox injection.
+@@ -1068,7 +1095,12 @@ func (p *Provider) filterMessages(recipient string, includeRead bool) ([]mail.Me
+ // filterMessagesForRecipients returns open message beads assigned to any
+ // recipient route represented by recipients. Empty recipients mean all routes.
+ func (p *Provider) filterMessagesForRecipients(recipients []string, includeRead bool) ([]mail.Message, error) {
+-	routes := p.recipientRoutesForAll(recipients)
++	return p.filterMessagesForRoutes(p.recipientRoutesForAll(recipients), includeRead)
++}
++
++// filterMessagesForRoutes is filterMessagesForRecipients for routes already
++// resolved. Empty routes mean all routes.
++func (p *Provider) filterMessagesForRoutes(routes []string, includeRead bool) ([]mail.Message, error) {
+ 	candidates, err := p.messageCandidatesForRoutes(routes)
+ 	if err != nil {
+ 		return nil, fmt.Errorf("beadmail: listing beads: %w", err)
+diff --git a/internal/mail/beadmail/beadmail_test.go b/internal/mail/beadmail/beadmail_test.go
+index babb8fdd40515e3468144e715bdeef6e0c07fb28..abc1a45ac9a4de992093f34b49f34abf4c54601f 100644
+--- a/internal/mail/beadmail/beadmail_test.go
++++ b/internal/mail/beadmail/beadmail_test.go
+@@ -3417,3 +3417,39 @@ var (
+ 	_ mail.Provider    = (*Provider)(nil)
+ 	_ mail.DedupSender = (*Provider)(nil)
+ )
++
++// CheckRoutes reads the unread messages assigned to any of the routes in one
++// read, with the routes given and no resolution of them: the caller has the
++// session's own addresses already.
++func TestCheckRoutesReadsUnreadMessagesForTheGivenRoutes(t *testing.T) {
++	store := beads.NewMemStore()
++	p := newTestProvider(store)
++	create := func(assignee string, labels ...string) beads.Bead {
++		t.Helper()
++		b, err := store.Create(beads.Bead{Type: "message", Title: "to " + assignee, Assignee: assignee, From: "mayor", Labels: labels})
++		if err != nil {
++			t.Fatal(err)
++		}
++		return b
++	}
++	byID := create("sess-1")
++	byAlias := create("worker-1")
++	byName := create("s-sess-1")
++	create("worker-2")
++	create("worker-1", "read")
++
++	got, err := p.CheckRoutes([]string{"sess-1", "worker-1", "s-sess-1"})
++	if err != nil {
++		t.Fatalf("CheckRoutes: %v", err)
++	}
++	var ids []string
++	for _, m := range got {
++		ids = append(ids, m.ID)
++	}
++	want := []string{byID.ID, byAlias.ID, byName.ID}
++	slices.Sort(ids)
++	slices.Sort(want)
++	if !slices.Equal(ids, want) {
++		t.Errorf("CheckRoutes read %v, want the three unread messages for the routes %v", ids, want)
++	}
++}
+diff --git a/test/test-resource-counts.toml b/test/test-resource-counts.toml
+index 4e1938d1828182a58e6b10f8d9a5fc22f7981822..4aadcfe1f8caa295ca31676aa14a5b446b67404e 100644
+--- a/test/test-resource-counts.toml
++++ b/test/test-resource-counts.toml
+@@ -343,6 +343,18 @@ path = "cmd/gc/cmd_hook_test.go"
+ resource = "cwd"
+ calls = 4
+ 
++[[count]]
++path = "cmd/gc/cmd_hook_timeout_linux_test.go"
++resource = "fixed_sleep"
++calls = 5
++tagged = true
++
++[[count]]
++path = "cmd/gc/cmd_hook_timeout_linux_test.go"
++resource = "subprocess"
++calls = 2
++tagged = true
++
+ [[count]]
+ path = "cmd/gc/cmd_import_test.go"
+ resource = "cwd"

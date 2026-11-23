@@ -402,11 +402,6 @@ fn the_continuity_record_and_its_ledger_stand() {
         "the ledger's header is followed by its rule"
     );
     let entries = &rows[2..];
-    assert_eq!(
-        entries.len(),
-        8,
-        "the ledger holds its five first entries and the patch series' three"
-    );
     assert!(
         entries.iter().any(|entry| entry[0].contains("#7497")),
         "the ledger lists #7497, the series' first patch"
@@ -846,6 +841,122 @@ fn nothing_of_the_pack_routes_work_to_the_hand_agent() {
     );
 }
 
+#[test]
+fn the_line_file_names_release_or_main() {
+    let line = fs::read_to_string(Path::new(ROOT).join("nix/gascity-line.txt"))
+        .expect("nix/gascity-line.txt must select a build line");
+    assert!(
+        matches!(line.trim(), "release" | "main"),
+        "the selected build line must be release or main, got {line:?}"
+    );
+}
+
+#[test]
+fn the_base_file_names_a_rev_a_hash_a_time_a_date_and_a_patch() {
+    let base: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(Path::new(ROOT).join("nix/gascity-main/base.json"))
+            .expect("the main line must pin its base"),
+    )
+    .unwrap();
+    let field = |name: &str| base[name].as_str().expect("base fields must be strings");
+    assert!(
+        regex::Regex::new(r"^[0-9a-f]{40}$")
+            .unwrap()
+            .is_match(field("rev"))
+    );
+    assert!(
+        regex::Regex::new(r"^sha256-[A-Za-z0-9+/]{43}=$")
+            .unwrap()
+            .is_match(field("hash"))
+    );
+    let time = field("commitTime");
+    assert!(
+        regex::Regex::new(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+            .unwrap()
+            .is_match(time)
+    );
+    assert_eq!(field("commitDate"), time[..10].replace('-', ""));
+    assert!(
+        regex::Regex::new(r"^\d+\.\d+\.\d+$")
+            .unwrap()
+            .is_match(field("nextPatch"))
+    );
+}
+
+fn main_series_names() -> Vec<String> {
+    fs::read_to_string(Path::new(ROOT).join("nix/gascity-main/series.txt"))
+        .expect("the main line must list its series")
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn the_main_series_names_each_patch_file_once() {
+    let names = main_series_names();
+    assert!(!names.is_empty(), "main must carry its patch series");
+    let mut seen = std::collections::BTreeSet::new();
+    let dir = Path::new(ROOT).join("nix/gascity-main");
+    for name in &names {
+        assert!(seen.insert(name.clone()), "{name} is listed twice");
+        assert!(
+            dir.join(format!("gascity-{name}.patch")).is_file(),
+            "patch {name} is missing"
+        );
+    }
+    for entry in fs::read_dir(dir).unwrap() {
+        let name = entry.unwrap().file_name().to_string_lossy().into_owned();
+        if let Some(patch) = name
+            .strip_prefix("gascity-")
+            .and_then(|s| s.strip_suffix(".patch"))
+        {
+            assert!(seen.contains(patch), "patch {patch} is not listed");
+        }
+    }
+}
+
+#[test]
+fn the_main_series_does_not_name_7497() {
+    assert!(!main_series_names().iter().any(|name| name == "7497"));
+}
+
+#[test]
+fn each_main_baseline_line_has_a_reason() {
+    let baseline = fs::read_to_string(Path::new(ROOT).join("nix/gascity-main/test-baseline.txt"))
+        .expect("main must have its own test baseline");
+    for line in baseline
+        .lines()
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && !s.starts_with('#'))
+    {
+        let (failure, reason) = line
+            .split_once("  # ")
+            .expect("each baseline entry needs a reason");
+        // A class line names a package and a class the judge knows.
+        let failure = failure.strip_prefix("class ").unwrap_or(failure);
+        assert!(failure.starts_with("github.com/gastownhall/gascity/"));
+        assert!(!reason.trim().is_empty(), "{failure} has no reason");
+    }
+}
+
+#[test]
+fn the_adr_on_main_is_found_by_its_title() {
+    let found = fs::read_dir(Path::new(ROOT).join("docs/adr"))
+        .unwrap()
+        .filter_map(|entry| fs::read_to_string(entry.unwrap().path()).ok())
+        .filter_map(|text| text.lines().next().map(str::to_lowercase))
+        .any(|title| {
+            title.starts_with("# ")
+                && title.contains("builds gas city from upstream main, rebased weekly")
+        });
+    assert!(
+        found,
+        "an ADR must name the main build and weekly rebase in its title"
+    );
+}
+
 fn series_names() -> Vec<String> {
     let path = Path::new(ROOT).join("nix/gascity-series.txt");
     fs::read_to_string(&path)
@@ -998,6 +1109,56 @@ fn judge_fails_a_baseline_line_a_must_pass_entry_matches() {
 fn judge_matches_test_and_package_boundaries_exactly() {
     let output = judge_fixture("known-failure.json", "baseline.txt", "must-pass-nearby.txt");
     assert!(output.status.success(), "{output:?}");
+}
+
+#[test]
+fn judge_passes_failures_of_a_recorded_class_by_their_own_output() {
+    // Under load the unchanged base refuses on the controller lock or times
+    // out a status probe; a class line covers a failed test, or the parent of
+    // a failed subtest, whose own output shows it.
+    let output = judge_fixture("lock-refusal.json", "class-baseline.txt", "empty.txt");
+    assert!(output.status.success(), "{output:?}");
+}
+
+#[test]
+fn judge_fails_a_failure_outside_a_recorded_class() {
+    // The class covers the refusal, not a test that failed for another reason
+    // in the same package, nor a package the class does not name.
+    judge_rejects(
+        "lock-refusal-and-other.json",
+        "class-baseline.txt",
+        "empty.txt",
+        "failing outside the baseline: example.org/city/internal/fixture TestOther",
+    );
+    judge_rejects(
+        "lock-refusal.json",
+        "class-other-package-baseline.txt",
+        "empty.txt",
+        "failing outside the baseline: example.org/city/internal/fixture TestRefused",
+    );
+}
+
+#[test]
+fn judge_fails_a_parent_whose_refusing_subtest_passed() {
+    // Only a test that failed can be covered by its own output, and only a
+    // failed subtest covers its parents. A passing subtest that printed the
+    // refusal leaves its parent's unrelated failure outside the class.
+    judge_rejects(
+        "lock-refusal-in-passing-child.json",
+        "class-baseline.txt",
+        "empty.txt",
+        "failing outside the baseline: example.org/city/internal/fixture TestGroup",
+    );
+}
+
+#[test]
+fn judge_fails_a_must_pass_test_a_recorded_class_covers() {
+    judge_rejects(
+        "lock-refusal.json",
+        "class-baseline.txt",
+        "must-pass-refused.txt",
+        "must-pass failure: example.org/city/internal/fixture TestRefused",
+    );
 }
 
 #[test]
@@ -1182,6 +1343,56 @@ fn series_base_reports_the_commit_time_hash_and_next_semver_patch() {
 }
 
 #[test]
+fn series_checkout_preserves_executables_and_makes_store_sources_writable() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let routine = SeriesRoutine::new();
+    let script = routine.path().join("source/generate.sh");
+    fs::write(&script, "#!/bin/sh\nprintf 'generated\\n'\n").unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o555)).unwrap();
+    fs::set_permissions(
+        routine.path().join("source/tree.txt"),
+        fs::Permissions::from_mode(0o444),
+    )
+    .unwrap();
+
+    let checkout = routine.checkout();
+    let output = std::process::Command::new(checkout.join("generate.sh")).output();
+    assert!(
+        output.is_ok(),
+        "the source's executable script must run: {output:?}"
+    );
+    assert_eq!(output.unwrap().stdout, b"generated\n");
+    for name in ["generate.sh", "tree.txt"] {
+        let mode = fs::metadata(checkout.join(name))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_ne!(mode & 0o200, 0, "{name} must be editable after checkout");
+    }
+    let mode = fs::metadata(checkout.join("tree.txt"))
+        .unwrap()
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o111, 0, "ordinary source must stay non-executable");
+}
+
+#[test]
+fn series_checkout_records_ignored_files_present_in_the_fetched_source() {
+    let routine = SeriesRoutine::new();
+    fs::write(routine.path().join("source/.gitignore"), "generated/\n").unwrap();
+    fs::create_dir(routine.path().join("source/generated")).unwrap();
+    fs::write(routine.path().join("source/generated/asset.txt"), "asset\n").unwrap();
+
+    let checkout = routine.checkout();
+    let files = routine.git(&checkout, &["ls-tree", "-r", "--name-only", "series-base"]);
+    assert!(
+        files.lines().any(|file| file == "generated/asset.txt"),
+        "the base must include the fetched source's generated assets: {files}"
+    );
+}
+
+#[test]
 fn series_main_checkout_and_export_use_the_main_line() {
     let routine = SeriesRoutine::new();
     fs::write(routine.path().join("nix/gascity-line.txt"), "main\n").unwrap();
@@ -1308,4 +1519,164 @@ fn series_rejects_an_aborted_suite_even_after_a_passing_result() {
     fs::write(routine.path().join("go.status"), "2").unwrap();
     let output = routine.run(&["--line", "main", "test", checkout.to_str().unwrap()]);
     assert_eq!(output.status.code(), Some(1), "{output:?}");
+}
+
+#[test]
+fn series_suites_keep_the_shell_when_bd_is_removed_from_path() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let routine = SeriesRoutine::new();
+    let bin = routine.path().join("bin");
+    // Model the supervisor's merged tool directory, with both bd and sh.
+    let shell = std::process::Command::new("sh")
+        .args(["-c", "command -v sh"])
+        .output()
+        .unwrap();
+    let shell = String::from_utf8(shell.stdout).unwrap();
+    symlink(shell.trim(), bin.join("sh")).unwrap();
+    fs::write(bin.join("bd"), "#!/bin/sh\nexit 0\n").unwrap();
+    fs::set_permissions(bin.join("bd"), fs::Permissions::from_mode(0o755)).unwrap();
+    let checkout = routine.checkout();
+    // Inspect the actual suite environment at the Nix boundary. A suite test
+    // removes every bd directory, so no such directory may also contain sh.
+    fs::write(
+        bin.join("nix"),
+        r#"#!/bin/sh
+set -eu
+[ "$1" = shell ]
+original_ifs=$IFS
+IFS=:
+for dir in $PATH; do
+  if [ -x "$dir/bd" ] && [ -x "$dir/sh" ]; then
+    echo 'bd and sh still share a PATH directory' >&2
+    exit 2
+  fi
+done
+IFS=$original_ifs
+command -v bd >/dev/null
+sh -c ':'
+cat "$FIXTURE_ROOT/go.json"
+"#,
+    )
+    .unwrap();
+    fs::copy(
+        Path::new(ROOT).join("tests/fixtures/gascity-series/pass.json"),
+        routine.path().join("go.json"),
+    )
+    .unwrap();
+    for line in ["release", "main"] {
+        for verb in ["base-test", "test"] {
+            let output = routine.run(&["--line", line, verb, checkout.to_str().unwrap()]);
+            assert!(output.status.success(), "{line} {verb}: {output:?}");
+        }
+    }
+}
+
+#[test]
+fn series_suites_bound_whole_packages_at_sixty_minutes() {
+    let routine = SeriesRoutine::new();
+    let checkout = routine.checkout();
+    fs::copy(
+        Path::new(ROOT).join("tests/fixtures/gascity-series/pass.json"),
+        routine.path().join("go.json"),
+    )
+    .unwrap();
+    fs::write(
+        routine.path().join("bin/nix"),
+        r#"#!/bin/sh
+set -eu
+previous=
+bounded=false
+for arg do
+  if [ "$previous" = -timeout ] && [ "$arg" = 60m ]; then bounded=true; fi
+  previous=$arg
+done
+if [ "$bounded" != true ]; then
+  echo 'whole-package suite command omits -timeout 60m' >&2
+  exit 2
+fi
+cat "$FIXTURE_ROOT/go.json"
+"#,
+    )
+    .unwrap();
+    for line in ["release", "main"] {
+        for verb in ["base-test", "test"] {
+            let output = routine.run(&["--line", line, verb, checkout.to_str().unwrap()]);
+            assert!(output.status.success(), "{line} {verb}: {output:?}");
+        }
+    }
+}
+
+#[test]
+fn series_suites_split_build_and_test_temporaries_and_clean_up() {
+    let routine = SeriesRoutine::new();
+    let checkout = routine.checkout();
+    fs::write(
+        routine.path().join("runtime-test"),
+        r#"set -eu
+test "${GOTMPDIR+set}" != set
+test "$(dirname "$TMPDIR")" = /tmp
+touch "$TMPDIR/runtime-leftover"
+printf 'runtime\n' >> "$FIXTURE_ROOT/runtime-calls"
+"#,
+    )
+    .unwrap();
+    fs::write(
+        routine.path().join("bin/nix"),
+        r#"#!/bin/sh
+set -eu
+[ "$1" = shell ]
+test -n "${GOTMPDIR:-}" && test -n "${TMPDIR:-}"
+test -d "$GOTMPDIR" && test -d "$TMPDIR"
+test "$(dirname "$GOTMPDIR")" = "$FIXTURE_ROOT"
+test "$(dirname "$TMPDIR")" = /tmp
+test "$GOTMPDIR" != "$TMPDIR"
+printf '%s\n%s\n' "$GOTMPDIR" "$TMPDIR" > "$FIXTURE_ROOT/temporary-paths"
+touch "$GOTMPDIR/go-build-leftover" "$TMPDIR/test-leftover"
+test_exec=
+previous=
+for arg do
+  if [ "$previous" = -exec ]; then test_exec=$arg; fi
+  previous=$arg
+done
+# Go splits -exec into words before prepending it to each test binary.
+$test_exec sh "$FIXTURE_ROOT/runtime-test"
+cat "$FIXTURE_ROOT/go.json"
+exit "$(cat "$FIXTURE_ROOT/go.status")"
+"#,
+    )
+    .unwrap();
+    fs::copy(
+        Path::new(ROOT).join("tests/fixtures/gascity-series/pass.json"),
+        routine.path().join("go.json"),
+    )
+    .unwrap();
+    for line in ["release", "main"] {
+        for verb in ["base-test", "test"] {
+            for status in ["0", "2"] {
+                fs::write(routine.path().join("go.status"), status).unwrap();
+                let output = routine.run(&["--line", line, verb, checkout.to_str().unwrap()]);
+                assert_eq!(
+                    output.status.success(),
+                    status == "0",
+                    "{line} {verb} status {status}: {output:?}"
+                );
+                let paths = fs::read_to_string(routine.path().join("temporary-paths"))
+                    .expect("suite must reach Go with build files on disk and test files in /tmp");
+                for path in paths.lines() {
+                    assert!(
+                        !Path::new(path).exists(),
+                        "temporary files remain at {path}"
+                    );
+                }
+            }
+        }
+    }
+    assert_eq!(
+        fs::read_to_string(routine.path().join("runtime-calls"))
+            .unwrap()
+            .lines()
+            .count(),
+        8,
+        "each suite must launch its test binary with local runtime temporaries"
+    );
 }

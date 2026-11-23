@@ -1,0 +1,7 @@
+{"Action":"run","Package":"example.org/city/internal/fixture","Test":"TestRefused"}
+{"Action":"output","Package":"example.org/city/internal/fixture","Test":"TestRefused","Output":"holds this city's controller lock (.gc/controller.lock)\\n"}
+{"Action":"fail","Package":"example.org/city/internal/fixture","Test":"TestRefused","Elapsed":0.01}
+{"Action":"run","Package":"example.org/city/internal/fixture","Test":"TestOther"}
+{"Action":"output","Package":"example.org/city/internal/fixture","Test":"TestOther","Output":"    fixture_test.go:3: got 1, want 2\\n"}
+{"Action":"fail","Package":"example.org/city/internal/fixture","Test":"TestOther","Elapsed":0.01}
+{"Action":"fail","Package":"example.org/city/internal/fixture","Elapsed":0.02}

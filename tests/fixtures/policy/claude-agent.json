@@ -1,0 +1,15 @@
+{
+  "hook_event_name": "PreToolUse",
+  "session_id": "test-claude-session",
+  "transcript_path": "/unused/test-transcript.jsonl",
+  "cwd": "/unused/test-project",
+  "prompt_id": "test-prompt",
+  "effort": "high",
+  "tool_name": "Agent",
+  "tool_use_id": "test-claude-call",
+  "tool_input": {
+    "subagent_type": "weforge-method-implement",
+    "description": "Implement the approved task",
+    "prompt": "Follow the approved task and its tests."
+  }
+}

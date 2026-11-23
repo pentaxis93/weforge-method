@@ -11,6 +11,7 @@ tier for a particular piece of work, with a recorded reason.
 gc weforge-method policy show [--city <path>]
 gc weforge-method policy resolve <kind> [--provider <provider>] [--city <path>]
 gc weforge-method policy move <kind> <up|down> --reason <text> [--city <path>]
+gc weforge-method policy admit [--city <path>]
 gc weforge-method policy apply [--city <path>]
 gc weforge-method policy check [--city <path>]
 ```
@@ -58,6 +59,38 @@ The resolver keeps `moves.jsonl` beside the capacity readings, in the table's
 `dir`, with `made`, `used` and `lapsed` events. It never prunes that history.
 Its `policy.jsonl` file of policy events is appended under a lock and keeps
 the same 56 days as the readings.
+
+## Admit
+
+`admit` reads one harness hook event as JSON from standard input. For Claude
+Code's `Agent` and Codex's `spawn_agent`, it sets the model and effort of the
+kind named by `weforge-method-<kind>`. Other agent types take research. Every
+session may start research, implement, review and critique agents; the Mayor
+or a terminal with no `GC_ALIAS` may give any kind. An agent stays on its
+session's provider, even where its kind is tied to another.
+
+A call naming no model or its kind's model gets that tier's effort. A lower
+model is kept with its own class's effort, and a lower effort is kept. A
+higher or unknown model or effort is refused with a reason naming the kind,
+its tier, the table and the Mayor's one-tier move. A pending move is taken
+once for the Mayor's next agent of that kind. Codex agent files found in its
+home, the hook's working directory or its home configuration are read too,
+since their model and effort outrank a call's. Claude's `fork` runs on the
+session's own model: the hook reads the newest assistant model in its
+transcript and refuses a fork above research's tier.
+
+An admission or refusal is returned in `hookSpecificOutput` with an allow or
+deny decision. An allowed call's complete input is preserved with its model
+and effort set. Each decision is recorded in `policy.jsonl`; `SessionStart`
+records a session, Claude's `PostToolUse` and Codex's `SubagentStart` record
+the model that ran. These audit events return no decision.
+
+The hook reads files only, never the store, and bounds its work to five
+seconds. If it cannot answer it prints no decision, exits `0`, explains the
+failure on standard error and records it where the log can be written. This
+lets the session continue when the hook itself fails. A missing
+`capacity.toml` or a table of today's shape is completely silent and writes
+nothing. `admit` always exits `0`; its deny decision is what refuses a call.
 
 ## Apply
 
@@ -119,9 +152,11 @@ that matches two agents of one scope, or an `apply` that could not list,
 write or reload; `2` a table that cannot be read whole,
 whose message names `capacity.toml` and the line, or invalid arguments.
 
-`check` has its own exit status, given above, except that a table that cannot
+`admit` has its own exit status, given above. `check` has its own exit status,
+except that a table that cannot
 be read whole is `2` as for the others, and a table of today's shape is the
 warning `no-policy`, `1`.
 
 `show`, `resolve` and `check` only read the city's configuration; `apply`
 writes the fragment and asks gc to reload. `move` writes the move history.
+`admit` writes policy events and consumes the Mayor's pending moves.

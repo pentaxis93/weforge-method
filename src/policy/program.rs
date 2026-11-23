@@ -21,6 +21,8 @@ use super::{HAND, KINDS, ambiguous_roles, matches_role, tier_name};
 
 #[derive(Debug, clap::Subcommand)]
 pub enum Command {
+    /// Read a harness hook event from stdin and admit or audit it.
+    Admit,
     /// Move the next agent of a kind one tier, valid for ten minutes.
     Move {
         kind: String,
@@ -54,8 +56,11 @@ pub struct Args {
 }
 
 /// Read the table, then run the form. A table that cannot be read exits 2, a
-/// refused resolution 1.
+/// refused resolution 1. Hook admission has its own silent, fail-open loader.
 pub fn run(args: Args, env: &Env) -> i32 {
+    if let Command::Admit = args.command {
+        return super::admit::run(args.city, env);
+    }
     let result = capacity::city(args.city.as_deref(), env)
         .and_then(|city| table::load(&city).map(|table| (city, table)));
     let (city, table) = match result {
@@ -78,6 +83,7 @@ pub fn run(args: Args, env: &Env) -> i32 {
         return 0;
     }
     match args.command {
+        Command::Admit => unreachable!("admit has its own fail-open table loading"),
         Command::Move {
             kind,
             direction,

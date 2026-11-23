@@ -133,6 +133,19 @@ pub fn take(
     now: Utc,
     call: Option<&str>,
 ) -> io::Result<Option<PendingMove>> {
+    take_if(dir, kind, now, call, |moved| Ok((moved.cloned(), true)))
+}
+
+/// Evaluate with the oldest pending move while holding its lock. Consume it
+/// only if the action succeeds and accepts it; refusals and errors leave it
+/// pending. Admission writes its audit inside the action, before consumption.
+pub(crate) fn take_if<T>(
+    dir: &Path,
+    kind: &str,
+    now: Utc,
+    call: Option<&str>,
+    action: impl FnOnce(Option<&PendingMove>) -> io::Result<(T, bool)>,
+) -> io::Result<T> {
     locked(dir, "moves.jsonl", |path| {
         let events = current(path, now)?;
         let moved = pending(&events)
@@ -140,7 +153,8 @@ pub fn take(
             .filter(|moved| moved.kind == kind)
             .min_by_key(|moved| (moved.at, moved.id))
             .cloned();
-        if let Some(moved) = &moved {
+        let (result, accepted) = action(moved.as_ref())?;
+        if accepted && let Some(moved) = &moved {
             append_lines(
                 path,
                 &[MoveEvent::Used {
@@ -150,7 +164,7 @@ pub fn take(
                 }],
             )?;
         }
-        Ok(moved)
+        Ok(result)
     })
 }
 

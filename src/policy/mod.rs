@@ -9,6 +9,7 @@ use serde::Deserialize;
 
 use crate::capacity::table::{Class, Table};
 
+pub mod admit;
 pub mod check;
 pub mod fragment;
 pub mod hands;

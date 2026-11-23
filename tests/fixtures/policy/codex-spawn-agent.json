@@ -1,0 +1,13 @@
+{
+  "hook_event_name": "PreToolUse",
+  "session_id": "test-codex-session",
+  "turn_id": "test-turn",
+  "tool_use_id": "test-codex-call",
+  "tool_name": "collaborationspawn_agent",
+  "tool_input": {
+    "agent_type": "weforge-method-implement",
+    "task_name": "test_implementation",
+    "fork_turns": "none",
+    "message": { "encrypted": "opaque-test-message" }
+  }
+}

@@ -1,4 +1,4 @@
-//! Resolve which model a kind of work runs on.
+//! Resolve a kind's model and admit or audit harness hook events.
 
 use std::path::PathBuf;
 use std::process::ExitCode;

@@ -1,0 +1,439 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: WeForge Gas City series <series@weforge.invalid>
+Date: Mon, 23 Nov 2026 19:37:02 +0000
+Subject: [PATCH] fix(beads): one-shot proxied-native opens never spend the
+ recover rung
+
+The admission ladder's recover rung runs `bd dolt stop`. A one-shot command
+that opened a zombie proxy spent it, so a short command stopped the server
+that a city's long-lived owner was using (#9173).
+
+Only a long-lived open, an owner, spends the recover rung now. For a one-shot
+open, escalateZombie returns a non-terminal backend_unreachable verdict before
+the recover ledger is claimed or read, so the caller falls back to the bd
+store and the owner's recover stays unspent. The base returned the terminal
+proxy_zombie.
+
+TestZombieLadderLeavesTheRecoverToALongLivedOwner covers a failed ping and a
+successful ping followed by continued silence, and a case of
+TestProxiedReopenEscalationLadder covers the factory path through a one-shot
+open. The existing TestZombieLadder cases move onto an ownerAdmissionInput
+helper so they keep exercising the owner path.
+
+Upstream's pull request #7835, applied as fetched; the diff applied to the base
+without a resolution.
+---
+ cmd/gc/beads_proxied_native.go           |   3 +-
+ cmd/gc/beads_proxied_native_test.go      |  65 ++++++++++-
+ internal/beads/proxied_admission.go      |  29 ++++-
+ internal/beads/proxied_admission_test.go | 134 ++++++++++++++++++++---
+ 4 files changed, 206 insertions(+), 25 deletions(-)
+
+diff --git a/cmd/gc/beads_proxied_native.go b/cmd/gc/beads_proxied_native.go
+index f7d04d9709937b3015b777812fc3ea4968e8b8f0..9da936a3d66582adc52e921d8c0aab114f6da58e 100644
+--- a/cmd/gc/beads_proxied_native.go
++++ b/cmd/gc/beads_proxied_native.go
+@@ -45,7 +45,8 @@ const (
+ 	// proxy root, where the script degrades to a ping alone rather than cycling
+ 	// the one proxy serving hq and every other rig. Admission never spends it
+ 	// for such a scope: the recover rung is the city scope's (round4 recheck
+-	// M2, beads.AdmissionInput.CityRoot).
++	// M2, beads.AdmissionInput.CityRoot). Nor for a one-shot open: only a
++	// long-lived store's admission spends it (beads.AdmissionInput.LongLived).
+ 	proxiedProviderRecoverOp = "recover"
+ 
+ 	// proxiedOneShotAdmissionBudget bounds admission for a command a human is
+diff --git a/cmd/gc/beads_proxied_native_test.go b/cmd/gc/beads_proxied_native_test.go
+index 157932508a20eb71897333ffdf8069d0d6fe2fb8..a8d1480478528040839c0798c1733ef833a8b2ee 100644
+--- a/cmd/gc/beads_proxied_native_test.go
++++ b/cmd/gc/beads_proxied_native_test.go
+@@ -364,16 +364,15 @@ func TestProxiedReopenEscalationLadder(t *testing.T) {
+ 		}
+ 	})
+ 
+-	t.Run("the real zombie: bd's own ping exits 1, and the same one-shot open recovers it", func(t *testing.T) {
++	t.Run("the real zombie: bd's own ping exits 1, and the same long-lived open recovers it", func(t *testing.T) {
+ 		// The shape a real bd produces (round3 review, completeness). The
+ 		// zombie row above scripts a ping that SUCCEEDS on a silent proxy; a
+ 		// real `bd ping` against a zombie adopts it, fails its SELECT 1 and
+ 		// exits 1. That failure is produced here by the PRODUCTION runner
+ 		// executing a script that exits 1, so the whole chain is real: the
+ 		// runner keeps the exit status, Ping marks it as bd's answer, and the
+-		// ladder spends the recover on it in the same open — the one-shot shape
+-		// `gc doctor` takes, whose acceptance row wants [probe recover] and a
+-		// native store.
++		// ladder spends the recover on it in the same open. Only a long-lived
++		// open spends it; the one-shot shape is the next row.
+ 		f := newProxiedScopeFixture(t)
+ 		ops := &scriptedProviderOps{}
+ 		recovered := false
+@@ -397,7 +396,7 @@ func TestProxiedReopenEscalationLadder(t *testing.T) {
+ 		}
+ 		t.Cleanup(func() { providerOwnedScopeLifecycleOp = restore })
+ 
+-		pin, err := opener.admit(context.Background(), false)
++		pin, err := opener.admit(context.Background(), true)
+ 		if err != nil {
+ 			t.Fatalf("admit = %v after verbs [%s]: a zombie whose ping bd reported as failed was not recovered",
+ 				err, strings.Join(ops.spent(), " "))
+@@ -410,6 +409,62 @@ func TestProxiedReopenEscalationLadder(t *testing.T) {
+ 		}
+ 	})
+ 
++	t.Run("the real zombie through a one-shot open: one probe, no recover, and the bd store serves", func(t *testing.T) {
++		// A one-shot command is a fresh process with an empty recover ledger,
++		// so its recover rung would be "once per generation per command" — on
++		// a city running dozens of one-shot gc commands, a `bd dolt stop` of
++		// the same zombie from each. A one-shot spends the probe (what a bd
++		// fork would do to this proxy anyway), never the recover, and the
++		// factory opens the bd front door, whose reads are the answer.
++		t.Setenv("GC_BEADS_FORCE_FALLBACK", "")
++		t.Setenv("GC_BEADS_PROXIED_NATIVE", "1")
++		f := newProxiedScopeFixture(t)
++		ops := &scriptedProviderOps{}
++		fallback := beads.NewMemStore()
++		seeded, err := fallback.Create(beads.Bead{Title: "served by the bd front door"})
++		if err != nil {
++			t.Fatalf("seed the bd store: %v", err)
++		}
++		opener := newOpener(t, f, ops, func(context.Context, proxyendpoint.Endpoint, string) proxyendpoint.ProbeResult {
++			return proxyendpoint.ProbeResult{Outcome: proxyendpoint.ProbeAcceptedNoGreeting, Err: errors.New("no greeting")}
++		})
++		opener.openBd = func() (beads.Store, error) { return fallback, nil }
++		script := writeExitingProviderScript(t, t.TempDir(), "echo 'Error: ping: invalid connection' >&2; exit 1")
++		restore := providerOwnedScopeLifecycleOp
++		providerOwnedScopeLifecycleOp = func(ctx context.Context, _, _, op string, _ func() error) error {
++			_ = ops.run(op)
++			return runProviderOwnedOpStrict(ctx, 30*time.Second, script, nil, op)
++		}
++		t.Cleanup(func() { providerOwnedScopeLifecycleOp = restore })
++
++		for open := 1; open <= 2; open++ {
++			result, err := beads.OpenStoreAtForCity(context.Background(), beads.StoreOpenOptions{
++				ScopeRoot:        f.scopeRoot,
++				Provider:         "bd",
++				LongLived:        false,
++				OpenBdStore:      opener.openBd,
++				OpenProxiedStore: opener.storeOpener(),
++			})
++			if err != nil {
++				t.Fatalf("one-shot open %d: %v", open, err)
++			}
++			if result.Store != beads.Store(fallback) {
++				t.Fatalf("one-shot open %d served %T, want the bd store", open, result.Store)
++			}
++			if result.Diagnostic.Proxied == nil || result.Diagnostic.Proxied.Verdict != beads.ProxiedVerdictBackendUnreachable {
++				t.Fatalf("one-shot open %d reported %+v, want the non-terminal backend_unreachable verdict",
++					open, result.Diagnostic.Proxied)
++			}
++			got, err := result.Store.Get(seeded.ID)
++			if err != nil || got.Title != seeded.Title {
++				t.Fatalf("one-shot open %d read (%+v, %v), want the seeded bead", open, got, err)
++			}
++		}
++		if spent := strings.Join(ops.spent(), ","); spent != proxiedProviderProbeOp {
++			t.Fatalf("verbs spent = [%s], want exactly [probe]: a one-shot never issues `bd dolt stop`", spent)
++		}
++	})
++
+ 	t.Run("only a recover bd ran and refused ends the lane", func(t *testing.T) {
+ 		// round4 recheck M1, through the PRODUCTION runner. A recover is `bd
+ 		// dolt stop` plus a `bd ping` that cold-starts Dolt; the row that
+diff --git a/internal/beads/proxied_admission.go b/internal/beads/proxied_admission.go
+index 4ea55f50934592421adffeca15d52718df7bd51f..fef8268248f56919f129c3fdaa7c12c36187e8e2 100644
+--- a/internal/beads/proxied_admission.go
++++ b/internal/beads/proxied_admission.go
+@@ -645,8 +645,10 @@ type AdmissionInput struct {
+ 	Ops ProviderOps
+ 
+ 	// LongLived says the store will be held for the process lifetime. It
+-	// decides two things: whether a finite idle policy is admissible at all,
+-	// and whether a draining proxy is waited out or refused immediately.
++	// decides three things: whether a finite idle policy is admissible at
++	// all, whether a draining proxy is waited out or refused immediately, and
++	// whether the no-greeting ladder may spend the recover rung (`bd dolt
++	// stop`). A one-shot open never does: see escalateZombie.
+ 	LongLived bool
+ 
+ 	// Observed records generations a ping has already proven healthy, and
+@@ -1004,9 +1006,11 @@ func (in AdmissionInput) drain(ctx context.Context, ep proxyendpoint.Endpoint, r
+ // neither: it holds the rung for failedPingBackoff (council A-F5, D-F9).
+ //
+ // Only a recover bd itself refused is terminal (round4 recheck M1); see
+-// recoverFailed for every other way a recover can fail. And only a scope that
+-// can cycle its proxy root spends the recover at all: a rig on the city's
+-// root leaves it to the city scope (round4 recheck M2, leaveRecoverToCity).
++// recoverFailed for every other way a recover can fail. And only a long-lived
++// open of a scope that can cycle its proxy root spends the recover at all: a
++// one-shot open stops at the ping and takes the bd front door, and a rig on
++// the city's root leaves it to the city scope (round4 recheck M2,
++// leaveRecoverToCity).
+ // "Spent" means the recover has RETURNED: a ladder that reaches the rung
+ // while another open's recover of the same generation is still queued or
+ // running answers non-terminal and runs nothing (round4 review F1).
+@@ -1150,6 +1154,21 @@ func (in AdmissionInput) escalateZombie(ctx context.Context, root string, ep pro
+ 		}
+ 	}
+ 
++	// The recover rung is spent only by a long-lived open. Its once-per-
++	// generation bound is this process's ledger, and a one-shot command is a
++	// fresh process with an empty one: a city running many one-shot gc
++	// commands would have each of them able to `bd dolt stop` the same
++	// zombie. Cycling the server is the long-lived owner's (the controller's
++	// health loop recovers provider-owned scopes itself). The one-shot has
++	// spent the ping, which is what a bd fork would do to this proxy anyway,
++	// and takes the bd front door. The rung is left unclaimed, so a long-lived
++	// open in the same process still spends it.
++	if !in.LongLived {
++		return Pin{}, false, NewNonTerminalProxiedVerdictError(ProxiedVerdictBackendUnreachable,
++			"the endpoint accepts and never greets, and a one-shot open does not spend the provider recover; "+
++				"recovering the proxy is the long-lived owner's", ep.Err)
++	}
++
+ 	// The recover rung is spent by the scope that can run it (round4 recheck
+ 	// M2). The ledger is process-global and keyed on the generation, which a
+ 	// rig sharing the city's proxy root shares with the city.
+diff --git a/internal/beads/proxied_admission_test.go b/internal/beads/proxied_admission_test.go
+index c8a97f8bf25ad6bb669ff9f878b8e7d9a1cffc31..828d8d05ca1d9c35589ffdc3c94d5c27edee97e9 100644
+--- a/internal/beads/proxied_admission_test.go
++++ b/internal/beads/proxied_admission_test.go
+@@ -221,6 +221,16 @@ func baseAdmissionInput(f *admissionFixture, ops *admissionOps) AdmissionInput {
+ 	}
+ }
+ 
++// ownerAdmissionInput is baseAdmissionInput for a long-lived open: the only
++// shape that may spend the recover rung (see
++// TestZombieLadderLeavesTheRecoverToALongLivedOwner). Rows that exercise the
++// recover itself start from it.
++func ownerAdmissionInput(f *admissionFixture, ops *admissionOps) AdmissionInput {
++	in := baseAdmissionInput(f, ops)
++	in.LongLived = true
++	return in
++}
++
+ // TestAdmitTable is the admission decision table.
+ //
+ // Every row asserts a verdict AND a cost, because the two are the point
+@@ -484,7 +494,7 @@ func TestAdmitTable(t *testing.T) {
+ 		probes := 0
+ 		var waits []time.Duration
+ 
+-		in := baseAdmissionInput(f, ops)
++		in := ownerAdmissionInput(f, ops)
+ 		in.Probe = func(context.Context, proxyendpoint.Endpoint, string) proxyendpoint.ProbeResult {
+ 			probes++
+ 			return proxyendpoint.ProbeResult{Outcome: proxyendpoint.ProbeAcceptedNoGreeting}
+@@ -1024,7 +1034,7 @@ func TestZombieLadderRecoversWhenBdReportsThePingFailed(t *testing.T) {
+ 			recovered = true
+ 			return nil
+ 		}}
+-		in := baseAdmissionInput(f, ops)
++		in := ownerAdmissionInput(f, ops)
+ 		in.Probe = func(context.Context, proxyendpoint.Endpoint, string) proxyendpoint.ProbeResult {
+ 			if !recovered {
+ 				return silent
+@@ -1050,7 +1060,7 @@ func TestZombieLadderRecoversWhenBdReportsThePingFailed(t *testing.T) {
+ 	t.Run("a recover that does not fix it is terminal, and neither rung is spent twice", func(t *testing.T) {
+ 		f := newAdmissionFixture(t, "-1")
+ 		ops := &admissionOps{onPing: bdSaysNo}
+-		in := baseAdmissionInput(f, ops)
++		in := ownerAdmissionInput(f, ops)
+ 		in.Probe = func(context.Context, proxyendpoint.Endpoint, string) proxyendpoint.ProbeResult { return silent }
+ 
+ 		_, err := Admit(context.Background(), in)
+@@ -1092,7 +1102,7 @@ func TestZombieLadderRecoversWhenBdReportsThePingFailed(t *testing.T) {
+ 		// recovers in the same pass.
+ 		f := newAdmissionFixture(t, "-1")
+ 		ops := &admissionOps{onPing: func() error { return fmt.Errorf("ping %s: %w", f.scopeRoot, bdSaysNo()) }}
+-		in := baseAdmissionInput(f, ops)
++		in := ownerAdmissionInput(f, ops)
+ 		in.Probe = func(context.Context, proxyendpoint.Endpoint, string) proxyendpoint.ProbeResult { return silent }
+ 		_, _ = Admit(context.Background(), in)
+ 		if pings, recovers := ops.counts(); pings != 1 || recovers != 1 {
+@@ -1101,6 +1111,94 @@ func TestZombieLadderRecoversWhenBdReportsThePingFailed(t *testing.T) {
+ 	})
+ }
+ 
++// TestZombieLadderLeavesTheRecoverToALongLivedOwner pins who may spend the
++// recover rung: only a long-lived open.
++//
++// The recover is `bd dolt stop` then `bd ping`, and the ledger that bounds it
++// to once per generation is process-local. A one-shot command is a fresh
++// process every time, so a city whose sessions run dozens of one-shot gc
++// commands a minute had every one of them able to stop the same zombie's Dolt,
++// each with an empty ledger. Cycling the server is the long-lived owner's job
++// (the controller's health loop recovers provider-owned scopes on its own
++// schedule). A one-shot still spends the ping, which is no more than a bd fork
++// does on the same proxy, and then takes the bd front door, non-terminally.
++func TestZombieLadderLeavesTheRecoverToALongLivedOwner(t *testing.T) {
++	bdSaysNo := func() error {
++		return ProviderReportedFailure(errors.New("provider-owned beads probe: Error: ping: invalid connection"))
++	}
++	silent := func(context.Context, proxyendpoint.Endpoint, string) proxyendpoint.ProbeResult {
++		return proxyendpoint.ProbeResult{Outcome: proxyendpoint.ProbeAcceptedNoGreeting}
++	}
++
++	for _, tc := range []struct {
++		name   string
++		onPing func() error
++	}{
++		{name: "bd reports the ping failed (the real zombie)", onPing: bdSaysNo},
++		{name: "the ping succeeds and the proxy is still silent"},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			f := newAdmissionFixture(t, "-1")
++			ops := &admissionOps{onPing: tc.onPing}
++			in := baseAdmissionInput(f, ops)
++			in.Probe = silent
++			in.LongLived = false
++
++			for open := 1; open <= 3; open++ {
++				_, err := Admit(context.Background(), in)
++				verdict, ok := ProxiedVerdictOf(err)
++				if !ok {
++					t.Fatalf("one-shot open %d = %v, want a typed verdict", open, err)
++				}
++				if verdict.Terminal() {
++					t.Fatalf("one-shot open %d = %+v, want non-terminal: the one-shot never asked bd to recover, "+
++						"so it has learned nothing that ends the lane", open, verdict)
++				}
++			}
++			if pings, recovers := ops.counts(); pings != 1 || recovers != 0 {
++				t.Fatalf("three one-shot opens spent %d ping(s) and %d recover(s), want 1 and 0: "+
++					"a one-shot never issues `bd dolt stop`", pings, recovers)
++			}
++
++			// The rung the one-shot declined is still there for the owner:
++			// a long-lived open in the same process spends it once.
++			in.LongLived = true
++			_, err := Admit(context.Background(), in)
++			verdict, ok := ProxiedVerdictOf(err)
++			if !ok || verdict.Verdict != ProxiedVerdictProxyZombie || !verdict.Terminal() {
++				t.Fatalf("long-lived open = %v, want a terminal proxy_zombie after its recover", err)
++			}
++			if pings, recovers := ops.counts(); pings != 1 || recovers != 1 {
++				t.Fatalf("after the long-lived open: %d ping(s) and %d recover(s), want 1 and 1", pings, recovers)
++			}
++		})
++	}
++
++	t.Run("a one-shot still pings a stopped proxy back", func(t *testing.T) {
++		f := newAdmissionFixture(t, "-1")
++		f.removeRecord()
++		ops := &admissionOps{onPing: func() error {
++			f.writeRecord(6003, "66778899")
++			return nil
++		}}
++		in := baseAdmissionInput(f, ops)
++		in.LongLived = false
++		served := 0
++		in.Probe = servedProbe(pinnedCursors(), &served)
++
++		pin, err := Admit(context.Background(), in)
++		if err != nil {
++			t.Fatalf("one-shot open of a stopped proxy = %v, want admitted after one ping", err)
++		}
++		if pin.PoolKey().PID != 6003 {
++			t.Fatalf("admitted pid %d, want the proxy the ping started (6003)", pin.PoolKey().PID)
++		}
++		if pings, recovers := ops.counts(); pings != 1 || recovers != 0 {
++			t.Fatalf("the open spent %d ping(s) and %d recover(s), want 1 and 0", pings, recovers)
++		}
++	})
++}
++
+ // expiringContext is a live context the test ends on demand, with the error
+ // of its choice. It makes "gc's own clock ran out DURING the recover" a fact of
+ // the fixture rather than a race against the wall clock on a loaded box.
+@@ -1235,7 +1333,7 @@ func TestZombieLadderEndsTheLaneOnlyOnARecoverBdRefused(t *testing.T) {
+ 				recovered = true
+ 				return nil
+ 			}
+-			in := baseAdmissionInput(f, ops)
++			in := ownerAdmissionInput(f, ops)
+ 			in.Probe = func(context.Context, proxyendpoint.Endpoint, string) proxyendpoint.ProbeResult {
+ 				if recovered {
+ 					return proxyendpoint.ServedProbeForTest(pinnedCursors(), proxyendpoint.CursorReality{})
+@@ -1328,7 +1426,7 @@ func TestZombieLadderReadmitsWhenARefusedRecoverMovedTheGeneration(t *testing.T)
+ 			up.Store(true)
+ 			return coldStartTimedOut()
+ 		}
+-		in := baseAdmissionInput(f, ops)
++		in := ownerAdmissionInput(f, ops)
+ 		in.Probe = func(context.Context, proxyendpoint.Endpoint, string) proxyendpoint.ProbeResult {
+ 			if up.Load() {
+ 				return proxyendpoint.ServedProbeForTest(pinnedCursors(), proxyendpoint.CursorReality{})
+@@ -1356,7 +1454,15 @@ func TestZombieLadderReadmitsWhenARefusedRecoverMovedTheGeneration(t *testing.T)
+ 			f.writeRecord(6002, "55667788")
+ 			return coldStartTimedOut()
+ 		}
+-		in := baseAdmissionInput(f, ops)
++		in := ownerAdmissionInput(f, ops)
++		// A long-lived open waits out the refusing port to the drain ceiling;
++		// the fixture clock moves with every sleep so that costs no wall time.
++		clock := time.Now()
++		in.Now = func() time.Time { return clock }
++		in.Sleep = func(_ context.Context, d time.Duration) error {
++			clock = clock.Add(d)
++			return nil
++		}
+ 		// The zombie greets nothing; after the recover the new record's port
+ 		// refuses until its backend is up.
+ 		in.Probe = func(context.Context, proxyendpoint.Endpoint, string) proxyendpoint.ProbeResult {
+@@ -1386,7 +1492,7 @@ func TestZombieLadderReadmitsWhenARefusedRecoverMovedTheGeneration(t *testing.T)
+ 	t.Run("control: a refusal that left the generation where it was is terminal", func(t *testing.T) {
+ 		f := newAdmissionFixture(t, "-1")
+ 		ops := &admissionOps{onPing: bdSaysNo, onRecov: coldStartTimedOut}
+-		in := baseAdmissionInput(f, ops)
++		in := ownerAdmissionInput(f, ops)
+ 		in.Probe = func(context.Context, proxyendpoint.Endpoint, string) proxyendpoint.ProbeResult {
+ 			return proxyendpoint.ProbeResult{Outcome: proxyendpoint.ProbeAcceptedNoGreeting}
+ 		}
+@@ -1422,7 +1528,7 @@ func TestZombieLadderAimsItsRecoverAtTheZombieItSaw(t *testing.T) {
+ 		healthy.Store(true)
+ 		return fmt.Errorf("provider-owned beads recover: %w", ErrRecoverTargetMoved)
+ 	}
+-	in := baseAdmissionInput(f, ops)
++	in := ownerAdmissionInput(f, ops)
+ 	in.Probe = func(context.Context, proxyendpoint.Endpoint, string) proxyendpoint.ProbeResult {
+ 		if healthy.Load() {
+ 			return proxyendpoint.ServedProbeForTest(pinnedCursors(), proxyendpoint.CursorReality{})
+@@ -1536,12 +1642,12 @@ func TestZombieLadderLeavesTheSharedRootsRecoverToTheCity(t *testing.T) {
+ 		// the package-level sets.
+ 		observed, recoveredSet := NewGenerationSet(), NewGenerationSet()
+ 
+-		city := baseAdmissionInput(f, cityOps)
++		city := ownerAdmissionInput(f, cityOps)
+ 		city.CityRoot = f.scopeRoot
+ 		city.Probe = probe
+ 		city.Observed, city.Recovered = observed, recoveredSet
+ 
+-		rigIn := baseAdmissionInput(f, rigOps)
++		rigIn := ownerAdmissionInput(f, rigOps)
+ 		rigIn.ScopeRoot = rig
+ 		rigIn.Database = "rig"
+ 		rigIn.CityRoot = f.scopeRoot
+@@ -1644,7 +1750,7 @@ func TestZombieLadderLeavesTheSharedRootsRecoverToTheCity(t *testing.T) {
+ 		city := newAdmissionFixture(t, "-1")
+ 		rig := newAdmissionFixture(t, "-1")
+ 		ops := &admissionOps{onPing: bdSaysNo}
+-		in := baseAdmissionInput(rig, ops)
++		in := ownerAdmissionInput(rig, ops)
+ 		in.CityRoot = city.scopeRoot
+ 		in.Probe = func(context.Context, proxyendpoint.Endpoint, string) proxyendpoint.ProbeResult { return silent }
+ 		if _, err := Admit(context.Background(), in); err == nil {
+@@ -1699,12 +1805,12 @@ func TestZombieLadderNeverEndsTheLaneOnARecoverStillInFlight(t *testing.T) {
+ 		// ONE pair of ledgers, as in production.
+ 		observed, recoveredSet := NewGenerationSet(), NewGenerationSet()
+ 
+-		city := baseAdmissionInput(f, cityOps)
++		city := ownerAdmissionInput(f, cityOps)
+ 		city.CityRoot = f.scopeRoot
+ 		city.Probe = probe
+ 		city.Observed, city.Recovered = observed, recoveredSet
+ 
+-		rigIn := baseAdmissionInput(f, rigOps)
++		rigIn := ownerAdmissionInput(f, rigOps)
+ 		rigIn.ScopeRoot = rig
+ 		rigIn.Database = "rig"
+ 		rigIn.CityRoot = f.scopeRoot

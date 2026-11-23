@@ -101,7 +101,10 @@ rec {
     # The main line's native-reads patch changes internal/beads' native
     # conversion: its conformance case, which reads one set of rows through the
     # native and bd stores and compares the whole Bead, and the two upstream
-    # tests it changed run by name.
+    # tests it changed run by name. The 7835 patch makes only a long-lived open
+    # spend the admission ladder's recover rung: the zombie ladder's cases
+    # (internal/beads) and the one-shot case of TestProxiedReopenEscalationLadder
+    # (cmd/gc) run by name.
     # Release's two skipped tests match the selection by name and resolve a provider
     # through /bin/echo. Main adds StagesUninstalledMergeableCodexHook with
     # the same provider fixture, so its skip also names that test.
@@ -116,7 +119,8 @@ rec {
       go test -count=1 -v ./internal/migrate -run '^TestApplyResetsTheLoadMemo$'
       go test -count=1 -v ./internal/api -run '^(TestHookTimedOutPayloadIsRegisteredWithItsThreeFields|TestHookTimedOutPayloadOmitsAnEmptySessionID|TestEveryKnownEventTypeHasRegisteredPayload)$'
       go test -count=1 -v ./internal/mail/beadmail -run '^TestCheckRoutesReadsUnreadMessagesForTheGivenRoutes$'
-      ${lib.optionalString main "go test -count=1 -v ./internal/beads -run '^(TestNativeReadParityConformance|TestNativeDoltStoreConvertsDefaultPriorityAsP2|TestNativeDoltCreatedFormFollowsTheStore)$'"}
+      ${lib.optionalString main "go test -count=1 -v ./internal/beads -run '^(TestNativeReadParityConformance|TestNativeDoltStoreConvertsDefaultPriorityAsP2|TestNativeDoltCreatedFormFollowsTheStore|TestZombieLadder.*)$'"}
+      ${lib.optionalString main "go test -count=1 -v ./cmd/gc -run '^TestProxiedReopenEscalationLadder$'"}
       go test -count=1 -p "$NIX_BUILD_CORES" ./cmd/gc \
         -run 'Hook|BdTimeoutKills|MailCheck|NudgeDrain|Claim|Demand|ScaleCheck|NamedSession|WorkQuery|RunTarget|GoPredicate|SlotSuffix|TierThree|ControlRow|Agreement|Routed|Topology|Latch|LoadMemo|MeasuredCommands|MemoNeverBegins|EditThenReadBack|ImportInstallIsSeen|BuiltinRefreshThatWrites|RigAddIsSeen|SupervisorLoadsAsUpstream' \
         -skip '^(TestMaterializeProviderOverlays_SkipsMergeableCodexHook|TestPrepareTemplateResolution_LaterOverlayLayerOverridesManagedHook${lib.optionalString main "|TestMaterializeProviderOverlays_StagesUninstalledMergeableCodexHook"})$'

@@ -328,8 +328,39 @@ fn the_fragment_answers_each_wake() {
         "read the cause",
         "restarted by gas city",
         "mark each wake read once it is handled",
+        "a dated check come due",
+        "its next date",
     ] {
         assert!(wake.contains(answer), "missing {answer:?}");
+    }
+}
+
+#[test]
+fn a_dated_check_carries_its_date_as_its_due_date() {
+    let text = read_fragment();
+    let rule = text
+        .split_once("- **A dated check.**")
+        .expect("missing the rule for a dated check")
+        .1;
+    let rule = squash(rule.split("\n- ").next().unwrap())
+        .replace("gc --city <city>", "gc")
+        .to_lowercase();
+    for part in [
+        "--due <date>",
+        "update <bead> --due <date>",
+        "the wake's sweep mails you once",
+        "bd list --overdue",
+        "the rule is for this",
+        "a date in a bead's prose is read by no one",
+        "no defer date",
+        "a defer date calls no one",
+        "outside the sweep's read",
+        "a briefing alone",
+        "holds its key while it is open",
+        "closing it or giving it its next date",
+        "a check in progress",
+    ] {
+        assert!(rule.contains(part), "missing {part:?}");
     }
 }
 

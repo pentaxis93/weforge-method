@@ -93,8 +93,9 @@ through merge and delivery.
   for a build that merges or fails outside a retry attempt. A session that
   dies is restarted by the controller. The five-minute `wake-sweep` covers a
   charged hand that has not started, is quiet or is gone, a charge whose time it
-  cannot read, a blocked step no lane mailed, a down health check, and a meter
-  that reads behind while the queue holds ready work. One
+  cannot read, a blocked step no lane mailed, a down health check, a dated
+  check whose due date has come, and a meter that reads behind while the queue
+  holds ready work. One
   incident sends one mail; a build's failed closes fold into the mail of its
   root's close. The
   sweep also nudges an idle Mayor or liaison, once, for mail from others it has

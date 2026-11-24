@@ -51,6 +51,9 @@ const INBOX_BOUND: Duration = Duration::from_secs(45);
 // A send and its nudge took 27.8 s on Babbie's store on 2026-11-12, and a
 // nudge alone 14 to 18 s.
 const MAIL_BOUND: Duration = Duration::from_secs(60);
+/// The time a send and its nudge are given before another is begun in the
+/// same case: what the measure above took, with a little to spare.
+const SEND_ROOM: Duration = Duration::from_secs(30);
 const LOCK_WAIT: Duration = Duration::from_secs(30);
 /// The longest a run or a check reads the events after its cursor. gc's
 /// stream replayed about nine hundred events a second on Babbie's city on
@@ -272,7 +275,7 @@ type Case = fn(&Wake<'_>, &Sweep, &mut State, &Path) -> Result<bool, String>;
 /// The cases in order of urgency, so that a run short of time skips the least
 /// urgent, each with the seconds it may take. Their names are the outcome's
 /// scopes and the keys of the wake's `skips`.
-const CASES: [(&str, u64, Case); 5] = [
+const CASES: [(&str, u64, Case); 6] = [
     ("owed", 60, |wake, sweep, state, path| {
         wake.owed(sweep, state, path)
     }),
@@ -284,6 +287,9 @@ const CASES: [(&str, u64, Case); 5] = [
     }),
     ("checks", 20, |wake, sweep, state, path| {
         wake.checks(sweep, state, path)
+    }),
+    ("dated", 60, |wake, sweep, state, path| {
+        wake.dated(sweep, state, path)
     }),
     ("room", 30, |wake, sweep, state, path| {
         wake.room(sweep, state, path)
@@ -301,7 +307,9 @@ struct Mail<'a> {
     /// The case, as the key and the output name it.
     case: &'a str,
     /// What the condition concerns: a session's alias, a check's name, a
-    /// meter's ID. Never a time.
+    /// meter's ID. Never the time of a run or an episode, so that the key
+    /// holds while the condition does; a date the bead itself carries, as a
+    /// dated check's due date, is part of what it concerns.
     identity: &'a str,
     /// The least seconds between two sends, for a case repeated no oftener
     /// than that; every run where the condition holds, for none.
@@ -809,6 +817,96 @@ impl Wake<'_> {
                     label: "check-down the city",
                 },
             )?;
+        }
+        Ok(mailed)
+    }
+
+    /// Tell the Mayor of each dated check whose due date has come: a bead of
+    /// any scope, open or blocked, whose `due_at` is past. A check in
+    /// progress is in someone's hands, and is passed over. The date is bd's
+    /// own field, written by `--due`: nothing reads a date in a bead's prose,
+    /// and a defer date only returns a bead to ready, where no one is called.
+    /// A deferred bead is outside the sweep's read until it is open again.
+    /// The key holds the date, so that a check given a new date is mailed
+    /// again at it.
+    ///
+    /// Many checks may come due at once, and a send can take most of a half
+    /// minute. Once one mail is sent, the case sends another only while a
+    /// send's room is left, and leaves the rest to the next run, which passes
+    /// over those already open: a backlog is mailed over runs and is never a
+    /// skip. A bead whose date or scope the sweep cannot read stops no other
+    /// check, and skips the case after the rest are mailed, so that a shape of
+    /// bd's it does not read is told and never passed over in silence.
+    fn dated(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
+        let (rigs, beads) = (sweep.rigs()?, &sweep.beads()?.all);
+        let run = sweep.run()?;
+        let mut mailed = false;
+        let mut unreadable = 0;
+        let mut left = 0;
+        for bead in beads
+            .iter()
+            .filter(|b| matches!(b["status"].as_str(), Some("open" | "blocked")))
+        {
+            let Some(due) = text(bead, "due_at").filter(|due| !due.is_empty()) else {
+                continue;
+            };
+            let Ok(at) = Utc::parse(due) else {
+                unreadable += 1;
+                continue;
+            };
+            if run.now < at {
+                continue;
+            }
+            let Some(((store, rig), id)) =
+                text(bead, "id").and_then(|id| Some((rig_of(id, rigs).ok()?, id)))
+            else {
+                unreadable += 1;
+                continue;
+            };
+            let key = self.sweep_key("check-due", &format!("{id} {due}"))?;
+            if run.open.contains(&key) {
+                continue;
+            }
+            if mailed && self.deadline.saturating_duration_since(Instant::now()) < SEND_ROOM {
+                left += 1;
+                continue;
+            }
+            // Only a change's own record names its slug: a check's one label
+            // may be any word.
+            let slug = workflow::slug(self, bead, rigs)?;
+            let subject = format!(
+                "{}: a dated check came due",
+                slug.as_deref().unwrap_or("wake")
+            );
+            let what = text(bead, "title")
+                .filter(|title| !title.is_empty())
+                .map(|title| format!(": {title}"))
+                .unwrap_or_default();
+            let body = format!(
+                "A dated check in {rig} came due at {due}{what}.\nRead gc --city {} bd --rig {store} list --overdue.",
+                self.city.display()
+            );
+            mailed |= self.sweep_mail(
+                &run,
+                state,
+                path,
+                &Mail {
+                    case: "check-due",
+                    identity: &format!("{id} {due}"),
+                    every: None,
+                    subject: &subject,
+                    body: &body,
+                    label: &format!("check-due {rig}"),
+                },
+            )?;
+        }
+        if left > 0 {
+            println!("dated: {left} due check(s) left to the next run");
+        }
+        if unreadable > 0 {
+            return Err(format!(
+                "{unreadable} dated bead(s) have a due date or ID the sweep cannot read"
+            ));
         }
         Ok(mailed)
     }

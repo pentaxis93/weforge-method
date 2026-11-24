@@ -292,7 +292,22 @@ update, with the keys the command's help lists, never a bare `--assignee
   otherwise a proposal. A meter behind while the queue holds ready work: read
   the card and lift by the capacity rule, or say in Room why the work waits. A
   crashed session: read the cause; a pool's worker is restarted by Gas City.
-  Mark each wake read once it is handled, as every mail.
+  A dated check come due: do it, or give it its next date. Mark each wake read
+  once it is handled, as every mail.
+- **A dated check.** A check you make for a date, a follow-up or a second
+  look, carries that date as its due date and no defer date: `gc --city <city>
+  bd [--rig <rig>] create ... --due <date>`, and `update <bead> --due <date>` to
+  move it. A date alone is the start of that day; give a time where the hour
+  matters. On that date the wake's sweep mails you once, naming the rig and the
+  check's title, and `bd list --overdue` in that scope lists it. The rule is for
+  this: a date in a bead's prose is read by no one, so a check made that way
+  passes its date unseen. A defer date calls no one either: it only returns the
+  check to ready, and a deferred bead is outside the sweep's read until it is
+  open again. A briefing alone waits for your next start. The sweep runs every
+  five minutes whatever you are doing. Its mail holds its key while it is open,
+  and reading it leaves it open: a check still due whose mail is closed is
+  mailed again, so answer the check by closing it or giving it its next date.
+  A check in progress is in someone's hands and is not mailed.
 
 ### Standing proofs
 

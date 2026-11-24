@@ -1938,6 +1938,10 @@ impl SweepTest {
         }
         for case in &mails {
             let case = case.as_str();
+            if case == "check-due" {
+                self.due_mail();
+                continue;
+            }
             let words = match case {
                 "hand-not-started" => "has not started",
                 "hand-quiet" => "is quiet",
@@ -2699,7 +2703,7 @@ fn every_case_skipped_is_a_skipped_run() {
     assert_eq!(declared["outcome"], "skipped");
     assert_eq!(
         scopes_of(&declared),
-        ["owed", "hands", "parks", "checks", "room"]
+        ["owed", "hands", "parks", "checks", "dated", "room"]
     );
     assert_eq!(t.mails(), 0);
     assert!(sweep_state(&t).get("last_complete").is_none());
@@ -2756,7 +2760,7 @@ fn a_case_past_the_run_s_time_is_skipped() {
     assert!(!told.contains("skipped: hands:"), "{told}");
     // A case the run's deadline cut short is skipped, as are those after it.
     assert!(told.contains("skipped: parks: "), "{told}");
-    for case in ["checks", "room"] {
+    for case in ["checks", "dated", "room"] {
         assert!(
             told.contains(&format!("skipped: {case}: the run's time ran out\n")),
             "{told}"
@@ -2766,7 +2770,7 @@ fn a_case_past_the_run_s_time_is_skipped() {
     assert_eq!(t.sends().len(), 1, "{:?}", t.sends());
     let declared = declared.expect("a run short of time declares itself");
     assert_eq!(declared["outcome"], "partial");
-    assert_eq!(scopes_of(&declared), ["parks", "checks", "room"]);
+    assert_eq!(scopes_of(&declared), ["parks", "checks", "dated", "room"]);
 }
 
 #[test]
@@ -3934,4 +3938,222 @@ fn an_unreadable_table_is_one_line_and_stops_no_other_case() {
     assert_eq!(skips.len(), 1, "{told}");
     assert!(skips[0].starts_with("skipped: room: "), "{told}");
     assert_eq!(t.mails(), 1);
+}
+
+impl SweepTest {
+    /// A dated check in the rig's scope, or with `city` in the city's, open
+    /// and due at `due`. The rig's belongs to a change by its record; both
+    /// carry a label that is no change's slug.
+    fn dated(&mut self, city: bool, due: &str) {
+        if city {
+            self.dated_as("wf-check", due);
+        } else {
+            self.dated_as("wm-check", due);
+        }
+    }
+
+    /// A dated check of the given ID, in the scope its prefix names.
+    fn dated_as(&mut self, id: &str, due: &str) {
+        let metadata = if id.starts_with("wm-") {
+            json!({"weforge.publish.slug":"mayor-craft"})
+        } else {
+            json!({})
+        };
+        let bead = json!({"id":id, "status":"open", "issue_type":"task",
+            "title":"the second assessment", "labels":["finding"],
+            "due_at":due, "metadata":metadata});
+        if id.starts_with("wf-") {
+            self.city_beads.push(bead);
+        } else {
+            self.beads.push(bead);
+        }
+    }
+
+    /// The first dated check, wherever it is.
+    fn the_check(&self) -> &Value {
+        self.checks_made().next().expect("no dated check")
+    }
+
+    fn checks_made(&self) -> impl Iterator<Item = &Value> {
+        self.beads
+            .iter()
+            .chain(&self.city_beads)
+            .filter(|b| b["id"].as_str().is_some_and(|id| id.contains("-check")))
+    }
+
+    /// The mail each dated check's case sends, answered as the scenario says.
+    fn due_mail(&mut self) {
+        let checks = self.checks_made().cloned().collect::<Vec<_>>();
+        for check in checks {
+            let (id, due) = (
+                check["id"].as_str().unwrap(),
+                check["due_at"].as_str().unwrap(),
+            );
+            let (store, rig) = if id.starts_with("wf-") {
+                ("weforge", "the city")
+            } else {
+                ("weforge-method", "weforge-method")
+            };
+            let slug = check["metadata"]["weforge.publish.slug"]
+                .as_str()
+                .unwrap_or("wake");
+            let key = wake_key("check-due", &format!("{id} {due}"));
+            let body = format!(
+                "A dated check in {rig} came due at {due}: the second assessment.\nRead gc --city {} bd --rig {store} list --overdue.",
+                self.t.city.display()
+            );
+            self.t.answer(
+                &[
+                    "mail",
+                    "send",
+                    "mayor",
+                    "--notify",
+                    "--from",
+                    "controller",
+                    "--dedup",
+                    &key,
+                    "-s",
+                    &format!("{slug}: a dated check came due"),
+                    "-m",
+                    &body,
+                    "--json",
+                ],
+                json!({"sleep_after_secs":self.mail_delay}),
+            );
+        }
+    }
+}
+
+#[test]
+fn several_checks_due_at_once_are_each_mailed() {
+    let mut t = SweepTest::new();
+    for id in ["wm-check", "wm-check2", "wf-check"] {
+        t.dated_as(id, "2026-11-11T00:00:00Z");
+    }
+    success(&t.run(Some("check-due")));
+    let sends = t.sends();
+    assert_eq!(sends.len(), 3);
+    let subjects = sends
+        .iter()
+        .map(|send| send[send.iter().position(|arg| arg == "-s").unwrap() + 1].clone())
+        .collect::<Vec<_>>();
+    // A change's record names the slug; a label alone names none.
+    assert!(subjects.contains(&"mayor-craft: a dated check came due".to_owned()));
+    assert!(subjects.contains(&"wake: a dated check came due".to_owned()));
+}
+
+#[test]
+fn a_backlog_longer_than_the_case_s_time_is_mailed_over_runs_and_never_skipped() {
+    let mut t = SweepTest::new();
+    for id in ["wm-check", "wm-check2", "wm-check3"] {
+        t.dated_as(id, "2026-11-11T00:00:00Z");
+    }
+    // One send takes most of the case's minute, so no second is begun.
+    t.mail_delay = 31;
+    let (output, declared) = run_declaring(&mut t, Some("check-due"));
+    assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
+    let told = stdout(&output);
+    assert!(
+        told.contains("dated: 2 due check(s) left to the next run"),
+        "{told}"
+    );
+    assert!(!told.contains("skipped: dated"), "{told}");
+    assert!(declared.is_none(), "{declared:?}");
+    let first = t.sends();
+    assert_eq!(first.len(), 1);
+    // The next run passes over the mail already open and sends the rest.
+    t.messages
+        .push(json!({"metadata":{"mail.dedup_key": dedup_of(&first[0])}}));
+    t.mail_delay = 0;
+    success(&t.run(Some("check-due")));
+    let sends = t.sends();
+    assert_eq!(sends.len(), 3);
+    assert!(
+        sends[1..]
+            .iter()
+            .all(|send| dedup_of(send) != dedup_of(&first[0]))
+    );
+}
+
+#[test]
+fn a_check_past_its_due_date_is_mailed_until_the_mail_is_open() {
+    for city in [false, true] {
+        let mut t = SweepTest::new();
+        t.dated(city, "2026-11-11T00:00:00Z");
+        success(&t.run(Some("check-due")));
+        let sends = t.sends();
+        assert_eq!(sends.len(), 1);
+        // The mail stays open once read, and holds its key.
+        t.messages
+            .push(json!({"metadata":{"mail.dedup_key": dedup_of(&sends[0])}}));
+        t.now = "2026-11-11T06:05:00Z".into();
+        success(&t.run(None));
+        assert_eq!(t.mails(), 1);
+    }
+}
+
+#[test]
+fn a_check_comes_due_at_its_date_and_not_before() {
+    let mut t = SweepTest::new();
+    t.dated(false, "2026-11-12T00:00:00Z");
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
+    t.now = "2026-11-12T00:00:00Z".into();
+    success(&t.run(Some("check-due")));
+    assert_eq!(t.mails(), 1);
+}
+
+#[test]
+fn a_bead_with_no_due_date_or_one_in_hand_is_never_due() {
+    let mut t = SweepTest::new();
+    t.dated(false, "2026-11-11T00:00:00Z");
+    // A defer date alone calls no one, and a check in progress is held.
+    t.beads[0]["due_at"].take();
+    t.beads[0]["defer_until"] = json!("2026-11-11T00:00:00Z");
+    success(&t.run(None));
+    t.beads[0]["due_at"] = json!("2026-11-11T00:00:00Z");
+    t.beads[0]["status"] = json!("in_progress");
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
+    // A blocked check is not in hand.
+    t.beads[0]["status"] = json!("blocked");
+    success(&t.run(Some("check-due")));
+    assert_eq!(t.mails(), 1);
+}
+
+#[test]
+fn a_check_given_a_new_date_is_mailed_again_at_it() {
+    let mut t = SweepTest::new();
+    t.dated(false, "2026-11-11T00:00:00Z");
+    success(&t.run(Some("check-due")));
+    let first = dedup_of(&t.sends()[0]).to_owned();
+    t.messages
+        .push(json!({"metadata":{"mail.dedup_key": first.clone()}}));
+    t.beads[0]["due_at"] = json!("2026-11-13T00:00:00Z");
+    t.now = "2026-11-13T00:05:00Z".into();
+    success(&t.run(Some("check-due")));
+    let sends = t.sends();
+    assert_eq!(sends.len(), 2);
+    assert_ne!(dedup_of(&sends[1]), first);
+}
+
+#[test]
+fn a_due_date_the_sweep_cannot_read_is_a_skip_after_the_other_checks() {
+    let mut t = SweepTest::new();
+    t.beads
+        .push(json!({"id":"wm-odd", "status":"open", "title":"odd",
+        "due_at":"next week", "metadata":{}}));
+    // A bead whose scope the sweep cannot name stops no other check either.
+    t.beads
+        .push(json!({"id":"zz-odd", "status":"open", "title":"odd",
+        "due_at":"2026-11-11T00:00:00Z", "metadata":{}}));
+    t.dated(false, "2026-11-11T00:00:00Z");
+    let (output, declared) = run_declaring(&mut t, Some("check-due"));
+    assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
+    // The check it can read is mailed, and the case is not counted watched,
+    // so that a date bd writes in a shape the sweep does not read is told.
+    assert_eq!(t.mails(), 1);
+    let told = stdout(&output);
+    assert!(told.contains("skipped: dated: "), "{told}");
+    assert_eq!(scopes_of(&declared.unwrap()), ["dated"]);
 }

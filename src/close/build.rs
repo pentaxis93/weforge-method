@@ -235,7 +235,14 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
             part_bead = Some(bead);
             held_heads = Some(heads);
         }
-        let state = forge(env, &repo, &[OsStr::new("state"), OsStr::new(proposal)])?;
+        // The proof reads the merged head, which an owner's own revision may
+        // be: `--fetch` brings it into the repository before `holds`. A
+        // discard proves nothing and reads the status alone.
+        let mut read = vec![OsStr::new("state"), OsStr::new(proposal)];
+        if !args.discard {
+            read.push(OsStr::new("--fetch"));
+        }
+        let state = forge(env, &repo, &read)?;
         if waits && state["status"].as_str() == Some("open") {
             // The owner has not merged: the work waits and nothing is removed.
             say(&format!(

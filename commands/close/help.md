@@ -23,11 +23,13 @@ command, does not. Without either the command is refused.
 resolve to the same repository, worktree and session alias. The work is merged
 when the branch's tip is an ancestor of the forge's default branch's head
 (`weforge-forge default-branch`), or when `--proposal <id>` reads merged
-(`weforge-forge state`: `status` merged and a full `merged_commit`) and the
-head it merged at is the tip or descends from it, whatever that head's checks
-did; a branch with no commit past the head counts as merged. When the local
-branch is gone, as after a run that failed part-way, the proof is of the forge
-branch's tip, by the same rule. With neither branch there is nothing to prove.
+(`weforge-forge state <id> --fetch`: `status` merged and a full `merged_commit`)
+and the head it merged at is the tip or descends from it, whatever that head's
+checks did; the fetch brings that head into the repository first, so that an
+owner's own revision is there to be held. A branch with no commit past the head
+counts as merged. When the local branch is gone, as after a run that failed
+part-way, the proof is of the forge branch's tip, by the same rule. With neither
+branch there is nothing to prove.
 
 It refuses, with exit 2 naming what it found and changing nothing, when the tip
 is not merged, when the worktree has a change to any tracked file, when it
@@ -118,12 +120,15 @@ helper root records the proposal, the tested commit, the repository, the
 delivery worktree, the part, the convoy and the working directory
 (`weforge.publish.*`, and `weforge.forge.propose.id`); `weforge.publish.branch`
 is recorded only by the old publish. The work is merged when
-`weforge-forge state <proposal>` reads `merged` with a full `merged_commit`, as
-the merged check reads it: whatever head the proposal merged at, whatever its
-checks did. An owner who pushed a commit to the proposal, or merged over a
-check, closes the build as the factory's merge does. The command refuses, with
-exit 2 and nothing changed, when a record is missing or the proposal is not
-merged.
+`weforge-forge state <proposal> --fetch` reads `merged` with a full
+`merged_commit`, as the merged check reads it: whatever head the proposal
+merged at, whatever its checks did. The fetch brings the merged head into the
+repository before the proof; `--discard` proves nothing and reads `state`
+without it. At a merge no branch of the proposal is deleted on Radicle, since a
+patch's branch is the patch's. An owner who pushed a commit to the proposal, or
+merged over a check, closes the build as the factory's merge does. The command
+refuses, with exit 2 and nothing changed, when a record is missing or the
+proposal is not merged.
 
 A build whose publish ended at `proposed` (the helper root records
 `gc.build.publish_reason=proposed`) is not refused while its proposal is open;

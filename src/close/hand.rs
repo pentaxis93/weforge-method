@@ -211,10 +211,12 @@ impl Plan<'_> {
         let Some(id) = &self.args.proposal else {
             return Ok(false);
         };
+        // `--fetch` brings the merged head into the repository, which an
+        // owner's own revision is not yet in, before the proof asks `holds`.
         let state = forge(
             self.env,
             self.repo(),
-            &[OsStr::new("state"), OsStr::new(id)],
+            &[OsStr::new("state"), OsStr::new(id), OsStr::new("--fetch")],
         )?;
         Ok(merged::merged(&state)
             .is_some_and(|merge| merged::proven(self.env, self.repo(), &merge, &self.head, tip)))

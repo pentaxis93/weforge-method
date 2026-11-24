@@ -1404,7 +1404,7 @@ fn a_proposal_that_reads_merged_at_the_tip_proves_it() {
         "merged_commit": "2".repeat(40),
         "ci": "none",
     });
-    f.forge(&["state", "p1"], &state.to_string(), 0);
+    f.forge(&["state", "p1", "--fetch"], &state.to_string(), 0);
     f.open_session();
     f.gc(&["session", "close", ALIAS], "", 0);
     f.no_beads();
@@ -1451,7 +1451,7 @@ fn a_tip_the_merged_head_descends_from_is_proven() {
         "merged_commit": "2".repeat(40),
         "ci": "fail",
     });
-    f.forge(&["state", "p1"], &state.to_string(), 0);
+    f.forge(&["state", "p1", "--fetch"], &state.to_string(), 0);
     f.open_session();
     f.gc(&["session", "close", ALIAS], "", 0);
     f.no_beads();
@@ -1475,6 +1475,48 @@ fn a_tip_the_merged_head_descends_from_is_proven() {
 }
 
 #[test]
+fn a_hand_whose_owner_pushed_on_top_is_proven() {
+    // The owner pushed a commit on the hand's tip before merging: the proof
+    // needs that commit in the repository, so the close reads the proposal
+    // with `--fetch`, once, and asks for nothing else of the forge's state.
+    let mut f = Fixture::merged();
+    f.unmerge();
+    f.rigs();
+    f.default_branch();
+    let state = json!({
+        "status": "merged",
+        "head": on_the_tip(&f),
+        "merged_commit": "2".repeat(40),
+        "ci": "fail",
+    });
+    f.forge(&["state", "p1", "--fetch"], &state.to_string(), 0);
+    f.open_session();
+    f.gc(&["session", "close", ALIAS], "", 0);
+    f.no_beads();
+    f.quiet_watch();
+    let listing = json!({"branches": [{"name": SLUG, "head": f.tip}]}).to_string();
+    f.forge(&["branches"], &listing, 0);
+    let tip = f.tip.clone();
+    f.forge(
+        &["delete-ref", &format!("refs/heads/{SLUG}"), "--lease", &tip],
+        &json!({"deleted": true}).to_string(),
+        0,
+    );
+
+    let output = f.run(&["hand", "rig", SLUG, "--proposal", "p1"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    line_at(&stdout(&output), &format!("removed: branch {SLUG}"));
+    let reads: Vec<_> = f
+        .calls()
+        .into_iter()
+        .filter(|(tool, args)| tool == "weforge-forge" && args.contains(&"state".to_string()))
+        .map(|(_, args)| args[2..].to_vec())
+        .collect();
+    assert_eq!(reads, [["state", "p1", "--fetch"]]);
+}
+
+#[test]
 fn a_tip_the_merged_head_does_not_hold_is_refused() {
     // The owner replaced the hand's commits: the merged head is the first
     // commit, which the tip descends from and not the other way round.
@@ -1488,7 +1530,7 @@ fn a_tip_the_merged_head_does_not_hold_is_refused() {
         "merged_commit": "2".repeat(40),
         "ci": "none",
     });
-    f.forge(&["state", "p1"], &state.to_string(), 0);
+    f.forge(&["state", "p1", "--fetch"], &state.to_string(), 0);
 
     let output = f.run(&["hand", "rig", SLUG, "--proposal", "p1"]);
 

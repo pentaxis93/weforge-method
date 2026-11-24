@@ -310,16 +310,27 @@ impl Fixture {
         ]
     }
 
-    /// The proposal's state, `status` and the merge commit when merged.
+    /// The proposal's state, `status` and the merge commit when merged, as the
+    /// close reads it: with `--fetch`, so that the head is in the repository.
     fn state(&mut self, status: &str) {
-        let state = json!({
+        let state = self.state_answer(status);
+        self.forge(&["state", PROPOSAL, "--fetch"], &state, 0);
+    }
+
+    /// The same state as a `--discard` reads it: the status alone, no fetch.
+    fn state_discarded(&mut self, status: &str) {
+        let state = self.state_answer(status);
+        self.forge(&["state", PROPOSAL], &state, 0);
+    }
+
+    fn state_answer(&self, status: &str) -> String {
+        json!({
             "status": status,
             "head": self.tested,
             "merged_commit": if status == "merged" { self.merged.as_str() } else { "" },
             "ci": "pass",
         })
-        .to_string();
-        self.forge(&["state", PROPOSAL], &state, 0);
+        .to_string()
     }
 
     fn default_branch(&mut self) {
@@ -386,7 +397,7 @@ impl Fixture {
             "ci": "pass",
         })
         .to_string();
-        self.forge(&["state", PROPOSAL], &state, 0);
+        self.forge(&["state", PROPOSAL, "--fetch"], &state, 0);
         let answer = json!({"branch": "main", "head": default}).to_string();
         self.forge(&["default-branch"], &answer, 0);
     }
@@ -614,7 +625,7 @@ impl Fixture {
         let mut calls = vec![
             self.gc_call(&["bd", "--rig", RIG, "show", ROOT, "--json"]),
             self.gc_call(&["bd", "--rig", RIG, "show", HELPER, "--json"]),
-            self.forge_call(&["state", PROPOSAL]),
+            self.forge_call(&["state", PROPOSAL, "--fetch"]),
             self.forge_call(&["default-branch"]),
             self.gc_call(&["bd", "--rig", RIG, "show", PART, "--json"]),
             self.gc_call(&["convoy", "--rig", RIG, "status", CONVOY, "--json"]),
@@ -1074,7 +1085,7 @@ fn a_second_run_reports_the_rest_as_gone() {
 fn discard_withdraws_the_proposal_and_leaves_the_part() {
     let mut f = Fixture::merged();
     f.read_records();
-    f.state("open");
+    f.state_discarded("open");
     f.forge(
         &["delete", PROPOSAL],
         &json!({"deleted": true}).to_string(),
@@ -1120,7 +1131,7 @@ fn discard_withdraws_the_proposal_and_leaves_the_part() {
 fn a_checkout_past_the_forge_s_head_is_left_with_its_reason_under_discard() {
     let mut f = Fixture::merged();
     f.read_records();
-    f.state("open");
+    f.state_discarded("open");
     f.forge(
         &["delete", PROPOSAL],
         &json!({"deleted": true}).to_string(),
@@ -1226,7 +1237,7 @@ fn an_open_proposed_build_writes_the_record_and_removes_nothing() {
     // and nothing else is asked: no convoy, no member, no default branch.
     let mut expected = f.proposed_calls();
     expected.push(f.record_call(&record));
-    expected.push(f.forge_call(&["state", PROPOSAL]));
+    expected.push(f.forge_call(&["state", PROPOSAL, "--fetch"]));
     assert_eq!(f.calls(), expected);
     for path in [&f.delivery, &f.items[0], &f.items[1], &f.artifact_root] {
         assert!(path.exists(), "{} is gone", path.display());
@@ -1261,7 +1272,7 @@ fn run_again_it_writes_nothing_and_says_the_same() {
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     assert_eq!(stdout(&output), [waits_line()]);
     let mut expected = f.proposed_calls();
-    expected.push(f.forge_call(&["state", PROPOSAL]));
+    expected.push(f.forge_call(&["state", PROPOSAL, "--fetch"]));
     assert_eq!(f.calls(), expected);
 }
 
@@ -1320,7 +1331,7 @@ fn an_unreadable_forge_still_leaves_the_record() {
     f.show_part_holding(json!({}));
     let record = f.full_record();
     f.expect_record(&record);
-    f.forge(&["state", PROPOSAL], "", 1);
+    f.forge(&["state", PROPOSAL, "--fetch"], "", 1);
 
     let output = f.run(&["build", ROOT, "--rig", RIG]);
 
@@ -1328,7 +1339,7 @@ fn an_unreadable_forge_still_leaves_the_record() {
     assert_eq!(stdout(&output), Vec::<String>::new());
     let mut expected = f.proposed_calls();
     expected.push(f.record_call(&record));
-    expected.push(f.forge_call(&["state", PROPOSAL]));
+    expected.push(f.forge_call(&["state", PROPOSAL, "--fetch"]));
     assert_eq!(f.calls(), expected);
     for path in [&f.delivery, &f.items[0], &f.items[1], &f.artifact_root] {
         assert!(path.exists(), "{} is gone", path.display());
@@ -1395,7 +1406,7 @@ fn a_part_with_a_record_keeps_its_other_keys() {
     assert_eq!(stdout(&output), [waits_line()]);
     let mut expected = f.proposed_calls();
     expected.push(f.record_call(&missing));
-    expected.push(f.forge_call(&["state", PROPOSAL]));
+    expected.push(f.forge_call(&["state", PROPOSAL, "--fetch"]));
     assert_eq!(f.calls(), expected);
 }
 
@@ -1404,7 +1415,7 @@ fn a_discard_writes_no_record() {
     let mut f = Fixture::merged();
     f.env.insert("WEFORGE_NOW".into(), NOW.into());
     f.read_proposed();
-    f.state("open");
+    f.state_discarded("open");
     f.forge(
         &["delete", PROPOSAL],
         &json!({"deleted": true}).to_string(),
@@ -1452,7 +1463,7 @@ fn a_merge_at_an_owner_commit_records_pushed() {
         "ci": "fail",
     })
     .to_string();
-    f.forge(&["state", PROPOSAL], &state, 0);
+    f.forge(&["state", PROPOSAL, "--fetch"], &state, 0);
     let head = json!({"branch": "main", "head": merge}).to_string();
     f.forge(&["default-branch"], &head, 0);
     // The part is read once, for its heads and its status.
@@ -1503,6 +1514,64 @@ fn a_merge_at_an_owner_commit_records_pushed() {
         assert!(!path.exists(), "{} remains", path.display());
     }
     assert_eq!(git(&f.repo, &["rev-parse", "HEAD"]), merge);
+}
+
+#[test]
+fn an_owner_s_pushed_head_is_fetched_and_proves_the_tested_commit() {
+    let mut f = Fixture::merged();
+    let (owner, merge) = f.owner_pushed();
+    f.read_records();
+    f.merged_as(&owner, &merge, &merge);
+    let record = Fixture::merge_facts(&merge, &owner, "pushed");
+    f.rest_of_close(json!({}), &record, &["closed", "closed"], true);
+
+    let output = f.run(&["build", ROOT, "--rig", RIG]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    line_at(&stdout(&output), &format!("closed: part {PART}"));
+    // The one read of the proposal brings its head into the repository, and
+    // is made before the default branch's read and before any proof: the
+    // owner's revision is there for `holds`.
+    let forge_calls: Vec<_> = f
+        .calls()
+        .into_iter()
+        .filter(|(tool, _)| tool == "weforge-forge")
+        .collect();
+    assert_eq!(
+        forge_calls,
+        [
+            f.forge_call(&["state", PROPOSAL, "--fetch"]),
+            f.forge_call(&["default-branch"]),
+        ]
+    );
+}
+
+#[test]
+fn on_radicle_no_branch_is_deleted() {
+    let mut f = Fixture::merged();
+    f.whole_close();
+
+    let output = f.run(&["build", ROOT, "--rig", RIG]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    // The close asks the forge for the proposal and the default branch and
+    // nothing else: no branch is listed, and none is deleted, since a
+    // patch's branch is the patch's.
+    for (tool, args) in f.calls() {
+        if tool != "weforge-forge" {
+            continue;
+        }
+        for verb in ["branches", "delete-ref", "delete", "push-ref"] {
+            assert!(!args.contains(&verb.to_string()), "{verb}: {tool} {args:?}");
+        }
+    }
+    assert!(
+        !stdout(&output)
+            .iter()
+            .any(|line| line.contains("forge-branch")),
+        "{:#?}",
+        stdout(&output)
+    );
 }
 
 #[test]

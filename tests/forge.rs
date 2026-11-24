@@ -19,6 +19,9 @@ const BASE: &str = "9cf9a7ebe2728cd36886d3735051ec63fb72330a";
 const REVISION: &str = "0d3904ce81d970a12daecca702b9eeca6de02a93";
 const RID: &str = "rad:z2LuffJQq988nTwt4xePkdaD8kpYE";
 const AUTHOR: &str = "did:key:z6Mkj8Xj5E73628Jhxv2JgTkhWqPod7LNqZsiw9JP5kC6JBD";
+/// An owner's device, and a node that is neither the factory's nor the owner's.
+const OWNER: &str = "did:key:z6MkebQLW31btoWvg9YJgwy1NX5Xj1QkuxaH6skgy1s5tG3r";
+const STRANGER: &str = "did:key:z6MksfaLQV6dhoqjBfc5Ug3XDHu3LwB2EkvmRvw2XQW6zRgk";
 
 macro_rules! vv {
     ($($x:expr),* $(,)?) => { vec![$(($x).to_string()),*] };
@@ -113,6 +116,12 @@ impl Forge {
         let mut env = h.env();
         env.insert("STUB_LOG".into(), h.log.display().to_string());
         env.insert("STUB_FIXTURE".into(), fixtures.display().to_string());
+        // The owner's settings are a file of the test's own, absent until a test
+        // writes it, so that no test reads the account's `radicle.toml`.
+        env.insert(
+            "WEFORGE_RADICLE_SETTINGS".into(),
+            root.join("radicle.toml").display().to_string(),
+        );
         let body = root.join("body.txt");
         fs::write(
             &body,
@@ -144,7 +153,23 @@ impl Forge {
         self.answer_full(tool, args, stdout, "", 0);
     }
 
+    /// The owner's settings, as `radicle.toml` holds them.
+    fn owners(&self, dids: &[&str]) {
+        let list: Vec<String> = dids.iter().map(|did| format!("{did:?}")).collect();
+        fs::write(
+            self.root().join("radicle.toml"),
+            format!("owner_dids = [{}]\n", list.join(", ")),
+        )
+        .unwrap();
+    }
+
     fn object_answer(&mut self, obj: Option<Value>) {
+        self.object_answer_as(obj, AUTHOR);
+    }
+
+    /// The patch's object, read by a node whose identity is `factory`.
+    fn object_answer_as(&mut self, obj: Option<Value>, factory: &str) {
+        self.answer("rad", &v!["self", "--did"], &format!("{factory}\n"));
         self.answer("rad", &v!["inspect", "--rid"], &format!("{RID}\n"));
         self.answer(
             "rad",
@@ -929,14 +954,14 @@ fn rewritten_update_leases_the_previous_patch_head() {
 fn state_reports_merged_with_the_merged_commit() {
     let mut f = Forge::new();
     let mut obj = merged_object();
-    // A merge commit need not equal the revision's head.
+    // The head of a merged patch is the commit its merge recorded.
     obj["state"]["commit"] = json!(BASE);
     f.object_answer(Some(obj));
     let (result, payload) = run_args(&mut f, &["state", PATCH]);
     assert_eq!(result.status, 0, "{}", result.stderr);
     assert_eq!(
         payload,
-        json!({"status": "merged", "head": HEAD, "merged_commit": BASE, "ci": "none"})
+        json!({"status": "merged", "head": BASE, "merged_commit": BASE, "ci": "none"})
     );
 }
 
@@ -1050,6 +1075,268 @@ fn state_reports_archived() {
         payload,
         json!({"status": "archived", "head": HEAD, "merged_commit": null, "ci": "none"})
     );
+}
+
+/// A patch object captured from a Radicle 1.10.3 trial, in `tests/fixtures/radicle/`.
+fn captured(name: &str) -> Value {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/radicle")
+        .join(name);
+    serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap()
+}
+
+/// The did:key: value of the factory's node that made the captured patches.
+const TRIAL_FACTORY: &str = "did:key:z6Mkh9B3DML7Kc592RkXg1ZhWftXVbvKMkZZL7Jo1JiLvVUV";
+
+/// A revision written by `author`, its commit `oid`.
+fn revision_by(id: &str, author: &str, oid: &str) -> Value {
+    let mut r = revision(id, oid, 1793511322000);
+    r["author"] = json!({"id": author});
+    r
+}
+
+/// An open patch the factory opened (its first revision), then revised by the
+/// owner and by a stranger, in that timeline order.
+fn touched_object() -> Value {
+    let (first, owners, stranger) = ("a".repeat(40), "b".repeat(40), "c".repeat(40));
+    let mut obj = patch_object();
+    obj["revisions"] = json!({
+        PATCH: revision_by(PATCH, AUTHOR, OLD),
+        first.as_str(): revision_by(&first, AUTHOR, BASE),
+        owners.as_str(): revision_by(&owners, OWNER, HEAD),
+        stranger.as_str(): revision_by(&stranger, STRANGER, REVISION),
+    });
+    obj["timeline"] = json!([PATCH, first, owners, stranger]);
+    obj
+}
+
+#[test]
+fn a_merged_patch_s_head_is_the_merged_revision_s() {
+    // Fact 13: the owner's revision merged, the factory's the patch's own.
+    let mut f = Forge::new();
+    f.object_answer_as(
+        Some(captured("patch-merged-at-an-owner-revision.json")),
+        TRIAL_FACTORY,
+    );
+    let (result, payload) = run_args(&mut f, &["state", PATCH]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    let merged = "f924f2bdc6788ded412fb9e440097f5ae92d2ac6";
+    assert_eq!(
+        payload,
+        json!({"status": "merged", "head": merged, "merged_commit": merged, "ci": "none"})
+    );
+}
+
+#[test]
+fn an_open_patch_s_head_is_the_newest_revision_of_the_factory_or_its_owner() {
+    // The owner's revision is newer than the factory's and older than a
+    // stranger's: it is the head when the owner is listed, and the factory's
+    // newest is where nobody is.
+    for (listed, head) in [(vec![OWNER], HEAD), (vec![], BASE)] {
+        let mut f = Forge::new();
+        f.owners(&listed);
+        f.object_answer(Some(touched_object()));
+        let (result, payload) = run_args(&mut f, &["state", PATCH]);
+        assert_eq!(result.status, 0, "{}", result.stderr);
+        assert_eq!(payload["status"], "open");
+        assert_eq!(payload["head"], head, "owners {listed:?}");
+        assert!(payload["merged_commit"].is_null());
+    }
+}
+
+#[test]
+fn a_stranger_s_revision_is_not_the_head() {
+    // The stranger's revision is the newest of the patch and is never the head
+    // of one the factory or the owner wrote to.
+    let mut f = Forge::new();
+    f.owners(&[OWNER]);
+    f.object_answer(Some(touched_object()));
+    let (_, payload) = run_args(&mut f, &["state", PATCH]);
+    assert_ne!(payload["head"], REVISION);
+    // Where neither wrote a revision, as on a patch another node opened, the
+    // head is the patch author's newest, as it was.
+    let mut f = Forge::new();
+    f.owners(&[OWNER]);
+    let mut obj = touched_object();
+    obj["author"] = json!({"id": STRANGER});
+    for revision in obj["revisions"].as_object_mut().unwrap().values_mut() {
+        revision["author"] = json!({"id": STRANGER});
+    }
+    f.object_answer(Some(obj));
+    let (result, payload) = run_args(&mut f, &["state", PATCH]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(payload["head"], REVISION);
+}
+
+#[test]
+fn an_unreadable_identity_is_an_error_not_an_unreadable_radicle_toml() {
+    // The owner's list is read and the owner's revision is newer than the
+    // author's: a node identity that cannot be read must not fall back to the
+    // author's older revision, nor say the settings could not be read.
+    for identity in ["", "invalid-did"] {
+        let mut f = Forge::new();
+        f.owners(&[OWNER]);
+        f.object_answer_as(Some(touched_object()), identity);
+        let (result, payload) = run_args(&mut f, &["state", PATCH]);
+        assert_ne!(result.status, 0, "identity {identity:?}: {}", result.stderr);
+        assert!(payload.get("head").is_none(), "{payload}");
+        assert!(payload.get("error").is_some(), "{payload}");
+        assert!(
+            !result.stderr.contains("settings could not be read"),
+            "{}",
+            result.stderr
+        );
+    }
+}
+
+/// The branch of an owner's revision in the storage, and where `--fetch` puts it.
+fn fetch_args(author_nid: &str) -> Vec<String> {
+    vv![
+        "fetch",
+        "--no-tags",
+        STORAGE,
+        format!(
+            "+refs/namespaces/{author_nid}/refs/heads/patches/{PATCH}:refs/weforge/proposals/{PATCH}/head"
+        )
+    ]
+}
+
+fn fetch_answers(f: &mut Forge, fetched: Option<&str>, code: i64) {
+    f.env.insert("RAD_HOME".into(), "/rad-home".into());
+    f.answer(
+        "git",
+        &v!["config", "--get", "remote.rad.pushurl"],
+        &format!("rad://z2LuffJQq988nTwt4xePkdaD8kpYE/{NID}\n"),
+    );
+    let owner_nid = OWNER.strip_prefix("did:key:").unwrap();
+    f.answer_full(
+        "git",
+        &fetch_args(owner_nid),
+        "",
+        "fatal: no such ref\n",
+        code,
+    );
+    if let Some(commit) = fetched {
+        f.answer(
+            "git",
+            &v![
+                "rev-parse",
+                "--verify",
+                format!("refs/weforge/proposals/{PATCH}/head^{{commit}}")
+            ],
+            &format!("{commit}\n"),
+        );
+    }
+}
+
+#[test]
+fn fetch_brings_the_head_into_the_repository() {
+    // The head is the owner's revision, so it is fetched from the owner's
+    // namespace of the node's storage, not the node's own.
+    let mut f = Forge::new();
+    f.owners(&[OWNER]);
+    f.object_answer(Some(touched_object()));
+    fetch_answers(&mut f, Some(HEAD), 0);
+    let (result, payload) = run_args(&mut f, &["state", PATCH, "--fetch"]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(payload["head"], HEAD);
+    assert_eq!(
+        payload["fetched"],
+        format!("refs/weforge/proposals/{PATCH}/head")
+    );
+    let owner_nid = OWNER.strip_prefix("did:key:").unwrap();
+    assert!(f.git_calls().contains(&json!(fetch_args(owner_nid))));
+    // Without the flag nothing is fetched and the answer has no `fetched`.
+    let mut f = Forge::new();
+    f.owners(&[OWNER]);
+    f.object_answer(Some(touched_object()));
+    let (_, payload) = run_args(&mut f, &["state", PATCH]);
+    assert!(payload.get("fetched").is_none());
+    assert!(f.git_calls().iter().all(|call| call[0] != "fetch"));
+}
+
+#[test]
+fn a_fetch_that_fails_is_an_error() {
+    let mut f = Forge::new();
+    f.owners(&[OWNER]);
+    f.object_answer(Some(touched_object()));
+    fetch_answers(&mut f, None, 128);
+    let (result, payload) = run_args(&mut f, &["state", PATCH, "--fetch"]);
+    assert_eq!(result.status, 1);
+    assert!(payload.get("error").is_some(), "{payload}");
+    assert!(payload.get("fetched").is_none());
+    let owner_nid = OWNER.strip_prefix("did:key:").unwrap();
+    assert!(f.git_calls().contains(&json!(fetch_args(owner_nid))));
+}
+
+#[test]
+fn a_fetched_commit_that_is_not_the_head_is_an_error() {
+    let mut f = Forge::new();
+    f.owners(&[OWNER]);
+    f.object_answer(Some(touched_object()));
+    fetch_answers(&mut f, Some(OLD), 0);
+    let (result, payload) = run_args(&mut f, &["state", PATCH, "--fetch"]);
+    assert_eq!(result.status, 1);
+    assert!(payload.get("error").is_some(), "{payload}");
+    assert!(payload.get("fetched").is_none());
+    let owner_nid = OWNER.strip_prefix("did:key:").unwrap();
+    assert!(f.git_calls().contains(&json!(fetch_args(owner_nid))));
+}
+
+#[test]
+fn a_squash_or_rebase_recorded_by_a_revision_reads_merged_at_it() {
+    // Fact 14: a squash pushed to the default branch as a revision, before or
+    // after the push to the default branch, reads merged at that revision.
+    for (name, commit) in [
+        (
+            "patch-squash-revision-pushed-after-main.json",
+            "b02642a4926d24f01676cb9cf912a3fc5a4ec530",
+        ),
+        (
+            "patch-squash-revision-pushed-before-main.json",
+            "bba41afa7e29c77cf9a831761d2aa1f4bbbed8c4",
+        ),
+    ] {
+        let mut f = Forge::new();
+        f.object_answer_as(Some(captured(name)), TRIAL_FACTORY);
+        let (result, payload) = run_args(&mut f, &["state", PATCH]);
+        assert_eq!(result.status, 0, "{name}: {}", result.stderr);
+        assert_eq!(
+            payload,
+            json!({"status": "merged", "head": commit, "merged_commit": commit, "ci": "none"}),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn an_unreadable_radicle_toml_takes_today_s_rule() {
+    // The owner's revision is the head when the list is read; where the file is
+    // not a settings file, `state` gives the author's newest, says why once on
+    // standard error, and does not fail.
+    let mut f = Forge::new();
+    fs::write(f.root().join("radicle.toml"), "owner_dids = [\n").unwrap();
+    f.object_answer(Some(touched_object()));
+    let (result, payload) = run_args(&mut f, &["state", PATCH]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(payload["head"], BASE);
+    assert_eq!(
+        result.stderr.matches("radicle.toml").count(),
+        1,
+        "{}",
+        result.stderr
+    );
+    assert_eq!(result.stderr.lines().count(), 1, "{}", result.stderr);
+    // A merged patch's head needs no list.
+    let mut f = Forge::new();
+    fs::write(f.root().join("radicle.toml"), "owner_dids = [\n").unwrap();
+    f.object_answer_as(
+        Some(captured("patch-merged-at-an-owner-revision.json")),
+        TRIAL_FACTORY,
+    );
+    let (result, payload) = run_args(&mut f, &["state", PATCH]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(payload["head"], "f924f2bdc6788ded412fb9e440097f5ae92d2ac6");
 }
 
 fn main_push() -> Vec<String> {

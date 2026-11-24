@@ -7,6 +7,7 @@
 //! standing: it is reported, never an error, and the next announcement of the
 //! repository carries it.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::ffi::{CStr, OsString};
 use std::fmt;
@@ -17,6 +18,7 @@ use regex::Regex;
 use serde_json::{Value, json};
 
 use crate::process::{self, CommandError, Output};
+use crate::radicle_settings;
 
 /// Why a verb did not produce its result.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -99,6 +101,11 @@ fn unquoted(message: &str) -> String {
     folded
 }
 
+/// A repository or node identifier: nonempty and alphanumeric.
+fn is_plain(part: &str) -> bool {
+    !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric())
+}
+
 fn is_full_sha(text: &str) -> bool {
     text.len() == 40 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
@@ -142,6 +149,40 @@ fn splitlines(text: &str) -> Vec<&str> {
         lines.push(&text[start..]);
     }
     lines
+}
+
+/// An author as a `did:key:` value, whichever form the object gives: a
+/// revision's or a review's is `{"id": "did:key:..."}`, a comment's a bare
+/// node ID.
+fn did_of(author: &Value) -> Option<String> {
+    let id = match author {
+        Value::String(id) => id,
+        other => other.get("id")?.as_str()?,
+    };
+    Some(match id.strip_prefix("did:key:") {
+        Some(_) => id.to_string(),
+        None => format!("did:key:{id}"),
+    })
+}
+
+/// The newest revision in `timeline`'s order that `wanted` takes by its author.
+fn newest_revision<'a>(
+    revisions: &'a Value,
+    timeline: &[Value],
+    wanted: impl Fn(&str) -> bool,
+) -> Result<Option<&'a Value>> {
+    for entry in timeline.iter().rev() {
+        let Some(revision) = entry.as_str().and_then(|e| revisions.get(e)) else {
+            continue;
+        };
+        if revision.is_null() {
+            continue;
+        }
+        if did_of(field(revision, "author")?).is_some_and(|did| wanted(&did)) {
+            return Ok(Some(revision));
+        }
+    }
+    Ok(None)
 }
 
 pub(crate) fn passwd() -> Option<(String, String)> {
@@ -191,6 +232,8 @@ pub fn owners(owner_dids: &[String], factory: &str) -> Owners {
 pub struct Radicle {
     repo: PathBuf,
     env: HashMap<OsString, OsString>,
+    /// Whether the unreadable settings were already reported on standard error.
+    settings_reported: Cell<bool>,
 }
 
 impl Radicle {
@@ -251,6 +294,7 @@ impl Radicle {
         Ok(Radicle {
             repo: repo.to_path_buf(),
             env,
+            settings_reported: Cell::new(false),
         })
     }
 
@@ -390,9 +434,32 @@ impl Radicle {
     }
 
     pub fn state(&self, id: &str) -> Result<Value> {
+        Ok(self.read_state(id)?.0)
+    }
+
+    /// `state`, with the head also brought into the repository as
+    /// `refs/weforge/proposals/<id>/head`.
+    pub fn state_fetched(&self, id: &str) -> Result<Value> {
+        let (mut state, author) = self.read_state(id)?;
+        let Some(author) = author else {
+            return failed("the head's revision has no author to fetch it from");
+        };
+        let fetched = self.fetch_head(id, &author, state["head"].as_str().unwrap_or_default())?;
+        state["fetched"] = json!(fetched);
+        Ok(state)
+    }
+
+    /// The patch's state, and the DID of the author of the revision that is
+    /// its head.
+    ///
+    /// A merged patch's head is the commit its merge recorded, the commit of
+    /// the revision it names. An open patch's head is the newest revision, in
+    /// the timeline's order (not JSON map order or a wall-clock timestamp),
+    /// written by the running node or by one of the owner's listed DIDs; where
+    /// neither wrote one, or where the owner's settings cannot be read, it is
+    /// the patch author's newest.
+    fn read_state(&self, id: &str) -> Result<(Value, Option<String>)> {
         let patch = self.patch(id)?;
-        // Radicle's latest() uses the author's last non-redacted revision in
-        // timeline order, not JSON map order or a wall-clock timestamp.
         let revisions = field(&patch, "revisions")?;
         let timeline = match field(&patch, "timeline")?.as_array() {
             Some(timeline) => timeline,
@@ -403,23 +470,6 @@ impl Radicle {
                 return failed(format!("'timeline' entry {position} is not a string"));
             }
         }
-        let author = field(&patch, "author")?;
-        let mut latest = None;
-        for entry in timeline.iter().rev() {
-            let Some(revision) = entry.as_str().and_then(|e| revisions.get(e)) else {
-                continue;
-            };
-            if revision.is_null() {
-                continue;
-            }
-            if field(revision, "author")? == author {
-                latest = Some(revision);
-                break;
-            }
-        }
-        let Some(latest) = latest else {
-            return failed("patch has no revision by its author");
-        };
         let state = field(&patch, "state")?;
         let mut status = field(state, "status")?
             .as_str()
@@ -431,17 +481,106 @@ impl Radicle {
         if !["open", "merged", "archived"].contains(&status.as_str()) {
             return failed(format!("unknown patch status: {status}"));
         }
-        let merged_commit = if status == "merged" {
-            field(state, "commit")?.clone()
-        } else {
-            Value::Null
+        if status == "merged" {
+            let commit = field(state, "commit")?.clone();
+            let author = state
+                .get("revision")
+                .and_then(Value::as_str)
+                .and_then(|merged| revisions.get(merged))
+                .and_then(|revision| revision.get("author"))
+                .and_then(did_of);
+            let answer = json!({
+                "status": status,
+                "head": commit.clone(),
+                "merged_commit": commit,
+                "ci": "none",
+            });
+            return Ok((answer, author));
+        }
+        let author = field(&patch, "author")?;
+        let author = did_of(author);
+        let ours = self.owned_dids()?;
+        let mut latest = None;
+        if let Some(ours) = &ours {
+            latest = newest_revision(revisions, timeline, |did| ours.iter().any(|d| d == did))?;
+        }
+        if latest.is_none() {
+            latest = newest_revision(revisions, timeline, |did| author.as_deref() == Some(did))?;
+        }
+        let Some(latest) = latest else {
+            return failed("patch has no revision by its author");
         };
-        Ok(json!({
+        let answer = json!({
             "status": status,
             "head": field(latest, "oid")?.clone(),
-            "merged_commit": merged_commit,
+            "merged_commit": Value::Null,
             "ci": "none",
-        }))
+        });
+        Ok((answer, field(latest, "author").ok().and_then(did_of)))
+    }
+
+    /// The identities whose revisions can be a patch's head: the running
+    /// node's and the owner's listed ones. `None` where the settings cannot be
+    /// read, which is said once on standard error and is no failure, so that a
+    /// bad file parks no publish. A node identity that cannot be read is an
+    /// error: it must not pass for an unreadable settings file.
+    fn owned_dids(&self) -> Result<Option<Vec<String>>> {
+        let mut dids = match radicle_settings::read_owner_dids() {
+            Ok(dids) => dids,
+            Err(error) => {
+                // One line, whatever the parser's message spans.
+                let message = error.to_string();
+                let message = message.split_whitespace().collect::<Vec<_>>().join(" ");
+                if !self.settings_reported.replace(true) {
+                    eprintln!(
+                        "weforge-forge: the owner's settings could not be read, so a patch's head is its author's newest revision: {message}"
+                    );
+                }
+                return Ok(None);
+            }
+        };
+        dids.push(self.factory_did()?);
+        Ok(Some(dids))
+    }
+
+    /// Fetch the head of proposal `id`, a revision of `author`, from the
+    /// author's patch branch in the node's storage into
+    /// `refs/weforge/proposals/<id>/head`, and read it back. A branch that
+    /// holds another commit than `head` is no fetch of it.
+    fn fetch_head(&self, id: &str, author: &str, head: &str) -> Result<String> {
+        let nid = author.strip_prefix("did:key:").unwrap_or(author);
+        if !is_plain(nid) {
+            return failed(format!("the head's author is no node ID: {author}"));
+        }
+        let (storage, _) = self.storage()?;
+        let ours = format!("refs/weforge/proposals/{id}/head");
+        self.run_ok(
+            "git",
+            &[
+                "fetch".into(),
+                "--no-tags".into(),
+                storage.display().to_string(),
+                format!("+refs/namespaces/{nid}/refs/heads/patches/{id}:{ours}"),
+            ],
+        )?;
+        let fetched = self
+            .run_ok(
+                "git",
+                &[
+                    "rev-parse".into(),
+                    "--verify".into(),
+                    format!("{ours}^{{commit}}"),
+                ],
+            )?
+            .stdout
+            .trim()
+            .to_string();
+        if fetched != head {
+            return failed(format!(
+                "the author's patch branch holds {fetched}, not the head {head}"
+            ));
+        }
+        Ok(ours)
     }
 
     pub fn propose(
@@ -718,9 +857,9 @@ impl Radicle {
         Ok(json!({"branches": branches}))
     }
 
-    /// The repository's storage under `RAD_HOME`, and `r` within the namespace
-    /// of the node the `rad` remote pushes as.
-    fn storage_ref(&self, r: &str) -> Result<(PathBuf, String)> {
+    /// The repository's storage under `RAD_HOME`, and the ID of the node the
+    /// `rad` remote pushes as.
+    fn storage(&self) -> Result<(PathBuf, String)> {
         let url = self
             .run_ok(
                 "git",
@@ -729,12 +868,10 @@ impl Radicle {
             .stdout
             .trim()
             .to_string();
-        let plain =
-            |part: &str| !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric());
         let Some((rid, nid)) = url
             .strip_prefix("rad://")
             .and_then(|rest| rest.split_once('/'))
-            .filter(|(rid, nid)| plain(rid) && plain(nid))
+            .filter(|(rid, nid)| is_plain(rid) && is_plain(nid))
         else {
             return failed(format!("the rad remote names no push namespace: {url}"));
         };
@@ -743,10 +880,14 @@ impl Radicle {
             .get(&OsString::from("RAD_HOME"))
             .map(PathBuf::from)
             .unwrap_or_default();
-        Ok((
-            home.join("storage").join(rid),
-            format!("refs/namespaces/{nid}/{r}"),
-        ))
+        Ok((home.join("storage").join(rid), nid.to_string()))
+    }
+
+    /// The repository's storage, and `r` within the namespace of the node the
+    /// `rad` remote pushes as.
+    fn storage_ref(&self, r: &str) -> Result<(PathBuf, String)> {
+        let (storage, nid) = self.storage()?;
+        Ok((storage, format!("refs/namespaces/{nid}/{r}")))
     }
 
     /// The commit `r` names in the forge's storage, or `None` when it is absent.

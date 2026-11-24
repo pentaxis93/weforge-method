@@ -49,6 +49,9 @@ enum Verb {
     },
     State {
         id: String,
+        /// Also bring the head into the repository as `refs/weforge/proposals/<id>/head`.
+        #[arg(long)]
+        fetch: bool,
     },
     Merge {
         id: String,
@@ -142,7 +145,8 @@ fn execute(cli: &Cli) -> Result<Value, ForgeError> {
         Verb::DeleteRef { r#ref, lease } => adapter.delete_ref(r#ref, lease),
         Verb::Branches => adapter.branches(),
         Verb::DefaultBranch => adapter.default_branch(),
-        Verb::State { id } => adapter.state(id),
+        Verb::State { id, fetch: false } => adapter.state(id),
+        Verb::State { id, fetch: true } => adapter.state_fetched(id),
         Verb::Merge { id } => adapter.merge(id),
         Verb::Delete { id } => adapter.delete(id),
     }

@@ -144,7 +144,7 @@ fn splitlines(text: &str) -> Vec<&str> {
     lines
 }
 
-fn passwd() -> Option<(String, String)> {
+pub(crate) fn passwd() -> Option<(String, String)> {
     let mut buffer = vec![0 as libc::c_char; 16384];
     // SAFETY: getpwuid_r fills `entry` from `buffer`, both of which outlive
     // the reads of the strings it points to below.
@@ -165,6 +165,26 @@ fn passwd() -> Option<(String, String)> {
             CStr::from_ptr(entry.pw_dir).to_string_lossy().into_owned(),
             CStr::from_ptr(entry.pw_name).to_string_lossy().into_owned(),
         ))
+    }
+}
+
+/// The owner's identities and the factory's, and whether the list holds the factory's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Owners {
+    pub owner_dids: Vec<String>,
+    pub factory: String,
+    pub holds_factory: bool,
+}
+
+/// The owner's list with the factory's identity, and whether the list holds
+/// it. A list that does is refused by the settings' check, and the patrol does
+/// not read the comments where it is found, since the factory's entries could
+/// not be told from the owner's.
+pub fn owners(owner_dids: &[String], factory: &str) -> Owners {
+    Owners {
+        owner_dids: owner_dids.to_vec(),
+        factory: factory.to_string(),
+        holds_factory: owner_dids.iter().any(|did| did == factory),
     }
 }
 
@@ -232,6 +252,19 @@ impl Radicle {
             repo: repo.to_path_buf(),
             env,
         })
+    }
+
+    /// The factory's identity: the DID of the node the adapter runs as.
+    pub fn factory_did(&self) -> Result<String> {
+        let did = self
+            .run_ok("rad", &["self".into(), "--did".into()])?
+            .stdout
+            .trim()
+            .to_string();
+        if !did.starts_with("did:key:") {
+            return failed(format!("rad self --did gave no did:key: value: {did:?}"));
+        }
+        Ok(did)
     }
 
     fn run(

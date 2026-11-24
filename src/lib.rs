@@ -18,6 +18,7 @@ pub mod own_pack;
 pub mod pin;
 pub mod policy;
 pub mod process;
+pub mod radicle_settings;
 pub mod rigs;
 pub mod standing;
 pub mod state;

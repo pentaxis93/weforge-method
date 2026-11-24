@@ -64,9 +64,14 @@ pack ships.
   `code-quality-reviewer-prompt.md`, with no path, and Claude workers searched
   the whole filesystem for them. Both files are in the pack's skill, which the
   session's skill directory names `superpowers.subagent-driven-development`.
-  The two copies name each file by that path, under `$GC_DIR/.claude/skills/`
-  for Claude and `$GC_DIR/.agents/skills/` for Codex, the only change besides
-  the context path's words and the parking paragraph.
+  The two copies name each file by that path, under
+  `${GC_RIG_ROOT:-$GC_DIR}/.claude/skills/` for Claude and
+  `${GC_RIG_ROOT:-$GC_DIR}/.agents/skills/` for Codex, the only change besides
+  the context path's words and the parking paragraph. The skills are
+  materialized in the rig's root, which `$GC_RIG_ROOT` names in a rig's
+  session; Gas City 1.5.1 started a worker there, and main starts it in the
+  task's worktree, which holds none. `$GC_DIR`, the directory the session
+  started in, is the root only in a session in no rig.
 - **The root-record shadow.** Three steps of the continuation must record a
   key on the workflow root, where a gate or a later step reads it, and their
   prompts do not say so, while Gas City's worker role lets a worker update only

@@ -29,11 +29,15 @@ setup only. Do not edit source files in the launcher checkout.
 3. Validate context path {{context_path}}, files ownership, and verification
    policy for the resolved source anchor.
 4. Choose this item's base, then create or reuse a deterministic git worktree,
-   `WORKTREE=$(pwd)/worktrees/<source-anchor-id>`, at that base, never the
-   launcher's local `HEAD`. This is the WeForge pack's step: a task blocked on
-   another task of the convoy being drained starts from its blocker's commit,
-   and any other task from the forge's default branch, freshly fetched. Reach
-   the forge only through `weforge-forge`.
+   `WORKTREE=${GC_RIG_ROOT:-$(pwd)}/worktrees/<source-anchor-id>`, at that
+   base, never the launcher's local `HEAD`. `${GC_RIG_ROOT:-$(pwd)}` is the
+   rig's checkout, written out in each command that needs it: a retry starts in
+   the worktree an earlier attempt recorded as `work_dir`, so in a rig's
+   session the directory it started in need not be the checkout, and
+   `$GC_RIG_ROOT` always is. This is the WeForge pack's step:
+   a task blocked on another task of the convoy being drained starts from its
+   blocker's commit, and any other task from the forge's default branch,
+   freshly fetched. Reach the forge only through `weforge-forge`.
    - Find the blockers. An input convoy without
      `gc.synthetic_kind=drain-unit-convoy` is not a drain's item and gives no
      blockers. A drain-unit input convoy must carry `gc.parent_convoy_id`,
@@ -44,7 +48,7 @@ setup only. Do not edit source files in the launcher checkout.
      `dependency_type` is `blocks` and whose `id` is one of those items. A
      blocking edge to anything outside that convoy is not a blocker here.
    - Without blockers, the base is the default branch's head: run
-     `weforge-forge --repo "$(pwd)" default-branch`, which fetches the forge's
+     `weforge-forge --repo "${GC_RIG_ROOT:-$(pwd)}" default-branch`, which fetches the forge's
      canonical default branch and prints JSON with `branch` and `head`. Use
      `head`; fail closed if the command exits nonzero or `head` is not a full
      40-character commit.
@@ -52,7 +56,7 @@ setup only. Do not edit source files in the launcher checkout.
      `status` `closed`, and metadata `gc.outcome=pass` and `work_dir`. That
      directory must exist and be a worktree of this repository:
      `git -C <work_dir> rev-parse --path-format=absolute --git-common-dir`
-     equals `git rev-parse --path-format=absolute --git-common-dir` run here.
+     equals `git -C "${GC_RIG_ROOT:-$(pwd)}" rev-parse --path-format=absolute --git-common-dir`.
      The blocker's head is `git -C <work_dir> rev-parse HEAD`. When the
      blocker's metadata has `weforge.worktree.base`, its head must differ from
      that base and `git merge-base --is-ancestor <its base> <its head>` must

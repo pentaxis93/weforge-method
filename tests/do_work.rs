@@ -221,6 +221,29 @@ fn a_retry_keeps_a_parked_tasks_work_at_a_ref_and_starts_from_the_base() {
 }
 
 #[test]
+fn the_worktree_is_made_under_the_rigs_root_wherever_the_session_starts() {
+    // Gas City main starts a retry in the worktree an earlier attempt recorded
+    // as `work_dir`, where `$(pwd)/worktrees` would nest a second worktree.
+    let text = squash(&root().join(PROMPT));
+    for rule in [
+        "`WORKTREE=${GC_RIG_ROOT:-$(pwd)}/worktrees/<source-anchor-id>`",
+        "written out in each command that needs it",
+        "`weforge-forge --repo \"${GC_RIG_ROOT:-$(pwd)}\" default-branch`",
+        "`git -C \"${GC_RIG_ROOT:-$(pwd)}\" rev-parse --path-format=absolute --git-common-dir`",
+    ] {
+        assert!(text.contains(rule), "{rule}");
+    }
+    // A variable set in one shell call is gone in the next, so the root is
+    // never carried in one.
+    assert!(
+        !text.contains("`WORKTREE=$(pwd)/")
+            && !text.contains("--repo \"$(pwd)\"")
+            && !text.contains("$ROOT"),
+        "the prompt still resolves the rig's checkout from the start directory"
+    );
+}
+
+#[test]
 fn the_copy_names_the_commit_its_record_pins() {
     // A pin update that leaves the copy's header naming the old commit fails here.
     let record: Table = fs::read_to_string(root().join("upstream.toml"))

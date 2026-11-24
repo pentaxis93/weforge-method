@@ -547,8 +547,10 @@ fn the_implement_steps_validator_is_the_gates_script() {
 }
 
 #[test]
-fn the_task_reviews_lanes_name_the_reviewer_prompt_where_the_session_has_it() {
+fn the_task_reviews_lanes_name_the_reviewer_prompt_where_the_rig_has_it() {
     // Claude workers searched the whole filesystem for "the installed" file.
+    // The skills are in the rig's root; Gas City main starts a worker in the
+    // task's worktree, where `$GC_DIR` finds nothing.
     for (lane, file) in [
         ("spec-compliance-review", "spec-reviewer-prompt.md"),
         ("code-quality-review", "code-quality-reviewer-prompt.md"),
@@ -556,11 +558,23 @@ fn the_task_reviews_lanes_name_the_reviewer_prompt_where_the_session_has_it() {
         let path = format!("assets/workflows/superpowers-task-review/{{target}}.{lane}.md");
         let text = squashed(&path);
         for words in [
-            format!("`$GC_DIR/.claude/skills/superpowers.subagent-driven-development/{file}`"),
-            format!("`$GC_DIR/.agents/skills/superpowers.subagent-driven-development/{file}`"),
+            format!(
+                "`${{GC_RIG_ROOT:-$GC_DIR}}/.claude/skills/superpowers.subagent-driven-development/{file}`"
+            ),
+            format!(
+                "`${{GC_RIG_ROOT:-$GC_DIR}}/.agents/skills/superpowers.subagent-driven-development/{file}`"
+            ),
+            "`$GC_RIG_ROOT` being the root of the session's rig, even when the session starts \
+             in a task's worktree"
+                .to_string(),
+            "and search for it nowhere else".to_string(),
         ] {
             assert!(text.contains(&words), "{path} lacks {words}");
         }
+        assert!(
+            !text.contains("`$GC_DIR/."),
+            "{path} still reads the guidance from the session's start directory"
+        );
         assert!(
             !text.contains("installed `subagent-driven-development/"),
             "{path} still names the file without a path"

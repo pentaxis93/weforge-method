@@ -3,11 +3,12 @@ Review the Superpowers task for code quality.
 Use the `code-quality-reviewer-prompt.md` guidance of the pack's
 `superpowers.subagent-driven-development` skill as source material, but execute
 it as this Gas City fanout lane. Read it at
-`$GC_DIR/.claude/skills/superpowers.subagent-driven-development/code-quality-reviewer-prompt.md`
+`${GC_RIG_ROOT:-$GC_DIR}/.claude/skills/superpowers.subagent-driven-development/code-quality-reviewer-prompt.md`
 in a Claude session or
-`$GC_DIR/.agents/skills/superpowers.subagent-driven-development/code-quality-reviewer-prompt.md`
-in a Codex session, `$GC_DIR` being the directory the session started in,
-and search for it nowhere else. Review
+`${GC_RIG_ROOT:-$GC_DIR}/.agents/skills/superpowers.subagent-driven-development/code-quality-reviewer-prompt.md`
+in a Codex session, `$GC_RIG_ROOT` being the root of the session's rig, even
+when the session starts in a task's worktree, and `$GC_DIR` the directory a
+session in no rig started in, and search for it nowhere else. Review
 maintainability, test quality, simplicity, integration risk, and whether the
 task result is clean enough to move to the next implementation bead.
 

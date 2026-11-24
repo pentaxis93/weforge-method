@@ -451,10 +451,21 @@ fn mayor(
 /// The rows of `gc session list --json`.
 fn sessions(watch: &Watch) -> Result<Vec<Value>, String> {
     let listing = watch.gc_json(&["session", "list", "--json"])?;
-    listing["sessions"]
-        .as_array()
-        .cloned()
+    listed(&listing, "sessions")
+        .map(<[Value]>::to_vec)
         .ok_or_else(|| "`gc session list --json` listed no sessions".into())
+}
+
+/// The list a field of gc's JSON holds. gc may print an empty list as `[]` or
+/// as `null`, as 1.5.2 prints an empty inbox's messages; both are empty.
+/// `None` when the field is missing or holds something else, which is a fault
+/// of gc.
+fn listed<'a>(value: &'a Value, field: &str) -> Option<&'a [Value]> {
+    match value.get(field)? {
+        Value::Array(list) => Some(list),
+        Value::Null => Some(&[]),
+        _ => None,
+    }
 }
 
 /// Whether the Mayor's session is down: `None` when it is active, else what
@@ -490,9 +501,8 @@ fn session(sessions: &[Value]) -> Option<String> {
 /// a turn.
 fn unread(watch: &Watch) -> Result<usize, String> {
     let inbox = watch.gc_json(&["mail", "inbox", "mayor", "--json"])?;
-    let messages = inbox["messages"]
-        .as_array()
-        .ok_or("`gc mail inbox mayor --json` listed no messages")?;
+    let messages =
+        listed(&inbox, "messages").ok_or("`gc mail inbox mayor --json` listed no messages")?;
     let mut waiting = 0;
     for message in messages {
         if message["from"] == "mayor" {
@@ -1078,7 +1088,7 @@ fn bridge(watch: &Watch) -> Verdict {
         Ok(orders) => orders,
         Err(reason) => return failed(reason),
     };
-    let Some(orders) = orders["orders"].as_array() else {
+    let Some(orders) = listed(&orders, "orders") else {
         return failed("`gc order list --json` listed no orders".into());
     };
     let enabled = orders
@@ -1091,7 +1101,7 @@ fn bridge(watch: &Watch) -> Verdict {
         Ok(history) => history,
         Err(reason) => return failed(reason),
     };
-    let Some(entries) = history["entries"].as_array() else {
+    let Some(entries) = listed(&history, "entries") else {
         return failed("`gc order history bridge --json` listed no entries".into());
     };
     let Some(entry) = entries.first() else {

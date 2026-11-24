@@ -772,6 +772,42 @@ fn messages_unread_are_counted() {
     );
 }
 
+/// gc 1.5.1 printed an empty inbox's `messages` as `[]`, and 1.5.2 prints it
+/// as `null`: both are an empty inbox. A field missing, or of another kind, is
+/// a fault of gc and fails the condition.
+#[test]
+fn an_empty_inbox_holds_whether_gc_lists_it_as_empty_or_null() {
+    let cases = [
+        (json!({"ok": true, "messages": []}), true),
+        (json!({"ok": true, "messages": null}), true),
+        (json!({"ok": true}), false),
+        (json!({"ok": true, "messages": "none"}), false),
+        (json!({"ok": true, "messages": {}}), false),
+    ];
+    for (listing, holds) in cases {
+        let mut watch = Watch::new();
+        watch.sessions(Some(("active", false)));
+        watch.gc(
+            &["mail", "inbox", "mayor", "--json"],
+            &listing.to_string(),
+            "",
+            0,
+        );
+        watch.store("", 0);
+        watch.bridge(Some("2026-11-07T11:55:00Z"));
+        let outcome = watch.run();
+        let line = outcome.lines()[0];
+        if holds {
+            assert_held(line);
+        } else {
+            assert!(
+                line.contains("failed: `gc mail inbox mayor --json` listed no messages"),
+                "{listing}: {line}"
+            );
+        }
+    }
+}
+
 #[test]
 #[ignore = "needs curl on PATH"]
 fn a_command_that_fails_fails_the_condition_and_names_the_command() {

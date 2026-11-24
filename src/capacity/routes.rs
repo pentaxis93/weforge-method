@@ -17,6 +17,7 @@ use super::Env;
 use super::harness::{self, Harness};
 use super::table::{Class, Model, Shape, Table};
 use crate::clock::Utc;
+use crate::policy::fragment::{self as policy_fragment, Providers};
 use crate::process;
 
 #[derive(Debug, clap::Subcommand)]
@@ -64,6 +65,53 @@ pub struct State {
     pub rigs: BTreeMap<String, Rig>,
     #[serde(default)]
     pub proofs: BTreeMap<String, Proof>,
+    /// In the new shape: the providers each rig, or `city`, was assigned.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub assignments: BTreeMap<String, Assignment>,
+}
+
+/// What `route assign` left standing for a rig, or for the city: the provider
+/// each convoy kind runs on, the part it was assigned for, and when.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Assignment {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub implement: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upkeep: Option<String>,
+    #[serde(default)]
+    pub part: String,
+    #[serde(default)]
+    pub at: String,
+}
+
+impl Assignment {
+    /// The provider the assignment gives `kind`, where it gives one.
+    pub fn provider_of(&self, kind: &str) -> Option<&str> {
+        match kind {
+            "implement" => self.implement.as_deref(),
+            "review" => self.review.as_deref(),
+            "upkeep" => self.upkeep.as_deref(),
+            _ => None,
+        }
+    }
+}
+
+/// The convoy's kinds, which a proof and an assignment name.
+pub const CONVOY_KINDS: [&str; 3] = ["implement", "review", "upkeep"];
+
+/// The kind a proof's pair name stands for in the new shape: the name of a
+/// kind, or `janitor`, which a proof of today's shape names for upkeep.
+pub fn kind_of_name(name: &str) -> Option<&'static str> {
+    if name == "janitor" {
+        return Some("upkeep");
+    }
+    crate::policy::KINDS
+        .iter()
+        .copied()
+        .find(|kind| *kind == name)
 }
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -217,19 +265,45 @@ pub fn standing(
             let Some((id, effort)) = id_effort.rsplit_once('@') else {
                 continue;
             };
-            let Some(group) = table.groups.get(name) else {
-                continue;
-            };
             let Some(model) = table.model(id) else {
                 continue;
             };
-            let Some(current_effort) = group.effort.get(&model.provider) else {
-                continue;
+            // Today's shape reads a pair as its group's, at the group's effort
+            // and within its range; the new shape reads it as its kind's, at
+            // the effort of the model's class, and the kind decides what may
+            // take it in `usable`.
+            let (name, current_effort, in_range, janitor) = match table.shape() {
+                Shape::Groups => {
+                    let Some(group) = table.groups.get(name) else {
+                        continue;
+                    };
+                    let Some(effort) = group.effort.get(&model.provider) else {
+                        continue;
+                    };
+                    (
+                        name,
+                        effort.as_str(),
+                        model.class >= group.min && model.class <= group.max,
+                        name == "janitor",
+                    )
+                }
+                Shape::Policy => {
+                    let Some(kind) = kind_of_name(name) else {
+                        continue;
+                    };
+                    let Some(effort) =
+                        crate::policy::resolve::model_at(table, model.class, &model.provider)
+                            .and_then(|named| named.effort.as_deref())
+                    else {
+                        continue;
+                    };
+                    (kind, effort, true, kind == "upkeep")
+                }
             };
             let merge = metadata(proof, "weforge.capacity.proof.merge").filter(|m| merge_id(m));
             let proposal =
                 metadata(proof, "weforge.capacity.proof.proposal").filter(|p| !p.trim().is_empty());
-            let run = name == "janitor"
+            let run = janitor
                 && metadata(proof, "weforge.capacity.proof.rig") == Some("city")
                 && listed.split_whitespace().count() == 1
                 && metadata(proof, "weforge.capacity.proof.run")
@@ -238,10 +312,7 @@ pub fn standing(
                 continue;
             }
             let key = (name.to_owned(), id.to_owned());
-            if model.class >= group.min
-                && model.class <= group.max
-                && newest.get(&key).is_none_or(|old| at > *old)
-            {
+            if in_range && newest.get(&key).is_none_or(|old| at > *old) {
                 let mut due = Vec::new();
                 if effort != current_effort {
                     due.push(format!("effort {effort} to {current_effort}"));
@@ -277,6 +348,63 @@ pub fn standing(
     pairs
 }
 
+/// Whether a model may take a kind, by the proofs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Usable {
+    /// A passing proof holds, and nothing differs from it.
+    Proven,
+    /// A passing proof holds and something differs from it, in words.
+    Due(Vec<String>),
+    /// No passing proof names the pair.
+    Unproven,
+}
+
+/// The one place the route tool, the assignment and the card ask whether a
+/// model may take a kind: the pair's standing, as [`standing`] read it.
+pub fn usable(
+    table: &Table,
+    standing: &BTreeMap<(String, String), Standing>,
+    kind: &str,
+    model: &str,
+) -> Usable {
+    if table.model(model).is_none() {
+        return Usable::Unproven;
+    }
+    verdict(standing.get(&(kind.to_owned(), model.to_owned())))
+}
+
+/// A pair's standing as one of the three answers.
+fn verdict(standing: Option<&Standing>) -> Usable {
+    match standing {
+        None => Usable::Unproven,
+        Some(proof) if proof.due.is_empty() => Usable::Proven,
+        Some(proof) => Usable::Due(proof.due.clone()),
+    }
+}
+
+/// What a pair's proof says of it, in the words `show` prints: the verdict
+/// the caller got, and the standing's evidence for the words around it.
+fn describe(verdict: &Usable, standing: Option<&Standing>) -> String {
+    let (Some(proof), Usable::Proven | Usable::Due(_)) = (standing, verdict) else {
+        return "unproven".into();
+    };
+    let since = match (&proof.merge, &proof.proposal) {
+        (Some(merge), _) => merge[..12].to_owned(),
+        (None, Some(proposal)) => format!("proposal {proposal}"),
+        (None, None) => "run".to_owned(),
+    };
+    if let Usable::Due(due) = verdict {
+        format!("smoke test due: {}, since {since}", due.join(", "))
+    } else {
+        let note = if proof.recorded {
+            ""
+        } else {
+            " (harness not recorded)"
+        };
+        format!("proven by {since}{note}")
+    }
+}
+
 fn has_label(row: &Value, label: &str) -> bool {
     row["labels"]
         .as_array()
@@ -301,6 +429,9 @@ pub fn show(
     warnings: &[String],
 ) -> String {
     let standing = standing(table, proofs, harness);
+    if table.shape() == Shape::Policy {
+        return show_kinds(table, state, proofs, &standing, warnings);
+    }
     let mut text = String::new();
     for (name, group) in &table.groups {
         let id = state.city.get(name).unwrap_or(&group.default);
@@ -322,26 +453,8 @@ pub fn show(
             for model in models.values() {
                 let id = &model.id;
                 let resolved = table.model(id).expect("table model");
-                let proof = match standing.get(&(name.clone(), id.clone())) {
-                    Some(proof) => {
-                        let since = match (&proof.merge, &proof.proposal) {
-                            (Some(merge), _) => merge[..12].to_owned(),
-                            (None, Some(proposal)) => format!("proposal {proposal}"),
-                            (None, None) => "run".to_owned(),
-                        };
-                        if proof.due.is_empty() {
-                            let note = if proof.recorded {
-                                ""
-                            } else {
-                                " (harness not recorded)"
-                            };
-                            format!("proven by {since}{note}")
-                        } else {
-                            format!("smoke test due: {}, since {since}", proof.due.join(", "))
-                        }
-                    }
-                    None => "unproven".into(),
-                };
+                let pair = standing.get(&(name.clone(), id.clone()));
+                let proof = describe(&verdict(pair), pair);
                 text.push_str(&format!(
                     "  {id}@{}  {proof}\n",
                     group.effort[&resolved.provider]
@@ -365,6 +478,73 @@ pub fn show(
         }
         for proof in state.proofs.values() {
             if let Some(id) = proof.pairs.get(name) {
+                text.push_str(&format!("  in {}: {id} (proof)\n", proof.rig));
+            }
+        }
+    }
+    for (task, proof) in &state.proofs {
+        if proofs
+            .iter()
+            .any(|p| p["id"].as_str() == Some(task) && p["status"] == "closed")
+        {
+            text.push_str(&format!(
+                "warning: proof {task} is closed and its entries remain in {}\n",
+                proof.rig
+            ));
+        }
+    }
+    for warning in warnings {
+        text.push_str(&format!("warning: {warning}\n"));
+    }
+    text
+}
+
+/// The listing of the new shape: each convoy kind with its tier, each
+/// provider's model at it and the model's standing, each assignment and each
+/// open proof.
+fn show_kinds(
+    table: &Table,
+    state: &State,
+    proofs: &[Value],
+    standing: &BTreeMap<(String, String), Standing>,
+    warnings: &[String],
+) -> String {
+    let mut text = String::new();
+    for kind in CONVOY_KINDS {
+        let Ok((tier, _, _)) = crate::policy::resolve::tier_of(table, kind) else {
+            continue;
+        };
+        text.push_str(&format!("{kind}  {}\n", crate::policy::tier_name(tier)));
+        for provider in table.providers.keys() {
+            let Some(named) = crate::policy::resolve::model_at(table, tier, provider) else {
+                continue;
+            };
+            let effort = named.effort.as_deref().unwrap_or("none");
+            let key = (kind.to_owned(), named.id.clone());
+            text.push_str(&format!(
+                "  {}@{effort}  {}\n",
+                named.id,
+                describe(
+                    &usable(table, standing, kind, &named.id),
+                    standing.get(&key)
+                )
+            ));
+        }
+        for (scope, assignment) in &state.assignments {
+            let Some(provider) = assignment.provider_of(kind) else {
+                continue;
+            };
+            let Some(named) = crate::policy::resolve::model_at(table, tier, provider) else {
+                continue;
+            };
+            text.push_str(&format!(
+                "  in {scope}: {}@{} (assigned)\n",
+                named.id,
+                named.effort.as_deref().unwrap_or("none")
+            ));
+        }
+        for proof in state.proofs.values() {
+            if let Some(id) = proof.pairs.get(kind) {
                 text.push_str(&format!("  in {}: {id} (proof)\n", proof.rig));
             }
         }
@@ -633,8 +813,18 @@ pub(crate) fn fragment_path(dir: &Path) -> PathBuf {
     dir.join("routes.toml")
 }
 
-fn fragment(table: &Table, state: &State, dir: &Path) -> Result<(), String> {
-    let rendered = render(table, state);
+/// What the new shape's fragment is rendered from beside the state: the
+/// agents the live listing shows and the providers the configuration has.
+struct Ctx {
+    agents: Vec<String>,
+    providers: Providers,
+}
+
+fn fragment(table: &Table, state: &State, dir: &Path, ctx: Option<&Ctx>) -> Result<(), String> {
+    let rendered = match ctx {
+        Some(ctx) => policy_fragment::render(table, state, &ctx.agents, &ctx.providers)?,
+        None => render(table, state),
+    };
     let path = fragment_path(dir);
     if fs::read_to_string(&path).ok().as_deref() != Some(rendered.as_str()) {
         atomic(&path, rendered.as_bytes())?;
@@ -642,10 +832,10 @@ fn fragment(table: &Table, state: &State, dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn save(table: &Table, state: &State, dir: &Path) -> Result<(), String> {
+fn save(table: &Table, state: &State, dir: &Path, ctx: Option<&Ctx>) -> Result<(), String> {
     let bytes = serde_json::to_vec(state).map_err(|_| "cannot serialize routes state")?;
     atomic(&dir.join("routes.json"), &bytes)?;
-    fragment(table, state, dir)
+    fragment(table, state, dir, ctx)
 }
 
 /// The warnings a soft reload's standard error earns: the sessions it could
@@ -808,11 +998,14 @@ fn pins(city: &Path) -> Result<String, String> {
 
 /// Keep the lock from the state read through publication, reload and recording.
 pub fn run(table: &Table, city: &Path, env: &Env, command: Command) -> i32 {
-    // A table of the new shape names kinds, which routes by group cannot
-    // follow: every form is refused before anything is read or written.
     if table.shape() == Shape::Policy {
-        println!("refused: the city's table names kinds, which this route tool does not read yet");
-        return 2;
+        return match execute_kinds(table, city, env, command) {
+            Ok(failed) => i32::from(failed),
+            Err(error) => {
+                println!("refused: {error}");
+                2
+            }
+        };
     }
     eprintln!("route: the city has no policy yet: capacity.toml is in today's shape");
     match execute(table, city, env, command) {
@@ -845,29 +1038,7 @@ fn execute(table: &Table, city: &Path, env: &Env, command: Command) -> Result<bo
             proof_pairs(table, city, rig, pairs)?;
             pins(city)?;
         }
-        Command::Proved {
-            merge,
-            run,
-            proposal,
-            task,
-        } => {
-            nonempty(task, "task")?;
-            if let Some(merge) = merge
-                && !merge_id(merge)
-            {
-                return Err("merge must be 40 hex characters".into());
-            }
-            if let Some(run) = run {
-                nonempty(run, "run")?;
-            }
-            if let Some(proposal) = proposal {
-                nonempty(proposal, "proposal")?;
-            }
-        }
-        Command::Failed { task, reason } => {
-            nonempty(task, "task")?;
-            nonempty(reason, "reason")?;
-        }
+        Command::Proved { .. } | Command::Failed { .. } => finish_arguments(&command)?,
         Command::Show => {}
     }
     let (harness, harness_warnings) = harness::current(table, city, env);
@@ -908,7 +1079,7 @@ fn execute(table: &Table, city: &Path, env: &Env, command: Command) -> Result<bo
     {
         return Err("proof has no entries in the routes state".into());
     }
-    fragment(table, &state, &dir)?;
+    fragment(table, &state, &dir, None)?;
     let mut gc = Gc {
         city,
         env,
@@ -981,7 +1152,7 @@ fn execute(table: &Table, city: &Path, env: &Env, command: Command) -> Result<bo
             } else {
                 state.roles.insert(subject.clone(), model.clone());
             }
-            save(table, &state, &dir)?;
+            save(table, &state, &dir, None)?;
             println!(
                 "set: {subject} {model}@{} for {}",
                 table.groups[&group].effort[&resolved.provider],
@@ -992,94 +1163,11 @@ fn execute(table: &Table, city: &Path, env: &Env, command: Command) -> Result<bo
         }
         Command::Prove { rig, pairs } => {
             let pairs = proof_pairs(table, city, &rig, &pairs)?;
-            if state.proofs.values().any(|p| p.rig == rig)
-                || proofs.iter().any(|p| {
-                    p["status"] != "closed"
-                        && metadata(p, "weforge.capacity.proof.rig") == Some(&rig)
-                })
-            {
-                return Err(format!("{rig} has a proof open or proof entries remaining"));
+            if open_proof(
+                &mut gc, table, city, &harness, &mut state, &dir, None, &proofs, &rig, pairs,
+            )? {
+                return Ok(true);
             }
-            let pins = pins(city)?;
-            let providers: std::collections::BTreeSet<_> = pairs
-                .values()
-                .map(|id| table.model(id).expect("validated model").provider)
-                .collect();
-            let recorded = providers
-                .iter()
-                .map(|provider| harness::token(provider, &harness[provider]))
-                .collect::<Vec<_>>()
-                .join(" ");
-            let formulas: std::collections::BTreeSet<_> = pairs
-                .keys()
-                .map(|g| table.groups[g].formula.as_str())
-                .collect();
-            if formulas.len() != 1 {
-                return Err("a proof's groups must use one formula".into());
-            }
-            let formula = *formulas.first().expect("nonempty pairs");
-            let listed = pairs
-                .iter()
-                .map(|(g, m)| {
-                    format!(
-                        "{g}={m}@{}",
-                        table.groups[g].effort[&table.model(m).expect("validated model").provider]
-                    )
-                })
-                .collect::<Vec<_>>()
-                .join(" ");
-            let mut description = format!(
-                "Route proof in {rig}. Formula: {formula}. Pairs: {listed}. Pins: {pins}. Harness: {recorded}. Nothing else is slung in {rig} while this proof is open."
-            );
-            if pairs
-                .values()
-                .any(|id| table.model(id).is_some_and(|m| m.provider == "codex"))
-            {
-                let model = table
-                    .model(
-                        pairs
-                            .values()
-                            .find(|id| table.model(id).is_some_and(|m| m.provider == "codex"))
-                            .expect("Codex pair"),
-                    )
-                    .expect("validated model");
-                if override_model(city, "codex")?.is_some() {
-                    description.push_str(&format!(" While Codex's command override stands, a resumed session runs {} at high.",model.name));
-                }
-            }
-            let metadata=json!({"weforge.capacity.proof.rig":rig,"weforge.capacity.proof.pairs":listed,"weforge.capacity.proof.formula":formula,"weforge.capacity.proof.pins":pins,"weforge.capacity.proof.harness":recorded}).to_string();
-            let title = format!("weforge: route proof of {listed} in {rig}");
-            let id = gc
-                .json(&[
-                    "bd",
-                    "create",
-                    "--title",
-                    &title,
-                    "--type",
-                    "task",
-                    "--priority",
-                    "1",
-                    "--label",
-                    "route-proof",
-                    "--description",
-                    &description,
-                    "--metadata",
-                    &metadata,
-                    "--json",
-                ])
-                .and_then(created_id);
-            let Some(id) = id else { return Ok(true) };
-            state.proofs.insert(
-                id.clone(),
-                Proof {
-                    rig: rig.clone(),
-                    pairs,
-                },
-            );
-            save(table, &state, &dir)?;
-            println!("opened: route-proof {id}");
-            gc.reload();
-            println!("sling: {formula} in {rig}, alone, until the proof ends");
         }
         Command::Proved {
             task,
@@ -1102,6 +1190,7 @@ fn execute(table: &Table, city: &Path, env: &Env, command: Command) -> Result<bo
                 &task,
                 Some((evidence.0, &evidence.1)),
                 None,
+                None,
             )?;
             if finished && let Some(row) = proofs.iter_mut().find(|p| p["id"] == task) {
                 row["status"] = "closed".into();
@@ -1111,7 +1200,16 @@ fn execute(table: &Table, city: &Path, env: &Env, command: Command) -> Result<bo
             }
         }
         Command::Failed { task, reason } => {
-            let finished = finish(&mut gc, table, &mut state, &dir, &task, None, Some(&reason))?;
+            let finished = finish(
+                &mut gc,
+                table,
+                &mut state,
+                &dir,
+                &task,
+                None,
+                Some(&reason),
+                None,
+            )?;
             if finished && let Some(row) = proofs.iter_mut().find(|p| p["id"] == task) {
                 row["status"] = "closed".into();
                 row["metadata"]["weforge.capacity.proof.result"] = "failed".into();
@@ -1125,6 +1223,480 @@ fn execute(table: &Table, city: &Path, env: &Env, command: Command) -> Result<bo
     Ok(gc.failed)
 }
 
+/// The effort a proof's pair runs at: the group's for the provider in today's
+/// shape, the effort of the model's class in the new.
+fn proof_effort(table: &Table, name: &str, model: &Model) -> String {
+    match table.shape() {
+        Shape::Groups => table.groups[name].effort[&model.provider].clone(),
+        Shape::Policy => crate::policy::resolve::model_at(table, model.class, &model.provider)
+            .and_then(|named| named.effort.clone())
+            .expect("validated effort"),
+    }
+}
+
+/// The formula a proof's pair is slung with.
+fn proof_formula(table: &Table, name: &str) -> Result<String, String> {
+    match table.shape() {
+        Shape::Groups => Ok(table.groups[name].formula.clone()),
+        Shape::Policy => table
+            .kinds
+            .get(name)
+            .and_then(|entry| entry.formula.clone())
+            .ok_or_else(|| format!("the table names no formula for {name}")),
+    }
+}
+
+/// Open a proof's task, record its entries and reload. Whether gc failed.
+#[allow(clippy::too_many_arguments)]
+fn open_proof(
+    gc: &mut Gc<'_>,
+    table: &Table,
+    city: &Path,
+    harness: &BTreeMap<String, Harness>,
+    state: &mut State,
+    dir: &Path,
+    ctx: Option<&Ctx>,
+    proofs: &[Value],
+    rig: &str,
+    pairs: BTreeMap<String, String>,
+) -> Result<bool, String> {
+    if state.proofs.values().any(|p| p.rig == rig)
+        || proofs.iter().any(|p| {
+            p["status"] != "closed" && metadata(p, "weforge.capacity.proof.rig") == Some(rig)
+        })
+    {
+        return Err(format!("{rig} has a proof open or proof entries remaining"));
+    }
+    let pins = pins(city)?;
+    let providers: std::collections::BTreeSet<_> = pairs
+        .values()
+        .map(|id| table.model(id).expect("validated model").provider)
+        .collect();
+    let recorded = providers
+        .iter()
+        .map(|provider| harness::token(provider, &harness[provider]))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let formulas = pairs
+        .keys()
+        .map(|g| proof_formula(table, g))
+        .collect::<Result<std::collections::BTreeSet<_>, _>>()?;
+    if formulas.len() != 1 {
+        return Err("a proof's groups must use one formula".into());
+    }
+    let formula = formulas.first().expect("nonempty pairs").clone();
+    let listed = pairs
+        .iter()
+        .map(|(g, m)| {
+            let model = table.model(m).expect("validated model");
+            format!("{g}={m}@{}", proof_effort(table, g, &model))
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    let mut description = format!(
+        "Route proof in {rig}. Formula: {formula}. Pairs: {listed}. Pins: {pins}. Harness: {recorded}. Nothing else is slung in {rig} while this proof is open."
+    );
+    if pairs
+        .values()
+        .any(|id| table.model(id).is_some_and(|m| m.provider == "codex"))
+    {
+        let model = table
+            .model(
+                pairs
+                    .values()
+                    .find(|id| table.model(id).is_some_and(|m| m.provider == "codex"))
+                    .expect("Codex pair"),
+            )
+            .expect("validated model");
+        if override_model(city, "codex")?.is_some() {
+            description.push_str(&format!(
+                " While Codex's command override stands, a resumed session runs {} at high.",
+                model.name
+            ));
+        }
+    }
+    let metadata=json!({"weforge.capacity.proof.rig":rig,"weforge.capacity.proof.pairs":listed,"weforge.capacity.proof.formula":formula,"weforge.capacity.proof.pins":pins,"weforge.capacity.proof.harness":recorded}).to_string();
+    let title = format!("weforge: route proof of {listed} in {rig}");
+    let id = gc
+        .json(&[
+            "bd",
+            "create",
+            "--title",
+            &title,
+            "--type",
+            "task",
+            "--priority",
+            "1",
+            "--label",
+            "route-proof",
+            "--description",
+            &description,
+            "--metadata",
+            &metadata,
+            "--json",
+        ])
+        .and_then(created_id);
+    let Some(id) = id else { return Ok(true) };
+    state.proofs.insert(
+        id.clone(),
+        Proof {
+            rig: rig.to_owned(),
+            pairs,
+        },
+    );
+    save(table, state, dir, ctx)?;
+    println!("opened: route-proof {id}");
+    gc.reload();
+    println!("sling: {formula} in {rig}, alone, until the proof ends");
+    Ok(false)
+}
+
+/// The refusals that need no store: what `proved` and `failed` are given.
+fn finish_arguments(command: &Command) -> Result<(), String> {
+    match command {
+        Command::Proved {
+            merge,
+            run,
+            proposal,
+            task,
+        } => {
+            nonempty(task, "task")?;
+            if let Some(merge) = merge
+                && !merge_id(merge)
+            {
+                return Err("merge must be 40 hex characters".into());
+            }
+            if let Some(run) = run {
+                nonempty(run, "run")?;
+            }
+            if let Some(proposal) = proposal {
+                nonempty(proposal, "proposal")?;
+            }
+        }
+        Command::Failed { task, reason } => {
+            nonempty(task, "task")?;
+            nonempty(reason, "reason")?;
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Read a state of today's shape in the new: the entries that name groups are
+/// dropped, and a proof's janitor is upkeep's. Returns how many were dropped.
+fn read_in_kinds(state: &mut State) -> Result<usize, String> {
+    let dropped = state.city.len()
+        + state.roles.len()
+        + state
+            .rigs
+            .values()
+            .map(|rig| rig.groups.len() + rig.roles.len())
+            .sum::<usize>();
+    state.city.clear();
+    state.roles.clear();
+    state.rigs.clear();
+    for proof in state.proofs.values_mut() {
+        let mut pairs = BTreeMap::new();
+        for (name, id) in std::mem::take(&mut proof.pairs) {
+            let kind = kind_of_name(&name).ok_or_else(|| format!("unknown proof kind {name}"))?;
+            pairs.insert(kind.to_owned(), id);
+        }
+        proof.pairs = pairs;
+    }
+    Ok(dropped)
+}
+
+/// A proof's pairs in the new shape: convoy kinds, each given a model that
+/// the table names, at its class's effort.
+fn proof_pairs_kinds(
+    table: &Table,
+    city: &Path,
+    rig: &str,
+    pairs: &[String],
+) -> Result<BTreeMap<String, String>, String> {
+    nonempty(rig, "rig")?;
+    let mut resolved = BTreeMap::new();
+    for pair in pairs {
+        let (kind, id) = pair.split_once('=').ok_or("use kind=model for a proof")?;
+        let kind = kind_of_name(kind)
+            .filter(|kind| CONVOY_KINDS.contains(kind))
+            .ok_or_else(|| {
+                format!(
+                    "{kind} is not a convoy kind; a proof names {}",
+                    CONVOY_KINDS.join(", ")
+                )
+            })?;
+        let model = table
+            .model(id)
+            .ok_or_else(|| format!("unknown model {id}"))?;
+        if crate::policy::resolve::model_at(table, model.class, &model.provider)
+            .and_then(|named| named.effort.as_ref())
+            .is_none()
+        {
+            return Err(format!(
+                "{id}'s class names no effort for {}",
+                model.provider
+            ));
+        }
+        override_check(city, &model)?;
+        if resolved.insert(kind.to_owned(), id.to_owned()).is_some() {
+            return Err(format!("duplicate proof kind {kind}"));
+        }
+    }
+    if resolved.is_empty() {
+        return Err("a proof needs a pair".into());
+    }
+    if rig == "city" && (resolved.len() != 1 || !resolved.contains_key("upkeep")) {
+        return Err("only upkeep has a city proof".into());
+    }
+    Ok(resolved)
+}
+
+/// What `policy apply` reads of the city, for the fragment: the agents the
+/// live listing shows and the providers the configuration has. None where gc
+/// failed, which `gc` has noted.
+fn kinds_context(gc: &mut Gc<'_>, table: &Table, city: &Path) -> Result<Option<Ctx>, String> {
+    let workspace = crate::policy::resolve::city_provider(city)?;
+    let Some(config) = gc.call(&["config", "show", "--json"]) else {
+        return Ok(None);
+    };
+    let Some(listing) = gc.json(&["agent", "list", "--json"]) else {
+        return Ok(None);
+    };
+    let Some(agents) = listing["agents"].as_array().filter(|agents| {
+        agents.iter().all(|agent| {
+            agent["qualified_name"]
+                .as_str()
+                .is_some_and(|name| !name.is_empty())
+        })
+    }) else {
+        gc.failed = true;
+        eprintln!("route: invalid gc agent listing");
+        return Ok(None);
+    };
+    let agents: Vec<String> = agents
+        .iter()
+        .filter_map(|agent| agent["qualified_name"].as_str().map(str::to_owned))
+        .collect();
+    let ambiguous = crate::policy::ambiguous_roles(table, &agents);
+    if let Some(ambiguity) = ambiguous.first() {
+        return Err(ambiguity.to_string());
+    }
+    let providers = Providers::from_config(&workspace, &config.stdout)?;
+    Ok(Some(Ctx { agents, providers }))
+}
+
+/// Every kind a proof names has an agent in the rig, or in the city, to give
+/// its entries to.
+fn validate_kind_targets(
+    table: &Table,
+    agents: &[String],
+    rig: &str,
+    kinds: &[&String],
+) -> Result<(), String> {
+    for kind in kinds {
+        let roles = table
+            .kinds
+            .get(kind.as_str())
+            .map(|entry| entry.roles.as_slice())
+            .unwrap_or_default();
+        let held = agents.iter().any(|qualified| {
+            let (scope, name) = match qualified.split_once('/') {
+                Some((scope, name)) => (Some(scope), name),
+                None => (None, qualified.as_str()),
+            };
+            let in_scope = if rig == "city" {
+                scope.is_none()
+            } else {
+                scope == Some(rig)
+            };
+            in_scope
+                && roles
+                    .iter()
+                    .any(|role| crate::policy::matches_role(role, name))
+        });
+        if !held {
+            return Err(format!(
+                "route target {kind} is absent from {rig} in the resolved city configuration"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// A proof's pairs name models whose providers the configuration must have: the
+/// fragment writes a provider's entries only where the configuration holds it,
+/// so a proof of an absent provider would open and never be applied.
+fn validate_proof_providers(
+    table: &Table,
+    providers: &Providers,
+    pairs: &BTreeMap<String, String>,
+) -> Result<(), String> {
+    for (kind, id) in pairs {
+        let provider = &table.model(id).expect("validated model").provider;
+        if !providers.names.contains(provider) {
+            return Err(format!(
+                "cannot prove {kind}={id}: provider {provider} is absent from the resolved city configuration"
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn execute_kinds(table: &Table, city: &Path, env: &Env, command: Command) -> Result<bool, String> {
+    let proving = match &command {
+        Command::Set { .. } => {
+            return Err(
+                "the city's table names kinds, so route set is retired; route assign chooses the providers for a part"
+                    .into(),
+            );
+        }
+        Command::Prove { rig, pairs } => {
+            let pairs = proof_pairs_kinds(table, city, rig, pairs)?;
+            pins(city)?;
+            Some(pairs)
+        }
+        Command::Proved { .. } | Command::Failed { .. } => {
+            finish_arguments(&command)?;
+            None
+        }
+        Command::Show => None,
+    };
+    let (harness, harness_warnings) = harness::current(table, city, env);
+    for id in proving.iter().flat_map(BTreeMap::values) {
+        let provider = &table.model(id).expect("validated model").provider;
+        if !harness.contains_key(provider) {
+            return Err(format!("cannot read {provider}'s harness version"));
+        }
+    }
+    let dir = table.dir(city);
+    let _lock = lock(&dir)?;
+    let mut state = load(&dir)?;
+    let dropped = read_in_kinds(&mut state)?;
+    if dropped > 0 {
+        eprintln!(
+            "route: dropped {dropped} routes entries that name groups; the first write leaves them out"
+        );
+    }
+    if let Command::Proved {
+        task,
+        run,
+        merge,
+        proposal,
+    } = &command
+    {
+        let proof = state
+            .proofs
+            .get(task)
+            .ok_or("proof has no entries in the routes state")?;
+        let janitor =
+            proof.rig == "city" && proof.pairs.len() == 1 && proof.pairs.contains_key("upkeep");
+        if janitor != run.is_some() || (merge.is_none() && run.is_none() && proposal.is_none()) {
+            return Err(
+                "only upkeep's city proof ends on --run; other proofs require --merge or --proposal"
+                    .into(),
+            );
+        }
+    }
+    if let Command::Failed { task, .. } = &command
+        && !state.proofs.contains_key(task)
+    {
+        return Err("proof has no entries in the routes state".into());
+    }
+    let mut gc = Gc {
+        city,
+        env,
+        failed: false,
+    };
+    let ctx = if matches!(command, Command::Show) {
+        None
+    } else {
+        let Some(ctx) = kinds_context(&mut gc, table, city)? else {
+            return Ok(true);
+        };
+        if let (Command::Prove { rig, .. }, Some(pairs)) = (&command, &proving) {
+            validate_kind_targets(table, &ctx.agents, rig, &pairs.keys().collect::<Vec<_>>())?;
+            validate_proof_providers(table, &ctx.providers, pairs)?;
+        }
+        Some(ctx)
+    };
+    let Some(mut proofs) = gc.list("route-proof") else {
+        return Ok(true);
+    };
+    match command {
+        Command::Show | Command::Set { .. } => {}
+        Command::Prove { rig, .. } => {
+            let pairs = proving.expect("validated pairs");
+            if open_proof(
+                &mut gc,
+                table,
+                city,
+                &harness,
+                &mut state,
+                &dir,
+                ctx.as_ref(),
+                &proofs,
+                &rig,
+                pairs,
+            )? {
+                return Ok(true);
+            }
+        }
+        Command::Proved {
+            task,
+            merge,
+            run,
+            proposal,
+        } => {
+            let evidence = if let Some(merge) = merge {
+                ("merge", merge)
+            } else if let Some(proposal) = proposal {
+                ("proposal", proposal)
+            } else {
+                ("run", run.expect("validated run"))
+            };
+            let finished = finish(
+                &mut gc,
+                table,
+                &mut state,
+                &dir,
+                &task,
+                Some((evidence.0, &evidence.1)),
+                None,
+                ctx.as_ref(),
+            )?;
+            if finished && let Some(row) = proofs.iter_mut().find(|p| p["id"] == task) {
+                row["status"] = "closed".into();
+                row["metadata"]["weforge.capacity.proof.result"] = "proved".into();
+                row["metadata"][format!("weforge.capacity.proof.{}", evidence.0)] =
+                    evidence.1.into();
+            }
+        }
+        Command::Failed { task, reason } => {
+            let finished = finish(
+                &mut gc,
+                table,
+                &mut state,
+                &dir,
+                &task,
+                None,
+                Some(&reason),
+                ctx.as_ref(),
+            )?;
+            if finished && let Some(row) = proofs.iter_mut().find(|p| p["id"] == task) {
+                row["status"] = "closed".into();
+                row["metadata"]["weforge.capacity.proof.result"] = "failed".into();
+            }
+        }
+    }
+    print!(
+        "{}",
+        show(table, &state, &proofs, &harness, &harness_warnings)
+    );
+    Ok(gc.failed)
+}
+
+#[allow(clippy::too_many_arguments)]
 fn finish(
     gc: &mut Gc<'_>,
     table: &Table,
@@ -1133,6 +1705,7 @@ fn finish(
     task: &str,
     evidence: Option<(&str, &str)>,
     reason: Option<&str>,
+    ctx: Option<&Ctx>,
 ) -> Result<bool, String> {
     let result = if evidence.is_some() {
         "proved"
@@ -1173,7 +1746,7 @@ fn finish(
         .proofs
         .remove(task)
         .expect("proof was validated under the lock");
-    save(table, state, dir)?;
+    save(table, state, dir, ctx)?;
     println!("closed: route-proof {task} {result}");
     println!("removed: proof entries in {}", proof.rig);
     gc.reload();

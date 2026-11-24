@@ -14,7 +14,7 @@ use std::process::Output;
 
 use serde_json::{Map, Value, json};
 use support::Harness;
-use weforge_method::capacity::routes::{self, Proof, Rig, State};
+use weforge_method::capacity::routes::{self, Assignment, Proof, Rig, State};
 use weforge_method::capacity::table::{self, Table};
 use weforge_method::policy::fragment::{self, Providers};
 
@@ -522,6 +522,7 @@ fn today_state() -> State {
                 pairs: BTreeMap::from([("implement".into(), "claude-sonnet-5-5".into())]),
             },
         )]),
+        ..State::default()
     }
 }
 
@@ -850,4 +851,175 @@ fn apply_in_a_table_of_todays_shape_says_so_and_changes_nothing() {
     assert!(stdout.contains("the city has no policy yet"), "{stdout}");
     assert!(!city.routes().exists(), "{}", text(&output));
     assert!(city.calls().is_empty(), "{:?}", city.calls());
+}
+
+fn entries_of(fragment: &str) -> Vec<toml::Value> {
+    let parsed: toml::Value = toml::from_str(fragment).expect("the fragment is TOML");
+    parsed["patches"]["agent"].as_array().unwrap().clone()
+}
+
+fn position(entries: &[toml::Value], name: &str, rig: Option<&str>, model: &str) -> usize {
+    entries
+        .iter()
+        .position(|entry| {
+            entry["name"].as_str() == Some(name)
+                && entry.get("rig").and_then(toml::Value::as_str) == rig
+                && entry["option_defaults"]["model"].as_str() == Some(model)
+        })
+        .unwrap_or_else(|| panic!("no entry for {name} in {rig:?} at {model}"))
+}
+
+#[test]
+fn an_assignment_and_a_proof_write_their_entries_after_the_kinds() {
+    let (_dir, table) = load(POLICY_TABLE);
+    let state = State {
+        assignments: BTreeMap::from([
+            (
+                "alpha".into(),
+                Assignment {
+                    implement: Some("codex".into()),
+                    review: Some("claude".into()),
+                    part: "part-1".into(),
+                    at: "2026-11-24T12:00:00Z".into(),
+                    ..Assignment::default()
+                },
+            ),
+            (
+                "city".into(),
+                Assignment {
+                    upkeep: Some("codex".into()),
+                    ..Assignment::default()
+                },
+            ),
+        ]),
+        proofs: BTreeMap::from([(
+            "t1".into(),
+            Proof {
+                rig: "alpha".into(),
+                pairs: BTreeMap::from([("review".into(), "gpt-6.1-terra".into())]),
+            },
+        )]),
+        ..State::default()
+    };
+    let agents: Vec<String> = [
+        "bd.dog",
+        "alpha/gc.implementation-worker",
+        "alpha/gc.implementation-reviewer",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    let providers = Providers::new("claude", BOTH);
+    let entries = entries_of(&fragment::render(&table, &state, &agents, &providers).unwrap());
+
+    // The kinds' entries come first, at the tier's model on the city's provider.
+    let base = position(
+        &entries,
+        "gc.implementation-worker",
+        Some("*"),
+        "claude-sonnet-5-5",
+    );
+    // A rig's assignment follows them: implement on Codex, review on Claude,
+    // each at the kind's tier.
+    let implement = position(
+        &entries,
+        "gc.implementation-worker",
+        Some("alpha"),
+        "gpt-6.1-terra",
+    );
+    let review = position(
+        &entries,
+        "gc.implementation-reviewer",
+        Some("alpha"),
+        "claude-sonnet-5-5",
+    );
+    assert!(base < implement);
+    assert_eq!(entries[implement]["provider"].as_str(), Some("codex"));
+    assert_eq!(
+        entries[implement]["option_defaults"]["effort"].as_str(),
+        Some("high")
+    );
+    // The city's assignment is upkeep's, in the city's own form.
+    let dog_base = position(&entries, "bd.dog", None, "claude-sonnet-5-5");
+    let dog = position(&entries, "bd.dog", None, "gpt-6.1-terra");
+    assert!(dog_base < dog);
+    // A proof's entries follow every assignment's, in its rig alone.
+    let proof = position(
+        &entries,
+        "gc.implementation-reviewer",
+        Some("alpha"),
+        "gpt-6.1-terra",
+    );
+    assert!(implement < proof && review < proof && dog < proof);
+    assert!(!entries.iter().any(|entry| entry["name"].as_str()
+        == Some("gc.implementation-worker")
+        && entry["option_defaults"]["model"].as_str() == Some("gpt-6.1-terra")
+        && entry.get("rig").and_then(toml::Value::as_str) != Some("alpha")));
+}
+
+#[test]
+fn an_assignment_to_a_provider_the_configuration_lacks_writes_no_entry() {
+    let (_dir, table) = load(POLICY_TABLE);
+    let state = State {
+        assignments: BTreeMap::from([(
+            "alpha".into(),
+            Assignment {
+                implement: Some("codex".into()),
+                ..Assignment::default()
+            },
+        )]),
+        ..State::default()
+    };
+    let agents = vec!["alpha/gc.implementation-worker".to_owned()];
+    let providers = Providers::new("claude", ["claude"]);
+    let entries = entries_of(&fragment::render(&table, &state, &agents, &providers).unwrap());
+    assert_eq!(entries.len(), 1, "the kinds' entry alone");
+}
+
+#[test]
+fn an_assignment_and_a_proof_name_only_the_agents_of_their_own_rig() {
+    let (_dir, table) = load(POLICY_TABLE);
+    let state = State {
+        assignments: BTreeMap::from([(
+            "alpha".into(),
+            Assignment {
+                implement: Some("codex".into()),
+                review: Some("codex".into()),
+                ..Assignment::default()
+            },
+        )]),
+        proofs: BTreeMap::from([(
+            "t1".into(),
+            Proof {
+                rig: "alpha".into(),
+                pairs: BTreeMap::from([("review".into(), "gpt-6.1-terra".into())]),
+            },
+        )]),
+        ..State::default()
+    };
+    // Each rig lists an agent the other lacks.
+    let agents: Vec<String> = [
+        "alpha/superpowers.implementer",
+        "beta/gc.implementation-worker",
+        "beta/gc.implementation-reviewer",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    let providers = Providers::new("claude", BOTH);
+    let entries = entries_of(&fragment::render(&table, &state, &agents, &providers).unwrap());
+    let in_rig = |rig: &str, name: &str| {
+        entries.iter().any(|entry| {
+            entry["name"].as_str() == Some(name)
+                && entry.get("rig").and_then(toml::Value::as_str) == Some(rig)
+        })
+    };
+    // Alpha's assignment reaches alpha's implementer and nothing of beta's.
+    assert!(in_rig("alpha", "superpowers.implementer"));
+    assert!(!in_rig("alpha", "gc.implementation-worker"));
+    assert!(!in_rig("alpha", "gc.implementation-reviewer"));
+    // Beta has no assignment or proof, so no entry of its own.
+    assert!(
+        !entries
+            .iter()
+            .any(|entry| entry.get("rig").and_then(toml::Value::as_str) == Some("beta"))
+    );
 }

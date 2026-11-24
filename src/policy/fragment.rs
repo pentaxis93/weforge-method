@@ -70,6 +70,8 @@ pub fn render(
     let mut text = "# weforge-policy apply writes this file; city.toml includes it.\n".to_owned();
     sections(table, providers, &mut text)?;
     entries(table, providers, agents, &mut text)?;
+    assigned(table, state, providers, agents, &mut text)?;
+    proved(table, state, providers, agents, &mut text)?;
     Ok(text)
 }
 
@@ -205,6 +207,132 @@ fn entries(
             quote(&resolved.model),
             quote(&resolved.effort)
         ));
+    }
+    Ok(())
+}
+
+/// The agents the listing shows that run `kind`, by name with the rig
+/// removed: those of the rig named, or the city's when `rig` is `None`.
+fn agents_of<'a>(
+    table: &Table,
+    agents: &'a [String],
+    kind: &str,
+    rig: Option<&str>,
+) -> BTreeSet<&'a str> {
+    agents
+        .iter()
+        .filter_map(|qualified| match (qualified.split_once('/'), rig) {
+            (Some((agent_rig, name)), Some(wanted)) => (agent_rig == wanted).then_some(name),
+            (None, None) => Some(qualified.as_str()),
+            _ => None,
+        })
+        .filter(|name| *name != HAND && kind_of(table, name) == kind)
+        .collect()
+}
+
+/// One entry for an agent at a model the route tool chose, after the entries
+/// the table's kinds gave.
+fn entry(
+    text: &mut String,
+    label: &str,
+    rig: Option<&str>,
+    name: &str,
+    provider: &str,
+    model: &str,
+    effort: &str,
+) {
+    text.push_str(&format!("\n# {label}\n[[patches.agent]]\n"));
+    if let Some(rig) = rig {
+        text.push_str(&format!("rig = {}\n", quote(rig)));
+    }
+    text.push_str(&format!(
+        "name = {}\nprovider = {}\noption_defaults = {{ model = {}, effort = {} }}\n",
+        quote(name),
+        quote(provider),
+        quote(model),
+        quote(effort)
+    ));
+}
+
+/// The entries of each rig's, and the city's, standing assignment: each convoy
+/// kind's agents on the provider it was assigned, at the kind's tier. A
+/// provider the configuration lacks is left out, since a patch of an absent
+/// provider is an error.
+fn assigned(
+    table: &Table,
+    state: &State,
+    providers: &Providers,
+    agents: &[String],
+    text: &mut String,
+) -> Result<(), String> {
+    for (scope, assignment) in &state.assignments {
+        for kind in routes::CONVOY_KINDS {
+            let Some(provider) = assignment.provider_of(kind) else {
+                continue;
+            };
+            if !providers.names.contains(provider) {
+                continue;
+            }
+            let resolved = resolve(table, providers, kind, Some(provider))?;
+            let rig = (scope != "city").then_some(scope.as_str());
+            for name in agents_of(table, agents, kind, rig) {
+                entry(
+                    text,
+                    &format!("assigned {scope} {kind} {}", tier_name(resolved.tier)),
+                    rig,
+                    name,
+                    &resolved.provider,
+                    &resolved.model,
+                    &resolved.effort,
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The entries of each open proof: the kinds' agents at the proof's models, in
+/// the proof's rig alone, or the city's for upkeep's.
+fn proved(
+    table: &Table,
+    state: &State,
+    providers: &Providers,
+    agents: &[String],
+    text: &mut String,
+) -> Result<(), String> {
+    for (task, proof) in &state.proofs {
+        for (name, id) in &proof.pairs {
+            let Some(kind) = routes::kind_of_name(name) else {
+                continue;
+            };
+            let Some(model) = table.model(id) else {
+                continue;
+            };
+            if !providers.names.contains(&model.provider) {
+                continue;
+            }
+            let effort = super::resolve::model_at(table, model.class, &model.provider)
+                .and_then(|named| named.effort.as_deref())
+                .ok_or_else(|| {
+                    format!(
+                        "the {} class for {} names no effort",
+                        tier_name(model.class),
+                        model.provider
+                    )
+                })?;
+            let rig = (proof.rig != "city").then_some(proof.rig.as_str());
+            for agent in agents_of(table, agents, kind, rig) {
+                entry(
+                    text,
+                    &format!("proof {} {kind}", quote(task)),
+                    rig,
+                    agent,
+                    &model.provider,
+                    &model.id,
+                    effort,
+                );
+            }
+        }
     }
     Ok(())
 }

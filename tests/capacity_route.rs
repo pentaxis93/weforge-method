@@ -8,6 +8,7 @@ use std::process::Command;
 
 use serde_json::{Map, Value, json};
 use support::Harness;
+use weforge_method::capacity::routes::{self, Usable};
 use weforge_method::capacity::table;
 
 const TABLE: &str = r#"dir = "state"
@@ -215,6 +216,74 @@ exec "$ROUTE_DOUBLE" "$@"
     }
 }
 
+/// A table of the new shape: kinds with tiers, no groups.
+const KINDS_TABLE: &str = r#"dir = "state"
+target = 95
+ahead = 97
+behind = 90
+stale_hours = 2
+mayor_provider = "claude"
+meters = { "claude:Fable" = { within = "claude", use = "design" } }
+brainstorm_cost = 2
+
+[providers.claude]
+reader = "claude-oauth-usage"
+[providers.codex]
+reader = "codex-session-files"
+
+[classes.premium]
+claude = { id = "claude-fable-5-2", name = "Fable", effort = "high" }
+codex = { id = "gpt-6-astra", name = "Astra", effort = "high" }
+[classes.heavyweight]
+claude = { id = "claude-opus-5-5", name = "Opus", effort = "high" }
+codex = { id = "gpt-6.1-sol", name = "Sol", effort = "high" }
+[classes.middleweight]
+claude = { id = "claude-sonnet-5-5", name = "Sonnet", effort = "high" }
+codex = { id = "gpt-6.1-terra", name = "Terra", effort = "high" }
+[classes.lightweight]
+claude = { id = "claude-haiku-5-5", name = "Haiku", effort = "high" }
+codex = { id = "gpt-6-luna", name = "Luna", effort = "high" }
+
+[policy]
+speed = "standard"
+second = "none"
+
+[kinds.design]
+tier = "premium"
+provider = "claude"
+why = "The premium model needs a strong reason, and design is it."
+
+[kinds.orchestrate]
+tier = "heavyweight"
+provider = "claude"
+why = "Coordination and logistics need a long context window."
+roles = ["mayor", "weforge-method.liaison"]
+
+[kinds.implement]
+tier = "middleweight"
+why = "After a detailed plan, a middleweight model is plenty."
+roles = ["gc.run-operator", "gc.implementation-worker", "gc.publisher",
+         "superpowers.implementer", "superpowers.finisher",
+         "superpowers.review-fixer"]
+formula = "superpowers-build-from-convoy"
+
+[kinds.review]
+tier = "middleweight"
+why = "The reviewer should be no heavier than the implementer."
+roles = ["gc.implementation-reviewer", "gc.design-implementation-reviewer",
+         "gc.design-test-risk-reviewer", "gc.quality-judge",
+         "gc.review-synthesizer", "superpowers.code-reviewer",
+         "superpowers.code-quality-reviewer", "superpowers.plan-reviewer",
+         "superpowers.spec-reviewer"]
+formula = "superpowers-build-from-convoy"
+
+[kinds.upkeep]
+tier = "middleweight"
+why = "As the janitor runs today."
+roles = ["dog"]
+formula = "the dog's orders"
+"#;
+
 const MERGE: &str = "cccccccccccccccccccccccccccccccccccccccc";
 
 struct Routes {
@@ -226,13 +295,32 @@ struct Routes {
 
 impl Routes {
     fn new() -> Self {
+        Self::with_table(TABLE)
+    }
+
+    /// A city whose table names kinds (the new shape).
+    fn kinds() -> Self {
+        let mut routes = Self::with_table(KINDS_TABLE);
+        fs::write(
+            routes.city.join("city.toml"),
+            "[workspace]\nprovider = \"claude\"\n",
+        )
+        .unwrap();
+        routes.answer(
+            &["config", "show", "--json"],
+            json!({"stdout": json!({"config": {"Providers": {"claude": {}, "codex": {}}}}).to_string()}),
+        );
+        routes
+    }
+
+    fn with_table(table_text: &str) -> Self {
         let h = Harness::new();
         h.link("gc");
         h.link("claude");
         h.link("codex");
         let city = h.root.path().join("city");
         fs::create_dir(&city).unwrap();
-        fs::write(city.join("capacity.toml"), TABLE).unwrap();
+        fs::write(city.join("capacity.toml"), table_text).unwrap();
         fs::write(
             city.join("city.toml"),
             "[providers.codex]\nresume_command = 'codex resume --model gpt-6.1-sol'\n",
@@ -257,6 +345,7 @@ impl Routes {
     fn agents(&mut self, missing: Option<&str>) {
         let table = table::load(&self.city).unwrap();
         let agents: Vec<_> = table.groups.values().flat_map(|group| &group.roles)
+            .chain(table.kinds.values().flat_map(|kind| &kind.roles))
             .flat_map(|role| [
                 json!({"qualified_name": role, "name": role}),
                 json!({"qualified_name": format!("workshop/{role}"), "dir": "workshop", "name": role}),
@@ -1717,93 +1806,330 @@ fn a_pin_that_names_no_commit_is_refused() {
     }
 }
 
-/// A table of the new shape, marked by `[policy]`: classes with an effort, and
-/// kinds the pack's defaults fill in.
-const POLICY_TABLE: &str = r#"dir = "state"
-target = 95
-ahead = 97
-behind = 90
-stale_hours = 2
-mayor_provider = "claude"
-brainstorm_cost = 2
+// ---- Task 4.1: the route tool reads kinds -------------------------------
 
-[providers.claude]
-reader = "claude-oauth-usage"
-[providers.codex]
-reader = "codex-session-files"
-
-[classes.premium]
-claude = { id = "claude-fable-5-2", name = "Fable", effort = "high" }
-codex = { id = "gpt-6-astra", name = "Astra", effort = "high" }
-[classes.heavyweight]
-claude = { id = "claude-opus-5-5", name = "Opus", effort = "high" }
-codex = { id = "gpt-6.1-sol", name = "Sol", effort = "high" }
-[classes.middleweight]
-claude = { id = "claude-sonnet-5-5", name = "Sonnet", effort = "high" }
-codex = { id = "gpt-6.1-terra", name = "Terra", effort = "high" }
-[classes.lightweight]
-claude = { id = "claude-haiku-5-5", name = "Haiku", effort = "high" }
-codex = { id = "gpt-6-luna", name = "Luna", effort = "high" }
-
-[policy]
-speed = "standard"
-second = "none"
-"#;
+/// A closed, passing proof of `pairs` in the new shape.
+fn kind_proof(pairs: &str) -> Value {
+    json!({"id":"proof-example","issue_type":"task","status":"closed","labels":["route-proof"],"created_at":"2026-11-24T12:00:00Z", "metadata":{
+        "weforge.capacity.proof.result":"proved", "weforge.capacity.proof.pairs":pairs,
+        "weforge.capacity.proof.rig":"workshop", "weforge.capacity.proof.merge":MERGE,
+        "weforge.capacity.proof.harness":"claude=claude@2.1.322 codex=codex@0.167.0"
+    }})
+}
 
 #[test]
-fn a_table_of_the_new_shape_refuses_every_route_form_and_changes_no_file() {
-    let forms: [&[&str]; 6] = [
-        &["show"],
+fn in_the_new_shape_a_proof_is_read_as_its_kinds_and_proven_at_the_classes_effort() {
+    let mut r = Routes::kinds();
+    r.reads(json!([kind_proof("implement=claude-sonnet-5-5@high")]));
+    let text = r.run(&["show"], 0);
+    assert!(text.contains("implement  middleweight"), "{text}");
+    assert!(
+        text.lines()
+            .any(|line| line == "  claude-sonnet-5-5@high  proven by cccccccccccc"),
+        "{text}"
+    );
+    assert!(
+        text.lines()
+            .any(|line| line == "  gpt-6.1-terra@high  unproven"),
+        "{text}"
+    );
+    // The proof names implement, not review: review's Sonnet stays unproven.
+    let review = text.split("review  ").nth(1).expect("a review kind");
+    assert!(
+        review.contains("claude-sonnet-5-5@high  unproven"),
+        "{text}"
+    );
+}
+
+#[test]
+fn in_the_new_shape_a_janitor_proof_is_upkeeps() {
+    let mut r = Routes::kinds();
+    let mut proof = kind_proof("janitor=claude-sonnet-5-5@high");
+    proof["metadata"]["weforge.capacity.proof.rig"] = "city".into();
+    proof["metadata"]["weforge.capacity.proof.run"] = "run-1".into();
+    proof["metadata"]
+        .as_object_mut()
+        .unwrap()
+        .remove("weforge.capacity.proof.merge");
+    r.reads(json!([proof]));
+    let text = r.run(&["show"], 0);
+    let upkeep = text.split("upkeep  ").nth(1).expect("an upkeep kind");
+    assert!(
+        upkeep
+            .lines()
+            .any(|line| line == "  claude-sonnet-5-5@high  proven by run"),
+        "{text}"
+    );
+}
+
+#[test]
+fn in_the_new_shape_a_proof_at_another_effort_is_due() {
+    let mut r = Routes::kinds();
+    r.reads(json!([kind_proof("implement=claude-sonnet-5-5@medium")]));
+    let text = r.run(&["show"], 0);
+    assert!(
+        text.contains(
+            "  claude-sonnet-5-5@high  smoke test due: effort medium to high, since cccccccccccc"
+        ),
+        "{text}"
+    );
+}
+
+#[test]
+fn in_the_new_shape_route_set_is_refused_naming_route_assign() {
+    let r = Routes::kinds();
+    let text = r.run(
+        &["set", "implement", "claude-sonnet-5-5", "--reason", "swap"],
+        2,
+    );
+    assert!(
+        text.contains("refused") && text.contains("route assign"),
+        "{text}"
+    );
+    assert!(r.gc_calls().is_empty(), "nothing is asked of gc");
+    assert!(
+        !r.city.join("state").exists(),
+        "no state or fragment written"
+    );
+}
+
+#[test]
+fn in_the_new_shape_prove_takes_kinds_at_the_classes_efforts() {
+    let mut r = Routes::kinds();
+    r.reads(json!([]));
+    proof_create_recorded(
+        &mut r,
+        "workshop",
+        "superpowers-build-from-convoy",
+        "implement=gpt-6.1-terra@high review=claude-sonnet-5-5@high",
+        "claude=claude@2.1.322 codex=codex@0.167.0",
+    );
+    let text = r.run(
         &[
-            "set",
-            "implement",
-            "claude-sonnet-5-5",
-            "--reason",
-            "a test",
+            "prove",
+            "--rig",
+            "workshop",
+            "implement=gpt-6.1-terra",
+            "review=claude-sonnet-5-5",
         ],
-        &["prove", "--rig", "alpha", "implement=claude-sonnet-5-5"],
-        &[
-            "proved",
-            "proof-task",
-            "--merge",
-            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        ],
-        &["proved", "proof-task", "--run", "passing run"],
-        &["failed", "proof-task", "--reason", "a test"],
-    ];
-    for form in forms {
-        let h = Harness::new();
-        let city = h.root.path().join("city");
-        fs::create_dir(&city).unwrap();
-        fs::write(city.join("capacity.toml"), POLICY_TABLE).unwrap();
-        let output = Command::new(env!("CARGO_BIN_EXE_weforge-capacity"))
-            .args(["--city", city.to_str().unwrap(), "route"])
-            .args(form)
-            .current_dir(&city)
-            .env_clear()
-            .envs(h.env())
-            .output()
-            .unwrap();
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        assert_eq!(
-            output.status.code(),
-            Some(2),
-            "{form:?}: {stdout}{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        assert!(
-            stdout.starts_with("refused: the city's table names kinds"),
-            "{form:?}: {stdout}"
-        );
-        assert_eq!(
-            fs::read_to_string(city.join("capacity.toml")).unwrap(),
-            POLICY_TABLE
-        );
-        let mut files: Vec<_> = fs::read_dir(&city)
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name())
-            .collect();
-        files.sort();
-        assert_eq!(files, ["capacity.toml"], "{form:?} wrote a file");
+        0,
+    );
+    let proof = &r.saved()["proofs"]["proof-example"];
+    assert_eq!(proof["rig"], "workshop");
+    assert_eq!(proof["pairs"]["implement"], "gpt-6.1-terra");
+    assert_eq!(proof["pairs"]["review"], "claude-sonnet-5-5");
+    assert!(text.contains("opened: route-proof proof-example"), "{text}");
+    // The proof's entries follow the kinds' entries, in the rig alone.
+    let parsed: toml::Value = toml::from_str(&r.fragment()).unwrap();
+    let entries = parsed["patches"]["agent"].as_array().unwrap();
+    let alpha: Vec<_> = entries
+        .iter()
+        .filter(|entry| entry.get("rig").and_then(toml::Value::as_str) == Some("workshop"))
+        .collect();
+    assert!(!alpha.is_empty(), "the proof writes entries for alpha");
+    let implementer = alpha
+        .iter()
+        .find(|entry| entry["name"].as_str() == Some("superpowers.implementer"))
+        .expect("an implementer entry");
+    assert_eq!(
+        implementer["option_defaults"]["model"].as_str(),
+        Some("gpt-6.1-terra")
+    );
+    assert_eq!(
+        implementer["option_defaults"]["effort"].as_str(),
+        Some("high")
+    );
+}
+
+#[test]
+fn in_the_new_shape_a_proof_of_a_provider_the_configuration_lacks_is_refused() {
+    let mut r = Routes::kinds();
+    // The configuration holds claude alone; the table's model is codex's.
+    r.answer(
+        &["config", "show", "--json"],
+        json!({"stdout": json!({"config": {"Providers": {"claude": {}}}}).to_string()}),
+    );
+    r.reads(json!([]));
+    let text = r.run(
+        &["prove", "--rig", "workshop", "implement=gpt-6.1-terra"],
+        2,
+    );
+    assert!(text.contains("refused"), "{text}");
+    assert!(text.contains("provider codex is absent"), "{text}");
+    assert!(
+        !r.city.join("state/routes.json").exists(),
+        "no state is saved: {text}"
+    );
+    assert!(
+        !r.city.join("state/routes.toml").exists(),
+        "no fragment is written: {text}"
+    );
+    assert!(
+        r.gc_calls()
+            .iter()
+            .all(|call| !call.to_string().contains("\"create\"")),
+        "no proof task is created: {text}"
+    );
+}
+
+#[test]
+fn in_the_new_shape_only_upkeep_proves_in_the_city() {
+    let mut r = Routes::kinds();
+    r.reads(json!([]));
+    let text = r.run(
+        &["prove", "--rig", "city", "implement=claude-sonnet-5-5"],
+        2,
+    );
+    assert!(text.contains("refused"), "{text}");
+    assert!(!r.city.join("state/routes.json").exists(), "{text}");
+    proof_create_recorded(
+        &mut r,
+        "city",
+        "the dog's orders",
+        "upkeep=claude-sonnet-5-5@high",
+        "claude=claude@2.1.322",
+    );
+    r.run(&["prove", "--rig", "city", "upkeep=claude-sonnet-5-5"], 0);
+    assert_eq!(
+        r.saved()["proofs"]["proof-example"]["pairs"]["upkeep"],
+        "claude-sonnet-5-5"
+    );
+}
+
+#[test]
+fn in_the_new_shape_show_lists_each_convoy_kind_and_an_assignment() {
+    let mut r = Routes::kinds();
+    r.state(json!({"assignments": {"alpha": {
+        "implement": "codex", "review": "claude", "upkeep": "claude",
+        "part": "wm-86r61", "at": "2026-11-24T12:00:00Z"
+    }}}));
+    r.reads(json!([]));
+    let text = r.run(&["show"], 0);
+    for kind in ["implement", "review", "upkeep"] {
+        assert!(text.contains(&format!("{kind}  middleweight")), "{text}");
     }
+    assert!(
+        text.lines()
+            .any(|line| line == "  in alpha: gpt-6.1-terra@high (assigned)"),
+        "{text}"
+    );
+    assert!(
+        text.lines()
+            .any(|line| line == "  in alpha: claude-sonnet-5-5@high (assigned)"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_routes_state_of_groups_loads_in_the_new_shape_and_is_dropped_at_the_first_write() {
+    let mut r = Routes::kinds();
+    // WeForge's routes state on 2026-11-19: groups at the city and in one rig.
+    r.state(json!({
+        "city": {"implement": "gpt-6.1-sol", "review": "claude-opus-5-5"},
+        "roles": {},
+        "rigs": {"alpha": {"groups": {"implement": "claude-sonnet-5-5"}, "roles": {}}},
+        "proofs": {}
+    }));
+    r.reads(json!([]));
+    let text = r.run(&["show"], 0);
+    assert_eq!(
+        text.lines()
+            .filter(|line| line.contains("route: dropped"))
+            .count(),
+        1,
+        "{text}"
+    );
+    assert!(!text.contains("(set)"), "{text}");
+    proof_create_recorded(
+        &mut r,
+        "workshop",
+        "superpowers-build-from-convoy",
+        "implement=claude-sonnet-5-5@high",
+        "claude=claude@2.1.322",
+    );
+    r.run(
+        &["prove", "--rig", "workshop", "implement=claude-sonnet-5-5"],
+        0,
+    );
+    let saved = r.saved();
+    assert!(
+        saved["city"].as_object().is_none_or(|m| m.is_empty()),
+        "{saved}"
+    );
+    assert!(
+        saved["rigs"].as_object().is_none_or(|m| m.is_empty()),
+        "{saved}"
+    );
+}
+
+#[test]
+fn usable_answers_proven_due_and_unproven() {
+    let r = Routes::kinds();
+    let table = table::load(&r.city).unwrap();
+    let proofs = [kind_proof("implement=claude-sonnet-5-5@high"), {
+        let mut proof = kind_proof("review=claude-sonnet-5-5@medium");
+        proof["id"] = "proof-review".into();
+        proof
+    }];
+    let standing = routes::standing(&table, &proofs, &std::collections::BTreeMap::new());
+    assert_eq!(
+        routes::usable(&table, &standing, "implement", "claude-sonnet-5-5"),
+        Usable::Proven
+    );
+    assert_eq!(
+        routes::usable(&table, &standing, "review", "claude-sonnet-5-5"),
+        Usable::Due(vec!["effort medium to high".to_owned()])
+    );
+    // A proof is of its kind: implement's proof does not prove review's, and a
+    // model nobody proved, or the table lacks, is unproven.
+    assert_eq!(
+        routes::usable(&table, &standing, "upkeep", "claude-sonnet-5-5"),
+        Usable::Unproven
+    );
+    assert_eq!(
+        routes::usable(&table, &standing, "implement", "gpt-6.1-terra"),
+        Usable::Unproven
+    );
+    assert_eq!(
+        routes::usable(&table, &standing, "implement", "no-such-model"),
+        Usable::Unproven
+    );
+}
+
+#[test]
+fn in_the_new_shape_show_words_each_model_as_usable_answers_for_it() {
+    let mut r = Routes::kinds();
+    let proofs = [kind_proof("implement=claude-sonnet-5-5@high"), {
+        let mut proof = kind_proof("review=claude-sonnet-5-5@medium");
+        proof["id"] = "proof-review".into();
+        proof
+    }];
+    r.reads(json!(proofs));
+    let table = table::load(&r.city).unwrap();
+    let standing = routes::standing(&table, &proofs, &std::collections::BTreeMap::new());
+    let text = r.run(&["show"], 0);
+    let mut seen = [false; 3];
+    for kind in ["implement", "review", "upkeep"] {
+        let section = text
+            .split(&format!("{kind}  middleweight\n"))
+            .nth(1)
+            .expect("a kind")
+            .split("middleweight\n")
+            .next()
+            .unwrap();
+        for id in ["claude-sonnet-5-5", "gpt-6.1-terra"] {
+            let line = section
+                .lines()
+                .find(|line| line.starts_with(&format!("  {id}@")))
+                .unwrap_or_else(|| panic!("no {id} under {kind}: {text}"));
+            let (word, at) = match routes::usable(&table, &standing, kind, id) {
+                Usable::Proven => ("proven by", 0),
+                Usable::Due(_) => ("smoke test due", 1),
+                Usable::Unproven => ("unproven", 2),
+            };
+            assert!(line.contains(word), "{kind} {id}: {line}");
+            seen[at] = true;
+        }
+    }
+    assert_eq!(seen, [true; 3], "the listing showed each answer: {text}");
 }

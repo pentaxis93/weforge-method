@@ -7,7 +7,8 @@ capacity bead.
 
 ```sh
 gc weforge-method route show
-gc weforge-method route assign <part|city> [--implement <provider>] [--review <provider>] [--move <kind>=<up|down>] [--reason <text>]
+gc weforge-method route assign <part> [--implement <provider>] [--review <provider>] [--move <kind>=<up|down>] [--reason <text>]
+gc weforge-method route assign city [--upkeep <provider>] [--move upkeep=<up|down>] [--reason <text>]
 gc weforge-method route set <group|role> <model> --reason <text> [--rig <rig>]
 gc weforge-method route prove --rig <rig|city> <group>=<model> [<group>=<model> ...]
 gc weforge-method route proved <task> --merge <commit>
@@ -60,13 +61,14 @@ by its kind, at the effort of the model's class.
 as the Mayor's lever, and `assign` stands in its place.
 
 `assign` chooses the providers a part's build runs on. The part's rig is the
-rig its id's prefix names; `city` assigns upkeep. Where the Mayor names a
-provider with `--implement` or `--review`, or a one-tier move with `--move`,
+rig its id's prefix names; `city` assigns upkeep, and names its provider with
+`--upkeep` where no reading is fresh. Where the Mayor names a provider with
+`--implement`, `--review` or `--upkeep`, or a one-tier move with `--move`,
 `--reason` is required. Otherwise the providers are chosen by the meters' room:
 implement on the provider with most room, review on another, both on one where
 the city holds one provider, and nothing chosen, with the Mayor asked to name
-the providers, where no meter is fresh. A rig whose assigned build is running
-keeps its assignment. Only then are the chosen models read through their
+the providers (for the city, the upkeep provider), where no meter is fresh. A
+rig whose assigned build is running keeps its assignment. Only then are the chosen models read through their
 standing: where one is unproven or due a smoke test, `assign` prints the
 `route prove` to run for that pair and changes nothing. Otherwise it writes the
 assignment to the routes state and the fragment, comments on the part, and

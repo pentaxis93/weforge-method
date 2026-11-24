@@ -1165,6 +1165,47 @@ fn city_assigns_upkeep_alone_and_writes_nothing_on_a_part() {
 
     let text = a.run(&["city", "--implement", "claude", "--reason", "x"], 2);
     assert!(text.contains("upkeep alone"), "{text}");
+    let text = a.run(&["city", "--upkeep", "claude"], 2);
+    assert!(text.contains("--reason is required"), "{text}");
+    let text = a.run(&["workshop-1", "--upkeep", "claude", "--reason", "x"], 2);
+    assert!(text.contains("names the city's upkeep provider"), "{text}");
+}
+
+#[test]
+fn city_upkeep_with_every_reading_stale_is_refused_until_the_mayor_names_the_provider() {
+    let mut a = Assign::new();
+    a.proofs(&["upkeep=claude-sonnet-5-5@high"]);
+
+    // No meter has a reading: the rule chooses nothing, and says what to run.
+    let text = a.run(&["city"], 2);
+    assert!(text.contains("no provider has a fresh reading"), "{text}");
+    assert!(text.contains("--upkeep"), "{text}");
+    a.nothing_written();
+
+    // A provider named without a reason is refused.
+    let text = a.run(&["city", "--upkeep", "claude"], 2);
+    assert!(text.contains("--reason is required"), "{text}");
+    a.nothing_written();
+
+    // A named provider whose model is unproven at the tier is not assigned: the
+    // proof to run is named and nothing changes.
+    let text = a.run(
+        &["city", "--upkeep", "codex", "--reason", "stale meters"],
+        0,
+    );
+    assert!(text.contains("prove: route prove --rig city"), "{text}");
+    a.nothing_written();
+
+    // Named with a reason, the provider takes upkeep although no reading is fresh.
+    let text = a.run(
+        &["city", "--upkeep", "claude", "--reason", "stale meters"],
+        0,
+    );
+    assert!(
+        text.contains("assigned: city upkeep claude-sonnet-5-5@high on claude"),
+        "{text}"
+    );
+    assert_eq!(a.saved()["assignments"]["city"]["upkeep"], "claude");
 }
 
 /// The roles of the review kind in `TABLE`.
@@ -1282,6 +1323,11 @@ fn city_upkeep_is_not_given_to_a_provider_the_configuration_lacks() {
 
     let text = a.run(&["city", "--implement", "codex", "--reason", "x"], 2);
     assert!(text.contains("upkeep alone"), "{text}");
+    let text = a.run(&["city", "--upkeep", "codex", "--reason", "x"], 2);
+    assert!(
+        text.contains("absent from the resolved city configuration"),
+        "{text}"
+    );
 }
 
 #[test]

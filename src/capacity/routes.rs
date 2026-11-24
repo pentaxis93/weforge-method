@@ -31,6 +31,9 @@ pub enum Command {
         implement: Option<String>,
         #[arg(long)]
         review: Option<String>,
+        /// The provider the city's upkeep runs on; with `city` alone.
+        #[arg(long)]
+        upkeep: Option<String>,
         /// `<kind>=<up|down>`, one class off the kind's tier.
         #[arg(long = "move")]
         moves: Vec<String>,
@@ -1589,6 +1592,7 @@ fn execute_kinds(table: &Table, city: &Path, env: &Env, command: Command) -> Res
         target,
         implement,
         review,
+        upkeep,
         moves,
         reason,
     } = command
@@ -1601,6 +1605,7 @@ fn execute_kinds(table: &Table, city: &Path, env: &Env, command: Command) -> Res
                 target,
                 implement,
                 review,
+                upkeep,
                 moves,
                 reason,
             },

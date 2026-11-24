@@ -22,6 +22,8 @@ pub struct Request {
     pub target: String,
     pub implement: Option<String>,
     pub review: Option<String>,
+    /// The provider the city's upkeep runs on, named by the Mayor.
+    pub upkeep: Option<String>,
     pub moves: Vec<String>,
     pub reason: Option<String>,
 }
@@ -308,16 +310,32 @@ pub fn run(table: &Table, city: &Path, env: &Env, request: Request) -> Result<bo
         &["implement", "review"]
     };
     if for_city && (request.implement.is_some() || request.review.is_some()) {
-        return Err("the city is assigned upkeep alone; it names no implement or review".into());
+        return Err(
+            "the city is assigned upkeep alone; it names its provider with --upkeep, not implement or review"
+                .into(),
+        );
     }
-    for name in request.implement.iter().chain(&request.review) {
+    if !for_city && request.upkeep.is_some() {
+        return Err(
+            "--upkeep names the city's upkeep provider; a part names implement and review".into(),
+        );
+    }
+    for name in request
+        .implement
+        .iter()
+        .chain(&request.review)
+        .chain(&request.upkeep)
+    {
         if !table.providers.contains_key(name) {
             return Err(format!("{name} is not a provider of this city"));
         }
     }
     let moves = parse_moves(&request, kinds)?;
     let reason = request.reason.as_deref().map(str::trim);
-    if (request.implement.is_some() || request.review.is_some() || !moves.is_empty())
+    if (request.implement.is_some()
+        || request.review.is_some()
+        || request.upkeep.is_some()
+        || !moves.is_empty())
         && reason.is_none_or(str::is_empty)
     {
         return Err("--reason is required with a named provider or a move".into());
@@ -337,7 +355,12 @@ pub fn run(table: &Table, city: &Path, env: &Env, request: Request) -> Result<bo
     };
     // The fragment writes a provider's entries only where the configuration
     // holds it, so only such a provider can be assigned.
-    for name in request.implement.iter().chain(&request.review) {
+    for name in request
+        .implement
+        .iter()
+        .chain(&request.review)
+        .chain(&request.upkeep)
+    {
         if !ctx.providers.names.contains(name) {
             return Err(format!(
                 "{name} is absent from the resolved city configuration"
@@ -427,10 +450,33 @@ pub fn run(table: &Table, city: &Path, env: &Env, request: Request) -> Result<bo
     let named = (request.implement.as_deref(), request.review.as_deref());
     let choice = if for_city {
         let candidates = can_take("upkeep")?;
+        if let Some(name) = request.upkeep.as_deref()
+            && !candidates.iter().any(|p| p == name)
+        {
+            let moved = match moves.get("upkeep") {
+                Some(direction) => format!(", moved {}", word(*direction)),
+                None => String::new(),
+            };
+            return Err(format!(
+                "{name} has no model at upkeep's tier, {}{moved}",
+                tier_name(base_tier(table, "upkeep")?)
+            ));
+        }
         let provider = candidates
             .iter()
+            .filter(|p| {
+                request
+                    .upkeep
+                    .as_deref()
+                    .is_none_or(|name| name == p.as_str())
+            })
             .filter(|p| rooms[*p].has_room())
-            .chain(candidates.iter())
+            .chain(candidates.iter().filter(|p| {
+                request
+                    .upkeep
+                    .as_deref()
+                    .is_none_or(|name| name == p.as_str())
+            }))
             .min_by_key(|p| (!rooms[*p].has_room(), rooms[*p].rank(), p.as_str()))
             .cloned();
         provider.map(|provider| Choice {
@@ -455,15 +501,21 @@ pub fn run(table: &Table, city: &Path, env: &Env, request: Request) -> Result<bo
         }
         choose(&rooms, &can_take("implement")?, &can_take("review")?, named)
     };
-    let needs_choosing = for_city || named.0.is_none() || named.1.is_none();
+    let needs_choosing = if for_city {
+        request.upkeep.is_none()
+    } else {
+        named.0.is_none() || named.1.is_none()
+    };
     if needs_choosing && rooms.values().all(|room| *room == Room::Stale) {
         for line in &meters {
             println!("{line}");
         }
-        return Err(
+        return Err(if for_city {
+            "no provider has a fresh reading; the Mayor names the upkeep provider with --upkeep and --reason"
+        } else {
             "no provider has a fresh reading; the Mayor names the providers with --implement and --review"
-                .into(),
-        );
+        }
+        .into());
     }
     let Some(choice) = choice else {
         return Err(format!(

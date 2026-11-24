@@ -158,12 +158,17 @@ impl City {
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
-        child
+        // A command that answers without reading its input may have exited
+        // before this write: the broken pipe is then its answer, not a failure.
+        match child
             .stdin
             .take()
             .unwrap()
             .write_all(serde_json::to_string(event).unwrap().as_bytes())
-            .unwrap();
+        {
+            Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => {}
+            other => other.unwrap(),
+        }
         child.wait_with_output().unwrap()
     }
 

@@ -234,7 +234,7 @@ index 0000000000000000000000000000000000000000..0695324a3899b1daddfedede09bd0027
 +	}
 +}
 diff --git a/examples/gastown/maintenance_scripts_test.go b/examples/gastown/maintenance_scripts_test.go
-index 021fe2a72088be1f01462c4deccca26068c7e703..ef92b161eb70ecc177966e98d367917c1af98813 100644
+index 021fe2a72088be1f01462c4deccca26068c7e703..29411181ec0cefbbbfa82b479caefec366d32fd4 100644
 --- a/examples/gastown/maintenance_scripts_test.go
 +++ b/examples/gastown/maintenance_scripts_test.go
 @@ -7512,6 +7512,68 @@ exit 0
@@ -292,7 +292,7 @@ index 021fe2a72088be1f01462c4deccca26068c7e703..ef92b161eb70ecc177966e98d367917c
 +	// 1 KiB blocks and sits far above the ledger and the seen file.
 +	script := coreScriptPath("spawn-storm-detect.sh")
 +	capped := filepath.Join(t.TempDir(), "capped-spawn-storm-detect.sh")
-+	writeExecutable(t, capped, "#!/usr/bin/env bash\ntrap '' XFSZ\nulimit -f 32 || exit 99\nexec "+script+"\n")
++	writeExecutable(t, capped, "#!/bin/sh\ntrap '' XFSZ\nulimit -f 32 || exit 99\nexec "+script+"\n")
 +	if out, err := runScriptResult(t, capped, env); err != nil {
 +		t.Fatalf("%s failed on a pool of %d bytes with no room for a temp file: %v\n%s", filepath.Base(script), pool.Len(), err, out)
 +	}

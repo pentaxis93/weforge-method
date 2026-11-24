@@ -1,5 +1,6 @@
 # Every test and the build of these packages must pass. Named entries
-# retain the build subset and native/proxied/zombie store tests by name.
+# retain the build subset, native/proxied/zombie store tests and the
+# spawn-storm order's tests by name.
 github.com/gastownhall/gascity/cmd/gc TestAcceptSoftReloadHook
 github.com/gastownhall/gascity/cmd/gc TestAdoptConfigRevisionResetsTheClaimLoopGuardOnChange
 github.com/gastownhall/gascity/cmd/gc TestAgentScriptBDClaimUsesCanonicalActor
@@ -2104,6 +2105,23 @@ github.com/gastownhall/gascity/cmd/gc TestWriteProviderHookContextCodexDefaultsS
 github.com/gastownhall/gascity/cmd/gc TestWriteProviderHookContextCodexPreCompact
 github.com/gastownhall/gascity/cmd/gc TestWriteProviderHookContextGemini
 github.com/gastownhall/gascity/cmd/gc TestWriteProviderHookContextPlain
+github.com/gastownhall/gascity/examples/gastown TestSpawnStormDetectAlertsOnceAtThresholdCrossing
+github.com/gastownhall/gascity/examples/gastown TestSpawnStormDetectCountsComebacksNotSweeps
+github.com/gastownhall/gascity/examples/gastown TestSpawnStormDetectCountsResetBeadsInEveryStore
+github.com/gastownhall/gascity/examples/gastown TestSpawnStormDetectFailsLoudWhenTheOpenBeadReadFails
+github.com/gastownhall/gascity/examples/gastown TestSpawnStormDetectFailsOnMalformedOpenBeadJSON
+github.com/gastownhall/gascity/examples/gastown TestSpawnStormDetectIgnoresEmptyRejectionReason
+github.com/gastownhall/gascity/examples/gastown TestSpawnStormDetectLeavesSuspendedRigBeadsUnread
+github.com/gastownhall/gascity/examples/gastown TestSpawnStormDetectLeavesTheLedgerUnprunedWhenTheRigListFails
+github.com/gastownhall/gascity/examples/gastown TestSpawnStormDetectListsOnlyUnassignedBeads
+github.com/gastownhall/gascity/examples/gastown TestSpawnStormDetectPersistsCountWhenTitleLookupFails
+github.com/gastownhall/gascity/examples/gastown TestSpawnStormDetectPersistsNewLedgerCounts
+github.com/gastownhall/gascity/examples/gastown TestSpawnStormDetectPreservesLedgerOnTransientShowFailure
+github.com/gastownhall/gascity/examples/gastown TestSpawnStormDetectPrunesClosedAndDeletedLedgerEntries
+github.com/gastownhall/gascity/examples/gastown TestSpawnStormDetectReadsAPoolLargerThanAPipeWithoutATempFile
+github.com/gastownhall/gascity/examples/gastown TestSpawnStormDetectReadsIDListsLargerThanAPipeWithoutATempFile
+github.com/gastownhall/gascity/examples/gastown TestSpawnStormDetectReadsOnlyClaimableBeads
+github.com/gastownhall/gascity/examples/gastown TestSpawnStormDetectRollsBackLedgerWhenAlertUndeliverable
 github.com/gastownhall/gascity/internal/api TestEveryKnownEventTypeHasRegisteredPayload
 github.com/gastownhall/gascity/internal/api TestHookTimedOutPayloadIsRegisteredWithItsThreeFields
 github.com/gastownhall/gascity/internal/api TestHookTimedOutPayloadOmitsAnEmptySessionID

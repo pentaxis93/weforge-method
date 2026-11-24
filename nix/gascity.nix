@@ -104,7 +104,11 @@ rec {
     # tests it changed run by name. The 7835 patch makes only a long-lived open
     # spend the admission ladder's recover rung: the zombie ladder's cases
     # (internal/beads) and the one-shot case of TestProxiedReopenEscalationLadder
-    # (cmd/gc) run by name.
+    # (cmd/gc) run by name. The spawn-storm patch changes the order's script
+    # to read its pool and id lists through pipes: the order's tests
+    # (examples/gastown, the TestSpawnStormDetect family, which holds the two
+    # cases that pin the pipes) run, after the script's shebang names the
+    # sandbox's bash, since the sandbox has no /usr/bin/env.
     # Release's two skipped tests match the selection by name and resolve a provider
     # through /bin/echo. Main adds StagesUninstalledMergeableCodexHook with
     # the same provider fixture, so its skip also names that test.
@@ -121,6 +125,8 @@ rec {
       go test -count=1 -v ./internal/mail/beadmail -run '^TestCheckRoutesReadsUnreadMessagesForTheGivenRoutes$'
       ${lib.optionalString main "go test -count=1 -v ./internal/beads -run '^(TestNativeReadParityConformance|TestNativeDoltStoreConvertsDefaultPriorityAsP2|TestNativeDoltCreatedFormFollowsTheStore|TestZombieLadder.*)$'"}
       ${lib.optionalString main "go test -count=1 -v ./cmd/gc -run '^TestProxiedReopenEscalationLadder$'"}
+      ${lib.optionalString main "patchShebangs internal/bootstrap/packs/core/assets/scripts/spawn-storm-detect.sh"}
+      ${lib.optionalString main "go test -count=1 -v ./examples/gastown -run '^TestSpawnStormDetect'"}
       go test -count=1 -p "$NIX_BUILD_CORES" ./cmd/gc \
         -run 'Hook|BdTimeoutKills|MailCheck|NudgeDrain|Claim|Demand|ScaleCheck|NamedSession|WorkQuery|RunTarget|GoPredicate|SlotSuffix|TierThree|ControlRow|Agreement|Routed|Topology|Latch|LoadMemo|MeasuredCommands|MemoNeverBegins|EditThenReadBack|ImportInstallIsSeen|BuiltinRefreshThatWrites|RigAddIsSeen|SupervisorLoadsAsUpstream' \
         -skip '^(TestMaterializeProviderOverlays_SkipsMergeableCodexHook|TestPrepareTemplateResolution_LaterOverlayLayerOverridesManagedHook${lib.optionalString main "|TestMaterializeProviderOverlays_StagesUninstalledMergeableCodexHook"})$'

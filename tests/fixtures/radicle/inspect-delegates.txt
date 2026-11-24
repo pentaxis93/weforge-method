@@ -1,0 +1,2 @@
+did:key:z6MkjEYKfazzCwDLsYZ3S4Qmz2AA1hF5wP4U6KQynMBtxPRU (factory)
+did:key:z6MkiQn6kcdN7LnppZxMMVrgpAKmVBc8WD8dqqrbu4B2yEXN (owner)

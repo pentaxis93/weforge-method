@@ -1,0 +1,105 @@
+{
+  "title": "om revision",
+  "author": {
+    "id": "did:key:z6MkjEYKfazzCwDLsYZ3S4Qmz2AA1hF5wP4U6KQynMBtxPRU"
+  },
+  "state": {
+    "status": "open"
+  },
+  "target": "delegates",
+  "labels": [],
+  "merges": {},
+  "revisions": {
+    "5ae817aa7d7e060b97169b67b6f97443d6c40666": {
+      "id": "5ae817aa7d7e060b97169b67b6f97443d6c40666",
+      "author": {
+        "id": "did:key:z6MkjEYKfazzCwDLsYZ3S4Qmz2AA1hF5wP4U6KQynMBtxPRU"
+      },
+      "description": [
+        {
+          "author": "z6MkjEYKfazzCwDLsYZ3S4Qmz2AA1hF5wP4U6KQynMBtxPRU",
+          "timestamp": 1795152363000,
+          "body": "isolated patch",
+          "embeds": []
+        }
+      ],
+      "base": "4921f5eb6ae75e26a034033dcfe6df6c856939aa",
+      "oid": "2ae389e3811eedf256bca64ee05e0a1265088fb5",
+      "discussion": {
+        "comments": {
+          "8a04fe04316199569b8bc1ae9a046c027601f02f": {
+            "author": "z6MkjEYKfazzCwDLsYZ3S4Qmz2AA1hF5wP4U6KQynMBtxPRU",
+            "reactions": [],
+            "resolved": false,
+            "body": "A first paragraph.\n\nA second paragraph.",
+            "edits": [
+              {
+                "author": "z6MkjEYKfazzCwDLsYZ3S4Qmz2AA1hF5wP4U6KQynMBtxPRU",
+                "timestamp": 1795152371000,
+                "body": "A first paragraph.\n\nA second paragraph.",
+                "embeds": []
+              }
+            ]
+          },
+          "d3c51e288cebe718df96d005172994a13983492b": {
+            "author": "z6MkjEYKfazzCwDLsYZ3S4Qmz2AA1hF5wP4U6KQynMBtxPRU",
+            "reactions": [],
+            "resolved": false,
+            "body": "quiet one",
+            "edits": [
+              {
+                "author": "z6MkjEYKfazzCwDLsYZ3S4Qmz2AA1hF5wP4U6KQynMBtxPRU",
+                "timestamp": 1795152376000,
+                "body": "quiet one",
+                "embeds": []
+              }
+            ]
+          }
+        },
+        "timeline": [
+          "8a04fe04316199569b8bc1ae9a046c027601f02f",
+          "d3c51e288cebe718df96d005172994a13983492b"
+        ]
+      },
+      "reviews": {
+        "z6MkjEYKfazzCwDLsYZ3S4Qmz2AA1hF5wP4U6KQynMBtxPRU": {
+          "id": "315d3ead77b4237b47e9364b19216f8786ba3a14",
+          "author": {
+            "id": "did:key:z6MkjEYKfazzCwDLsYZ3S4Qmz2AA1hF5wP4U6KQynMBtxPRU"
+          },
+          "verdict": "accept",
+          "summary": [
+            {
+              "author": "z6MkjEYKfazzCwDLsYZ3S4Qmz2AA1hF5wP4U6KQynMBtxPRU",
+              "timestamp": 1795152371000,
+              "body": "Review: accept, at 2ae389e3811eedf256bca64ee05e0a1265088fb5, fingerprint sha256:8f36c9ebacffcc249fe6b063db97afa8b17afab3229289810b9388663db4c4d0.\n\nThis is the factory's own review, made by a separate session of the factory, and not a second person's approval.\n\nThe isolated revision's review summary.",
+              "embeds": []
+            }
+          ],
+          "comments": {
+            "comments": {},
+            "timeline": []
+          },
+          "labels": [],
+          "timestamp": 1795152371000
+        }
+      },
+      "timestamp": 1795152363000,
+      "resolves": [],
+      "reactions": []
+    }
+  },
+  "assignees": [],
+  "timeline": [
+    "5ae817aa7d7e060b97169b67b6f97443d6c40666",
+    "315d3ead77b4237b47e9364b19216f8786ba3a14",
+    "8a04fe04316199569b8bc1ae9a046c027601f02f",
+    "d3c51e288cebe718df96d005172994a13983492b"
+  ],
+  "reviews": {
+    "315d3ead77b4237b47e9364b19216f8786ba3a14": [
+      "5ae817aa7d7e060b97169b67b6f97443d6c40666",
+      "z6MkjEYKfazzCwDLsYZ3S4Qmz2AA1hF5wP4U6KQynMBtxPRU"
+    ]
+  }
+}

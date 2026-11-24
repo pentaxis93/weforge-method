@@ -2222,3 +2222,460 @@ fn repository_defaults_to_current_directory() {
     assert_eq!(result.status, 0, "{}", result.stderr);
     assert_eq!(payload, json!({"branch": "main", "head": BASE}));
 }
+
+// What is written on a patch, and the factory's answer there (the owner's word).
+
+/// The node of the isolated Radicle home that made `patch-code-comments.json`:
+/// it wrote every entry of that capture, and is the running node of the tests
+/// that read it.
+const PROBE: &str = "did:key:z6MkfsAdGEJtTNMsQuNPA21qovAgF2hUq1VNhsqSeq4xs67N";
+/// The trial's factory node, the owner's first device (a delegate) and the
+/// owner's second device (no delegate), as `patch-comments-reviews-edits.json`
+/// names them.
+const TRIAL_OWNER_FIRST: &str = "did:key:z6MkebQLW31btoWvg9YJgwy1NX5Xj1QkuxaH6skgy1s5tG3r";
+const TRIAL_OWNER_SECOND: &str = "did:key:z6MksfaLQV6dhoqjBfc5Ug3XDHu3LwB2EkvmRvw2XQW6zRgk";
+/// A node that is neither the factory's, the owner's, nor a delegate.
+const NOBODY: &str = "did:key:z6MkjEYKfazzCwDLsYZ3S4Qmz2AA1hF5wP4U6KQynMBtxPRU";
+/// The comment of `patch-comments-reviews-edits.json` that its owner edited,
+/// and the one written from the owner's second device.
+const EDITED_COMMENT: &str = "991a1afe4843a45b06875a6f123dc435c06ab320";
+const SECOND_DEVICE_COMMENT: &str = "9ab1a5245d5318b5863a050c2f24b51475de96f7";
+
+impl Forge {
+    /// `rad inspect --delegates`, as the node prints it.
+    fn delegates_answer(&mut self, lines: &[String]) {
+        self.answer(
+            "rad",
+            &v!["inspect", "--delegates"],
+            &format!("{}\n", lines.join("\n")),
+        );
+    }
+
+    /// The patch as the running node `factory` reads it, with the delegates
+    /// it lists.
+    fn comments_answers(&mut self, obj: Value, factory: &str, delegates: &[&str]) {
+        self.object_answer_as(Some(obj), factory);
+        let lines: Vec<String> = delegates.iter().map(|d| format!("{d} (alias)")).collect();
+        self.delegates_answer(&lines);
+    }
+}
+
+fn entries_of(payload: &Value) -> Vec<Value> {
+    payload["entries"].as_array().expect("entries").clone()
+}
+
+fn entry<'a>(entries: &'a [Value], id: &str) -> &'a Value {
+    entries
+        .iter()
+        .find(|entry| entry["id"] == id)
+        .unwrap_or_else(|| panic!("no entry {id} in {entries:?}"))
+}
+
+#[test]
+fn radicle_comments_reads_revisions_reviews_and_code() {
+    // Captured with rad 1.10.3: a revision's comments (one of several
+    // paragraphs, one that begins with a dash), a review, a comment on code
+    // made on the review and one made on the revision.
+    let mut f = Forge::new();
+    f.comments_answers(captured("patch-code-comments.json"), PROBE, &[PROBE]);
+    let (result, payload) = run_args(&mut f, &["comments", PATCH]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    let one =
+        |kind: &str, id: &str, at: &str, text: &str, verdict: Value, path: Value, line: Value| {
+            json!({"kind": kind, "id": id, "author": PROBE, "at": at, "version": at, "text": text,
+            "verdict": verdict, "path": path, "line": line,
+            "factory": true, "counts": true, "owner": false})
+        };
+    let (n, nv) = (Value::Null, Value::Null);
+    assert_eq!(
+        payload,
+        json!({"entries": [
+            one("comment", "69262de2e8c1fbbcbc80fd03478b8fca5722992c",
+                "2026-11-24T20:59:44.000Z", "one\n\ntwo", nv.clone(), n.clone(), n.clone()),
+            one("comment", "351d79ed0c5b0c5c43630be261d37eaed4a4ad98",
+                "2026-11-24T21:00:39.000Z", "- item\n\n--flag two", nv.clone(), n.clone(), n.clone()),
+            one("comment", "b6c62140d1769c0a8fecafe78708aba8007706c6",
+                "2026-11-24T21:00:39.000Z", "indented\nline two", nv.clone(), n.clone(), n.clone()),
+            one("review", "f8f5f4a59e2f2b75b2cf877b4f6d427bb02ffbe1",
+                "2026-11-24T21:00:57.000Z", "fine", json!("accept"), n.clone(), n.clone()),
+            one("code", "485a4db78eb538f30754be89194e0b512dbd5354",
+                "2026-11-24T21:01:03.000Z", "a code remark", nv.clone(), json!("src/a.rs"), json!(3)),
+            one("code", "33658dac80ca0bca24e6199ff8966e3052538f6a",
+                "2026-11-24T21:01:03.000Z", "a revision code remark", nv, json!("src/b.rs"), json!(7)),
+        ]})
+    );
+    // Reads only: the patch, the node's identity and the delegates.
+    assert!(f.calls().iter().all(|c| c["tool"] == "rad"));
+    assert!(
+        f.calls()
+            .iter()
+            .all(|c| c["argv"][0] != "patch" && c["argv"][0] != "sync")
+    );
+}
+
+#[test]
+fn a_radicle_edit_changes_the_version() {
+    // Fact 10: an edit adds an entry with a new timestamp, and the text and the
+    // version are the last edit's. The same comment before its second edit has
+    // the first one's.
+    let after = captured("patch-comments-reviews-edits.json");
+    let mut before = after.clone();
+    let revision = after["timeline"][0].as_str().unwrap().to_string();
+    before["revisions"][&revision]["discussion"]["comments"][EDITED_COMMENT]["edits"]
+        .as_array_mut()
+        .unwrap()
+        .pop();
+    let mut seen = Vec::new();
+    for obj in [before, after] {
+        let mut f = Forge::new();
+        f.comments_answers(obj, TRIAL_FACTORY, &[TRIAL_FACTORY, TRIAL_OWNER_FIRST]);
+        let (result, payload) = run_args(&mut f, &["comments", PATCH]);
+        assert_eq!(result.status, 0, "{}", result.stderr);
+        let entries = entries_of(&payload);
+        let edited = entry(&entries, EDITED_COMMENT);
+        seen.push((
+            edited["version"].clone(),
+            edited["text"].clone(),
+            edited["at"].clone(),
+        ));
+    }
+    assert_eq!(
+        seen,
+        vec![
+            (
+                json!("2026-11-20T00:53:05.000Z"),
+                json!("own1: a plain comment asking for a change"),
+                json!("2026-11-20T00:53:05.000Z")
+            ),
+            (
+                json!("2026-11-20T00:53:24.000Z"),
+                json!("own1: a plain comment asking for a change, edited"),
+                json!("2026-11-20T00:53:05.000Z")
+            ),
+        ]
+    );
+}
+
+#[test]
+fn the_running_node_s_entries_are_the_factory_s() {
+    // The factory's review and its comments are `factory` and count; the
+    // owner's, a delegate, count and are not `factory`. Nothing in a text
+    // decides it, only the author.
+    let mut f = Forge::new();
+    let self_did = "did:key:z6MkjEYKfazzCwDLsYZ3S4Qmz2AA1hF5wP4U6KQynMBtxPRU";
+    let owner = "did:key:z6MkiQn6kcdN7LnppZxMMVrgpAKmVBc8WD8dqqrbu4B2yEXN";
+    f.owners(&[owner]);
+    let mut obj = captured("patch-review-record-and-comments.json");
+    // The owner answers on the revision.
+    let revision = obj["timeline"][0].as_str().unwrap().to_string();
+    let answer = "e".repeat(40);
+    obj["revisions"][&revision]["discussion"]["comments"][&answer] = json!({
+        "author": owner.strip_prefix("did:key:").unwrap(), "reactions": [], "resolved": false,
+        "body": "an owner's answer",
+        "edits": [{"author": owner.strip_prefix("did:key:").unwrap(),
+                   "timestamp": 1795152400000_u64, "body": "an owner's answer", "embeds": []}]});
+    obj["revisions"][&revision]["discussion"]["timeline"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!(answer));
+    f.object_answer_as(Some(obj), self_did);
+    // `rad inspect --delegates` as captured, aliases and all.
+    let listed = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/radicle/inspect-delegates.txt"),
+    )
+    .unwrap();
+    f.answer("rad", &v!["inspect", "--delegates"], &listed);
+    let (result, payload) = run_args(&mut f, &["comments", PATCH]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    let entries = entries_of(&payload);
+    let flags = |id: &str| {
+        let e = entry(&entries, id);
+        (
+            e["factory"].clone(),
+            e["counts"].clone(),
+            e["owner"].clone(),
+        )
+    };
+    // The review, by the factory's node, is a review and the factory's.
+    let review = entry(&entries, "315d3ead77b4237b47e9364b19216f8786ba3a14");
+    assert_eq!(review["kind"], "review");
+    assert_eq!(review["verdict"], "accept");
+    assert!(review["text"].as_str().unwrap().starts_with(
+        "Review: accept, at 2ae389e3811eedf256bca64ee05e0a1265088fb5, fingerprint sha256:"
+    ));
+    assert_eq!(
+        flags("315d3ead77b4237b47e9364b19216f8786ba3a14"),
+        (json!(true), json!(true), json!(false))
+    );
+    assert_eq!(
+        flags("8a04fe04316199569b8bc1ae9a046c027601f02f"),
+        (json!(true), json!(true), json!(false))
+    );
+    assert_eq!(
+        flags(&answer),
+        (json!(false), json!(true), json!(true)),
+        "the owner is a delegate here, and no mark of the factory's"
+    );
+}
+
+#[test]
+fn both_owner_devices_are_marked_owner_and_only_the_delegate_counts() {
+    // The owner's first device is a delegate; the second is listed as theirs
+    // and is not one (fact 11): `owner` for both, `counts` for the first alone.
+    let mut f = Forge::new();
+    f.owners(&[TRIAL_OWNER_FIRST, TRIAL_OWNER_SECOND]);
+    f.comments_answers(
+        captured("patch-comments-reviews-edits.json"),
+        TRIAL_FACTORY,
+        &[TRIAL_FACTORY, TRIAL_OWNER_FIRST],
+    );
+    let (result, payload) = run_args(&mut f, &["comments", PATCH]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    let entries = entries_of(&payload);
+    assert_eq!(entries.len(), 3);
+    let flags = |id: &str| {
+        let e = entry(&entries, id);
+        (
+            e["factory"].clone(),
+            e["counts"].clone(),
+            e["owner"].clone(),
+        )
+    };
+    assert_eq!(
+        flags(EDITED_COMMENT),
+        (json!(false), json!(true), json!(true))
+    );
+    assert_eq!(
+        flags(SECOND_DEVICE_COMMENT),
+        (json!(false), json!(false), json!(true))
+    );
+    let rejecting = entries.iter().find(|e| e["kind"] == "review").unwrap();
+    assert_eq!(rejecting["verdict"], "reject");
+    assert_eq!(rejecting["author"], TRIAL_OWNER_FIRST);
+    assert_eq!(rejecting["text"], "own1: a rejecting review");
+    assert_eq!(rejecting["owner"], true);
+    // Oldest first.
+    let ats: Vec<&str> = entries.iter().map(|e| e["at"].as_str().unwrap()).collect();
+    let mut sorted = ats.clone();
+    sorted.sort();
+    assert_eq!(ats, sorted);
+}
+
+#[test]
+fn a_stranger_s_comment_neither_counts_nor_is_the_owner_s() {
+    // No delegate and no listed device: the entry is returned, with every flag
+    // false, so the patrol does not wake the Mayor for it and no round starts.
+    let mut f = Forge::new();
+    f.owners(&[TRIAL_OWNER_FIRST]);
+    let mut obj = captured("patch-comments-reviews-edits.json");
+    let revision = obj["timeline"][0].as_str().unwrap().to_string();
+    let nobody = NOBODY.strip_prefix("did:key:").unwrap();
+    let comment = &mut obj["revisions"][&revision]["discussion"]["comments"][SECOND_DEVICE_COMMENT];
+    comment["author"] = json!(nobody);
+    comment["edits"][0]["author"] = json!(nobody);
+    f.comments_answers(obj, TRIAL_FACTORY, &[TRIAL_FACTORY, TRIAL_OWNER_FIRST]);
+    let (result, payload) = run_args(&mut f, &["comments", PATCH]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    let entries = entries_of(&payload);
+    let stranger = entry(&entries, SECOND_DEVICE_COMMENT);
+    assert_eq!(stranger["author"], NOBODY);
+    assert_eq!(
+        (
+            &stranger["factory"],
+            &stranger["counts"],
+            &stranger["owner"]
+        ),
+        (&json!(false), &json!(false), &json!(false))
+    );
+}
+
+#[test]
+fn a_comment_that_quotes_a_review_record_is_not_the_factory_s() {
+    // A reply that quotes the review's record is a comment by its own author:
+    // the record's fixed part marks a review, and no text marks the factory.
+    let mut f = Forge::new();
+    let factory = "did:key:z6MkjEYKfazzCwDLsYZ3S4Qmz2AA1hF5wP4U6KQynMBtxPRU";
+    let owner = "did:key:z6MkiQn6kcdN7LnppZxMMVrgpAKmVBc8WD8dqqrbu4B2yEXN";
+    f.owners(&[owner]);
+    let mut obj = captured("patch-review-record-and-comments.json");
+    let revision = obj["timeline"][0].as_str().unwrap().to_string();
+    let record = obj["revisions"][&revision]["reviews"][factory.strip_prefix("did:key:").unwrap()]
+        ["summary"][0]["body"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let quoted = "f".repeat(40);
+    let who = owner.strip_prefix("did:key:").unwrap();
+    obj["revisions"][&revision]["discussion"]["comments"][&quoted] = json!({
+        "author": who, "reactions": [], "resolved": false, "body": record,
+        "edits": [{"author": who, "timestamp": 1795152500000_u64, "body": record, "embeds": []}]});
+    obj["revisions"][&revision]["discussion"]["timeline"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!(quoted));
+    f.object_answer_as(Some(obj), factory);
+    f.delegates_answer(&[format!("{factory} (factory)")]);
+    let (result, payload) = run_args(&mut f, &["comments", PATCH]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    let entries = entries_of(&payload);
+    let reply = entry(&entries, &quoted);
+    assert_eq!(reply["kind"], "comment");
+    assert_eq!(reply["text"], record.as_str());
+    assert_eq!(reply["verdict"], Value::Null);
+    assert_eq!(
+        (&reply["factory"], &reply["counts"], &reply["owner"]),
+        (&json!(false), &json!(false), &json!(true))
+    );
+    let own = entry(&entries, "315d3ead77b4237b47e9364b19216f8786ba3a14");
+    assert_eq!(
+        (&own["kind"], &own["factory"]),
+        (&json!("review"), &json!(true))
+    );
+}
+
+#[test]
+fn comments_reads_an_archived_patch() {
+    let mut obj = captured("patch-comments-reviews-edits.json");
+    obj["state"] = json!({"status": "archived"});
+    let mut f = Forge::new();
+    f.comments_answers(obj, TRIAL_FACTORY, &[TRIAL_FACTORY, TRIAL_OWNER_FIRST]);
+    let (result, payload) = run_args(&mut f, &["comments", PATCH]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(entries_of(&payload).len(), 3);
+}
+
+#[test]
+fn comments_with_unreadable_settings_marks_no_owner_and_says_so_once() {
+    // A settings file that cannot be read is no failure: nobody is the owner.
+    let mut f = Forge::new();
+    fs::write(f.root().join("radicle.toml"), "owner_dids = 3\n").unwrap();
+    f.comments_answers(
+        captured("patch-comments-reviews-edits.json"),
+        TRIAL_FACTORY,
+        &[TRIAL_FACTORY, TRIAL_OWNER_FIRST],
+    );
+    let (result, payload) = run_args(&mut f, &["comments", PATCH]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert!(entries_of(&payload).iter().all(|e| e["owner"] == false));
+    assert_eq!(result.stderr.matches("could not be read").count(), 1);
+}
+
+#[test]
+fn radicle_comment_writes_on_the_newest_revision_and_answers_its_id() {
+    // Fact 21: the quiet output's first line is the comment's identifier; each
+    // paragraph is one message, so that one that begins with a dash is a value.
+    let mut f = Forge::new();
+    let mut obj = captured("patch-comments-reviews-edits.json");
+    // A newer revision, by the owner, then a timeline entry that is no revision.
+    let newest = "d".repeat(40);
+    let oldest = obj["timeline"][0].as_str().unwrap().to_string();
+    obj["revisions"][&newest] = obj["revisions"][&oldest].clone();
+    obj["revisions"][&newest]["id"] = json!(newest);
+    obj["timeline"].as_array_mut().unwrap().push(json!(newest));
+    obj["timeline"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!("0".repeat(40)));
+    f.object_answer_as(Some(obj), TRIAL_FACTORY);
+    let quiet = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/radicle/patch-comment-quiet.txt"),
+    )
+    .unwrap();
+    let paragraphs = [
+        "- First, with a dash",
+        "Second\nwrapped paragraph.",
+        "--Third.",
+    ];
+    let mut write = vv!["patch", "comment", newest, "-q"];
+    write.extend(paragraphs.iter().map(|p| format!("--message={p}")));
+    f.answer("rad", &write, &quiet);
+    f.announce_answer(0);
+    fs::write(
+        &f.body,
+        "- First, with a dash\n\nSecond\nwrapped paragraph.\n\n\n--Third.\n",
+    )
+    .unwrap();
+    let body = f.body.display().to_string();
+    let (result, payload) = run_args(&mut f, &["comment", PATCH, "--body-file", &body]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(
+        payload,
+        json!({"id": "a3b519b25f28417d9f76fa6b199d52102850a588", "announced": true})
+    );
+    let calls = f.calls();
+    let last = calls.last().unwrap();
+    assert_eq!(
+        last["argv"],
+        json!(["sync", "--announce", "--replicas", "1"])
+    );
+}
+
+#[test]
+fn comment_on_a_patch_the_node_no_longer_holds_is_refused_gone() {
+    let mut f = Forge::new();
+    f.answer("rad", &v!["inspect", "--rid"], &format!("{RID}\n"));
+    f.answer_full(
+        "rad",
+        &v![
+            "cob",
+            "show",
+            "--repo",
+            RID,
+            "--type",
+            "xyz.radicle.patch",
+            "--object",
+            PATCH
+        ],
+        "",
+        "✗ Error: revspec '33dc1b7f45f58baa0f809156acb2c6cf745c73d0' not found; class=Reference (4); code=NotFound (-3)\n",
+        1,
+    );
+    let body = f.body.display().to_string();
+    let (result, payload) = run_args(&mut f, &["comment", PATCH, "--body-file", &body]);
+    assert_eq!(result.status, 3, "{}", result.stderr);
+    assert_eq!(payload, json!({"refused": "gone"}));
+    assert!(
+        f.calls()
+            .iter()
+            .all(|c| c["argv"][0] != "patch" && c["argv"][0] != "sync"),
+        "nothing was written or announced"
+    );
+}
+
+#[test]
+fn comment_that_fails_for_another_reason_is_an_error_not_gone() {
+    let mut f = Forge::new();
+    f.answer("rad", &v!["inspect", "--rid"], &format!("{RID}\n"));
+    f.answer_full(
+        "rad",
+        &v![
+            "cob",
+            "show",
+            "--repo",
+            RID,
+            "--type",
+            "xyz.radicle.patch",
+            "--object",
+            PATCH
+        ],
+        "",
+        "✗ Error: the object database is locked\n",
+        1,
+    );
+    let body = f.body.display().to_string();
+    let (result, payload) = run_args(&mut f, &["comment", PATCH, "--body-file", &body]);
+    assert_eq!(result.status, 1);
+    assert!(payload["error"].as_str().unwrap().contains("locked"));
+}
+
+#[test]
+fn comment_refuses_an_empty_body_before_reading_the_forge() {
+    let mut f = Forge::new();
+    fs::write(&f.body, "  \n\n").unwrap();
+    let body = f.body.display().to_string();
+    let (result, payload) = run_args(&mut f, &["comment", PATCH, "--body-file", &body]);
+    assert_eq!(result.status, 1);
+    assert!(payload["error"].as_str().unwrap().contains("empty"));
+    assert_eq!(f.calls(), Vec::<Value>::new());
+}

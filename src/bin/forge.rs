@@ -57,6 +57,16 @@ enum Verb {
         #[arg(long)]
         fetch: bool,
     },
+    /// What is written on a patch, oldest first, with whose each entry is.
+    Comments {
+        id: String,
+    },
+    /// Write one comment on the patch, as written, under the factory's identity.
+    Comment {
+        id: String,
+        #[arg(long, required = true)]
+        body_file: String,
+    },
     Merge {
         id: String,
     },
@@ -159,6 +169,8 @@ fn execute(cli: &Cli) -> Result<Value, ForgeError> {
         Verb::DefaultBranch => adapter.default_branch(),
         Verb::State { id, fetch: false } => adapter.state(id),
         Verb::State { id, fetch: true } => adapter.state_fetched(id),
+        Verb::Comments { id } => adapter.comments(id),
+        Verb::Comment { id, body_file } => adapter.comment(id, body_file),
         Verb::Merge { id } => adapter.merge(id),
         Verb::Delete { id } => adapter.delete(id),
     }

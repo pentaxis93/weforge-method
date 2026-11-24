@@ -1,0 +1,2 @@
+a3b519b25f28417d9f76fa6b199d52102850a588
+✗ Hint: Node is stopped. To announce changes to the network, start it with `rad node start`.

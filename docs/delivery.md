@@ -186,6 +186,96 @@ audit described in
 [ADR 0024](adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md);
 the `pin` order opens it itself.
 
+### The weekly rebase
+
+The city's `gc` follows upstream main, so once a week the main line
+(`nix/gascity-main/`) moves to main's newest commit.
+[ADR 0036](adr/0036-the-pack-builds-gas-city-from-upstream-main-rebased-weekly.md)
+records the decision and the [design](superpowers/specs/2026-11-22-gc-main-lane-design.md)
+gives the reasons. The first rebase waits until stage 2 of the move has its
+judged reading. The Mayor chooses the day, outside a reading, since the suite,
+the build and the scratch cities load the machine; start each long command
+detached and read its log, as the heavy work in
+[Readings, deploys and lane changes](#readings-deploys-and-lane-changes)
+requires.
+
+Rebase in this order, each step from the pack's checkout:
+
+1. Read the newest main commit's values with
+   `nix/gascity-series.sh base <commit>`, which prints `rev`, `hash`,
+   `commitTime`, `commitDate` and `nextPatch` and writes nothing. Write them
+   to `nix/gascity-main/base.json`.
+2. Unpack the new base and apply the series with
+   `nix/gascity-series.sh checkout --line main <dir>`. The routine applies
+   each patch with its own `git am` and stops at the first that conflicts,
+   leaving `<dir>` with that patch half applied and the later ones not applied.
+   Resolve the conflict in `<dir>`, keeping the patch's intent and its tests,
+   stage the files and run `git -C <dir> am --continue`. Then apply each
+   later entry of `series.txt`, in its order, with
+   `git -C <dir> am <absolute path of nix/gascity-main/gascity-<name>.patch>`,
+   and resolve any further conflict the same way. A conflict that the patch's
+   own intent does not settle refuses the week; never redesign a patch to
+   finish the rebase. A patch that upstream has merged is skipped
+   (`git -C <dir> am --skip`) and not applied: remove its line from
+   `series.txt` and its patch file, and retire its ledger row in
+   `docs/upstream/departures.md`. Only when every retained entry is applied
+   write the patch files with `nix/gascity-series.sh export --line main <dir>`,
+   which refuses a checkout whose commits after `series-base` are not as many
+   as the entries of `series.txt`. A patch is never edited by hand.
+3. Run `nix/gascity-series.sh base-test --line main <dir>`, which runs the
+   suite on main without the series. Each failure it prints that
+   `nix/gascity-main/test-baseline.txt` lacks is investigated. Enter it with
+   its reason (an environment the routine lacks, a test that fails at random),
+   or refuse the week. Check the build's test subset in `nix/gascity.nix`
+   against main's tests by name, since upstream renames tests, and keep
+   `must-pass.txt` true to them.
+4. Run `nix/gascity-series.sh test --line main <dir>`, which runs the suite
+   with the series and fails on any failure outside the baseline and on any
+   must-pass test that failed.
+5. Build `.#gc-unwrapped-main`, which prints
+   `<next patch>-main.<commit date>+<series>` as its version.
+
+Prove the build in a scratch city by the proving's weekly form: the checks
+that main's reads agree between the lanes, that a write from bd beside the
+supervisor shows within a patrol interval, that no `gc` process writes to the
+metrics spool, the counts above, the embedded packs' digests, what the pack's
+programs parse, what main leaves behind in `GC_HOME` and the city's `.gc`, and
+the way back rehearsed with work in flight. These are checks 1, 3 and 8 to 13
+of the [design's proving](superpowers/specs/2026-11-22-gc-main-lane-design.md#the-proving).
+Run the others as well where the week's diff touches what they test, each
+judged on the diff's files.
+
+Deliver the week as any other change, by the Procedure above and under
+[Readings, deploys and lane changes](#readings-deploys-and-lane-changes).
+The benchmark's triggered reading of the new side is then judged twice: against
+the previous side, and against R2, the stage 2 reading kept in `docs/evidence/`
+and fixed as the reference. Both use the same rule: every timed measure's median
+is at most 1.2 times the reference's, and each bd rate is at most 1.2 times
+R2's. A week that fails either is turned back by reverting
+`nix/gascity-main/` to the week before and delivering the revert the same way.
+
+Three kinds of week are refused, and go to the operator through the liaison
+with the proving's findings:
+
+- a week that raises the bd floor in `deps.env`;
+- a week that raises the beads library's version in `go.mod`;
+- a week whose proving finds a change to the stores' schema.
+
+Each of these touches the stores that the way back reads. A week that changes
+only the Go version is delivered as usual, since 1.5.1's closure is kept by its
+GC root, unless its proving finds that it changes what the way back reads.
+
+A week that is refused, fails the routine or fails a check leaves the city on
+its build. Record it on a bead labelled `gc-main-lane`; where upstream is at
+fault, the Mayor files it upstream. Two weeks refused in a row go to the
+liaison.
+
+Each week's bead records its cost: the conflicts met, the patches reworked and
+the hours spent. The costs are the measure of whether following main is worth
+keeping, so three conflicting rebases in a row reopen the fork question, which
+goes to the operator through the liaison with those costs, since a fork is the
+operator's to decide.
+
 ## Where the pack's formulas win
 
 Gas City resolves a formula name to the highest formula layer that defines it,

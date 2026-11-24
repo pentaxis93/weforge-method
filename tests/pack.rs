@@ -1680,3 +1680,38 @@ exit "$(cat "$FIXTURE_ROOT/go.status")"
         "each suite must launch its test binary with local runtime temporaries"
     );
 }
+
+#[test]
+fn delivery_gives_the_weekly_rebase_its_procedure() {
+    let delivery = fs::read_to_string(Path::new(ROOT).join("docs/delivery.md")).unwrap();
+    let start = delivery
+        .lines()
+        .position(|line| line.starts_with('#') && line.contains("The weekly rebase"))
+        .expect("docs/delivery.md has no heading `The weekly rebase`");
+    let section: String = delivery
+        .lines()
+        .skip(start + 1)
+        .take_while(|line| !line.starts_with("## "))
+        .collect::<Vec<_>>()
+        .join("\n");
+    // The section names each routine verb and each rule the weekly rebase turns on.
+    for entry in [
+        "nix/gascity-series.sh",
+        "base-test",
+        "checkout --line main",
+        "test --line main",
+        "nix/gascity-main/",
+        "deps.env",
+        "go.mod",
+        "R2",
+        "1.2 times",
+        "gc-main-lane",
+        "liaison",
+        "Readings, deploys and lane changes",
+    ] {
+        assert!(
+            section.contains(entry),
+            "The weekly rebase in docs/delivery.md omits {entry}"
+        );
+    }
+}

@@ -7,6 +7,7 @@ capacity bead.
 
 ```sh
 gc weforge-method route show
+gc weforge-method route assign <part|city> [--implement <provider>] [--review <provider>] [--move <kind>=<up|down>] [--reason <text>]
 gc weforge-method route set <group|role> <model> --reason <text> [--rig <rig>]
 gc weforge-method route prove --rig <rig|city> <group>=<model> [<group>=<model> ...]
 gc weforge-method route proved <task> --merge <commit>
@@ -46,6 +47,33 @@ because `city.toml` includes it. The fragment always holds every role of the
 table, including the defaults beneath overrides. Writers serialize their
 state read, writes and reload through a lock; a lock unavailable for thirty
 seconds is a refusal. Keep the included fragment in place.
+
+## In a table of kinds
+
+A table that holds `[policy]` names kinds of work, not groups, and the tool
+reads it differently. `show` lists each convoy kind (`implement`, `review`,
+`upkeep`) with its tier, each provider's model at that tier with its standing,
+each rig's standing assignment and each open proof. A pair's standing is read
+by its kind, at the effort of the model's class.
+
+`route set` is refused: moving a group between providers for the city retires
+as the Mayor's lever, and `assign` stands in its place.
+
+`assign` chooses the providers a part's build runs on. The part's rig is the
+rig its id's prefix names; `city` assigns upkeep. Where the Mayor names a
+provider with `--implement` or `--review`, or a one-tier move with `--move`,
+`--reason` is required. Otherwise the providers are chosen by the meters' room:
+implement on the provider with most room, review on another, both on one where
+the city holds one provider, and nothing chosen, with the Mayor asked to name
+the providers, where no meter is fresh. A rig whose assigned build is running
+keeps its assignment. Only then are the chosen models read through their
+standing: where one is unproven or due a smoke test, `assign` prints the
+`route prove` to run for that pair and changes nothing. Otherwise it writes the
+assignment to the routes state and the fragment, comments on the part, and
+reloads softly. It is refused in a table of today's shape.
+
+The card's `Routes` line shows the same tiers, standings and assignments; see
+the [capacity help](../capacity/help.md).
 
 ## Run and end a proof
 
@@ -87,6 +115,12 @@ them:
 
 ```text
 set: <group|role> <model>@<effort> for <the city|rig>
+assigned: <rig|city> implement <model>@<effort> on <provider>, review <model>@<effort> on <provider>
+meter: <provider> <word>
+stands: <rig> runs <part's build>; the new build runs on it
+one model: <why>
+prove: route prove --rig <rig> <pairs>
+recorded: <part>
 opened: route-proof <task>
 sling: <formula> in <rig>, alone, until the proof ends
 closed: route-proof <task> <proved|failed>

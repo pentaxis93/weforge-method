@@ -13,7 +13,7 @@ use super::harness::{self, Harness};
 use super::machine::{self, Machine};
 use super::pipeline::{self, Pipeline, Reason, Stage, Stores};
 use super::readings::{self, Reading};
-use super::routes::{self, State};
+use super::routes::{self, State, Usable};
 use super::table::{Class, Shape, Table};
 use crate::clock::Utc;
 use crate::process;
@@ -44,11 +44,46 @@ pub struct Route {
     pub set_apart: usize,
 }
 
+/// One provider's model at a convoy kind's tier, with its standing.
+pub struct KindProvider {
+    pub provider: String,
+    pub model: String,
+    pub effort: Option<String>,
+    pub proof: Proof,
+}
+
+/// A convoy kind in a table of kinds: its tier and the providers that hold a
+/// model at it.
+pub struct KindRoute {
+    pub kind: String,
+    pub tier: String,
+    pub providers: Vec<KindProvider>,
+}
+
+/// What a rig, or `city`, stands assigned for one convoy kind: the provider
+/// and the model it runs there, at the tier the kind's work reaches.
+pub struct Assigned {
+    pub kind: String,
+    pub provider: String,
+    pub tier: String,
+    pub model: String,
+    pub effort: Option<String>,
+    /// The one-tier move the assignment made from the kind's own tier.
+    pub moved: Option<crate::policy::resolve::Move>,
+    /// Whether an open proof gives the assignment, over any ordinary one.
+    pub proof: bool,
+}
+
 pub struct Card {
     pub at: Utc,
     pub pipeline: Pipeline,
     pub burn: Vec<Row>,
     pub routes: Vec<Route>,
+    /// In a table of kinds: each convoy kind with its tier and providers.
+    pub kinds: Vec<KindRoute>,
+    /// In a table of kinds: what each rig, or `city`, stands assigned, by
+    /// kind: an open proof's entries over the ordinary assignment's.
+    pub assignments: BTreeMap<String, Vec<Assigned>>,
     pub warnings: Vec<String>,
     pub machine: Machine,
 }
@@ -67,7 +102,39 @@ pub fn build(
 ) -> Card {
     let standing = routes::standing(table, proofs, harness);
     let mut routes = Vec::new();
+    let mut kinds = Vec::new();
+    let mut assignments = BTreeMap::new();
     let mut warnings = Vec::new();
+    if table.shape() == Shape::Policy {
+        for kind in routes::CONVOY_KINDS {
+            let Ok((class, _, _)) = crate::policy::resolve::tier_of(table, kind) else {
+                continue;
+            };
+            let providers = table
+                .providers
+                .keys()
+                .filter_map(|provider| {
+                    let model = crate::policy::resolve::model_at(table, class, provider)?;
+                    Some(KindProvider {
+                        provider: provider.clone(),
+                        model: model.name.clone(),
+                        effort: model.effort.clone(),
+                        proof: match routes::usable(table, &standing, kind, &model.id) {
+                            Usable::Proven => Proof::Proven,
+                            Usable::Due(_) => Proof::Due,
+                            Usable::Unproven => Proof::Unproven,
+                        },
+                    })
+                })
+                .collect();
+            kinds.push(KindRoute {
+                kind: kind.to_owned(),
+                tier: crate::policy::tier_name(class).to_owned(),
+                providers,
+            });
+        }
+        assignments = assigned(table, state);
+    }
     // A table of the new shape names kinds, not groups, and has no routes
     // for the card to show.
     if table.providers.len() > 1 && table.shape() == Shape::Groups {
@@ -144,9 +211,123 @@ pub fn build(
         burn: burn::rows(table, readings, now),
         pipeline,
         routes,
+        kinds,
+        assignments,
         warnings,
         machine,
     }
+}
+
+/// The assignments each scope stands at, as the fragment writes them: the
+/// ordinary assignment of each kind with its move resolved, then each open
+/// proof's models over those, in the proof's rig, or `city` for upkeep's.
+fn assigned(table: &Table, state: &State) -> BTreeMap<String, Vec<Assigned>> {
+    let mut by_scope: BTreeMap<String, BTreeMap<&'static str, Assigned>> = BTreeMap::new();
+    for (scope, assignment) in &state.assignments {
+        for kind in routes::CONVOY_KINDS {
+            let Some(provider) = assignment.provider_of(kind) else {
+                continue;
+            };
+            let Ok((own, _, _)) = crate::policy::resolve::tier_of(table, kind) else {
+                continue;
+            };
+            let moved = assignment.moves.get(kind).copied();
+            let tier = match moved {
+                Some(direction) => {
+                    match crate::policy::resolve::step(table, kind, own, provider, direction) {
+                        Ok(tier) => tier,
+                        Err(_) => continue,
+                    }
+                }
+                None => own,
+            };
+            let Some(named) = crate::policy::resolve::model_at(table, tier, provider) else {
+                continue;
+            };
+            by_scope.entry(scope.clone()).or_default().insert(
+                kind,
+                Assigned {
+                    kind: kind.to_owned(),
+                    provider: provider.to_owned(),
+                    tier: crate::policy::tier_name(tier).to_owned(),
+                    model: named.name.clone(),
+                    effort: named.effort.clone(),
+                    moved,
+                    proof: false,
+                },
+            );
+        }
+    }
+    for proof in state.proofs.values() {
+        for (name, id) in &proof.pairs {
+            let Some(kind) = routes::kind_of_name(name) else {
+                continue;
+            };
+            let Some(model) = table.model(id) else {
+                continue;
+            };
+            let effort = crate::policy::resolve::model_at(table, model.class, &model.provider)
+                .and_then(|named| named.effort.clone());
+            by_scope.entry(proof.rig.clone()).or_default().insert(
+                kind,
+                Assigned {
+                    kind: kind.to_owned(),
+                    provider: model.provider,
+                    tier: crate::policy::tier_name(model.class).to_owned(),
+                    model: model.name,
+                    effort,
+                    moved: None,
+                    proof: true,
+                },
+            );
+        }
+    }
+    by_scope
+        .into_iter()
+        .map(|(scope, kinds)| {
+            let mut kinds: Vec<_> = kinds.into_values().collect();
+            kinds.sort_by_key(|assigned| {
+                routes::CONVOY_KINDS
+                    .iter()
+                    .position(|kind| *kind == assigned.kind)
+            });
+            (scope, kinds)
+        })
+        .collect()
+}
+
+fn move_word(direction: crate::policy::resolve::Move) -> &'static str {
+    match direction {
+        crate::policy::resolve::Move::Up => "up",
+        crate::policy::resolve::Move::Down => "down",
+    }
+}
+
+fn proof_word(proof: Proof) -> &'static str {
+    match proof {
+        Proof::Proven => "proven",
+        Proof::Due => "smoke test due",
+        Proof::Unproven => "unproven",
+    }
+}
+
+/// `implement on codex (Terra, heavyweight, high, moved up)`: the provider, then
+/// the model, the tier it runs at, its effort, and how the assignment got there.
+fn assigned_text(assigned: &Assigned) -> String {
+    let mut details = vec![assigned.model.clone(), assigned.tier.clone()];
+    details.extend(assigned.effort.clone());
+    if let Some(direction) = assigned.moved {
+        details.push(format!("moved {}", move_word(direction)));
+    }
+    if assigned.proof {
+        details.push("proof".to_owned());
+    }
+    format!(
+        "{} on {} ({})",
+        assigned.kind,
+        assigned.provider,
+        details.join(", ")
+    )
 }
 
 fn counts((closed, total): (usize, usize)) -> Value {
@@ -246,6 +427,45 @@ pub fn json(card: &Card) -> Value {
             })
         })
         .collect();
+    let kinds: Vec<_> = card
+        .kinds
+        .iter()
+        .map(|kind| {
+            json!({
+                "kind": kind.kind,
+                "tier": kind.tier,
+                "providers": kind.providers.iter().map(|provider| json!({
+                    "provider": provider.provider,
+                    "model": provider.model,
+                    "effort": provider.effort,
+                    "proof": proof_word(provider.proof)
+                })).collect::<Vec<_>>()
+            })
+        })
+        .collect();
+    let assignments: serde_json::Map<String, Value> = card
+        .assignments
+        .iter()
+        .map(|(scope, given)| {
+            let kinds: serde_json::Map<String, Value> = given
+                .iter()
+                .map(|assigned| {
+                    (
+                        assigned.kind.clone(),
+                        json!({
+                            "provider": assigned.provider,
+                            "tier": assigned.tier,
+                            "model": assigned.model,
+                            "effort": assigned.effort,
+                            "move": assigned.moved.map(move_word),
+                            "proof": assigned.proof
+                        }),
+                    )
+                })
+                .collect();
+            (scope.clone(), Value::Object(kinds))
+        })
+        .collect();
     let running = &card.pipeline.running;
     let warnings: Vec<_> = card
         .warnings
@@ -264,6 +484,8 @@ pub fn json(card: &Card) -> Value {
         "pipeline": pipeline,
         "burn": burn,
         "routes": routes,
+        "kinds": kinds,
+        "assignments": assignments,
         "warnings": warnings,
         "running": {
             "builds": running.builds,
@@ -554,6 +776,32 @@ pub fn text(card: &Card) -> String {
             .collect();
         out.push_str(&format!("Routes    {}\n", routes.join(" · ")));
     }
+    if !card.kinds.is_empty() {
+        let kinds: Vec<_> = card
+            .kinds
+            .iter()
+            .map(|kind| {
+                let providers: Vec<_> = kind
+                    .providers
+                    .iter()
+                    .map(|provider| format!("{} {}", provider.model, proof_word(provider.proof)))
+                    .collect();
+                format!("{}: {} ({})", kind.kind, kind.tier, providers.join(", "))
+            })
+            .collect();
+        out.push_str(&format!("Routes    {}\n", kinds.join(" · ")));
+    }
+    let standing: Vec<_> = card
+        .assignments
+        .iter()
+        .map(|(scope, given)| {
+            let given: Vec<_> = given.iter().map(assigned_text).collect();
+            format!("{scope}: {}", given.join(", "))
+        })
+        .collect();
+    if !standing.is_empty() {
+        out.push_str(&format!("Routes    assigned {}\n", standing.join(" · ")));
+    }
     for warning in &card.warnings {
         out.push_str(&format!("Routes    warning: {warning}\n"));
     }
@@ -667,14 +915,10 @@ pub fn run(table: &Table, city: &Path, env: &Env, as_json: bool) -> i32 {
         unreadable.push("readings".to_owned());
         Vec::new()
     });
-    let state = if table.shape() == Shape::Groups {
-        routes::load(&dir).unwrap_or_else(|_| {
-            unreadable.push("routes".to_owned());
-            State::default()
-        })
-    } else {
+    let state = routes::load(&dir).unwrap_or_else(|_| {
+        unreadable.push("routes".to_owned());
         State::default()
-    };
+    });
     let (stores, failed) = pipeline::read(city, env);
     unreadable.extend(failed);
     let reader = Store {
@@ -694,7 +938,10 @@ pub fn run(table: &Table, city: &Path, env: &Env, as_json: bool) -> i32 {
     pipeline.unreadable.extend(unreadable);
     pipeline.unreadable.sort();
     pipeline.unreadable.dedup();
-    let (harness, harness_warnings) = if table.providers.len() > 1 && table.shape() == Shape::Groups
+    // A table of kinds reads each provider's harness as `route` does, so a
+    // standing the route command derives as due is not shown as proven.
+    let (harness, harness_warnings) = if table.shape() == Shape::Policy
+        || (table.providers.len() > 1 && table.shape() == Shape::Groups)
     {
         harness::current(table, city, env)
     } else {

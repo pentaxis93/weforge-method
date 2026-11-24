@@ -531,39 +531,205 @@ fn one_provider_has_no_routes_line() {
     }
 }
 
+/// A table of the new shape: classes with an effort, `[policy]`, the convoy
+/// kinds at their tiers, and no groups.
+fn kinds_table() -> String {
+    let mut table: toml::Value = toml::from_str(TABLE).unwrap();
+    table.as_table_mut().unwrap().remove("groups");
+    for (_, class) in table["classes"].as_table_mut().unwrap().iter_mut() {
+        for (_, model) in class.as_table_mut().unwrap().iter_mut() {
+            model
+                .as_table_mut()
+                .unwrap()
+                .insert("effort".into(), toml::Value::String("high".into()));
+        }
+    }
+    let table = table.as_table_mut().unwrap();
+    table.insert(
+        "policy".into(),
+        toml::from_str("speed = \"standard\"\nsecond = \"none\"").unwrap(),
+    );
+    table.insert(
+        "kinds".into(),
+        toml::from_str(
+            "implement = { tier = \"middleweight\" }\n\
+             review = { tier = \"heavyweight\" }\n\
+             upkeep = { tier = \"middleweight\" }",
+        )
+        .unwrap(),
+    );
+    toml::to_string(&table).unwrap()
+}
+
 #[test]
-fn a_table_of_the_new_shape_has_no_routes_line() {
+fn the_card_of_a_table_of_kinds_shows_each_kind_its_tier_its_providers_and_the_assignments() {
     for args in [vec![], vec!["--json"]] {
         let city = CardCity::new();
-        // The table's new shape: classes with an effort, kinds, no groups.
-        let mut table: toml::Value = toml::from_str(TABLE).unwrap();
-        table.as_table_mut().unwrap().remove("groups");
-        for (_, class) in table["classes"].as_table_mut().unwrap().iter_mut() {
-            for (_, model) in class.as_table_mut().unwrap().iter_mut() {
-                model
-                    .as_table_mut()
-                    .unwrap()
-                    .insert("effort".into(), toml::Value::String("high".into()));
+        fs::write(city.city.join("capacity.toml"), kinds_table()).unwrap();
+        // Sonnet proven for implement; Terra proven at an effort the table has
+        // since changed; Sol proven for review; nothing for Opus or upkeep.
+        city.city_rows(json!([{
+            "id":"proved-pair", "status":"closed", "labels":["route-proof"],
+            "created_at":"2026-11-11T00:00:00Z", "metadata":{
+                "weforge.capacity.proof.result":"proved",
+                "weforge.capacity.proof.pairs":
+                    "implement=claude-sonnet-5-5@high implement=gpt-6.1-terra@medium review=gpt-6.1-sol@high",
+                "weforge.capacity.proof.merge":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
             }
-        }
-        table.as_table_mut().unwrap().insert(
-            "policy".into(),
-            toml::from_str("speed = \"standard\"\nsecond = \"none\"").unwrap(),
-        );
+        }]));
         fs::write(
-            city.city.join("capacity.toml"),
-            toml::to_string(&table).unwrap(),
+            city.city.join("state/routes.json"),
+            json!({"assignments":{
+                "workshop":{"implement":"codex","review":"claude","part":"rig-abc","at":"2026-11-12T10:00:00Z"},
+                "annex":{"implement":"codex","moves":{"implement":"up"},"part":"rig-def","at":"2026-11-12T10:30:00Z"},
+                "city":{"upkeep":"claude","part":"city-xyz","at":"2026-11-12T09:00:00Z"}
+            },"proofs":{
+                // Over the workshop's ordinary review assignment on claude.
+                "proof-task-1":{"rig":"workshop","pairs":{"review":"claude-sonnet-5-5"}},
+                // A rig with no ordinary assignment, running its first proof.
+                "proof-task-2":{"rig":"newcomer","pairs":{"implement":"gpt-6.1-terra"}},
+                // The city's upkeep, over its ordinary assignment.
+                "proof-task-3":{"rig":"city","pairs":{"janitor":"gpt-6.1-terra"}}
+            }})
+            .to_string(),
         )
         .unwrap();
-        // A routes state the card would warn of in today's shape is not read.
-        fs::write(city.city.join("state/routes.json"), "not json").unwrap();
         let text = successful(city.card(&args));
+        // The part an assignment was made for is a store id, the Mayor's.
+        assert!(
+            !["rig-abc", "rig-def", "city-xyz", "proof-task"]
+                .iter()
+                .any(|id| text.contains(id)),
+            "{text}"
+        );
+        assert!(
+            !text.contains("proved-pair") && !text.contains("aaaaaaaa"),
+            "{text}"
+        );
         if args.is_empty() {
-            assert!(!text.contains("Routes"), "{text}");
+            let routes: Vec<_> = text
+                .lines()
+                .filter(|l| l.starts_with("Routes    "))
+                .collect();
+            assert!(!routes.is_empty(), "{text}");
+            let routes = routes.join("\n");
+            for expected in [
+                "implement: middleweight (Sonnet proven, Terra smoke test due)",
+                "review: heavyweight (Opus unproven, Sol proven)",
+                "upkeep: middleweight (Sonnet unproven, Terra unproven)",
+                // A proof's model stands over the ordinary assignment's.
+                "workshop: implement on codex (Terra, middleweight, high), review on claude (Sonnet, middleweight, high, proof)",
+                // A move reaches the model of the tier above, not the kind's own.
+                "annex: implement on codex (Sol, heavyweight, high, moved up)",
+                "newcomer: implement on codex (Terra, middleweight, high, proof)",
+                "city: upkeep on codex (Terra, middleweight, high, proof)",
+            ] {
+                assert!(routes.contains(expected), "{expected}\n{text}");
+            }
         } else {
             let data: Value = serde_json::from_str(&text).unwrap();
+            let kinds = data["kinds"].as_array().unwrap();
+            let names: Vec<_> = kinds.iter().map(|k| k["kind"].as_str().unwrap()).collect();
+            assert_eq!(names, ["implement", "review", "upkeep"]);
+            assert_eq!(kinds[0]["tier"], "middleweight");
+            assert_eq!(kinds[1]["tier"], "heavyweight");
+            assert_eq!(
+                kinds[0]["providers"],
+                json!([
+                    {"provider":"claude","model":"Sonnet","effort":"high","proof":"proven"},
+                    {"provider":"codex","model":"Terra","effort":"high","proof":"smoke test due"}
+                ])
+            );
+            assert_eq!(kinds[1]["providers"][0]["proof"], "unproven");
+            assert_eq!(kinds[1]["providers"][1]["proof"], "proven");
+            let given = &data["assignments"];
+            assert_eq!(
+                given["workshop"]["implement"],
+                json!({"provider":"codex","tier":"middleweight","model":"Terra","effort":"high","move":null,"proof":false})
+            );
+            assert_eq!(
+                given["workshop"]["review"],
+                json!({"provider":"claude","tier":"middleweight","model":"Sonnet","effort":"high","move":null,"proof":true})
+            );
+            assert_eq!(
+                given["annex"]["implement"],
+                json!({"provider":"codex","tier":"heavyweight","model":"Sol","effort":"high","move":"up","proof":false})
+            );
+            assert_eq!(
+                given["newcomer"]["implement"],
+                json!({"provider":"codex","tier":"middleweight","model":"Terra","effort":"high","move":null,"proof":true})
+            );
+            assert_eq!(
+                given["city"]["upkeep"],
+                json!({"provider":"codex","tier":"middleweight","model":"Terra","effort":"high","move":null,"proof":true})
+            );
+            assert_eq!(given["city"].as_object().unwrap().len(), 1);
+            assert!(given["workshop"]["implement"].get("part").is_none());
+            // Today's `routes` stays, empty, for a reader of today's JSON.
             assert_eq!(data["routes"], json!([]));
+        }
+    }
+}
+
+/// A table of kinds with Sonnet proven for implement at the table's effort,
+/// the proof recorded under an older claude.
+fn kinds_city_proved_under_an_older_claude() -> CardCity {
+    let city = CardCity::new();
+    fs::write(city.city.join("capacity.toml"), kinds_table()).unwrap();
+    city.city_rows(json!([{
+        "id":"proved-pair", "status":"closed", "labels":["route-proof"],
+        "created_at":"2026-11-11T00:00:00Z", "metadata":{
+            "weforge.capacity.proof.result":"proved",
+            "weforge.capacity.proof.pairs":"implement=claude-sonnet-5-5@high",
+            "weforge.capacity.proof.merge":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "weforge.capacity.proof.harness":"claude=claude@2.1.300"
+        }
+    }]));
+    city
+}
+
+#[test]
+fn a_changed_version_shows_a_kind_s_provider_due() {
+    for args in [vec![], vec!["--json"]] {
+        let city = kinds_city_proved_under_an_older_claude();
+        let text = successful(city.card(&args));
+        if args.is_empty() {
+            assert!(
+                text.contains("implement: middleweight (Sonnet smoke test due, Terra unproven)"),
+                "{text}"
+            );
+        } else {
+            let data: Value = serde_json::from_str(&text).unwrap();
+            assert_eq!(data["kinds"][0]["providers"][0]["proof"], "smoke test due");
+            assert_eq!(data["kinds"][0]["providers"][1]["proof"], "unproven");
             assert_eq!(data["warnings"], json!([]));
+        }
+    }
+}
+
+#[test]
+fn an_unreadable_harness_is_a_warning_on_the_card_of_kinds() {
+    for args in [vec![], vec!["--json"]] {
+        let city = kinds_city_proved_under_an_older_claude();
+        let mut fixture: Value = serde_json::from_slice(&fs::read(&city.answers).unwrap()).unwrap();
+        fixture[json!(["claude", ["--version"]]).to_string()] =
+            json!([{"code":1,"stderr":"version unavailable"}]);
+        fs::write(&city.answers, fixture.to_string()).unwrap();
+        let text = successful(city.card(&args));
+        let warning = "cannot read claude's harness version; its pairs are read by effort alone";
+        if args.is_empty() {
+            assert!(
+                text.contains(&format!("Routes    warning: {warning}\n")),
+                "{text}"
+            );
+            assert!(
+                text.contains("implement: middleweight (Sonnet proven,"),
+                "{text}"
+            );
+        } else {
+            let data: Value = serde_json::from_str(&text).unwrap();
+            assert_eq!(data["warnings"], json!([warning]));
+            assert_eq!(data["kinds"][0]["providers"][0]["proof"], "proven");
         }
     }
 }

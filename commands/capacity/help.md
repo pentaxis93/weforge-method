@@ -56,6 +56,20 @@ output. The program starts at `Queues` and reports facts from these sources:
   Proofs and audits come from the city's store; routes come from `routes.json`,
   using table defaults when absent. Closed proof entries still in that state warn
   by rig and group. A city with one provider has no Routes line.
+  In a city whose table names kinds, the line shows each convoy kind's tier
+  with each provider's model at it and that model's proof, as `implement:
+  middleweight (Sonnet proven, Terra smoke test due)`, and a second `Routes`
+  line gives each rig's standing assignment, as `assigned workshop: implement on
+  codex (Terra, middleweight, high), review on claude (Sonnet, middleweight,
+  high, proof)`: the provider, then the model, the tier it runs at, its effort,
+  `moved up` or `moved down` where the Mayor moved the kind a tier, and `proof`
+  where an open proof, not the ordinary assignment, gives it. A rig running its
+  first proof shows it alone. It names no part or proof task: those are store
+  ids. The routes state is read in both shapes, and an unreadable one is named
+  as `unreadable: routes`. The proof shown is the one `route` derives: the card
+  reads each provider's current harness, so a proof recorded under another
+  command or version shows `smoke test due`, and a harness it cannot read is
+  a `Routes    warning:` line, its proofs read by effort alone.
 - `Running`: the running convoy builds and their rigs, charged hands working
   parts or their tasks, and brainstorms in progress. No count holds them: the
   Mayor judges the machine from the next line.
@@ -104,7 +118,15 @@ warning says to remove it.
   format.
 - `routes`: `group`, `model` (the city model's capacity class name), `alternate`
   (its display name), `proven` for the alternate, and `set_apart`. A single
-  provider gives an empty array.
+  provider, and a table of kinds, give an empty array.
+- `kinds`: in a table of kinds, one object per convoy kind with `kind`, `tier`
+  and `providers`, each with `provider`, `model`, `effort` and `proof` (`proven`,
+  `smoke test due` or `unproven`); an empty array otherwise.
+- `assignments`: in a table of kinds, an object by rig, or `city`, holding for
+  each kind it stands assigned (`implement`, `review`, `upkeep`) the `provider`,
+  the `tier` it runs at after any move, its `model` and `effort`, `move` (`up`,
+  `down` or null) and `proof` (true where an open proof gives it); an empty
+  object otherwise.
 - `warnings`: route warnings and `unreadable: <scope>` messages. JSON remains
   one object even when a scope cannot be read.
 - `running`: `builds`, `rigs`, `hands`, `brainstorms`.

@@ -384,10 +384,15 @@ tier, reason, tie, roles and formula. The `weforge-policy` program runs as
 `gc weforge-method policy`: `policy show` prints
 what each kind runs on and `policy resolve <kind>` turns one into a provider,
 model and effort. A city's policy takes effect when its table holds `[policy]`;
-in a table of today's shape `policy` says the city has no policy yet, and in
-the new shape `route` refuses every form and the card shows no routes, until
-the route tool reads kinds. In the new shape `policy apply` writes `routes.toml`
-with an entry for every agent the city lists at its kind's tier, and what every
+in a table of today's shape `policy` says the city has no policy yet. In the
+new shape `route show` lists each convoy kind's tier, each provider's model at
+it with its proof, and each rig's assignment; `route set` is refused, because
+moving a group between providers retires as the Mayor's lever; and `route
+assign <part|city>` chooses the providers a part's build runs on, by the
+meters' room, and records the choice on the part. The card's Routes line shows
+the same tiers, proofs and assignments, each assignment at the model and tier it
+runs at, after any move and under any open proof. In the new shape `policy apply`
+writes `routes.toml` with an entry for every agent the city lists at its kind's tier, and what every
 session of a provider is given at its start, and reloads softly. The owner runs
 it after editing the table, and the pin runs it after each move of the pack.
 `gc weforge-method hand` takes the hand's kind from the phase of its bead or

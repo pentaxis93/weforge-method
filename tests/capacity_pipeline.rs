@@ -137,6 +137,8 @@ fn card_json(pipeline: Pipeline) -> Value {
         pipeline,
         burn: vec![],
         routes: vec![],
+        kinds: vec![],
+        assignments: Default::default(),
         warnings: vec![],
         machine: Default::default(),
     })

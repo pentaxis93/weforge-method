@@ -341,6 +341,14 @@ pub fn owners(owner_dids: &[String], factory: &str) -> Owners {
     }
 }
 
+/// What the owner's reading starts from (`default-branch --owner`).
+struct OwnerFacts {
+    delegates: Vec<String>,
+    threshold: u64,
+    listed: Vec<String>,
+    factory: Result<String>,
+}
+
 pub struct Radicle {
     repo: PathBuf,
     env: HashMap<OsString, OsString>,
@@ -475,11 +483,15 @@ impl Radicle {
         serde_json::from_str(&output.stdout).or_else(|error| failed(error.to_string()))
     }
 
-    /// The name of the repository's default branch, as its identity gives it.
-    fn default_branch_name(&self) -> Result<String> {
-        let identity = self.read_json("rad", &["inspect".into(), "--identity".into()])?;
+    /// The repository's identity document, as `rad inspect --identity` gives it.
+    fn identity(&self) -> Result<Value> {
+        self.read_json("rad", &["inspect".into(), "--identity".into()])
+    }
+
+    /// The name of the default branch an identity gives.
+    fn branch_of(identity: &Value) -> Result<String> {
         let branch = field(
-            field(field(&identity, "payload")?, "xyz.radicle.project")?,
+            field(field(identity, "payload")?, "xyz.radicle.project")?,
             "defaultBranch",
         )?;
         let branch = match branch.as_str() {
@@ -490,8 +502,18 @@ impl Radicle {
         Ok(branch)
     }
 
+    /// The name of the repository's default branch, as its identity gives it.
+    fn default_branch_name(&self) -> Result<String> {
+        Radicle::branch_of(&self.identity()?)
+    }
+
     pub fn default_branch(&self) -> Result<Value> {
         let branch = self.default_branch_name()?;
+        self.canonical_head(&branch)
+    }
+
+    /// The canonical head of `branch`, fetched apart from the caller's branches.
+    fn canonical_head(&self, branch: &str) -> Result<Value> {
         // Keep the canonical tip separate from branches used by callers.
         let r = format!("refs/weforge/default-branch/{branch}");
         self.run_ok(
@@ -519,6 +541,164 @@ impl Radicle {
             return failed("canonical default branch has no full head commit SHA");
         }
         Ok(json!({"branch": branch, "head": head}))
+    }
+
+    /// The default branch, and with it whether the owner can merge there and
+    /// whether their word is read there. A reading that fails is the case
+    /// `unread` in the answer, never a failure of the verb.
+    pub fn default_branch_owned(&self) -> Result<Value> {
+        let identity = self.identity()?;
+        let branch = Radicle::branch_of(&identity)?;
+        let mut answer = self.canonical_head(&branch)?;
+        let unread = |result: Result<&'static str>| result.unwrap_or("unread");
+        let owner = match self.owner_facts(&identity) {
+            Ok(facts) => json!({
+                "merge": unread(self.owner_merge(&facts, &branch)),
+                "word": unread(self.owner_word(&facts)),
+            }),
+            Err(_) => json!({"merge": "unread", "word": "unread"}),
+        };
+        answer["owner"] = owner;
+        Ok(answer)
+    }
+
+    /// What the owner's reading starts from: the identity's delegates and
+    /// threshold, the owner's listed DIDs, and the running node's identity
+    /// (whose own failure leaves the reading that needs it `unread`).
+    fn owner_facts(&self, identity: &Value) -> Result<OwnerFacts> {
+        let delegates: Vec<String> = match field(identity, "delegates")?.as_array() {
+            Some(list) => list.iter().filter_map(did_of).collect(),
+            None => return failed("'delegates' is not a list"),
+        };
+        let Some(threshold) = field(identity, "threshold")?.as_u64() else {
+            return failed("'threshold' is not a number");
+        };
+        let Some(listed) = self.owner_list("so the owner's reading is unread") else {
+            return failed("the owner's settings could not be read");
+        };
+        Ok(OwnerFacts {
+            delegates,
+            threshold,
+            listed,
+            factory: self.factory_did(),
+        })
+    }
+
+    /// Whether the owner can merge: `ok`, or the case that says why not.
+    fn owner_merge(&self, facts: &OwnerFacts, branch: &str) -> Result<&'static str> {
+        // Distinct DIDs: a repeat in the settings list adds no delegate key.
+        let mut owners: Vec<&String> = Vec::new();
+        for did in &facts.listed {
+            if facts.delegates.contains(did) && !owners.contains(&did) {
+                owners.push(did);
+            }
+        }
+        if owners.is_empty() {
+            return Ok("owner-not-delegate");
+        }
+        if (owners.len() as u64) < facts.threshold {
+            return Ok("threshold");
+        }
+        let factory = facts.factory.clone()?;
+        // A node that is no delegate has no copy that counts.
+        if !facts.delegates.contains(&factory) {
+            return Ok("ok");
+        }
+        let (storage, _) = self.storage()?;
+        let copy = |did: &str| {
+            let nid = did.strip_prefix("did:key:").unwrap_or(did);
+            if !is_plain(nid) {
+                return failed(format!("no node ID: {did}"));
+            }
+            self.stored(
+                &storage,
+                &format!("refs/namespaces/{nid}/refs/heads/{branch}"),
+            )
+        };
+        let Some(ours) = copy(&factory)? else {
+            return Ok("ok");
+        };
+        for owner in owners.into_iter().filter(|did| **did != factory) {
+            let Some(theirs) = copy(owner)? else {
+                continue;
+            };
+            // One line: either copy holds the other.
+            if ours != theirs
+                && !self.on_history(&storage, &ours, &theirs)?
+                && !self.on_history(&storage, &theirs, &ours)?
+            {
+                return Ok("diverged");
+            }
+        }
+        Ok("ok")
+    }
+
+    /// Whether commit `a` lies on commit `b`'s history in the forge's storage.
+    fn on_history(&self, storage: &Path, a: &str, b: &str) -> Result<bool> {
+        let args = [
+            "--git-dir".to_string(),
+            storage.display().to_string(),
+            "merge-base".into(),
+            "--is-ancestor".into(),
+            a.into(),
+            b.into(),
+        ];
+        Ok(self.run("git", &args, &[1])?.status == 0)
+    }
+
+    /// Whether the owner's word is read: `ok`, or the case that says why not.
+    fn owner_word(&self, facts: &OwnerFacts) -> Result<&'static str> {
+        if facts.listed.is_empty() {
+            return Ok("owner-unnamed");
+        }
+        let factory = facts.factory.clone()?;
+        if facts.listed.contains(&factory) {
+            return Ok("owner-is-factory");
+        }
+        let devices: Vec<&String> = facts
+            .listed
+            .iter()
+            .filter(|did| !facts.delegates.contains(did))
+            .collect();
+        if !devices.is_empty() {
+            let followed = self.followed()?;
+            let unfollowed = devices.iter().any(|did| !followed.contains(*did));
+            if unfollowed && !self.seeds_all()? {
+                return Ok("device-not-held");
+            }
+        }
+        if !facts.delegates.contains(&factory) {
+            return Ok("factory-not-delegate");
+        }
+        Ok("ok")
+    }
+
+    /// The DIDs the node follows, from the rows of `rad follow`'s table.
+    fn followed(&self) -> Result<Vec<String>> {
+        let table = self.run_ok("rad", &["follow".into()])?.stdout;
+        Ok(table
+            .lines()
+            .filter_map(|line| {
+                let cells: Vec<&str> = line
+                    .split(|c: char| c.is_whitespace() || c == '│')
+                    .filter(|cell| !cell.is_empty())
+                    .collect();
+                match (cells.first(), cells.last()) {
+                    (Some(did), Some(&"allow")) if did.starts_with("did:key:") => {
+                        Some(did.to_string())
+                    }
+                    _ => None,
+                }
+            })
+            .collect())
+    }
+
+    /// Whether the node seeds the repository with the scope `all`.
+    fn seeds_all(&self) -> Result<bool> {
+        let policy = self
+            .run_ok("rad", &["inspect".into(), "--policy".into()])?
+            .stdout;
+        Ok(policy.contains("scope `all`"))
     }
 
     fn patch(&self, id: &str) -> Result<Value> {

@@ -34,7 +34,11 @@ fn default_forge() -> String {
 
 #[derive(Subcommand)]
 enum Verb {
-    DefaultBranch,
+    DefaultBranch {
+        /// Also say whether the owner can merge and whether their word is read there.
+        #[arg(long)]
+        owner: bool,
+    },
     Propose {
         #[arg(long, required = true)]
         head: String,
@@ -166,7 +170,8 @@ fn execute(cli: &Cli) -> Result<Value, ForgeError> {
         Verb::PushRef { r#ref, lease } => adapter.push_ref(r#ref, lease.as_deref()),
         Verb::DeleteRef { r#ref, lease } => adapter.delete_ref(r#ref, lease),
         Verb::Branches => adapter.branches(),
-        Verb::DefaultBranch => adapter.default_branch(),
+        Verb::DefaultBranch { owner: false } => adapter.default_branch(),
+        Verb::DefaultBranch { owner: true } => adapter.default_branch_owned(),
         Verb::State { id, fetch: false } => adapter.state(id),
         Verb::State { id, fetch: true } => adapter.state_fetched(id),
         Verb::Comments { id } => adapter.comments(id),

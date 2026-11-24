@@ -2679,3 +2679,491 @@ fn comment_refuses_an_empty_body_before_reading_the_forge() {
     assert!(payload["error"].as_str().unwrap().contains("empty"));
     assert_eq!(f.calls(), Vec::<Value>::new());
 }
+
+// `default-branch --owner`: whether the owner can merge and whether their word
+// is read (Decision 14, its Radicle half). Each test queues every read the
+// reading may make, once each, so that a read the reading does not make costs
+// nothing; the verb must make no read that is not queued, and must not read
+// anything of the owner without `--owner`.
+
+/// A second device of the owner's: not a delegate.
+const DEVICE: &str = "did:key:z6MkpTHR8VNsBxYAAWHut2Geadd9jSwuBV8xRoAnwWsdvktH";
+/// Copies of the default branch in the storage: the factory's and the owner's
+/// each one commit past `BASE`, so that neither holds the other; and a commit
+/// past both of those that the owner's copy can be at.
+const FACTORY_SIDE: &str = "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0";
+const OWNER_SIDE: &str = "d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0";
+const OWNER_AHEAD: &str = "e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0";
+
+/// The identity captured with the factory's node and an owner device as its
+/// delegates, with the given delegates and threshold.
+fn identity_of(delegates: &[&str], threshold: u64) -> Value {
+    let mut identity = captured("inspect-identity-owner-delegate.json");
+    identity["delegates"] = json!(delegates);
+    identity["threshold"] = json!(threshold);
+    identity
+}
+
+/// A capture of a read that prints text, in `tests/fixtures/radicle/`.
+fn printed(name: &str) -> String {
+    fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/radicle")
+            .join(name),
+    )
+    .unwrap()
+}
+
+/// The read of a delegate's copy of the default branch in the storage.
+fn copy_args(did: &str) -> Vec<String> {
+    vv![
+        "--git-dir",
+        STORAGE,
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        format!(
+            "refs/namespaces/{}/refs/heads/main",
+            did.strip_prefix("did:key:").unwrap()
+        )
+    ]
+}
+
+/// The read of whether `a` lies on `b`'s history, in the storage.
+fn ancestor_args(a: &str, b: &str) -> Vec<String> {
+    vv!["--git-dir", STORAGE, "merge-base", "--is-ancestor", a, b]
+}
+
+impl Forge {
+    /// The reads of `default-branch --owner` on a repository whose identity is
+    /// `identity`, whose owner lists `listed`, whose default branch's canonical
+    /// head is `head`, and where the node follows what `follow` captures and
+    /// seeds as `policy` captures. The identity is queued for both its reads.
+    fn owner_reading(
+        &mut self,
+        identity: &Value,
+        listed: &[&str],
+        head: &str,
+        follow: &str,
+        policy: &str,
+    ) {
+        self.env.insert("RAD_HOME".into(), "/rad-home".into());
+        self.owners(listed);
+        for _ in 0..2 {
+            self.answer("rad", &v!["inspect", "--identity"], &identity.to_string());
+        }
+        self.answer(
+            "git",
+            &v![
+                "fetch",
+                "--no-tags",
+                "rad",
+                "refs/heads/main:refs/weforge/default-branch/main"
+            ],
+            "",
+        );
+        self.answer(
+            "git",
+            &v![
+                "rev-parse",
+                "--verify",
+                "refs/weforge/default-branch/main^{commit}"
+            ],
+            &format!("{head}\n"),
+        );
+        self.answer("rad", &v!["self", "--did"], &format!("{AUTHOR}\n"));
+        self.answer(
+            "git",
+            &v!["config", "--get", "remote.rad.pushurl"],
+            &format!("rad://z2LuffJQq988nTwt4xePkdaD8kpYE/{NID}\n"),
+        );
+        self.answer("rad", &v!["follow"], &printed(follow));
+        self.answer("rad", &v!["inspect", "--policy"], &printed(policy));
+    }
+
+    /// A delegate's copy of the default branch, as the storage holds it.
+    fn copy_answer(&mut self, did: &str, commit: &str) {
+        self.answer("git", &copy_args(did), &format!("{commit}\n"));
+    }
+
+    /// Whether `a` lies on `b`'s history, which `git merge-base --is-ancestor`
+    /// answers by its status.
+    fn ancestry_answer(&mut self, a: &str, b: &str, holds: bool) {
+        self.answer_full(
+            "git",
+            &ancestor_args(a, b),
+            "",
+            "",
+            if holds { 0 } else { 1 },
+        );
+    }
+
+    /// The factory's copy and the owner's, and how they stand to each other.
+    fn copies_answers(&mut self, factory: &str, owner: &str) {
+        self.copy_answer(AUTHOR, factory);
+        self.copy_answer(OWNER, owner);
+        let behind = factory == owner || owner == OWNER_AHEAD;
+        self.ancestry_answer(factory, owner, behind);
+        self.ancestry_answer(owner, factory, factory == owner);
+    }
+
+    fn storage_calls(&self) -> Vec<Value> {
+        self.git_calls()
+            .into_iter()
+            .filter(|c| c[0] == "--git-dir")
+            .collect()
+    }
+}
+
+fn owner_of(payload: &Value) -> (String, String) {
+    let owner = &payload["owner"];
+    (
+        owner["merge"].as_str().unwrap_or("absent").to_string(),
+        owner["word"].as_str().unwrap_or("absent").to_string(),
+    )
+}
+
+#[test]
+fn without_owner_the_answer_is_today_s() {
+    let mut f = Forge::new();
+    f.identity_answer();
+    let (result, payload) = run_args(&mut f, &["default-branch"]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(payload, json!({"branch": "main", "head": BASE}));
+    let tools: Vec<(String, Value)> = f
+        .calls()
+        .iter()
+        .map(|c| {
+            (
+                c["tool"].as_str().unwrap().to_string(),
+                c["argv"][0].clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        tools,
+        vec![
+            ("rad".to_string(), json!("inspect")),
+            ("git".to_string(), json!("fetch")),
+            ("git".to_string(), json!("rev-parse")),
+        ],
+        "no read of the owner"
+    );
+}
+
+#[test]
+fn an_owner_delegate_meeting_the_threshold_can_merge() {
+    let mut f = Forge::new();
+    let identity = identity_of(&[AUTHOR, OWNER], 1);
+    f.owner_reading(
+        &identity,
+        &[OWNER],
+        BASE,
+        "follow-empty.txt",
+        "inspect-policy-followed.txt",
+    );
+    f.copies_answers(BASE, BASE);
+    let (result, payload) = run_args(&mut f, &["default-branch", "--owner"]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(
+        payload,
+        json!({"branch": "main", "head": BASE, "owner": {"merge": "ok", "word": "ok"}})
+    );
+}
+
+#[test]
+fn no_owner_among_the_delegates_cannot_merge() {
+    let mut f = Forge::new();
+    let identity = identity_of(&[AUTHOR, STRANGER], 1);
+    f.owner_reading(
+        &identity,
+        &[OWNER],
+        BASE,
+        "follow-empty.txt",
+        "inspect-policy-followed.txt",
+    );
+    let (result, payload) = run_args(&mut f, &["default-branch", "--owner"]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(owner_of(&payload).0, "owner-not-delegate");
+}
+
+#[test]
+fn a_threshold_the_owners_cannot_meet_cannot_merge() {
+    let mut f = Forge::new();
+    // The factory's node is a delegate too, but the owner's DIDs alone must
+    // meet the threshold.
+    let identity = identity_of(&[AUTHOR, OWNER], 2);
+    f.owner_reading(
+        &identity,
+        &[OWNER],
+        BASE,
+        "follow-empty.txt",
+        "inspect-policy-followed.txt",
+    );
+    f.copies_answers(BASE, BASE);
+    let (result, payload) = run_args(&mut f, &["default-branch", "--owner"]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(owner_of(&payload).0, "threshold");
+}
+
+#[test]
+fn a_repeated_owner_did_counts_once_toward_the_threshold() {
+    let mut f = Forge::new();
+    // Repeating a DID in the settings list adds no delegate signature: the
+    // owner has one distinct delegate key, short of the threshold of two.
+    let identity = identity_of(&[AUTHOR, OWNER], 2);
+    f.owner_reading(
+        &identity,
+        &[OWNER, OWNER],
+        BASE,
+        "follow-empty.txt",
+        "inspect-policy-followed.txt",
+    );
+    // Enough copy answers that a count of the repeats would reach `ok`.
+    f.copies_answers(BASE, BASE);
+    f.copy_answer(OWNER, BASE);
+    let (result, payload) = run_args(&mut f, &["default-branch", "--owner"]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(owner_of(&payload).0, "threshold");
+}
+
+#[test]
+fn a_factory_node_no_longer_a_delegate_is_named() {
+    let mut f = Forge::new();
+    let identity = identity_of(&[OWNER], 1);
+    f.owner_reading(
+        &identity,
+        &[OWNER],
+        BASE,
+        "follow-empty.txt",
+        "inspect-policy-followed.txt",
+    );
+    let (result, payload) = run_args(&mut f, &["default-branch", "--owner"]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    // The owner can still merge, and the word is the case that names the
+    // factory: the network may not carry what it writes.
+    assert_eq!(
+        owner_of(&payload),
+        ("ok".to_string(), "factory-not-delegate".to_string())
+    );
+    // A node that is no delegate has no copy that counts, so none is read.
+    assert_eq!(f.storage_calls(), Vec::<Value>::new());
+}
+
+#[test]
+fn a_diverged_factory_copy_behind_canonical_cannot_merge() {
+    // Fact 15's first run: the copies diverged and the canonical branch stayed
+    // at the commit both agreed on.
+    let mut f = Forge::new();
+    let identity = identity_of(&[AUTHOR, OWNER], 1);
+    f.owner_reading(
+        &identity,
+        &[OWNER],
+        BASE,
+        "follow-empty.txt",
+        "inspect-policy-followed.txt",
+    );
+    f.copy_answer(AUTHOR, FACTORY_SIDE);
+    f.copy_answer(OWNER, OWNER_SIDE);
+    f.ancestry_answer(FACTORY_SIDE, OWNER_SIDE, false);
+    f.ancestry_answer(OWNER_SIDE, FACTORY_SIDE, false);
+    let (result, payload) = run_args(&mut f, &["default-branch", "--owner"]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(payload["head"], BASE);
+    assert_eq!(owner_of(&payload).0, "diverged");
+}
+
+#[test]
+fn a_diverged_factory_copy_that_is_canonical_cannot_merge() {
+    // Fact 15's second run: the factory's copy moved the canonical branch
+    // first, so the canonical branch is the factory's own copy.
+    let mut f = Forge::new();
+    let identity = identity_of(&[AUTHOR, OWNER], 1);
+    f.owner_reading(
+        &identity,
+        &[OWNER],
+        FACTORY_SIDE,
+        "follow-empty.txt",
+        "inspect-policy-followed.txt",
+    );
+    f.copy_answer(AUTHOR, FACTORY_SIDE);
+    f.copy_answer(OWNER, OWNER_SIDE);
+    f.ancestry_answer(FACTORY_SIDE, OWNER_SIDE, false);
+    f.ancestry_answer(OWNER_SIDE, FACTORY_SIDE, false);
+    let (result, payload) = run_args(&mut f, &["default-branch", "--owner"]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(payload["head"], FACTORY_SIDE);
+    assert_eq!(owner_of(&payload).0, "diverged");
+}
+
+#[test]
+fn a_factory_copy_behind_the_owner_s_can_merge() {
+    // The case the design keeps: the owner's merges move the canonical branch
+    // and the factory's copy stays behind it.
+    let mut f = Forge::new();
+    let identity = identity_of(&[AUTHOR, OWNER], 1);
+    f.owner_reading(
+        &identity,
+        &[OWNER],
+        OWNER_AHEAD,
+        "follow-empty.txt",
+        "inspect-policy-followed.txt",
+    );
+    f.copy_answer(AUTHOR, BASE);
+    f.copy_answer(OWNER, OWNER_AHEAD);
+    f.ancestry_answer(BASE, OWNER_AHEAD, true);
+    f.ancestry_answer(OWNER_AHEAD, BASE, false);
+    let (result, payload) = run_args(&mut f, &["default-branch", "--owner"]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(payload["head"], OWNER_AHEAD);
+    assert_eq!(owner_of(&payload), ("ok".to_string(), "ok".to_string()));
+}
+
+#[test]
+fn an_empty_list_is_owner_unnamed() {
+    let mut f = Forge::new();
+    let identity = identity_of(&[AUTHOR, OWNER], 1);
+    f.owner_reading(
+        &identity,
+        &[],
+        BASE,
+        "follow-empty.txt",
+        "inspect-policy-followed.txt",
+    );
+    let (result, payload) = run_args(&mut f, &["default-branch", "--owner"]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(
+        owner_of(&payload),
+        (
+            "owner-not-delegate".to_string(),
+            "owner-unnamed".to_string()
+        )
+    );
+}
+
+#[test]
+fn a_list_with_the_factory_is_owner_is_factory() {
+    let mut f = Forge::new();
+    let identity = identity_of(&[AUTHOR, OWNER], 1);
+    f.owner_reading(
+        &identity,
+        &[OWNER, AUTHOR],
+        BASE,
+        "follow-empty.txt",
+        "inspect-policy-followed.txt",
+    );
+    // The factory's copy is read once as its own and once as a listed one.
+    f.copy_answer(AUTHOR, BASE);
+    f.copy_answer(AUTHOR, BASE);
+    f.copy_answer(OWNER, BASE);
+    f.ancestry_answer(BASE, BASE, true);
+    let (result, payload) = run_args(&mut f, &["default-branch", "--owner"]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(owner_of(&payload).1, "owner-is-factory");
+}
+
+#[test]
+fn a_non_delegate_device_under_followed_scope_is_not_held() {
+    // Fact 11: a device that is no delegate reached a seed with the scope
+    // `all` and not one with `followed`, unless the node follows it.
+    let mut f = Forge::new();
+    let identity = identity_of(&[AUTHOR, OWNER], 1);
+    f.owner_reading(
+        &identity,
+        &[OWNER, DEVICE],
+        BASE,
+        "follow-empty.txt",
+        "inspect-policy-followed.txt",
+    );
+    f.copies_answers(BASE, BASE);
+    let (result, payload) = run_args(&mut f, &["default-branch", "--owner"]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(
+        owner_of(&payload),
+        ("ok".to_string(), "device-not-held".to_string())
+    );
+}
+
+#[test]
+fn a_followed_non_delegate_device_is_held() {
+    let mut f = Forge::new();
+    let identity = identity_of(&[AUTHOR, OWNER], 1);
+    f.owner_reading(
+        &identity,
+        &[OWNER, DEVICE],
+        BASE,
+        "follow-owner-device.txt",
+        "inspect-policy-followed.txt",
+    );
+    f.copies_answers(BASE, BASE);
+    let (result, payload) = run_args(&mut f, &["default-branch", "--owner"]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(owner_of(&payload), ("ok".to_string(), "ok".to_string()));
+}
+
+#[test]
+fn a_non_delegate_device_under_scope_all_is_held() {
+    let mut f = Forge::new();
+    let identity = identity_of(&[AUTHOR, OWNER], 1);
+    f.owner_reading(
+        &identity,
+        &[OWNER, DEVICE],
+        BASE,
+        "follow-empty.txt",
+        "inspect-policy-all.txt",
+    );
+    f.copies_answers(BASE, BASE);
+    let (result, payload) = run_args(&mut f, &["default-branch", "--owner"]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(owner_of(&payload), ("ok".to_string(), "ok".to_string()));
+}
+
+#[test]
+fn a_failed_reading_is_unread_and_the_verb_succeeds() {
+    // The follows cannot be read: the word is `unread`, the merge is read.
+    let mut f = Forge::new();
+    let identity = identity_of(&[AUTHOR, OWNER], 1);
+    f.owner_reading(
+        &identity,
+        &[OWNER, DEVICE],
+        BASE,
+        "follow-empty.txt",
+        "inspect-policy-followed.txt",
+    );
+    f.answers.remove(&key("rad", &v!["follow"]));
+    f.answer_full(
+        "rad",
+        &v!["follow"],
+        "",
+        "✗ Error: the node is not running\n",
+        1,
+    );
+    f.copies_answers(BASE, BASE);
+    let (result, payload) = run_args(&mut f, &["default-branch", "--owner"]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(payload["branch"], "main");
+    assert_eq!(payload["head"], BASE);
+    assert_eq!(owner_of(&payload), ("ok".to_string(), "unread".to_string()));
+
+    // A copy that the storage cannot be asked for: the merge is `unread`, and
+    // the default branch is still answered.
+    let mut f = Forge::new();
+    f.owner_reading(
+        &identity,
+        &[OWNER],
+        BASE,
+        "follow-empty.txt",
+        "inspect-policy-followed.txt",
+    );
+    f.answer_full(
+        "git",
+        &copy_args(AUTHOR),
+        "",
+        "fatal: not a git repository\n",
+        128,
+    );
+    let (result, payload) = run_args(&mut f, &["default-branch", "--owner"]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(payload["head"], BASE);
+    assert_eq!(owner_of(&payload).0, "unread");
+}

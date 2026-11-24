@@ -1,0 +1,17 @@
+{
+  "payload": {
+    "xyz.radicle.project": {
+      "defaultBranch": "main",
+      "description": "Methodology adapters for agent harnesses",
+      "name": "weforge-method"
+    }
+  },
+  "delegates": [
+    "did:key:z6Mkj8Xj5E73628Jhxv2JgTkhWqPod7LNqZsiw9JP5kC6JBD",
+    "did:key:z6MkebQLW31btoWvg9YJgwy1NX5Xj1QkuxaH6skgy1s5tG3r"
+  ],
+  "threshold": 1,
+  "visibility": {
+    "type": "private"
+  }
+}

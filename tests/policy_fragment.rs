@@ -17,6 +17,7 @@ use support::Harness;
 use weforge_method::capacity::routes::{self, Assignment, Proof, Rig, State};
 use weforge_method::capacity::table::{self, Table};
 use weforge_method::policy::fragment::{self, Providers};
+use weforge_method::policy::resolve::Move;
 
 /// Task 1.1's table of the new shape, as `tests/policy.rs` holds it.
 const POLICY_TABLE: &str = r#"dir = "state"
@@ -954,6 +955,48 @@ fn an_assignment_and_a_proof_write_their_entries_after_the_kinds() {
         == Some("gc.implementation-worker")
         && entry["option_defaults"]["model"].as_str() == Some("gpt-6.1-terra")
         && entry.get("rig").and_then(toml::Value::as_str) != Some("alpha")));
+}
+
+#[test]
+fn an_assignments_move_takes_its_kinds_entry_a_tier_up_or_down() {
+    let (_dir, table) = load(POLICY_TABLE);
+    let state = State {
+        assignments: BTreeMap::from([(
+            "alpha".into(),
+            Assignment {
+                implement: Some("claude".into()),
+                review: Some("codex".into()),
+                moves: BTreeMap::from([
+                    ("implement".into(), Move::Up),
+                    ("review".into(), Move::Down),
+                ]),
+                ..Assignment::default()
+            },
+        )]),
+        ..State::default()
+    };
+    let agents: Vec<String> = [
+        "alpha/gc.implementation-worker",
+        "alpha/gc.implementation-reviewer",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    let providers = Providers::new("claude", BOTH);
+    let entries = entries_of(&fragment::render(&table, &state, &agents, &providers).unwrap());
+
+    // The middleweight kinds' entries, moved: Opus above Sonnet, Luna below Terra.
+    position(
+        &entries,
+        "gc.implementation-worker",
+        Some("alpha"),
+        "claude-opus-5-5",
+    );
+    position(
+        &entries,
+        "gc.implementation-reviewer",
+        Some("alpha"),
+        "gpt-6-luna",
+    );
 }
 
 #[test]

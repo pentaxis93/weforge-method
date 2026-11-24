@@ -9,7 +9,7 @@ use serde_json::Value;
 use crate::capacity::routes::{self, State};
 use crate::capacity::table::{Shape, Table};
 
-use super::resolve::{Resolved, resolve_with};
+use super::resolve::{Move, Resolved, resolve_with};
 use super::{HAND, SHORT_NAMES, codex_policy_settings, matches_role, quote, tier_name};
 
 /// The provider the hand's agent is written on: the `hand` provider's base,
@@ -80,13 +80,14 @@ fn resolve(
     providers: &Providers,
     kind: &str,
     provider: Option<&str>,
+    moved: Option<Move>,
 ) -> Result<Resolved, String> {
     resolve_with(
         table,
         || Ok(providers.workspace.clone()),
         kind,
         provider,
-        None,
+        moved,
     )
 }
 
@@ -98,7 +99,7 @@ fn sections(table: &Table, providers: &Providers, text: &mut String) -> Result<(
         if !providers.names.contains(name) {
             continue;
         }
-        let floor = resolve(table, providers, "research", Some(name))?;
+        let floor = resolve(table, providers, "research", Some(name), None)?;
         match name.as_str() {
             "claude" => {
                 text.push_str(&format!(
@@ -185,11 +186,11 @@ fn entries(
             // `hand` provider and its launcher.
             (
                 "research",
-                resolve(table, providers, "research", Some(HAND_BASE))?,
+                resolve(table, providers, "research", Some(HAND_BASE), None)?,
             )
         } else {
             let kind = kind_of(table, name);
-            (kind, resolve(table, providers, kind, None)?)
+            (kind, resolve(table, providers, kind, None, None)?)
         };
         text.push_str(&format!(
             "\n# {kind} {}\n[[patches.agent]]\n",
@@ -273,7 +274,13 @@ fn assigned(
             if !providers.names.contains(provider) {
                 continue;
             }
-            let resolved = resolve(table, providers, kind, Some(provider))?;
+            let resolved = resolve(
+                table,
+                providers,
+                kind,
+                Some(provider),
+                assignment.moves.get(kind).copied(),
+            )?;
             let rig = (scope != "city").then_some(scope.as_str());
             for name in agents_of(table, agents, kind, rig) {
                 entry(

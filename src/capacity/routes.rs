@@ -23,6 +23,20 @@ use crate::process;
 #[derive(Debug, clap::Subcommand)]
 pub enum Command {
     Show,
+    /// Choose the providers a part's rig, or the city's upkeep, runs on.
+    Assign {
+        /// A part, or `city`.
+        target: String,
+        #[arg(long)]
+        implement: Option<String>,
+        #[arg(long)]
+        review: Option<String>,
+        /// `<kind>=<up|down>`, one class off the kind's tier.
+        #[arg(long = "move")]
+        moves: Vec<String>,
+        #[arg(long)]
+        reason: Option<String>,
+    },
     Set {
         subject: String,
         model: String,
@@ -85,6 +99,11 @@ pub struct Assignment {
     pub part: String,
     #[serde(default)]
     pub at: String,
+    /// The one-tier moves the Mayor made for the kinds when assigning, which
+    /// the fragment applies to the kind's tier. Absent where none was made,
+    /// so an assignment without a move is written as before.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub moves: BTreeMap<String, crate::policy::resolve::Move>,
 }
 
 impl Assignment {
@@ -534,6 +553,15 @@ fn show_kinds(
             let Some(provider) = assignment.provider_of(kind) else {
                 continue;
             };
+            let tier = match assignment.moves.get(kind) {
+                Some(direction) => {
+                    match crate::policy::resolve::step(table, kind, tier, provider, *direction) {
+                        Ok(moved) => moved,
+                        Err(_) => continue,
+                    }
+                }
+                None => tier,
+            };
             let Some(named) = crate::policy::resolve::model_at(table, tier, provider) else {
                 continue;
             };
@@ -815,9 +843,9 @@ pub(crate) fn fragment_path(dir: &Path) -> PathBuf {
 
 /// What the new shape's fragment is rendered from beside the state: the
 /// agents the live listing shows and the providers the configuration has.
-struct Ctx {
-    agents: Vec<String>,
-    providers: Providers,
+pub(super) struct Ctx {
+    pub(super) agents: Vec<String>,
+    pub(super) providers: Providers,
 }
 
 fn fragment(table: &Table, state: &State, dir: &Path, ctx: Option<&Ctx>) -> Result<(), String> {
@@ -832,7 +860,12 @@ fn fragment(table: &Table, state: &State, dir: &Path, ctx: Option<&Ctx>) -> Resu
     Ok(())
 }
 
-fn save(table: &Table, state: &State, dir: &Path, ctx: Option<&Ctx>) -> Result<(), String> {
+pub(super) fn save(
+    table: &Table,
+    state: &State,
+    dir: &Path,
+    ctx: Option<&Ctx>,
+) -> Result<(), String> {
     let bytes = serde_json::to_vec(state).map_err(|_| "cannot serialize routes state")?;
     atomic(&dir.join("routes.json"), &bytes)?;
     fragment(table, state, dir, ctx)
@@ -856,14 +889,14 @@ pub(crate) fn drift_warnings(stderr: &str) -> Vec<String> {
         .collect()
 }
 
-struct Gc<'a> {
-    city: &'a Path,
-    env: &'a Env,
-    failed: bool,
+pub(super) struct Gc<'a> {
+    pub(super) city: &'a Path,
+    pub(super) env: &'a Env,
+    pub(super) failed: bool,
 }
 
 impl Gc<'_> {
-    fn call(&mut self, args: &[&str]) -> Option<process::Output> {
+    pub(super) fn call(&mut self, args: &[&str]) -> Option<process::Output> {
         let mut full = vec![OsString::from("--city"), self.city.as_os_str().to_owned()];
         full.extend(args.iter().map(OsString::from));
         match process::run_bounded(
@@ -886,7 +919,7 @@ impl Gc<'_> {
             }
         }
     }
-    fn json(&mut self, args: &[&str]) -> Option<Value> {
+    pub(super) fn json(&mut self, args: &[&str]) -> Option<Value> {
         let output = self.call(args)?;
         match serde_json::from_str(&output.stdout) {
             Ok(value) => Some(value),
@@ -897,7 +930,7 @@ impl Gc<'_> {
             }
         }
     }
-    fn list(&mut self, label: &str) -> Option<Vec<Value>> {
+    pub(super) fn list(&mut self, label: &str) -> Option<Vec<Value>> {
         let value = self.json(&["bd", "list", "--label", label, "--all", "--json", "-n", "0"])?;
         if let Some(rows) = value.as_array()
             && rows.iter().all(Value::is_object)
@@ -909,7 +942,7 @@ impl Gc<'_> {
             None
         }
     }
-    fn reload(&mut self) {
+    pub(super) fn reload(&mut self) {
         if let Some(output) = self.call(&["reload", "--soft"]) {
             println!("reloaded: soft");
             for warning in drift_warnings(&output.stderr) {
@@ -1018,6 +1051,9 @@ pub fn run(table: &Table, city: &Path, env: &Env, command: Command) -> i32 {
 }
 
 fn execute(table: &Table, city: &Path, env: &Env, command: Command) -> Result<bool, String> {
+    if matches!(command, Command::Assign { .. }) {
+        return Err("route assign needs a table of the new shape; the city's is in today's".into());
+    }
     // Local refusals precede any mutation. External proof checks require the
     // fragment to exist first, because gc loads it on every call.
     match &command {
@@ -1039,7 +1075,7 @@ fn execute(table: &Table, city: &Path, env: &Env, command: Command) -> Result<bo
             pins(city)?;
         }
         Command::Proved { .. } | Command::Failed { .. } => finish_arguments(&command)?,
-        Command::Show => {}
+        Command::Show | Command::Assign { .. } => {}
     }
     let (harness, harness_warnings) = harness::current(table, city, env);
     if let Command::Prove { rig, pairs } = &command {
@@ -1117,7 +1153,7 @@ fn execute(table: &Table, city: &Path, env: &Env, command: Command) -> Result<bo
         return Ok(true);
     };
     match command {
-        Command::Show => {}
+        Command::Show | Command::Assign { .. } => {}
         Command::Set {
             subject,
             model,
@@ -1384,7 +1420,7 @@ fn finish_arguments(command: &Command) -> Result<(), String> {
 
 /// Read a state of today's shape in the new: the entries that name groups are
 /// dropped, and a proof's janitor is upkeep's. Returns how many were dropped.
-fn read_in_kinds(state: &mut State) -> Result<usize, String> {
+pub(super) fn read_in_kinds(state: &mut State) -> Result<usize, String> {
     let dropped = state.city.len()
         + state.roles.len()
         + state
@@ -1455,7 +1491,11 @@ fn proof_pairs_kinds(
 /// What `policy apply` reads of the city, for the fragment: the agents the
 /// live listing shows and the providers the configuration has. None where gc
 /// failed, which `gc` has noted.
-fn kinds_context(gc: &mut Gc<'_>, table: &Table, city: &Path) -> Result<Option<Ctx>, String> {
+pub(super) fn kinds_context(
+    gc: &mut Gc<'_>,
+    table: &Table,
+    city: &Path,
+) -> Result<Option<Ctx>, String> {
     let workspace = crate::policy::resolve::city_provider(city)?;
     let Some(config) = gc.call(&["config", "show", "--json"]) else {
         return Ok(None);
@@ -1488,16 +1528,17 @@ fn kinds_context(gc: &mut Gc<'_>, table: &Table, city: &Path) -> Result<Option<C
 
 /// Every kind a proof names has an agent in the rig, or in the city, to give
 /// its entries to.
-fn validate_kind_targets(
+pub(super) fn validate_kind_targets<K: AsRef<str>>(
     table: &Table,
     agents: &[String],
     rig: &str,
-    kinds: &[&String],
+    kinds: &[K],
 ) -> Result<(), String> {
     for kind in kinds {
+        let kind = kind.as_ref();
         let roles = table
             .kinds
-            .get(kind.as_str())
+            .get(kind)
             .map(|entry| entry.roles.as_slice())
             .unwrap_or_default();
         let held = agents.iter().any(|qualified| {
@@ -1544,6 +1585,27 @@ fn validate_proof_providers(
 }
 
 fn execute_kinds(table: &Table, city: &Path, env: &Env, command: Command) -> Result<bool, String> {
+    if let Command::Assign {
+        target,
+        implement,
+        review,
+        moves,
+        reason,
+    } = command
+    {
+        return super::assign::run(
+            table,
+            city,
+            env,
+            super::assign::Request {
+                target,
+                implement,
+                review,
+                moves,
+                reason,
+            },
+        );
+    }
     let proving = match &command {
         Command::Set { .. } => {
             return Err(
@@ -1560,7 +1622,7 @@ fn execute_kinds(table: &Table, city: &Path, env: &Env, command: Command) -> Res
             finish_arguments(&command)?;
             None
         }
-        Command::Show => None,
+        Command::Show | Command::Assign { .. } => None,
     };
     let (harness, harness_warnings) = harness::current(table, city, env);
     for id in proving.iter().flat_map(BTreeMap::values) {
@@ -1624,7 +1686,7 @@ fn execute_kinds(table: &Table, city: &Path, env: &Env, command: Command) -> Res
         return Ok(true);
     };
     match command {
-        Command::Show | Command::Set { .. } => {}
+        Command::Show | Command::Set { .. } | Command::Assign { .. } => {}
         Command::Prove { rig, .. } => {
             let pairs = proving.expect("validated pairs");
             if open_proof(

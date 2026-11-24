@@ -148,7 +148,8 @@ pub fn resolve_with(
 }
 
 /// The next class up or down from `tier` that holds a model on `provider`.
-fn step(
+/// The class a move takes `kind` to from `tier` on `provider`.
+pub fn step(
     table: &Table,
     kind: &str,
     tier: Class,

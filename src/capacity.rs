@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use crate::supervisor_api::{Readiness, city_ready, skip_for_start};
 
+pub mod assign;
 pub mod burn;
 pub mod card;
 pub mod harness;

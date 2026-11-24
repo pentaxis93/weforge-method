@@ -376,3 +376,69 @@ fn the_handover_needs_no_line_to_paste() {
         "handover must give the operator no line to paste"
     );
 }
+
+/// The `git push` commands of a skill, each continued line joined to its command.
+fn pushes(raw: &str) -> Vec<String> {
+    raw.replace("\\\n", " ")
+        .lines()
+        .filter(|line| line.contains("git push"))
+        .map(squashed)
+        .collect()
+}
+
+/// What `weforge-forge <args>` prints.
+fn forge_help(args: &[&str]) -> String {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_weforge-forge"))
+        .args(args)
+        .arg("--help")
+        .output()
+        .expect("the forge ran");
+    assert!(output.status.success(), "{args:?} has no help");
+    String::from_utf8(output.stdout).unwrap()
+}
+
+#[test]
+fn the_skills_update_a_patch_through_the_forge_program() {
+    // An update is pushed by `weforge-forge propose --id`, which refuses to
+    // replace a commit the factory did not make; no skill pushes a head to a
+    // patch's ref itself. The deletion of a patch's ref stays.
+    for name in ["radicle", "ship"] {
+        for push in pushes(&skill(name)) {
+            let to_a_patch = push.contains("refs/heads/patches/");
+            let deletion = push.contains("\":refs/heads/patches/");
+            assert!(
+                !to_a_patch || deletion,
+                "{name} pushes a head to a patch's ref: {push}"
+            );
+        }
+    }
+    // The route, not the words: the program the section names has the verb and
+    // each flag it passes.
+    let update = squashed(&section(&skill("radicle"), "## Update a patch"));
+    assert!(
+        update.contains("weforge-forge --repo <worktree> propose --id <patch>"),
+        "the update goes through `weforge-forge propose --id`: {update}"
+    );
+    let help = forge_help(&["propose"]);
+    for flag in [
+        "--id",
+        "--head",
+        "--base",
+        "--title",
+        "--body-file",
+        "--lease",
+    ] {
+        assert!(update.contains(flag), "the update names {flag}");
+        assert!(help.contains(flag), "propose has no {flag}: {help}");
+    }
+    // Every verb either skill names exists in the program.
+    let named = regex::Regex::new(r"weforge-forge(?: --repo \S+)? ([a-z][a-z-]*)").unwrap();
+    let mut verbs = 0;
+    for name in ["radicle", "ship"] {
+        for found in named.captures_iter(&skill(name)) {
+            verbs += 1;
+            forge_help(&[&found[1]]);
+        }
+    }
+    assert!(verbs > 0, "the skills name the forge program's verbs");
+}

@@ -12,8 +12,9 @@ authoritative, and the examples here match Radicle 1.10.2. The
 explains the push refs.
 
 `-o no-sync` pushes without waiting for network replication. A refused push is a
-blocker to report. Patch updates that rewrite history use an explicit lease; the
-target branch is only ever fast-forwarded.
+blocker to report. A patch is updated only through `weforge-forge propose --id`,
+which replaces no commit the factory did not make; the target branch is only
+ever fast-forwarded.
 Push a branch by its full refspec, never a branch that tracks the default branch.
 
 ## Inspect the repository
@@ -46,17 +47,25 @@ current branch with it.
 
 ## Update a patch
 
-Publish a new revision of the same patch through its explicit ref. When the
-history was rewritten, lease the update on the head the patch had. The revision
-message goes as one `patch.message` option per paragraph, as when opening:
+Publish a new revision of the same patch through the forge program, which
+pushes it and refuses to replace a commit the factory did not make, such as
+a revision the owner pushed. First bring the patch's present head into the
+repository with `weforge-forge --repo <worktree> state <patch> --fetch`; the
+program reads from it whether the new head descends from that head.
 
 ```sh
-git push -o no-sync --force-with-lease="refs/heads/patches/$PATCH:$OLD_HEAD" \
-  -o "patch.message=$PARAGRAPH" rad "$HEAD:refs/heads/patches/$PATCH"
+weforge-forge --repo <worktree> propose --id <patch> --head <head> \
+  --base <base> --title <title> --body-file <file>
 ```
 
-A fast-forward update needs no lease. `rad patch edit` changes the title and
-description.
+A head that descends from the patch's head needs no lease. Where the history
+was rewritten, add `--lease <the head it last proposed>`; the program pushes
+the rewrite only while the patch still has that head. A refusal `proposal-moved` stops the update: the patch has a head the
+factory did not propose, which the refusal names. Report that head and stop.
+
+`propose --id` also sets the patch's title and description (`rad patch edit`),
+so pass the patch's present ones, read with `rad patch show <patch>`, unless
+the update means to change them. The message is written as when opening.
 
 ## Merge a patch
 

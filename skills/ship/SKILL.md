@@ -34,7 +34,7 @@ git diff -U0 --no-color --no-ext-diff "$BASE" "$HEAD" | grep -v -e '^@@' -e '^in
 
 Invoke [weforge-method.reshape](../reshape/SKILL.md) on the patch's range, on
 the current target branch, then publish any rewrite as a new revision of the
-same patch. When reshape returns findings it left unresolved or that would
+same patch, through the radicle skill's "Update a patch". When reshape returns findings it left unresolved or that would
 change the intended outcome, such as a requirement within the agreed scope
 that the patch does not meet, stop and report them: the patch merges once each
 is resolved or the caller removes it from scope. A change of scope approved in
@@ -63,7 +63,7 @@ ignored working files.
 
 Merge by fast-forwarding the target branch to the patch head on the forge,
 pushing from the patch's worktree. If the target has moved, rebase the patch
-onto it, publish the revision and apply step 2 again. Confirm that the forge
+onto it, publish the revision through the same section and apply step 2 again. Confirm that the forge
 records the patch as merged. A refused push is a blocker: report it and stop
 before delivery.
 

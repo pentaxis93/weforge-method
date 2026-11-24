@@ -872,21 +872,66 @@ fn propose_folds_every_character_git_would_quote_in_a_push_option() {
     assert_eq!(received, expected);
 }
 
-fn update_answers(f: &mut Forge, ancestor: i64) -> Vec<String> {
+/// The owner's newer revision on the patch, over the factory's own at `OLD`.
+const OWNERS_REVISION: &str = "b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0";
+
+/// The reads an update makes of the factory's own ref: the push namespace, and
+/// what the storage holds there for the patch.
+fn own_answer(f: &mut Forge, own: Option<&str>) {
+    f.env.insert("RAD_HOME".into(), "/rad-home".into());
+    f.answer(
+        "git",
+        &v!["config", "--get", "remote.rad.pushurl"],
+        &format!("rad://z2LuffJQq988nTwt4xePkdaD8kpYE/{NID}\n"),
+    );
+    let args = vv![
+        "--git-dir",
+        STORAGE,
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        format!("refs/namespaces/{NID}/refs/heads/patches/{PATCH}")
+    ];
+    match own {
+        Some(commit) => f.answer("git", &args, &format!("{commit}\n")),
+        None => f.answer_full("git", &args, "", "", 1),
+    }
+}
+
+/// What an update reads and writes. The factory's own revision is at `OLD`,
+/// and the storage holds `OLD` on its own ref; where `owner_head` is given the
+/// owner's newer revision is the patch's head. `descends` is the answer of
+/// `git merge-base --is-ancestor <the patch's head> <HEAD>`, and `git_lease`
+/// the lease the push is to carry, if any. Returns the push.
+fn update_answers(
+    f: &mut Forge,
+    owner_head: Option<&str>,
+    descends: bool,
+    git_lease: Option<&str>,
+) -> Vec<String> {
     let mut obj = patch_object();
-    obj["revisions"][REVISION]["oid"] = json!(OLD);
+    obj["revisions"] = json!({PATCH: revision_by(PATCH, AUTHOR, OLD)});
+    obj["timeline"] = json!([PATCH]);
+    let mut present = OLD;
+    if let Some(owner_head) = owner_head {
+        f.owners(&[OWNER]);
+        obj["revisions"][OWNERS_REVISION] = revision_by(OWNERS_REVISION, OWNER, owner_head);
+        obj["timeline"] = json!([PATCH, OWNERS_REVISION]);
+        present = owner_head;
+    }
     f.object_answer(Some(obj));
+    own_answer(f, Some(OLD));
     f.answer_full(
         "git",
-        &v!["merge-base", "--is-ancestor", OLD, HEAD],
+        &v!["merge-base", "--is-ancestor", present, HEAD],
         "",
         "",
-        ancestor,
+        if descends { 0 } else { 1 },
     );
     let mut push = vv!["push", "-o", "no-sync"];
-    if ancestor == 1 {
+    if let Some(lease) = git_lease {
         push.push(format!(
-            "--force-with-lease=refs/heads/patches/{PATCH}:{OLD}"
+            "--force-with-lease=refs/heads/patches/{PATCH}:{lease}"
         ));
     }
     push.extend(message_options());
@@ -911,18 +956,14 @@ fn update_answers(f: &mut Forge, ancestor: i64) -> Vec<String> {
     push
 }
 
-#[test]
-fn propose_with_an_id_updates_that_patch() {
-    let mut f = Forge::new();
-    let push = update_answers(&mut f, 0);
-    let args = f.propose_args(&["--id", PATCH]);
-    let (result, payload) = go(&mut f, &args, &[], Repo::Default);
+/// The update's one `rad patch edit`, then nothing but the announcement.
+fn assert_updated(f: &Forge, result: &Output, payload: &Value, push: &[String]) {
     assert_eq!(result.status, 0, "{}", result.stderr);
     assert_eq!(
         payload,
-        json!({"id": PATCH, "revision": HEAD, "announced": true})
+        &json!({"id": PATCH, "revision": HEAD, "announced": true})
     );
-    assert_eq!(f.git_calls().last().unwrap(), &json!(push));
+    assert_eq!(f.pushes(), vec![json!(push)]);
     let calls = f.calls();
     assert_eq!(
         calls[calls.len() - 2]["argv"],
@@ -940,14 +981,81 @@ fn propose_with_an_id_updates_that_patch() {
     );
 }
 
+/// A refusal `proposal-moved` names the head the patch has, and writes nothing.
+fn assert_proposal_moved(f: &Forge, result: &Output, payload: &Value, head: &str) {
+    assert_eq!(result.status, 3, "{}", result.stdout);
+    assert_eq!(payload, &json!({"refused": "proposal-moved", "head": head}));
+    assert_eq!(f.pushes(), Vec::<Value>::new(), "no push was made");
+    assert!(
+        f.calls()
+            .iter()
+            .all(|c| c["argv"][0] != "patch" || c["argv"][1] != "edit"),
+        "the patch's title and description were not edited"
+    );
+}
+
 #[test]
-fn rewritten_update_leases_the_previous_patch_head() {
+fn a_head_that_descends_is_pushed_with_no_lease() {
     let mut f = Forge::new();
-    let push = update_answers(&mut f, 1);
+    let push = update_answers(&mut f, None, true, None);
     let args = f.propose_args(&["--id", PATCH]);
-    let (result, _) = go(&mut f, &args, &[], Repo::Default);
-    assert_eq!(result.status, 0, "{}", result.stderr);
-    assert_eq!(f.git_calls().last().unwrap(), &json!(push));
+    let (result, payload) = go(&mut f, &args, &[], Repo::Default);
+    assert_updated(&f, &result, &payload, &push);
+}
+
+#[test]
+fn a_round_on_an_owner_s_revision_is_pushed_under_the_factory_s_own_lease() {
+    // The owner rewrote the patch, and the round's head is on top of the
+    // owner's revision. No caller's lease is passed: the push replaces the
+    // factory's own ref, leased on the commit the storage holds there.
+    let mut f = Forge::new();
+    let push = update_answers(&mut f, Some(OWNERS_REVISION), true, Some(OLD));
+    let args = f.propose_args(&["--id", PATCH]);
+    let (result, payload) = go(&mut f, &args, &[], Repo::Default);
+    assert_updated(&f, &result, &payload, &push);
+}
+
+#[test]
+fn a_rewrite_is_pushed_under_the_lease_it_names() {
+    let mut f = Forge::new();
+    let push = update_answers(&mut f, None, false, Some(OLD));
+    let args = f.propose_args(&["--id", PATCH, "--lease", OLD]);
+    let (result, payload) = go(&mut f, &args, &[], Repo::Default);
+    assert_updated(&f, &result, &payload, &push);
+}
+
+#[test]
+fn a_rewrite_over_an_owner_s_revision_is_leased_on_the_factory_s_own_ref() {
+    // The patch's head is the owner's revision, the factory's own ref still
+    // holds `OLD`, and the caller names the present head. The caller's check
+    // passes, and the push is leased on the factory's own ref, never on the
+    // owner's commit.
+    let mut f = Forge::new();
+    let push = update_answers(&mut f, Some(OWNERS_REVISION), false, Some(OLD));
+    let args = f.propose_args(&["--id", PATCH, "--lease", OWNERS_REVISION]);
+    let (result, payload) = go(&mut f, &args, &[], Repo::Default);
+    assert_updated(&f, &result, &payload, &push);
+}
+
+#[test]
+fn a_rewrite_without_a_lease_is_refused_proposal_moved() {
+    // The history was rewritten and the caller named no head it last proposed.
+    let mut f = Forge::new();
+    update_answers(&mut f, None, false, Some(OLD));
+    let args = f.propose_args(&["--id", PATCH]);
+    let (result, payload) = go(&mut f, &args, &[], Repo::Default);
+    assert_proposal_moved(&f, &result, &payload, OLD);
+}
+
+#[test]
+fn a_lease_on_another_commit_is_refused_before_any_push() {
+    // The owner's newer revision is on the patch: the head the factory last
+    // proposed is no longer its head, and the owner's revision stays.
+    let mut f = Forge::new();
+    update_answers(&mut f, Some(OWNERS_REVISION), false, Some(OLD));
+    let args = f.propose_args(&["--id", PATCH, "--lease", OLD]);
+    let (result, payload) = go(&mut f, &args, &[], Repo::Default);
+    assert_proposal_moved(&f, &result, &payload, OWNERS_REVISION);
 }
 
 #[test]
@@ -1457,6 +1565,7 @@ fn push_case(f: &mut Forge, operation: &str) -> (Vec<String>, Vec<String>) {
         }
         "update" => {
             f.object_answer(None);
+            own_answer(f, Some(HEAD));
             f.answer("git", &v!["merge-base", "--is-ancestor", HEAD, HEAD], "");
             let push = [
                 vv!["push", "-o", "no-sync"],

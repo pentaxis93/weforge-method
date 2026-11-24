@@ -46,6 +46,10 @@ enum Verb {
         body_file: String,
         #[arg(long)]
         id: Option<String>,
+        /// With `--id`, a rewrite replaces the patch's head only while it is this
+        /// commit, the head the caller last proposed.
+        #[arg(long)]
+        lease: Option<String>,
     },
     State {
         id: String,
@@ -140,7 +144,15 @@ fn execute(cli: &Cli) -> Result<Value, ForgeError> {
             title,
             body_file,
             id,
-        } => adapter.propose(head, base, title, body_file, id.as_deref()),
+            lease,
+        } => adapter.propose(
+            head,
+            base,
+            title,
+            body_file,
+            id.as_deref(),
+            lease.as_deref(),
+        ),
         Verb::PushRef { r#ref, lease } => adapter.push_ref(r#ref, lease.as_deref()),
         Verb::DeleteRef { r#ref, lease } => adapter.delete_ref(r#ref, lease),
         Verb::Branches => adapter.branches(),
@@ -180,6 +192,13 @@ fn main() -> ExitCode {
             println!(
                 "{}",
                 dumps(&serde_json::json!({"refused": "stale-lease", "held": held}))
+            );
+            ExitCode::from(3)
+        }
+        Err(ForgeError::ProposalMoved(head)) => {
+            println!(
+                "{}",
+                dumps(&serde_json::json!({"refused": "proposal-moved", "head": head}))
             );
             ExitCode::from(3)
         }

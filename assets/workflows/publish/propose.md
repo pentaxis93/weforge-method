@@ -157,6 +157,10 @@ current file.
    existing proposal that needs updating after a rebuilt delivery worktree, use
    `weforge-forge propose --id <id>` with the same head, base, title and
    body-file arguments, updating that same proposal, never a second proposal.
+   Where the rebuilt delivery worktree rewrote the history of the saved head,
+   add `--lease <the saved weforge.forge.propose.revision>`; a head that
+   descends from the proposal's head passes no lease. A refusal
+   `proposal-moved` is a park, reporting the head it names.
    Reconcile and reuse an unchanged proposal; do not create a duplicate.
    The body argument is a real file path; quote all arguments safely.
 

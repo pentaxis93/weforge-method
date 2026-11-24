@@ -27,6 +27,8 @@ pub enum ForgeError {
     Refused(String),
     /// A lease the forge's storage no longer holds: what it holds instead, if anything.
     StaleLease(Option<String>),
+    /// An update that would replace a commit the factory did not make: the head the patch has.
+    ProposalMoved(String),
     /// A failure; the message is reported as `{"error": ...}`.
     Failed(String),
 }
@@ -36,6 +38,7 @@ impl fmt::Display for ForgeError {
         match self {
             ForgeError::Refused(message) | ForgeError::Failed(message) => f.write_str(message),
             ForgeError::StaleLease(_) => f.write_str("stale-lease"),
+            ForgeError::ProposalMoved(_) => f.write_str("proposal-moved"),
         }
     }
 }
@@ -590,6 +593,7 @@ impl Radicle {
         title: &str,
         body_file: &str,
         id: Option<&str>,
+        lease: Option<&str>,
     ) -> Result<Value> {
         if !is_full_sha(head) {
             return failed("a full head commit SHA is required");
@@ -599,6 +603,15 @@ impl Radicle {
         }
         if title.trim().is_empty() || title.contains('\n') || title.contains('\r') {
             return failed("patch title must be a nonempty single line");
+        }
+        let id = id.filter(|id| !id.is_empty());
+        if let Some(lease) = lease {
+            if id.is_none() {
+                return failed("a lease is for updating a patch, which takes --id");
+            }
+            if !is_full_sha(lease) {
+                return failed("a lease must be a full commit SHA");
+            }
         }
         // Git push options cannot contain newlines. Preserve paragraph breaks
         // with repeated options and fold wrapped lines within each paragraph.
@@ -617,7 +630,6 @@ impl Radicle {
             .flat_map(|message| ["-o".to_string(), format!("patch.message={message}")])
             .collect();
         let mut push: Vec<String> = vec!["-o".into(), "no-sync".into()];
-        let id = id.filter(|id| !id.is_empty());
         let patch_id = if let Some(id) = id {
             let old = self.state(id)?;
             if old["status"] != "open" {
@@ -625,20 +637,41 @@ impl Radicle {
                     old["status"].as_str().unwrap_or_default().to_string(),
                 ));
             }
-            let old_head = old["head"].as_str().unwrap_or_default();
-            let ancestor = self.run(
-                "git",
-                &[
-                    "merge-base".into(),
-                    "--is-ancestor".into(),
-                    old_head.into(),
-                    head.into(),
-                ],
-                &[1],
-            )?;
-            if ancestor.status == 1 {
+            let present = old["head"].as_str().unwrap_or_default();
+            // The push replaces the factory's own ref and nothing else. What
+            // the patch has as its head may be the owner's revision, which the
+            // factory did not make and replaces never.
+            let (storage, own_ref) = self.storage_ref(&format!("refs/heads/patches/{id}"))?;
+            let own = self.stored(&storage, &own_ref)?;
+            let descends = self
+                .run(
+                    "git",
+                    &[
+                        "merge-base".into(),
+                        "--is-ancestor".into(),
+                        present.into(),
+                        head.into(),
+                    ],
+                    &[1],
+                )?
+                .status
+                == 0;
+            let git_lease = if descends {
+                // A round on top of a head that is not the factory's own
+                // replaces only the commit the factory's own ref holds.
+                own.filter(|own| own != present)
+            } else if lease == Some(present) {
+                // A rewrite, over the head the caller last proposed, which the
+                // patch still has. The push replaces the factory's own ref,
+                // leased on the commit the storage holds there, which is not
+                // the present head where the owner's revision is.
+                own
+            } else {
+                return Err(ForgeError::ProposalMoved(present.to_string()));
+            };
+            if let Some(git_lease) = git_lease {
                 push.push(format!(
-                    "--force-with-lease=refs/heads/patches/{id}:{old_head}"
+                    "--force-with-lease=refs/heads/patches/{id}:{git_lease}"
                 ));
             }
             push.extend(options);

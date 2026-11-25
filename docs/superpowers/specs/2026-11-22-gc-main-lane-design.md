@@ -8,6 +8,9 @@ the operator what only they hold. Each answer is recorded on the brainstorm's
 task. It was then reviewed by the outside eye, a fresh reader on another
 provider's model, and by a second reader on Claude Opus; what each changed is
 recorded on the brainstorm's task.
+Outcome: stage 1 failed its gate, the city went back to 1.5.1 on 2026-11-25,
+and stage 2 was not taken; the move was not made
+([the record](../../evidence/2026-11-gc-main-lane-readings.md)).
 Home: weforge-method, with one change in pentaxis93-nix-config.
 Slug: `gc-main-lane`. A change of its own in city-performance's arc.
 

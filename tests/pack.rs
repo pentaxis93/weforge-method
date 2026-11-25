@@ -942,18 +942,18 @@ fn each_main_baseline_line_has_a_reason() {
 }
 
 #[test]
-fn the_adr_on_main_is_found_by_its_title() {
+fn the_adr_on_the_main_line_is_found_by_its_title() {
     let found = fs::read_dir(Path::new(ROOT).join("docs/adr"))
         .unwrap()
         .filter_map(|entry| fs::read_to_string(entry.unwrap().path()).ok())
         .filter_map(|text| text.lines().next().map(str::to_lowercase))
         .any(|title| {
             title.starts_with("# ")
-                && title.contains("builds gas city from upstream main, rebased weekly")
+                && title.contains("carries a pinned gas city main line beside the release line")
         });
     assert!(
         found,
-        "an ADR must name the main build and weekly rebase in its title"
+        "an ADR must name the pinned main line beside the release line in its title"
     );
 }
 

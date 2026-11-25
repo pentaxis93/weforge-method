@@ -1,4 +1,4 @@
-# 36. The pack builds Gas City from upstream main, rebased weekly
+# 36. The pack carries a pinned Gas City main line beside the release line the city runs
 
 Date: 2026-11-23
 
@@ -21,6 +21,17 @@ release postpones that work. A fork adds a repository to maintain and deliver
 for the same patches. The pack therefore keeps its patch series and gives it
 a pinned main base alongside the qualified release build.
 
+This record first had the city's `gc` follow main, with the series rebased
+weekly once the move's stage 2 was judged. That did not hold. Stage 1 put the
+city on the main build with the lane off, and its reading failed its gate
+twice, on 2026-11-24 and 2026-11-25: main's calls were slower and its
+supervisor ran more bd processes per minute than the release build's. By the operator's
+decision of 2026-11-24, the city went back to the release line by the line
+file's revert, and stage 2 was not taken
+([the record](../evidence/2026-11-gc-main-lane-readings.md)). The operator
+then decided that the cause of main's extra cost is to be found before any
+fresh stage 1, and that a fresh stage 1 is a decision of its own.
+
 The first main base raises upstream's beads library and its own bd pin to
 1.3.4. The city keeps bd 1.3.2, as the trial ran it; building main does not
 authorize changing the city's store tools. These are separate pins.
@@ -28,10 +39,11 @@ authorize changing the city's store tools. These are separate pins.
 ## Decision
 
 `nix/gascity-line.txt` selects the default `gc-unwrapped`, `gascity-go` and
-the packs' Gas City source. It stays `release` through this change. Both
-lines are exported explicitly, so the main build can be tested and proved
-before a deploy changes any machine. Switching is one word; returning is its
-revert, with the release closure retained.
+the packs' Gas City source. It names `release`, and the city's `gc` is built
+from it. Both lines are exported explicitly, so the main build can be tested
+and proved before a deploy changes any machine. Switching is one word, and
+returning is its revert, with the release closure retained. The way back from
+stage 1 was that revert.
 
 The release keeps its tagged source, patches and baseline. Main uses
 `nix/gascity-main/`: a base with the commit, source hash, commit time, date
@@ -40,8 +52,10 @@ list. Its version is the next patch release, `-main.<commit date>`, and the
 series names joined by dots as build metadata. The commit and its time also
 stamp the binary. The build and the routine use the same pinned Go.
 
-The series is rebased weekly onto upstream main after the lane's stage 2
-reading is judged. Each patch is developed as one commit in the routine's
+The main line stays pinned at its base while the city runs the release
+line. It is rebased onto upstream main when the operator decides to move the
+city to main again, and it is rebased weekly from the time that move's stage 2
+is judged. Each patch is developed as one commit in the routine's
 checkout and exported from it. The unpatched base and patched suite both run;
 every baseline failure has an investigated reason, and the named must-pass
 packages and tests cannot be exempted by the baseline. The release build's
@@ -63,9 +77,11 @@ Later patches join main in their assigned tasks.
 
 ## Consequences
 
-The return to a release build is the operator's choice when a release carries
-the lane and every remaining fix. Each patch can still retire independently.
-The departure ledger records the main build itself as well as the patches.
+The city runs a release build. Moving it to main again is the operator's
+decision, taken on the cause of the extra cost that stage 1 measured. A
+release that carries the lane and every remaining fix would make the main
+line unnecessary. Each patch can still retire independently. The departure
+ledger records the main build itself as well as the patches.
 
 The first main rebase stands for ADR 0034's first rebase onto a new release
 when judging the cost of retaining the series. Every weekly rebase records

@@ -4,6 +4,9 @@ Date: 2026-11-22. Status: planned by a hand the Mayor charged on 2026-11-22,
 from the approved spec, after the source traces the spec leaves to the plan
 were run ([What the plan established](#what-the-plan-established)), and revised
 from its two reviews ([The review's round](#the-reviews-round)).
+Outcome: built through Task 5.3. Stage 1 failed its gate, the city went back
+to 1.5.1 on 2026-11-25, and Tasks 5.4 and 5.5 and Part 6 were not run
+([the record](../../evidence/2026-11-gc-main-lane-readings.md)).
 Slug: `gc-main-lane`.
 Home: weforge-method, with one part in pentaxis93-nix-config and one part in
 the city's scope.

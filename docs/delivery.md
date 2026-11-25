@@ -188,12 +188,16 @@ the `pin` order opens it itself.
 
 ### The weekly rebase
 
-The city's `gc` follows upstream main, so once a week the main line
-(`nix/gascity-main/`) moves to main's newest commit.
-[ADR 0036](adr/0036-the-pack-builds-gas-city-from-upstream-main-rebased-weekly.md)
+The city's `gc` is built from the release line. The main line
+(`nix/gascity-main/`) is carried beside it, pinned at its base: the city ran
+it in the move's stage 1, which failed its gate, and went back to the release
+line ([the record](evidence/2026-11-gc-main-lane-readings.md)).
+[ADR 0036](adr/0036-the-pack-carries-a-pinned-gas-city-main-line-beside-the-release-line-the-city-runs.md)
 records the decision and the [design](superpowers/specs/2026-11-22-gc-main-lane-design.md)
-gives the reasons. The first rebase waits until stage 2 of the move has its
-judged reading. The Mayor chooses the day, outside a reading, since the suite,
+gives the reasons. The main line is rebased when the operator decides to move
+the city to main again. Once a week after that move's stage 2 has its judged
+reading, the main line moves to main's newest commit, as this section
+describes. The Mayor chooses the day, outside a reading, since the suite,
 the build and the scratch cities load the machine; start each long command
 detached and read its log, as the heavy work in
 [Readings, deploys and lane changes](#readings-deploys-and-lane-changes)
@@ -249,7 +253,8 @@ Deliver the week as any other change, by the Procedure above and under
 [Readings, deploys and lane changes](#readings-deploys-and-lane-changes).
 The benchmark's triggered reading of the new side is then judged twice: against
 the previous side, and against R2, the stage 2 reading kept in `docs/evidence/`
-and fixed as the reference. Both use the same rule: every timed measure's median
+and fixed as the reference. The move's first stage 1 ended without a stage 2,
+so there is no R2 yet. Both use the same rule: every timed measure's median
 is at most 1.2 times the reference's, and each bd rate is at most 1.2 times
 R2's. A week that fails either is turned back by reverting
 `nix/gascity-main/` to the week before and delivering the revert the same way.

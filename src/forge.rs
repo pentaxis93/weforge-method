@@ -880,8 +880,14 @@ impl Radicle {
 
     /// Fetch the head of proposal `id`, a revision of `author`, from the
     /// author's patch branch in the node's storage into
-    /// `refs/weforge/proposals/<id>/head`, and read it back. A branch that
-    /// holds another commit than `head` is no fetch of it.
+    /// `refs/weforge/proposals/<id>/head`, and read it back.
+    ///
+    /// The branch supplies objects; it need not hold the head. A merged
+    /// patch's head is the revision its merge recorded, which the author's
+    /// branch has since moved past or replaced. Where the branch holds another
+    /// commit, the head itself is obtained (from the objects the branch
+    /// brought, or from the storage by its ID) and the ref is set to exactly
+    /// it. A head that cannot be obtained is an error.
     fn fetch_head(&self, id: &str, author: &str, head: &str) -> Result<String> {
         let nid = author.strip_prefix("did:key:").unwrap_or(author);
         if !is_plain(nid) {
@@ -898,24 +904,50 @@ impl Radicle {
                 format!("+refs/namespaces/{nid}/refs/heads/patches/{id}:{ours}"),
             ],
         )?;
-        let fetched = self
-            .run_ok(
-                "git",
-                &[
-                    "rev-parse".into(),
-                    "--verify".into(),
-                    format!("{ours}^{{commit}}"),
-                ],
-            )?
-            .stdout
-            .trim()
-            .to_string();
-        if fetched != head {
-            return failed(format!(
-                "the author's patch branch holds {fetched}, not the head {head}"
-            ));
+        let fetched = self.commit_of(&ours)?;
+        if fetched.as_deref() == Some(head) {
+            return Ok(ours);
         }
+        if !is_full_sha(head) {
+            return failed(format!("the head is no full commit: {head}"));
+        }
+        if self.commit_of(head)?.is_none() {
+            let fetch = [
+                "fetch".into(),
+                "--no-tags".into(),
+                storage.display().to_string(),
+                head.to_string(),
+            ];
+            if let Err(error) = self.run("git", &fetch, &[]) {
+                return failed(format!(
+                    "the head {head} cannot be obtained from the author's patch branch or the storage: {error}"
+                ));
+            }
+        }
+        if self.commit_of(head)?.as_deref() != Some(head) {
+            return failed(format!("the head {head} is not a commit in the storage"));
+        }
+        self.run_ok(
+            "git",
+            &["update-ref".into(), ours.clone(), head.to_string()],
+        )?;
         Ok(ours)
+    }
+
+    /// The commit `name` (a ref or a commit's ID) names in the repository, or
+    /// `None` where it names none.
+    fn commit_of(&self, name: &str) -> Result<Option<String>> {
+        let args = [
+            "rev-parse".into(),
+            "--verify".into(),
+            "--quiet".into(),
+            format!("{name}^{{commit}}"),
+        ];
+        let output = self.run("git", &args, &[1])?;
+        if output.status == 1 {
+            return Ok(None);
+        }
+        Ok(Some(output.stdout.trim().to_string()))
     }
 
     /// The DIDs of the repository's delegates, as `rad inspect --delegates`

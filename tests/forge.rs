@@ -1330,6 +1330,7 @@ fn fetch_answers(f: &mut Forge, fetched: Option<&str>, code: i64) {
             &v![
                 "rev-parse",
                 "--verify",
+                "--quiet",
                 format!("refs/weforge/proposals/{PATCH}/head^{{commit}}")
             ],
             &format!("{commit}\n"),
@@ -1378,17 +1379,214 @@ fn a_fetch_that_fails_is_an_error() {
 }
 
 #[test]
-fn a_fetched_commit_that_is_not_the_head_is_an_error() {
+fn a_head_that_the_branch_does_not_hold_and_the_storage_cannot_give_is_an_error() {
+    // The branch holds another commit than the head, the repository has no
+    // object of the head and the storage cannot give it.
     let mut f = Forge::new();
     f.owners(&[OWNER]);
     f.object_answer(Some(touched_object()));
     fetch_answers(&mut f, Some(OLD), 0);
+    f.answer_full(
+        "git",
+        &v![
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            format!("{HEAD}^{{commit}}")
+        ],
+        "",
+        "",
+        1,
+    );
+    f.answer_full(
+        "git",
+        &v!["fetch", "--no-tags", STORAGE, HEAD],
+        "",
+        "fatal: not our ref\n",
+        128,
+    );
     let (result, payload) = run_args(&mut f, &["state", PATCH, "--fetch"]);
     assert_eq!(result.status, 1);
     assert!(payload.get("error").is_some(), "{payload}");
     assert!(payload.get("fetched").is_none());
+    assert!(
+        f.git_calls().iter().all(|call| call[0] != "update-ref"),
+        "no ref is set to a head that was not obtained"
+    );
     let owner_nid = OWNER.strip_prefix("did:key:").unwrap();
     assert!(f.git_calls().contains(&json!(fetch_args(owner_nid))));
+}
+
+/// A merged patch whose merge recorded the owner's revision at `merged`, the
+/// owner's author branch holding another, run against real Git: the storage is
+/// a bare repository the test builds. `build` makes the history in a working
+/// repository, pushes the branch with the second function (given `"force"` it
+/// replaces the branch), and returns the commit the merge recorded and the
+/// commit the proof tests.
+fn real_merged_fetch(
+    build: impl Fn(&dyn Fn(&[&str]) -> String, &dyn Fn(&str)) -> (String, String),
+) -> (Forge, Output, Value, String, String) {
+    let mut f = Forge::new();
+    let root = f.root();
+    let git_in = |dir: &Path, args: &[&str]| -> String {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(["-c", "user.name=Test", "-c", "user.email=test@example.com"])
+            .args(args)
+            .env("HOME", &root)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .output()
+            .expect("git runs");
+        assert!(out.status.success(), "git {args:?}: {out:?}");
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    };
+    let owner_nid = OWNER.strip_prefix("did:key:").unwrap();
+    let rid = RID.strip_prefix("rad:").unwrap();
+    let rad_home = root.join("rad-home");
+    let storage = rad_home.join("storage").join(rid);
+    fs::create_dir_all(&storage).unwrap();
+    git_in(&storage, &["init", "--bare", "-b", "main"]);
+    let work = root.join("work");
+    fs::create_dir(&work).unwrap();
+    git_in(&work, &["init", "-b", "main"]);
+    let branch = format!("refs/namespaces/{owner_nid}/refs/heads/patches/{PATCH}");
+    let work_git = |args: &[&str]| git_in(&work, args);
+    let push = |force: &str| {
+        let mut args = vec!["push"];
+        if force == "force" {
+            args.push("--force");
+        }
+        let spec = format!("HEAD:{branch}");
+        args.push(storage.to_str().unwrap());
+        args.push(&spec);
+        git_in(&work, &args);
+    };
+    let (merged, tested) = build(&work_git, &push);
+    // The proposal's repository: empty, with the rad remote's push namespace.
+    git_in(&f.repo, &["init", "-b", "main"]);
+    git_in(
+        &f.repo,
+        &[
+            "config",
+            "remote.rad.pushurl",
+            &format!("rad://{rid}/{NID}"),
+        ],
+    );
+    let (first, second) = ("a".repeat(40), "b".repeat(40));
+    let mut obj = patch_object();
+    obj["revisions"] = json!({
+        first.as_str(): revision_by(&first, OWNER, &merged),
+        second.as_str(): revision_by(&second, OWNER, &"c".repeat(40)),
+    });
+    obj["timeline"] = json!([first, second]);
+    obj["state"] = json!({"status": "merged", "revision": first, "commit": merged});
+    f.object_answer_as(Some(obj), TRIAL_FACTORY);
+    let rad_bin = root.join("only-rad");
+    fs::create_dir(&rad_bin).unwrap();
+    symlink(f.h.bin.join("rad"), rad_bin.join("rad")).unwrap();
+    let path = format!("{}:{}", rad_bin.display(), std::env::var("PATH").unwrap());
+    let (result, payload) = f.run_forge(
+        &["state", PATCH, "--fetch"],
+        &[
+            ("HOME", &root.display().to_string()),
+            ("PATH", &path),
+            ("RAD_HOME", &rad_home.display().to_string()),
+        ],
+        Repo::Default,
+    );
+    (f, result, payload, merged, tested)
+}
+
+fn proposal_head_ref() -> String {
+    format!("refs/weforge/proposals/{PATCH}/head")
+}
+
+fn repo_git(f: &Forge, args: &[&str]) -> std::process::Output {
+    Command::new("git")
+        .arg("-C")
+        .arg(&f.repo)
+        .args(args)
+        .env("HOME", f.root())
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()
+        .expect("git runs")
+}
+
+#[test]
+fn a_merged_revision_older_than_the_branch_tip_is_fetched() {
+    // A merged at revision A, the owner's branch since advanced to B, which
+    // descends from A: the fetch names A, and the proof's tested commit, in
+    // A's history, is held by it.
+    let (f, result, payload, merged, tested) = real_merged_fetch(|git, push| {
+        git(&["commit", "--allow-empty", "-m", "tested"]);
+        let tested = git(&["rev-parse", "HEAD"]);
+        git(&["commit", "--allow-empty", "-m", "A"]);
+        let merged = git(&["rev-parse", "HEAD"]);
+        git(&["commit", "--allow-empty", "-m", "B"]);
+        push("");
+        (merged, tested)
+    });
+    assert_eq!(result.status, 0, "{}", payload);
+    assert_eq!(payload["head"], merged);
+    assert_eq!(payload["fetched"], proposal_head_ref());
+    let named = repo_git(&f, &["rev-parse", &proposal_head_ref()]);
+    assert_eq!(String::from_utf8_lossy(&named.stdout).trim(), merged);
+    let holds = repo_git(
+        &f,
+        &["merge-base", "--is-ancestor", &tested, &proposal_head_ref()],
+    );
+    assert!(
+        holds.status.success(),
+        "the merged head holds the tested commit"
+    );
+}
+
+#[test]
+fn a_merged_revision_the_branch_has_rewritten_away_is_fetched_from_the_storage() {
+    // A merged at revision A, then the owner's branch replaced A with B, which
+    // does not hold it: A is no longer reachable from the branch, and is
+    // fetched from the storage by its ID.
+    let (f, result, payload, merged, tested) = real_merged_fetch(|git, push| {
+        git(&["commit", "--allow-empty", "-m", "tested"]);
+        let tested = git(&["rev-parse", "HEAD"]);
+        git(&["commit", "--allow-empty", "-m", "A"]);
+        let merged = git(&["rev-parse", "HEAD"]);
+        push("");
+        git(&["reset", "--hard", &tested]);
+        git(&["commit", "--allow-empty", "-m", "B"]);
+        push("force");
+        (merged, tested)
+    });
+    assert_eq!(result.status, 0, "{}", payload);
+    assert_eq!(payload["head"], merged);
+    assert_eq!(payload["fetched"], proposal_head_ref());
+    let named = repo_git(&f, &["rev-parse", &proposal_head_ref()]);
+    assert_eq!(String::from_utf8_lossy(&named.stdout).trim(), merged);
+    let holds = repo_git(
+        &f,
+        &["merge-base", "--is-ancestor", &tested, &proposal_head_ref()],
+    );
+    assert!(
+        holds.status.success(),
+        "the merged head holds the tested commit"
+    );
+}
+
+#[test]
+fn a_merged_revision_the_storage_does_not_hold_is_an_error() {
+    // The merge recorded a commit the storage never had: the branch's tip is
+    // no fetch of it, and no ref names it.
+    let (f, result, payload, merged, _) = real_merged_fetch(|git, push| {
+        git(&["commit", "--allow-empty", "-m", "B"]);
+        push("");
+        ("d".repeat(40), git(&["rev-parse", "HEAD"]))
+    });
+    assert_eq!(result.status, 1, "{}", payload);
+    assert!(payload.get("error").is_some(), "{payload}");
+    assert!(payload.get("fetched").is_none());
+    let named = repo_git(&f, &["rev-parse", &proposal_head_ref()]);
+    assert_ne!(String::from_utf8_lossy(&named.stdout).trim(), merged);
 }
 
 #[test]

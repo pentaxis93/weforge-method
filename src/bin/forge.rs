@@ -71,6 +71,25 @@ enum Verb {
         #[arg(long, required = true)]
         body_file: String,
     },
+    /// Record the factory's review of the patch at its head, as the review's record.
+    Review {
+        id: String,
+        /// The head reviewed; refused `head-moved` where it is no longer the patch's.
+        #[arg(long, required = true)]
+        head: String,
+        /// `accept` or `reject`.
+        #[arg(long, required = true)]
+        verdict: String,
+        /// The fingerprint of what was reviewed: 64 hex digits alone.
+        #[arg(long, required = true)]
+        fingerprint: String,
+        #[arg(long, required = true)]
+        body_file: String,
+    },
+    /// The reviews written on the patch, with whether each counts.
+    Reviews {
+        id: String,
+    },
     Merge {
         id: String,
     },
@@ -176,6 +195,14 @@ fn execute(cli: &Cli) -> Result<Value, ForgeError> {
         Verb::State { id, fetch: true } => adapter.state_fetched(id),
         Verb::Comments { id } => adapter.comments(id),
         Verb::Comment { id, body_file } => adapter.comment(id, body_file),
+        Verb::Review {
+            id,
+            head,
+            verdict,
+            fingerprint,
+            body_file,
+        } => adapter.review(id, head, verdict, fingerprint, body_file),
+        Verb::Reviews { id } => adapter.reviews(id),
         Verb::Merge { id } => adapter.merge(id),
         Verb::Delete { id } => adapter.delete(id),
     }

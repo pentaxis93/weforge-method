@@ -228,6 +228,41 @@ fn place(location: &Value) -> (Value, Value) {
     )
 }
 
+/// The second paragraph of the review's record, which says whose review it is.
+const REVIEW_NOTICE: &str = "This is the factory's own review, made by a separate session of the factory, and not a second person's approval.";
+
+/// The review's record, the same text on both forges: its first line names
+/// the verdict, the head reviewed and the fingerprint of what was reviewed;
+/// then the notice that the review is the factory's own; then the body as
+/// written. `fingerprint` is the 64 hex digits alone.
+pub fn review_record(verdict: &str, head: &str, fingerprint: &str, body: &str) -> String {
+    format!(
+        "Review: {verdict}, at {head}, fingerprint sha256:{fingerprint}.\n\n{REVIEW_NOTICE}\n\n{body}"
+    )
+}
+
+/// The verdict, head and fingerprint a review's text records, where it is a
+/// record: its first line is the record's, and its second paragraph is the
+/// notice, exactly. Only the record's own first line is read, so a body that
+/// itself begins with a review line changes nothing.
+pub fn read_review_record(text: &str) -> Option<(String, String, String)> {
+    let first = Regex::new(
+        r"^Review: (accept|reject), at ([0-9a-f]{40}), fingerprint sha256:([0-9a-f]{64})\.$",
+    )
+    .expect("a regex");
+    let (line, rest) = text.split_once('\n')?;
+    let found = first.captures(line)?;
+    let notice = rest.strip_prefix('\n')?.strip_prefix(REVIEW_NOTICE)?;
+    if !(notice.is_empty() || notice.starts_with("\n\n")) {
+        return None;
+    }
+    Some((
+        found[1].to_string(),
+        found[2].to_string(),
+        found[3].to_string(),
+    ))
+}
+
 /// An entry as `comments` reads it from the patch object, before the
 /// identities are told apart.
 struct Written {
@@ -745,8 +780,13 @@ impl Radicle {
     /// the patch author's newest.
     fn read_state(&self, id: &str) -> Result<(Value, Option<String>)> {
         let patch = self.patch(id)?;
-        let revisions = field(&patch, "revisions")?;
-        let timeline = match field(&patch, "timeline")?.as_array() {
+        self.state_of(&patch)
+    }
+
+    /// `read_state` of a patch already read.
+    fn state_of(&self, patch: &Value) -> Result<(Value, Option<String>)> {
+        let revisions = field(patch, "revisions")?;
+        let timeline = match field(patch, "timeline")?.as_array() {
             Some(timeline) => timeline,
             None => return failed("'timeline' is not a list"),
         };
@@ -755,7 +795,7 @@ impl Radicle {
                 return failed(format!("'timeline' entry {position} is not a string"));
             }
         }
-        let state = field(&patch, "state")?;
+        let state = field(patch, "state")?;
         let mut status = field(state, "status")?
             .as_str()
             .map(String::from)
@@ -782,7 +822,7 @@ impl Radicle {
             });
             return Ok((answer, author));
         }
-        let author = field(&patch, "author")?;
+        let author = field(patch, "author")?;
         let author = did_of(author);
         let ours = self.owned_dids()?;
         let mut latest = None;
@@ -1040,6 +1080,131 @@ impl Radicle {
             ));
         }
         Ok(json!({"id": written, "announced": self.announce()}))
+    }
+
+    /// Record the factory's review of the patch at `head`, as the review's
+    /// record, on the revision whose commit is that head, under the factory's
+    /// identity. A patch that is not open is refused with its status, and a
+    /// `head` that is not the patch's own is refused `head-moved`, so that a
+    /// review is never written on a head an owner has replaced.
+    pub fn review(
+        &self,
+        id: &str,
+        head: &str,
+        verdict: &str,
+        fingerprint: &str,
+        body_file: &str,
+    ) -> Result<Value> {
+        if !is_full_sha(id) {
+            return failed("a full patch ID is required");
+        }
+        if !is_full_sha(head) {
+            return failed("a full head commit SHA is required");
+        }
+        let flag = match verdict {
+            "accept" => "--accept",
+            "reject" => "--reject",
+            other => return failed(format!("a verdict is accept or reject, not {other:?}")),
+        };
+        if fingerprint.len() != 64
+            || !fingerprint
+                .bytes()
+                .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        {
+            return failed("a fingerprint is 64 lower-case hex digits");
+        }
+        let body = fs::read_to_string(body_file)
+            .map_err(|error| ForgeError::Failed(format!("{body_file}: {error}")))?;
+        let patch = self.patch(id)?;
+        let (state, _) = self.state_of(&patch)?;
+        if state["status"] != "open" {
+            return Err(ForgeError::Refused(
+                state["status"].as_str().unwrap_or_default().to_string(),
+            ));
+        }
+        if state["head"] != head {
+            return Err(ForgeError::Refused("head-moved".into()));
+        }
+        let revisions = field(&patch, "revisions")?;
+        let timeline = field(&patch, "timeline")?
+            .as_array()
+            .ok_or_else(|| ForgeError::Failed("'timeline' is not a list".into()))?;
+        let Some(revision) = timeline
+            .iter()
+            .rev()
+            .filter_map(Value::as_str)
+            .find(|entry| {
+                revisions
+                    .get(entry)
+                    .is_some_and(|r| r.get("oid").and_then(Value::as_str) == Some(head))
+            })
+        else {
+            return failed(format!("patch has no revision at {head}"));
+        };
+        let record = review_record(verdict, head, fingerprint, &body);
+        let write = [
+            "patch",
+            "review",
+            id,
+            "--revision",
+            revision,
+            flag,
+            "-m",
+            &record,
+        ]
+        .map(String::from);
+        self.run_ok("rad", &write)?;
+        Ok(json!({"announced": self.announce()}))
+    }
+
+    /// The reviews written on the patch, each revision's in the timeline's
+    /// order: the verdict, the head and the fingerprint its record gives, or,
+    /// where its text is no record, Radicle's verdict, its revision's commit
+    /// and no fingerprint; its author; and whether it counts (written by the
+    /// factory or a delegate). A closed patch reads as an open one.
+    pub fn reviews(&self, id: &str) -> Result<Value> {
+        let patch = self.patch(id)?;
+        let factory = self.factory_did()?;
+        let delegates = self.delegates()?;
+        let revisions = field(&patch, "revisions")?;
+        let timeline = field(&patch, "timeline")?
+            .as_array()
+            .ok_or_else(|| ForgeError::Failed("'timeline' is not a list".into()))?;
+        let mut found = Vec::new();
+        for revision in timeline
+            .iter()
+            .filter_map(Value::as_str)
+            .filter_map(|entry| revisions.get(entry))
+            .filter(|r| !r.is_null())
+        {
+            let Some(reviews) = revision.get("reviews").and_then(Value::as_object) else {
+                continue;
+            };
+            for review in reviews.values().filter(|r| !r.is_null()) {
+                let author = did_of(field(review, "author")?)
+                    .ok_or_else(|| ForgeError::Failed("a review has no author".into()))?;
+                let (_, _, text) = edits_of(review.get("summary"), 0, "");
+                let (verdict, head, fingerprint) = match read_review_record(&text) {
+                    Some((verdict, head, fingerprint)) => {
+                        (json!(verdict), json!(head), json!(fingerprint))
+                    }
+                    None => (
+                        review["verdict"].clone(),
+                        field(revision, "oid")?.clone(),
+                        Value::Null,
+                    ),
+                };
+                let counts = author == factory || delegates.contains(&author);
+                found.push(json!({
+                    "verdict": verdict,
+                    "head": head,
+                    "fingerprint": fingerprint,
+                    "author": author,
+                    "counts": counts,
+                }));
+            }
+        }
+        Ok(json!({"reviews": found}))
     }
 
     pub fn propose(
@@ -1414,5 +1579,65 @@ mod tests {
             matches!(error, ForgeError::Failed(m) if m.starts_with("getpwuid(): uid not found"))
         );
         assert!(Radicle::with_passwd(Path::new("."), Some(("/h".into(), "u".into()))).is_ok());
+    }
+
+    const HEAD: &str = "2ae389e3811eedf256bca64ee05e0a1265088fb5";
+    const PRINT: &str = "8f36c9ebacffcc249fe6b063db97afa8b17afab3229289810b9388663db4c4d0";
+    const FIXED: &str = "This is the factory's own review, made by a separate session of the factory, and not a second person's approval.";
+
+    #[test]
+    fn the_record_carries_its_fixed_part_and_the_body() {
+        for verdict in ["accept", "reject"] {
+            let record = review_record(verdict, HEAD, PRINT, "A body.\n\nIts second paragraph.");
+            assert_eq!(
+                record,
+                format!(
+                    "Review: {verdict}, at {HEAD}, fingerprint sha256:{PRINT}.\n\n{FIXED}\n\nA body.\n\nIts second paragraph."
+                )
+            );
+            assert_eq!(
+                read_review_record(&record),
+                Some((verdict.to_string(), HEAD.to_string(), PRINT.to_string()))
+            );
+        }
+        // The fixed paragraph is required exactly, and the first line whole.
+        let first = format!("Review: accept, at {HEAD}, fingerprint sha256:{PRINT}.");
+        for text in [
+            first.clone(),
+            format!("{first}\n\n{FIXED} More.\n\nBody."),
+            format!("{first}\n\nAnother paragraph.\n\nBody."),
+            format!("{first}\n{FIXED}\n\nBody."),
+            format!("{first} \n\n{FIXED}"),
+            format!("{}\n\n{FIXED}", first.replace("accept", "approve")),
+            format!("{}\n\n{FIXED}", first.replace(PRINT, &PRINT.to_uppercase())),
+            format!("{}\n\n{FIXED}", first.replace(PRINT, &PRINT[..63])),
+            format!("{}\n\n{FIXED}", first.replace(HEAD, &HEAD[..39])),
+            format!("{}\n\n{FIXED}", first.replace("sha256:", "")),
+            String::new(),
+        ] {
+            assert_eq!(read_review_record(&text), None, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn only_the_record_s_own_first_line_is_read() {
+        // A body that itself begins with a review line sits after the fixed
+        // part, and changes nothing.
+        let other = format!(
+            "Review: reject, at {}, fingerprint sha256:{}.",
+            "f".repeat(40),
+            "e".repeat(64)
+        );
+        let record = review_record("accept", HEAD, PRINT, &format!("{other}\n\nThe rest."));
+        assert_eq!(
+            read_review_record(&record),
+            Some(("accept".to_string(), HEAD.to_string(), PRINT.to_string()))
+        );
+        // A text that begins with a review line and not the record's fixed
+        // paragraph is not the record; nor is one that begins with anything else.
+        assert_eq!(read_review_record(&format!("{other}\n\nThe rest.")), None);
+        let record = review_record("accept", HEAD, PRINT, "Body.");
+        assert_eq!(read_review_record(&format!("Some text.\n\n{record}")), None);
+        assert_eq!(read_review_record(&format!("\n{record}")), None);
     }
 }

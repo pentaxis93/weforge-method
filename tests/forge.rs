@@ -3167,3 +3167,307 @@ fn a_failed_reading_is_unread_and_the_verb_succeeds() {
     assert_eq!(payload["head"], BASE);
     assert_eq!(owner_of(&payload).0, "unread");
 }
+
+// `review` and `reviews` on Radicle (Decision 26, weforge-commons' ADR 0023).
+// Each test queues the reads the verb may make once each, as the tests above
+// do: `review` reads the patch once (the node's identity, the repository's
+// identifier, the patch) and writes once; `reviews` adds the delegates.
+
+/// The review's record, as the contract writes it, for a head, a fingerprint
+/// and a body.
+fn record_of(verdict: &str, head: &str, fingerprint: &str, body: &str) -> String {
+    format!(
+        "Review: {verdict}, at {head}, fingerprint sha256:{fingerprint}.\n\n\
+         This is the factory's own review, made by a separate session of the \
+         factory, and not a second person's approval.\n\n{body}"
+    )
+}
+
+/// A fingerprint: 64 hex digits.
+const PRINT: &str = "8f36c9ebacffcc249fe6b063db97afa8b17afab3229289810b9388663db4c4d0";
+
+/// `review <PATCH> --head <head> --verdict <verdict> --fingerprint <PRINT>
+/// --body-file <the test's body>`.
+fn review_args(f: &Forge, head: &str, verdict: &str) -> Vec<String> {
+    vv![
+        "review",
+        PATCH,
+        "--head",
+        head,
+        "--verdict",
+        verdict,
+        "--fingerprint",
+        PRINT,
+        "--body-file",
+        f.body.display()
+    ]
+}
+
+fn run_owned(f: &mut Forge, args: Vec<String>) -> (Output, Value) {
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    run_args(f, &args)
+}
+
+/// The calls that wrote to the forge: a patch's review, or an announcement.
+fn writes(f: &Forge) -> Vec<Value> {
+    f.calls()
+        .iter()
+        .map(|c| c["argv"].clone())
+        .filter(|argv| argv[0] == "patch" || argv[0] == "sync")
+        .collect()
+}
+
+#[test]
+fn radicle_review_records_on_the_revision_at_the_head() {
+    // The head is the second revision of the patch, which the timeline lists
+    // after the first. The review is made on that revision, as one message
+    // that holds the record and the body as written, then announced.
+    for (verdict, flag) in [("accept", "--accept"), ("reject", "--reject")] {
+        let mut f = Forge::new();
+        f.object_answer(None);
+        let body = "The review's first paragraph.\n\n- A second, with a dash.";
+        fs::write(&f.body, body).unwrap();
+        let record = record_of(verdict, HEAD, PRINT, body);
+        f.answer(
+            "rad",
+            &v![
+                "patch",
+                "review",
+                PATCH,
+                "--revision",
+                REVISION,
+                flag,
+                "-m",
+                record
+            ],
+            "",
+        );
+        f.announce_answer(0);
+        let args = review_args(&f, HEAD, verdict);
+        let (result, payload) = run_owned(&mut f, args);
+        assert_eq!(result.status, 0, "{verdict}: {}", result.stderr);
+        assert_eq!(payload, json!({"announced": true}), "{verdict}");
+        // The three reads, the review and the announcement, and nothing else.
+        let calls = f.calls();
+        assert_eq!(calls.len(), 5, "{verdict}: {calls:?}");
+        assert_eq!(calls[3]["argv"][0], "patch");
+        assert_eq!(calls[3]["argv"][1], "review");
+        assert_eq!(
+            calls[4]["argv"],
+            json!(["sync", "--announce", "--replicas", "1"])
+        );
+        assert!(f.git_calls().is_empty(), "{verdict}");
+    }
+}
+
+#[test]
+fn a_review_whose_announcement_fails_still_stands() {
+    let mut f = Forge::new();
+    f.object_answer(None);
+    let body = "A body.";
+    fs::write(&f.body, body).unwrap();
+    f.answer(
+        "rad",
+        &v![
+            "patch",
+            "review",
+            PATCH,
+            "--revision",
+            REVISION,
+            "--accept",
+            "-m",
+            record_of("accept", HEAD, PRINT, body)
+        ],
+        "",
+    );
+    f.announce_answer(1);
+    let args = review_args(&f, HEAD, "accept");
+    let (result, payload) = run_owned(&mut f, args);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(payload, json!({"announced": false}));
+}
+
+#[test]
+fn radicle_review_refuses_a_moved_head() {
+    // The owner, whom the settings list, revised the patch after the factory's
+    // last revision: the head is the owner's, and a review of the factory's is
+    // never written on it, nor on the owner's revision under the factory's name.
+    let mut f = Forge::new();
+    f.owners(&[OWNER]);
+    f.object_answer(Some(touched_object()));
+    let args = review_args(&f, BASE, "accept");
+    let (result, payload) = run_owned(&mut f, args);
+    assert_eq!(result.status, 3, "{}", result.stderr);
+    assert_eq!(payload, json!({"refused": "head-moved"}));
+    assert_eq!(writes(&f), Vec::<Value>::new());
+}
+
+#[test]
+fn a_review_of_a_patch_not_open_is_refused_with_its_status() {
+    let mut archived = patch_object();
+    archived["state"] = json!({"status": "archived"});
+    for (status, obj) in [("merged", merged_object()), ("archived", archived)] {
+        let mut f = Forge::new();
+        f.object_answer(Some(obj));
+        let args = review_args(&f, HEAD, "accept");
+        let (result, payload) = run_owned(&mut f, args);
+        assert_eq!(result.status, 3, "{status}: {}", result.stderr);
+        assert_eq!(payload, json!({"refused": status}));
+        assert_eq!(writes(&f), Vec::<Value>::new(), "{status}");
+    }
+}
+
+#[test]
+fn a_review_with_a_malformed_argument_reads_nothing() {
+    // Each is a failure of the verb's own, before any read of the forge.
+    let mut bad: Vec<(&str, Vec<String>)> = Vec::new();
+    let f = Forge::new();
+    let mut args = review_args(&f, "abc", "accept");
+    bad.push(("a short head", args.clone()));
+    args = review_args(&f, HEAD, "approve");
+    bad.push(("an unknown verdict", args.clone()));
+    args = review_args(&f, HEAD, "accept");
+    let at = args.iter().position(|a| a == PRINT).unwrap();
+    args[at] = format!("sha256:{PRINT}");
+    bad.push(("a prefixed fingerprint", args.clone()));
+    args[at] = PRINT[..63].to_string();
+    bad.push(("a short fingerprint", args.clone()));
+    args[at] = PRINT.to_uppercase();
+    bad.push(("an upper-case fingerprint", args.clone()));
+    for (what, args) in bad {
+        let mut f = Forge::new();
+        let (result, payload) = run_owned(&mut f, args);
+        assert_eq!(result.status, 1, "{what}: {}", result.stderr);
+        let error = payload["error"].as_str().expect("an error");
+        assert!(!error.contains("unrecognized"), "{what}: {error}");
+        assert_eq!(f.calls(), Vec::<Value>::new(), "{what}");
+    }
+    // A body file that cannot be read.
+    let mut f = Forge::new();
+    let mut args = review_args(&f, HEAD, "accept");
+    let last = args.len() - 1;
+    args[last] = f.root().join("absent.txt").display().to_string();
+    let (result, payload) = run_owned(&mut f, args);
+    assert_eq!(result.status, 1, "{}", result.stderr);
+    let error = payload["error"].as_str().expect("an error");
+    assert!(error.contains("absent.txt"), "{error}");
+    assert_eq!(f.calls(), Vec::<Value>::new());
+}
+
+#[test]
+fn radicle_reviews_report_verdict_head_fingerprint_and_author() {
+    // Fact 20, captured with rad 1.10.3: a review whose message is the record
+    // and a body. The running node is not a delegate, and its review counts.
+    let mut f = Forge::new();
+    f.comments_answers(
+        captured("patch-review-record-and-comments.json"),
+        NOBODY,
+        &[],
+    );
+    let (result, payload) = run_args(&mut f, &["reviews", PATCH]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(
+        payload,
+        json!({"reviews": [{
+            "verdict": "accept",
+            "head": "2ae389e3811eedf256bca64ee05e0a1265088fb5",
+            "fingerprint": PRINT,
+            "author": NOBODY,
+            "counts": true,
+        }]})
+    );
+    // Reads only.
+    assert!(f.calls().iter().all(|c| c["tool"] == "rad"));
+    assert_eq!(writes(&f), Vec::<Value>::new());
+}
+
+#[test]
+fn a_radicle_review_before_the_record_has_no_fingerprint() {
+    // Fact 10: a review of the trial's, made without the record. It is reported
+    // with Radicle's verdict and the head of its revision, and no fingerprint.
+    let mut f = Forge::new();
+    f.comments_answers(
+        captured("patch-comments-reviews-edits.json"),
+        TRIAL_FACTORY,
+        &[TRIAL_FACTORY, TRIAL_OWNER_FIRST],
+    );
+    let (result, payload) = run_args(&mut f, &["reviews", PATCH]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(
+        payload,
+        json!({"reviews": [{
+            "verdict": "reject",
+            "head": "60da4128ac6063b890d1ed04053f04cffc38eeb6",
+            "fingerprint": Value::Null,
+            "author": TRIAL_OWNER_FIRST,
+            "counts": true,
+        }]})
+    );
+}
+
+#[test]
+fn a_delegate_s_review_counts_and_another_s_does_not() {
+    // On one revision: the delegate's capture, and a review by the second
+    // device of the owner, which is no delegate and writes the record. Where
+    // the author is neither the running node nor a delegate the review does
+    // not count, whatever it says.
+    let mut obj = captured("patch-comments-reviews-edits.json");
+    let revision = obj["timeline"][0].as_str().unwrap().to_string();
+    let delegate_review = obj["revisions"][&revision]["reviews"]
+        [TRIAL_OWNER_FIRST.strip_prefix("did:key:").unwrap()]
+    .clone();
+    let mut second = delegate_review.clone();
+    second["id"] = json!("e".repeat(40));
+    second["author"] = json!({"id": TRIAL_OWNER_SECOND});
+    second["verdict"] = json!("accept");
+    second["summary"][0]["body"] = json!(record_of(
+        "accept",
+        "60da4128ac6063b890d1ed04053f04cffc38eeb6",
+        PRINT,
+        "Not a delegate."
+    ));
+    obj["revisions"][&revision]["reviews"][TRIAL_OWNER_SECOND.strip_prefix("did:key:").unwrap()] =
+        second;
+    let mut f = Forge::new();
+    f.comments_answers(obj, TRIAL_FACTORY, &[TRIAL_FACTORY, TRIAL_OWNER_FIRST]);
+    let (result, payload) = run_args(&mut f, &["reviews", PATCH]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    let reviews = payload["reviews"].as_array().expect("reviews").clone();
+    assert_eq!(reviews.len(), 2, "{payload}");
+    let by = |author: &str| {
+        reviews
+            .iter()
+            .find(|r| r["author"] == author)
+            .unwrap_or_else(|| panic!("no review by {author}: {payload}"))
+            .clone()
+    };
+    assert_eq!(by(TRIAL_OWNER_FIRST)["counts"], true);
+    assert_eq!(by(TRIAL_OWNER_FIRST)["fingerprint"], Value::Null);
+    // Its record is read as a record, and does not count.
+    let other = by(TRIAL_OWNER_SECOND);
+    assert_eq!(other["counts"], false);
+    assert_eq!(other["verdict"], "accept");
+    assert_eq!(other["fingerprint"], PRINT);
+    assert_eq!(other["head"], "60da4128ac6063b890d1ed04053f04cffc38eeb6");
+}
+
+#[test]
+fn a_summary_that_only_resembles_the_record_has_no_fingerprint() {
+    // The record is the review's first line and its fixed paragraph: a body
+    // that begins with a review line, written without the record, is no record.
+    let mut obj = captured("patch-review-record-and-comments.json");
+    let revision = obj["timeline"][0].as_str().unwrap().to_string();
+    let node = NOBODY.strip_prefix("did:key:").unwrap();
+    obj["revisions"][&revision]["reviews"][node]["summary"][0]["body"] = json!(format!(
+        "Review: accept, at {HEAD}, fingerprint sha256:{PRINT}.\n\nNot the fixed paragraph."
+    ));
+    let mut f = Forge::new();
+    f.comments_answers(obj, NOBODY, &[]);
+    let (result, payload) = run_args(&mut f, &["reviews", PATCH]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(payload["reviews"][0]["fingerprint"], Value::Null);
+    assert_eq!(
+        payload["reviews"][0]["head"],
+        "2ae389e3811eedf256bca64ee05e0a1265088fb5"
+    );
+}

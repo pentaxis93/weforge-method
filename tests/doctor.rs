@@ -272,6 +272,89 @@ fn the_policy_check_runs_the_program_and_is_declared() {
 }
 
 #[test]
+fn the_policy_audit_check_warns_with_the_findings_and_is_level_without() {
+    let finding =
+        "finding: a/b-1 above its model let through as implement ran claude-opus-test@high";
+    let person = "person: a/b-2 changed to claude-opus-test";
+    let unread = "unread: a/b-3";
+    // The audit exits 0 whatever it finds; the check reads its lines.
+    for (code, stdout, want, first, rest) in [
+        (
+            0,
+            "audit: 0 findings, 0 person, 0 unread\n".to_owned(),
+            0,
+            "audit: 0 findings, 0 person, 0 unread",
+            "",
+        ),
+        // A city with no policy: the audit's one line is the first, and level.
+        (
+            0,
+            "the city has no policy yet: capacity.toml is in today's shape\n".to_owned(),
+            0,
+            "the city has no policy yet: capacity.toml is in today's shape",
+            "",
+        ),
+        // A person's change and an unread session are not findings.
+        (
+            0,
+            format!("{person}\n{unread}\naudit: 0 findings, 1 person, 1 unread\n"),
+            0,
+            "audit: 0 findings, 1 person, 1 unread",
+            "",
+        ),
+        (
+            0,
+            format!("{finding}\n{person}\naudit: 1 findings, 1 person, 0 unread\n"),
+            1,
+            "audit: 1 findings, 1 person, 0 unread",
+            &format!("{finding}\n"),
+        ),
+        (
+            1,
+            "policy: no sessions\n".to_owned(),
+            2,
+            "weforge-policy audit failed for /city",
+            "policy: no sessions\n",
+        ),
+    ] {
+        let h = Harness::new();
+        h.link("weforge-policy");
+        let fixture = h.root.path().join("answers.json");
+        let args = ["audit", "--since", "1d", "--city", CITY];
+        let answers = json!({serde_json::to_string(&("weforge-policy", args)).unwrap(): [{"code": code, "stdout": stdout}]});
+        fs::write(&fixture, answers.to_string()).unwrap();
+        let output = Command::new(PathBuf::from(ROOT).join("doctor/policy-audit/run.sh"))
+            .env_clear()
+            .envs(h.env())
+            .env("GC_CITY_PATH", CITY)
+            .env("STUB_FIXTURE", &fixture)
+            .env("STUB_LOG", &h.log)
+            .output()
+            .unwrap();
+        let printed = String::from_utf8_lossy(&output.stdout).into_owned();
+        assert_eq!(output.status.code(), Some(want), "{stdout:?}: {printed}");
+        assert_eq!(first_line(&output), first, "{stdout:?}: {printed}");
+        let tail: String = printed
+            .lines()
+            .skip(1)
+            .map(|line| format!("{line}\n"))
+            .collect();
+        assert_eq!(tail, rest, "{stdout:?}");
+    }
+    let directory = PathBuf::from(ROOT).join("doctor/policy-audit");
+    for file in ["doctor.toml", "help.md", "run.sh"] {
+        assert!(directory.join(file).is_file(), "doctor/policy-audit/{file}");
+    }
+    let description: toml::Value =
+        toml::from_str(&fs::read_to_string(directory.join("doctor.toml")).unwrap()).unwrap();
+    assert!(
+        description["description"]
+            .as_str()
+            .is_some_and(|text| !text.is_empty())
+    );
+}
+
+#[test]
 fn the_left_behind_check_errors_warns_and_passes() {
     let counts = |remove, close, record, moved, untracked, left| {
         format!(

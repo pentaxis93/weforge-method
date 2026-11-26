@@ -12,9 +12,12 @@ use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::ORDER_MAIL_SENDER;
 use crate::capacity::Env;
+use crate::capacity::readings::{append_lines, load_lines, locked, utc};
 use crate::capacity::table::Table;
 use crate::clock::Utc;
 
@@ -610,4 +613,101 @@ pub fn run(table: &Table, city: &Path, env: &Env, since: u64) -> Result<Report, 
         }
     }
     Ok(report)
+}
+
+/// What the audit mailed, one line for each finding, in `audit-mailed.jsonl`
+/// beside the file of moves.
+#[derive(Debug, Serialize, Deserialize)]
+struct Mailed {
+    #[serde(with = "utc")]
+    at: Utc,
+    finding: String,
+}
+
+const FINDING: &str = "finding: ";
+
+/// Mail the Mayor once for each finding of `report` not recorded as mailed,
+/// and record it as mailed after the mail is sent. A person's change and an
+/// unread session are not findings and are not mailed. The first mail that
+/// fails stops the run with its error; what was sent before it stays
+/// recorded, and what was not sent is sent by the next run. Returns how many
+/// were sent.
+pub fn mail(
+    table: &Table,
+    city: &Path,
+    env: &Env,
+    report: &Report,
+    now: Utc,
+) -> Result<usize, String> {
+    let findings: Vec<&str> = report
+        .lines
+        .iter()
+        .map(String::as_str)
+        .filter(|line| line.starts_with(FINDING))
+        .collect();
+    if findings.is_empty() {
+        return Ok(0);
+    }
+    locked(&table.dir(city), "audit-mailed.jsonl", |path| {
+        let mut mailed: HashSet<String> = load_lines::<Mailed>(path)?
+            .into_iter()
+            .map(|record| record.finding)
+            .collect();
+        let mut sent = 0;
+        for line in findings {
+            if mailed.contains(line) {
+                continue;
+            }
+            if let Err(error) = send(city, env, line) {
+                return Ok(Err(error));
+            }
+            append_lines(
+                path,
+                &[Mailed {
+                    at: now,
+                    finding: line.to_owned(),
+                }],
+            )?;
+            mailed.insert(line.to_owned());
+            sent += 1;
+        }
+        Ok(Ok(sent))
+    })
+    .map_err(|error| error.to_string())?
+}
+
+/// Mail the Mayor one finding. The dedup key is the line, so that a run that
+/// stops between the send and the record does not send it twice.
+fn send(city: &Path, env: &Env, line: &str) -> Result<(), String> {
+    let alias = line
+        .strip_prefix(FINDING)
+        .and_then(|rest| rest.split(' ').next())
+        .unwrap_or("a session");
+    let subject = format!("policy audit: {alias} ran what nothing let through");
+    let body = format!(
+        "{line}\n\nThe policy audit found work that ran above what its kind let through, \
+         or with nothing that let it through. A finding that keeps coming back is a seam \
+         in the pack or a reason to change the table."
+    );
+    let dedup = format!("weforge.policy-audit:{line}");
+    program::gc(
+        city,
+        env,
+        &[
+            "mail",
+            "send",
+            "mayor",
+            "--notify",
+            "--from",
+            ORDER_MAIL_SENDER,
+            "--dedup",
+            &dedup,
+            "-s",
+            &subject,
+            "-m",
+            &body,
+        ],
+    )
+    .map(|_| ())
+    .map_err(|error| format!("mailing the Mayor of {alias}: gc mail send: {error}"))
 }

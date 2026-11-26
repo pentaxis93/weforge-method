@@ -1,0 +1,11 @@
+# model-policy: reads what ran in the city's sessions against what the policy
+# let through, and mails the Mayor once for each finding not mailed before. It
+# does nothing in a city whose capacity.toml has no policy.
+# The order takes no override.
+[order]
+scope = "city"
+no_work_gate = true
+trigger = "cooldown"
+interval = "1h"
+timeout = "2m"
+exec = 'weforge-policy audit --mail'

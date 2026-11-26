@@ -15,7 +15,7 @@ gc weforge-method policy admit [--city <path>]
 gc weforge-method policy run <kind> --provider <provider> [--city <path>] -- <arguments>
 gc weforge-method policy apply [--city <path>]
 gc weforge-method policy check [--city <path>]
-gc weforge-method policy audit [--since <duration>] [--city <path>]
+gc weforge-method policy audit [--since <duration>] [--mail] [--city <path>]
 gc weforge-method policy moves [--city <path>]
 ```
 
@@ -266,6 +266,16 @@ cannot be listed, or a Codex agent the session names whose rollout is absent or
 does not show the session as its parent, is never taken for no agents. The last line counts each: `audit: <n> findings, <n> person, <n> unread`.
 `audit` exits `0` whatever it finds; in a table of today's shape it says the
 city has no policy yet.
+
+`--mail` tells the Mayor, once for each `finding:` line, with `gc mail send
+mayor`; the mail names the session, the kind it was let through as and the model
+that ran. It then records the line in `audit-mailed.jsonl`, beside `moves.jsonl`,
+and a finding recorded there is never mailed again. A `person:` or `unread:` line
+is not mailed. A mail that fails records nothing: `audit --mail` says so on
+standard error and exits `1`, and the next run sends that finding again. The
+report is printed first and is the same with or without `--mail`. The pack's
+`policy-audit` order runs `audit --mail` hourly, and its `policy-audit` check
+runs `audit --since 1d` and warns with the findings.
 
 ## Moves
 

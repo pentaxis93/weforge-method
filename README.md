@@ -429,6 +429,17 @@ that cannot answer lets the call through and reports the failure; in a city
 with no policy the hooks are silent. The [policy help](commands/policy/help.md)
 describes these doors and the Mayor's recorded one-tier move.
 
+`gc weforge-method policy audit` reports everything that ran. It reads the
+sessions Gas City lists and each harness's own record of the model and effort
+that ran in them and in the agents they started, and compares them with what
+the policy let through; a finding is work that nothing let through, or that ran
+above what did. A person's change of model is reported as theirs, and a session
+whose record is not found is `unread`, not a finding. The pack's city-scoped
+`policy-audit` order runs it hourly with `--mail`, which tells the Mayor, by
+mail, once for each finding not mailed before, and the `policy-audit` check
+shows the last day's findings in `gc doctor`. `policy moves` lists the moves the
+Mayor and the hands have made and how the work of each ended.
+
 The `models-current` check warns of newer models, unknown configured models and a
 stale model list. The program reports facts;
 the Mayor decides what to lift, hold or swap

@@ -53,6 +53,9 @@ pub enum Command {
         /// How far back to read, such as 90m, 12h or 2d.
         #[arg(long, default_value = "1d", value_name = "DURATION")]
         since: String,
+        /// Mail the Mayor once for each finding not mailed before.
+        #[arg(long)]
+        mail: bool,
     },
     /// List the moves made, how the work of each ended, and a count by kind
     /// and direction.
@@ -136,13 +139,25 @@ pub fn run(args: Args, env: &Env) -> i32 {
             }
         },
         Command::Show => show(&table, &city, env),
-        Command::Audit { since } => {
+        Command::Audit { since, mail } => {
             let audited = super::audit::parse_since(&since)
                 .and_then(|since| super::audit::run(&table, &city, env, since));
             match audited {
                 Ok(report) => {
                     print!("{}", report.text());
-                    0
+                    if !mail {
+                        return 0;
+                    }
+                    let sent = Utc::now(env)
+                        .map_err(|error| error.to_string())
+                        .and_then(|now| super::audit::mail(&table, &city, env, &report, now));
+                    match sent {
+                        Ok(_) => 0,
+                        Err(error) => {
+                            eprintln!("policy: {error}");
+                            1
+                        }
+                    }
                 }
                 Err(error) => {
                     eprintln!("policy: {error}");

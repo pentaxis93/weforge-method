@@ -80,6 +80,12 @@ impl City {
             r#"#!/bin/sh
 case "$*" in
   *"session list"*) cat "$SESSIONS" ;;
+  *"mail send"*)
+    # One argument to a line, a `--` after each call; the mail fails while
+    # `$MAIL_LOG.fail` exists.
+    { for arg in "$@"; do printf '%s\n' "$arg"; done; echo --; } >> "$MAIL_LOG"
+    if [ -e "$MAIL_LOG.fail" ]; then echo "gc: mail send failed" >&2; exit 1; fi
+    echo '{"id":"mail-1","notified":true}' ;;
   *) echo "unexpected gc call: $*" >&2; exit 1 ;;
 esac
 "#,
@@ -200,6 +206,7 @@ esac
             .env("HOME", self.root().join("home"))
             .env("CODEX_HOME", self.root().join("codex"))
             .env("SESSIONS", self.root().join("sessions.json"))
+            .env("MAIL_LOG", self.root().join("mail.log"))
             .env("WEFORGE_NOW", &self.now)
             .output()
             .unwrap()
@@ -1512,4 +1519,203 @@ fn research_agents_that_disagree_in_the_line_leave_the_research_tier_unread() {
             "audit: 0 findings, 0 person, 1 unread".to_owned(),
         ]
     );
+}
+
+// `audit --mail`: the Mayor is mailed once for each finding, as Decision 28
+// has it, and what was mailed is kept in `audit-mailed.jsonl` beside the file
+// of moves, in the table's directory.
+
+const OPUS_FINDING: &str = "finding: weforge-method/superpowers.implementer-1 above its model let through as implement ran claude-opus-test@high";
+const EFFORT_FINDING: &str = "finding: weforge-method/superpowers.implementer-2 above its effort let through as implement ran claude-sonnet-test@xhigh";
+
+impl City {
+    /// The mails sent through `gc mail send`, each as its arguments, in order.
+    fn mails(&self) -> Vec<Vec<String>> {
+        let text = fs::read_to_string(self.root().join("mail.log")).unwrap_or_default();
+        let mut mails = vec![Vec::new()];
+        for line in text.lines() {
+            if line == "--" {
+                mails.push(Vec::new());
+            } else {
+                mails.last_mut().unwrap().push(line.to_owned());
+            }
+        }
+        mails.pop();
+        mails
+    }
+
+    /// The findings recorded as mailed, in the order they were recorded.
+    fn mailed(&self) -> Vec<String> {
+        let text =
+            fs::read_to_string(self.root().join("state/audit-mailed.jsonl")).unwrap_or_default();
+        text.lines()
+            .map(|line| {
+                let record: Value = serde_json::from_str(line).expect("a JSON line");
+                record["finding"].as_str().expect("a finding").to_owned()
+            })
+            .collect()
+    }
+
+    fn forget_mails(&self) {
+        let _ = fs::remove_file(self.root().join("mail.log"));
+    }
+
+    /// A session that ran Opus where its kind allows Sonnet.
+    fn opus_session(&mut self) {
+        self.lists("model-above", AGENT, ALIAS, "claude", STARTED);
+        self.claude(
+            "model-above",
+            &[assistant(
+                "2026-11-26T09:05:00Z",
+                "claude-opus-test",
+                "high",
+            )],
+        );
+    }
+
+    /// A session that ran Sonnet at an effort above its kind's.
+    fn effort_session(&mut self) {
+        self.lists(
+            "effort-above",
+            AGENT,
+            "weforge-method/superpowers.implementer-2",
+            "claude",
+            STARTED,
+        );
+        self.claude(
+            "effort-above",
+            &[assistant(
+                "2026-11-26T09:05:00Z",
+                "claude-sonnet-test",
+                "xhigh",
+            )],
+        );
+    }
+}
+
+#[test]
+fn mail_sends_one_mail_for_a_finding_and_records_it_as_mailed() {
+    let mut city = City::new();
+    city.opus_session();
+    // The report is what `audit` prints without the flag.
+    assert_eq!(
+        city.report_of(&["--mail"]),
+        [
+            OPUS_FINDING.to_owned(),
+            "audit: 1 findings, 0 person, 0 unread".to_owned(),
+        ]
+    );
+    let mails = city.mails();
+    assert_eq!(mails.len(), 1, "{mails:?}");
+    let mail = &mails[0];
+    // `gc --city <city> mail send mayor ...`: the words are in a row.
+    assert!(
+        mail.windows(3)
+            .any(|words| words == ["mail", "send", "mayor"]),
+        "{mail:?}"
+    );
+    assert!(mail.contains(&"--notify".to_owned()), "{mail:?}");
+    let from = mail.iter().position(|arg| arg == "--from").expect("--from");
+    assert_eq!(mail[from + 1], "controller");
+    // The mail names the session, the kind it was let through as and the model.
+    let said = mail.join("\n");
+    for part in [ALIAS, "implement", "claude-opus-test"] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+    assert_eq!(city.mailed(), [OPUS_FINDING]);
+}
+
+#[test]
+fn mail_sends_none_for_a_finding_mailed_before_and_one_for_a_new_finding() {
+    let mut city = City::new();
+    city.opus_session();
+    city.report_of(&["--mail"]);
+    city.forget_mails();
+    // The same finding again: nothing is sent and the record is as it was.
+    city.report_of(&["--mail"]);
+    assert!(city.mails().is_empty(), "{:?}", city.mails());
+    assert_eq!(city.mailed(), [OPUS_FINDING]);
+    // A second finding beside it: one mail, for the new one only.
+    city.effort_session();
+    city.report_of(&["--mail"]);
+    let mails = city.mails();
+    assert_eq!(mails.len(), 1, "{mails:?}");
+    let said = mails[0].join("\n");
+    assert!(said.contains("implementer-2") && said.contains("claude-sonnet-test"));
+    assert!(!said.contains("claude-opus-test"), "{said}");
+    assert_eq!(city.mailed(), [OPUS_FINDING, EFFORT_FINDING]);
+}
+
+#[test]
+fn a_failed_send_records_nothing_and_the_next_run_sends_it() {
+    let mut city = City::new();
+    city.opus_session();
+    fs::write(city.root().join("mail.log.fail"), "").unwrap();
+    let output = city.audit(&["--mail"]);
+    assert_eq!(output.status.code(), Some(1), "{}", text(&output));
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("mail"),
+        "{}",
+        text(&output)
+    );
+    assert!(city.mailed().is_empty());
+    fs::remove_file(city.root().join("mail.log.fail")).unwrap();
+    city.forget_mails();
+    city.report_of(&["--mail"]);
+    assert_eq!(city.mails().len(), 1);
+    assert_eq!(city.mailed(), [OPUS_FINDING]);
+}
+
+#[test]
+fn mail_is_for_findings_only_and_audit_alone_sends_and_records_nothing() {
+    let mut city = City::new();
+    // A person's change and an unread session beside one finding.
+    city.lists("switched", AGENT, ALIAS, "claude", STARTED);
+    city.claude(
+        "switched",
+        &[
+            assistant("2026-11-26T09:05:00Z", "claude-sonnet-test", "high"),
+            assistant("2026-11-26T09:20:00Z", "claude-opus-test", "high"),
+        ],
+    );
+    city.also(&[
+        json!({"at": "2026-11-26T09:10:00Z", "door": "switch", "session": "switched",
+               "from_model": "claude-sonnet-test", "to_model": "claude-opus-test"}),
+        json!({"at": "2026-11-26T09:30:00Z", "door": "agent", "session": "switched",
+               "call": "call-2", "alias": ALIAS, "kind": "review", "tier": "middleweight",
+               "provider": "claude", "model": "claude-sonnet-test", "effort": "high"}),
+    ]);
+    city.claude_subagent(
+        "switched",
+        "a1",
+        "call-2",
+        &[assistant(
+            "2026-11-26T09:31:00Z",
+            "claude-opus-test",
+            "high",
+        )],
+    );
+    city.lists(
+        "no-record",
+        AGENT,
+        "weforge-method/superpowers.implementer-3",
+        "claude",
+        STARTED,
+    );
+    let report = city.report();
+    assert_eq!(
+        counts(&report),
+        "audit: 1 findings, 1 person, 1 unread",
+        "{report:?}"
+    );
+    assert!(
+        city.mails().is_empty(),
+        "audit without --mail sends nothing"
+    );
+    assert!(!city.root().join("state/audit-mailed.jsonl").exists());
+    city.report_of(&["--mail"]);
+    let mails = city.mails();
+    assert_eq!(mails.len(), 1, "{mails:?}");
+    assert_eq!(city.mailed().len(), 1);
+    assert!(city.mailed()[0].starts_with("finding: "));
 }

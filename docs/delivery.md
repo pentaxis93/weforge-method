@@ -45,10 +45,10 @@ off the order's watch and its stop-rule reports until the order is resumed.
 On Babbie, set `GC_CITY` to the city's path, or pass `--city <city>` to each
 benchmark command. Confirm that no reading holds the lock
 at `<city>/.gc/runtime/packs/weforge-method/benchmark/lock`: a lock naming a
-live process means a reading still runs; a stale file alone does not. When the
-deploy runs from Oreb or Mani, read the lock on Babbie over ssh. An ordinary
-change waits for the reading to end, so it can judge the configuration it
-started with.
+live process means a reading still runs; a stale file alone does not. The lock
+and this section's commands are on Babbie, where the city runs, even when the
+deploy itself runs on a workstation. An ordinary change waits for the reading
+to end, so it can judge the configuration it started with.
 
 Once the lock is free, mark the planned restart just before it happens:
 
@@ -95,14 +95,17 @@ checkout it names.
    Check the result with `tests/run --check guest-babbie`, outside a reading
    under [Readings, deploys and lane changes](#readings-deploys-and-lane-changes)
    above. Follow that section's checks before and after the deploy. Then deploy
-   the target `.#metal-1`, of which Babbie is a guest. A deploy that restarts Babbie
-   runs from Oreb or Mani, not from inside the guest, because deploy-guard
-   refuses it there:
+   the target `.#metal-1`, of which Babbie is a guest:
 
        bin/deploy --skip-checks .#metal-1
 
-   Run it detached on that machine. weforge-infra's `docs/operations.md`
-   describes the procedure.
+   A deploy that leaves Babbie running runs from Babbie. One that restarts
+   Babbie stops the city's sessions with it, and deploy-guard refuses it inside
+   the guest, so the Mayor, from Babbie, runs it on Oreb or Mani over SSH as
+   `ssh oreb` or `ssh mani`, detached there so that Babbie's restart does not
+   end it, and reads its outcome there once Babbie is back. "Deploy and roll
+   back" in weforge-infra's `docs/operations.md` gives the procedure, from the
+   preparation on Babbie to the reading of the outcome.
 3. The city's pin moves by itself. The `pin` order runs `weforge-pin` every ten
    minutes and moves the pin in `packs.lock` to the head of the default
    branch once the installed programs are the head's, as the opening section

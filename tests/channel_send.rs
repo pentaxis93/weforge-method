@@ -51,7 +51,7 @@ fn waiting() -> Proposal {
     Proposal::from_tool(&json!({
         "slug": "mayor-channel",
         "position": "The deploy waits.",
-        "proposal": "Restart the host after the deploy.",
+        "proposal": "Touch the security key for the deploy.",
         "waits": true,
     }))
     .unwrap()

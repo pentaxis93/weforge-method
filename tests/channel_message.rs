@@ -32,7 +32,7 @@ fn waiting_input() -> Value {
     json!({
         "slug": "mayor-channel",
         "position": "The deploy of metal-1 waits.",
-        "proposal": "Restart metal-1 after the deploy.",
+        "proposal": "Touch the security key for the deploy.",
         "waits": true,
     })
 }
@@ -492,7 +492,7 @@ fn a_waiting_proposal_says_it_waits_and_has_no_deadline() {
     let text = render(&proposal, &rendering(None, 2));
     assert_eq!(
         text.lines().next().unwrap(),
-        "[mayor-channel] Restart metal-1 after the deploy. (waits on a hand | 2 open)"
+        "[mayor-channel] Touch the security key for the deploy. (waits on a hand | 2 open)"
     );
     assert!(text.contains("never passes by silence"));
     assert!(!text.contains("consent"));
@@ -553,7 +553,7 @@ fn a_reminder_of_a_waiting_proposal_says_it_still_waits() {
     let text = render_reminder(&proposal, &rendering(None, 1), 0);
     assert_eq!(
         text.lines().next().unwrap(),
-        "[mayor-channel] still waiting on a hand: Restart metal-1 after the deploy."
+        "[mayor-channel] still waiting on a hand: Touch the security key for the deploy."
     );
 }
 

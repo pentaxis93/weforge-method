@@ -681,7 +681,7 @@ fn a_close_after_closed_by_mayor_is_not_mailed_and_the_quiet_ping_resumes() {
 fn with_the_state_file_removed_nothing_is_reported_twice() {
     let mut life = Life::new();
     life.send(&proposal(SLUG, "Merge part 1b now."), 200);
-    life.send(&proposal("other-change", "Restart the host."), 200);
+    life.send(&proposal("other-change", "Merge part 2 now."), 200);
     let commented = life.bead_for(SLUG);
     life.city.comment(&commented.id, "pentaxis93", "Go ahead.");
     let closed_bead = life.bead_for("other-change");
@@ -697,7 +697,7 @@ fn with_the_state_file_removed_nothing_is_reported_twice() {
     let close_mail = Mail {
         bead: closed_bead.id.clone(),
         slug: "other-change".into(),
-        first_line: "Restart the host.".into(),
+        first_line: "Merge part 2 now.".into(),
         events: vec![(
             closed.closed_at.unwrap(),
             "closed".to_string(),
@@ -750,7 +750,7 @@ fn no_mail_line_or_ping_holds_a_secret_or_a_bead_id() {
 fn a_mail_that_fails_fails_the_condition_by_slug_and_step_and_the_other_beads_are_handled() {
     let mut life = Life::new();
     life.send(&proposal(SLUG, "Merge part 1b now."), 200);
-    life.send(&proposal("other-change", "Restart the host."), 500);
+    life.send(&proposal("other-change", "Merge part 2 now."), 500);
     let commented = life.bead_for(SLUG);
     life.city.comment(&commented.id, "pentaxis93", "Go ahead.");
     let before = life.carrier.requests().len();
@@ -1091,7 +1091,7 @@ fn at_the_deadline_the_pass_is_mailed_once_and_an_hour_later_condition_one_fails
 #[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
 fn a_proposal_that_waits_is_reminded_every_72_hours_and_never_passed() {
     let mut life = Life::new();
-    life.send(&waiting(SLUG, "Restart the host after the deploy."), 200);
+    life.send(&waiting(SLUG, "Touch the security key for the deploy."), 200);
     let before = life.carrier.requests().len();
 
     life.after(71 * HOUR);
@@ -1108,7 +1108,7 @@ fn a_proposal_that_waits_is_reminded_every_72_hours_and_never_passed() {
             .lines()
             .next()
             .unwrap()
-            .contains("still waiting on a hand: Restart the host after the deploy."),
+            .contains("still waiting on a hand: Touch the security key for the deploy."),
         "{}",
         sent[1].1
     );

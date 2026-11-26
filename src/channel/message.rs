@@ -217,7 +217,7 @@ pub fn input_schema() -> Value {
             "waits": {
                 "type": "boolean",
                 "default": false,
-                "description": "True for an act only a hand outside the city can do, such as restarting the host the city runs on, supplying a credential no machine holds, or paying for something. Such a proposal never passes by silence and has no deadline; options and reason are optional for it.",
+                "description": "True for an act only a hand outside the city can do: a physical act at a device, a credential or an unlock only the operator receives, a payment, or a decision that is the operator's alone. Such a proposal never passes by silence and has no deadline; options and reason are optional for it.",
             },
         },
     })

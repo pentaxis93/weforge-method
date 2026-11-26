@@ -485,7 +485,7 @@ fn a_proposal_that_waits_answers_no_deadline() {
         json!({
             "slug": "mayor-channel",
             "position": "The deploy waits.",
-            "proposal": "Restart the host after the deploy.",
+            "proposal": "Touch the security key for the deploy.",
             "waits": true,
         }),
     );

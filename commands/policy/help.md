@@ -16,6 +16,7 @@ gc weforge-method policy run <kind> --provider <provider> [--city <path>] -- <ar
 gc weforge-method policy apply [--city <path>]
 gc weforge-method policy check [--city <path>]
 gc weforge-method policy audit [--since <duration>] [--city <path>]
+gc weforge-method policy moves [--city <path>]
 ```
 
 `--city <path>` names the city when `GC_CITY`, which gc sets for a pack
@@ -266,6 +267,38 @@ does not show the session as its parent, is never taken for no agents. The last 
 `audit` exits `0` whatever it finds; in a table of today's shape it says the
 city has no policy yet.
 
+## Moves
+
+`moves` lists the moves made, so that the Mayor can read what keeps recurring
+before it moves a piece of work and can propose a change to a kind's default.
+It reads the file of moves, `moves.jsonl`, for a move made for an agent of the
+Mayor's own, and the beads that carry `weforge.policy.moved`, which a hand's
+`--move` and the route tool's assignment set on the bead they moved, in the
+city's scope and in each rig's (`gc bd list --all --json -n 0`, filtered by the
+mark). A mark may name more than one kind, as `implement:down,review:up`; each
+is one move. For a bead, the move's reason and time are those of the comment
+that made it, `Policy move: <kind> one tier <up|down>: <reason>` or `Moved:
+<kind> <up|down>: <reason>`; where no comment names it, the time is the bead's
+last update and the reason is `none recorded`.
+
+```text
+move: <kind> <up|down> <time> <source> <state>: <reason>
+ended: <bead> <status> merged <commit|none> rounds <n|none> parks <n>
+moves: <n>: <kind> <direction> <n>, ...
+```
+
+`<source>` is `file` or the bead's id. `<state>` is, for a move of the file,
+`used`, `lapsed` (not used within ten minutes) or `pending`, and for a bead the
+bead's status. After a bead's moves comes one `ended` line with how its work
+ended as the store holds it: its merge (`weforge.close.merged_commit`), its
+review rounds (`gc.build.review_fix_attempts`, `none` where the bead has no
+such count) and its parks (`weforge.park.count`). The last line counts the
+moves of the file and of the beads together by kind, then direction, `down`
+before `up`; it is `moves: 0` where none was made. `moves` changes nothing but
+the move history, where it records the lapse of moves made more than ten
+minutes ago; it exits `0`, and exits `1` where a listing it needs cannot be
+read.
+
 ## Exit status
 
 `0` done, and also for a city whose table is in today's shape, where the
@@ -279,6 +312,7 @@ except that a table that cannot
 be read whole is `2` as for the others, and a table of today's shape is the
 warning `no-policy`, `1`.
 
-`show`, `resolve` and `check` only read the city's configuration; `apply`
-writes the fragment and asks gc to reload. `move` writes the move history.
+`show`, `resolve`, `check` and `moves` only read the city's configuration; `apply`
+writes the fragment and asks gc to reload. `move` writes the move history, and
+`moves` records there the lapse of expired moves.
 `admit` and `run` write policy events and consume the Mayor's pending moves.

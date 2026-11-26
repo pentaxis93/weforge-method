@@ -1,9 +1,12 @@
 //! The resolver's persistent records and the Mayor's one-agent moves.
 
+mod support;
+
 use std::fs;
 use std::process::Command;
 
-use serde_json::Value;
+use serde_json::{Value, json};
+use support::stand_in;
 use weforge_method::capacity::table;
 use weforge_method::clock::Utc;
 use weforge_method::policy::record;
@@ -369,4 +372,278 @@ fn concurrent_policy_appends_survive_pruning_renames() {
         .map(|event| event["call"].as_u64().unwrap())
         .collect();
     assert_eq!(calls, (0..8).collect());
+}
+
+/// A city whose Gas City is a stand-in `gc`, which answers the store's
+/// listings from files: `rig list` from `rigs.json`, the bead listing of the
+/// city's scope from `city-beads.json` and of the rig's from `rig-beads.json`,
+/// and `bd comments <id> --json` from `comments-<id>.json`. Any other call
+/// fails, so `moves` can make no other.
+struct Store {
+    root: tempfile::TempDir,
+}
+
+impl Store {
+    fn new() -> Self {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(
+            root.path().join("city.toml"),
+            "[workspace]\nname = \"test\"\nprovider = \"claude\"\n",
+        )
+        .unwrap();
+        fs::write(root.path().join("capacity.toml"), POLICY_TABLE).unwrap();
+        fs::create_dir_all(root.path().join("state")).unwrap();
+        fs::create_dir_all(root.path().join("bin")).unwrap();
+        fs::create_dir_all(root.path().join("store")).unwrap();
+        stand_in(
+            &root.path().join("bin/gc"),
+            r#"#!/bin/sh
+store="${0%/*}/../store"
+id=""; prev=""
+for arg in "$@"; do
+  [ "$prev" = comments ] && id="$arg"
+  prev="$arg"
+done
+case "$*" in
+  *"rig list"*) cat "$store/rigs.json" ;;
+  *"comments $id"*) cat "$store/comments-$id.json" ;;
+  *"--rig weforge-method list --all --json -n 0"*) cat "$store/rig-beads.json" ;;
+  *"bd list --all --json -n 0"*) cat "$store/city-beads.json" ;;
+  *) echo "unexpected gc call: $*" >&2; exit 1 ;;
+esac
+"#,
+        );
+        let store = Self { root };
+        store.answers("rigs.json", &json!({"rigs": []}));
+        store.answers("city-beads.json", &json!([]));
+        store.answers("rig-beads.json", &json!([]));
+        store
+    }
+
+    fn answers(&self, file: &str, value: &Value) {
+        fs::write(self.root.path().join("store").join(file), value.to_string()).unwrap();
+    }
+
+    fn state(&self) -> std::path::PathBuf {
+        self.root.path().join("state")
+    }
+
+    fn moves(&self) -> std::process::Output {
+        let path = format!(
+            "{}:{}",
+            self.root.path().join("bin").display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
+        Command::new(env!("CARGO_BIN_EXE_weforge-policy"))
+            .arg("--city")
+            .arg(self.root.path())
+            .arg("moves")
+            .current_dir(self.root.path())
+            .env_clear()
+            .env("PATH", path)
+            .env("WEFORGE_NOW", "2026-11-22T20:00:00Z")
+            .output()
+            .unwrap()
+    }
+
+    fn lines(&self) -> Vec<String> {
+        let output = self.moves();
+        assert!(
+            output.status.success(),
+            "moves must succeed: status={} stderr={}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    }
+}
+
+fn comment(bead: &str, at: &str, text: &str) -> Value {
+    json!({
+        "id": format!("c-{bead}-{at}"), "issue_id": bead, "author": "mayor",
+        "text": text, "created_at": at,
+    })
+}
+
+fn at(text: &str) -> Utc {
+    Utc::parse(text).unwrap()
+}
+
+#[test]
+fn moves_lists_the_files_moves_and_a_lapsed_one_as_lapsed() {
+    let store = Store::new();
+    // Made at 19:00 and never used: it lapses once the next is made.
+    record::make(
+        &store.state(),
+        "implement",
+        Move::Up,
+        "extra complexity",
+        "claude",
+        at("2026-11-22T19:00:00Z"),
+    )
+    .unwrap();
+    record::make(
+        &store.state(),
+        "review",
+        Move::Down,
+        "a rename only",
+        "claude",
+        at("2026-11-22T19:58:00Z"),
+    )
+    .unwrap();
+    record::take(
+        &store.state(),
+        "review",
+        at("2026-11-22T19:59:00Z"),
+        Some("agent"),
+    )
+    .unwrap();
+    record::make(
+        &store.state(),
+        "design",
+        Move::Down,
+        "a small design",
+        "claude",
+        at("2026-11-22T19:57:00Z"),
+    )
+    .unwrap();
+
+    assert_eq!(
+        store.lines(),
+        [
+            "move: implement up 2026-11-22T19:00:00Z file lapsed: extra complexity",
+            "move: review down 2026-11-22T19:58:00Z file used: a rename only",
+            "move: design down 2026-11-22T19:57:00Z file pending: a small design",
+            "moves: 3: design down 1, implement up 1, review down 1",
+        ]
+    );
+}
+
+#[test]
+fn moves_lists_marked_beads_of_the_city_and_a_rig_and_how_their_work_ended() {
+    let store = Store::new();
+    store.answers(
+        "rigs.json",
+        &json!({"rigs": [
+            {"name": "hq", "prefix": "hq", "hq": true},
+            {"name": "weforge-method", "prefix": "wm", "hq": false},
+        ]}),
+    );
+    store.answers(
+        "city-beads.json",
+        &json!([
+            {"id": "gc-1", "status": "closed", "updated_at": "2026-11-22T18:30:00Z",
+             "metadata": {
+                "weforge.policy.moved": "implement:up",
+                "weforge.close.merged_commit": "abc123",
+                "gc.build.review_fix_attempts": "2",
+                "weforge.park.count": "1",
+             }},
+            {"id": "gc-2", "status": "open", "metadata": {"gc.outcome": "pass"}},
+        ]),
+    );
+    store.answers(
+        "comments-gc-1.json",
+        &json!([
+            comment(
+                "gc-1",
+                "2026-11-22T17:00:00Z",
+                "Assigned: implement on claude"
+            ),
+            comment(
+                "gc-1",
+                "2026-11-22T18:00:00Z",
+                "Policy move: implement one tier up: the plan touches three crates",
+            ),
+        ]),
+    );
+    // Two kinds on one mark are two moves.
+    store.answers(
+        "rig-beads.json",
+        &json!([
+            {"id": "wm-1", "status": "open", "updated_at": "2026-11-22T18:40:00Z",
+             "metadata": {"weforge.policy.moved": "implement:down,review:up"}},
+        ]),
+    );
+    store.answers(
+        "comments-wm-1.json",
+        &json!([
+            comment(
+                "wm-1",
+                "2026-11-22T18:20:00Z",
+                "Moved: implement down: a rename only"
+            ),
+            comment(
+                "wm-1",
+                "2026-11-22T18:20:00Z",
+                "Moved: review up: security-sensitive"
+            ),
+        ]),
+    );
+
+    assert_eq!(
+        store.lines(),
+        [
+            "move: implement up 2026-11-22T18:00:00Z gc-1 closed: the plan touches three crates",
+            "ended: gc-1 closed merged abc123 rounds 2 parks 1",
+            "move: implement down 2026-11-22T18:20:00Z wm-1 open: a rename only",
+            "move: review up 2026-11-22T18:20:00Z wm-1 open: security-sensitive",
+            "ended: wm-1 open merged none rounds none parks 0",
+            "moves: 3: implement down 1, implement up 1, review up 1",
+        ]
+    );
+}
+
+#[test]
+fn moves_ends_with_a_count_of_the_files_and_the_beads_moves_by_kind_and_direction() {
+    let store = Store::new();
+    record::make(
+        &store.state(),
+        "implement",
+        Move::Up,
+        "extra complexity",
+        "claude",
+        at("2026-11-22T19:00:00Z"),
+    )
+    .unwrap();
+    store.answers(
+        "city-beads.json",
+        &json!([
+            {"id": "gc-1", "status": "open",
+             "metadata": {"weforge.policy.moved": "implement:up"}},
+            {"id": "gc-2", "status": "open",
+             "metadata": {"weforge.policy.moved": "implement:down"}},
+        ]),
+    );
+    store.answers(
+        "comments-gc-1.json",
+        &json!([comment(
+            "gc-1",
+            "2026-11-22T18:00:00Z",
+            "Policy move: implement one tier up: one"
+        )]),
+    );
+    store.answers(
+        "comments-gc-2.json",
+        &json!([comment(
+            "gc-2",
+            "2026-11-22T18:10:00Z",
+            "Policy move: implement one tier down: two"
+        )]),
+    );
+
+    let lines = store.lines();
+    assert_eq!(
+        lines.last().map(String::as_str),
+        Some("moves: 3: implement down 1, implement up 2")
+    );
+}
+
+#[test]
+fn moves_with_none_made_says_so() {
+    assert_eq!(Store::new().lines(), ["moves: 0"]);
 }

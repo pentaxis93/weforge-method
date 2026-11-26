@@ -1,17 +1,19 @@
 //! Policy events and the Mayor's durable, single-agent moves.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::io;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::capacity::Env;
 use crate::capacity::readings::{
     RETENTION_SECONDS, append_lines, load_lines, locked, replace_lines, utc,
 };
 use crate::clock::Utc;
 
+use super::program;
 use super::resolve::Move;
 
 /// A made move keeps its identity across later used or lapsed events.
@@ -202,4 +204,169 @@ pub fn make(
         )?;
         Ok(moved)
     })
+}
+
+/// The mark a bead carries when a move was made on it.
+const MARK: &str = "weforge.policy.moved";
+
+fn way(direction: Move) -> &'static str {
+    match direction {
+        Move::Up => "up",
+        Move::Down => "down",
+    }
+}
+
+/// The moves of the file and of the marked beads of the city's scope and each
+/// rig's, one `move:` line for each, a bead's work after its moves, and a last
+/// line counting them by kind and direction.
+///
+/// A move of the file is `used`, `lapsed` or `pending`; one of a bead is
+/// listed with the bead's status. A bead's reason and time are those of the
+/// comment that made the move, which the hand and the assignment word each in
+/// their own way; the bead's own update time stands where no comment names it.
+pub fn moves(dir: &Path, city: &Path, env: &Env, now: Utc) -> Result<String, String> {
+    let mut out = String::new();
+    let mut counts: BTreeMap<(String, &'static str), usize> = BTreeMap::new();
+
+    let events =
+        read_moves(dir, now).map_err(|error| format!("cannot read the file of moves: {error}"))?;
+    let ended: std::collections::HashMap<u64, &'static str> = events
+        .iter()
+        .filter_map(|event| match event {
+            MoveEvent::Made { .. } => None,
+            MoveEvent::Used { id, .. } => Some((*id, "used")),
+            MoveEvent::Lapsed { id, .. } => Some((*id, "lapsed")),
+        })
+        .collect();
+    for event in &events {
+        if let MoveEvent::Made { moved } = event {
+            let state = ended.get(&moved.id).copied().unwrap_or("pending");
+            out.push_str(&format!(
+                "move: {} {} {} file {state}: {}\n",
+                moved.kind,
+                way(moved.direction),
+                moved.at,
+                moved.reason
+            ));
+            *counts
+                .entry((moved.kind.clone(), way(moved.direction)))
+                .or_default() += 1;
+        }
+    }
+
+    for scope in scopes(city, env)? {
+        let mut call = vec!["bd"];
+        if let Some(rig) = &scope {
+            call.extend(["--rig", rig.as_str()]);
+        }
+        let mut listing = call.clone();
+        listing.extend(["list", "--all", "--json", "-n", "0"]);
+        let beads = json(city, env, &listing)?;
+        for bead in beads.as_array().into_iter().flatten() {
+            let (Some(id), Some(mark)) = (
+                bead["id"].as_str(),
+                bead["metadata"][MARK].as_str().filter(|m| !m.is_empty()),
+            ) else {
+                continue;
+            };
+            let mut comments = call.clone();
+            comments.extend(["comments", id, "--json"]);
+            let comments = json(city, env, &comments)?;
+            let status = bead["status"].as_str().unwrap_or("unknown");
+            for (kind, direction) in mark.split(',').filter_map(|part| part.split_once(':')) {
+                let direction = match direction {
+                    "up" => "up",
+                    "down" => "down",
+                    _ => continue,
+                };
+                let (at, reason) = comment_of(&comments, kind, direction, bead);
+                out.push_str(&format!(
+                    "move: {kind} {direction} {at} {id} {status}: {reason}\n"
+                ));
+                *counts.entry((kind.to_owned(), direction)).or_default() += 1;
+            }
+            let metadata = &bead["metadata"];
+            out.push_str(&format!(
+                "ended: {id} {status} merged {} rounds {} parks {}\n",
+                key(metadata, "weforge.close.merged_commit").unwrap_or_else(|| "none".into()),
+                key(metadata, "gc.build.review_fix_attempts").unwrap_or_else(|| "none".into()),
+                key(metadata, "weforge.park.count").unwrap_or_else(|| "0".into()),
+            ));
+        }
+    }
+
+    let total: usize = counts.values().sum();
+    if total == 0 {
+        out.push_str("moves: 0\n");
+    } else {
+        let by: Vec<String> = counts
+            .iter()
+            .map(|((kind, direction), n)| format!("{kind} {direction} {n}"))
+            .collect();
+        out.push_str(&format!("moves: {total}: {}\n", by.join(", ")));
+    }
+    Ok(out)
+}
+
+/// The city's scope, then each rig's that is not the city's own.
+fn scopes(city: &Path, env: &Env) -> Result<Vec<Option<String>>, String> {
+    let mut scopes = vec![None];
+    let rigs = json(city, env, &["rig", "list", "--json"])?;
+    for rig in rigs["rigs"].as_array().into_iter().flatten() {
+        if rig["hq"].as_bool() != Some(true)
+            && let Some(name) = rig["name"].as_str()
+        {
+            scopes.push(Some(name.to_owned()));
+        }
+    }
+    Ok(scopes)
+}
+
+fn json(city: &Path, env: &Env, args: &[&str]) -> Result<Value, String> {
+    let output = program::gc(city, env, args)?;
+    if output.status != 0 {
+        return Err(format!(
+            "gc {} failed: {}",
+            args.join(" "),
+            output.stderr.trim()
+        ));
+    }
+    serde_json::from_str(&output.stdout)
+        .map_err(|error| format!("gc {} did not answer JSON: {error}", args.join(" ")))
+}
+
+/// A metadata value as text, whether the store holds it as a string or a number.
+fn key(metadata: &Value, name: &str) -> Option<String> {
+    match &metadata[name] {
+        Value::String(text) if !text.is_empty() => Some(text.clone()),
+        Value::Number(number) => Some(number.to_string()),
+        _ => None,
+    }
+}
+
+/// The time and reason of the comment that made the move: the hand's
+/// `Policy move: <kind> one tier <way>: <reason>` or the assignment's
+/// `Moved: <kind> <way>: <reason>`. The last such comment wins.
+fn comment_of(comments: &Value, kind: &str, direction: &str, bead: &Value) -> (String, String) {
+    let hand = format!("Policy move: {kind} one tier {direction}: ");
+    let assigned = format!("Moved: {kind} {direction}: ");
+    comments
+        .as_array()
+        .into_iter()
+        .flatten()
+        .rev()
+        .find_map(|comment| {
+            let text = comment["text"].as_str()?;
+            let reason = text
+                .strip_prefix(hand.as_str())
+                .or_else(|| text.strip_prefix(assigned.as_str()))?;
+            let at = comment["created_at"].as_str()?;
+            Some((at.to_owned(), reason.trim().to_owned()))
+        })
+        .unwrap_or_else(|| {
+            (
+                bead["updated_at"].as_str().unwrap_or("unknown").to_owned(),
+                "none recorded".to_owned(),
+            )
+        })
 }

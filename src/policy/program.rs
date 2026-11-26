@@ -54,6 +54,9 @@ pub enum Command {
         #[arg(long, default_value = "1d", value_name = "DURATION")]
         since: String,
     },
+    /// List the moves made, how the work of each ended, and a count by kind
+    /// and direction.
+    Moves,
     /// Print one kind's provider, model and effort.
     Resolve {
         /// A kind of work.
@@ -139,6 +142,21 @@ pub fn run(args: Args, env: &Env) -> i32 {
             match audited {
                 Ok(report) => {
                     print!("{}", report.text());
+                    0
+                }
+                Err(error) => {
+                    eprintln!("policy: {error}");
+                    1
+                }
+            }
+        }
+        Command::Moves => {
+            let listed = Utc::now(env)
+                .map_err(|error| error.to_string())
+                .and_then(|now| record::moves(&table.dir(&city), &city, env, now));
+            match listed {
+                Ok(text) => {
+                    print!("{text}");
                     0
                 }
                 Err(error) => {

@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::capacity::routes::{self, State};
 use crate::capacity::table::{Shape, Table};
@@ -51,6 +51,32 @@ impl Providers {
     }
 }
 
+/// One `[[patches.agent]]` entry of the fragment, in the order it is written:
+/// the agents it reaches and what it gives them. A later entry that reaches
+/// an agent stands over an earlier one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Patch {
+    /// None for a city-scoped agent, `*` for every rig, else the rig's name.
+    rig: Option<String>,
+    /// The agent's name, with its rig removed for a rig-scoped agent.
+    name: String,
+    provider: String,
+    model: String,
+    effort: String,
+}
+
+impl Patch {
+    fn reaches(&self, qualified: &str) -> bool {
+        match (qualified.split_once('/'), &self.rig) {
+            (Some((rig, name)), Some(patched)) => {
+                (patched == "*" || patched == rig) && self.name == name
+            }
+            (None, None) => self.name == qualified,
+            _ => false,
+        }
+    }
+}
+
 /// The fragment for `table`.
 ///
 /// In a table of today's shape this is what the route tool renders from its
@@ -67,12 +93,53 @@ pub fn render(
     if table.shape() == Shape::Groups {
         return Ok(routes::render(table, state));
     }
+    build(table, state, agents, providers).map(|(text, _)| text)
+}
+
+fn build(
+    table: &Table,
+    state: &State,
+    agents: &[String],
+    providers: &Providers,
+) -> Result<(String, Vec<Patch>), String> {
     let mut text = "# weforge-policy apply writes this file; city.toml includes it.\n".to_owned();
+    let mut patches = Vec::new();
     sections(table, providers, &mut text)?;
-    entries(table, providers, agents, &mut text)?;
-    assigned(table, state, providers, agents, &mut text)?;
-    proved(table, state, providers, agents, &mut text)?;
-    Ok(text)
+    entries(table, providers, agents, &mut text, &mut patches)?;
+    assigned(table, state, providers, agents, &mut text, &mut patches)?;
+    proved(table, state, providers, agents, &mut text, &mut patches)?;
+    Ok((text, patches))
+}
+
+/// What each agent of the listing runs at once the fragment for `table` is
+/// loaded, as the `applied` line of the resolver's file holds it: the
+/// agent's qualified name, its provider, model and effort after every
+/// entry of the fragment that reaches it, the standing assignment and the
+/// open proofs over the kind's tier, in the order the fragment writes them.
+/// A table of today's shape has none.
+pub fn applied(
+    table: &Table,
+    state: &State,
+    agents: &[String],
+    providers: &Providers,
+) -> Result<Vec<Value>, String> {
+    if table.shape() == Shape::Groups {
+        return Ok(Vec::new());
+    }
+    let (_, patches) = build(table, state, agents, providers)?;
+    Ok(agents
+        .iter()
+        .filter_map(|qualified| {
+            let last = patches
+                .iter()
+                .rev()
+                .find(|patch| patch.reaches(qualified))?;
+            Some(json!({
+                "agent": qualified, "provider": last.provider,
+                "model": last.model, "effort": last.effort,
+            }))
+        })
+        .collect())
 }
 
 fn resolve(
@@ -171,6 +238,7 @@ fn entries(
     providers: &Providers,
     agents: &[String],
     text: &mut String,
+    patches: &mut Vec<Patch>,
 ) -> Result<(), String> {
     let keys: BTreeSet<(bool, &str)> = agents
         .iter()
@@ -208,6 +276,13 @@ fn entries(
             quote(&resolved.model),
             quote(&resolved.effort)
         ));
+        patches.push(Patch {
+            rig: in_rig.then(|| "*".to_owned()),
+            name: name.to_owned(),
+            provider: resolved.provider,
+            model: resolved.model,
+            effort: resolved.effort,
+        });
     }
     Ok(())
 }
@@ -233,26 +308,19 @@ fn agents_of<'a>(
 
 /// One entry for an agent at a model the route tool chose, after the entries
 /// the table's kinds gave.
-fn entry(
-    text: &mut String,
-    label: &str,
-    rig: Option<&str>,
-    name: &str,
-    provider: &str,
-    model: &str,
-    effort: &str,
-) {
+fn entry(text: &mut String, patches: &mut Vec<Patch>, label: &str, patch: Patch) {
     text.push_str(&format!("\n# {label}\n[[patches.agent]]\n"));
-    if let Some(rig) = rig {
+    if let Some(rig) = &patch.rig {
         text.push_str(&format!("rig = {}\n", quote(rig)));
     }
     text.push_str(&format!(
         "name = {}\nprovider = {}\noption_defaults = {{ model = {}, effort = {} }}\n",
-        quote(name),
-        quote(provider),
-        quote(model),
-        quote(effort)
+        quote(&patch.name),
+        quote(&patch.provider),
+        quote(&patch.model),
+        quote(&patch.effort)
     ));
+    patches.push(patch);
 }
 
 /// The entries of each rig's, and the city's, standing assignment: each convoy
@@ -265,6 +333,7 @@ fn assigned(
     providers: &Providers,
     agents: &[String],
     text: &mut String,
+    patches: &mut Vec<Patch>,
 ) -> Result<(), String> {
     for (scope, assignment) in &state.assignments {
         for kind in routes::CONVOY_KINDS {
@@ -285,12 +354,15 @@ fn assigned(
             for name in agents_of(table, agents, kind, rig) {
                 entry(
                     text,
+                    patches,
                     &format!("assigned {scope} {kind} {}", tier_name(resolved.tier)),
-                    rig,
-                    name,
-                    &resolved.provider,
-                    &resolved.model,
-                    &resolved.effort,
+                    Patch {
+                        rig: rig.map(str::to_owned),
+                        name: name.to_owned(),
+                        provider: resolved.provider.clone(),
+                        model: resolved.model.clone(),
+                        effort: resolved.effort.clone(),
+                    },
                 );
             }
         }
@@ -306,6 +378,7 @@ fn proved(
     providers: &Providers,
     agents: &[String],
     text: &mut String,
+    patches: &mut Vec<Patch>,
 ) -> Result<(), String> {
     for (task, proof) in &state.proofs {
         for (name, id) in &proof.pairs {
@@ -331,12 +404,15 @@ fn proved(
             for agent in agents_of(table, agents, kind, rig) {
                 entry(
                     text,
+                    patches,
                     &format!("proof {} {kind}", quote(task)),
-                    rig,
-                    agent,
-                    &model.provider,
-                    &model.id,
-                    effort,
+                    Patch {
+                        rig: rig.map(str::to_owned),
+                        name: agent.to_owned(),
+                        provider: model.provider.clone(),
+                        model: model.id.clone(),
+                        effort: effort.to_owned(),
+                    },
                 );
             }
         }

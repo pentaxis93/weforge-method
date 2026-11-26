@@ -418,6 +418,7 @@ fn apply_fragment(table: &Table, city: &Path, env: &Env) -> Result<(), String> {
         return Err("the fragment is not written".into());
     }
     let whole = fragment::render(table, &state, &listing, &providers)?;
+    let held = fragment::applied(table, &state, &listing, &providers)?;
     routes::atomic(&path, whole.as_bytes())?;
     println!("wrote: {}", path.display());
     if mended {
@@ -429,6 +430,15 @@ fn apply_fragment(table: &Table, city: &Path, env: &Env) -> Result<(), String> {
     for warning in routes::drift_warnings(&reload.stderr) {
         println!("{warning}");
     }
+    // The audit holds a session to the line of the policy that stood at its
+    // start, so the line is written once the reload is done and it stands. A
+    // line that cannot be written is an error, never a policy said to be
+    // applied that the audit has no record of.
+    let now = Utc::now(env).map_err(|error| error.to_string())?;
+    record::applied(&dir, held, now).map_err(|error| {
+        format!("the fragment is loaded and the audit's record of it cannot be written: {error}")
+    })?;
+    println!("recorded: applied");
     let unlisted_names: BTreeSet<&str> = listing
         .iter()
         .map(|name| rig_removed(name))

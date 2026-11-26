@@ -869,6 +869,30 @@ fn a_move_takes_the_model_a_tier_up_or_down_and_reaches_the_fragment() {
             .as_deref(),
         Some("gpt-6.1-terra")
     );
+    // The audit's record of what the reload put in force: an `applied` line
+    // with the agents' models after the assignment.
+    let log = fs::read_to_string(a.city.join("state/policy.jsonl")).unwrap();
+    let applied: Value = log
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .rfind(|line| line["door"] == "applied")
+        .expect("an applied line");
+    let held = |name: &str| {
+        applied["agents"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|agent| agent["agent"] == format!("workshop/{name}").as_str())
+            .map(|agent| agent["model"].as_str().unwrap().to_owned())
+    };
+    assert_eq!(
+        held("superpowers.implementer").as_deref(),
+        Some("claude-opus-5-5")
+    );
+    assert_eq!(
+        held("superpowers.code-reviewer").as_deref(),
+        Some("gpt-6.1-terra")
+    );
 
     // The assignment stands with its move while a build runs on it.
     a.listing(build(slung(), draining("in_progress")));

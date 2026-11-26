@@ -2,11 +2,13 @@
 //! Codex's rollouts, read into one shape for the audit.
 //!
 //! A record is found by the session's key alone, so no other session of the
-//! machine is opened. Codex's children are found by the ids the resolver's
-//! `ran` lines recorded for the session and by the ids the session's own
-//! rollout names as the agents it started; a rollout is opened only where its
-//! name ends in the key or in one of those ids.
+//! machine is opened. Codex's agents are found by the ids the resolver's
+//! `ran` lines recorded for each thread read and by the ids that thread's own
+//! rollout names as the agents it started, so that an agent an agent started
+//! is found through the agent that started it; a rollout is opened only where
+//! its name ends in the key or in one of those ids.
 
+use std::collections::VecDeque;
 use std::ffi::OsStr;
 use std::fs;
 use std::io::{self, BufRead, BufReader};
@@ -42,6 +44,10 @@ pub enum Join {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Child {
     pub join: Join,
+    /// The session or thread that started the agent, whose `agent` line let
+    /// it through: the session's key for Claude's agents, and for Codex the
+    /// thread that named the agent, which an agent's own child names it.
+    pub parent: String,
     pub turns: Vec<Turn>,
 }
 
@@ -132,6 +138,7 @@ pub fn claude(home: &Path, key: &str) -> io::Result<Option<Record>> {
                 .and_then(|meta| text(&meta["toolUseId"]));
             record.children.push(Child {
                 join: Join::Call(call.unwrap_or_default()),
+                parent: key.to_owned(),
                 turns: claude_turns(&agent)?,
             });
         }
@@ -139,6 +146,7 @@ pub fn claude(home: &Path, key: &str) -> io::Result<Option<Record>> {
             for agent in agent_files(&run)? {
                 record.children.push(Child {
                     join: Join::Workflow,
+                    parent: key.to_owned(),
                     turns: claude_turns(&agent)?,
                 });
             }
@@ -160,10 +168,6 @@ fn agent_files(directory: &Path) -> io::Result<Vec<PathBuf>> {
                     .is_some_and(|name| name.starts_with("agent-"))
         })
         .collect())
-}
-
-fn codex_turns(path: &Path) -> io::Result<Vec<Turn>> {
-    Ok(codex_turns_of(&lines(path)?))
 }
 
 /// The threads a Codex rollout itself records as agents it started: each
@@ -222,10 +226,19 @@ fn rollouts(directory: &Path, found: &mut Vec<PathBuf>) -> io::Result<()> {
 }
 
 /// Codex's record of the thread `key` under `codex_home`'s `sessions/`: the
-/// rollout whose name ends in the key, and the rollouts of `children`, the
-/// ids the resolver recorded for it, and of the agents its own rollout names,
-/// whose `session_meta` names it as their parent. No other rollout is opened. None where no rollout is the thread's.
-pub fn codex(codex_home: &Path, key: &str, children: &[String]) -> io::Result<Option<Record>> {
+/// rollout whose name ends in the key, and the rollouts of every agent below
+/// it. A thread's agents are the ids `ran` gives for it (the ids the resolver
+/// recorded for the thread) and those its own rollout names, whose
+/// `session_meta` must name that thread as their parent; each agent's own
+/// agents are found the same way, so a grandchild is read through its parent
+/// and joined to the line its parent's session let it through by. No other
+/// rollout is opened, and a thread is read once. None where no rollout is the
+/// thread's.
+pub fn codex(
+    codex_home: &Path,
+    key: &str,
+    ran: &dyn Fn(&str) -> Vec<String>,
+) -> io::Result<Option<Record>> {
     if !plain(key) {
         return Ok(None);
     }
@@ -250,41 +263,48 @@ pub fn codex(codex_home: &Path, key: &str, children: &[String]) -> io::Result<Op
         turns: codex_turns_of(&own_lines),
         children: Vec::new(),
     };
-    let named_by_thread = spawned(&own_lines);
-    let mut seen = Vec::new();
-    for id in children
-        .iter()
-        .chain(&named_by_thread)
-        .filter(|id| plain(id) && *id != key)
-    {
-        if seen.contains(&id) {
-            continue;
+    // Threads to read, each with the thread that named it, in the order
+    // they were named; and the threads already named.
+    let mut queue: VecDeque<(String, String)> = VecDeque::new();
+    let mut seen: Vec<String> = vec![key.to_owned()];
+    let mut name_children = |parent: &str, own_lines: &[Value], queue: &mut VecDeque<_>| {
+        for id in ran(parent).into_iter().chain(spawned(own_lines)) {
+            if plain(&id) && !seen.contains(&id) {
+                seen.push(id.clone());
+                queue.push_back((id, parent.to_owned()));
+            }
         }
-        seen.push(id);
-        // A child the resolver or the parent's rollout names must be read: one
-        // whose rollout is absent, or whose first line does not show it the
-        // parent's, leaves the whole record incomplete, never silently out.
-        let Some(path) = named(id) else {
-            return Err(incomplete(id, "its rollout is absent"));
+    };
+    name_children(key, &own_lines, &mut queue);
+    while let Some((id, parent)) = queue.pop_front() {
+        // An agent the resolver or its parent's rollout names must be read:
+        // one whose rollout is absent, or whose first line does not show it
+        // the parent's, leaves the whole record incomplete, never silently
+        // out.
+        let Some(path) = named(&id) else {
+            return Err(incomplete(&id, "its rollout is absent"));
         };
         let first = first_line(&path)?;
         let Some(first) = first.filter(|line| line["type"] == "session_meta") else {
-            return Err(incomplete(id, "its rollout has no session metadata"));
+            return Err(incomplete(&id, "its rollout has no session metadata"));
         };
         let meta = &first["payload"];
-        if meta["parent_thread_id"] != key {
+        if meta["parent_thread_id"] != parent.as_str() {
             return Err(incomplete(
-                id,
-                "its rollout does not name the thread as its parent",
+                &id,
+                "its rollout does not name the thread that started it as its parent",
             ));
         }
         let join = text(&meta["agent_path"])
             .and_then(|agent| agent.rsplit('/').next().map(str::to_owned))
             .unwrap_or_default();
+        let child_lines = lines(&path)?;
         record.children.push(Child {
             join: Join::Task(join),
-            turns: codex_turns(&path)?,
+            parent: parent.clone(),
+            turns: codex_turns_of(&child_lines),
         });
+        name_children(&id, &child_lines, &mut queue);
     }
     Ok(Some(record))
 }

@@ -80,6 +80,9 @@ impl City {
             r#"#!/bin/sh
 case "$*" in
   *"session list"*) cat "$SESSIONS" ;;
+  *"config show"*) echo '{"config":{"Providers":{"claude":{},"codex":{}}}}' ;;
+  *"agent list"*) cat "$AGENTS" ;;
+  *"reload --soft"*) echo "reloaded" ;;
   *"mail send"*)
     # One argument to a line, a `--` after each call; the mail fails while
     # `$MAIL_LOG.fail` exists.
@@ -1132,6 +1135,159 @@ fn a_codex_child_the_parent_names_whose_metadata_cannot_be_read_leaves_the_sessi
     assert_eq!(city.report(), unread_report());
 }
 
+/// A Codex session whose child names a grandchild in its own rollout, and
+/// whose grandchild ran `grandchild_model` at high. The root's `agent` line
+/// lets the child through as implement; the child's own `agent` line, written
+/// under the child's thread, lets the grandchild through as review at the
+/// middle tier, the resolver's `ran` line for it recording its id.
+fn codex_grandchild_city(grandchild_model: &str, named_by_child: bool) -> City {
+    let mut city = City::new();
+    city.policy(&[applied(APPLIED, AGENT, "codex", "gpt-middle-test", "high")]);
+    city.lists("thread-1", AGENT, ALIAS, "codex", STARTED);
+    city.rollout(
+        "thread-1",
+        &[
+            json!({"type": "session_meta", "payload": {"id": "thread-1"}}),
+            json!({"type": "turn_context", "timestamp": "2026-11-26T09:05:00Z", "payload": {"model": "gpt-middle-test", "effort": "high"}}),
+            json!({"type": "event_msg", "payload": {"type": "item_completed",
+                "item": {"type": "SubAgentActivity", "agent_thread_id": "child-1"}}}),
+        ],
+    );
+    let mut child = vec![
+        json!({"type": "session_meta", "payload": {"id": "child-1",
+            "parent_thread_id": "thread-1", "agent_path": "/root/worker"}}),
+        json!({"type": "turn_context", "timestamp": "2026-11-26T09:05:00Z", "payload": {"model": "gpt-middle-test", "effort": "high"}}),
+    ];
+    if named_by_child {
+        child.push(
+            json!({"type": "event_msg", "payload": {"type": "item_completed",
+            "item": {"type": "SubAgentActivity", "agent_thread_id": "grandchild-1"}}}),
+        );
+    }
+    city.rollout("child-1", &child);
+    city.rollout(
+        "grandchild-1",
+        &[
+            json!({"type": "session_meta", "payload": {"id": "grandchild-1",
+                "parent_thread_id": "child-1", "agent_path": "/root/worker/reviewer"}}),
+            json!({"type": "turn_context", "timestamp": "2026-11-26T09:06:00Z", "payload": {"model": grandchild_model, "effort": "high"}}),
+        ],
+    );
+    city.also(&[
+        json!({"at": STARTED, "door": "agent", "session": "thread-1", "call": "call-1",
+               "task_name": "worker", "alias": ALIAS, "kind": "implement",
+               "tier": "middleweight", "provider": "codex", "model": "gpt-middle-test",
+               "effort": "high"}),
+        json!({"at": STARTED, "door": "agent", "session": "child-1", "call": "call-2",
+               "task_name": "reviewer", "alias": ALIAS, "kind": "review",
+               "tier": "middleweight", "provider": "codex", "model": "gpt-middle-test",
+               "effort": "high"}),
+    ]);
+    city
+}
+
+#[test]
+fn a_codex_grandchild_the_child_names_is_audited_against_the_line_its_parent_let_it_through_by() {
+    let city = codex_grandchild_city("gpt-heavy-test", true);
+    assert_eq!(
+        city.report(),
+        [
+            format!(
+                "finding: {ALIAS} above its model let through as review ran gpt-heavy-test@high"
+            ),
+            "audit: 1 findings, 0 person, 0 unread".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn a_codex_grandchild_that_matches_the_line_its_parent_let_it_through_by_is_no_finding() {
+    let city = codex_grandchild_city("gpt-middle-test", true);
+    assert_eq!(city.report(), ["audit: 0 findings, 0 person, 0 unread"]);
+}
+
+#[test]
+fn a_codex_grandchild_the_resolver_recorded_is_found_without_the_childs_rollout_naming_it() {
+    let city = codex_grandchild_city("gpt-heavy-test", false);
+    assert_eq!(
+        city.report(),
+        ["audit: 0 findings, 0 person, 0 unread"],
+        "nothing names the grandchild yet"
+    );
+    city.also(&[json!({"at": STARTED, "door": "ran", "session": "child-1",
+        "provider": "codex", "child": "grandchild-1"})]);
+    assert_eq!(
+        city.report(),
+        [
+            format!(
+                "finding: {ALIAS} above its model let through as review ran gpt-heavy-test@high"
+            ),
+            "audit: 1 findings, 0 person, 0 unread".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn a_codex_grandchild_with_no_line_from_its_parent_is_a_finding_of_nothing() {
+    let city = codex_grandchild_city("gpt-middle-test", true);
+    // Only the root's line stays: a line under the root's thread does not
+    // let the child's agent through.
+    let kept: Vec<Value> = fs::read_to_string(city.root().join("state/policy.jsonl"))
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .filter(|line: &Value| line["session"] != "child-1")
+        .collect();
+    city.policy(&kept);
+    assert_eq!(
+        city.report(),
+        [
+            format!("finding: {ALIAS} nothing let through as none ran gpt-middle-test@high"),
+            "audit: 1 findings, 0 person, 0 unread".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn a_codex_grandchild_whose_rollout_is_missing_or_names_another_parent_leaves_the_session_unread() {
+    let city = codex_grandchild_city("gpt-heavy-test", true);
+    fs::remove_file(
+        city.root()
+            .join("codex/sessions/2026/11/26/rollout-2026-11-26T09-00-00-grandchild-1.jsonl"),
+    )
+    .unwrap();
+    assert_eq!(city.report(), unread_report());
+    // Named by the child but claiming the root as its parent.
+    let city = codex_grandchild_city("gpt-heavy-test", true);
+    city.rollout(
+        "grandchild-1",
+        &[
+            json!({"type": "session_meta", "payload": {"id": "grandchild-1",
+            "parent_thread_id": "thread-1", "agent_path": "/root/worker/reviewer"}}),
+        ],
+    );
+    assert_eq!(city.report(), unread_report());
+}
+
+#[test]
+fn codex_threads_that_name_each_other_are_read_once() {
+    let city = codex_grandchild_city("gpt-middle-test", true);
+    // The grandchild names the child, and the child the root.
+    let mut lines = vec![
+        json!({"type": "session_meta", "payload": {"id": "grandchild-1",
+            "parent_thread_id": "child-1", "agent_path": "/root/worker/reviewer"}}),
+        json!({"type": "turn_context", "timestamp": "2026-11-26T09:06:00Z", "payload": {"model": "gpt-middle-test", "effort": "high"}}),
+    ];
+    for loop_to in ["child-1", "thread-1", "grandchild-1"] {
+        lines.push(
+            json!({"type": "event_msg", "payload": {"type": "item_completed",
+            "item": {"type": "SubAgentActivity", "agent_thread_id": loop_to}}}),
+        );
+    }
+    city.rollout("grandchild-1", &lines);
+    assert_eq!(city.report(), ["audit: 0 findings, 0 person, 0 unread"]);
+}
+
 /// Runs the audit with `blocked` unreadable, restoring its mode after.
 fn audit_with_unreadable(city: &City, blocked: &Path) -> Vec<String> {
     fs::set_permissions(blocked, fs::Permissions::from_mode(0o000)).unwrap();
@@ -1718,4 +1874,317 @@ fn mail_is_for_findings_only_and_audit_alone_sends_and_records_nothing() {
     assert_eq!(mails.len(), 1, "{mails:?}");
     assert_eq!(city.mailed().len(), 1);
     assert!(city.mailed()[0].starts_with("finding: "));
+}
+
+impl City {
+    /// The sessions the findings were recorded as mailed for, in order.
+    fn mailed_sessions(&self) -> Vec<Option<String>> {
+        let text =
+            fs::read_to_string(self.root().join("state/audit-mailed.jsonl")).unwrap_or_default();
+        text.lines()
+            .map(|line| {
+                let record: Value = serde_json::from_str(line).expect("a JSON line");
+                record["session"].as_str().map(str::to_owned)
+            })
+            .collect()
+    }
+
+    /// A session of `ALIAS` that ran Opus where its kind allows Sonnet, as
+    /// `opus_session` makes one, under `key` and started at `created`.
+    fn opus_session_of(&mut self, key: &str, created: &str) {
+        self.lists(key, AGENT, ALIAS, "claude", created);
+        self.claude(
+            key,
+            &[assistant(
+                "2026-11-26T11:00:00Z",
+                "claude-opus-test",
+                "high",
+            )],
+        );
+    }
+}
+
+/// The dedup key a mail was sent with.
+fn dedup_of(mail: &[String]) -> &str {
+    let at = mail
+        .iter()
+        .position(|arg| arg == "--dedup")
+        .expect("--dedup");
+    &mail[at + 1]
+}
+
+#[test]
+fn two_sessions_of_one_alias_with_the_same_violation_are_each_mailed_once() {
+    let mut city = City::new();
+    city.opus_session_of("first", STARTED);
+    city.opus_session_of("second", "2026-11-26T09:30:00Z");
+    // One line twice in the report, and one mail for each session.
+    let report = city.report_of(&["--mail"]);
+    assert_eq!(
+        counts(&report),
+        "audit: 2 findings, 0 person, 0 unread",
+        "{report:?}"
+    );
+    let mails = city.mails();
+    assert_eq!(mails.len(), 2, "{mails:?}");
+    assert_ne!(dedup_of(&mails[0]), dedup_of(&mails[1]));
+    assert_eq!(
+        city.mailed_sessions(),
+        [Some("first".to_owned()), Some("second".to_owned())]
+    );
+    // Run again: neither is sent a second time.
+    city.forget_mails();
+    city.report_of(&["--mail"]);
+    assert!(city.mails().is_empty(), "{:?}", city.mails());
+    assert_eq!(city.mailed().len(), 2);
+}
+
+#[test]
+fn a_session_that_replaces_another_of_the_alias_is_mailed_though_the_first_was() {
+    let mut city = City::new();
+    city.opus_session_of("first", STARTED);
+    city.report_of(&["--mail"]);
+    assert_eq!(city.mails().len(), 1);
+    // The first closes and falls out of the listing; the alias is used again.
+    city.forget_mails();
+    city.sessions.clear();
+    city.opus_session_of("second", "2026-11-26T09:30:00Z");
+    city.report_of(&["--mail"]);
+    let mails = city.mails();
+    assert_eq!(mails.len(), 1, "{mails:?}");
+    assert!(dedup_of(&mails[0]).contains("second"), "{mails:?}");
+    // Rerun with either: nothing more.
+    city.forget_mails();
+    city.report_of(&["--mail"]);
+    city.sessions.clear();
+    city.opus_session_of("first", STARTED);
+    city.report_of(&["--mail"]);
+    assert!(city.mails().is_empty(), "{:?}", city.mails());
+}
+
+#[test]
+fn a_record_of_the_line_alone_stands_for_the_sessions_that_had_started_and_no_later_one() {
+    let mut city = City::new();
+    city.opus_session_of("old", STARTED);
+    // What an earlier audit wrote: the line, with no session.
+    fs::write(
+        city.root().join("state/audit-mailed.jsonl"),
+        format!(
+            "{}\n",
+            json!({"at": "2026-11-26T09:30:00Z",
+                   "finding": "finding: weforge-method/superpowers.implementer-1 above its model let through as implement ran claude-opus-test@high"})
+        ),
+    )
+    .unwrap();
+    city.report_of(&["--mail"]);
+    assert!(
+        city.mails().is_empty(),
+        "the session that was there when the line was mailed is not mailed again: {:?}",
+        city.mails()
+    );
+    // A session of the alias that started after it is a new finding.
+    city.opus_session_of("new", "2026-11-26T10:00:00Z");
+    city.report_of(&["--mail"]);
+    let mails = city.mails();
+    assert_eq!(mails.len(), 1, "{mails:?}");
+    assert!(dedup_of(&mails[0]).contains("new"), "{mails:?}");
+    // And the old record does not suppress the next one either.
+    city.forget_mails();
+    city.opus_session_of("newer", "2026-11-26T10:30:00Z");
+    city.report_of(&["--mail"]);
+    assert_eq!(city.mails().len(), 1, "{:?}", city.mails());
+}
+
+/// The real `apply` and the real `admit`, with the resolver's file empty at
+/// the start: nothing here writes an `applied` or a `session` line itself.
+impl City {
+    /// Run `weforge-policy <args>` at `now`, as the hook or the owner would,
+    /// with `stdin` where it reads a hook's input.
+    fn policy_at(&self, now: &str, args: &[&str], stdin: &str) -> Output {
+        use std::io::Write;
+        fs::write(
+            self.root().join("agents.json"),
+            json!({"agents": [{"qualified_name": AGENT}, {"qualified_name": "weforge-method/gc.claude-scout"}]})
+                .to_string(),
+        )
+        .unwrap();
+        let mut child = Command::new(env!("CARGO_BIN_EXE_weforge-policy"))
+            .arg("--city")
+            .arg(self.root())
+            .args(args)
+            .current_dir(self.root())
+            .env_clear()
+            .env(
+                "PATH",
+                format!(
+                    "{}:{}",
+                    self.h.bin.display(),
+                    std::env::var("PATH").unwrap_or_default()
+                ),
+            )
+            .env("HOME", self.root().join("home"))
+            .env("CODEX_HOME", self.root().join("codex"))
+            .env("AGENTS", self.root().join("agents.json"))
+            .env("GC_ALIAS", ALIAS)
+            .env("GC_TEMPLATE", AGENT)
+            .env("GC_PROVIDER", "claude")
+            .env("WEFORGE_NOW", now)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(stdin.as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    }
+
+    fn apply_at(&self, now: &str) {
+        let output = self.policy_at(now, &["apply"], "");
+        assert_eq!(output.status.code(), Some(0), "{}", text(&output));
+    }
+
+    /// The `SessionStart` hook for a session of the alias, at `now`.
+    fn session_starts(&self, key: &str, now: &str) {
+        let event = json!({"hook_event_name": "SessionStart", "session_id": key,
+                           "model": "claude-sonnet-test", "cwd": "/work"});
+        let output = self.policy_at(now, &["admit"], &event.to_string());
+        assert_eq!(output.status.code(), Some(0), "{}", text(&output));
+    }
+
+    /// A session as the city starts and Gas City lists it, with what it ran.
+    fn started_for_real(&mut self, key: &str, at: &str, model: &str, effort: &str) {
+        self.session_starts(key, at);
+        self.lists(key, AGENT, ALIAS, "claude", at);
+        self.claude(key, &[assistant("2026-11-26T11:00:00Z", model, effort)]);
+    }
+}
+
+#[test]
+fn the_audit_holds_sessions_to_the_snapshot_the_real_apply_wrote() {
+    let mut city = City::new();
+    // No `applied` line, as in a city whose policy was never applied.
+    city.policy(&[]);
+    assert_eq!(
+        city.report(),
+        ["audit: 0 findings, 0 person, 0 unread"],
+        "nothing stood before the first apply"
+    );
+    city.apply_at(APPLIED);
+    let lines = fs::read_to_string(city.root().join("state/policy.jsonl")).unwrap();
+    let written: Vec<Value> = lines
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(written.len(), 1, "{lines}");
+    assert_eq!(written[0]["door"], "applied");
+    assert_eq!(written[0]["at"], APPLIED);
+
+    // A session that matches its kind, and one above it.
+    city.started_for_real("matches", STARTED, "claude-sonnet-test", "high");
+    city.started_for_real("above", STARTED, "claude-opus-test", "high");
+    let above = format!(
+        "finding: {ALIAS} above its model let through as implement ran claude-opus-test@high"
+    );
+    assert_eq!(
+        city.report(),
+        [above.as_str(), "audit: 1 findings, 0 person, 0 unread"]
+    );
+
+    // The table then lets implement take the heavyweight tier, and the owner
+    // applies it. The session already running is held to what stood at its
+    // start; a later one is held to the new line.
+    let table = fs::read_to_string(city.root().join("capacity.toml")).unwrap();
+    fs::write(
+        city.root().join("capacity.toml"),
+        table.replacen(
+            "[kinds.implement]\ntier = \"middleweight\"",
+            "[kinds.implement]\ntier = \"heavyweight\"",
+            1,
+        ),
+    )
+    .unwrap();
+    city.apply_at("2026-11-26T10:00:00Z");
+    city.started_for_real("later", "2026-11-26T10:30:00Z", "claude-opus-test", "xhigh");
+    assert_eq!(
+        city.report(),
+        [above.as_str(), "audit: 1 findings, 0 person, 0 unread"],
+        "the later apply neither clears the old finding nor makes a new one"
+    );
+
+    // The order's command mails the finding, and the doctor check shows it.
+    let output = city.audit(&["--mail"]);
+    assert_eq!(output.status.code(), Some(0), "{}", text(&output));
+    assert_eq!(city.mails().len(), 1, "{:?}", city.mails());
+    std::os::unix::fs::symlink(
+        env!("CARGO_BIN_EXE_weforge-policy"),
+        city.h.bin.join("weforge-policy"),
+    )
+    .unwrap();
+    let doctor = Command::new("sh")
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("doctor/policy-audit/run.sh"))
+        .env("GC_CITY_PATH", city.root())
+        .env(
+            "PATH",
+            format!(
+                "{}:{}",
+                city.h.bin.display(),
+                std::env::var("PATH").unwrap_or_default()
+            ),
+        )
+        .env("HOME", city.root().join("home"))
+        .env("SESSIONS", city.root().join("sessions.json"))
+        .env("WEFORGE_NOW", NOW)
+        .output()
+        .unwrap();
+    assert_eq!(doctor.status.code(), Some(1), "{}", text(&doctor));
+    assert!(String::from_utf8_lossy(&doctor.stdout).contains(&above));
+}
+
+#[test]
+fn an_apply_whose_record_cannot_be_written_fails_after_the_reload() {
+    let city = City::new();
+    city.policy(&[]);
+    // The resolver's file cannot be written to: its lock path is a directory.
+    fs::create_dir_all(city.root().join("state/policy.jsonl.lock")).unwrap();
+    let output = city.policy_at(APPLIED, &["apply"], "");
+    assert_eq!(output.status.code(), Some(1), "{}", text(&output));
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("audit's record"),
+        "{}",
+        text(&output)
+    );
+}
+
+#[test]
+fn the_newest_applied_line_older_than_the_retention_stays_when_the_file_is_pruned() {
+    let city = City::new();
+    // An applied line far older than 56 days, and the policy applied once.
+    city.policy(&[
+        json!({"at": "2026-08-01T00:00:00Z", "door": "applied", "agents": []}),
+        json!({"at": "2026-09-01T00:00:00Z", "door": "applied", "agents": []}),
+    ]);
+    city.session_starts("some", STARTED);
+    let lines = fs::read_to_string(city.root().join("state/policy.jsonl")).unwrap();
+    let doors: Vec<(String, String)> = lines
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .map(|line| {
+            (
+                line["door"].as_str().unwrap().to_owned(),
+                line["at"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        doors,
+        [
+            ("applied".to_owned(), "2026-09-01T00:00:00Z".to_owned()),
+            ("session".to_owned(), STARTED.to_owned()),
+        ]
+    );
 }

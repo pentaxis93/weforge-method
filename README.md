@@ -393,7 +393,7 @@ meters' room, and records the choice on the part. The card's Routes line shows
 the same tiers, proofs and assignments, each assignment at the model and tier it
 runs at, after any move and under any open proof. In the new shape `policy apply`
 writes `routes.toml` with an entry for every agent the city lists at its kind's tier, and what every
-session of a provider is given at its start, and reloads softly. The owner runs
+session of a provider is given at its start, reloads softly, and records what each agent runs at for the audit. The owner runs
 it after editing the table, and the pin runs it after each move of the pack.
 `gc weforge-method hand` takes the hand's kind from the phase of its bead or
 from `--kind`, accepts no model by name, refuses where neither tells, and

@@ -169,6 +169,16 @@ provider is given at its start: the research tier as the floor for an agent
 that names no model, the four Claude short names, and the speed and second
 model settings the table's `[policy]` makes.
 
+Once the reload is done, `apply` writes an `applied` line to the resolver's
+file, `policy.jsonl`: the time and, for each agent the city lists, the provider,
+model and effort it runs at, after the table's kinds, the standing assignment
+and any open proof. The audit holds each session to the newest such line
+before its start. `route assign` and `route prove`, `proved` and `failed` write
+the same line when they change the fragment and reload. An `applied` line that
+cannot be written makes the command fail, though the fragment is loaded. The
+resolver's file is pruned to 56 days, keeping the newest `applied` line older
+than that, which the sessions after it are still held to.
+
 Each entry names the provider the table gives, a kind's tie or else the
 city's own, and never the provider the listing shows, which is what an earlier
 fragment left. The hand's agent is written at the research tier and names no
@@ -216,9 +226,11 @@ through. It reads the sessions Gas City lists and those the resolver wrote a
 with the harness's own record of its model and effort and of the agents it
 started: Claude Code's file under `~/.claude/projects/` and its `subagents/`,
 Codex's rollout under `$CODEX_HOME/sessions/` (default `~/.codex`) and the
-rollouts of the children that rollout names as the agents it started or the
-resolver's `ran` lines recorded for it, each checked to name the session as its
-parent. A rollout no such record names is never opened, and a session of the
+rollouts of the agents below it: those that rollout names as the agents it
+started or the resolver's `ran` lines recorded for it, and in turn those each
+of them names, each checked to name the thread that started it as its parent. An
+agent is held to the `agent` line written under the thread that started it. A
+rollout no such record names is never opened, and a session of the
 machine that is not the city's is never opened. `--since` bounds the turns read
 and takes a number and `s`, `m`, `h` or `d`; the default is `1d`.
 
@@ -269,8 +281,12 @@ city has no policy yet.
 
 `--mail` tells the Mayor, once for each `finding:` line, with `gc mail send
 mayor`; the mail names the session, the kind it was let through as and the model
-that ran. It then records the line in `audit-mailed.jsonl`, beside `moves.jsonl`,
-and a finding recorded there is never mailed again. A `person:` or `unread:` line
+that ran. It then records the session's key with the line in `audit-mailed.jsonl`,
+beside `moves.jsonl`, and a finding of that session recorded there is never
+mailed again. An alias is used again after its session closes, so two sessions of
+one alias that ran the same thing are each mailed once. A line an earlier audit
+recorded without a session stands for the sessions that had started when it was
+mailed and for no later one. A `person:` or `unread:` line
 is not mailed. A mail that fails records nothing: `audit --mail` says so on
 standard error and exits `1`, and the next run sends that finding again. The
 report is printed first and is the same with or without `--mail`. The pack's

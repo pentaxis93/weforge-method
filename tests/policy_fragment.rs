@@ -1066,3 +1066,140 @@ fn an_assignment_and_a_proof_name_only_the_agents_of_their_own_rig() {
             .any(|entry| entry.get("rig").and_then(toml::Value::as_str) == Some("beta"))
     );
 }
+
+/// What the snapshot records for `name`: its provider, model and effort.
+fn held(applied: &[Value], name: &str) -> (String, String, String) {
+    let line = applied
+        .iter()
+        .find(|line| line["agent"] == name)
+        .unwrap_or_else(|| panic!("no snapshot of {name}: {applied:?}"));
+    let text = |key: &str| line[key].as_str().expect("text").to_owned();
+    (text("provider"), text("model"), text("effort"))
+}
+
+#[test]
+fn the_snapshot_records_each_agents_model_after_the_assignment_and_the_proof() {
+    let (_dir, table) = load(POLICY_TABLE);
+    let state = State {
+        assignments: BTreeMap::from([
+            (
+                "alpha".into(),
+                Assignment {
+                    implement: Some("codex".into()),
+                    review: Some("claude".into()),
+                    moves: BTreeMap::from([("review".into(), Move::Up)]),
+                    ..Assignment::default()
+                },
+            ),
+            (
+                "city".into(),
+                Assignment {
+                    upkeep: Some("codex".into()),
+                    ..Assignment::default()
+                },
+            ),
+        ]),
+        proofs: BTreeMap::from([(
+            "t1".into(),
+            Proof {
+                rig: "beta".into(),
+                pairs: BTreeMap::from([("implement".into(), "gpt-6.1-terra".into())]),
+            },
+        )]),
+        ..State::default()
+    };
+    let agents: Vec<String> = [
+        "mayor",
+        "bd.dog",
+        "weforge-method.hand",
+        "alpha/gc.implementation-worker",
+        "alpha/gc.implementation-reviewer",
+        "beta/gc.implementation-worker",
+        "gamma/gc.implementation-worker",
+        "alpha/gc.design-author",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    let providers = Providers::new("claude", BOTH);
+    let applied = fragment::applied(&table, &state, &agents, &providers).unwrap();
+    let is = |provider: &str, model: &str, effort: &str| {
+        (provider.to_owned(), model.to_owned(), effort.to_owned())
+    };
+    // One line for each agent of the listing, by its qualified name.
+    assert_eq!(applied.len(), agents.len(), "{applied:?}");
+    // The kind's tier where nothing stands over it.
+    assert_eq!(
+        held(&applied, "mayor"),
+        is("claude", "claude-opus-5-5", "high")
+    );
+    assert_eq!(
+        held(&applied, "gamma/gc.implementation-worker"),
+        is("claude", "claude-sonnet-5-5", "high")
+    );
+    // A rig's assignment, its move included, stands over the kind's tier in
+    // that rig alone; the city's assignment over the city's agent.
+    assert_eq!(
+        held(&applied, "alpha/gc.implementation-worker"),
+        is("codex", "gpt-6.1-terra", "high")
+    );
+    assert_eq!(
+        held(&applied, "alpha/gc.implementation-reviewer"),
+        is("claude", "claude-opus-5-5", "high")
+    );
+    assert_eq!(
+        held(&applied, "bd.dog"),
+        is("codex", "gpt-6.1-terra", "high")
+    );
+    // A proof stands over the kind's tier, in its rig.
+    assert_eq!(
+        held(&applied, "beta/gc.implementation-worker"),
+        is("codex", "gpt-6.1-terra", "high")
+    );
+    // An agent no kind lists is at the research tier.
+    assert_eq!(
+        held(&applied, "alpha/gc.design-author"),
+        is("claude", "claude-sonnet-5-5", "high")
+    );
+}
+
+#[test]
+fn a_proof_stands_over_an_assignment_in_the_snapshot_as_in_the_fragment() {
+    let (_dir, table) = load(POLICY_TABLE);
+    let state = State {
+        assignments: BTreeMap::from([(
+            "alpha".into(),
+            Assignment {
+                implement: Some("claude".into()),
+                review: Some("claude".into()),
+                ..Assignment::default()
+            },
+        )]),
+        proofs: BTreeMap::from([(
+            "t1".into(),
+            Proof {
+                rig: "alpha".into(),
+                pairs: BTreeMap::from([("implement".into(), "gpt-6.1-terra".into())]),
+            },
+        )]),
+        ..State::default()
+    };
+    let agents = vec!["alpha/gc.implementation-worker".to_owned()];
+    let providers = Providers::new("claude", BOTH);
+    let applied = fragment::applied(&table, &state, &agents, &providers).unwrap();
+    assert_eq!(
+        held(&applied, "alpha/gc.implementation-worker"),
+        ("codex".into(), "gpt-6.1-terra".into(), "high".into())
+    );
+}
+
+#[test]
+fn a_table_of_todays_shape_has_no_snapshot() {
+    let (_dir, table) = load(TODAY_TABLE);
+    let providers = Providers::new("claude", BOTH);
+    let agents = vec!["mayor".to_owned()];
+    assert!(
+        fragment::applied(&table, &State::default(), &agents, &providers)
+            .unwrap()
+            .is_empty()
+    );
+}

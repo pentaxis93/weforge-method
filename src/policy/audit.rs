@@ -27,10 +27,24 @@ use super::{TIERS, hands, matches_role, program, record};
 /// Every effort either harness takes, lowest first.
 const EFFORTS: [&str; 7] = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
 
+/// One finding with the session it was found in, which the line, for a
+/// person to read, does not hold: a session's alias can be used again after
+/// it closes, and two sessions can run the same thing.
+#[derive(Debug, Clone)]
+pub struct Entry {
+    /// The harness's key of the session.
+    pub session: String,
+    pub started: Utc,
+    /// The finding's line, as it is printed.
+    pub line: String,
+}
+
 /// The audit's lines and the count of each kind.
 #[derive(Debug, Default)]
 pub struct Report {
     pub lines: Vec<String>,
+    /// The findings among `lines`, each with its session.
+    pub entries: Vec<Entry>,
     pub findings: usize,
     pub persons: usize,
     pub unread: usize,
@@ -410,10 +424,10 @@ fn compare(table: &Table, alias: &str, allowed: &Allowed, turn: &Turn, out: &mut
 }
 
 /// The `agent` line that let a call through, as an allowance.
-fn admitted(policy: &[Value], session: &Session, join: &Join) -> Option<Allowed> {
+fn admitted(policy: &[Value], parent: &str, join: &Join) -> Option<Allowed> {
     let line = policy.iter().find(|line| {
         line["door"] == "agent"
-            && line["session"] == session.key.as_str()
+            && line["session"] == parent
             && match join {
                 Join::Call(id) => !id.is_empty() && line["call"] == id.as_str(),
                 Join::Task(name) => !name.is_empty() && line["task_name"] == name.as_str(),
@@ -498,7 +512,7 @@ fn audit_session(
     for child in &record.children {
         let admitted = match &child.join {
             Join::Workflow => None,
-            join => admitted(policy, session, join),
+            join => admitted(policy, &child.parent, join),
         };
         for turn in child
             .turns
@@ -525,8 +539,13 @@ fn audit_session(
     let mut seen = HashSet::new();
     for line in out {
         if seen.insert(line.clone()) {
-            if line.starts_with("finding:") {
+            if line.starts_with(FINDING) {
                 report.findings += 1;
+                report.entries.push(Entry {
+                    session: session.key.clone(),
+                    started: session.start,
+                    line: line.clone(),
+                });
             }
             report.lines.push(line);
         }
@@ -538,15 +557,14 @@ fn home_of(env: &Env, key: &str) -> Option<PathBuf> {
     env.get(OsStr::new(key)).map(PathBuf::from)
 }
 
-/// The ids of the Codex children the resolver recorded for a session, from
-/// its `ran` lines: the only way a child's rollout is found.
-fn children_of(policy: &[Value], session: &Session) -> Vec<String> {
+/// The ids of the Codex children the resolver recorded for a thread, from
+/// its `ran` lines: one way a child's rollout is found. A child's own `ran`
+/// lines name its children, which `records::codex` follows.
+fn children_of(policy: &[Value], thread: &str) -> Vec<String> {
     policy
         .iter()
         .filter(|line| {
-            line["door"] == "ran"
-                && line["provider"] == "codex"
-                && line["session"] == session.key.as_str()
+            line["door"] == "ran" && line["provider"] == "codex" && line["session"] == thread
         })
         .filter_map(|line| text(&line["child"]).map(str::to_owned))
         .collect()
@@ -560,7 +578,7 @@ fn read_record(env: &Env, policy: &[Value], session: &Session) -> Option<Record>
         "codex" => {
             let home = home_of(env, "CODEX_HOME")
                 .or_else(|| home_of(env, "HOME").map(|home| home.join(".codex")))?;
-            records::codex(&home, &session.key, &children_of(policy, session))
+            records::codex(&home, &session.key, &|thread| children_of(policy, thread))
         }
         _ => return None,
     }
@@ -616,15 +634,34 @@ pub fn run(table: &Table, city: &Path, env: &Env, since: u64) -> Result<Report, 
 }
 
 /// What the audit mailed, one line for each finding, in `audit-mailed.jsonl`
-/// beside the file of moves.
+/// beside the file of moves. A finding is the session it was found in, what
+/// was found and what ran, which is its line with the session's key. A record
+/// of an earlier audit holds the line alone.
 #[derive(Debug, Serialize, Deserialize)]
 struct Mailed {
     #[serde(with = "utc")]
     at: Utc,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    session: Option<String>,
     finding: String,
 }
 
 const FINDING: &str = "finding: ";
+
+/// Whether `records` hold `entry` as mailed. A record with the session's key
+/// is the entry's alone. A record of the line alone, written before the
+/// session's key was kept, cannot say which session it was for, and an alias
+/// is used again: it stands for the sessions that had started when it was
+/// mailed, and for no later one.
+fn mailed_before(records: &[Mailed], entry: &Entry) -> bool {
+    records
+        .iter()
+        .filter(|record| record.finding == entry.line)
+        .any(|record| match &record.session {
+            Some(session) => *session == entry.session,
+            None => entry.started <= record.at,
+        })
+}
 
 /// Mail the Mayor once for each finding of `report` not recorded as mailed,
 /// and record it as mailed after the mail is sent. A person's change and an
@@ -639,36 +676,26 @@ pub fn mail(
     report: &Report,
     now: Utc,
 ) -> Result<usize, String> {
-    let findings: Vec<&str> = report
-        .lines
-        .iter()
-        .map(String::as_str)
-        .filter(|line| line.starts_with(FINDING))
-        .collect();
-    if findings.is_empty() {
+    if report.entries.is_empty() {
         return Ok(0);
     }
     locked(&table.dir(city), "audit-mailed.jsonl", |path| {
-        let mut mailed: HashSet<String> = load_lines::<Mailed>(path)?
-            .into_iter()
-            .map(|record| record.finding)
-            .collect();
+        let mut mailed: Vec<Mailed> = load_lines::<Mailed>(path)?;
         let mut sent = 0;
-        for line in findings {
-            if mailed.contains(line) {
+        for entry in &report.entries {
+            if mailed_before(&mailed, entry) {
                 continue;
             }
-            if let Err(error) = send(city, env, line) {
+            if let Err(error) = send(city, env, entry) {
                 return Ok(Err(error));
             }
-            append_lines(
-                path,
-                &[Mailed {
-                    at: now,
-                    finding: line.to_owned(),
-                }],
-            )?;
-            mailed.insert(line.to_owned());
+            let record = Mailed {
+                at: now,
+                session: Some(entry.session.clone()),
+                finding: entry.line.clone(),
+            };
+            append_lines(path, std::slice::from_ref(&record))?;
+            mailed.push(record);
             sent += 1;
         }
         Ok(Ok(sent))
@@ -676,9 +703,11 @@ pub fn mail(
     .map_err(|error| error.to_string())?
 }
 
-/// Mail the Mayor one finding. The dedup key is the line, so that a run that
-/// stops between the send and the record does not send it twice.
-fn send(city: &Path, env: &Env, line: &str) -> Result<(), String> {
+/// Mail the Mayor one finding. The dedup key is the session's key with the
+/// line, so that a run that stops between the send and the record does not
+/// send it twice, and another session of the same alias is not taken for it.
+fn send(city: &Path, env: &Env, entry: &Entry) -> Result<(), String> {
+    let line = entry.line.as_str();
     let alias = line
         .strip_prefix(FINDING)
         .and_then(|rest| rest.split(' ').next())
@@ -689,7 +718,7 @@ fn send(city: &Path, env: &Env, line: &str) -> Result<(), String> {
          or with nothing that let it through. A finding that keeps coming back is a seam \
          in the pack or a reason to change the table."
     );
-    let dedup = format!("weforge.policy-audit:{line}");
+    let dedup = format!("weforge.policy-audit:{}:{line}", entry.session);
     program::gc(
         city,
         env,

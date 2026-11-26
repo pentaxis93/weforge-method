@@ -945,12 +945,46 @@ impl Gc<'_> {
             None
         }
     }
-    pub(super) fn reload(&mut self) {
-        if let Some(output) = self.call(&["reload", "--soft"]) {
-            println!("reloaded: soft");
-            for warning in drift_warnings(&output.stderr) {
-                println!("{warning}");
-            }
+    /// Reload softly. Whether the reload was done.
+    pub(super) fn reload(&mut self) -> bool {
+        let Some(output) = self.call(&["reload", "--soft"]) else {
+            return false;
+        };
+        println!("reloaded: soft");
+        for warning in drift_warnings(&output.stderr) {
+            println!("{warning}");
+        }
+        true
+    }
+
+    /// Reload after the fragment was written from `state`, and in a city of
+    /// the policy's shape record what each agent now runs as an `applied`
+    /// line, which the audit holds later sessions to. The line is written
+    /// only once the reload is done; one that cannot be written fails the
+    /// command, as a reload that cannot be done does.
+    pub(super) fn reload_applied(
+        &mut self,
+        table: &Table,
+        state: &State,
+        dir: &Path,
+        ctx: Option<&Ctx>,
+    ) {
+        if !self.reload() {
+            return;
+        }
+        let Some(ctx) = ctx.filter(|_| table.shape() != Shape::Groups) else {
+            return;
+        };
+        let recorded = policy_fragment::applied(table, state, &ctx.agents, &ctx.providers)
+            .and_then(|held| {
+                let now = Utc::now(self.env).map_err(|error| error.to_string())?;
+                crate::policy::record::applied(dir, held, now).map_err(|error| error.to_string())
+            });
+        if let Err(error) = recorded {
+            self.failed = true;
+            eprintln!(
+                "route: the fragment is loaded and the audit's record of it cannot be written: {error}"
+            );
         }
     }
     fn record(&mut self, subject: &str, model: &str, rig: Option<&str>, reason: &str) {
@@ -1385,7 +1419,7 @@ fn open_proof(
     );
     save(table, state, dir, ctx)?;
     println!("opened: route-proof {id}");
-    gc.reload();
+    gc.reload_applied(table, state, dir, ctx);
     println!("sling: {formula} in {rig}, alone, until the proof ends");
     Ok(false)
 }
@@ -1816,6 +1850,6 @@ fn finish(
     save(table, state, dir, ctx)?;
     println!("closed: route-proof {task} {result}");
     println!("removed: proof entries in {}", proof.rig);
-    gc.reload();
+    gc.reload_applied(table, state, dir, ctx);
     Ok(true)
 }

@@ -68,6 +68,10 @@ fn event_time(event: &Value) -> Option<Utc> {
 }
 
 /// Append policy events and retain the same 56 days as capacity readings.
+/// The newest `applied` line older than that is kept as well: it is what the
+/// policy stood as for every session that started after it and before the
+/// next, and the audit holds a session to nothing else. Without it a policy
+/// applied once and left alone would be pruned out of the audit's reach.
 pub fn append(dir: &Path, events: &[Value], now: Utc) -> io::Result<()> {
     if events.iter().any(|event| {
         event_time(event).is_none() || event.get("door").and_then(Value::as_str).is_none()
@@ -80,12 +84,41 @@ pub fn append(dir: &Path, events: &[Value], now: Utc) -> io::Result<()> {
     locked(dir, "policy.jsonl", |path| {
         append_lines(path, events)?;
         let cutoff = Utc(now.0.saturating_sub(RETENTION_SECONDS));
-        let kept: Vec<Value> = load_lines(path)?
+        let all: Vec<Value> = load_lines(path)?;
+        let baseline = all
+            .iter()
+            .filter(|event| event.get("door").and_then(Value::as_str) == Some("applied"))
+            .filter_map(event_time)
+            .filter(|at| *at < cutoff)
+            .max();
+        let kept: Vec<Value> = all
             .into_iter()
-            .filter(|event| event_time(event).is_some_and(|at| at >= cutoff))
+            .filter(|event| {
+                event_time(event).is_some_and(|at| {
+                    at >= cutoff
+                        || (Some(at) == baseline
+                            && event.get("door").and_then(Value::as_str) == Some("applied"))
+                })
+            })
             .collect();
         replace_lines(path, &kept)
     })
+}
+
+/// Record what the fragment just loaded gives each agent: an `applied` line
+/// of the resolver's file, which the audit holds each later session to. The
+/// line is written once the reload that brings the fragment into force has
+/// succeeded, with the time of that reload, so that a session started
+/// after it is compared with it and one started before is not. `agents` is
+/// what `fragment::applied` returns.
+pub fn applied(dir: &Path, agents: Vec<Value>, now: Utc) -> io::Result<()> {
+    append(
+        dir,
+        &[serde_json::json!({
+            "at": now.to_string(), "door": "applied", "agents": agents,
+        })],
+        now,
+    )
 }
 
 fn pending(events: &[MoveEvent]) -> Vec<&PendingMove> {

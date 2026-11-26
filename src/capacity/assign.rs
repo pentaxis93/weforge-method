@@ -636,6 +636,6 @@ pub fn run(table: &Table, city: &Path, env: &Env, request: Request) -> Result<bo
             ]);
         }
     }
-    gc.reload();
+    gc.reload_applied(table, &state, &dir, Some(&ctx));
     Ok(gc.failed)
 }

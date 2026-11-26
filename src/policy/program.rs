@@ -47,6 +47,13 @@ pub enum Command {
     /// Report what the table, the configuration and the fragment disagree
     /// on: exit 0 at level, 1 for a warning, 2 for a failure.
     Check,
+    /// Read the city's sessions and the harnesses' records of what ran, and
+    /// report what nothing let through.
+    Audit {
+        /// How far back to read, such as 90m, 12h or 2d.
+        #[arg(long, default_value = "1d", value_name = "DURATION")]
+        since: String,
+    },
     /// Print one kind's provider, model and effort.
     Resolve {
         /// A kind of work.
@@ -126,6 +133,20 @@ pub fn run(args: Args, env: &Env) -> i32 {
             }
         },
         Command::Show => show(&table, &city, env),
+        Command::Audit { since } => {
+            let audited = super::audit::parse_since(&since)
+                .and_then(|since| super::audit::run(&table, &city, env, since));
+            match audited {
+                Ok(report) => {
+                    print!("{}", report.text());
+                    0
+                }
+                Err(error) => {
+                    eprintln!("policy: {error}");
+                    1
+                }
+            }
+        }
         Command::Apply => apply(&table, &city, env),
         Command::Check => unreachable!("check is answered before the shape is read"),
         Command::Resolve { kind, provider } => {
@@ -274,7 +295,7 @@ pub(super) fn rig_removed(qualified: &str) -> &str {
 }
 
 /// Run `gc --city <city> <args>` and return what it printed.
-fn gc(city: &Path, env: &Env, args: &[&str]) -> Result<Output, String> {
+pub(super) fn gc(city: &Path, env: &Env, args: &[&str]) -> Result<Output, String> {
     let mut full: Vec<OsString> = vec!["--city".into(), city.as_os_str().into()];
     full.extend(args.iter().map(OsString::from));
     run_bounded(

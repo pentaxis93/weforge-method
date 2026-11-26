@@ -15,6 +15,7 @@ gc weforge-method policy admit [--city <path>]
 gc weforge-method policy run <kind> --provider <provider> [--city <path>] -- <arguments>
 gc weforge-method policy apply [--city <path>]
 gc weforge-method policy check [--city <path>]
+gc weforge-method policy audit [--since <duration>] [--city <path>]
 ```
 
 `--city <path>` names the city when `GC_CITY`, which gc sets for a pack
@@ -205,6 +206,65 @@ for an agent the listing lacks, which stops every command that loads the city;
 second` allows, or one the table does not name) and `force`
 (`CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is set anywhere in the configuration).
 Exit `0` is level, `1` a warning, `2` a failure.
+
+## Audit
+
+`audit` reports what ran in the city's sessions that the policy did not let
+through. It reads the sessions Gas City lists and those the resolver wrote a
+`session` line for, so that one Gas City no longer lists is still read, each
+with the harness's own record of its model and effort and of the agents it
+started: Claude Code's file under `~/.claude/projects/` and its `subagents/`,
+Codex's rollout under `$CODEX_HOME/sessions/` (default `~/.codex`) and the
+rollouts of the children that rollout names as the agents it started or the
+resolver's `ran` lines recorded for it, each checked to name the session as its
+parent. A rollout no such record names is never opened, and a session of the
+machine that is not the city's is never opened. `--since` bounds the turns read
+and takes a number and `s`, `m`, `h` or `d`; the default is `1d`.
+
+A session is held to the policy it started under, the newest `applied` line
+before its start. One that started before the first `applied` line is left out.
+What it may run is, first, what the launcher let it start as: the kind, model
+and effort of the `run` line it wrote, a move the Mayor made included. That
+covers a hand and a second harness a session started with `policy run`, which
+carries its parent's alias, template and Gas City id, so a `run` line belongs
+to the session whose `session` line follows it, and a parent is never held to
+the line of a harness it started later. Failing that, a hand is held to what
+the `applied` line gave the agents of its recorded kind on its provider, and is
+`unread` where that line shows no agent of that kind, or its agents disagree, or
+the Mayor moved the hand, since the move cannot then be told from today's
+table. Any other session is held to its entry in the `applied` line, or to the
+research tier where nothing lists it. A subagent is held to the `agent` line
+its call joins, by `tool_use_id` for Claude and by `task_name` and `agent_path`
+for Codex, and a workflow's agent to the research tier.
+
+The research tier is read as the `applied` line held it, never from today's
+table: it is the model and effort that line gave the agents of the research
+kind on the session's provider. A later change of the table, up or down,
+changes no finding of a session that started before it. Where the line shows no
+such agent, or those agents disagree, the research tier of that time is not
+known: a session that falls back to it is `unread`, and so is a session with
+workflow agents to compare with it.
+
+Each line is one of:
+
+```text
+finding: <alias> <what> let through as <kind> ran <model>@<effort>
+person: <alias> changed to <model>
+unread: <alias>
+```
+
+`<what>` is `above its model`, `above its effort`, `a second model` (an
+advisor where `second = "none"`), `a faster tier` (a speed or service tier
+other than standard where `speed = "standard"`), `a change inside the session`
+(a new model with no `switch` line) or `nothing`, for an agent no line let
+through, whose kind is `none`. A `person` line is a session whose later turns
+follow a `switch` line, a person's choice; the agents it starts afterwards
+are still held to their kinds. `unread` is a session whose record is not
+found, or whose agents' records could not be read: a directory that exists and
+cannot be listed, or a Codex agent the session names whose rollout is absent or
+does not show the session as its parent, is never taken for no agents. The last line counts each: `audit: <n> findings, <n> person, <n> unread`.
+`audit` exits `0` whatever it finds; in a table of today's shape it says the
+city has no policy yet.
 
 ## Exit status
 

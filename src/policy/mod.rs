@@ -12,11 +12,13 @@ use crate::capacity::Env;
 use crate::capacity::table::{Class, Table};
 
 pub mod admit;
+pub mod audit;
 pub mod check;
 pub mod fragment;
 pub mod hands;
 pub mod program;
 pub mod record;
+pub mod records;
 pub mod resolve;
 pub mod run;
 pub mod shell;

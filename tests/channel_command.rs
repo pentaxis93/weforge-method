@@ -527,7 +527,7 @@ fn a_proposal_that_waits_prints_no_deadline() {
         "--position",
         "The deploy waits.",
         "--proposal",
-        "Touch the security key for the deploy.",
+        "Restart the host after the deploy.",
         "--waits",
     ]);
 

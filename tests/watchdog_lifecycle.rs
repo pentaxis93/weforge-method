@@ -1091,7 +1091,7 @@ fn at_the_deadline_the_pass_is_mailed_once_and_an_hour_later_condition_one_fails
 #[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
 fn a_proposal_that_waits_is_reminded_every_72_hours_and_never_passed() {
     let mut life = Life::new();
-    life.send(&waiting(SLUG, "Touch the security key for the deploy."), 200);
+    life.send(&waiting(SLUG, "Restart the host after the deploy."), 200);
     let before = life.carrier.requests().len();
 
     life.after(71 * HOUR);
@@ -1108,7 +1108,7 @@ fn a_proposal_that_waits_is_reminded_every_72_hours_and_never_passed() {
             .lines()
             .next()
             .unwrap()
-            .contains("still waiting on a hand: Touch the security key for the deploy."),
+            .contains("still waiting on a hand: Restart the host after the deploy."),
         "{}",
         sent[1].1
     );

@@ -32,7 +32,7 @@ fn waiting_input() -> Value {
     json!({
         "slug": "mayor-channel",
         "position": "The deploy of metal-1 waits.",
-        "proposal": "Touch the security key for the deploy.",
+        "proposal": "Restart metal-1 after the deploy.",
         "waits": true,
     })
 }
@@ -383,6 +383,7 @@ fn the_schema_is_the_tools_input() {
     assert!(described("options").contains("default"));
     assert!(described("deadline_reason").contains("required when the deadline is shortened"));
     assert!(described("waits").contains("outside the city"));
+    assert!(described("waits").contains("restarting the host the city runs on"));
     assert!(described("waits").contains("never passes by silence"));
 }
 
@@ -492,7 +493,7 @@ fn a_waiting_proposal_says_it_waits_and_has_no_deadline() {
     let text = render(&proposal, &rendering(None, 2));
     assert_eq!(
         text.lines().next().unwrap(),
-        "[mayor-channel] Touch the security key for the deploy. (waits on a hand | 2 open)"
+        "[mayor-channel] Restart metal-1 after the deploy. (waits on a hand | 2 open)"
     );
     assert!(text.contains("never passes by silence"));
     assert!(!text.contains("consent"));
@@ -553,7 +554,7 @@ fn a_reminder_of_a_waiting_proposal_says_it_still_waits() {
     let text = render_reminder(&proposal, &rendering(None, 1), 0);
     assert_eq!(
         text.lines().next().unwrap(),
-        "[mayor-channel] still waiting on a hand: Touch the security key for the deploy."
+        "[mayor-channel] still waiting on a hand: Restart metal-1 after the deploy."
     );
 }
 

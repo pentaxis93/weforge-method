@@ -101,11 +101,18 @@ checkout it names.
 
    A deploy that leaves Babbie running runs from Babbie. One that restarts
    Babbie stops the city's sessions with it, and deploy-guard refuses it inside
-   the guest, so the Mayor, from Babbie, runs it on Oreb or Mani over SSH as
-   `ssh oreb` or `ssh mani`, detached there so that Babbie's restart does not
-   end it, and reads its outcome there once Babbie is back. "Deploy and roll
-   back" in weforge-infra's `docs/operations.md` gives the procedure, from the
-   preparation on Babbie to the reading of the outcome.
+   the guest. It therefore runs on Oreb or Mani by the operator's hand, or by a
+   narrow key once one exists; no session logs into those machines. The Mayor
+   escalates it as a proposal that waits, with the commands for the operator to
+   copy. They begin with the planned-restart mark, run on Babbie, so that its
+   window opens just before the restart; the deploy then runs detached on the
+   workstation, so that Babbie's restart does not end it, and the operator reads
+   its outcome there. Once Babbie is back, the Mayor confirms the installed
+   build by [Verification](#verification) below and resumes the `benchmark`
+   order as the section above says. "Deploy and roll back" in weforge-infra's
+   `docs/operations.md` gives the procedure. Once factory-machine gives Babbie
+   its own restart deploy, a deploy that restarts Babbie takes that route
+   instead.
 3. The city's pin moves by itself. The `pin` order runs `weforge-pin` every ten
    minutes and moves the pin in `packs.lock` to the head of the default
    branch once the installed programs are the head's, as the opening section

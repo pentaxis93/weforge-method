@@ -178,6 +178,16 @@ Prefer specific verbs and familiar words; retain precise technical terms where
 they earn their place. Be direct and approachable without promotion, forced
 informality or claims that a task is easy.
 
+In the operator's projects, WeForge's included, all public text is in American
+English: documents, READMEs, sites and the messages a program prints. Write new
+text there that way. Where a change touches existing text in British spelling,
+correct what it touches; make no change only to sweep it. The rule governs
+spelling only, and a project's own decisions on register still stand. It is the
+operator's standing decision of 2026-11-27, recorded in weforge-commons
+(`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`) as ADR 0037,
+`docs/adr/0037-the-operator-s-public-text-is-in-american-english.md`, which
+gives its reason.
+
 Let a paragraph develop an idea. Give its sentences a logical relationship: a
 reason, consequence, example, qualification or next step. A sequence of
 individually correct assertions may still leave that relationship unstated.

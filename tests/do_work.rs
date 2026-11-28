@@ -263,3 +263,23 @@ fn the_copy_names_the_commit_its_record_pins() {
         "the header names another commit: {header}"
     );
 }
+
+#[test]
+fn the_step_runs_no_ignore_check_through_a_linked_worktrees_root() {
+    // A rig's worktrees root may be a symbolic link (weforge-method's is), and
+    // git refuses any pathspec through it with exit 128. The using-git-worktrees
+    // skill's ignore check, run on the target path, failed the step on Sol.
+    let text = squash(&root().join(PROMPT));
+    for rule in [
+        "`using-git-worktrees`",
+        "run no `git check-ignore`",
+        "symbolic link",
+        "never as a pathspec",
+    ] {
+        assert!(text.contains(rule), "{rule}");
+    }
+    // It is read before the worktree's path is chosen, where the skill would check.
+    let guidance = text.find("run no `git check-ignore`").unwrap();
+    let path = text.find("`WORKTREE=").unwrap();
+    assert!(guidance < path, "the guidance follows the worktree's path");
+}

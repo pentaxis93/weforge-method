@@ -2,6 +2,17 @@
 Resolve and publish the isolated worktree for this item. This is infrastructure
 setup only. Do not edit source files in the launcher checkout.
 
+This step makes its worktree with `git worktree add` at the path step 4 gives,
+under the rig's `worktrees` root, which the rig's `.gitignore` already ignores.
+Superpowers' `using-git-worktrees` skill, with its choice of directory and of
+tool and its check that the directory is ignored, is not this step's to run:
+run no `git check-ignore`. The root may be a symbolic link to another
+filesystem, as each rig's is in WeForge's city, and git refuses a pathspec that
+passes through a link: a path under the root given to a command run in the
+rig's checkout fails with exit 128, "beyond a symbolic link", even when the
+path is absolute. Give a worktree's path to `git worktree add` or to `git -C`,
+never as a pathspec.
+
 1. Read current step bead metadata and get `gc.root_bead_id`; hard-fail if it is
    missing. Read that do-work root with `gc bd show <root-bead-id> --json`. If
    `gc bd show --json` returns a one-element list, unwrap the first element before

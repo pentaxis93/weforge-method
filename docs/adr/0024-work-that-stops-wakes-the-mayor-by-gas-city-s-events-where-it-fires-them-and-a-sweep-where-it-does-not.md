@@ -94,11 +94,16 @@ A failure is a failed close in a workflow that is not one attempt of a loop:
 item root remains open. An attempt that will retry is not an incident. A
 build's own root closing successfully after publish merges it is the other
 end `wake-closed` reports; successful item roots are not separate build ends.
-A publish that parks closes its build's root failed, and that root does not
-close again when a resumed publish merges, so the publish helper's root
-closing in success is then the build's merge, mailed as the root's would be;
-on 14 November such a merge reached the Mayor four hours late. While the
-build's root is open, or once it has merged, its own close reports it.
+A publish that parks holds its build's root open, since its pointer reads a
+parked helper as no outcome
+([ADR 0023](0023-a-failure-outside-the-code-parks-the-work-and-a-park-resumes-in-place.md)),
+and the root's own close reports the merge that follows the resume. Where a
+build's root has nonetheless closed failed while its helper was parked, that
+root does not close again when the resumed publish merges, so the publish
+helper's root closing in success is then the build's merge, mailed as the
+root's would be; on 14 November such a merge reached the Mayor four hours
+late. While the build's root is open, or once it has merged, its own close
+reports it.
 Skipped and canceled closes do not wake the Mayor.
 
 One incident sends one mail to the Mayor with `--notify`, and is handled only

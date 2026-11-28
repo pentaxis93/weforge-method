@@ -531,6 +531,32 @@ fn a_failed_or_unmerged_publish_closes_the_pointers_step_failed() {
 }
 
 #[test]
+fn a_parked_helper_is_no_outcome_to_the_pointer() {
+    // A park records publish_action=failed on the helper's open root; only the
+    // root's close ends the pointer's wait.
+    for relative in ["build-base/publish.md", "build-from-review-base/publish.md"] {
+        let text = prompt(relative);
+        for rule in [
+            "The helper's terminal outcome is its root's close",
+            "closed with `gc.outcome=pass` is success, and closed any other way is failure",
+            "An open helper root has no outcome, whatever it records",
+            "`gc.build.publish_status=parked` and `gc.build.publish_action=failed`",
+            "a park is neither success nor failure here",
+            "Keep this step open while the helper root is open, through any park",
+            "On helper failure, its root closed without a confirmed merge",
+            "a helper whose root closed failed",
+            "A parked helper, its root open, has no outcome yet and never takes this handler",
+        ] {
+            assert!(text.contains(rule), "{relative}: {rule}");
+        }
+        assert!(
+            !text.contains("a helper that failed or was refused"),
+            "{relative}"
+        );
+    }
+}
+
+#[test]
 fn a_failed_publish_mails_the_mayor_once_with_the_slug() {
     for relative in ["build-base/publish.md", "build-from-review-base/publish.md"] {
         let text = prompt(relative);

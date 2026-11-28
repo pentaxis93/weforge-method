@@ -42,7 +42,13 @@ Launch the pack's `publish` helper in the same rig and city, with
 Record its root as `weforge.publish.helper_root` on the build root and this
 step. Reuse that helper on recovery; never launch a second copy or relaunch a
 failed merge. Wait for the helper's terminal outcome; launching it is not
-publication. Keep this step open while the helper is running.
+publication. The helper's terminal outcome is its root's close: closed with
+`gc.outcome=pass` is success, and closed any other way is failure. An open
+helper root has no outcome, whatever it records: a parked helper records
+`gc.build.publish_status=parked` and `gc.build.publish_action=failed` on its
+open root and is resumed in place, so a park is neither success nor failure
+here. Keep this step open while the helper root is open, through any park,
+and record nothing on the build root for a park.
 
 On helper success, require its passing merge check and copy
 `weforge.forge.propose.id`, `weforge.forge.propose.revision`, and
@@ -61,7 +67,7 @@ recorded the same way and never changes this step's passing close. Run the close
 recorded `weforge.close.status` means it ran, and this step never runs the close
 again.
 
-On helper failure, copy its refusal
+On helper failure, its root closed without a confirmed merge, copy its refusal
 or error and use the handler below, which also covers an exec gate that failed
 after the merge prompt completed. Never run or relaunch the merge. Close only
 after the action or failure and required metadata are recorded on both build
@@ -69,15 +75,16 @@ root and step.
 
 ## Every failure closes this step failed
 
-Use this handler for every outcome of a required or attempted publication
-that is not a confirmed merge: a blocked, failed, or repairable continuation,
-with publication enabled or not; a continuation that passed over a failed
-drain; a slug or handoff that cannot be established; a helper that failed or
-was refused; and an exec gate that failed after the merge prompt completed. A
-passing build whose two actions were both disabled is not such an outcome:
-its explicit no-op, recorded in both places, is its passing close. The
-workflow's outcome is taken from this step's own close, not from the build
-root's metadata, so this step must carry the failure.
+Use this handler for every outcome of a required or attempted publication that
+is not a confirmed merge: a blocked, failed, or repairable continuation, with
+publication enabled or not; a continuation that passed over a failed drain; a
+slug or handoff that cannot be established; a helper whose root closed failed;
+and an exec gate that failed after the merge prompt completed. A passing build
+whose two actions were both disabled is not such an outcome: its explicit
+no-op, recorded in both places, is its passing close. A parked helper, its
+root open, has no outcome yet and never takes this handler. The workflow's
+outcome is taken from this step's own close, not from the build root's
+metadata, so this step must carry the failure.
 
 1. Record `gc.build.publish_reason=<machine-readable reason>`,
    `gc.build.publish_recorded_at=<UTC timestamp>` and

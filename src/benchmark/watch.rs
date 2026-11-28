@@ -414,12 +414,12 @@ fn quiet_for_an_hour(holding: &Holding, now: Utc) -> bool {
 /// Mail the Mayor. A send gc suppressed as a duplicate of an open mail needs
 /// nothing more; one gc did not nudge for is nudged.
 fn tell(wake: &Wake, mail: &Mail) -> Result<(), String> {
-    let sent = wake.send(&mail.dedup, &mail.subject, &mail.body)?;
+    let sent = wake.send("mayor", &mail.dedup, &mail.subject, &mail.body)?;
     if sent["already_done"] == true {
         return Ok(());
     }
     if sent["notified"] != true {
-        wake.nudge("the benchmark's watch")?;
+        wake.nudge("mayor", "the benchmark's watch")?;
     }
     Ok(())
 }

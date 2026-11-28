@@ -237,6 +237,8 @@ struct Script {
     /// Statuses answered in turn; then `default`.
     queue: VecDeque<u16>,
     default: u16,
+    /// Bodies answered with 200 to a GET of the path, whatever the queue holds.
+    bodies: HashMap<String, String>,
 }
 
 /// A Healthchecks stand-in: an HTTP/1.1 server on `127.0.0.1` that records
@@ -261,6 +263,7 @@ impl StubEndpoint {
         let script = Arc::new(Mutex::new(Script {
             queue: VecDeque::new(),
             default: 200,
+            bodies: HashMap::new(),
         }));
         let stop = Arc::new(AtomicBool::new(false));
         let thread = {
@@ -286,6 +289,15 @@ impl StubEndpoint {
     /// Answer these statuses in turn, then the default.
     pub fn answer(&self, statuses: &[u16]) {
         self.script.lock().unwrap().queue = statuses.iter().copied().collect();
+    }
+
+    /// Answer a request for `path` with 200 and `body`.
+    pub fn serve_body(&self, path: &str, body: &str) {
+        self.script
+            .lock()
+            .unwrap()
+            .bodies
+            .insert(path.to_string(), body.to_string());
     }
 
     /// Answer every request after the scripted ones with `status`.
@@ -361,16 +373,24 @@ fn serve(stream: TcpStream, requests: &Mutex<Vec<Request>>, script: &Mutex<Scrip
     let _ = reader.read_exact(&mut body);
     requests.lock().unwrap().push(Request {
         method,
-        path,
+        path: path.clone(),
         body: String::from_utf8_lossy(&body).into_owned(),
         at: Instant::now(),
     });
-    let status = {
+    let (status, text) = {
         let mut script = script.lock().unwrap();
-        script.queue.pop_front().unwrap_or(script.default)
+        match script.bodies.get(&path) {
+            Some(text) => (200, text.clone()),
+            None => (
+                script.queue.pop_front().unwrap_or(script.default),
+                String::new(),
+            ),
+        }
     };
-    let response =
-        format!("HTTP/1.1 {status} Stub\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    let response = format!(
+        "HTTP/1.1 {status} Stub\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{text}",
+        text.len()
+    );
     let _ = reader.get_mut().write_all(response.as_bytes());
 }
 
@@ -416,6 +436,32 @@ impl Supervisor {
     /// The supervisor answers, and has not the city yet: it is starting.
     pub fn starting(&self) {
         self.endpoint.answer_always(404);
+    }
+
+    /// The sessions of `city` that wait on a prompt, each as its session ID
+    /// and request ID, as the city's pending list gives them; each session's
+    /// own pending interaction carries `prompt` as its dialog.
+    pub fn pending(&self, city: &str, waits: &[(&str, &str)], prompt: &str) {
+        let list: Vec<Value> = waits
+            .iter()
+            .map(|(session, request)| {
+                serde_json::json!({"session_id": session, "request_id": request, "kind": "approval"})
+            })
+            .collect();
+        self.endpoint.serve_body(
+            &format!("/v0/city/{city}/pending"),
+            &serde_json::json!({"items": list, "total": list.len()}).to_string(),
+        );
+        for (session, request) in waits {
+            self.endpoint.serve_body(
+                &format!("/v0/city/{city}/session/{session}/pending"),
+                &serde_json::json!({"supported": true, "pending": {
+                    "request_id": request, "kind": "approval", "prompt": prompt,
+                    "options": ["Yes", "No"],
+                    "metadata": {"command": prompt, "source": "tmux", "tool_name": "Bash"}}})
+                .to_string(),
+            );
+        }
     }
 
     /// `(method, path)` of each request the supervisor received.

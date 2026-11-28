@@ -31,6 +31,8 @@ impl WakeTest {
         fs::create_dir(&city).unwrap();
         fs::create_dir_all(&state).unwrap();
         let supervisor = Supervisor::new(h.root.path());
+        // The city's pending list, empty unless a test puts a prompt in it.
+        supervisor.pending("city", &[], PROMPT_MARKER);
         Self {
             h,
             city,
@@ -61,6 +63,11 @@ impl WakeTest {
         env.insert("GC_HOME".into(), self.supervisor.home.display().to_string());
         env.insert("STUB_FIXTURE".into(), fixture.display().to_string());
         env.insert("STUB_LOG".into(), self.h.log.display().to_string());
+        // A `curl` double reaches the supervisor's stand-in as the real one.
+        env.insert(
+            "STUB_CURL_LOOPBACK".into(),
+            self.supervisor.endpoint.port.to_string(),
+        );
         env.insert("STUB_NUDGES".into(), self.nudge_log().display().to_string());
         let mut command = Command::new(
             Path::new(env!("CARGO_BIN_EXE_weforge-test-double")).with_file_name("weforge-wake"),
@@ -540,25 +547,28 @@ fn answer_json(t: &mut WakeTest, args: &[&str], value: Value) {
     t.answer(args, json!({"stdout":value.to_string()}));
 }
 
-/// What the run's one read of the mail open to the Mayor answers.
+/// What the run's one read of the mail open to the Mayor answers, and its read
+/// of the mail open to the liaison, which is none.
 fn open_mail(t: &mut WakeTest, messages: Value) {
-    answer_json(
-        t,
-        &[
-            "bd",
-            "list",
-            "--json",
-            "-n",
-            "0",
-            "--type",
-            "message",
-            "--status",
-            "open",
-            "--assignee",
-            "mayor",
-        ],
-        messages,
-    );
+    for (name, messages) in [("mayor", messages), ("liaison", json!([]))] {
+        answer_json(
+            t,
+            &[
+                "bd",
+                "list",
+                "--json",
+                "-n",
+                "0",
+                "--type",
+                "message",
+                "--status",
+                "open",
+                "--assignee",
+                name,
+            ],
+            messages,
+        );
+    }
 }
 
 /// What the sessions case's two reads answer where a scenario sets none: no
@@ -1878,6 +1888,11 @@ struct SweepTest {
     // them, and its open start-failure records.
     records: Vec<Value>,
     episodes: Vec<Value>,
+    // The mail open to the liaison, as `gc bd list --type message` lists it.
+    liaison_messages: Vec<Value>,
+    // Whom the mail of case `prompt` goes to, and what its key concerns.
+    prompt_to: &'static str,
+    prompt_identity: String,
 }
 
 impl SweepTest {
@@ -1903,6 +1918,9 @@ impl SweepTest {
             uncharged: "weforge-method.late-hand",
             records: vec![],
             episodes: vec![],
+            liaison_messages: vec![],
+            prompt_to: "mayor",
+            prompt_identity: PROMPT_IDENTITY.into(),
         }
     }
 
@@ -1944,7 +1962,7 @@ impl SweepTest {
 
     fn session(&mut self, state: &str, at: &str) {
         self.sessions = vec![
-            json!({"alias":"weforge-method.loop-in-city-hand", "closed":false,
+            json!({"id":"s-hand", "alias":"weforge-method.loop-in-city-hand", "closed":false,
             "state":state, "last_active":at, "created_at":"2026-11-11T05:00:00Z"}),
         ];
     }
@@ -2064,6 +2082,24 @@ impl SweepTest {
             ],
             json!(self.messages),
         );
+        // The mail open to the liaison, read beside the Mayor's.
+        answer_json(
+            &mut self.t,
+            &[
+                "bd",
+                "list",
+                "--json",
+                "-n",
+                "0",
+                "--type",
+                "message",
+                "--status",
+                "open",
+                "--assignee",
+                "liaison",
+            ],
+            json!(self.liaison_messages),
+        );
         let mut mails = self.also.clone();
         if let Some(case) = mail {
             mails.push(case.to_owned());
@@ -2094,6 +2130,7 @@ impl SweepTest {
                 | "session-failing"
                 | "step-stalled"
                 | "worker-stranded" => "does not come back",
+                "prompt" => "waits on a prompt",
                 "meter-behind" => "reads behind",
                 "case-unwatched" => "is not being watched",
                 _ => panic!("unknown case"),
@@ -2103,6 +2140,7 @@ impl SweepTest {
                 "worker-stranded" => "wm-sess",
                 "hand-uncharged" => self.uncharged,
                 "meter-behind" => "claude",
+                "prompt" => &self.prompt_identity,
                 "check-down" => "machine",
                 "case-unwatched" => "checks",
                 _ => "weforge-method.loop-in-city-hand",
@@ -2115,6 +2153,7 @@ impl SweepTest {
             } else if case == "case-unwatched" {
                 "wake: the checks case is not being watched".into()
             } else if case == "hand-uncharged"
+                || case == "prompt"
                 || case.starts_with("session-")
                 || matches!(case, "step-stalled" | "worker-stranded")
             {
@@ -2142,6 +2181,7 @@ impl SweepTest {
                     self.skipped_runs
                 )
             } else if case == "hand-uncharged"
+                || case == "prompt"
                 || case.starts_with("session-")
                 || matches!(case, "step-stalled" | "worker-stranded")
             {
@@ -2154,11 +2194,16 @@ impl SweepTest {
             } else {
                 body
             };
+            let to = if case == "prompt" {
+                self.prompt_to
+            } else {
+                "mayor"
+            };
             self.t.answer(
                 &[
                     "mail",
                     "send",
-                    "mayor",
+                    to,
                     "--notify",
                     "--from",
                     "controller",
@@ -2393,6 +2438,209 @@ fn a_quarantined_hand_is_reported_once() {
             .iter()
             .all(|send| dedup_of(send) != wake_key("hand-gone", alias))
     );
+}
+
+/// What the double's pending prompt shows in its dialog: a mail never holds
+/// it, so a test looks for it in every send's arguments.
+const PROMPT_MARKER: &str = "synthetic-prompt-marker-4f2a";
+
+/// The identity of a prompt's mail: the session's alias and the prompt's
+/// request ID, which holds no time, so that a later prompt in the same session
+/// has a key of its own.
+const PROMPT_IDENTITY: &str = "weforge-method.loop-in-city-hand:req-1";
+
+/// The mail a run sent of a prompt waiting in `alias`: to `to`, naming the
+/// alias, and holding none of the prompt's or the pane's text.
+fn assert_prompt_mail(t: &SweepTest, identity: &str, alias: &str, to: &str) {
+    let sends = t.sends();
+    let send = mail_for(&sends, "prompt", identity);
+    assert_eq!(send[2], to, "{send:?}");
+    let body = &send[send.iter().position(|arg| arg == "-m").unwrap() + 1];
+    assert!(body.contains(alias), "{body}");
+    assert_mail_omits_city(t, send);
+    // The command selects the city whose pending list was read, by its name
+    // (the one the supervisor served), not by a path.
+    let words: Vec<&str> = body.split_whitespace().collect();
+    assert!(
+        words
+            .windows(2)
+            .any(|pair| pair[0] == "--city" && pair[1].trim_end_matches('.') == "city"),
+        "{body}"
+    );
+    for send in &sends {
+        assert!(
+            send.iter().all(|arg| !arg.contains(PROMPT_MARKER)),
+            "{send:?}"
+        );
+    }
+}
+
+#[test]
+fn a_prompt_in_a_hand_that_works_alone_is_mailed_to_the_mayor() {
+    let alias = "weforge-method.loop-in-city-hand";
+    let mut t = SweepTest::new();
+    t.charge("in_progress");
+    t.session("active", "2026-11-11T05:55:00Z");
+    t.t.supervisor
+        .pending("city", &[("s-hand", "req-1")], PROMPT_MARKER);
+    success(&t.run(Some("prompt")));
+    assert_eq!(t.mails(), 1);
+    assert_prompt_mail(&t, PROMPT_IDENTITY, alias, "mayor");
+}
+
+/// A session row that is running and recently active, as the session list
+/// gives it, for the prompt tests whose session is not the hand of `session`.
+fn prompt_session(alias: &str, template: &str) -> Value {
+    json!({"id":"s-hand", "alias":alias, "template":template, "closed":false,
+        "state":"active", "last_active":"2026-11-11T05:59:00Z",
+        "created_at":"2026-11-11T05:00:00Z"})
+}
+
+/// A run of the sweep over a prompt waiting in `alias`'s session, which is
+/// told to `to` under the identity `alias:req-1`.
+fn prompt_scenario(alias: &str, template: &str, to: &'static str) -> SweepTest {
+    let mut t = SweepTest::new();
+    t.sessions = vec![prompt_session(alias, template)];
+    t.prompt_to = to;
+    t.prompt_identity = format!("{alias}:req-1");
+    t.t.supervisor
+        .pending("city", &[("s-hand", "req-1")], PROMPT_MARKER);
+    t
+}
+
+#[test]
+fn a_prompt_in_a_pool_worker_is_mailed_to_the_mayor() {
+    let alias = "weforge-method/superpowers.implementer-1";
+    let mut t = prompt_scenario(alias, "weforge-method/superpowers.implementer", "mayor");
+    success(&t.run(Some("prompt")));
+    assert_eq!(t.mails(), 1);
+    assert_prompt_mail(&t, &format!("{alias}:req-1"), alias, "mayor");
+}
+
+#[test]
+fn a_prompt_in_a_hand_a_person_works_in_is_mailed_to_the_liaison() {
+    let alias = "weforge-method.loop-in-city-hand";
+    let mut t = prompt_scenario(alias, "weforge-method/hand", "liaison");
+    t.charge_with("in_progress", "with a person", "2026-11-11T05:00:00Z");
+    success(&t.run(Some("prompt")));
+    assert_eq!(t.mails(), 1);
+    assert_prompt_mail(&t, &format!("{alias}:req-1"), alias, "liaison");
+}
+
+#[test]
+fn a_prompt_in_an_uncharged_hand_is_mailed_to_the_liaison() {
+    let alias = "weforge-method.late-hand";
+    let mut t = prompt_scenario(alias, "weforge-method/hand", "liaison");
+    // The hand's bead holds no record of its charge, which the hands' case
+    // tells the Mayor of beside.
+    t.late_charge(None);
+    t.also.push("hand-uncharged".into());
+    success(&t.run(Some("prompt")));
+    assert_eq!(t.mails(), 2);
+    assert_prompt_mail(&t, &format!("{alias}:req-1"), alias, "liaison");
+}
+
+#[test]
+fn a_prompt_in_the_mayor_s_session_is_mailed_to_the_liaison() {
+    let mut t = prompt_scenario("mayor", "mayor", "liaison");
+    success(&t.run(Some("prompt")));
+    assert_eq!(t.mails(), 1);
+    assert_prompt_mail(&t, "mayor:req-1", "mayor", "liaison");
+}
+
+#[test]
+fn a_prompt_in_the_liaison_s_session_is_mailed_to_the_mayor() {
+    let mut t = prompt_scenario("liaison", "weforge-method.liaison", "mayor");
+    success(&t.run(Some("prompt")));
+    assert_eq!(t.mails(), 1);
+    assert_prompt_mail(&t, "liaison:req-1", "liaison", "mayor");
+}
+
+#[test]
+fn a_prompt_answered_between_runs_is_not_mailed_again() {
+    let mut t = SweepTest::new();
+    t.charge("in_progress");
+    t.session("active", "2026-11-11T05:55:00Z");
+    t.t.supervisor
+        .pending("city", &[("s-hand", "req-1")], PROMPT_MARKER);
+    success(&t.run(Some("prompt")));
+    assert_eq!(t.mails(), 1);
+    // The prompt was answered: the city's list no longer holds it.
+    t.t.supervisor.pending("city", &[], PROMPT_MARKER);
+    t.now = "2026-11-11T06:05:00Z".into();
+    success(&t.run(None));
+    assert_eq!(t.mails(), 1);
+}
+
+#[test]
+fn a_person_s_prompt_returns_to_the_liaison_after_six_hours() {
+    let alias = "weforge-method.loop-in-city-hand";
+    let mut t = prompt_scenario(alias, "weforge-method/hand", "liaison");
+    t.charge_with("in_progress", "with a person", "2026-11-11T05:00:00Z");
+    success(&t.run(Some("prompt")));
+    assert_eq!(t.mails(), 1);
+    // Still waiting, with the first mail neither open nor read: not within
+    // six hours.
+    t.now = "2026-11-11T11:59:00Z".into();
+    success(&t.run(None));
+    assert_eq!(t.mails(), 1);
+    t.now = "2026-11-11T12:00:00Z".into();
+    success(&t.run(Some("prompt")));
+    assert_eq!(t.mails(), 2);
+}
+
+#[test]
+fn a_second_prompt_in_one_session_is_mailed() {
+    let alias = "weforge-method.loop-in-city-hand";
+    let mut t = SweepTest::new();
+    t.charge("in_progress");
+    t.session("active", "2026-11-11T05:55:00Z");
+    // The first prompt's mail is read and still open to the Mayor; a new
+    // prompt, with a new request ID, is waiting in the same session.
+    t.messages
+        .push(json!({"metadata":{"mail.dedup_key":wake_key("prompt", &format!("{alias}:req-1"))}}));
+    t.prompt_identity = format!("{alias}:req-2");
+    t.t.supervisor
+        .pending("city", &[("s-hand", "req-2")], PROMPT_MARKER);
+    success(&t.run(Some("prompt")));
+    assert_eq!(t.mails(), 1);
+    assert_prompt_mail(&t, &format!("{alias}:req-2"), alias, "mayor");
+}
+
+#[test]
+fn an_open_key_to_the_liaison_makes_no_send() {
+    let alias = "weforge-method.loop-in-city-hand";
+    let mut t = prompt_scenario(alias, "weforge-method/hand", "liaison");
+    t.charge_with("in_progress", "with a person", "2026-11-11T05:00:00Z");
+    t.liaison_messages
+        .push(json!({"metadata":{"mail.dedup_key":wake_key("prompt", &format!("{alias}:req-1"))}}));
+    success(&t.run(None));
+    assert!(t.sends().is_empty());
+}
+
+#[test]
+fn a_key_open_to_the_mayor_does_not_hold_back_the_liaison_s_mail() {
+    let alias = "weforge-method.loop-in-city-hand";
+    let mut t = prompt_scenario(alias, "weforge-method/hand", "liaison");
+    t.charge_with("in_progress", "with a person", "2026-11-11T05:00:00Z");
+    t.messages
+        .push(json!({"metadata":{"mail.dedup_key":wake_key("prompt", &format!("{alias}:req-1"))}}));
+    success(&t.run(Some("prompt")));
+    assert_prompt_mail(&t, &format!("{alias}:req-1"), alias, "liaison");
+}
+
+#[test]
+fn an_api_that_does_not_answer_skips_only_this_case() {
+    let mut t = SweepTest::new();
+    t.blocked();
+    t.also.push("step-blocked".into());
+    t.t.supervisor.gone();
+    let (output, declared) = run_declaring(&mut t, None);
+    assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
+    assert!(stdout(&output).contains("skipped: prompts: "));
+    // Every other case read the stores and went on: the blocked step is told.
+    assert_eq!(t.mails(), 1);
+    assert_eq!(scopes_of(&declared.unwrap()), ["prompts"]);
 }
 
 /// Add events to the city's log, each as its sequence, kind and subject, in
@@ -3457,21 +3705,22 @@ fn a_failed_shared_read_skips_the_cases_that_need_it() {
     t.replaced.push((SESSION_LIST.to_vec(), unavailable()));
     let (output, declared) = run_declaring(&mut t, Some("check-down"));
     assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
-    // The session list is read by owed and hands alone; the checks case
-    // needs the open mail and mails.
+    // The session list is read by prompts, owed and hands alone; the checks
+    // case needs the open mail and mails.
     let told = stdout(&output);
+    assert!(told.contains("skipped: prompts: "), "{told}");
     assert!(told.contains("skipped: owed: "), "{told}");
     assert!(told.contains("skipped: hands: "), "{told}");
     assert_eq!(
         told.lines().filter(|l| l.starts_with("skipped:")).count(),
-        2
+        3
     );
     let sends = t.sends();
     assert_eq!(sends.len(), 1, "{sends:?}");
     assert_eq!(dedup_of(&sends[0]), wake_key("check-down", "machine"));
     let declared = declared.expect("a skipped case declares the partial outcome");
     assert_eq!(declared["outcome"], "partial");
-    assert_eq!(scopes_of(&declared), ["owed", "hands"]);
+    assert_eq!(scopes_of(&declared), ["prompts", "owed", "hands"]);
 }
 
 #[test]
@@ -3495,7 +3744,7 @@ fn every_case_skipped_is_a_skipped_run() {
     assert_eq!(
         scopes_of(&declared),
         [
-            "owed", "sessions", "hands", "pool", "parks", "checks", "dated", "room"
+            "prompts", "owed", "sessions", "hands", "pool", "parks", "checks", "dated", "room"
         ]
     );
     assert_eq!(t.mails(), 0);

@@ -37,7 +37,7 @@ use crate::policy;
 use crate::process::{self, Ended};
 use crate::standing;
 use crate::state;
-use crate::supervisor_api::{Readiness, city_ready, skip_for_start};
+use crate::supervisor_api::{Api, Readiness, city_ready, skip_for_start};
 use crate::wait;
 use crate::workflow::{self, StoreRead, rig_of};
 
@@ -71,6 +71,9 @@ const CHECK_LOCK_WAIT: Duration = Duration::from_secs(5);
 const GRACE: u64 = 120;
 /// The least seconds between two mails of a case repeated every six hours.
 const SIX_HOURS: u64 = 6 * 60 * 60;
+/// The names of the sessions the wake mails.
+const MAYOR: &str = "mayor";
+const LIAISON: &str = "liaison";
 
 /// Which order is running.
 pub enum Command {
@@ -313,6 +316,8 @@ struct Sweep {
     beads: Result<Beads, String>,
     /// The dedup keys of the mail open to the Mayor.
     open: Result<HashSet<String>, String>,
+    /// The dedup keys of the mail open to the liaison.
+    liaison_open: Result<HashSet<String>, String>,
 }
 
 /// The open, in-progress and blocked beads of every scope.
@@ -364,7 +369,10 @@ type Case = fn(&Wake<'_>, &Sweep, &mut State, &Path) -> Result<bool, String>;
 /// The cases in order of urgency, so that a run short of time skips the least
 /// urgent, each with the seconds it may take. Their names are the outcome's
 /// scopes and the keys of the wake's `skips`.
-const CASES: [(&str, u64, Case); 8] = [
+const CASES: [(&str, u64, Case); 9] = [
+    ("prompts", 20, |wake, sweep, state, path| {
+        wake.prompts(sweep, state, path)
+    }),
     ("owed", 60, |wake, sweep, state, path| {
         wake.owed(sweep, state, path)
     }),
@@ -392,7 +400,7 @@ const CASES: [(&str, u64, Case); 8] = [
 ];
 
 /// The cases that must complete for a run to count as complete.
-const CORE: [&str; 3] = ["owed", "sessions", "hands"];
+const CORE: [&str; 4] = ["prompts", "owed", "sessions", "hands"];
 
 /// From this many runs in a row a skipped case is told to the Mayor.
 const UNWATCHED_AFTER: u32 = 3;
@@ -614,32 +622,12 @@ impl Wake<'_> {
             Ok(rigs) => self.open_beads(rigs),
             Err(reason) => Err(reason.clone()),
         };
-        // The mail open to the Mayor is read once, and a condition whose key
-        // is among it is not sent: gc suppresses the send then too, but
-        // a send costs the run most of a minute where a read costs little.
-        let open = self
-            .json(&[
-                "bd",
-                "list",
-                "--json",
-                "-n",
-                "0",
-                "--type",
-                "message",
-                "--status",
-                "open",
-                "--assignee",
-                "mayor",
-            ])
-            .and_then(|messages| {
-                Ok(messages
-                    .as_array()
-                    .ok_or("gc bd list did not return mail beads")?
-                    .iter()
-                    .filter_map(|message| text(&message["metadata"], "mail.dedup_key"))
-                    .map(str::to_owned)
-                    .collect())
-            });
+        // The mail open to the Mayor and to the liaison is read once each, and
+        // a condition whose key is among it is not sent: gc suppresses the
+        // send then too, but a send costs the run most of a minute where a
+        // read costs little.
+        let open = self.open_mail(MAYOR);
+        let liaison_open = self.open_mail(LIAISON);
         Sweep {
             now,
             quiet,
@@ -647,7 +635,34 @@ impl Wake<'_> {
             sessions,
             beads,
             open,
+            liaison_open,
         }
+    }
+
+    /// The dedup keys of the mail open to `name`.
+    fn open_mail(&self, name: &str) -> Result<HashSet<String>, String> {
+        self.json(&[
+            "bd",
+            "list",
+            "--json",
+            "-n",
+            "0",
+            "--type",
+            "message",
+            "--status",
+            "open",
+            "--assignee",
+            name,
+        ])
+        .and_then(|messages| {
+            Ok(messages
+                .as_array()
+                .ok_or("gc bd list did not return mail beads")?
+                .iter()
+                .filter_map(|message| text(&message["metadata"], "mail.dedup_key"))
+                .map(str::to_owned)
+                .collect())
+        })
     }
 
     fn open_beads(&self, rigs: &Value) -> Result<Beads, String> {
@@ -691,6 +706,117 @@ impl Wake<'_> {
             }
         }
         Ok(Beads { all, stores })
+    }
+
+    /// Tell the owner of each session that waits on a prompt, by Gas City's
+    /// own list of them: the Mayor of one in a session that works alone (a
+    /// hand whose record says so, a pool worker) and in the liaison's; the
+    /// liaison of one in the Mayor's own session, in a hand a person works in
+    /// and in an uncharged hand, the last two repeated no oftener than every
+    /// six hours. The mail names the session and says a prompt waits; it holds
+    /// none of the prompt's text. Its key holds the prompt's request ID, so a
+    /// later prompt in the same session is mailed while the first's mail
+    /// stands. A list that cannot be read, the API not answering among the
+    /// reasons, skips this case alone.
+    fn prompts(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
+        let (rigs, sessions, beads) = (sweep.rigs()?, sweep.sessions()?, &sweep.beads()?.all);
+        let run = sweep.run()?;
+        let liaison_open = need(&sweep.liaison_open, "the open mail to the liaison")?;
+        let api = Api::for_city(self.city, self.env).map_err(|error| error.to_string())?;
+        let left = self.deadline.saturating_duration_since(Instant::now());
+        let (status, body) = api
+            .get(
+                &format!("/v0/city/{}/pending", api.city()),
+                CALL_BOUND.min(left),
+            )
+            .map_err(|error| error.to_string())?;
+        if status != 200 {
+            return Err(format!("the supervisor's pending list answered {status}"));
+        }
+        let list: Value =
+            serde_json::from_str(&body).map_err(|_| "the pending list is not JSON".to_owned())?;
+        let waiting = list["items"]
+            .as_array()
+            .ok_or("the pending list holds no items")?;
+        let mut mailed = false;
+        for wait in waiting {
+            let (Some(id), Some(request)) = (text(wait, "session_id"), text(wait, "request_id"))
+            else {
+                continue;
+            };
+            let Some(session) = sessions
+                .iter()
+                .find(|row| row["closed"] == false && text(row, "id") == Some(id))
+            else {
+                continue;
+            };
+            let Some(alias) = text(session, "alias") else {
+                continue;
+            };
+            let (to, open, every) = match standing_name(session) {
+                Some(LIAISON) => (MAYOR, run.open, None),
+                Some(_) => (LIAISON, liaison_open, None),
+                None if is_hand_alias(alias) => {
+                    if self.works_alone(session, sessions, beads, rigs, state)? {
+                        (MAYOR, run.open, None)
+                    } else {
+                        (LIAISON, liaison_open, Some(SIX_HOURS))
+                    }
+                }
+                None => (MAYOR, run.open, None),
+            };
+            mailed |= self.mail_to(
+                to,
+                open,
+                &run,
+                state,
+                path,
+                &Mail {
+                    case: "prompt",
+                    identity: &format!("{alias}:{request}"),
+                    every,
+                    subject: &format!("wake: a prompt waits in {alias}"),
+                    body: &format!(
+                        "A prompt waits in session {alias}.\nRead gc --city {} weforge-method prompt list.",
+                        api.city()
+                    ),
+                    label: &format!("prompt {alias}"),
+                },
+            )?;
+        }
+        Ok(mailed)
+    }
+
+    /// Whether the hand in `session` works alone: it holds a bead and every
+    /// bead's record for it says so. A hand with no bead, or one whose record
+    /// cannot be read, is treated as a person's, as the hands' case does.
+    fn works_alone(
+        &self,
+        session: &Value,
+        sessions: &[Value],
+        beads: &[Value],
+        rigs: &Value,
+        state: &mut State,
+    ) -> Result<bool, String> {
+        let mut alone = false;
+        for bead in beads {
+            let Some(assignee) = text(bead, "assignee").filter(|alias| is_hand_alias(alias)) else {
+                continue;
+            };
+            let held = hand_session(sessions, assignee).and_then(|row| text(row, "id"));
+            if held.is_none() || held != text(session, "id") {
+                continue;
+            }
+            let id = text(bead, "id").ok_or("a hand's bead has no ID")?;
+            let read = self.recorded(bead, id, rigs, &state.charges)?;
+            let record = read.record_for(assignee);
+            state.charges.insert(id.to_owned(), read);
+            match record {
+                Some((true, _)) => alone = true,
+                _ => return Ok(false),
+            }
+        }
+        Ok(alone)
     }
 
     /// Tell the Mayor of each session that does not come back: one in
@@ -1570,8 +1696,21 @@ impl Wake<'_> {
         path: &Path,
         mail: &Mail,
     ) -> Result<bool, String> {
+        self.mail_to(MAYOR, run.open, run, state, path, mail)
+    }
+
+    /// `sweep_mail` to `to`, whose open mail is `open`.
+    fn mail_to(
+        &self,
+        to: &str,
+        open: &HashSet<String>,
+        run: &Run,
+        state: &mut State,
+        path: &Path,
+        mail: &Mail,
+    ) -> Result<bool, String> {
         let key = self.sweep_key(mail.case, mail.identity)?;
-        if run.open.contains(&key) {
+        if open.contains(&key) {
             return Ok(false);
         }
         if let Some(every) = mail.every
@@ -1581,7 +1720,7 @@ impl Wake<'_> {
         {
             return Ok(false);
         }
-        let sent = self.send(&key, mail.subject, mail.body)?;
+        let sent = self.send(to, &key, mail.subject, mail.body)?;
         if sent["already_done"] == true {
             return Ok(false);
         }
@@ -1591,17 +1730,23 @@ impl Wake<'_> {
         }
         println!("mailed: {}", mail.label);
         if sent["notified"] != true {
-            self.nudge(mail.label)?;
+            self.nudge(to, mail.label)?;
         }
         Ok(true)
     }
 
-    /// Mail the Mayor, notifying it, and return gc's reply.
-    pub(crate) fn send(&self, dedup: &str, subject: &str, body: &str) -> Result<Value, String> {
+    /// Mail `to`, notifying it, and return gc's reply.
+    pub(crate) fn send(
+        &self,
+        to: &str,
+        dedup: &str,
+        subject: &str,
+        body: &str,
+    ) -> Result<Value, String> {
         let sent = self.mail_gc(&[
             "mail",
             "send",
-            "mayor",
+            to,
             "--notify",
             "--from",
             ORDER_MAIL_SENDER,
@@ -1628,12 +1773,12 @@ impl Wake<'_> {
         if sent["already_done"] == true && !self.unread(text(sent, "id").unwrap())? {
             return Ok(());
         }
-        self.nudge(label)
+        self.nudge(MAYOR, label)
     }
 
-    pub(crate) fn nudge(&self, label: &str) -> Result<(), String> {
+    pub(crate) fn nudge(&self, to: &str, label: &str) -> Result<(), String> {
         let text = format!("You have mail from {ORDER_MAIL_SENDER}");
-        self.mail_gc(&["session", "nudge", "mayor", &text])?;
+        self.mail_gc(&["session", "nudge", to, &text])?;
         println!("nudged: {label}");
         Ok(())
     }
@@ -1893,7 +2038,7 @@ impl Wake<'_> {
             };
             if let Some(nudge) = fold {
                 if nudge {
-                    self.nudge(&label)?;
+                    self.nudge(MAYOR, &label)?;
                     let last = last.unwrap();
                     state.nudged_mail.insert(id.to_owned(), last);
                 } else {
@@ -1923,7 +2068,7 @@ impl Wake<'_> {
             return Err("sha256sum did not return a SHA-256 digest".into());
         }
         let dedup = format!("weforge.wake.closed.{}", &digest[..12]);
-        let sent = self.send(&dedup, &subject, &body)?;
+        let sent = self.send(MAYOR, &dedup, &subject, &body)?;
         let message = text(&sent, "id").unwrap().to_owned();
         state.last_mail.insert(id.to_owned(), message.clone());
         if let Some(failure) = failure {
@@ -2122,6 +2267,16 @@ enum Phase {
     Live,
     /// Stopped: suspended, drained, archived, quarantined or failed.
     Stopped,
+}
+
+/// The standing session a row is, by its alias or its template's last
+/// dot-separated element, whatever its state.
+fn standing_name(session: &Value) -> Option<&'static str> {
+    let text = |field: &str| session.get(field).and_then(Value::as_str);
+    standing::NAMES.into_iter().find(|name| {
+        text("alias") == Some(name)
+            || text("template").and_then(|template| template.rsplit('.').next()) == Some(name)
+    })
 }
 
 fn session_phase(state: Option<&str>) -> Phase {

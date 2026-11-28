@@ -172,7 +172,35 @@ fn gc_nudged(args: &[String], stdout: &str) -> Option<(String, &'static str)> {
 
 // Answers mode.
 
+/// The `curl` that asks the supervisor's stand-in, the one on the port
+/// `STUB_CURL_LOOPBACK` names, is the real one: the stand-in answers it. Any
+/// other `curl` is answered by the fixture, as every call of the double is.
+fn curl_to_the_stand_in(tool: &str, args: &[String]) {
+    let Some(port) = var("STUB_CURL_LOOPBACK") else {
+        return;
+    };
+    let prefix = format!("http://127.0.0.1:{port}/");
+    if tool != "curl" || !args.last().is_some_and(|url| url.starts_with(&prefix)) {
+        return;
+    }
+    let own = env::current_exe().and_then(fs::canonicalize).ok();
+    let real = env::split_paths(&var("PATH").unwrap_or_default())
+        .map(|dir| dir.join("curl"))
+        .find(|curl| {
+            fs::canonicalize(curl)
+                .ok()
+                .is_some_and(|curl| Some(curl) != own)
+        })
+        .unwrap_or_else(|| die("no curl but the double on PATH"));
+    let status = std::process::Command::new(real)
+        .args(args)
+        .status()
+        .unwrap_or_else(|error| die(&format!("cannot run curl: {error}")));
+    exit(status.code().unwrap_or(1));
+}
+
 fn answers(tool: &str, args: &[String]) {
+    curl_to_the_stand_in(tool, args);
     let path = PathBuf::from(var("STUB_FIXTURE").unwrap_or_default());
     let mut fixture = read_json(&path);
     let log = var("STUB_LOG").unwrap_or_else(|| die("STUB_LOG is not set"));

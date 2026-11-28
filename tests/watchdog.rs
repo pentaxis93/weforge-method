@@ -16,6 +16,9 @@ use support::{Harness, StubEndpoint, Supervisor};
 use weforge_method::clock::Utc;
 
 const NOW: &str = "2026-11-07T12:00:00Z";
+/// When the Mayor's session was last active unless a test says otherwise: a
+/// minute before `NOW`, so that no mail but a minute old is owed a turn.
+const MAYOR_ACTIVE: &str = "2026-11-07T11:59:00Z";
 const SECRET: &str = "watchdog-secret-path";
 
 struct Outcome {
@@ -50,6 +53,10 @@ struct Watch {
     /// The file gc names for the run's outcome.
     outcome_file: PathBuf,
     answers: Map<String, Value>,
+    /// When the Mayor's session was last active, where a test says so.
+    mayor_active: Option<String>,
+    /// Variables the run's environment holds beyond the harness's.
+    env: Vec<(String, String)>,
 }
 
 impl Watch {
@@ -81,6 +88,8 @@ impl Watch {
             supervisor,
             outcome_file,
             answers: Map::new(),
+            mayor_active: None,
+            env: Vec::new(),
         }
     }
 
@@ -110,6 +119,7 @@ impl Watch {
                 "alias": "mayor",
                 "state": state,
                 "closed": closed,
+                "last_active": self.mayor_active.as_deref().unwrap_or(MAYOR_ACTIVE),
             }));
         }
         let listing = json!({"ok": true, "schema_version": "1", "sessions": sessions});
@@ -121,7 +131,8 @@ impl Watch {
         let messages: Vec<Value> = messages
             .iter()
             .map(|(from, created_at)| {
-                json!({"from": from, "subject": "s", "created_at": created_at})
+                json!({"id": format!("mail-{created_at}"), "from": from, "subject": "s",
+                    "created_at": created_at, "read": false})
             })
             .collect();
         let listing = json!({
@@ -142,33 +153,22 @@ impl Watch {
         self.gc(&["bd", "list", "-n", "1"], "", stderr, code);
     }
 
-    /// The order list holds an enabled `bridge`, last run at `executed`.
-    fn bridge(&mut self, executed: Option<&str>) {
-        let orders = json!({"orders": [
-            {"name": "reaper", "enabled": true},
-            {"name": "bridge", "enabled": true},
-        ]});
-        self.gc(&["order", "list", "--json"], &orders.to_string(), "", 0);
-        let entries: Vec<Value> = executed
-            .map(|at| json!({"order": "bridge", "executed": at, "created_at": at}))
-            .into_iter()
-            .collect();
-        self.gc(
-            &["order", "history", "bridge", "--json", "--limit", "1"],
-            &json!({"ok": true, "entries": entries}).to_string(),
-            "",
-            0,
-        );
+    /// The sweep's state says its last run of the core cases completed at
+    /// `at`, or holds no such record. The state's other fields are the sweep's,
+    /// which the watchdog does not read.
+    fn sweep(&mut self, at: Option<&str>) {
+        let mut state = json!({"last_seq": 40, "skips": {"room": 5}});
+        if let Some(at) = at {
+            state["last_complete"] = json!(at);
+        }
+        // Where a test has made the state's directory unwritable the sweep's
+        // file is not there, as a sweep that has not yet run leaves it.
+        fs::write(self.state.join("wake-sweep.json"), state.to_string()).ok();
     }
 
-    /// The order list holds `orders` and no history is asked for.
-    fn orders_without_bridge(&mut self, orders: Value) {
-        self.gc(
-            &["order", "list", "--json"],
-            &json!({"orders": orders}).to_string(),
-            "",
-            0,
-        );
+    /// The Mayor's session was last active at `at`.
+    fn mayor_active(&mut self, at: &str) {
+        self.mayor_active = Some(at.to_owned());
     }
 
     /// Every condition holds.
@@ -176,7 +176,7 @@ impl Watch {
         self.sessions(Some(("active", false)));
         self.inbox(&[]);
         self.store("", 0);
-        self.bridge(Some("2026-11-07T11:55:00Z"));
+        self.sweep(Some("2026-11-07T11:55:00Z"));
     }
 
     /// `bd <args> --json` once, as the store asks for it.
@@ -284,6 +284,13 @@ impl Watch {
         fs::write(&packs, "a file").unwrap();
     }
 
+    /// The next runs find the state directory and the sweep's record, but the
+    /// watchdog's own state cannot be written: the file it stages is a
+    /// directory.
+    fn with_unwritable_state_file(&mut self) {
+        fs::create_dir_all(self.state.join("watchdog.json.new")).unwrap();
+    }
+
     fn run(&mut self) -> Outcome {
         self.no_escalations();
         let fixture = self.h.root.path().join("answers.json");
@@ -310,6 +317,9 @@ impl Watch {
             self.carrier_ping.display().to_string(),
         );
         env.insert("WEFORGE_NOW".into(), NOW.into());
+        for (name, value) in &self.env {
+            env.insert(name.into(), value.into());
+        }
         env.insert("GC_HOME".into(), self.supervisor.home.display().to_string());
         env.insert(
             "GC_ORDER_OUTCOME_FILE".into(),
@@ -398,7 +408,7 @@ fn each_run_keeps_its_printed_condition_lines_and_time() {
     watch.sessions(Some(("active", false)));
     watch.inbox(&[]);
     watch.store("dolt server unreachable", 1);
-    watch.bridge(Some("2026-11-07T11:55:00Z"));
+    watch.sweep(Some("2026-11-07T11:55:00Z"));
     let second = watch.run();
     assert!(second.lines()[1].contains("dolt server unreachable"));
     let state = watch.state_file();
@@ -535,7 +545,7 @@ fn the_mayor_not_active_fails_on_the_second_run_and_not_the_first() {
     watch.sessions(Some(("asleep", false)));
     watch.inbox(&[]);
     watch.store("", 0);
-    watch.bridge(Some("2026-11-07T11:55:00Z"));
+    watch.sweep(Some("2026-11-07T11:55:00Z"));
     let first = watch.run();
     assert_eq!(first.code, 0, "{}", first.stderr);
     assert!(
@@ -555,7 +565,7 @@ fn the_mayor_not_active_fails_on_the_second_run_and_not_the_first() {
     watch.sessions(Some(("asleep", false)));
     watch.inbox(&[]);
     watch.store("", 0);
-    watch.bridge(Some("2026-11-07T11:55:00Z"));
+    watch.sweep(Some("2026-11-07T11:55:00Z"));
     let second = watch.run();
     assert_eq!(second.code, 0, "{}", second.stderr);
     assert!(
@@ -582,7 +592,7 @@ fn the_mayor_not_active_fails_on_the_second_run_and_not_the_first() {
     watch.sessions(Some(("asleep", false)));
     watch.inbox(&[]);
     watch.store("", 0);
-    watch.bridge(Some("2026-11-07T11:55:00Z"));
+    watch.sweep(Some("2026-11-07T11:55:00Z"));
     watch.run();
     assert_eq!(watch.endpoint.requests()[3].path, Watch::success_path());
 }
@@ -592,7 +602,7 @@ fn asleep_and_well(watch: &mut Watch) {
     watch.sessions(Some(("asleep", false)));
     watch.inbox(&[]);
     watch.store("", 0);
-    watch.bridge(Some("2026-11-07T11:55:00Z"));
+    watch.sweep(Some("2026-11-07T11:55:00Z"));
 }
 
 /// A not-active Mayor, found for the first time by a run that cannot keep
@@ -637,30 +647,85 @@ fn an_unkept_sighting_leaves_the_mayors_other_failures_after_it() {
     watch.sessions(Some(("asleep", false)));
     watch.inbox(&[("someone", "2026-11-07T10:00:00Z")]);
     watch.store("", 0);
-    watch.bridge(Some("2026-11-07T11:55:00Z"));
+    watch.sweep(Some("2026-11-07T11:55:00Z"));
     let outcome = watch.run();
     assert_eq!(outcome.code, 0, "{}", outcome.stderr);
     let requests = watch.endpoint.requests();
     assert_eq!(requests.len(), 1);
     let body: Vec<&str> = requests[0].body.lines().collect();
-    assert_eq!(body.len(), 2, "{body:?}");
+    // The unwritable directory holds no sweep record either, so the sweep's
+    // wait fails after the Mayor's reasons.
+    assert_eq!(body.len(), 3, "{body:?}");
     assert!(body[0].starts_with("the Mayor's session is asleep"));
     assert_eq!(body[1], "1 message to the Mayor unread past 60 minutes");
+    assert!(
+        body[2].starts_with("the watchdog keeps no state to wait for the sweep"),
+        "{body:?}"
+    );
 }
 
 #[test]
 #[ignore = "needs curl on PATH"]
-fn an_active_mayor_whose_state_cannot_be_written_holds_and_pings_success() {
+fn an_active_mayor_whose_state_cannot_be_written_holds_but_the_sweep_waits_on_it() {
+    // No state directory, so no sweep record either: the sweep's wait for its
+    // first completed run cannot be kept, and a wait that starts again at each
+    // run never ends. The other conditions hold.
     let mut watch = Watch::new();
     watch.with_unwritable_state_directory();
     watch.all_hold();
     let outcome = watch.run();
     assert_eq!(outcome.code, 0, "{}", outcome.stderr);
-    outcome.lines().iter().for_each(|line| assert_held(line));
-    assert_eq!(
-        watch.pings(),
-        vec![("POST".to_string(), Watch::success_path())]
+    let lines = outcome.lines();
+    for (index, line) in lines.iter().enumerate() {
+        if index != 3 {
+            assert_held(line);
+        }
+    }
+    assert!(
+        lines[3].contains(
+            "failed: the watchdog keeps no state to wait for the sweep's first completed run"
+        ),
+        "{lines:?}"
     );
+    assert!(lines[3].contains("was not written"), "{lines:?}");
+    assert_eq!(watch.pings(), vec![("POST".into(), Watch::fail_path())]);
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn a_sweep_that_never_completes_fails_though_the_watchdog_can_keep_no_state() {
+    let mut watch = Watch::new();
+    watch.with_unwritable_state_directory();
+    watch.all_hold();
+    watch.run();
+    watch.all_hold();
+    watch
+        .env
+        .push(("WEFORGE_NOW".into(), "2026-11-07T14:00:00Z".into()));
+    let outcome = watch.run();
+    assert!(
+        outcome.lines()[3].contains("failed: the watchdog keeps no state to wait"),
+        "{:?}",
+        outcome.lines()
+    );
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn a_recent_sweep_completion_holds_though_the_watchdog_can_keep_no_state() {
+    // The sweep's record settles the condition; the watchdog's own state is no
+    // part of it, so its failing to be kept is not the sweep's failure.
+    let mut watch = Watch::new();
+    watch.all_hold();
+    watch.with_unwritable_state_file();
+    let outcome = watch.run();
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    assert!(
+        outcome.stderr.contains("was not written"),
+        "{}",
+        outcome.stderr
+    );
+    assert_held(outcome.lines()[3]);
 }
 
 #[test]
@@ -676,7 +741,7 @@ fn the_state_an_earlier_pin_s_directory_holds_is_taken_up() {
     watch.sessions(Some(("asleep", false)));
     watch.inbox(&[]);
     watch.store("", 0);
-    watch.bridge(Some("2026-11-07T11:55:00Z"));
+    watch.sweep(Some("2026-11-07T11:55:00Z"));
     watch.run();
     let state = watch.state_file();
     assert_eq!(state["kept"], "across the move");
@@ -694,7 +759,7 @@ fn a_state_file_lost_keeps_the_other_fields_it_finds() {
     watch.sessions(Some(("asleep", false)));
     watch.inbox(&[]);
     watch.store("", 0);
-    watch.bridge(Some("2026-11-07T11:55:00Z"));
+    watch.sweep(Some("2026-11-07T11:55:00Z"));
     watch.run();
     let state = watch.state_file();
     assert_eq!(state["kept"], "as it was");
@@ -709,7 +774,7 @@ fn a_mayor_that_is_not_listed_or_is_closed_is_down() {
             watch.sessions(mayor);
             watch.inbox(&[]);
             watch.store("", 0);
-            watch.bridge(Some("2026-11-07T11:55:00Z"));
+            watch.sweep(Some("2026-11-07T11:55:00Z"));
             let outcome = watch.run();
             let line = outcome.lines()[0].to_string();
             assert!(line.contains(&format!(": {expected}")), "{line}");
@@ -735,7 +800,7 @@ fn a_message_unread_past_sixty_minutes_fails_the_mayor_condition() {
         watch.sessions(Some(("active", false)));
         watch.inbox(&[(from, created_at)]);
         watch.store("", 0);
-        watch.bridge(Some("2026-11-07T11:55:00Z"));
+        watch.sweep(Some("2026-11-07T11:55:00Z"));
         let outcome = watch.run();
         assert_eq!(outcome.code, 0, "{}", outcome.stderr);
         let line = outcome.lines()[0];
@@ -763,7 +828,7 @@ fn messages_unread_are_counted() {
         ("human", "2026-11-07T11:30:00Z"),
     ]);
     watch.store("", 0);
-    watch.bridge(Some("2026-11-07T11:55:00Z"));
+    watch.sweep(Some("2026-11-07T11:55:00Z"));
     let outcome = watch.run();
     assert!(
         outcome.lines()[0].contains("failed: 2 messages to the Mayor unread past 60 minutes"),
@@ -794,7 +859,7 @@ fn an_empty_inbox_holds_whether_gc_lists_it_as_empty_or_null() {
             0,
         );
         watch.store("", 0);
-        watch.bridge(Some("2026-11-07T11:55:00Z"));
+        watch.sweep(Some("2026-11-07T11:55:00Z"));
         let outcome = watch.run();
         let line = outcome.lines()[0];
         if holds {
@@ -820,7 +885,7 @@ fn a_command_that_fails_fails_the_condition_and_names_the_command() {
         1,
     );
     watch.store("", 0);
-    watch.bridge(Some("2026-11-07T11:55:00Z"));
+    watch.sweep(Some("2026-11-07T11:55:00Z"));
     let outcome = watch.run();
     assert_eq!(outcome.code, 0, "{}", outcome.stderr);
     let line = outcome.lines()[0];
@@ -837,7 +902,7 @@ fn a_store_that_fails_fails_condition_two_with_its_line() {
     watch.sessions(Some(("active", false)));
     watch.inbox(&[]);
     watch.store("dolt server unreachable\nmore", 1);
-    watch.bridge(Some("2026-11-07T11:55:00Z"));
+    watch.sweep(Some("2026-11-07T11:55:00Z"));
     let outcome = watch.run();
     assert_eq!(outcome.code, 0, "{}", outcome.stderr);
     let lines = outcome.lines();
@@ -851,47 +916,115 @@ fn a_store_that_fails_fails_condition_two_with_its_line() {
 
 #[test]
 #[ignore = "needs curl on PATH"]
-fn the_bridge_last_run_past_forty_five_minutes_fails_condition_four() {
-    for (executed, held) in [
-        ("2026-11-07T11:14:00Z", false),
-        ("2026-11-07T11:15:00Z", true),
+fn a_turn_owed_thirty_minutes_fails_the_mayor() {
+    // The mail came after the Mayor's last turn, which ended at 11:00.
+    for (created_at, fails) in [
+        ("2026-11-07T11:29:00Z", true),
+        ("2026-11-07T11:30:00Z", false),
     ] {
         let mut watch = Watch::new();
+        watch.mayor_active("2026-11-07T11:00:00Z");
         watch.sessions(Some(("active", false)));
-        watch.inbox(&[]);
+        watch.inbox(&[("human", created_at)]);
         watch.store("", 0);
-        watch.bridge(Some(executed));
+        watch.sweep(Some("2026-11-07T11:55:00Z"));
         let outcome = watch.run();
-        let line = outcome.lines()[3];
-        if held {
-            assert_held(line);
-        } else {
+        assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+        let line = outcome.lines()[0];
+        if fails {
             assert!(
-                line.ends_with("failed: the bridge last ran 46 minutes ago"),
+                line.contains("failed: a mail to the Mayor has been owed a turn for 31 minutes"),
                 "{line}"
             );
-            let requests = watch.endpoint.requests();
-            assert_eq!(requests.len(), 1);
-            assert_eq!(requests[0].path, Watch::fail_path());
-            assert_eq!(
-                requests[0].body.trim(),
-                "the bridge last ran 46 minutes ago"
-            );
+            assert_eq!(watch.pings(), vec![("POST".into(), Watch::fail_path())]);
+        } else {
+            assert_held(line);
         }
     }
 }
 
 #[test]
 #[ignore = "needs curl on PATH"]
-fn a_bridge_with_no_run_recorded_fails() {
+fn a_mail_shown_at_a_later_turn_is_not_owed() {
+    // Unread for 40 minutes, but the Mayor was active since: it saw the mail.
     let mut watch = Watch::new();
     watch.sessions(Some(("active", false)));
-    watch.inbox(&[]);
+    watch.inbox(&[("human", "2026-11-07T11:20:00Z")]);
     watch.store("", 0);
-    watch.bridge(None);
+    watch.sweep(Some("2026-11-07T11:55:00Z"));
+    let outcome = watch.run();
+    assert_held(outcome.lines()[0]);
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn a_sweep_with_no_completed_run_for_sixty_minutes_fails() {
+    for (completed, fails) in [
+        ("2026-11-07T10:59:00Z", true),
+        ("2026-11-07T11:00:00Z", false),
+    ] {
+        let mut watch = Watch::new();
+        watch.all_hold();
+        watch.sweep(Some(completed));
+        let outcome = watch.run();
+        assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+        let line = outcome.lines()[3];
+        if fails {
+            assert!(
+                line.starts_with("4. The sweep: failed: the sweep has completed no run of its core cases for 1 hour"),
+                "{line}"
+            );
+            assert_eq!(watch.pings(), vec![("POST".into(), Watch::fail_path())]);
+        } else {
+            assert_held(line);
+            assert!(line.starts_with("4. The sweep: "), "{line}");
+        }
+    }
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn a_partial_run_whose_core_cases_ran_counts() {
+    // The sweep's state after runs that skipped cases outside the core: the
+    // watchdog reads only when the core cases last completed.
+    let mut watch = Watch::new();
+    watch.all_hold();
+    watch.sweep(Some("2026-11-07T11:30:00Z"));
+    let outcome = watch.run();
+    assert_held(outcome.lines()[3]);
+    assert_eq!(watch.pings(), vec![("POST".into(), Watch::success_path())]);
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn a_first_run_waits_for_the_sweep() {
+    let mut watch = Watch::new();
+    watch.all_hold();
+    watch.sweep(None);
+    std::fs::remove_file(watch.state.join("wake-sweep.json")).unwrap();
+    let outcome = watch.run();
+    assert_held(outcome.lines()[3]);
+    assert_eq!(watch.pings(), vec![("POST".into(), Watch::success_path())]);
+    assert!(watch.state_file().contains_key("first_run"));
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn a_sweep_that_never_completes_fails_once_the_watchdog_has_waited_the_limit() {
+    let mut watch = Watch::new();
+    watch.all_hold();
+    watch.sweep(None);
+    // The watchdog's first run was 61 minutes ago and the sweep recorded none.
+    fs::write(
+        watch.state.join("watchdog.json"),
+        json!({"first_run": "2026-11-07T10:59:00Z"}).to_string(),
+    )
+    .unwrap();
     let outcome = watch.run();
     assert!(
-        outcome.lines()[3].ends_with("failed: no bridge run is recorded"),
+        outcome.lines()[3].contains(
+            "failed: the sweep has recorded no completed run, and the watchdog began 1 hour ago"
+        ),
         "{:?}",
         outcome.lines()
     );
@@ -899,30 +1032,34 @@ fn a_bridge_with_no_run_recorded_fails() {
 
 #[test]
 #[ignore = "needs curl on PATH"]
-fn a_bridge_not_listed_or_not_enabled_holds() {
-    let orders = [
-        json!([{"name": "reaper", "enabled": true}]),
-        json!([{"name": "bridge", "enabled": false}]),
-    ];
-    for orders in orders {
-        let mut watch = Watch::new();
-        watch.sessions(Some(("active", false)));
-        watch.inbox(&[]);
-        watch.store("", 0);
-        watch.orders_without_bridge(orders);
-        let outcome = watch.run();
-        assert_eq!(outcome.code, 0, "{}", outcome.stderr);
-        assert_held(outcome.lines()[3]);
-        assert_eq!(watch.pings(), vec![("POST".into(), Watch::success_path())]);
-        // No history was asked for.
-        assert!(
-            !watch
-                .h
-                .calls()
-                .iter()
-                .any(|call| call["argv"].to_string().contains("history"))
-        );
-    }
+fn the_sweep_limit_is_set_by_its_variable() {
+    let mut watch = Watch::new();
+    watch.all_hold();
+    watch.sweep(Some("2026-11-07T11:20:00Z"));
+    watch
+        .env
+        .push(("WEFORGE_WATCHDOG_SWEEP_LIMIT".into(), "30m".into()));
+    let outcome = watch.run();
+    assert!(
+        outcome.lines()[3]
+            .contains("failed: the sweep has completed no run of its core cases for 40 minutes"),
+        "{:?}",
+        outcome.lines()
+    );
+    // A value that is no duration in minutes fails the condition naming it.
+    let mut watch = Watch::new();
+    watch.all_hold();
+    watch.sweep(Some("2026-11-07T11:55:00Z"));
+    watch
+        .env
+        .push(("WEFORGE_WATCHDOG_SWEEP_LIMIT".into(), "an hour".into()));
+    let outcome = watch.run();
+    assert!(
+        outcome.lines()[3]
+            .contains("failed: WEFORGE_WATCHDOG_SWEEP_LIMIT is not a duration in <n>m"),
+        "{:?}",
+        outcome.lines()
+    );
 }
 
 #[test]
@@ -932,7 +1069,7 @@ fn two_failures_give_one_fail_ping_with_both_lines_the_first_first() {
     watch.sessions(Some(("active", false)));
     watch.inbox(&[]);
     watch.store("dolt server unreachable", 1);
-    watch.bridge(Some("2026-11-07T11:14:00Z"));
+    watch.sweep(Some("2026-11-07T10:55:00Z"));
     let outcome = watch.run();
     assert_eq!(outcome.code, 0, "{}", outcome.stderr);
     let requests = watch.endpoint.requests();
@@ -942,7 +1079,7 @@ fn two_failures_give_one_fail_ping_with_both_lines_the_first_first() {
         requests[0].body.lines().collect::<Vec<_>>(),
         vec![
             "dolt server unreachable",
-            "the bridge last ran 46 minutes ago"
+            "the sweep has completed no run of its core cases for 1 hour"
         ]
     );
     assert!(!watch.everything(&outcome).contains(SECRET));
@@ -998,7 +1135,7 @@ fn a_failure_ping_that_is_taken_exits_zero() {
     watch.sessions(Some(("active", false)));
     watch.inbox(&[]);
     watch.store("dolt server unreachable", 1);
-    watch.bridge(Some("2026-11-07T11:55:00Z"));
+    watch.sweep(Some("2026-11-07T11:55:00Z"));
     let outcome = watch.run();
     assert_eq!(outcome.code, 0, "{}", outcome.stderr);
 }
@@ -1016,14 +1153,14 @@ fn a_store_that_hangs_gives_a_fail_ping_within_the_budget() {
     let mut watch = Watch::new();
     // The store never answers: the open read, condition 2's probe and the
     // closed read all outlast any bound. The Mayor's session, its inbox and
-    // the bridge answer at once.
+    // the sweep's state answer at once.
     watch.sessions(Some(("active", false)));
     watch.inbox(&[]);
     watch.slow_bd(&strs(&Watch::open_args()), 300);
     watch.slow_gc(&["bd", "list", "-n", "1"], 300);
     let closed = watch.closed_args();
     watch.slow_bd(&strs(&closed), 300);
-    watch.bridge(Some("2026-11-07T11:55:00Z"));
+    watch.sweep(Some("2026-11-07T11:55:00Z"));
 
     let started = Instant::now();
     let outcome = watch.run();
@@ -1031,7 +1168,7 @@ fn a_store_that_hangs_gives_a_fail_ping_within_the_budget() {
 
     assert_eq!(outcome.code, 0, "{}", outcome.stderr);
     // The two bd reads take 30 seconds each, and the store probe takes 60.
-    // The larger budget lets all three finish and still evaluates the bridge.
+    // The larger budget lets all three finish and still evaluates the sweep.
     assert!(took >= Duration::from_secs(110), "the run took {took:?}");
     assert!(took < Duration::from_secs(210), "the run took {took:?}");
     let requests = watch.endpoint.requests();

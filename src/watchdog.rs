@@ -52,9 +52,20 @@ const STORE_BOUND: Duration = Duration::from_secs(60);
 /// A message to the Mayor unread for longer than this fails the Mayor's
 /// condition.
 const MAIL_LIMIT_SECS: i64 = 60 * 60;
-/// The bridge's last run older than this, three of its 15-minute periods,
-/// fails its condition.
-const BRIDGE_LIMIT_SECS: i64 = 45 * 60;
+/// A turn owed to the Mayor for longer than this fails the Mayor's condition:
+/// the sweep nudged at 2 minutes and restarted it at 15, and it has taken no
+/// turn since.
+const OWED_LIMIT_SECS: i64 = 30 * 60;
+
+/// The variable that sets how long the sweep may go without a completed run
+/// before condition 4 fails: a duration in `<n>m`. The Mayor may lower it once
+/// a week of the sweep's runs is on record.
+pub const SWEEP_LIMIT_VARIABLE: &str = "WEFORGE_WATCHDOG_SWEEP_LIMIT";
+const DEFAULT_SWEEP_LIMIT_SECS: i64 = 60 * 60;
+/// The file in which the wake's sweep keeps its state, and the field of it that
+/// holds when a run last completed its core cases.
+const SWEEP_STATE_FILE: &str = "wake-sweep.json";
+const SWEEP_LAST_COMPLETE: &str = "last_complete";
 
 /// The variable that sets how long a running liaison has to take a proposal
 /// before the watchdog delivers it: a duration in `<n>s`, `<n>m` or `<n>h`.
@@ -72,6 +83,11 @@ const SCAN_REACH_SECS: u64 = 7 * 24 * 60 * 60;
 
 /// What condition 5 says when its count of an order's runs cannot be kept.
 const ORDERS_UNKEPT: &str = "the watchdog keeps no state to count an order's runs";
+
+/// What condition 4 says when the time of its first run, from which it waits
+/// for the sweep's first completed run, cannot be kept.
+const SWEEP_UNKEPT: &str =
+    "the watchdog keeps no state to wait for the sweep's first completed run";
 
 /// An order whose last runs all failed, this many or more, is mailed to the
 /// Mayor: upstream's threshold, which counts two in a row as a plausible
@@ -94,6 +110,7 @@ const STATE_FILE: &str = "watchdog.json";
 const MAYOR_DOWN_SINCE: &str = "mayor_down_since";
 const LAST_RUN: &str = "last_run";
 const LAST_LINES: &str = "last_lines";
+const FIRST_RUN: &str = "first_run";
 const ORDERS: &str = "orders";
 
 const RAN_OUT: &str = "not evaluated: the run's time ran out";
@@ -293,13 +310,13 @@ pub fn run(env: &Env) -> i32 {
     if escalations == Verdict::Held(None) {
         state.fields.insert(LAST_RUN.into(), now.to_string().into());
     }
-    let bridge = bridge(&watch);
+    let (sweep, waiting) = sweep(&watch, &mut state);
     let (orders, counted) = orders(&watch, &mut state);
     let mut conditions = [
         ("1", "The Mayor", mayor),
         ("2", "The store", store_answers),
         ("3", "The escalations", escalations),
-        ("4", "The bridge", bridge),
+        ("4", "The sweep", sweep),
         ("5", "The orders", orders),
     ];
     let lines: Vec<String> = conditions
@@ -315,6 +332,13 @@ pub fn run(env: &Env) -> i32 {
     // Condition 5 counts an order's runs across runs: a count it cannot keep
     // would start again at the log's end each time and never reach a streak.
     if let Err(why) = state.save() {
+        // A grace for the sweep is a wait only when its first run was kept:
+        // else each run starts it again, and a sweep that never completes is
+        // never seen to.
+        if waiting {
+            let sweep = &mut conditions[3].2;
+            *sweep = Verdict::Failed(vec![format!("{SWEEP_UNKEPT} ({why})")]);
+        }
         if let Some(down) = first_seen {
             let mayor = &mut conditions[0].2;
             *mayor = unkept(mayor.clone(), &down, &why);
@@ -413,12 +437,36 @@ fn mayor(
         }
         Err(reason) => reasons.push(reason.to_string()),
     }
-    match unread(watch) {
-        Ok(0) => {}
-        Ok(1) => reasons.push("1 message to the Mayor unread past 60 minutes".into()),
-        Ok(count) => reasons.push(format!(
-            "{count} messages to the Mayor unread past 60 minutes"
-        )),
+    match inbox(watch) {
+        Ok(inbox) => {
+            let counted = unread(watch, &inbox);
+            let readable = counted.is_ok();
+            match counted {
+                Ok(0) => {}
+                Ok(1) => reasons.push("1 message to the Mayor unread past 60 minutes".into()),
+                Ok(count) => reasons.push(format!(
+                    "{count} messages to the Mayor unread past 60 minutes"
+                )),
+                Err(reason) => reasons.push(reason),
+            }
+            // A turn owed is the sign of a stuck Mayor, which the sweep nudged
+            // and restarted before this. A Mayor that does not run is already
+            // told above.
+            let row = sessions
+                .as_deref()
+                .ok()
+                .and_then(|rows| crate::standing::running(rows, "mayor"));
+            if let Some(row) = row.filter(|_| readable) {
+                match crate::standing::owed(row, &inbox, watch.now) {
+                    Ok(Some(owed)) if owed.age as i64 > OWED_LIMIT_SECS => reasons.push(format!(
+                        "a mail to the Mayor has been owed a turn for {} minutes",
+                        owed.age / 60
+                    )),
+                    Ok(_) => {}
+                    Err(reason) => reasons.push(reason),
+                }
+            }
+        }
         Err(reason) => reasons.push(reason),
     }
     match open {
@@ -496,13 +544,17 @@ fn session(sessions: &[Value]) -> Option<String> {
     })
 }
 
+/// The Mayor's inbox, read once for the two rules that read it.
+fn inbox(watch: &Watch) -> Result<Value, String> {
+    watch.gc_json(&["mail", "inbox", "mayor", "--json"])
+}
+
 /// How many messages to the Mayor from another sender have waited more than
 /// an hour. The Mayor's own handoff mail is read by its next session, not by
 /// a turn.
-fn unread(watch: &Watch) -> Result<usize, String> {
-    let inbox = watch.gc_json(&["mail", "inbox", "mayor", "--json"])?;
+fn unread(watch: &Watch, inbox: &Value) -> Result<usize, String> {
     let messages =
-        listed(&inbox, "messages").ok_or("`gc mail inbox mayor --json` listed no messages")?;
+        listed(inbox, "messages").ok_or("`gc mail inbox mayor --json` listed no messages")?;
     let mut waiting = 0;
     for message in messages {
         if message["from"] == "mayor" {
@@ -1081,44 +1133,91 @@ fn store(watch: &Watch) -> Verdict {
     }
 }
 
-/// Condition 4: the bridge, when it is enabled, ran within 45 minutes.
-fn bridge(watch: &Watch) -> Verdict {
-    let failed = |reason: String| Verdict::Failed(vec![reason]);
-    let orders = match watch.gc_json(&["order", "list", "--json"]) {
-        Ok(orders) => orders,
-        Err(reason) => return failed(reason),
+/// Condition 4: the sweep has completed a run of its core cases within the
+/// limit, 60 minutes unless `WEFORGE_WATCHDOG_SWEEP_LIMIT` sets it. The sweep
+/// keeps when it last did in its own state, which the watchdog reads and never
+/// writes. Where the sweep has recorded none, the condition waits for the
+/// limit to pass from the watchdog's first run, kept in its own state, and
+/// fails then: a first run, or a state the sweep has not yet written, is no
+/// failure of the sweep, but a sweep that never completes is.
+///
+/// With the verdict it says whether the verdict is a wait that rests on the
+/// first run's time, which this run put in `state` and the caller must keep:
+/// where the sweep's record of a completed run settles the condition, the
+/// state's keeping is no part of it.
+fn sweep(watch: &Watch, state: &mut State) -> (Verdict, bool) {
+    let limit = match sweep_limit(watch.env) {
+        Ok(limit) => limit,
+        Err(reason) => return (Verdict::Failed(vec![reason]), false),
     };
-    let Some(orders) = listed(&orders, "orders") else {
-        return failed("`gc order list --json` listed no orders".into());
+    let mut set = false;
+    let first = match state.fields.get(FIRST_RUN).and_then(Value::as_str) {
+        Some(text) => Utc::parse(text).unwrap_or(watch.now),
+        None => {
+            state
+                .fields
+                .insert(FIRST_RUN.into(), watch.now.to_string().into());
+            set = true;
+            watch.now
+        }
     };
-    let enabled = orders
-        .iter()
-        .any(|order| order["name"] == "bridge" && order["enabled"] == true);
-    if !enabled {
-        return Verdict::Held(None);
+    let last = crate::state::city_dir(watch.city).join(SWEEP_STATE_FILE);
+    let complete = fs::read_to_string(&last)
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|value| {
+            value
+                .get(SWEEP_LAST_COMPLETE)
+                .and_then(Value::as_str)
+                .and_then(|text| Utc::parse(text).ok())
+        });
+    match complete {
+        Some(at) => {
+            let ago = watch.now.since(at);
+            let verdict = if ago > limit {
+                Verdict::Failed(vec![format!(
+                    "the sweep has completed no run of its core cases for {}",
+                    span(ago)
+                )])
+            } else {
+                Verdict::Held(None)
+            };
+            (verdict, false)
+        }
+        None => {
+            let ago = watch.now.since(first);
+            if ago > limit {
+                let reason = format!(
+                    "the sweep has recorded no completed run, and the watchdog began {} ago",
+                    span(ago)
+                );
+                (Verdict::Failed(vec![reason]), false)
+            } else {
+                let wait = Verdict::Held(Some("no completed run of the sweep yet".into()));
+                (wait, set)
+            }
+        }
     }
-    let history = match watch.gc_json(&["order", "history", "bridge", "--json", "--limit", "1"]) {
-        Ok(history) => history,
-        Err(reason) => return failed(reason),
-    };
-    let Some(entries) = listed(&history, "entries") else {
-        return failed("`gc order history bridge --json` listed no entries".into());
-    };
-    let Some(entry) = entries.first() else {
-        return failed("no bridge run is recorded".into());
-    };
-    let Some(executed) = entry["executed"]
-        .as_str()
-        .and_then(|text| Utc::parse(text).ok())
+}
+
+/// The limit of condition 4, from `WEFORGE_WATCHDOG_SWEEP_LIMIT`: `<n>m`, 60
+/// minutes when it is unset or empty. A value that is not that fails the
+/// condition with a reason naming the variable, so that a limit set wrongly is
+/// seen at the next run and not silently the default.
+fn sweep_limit(env: &Env) -> Result<i64, String> {
+    let Some(value) = env
+        .get(OsStr::new(SWEEP_LIMIT_VARIABLE))
+        .filter(|value| !value.is_empty())
     else {
-        return failed("the bridge's last run has no readable executed time".into());
+        return Ok(DEFAULT_SWEEP_LIMIT_SECS);
     };
-    let ago = watch.now.since(executed);
-    if ago > BRIDGE_LIMIT_SECS {
-        failed(format!("the bridge last ran {} minutes ago", ago / 60))
-    } else {
-        Verdict::Held(None)
-    }
+    value
+        .to_str()
+        .and_then(|text| text.strip_suffix('m'))
+        .filter(|digits| !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()))
+        .and_then(|digits| digits.parse::<i64>().ok())
+        .and_then(|minutes| minutes.checked_mul(60))
+        .ok_or_else(|| format!("{SWEEP_LIMIT_VARIABLE} is not a duration in <n>m"))
 }
 
 /// What condition 5 keeps between runs, under `orders` in the state: where

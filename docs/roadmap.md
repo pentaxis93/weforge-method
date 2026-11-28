@@ -89,6 +89,10 @@ through merge and delivery.
   a proposal a running liaison has not taken within the bound,
   `WEFORGE_WATCHDOG_LIAISON_BOUND`, `15m` by default. It mails the Mayor once
   when an order has failed three runs in a row, as the event log records them.
+  Its conditions are the Mayor (its session, mail unread for an hour, a turn
+  owed for 30 minutes, a passed proposal still open), the store, the
+  escalations, the wake's sweep (a completed run of its core cases within an
+  hour) and the orders.
 - The wake: `weforge-wake` and two city-scoped orders. `wake-closed` mails
   for a build that merges or fails outside a retry attempt. A session that
   dies is restarted by the controller. The five-minute `wake-sweep` covers a

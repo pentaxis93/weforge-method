@@ -75,6 +75,8 @@ const CHECK_LOCK_WAIT: Duration = Duration::from_secs(5);
 const GRACE: u64 = 120;
 /// The least seconds between two mails of a case repeated every six hours.
 const SIX_HOURS: u64 = 6 * 60 * 60;
+/// How long a turn is owed before the sweep restarts the Mayor.
+const RESTART_AFTER: u64 = 15 * 60;
 /// The names of the sessions the wake mails.
 const MAYOR: &str = "mayor";
 const LIAISON: &str = "liaison";
@@ -140,6 +142,10 @@ struct State {
     /// The IDs of the unread mail a nudge covered, by standing session's alias.
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     owed: HashMap<String, Vec<String>>,
+    /// The IDs of the mail the Mayor was restarted for, so that one mail costs
+    /// the Mayor one restart; a mail no longer owed is forgotten.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    restarted: Vec<String>,
     /// How many runs in a row each case of the sweep was skipped; a case that
     /// completes is removed.
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
@@ -167,6 +173,11 @@ struct State {
     /// state across runs.
     #[serde(skip)]
     reported: HashSet<String>,
+    /// The IDs of the sessions the prompts' case read waiting on a prompt in
+    /// this run; `None` where it was skipped at any point, which the owed
+    /// case's restart reads as no list. It is no state across runs.
+    #[serde(skip)]
+    waiting: Option<HashSet<String>>,
 }
 
 impl State {
@@ -600,9 +611,11 @@ impl Wake<'_> {
         if result.is_err() {
             let sent = std::mem::take(&mut state.last_sent);
             let owed = std::mem::take(&mut state.owed);
+            let restarted = std::mem::take(&mut state.restarted);
             *state = before;
             state.last_sent = sent;
             state.owed = owed;
+            state.restarted = restarted;
         }
         result
     }
@@ -742,6 +755,11 @@ impl Wake<'_> {
         let waiting = list["items"]
             .as_array()
             .ok_or("the pending list holds no items")?;
+        let read = waiting
+            .iter()
+            .filter_map(|wait| text(wait, "session_id"))
+            .map(str::to_owned)
+            .collect();
         let mut mailed = false;
         for wait in waiting {
             let (Some(id), Some(request)) = (text(wait, "session_id"), text(wait, "request_id"))
@@ -783,6 +801,9 @@ impl Wake<'_> {
                 },
             )?;
         }
+        // Kept only where the case ran to its end: a case skipped after it
+        // read the list leaves none, and the owed case restarts no one.
+        state.waiting = Some(read);
         Ok(mailed)
     }
 
@@ -1585,13 +1606,20 @@ impl Wake<'_> {
         Ok(if ready { behind } else { vec![] })
     }
 
-    /// Open the turn a standing session is owed. A mail that arrives while its
-    /// recipient is in a turn is queued by Gas City and may wait long after the
-    /// turn ends, so the sweep nudges an idle standing session once for the
-    /// unread mail from others that has waited past the grace. A busy session is
-    /// left for the next run, so that nothing is queued behind its turn. A session
-    /// whose turn fails records nothing and stops no other session's, and the case
-    /// is skipped for it.
+    /// Open the turn a standing session is owed, by the ladder of the spec's "A
+    /// Mayor that is itself stuck". A mail that arrives while its recipient is
+    /// in a turn is queued by Gas City and may wait long after the turn ends, so
+    /// a turn is owed for the unread mail from others that came after the
+    /// session's last activity (`standing::owed`): the session was shown any
+    /// earlier mail at its prompts. At 2 minutes owed the sweep nudges an idle
+    /// standing session once for a mail. At 15 minutes it restarts the Mayor, once
+    /// for the oldest owed mail, unless the Mayor is attached, waits on a prompt
+    /// or the prompts' case did not run to its end at this run, for a restart
+    /// would end what a person or a prompt is holding open.
+    /// The liaison is never restarted by a program: its conversation is the
+    /// operator's. A busy session is left for the next run, so that nothing is
+    /// queued behind its turn. A session whose turn fails records nothing and
+    /// stops no other session's, and the case is skipped for it.
     fn owed(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
         let sessions = sweep.sessions()?;
         let mut failed = Vec::new();
@@ -1604,7 +1632,7 @@ impl Wake<'_> {
             if !idle {
                 continue;
             }
-            if let Err(reason) = self.owed_turn(state, path, sweep.now, name) {
+            if let Err(reason) = self.owed_turn(state, path, sweep.now, name, session) {
                 failed.push(format!("the owed turn of {name}: {reason}"));
             }
         }
@@ -1621,46 +1649,68 @@ impl Wake<'_> {
         path: &Path,
         now: Utc,
         name: &str,
+        session: &Value,
     ) -> Result<(), String> {
         let inbox = self.inbox(name)?;
-        let messages = &inbox["messages"];
-        if inbox.get("messages").is_none() || !messages.is_array() && !messages.is_null() {
-            return Err("gc mail inbox did not return messages".into());
-        }
-        let unread = messages
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|message| message["read"] != true)
-            .collect::<Vec<_>>();
-        // A mail no longer listed unread is read or gone, and is forgotten.
+        let owed = standing::owed(session, &inbox, now)?;
+        let ids = owed.as_ref().map_or(&[][..], |owed| &owed.ids[..]);
+        // A mail no longer owed is read, gone or seen, and is forgotten.
         let covered = state.owed.entry(name.to_owned()).or_default();
-        covered.retain(|id| unread.iter().any(|message| text(message, "id") == Some(id)));
-        // Mail from the session itself is never counted: the liaison's note to
-        // its next start stands unread.
-        let fresh = unread
-            .iter()
-            .filter(|message| text(message, "from").is_some_and(|from| from != name))
-            .filter(|message| {
-                text(message, "created_at")
-                    .and_then(|at| Utc::parse(at).ok())
-                    .is_some_and(|at| now.since(at).max(0) as u64 > GRACE)
-            })
-            .filter_map(|message| text(message, "id"))
-            .filter(|id| !covered.iter().any(|seen| seen == id))
-            .collect::<Vec<_>>();
-        if !fresh.is_empty() {
-            let count = fresh.len();
-            let words = format!("You have {count} unread mail. Read it with gc mail inbox.");
-            let ids = fresh.iter().map(|id| (*id).to_owned()).collect::<Vec<_>>();
-            self.mail_gc(&["session", "nudge", name, &words])?;
-            state.owed.entry(name.to_owned()).or_default().extend(ids);
-            println!("nudged: {name}: {count} unread mail");
+        covered.retain(|id| ids.contains(id));
+        if name == MAYOR {
+            state.restarted.retain(|id| ids.contains(id));
+        }
+        if let Some(owed) = &owed {
+            let fresh = owed
+                .ids
+                .iter()
+                .zip(&owed.ages)
+                .filter(|(id, age)| **age > GRACE && !covered.contains(id))
+                .map(|(id, _)| id.clone())
+                .collect::<Vec<_>>();
+            if !fresh.is_empty() {
+                let count = fresh.len();
+                let words = format!("You have {count} unread mail. Read it with gc mail inbox.");
+                self.mail_gc(&["session", "nudge", name, &words])?;
+                state.owed.entry(name.to_owned()).or_default().extend(fresh);
+                println!("nudged: {name}: {count} unread mail");
+            }
         }
         if state.owed.get(name).is_some_and(Vec::is_empty) {
             state.owed.remove(name);
         }
-        save_state(path, state)
+        let result = match &owed {
+            Some(owed) if name == MAYOR => self.restart_mayor(state, session, owed),
+            _ => Ok(()),
+        };
+        save_state(path, state)?;
+        result
+    }
+
+    /// Restart the Mayor for a turn owed `RESTART_AFTER` seconds, once for the
+    /// oldest owed mail, at a Mayor that nobody holds: not attached, and not
+    /// waiting on a prompt, as the prompts' case read it at this run.
+    fn restart_mayor(
+        &self,
+        state: &mut State,
+        session: &Value,
+        owed: &standing::Owed,
+    ) -> Result<(), String> {
+        if owed.age < RESTART_AFTER || state.restarted.contains(&owed.oldest_id) {
+            return Ok(());
+        }
+        let held = session["attached"] == true
+            || state
+                .waiting
+                .as_ref()
+                .is_none_or(|waiting| text(session, "id").is_none_or(|id| waiting.contains(id)));
+        if held {
+            return Ok(());
+        }
+        self.gc(&["session", "reset", MAYOR])?;
+        state.restarted.push(owed.oldest_id.clone());
+        println!("restarted: {MAYOR}: a turn owed {} minutes", owed.age / 60);
+        Ok(())
     }
 
     /// The change a charged bead belongs to, by its workflow or its one label.

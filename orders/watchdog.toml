@@ -11,6 +11,11 @@
 # delivers it: <n>s, <n>m or <n>h, 15m when unset. It applies only while a
 # liaison runs; with none, the watchdog delivers at once. A bound under the
 # wake's ten minutes alerts the operator before the liaison could act.
+# WEFORGE_WATCHDOG_SWEEP_LIMIT = "60m" is how long the wake's sweep may go
+# without a completed run of its core cases before the watchdog's fourth
+# condition fails: <n>m, 60m when unset. A sweep that has stopped leaves the
+# Mayor's other signals unwatched, so a limit shorter than the sweep's own
+# worst gaps pages the operator for what the Mayor can mend.
 [order]
 scope = "city"
 no_work_gate = true

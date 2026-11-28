@@ -473,11 +473,15 @@ records the design.
 
 The `watchdog` order runs `weforge-watchdog` every five minutes, and reaches the
 operator when the Mayor cannot act. Each run checks, in order, that the Mayor's
-session is active with no mail to it unread past an hour and no passed proposal
+session is active, with no mail to it unread past an hour, no turn owed to it
+for more than 30 minutes (a mail that came after its last activity, which the
+wake has nudged at 2 minutes and restarted it for at 15) and no passed proposal
 left open past an hour; that the city's store answers within a minute; that
-every escalation bead is attended; that the bridge, when enabled, ran within
-45 minutes, three of its periods; and that every order failing run after run
-has been reported to the Mayor. Attending the escalations is the lifecycle's
+every escalation bead is attended; that the wake's sweep has completed a run of
+its core cases within an hour (`WEFORGE_WATCHDOG_SWEEP_LIMIT` sets the limit in
+minutes), since a sweep that has stopped leaves every other condition of the
+wake unwatched; and that every order failing run after run has been reported to
+the Mayor. Attending the escalations is the lifecycle's
 clock: it delivers a proposal whose ping failed and one that a running liaison
 has not taken within the bound, reminds the operator, mails the Mayor what the
 operator commented or closed, mails the Mayor when a proposal passed, and keeps

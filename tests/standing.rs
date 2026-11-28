@@ -3,7 +3,8 @@
 //! already read and asks whether a standing session of a name runs.
 
 use serde_json::{Value, json};
-use weforge_method::standing::{NAMES, running};
+use weforge_method::clock::Utc;
+use weforge_method::standing::{NAMES, owed, running};
 
 fn row(alias: &str, template: &str, closed: bool, state: &str) -> Value {
     json!({"alias": alias, "template": template, "closed": closed, "state": state})
@@ -66,4 +67,92 @@ fn a_closed_or_asleep_row_is_not_running() {
     ];
     assert_eq!(running(&rows, "mayor"), None);
     assert_eq!(running(&[], "mayor"), None);
+}
+
+fn at(text: &str) -> Utc {
+    Utc::parse(text).unwrap()
+}
+
+fn mail(id: &str, from: &str, created_at: &str, read: bool) -> Value {
+    json!({"id": id, "from": from, "created_at": created_at, "read": read})
+}
+
+fn mayor_active(last_active: &str) -> Value {
+    json!({"alias": "mayor", "template": "mayor", "closed": false, "state": "active", "last_active": last_active})
+}
+
+#[test]
+fn mail_before_the_last_activity_is_not_owed() {
+    // The Mayor was active after the mail came, so the mail was shown at that
+    // turn's prompts: unread, and no sign of a stuck session.
+    let session = mayor_active("2026-11-07T11:50:00Z");
+    let inbox = json!({"messages": [mail("m1", "wake", "2026-11-07T11:40:00Z", false)]});
+    assert_eq!(
+        owed(&session, &inbox, at("2026-11-07T12:00:00Z")).unwrap(),
+        None
+    );
+}
+
+#[test]
+fn mail_from_the_session_itself_is_not_owed() {
+    let session = mayor_active("2026-11-07T11:00:00Z");
+    let inbox = json!({"messages": [mail("m1", "mayor", "2026-11-07T11:40:00Z", false)]});
+    assert_eq!(
+        owed(&session, &inbox, at("2026-11-07T12:00:00Z")).unwrap(),
+        None
+    );
+}
+
+#[test]
+fn read_mail_is_not_owed_and_a_null_inbox_is_empty() {
+    let session = mayor_active("2026-11-07T11:00:00Z");
+    let read = json!({"messages": [mail("m1", "wake", "2026-11-07T11:40:00Z", true)]});
+    assert_eq!(
+        owed(&session, &read, at("2026-11-07T12:00:00Z")).unwrap(),
+        None
+    );
+    let empty = json!({"messages": null});
+    assert_eq!(
+        owed(&session, &empty, at("2026-11-07T12:00:00Z")).unwrap(),
+        None
+    );
+}
+
+#[test]
+fn the_oldest_owed_mail_s_age_is_given() {
+    let session = mayor_active("2026-11-07T11:00:00Z");
+    let inbox = json!({"messages": [
+        mail("newer", "wake", "2026-11-07T11:50:00Z", false),
+        mail("older", "liaison", "2026-11-07T11:30:00Z", false),
+        mail("before", "wake", "2026-11-07T10:00:00Z", false),
+    ]});
+    let owed = owed(&session, &inbox, at("2026-11-07T12:00:00Z"))
+        .unwrap()
+        .expect("two mails are owed");
+    assert_eq!(owed.oldest_id, "older");
+    assert_eq!(owed.age, 30 * 60);
+    assert_eq!(owed.ids, ["newer", "older"]);
+}
+
+#[test]
+fn a_session_with_no_recorded_activity_owes_every_unread_mail() {
+    // Gas City's zero time and a missing field both mean no activity.
+    for last_active in [json!("0001-01-01T00:00:00Z"), Value::Null] {
+        let session = json!({"alias": "mayor", "state": "active", "last_active": last_active});
+        let inbox = json!({"messages": [mail("m1", "wake", "2026-11-07T11:00:00Z", false)]});
+        let owed = owed(&session, &inbox, at("2026-11-07T12:00:00Z"))
+            .unwrap()
+            .expect("owed");
+        assert_eq!(owed.age, 60 * 60);
+    }
+}
+
+#[test]
+fn an_inbox_or_mail_that_cannot_be_read_is_an_error() {
+    let session = mayor_active("2026-11-07T11:00:00Z");
+    let now = at("2026-11-07T12:00:00Z");
+    assert!(owed(&session, &json!({}), now).is_err());
+    assert!(owed(&session, &json!({"messages": "none"}), now).is_err());
+    let undated = json!({"messages": [{"id": "m1", "from": "wake", "read": false}]});
+    assert!(owed(&session, &undated, now).is_err());
 }

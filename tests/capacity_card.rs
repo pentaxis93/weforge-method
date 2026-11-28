@@ -258,10 +258,10 @@ fn the_card_has_the_spec_s_blocks_in_order() {
         .collect();
     assert_eq!(meters, ["Claude", "of", "Codex"]);
     // Fable is part of Claude's capacity: under it, with its share of its own
-    // cap and its use, and nothing to spare, no projection and no word.
+    // cap, its own word and its use, and nothing to spare.
     assert_eq!(
         burn.lines().nth(2).unwrap(),
-        "    of it, Fable  70% of its cap · design only · resets Sat 12:00Z"
+        "    of it, Fable  70% of its cap · ahead · design only · resets Sat 12:00Z"
     );
     assert_eq!(
         city.gc_calls().len(),
@@ -347,9 +347,10 @@ fn the_json_holds_the_same_facts() {
     assert_eq!(fable["percent"], 70);
     assert_eq!(fable["within"], "claude");
     assert_eq!(fable["use"], "design");
-    for key in ["projection", "spare", "word"] {
-        assert_eq!(fable[key], Value::Null, "{key}");
-    }
+    // It has its own pace and word, and nothing to spare.
+    assert_eq!(fable["projection"], 98);
+    assert_eq!(fable["word"], "ahead");
+    assert_eq!(fable["spare"], Value::Null);
     assert_eq!(data["routes"][0]["model"], "heavyweight");
     assert_eq!(data["routes"][0]["alternate"], "Sonnet");
     assert_eq!(data["routes"][0]["proven"], false);
@@ -1003,7 +1004,7 @@ fn a_table_that_still_names_a_gated_meter_shows_it_within_its_provider_and_warns
     let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
     let text = successful(output);
     assert!(
-        text.contains("\n    of it, Fable  70% of its cap · resets Sat 12:00Z\n"),
+        text.contains("\n    of it, Fable  70% of its cap · ahead · resets Sat 12:00Z\n"),
         "{text}"
     );
     assert!(
@@ -1027,7 +1028,9 @@ fn a_meter_within_one_with_no_row_names_the_whole_it_is_part_of() {
     fs::write(&path, readings.join("\n") + "\n").unwrap();
     let text = successful(city.card(&[]));
     assert!(
-        text.contains("\n    of Claude, Fable  70% of its cap · design only · resets Sat 12:00Z\n"),
+        text.contains(
+            "\n    of Claude, Fable  70% of its cap · ahead · design only · resets Sat 12:00Z\n"
+        ),
         "{text}"
     );
 }

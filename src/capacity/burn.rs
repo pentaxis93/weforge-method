@@ -220,11 +220,6 @@ fn burn(
     };
     let gone = elapsed as f64 / window as f64;
     row.gone = Some(gone);
-    // A meter within another is a share of that one's capacity, not capacity
-    // beside it: it has no pace, nothing to spare and no word of its own.
-    if within.is_some() {
-        return row;
-    }
     let is_longest = Some(window) == longest;
     if gone < 0.1 {
         row.state = State::Early;
@@ -260,7 +255,11 @@ fn burn(
     let projection = (f64::from(meter.percent) + (window_rate + day_rate) / 2.0 * remaining as f64)
         .round() as i64;
     row.projection = Some(projection);
-    row.spare = Some(i64::from(table.target).saturating_sub(projection));
+    // A meter within another is a share of that one's capacity, not capacity
+    // beside it: it has a pace and a word of its own, but nothing to spare.
+    row.spare = within
+        .is_none()
+        .then(|| i64::from(table.target).saturating_sub(projection));
     row.word = if projection > 100 {
         Some("over")
     } else if !is_longest {
@@ -478,27 +477,41 @@ use = "design"
     }
 
     #[test]
-    fn a_meter_within_another_has_its_use_and_no_pace_spare_or_word() {
+    fn a_meter_within_another_has_its_own_word() {
         let row = only(&[weekly("claude:Fable", 5 * DAY, 70)], START.plus(5 * DAY));
         assert_eq!(row.label, "Fable");
         assert_eq!(row.state, State::Fresh);
         assert_eq!(row.percent, Some(70));
         assert_eq!(row.within.as_deref(), Some("claude"));
         assert_eq!(row.purpose.as_deref(), Some("design"));
-        assert_eq!(row.projection, None);
-        assert_eq!(row.spare, None);
-        assert_eq!(row.word, None);
         assert!((row.gone.unwrap() - 5.0 / 7.0).abs() < 1e-10);
-        // Halfway with little used, where a top-level meter reads behind, it
-        // has no word, so the wake's sweep never counts it as room.
+        // Five days in at 70%, the pace carries it past the ahead band.
+        assert_eq!(row.word.as_deref(), Some("ahead"));
+        // Halfway with little used, it reads behind, as a top-level meter does:
+        // the word is what lets the wake's sweep tell its room.
         let row = only(&[weekly("claude:Fable", WEEK / 2, 1)], START.plus(WEEK / 2));
-        assert_eq!(row.word, None);
-        let row = only(&[weekly("claude", WEEK / 2, 1)], START.plus(WEEK / 2));
         assert_eq!(row.word.as_deref(), Some("behind"));
-        // Early in the window, too, it has no word.
+        // Early in the window it is early, and over when it will pass its cap.
         let row = only(&[weekly("claude:Fable", DAY / 2, 1)], START.plus(DAY / 2));
-        assert_eq!(row.state, State::Fresh);
-        assert_eq!(row.word, None);
+        assert_eq!(row.state, State::Early);
+        assert_eq!(row.word.as_deref(), Some("early"));
+        let row = only(&[weekly("claude:Fable", 5 * DAY, 90)], START.plus(5 * DAY));
+        assert_eq!(row.word.as_deref(), Some("over"));
+    }
+
+    #[test]
+    fn it_still_adds_no_spare() {
+        // Its share is part of the one it is within: the word is its own, but
+        // it has no room to add beside that one's.
+        for (elapsed, percent) in [(5 * DAY, 70), (WEEK / 2, 1), (5 * DAY, 90)] {
+            let row = only(
+                &[weekly("claude:Fable", elapsed, percent)],
+                START.plus(elapsed),
+            );
+            assert_eq!(row.spare, None);
+            assert_eq!(row.within.as_deref(), Some("claude"));
+            assert_eq!(row.purpose.as_deref(), Some("design"));
+        }
     }
 
     #[test]

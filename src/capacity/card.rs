@@ -626,8 +626,8 @@ fn burn_text(row: &Row) -> String {
     result
 }
 
-/// A meter within another: its share of its own cap, its use and its reset,
-/// and nothing that could be read as pace or capacity to spare.
+/// A meter within another: its share of its own cap, its word, its use and its
+/// reset, and nothing that could be read as capacity to spare.
 fn within_text(row: &Row) -> String {
     let mut result = match row.percent {
         Some(percent) => format!("{percent}% of its cap"),
@@ -637,6 +637,9 @@ fn within_text(row: &Row) -> String {
         && let Some(at) = row.as_of
     {
         result.push_str(&format!(" as of {}", time(at)));
+    }
+    if let Some(word) = &row.word {
+        result.push_str(&format!(" · {word}"));
     }
     if let Some(purpose) = &row.purpose {
         result.push_str(&format!(" · {purpose} only"));

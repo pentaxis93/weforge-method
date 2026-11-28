@@ -343,6 +343,13 @@ enum Room {
     Held,
     /// No line is queued, idle, held or parked: the liaison's.
     None,
+    /// The design model's own meter, where a change is briefed, in its
+    /// brainstorm, or in its plan with the plan not merged: the Mayor's call.
+    /// Told by the case `room-design`, as is `DesignNone`.
+    DesignWaiting,
+    /// The design model's own meter, where no change waits for design: a new
+    /// change is the operator's, so the liaison's.
+    DesignNone,
 }
 
 impl Room {
@@ -352,6 +359,7 @@ impl Room {
             Self::Ready => "room-ready",
             Self::Held => "room-held",
             Self::None => "room-none",
+            Self::DesignWaiting | Self::DesignNone => "room-design",
         }
     }
 }
@@ -524,7 +532,7 @@ type Case = fn(&Wake<'_>, &Sweep, &mut State, &Path) -> Result<bool, String>;
 /// urgent, each with the seconds its judging may take; their mail is sent
 /// after every case, in the time the run has left. Their names are the
 /// outcome's scopes and the keys of the wake's `skips`.
-const CASES: [(&str, u64, Case); 10] = [
+const CASES: [(&str, u64, Case); 11] = [
     ("prompts", 20, |wake, sweep, state, path| {
         wake.prompts(sweep, state, path)
     }),
@@ -551,6 +559,9 @@ const CASES: [(&str, u64, Case); 10] = [
     }),
     ("boot", 45, |wake, sweep, state, path| {
         wake.boot(sweep, state, path)
+    }),
+    ("meter", 20, |wake, sweep, state, path| {
+        wake.meter(sweep, state, path)
     }),
     ("room", 30, |wake, sweep, state, path| {
         wake.room(sweep, state, path)
@@ -1930,6 +1941,92 @@ impl Wake<'_> {
         Ok(mailed)
     }
 
+    /// Tell the Mayor of a meter that has stopped, at each run while it has: a
+    /// meter whose newest reading is older than the table's stale limit (two
+    /// hours), a provider whose reader fails (the readings' `Failure` record),
+    /// or readings that cannot be read. A meter that has stopped is itself a
+    /// stop, which until now showed only on the card. A city with no capacity
+    /// table has no case; a table the sweep cannot read is a skip.
+    fn meter(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
+        if !self.city.join("capacity.toml").exists() {
+            return Ok(false);
+        }
+        let table = table::load(self.city)
+            .map_err(|error| error.lines().next().unwrap_or_default().to_owned())?;
+        let run = sweep.run()?;
+        let readings = match readings::load(&table.dir(self.city)) {
+            Ok(readings) => readings,
+            Err(_) => {
+                return self.mail_to(
+                    MAYOR,
+                    run.open,
+                    &run,
+                    state,
+                    path,
+                    &Mail {
+                        case: "meter-stopped",
+                        identity: "readings",
+                        every: None,
+                        subject: "wake: the capacity readings cannot be read",
+                        body: &format!(
+                            "The capacity readings cannot be read, so no meter can be told.\nRead gc --city {} weforge-method capacity.",
+                            self.city.display()
+                        ),
+                        label: "meter-stopped readings",
+                    },
+                );
+            }
+        };
+        // Each meter by its ID, with what has stopped it. A failing reader
+        // stops every meter of its provider, so each is told by its own ID; a
+        // provider with no observed meter is told by the provider's.
+        let mut stopped: Vec<(String, String, String)> = Vec::new();
+        for row in burn::rows(&table, &readings, sweep.now) {
+            if let Some(failure) = &row.failure {
+                stopped.push((
+                    row.meter,
+                    row.label,
+                    format!(
+                        "its reader fails ({}) since {}",
+                        failure.kind, failure.since
+                    ),
+                ));
+            } else if row.state == burn::State::Old {
+                let at = row.as_of.map(|at| at.to_string()).unwrap_or_default();
+                stopped.push((
+                    row.meter,
+                    row.label,
+                    format!(
+                        "its newest reading is from {at}, more than {} hours old",
+                        table.stale_hours
+                    ),
+                ));
+            }
+        }
+        let mut mailed = false;
+        for (meter, label, why) in stopped {
+            mailed |= self.mail_to(
+                MAYOR,
+                run.open,
+                &run,
+                state,
+                path,
+                &Mail {
+                    case: "meter-stopped",
+                    identity: &meter,
+                    every: None,
+                    subject: &format!("wake: {label} has stopped"),
+                    body: &format!(
+                        "{label} has stopped: {why}.\nRead gc --city {} weforge-method capacity.",
+                        self.city.display()
+                    ),
+                    label: &format!("meter-stopped {label}"),
+                },
+            )?;
+        }
+        Ok(mailed)
+    }
+
     /// Tell a meter that reads behind, for longer than the quiet limit, to
     /// whoever can use the room, by the spec's table: the Mayor at each run
     /// while a line is queued or idle or an accepted fix batch waits, the
@@ -1945,8 +2042,11 @@ impl Wake<'_> {
     /// word flickering at its band's edge mail nothing. It ends when the meter
     /// reads otherwise, and begins again when the room changes. A city with no
     /// capacity table has no case; one the sweep cannot read is a skip and
-    /// changes nothing. It runs last, so that its reads never spend the time an
-    /// owed turn needs.
+    /// changes nothing. The design model's own meter, which has a word of its
+    /// own, is told by the same case and by no other row: the Mayor at each run
+    /// where a change waits for its brainstorm or its plan, the liaison every 6
+    /// hours where none does. It runs last, so that its reads never spend the
+    /// time an owed turn needs.
     fn room(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
         let behind = self.room_meters(sweep)?;
         state
@@ -2002,6 +2102,24 @@ impl Wake<'_> {
                         self.city.display()
                     ),
                 ),
+                Room::DesignWaiting => (
+                    MAYOR,
+                    run.open,
+                    None,
+                    format!(
+                        "{label} reads behind, and a change waits for its brainstorm or its plan.\nOpening its design phase is yours.\nRead gc --city {} weforge-method capacity.",
+                        self.city.display()
+                    ),
+                ),
+                Room::DesignNone => (
+                    LIAISON,
+                    need(&sweep.liaison_open, "the open mail to the liaison")?,
+                    Some(SIX_HOURS),
+                    format!(
+                        "{label} reads behind, and no change waits for its brainstorm or its plan.\nOnly a new change can use the room.\nRead gc --city {} weforge-method capacity.",
+                        self.city.display()
+                    ),
+                ),
             };
             mailed |= self.mail_to(
                 to,
@@ -2034,19 +2152,54 @@ impl Wake<'_> {
             .map_err(|error| error.lines().next().unwrap_or_default().to_owned())?;
         let readings = readings::load(&table.dir(self.city))
             .map_err(|_| "cannot read the capacity readings")?;
-        let behind: Vec<_> = burn::rows(&table, &readings, now)
+        let (design, behind): (Vec<_>, Vec<_>) = burn::rows(&table, &readings, now)
             .into_iter()
             .filter(|row| row.word.as_deref() == Some("behind"))
-            .map(|row| (row.meter, row.label))
-            .collect();
-        if behind.is_empty() {
+            .partition(|row| row.within.is_some());
+        if behind.is_empty() && design.is_empty() {
             return Ok(vec![]);
         }
-        let room = self.room_now(sweep)?;
-        Ok(behind
-            .into_iter()
-            .map(|(meter, label)| (meter, label, room))
-            .collect())
+        // The design meter's room is told by its own case alone: a meter within
+        // another is part of that one's capacity, and is never counted as room
+        // of the other three.
+        let mut result = Vec::new();
+        if !behind.is_empty() {
+            let room = self.room_now(sweep)?;
+            result.extend(behind.into_iter().map(|row| (row.meter, row.label, room)));
+        }
+        if !design.is_empty() {
+            let room = self.room_design(sweep)?;
+            result.extend(design.into_iter().map(|row| (row.meter, row.label, room)));
+        }
+        Ok(result)
+    }
+
+    /// The room the design meter is told in: the Mayor's where a change waits
+    /// for its brainstorm or its plan and no hold or park keeps it, the
+    /// liaison's where none does.
+    fn room_design(&self, sweep: &Sweep) -> Result<Room, String> {
+        let stores = &sweep.beads()?.stores;
+        let held = held_slugs(stores);
+        // The design stages need no build resolved.
+        let pipeline = pipeline::pipeline(stores, &|_| Ok(None));
+        let waiting = pipeline.lines.iter().any(|line| {
+            // Briefed or in brainstorm, or in its plan with the plan not merged;
+            // a plan phase not yet begun reads as queued, waiting for its plan.
+            (matches!(line.stage, Stage::Briefed | Stage::Brainstorm)
+                || (line.stage == Stage::Queued && line.note == Some("waits for its plan"))
+                || (line.stage == Stage::Plan
+                    && !line
+                        .wait
+                        .as_ref()
+                        .is_some_and(|wait| wait.notes.contains(&"merged"))))
+                && !held.contains(line.slug.as_str())
+                && !pipeline.parked.contains(&line.slug)
+        });
+        Ok(if waiting {
+            Room::DesignWaiting
+        } else {
+            Room::DesignNone
+        })
     }
 
     /// The room a behind meter is told in, by what the queue holds.
@@ -2059,21 +2212,7 @@ impl Wake<'_> {
         // A hold is recorded on the line's epic; the card reads a hold or a
         // park only for a line in build or deploy, so a queued line's are read
         // here.
-        let held: HashSet<&str> = stores
-            .city
-            .iter()
-            .filter(|epic| epic["issue_type"] == "epic")
-            .filter(|epic| text(&epic["metadata"], "weforge.capacity.hold").is_some())
-            .filter_map(|epic| {
-                let mut slugs = epic["labels"]
-                    .as_array()?
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .filter(|label| !label.is_empty() && !label.contains(':'));
-                let slug = slugs.next()?;
-                slugs.next().is_none().then_some(slug)
-            })
-            .collect();
+        let held = held_slugs(stores);
         let queued = |pipeline: &pipeline::Pipeline| {
             pipeline.lines.iter().any(|line| {
                 line.stage == Stage::Queued
@@ -3083,6 +3222,25 @@ fn unread_of(rows: &[Value]) -> Value {
         })
         .collect::<Vec<_>>();
     serde_json::json!({ "messages": messages })
+}
+
+/// The slugs of the lines whose epic carries a capacity hold.
+fn held_slugs(stores: &Stores) -> HashSet<&str> {
+    stores
+        .city
+        .iter()
+        .filter(|epic| epic["issue_type"] == "epic")
+        .filter(|epic| text(&epic["metadata"], "weforge.capacity.hold").is_some())
+        .filter_map(|epic| {
+            let mut slugs = epic["labels"]
+                .as_array()?
+                .iter()
+                .filter_map(Value::as_str)
+                .filter(|label| !label.is_empty() && !label.contains(':'));
+            let slug = slugs.next()?;
+            slugs.next().is_none().then_some(slug)
+        })
+        .collect()
 }
 
 fn text<'a>(value: &'a Value, name: &str) -> Option<&'a str> {

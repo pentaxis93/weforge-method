@@ -1887,6 +1887,17 @@ struct SweepTest {
     comments: Vec<(String, Value)>,
     // The alias the uncharged hand's mail is answered for.
     uncharged: &'static str,
+    // What the mail of case `meter-stopped` concerns: a meter's ID, a failing
+    // reader's provider, or the readings themselves.
+    stopped: &'static str,
+    // Why that mail says it has stopped.
+    stopped_why: String,
+    // Further stops, each the next mail of case `meter-stopped` in the run, as
+    // a meter's ID and why.
+    stops: Vec<(&'static str, String)>,
+    // Whom the mail of case `room-design` goes to: the Mayor's where a change
+    // waits for its brainstorm or its plan, the liaison's where none does.
+    design_to: &'static str,
     // The city's open session records, as `gc bd list --type session` lists
     // them, and its open start-failure records.
     records: Vec<Value>,
@@ -1923,6 +1934,11 @@ impl SweepTest {
             also: vec![],
             comments: vec![],
             uncharged: "weforge-method.late-hand",
+            stopped: "claude",
+            stopped_why: "its newest reading is from 2026-11-11T04:00:00Z, more than 2 hours old"
+                .into(),
+            stops: vec![],
+            design_to: "mayor",
             records: vec![],
             episodes: vec![],
             liaison_messages: vec![],
@@ -2125,6 +2141,9 @@ impl SweepTest {
         }
         for case in &mails {
             let case = case.as_str();
+            if case == "meter-stopped" && !self.stops.is_empty() {
+                (self.stopped, self.stopped_why) = self.stops.remove(0);
+            }
             if case == "check-due" {
                 self.due_mail();
                 continue;
@@ -2144,7 +2163,8 @@ impl SweepTest {
                 | "worker-stranded" => "does not come back",
                 "prompt" => "waits on a prompt",
                 "boot" => "was started",
-                "room-ready" | "room-held" | "room-none" => "reads behind",
+                "room-ready" | "room-held" | "room-none" | "room-design" => "reads behind",
+                "meter-stopped" => "has stopped",
                 "case-unwatched" => "is not being watched",
                 _ => panic!("unknown case"),
             };
@@ -2153,6 +2173,8 @@ impl SweepTest {
                 "worker-stranded" => "wm-sess",
                 "hand-uncharged" => self.uncharged,
                 "room-ready" | "room-held" | "room-none" => "claude",
+                "room-design" => "claude:Fable",
+                "meter-stopped" => self.stopped,
                 "prompt" => &self.prompt_identity,
                 "boot" => &self.boot_start,
                 "check-down" => "machine",
@@ -2162,8 +2184,16 @@ impl SweepTest {
             let key = wake_key(case, identity);
             let subject = if case == "check-down" {
                 "wake: a check is down".into()
+            } else if case == "room-design" {
+                "wake: Fable reads behind".into()
             } else if case.starts_with("room-") {
                 "wake: Claude reads behind".into()
+            } else if case == "meter-stopped" && self.stopped == "readings" {
+                "wake: the capacity readings cannot be read".into()
+            } else if case == "meter-stopped" && self.stopped == "claude:Fable" {
+                "wake: Fable has stopped".into()
+            } else if case == "meter-stopped" {
+                "wake: Claude has stopped".into()
             } else if case == "case-unwatched" {
                 "wake: the checks case is not being watched".into()
             } else if case == "hand-uncharged"
@@ -2189,10 +2219,37 @@ impl SweepTest {
                 let said = match case {
                     "room-ready" => "the queue holds ready work",
                     "room-held" => "every line is held or parked",
+                    "room-design" if self.design_to == "mayor" => {
+                        "a change waits for its brainstorm or its plan.\nOpening its design phase is yours"
+                    }
+                    "room-design" => {
+                        "no change waits for its brainstorm or its plan.\nOnly a new change can use the room"
+                    }
                     _ => "no line is queued, held or parked.\nOnly new work can use the room",
                 };
+                let meter = if case == "room-design" {
+                    "Fable"
+                } else {
+                    "Claude"
+                };
                 format!(
-                    "Claude reads behind, and {said}.\nRead gc --city {} weforge-method capacity.",
+                    "{meter} reads behind, and {said}.\nRead gc --city {} weforge-method capacity.",
+                    self.t.city.display()
+                )
+            } else if case == "meter-stopped" && self.stopped == "readings" {
+                format!(
+                    "The capacity readings cannot be read, so no meter can be told.\nRead gc --city {} weforge-method capacity.",
+                    self.t.city.display()
+                )
+            } else if case == "meter-stopped" {
+                let label = if self.stopped == "claude:Fable" {
+                    "Fable"
+                } else {
+                    "Claude"
+                };
+                format!(
+                    "{label} has stopped: {}.\nRead gc --city {} weforge-method capacity.",
+                    self.stopped_why,
                     self.t.city.display()
                 )
             } else if case == "case-unwatched" {
@@ -2217,6 +2274,8 @@ impl SweepTest {
             };
             let to = if case == "prompt" {
                 self.prompt_to
+            } else if case == "room-design" {
+                self.design_to
             } else if case == "room-none" {
                 "liaison"
             } else {
@@ -4120,7 +4179,7 @@ fn every_case_skipped_is_a_skipped_run() {
         scopes_of(&declared),
         [
             "prompts", "owed", "sessions", "hands", "pool", "parks", "checks", "dated", "boot",
-            "room"
+            "meter", "room"
         ]
     );
     assert_eq!(t.mails(), 0);
@@ -4176,7 +4235,7 @@ fn a_case_past_the_run_s_time_is_skipped() {
     assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
     let told = stdout(&output);
     // Every case judged: none is skipped for its reads.
-    for case in ["owed", "hands", "dated", "boot", "room"] {
+    for case in ["owed", "hands", "dated", "boot", "meter", "room"] {
         assert!(!told.contains(&format!("skipped: {case}:")), "{told}");
     }
     // A mail the deadline cut short skips its case, as does one that could
@@ -6079,8 +6138,9 @@ fn an_unreadable_table_is_one_line_and_stops_no_other_case() {
     assert_eq!(output.status.code(), Some(0));
     let told = stdout(&output);
     let skips: Vec<_> = told.lines().filter(|l| l.starts_with("skipped:")).collect();
-    assert_eq!(skips.len(), 1, "{told}");
-    assert!(skips[0].starts_with("skipped: room: "), "{told}");
+    assert_eq!(skips.len(), 2, "{told}");
+    assert!(skips[0].starts_with("skipped: meter: "), "{told}");
+    assert!(skips[1].starts_with("skipped: room: "), "{told}");
     assert_eq!(t.mails(), 1);
 }
 
@@ -6704,4 +6764,279 @@ fn a_wake_that_has_not_run_has_no_cursor_to_fail() {
     // No `wake-closed.json`: no cursor, and so no question to the log's head.
     success(&run_doctor(&mut t, &[], &[], None));
     assert!(doctor_mails(&t).is_empty());
+}
+
+impl SweepTest {
+    /// The city's capacity table, with the readings of Claude's week at half
+    /// its window and of the design model's meter within it, each read at `at`
+    /// and each at the pace its word names, as `meter` does for Claude's.
+    fn design_meter(&mut self, design: &str, claude: &str, at: &str) {
+        let percent = |word: &str| match word {
+            "behind" => 40,
+            "on pace" => 46,
+            _ => panic!("unknown word"),
+        };
+        fs::write(self.t.city.join("capacity.toml"), ROOM_TABLE).unwrap();
+        fs::create_dir_all(self.t.city.join("capacity")).unwrap();
+        let readings: Vec<String> = [("claude", claude), ("claude:Fable", design)]
+            .iter()
+            .map(|(meter, word)| {
+                json!({"at":at, "provider":"claude", "meter":meter, "percent":percent(word),
+                    "resets_at":"2026-11-14T18:00:00Z", "window_seconds":604800})
+                .to_string()
+            })
+            .collect();
+        fs::write(
+            self.t.city.join("capacity/readings.jsonl"),
+            readings.join("\n") + "\n",
+        )
+        .unwrap();
+    }
+
+    /// A failure of Claude's reader, recorded at `at` after the readings.
+    fn reader_fails(&mut self, at: &str) {
+        let failure = json!({"at":at, "provider":"claude", "failure":"auth"});
+        let path = self.t.city.join("capacity/readings.jsonl");
+        let mut readings = fs::read_to_string(&path).unwrap();
+        readings.push_str(&format!("{failure}\n"));
+        fs::write(path, readings).unwrap();
+    }
+}
+
+#[test]
+fn a_design_meter_behind_is_told_to_the_mayor_where_a_change_waits_for_design() {
+    // Row 4, the Mayor's: a change is briefed, in its brainstorm, or in its
+    // plan with the plan not merged. Opening or carrying a design phase is the
+    // Mayor's call; the case holds no time of its own, so each run sends while
+    // its mail is not open.
+    for (phase, status) in [
+        ("brainstorm", "open"),
+        ("brainstorm", "in_progress"),
+        ("plan", "open"),
+        ("plan", "in_progress"),
+    ] {
+        let mut t = SweepTest::new();
+        t.line("waiting-change", phase, status, None);
+        t.design_meter("behind", "on pace", "2026-11-11T06:00:00Z");
+        success(&t.run(None));
+        t.now = "2026-11-11T06:16:00Z".into();
+        let output = t.run(Some("room-design"));
+        success(&output);
+        assert!(stdout(&output).contains("mailed: room-design Fable"));
+        t.now = "2026-11-11T07:16:00Z".into();
+        t.design_meter("behind", "on pace", "2026-11-11T07:10:00Z");
+        success(&t.run(Some("room-design")));
+        assert_eq!(
+            room_sends(&t),
+            [
+                ("mayor".into(), wake_key("room-design", "claude:Fable")),
+                ("mayor".into(), wake_key("room-design", "claude:Fable")),
+            ],
+            "{phase} {status}"
+        );
+    }
+}
+
+#[test]
+fn a_design_meter_behind_is_told_to_the_liaison_every_six_hours_where_no_change_waits() {
+    // Row 4, the liaison's: no change waits for its brainstorm or its plan,
+    // and a new change is the operator's. A change held is not waiting for the
+    // Mayor, nor one whose plan is merged.
+    let mut t = SweepTest::new();
+    t.design_to = "liaison";
+    t.line("held-change", "plan", "open", Some("the upgrade's pause"));
+    t.line("planned-change", "plan", "in_progress", None);
+    t.city_beads[3]["metadata"] = json!({
+        "weforge.wait.proposal":"a plan's proposal",
+        "weforge.wait.reported":"merged@2026-11-11T05:00:00Z"});
+    t.design_meter("behind", "on pace", "2026-11-11T06:00:00Z");
+    success(&t.run(None));
+    t.now = "2026-11-11T06:16:00Z".into();
+    let output = t.run(Some("room-design"));
+    success(&output);
+    assert!(stdout(&output).contains("mailed: room-design Fable"));
+    // Within the six hours, however many runs, no second mail.
+    t.now = "2026-11-11T12:15:00Z".into();
+    t.design_meter("behind", "on pace", "2026-11-11T12:10:00Z");
+    success(&t.run(None));
+    assert_eq!(t.mails(), 1);
+    t.now = "2026-11-11T12:17:00Z".into();
+    success(&t.run(Some("room-design")));
+    assert_eq!(
+        room_sends(&t),
+        [
+            ("liaison".into(), wake_key("room-design", "claude:Fable")),
+            ("liaison".into(), wake_key("room-design", "claude:Fable")),
+        ]
+    );
+}
+
+#[test]
+fn the_design_meter_keeps_its_case_when_its_room_changes_hands() {
+    // One case and one key for both recipients: a change that comes to wait
+    // for design moves the room to the Mayor without a new quiet interval, and
+    // the liaison's six hours still hold after it moves back.
+    let mut t = SweepTest::new();
+    t.design_to = "liaison";
+    t.design_meter("behind", "on pace", "2026-11-11T06:00:00Z");
+    success(&t.run(None));
+    t.now = "2026-11-11T06:16:00Z".into();
+    success(&t.run(Some("room-design")));
+    // A change is briefed: the Mayor's, at once, at the next run.
+    t.design_to = "mayor";
+    t.line("briefed-change", "brainstorm", "open", None);
+    t.now = "2026-11-11T06:30:00Z".into();
+    t.design_meter("behind", "on pace", "2026-11-11T06:25:00Z");
+    success(&t.run(Some("room-design")));
+    // It goes (held), and the liaison's mail, sent at 06:16, is not due again.
+    t.city_beads[0]["metadata"] = json!({"weforge.capacity.hold":"mayor: pause"});
+    t.now = "2026-11-11T07:30:00Z".into();
+    t.design_meter("behind", "on pace", "2026-11-11T07:25:00Z");
+    success(&t.run(None));
+    assert_eq!(
+        room_sends(&t),
+        [
+            ("liaison".into(), wake_key("room-design", "claude:Fable")),
+            ("mayor".into(), wake_key("room-design", "claude:Fable")),
+        ]
+    );
+}
+
+#[test]
+fn the_design_meter_is_not_told_as_other_room() {
+    // A change that is planned and waits to build is ready work for Claude's
+    // meter, and none for the design meter's: its room is told by its own
+    // case alone, so it reaches the liaison, and Claude's on pace tells no one.
+    let mut t = SweepTest::new();
+    t.design_to = "liaison";
+    t.line("planned-change", "build", "open", None);
+    t.design_meter("behind", "on pace", "2026-11-11T06:00:00Z");
+    success(&t.run(None));
+    t.now = "2026-11-11T06:16:00Z".into();
+    success(&t.run(Some("room-design")));
+    for (to, key) in room_sends(&t) {
+        assert_eq!(to, "liaison");
+        assert_eq!(key, wake_key("room-design", "claude:Fable"));
+    }
+    assert_eq!(t.mails(), 1);
+    // Where both meters read behind, each is told by its own case: Claude's
+    // for ready work, the design meter's for its own.
+    let mut t = SweepTest::new();
+    t.design_to = "liaison";
+    t.line("planned-change", "build", "open", None);
+    t.design_meter("behind", "behind", "2026-11-11T06:00:00Z");
+    success(&t.run(None));
+    t.now = "2026-11-11T06:16:00Z".into();
+    t.also.push("room-ready".into());
+    success(&t.run(Some("room-design")));
+    let mut sends = room_sends(&t);
+    sends.sort();
+    assert_eq!(
+        sends,
+        [
+            ("liaison".into(), wake_key("room-design", "claude:Fable")),
+            ("mayor".into(), wake_key("room-ready", "claude")),
+        ]
+    );
+}
+
+#[test]
+fn a_meter_two_hours_old_is_told() {
+    // A meter that has stopped is itself a stop: its newest reading is more
+    // than two hours old, and the Mayor is told at each run while it stands.
+    let mut t = SweepTest::new();
+    t.meter("on pace", "2026-11-11T04:00:00Z");
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0, "two hours exactly is not more");
+    t.now = "2026-11-11T06:01:00Z".into();
+    let output = t.run(Some("meter-stopped"));
+    success(&output);
+    assert!(
+        stdout(&output).contains("mailed: meter-stopped Claude"),
+        "{}",
+        stdout(&output)
+    );
+    t.now = "2026-11-11T07:00:00Z".into();
+    success(&t.run(Some("meter-stopped")));
+    assert_eq!(
+        room_sends(&t),
+        [
+            ("mayor".into(), wake_key("meter-stopped", "claude")),
+            ("mayor".into(), wake_key("meter-stopped", "claude")),
+        ]
+    );
+    // A meter read again is no longer told.
+    t.now = "2026-11-11T07:30:00Z".into();
+    t.meter("on pace", "2026-11-11T07:25:00Z");
+    success(&t.run(None));
+    assert_eq!(t.mails(), 2);
+}
+
+#[test]
+fn a_design_meter_two_hours_old_is_told_by_its_own_id() {
+    // Claude's meter is read; the design meter's last reading is stale.
+    let mut t = SweepTest::new();
+    t.design_meter("on pace", "on pace", "2026-11-11T03:00:00Z");
+    let fresh = json!({"at":"2026-11-11T05:55:00Z", "provider":"claude", "meter":"claude",
+        "percent":46, "resets_at":"2026-11-14T18:00:00Z", "window_seconds":604800});
+    let path = t.t.city.join("capacity/readings.jsonl");
+    let readings = fs::read_to_string(&path).unwrap().replace(
+        &format!(
+            "{}\n",
+            json!({"at":"2026-11-11T03:00:00Z", "provider":"claude",
+            "meter":"claude", "percent":46, "resets_at":"2026-11-14T18:00:00Z",
+            "window_seconds":604800})
+        ),
+        &format!("{fresh}\n"),
+    );
+    fs::write(&path, readings).unwrap();
+    t.stopped = "claude:Fable";
+    t.stopped_why = "its newest reading is from 2026-11-11T03:00:00Z, more than 2 hours old".into();
+    success(&t.run(Some("meter-stopped")));
+    assert_eq!(
+        room_sends(&t),
+        [("mayor".into(), wake_key("meter-stopped", "claude:Fable"))]
+    );
+}
+
+#[test]
+fn an_unreadable_reader_is_told() {
+    // A reader that fails is the readings' Failure record; each meter it reads
+    // is told by its own ID, so that the design meter's stop is not lost in
+    // its provider's.
+    let mut t = SweepTest::new();
+    t.design_meter("on pace", "on pace", "2026-11-11T05:30:00Z");
+    t.reader_fails("2026-11-11T05:45:00Z");
+    let why = "its reader fails (auth) since 2026-11-11T05:45:00Z";
+    t.stops = vec![("claude", why.into()), ("claude:Fable", why.into())];
+    t.also.push("meter-stopped".into());
+    let output = t.run(Some("meter-stopped"));
+    success(&output);
+    let mut sends = room_sends(&t);
+    sends.sort();
+    assert_eq!(
+        sends,
+        [
+            ("mayor".into(), wake_key("meter-stopped", "claude")),
+            ("mayor".into(), wake_key("meter-stopped", "claude:Fable")),
+        ]
+    );
+}
+
+#[test]
+fn readings_that_cannot_be_read_are_told() {
+    let mut t = SweepTest::new();
+    t.meter("on pace", "2026-11-11T06:00:00Z");
+    // A file that cannot be read, not one whose lines are malformed, which
+    // readings skip.
+    let path = t.t.city.join("capacity/readings.jsonl");
+    fs::remove_file(&path).unwrap();
+    fs::create_dir(&path).unwrap();
+    t.stopped = "readings";
+    let output = t.run(Some("meter-stopped"));
+    success(&output);
+    assert_eq!(
+        room_sends(&t),
+        [("mayor".into(), wake_key("meter-stopped", "readings"))]
+    );
 }

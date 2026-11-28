@@ -31,6 +31,7 @@ use crate::capacity::{burn, readings, table};
 use crate::channel::carrier;
 use crate::charge::{self, Works, is_hand_alias};
 use crate::clock::Utc;
+use crate::events;
 use crate::outcome::{self, Outcome};
 use crate::policy;
 use crate::process::{self, Ended};
@@ -139,6 +140,26 @@ struct State {
     /// When a run last completed its core cases, which the watchdog reads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     last_complete: Option<String>,
+    /// Where the pool's case stopped reading the event log's tail. A run that
+    /// does not complete the case does not move it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    events: Option<events::Cursor>,
+    /// The newest controller start the pool's case has read, as the event
+    /// recorded it, for the boot's report.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    started: Option<String>,
+    /// The steps upstream reported stalled and the workers it reported
+    /// stranded at the last run, by the event's subject, which the next run
+    /// reports if upstream has not cleared them by then.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    stalled: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    stranded: Vec<String>,
+    /// The aliases of the sessions the sessions' case told of in this run, so
+    /// that the hands' case, which runs after it, passes them by. It is no
+    /// state across runs.
+    #[serde(skip)]
+    reported: HashSet<String>,
 }
 
 impl State {
@@ -244,6 +265,44 @@ impl HandCase {
     }
 }
 
+/// A session that does not come back, by what Gas City records of it.
+#[derive(Clone, Copy)]
+enum SessionCase {
+    Quarantined,
+    Held,
+    ProviderError,
+    FailingToStart,
+}
+
+impl SessionCase {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Quarantined => "session-quarantined",
+            Self::Held => "session-held",
+            Self::ProviderError => "session-provider-error",
+            Self::FailingToStart => "session-failing",
+        }
+    }
+
+    fn words(self) -> &'static str {
+        match self {
+            Self::Quarantined => "is in quarantine after repeated deaths",
+            Self::Held => "is held for a rate limit",
+            Self::ProviderError => "is stopped on a provider's error that will not pass",
+            Self::FailingToStart => "keeps failing to start",
+        }
+    }
+}
+
+/// The kinds of event the pool's case reads from the log's tail.
+const STEP_STALLED: &str = "execution.step_stalled";
+const SESSION_STRANDED: &str = "session.stranded";
+const CONTROLLER_STARTED: &str = "controller.started";
+
+/// A start that has failed this many times in a row is a start that keeps
+/// failing.
+const FAILING_START: u64 = 2;
+
 /// What one run of the sweep reads once, for every case. A read that failed
 /// keeps its reason, so that a case is skipped only for an input it needs.
 struct Sweep {
@@ -305,12 +364,18 @@ type Case = fn(&Wake<'_>, &Sweep, &mut State, &Path) -> Result<bool, String>;
 /// The cases in order of urgency, so that a run short of time skips the least
 /// urgent, each with the seconds it may take. Their names are the outcome's
 /// scopes and the keys of the wake's `skips`.
-const CASES: [(&str, u64, Case); 6] = [
+const CASES: [(&str, u64, Case); 8] = [
     ("owed", 60, |wake, sweep, state, path| {
         wake.owed(sweep, state, path)
     }),
+    ("sessions", 30, |wake, sweep, state, path| {
+        wake.sessions(sweep, state, path)
+    }),
     ("hands", 45, |wake, sweep, state, path| {
         wake.hands(sweep, state, path)
+    }),
+    ("pool", 20, |wake, sweep, state, path| {
+        wake.pool(sweep, state, path)
     }),
     ("parks", 30, |wake, sweep, state, path| {
         wake.parks(sweep, state, path)
@@ -327,7 +392,7 @@ const CASES: [(&str, u64, Case); 6] = [
 ];
 
 /// The cases that must complete for a run to count as complete.
-const CORE: [&str; 2] = ["owed", "hands"];
+const CORE: [&str; 3] = ["owed", "sessions", "hands"];
 
 /// From this many runs in a row a skipped case is told to the Mayor.
 const UNWATCHED_AFTER: u32 = 3;
@@ -628,6 +693,214 @@ impl Wake<'_> {
         Ok(Beads { all, stores })
     }
 
+    /// Tell the Mayor of each session that does not come back: one in
+    /// quarantine, one held for a rate limit, one stopped on a provider's
+    /// error that will not pass, and one whose start keeps failing. Gas City
+    /// records each and announces none. The records are read here and not as
+    /// shared reads, so that a slow read skips this case alone. A session told
+    /// of is passed by the hands' case, which runs after this one.
+    fn sessions(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
+        let run = sweep.run()?;
+        let records = self.json(&[
+            "bd",
+            "list",
+            "--json",
+            "-n",
+            "0",
+            "--include-ephemeral",
+            "--type",
+            "session",
+            "--status",
+            "open",
+        ])?;
+        let records = records
+            .as_array()
+            .ok_or("gc bd list did not return session records")?;
+        let episodes = self.json(&[
+            "bd",
+            "list",
+            "--json",
+            "-n",
+            "0",
+            "--type",
+            "startup-health-episode",
+            "--status",
+            "open",
+        ])?;
+        let episodes = episodes
+            .as_array()
+            .ok_or("gc bd list did not return start-failure records")?;
+        let mut found: Vec<(SessionCase, &str)> = Vec::new();
+        for record in records {
+            let metadata = &record["metadata"];
+            let Some(alias) = text(metadata, "alias").or_else(|| text(metadata, "session_name"))
+            else {
+                continue;
+            };
+            let case = match text(metadata, "sleep_reason") {
+                Some("quarantine" | "context-churn")
+                    if text(metadata, "quarantined_until")
+                        .and_then(|until| Utc::parse(until).ok())
+                        .is_some_and(|until| until > run.now) =>
+                {
+                    SessionCase::Quarantined
+                }
+                Some("rate_limit") => SessionCase::Held,
+                Some("provider-terminal-error") => SessionCase::ProviderError,
+                _ => continue,
+            };
+            found.push((case, alias));
+        }
+        for episode in episodes {
+            let metadata = &episode["metadata"];
+            let failures = metadata["startup_health_consecutive"]
+                .as_u64()
+                .or_else(|| text(metadata, "startup_health_consecutive")?.parse().ok());
+            if let (Some(failures), Some(alias)) =
+                (failures, text(metadata, "startup_health_session_name"))
+                && failures >= FAILING_START
+            {
+                found.push((SessionCase::FailingToStart, alias));
+            }
+        }
+        let mut mailed = false;
+        let mut told = HashSet::new();
+        for (case, alias) in found {
+            state.reported.insert(alias.to_owned());
+            // One mail for a session and a case, whatever the records that show it.
+            if !told.insert((case.key(), alias)) {
+                continue;
+            }
+            let words = case.words();
+            mailed |= self.sweep_mail(
+                &run,
+                state,
+                path,
+                &Mail {
+                    case: case.key(),
+                    identity: alias,
+                    every: None,
+                    subject: &format!("wake: session {alias} {words}"),
+                    body: &format!(
+                        "Session {alias} {words}, so it does not come back by itself.\nRead gc session peek {alias}."
+                    ),
+                    label: &format!("{} {alias}", case.key()),
+                },
+            )?;
+        }
+        Ok(mailed)
+    }
+
+    /// Tell the Mayor of a step Gas City reported stalled and of a worker it
+    /// reported stranded, once the controller has not cleared them by the
+    /// next run: the step's bead still in progress, the worker still listed
+    /// open. The reports are the event log's tail after the cursor this case
+    /// keeps, which a run that skips the case does not move. A first read
+    /// starts at the log's end and reports nothing the log held, and notes
+    /// the newest start of the controller for the boot's report.
+    fn pool(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
+        let run = sweep.run()?;
+        let dir = self.city.join(".gc");
+        // A city that has recorded no event has nothing stalled or stranded.
+        if state.events.is_none() && !dir.join(events::LOG).exists() {
+            return Ok(false);
+        }
+        let tail = events::read(
+            &dir,
+            state.events.as_ref(),
+            &[STEP_STALLED, SESSION_STRANDED, CONTROLLER_STARTED],
+        )
+        .map_err(|error| format!("the event log could not be read: {error}"))?;
+        let mut mailed = false;
+        let stalled = std::mem::take(&mut state.stalled);
+        if !stalled.is_empty() {
+            let (rigs, beads) = (sweep.rigs()?, &sweep.beads()?.all);
+            for id in &stalled {
+                let Some(bead) = beads
+                    .iter()
+                    .find(|bead| text(bead, "id") == Some(id) && bead["status"] == "in_progress")
+                else {
+                    continue;
+                };
+                let (store, rig) = rig_of(id, rigs)?;
+                let slug = self.charge_slug(bead, rigs)?;
+                let mut body = format!(
+                    "A step is stalled in {rig}, and the controller has not cleared it.\nRead gc bd --rig {store} list"
+                );
+                if let Some(slug) = &slug {
+                    body.push_str(&format!(" --label {slug}"));
+                }
+                body.push('.');
+                mailed |= self.sweep_mail(
+                    &run,
+                    state,
+                    path,
+                    &Mail {
+                        case: "step-stalled",
+                        identity: id,
+                        every: None,
+                        subject: &format!(
+                            "{}: a step is stalled in {rig}",
+                            slug.as_deref().unwrap_or("wake")
+                        ),
+                        body: &body,
+                        label: &format!("step-stalled {rig}"),
+                    },
+                )?;
+            }
+        }
+        let stranded = std::mem::take(&mut state.stranded);
+        if !stranded.is_empty() {
+            let sessions = sweep.sessions()?;
+            for subject in &stranded {
+                let Some(session) = sessions.iter().find(|session| {
+                    session["closed"] == false
+                        && [text(session, "id"), text(session, "session_name")]
+                            .contains(&Some(subject))
+                }) else {
+                    continue;
+                };
+                let name = text(session, "alias")
+                    .or_else(|| text(session, "session_name"))
+                    .unwrap_or("a pool worker");
+                mailed |= self.sweep_mail(
+                    &run,
+                    state,
+                    path,
+                    &Mail {
+                        case: "worker-stranded",
+                        identity: subject,
+                        every: None,
+                        subject: &format!("wake: pool worker {name} is stranded"),
+                        body: &format!(
+                            "Pool worker {name} was stranded, and the controller has not returned its work.\nRead gc session peek {name}."
+                        ),
+                        label: &format!("worker-stranded {name}"),
+                    },
+                )?;
+            }
+        }
+        // What the log held before a first read is no news, but the newest
+        // start of the controller among it is the boot's.
+        for event in tail.earlier.iter().chain(&tail.events) {
+            if event.kind == CONTROLLER_STARTED {
+                state.started = Some(event.ts.clone());
+            }
+        }
+        for event in &tail.events {
+            let held = match event.kind.as_str() {
+                STEP_STALLED => &mut state.stalled,
+                SESSION_STRANDED => &mut state.stranded,
+                _ => continue,
+            };
+            if !held.contains(&event.subject) {
+                held.push(event.subject.clone());
+            }
+        }
+        state.events = Some(tail.cursor);
+        Ok(mailed)
+    }
+
     /// Tell the Mayor of each hand that has not started, is quiet or is gone,
     /// and of each whose charge it cannot read, as a fault of the charging. A
     /// hand is found by the beads assigned to its alias, and each case is
@@ -672,6 +945,14 @@ impl Wake<'_> {
         for (alias, held) in &hands {
             let alias = *alias;
             let session = hand_session(sessions, alias);
+            // A session the sessions' case told of is told of there alone.
+            if state.reported.contains(alias)
+                || session
+                    .and_then(|session| text(session, "alias"))
+                    .is_some_and(|listed| state.reported.contains(listed))
+            {
+                continue;
+            }
             let phase = session.map(|session| session_phase(text(session, "state")));
             // Each case is judged on each of the hand's beads, by the record
             // on that bead.
@@ -737,7 +1018,10 @@ impl Wake<'_> {
             };
             let agent = text(session, "template").unwrap_or("");
             let agent = agent.rsplit('/').next().unwrap_or(agent);
-            if !policy::matches_role("hand", agent) || holding.contains(alias) {
+            if !policy::matches_role("hand", agent)
+                || holding.contains(alias)
+                || state.reported.contains(alias)
+            {
                 continue;
             }
             let created = text(session, "created_at")

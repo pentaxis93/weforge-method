@@ -561,6 +561,42 @@ fn open_mail(t: &mut WakeTest, messages: Value) {
     );
 }
 
+/// What the sessions case's two reads answer where a scenario sets none: no
+/// session record and no start failure.
+fn session_reads(t: &mut WakeTest) {
+    answer_json(
+        t,
+        &[
+            "bd",
+            "list",
+            "--json",
+            "-n",
+            "0",
+            "--include-ephemeral",
+            "--type",
+            "session",
+            "--status",
+            "open",
+        ],
+        json!([]),
+    );
+    answer_json(
+        t,
+        &[
+            "bd",
+            "list",
+            "--json",
+            "-n",
+            "0",
+            "--type",
+            "startup-health-episode",
+            "--status",
+            "open",
+        ],
+        json!([]),
+    );
+}
+
 fn rigs(t: &mut WakeTest) {
     answer_json(
         t,
@@ -590,6 +626,7 @@ fn the_sweep_lists_each_scope_once() {
         json!({"sessions":[]}),
     );
     open_mail(&mut t, json!([]));
+    session_reads(&mut t);
     let mut expected = Vec::new();
     for rig in [None, Some("weforge-method"), Some("other")] {
         let mut scope = vec!["bd"];
@@ -612,8 +649,10 @@ fn the_sweep_lists_each_scope_once() {
         .calls()
         .into_iter()
         .filter(|args| args[0] == "bd" && args.iter().any(|arg| arg == "list"))
-        // The mail open to the Mayor is read once, apart from the scopes.
+        // The mail open to the Mayor is read once, apart from the scopes, and
+        // so are the sessions case's own reads.
         .filter(|args| !args.iter().any(|arg| arg == "message"))
+        .filter(|args| !args.iter().any(|arg| arg == "--type"))
         .collect::<Vec<_>>();
     assert_eq!(calls.len(), 3, "one list call per scope: {calls:?}");
     assert_eq!(calls, expected);
@@ -1835,6 +1874,10 @@ struct SweepTest {
     comments: Vec<(String, Value)>,
     // The alias the uncharged hand's mail is answered for.
     uncharged: &'static str,
+    // The city's open session records, as `gc bd list --type session` lists
+    // them, and its open start-failure records.
+    records: Vec<Value>,
+    episodes: Vec<Value>,
 }
 
 impl SweepTest {
@@ -1858,6 +1901,8 @@ impl SweepTest {
             also: vec![],
             comments: vec![],
             uncharged: "weforge-method.late-hand",
+            records: vec![],
+            episodes: vec![],
         }
     }
 
@@ -1969,6 +2014,39 @@ impl SweepTest {
         for root in &self.roots {
             show(&mut self.t, root["id"].as_str().unwrap(), root.clone());
         }
+        // The sessions case's own reads, answered by default as the other
+        // cases' are, so that a scenario that sets none sees none.
+        answer_json(
+            &mut self.t,
+            &[
+                "bd",
+                "list",
+                "--json",
+                "-n",
+                "0",
+                "--include-ephemeral",
+                "--type",
+                "session",
+                "--status",
+                "open",
+            ],
+            json!(self.records),
+        );
+        answer_json(
+            &mut self.t,
+            &[
+                "bd",
+                "list",
+                "--json",
+                "-n",
+                "0",
+                "--type",
+                "startup-health-episode",
+                "--status",
+                "open",
+            ],
+            json!(self.episodes),
+        );
         answer_json(
             &mut self.t,
             &[
@@ -2010,12 +2088,19 @@ impl SweepTest {
                 "step-blocked" => "is blocked",
                 "check-down" => "is down",
                 "hand-uncharged" => "has no charge's record the sweep can read",
+                "session-quarantined"
+                | "session-held"
+                | "session-provider-error"
+                | "session-failing"
+                | "step-stalled"
+                | "worker-stranded" => "does not come back",
                 "meter-behind" => "reads behind",
                 "case-unwatched" => "is not being watched",
                 _ => panic!("unknown case"),
             };
             let identity = match case {
-                "step-blocked" => "wm-step",
+                "step-blocked" | "step-stalled" => "wm-step",
+                "worker-stranded" => "wm-sess",
                 "hand-uncharged" => self.uncharged,
                 "meter-behind" => "claude",
                 "check-down" => "machine",
@@ -2029,7 +2114,10 @@ impl SweepTest {
                 "wake: Claude reads behind".into()
             } else if case == "case-unwatched" {
                 "wake: the checks case is not being watched".into()
-            } else if case == "hand-uncharged" {
+            } else if case == "hand-uncharged"
+                || case.starts_with("session-")
+                || matches!(case, "step-stalled" | "worker-stranded")
+            {
                 // Its words are the program's: the tests read its facts.
                 "*".into()
             } else if case == "step-blocked" {
@@ -2053,7 +2141,10 @@ impl SweepTest {
                     "The checks case of the sweep was skipped at {} runs in a row, so it is not being watched.\nThe reason is on the skipped: checks line of the sweep's last run.",
                     self.skipped_runs
                 )
-            } else if case == "hand-uncharged" {
+            } else if case == "hand-uncharged"
+                || case.starts_with("session-")
+                || matches!(case, "step-stalled" | "worker-stranded")
+            {
                 "*".into()
             } else if case == "step-blocked" {
                 format!(
@@ -2155,6 +2246,320 @@ impl SweepTest {
             .filter(|call| call["tool"] == "gc" && call["argv"][2] == "mail")
             .count()
     }
+}
+
+/// A session's record as the city's store lists it: the alias it is for and
+/// the metadata that says why it sleeps.
+fn session_record(alias: &str, metadata: Value) -> Value {
+    let mut metadata = metadata;
+    metadata["alias"] = json!(alias);
+    metadata["session_name"] = json!("s-record");
+    json!({"id":"wm-record", "status":"open", "issue_type":"session", "metadata":metadata})
+}
+
+/// The facts a session's mail carries, where a reader finds them: its key
+/// names the case and the alias and holds no time, and its words name the
+/// alias. Nothing else is asserted of the words.
+fn assert_session_mail(t: &SweepTest, case: &str, alias: &str) {
+    let key = wake_key(case, alias);
+    let sends = t.sends();
+    let send = sends
+        .iter()
+        .find(|args| dedup_of(args) == key)
+        .unwrap_or_else(|| panic!("no mail for {key}: {sends:?}"));
+    let body = &send[send.iter().position(|arg| arg == "-m").unwrap() + 1];
+    assert!(body.contains(alias), "{body}");
+    assert_mail_omits_city(t, send);
+}
+
+/// A mail is public text, so neither its subject nor its body holds the path
+/// of the city, which lies beneath the operator's home.
+fn assert_mail_omits_city(t: &SweepTest, send: &[String]) {
+    let city = t.t.city.to_str().unwrap();
+    for flag in ["-s", "-m"] {
+        let text = &send[send.iter().position(|arg| arg == flag).unwrap() + 1];
+        assert!(!text.contains(city), "{text}");
+    }
+}
+
+/// The mail a run sent under `case` and `identity`.
+fn mail_for<'a>(sends: &'a [Vec<String>], case: &str, identity: &str) -> &'a [String] {
+    let key = wake_key(case, identity);
+    sends
+        .iter()
+        .find(|args| dedup_of(args) == key)
+        .unwrap_or_else(|| panic!("no mail for {key}: {sends:?}"))
+}
+
+#[test]
+fn a_session_in_quarantine_is_mailed_with_its_alias_and_a_key_that_holds_no_time() {
+    let alias = "weforge-method.loop-in-city-hand";
+    let mut t = SweepTest::new();
+    t.records = vec![session_record(
+        alias,
+        json!({"sleep_reason":"quarantine", "quarantined_until":"2026-11-11T06:30:00Z"}),
+    )];
+    success(&t.run(Some("session-quarantined")));
+    assert_eq!(t.mails(), 1);
+    assert_session_mail(&t, "session-quarantined", alias);
+    // The next run, with the quarantine standing, sends under the same key.
+    t.now = "2026-11-11T06:05:00Z".into();
+    success(&t.run(Some("session-quarantined")));
+    let sends = t.sends();
+    assert_eq!(sends.len(), 2);
+    assert_eq!(dedup_of(&sends[0]), dedup_of(&sends[1]));
+}
+
+/// A run whose city records `records` and `episodes` must mail the Mayor once
+/// of `case`, by the alias.
+fn assert_session_case(case: &str, records: Vec<Value>, episodes: Vec<Value>) {
+    let alias = "weforge-method.loop-in-city-hand";
+    let mut t = SweepTest::new();
+    t.records = records;
+    t.episodes = episodes;
+    success(&t.run(Some(case)));
+    assert_eq!(t.mails(), 1);
+    assert_session_mail(&t, case, alias);
+}
+
+#[test]
+fn a_session_held_for_a_rate_limit_is_mailed() {
+    let alias = "weforge-method.loop-in-city-hand";
+    let record = session_record(
+        alias,
+        json!({"sleep_reason":"rate_limit", "quarantined_until":"2026-11-11T06:30:00Z"}),
+    );
+    assert_session_case("session-held", vec![record], vec![]);
+}
+
+#[test]
+fn a_session_stopped_on_a_provider_s_error_is_mailed() {
+    let alias = "weforge-method.loop-in-city-hand";
+    let record = session_record(alias, json!({"sleep_reason":"provider-terminal-error"}));
+    assert_session_case("session-provider-error", vec![record], vec![]);
+}
+
+#[test]
+fn a_session_whose_start_keeps_failing_is_mailed() {
+    let alias = "weforge-method.loop-in-city-hand";
+    // The count is a number in one record and the text of one in another.
+    for count in [json!(2), json!("3")] {
+        let episode = json!({"id":"wm-episode", "status":"open",
+            "metadata":{"startup_health_session_name":alias,
+                "startup_health_consecutive":count}});
+        assert_session_case("session-failing", vec![], vec![episode]);
+    }
+}
+
+#[test]
+fn a_first_failed_start_is_not_yet_a_session_that_keeps_failing() {
+    let mut t = SweepTest::new();
+    t.episodes = vec![json!({"id":"wm-episode", "status":"open",
+        "metadata":{"startup_health_session_name":"weforge-method.loop-in-city-hand",
+            "startup_health_consecutive":1}})];
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
+}
+
+#[test]
+fn a_quarantine_past_its_time_is_not_reported() {
+    let mut t = SweepTest::new();
+    t.records = vec![session_record(
+        "weforge-method.loop-in-city-hand",
+        json!({"sleep_reason":"quarantine", "quarantined_until":"2026-11-11T05:59:00Z"}),
+    )];
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
+}
+
+#[test]
+fn a_quarantined_hand_is_reported_once() {
+    // The hand's bead is claimed and its session is quarantined, which the
+    // hands' case would call gone: the sessions' case tells of it and the
+    // hands' case does not, so one mail goes.
+    let alias = "weforge-method.loop-in-city-hand";
+    let mut t = SweepTest::new();
+    t.charge("in_progress");
+    t.session("quarantined", "2026-11-11T05:00:00Z");
+    t.records = vec![session_record(
+        alias,
+        json!({"sleep_reason":"quarantine", "quarantined_until":"2026-11-11T06:30:00Z"}),
+    )];
+    success(&t.run(Some("session-quarantined")));
+    assert_eq!(t.mails(), 1);
+    assert_session_mail(&t, "session-quarantined", alias);
+    assert!(
+        t.sends()
+            .iter()
+            .all(|send| dedup_of(send) != wake_key("hand-gone", alias))
+    );
+}
+
+/// Add events to the city's log, each as its sequence, kind and subject, in
+/// the form Gas City writes them.
+fn log_events(t: &SweepTest, events: &[(u64, &str, &str)]) {
+    use std::io::Write;
+    let dir = t.t.city.join(".gc");
+    fs::create_dir_all(&dir).unwrap();
+    let mut log = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join("events.jsonl"))
+        .unwrap();
+    for (seq, kind, subject) in events {
+        let at = format!("2026-11-11T05:{:02}:00Z", seq % 60);
+        writeln!(
+            log,
+            "{}",
+            json!({"seq":seq, "type":kind, "ts":at, "subject":subject, "message":""})
+        )
+        .unwrap();
+    }
+}
+
+const STALLED: &str = "execution.step_stalled";
+const STRANDED: &str = "session.stranded";
+const STARTED: &str = "controller.started";
+
+/// A step's bead, claimed and in progress.
+fn step_bead() -> Value {
+    json!({"id":"wm-step", "status":"in_progress", "labels":[], "metadata":{}})
+}
+
+#[test]
+fn a_first_read_reports_nothing_the_log_held() {
+    let mut t = SweepTest::new();
+    t.beads = vec![step_bead()];
+    t.sessions = vec![
+        json!({"id":"wm-sess", "alias":"pool-worker", "closed":false,
+        "state":"active", "last_active":"2026-11-11T05:59:00Z"}),
+    ];
+    log_events(
+        &t,
+        &[
+            (1, STARTED, ""),
+            (2, STALLED, "wm-step"),
+            (3, STRANDED, "wm-sess"),
+        ],
+    );
+    success(&t.run(None));
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
+    // What the log held still gave the newest start of the controller.
+    assert_eq!(sweep_state(&t)["started"], "2026-11-11T05:01:00Z");
+}
+
+#[test]
+fn a_stalled_step_still_held_is_reported() {
+    let mut t = SweepTest::new();
+    log_events(&t, &[(1, STARTED, "")]);
+    t.beads = vec![step_bead()];
+    success(&t.run(None));
+    log_events(&t, &[(2, STALLED, "wm-step")]);
+    // The run that reads the event waits a run to see if upstream clears it.
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
+    success(&t.run(Some("step-stalled")));
+    assert_eq!(t.mails(), 1);
+    let sends = t.sends();
+    let send = mail_for(&sends, "step-stalled", "wm-step");
+    assert_mail_omits_city(&t, send);
+    // The mail still names the rig and the condition.
+    let body = &send[send.iter().position(|arg| arg == "-m").unwrap() + 1];
+    assert!(
+        body.contains("weforge-method") && body.contains("stalled"),
+        "{body}"
+    );
+}
+
+#[test]
+fn a_stalled_step_cleared_by_the_next_run_is_not_reported() {
+    let mut t = SweepTest::new();
+    log_events(&t, &[(1, STARTED, "")]);
+    t.beads = vec![step_bead()];
+    success(&t.run(None));
+    log_events(&t, &[(2, STALLED, "wm-step")]);
+    success(&t.run(None));
+    // The controller cleared it: its bead is no longer in progress.
+    t.beads[0]["status"] = json!("open");
+    success(&t.run(None));
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
+}
+
+#[test]
+fn a_stranded_worker_still_listed_is_reported() {
+    let mut t = SweepTest::new();
+    log_events(&t, &[(1, STARTED, "")]);
+    t.sessions = vec![
+        json!({"id":"wm-sess", "alias":"pool-worker", "closed":false,
+        "state":"active", "last_active":"2026-11-11T05:59:00Z"}),
+    ];
+    success(&t.run(None));
+    log_events(&t, &[(2, STRANDED, "wm-sess")]);
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
+    success(&t.run(Some("worker-stranded")));
+    assert_eq!(t.mails(), 1);
+    let sends = t.sends();
+    let send = mail_for(&sends, "worker-stranded", "wm-sess");
+    assert_mail_omits_city(&t, send);
+    // The mail still names the worker and the condition.
+    let body = &send[send.iter().position(|arg| arg == "-m").unwrap() + 1];
+    assert!(
+        body.contains("pool-worker") && body.contains("stranded"),
+        "{body}"
+    );
+    // A worker the controller has returned is not told of.
+    let mut gone = SweepTest::new();
+    log_events(&gone, &[(1, STARTED, "")]);
+    gone.sessions = t.sessions.clone();
+    success(&gone.run(None));
+    log_events(&gone, &[(2, STRANDED, "wm-sess")]);
+    success(&gone.run(None));
+    gone.sessions[0]["closed"] = json!(true);
+    success(&gone.run(None));
+    assert_eq!(gone.mails(), 0);
+}
+
+#[test]
+fn a_skipped_pool_case_reads_its_events_again() {
+    let mut t = SweepTest::new();
+    log_events(&t, &[(1, STARTED, "")]);
+    t.beads = vec![json!({"id":"wm-first", "status":"in_progress", "labels":[],
+        "metadata":{}})];
+    success(&t.run(None));
+    log_events(&t, &[(2, STALLED, "wm-first")]);
+    // This run holds the first stall and moves the cursor past it.
+    success(&t.run(None));
+    log_events(&t, &[(3, STALLED, "wm-step")]);
+    // This run reads the second event, needs the open beads to check the stall
+    // it holds, cannot read them, and so skips the case: its read is undone.
+    t.replaced.push((
+        vec![
+            "bd",
+            "list",
+            "--json",
+            "-n",
+            "0",
+            "--status",
+            "open,in_progress,blocked",
+        ],
+        json!({"code":1, "stderr":"store unavailable"}),
+    ));
+    let skipped = t.run(None);
+    assert!(
+        stdout(&skipped).contains("skipped: pool"),
+        "{}",
+        stdout(&skipped)
+    );
+    t.replaced.clear();
+    // The first stall is cleared; the next run reads the second event again.
+    t.beads = vec![step_bead()];
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
+    success(&t.run(Some("step-stalled")));
+    assert_eq!(t.mails(), 1);
 }
 
 #[test]
@@ -3089,7 +3494,9 @@ fn every_case_skipped_is_a_skipped_run() {
     assert_eq!(declared["outcome"], "skipped");
     assert_eq!(
         scopes_of(&declared),
-        ["owed", "hands", "parks", "checks", "dated", "room"]
+        [
+            "owed", "sessions", "hands", "pool", "parks", "checks", "dated", "room"
+        ]
     );
     assert_eq!(t.mails(), 0);
     assert!(sweep_state(&t).get("last_complete").is_none());
@@ -3672,6 +4079,7 @@ impl OwedTest {
     ) -> Output {
         self.t.answers.clear();
         rigs(&mut self.t);
+        session_reads(&mut self.t);
         answer_json(
             &mut self.t,
             &["session", "list", "--json"],

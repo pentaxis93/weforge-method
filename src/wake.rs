@@ -25,6 +25,10 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+mod prompt;
+
+pub use prompt::{Prompt, run as run_prompt};
+
 use crate::ORDER_MAIL_SENDER;
 use crate::capacity::pipeline::{self, Reason, Stage, Stores};
 use crate::capacity::{burn, readings, table};
@@ -753,17 +757,12 @@ impl Wake<'_> {
             let Some(alias) = text(session, "alias") else {
                 continue;
             };
-            let (to, open, every) = match standing_name(session) {
-                Some(LIAISON) => (MAYOR, run.open, None),
-                Some(_) => (LIAISON, liaison_open, None),
-                None if is_hand_alias(alias) => {
-                    if self.works_alone(session, sessions, beads, rigs, state)? {
-                        (MAYOR, run.open, None)
-                    } else {
-                        (LIAISON, liaison_open, Some(SIX_HOURS))
-                    }
-                }
-                None => (MAYOR, run.open, None),
+            let kind = self.kind_of(alias, session, sessions, beads, rigs, state)?;
+            let (to, every) = kind.owner();
+            let open = if to == LIAISON {
+                liaison_open
+            } else {
+                run.open
             };
             mailed |= self.mail_to(
                 to,
@@ -787,18 +786,28 @@ impl Wake<'_> {
         Ok(mailed)
     }
 
-    /// Whether the hand in `session` works alone: it holds a bead and every
-    /// bead's record for it says so. A hand with no bead, or one whose record
-    /// cannot be read, is treated as a person's, as the hands' case does.
-    fn works_alone(
+    /// What the session `alias` is, by Decision 18's table, which says whom a
+    /// prompt in it is told to and which `prompt list` shows: the standing
+    /// sessions by their names; a hand by its beads' records of its charge (a
+    /// hand with no bead, or with a record that cannot be read, is treated as
+    /// a person's, as the hands' case does); any other session is a pool
+    /// worker. The records read are kept in `state.charges`.
+    fn kind_of(
         &self,
+        alias: &str,
         session: &Value,
         sessions: &[Value],
         beads: &[Value],
         rigs: &Value,
         state: &mut State,
-    ) -> Result<bool, String> {
-        let mut alone = false;
+    ) -> Result<Kind, String> {
+        match standing_name(session) {
+            Some(LIAISON) => return Ok(Kind::Liaison),
+            Some(_) => return Ok(Kind::Mayor),
+            None if !is_hand_alias(alias) => return Ok(Kind::PoolWorker),
+            None => {}
+        }
+        let mut kind = Kind::HandUncharged;
         for bead in beads {
             let Some(assignee) = text(bead, "assignee").filter(|alias| is_hand_alias(alias)) else {
                 continue;
@@ -812,11 +821,12 @@ impl Wake<'_> {
             let record = read.record_for(assignee);
             state.charges.insert(id.to_owned(), read);
             match record {
-                Some((true, _)) => alone = true,
-                _ => return Ok(false),
+                Some((true, _)) => kind = Kind::HandAlone,
+                Some((false, _)) => return Ok(Kind::HandWithPerson),
+                None => return Ok(Kind::HandUncharged),
             }
         }
-        Ok(alone)
+        Ok(kind)
     }
 
     /// Tell the Mayor of each session that does not come back: one in
@@ -2267,6 +2277,49 @@ enum Phase {
     Live,
     /// Stopped: suspended, drained, archived, quarantined or failed.
     Stopped,
+}
+
+/// What a session that waits on a prompt is, which says whom the prompt is
+/// told to (Decision 18's table) and what `prompt list` calls it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Mayor,
+    Liaison,
+    /// A hand whose charge's record says it works alone.
+    HandAlone,
+    /// A hand whose charge's record says a person works in it.
+    HandWithPerson,
+    /// A hand with no bead, or whose record cannot be read.
+    HandUncharged,
+    PoolWorker,
+}
+
+impl Kind {
+    /// The name `prompt list` prints.
+    fn name(self) -> &'static str {
+        match self {
+            Kind::Mayor => "mayor",
+            Kind::Liaison => "liaison",
+            Kind::HandAlone => "hand-alone",
+            Kind::HandWithPerson => "hand-with-person",
+            Kind::HandUncharged => "hand-uncharged",
+            Kind::PoolWorker => "pool-worker",
+        }
+    }
+
+    /// Whom a prompt in such a session is told to, and the least seconds
+    /// between two mails of it where it is repeated: the Mayor for a session
+    /// that works alone (a pool worker, a hand whose record says so) and for
+    /// the liaison's; the liaison for the Mayor's own and for a hand a person
+    /// works in or that has no readable record, whose prompt only the operator
+    /// answers and so comes back no oftener than every six hours.
+    fn owner(self) -> (&'static str, Option<u64>) {
+        match self {
+            Kind::Liaison | Kind::HandAlone | Kind::PoolWorker => (MAYOR, None),
+            Kind::Mayor => (LIAISON, None),
+            Kind::HandWithPerson | Kind::HandUncharged => (LIAISON, Some(SIX_HOURS)),
+        }
+    }
 }
 
 /// The standing session a row is, by its alias or its template's last

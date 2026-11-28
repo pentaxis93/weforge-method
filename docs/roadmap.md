@@ -102,7 +102,10 @@ through merge and delivery.
   health check, a dated check whose due date has come, and a meter that reads
   behind while the queue holds ready work. A mail holds one key for its
   condition and comes again while the condition stands; a build's failed closes
-  fold into the mail of its root's close. The sweep also nudges an idle Mayor or liaison, once, for mail from others it has
+  fold into the mail of its root's close. The sweep's cases only judge; the
+  run then sends what they found, each case's first mail before any case's
+  second, nudges each recipient once, and leaves to the next run what its
+  time does not allow. The sweep also nudges an idle Mayor or liaison, once, for mail from others it has
   left unread for two minutes, so that a mail that arrived during a turn opens
   a turn once the session is idle. The Mayor's fragment describes the response
   and the charge's record

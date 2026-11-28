@@ -108,7 +108,17 @@ leaves a mail its retry cannot nudge. The wake gives a send and a nudge a
 bound of their own, longer than Babbie's store takes (a send with its nudge
 took 27.8 s on 2026-11-12), reads from `--json` whether Gas City nudged, and
 where it did not sends `gc session nudge` itself, unless the Mayor has read
-the mail. One failure of a build is one incident: the failed closes beneath a
+the mail. The sweep's cases only judge, and the run sends the mail they found
+once every case has run, without `--notify`, and then nudges each recipient
+once for all of it, which is the nudge that follows each of those mails.
+Under load a send took most of a half minute and its nudge as long again, so
+a case that sent as it judged spent its time on its first mail or two, and
+the cases after it on none: on the evening of 28 November, with a dozen hands
+quiet, the hands' case timed out at each run and the cases after it went
+unwatched for forty minutes. Every case's first mail is sent before any
+case's second, and what the run's time does not allow is left to the next
+run, which passes over the mail already open; a case whose first mail cannot
+be begun, or whose mail fails, is skipped as one whose read fails is. One failure of a build is one incident: the failed closes beneath a
 root fold into the mail of that root's close, named by the root's
 `closed_at`, whether or not the Mayor has read it. Beneath a root still
 open, and at the close that follows, a failure folds only while its mail is

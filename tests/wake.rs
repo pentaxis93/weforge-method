@@ -736,7 +736,6 @@ fn a_charge_with_no_session_has_not_started() {
             "mail",
             "send",
             "mayor",
-            "--notify",
             "--from",
             "controller",
             "--dedup",
@@ -749,6 +748,7 @@ fn a_charge_with_no_session_has_not_started() {
         ],
         json!({}),
     );
+    t.answer(&NUDGE, json!({}));
 
     let output = t.command().arg("sweep").output().unwrap();
     success(&output);
@@ -758,6 +758,8 @@ fn a_charge_with_no_session_has_not_started() {
         .filter(|args| args[0] == "mail")
         .collect::<Vec<_>>();
     assert_eq!(mail.len(), 1);
+    // The sweep's mail goes without gc's nudge, and one nudge follows it.
+    assert_eq!(t.nudges(), [json!({"to":"mayor", "by":"session"})]);
     assert!(t.state.join("wake-sweep.json").is_file());
     assert!(!t.state.join("wake-closed.json").exists());
     let record: Value =
@@ -1869,13 +1871,14 @@ struct SweepTest {
     messages: Vec<Value>,
     roots: Vec<Value>,
     checks: Option<Value>,
-    mayor_inbox: Option<Value>,
     // Answers that replace the scenario's own, by the gc call they stand for.
     replaced: Vec<(Vec<&'static str>, Value)>,
     mail_failure: bool,
     // The mail exists, so gc suppresses the send and nudges nothing.
     mail_duplicate: bool,
     mail_delay: u64,
+    // What the nudge after the run's mail answers.
+    nudge: Value,
     // The runs in a row a case has been skipped, for the mail that tells it.
     skipped_runs: u32,
     // More mails the run may send, each by its case.
@@ -1911,11 +1914,11 @@ impl SweepTest {
             messages: vec![],
             roots: vec![],
             checks: None,
-            mayor_inbox: None,
             replaced: vec![],
             mail_failure: false,
             mail_duplicate: false,
             mail_delay: 0,
+            nudge: json!({}),
             skipped_runs: 3,
             also: vec![],
             comments: vec![],
@@ -2212,22 +2215,25 @@ impl SweepTest {
             } else {
                 "mayor"
             };
+            // The cases' mail goes without gc's nudge, which the run makes
+            // once after it; the tell that a case is unwatched is sent with it.
+            let mut send = vec!["mail", "send", to];
+            if case == "case-unwatched" {
+                send.push("--notify");
+            }
+            send.extend([
+                "--from",
+                "controller",
+                "--dedup",
+                &key,
+                "-s",
+                &subject,
+                "-m",
+                &body,
+                "--json",
+            ]);
             self.t.answer(
-                &[
-                    "mail",
-                    "send",
-                    to,
-                    "--notify",
-                    "--from",
-                    "controller",
-                    "--dedup",
-                    &key,
-                    "-s",
-                    &subject,
-                    "-m",
-                    &body,
-                    "--json",
-                ],
+                &send,
                 if self.mail_failure {
                     json!({"code":1,"stderr":"mail unavailable"})
                 } else if self.mail_duplicate {
@@ -2235,6 +2241,13 @@ impl SweepTest {
                 } else {
                     json!({"sleep_after_secs":self.mail_delay})
                 },
+            );
+        }
+        // The one nudge that follows a run's mail to each recipient.
+        for to in ["mayor", "liaison"] {
+            self.t.answer(
+                &["session", "nudge", to, "You have mail from controller"],
+                self.nudge.clone(),
             );
         }
         if let Some(answer) = &self.checks {
@@ -2253,10 +2266,6 @@ impl SweepTest {
             ])
             .to_string();
             self.t.answers.insert(key, json!([answer]));
-        }
-        if let Some(answer) = &self.mayor_inbox {
-            self.t
-                .answer(&["mail", "inbox", "mayor", "--json"], answer.clone());
         }
         for (args, answer) in &self.replaced {
             let mut full = vec!["--city", self.t.city.to_str().unwrap()];
@@ -3946,19 +3955,29 @@ fn a_check_that_goes_down_is_mailed_and_the_channels_two_are_skipped() {
 }
 
 #[test]
-fn one_slow_read_skips_one_case() {
+fn one_slow_call_skips_one_case() {
     let mut t = SweepTest::new();
     t.blocked();
     t.checks("down");
     t.also.push("check-down".into());
     t.sessions
         .push(OwedTest::row("mayor", "active", "2026-11-11T05:50:00Z"));
-    // Longer than the approved 45-second inbox bound, but shorter than the
-    // run's budget: only owed should lose its read.
-    t.mayor_inbox = Some(json!({
-        "sleep_secs": 46,
-        "stdout": json!({"messages": []}).to_string()
-    }));
+    // A mail the idle Mayor owes a turn for, whose nudge takes longer than the
+    // owed case's minute but less than the run's budget: only owed is skipped.
+    t.messages.push(
+        json!({"id":"mail-1", "status":"open", "issue_type":"message",
+        "assignee":"mayor", "created_at":"2026-11-11T05:55:00Z",
+        "metadata":{"from":"human"}, "labels":[]}),
+    );
+    t.replaced.push((
+        vec![
+            "session",
+            "nudge",
+            "mayor",
+            "You have 1 unread mail. Read it with gc mail inbox.",
+        ],
+        json!({"sleep_secs": 61}),
+    ));
     let outcome = t.t.h.root.path().join("outcome.json");
     let output = t
         .command(Some("step-blocked"))
@@ -4139,10 +4158,9 @@ fn a_case_past_the_run_s_time_is_skipped() {
     t.also.push("check-down".into());
     // The shared reads, each just inside its bound, spend 145 of the run's 210
     // seconds, and the hands' reads of its records 43 more (29 and 14, inside
-    // the case's 45), which leaves the run 22. Owed and hands finish in their
-    // time; the parks send then runs into the run's deadline, though its own
-    // ceiling is 30 seconds; and checks, dated, boot and room come to a run
-    // with no time left.
+    // the case's 45), which leaves the run 22. Every case judges in that time;
+    // the parks' mail, sent first, then runs into the run's deadline, and the
+    // checks' mail comes to a run with no time left.
     t.mail_delay = 60;
     slow_reads(&mut t, &json!([]));
     slow_comments(&mut t, "wm-charge", 29);
@@ -4150,25 +4168,22 @@ fn a_case_past_the_run_s_time_is_skipped() {
     let (output, declared) = run_declaring(&mut t, Some("step-blocked"));
     assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
     let told = stdout(&output);
-    // The cases whose turn came in time ran: owed and hands are not skipped.
-    assert!(!told.contains("skipped: owed:"), "{told}");
-    assert!(!told.contains("skipped: hands:"), "{told}");
-    // A case the run's deadline cut short is skipped, as are those after it.
-    assert!(told.contains("skipped: parks: "), "{told}");
-    for case in ["checks", "dated", "boot", "room"] {
-        assert!(
-            told.contains(&format!("skipped: {case}: the run's time ran out\n")),
-            "{told}"
-        );
+    // Every case judged: none is skipped for its reads.
+    for case in ["owed", "hands", "dated", "boot", "room"] {
+        assert!(!told.contains(&format!("skipped: {case}:")), "{told}");
     }
-    // The cases that had no time were not tried: only the parks mail went.
+    // A mail the deadline cut short skips its case, as does one that could
+    // not be begun.
+    assert!(told.contains("skipped: parks: "), "{told}");
+    assert!(
+        told.contains("skipped: checks: the run's time ran out before its mail\n"),
+        "{told}"
+    );
+    // Only the parks mail was tried.
     assert_eq!(t.sends().len(), 1, "{:?}", t.sends());
     let declared = declared.expect("a run short of time declares itself");
     assert_eq!(declared["outcome"], "partial");
-    assert_eq!(
-        scopes_of(&declared),
-        ["parks", "checks", "dated", "boot", "room"]
-    );
+    assert_eq!(scopes_of(&declared), ["parks", "checks"]);
 }
 
 #[test]
@@ -4404,6 +4419,120 @@ fn a_tell_already_open_holds_back_no_time() {
     assert!(t.sends().is_empty());
 }
 
+/// Thirteen hands that work alone, each quiet, with a blocked step beside
+/// them: the city of 2026-11-28's evening, whose sends took about half a
+/// minute each.
+fn a_dozen_quiet_hands(t: &mut SweepTest) -> Vec<String> {
+    t.blocked();
+    t.also.push("step-blocked".into());
+    let mut keys = Vec::new();
+    for n in 1..=13 {
+        let alias = format!("weforge-method.hand-{n:02}");
+        let id = format!("wm-hand{n:02}");
+        t.beads
+            .push(json!({"id":id, "status":"in_progress", "assignee":alias,
+            "labels":[format!("change-{n:02}")], "comment_count": 1}));
+        t.comments.push((
+            id,
+            json!([record_comment(&alias, "alone", "2026-11-11T04:00:00Z")]),
+        ));
+        t.sessions
+            .push(json!({"id":format!("s-hand{n:02}"), "alias":alias,
+            "closed":false, "state":"active", "last_active":"2026-11-11T05:00:00Z",
+            "created_at":"2026-11-11T04:00:00Z"}));
+        keys.push(wake_key("hand-quiet", &alias));
+    }
+    keys
+}
+
+/// Answer each hand's quiet mail, after `delay` seconds.
+fn quiet_mail(t: &mut SweepTest, keys: &[String], delay: u64) {
+    for key in keys {
+        let key: &'static str = Box::leak(key.clone().into_boxed_str());
+        t.replaced.push((
+            vec![
+                "mail",
+                "send",
+                "mayor",
+                "--from",
+                "controller",
+                "--dedup",
+                key,
+                "-s",
+                "*",
+                "-m",
+                "*",
+                "--json",
+            ],
+            json!({"sleep_after_secs": delay}),
+        ));
+    }
+}
+
+#[test]
+fn a_dozen_quiet_hands_leave_every_case_watched_and_are_mailed_over_runs() {
+    let mut t = SweepTest::new();
+    let keys = a_dozen_quiet_hands(&mut t);
+    // Each send takes 25 s: the hands' case had 45 s, in which a second send
+    // timed out and skipped it, run after run, while the cases after it
+    // waited for the run's time.
+    t.mail_delay = 25;
+    quiet_mail(&mut t, &keys, 25);
+    let started = Instant::now();
+    let (output, declared) = run_declaring(&mut t, Some("step-blocked"));
+    let took = started.elapsed();
+    let told = stdout(&output);
+    assert_eq!(output.status.code(), Some(0), "{told}");
+    assert!(
+        output.stderr.is_empty(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(took < Duration::from_secs(210), "the run took {took:?}");
+    // Every case ran to its end: none is skipped, and the run is complete.
+    assert!(!told.contains("skipped:"), "{told}");
+    assert!(declared.is_none(), "{declared:?}");
+    assert_eq!(sweep_state(&t)["last_complete"], t.now);
+    // The hands' first mail and the step's go before the hands' second.
+    let first = t.sends();
+    assert!(first.len() >= 3, "{first:?}");
+    assert!(keys.contains(&dedup_of(&first[0]).to_owned()));
+    assert_eq!(dedup_of(&first[1]), wake_key("step-blocked", "wm-step"));
+    // What the run's time did not allow is left to the next run, and the
+    // Mayor is nudged once for all that went.
+    let hands_sent = first.len() - 1;
+    assert!(hands_sent < keys.len(), "{first:?}");
+    assert!(
+        told.contains(&format!(
+            "hands: {} mail(s) left to the next run",
+            keys.len() - hands_sent
+        )),
+        "{told}"
+    );
+    assert_eq!(t.t.nudges(), [json!({"to":"mayor", "by":"session"})]);
+    // The next run passes over the mail already open and sends the rest,
+    // each hand's once.
+    for send in &first {
+        t.messages
+            .push(json!({"metadata":{"mail.dedup_key": dedup_of(send)}}));
+    }
+    t.also.clear();
+    t.mail_delay = 0;
+    quiet_mail(&mut t, &keys, 0);
+    let output = t.run(None);
+    success(&output);
+    let sends = t.sends();
+    let mut told_hands = sends
+        .iter()
+        .map(|send| dedup_of(send).to_owned())
+        .filter(|key| keys.contains(key))
+        .collect::<Vec<_>>();
+    told_hands.sort();
+    let mut all = keys.clone();
+    all.sort();
+    assert_eq!(told_hands, all);
+}
+
 /// A run that exits 0 and may say that it skipped a case on stdout.
 fn success_or_skipped(output: &Output) {
     assert_eq!(output.status.code(), Some(0), "{}", stdout(output));
@@ -4415,15 +4544,28 @@ fn a_skipped_case_leaves_its_state_as_it_was() {
     let mut t = SweepTest::new();
     t.charge("open");
     t.session("active", "2026-11-11T05:30:00Z");
-    // The hand is quiet and the send fails: the hands case is skipped after
-    // it has read the hand, and records nothing of it.
-    t.mail_failure = true;
-    let output = t.run(Some("hand-quiet"));
+    // The hand has a second bead whose record cannot be read: the hands case
+    // is skipped after it has read the first, and records nothing of it.
+    t.beads.push(json!({"id":"wm-second", "status":"open",
+        "assignee":"weforge-method.loop-in-city-hand", "comment_count": 1}));
+    t.replaced.push((
+        vec![
+            "bd",
+            "--rig",
+            "weforge-method",
+            "comments",
+            "wm-second",
+            "--json",
+        ],
+        json!({"code":1, "stderr":"store unavailable"}),
+    ));
+    let output = t.run(None);
     assert_eq!(output.status.code(), Some(0));
     assert!(stdout(&output).contains("skipped: hands: "));
     assert!(sweep_state(&t).get("charges").is_none());
     // The next run completes the case and records what it read of the hand.
-    t.mail_failure = false;
+    t.beads.retain(|bead| bead["id"] != "wm-second");
+    t.replaced.clear();
     success(&t.run(Some("hand-quiet")));
     assert_eq!(sweep_state(&t)["charges"]["wm-charge"]["comments"], 1);
 }
@@ -4623,6 +4765,100 @@ fn a_failed_sweep_mail_is_sent_again_with_the_same_key() {
 }
 
 #[test]
+fn a_failed_nudge_after_the_mail_skips_the_cases_it_followed() {
+    let mut t = SweepTest::new();
+    t.charge("open");
+    t.session("active", "2026-11-11T05:00:00Z");
+    t.nudge = json!({"code":1, "stderr":"nudge unavailable"});
+    // The mail is sent and the one nudge after it fails: the mail is not yet
+    // handled, so the hands case is skipped, and no other case is.
+    let (output, declared) = run_declaring(&mut t, Some("hand-quiet"));
+    assert_eq!(output.status.code(), Some(0));
+    let told = stdout(&output);
+    assert!(
+        told.contains("mailed: hand-quiet weforge-method\n"),
+        "{told}"
+    );
+    assert!(
+        told.contains("skipped: hands: the nudge to mayor: "),
+        "{told}"
+    );
+    assert_eq!(scopes_of(&declared.unwrap()), ["hands"]);
+    assert!(t.t.nudges().is_empty());
+    assert_eq!(
+        sweep_state(&t)["unnudged"],
+        json!([{"to":"mayor", "cases":["hands"]}])
+    );
+    // The mail is open, so the next run sends nothing; the nudge it owes
+    // fails again, and the hands case is skipped again for it.
+    let key = wake_key("hand-quiet", "weforge-method.loop-in-city-hand");
+    t.messages.push(json!({"metadata":{"mail.dedup_key": key}}));
+    let (output, declared) = run_declaring(&mut t, None);
+    assert_eq!(output.status.code(), Some(0));
+    assert!(
+        stdout(&output).contains("skipped: hands: the nudge to mayor: "),
+        "{}",
+        stdout(&output)
+    );
+    assert_eq!(scopes_of(&declared.unwrap()), ["hands"]);
+    assert_eq!(sweep_state(&t)["skips"]["hands"], 2);
+    // Then it is made, with no mail to send.
+    t.nudge = json!({});
+    success(&t.run(None));
+    assert_eq!(t.sends().len(), 1);
+    assert_eq!(t.t.nudges(), [json!({"to":"mayor", "by":"session"})]);
+    assert!(sweep_state(&t).get("unnudged").is_none());
+    // Once made, it is not made again.
+    success(&t.run(None));
+    assert_eq!(t.t.nudges().len(), 1);
+}
+
+#[test]
+fn a_send_that_fails_owes_its_nudge() {
+    let mut t = SweepTest::new();
+    t.charge("open");
+    t.session("active", "2026-11-11T05:00:00Z");
+    // gc may have written the mail before it failed, and its key would then
+    // hold the mail back from every later run: the run nudges for it all the
+    // same, and the case is skipped for the failed send.
+    t.mail_failure = true;
+    let output = t.run(Some("hand-quiet"));
+    assert!(stdout(&output).contains("skipped: hands: "));
+    assert_eq!(t.t.nudges(), [json!({"to":"mayor", "by":"session"})]);
+    assert!(sweep_state(&t).get("unnudged").is_none());
+    // The next run finds the mail open and owes nothing more.
+    let key = wake_key("hand-quiet", "weforge-method.loop-in-city-hand");
+    t.messages.push(json!({"metadata":{"mail.dedup_key": key}}));
+    t.mail_failure = false;
+    success(&t.run(None));
+    assert_eq!(t.sends().len(), 1);
+    assert_eq!(t.t.nudges().len(), 1);
+}
+
+#[test]
+fn mail_that_fails_run_after_run_is_told_as_an_unwatched_case() {
+    let mut t = SweepTest::new();
+    t.checks("down");
+    t.mail_failure = true;
+    // The checks read passes at each run and its mail fails: the count still
+    // rises, as it would for a read that failed.
+    for count in 1..=2 {
+        success_or_skipped(&t.run(Some("check-down")));
+        assert_eq!(sweep_state(&t)["skips"]["checks"], count);
+    }
+    t.mail_failure = false;
+    t.checks = Some(unavailable());
+    let (output, _) = run_declaring(&mut t, Some("case-unwatched"));
+    assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
+    assert_eq!(sweep_state(&t)["skips"]["checks"], 3);
+    let sends = t.sends();
+    assert_eq!(
+        dedup_of(sends.last().unwrap()),
+        wake_key("case-unwatched", "checks")
+    );
+}
+
+#[test]
 fn a_suppressed_send_is_not_nudged() {
     // gc suppresses a send whose key is open, as it does at a race with the
     // run's read, and a mail it suppressed is shown at its recipient's prompts.
@@ -4643,6 +4879,8 @@ const NUDGE_TEXT: &str = "You have {n} unread mail. Read it with gc mail inbox."
 struct OwedTest {
     t: WakeTest,
     sessions: Vec<Value>,
+    // The rig's open beads.
+    beads: Vec<Value>,
     now: String,
     // What the double answers a restart of the Mayor.
     reset: Value,
@@ -4653,6 +4891,7 @@ impl OwedTest {
         Self {
             t: WakeTest::new(),
             sessions: vec![],
+            beads: vec![],
             now: "2026-11-11T06:00:00Z".into(),
             reset: json!({}),
         }
@@ -4704,20 +4943,52 @@ impl OwedTest {
                 "--status",
                 "open,in_progress,blocked",
             ]);
-            answer_json(&mut self.t, &args, json!([]));
+            let beads = if rig.is_some() {
+                json!(self.beads)
+            } else {
+                json!([])
+            };
+            answer_json(&mut self.t, &args, beads);
         }
-        open_mail(&mut self.t, json!([]));
-        for (name, mails) in inboxes {
-            let args = ["mail", "inbox", name, "--json"];
-            match mails {
-                Some(mails) => answer_json(
-                    &mut self.t,
-                    &args,
-                    json!({"schema_version":"1", "recipient":name, "messages":mails}),
-                ),
-                None => self
+        // Each session's unread mail is among the mail open to it, which the
+        // run reads once from the store: a mail marked read carries the label.
+        for name in ["mayor", "liaison"] {
+            let args = [
+                "bd",
+                "list",
+                "--json",
+                "-n",
+                "0",
+                "--type",
+                "message",
+                "--status",
+                "open",
+                "--assignee",
+                name,
+            ];
+            match inboxes.iter().find(|(held, _)| *held == name) {
+                Some((_, None)) => self
                     .t
-                    .answer(&args, json!({"code":1, "stderr":"inbox unavailable"})),
+                    .answer(&args, json!({"code":1, "stderr":"store unavailable"})),
+                Some((_, Some(mails))) => {
+                    let rows = mails
+                        .iter()
+                        .map(|mail| {
+                            json!({"id":mail["id"], "title":mail["subject"],
+                            "description":mail["body"], "status":"open",
+                            "issue_type":"message", "assignee":name,
+                            "created_at":mail["created_at"],
+                            "metadata":{"from":mail["from"]},
+                            "labels": if mail["read"] == true {
+                                json!(["read", "thread:t-1"])
+                            } else {
+                                json!(["thread:t-1"])
+                            }})
+                        })
+                        .collect::<Vec<_>>();
+                    answer_json(&mut self.t, &args, json!(rows));
+                }
+                None => answer_json(&mut self.t, &args, json!([])),
             }
         }
         self.t
@@ -4764,7 +5035,8 @@ impl OwedTest {
         self.sessions.push(Self::row(name, "active", at));
     }
 
-    // Whether any run asked this session's inbox.
+    // Whether any run asked gc for this session's inbox, which the sweep
+    // reads from the store instead.
     fn read_inbox(&self, name: &str) -> bool {
         self.t
             .calls()
@@ -4922,18 +5194,21 @@ fn no_reset_at_a_run_whose_prompt_case_was_skipped() {
 fn no_reset_at_a_run_whose_prompt_case_was_skipped_after_it_read_the_list() {
     let mut t = OwedTest::new();
     t.active_at("mayor", "2026-11-11T05:30:00Z");
-    // A pool worker's session, whose prompt the case reads and goes to mail;
-    // the double answers no mail, so the case fails after it read the list.
-    t.sessions.push(json!({"id":"worker-id",
-        "alias":"weforge-method/superpowers.implementer-1",
-        "template":"weforge-method/superpowers.implementer", "closed":false,
-        "state":"active", "last_active":"2026-11-11T05:59:00Z",
+    // A hand's session, whose prompt the case reads and then cannot judge:
+    // the double answers no read of its bead's record, so the case fails
+    // after it read the list.
+    t.sessions.push(json!({"id":"hand-id",
+        "alias":"weforge-method.loop-in-city-hand", "template":"weforge-method/hand",
+        "closed":false, "state":"active", "last_active":"2026-11-11T05:59:00Z",
         "created_at":"2026-11-11T05:00:00Z"}));
+    t.beads
+        .push(json!({"id":"wm-charge", "status":"in_progress",
+        "assignee":"weforge-method.loop-in-city-hand", "comment_count": 1}));
     t.t.supervisor
-        .pending("city", &[("worker-id", "req-1")], PROMPT_MARKER);
+        .pending("city", &[("hand-id", "req-1")], PROMPT_MARKER);
     let mails = vec![OwedTest::mail("mail-1", "human", "2026-11-11T05:40:00Z")];
     let output = t.run(&[("mayor", Some(mails))], &[("mayor", 1, true)]);
-    success(&output);
+    assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
     assert!(stdout(&output).contains("skipped: prompts: "));
     assert_eq!(t.resets(), 0);
     assert_eq!(t.nudged(), ["mayor"]);
@@ -4973,14 +5248,24 @@ fn a_busy_session_is_not_nudged_until_it_is_idle() {
     let mut t = OwedTest::new();
     t.sessions
         .push(OwedTest::row("mayor", "active", "2026-11-11T05:59:30Z"));
-    // Thirty seconds of activity: the run reads no inbox and nudges nothing.
-    success(&t.run(&[], &[]));
-    assert!(!t.read_inbox("mayor"));
+    // Thirty seconds of activity: the case passes the session by before it
+    // looks at its mail, so mail that could not be read skips no owed turn.
+    let output = t.run(&[("mayor", None)], &[]);
+    assert!(
+        !stdout(&output).contains("skipped: owed"),
+        "{}",
+        stdout(&output)
+    );
     assert!(t.nudged().is_empty());
     // A session at the grace's edge is still busy.
     t.sessions[0]["last_active"] = json!("2026-11-11T05:58:00Z");
-    success(&t.run(&[], &[]));
-    assert!(!t.read_inbox("mayor"));
+    let output = t.run(&[("mayor", None)], &[]);
+    assert!(
+        !stdout(&output).contains("skipped: owed"),
+        "{}",
+        stdout(&output)
+    );
+    assert!(t.nudged().is_empty());
     // Four minutes after its last activity the turn is over and the mail is owed.
     t.now = "2026-11-11T06:02:00Z".into();
     let mails = vec![OwedTest::mail("mail-1", "human", "2026-11-11T05:58:30Z")];
@@ -4994,7 +5279,6 @@ fn a_mail_younger_than_the_grace_is_not_nudged() {
     t.idle("mayor");
     let mails = vec![OwedTest::mail("mail-1", "human", "2026-11-11T05:59:00Z")];
     success(&t.run(&[("mayor", Some(mails.clone()))], &[]));
-    assert!(t.read_inbox("mayor"));
     assert!(t.nudged().is_empty());
     // Two minutes after the mail it is past the grace; the session is still idle.
     t.now = "2026-11-11T06:01:01Z".into();
@@ -5063,6 +5347,25 @@ fn a_read_mail_is_forgotten() {
 }
 
 #[test]
+fn the_unread_mail_is_read_from_the_store_and_a_read_label_ends_it() {
+    let mut t = OwedTest::new();
+    t.idle("mayor");
+    let mut read = OwedTest::mail("mail-read", "human", "2026-11-11T05:55:00Z");
+    read["read"] = json!(true);
+    let unread = OwedTest::mail("mail-unread", "human", "2026-11-11T05:55:00Z");
+    let output = t.run(
+        &[("mayor", Some(vec![read, unread]))],
+        &[("mayor", 1, true)],
+    );
+    success(&output);
+    assert!(stdout(&output).contains("nudged: mayor: 1 unread mail\n"));
+    assert!(t.state().contains("mail-unread"), "{}", t.state());
+    assert!(!t.state().contains("mail-read\""), "{}", t.state());
+    // The run never asks gc for an inbox, which costs it seconds under load.
+    assert!(!t.read_inbox("mayor") && !t.read_inbox("liaison"));
+}
+
+#[test]
 fn the_liaison_is_nudged_as_the_mayor_is() {
     let mut t = OwedTest::new();
     t.idle("mayor");
@@ -5088,14 +5391,29 @@ fn the_liaison_is_nudged_as_the_mayor_is() {
 #[test]
 fn a_session_that_is_not_running_is_never_nudged() {
     let mut t = OwedTest::new();
-    // A closed mayor, an asleep liaison: neither runs. Nothing is read.
+    // A closed mayor, an asleep liaison: neither runs, so neither is nudged
+    // for mail it would otherwise owe a turn for.
     let mut closed = OwedTest::row("mayor", "active", "2026-11-11T05:00:00Z");
     closed["closed"] = json!(true);
     t.sessions.push(closed);
     t.sessions
         .push(OwedTest::row("liaison", "asleep", "2026-11-11T05:00:00Z"));
-    success(&t.run(&[], &[]));
-    assert!(!t.read_inbox("mayor") && !t.read_inbox("liaison"));
+    let owed = |id| vec![OwedTest::mail(id, "human", "2026-11-11T05:30:00Z")];
+    success(&t.run(
+        &[
+            ("mayor", Some(owed("mail-1"))),
+            ("liaison", Some(owed("mail-2"))),
+        ],
+        &[],
+    ));
+    // No nudge was even tried.
+    assert!(
+        !t.t.calls()
+            .iter()
+            .any(|call| call[..2] == ["session", "nudge"]),
+        "{:?}",
+        t.t.calls()
+    );
     assert!(t.nudged().is_empty());
     // No row at all is the same.
     t.sessions.clear();
@@ -5635,7 +5953,6 @@ impl SweepTest {
                     "mail",
                     "send",
                     "mayor",
-                    "--notify",
                     "--from",
                     "controller",
                     "--dedup",
@@ -5671,35 +5988,38 @@ fn several_checks_due_at_once_are_each_mailed() {
 }
 
 #[test]
-fn a_backlog_longer_than_the_case_s_time_is_mailed_over_runs_and_never_skipped() {
+fn a_backlog_longer_than_the_run_s_time_is_mailed_over_runs_and_never_skipped() {
     let mut t = SweepTest::new();
-    for id in ["wm-check", "wm-check2", "wm-check3"] {
+    for id in ["wm-check", "wm-check2", "wm-check3", "wm-check4"] {
         t.dated_as(id, "2026-11-11T00:00:00Z");
     }
-    // One send takes most of the case's minute, so no second is begun.
-    t.mail_delay = 31;
+    // Each send takes 55 s: after three, the run has less than a send's room
+    // and the nudge's left, so the fourth waits.
+    t.mail_delay = 55;
     let (output, declared) = run_declaring(&mut t, Some("check-due"));
     assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
     let told = stdout(&output);
     assert!(
-        told.contains("dated: 2 due check(s) left to the next run"),
+        told.contains("dated: 1 mail(s) left to the next run"),
         "{told}"
     );
     assert!(!told.contains("skipped: dated"), "{told}");
     assert!(declared.is_none(), "{declared:?}");
     let first = t.sends();
-    assert_eq!(first.len(), 1);
+    assert_eq!(first.len(), 3);
     // The next run passes over the mail already open and sends the rest.
-    t.messages
-        .push(json!({"metadata":{"mail.dedup_key": dedup_of(&first[0])}}));
+    for send in &first {
+        t.messages
+            .push(json!({"metadata":{"mail.dedup_key": dedup_of(send)}}));
+    }
     t.mail_delay = 0;
     success(&t.run(Some("check-due")));
     let sends = t.sends();
-    assert_eq!(sends.len(), 3);
+    assert_eq!(sends.len(), 4);
     assert!(
-        sends[1..]
+        first
             .iter()
-            .all(|send| dedup_of(send) != dedup_of(&first[0]))
+            .all(|send| dedup_of(send) != dedup_of(&sends[3]))
     );
 }
 

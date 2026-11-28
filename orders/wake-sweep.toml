@@ -12,7 +12,10 @@
 # queue holds ready work.
 # Each case of the sweep has a budget of its own inside the run's, so that a
 # slow read skips that case and not the run; a run that skipped a case ends 0
-# and declares itself partial. The timeout leaves the run room to grow, and still
+# and declares itself partial. The cases only judge; the run sends the mail
+# they found once all have run, each case's first before any case's second,
+# and leaves what its time does not allow to the next run, so that no case's
+# sends spend another case's time. The timeout leaves the run room to grow, and still
 # ends before the next run, five minutes on.
 [order]
 scope = "city"

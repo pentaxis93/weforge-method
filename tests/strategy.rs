@@ -397,7 +397,6 @@ fn a_standing_bead_a_hand_has_claimed_is_still_the_record() {
     let mut claimed = standing();
     claimed["status"] = json!("in_progress");
     claimed["assignee"] = json!("weforge-method.strategy");
-    claimed["metadata"]["weforge.charge.hand"] = json!("weforge-method.strategy");
     let t = StrategyTest::new(json!([claimed]), json!([]), json!([]));
     assert_exit(&t.run(&[]), 2, "2026-11-18T00:00:00Z");
     t.no_writes();
@@ -714,7 +713,7 @@ struct OwedTest {
 impl OwedTest {
     fn new() -> Self {
         let mut record = standing();
-        record["metadata"]["weforge.charge.hand"] = "weforge-method.serving".into();
+        record["assignee"] = "weforge-method.serving".into();
         record["metadata"]["weforge.strategy.changes"] = json!({
             "alpha": {"status":"open", "priority":2, "blocks":[], "at":"2026-11-18T00:00:00Z"},
             "beta": {"status":"closed", "priority":2, "blocks":[], "at":"2026-11-18T00:00:00Z"}
@@ -1018,21 +1017,19 @@ fn a_hand_s_mail_charged_on_the_standing_bead_is_not_listed() {
 }
 
 #[test]
-fn a_hand_s_mail_is_not_listed_once_its_close_removes_the_charge() {
+fn a_hand_s_mail_is_not_listed_once_its_close_releases_the_bead() {
     let standing_mail = |listing: &Value| {
         hook_rows(listing, "decision")
             .iter()
             .any(|row| row["record"] == "test-mail-standing")
     };
     let mut released = OwedTest::new();
-    let metadata = released.record["metadata"].as_object_mut().unwrap();
-    metadata.remove("weforge.charge.hand");
+    released.record["assignee"] = "".into();
     let unrecorded = released.listing(&[]);
     assert!(standing_mail(&unrecorded), "the test needs the mail listed");
 
     let mut released = OwedTest::new();
-    let metadata = released.record["metadata"].as_object_mut().unwrap();
-    metadata.remove("weforge.charge.hand");
+    released.record["assignee"] = "".into();
     released.record["comment_count"] = json!(1);
     released.comments["test-strategy"] = json!([{
         "id": "test-charge",

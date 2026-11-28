@@ -145,8 +145,6 @@
     "labels": [
       "alpha"
     ],
-    "metadata": {
-      "weforge.charge.hand": "weforge-method.different"
-    }
+    "assignee": "weforge-method.different"
   }
 ]

@@ -235,7 +235,7 @@ fn a_waiting_line_is_not_parked_idle_or_running() {
         let mut stores = waiting_part(&["closed"]);
         stores.city[0]["metadata"] = json!({"weforge.capacity.hold":"owner's decision"});
         stores.rigs[0].1[0]["status"] = status.into();
-        stores.rigs[0].1[0]["metadata"]["weforge.charge.hand"] = "waiting-hand".into();
+        stores.rigs[0].1[0]["assignee"] = "weforge-method.waiting-hand".into();
         let json = card_json(facts(&stores));
         let (stage, line) = card_line(&json);
         assert_eq!(stage, "merge", "{status}");
@@ -327,10 +327,10 @@ fn several_waiting_parts_keep_their_names_time_and_notes() {
 fn a_declined_wait_s_charged_round_is_not_counted_as_running() {
     let mut stores = waiting_part(&["in_progress"]);
     stores.rigs[0].1[0]["metadata"]["weforge.wait.declined"] = "2026-11-12T11:00:00Z".into();
-    stores.rigs[0].1[1]["metadata"] = json!({"weforge.charge.hand":"round-hand"});
+    stores.rigs[0].1[1]["assignee"] = "weforge-method.round-hand".into();
     // Another change's hand still counts, including when it shares the rig.
     let mut other = bead("other-hand", "task", "in_progress", &["other-change"], None);
-    other["metadata"] = json!({"weforge.charge.hand":"other-hand"});
+    other["assignee"] = "weforge-method.other-hand".into();
     stores.rigs[0].1.push(other);
     let json = card_json(facts(&stores));
     assert_eq!(card_line(&json).0, "merge");
@@ -353,7 +353,7 @@ fn a_city_merge_line_s_charged_round_is_not_counted_as_running() {
         "weforge.wait.declined":"2026-11-12T11:00:00Z"
     });
     let mut task = bead("cpart.1", "task", "in_progress", &[], Some("cpart"));
-    task["metadata"] = json!({"weforge.charge.hand":"round-hand"});
+    task["assignee"] = "weforge-method.round-hand".into();
     stores.city.extend([part, task]);
     let json = card_json(facts(&stores));
     let (stage, line) = card_line(&json);
@@ -364,7 +364,7 @@ fn a_city_merge_line_s_charged_round_is_not_counted_as_running() {
 
     // Bead ids are local to a store: the same id in another scope still counts.
     let mut other = bead("cpart.1", "task", "in_progress", &[], None);
-    other["metadata"] = json!({"weforge.charge.hand":"other-hand"});
+    other["assignee"] = "weforge-method.other-hand".into();
     stores.rigs.push(("workshop".into(), vec![other]));
     let json = card_json(facts(&stores));
     assert_eq!(json["running"]["hands"], 1);
@@ -442,8 +442,8 @@ fn rig_parts_with_extra_labels_count_progress_and_charged_hands() {
     let mut stores = build();
     rig_part(&mut stores, "part", "open", &["closed", "in_progress"]);
     stores.rigs[0].1[0]["labels"] = json!(["city-capacity", "member:workshop", "deploy"]);
-    stores.rigs[0].1[0]["metadata"] = json!({"weforge.charge.hand":"part-hand"});
-    stores.rigs[0].1[2]["metadata"] = json!({"weforge.charge.hand":"task-hand"});
+    stores.rigs[0].1[0]["assignee"] = "weforge-method.part-hand".into();
+    stores.rigs[0].1[2]["assignee"] = "weforge-method.task-hand".into();
     let result = facts(&stores);
     assert_eq!(result.lines[0].parts, (0, 1));
     assert_eq!(result.lines[0].tasks, Some((1, 2)));
@@ -630,18 +630,18 @@ fn queues_count_briefed_and_queued() {
 fn running_counts_rigs_building_hands_and_brainstorms() {
     let mut stores = build();
     stores.city[1]["status"] = "in_progress".into();
-    stores.city[2]["metadata"] = json!({"weforge.charge.hand":"plan-hand"});
+    stores.city[2]["assignee"] = "weforge-method.plan-hand".into();
     stores.city[2]["status"] = "open".into();
     rig_part(&mut stores, "part", "open", &["in_progress", "closed"]);
-    stores.rigs[0].1[0]["metadata"] = json!({"weforge.charge.hand":"part-hand"});
-    stores.rigs[0].1[1]["metadata"] = json!({"weforge.charge.hand":"task-hand"});
-    stores.rigs[0].1[2]["metadata"] = json!({"weforge.charge.hand":"closed-hand"});
+    stores.rigs[0].1[0]["assignee"] = "weforge-method.part-hand".into();
+    stores.rigs[0].1[1]["assignee"] = "weforge-method.task-hand".into();
+    stores.rigs[0].1[2]["assignee"] = "weforge-method.closed-hand".into();
     stores.rigs[0].1.extend([running_build(), running_build()]);
     stores
         .rigs
         .push(("second-shop".into(), vec![running_build()]));
     // A brainstorm's hand is counted under brainstorms, not again as a hand.
-    stores.city[1]["metadata"] = json!({"weforge.charge.hand":"brainstorm-hand"});
+    stores.city[1]["assignee"] = "weforge-method.brainstorm-hand".into();
     let result = pipeline(&stores, &|_| Ok(Some("city-capacity".into())));
     assert_eq!(result.running.builds, 2);
     assert_eq!(result.running.rigs, ["second-shop", "workshop"]);
@@ -655,10 +655,10 @@ fn the_standing_bead_is_no_line_and_the_liaison_no_hand() {
     // session holds no charge: the card reads the city as without them.
     let mut stores = build();
     stores.city[1]["status"] = "in_progress".into();
-    stores.city[2]["metadata"] = json!({"weforge.charge.hand":"plan-hand"});
+    stores.city[2]["assignee"] = "weforge-method.plan-hand".into();
     stores.city[2]["status"] = "open".into();
     rig_part(&mut stores, "part", "open", &["in_progress", "closed"]);
-    stores.rigs[0].1[0]["metadata"] = json!({"weforge.charge.hand":"part-hand"});
+    stores.rigs[0].1[0]["assignee"] = "weforge-method.part-hand".into();
     let resolve = |_: &Value| Ok(Some("city-capacity".to_owned()));
     let without = pipeline(&stores, &resolve);
 
@@ -1002,17 +1002,38 @@ fn a_phase_label_never_makes_a_city_child_a_part() {
 }
 
 #[test]
+fn a_bead_assigned_to_no_hand_is_no_running_hand() {
+    // A worker's session, the Mayor and the liaison hold beads too; only a
+    // hand's alias counts, and one alias counts once.
+    let mut stores = build();
+    let mut beads = Vec::new();
+    for (id, assignee) in [
+        ("worker", "weforge-method/superpowers.implementer-1"),
+        ("mayor", "mayor"),
+        ("liaison", "weforge-method.liaison"),
+        ("hand", "weforge-method.real-hand"),
+        ("again", "weforge-method.real-hand"),
+    ] {
+        let mut bead = bead(id, "task", "in_progress", &["route-audit"], None);
+        bead["assignee"] = assignee.into();
+        beads.push(bead);
+    }
+    stores.city.extend(beads);
+    assert_eq!(facts(&stores).running.hands, 1);
+}
+
+#[test]
 fn a_hand_charged_with_a_task_of_no_part_is_counted_once() {
     // A hand charged with an audit or a fix is at work as a part's hand is.
     let mut stores = build();
     let mut audit = bead("audit", "task", "in_progress", &["route-audit"], None);
-    audit["metadata"] = json!({"weforge.charge.hand":"audit-hand"});
+    audit["assignee"] = "weforge-method.audit-hand".into();
     let mut again = bead("again", "task", "open", &["route-audit"], None);
-    again["metadata"] = json!({"weforge.charge.hand":"audit-hand"});
+    again["assignee"] = "weforge-method.audit-hand".into();
     let mut deferred = bead("later", "task", "deferred", &[], None);
-    deferred["metadata"] = json!({"weforge.charge.hand":"deferred-hand"});
+    deferred["assignee"] = "weforge-method.deferred-hand".into();
     let mut member = bead("member", "epic", "open", &["member:workshop"], None);
-    member["metadata"] = json!({"weforge.charge.hand":"fix-hand"});
+    member["assignee"] = "weforge-method.fix-hand".into();
     stores.city.extend([audit, again, deferred]);
     stores.rigs.push(("workshop".into(), vec![member]));
     assert_eq!(facts(&stores).running.hands, 2);

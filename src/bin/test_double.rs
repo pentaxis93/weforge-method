@@ -214,6 +214,20 @@ fn answers(tool: &str, args: &[String]) {
         any[at + 1] = "*".into();
         serde_json::to_string(&(tool, any)).expect("a key")
     });
+    // A mail may be answered for any words: the key names its subject and body
+    // `*`, and the call's own words are in the log.
+    let worded =
+        (tool == "gc" && args.windows(2).any(|pair| pair == ["mail", "send"])).then(|| {
+            let mut any = args.to_vec();
+            for flag in ["-s", "-m"] {
+                if let Some(at) = any.iter().position(|arg| arg == flag)
+                    && at + 1 < any.len()
+                {
+                    any[at + 1] = "*".into();
+                }
+            }
+            serde_json::to_string(&(tool, any)).expect("a key")
+        });
     let mut pop = |key: &str| {
         fixture
             .get_mut(key)
@@ -221,7 +235,9 @@ fn answers(tool: &str, args: &[String]) {
             .filter(|answers| !answers.is_empty())
             .map(|answers| answers.remove(0))
     };
-    let answer = pop(&key).or_else(|| streamed.as_deref().and_then(&mut pop));
+    let answer = pop(&key)
+        .or_else(|| streamed.as_deref().and_then(&mut pop))
+        .or_else(|| worded.as_deref().and_then(&mut pop));
     let Some(answer) = answer else {
         eprintln!("Unexpected command: {key}");
         exit(99);

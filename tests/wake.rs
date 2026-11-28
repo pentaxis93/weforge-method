@@ -116,7 +116,12 @@ fn success(output: &Output) {
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
-    assert!(output.stderr.is_empty());
+    assert!(
+        output.stderr.is_empty(),
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
 }
 
 #[test]
@@ -624,13 +629,26 @@ fn a_charge_with_no_session_has_not_started() {
         json!({"sessions": []}),
     );
     let charge = json!({
-        "id": "wf-charge", "status": "open", "labels": ["loop-in-city"],
-        "metadata": {
-            "weforge.charge.hand": "loop-in-city-hand",
-            "weforge.charge.at": "2026-01-01T00:00:00Z",
-            "weforge.publish.slug": "loop-in-city"
-        }
+        "id": "wm-charge", "status": "open", "labels": ["loop-in-city"],
+        "assignee": "weforge-method.loop-in-city-hand", "comment_count": 1,
+        "metadata": {"weforge.publish.slug": "loop-in-city"}
     });
+    answer_json(
+        &mut t,
+        &[
+            "bd",
+            "--rig",
+            "weforge-method",
+            "comments",
+            "wm-charge",
+            "--json",
+        ],
+        json!([record_comment(
+            "weforge-method.loop-in-city-hand",
+            "alone",
+            "2026-01-01T00:00:00Z"
+        )]),
+    );
     answer_json(
         &mut t,
         &[
@@ -661,7 +679,7 @@ fn a_charge_with_no_session_has_not_started() {
     );
     open_mail(&mut t, json!([]));
     let body = format!(
-        "Hand loop-in-city-hand has not started.\nRead gc --city {} session peek loop-in-city-hand.",
+        "Hand weforge-method.loop-in-city-hand has not started.\nRead gc --city {} session peek weforge-method.loop-in-city-hand.",
         t.city.display()
     );
     t.answer(
@@ -673,7 +691,7 @@ fn a_charge_with_no_session_has_not_started() {
             "--from",
             "controller",
             "--dedup",
-            "weforge.wake.hand-not-started.d8560d678225",
+            "weforge.wake.hand-not-started.5a9284da7ce1",
             "-s",
             "loop-in-city: a hand has not started",
             "-m",
@@ -1780,6 +1798,16 @@ fn the_closed_state_survives_a_bad_later_event_and_ignores_old_sequences() {
     assert!(!String::from_utf8_lossy(&output.stderr).contains("private"));
 }
 
+/// A charge's record as a comment of the bead, in the fragment's form.
+fn record_comment(alias: &str, works: &str, at: &str) -> Value {
+    let works = match works {
+        "alone" => "alone",
+        _ => "with a person",
+    };
+    json!({"id":"c-record", "author":"mayor", "created_at":at,
+        "text": format!("Charge for {alias}\nWorks: {works}\nCharge: below\nDo the work.")})
+}
+
 // A sweep run answers only the calls this scenario permits. Repeated runs keep
 // the program's state, while giving each run a fresh strict command fixture.
 struct SweepTest {
@@ -1803,6 +1831,10 @@ struct SweepTest {
     skipped_runs: u32,
     // More mails the run may send, each by its case.
     also: Vec<String>,
+    // The comments of a bead, by its ID, as `gc bd comments` lists them.
+    comments: Vec<(String, Value)>,
+    // The alias the uncharged hand's mail is answered for.
+    uncharged: &'static str,
 }
 
 impl SweepTest {
@@ -1824,30 +1856,52 @@ impl SweepTest {
             mail_delay: 0,
             skipped_runs: 3,
             also: vec![],
+            comments: vec![],
+            uncharged: "weforge-method.late-hand",
         }
     }
 
-    // A second hand's charge, on a bead of its own, whose time is `at`.
-    fn late_charge(&mut self, at: Option<&str>) {
-        let mut metadata = json!({"weforge.charge.hand":"late-hand",
-            "weforge.publish.slug":"late-change"});
-        if let Some(at) = at {
-            metadata["weforge.charge.at"] = json!(at);
+    // A second hand's bead, whose charge's record is the comment `text`, made
+    // at `at`; with neither, a bead with no comment.
+    fn late_charge(&mut self, comment: Option<(&str, &str)>) {
+        self.beads.push(json!({"id":"wm-late", "status":"open",
+            "assignee":"weforge-method.late-hand", "labels":["late-change"],
+            "comment_count": u64::from(comment.is_some()),
+            "metadata":{"weforge.publish.slug":"late-change"}}));
+        if let Some((text, at)) = comment {
+            self.comments.push((
+                "wm-late".into(),
+                json!([{"id":"c-1", "author":"mayor", "text":text, "created_at":at}]),
+            ));
         }
-        self.beads.push(
-            json!({"id":"wm-late", "status":"open", "labels":["late-change"], "metadata":metadata}),
-        );
+    }
+
+    // A hand's bead whose charge's record says it works `works`, made at `at`.
+    fn charge_with(&mut self, status: &str, works: &str, at: &str) {
+        self.beads.push(json!({"id":"wm-charge", "status":status,
+            "assignee":"weforge-method.loop-in-city-hand", "labels":["loop-in-city"],
+            "comment_count": 1,
+            "metadata":{"weforge.publish.slug":"loop-in-city"}}));
+        self.comments.retain(|(id, _)| id != "wm-charge");
+        self.comments.push((
+            "wm-charge".into(),
+            json!([record_comment(
+                "weforge-method.loop-in-city-hand",
+                works,
+                at
+            )]),
+        ));
     }
 
     fn charge(&mut self, status: &str) {
-        self.beads.push(json!({"id":"wm-charge", "status":status, "labels":["loop-in-city"],
-            "metadata":{"weforge.charge.hand":"loop-in-city-hand", "weforge.charge.at":"2026-11-11T05:00:00Z",
-                "weforge.publish.slug":"loop-in-city"}}));
+        self.charge_with(status, "alone", "2026-11-11T05:00:00Z");
     }
 
     fn session(&mut self, state: &str, at: &str) {
-        self.sessions = vec![json!({"alias":"loop-in-city-hand", "closed":false,
-            "state":state, "last_active":at, "created_at":"2026-11-11T05:00:00Z"})];
+        self.sessions = vec![
+            json!({"alias":"weforge-method.loop-in-city-hand", "closed":false,
+            "state":state, "last_active":at, "created_at":"2026-11-11T05:00:00Z"}),
+        ];
     }
 
     fn run(&mut self, mail: Option<&str>) -> Output {
@@ -1936,6 +1990,13 @@ impl SweepTest {
         if let Some(case) = mail {
             mails.push(case.to_owned());
         }
+        for (id, comments) in &self.comments {
+            answer_json(
+                &mut self.t,
+                &["bd", "--rig", "weforge-method", "comments", id, "--json"],
+                comments.clone(),
+            );
+        }
         for case in &mails {
             let case = case.as_str();
             if case == "check-due" {
@@ -1948,18 +2009,18 @@ impl SweepTest {
                 "hand-gone" => "is gone",
                 "step-blocked" => "is blocked",
                 "check-down" => "is down",
-                "charge-malformed" => "is malformed",
+                "hand-uncharged" => "has no charge's record the sweep can read",
                 "meter-behind" => "reads behind",
                 "case-unwatched" => "is not being watched",
                 _ => panic!("unknown case"),
             };
             let identity = match case {
                 "step-blocked" => "wm-step",
-                "charge-malformed" => "wm-late",
+                "hand-uncharged" => self.uncharged,
                 "meter-behind" => "claude",
                 "check-down" => "machine",
                 "case-unwatched" => "checks",
-                _ => "loop-in-city-hand",
+                _ => "weforge-method.loop-in-city-hand",
             };
             let key = wake_key(case, identity);
             let subject = if case == "check-down" {
@@ -1968,15 +2029,16 @@ impl SweepTest {
                 "wake: Claude reads behind".into()
             } else if case == "case-unwatched" {
                 "wake: the checks case is not being watched".into()
-            } else if case == "charge-malformed" {
-                "late-change: a charge time is malformed".into()
+            } else if case == "hand-uncharged" {
+                // Its words are the program's: the tests read its facts.
+                "*".into()
             } else if case == "step-blocked" {
                 "loop-in-city: a step is blocked in weforge-method".into()
             } else {
                 format!("loop-in-city: a hand {words}")
             };
             let body = format!(
-                "Hand loop-in-city-hand {words}.\nRead gc --city {} session peek loop-in-city-hand.",
+                "Hand weforge-method.loop-in-city-hand {words}.\nRead gc --city {} session peek weforge-method.loop-in-city-hand.",
                 self.t.city.display()
             );
             let body = if case == "check-down" {
@@ -1991,11 +2053,8 @@ impl SweepTest {
                     "The checks case of the sweep was skipped at {} runs in a row, so it is not being watched.\nThe reason is on the skipped: checks line of the sweep's last run.",
                     self.skipped_runs
                 )
-            } else if case == "charge-malformed" {
-                format!(
-                    "The charge of hand late-hand has no weforge.charge.at the wake reads, so the sweep skips it. Record it as date -u +%Y-%m-%dT%H:%M:%SZ writes it.\nRead gc --city {} bd --rig weforge-method list --metadata-field weforge.charge.hand=late-hand.",
-                    self.t.city.display()
-                )
+            } else if case == "hand-uncharged" {
+                "*".into()
             } else if case == "step-blocked" {
                 format!(
                     "A step is blocked in weforge-method.\nRead gc --city {} bd --rig weforge-method list --label loop-in-city.",
@@ -2164,7 +2223,10 @@ fn a_key_holds_no_time() {
     let sends = t.sends();
     assert_eq!(sends.len(), 2);
     for send in &sends {
-        assert_eq!(dedup_of(send), wake_key("hand-quiet", "loop-in-city-hand"));
+        assert_eq!(
+            dedup_of(send),
+            wake_key("hand-quiet", "weforge-method.loop-in-city-hand")
+        );
     }
 }
 
@@ -2172,7 +2234,7 @@ fn a_key_holds_no_time() {
 fn a_closed_or_missing_session_is_gone() {
     for closed in [false, true] {
         let mut t = SweepTest::new();
-        t.charge("open");
+        t.charge("in_progress");
         t.session("active", "2026-11-11T06:00:00Z");
         success(&t.run(None));
         if closed {
@@ -2208,13 +2270,22 @@ fn a_bead_with_no_charge_is_never_reported() {
 }
 
 #[test]
-fn a_charge_on_a_bead_in_progress_or_blocked_is_swept() {
+fn a_bead_in_progress_or_blocked_with_no_session_is_gone() {
     for status in ["in_progress", "blocked"] {
         let mut t = SweepTest::new();
         t.charge(status);
-        success(&t.run(Some("hand-not-started")));
+        success(&t.run(Some("hand-gone")));
         assert_eq!(t.mails(), 1);
     }
+}
+
+#[test]
+fn a_bead_started_but_open_again_with_no_session_is_gone() {
+    // A claim's `started_at` says the hand once ran, as the old `seen` did.
+    let mut t = SweepTest::new();
+    t.charge("open");
+    t.beads[0]["started_at"] = json!("2026-11-11T05:10:00Z");
+    success(&t.run(Some("hand-gone")));
 }
 
 #[test]
@@ -2245,7 +2316,7 @@ fn a_hand_in_a_stopped_state_is_gone() {
         "failed-create",
     ] {
         let mut t = SweepTest::new();
-        t.charge("open");
+        t.charge("in_progress");
         t.session(state, "2026-11-11T06:00:00Z");
         success(&t.run(Some("hand-gone")));
     }
@@ -2258,14 +2329,11 @@ fn wait_on_proposal(t: &mut SweepTest) {
 }
 
 #[test]
-fn a_charged_bead_with_a_record_is_neither_quiet_nor_gone() {
+fn a_waiting_hand_is_reported_by_no_case() {
+    // The bead's wait's record holds a proposal, and no session is open: the
+    // hand claimed its bead, and any other bead would be reported gone.
     let mut t = SweepTest::new();
-    t.charge("open");
-    // The hand was seen, its charge is older than the limit, and its session
-    // is now closed: any other bead is reported gone.
-    t.session("active", "2026-11-11T05:59:00Z");
-    success(&t.run(None));
-    t.sessions[0]["closed"] = json!(true);
+    t.charge("in_progress");
     wait_on_proposal(&mut t);
     t.now = "2026-11-11T08:00:00Z".into();
 
@@ -2292,7 +2360,7 @@ fn a_charged_bead_with_no_record_whose_hand_is_quiet_is_reported_quiet() {
 #[test]
 fn a_record_removed_returns_the_bead_to_the_sweep() {
     let mut t = SweepTest::new();
-    t.charge("open");
+    t.charge("in_progress");
     t.session("active", "2026-11-11T05:59:00Z");
     success(&t.run(None));
     t.sessions[0]["closed"] = json!(true);
@@ -2312,33 +2380,21 @@ fn a_record_removed_returns_the_bead_to_the_sweep() {
 }
 
 #[test]
-fn a_hand_still_starting_is_not_gone_and_has_not_started_only_past_the_limit() {
+fn a_starting_session_is_neither_gone_nor_unstarted() {
     // Gas City lists a session it has reserved or is creating as start-pending
-    // or creating; a hand charged at once is in that state at the next sweep.
+    // or creating, and wakes an asleep hand through the same states.
     for state in ["start-pending", "creating", "a-state-gas-city-adds"] {
-        let mut t = SweepTest::new();
-        t.charge("open");
-        t.now = "2026-11-11T05:02:00Z".into();
-        t.session(state, "0001-01-01T00:00:00Z");
-        success(&t.run(None));
-        assert_eq!(t.mails(), 0, "{state}");
-        t.now = "2026-11-11T06:00:00Z".into();
-        success(&t.run(Some("hand-not-started")));
+        for status in ["open", "in_progress"] {
+            let mut t = SweepTest::new();
+            t.charge(status);
+            t.session(state, "0001-01-01T00:00:00Z");
+            for now in ["2026-11-11T05:02:00Z", "2026-11-11T06:00:00Z"] {
+                t.now = now.into();
+                success(&t.run(None));
+            }
+            assert_eq!(t.mails(), 0, "{state} {status}");
+        }
     }
-}
-
-#[test]
-fn a_hand_seen_and_starting_again_is_not_gone() {
-    // Gas City wakes an asleep hand through start-pending and creating.
-    let mut t = SweepTest::new();
-    t.charge("open");
-    t.session("active", "2026-11-11T05:59:00Z");
-    success(&t.run(None));
-    for state in ["start-pending", "creating"] {
-        t.session(state, "0001-01-01T00:00:00Z");
-        success(&t.run(None));
-    }
-    assert_eq!(t.mails(), 0);
 }
 
 #[test]
@@ -2355,12 +2411,12 @@ fn a_charge_without_its_rig_s_prefix_finds_the_rig_s_hand() {
     // The Mayor recorded the city form of a rig hand's alias; the session is
     // listed under the rig's prefix.
     let mut t = SweepTest::new();
-    t.charge("open");
+    t.charge("in_progress");
     t.session("active", "2026-11-11T05:59:00Z");
-    t.sessions[0]["alias"] = json!("weforge-method/loop-in-city-hand");
+    t.sessions[0]["alias"] = json!("weforge-method/weforge-method.loop-in-city-hand");
     success(&t.run(None));
     assert_eq!(t.mails(), 0);
-    // Gone once it closes, as any hand once seen.
+    // Gone once it closes, its bead being in progress.
     t.sessions[0]["closed"] = json!(true);
     success(&t.run(Some("hand-gone")));
 }
@@ -2372,7 +2428,7 @@ fn a_charge_s_exact_alias_is_its_hand_before_a_rig_s_of_the_same_name() {
     t.charge("open");
     t.session("active", "2026-11-11T05:59:00Z");
     t.sessions.push(
-        json!({"alias":"weforge-method/loop-in-city-hand", "closed":false,
+        json!({"alias":"weforge-method/weforge-method.loop-in-city-hand", "closed":false,
         "state":"asleep", "last_active":"0001-01-01T00:00:00Z",
         "created_at":"2026-11-10T05:00:00Z"}),
     );
@@ -2387,59 +2443,389 @@ fn a_closed_charge_ends_its_episode() {
     success(&t.run(Some("hand-not-started")));
     t.beads.clear();
     success(&t.run(None));
-    t.charge("open");
-    t.beads[0]["metadata"]["weforge.charge.at"] = json!("2026-11-11T05:01:00Z");
+    t.charge_with("open", "alone", "2026-11-11T05:01:00Z");
     success(&t.run(Some("hand-not-started")));
     assert_eq!(t.mails(), 2);
 }
 
+const LATE_RECORD: &str = "Charge for weforge-method.late-hand\nWorks: alone\nCharge: below\nx";
+
 #[test]
-fn a_charge_time_the_wake_cannot_read_is_skipped_and_mailed_at_each_run() {
-    // A time without seconds stopped the whole sweep for six hours.
-    for at in [
-        Some("2026-11-11T05:00Z"),
-        Some("private invalid timestamp"),
+fn a_charge_the_wake_cannot_read_is_mailed_as_uncharged_at_each_run() {
+    // A record the form does not allow, a time that is no time, and no
+    // comment at all each leave the hand uncharged.
+    for comment in [
+        Some((
+            "Charge for weforge-method.late-hand\nWorks: private words",
+            "2026-11-11T05:00:00Z",
+        )),
+        Some((LATE_RECORD, "private invalid timestamp")),
         None,
     ] {
         let mut t = SweepTest::new();
-        t.late_charge(at);
-        let output = t.run(Some("charge-malformed"));
+        t.late_charge(comment);
+        let output = t.run(Some("hand-uncharged"));
         success(&output);
-        if let Some(at) = at {
-            assert!(!String::from_utf8_lossy(&output.stdout).contains(at));
-        }
         t.now = "2026-11-11T06:05:00Z".into();
-        success(&t.run(Some("charge-malformed")));
+        success(&t.run(Some("hand-uncharged")));
         assert_eq!(t.mails(), 2);
-        let recorded: Value =
-            serde_json::from_slice(&fs::read(t.t.state.join("wake-sweep.json")).unwrap()).unwrap();
-        if let Some(at) = at {
-            assert!(!recorded.to_string().contains(at), "{recorded}");
-        }
+        let recorded = sweep_state(&t).to_string();
+        assert!(!stdout(&output).contains("private"), "{}", stdout(&output));
+        assert!(!recorded.contains("private"), "{recorded}");
     }
 }
 
 #[test]
-fn a_charge_time_the_wake_cannot_read_stops_no_other_report() {
+fn a_charge_the_wake_cannot_read_stops_no_other_report() {
     let mut t = SweepTest::new();
-    t.late_charge(Some("2026-11-11T05:00Z"));
+    t.late_charge(None);
     t.charge("open");
-    t.also = vec!["charge-malformed".into()];
+    t.also = vec!["hand-uncharged".into()];
     success(&t.run(Some("hand-not-started")));
     assert_eq!(t.mails(), 2);
 }
 
 #[test]
-fn a_charge_time_made_readable_ends_its_episode() {
+fn a_charge_made_readable_ends_its_episode() {
     let mut t = SweepTest::new();
-    t.late_charge(Some("2026-11-11T05:00Z"));
-    success(&t.run(Some("charge-malformed")));
-    t.beads[0]["metadata"]["weforge.charge.at"] = json!("2026-11-11T05:59:00Z");
+    t.late_charge(Some((
+        "Charge for weforge-method.late-hand\nWorks: sometimes",
+        "2026-11-11T05:59:00Z",
+    )));
+    success(&t.run(Some("hand-uncharged")));
+    // The Mayor writes the record, and the bead has one more comment.
+    t.beads[0]["comment_count"] = json!(2);
+    t.comments[0].1 = json!([{"id":"c-2", "author":"mayor", "text":LATE_RECORD,
+        "created_at":"2026-11-11T05:59:00Z"}]);
     success(&t.run(None));
-    t.beads[0]["metadata"]["weforge.charge.at"] = json!("2026-11-11T05:59Z");
+    // A newer record that cannot be read leaves the hand uncharged again.
+    t.beads[0]["comment_count"] = json!(3);
+    t.comments[0].1 = json!([{"id":"c-3", "author":"mayor",
+        "text":"Charge for weforge-method.late-hand\nWorks: sometimes",
+        "created_at":"2026-11-11T06:00:00Z"}]);
     t.now = "2026-11-11T06:10:00Z".into();
-    success(&t.run(Some("charge-malformed")));
+    success(&t.run(Some("hand-uncharged")));
     assert_eq!(t.mails(), 2);
+}
+
+#[test]
+fn a_person_s_hand_is_never_quiet() {
+    // A hand a person works in, and a hand whose record cannot be read, are
+    // a person's: their sessions are as idle as a person's may be.
+    let mut t = SweepTest::new();
+    t.charge_with("in_progress", "with a person", "2026-11-11T05:00:00Z");
+    t.session("active", "2026-11-11T01:00:00Z");
+    t.now = "2026-11-11T09:00:00Z".into();
+    success(&t.run(None));
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
+    // The record is replaced by one that says alone, and the same idleness is
+    // quiet.
+    t.charge_with("in_progress", "alone", "2026-11-11T05:00:00Z");
+    t.beads.remove(0);
+    t.beads[0]["comment_count"] = json!(2);
+    success(&t.run(Some("hand-quiet")));
+    assert_eq!(t.mails(), 1);
+}
+
+/// The facts an uncharged hand's mail carries, where a reader finds them: its
+/// dedup key names the case and the alias, and its words name the alias, with
+/// nothing else asserted of them.
+fn assert_uncharged_mail(t: &SweepTest, alias: &str) {
+    let key = wake_key("hand-uncharged", alias);
+    let sends = t.sends();
+    let send = sends
+        .iter()
+        .find(|args| {
+            args.windows(2)
+                .any(|pair| pair[0] == "--dedup" && pair[1] == key)
+        })
+        .unwrap_or_else(|| panic!("no mail for {key}: {sends:?}"));
+    let after = |flag: &str| {
+        let at = send.iter().position(|arg| arg == flag).unwrap();
+        send[at + 1].clone()
+    };
+    let (subject, body) = (after("-s"), after("-m"));
+    assert!(body.contains(alias), "{body}");
+    for words in [&subject, &body] {
+        assert!(!words.contains('\u{2014}'), "{words}");
+    }
+}
+
+#[test]
+fn a_hand_s_beads_are_each_judged_by_their_own_record() {
+    // The first bead's record says alone and the second's says with a person:
+    // the hand is quiet on the first, and the second's record does not hide it.
+    let mut t = SweepTest::new();
+    t.charge_with("in_progress", "alone", "2026-11-11T05:00:00Z");
+    t.beads.push(json!({"id":"wm-second", "status":"open",
+        "assignee":"weforge-method.loop-in-city-hand", "comment_count": 1}));
+    t.comments.push((
+        "wm-second".into(),
+        json!([record_comment(
+            "weforge-method.loop-in-city-hand",
+            "with a person",
+            "2026-11-11T05:30:00Z"
+        )]),
+    ));
+    t.session("active", "2026-11-11T01:00:00Z");
+    success(&t.run(Some("hand-quiet")));
+    assert_eq!(t.mails(), 1);
+}
+
+#[test]
+fn a_second_bead_s_missing_or_unreadable_record_is_not_hidden_by_the_first() {
+    let record = ("wm-late", LATE_RECORD, "2026-11-11T05:59:00Z");
+    // The second bead has no comment, and then a newer record it cannot read.
+    for second in [
+        None,
+        Some((
+            "Charge for weforge-method.late-hand\nWorks: sometimes",
+            "2026-11-11T05:59:30Z",
+        )),
+    ] {
+        let mut t = SweepTest::new();
+        t.late_charge(Some((record.1, record.2)));
+        t.beads.push(json!({"id":"wm-late-2", "status":"open",
+            "assignee":"weforge-method.late-hand",
+            "comment_count": u64::from(second.is_some())}));
+        if let Some((text, at)) = second {
+            t.comments.push((
+                "wm-late-2".into(),
+                json!([{"id":"c-1", "author":"mayor", "text":text, "created_at":at}]),
+            ));
+        }
+        success(&t.run(Some("hand-uncharged")));
+        assert_eq!(t.mails(), 1);
+        assert_uncharged_mail(&t, "weforge-method.late-hand");
+    }
+}
+
+#[test]
+fn a_hand_with_two_beads_that_are_both_uncharged_is_mailed_once() {
+    let mut t = SweepTest::new();
+    t.late_charge(None);
+    t.beads.push(json!({"id":"wm-late-2", "status":"open",
+        "assignee":"weforge-method.late-hand", "comment_count": 0}));
+    success(&t.run(Some("hand-uncharged")));
+    assert_eq!(t.mails(), 1);
+}
+
+#[test]
+fn a_bead_assigned_to_another_hand_takes_none_of_the_first_s_record() {
+    // The bead's comments are read once, and only the first hand has a record
+    // among them. When the bead is assigned to a second hand with no new
+    // comment, the second hand is uncharged and the first's record is no
+    // answer for it.
+    let mut t = SweepTest::new();
+    t.charge_with("open", "alone", "2026-11-11T05:00:00Z");
+    t.session("active", "2026-11-11T01:00:00Z");
+    t.now = "2026-11-11T09:00:00Z".into();
+    success(&t.run(Some("hand-quiet")));
+    assert_eq!(comment_reads(&t), 1);
+    t.sessions.clear();
+    t.beads[0]["assignee"] = json!("weforge-method.late-hand");
+    success(&t.run(Some("hand-uncharged")));
+    assert_eq!(comment_reads(&t), 1, "the count stood");
+    assert_uncharged_mail(&t, "weforge-method.late-hand");
+}
+
+fn comment_reads(t: &SweepTest) -> usize {
+    t.t.calls()
+        .iter()
+        .filter(|args| args[0] == "bd" && args.iter().any(|arg| arg == "comments"))
+        .count()
+}
+
+#[test]
+fn the_record_is_read_again_only_when_its_comments_change() {
+    let mut t = SweepTest::new();
+    t.charge("open");
+    t.session("active", "2026-11-11T05:59:00Z");
+    success(&t.run(None));
+    assert_eq!(comment_reads(&t), 1);
+    success(&t.run(None));
+    success(&t.run(None));
+    assert_eq!(comment_reads(&t), 1, "the count stood");
+    // A comment is added: the record is read again, and the newer one governs.
+    t.beads[0]["comment_count"] = json!(2);
+    t.session("active", "2026-11-11T05:30:00Z");
+    success(&t.run(Some("hand-quiet")));
+    assert_eq!(comment_reads(&t), 2);
+    // A bead with no comments has no record and costs no read.
+    let mut t = SweepTest::new();
+    t.late_charge(None);
+    success(&t.run(Some("hand-uncharged")));
+    assert_eq!(comment_reads(&t), 0);
+}
+
+const CLOSED_BY_ALIAS: [&str; 11] = [
+    "bd",
+    "list",
+    "--json",
+    "-n",
+    "0",
+    "--status",
+    "closed",
+    "--assignee",
+    "weforge-method.late-hand",
+    "--limit",
+    "1",
+];
+
+impl SweepTest {
+    // A session of the hand agent whose alias holds no bead, and the closed
+    // beads that alias had.
+    fn beadless_hand(&mut self, closed: Value) {
+        self.sessions = vec![json!({"alias":"weforge-method.late-hand",
+            "template":"weforge-method.hand", "closed":false, "state":"active",
+            "last_active":"2026-11-11T05:59:00Z", "created_at":"2026-11-11T05:00:00Z"})];
+        self.replaced.push((
+            CLOSED_BY_ALIAS.to_vec(),
+            json!({"stdout": closed.to_string()}),
+        ));
+    }
+}
+
+#[test]
+fn a_hand_session_that_holds_no_bead_is_uncharged() {
+    let mut t = SweepTest::new();
+    t.beadless_hand(json!([]));
+    let out = t.run(Some("hand-uncharged"));
+    success(&out);
+    assert_eq!(t.mails(), 1, "{}", stdout(&out));
+    assert_uncharged_mail(&t, "weforge-method.late-hand");
+    // A bead that closed before the session began does not charge it.
+    let mut t = SweepTest::new();
+    t.beadless_hand(json!([{"id":"wm-old", "closed_at":"2026-11-10T05:00:00Z"}]));
+    success(&t.run(Some("hand-uncharged")));
+}
+
+#[test]
+fn a_session_with_the_alias_of_an_assigned_hand_s_short_name_is_still_judged() {
+    // The city's hand holds the bead; a rig's hand of the same short name holds
+    // none, and the other's bead does not hide its missing charge.
+    let rig_alias = "workshop/weforge-method.loop-in-city-hand";
+    let mut t = SweepTest::new();
+    t.charge("open");
+    t.session("active", "2026-11-11T05:59:00Z");
+    t.sessions
+        .push(json!({"alias":rig_alias, "template":"weforge-method.hand",
+        "closed":false, "state":"active", "last_active":"2026-11-11T05:59:00Z",
+        "created_at":"2026-11-11T05:00:00Z"}));
+    t.uncharged = rig_alias;
+    t.replaced.push((
+        vec![
+            "bd",
+            "--rig",
+            "workshop",
+            "list",
+            "--json",
+            "-n",
+            "0",
+            "--status",
+            "closed",
+            "--assignee",
+            rig_alias,
+            "--limit",
+            "1",
+        ],
+        json!({"stdout":"[]"}),
+    ));
+    let out = t.run(Some("hand-uncharged"));
+    success(&out);
+    assert_eq!(t.mails(), 1, "{}", stdout(&out));
+    assert_uncharged_mail(&t, rig_alias);
+}
+
+fn closed_reads(t: &SweepTest) -> usize {
+    t.t.calls()
+        .iter()
+        .filter(|args| args[0] == "bd" && args.iter().any(|arg| arg == "closed"))
+        .count()
+}
+
+fn rig_hand(alias: &str) -> Value {
+    json!({"alias":alias, "template":"weforge-method.hand", "closed":false,
+        "state":"active", "last_active":"2026-11-11T05:59:00Z",
+        "created_at":"2026-11-11T05:00:00Z"})
+}
+
+#[test]
+fn the_one_session_an_unprefixed_assignment_names_holds_the_bead() {
+    // The charge names the hand without its rig's prefix, and one open session
+    // is so listed: it holds the bead and is read for no closed bead.
+    let mut t = SweepTest::new();
+    t.charge("open");
+    t.sessions = vec![rig_hand("workshop/weforge-method.loop-in-city-hand")];
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
+    assert_eq!(closed_reads(&t), 0);
+}
+
+#[test]
+fn two_sessions_an_unprefixed_assignment_names_leave_it_with_neither() {
+    // The name is ambiguous, so neither session holds the bead: each is read
+    // for the beads it closed, as a hand that holds none. The charge is fresh,
+    // so the hand is not yet unstarted.
+    let mut t = SweepTest::new();
+    t.charge_with("open", "alone", "2026-11-11T05:59:30Z");
+    t.sessions = vec![
+        rig_hand("workshop/weforge-method.loop-in-city-hand"),
+        rig_hand("annex/weforge-method.loop-in-city-hand"),
+    ];
+    for rig in ["workshop", "annex"] {
+        t.replaced.push((
+            vec![
+                "bd",
+                "--rig",
+                rig,
+                "list",
+                "--json",
+                "-n",
+                "0",
+                "--status",
+                "closed",
+                "--assignee",
+                if rig == "workshop" {
+                    "workshop/weforge-method.loop-in-city-hand"
+                } else {
+                    "annex/weforge-method.loop-in-city-hand"
+                },
+                "--limit",
+                "1",
+            ],
+            json!({"stdout":"[]"}),
+        ));
+    }
+    t.uncharged = "workshop/weforge-method.loop-in-city-hand";
+    t.also = vec!["hand-uncharged".into()];
+    let out = t.run(None);
+    success(&out);
+    assert_eq!(closed_reads(&t), 2, "{}", stdout(&out));
+}
+
+#[test]
+fn a_hand_whose_bead_closed_is_not_uncharged() {
+    let mut t = SweepTest::new();
+    t.beadless_hand(json!([{"id":"wm-done", "closed_at":"2026-11-11T05:30:00Z"}]));
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
+}
+
+#[test]
+fn a_session_whose_alias_holds_a_bead_is_read_for_no_closed_bead() {
+    let mut t = SweepTest::new();
+    t.charge("open");
+    t.session("active", "2026-11-11T05:59:00Z");
+    t.sessions[0]["template"] = json!("weforge-method.hand");
+    success(&t.run(None));
+    let closed =
+        t.t.calls()
+            .iter()
+            .filter(|args| args[0] == "bd" && args.iter().any(|arg| arg == "closed"))
+            .count();
+    assert_eq!(closed, 0);
 }
 
 impl SweepTest {
@@ -2730,28 +3116,31 @@ fn a_case_past_its_own_time_is_skipped() {
 fn a_case_past_the_run_s_time_is_skipped() {
     let mut t = SweepTest::new();
     t.blocked();
+    t.charge("open");
+    // The hand has a second bead, so that its records take two reads.
+    t.beads.push(json!({"id":"wm-second", "status":"open",
+        "assignee":"weforge-method.loop-in-city-hand", "comment_count": 1}));
+    t.comments.push((
+        "wm-second".into(),
+        json!([record_comment(
+            "weforge-method.loop-in-city-hand",
+            "alone",
+            "2026-11-11T05:00:00Z"
+        )]),
+    ));
+    t.session("active", "2026-11-11T05:59:30Z");
     t.checks("down");
     t.also.push("check-down".into());
-    // Three shared reads, each just inside its 30-second bound, leave the run
-    // 13 of its 100 seconds. Owed and hands finish at once; the parks send
-    // then runs into the run's deadline, though its own ceiling is 30
-    // seconds; and checks and room come to a run with no time left.
+    // The shared reads, each just inside its bound, spend 145 of the run's 210
+    // seconds, and the hands' reads of its records 43 more (29 and 14, inside
+    // the case's 45), which leaves the run 22. Owed and hands finish in their
+    // time; the parks send then runs into the run's deadline, though its own
+    // ceiling is 30 seconds; and checks and room come to a run with no time
+    // left.
     t.mail_delay = 60;
-    t.replaced.push((
-        vec!["rig", "list", "--json"],
-        json!({"sleep_secs": 29, "stdout": json!({"rigs":[
-            {"name":"weforge-method", "prefix":"wm", "hq":false},
-            {"name":"weforge", "prefix":"wf", "hq":true}
-        ]}).to_string()}),
-    ));
-    t.replaced.push((
-        SESSION_LIST.to_vec(),
-        json!({"sleep_secs": 29, "stdout": json!({"sessions":[]}).to_string()}),
-    ));
-    t.replaced.push((
-        MAYOR_OPEN_MAIL.to_vec(),
-        json!({"sleep_secs": 29, "stdout": "[]"}),
-    ));
+    slow_reads(&mut t, &json!([]));
+    slow_comments(&mut t, "wm-charge", 29);
+    slow_comments(&mut t, "wm-second", 14);
     let (output, declared) = run_declaring(&mut t, Some("step-blocked"));
     assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
     let told = stdout(&output);
@@ -2847,22 +3236,22 @@ fn a_case_skipped_for_the_run_s_time_is_told_all_the_same() {
     // The checks case has been skipped twice, so this run holds back the
     // tell's time from the cases after the core. The shared reads spend past
     // their part of the budget, so the cases after the core are skipped for the
-    // run's time, and the tell is sent in the time held back, inside the 100 s
+    // run's time, and the tell is sent in the time held back, inside the 210 s
     // budget.
     fs::write(
         t.t.state.join("wake-sweep.json"),
         json!({"skips": {"checks": 2}}).to_string(),
     )
     .unwrap();
-    slow_shared_reads(&mut t, 29, &json!([]));
+    slow_shared_reads(&mut t, &json!([]));
     t.checks = Some(json!({"sleep_secs": 40, "stdout": "{}"}));
     let started = Instant::now();
     let (output, declared) = run_declaring(&mut t, Some("case-unwatched"));
     let took = started.elapsed();
     assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
     assert!(
-        took < Duration::from_secs(100),
-        "the run took {took:?}, past its 100 s budget"
+        took < Duration::from_secs(210),
+        "the run took {took:?}, past its 210 s budget"
     );
     assert!(
         output.stderr.is_empty(),
@@ -2882,9 +3271,47 @@ fn a_case_skipped_for_the_run_s_time_is_told_all_the_same() {
     assert!(scopes_of(&declared.unwrap()).contains(&"checks"));
 }
 
-/// Make the three shared reads of the sweep (the rig list, the session list and
-/// the Mayor's open mail, which answers `open_mail`) take `seconds` each.
-fn slow_shared_reads(t: &mut SweepTest, seconds: u64, open_mail: &Value) {
+/// The scopes' open beads, as the sweep reads them.
+const CITY_BEADS: [&str; 7] = [
+    "bd",
+    "list",
+    "--json",
+    "-n",
+    "0",
+    "--status",
+    "open,in_progress,blocked",
+];
+const RIG_BEADS: [&str; 9] = [
+    "bd",
+    "--rig",
+    "weforge-method",
+    "list",
+    "--json",
+    "-n",
+    "0",
+    "--status",
+    "open,in_progress,blocked",
+];
+
+/// Make the sweep's reads take their time. Each shared read, the rig list,
+/// the session list, the two scopes' open beads and the Mayor's open mail,
+/// which answers `open_mail`, takes 29 of its 30 seconds bound: 145 of the
+/// run's 210. The hands' read of the one hand's record takes 29 more, so that
+/// 174 are spent when the cases after the core begin, past the 150 that remain
+/// to them once a tell's 60 is held back, with 36 left. The run has one hand,
+/// with a recent session and a record that says it works alone.
+fn slow_shared_reads(t: &mut SweepTest, open_mail: &Value) {
+    t.charge("open");
+    t.session("active", "2026-11-11T05:59:30Z");
+    slow_reads(t, open_mail);
+    slow_comments(t, "wm-charge", 29);
+}
+
+/// The answers of the shared reads, each after 29 seconds, with the beads and
+/// sessions the scenario holds.
+fn slow_reads(t: &mut SweepTest, open_mail: &Value) {
+    let rig = json!(t.beads);
+    let sessions = json!({"sessions": t.sessions});
     for (args, stdout) in [
         (
             vec!["rig", "list", "--json"],
@@ -2892,12 +3319,29 @@ fn slow_shared_reads(t: &mut SweepTest, seconds: u64, open_mail: &Value) {
                            {"name":"weforge", "prefix":"wf", "hq":true}]})
             .to_string(),
         ),
-        (SESSION_LIST.to_vec(), json!({"sessions":[]}).to_string()),
+        (SESSION_LIST.to_vec(), sessions.to_string()),
+        (CITY_BEADS.to_vec(), "[]".into()),
+        (RIG_BEADS.to_vec(), rig.to_string()),
         (MAYOR_OPEN_MAIL.to_vec(), open_mail.to_string()),
     ] {
         t.replaced
-            .push((args, json!({"sleep_secs": seconds, "stdout": stdout})));
+            .push((args, json!({"sleep_secs": 29, "stdout": stdout})));
     }
+}
+
+/// A bead's comments, read after `seconds`.
+fn slow_comments(t: &mut SweepTest, id: &'static str, seconds: u64) {
+    let comments = t
+        .comments
+        .iter()
+        .find(|(held, _)| held == id)
+        .unwrap()
+        .1
+        .clone();
+    t.replaced.push((
+        vec!["bd", "--rig", "weforge-method", "comments", id, "--json"],
+        json!({"sleep_secs": seconds, "stdout": comments.to_string()}),
+    ));
 }
 
 #[test]
@@ -2909,9 +3353,9 @@ fn a_tell_that_is_due_does_not_starve_the_core_cases() {
         json!({"skips": {"checks": 2}}).to_string(),
     )
     .unwrap();
-    // The shared reads take 45 s, past the 40 s that remain to the cases after
-    // the core once the tell's 60 s is held back, and inside the 100 s budget.
-    slow_shared_reads(&mut t, 15, &json!([]));
+    // The reads take 174 s, past the 150 s that remain to the cases after the
+    // core once the tell's 60 s is held back, and inside the 210 s budget.
+    slow_shared_reads(&mut t, &json!([]));
     t.checks = Some(unavailable());
     let (output, declared) = run_declaring(&mut t, Some("case-unwatched"));
     assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
@@ -2940,11 +3384,10 @@ fn a_tell_already_open_holds_back_no_time() {
     )
     .unwrap();
     // The Mayor's mail for the case is open, so the send would be suppressed.
-    // The shared reads leave 55 s: the checks case runs only if no time is held
-    // back for a tell that cannot be sent.
+    // The reads leave 36 s: the checks case runs only if no time is held back
+    // for a tell that cannot be sent.
     slow_shared_reads(
         &mut t,
-        15,
         &json!([{"metadata": {"mail.dedup_key": wake_key("case-unwatched", "checks")}}]),
     );
     success(&t.run(None));
@@ -2969,11 +3412,11 @@ fn a_skipped_case_leaves_its_state_as_it_was() {
     let output = t.run(Some("hand-quiet"));
     assert_eq!(output.status.code(), Some(0));
     assert!(stdout(&output).contains("skipped: hands: "));
-    assert!(sweep_state(&t).get("hands").is_none());
-    // The next run completes the case and records the hand.
+    assert!(sweep_state(&t).get("charges").is_none());
+    // The next run completes the case and records what it read of the hand.
     t.mail_failure = false;
     success(&t.run(Some("hand-quiet")));
-    assert!(sweep_state(&t)["hands"]["loop-in-city-hand"]["seen"] == true);
+    assert_eq!(sweep_state(&t)["charges"]["wm-charge"]["comments"], 1);
 }
 
 #[test]
@@ -3967,11 +4410,6 @@ impl SweepTest {
         } else {
             self.beads.push(bead);
         }
-    }
-
-    /// The first dated check, wherever it is.
-    fn the_check(&self) -> &Value {
-        self.checks_made().next().expect("no dated check")
     }
 
     fn checks_made(&self) -> impl Iterator<Item = &Value> {

@@ -17,9 +17,7 @@
     "labels": [
       "alpha"
     ],
-    "metadata": {
-      "weforge.charge.hand": "example/weforge-method.elsewhere"
-    }
+    "assignee": "example/weforge-method.elsewhere"
   },
   {
     "id": "test-park",

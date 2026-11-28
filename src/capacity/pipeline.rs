@@ -8,6 +8,7 @@ use std::time::Duration;
 use serde_json::Value;
 
 use super::Env;
+use crate::charge::is_hand_alias;
 use crate::process;
 use crate::wait::Record;
 
@@ -250,13 +251,14 @@ pub fn pipeline(
             if has_label(bead, "phase:brainstorm") && bead["status"] == "in_progress" {
                 brainstorms += 1;
             }
-            // Every charged hand at work, whatever its charge, counted once;
-            // a brainstorm's hand is counted under brainstorms instead.
+            // Every hand at work, whatever its charge, counted once by the
+            // alias its bead is assigned to; a brainstorm's hand is counted
+            // under brainstorms instead.
             if matches!(
                 text(bead, "status"),
                 Some("open" | "in_progress" | "blocked")
             ) && !has_label(bead, "phase:brainstorm")
-                && let Some(hand) = text(&bead["metadata"], "weforge.charge.hand")
+                && let Some(hand) = text(bead, "assignee").filter(|alias| is_hand_alias(alias))
                 && Record::read(bead).proposal.is_none()
             {
                 hands.push((hand, bead, scope));

@@ -807,7 +807,7 @@ fn a_running_build_is_resolved_without_relisting_a_scope() {
     rows[3]["status"] = "in_progress".into();
     city.city_rows(rows);
     let rig = json!([
-        {"id":"rig-part", "issue_type":"epic", "status":"open", "labels":["city-capacity","member:workshop"],"metadata":{"weforge.charge.hand":"worker"}},
+        {"id":"rig-part", "issue_type":"epic", "status":"open", "labels":["city-capacity","member:workshop"],"assignee":"weforge-method.worker"},
         {"id":"rig-task", "issue_type":"task", "status":"closed", "parent":"rig-part", "labels":["city-capacity"]},
         {"id":"rig-task2", "issue_type":"task", "status":"in_progress", "parent":"rig-part", "labels":["city-capacity"]},
         {"id":"rig-root", "status":"open", "metadata":{"gc.kind":"workflow","gc.input_convoy_id":"rig-convoy"}}

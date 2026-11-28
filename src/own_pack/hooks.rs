@@ -295,7 +295,7 @@ pub fn derive(
     }
     // A hand charged on the standing bead served the tool, and the Mayor
     // records its serving. Its charge's record stays on the bead after the
-    // close of the hand removes the charge's metadata.
+    // close of the hand releases the bead's assignment.
     let served_tool: BTreeSet<&str> = facts
         .standing_id
         .and_then(|id| facts.comments.get(id))
@@ -322,7 +322,7 @@ pub fn derive(
         let charges: Vec<_> = rows
             .iter()
             .chain(facts.stores.rigs.iter().flat_map(|(_, rows)| rows))
-            .filter(|row| row["metadata"]["weforge.charge.hand"] == alias)
+            .filter(|row| row["assignee"] == alias)
             .collect();
         if served_tool.contains(alias)
             || charges.iter().any(|row| {

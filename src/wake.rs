@@ -29,8 +29,10 @@ use crate::ORDER_MAIL_SENDER;
 use crate::capacity::pipeline::{self, Reason, Stage, Stores};
 use crate::capacity::{burn, readings, table};
 use crate::channel::carrier;
+use crate::charge::{self, Works, is_hand_alias};
 use crate::clock::Utc;
 use crate::outcome::{self, Outcome};
+use crate::policy;
 use crate::process::{self, Ended};
 use crate::standing;
 use crate::state;
@@ -40,11 +42,11 @@ use crate::workflow::{self, StoreRead, rig_of};
 
 type Env = HashMap<OsString, OsString>;
 
-// Part 1 keeps this run budget; the order's four-minute timeout is what lets
-// a later part raise it. A run that may have to tell the Mayor that a case is
+// Part 1's order gives the sweep four minutes, which is what lets this budget
+// stand at 210 seconds and leaves 30 for saving and exit. A run that may have to tell the Mayor that a case is
 // unwatched reserves `MAIL_BOUND` of the budget for the tell from the cases
 // after the core, so the whole run, tell and save included, stays inside it.
-const BUDGET: Duration = Duration::from_secs(100);
+const BUDGET: Duration = Duration::from_secs(210);
 const CALL_BOUND: Duration = Duration::from_secs(30);
 /// A read of a standing session's inbox, the watchdog's bound for the same read.
 const INBOX_BOUND: Duration = Duration::from_secs(45);
@@ -114,11 +116,12 @@ struct State {
     /// `closed_at`, or `open` for a failure beneath a root still open.
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     failed: HashMap<String, String>,
-    /// What the sweep knows of each charged hand, by alias. A state of the
-    /// shape before a condition had one key is read for `owed` and the cursors
-    /// alone: its episodes and the rest are dropped.
+    /// The charge's record of each hand's bead as the sweep last read it, by
+    /// the bead's ID, with the count of comments it was read at. A state of
+    /// the shape before a condition had one key is read for `owed` and the
+    /// cursors alone: its episodes and the rest are dropped.
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
-    hands: HashMap<String, Hand>,
+    charges: HashMap<String, Recorded>,
     /// Meters reading behind while the queue holds ready work, by meter: when
     /// the reading began, for the quiet limit.
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
@@ -176,12 +179,28 @@ fn instant(text: &str) -> Option<(u64, u32)> {
     Some((seconds, digits.get(..9)?.parse().ok()?))
 }
 
-/// A hand's charge, and whether a session of it has been seen since: a hand
-/// seen and no longer listed is gone, where one never seen has not started.
-#[derive(Clone, Default, Deserialize, Serialize)]
-struct Hand {
-    charge: String,
-    seen: bool,
+/// What the sweep read of a hand's bead's comments: how many there were, and
+/// the record each alias they name holds, whoever the bead is assigned to. The
+/// record for the bead's assignee is chosen from them each run, so an
+/// assignment that changes between two runs never takes another alias's
+/// record. The comments are read again only when their count changes.
+#[derive(Clone, Deserialize, Serialize)]
+struct Recorded {
+    comments: u64,
+    /// Each alias a record is for, with `Works: alone` and the record's time
+    /// in seconds, or none where the record cannot be read.
+    #[serde(default)]
+    records: Vec<(String, Option<(bool, u64)>)>,
+}
+
+impl Recorded {
+    /// The record for `alias`, if the bead's comments held a readable one.
+    fn record_for(&self, alias: &str) -> Option<(bool, u64)> {
+        self.records
+            .iter()
+            .find(|(held, _)| held == alias)
+            .and_then(|(_, record)| *record)
+    }
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -189,11 +208,20 @@ struct Behind {
     start: String,
 }
 
+/// The hand a mail tells of: its alias, the change it works on and the rig
+/// that holds its bead.
+struct Who<'a> {
+    alias: &'a str,
+    slug: &'a str,
+    rig: &'a str,
+}
+
 #[derive(Clone, Copy)]
 enum HandCase {
     NotStarted,
     Quiet,
     Gone,
+    Uncharged,
 }
 
 impl HandCase {
@@ -202,6 +230,7 @@ impl HandCase {
             Self::NotStarted => "hand-not-started",
             Self::Quiet => "hand-quiet",
             Self::Gone => "hand-gone",
+            Self::Uncharged => "hand-uncharged",
         }
     }
 
@@ -210,6 +239,7 @@ impl HandCase {
             Self::NotStarted => "has not started",
             Self::Quiet => "is quiet",
             Self::Gone => "is gone",
+            Self::Uncharged => "has no charge's record the sweep can read",
         }
     }
 }
@@ -598,128 +628,237 @@ impl Wake<'_> {
         Ok(Beads { all, stores })
     }
 
-    /// Tell the Mayor of each charged hand that has not started, is quiet or
-    /// is gone, and of each charge the sweep cannot read. A hand whose charged
-    /// bead records a proposal waiting for its owner is passed over.
+    /// Tell the Mayor of each hand that has not started, is quiet or is gone,
+    /// and of each whose charge it cannot read, as a fault of the charging. A
+    /// hand is found by the beads assigned to its alias, and each case is
+    /// judged on each of them, by the record `charge::record` reads on that
+    /// bead for its assignee. A bead whose proposal
+    /// waits for its owner is no hand's bead, and a hand that holds only such
+    /// beads is passed over by every case.
     fn hands(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
         let (rigs, sessions, beads) = (sweep.rigs()?, sweep.sessions()?, &sweep.beads()?.all);
         let run = sweep.run()?;
         let (now, quiet) = (sweep.now, sweep.quiet);
-        let mut charged = HashSet::new();
-        let mut mailed = false;
+        // Each hand's beads, in the order the sweep reads them, and every
+        // alias a bead is assigned to, waiting or not.
+        let mut hands: Vec<(&str, Vec<&Value>)> = Vec::new();
+        let mut assigned = HashSet::new();
+        let mut cache = HashMap::new();
         for bead in beads {
-            let metadata = &bead["metadata"];
-            let Some(alias) = text(metadata, "weforge.charge.hand") else {
+            let Some(alias) = text(bead, "assignee").filter(|alias| is_hand_alias(alias)) else {
                 continue;
             };
-            if !charged.insert(alias.to_owned()) {
-                continue;
-            }
+            assigned.insert(alias);
+            let id = text(bead, "id").ok_or("a hand's bead has no ID")?;
             // A hand whose proposal waits for its owner holds nothing, and the
-            // sweep reports it neither quiet nor gone. Its alias stays charged,
-            // so that what the sweep saw of the hand outlasts the wait. The
-            // record's problems are the patrol's to report.
+            // sweep reports it neither quiet nor gone. What the sweep read of
+            // the bead outlasts the wait. The record's problems are the
+            // patrol's to report.
             if wait::Record::parse(bead).0.proposal.is_some() {
-                continue;
-            }
-            let Some((charge, at)) = text(metadata, "weforge.charge.at")
-                .and_then(|charge| Some((charge, Utc::parse(charge).ok()?)))
-            else {
-                // One charge the sweep cannot read stops no other report. Its
-                // hand's state stands, and the Mayor hears of it without the
-                // value, which may be any text.
-                let id = text(bead, "id").ok_or("charged bead has no ID")?;
-                let slug = self.charge_slug(bead, rigs)?;
-                let (store, rig) = rig_of(id, rigs)?;
-                let subject = format!(
-                    "{}: a charge time is malformed",
-                    slug.as_deref().unwrap_or("wake")
-                );
-                let body = format!(
-                    "The charge of hand {alias} has no weforge.charge.at the wake reads, so the sweep skips it. Record it as date -u +%Y-%m-%dT%H:%M:%SZ writes it.\nRead gc --city {} bd --rig {store} list --metadata-field weforge.charge.hand={alias}.",
-                    self.city.display()
-                );
-                mailed |= self.sweep_mail(
-                    &run,
-                    state,
-                    path,
-                    &Mail {
-                        case: "charge-malformed",
-                        identity: id,
-                        every: None,
-                        subject: &subject,
-                        body: &body,
-                        label: &format!("charge-malformed {rig}"),
-                    },
-                )?;
-                continue;
-            };
-            let hand = state.hands.entry(alias.to_owned()).or_default();
-            if hand.charge != charge {
-                *hand = Hand {
-                    charge: charge.to_owned(),
-                    seen: false,
-                };
-            }
-            let session = hand_session(sessions, alias);
-            let phase = session.map(|session| session_phase(text(session, "state")));
-            let case = if let Some((session, phase)) = session.zip(phase)
-                && phase != Phase::Starting
-            {
-                hand.seen = true;
-                if phase == Phase::Stopped {
-                    Some(HandCase::Gone)
-                } else {
-                    // Gas City's Manager.EnrichInfo overlays last_active with
-                    // the runtime's GetLastActivity for active sessions. Use
-                    // that public signal, including activity during a command.
-                    // Asleep rows have no live overlay and may carry Go's zero
-                    // time: it means no recorded activity, older than the limit.
-                    let active = last_active(session)
-                        .ok_or("a hand session has no valid last_active time")?;
-                    ((now.since(active).max(0) as u64) > quiet).then_some(HandCase::Quiet)
+                if let Some(read) = state.charges.get(id) {
+                    cache.insert(id.to_owned(), read.clone());
                 }
-            } else if phase == Some(Phase::Starting) && hand.seen {
-                // A hand once seen whose session is starting again, as when
-                // Gas City wakes it, is neither gone nor unstarted.
-                None
-            } else if hand.seen {
-                Some(HandCase::Gone)
-            } else if (now.since(at).max(0) as u64) > quiet {
-                Some(HandCase::NotStarted)
-            } else {
-                None
-            };
-            if let Some(case) = case {
-                let words = case.words();
-                let slug = self.charge_slug(bead, rigs)?;
-                let subject = format!("{}: a hand {words}", slug.as_deref().unwrap_or("wake"));
-                let body = format!(
-                    "Hand {alias} {words}.\nRead gc --city {} session peek {alias}.",
-                    self.city.display()
-                );
-                let label = format!(
-                    "{} {}",
-                    case.key(),
-                    rig_of(text(bead, "id").ok_or("charged bead has no ID")?, rigs)?.1
-                );
-                mailed |= self.sweep_mail(
-                    &run,
-                    state,
-                    path,
-                    &Mail {
-                        case: case.key(),
-                        identity: alias,
-                        every: None,
-                        subject: &subject,
-                        body: &body,
-                        label: &label,
-                    },
-                )?;
+                continue;
+            }
+            let read = self.recorded(bead, id, rigs, &state.charges)?;
+            cache.insert(id.to_owned(), read);
+            match hands.iter_mut().find(|(held, _)| *held == alias) {
+                Some((_, held)) => held.push(bead),
+                None => hands.push((alias, vec![bead])),
             }
         }
-        state.hands.retain(|alias, _| charged.contains(alias));
+        let mut mailed = false;
+        let mut told = HashSet::new();
+        for (alias, held) in &hands {
+            let alias = *alias;
+            let session = hand_session(sessions, alias);
+            let phase = session.map(|session| session_phase(text(session, "state")));
+            // Each case is judged on each of the hand's beads, by the record
+            // on that bead.
+            for bead in held {
+                let id = text(bead, "id").ok_or("a hand's bead has no ID")?;
+                let record = cache.get(id).and_then(|read| read.record_for(alias));
+                let claimed = matches!(text(bead, "status"), Some("in_progress" | "blocked"))
+                    || text(bead, "started_at").is_some();
+                let case = match (session, phase) {
+                    // A starting session is neither gone nor unstarted.
+                    (Some(_), Some(Phase::Starting)) => None,
+                    (Some(session), Some(Phase::Live)) => {
+                        // Gas City's Manager.EnrichInfo overlays last_active with
+                        // the runtime's GetLastActivity for active sessions. Use
+                        // that public signal, including activity during a command.
+                        // Asleep rows have no live overlay and may carry Go's zero
+                        // time: it means no recorded activity, older than the limit.
+                        let active = last_active(session)
+                            .ok_or("a hand session has no valid last_active time")?;
+                        // Only a hand that works alone is quiet: a person's is
+                        // never, and neither is one whose record cannot be read.
+                        (record.is_some_and(|(alone, _)| alone)
+                            && (now.since(active).max(0) as u64) > quiet)
+                            .then_some(HandCase::Quiet)
+                    }
+                    (Some(_), Some(Phase::Stopped)) if claimed => Some(HandCase::Gone),
+                    (Some(_), _) => None,
+                    (None, _) if claimed => Some(HandCase::Gone),
+                    (None, _) => record
+                        .is_some_and(|(_, at)| (now.since(Utc(at)).max(0) as u64) > quiet)
+                        .then_some(HandCase::NotStarted),
+                };
+                let rig = rig_of(id, rigs)?.1;
+                let slug = self.charge_slug(bead, rigs)?;
+                let slug = slug.as_deref().unwrap_or("wake");
+                let faults = case
+                    .into_iter()
+                    .chain(record.is_none().then_some(HandCase::Uncharged));
+                for case in faults {
+                    // One mail for a hand's case, whatever the number of its
+                    // beads that show it.
+                    if told.insert((alias, case.key())) {
+                        mailed |=
+                            self.hand_mail(&run, state, path, case, Who { alias, slug, rig })?;
+                    }
+                }
+            }
+        }
+        // A hand's session that holds no bead, and none that closed since the
+        // session began, was started without its charge. A hand whose bead
+        // closed waits for its own close after the merge, and is no fault. A
+        // session holds a bead when an assignment resolves to it, by the
+        // alias exactly or by the one session so listed; another session of
+        // the same short name holds nothing by it.
+        let holding: HashSet<&str> = assigned
+            .iter()
+            .filter_map(|alias| hand_session(sessions, alias))
+            .filter_map(|session| text(session, "alias"))
+            .collect();
+        for session in sessions.iter().filter(|session| session["closed"] == false) {
+            let Some(alias) = text(session, "alias").filter(|alias| is_hand_alias(alias)) else {
+                continue;
+            };
+            let agent = text(session, "template").unwrap_or("");
+            let agent = agent.rsplit('/').next().unwrap_or(agent);
+            if !policy::matches_role("hand", agent) || holding.contains(alias) {
+                continue;
+            }
+            let created = text(session, "created_at")
+                .and_then(|at| Utc::parse(at).ok())
+                .ok_or("a hand session has no valid created_at time")?;
+            let rig = alias.split_once('/').map(|(rig, _)| rig);
+            let mut args = vec!["bd"];
+            args.extend(rig.into_iter().flat_map(|rig| ["--rig", rig]));
+            args.extend([
+                "list",
+                "--json",
+                "-n",
+                "0",
+                "--status",
+                "closed",
+                "--assignee",
+                alias,
+                "--limit",
+                "1",
+            ]);
+            let closed = self.json(&args)?;
+            let closed = closed.as_array().ok_or("gc bd list did not return beads")?;
+            if closed.iter().any(|bead| {
+                text(bead, "closed_at")
+                    .and_then(|at| Utc::parse(at).ok())
+                    .is_none_or(|at| at >= created)
+            }) {
+                continue;
+            }
+            let label = rig.unwrap_or("the city");
+            let who = Who {
+                alias,
+                slug: "wake",
+                rig: label,
+            };
+            mailed |= self.hand_mail(&run, state, path, HandCase::Uncharged, who)?;
+        }
+        state.charges = cache;
         Ok(mailed)
+    }
+
+    /// The records among a hand's bead's comments, as read at its count of
+    /// comments: the cached ones while the count stands, and otherwise the
+    /// comments read again. A bead with no comment has none and costs no
+    /// read.
+    fn recorded(
+        &self,
+        bead: &Value,
+        id: &str,
+        rigs: &Value,
+        cached: &HashMap<String, Recorded>,
+    ) -> Result<Recorded, String> {
+        let count = bead["comment_count"].as_u64();
+        if let (Some(count), Some(read)) = (count, cached.get(id))
+            && read.comments == count
+        {
+            return Ok(read.clone());
+        }
+        let comments = if count == Some(0) {
+            Value::Array(vec![])
+        } else {
+            let (store, _) = rig_of(id, rigs)?;
+            self.json(&["bd", "--rig", store, "comments", id, "--json"])?
+        };
+        let comments = comments
+            .as_array()
+            .ok_or("gc bd comments did not return comments")?;
+        Ok(Recorded {
+            comments: count.unwrap_or(comments.len() as u64),
+            records: charge::aliases(comments)
+                .into_iter()
+                .map(|alias| {
+                    let record = charge::record(comments, &alias)
+                        .map(|found| (found.works == Works::Alone, found.at.0));
+                    (alias, record)
+                })
+                .collect(),
+        })
+    }
+
+    /// Mail the Mayor of one case of a hand, once while its mail is open.
+    fn hand_mail(
+        &self,
+        run: &Run,
+        state: &mut State,
+        path: &Path,
+        case: HandCase,
+        who: Who,
+    ) -> Result<bool, String> {
+        let Who { alias, slug, rig } = who;
+        let words = case.words();
+        let (subject, body) = if matches!(case, HandCase::Uncharged) {
+            (
+                format!("{slug}: a hand has no readable charge"),
+                format!(
+                    "Hand {alias} {words}, so the sweep treats it as a person's until it is put right.\nRead gc --city {} session peek {alias}.",
+                    self.city.display()
+                ),
+            )
+        } else {
+            (
+                format!("{slug}: a hand {words}"),
+                format!(
+                    "Hand {alias} {words}.\nRead gc --city {} session peek {alias}.",
+                    self.city.display()
+                ),
+            )
+        };
+        self.sweep_mail(
+            run,
+            state,
+            path,
+            &Mail {
+                case: case.key(),
+                identity: alias,
+                every: None,
+                subject: &subject,
+                body: &body,
+                label: &format!("{} {rig}", case.key()),
+            },
+        )
     }
 
     /// Tell the Mayor of each blocked step, unless its lane's own mail of the

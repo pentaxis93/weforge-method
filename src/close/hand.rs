@@ -34,12 +34,12 @@ const LOOK_AGAIN_DEFAULT: u64 = 150;
 /// How often the look-again reads the path.
 const POLL: Duration = Duration::from_secs(5);
 /// What a release removes from a bead in the same write that returns it to
-/// open and unassigned: the routes, the claim's work metadata and the
-/// charge's. Gas City routes an open, unassigned bead that keeps a work
-/// branch and the claiming session's id or name back to that session's
-/// agent, and restores a route from `gc.run_target`; nothing is ever routed
-/// to the agent a hand's session belongs to.
-const RELEASE_KEYS: [&str; 11] = [
+/// open and unassigned: the routes and the claim's work metadata. Gas City
+/// routes an open, unassigned bead that keeps a work branch and the claiming
+/// session's id or name back to that session's agent, and restores a route
+/// from `gc.run_target`; nothing is ever routed to the agent a hand's session
+/// belongs to.
+const RELEASE_KEYS: [&str; 9] = [
     "gc.routed_to",
     "gc.run_target",
     "gc.work_branch",
@@ -49,8 +49,6 @@ const RELEASE_KEYS: [&str; 11] = [
     "gc.claimed_at",
     "gc.continuation_group",
     "gc.session_affinity",
-    "weforge.charge.hand",
-    "weforge.charge.at",
 ];
 
 /// A bead this close released, and the rig whose scope holds it (`None` for

@@ -62,8 +62,7 @@ printed while the later steps still run:
    bead's routes (`gc.routed_to`, `gc.run_target`), the claim's work
    metadata (`gc.work_branch`, `gc.work_dir`, `gc.session_id`,
    `gc.session_name`, `gc.claimed_at`, `gc.continuation_group`,
-   `gc.session_affinity`) and the charge's (`weforge.charge.hand`,
-   `weforge.charge.at`), and exits 13, writing nothing, when the alias no
+   `gc.session_affinity`), and exits 13, writing nothing, when the alias no
    longer holds it. It prints `released: bead <id>` for each bead released,
    and `left: bead <id> held by another` for one whose lease no longer
    held, which it changes no further. It runs under `--discard` too, since
@@ -75,8 +74,8 @@ printed while the later steps still run:
    or name back to that session's agent, which for a hand's bead is the
    hand agent, to which nothing is ever routed; removing them in the
    release's own write leaves no moment at which the bead could be routed.
-   The charge's metadata would have the wake's sweep report a hand closed
-   on purpose as gone.
+   A bead that stays assigned would have the wake's sweep report a hand
+   closed on purpose as gone.
    In a city whose `capacity.toml` has the new shape it then removes the
    alias's entry from `hands.json`, the record of the hand's kind that
    `gc weforge-method hand` wrote, and prints `released: kind record` where

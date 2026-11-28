@@ -21,7 +21,7 @@ const SLUG: &str = "x";
 const ALIAS: &str = "rig/weforge-method.x";
 
 /// What the release removes, in the program's order.
-const RELEASE_KEYS: [&str; 11] = [
+const RELEASE_KEYS: [&str; 9] = [
     "gc.routed_to",
     "gc.run_target",
     "gc.work_branch",
@@ -31,8 +31,6 @@ const RELEASE_KEYS: [&str; 11] = [
     "gc.claimed_at",
     "gc.continuation_group",
     "gc.session_affinity",
-    "weforge.charge.hand",
-    "weforge.charge.at",
 ];
 
 /// The release's one write of a bead the alias holds in `status`: back to
@@ -670,7 +668,6 @@ fn the_close_releases_the_alias_s_beads_in_both_scopes() {
             "id": "wm-r1",
             "status": "open",
             "assignee": ALIAS,
-            "metadata": {"weforge.charge.hand": ALIAS},
         }]),
     );
     f.assigned(
@@ -680,8 +677,6 @@ fn the_close_releases_the_alias_s_beads_in_both_scopes() {
             "status": "in_progress",
             "assignee": ALIAS,
             "metadata": {
-                "weforge.charge.hand": ALIAS,
-                "weforge.charge.at": "2026-11-18T09:00:00Z",
                 "gc.work_branch": SLUG,
                 "gc.work_dir": "/w",
                 "gc.session_id": "s-1",
@@ -812,7 +807,6 @@ fn a_lost_lease_is_left() {
             "id": "wm-c1",
             "status": "in_progress",
             "assignee": ALIAS,
-            "metadata": {"weforge.charge.hand": ALIAS},
         }]),
     );
     f.bd(false, &strs(&release("wm-c1", "in_progress")), "", 13);
@@ -844,7 +838,6 @@ fn a_bead_another_holds_is_left() {
             "id": "wm-r1",
             "status": "open",
             "assignee": ALIAS,
-            "metadata": {"weforge.charge.hand": ALIAS},
         }]),
     );
     f.assigned(false, json!([]));
@@ -907,7 +900,6 @@ fn a_failed_release_write_names_the_bead_and_the_close_goes_on() {
             "id": "wm-r1",
             "status": "open",
             "assignee": ALIAS,
-            "metadata": {"weforge.charge.hand": ALIAS},
         }]),
     );
     f.bd(

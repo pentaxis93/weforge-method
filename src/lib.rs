@@ -2,6 +2,7 @@ pub mod benchmark;
 pub mod bridge;
 pub mod capacity;
 pub mod channel;
+pub mod charge;
 pub mod clock;
 pub mod close;
 pub mod derive;

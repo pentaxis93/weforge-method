@@ -135,7 +135,7 @@ pack ships.
   `assets/workflows/`, telling the lane to commit its repairs on the head of
   the convoy's last item that holds the files, in a stacked convoy its last
   item, and to name the commit in its summary, as the only change besides the
-  parking paragraph.
+  attempt copy and the parking paragraph.
 - **The retry-lane shadow.** On a retry the convoy review's two reviewer
   lanes read the previous fix lane's summary, finding that lane by the step id
   `write-report.process-code-review`, which is Superpowers' standalone review's.
@@ -144,7 +144,19 @@ pack ships.
   baseline. The pack copies both prompts,
   `superpowers-code-review/{target}.request-code-review.md` and
   `{target}.gap-analysis-review.md` under `assets/workflows/`, naming the
-  loop's own process lane, as the only change besides the parking paragraph.
+  loop's own process lane, as the only change besides the attempt copy and the
+  parking paragraph.
+- **The attempt copy.** Each attempt of the convoy review's loop writes its
+  three lanes' reports, `implementation-review-report.md`,
+  `gap-analysis-report.md` and `review-fix-summary.md`, to the same paths,
+  while a fix summary, a later review and the final report cite an earlier
+  attempt's hash, and publish's preflight refuses a hash whose bytes it cannot
+  read. Each of the three copies adds a paragraph, in the reviewers' retry
+  section and before the fix lane's two outcomes, telling its lane to write the
+  same bytes also to `<name>.attempt-<attempt>.md` beside the report, by the
+  lane's `gc.attempt`, and never to change another attempt's copy. Preflight
+  verifies a cited hash against those copies when the file at its path has
+  since been rewritten.
 - **The parking paragraph.** The ten prompts that run commands—the item
   lane's three, the task review's four and the convoy review's three—append
   the same paragraph. A failure outside the code parks the step in bd's

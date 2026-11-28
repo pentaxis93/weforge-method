@@ -617,6 +617,34 @@ fn the_convoy_reviews_lanes_find_their_own_loops_fix_lane() {
     }
 }
 
+#[test]
+fn the_convoy_reviews_lanes_keep_each_attempts_report() {
+    // A later attempt rewrites each report's path while the trail still cites
+    // the earlier attempt's hash; publish's preflight needs those bytes.
+    for (lane, report) in [
+        ("request-code-review", "implementation-review-report"),
+        ("gap-analysis-review", "gap-analysis-report"),
+        ("process-code-review", "review-fix-summary"),
+    ] {
+        let path = format!("assets/workflows/superpowers-code-review/{{target}}.{lane}.md");
+        let text = squashed(&path);
+        for words in [
+            "Keep each attempt's".to_string(),
+            format!("write the same bytes also to `<artifact_root>/{report}.attempt-<attempt>.md`"),
+            "where `<attempt>` is this lane's `gc.attempt`, 1 where it has none".to_string(),
+            "Never change or remove another attempt's copy".to_string(),
+            "never the copy's".to_string(),
+        ] {
+            assert!(text.contains(&words), "{path} lacks {words}");
+        }
+        // The copy is kept before the park, which ends the prompt.
+        assert!(
+            text.find("Keep each attempt's").unwrap() < text.find("When a command fails").unwrap(),
+            "{path}"
+        );
+    }
+}
+
 const ROLE: &str = "template-fragments/gc-role-worker.template.md";
 
 #[test]

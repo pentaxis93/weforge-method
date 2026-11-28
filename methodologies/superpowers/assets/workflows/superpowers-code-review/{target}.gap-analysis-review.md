@@ -28,6 +28,15 @@ Initial-review baseline still contains the original vulnerable code. Return
 `iterate` only for a finding that remains in the fixed implementation or whose
 claimed resolution cannot be verified.
 
+Keep each attempt's report. A later attempt of this loop writes its report to
+the same path, while this attempt's hash may already stand in a fix summary, a
+later review or the final report, and publish verifies every hash the trail
+cites against bytes it can read. So write the same bytes also to
+`<artifact_root>/gap-analysis-report.attempt-<attempt>.md`, where `<attempt>`
+is this lane's `gc.attempt`, 1 where it has none, as the report's
+`producer.attempt` gives it. Never change or remove another attempt's copy. The
+paths this lane records in metadata stay the report's own, never the copy's.
+
 ## Standalone-review scope
 
 This review workflow may be invoked directly against a diff rather than from a

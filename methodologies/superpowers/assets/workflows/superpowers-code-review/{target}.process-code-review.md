@@ -26,6 +26,15 @@ as coverage statuses. Include `rationale: <why this id is not covered>` on
 every non-`covered` coverage row. The Markdown coverage table remains ID/status
 only; the rationale belongs in YAML front matter.
 
+Keep each attempt's summary. A later attempt of this loop writes its summary to
+the same path, while this attempt's hash may already stand in a later review or
+the final report, and publish verifies every hash the trail cites against bytes
+it can read. So write the same bytes also to
+`<artifact_root>/review-fix-summary.attempt-<attempt>.md`, where `<attempt>` is
+this lane's `gc.attempt`, 1 where it has none. Never change or remove another
+attempt's copy. The paths this lane records in metadata stay the summary's own,
+never the copy's.
+
 If both review lanes approve, perform a no-op pass, update workflow root
 metadata with `gc.build.code_review_status=approved`, and close with
 `code_review.verdict=done`.

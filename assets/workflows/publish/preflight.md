@@ -25,6 +25,12 @@ implementation drain is a refusal, even if a later repair or final report claims
 success. A blocked, failed, or repairable continuation stays failed: preserve
 `gc.outcome=fail`, `gc.build.status=blocked`, `gc.failure_class`, and `gc.restart.*`.
 Missing or contradictory evidence fails preflight; do not manufacture approval.
+Trace evidence is complete when each hash the trail cites matches bytes
+preflight reads: the file at the cited path, or, where the convoy review
+rewrote that file at a later attempt, one of the attempt copies its lanes keep
+beside it, `<name>.attempt-<attempt>.md` in the same directory as a cited
+`<name>.md`. A cited hash that matches neither is `trace_evidence_missing` and
+fails preflight; a hash is never taken as verified unread.
 
 Every forge operation uses the `weforge-forge` command, with `--repo`
 pointing at the repository being delivered. Use `weforge-forge default-branch` to learn

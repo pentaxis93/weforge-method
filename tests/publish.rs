@@ -496,6 +496,19 @@ fn slug_is_derived_from_the_part_and_city_epic_is_optional() {
 }
 
 #[test]
+fn preflight_verifies_a_cited_hash_against_the_reviews_attempt_copies() {
+    let text = prompt("publish/preflight.md");
+    for rule in [
+        "each hash the trail cites matches bytes preflight reads",
+        "the file at the cited path",
+        "`<name>.attempt-<attempt>.md` in the same directory as a cited `<name>.md`",
+        "A cited hash that matches neither is `trace_evidence_missing` and fails preflight",
+    ] {
+        assert!(text.contains(rule), "preflight must say: {rule}");
+    }
+}
+
+#[test]
 fn preflight_describes_the_delivery_worktree_not_an_assembly() {
     let text = prompt("publish/preflight.md");
     for rule in [

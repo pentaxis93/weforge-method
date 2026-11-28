@@ -50,6 +50,7 @@ Whichever is filed second is rebased onto the first, keeping both tests.
 | 6 | Gas City: the proxied-native trial's findings on #9206, #9156 and #9173, three comments ([document](gascity-proxied-native-trial.md)) | Gas City | Cold review ran on 2026-11-22; its changes are applied, and it is ready for the Mayor to post. Evidence comments carry no patch; their bar is the trial's record. |
 | 7 | Gas City: `spawn-storm-detect` reads its pool and id lists through pipes, a pull request ([document](gascity-spawn-storm.md)) | Gas City | Drafted on 2026-11-23 with its reproduction, patch and text (gc-main-lane's plan, Task 3.5); its cold review has not run, and it is not ready for the Mayor to post until it has. |
 | 8 | Radicle: an inventory's seeding policies read in one transaction, an issue and its patch ([document](radicle-policy-reads.md)) | heartwood | Posted on 2026-11-27 after its cold review: patch `ecd3b9f972dfe8f10fe2a300fb1dd444c7d7008c` and issue `1e87c78eb9029081944f6744e34529fe77383565`, read back from `iris.radicle.xyz`. It awaits heartwood's response, and the next contribution to heartwood waits for it. |
+| 9 | Gas City: a skill sink for the antigravity provider, `.agents/skills`, a pull request | Gas City | The pack carries the patch (`nix/gascity-antigravity-skills.patch`) since 2026-11-28; it awaits its document. |
 
 Entries 3 and 4 are older proposals that [the delivery procedure](../delivery.md)
 and [ADR 0018](../adr/0018-the-weforge-pack-is-founded-at-the-repository-s-root.md)

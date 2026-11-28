@@ -54,6 +54,13 @@ in
   # utils/cli/src/config_override.rs documents -c key=value. Pass the override
   # on the command line, without writing the account's ~/.codex/config.toml.
   codex = wrapHarness "codex" agents.codex "--add-flags '-c check_for_update_on_startup=false'";
+  # Antigravity CLI, Gemini's harness, which serves a personal Google
+  # subscription where Gemini CLI no longer does. agy 1.5.9's auto_updater.go
+  # logs "Auto-update disabled via environment variable
+  # AGY_CLI_DISABLE_AUTO_UPDATE" for the value true and not for 1; without the
+  # switch it reaches the release server and stops only at the store's
+  # read-only directory.
+  agy = wrapHarness "agy" agents.antigravity-cli "--set AGY_CLI_DISABLE_AUTO_UPDATE true";
   # Heartwood 1.10.3 crates/radicle-cli/tests/commands/patch.rs: this test
   # waits for alice's and bob's routing tables to converge, not for bob's
   # clone of alice's repository, and its script then expects alice's first

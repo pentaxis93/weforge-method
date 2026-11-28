@@ -108,7 +108,10 @@ rec {
     # to read its pool and id lists through pipes: the order's tests
     # (examples/gastown, the TestSpawnStormDetect family, which holds the two
     # cases that pin the pipes) run, after the script's shebang names the
-    # sandbox's bash, since the sandbox has no /usr/bin/env.
+    # sandbox's bash, since the sandbox has no /usr/bin/env. The
+    # antigravity-skills patch gives the antigravity provider a skill sink:
+    # internal/materialize's sink cases and the cmd/gc case that resolves a
+    # wrapped antigravity provider to that sink run by name.
     # Release's two skipped tests match the selection by name and resolve a provider
     # through /bin/echo. Main adds StagesUninstalledMergeableCodexHook with
     # the same provider fixture, so its skip also names that test.
@@ -123,6 +126,8 @@ rec {
       go test -count=1 -v ./internal/migrate -run '^TestApplyResetsTheLoadMemo$'
       go test -count=1 -v ./internal/api -run '^(TestHookTimedOutPayloadIsRegisteredWithItsThreeFields|TestHookTimedOutPayloadOmitsAnEmptySessionID|TestEveryKnownEventTypeHasRegisteredPayload)$'
       go test -count=1 -v ./internal/mail/beadmail -run '^TestCheckRoutesReadsUnreadMessagesForTheGivenRoutes$'
+      go test -count=1 -v ./internal/materialize -run '^(TestVendorSink|TestSupportedVendorsStable)$'
+      go test -count=1 -v ./cmd/gc -run '^TestEffectiveAgentProviderFamily_WrappedAntigravityHasSkillSink$'
       ${lib.optionalString main "go test -count=1 -v ./internal/beads -run '^(TestNativeReadParityConformance|TestNativeDoltStoreConvertsDefaultPriorityAsP2|TestNativeDoltCreatedFormFollowsTheStore|TestZombieLadder.*)$'"}
       ${lib.optionalString main "go test -count=1 -v ./cmd/gc -run '^TestProxiedReopenEscalationLadder$'"}
       ${lib.optionalString main "patchShebangs internal/bootstrap/packs/core/assets/scripts/spawn-storm-detect.sh"}

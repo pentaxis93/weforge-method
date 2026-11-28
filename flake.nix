@@ -184,8 +184,11 @@
           claude_version=$(${self.packages.${system}.claude}/bin/claude --version)
           codex_version=$(${self.packages.${system}.codex}/bin/codex --version)
           rad_version=$(${self.packages.${system}.radicle-node}/bin/rad --version)
+          agy_version=$(HOME="$pins_tmp/agy-home" ${self.packages.${system}.agy}/bin/agy --version)
           [[ "$claude_version" == "${self.packages.${system}.claude.version} (Claude Code)" ]]
           [[ "$codex_version" == "codex-cli ${self.packages.${system}.codex.version}" ]]
+          [[ "$agy_version" == "${self.packages.${system}.agy.version}" ]]
+          ${pkgs.gnugrep}/bin/grep -q 'AGY_CLI_DISABLE_AUTO_UPDATE.*true' ${self.packages.${system}.agy}/bin/agy
           [[ "$rad_version" == "rad ${pkgs.radicle-node.version}"* ]]
 
           probe() {

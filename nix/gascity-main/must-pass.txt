@@ -790,6 +790,7 @@ github.com/gastownhall/gascity/cmd/gc TestDroppingALegBreaksAgreementAndNotTheRo
 github.com/gastownhall/gascity/cmd/gc TestDryRunClosedRoutedBeadStaysIdempotent
 github.com/gastownhall/gascity/cmd/gc TestE1ScopeTopologyCycleFailsClosed
 github.com/gastownhall/gascity/cmd/gc TestEditThenReadBackSeesTheEdit
+github.com/gastownhall/gascity/cmd/gc TestEffectiveAgentProviderFamily_WrappedAntigravityHasSkillSink
 github.com/gastownhall/gascity/cmd/gc TestEmitDueComputeFactsSettlesReopenedNamedSessionInterval
 github.com/gastownhall/gascity/cmd/gc TestEmitWorkQueryFailureFallsBackToSessionIDSubject
 github.com/gastownhall/gascity/cmd/gc TestEmitWorkQueryFailureNilRecorderSafe
@@ -2532,6 +2533,8 @@ github.com/gastownhall/gascity/internal/events
 github.com/gastownhall/gascity/internal/hooks
 github.com/gastownhall/gascity/internal/mail
 github.com/gastownhall/gascity/internal/mail/beadmail TestCheckRoutesReadsUnreadMessagesForTheGivenRoutes
+github.com/gastownhall/gascity/internal/materialize TestSupportedVendorsStable
+github.com/gastownhall/gascity/internal/materialize TestVendorSink
 github.com/gastownhall/gascity/internal/migrate TestApplyResetsTheLoadMemo
 github.com/gastownhall/gascity/internal/orders
 github.com/gastownhall/gascity/internal/session

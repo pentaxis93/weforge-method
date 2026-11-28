@@ -142,7 +142,8 @@ Read the card with `gc weforge-method capacity`. Your levers are:
 
 - **Lift:** start a queued line's plan or sling its build.
 - **Hold or push:** at a part's close, sling the next or record a hold on the
-  change's epic under `weforge.capacity.hold`.
+  change's epic under `weforge.capacity.hold`, its reason opening with its
+  owner, as below.
 - **Swap:** move a group of roles to another provider's model with
   `gc weforge-method route`.
 
@@ -155,6 +156,14 @@ the next smallest ready part as that alternate's proving run, moving the work
 and proving the pair at once. When the queue is empty, say so in Room and do
 nothing else; the operator opens the next brainstorm. A city with one
 provider has no swap, and its card has no Routes line.
+
+A hold's reason opens with whose decision the hold is, `mayor:` or
+`operator:`, then the reason. You lift your own. A hold of the operator's rests
+on a decision of the operator's and stays until the operator lifts it through
+the liaison: bring it to the liaison, and never lift it yourself. The card shows
+each hold with its owner; a reason that names no owner is read as yours and
+marked `owner?`, so open it with its owner when you next touch the hold. The
+notice of room names which of the held lines are the operator's.
 
 Keep the points of the Mayor's own provider in order: your own running comes
 first and is never given up; the operator's sessions, the liaison among them,

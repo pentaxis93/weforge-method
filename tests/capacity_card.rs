@@ -851,6 +851,73 @@ fn a_running_build_is_resolved_without_relisting_a_scope() {
     );
 }
 
+/// The fixture's change at its build stage, with its epic holding `hold`.
+fn held_build(city: &CardCity, hold: &str) {
+    let mut rows: Value =
+        serde_json::from_str(include_str!("fixtures/capacity/phases.json")).unwrap();
+    rows[1]["status"] = "closed".into();
+    rows[2]["status"] = "closed".into();
+    rows[3]["status"] = "in_progress".into();
+    rows[0]["metadata"] = json!({"weforge.capacity.hold":hold});
+    city.city_rows(rows);
+}
+
+#[test]
+fn a_hold_s_owner_is_shown() {
+    for (hold, words, owner, why) in [
+        (
+            "mayor: its live day",
+            "held by the Mayor: its live day",
+            json!("mayor"),
+            "its live day",
+        ),
+        (
+            "Operator: the upgrade's pause",
+            "held by the operator: the upgrade's pause",
+            json!("operator"),
+            "the upgrade's pause",
+        ),
+    ] {
+        let city = CardCity::new();
+        held_build(&city, hold);
+        let text = successful(city.card(&[]));
+        assert!(text.contains(words), "{hold}: {text}");
+        let city = CardCity::new();
+        held_build(&city, hold);
+        let data: Value = serde_json::from_str(&successful(city.card(&["--json"]))).unwrap();
+        let reason = &data["pipeline"][4]["lines"][0]["reason"];
+        assert_eq!(
+            *reason,
+            json!({"kind":"held", "text":why, "owner":owner, "owner_stated":true}),
+            "{hold}"
+        );
+    }
+}
+
+#[test]
+fn a_reason_with_no_owner_is_marked() {
+    // A reason set before holds named their owners, or one that opens with
+    // another word, is read as the Mayor's and marked `owner?`, so that the
+    // Mayor puts it right (Decision 24).
+    for hold in ["its live day", "the mayor: pause", "mayoral: pause"] {
+        let city = CardCity::new();
+        held_build(&city, hold);
+        let text = successful(city.card(&[]));
+        assert!(
+            text.contains(&format!("held by the Mayor, owner?: {hold}")),
+            "{hold}: {text}"
+        );
+        let city = CardCity::new();
+        held_build(&city, hold);
+        let data: Value = serde_json::from_str(&successful(city.card(&["--json"]))).unwrap();
+        assert_eq!(
+            data["pipeline"][4]["lines"][0]["reason"],
+            json!({"kind":"held", "text":hold, "owner":"mayor", "owner_stated":false}),
+            "{hold}"
+        );
+    }
+}
+
 #[test]
 fn a_changed_version_shows_the_alternate_due() {
     for args in [vec![], vec!["--json"]] {

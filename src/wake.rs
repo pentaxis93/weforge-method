@@ -32,7 +32,7 @@ mod prompt;
 pub use prompt::{Prompt, run as run_prompt};
 
 use crate::ORDER_MAIL_SENDER;
-use crate::capacity::pipeline::{self, Reason, Stage, Stores};
+use crate::capacity::pipeline::{self, Owner, Reason, Stage, Stores};
 use crate::capacity::{burn, readings, table};
 use crate::channel::carrier;
 use crate::charge::{self, Works, is_hand_alias};
@@ -2084,15 +2084,26 @@ impl Wake<'_> {
                         self.city.display()
                     ),
                 ),
-                Room::Held => (
-                    MAYOR,
-                    run.open,
-                    Some(SIX_HOURS),
-                    format!(
-                        "{label} reads behind, and every line is held or parked.\nRead gc --city {} weforge-method capacity.",
-                        self.city.display()
-                    ),
-                ),
+                Room::Held => {
+                    let operators = operator_holds(&sweep.beads()?.stores);
+                    let operators = if operators.is_empty() {
+                        String::new()
+                    } else {
+                        format!(
+                            "\nHeld by the operator, not yours to lift: {}.\nA hold of the operator's stays until the operator lifts it through the liaison.",
+                            operators.join(", ")
+                        )
+                    };
+                    (
+                        MAYOR,
+                        run.open,
+                        Some(SIX_HOURS),
+                        format!(
+                            "{label} reads behind, and every line is held or parked.{operators}\nRead gc --city {} weforge-method capacity.",
+                            self.city.display()
+                        ),
+                    )
+                }
                 Room::None => (
                     LIAISON,
                     need(&sweep.liaison_open, "the open mail to the liaison")?,
@@ -3226,19 +3237,37 @@ fn unread_of(rows: &[Value]) -> Value {
 
 /// The slugs of the lines whose epic carries a capacity hold.
 fn held_slugs(stores: &Stores) -> HashSet<&str> {
+    holds(stores).into_iter().map(|(slug, _)| slug).collect()
+}
+
+/// The slugs of the lines whose hold is the operator's, by what its reason
+/// opens with, in order. The Mayor lifts its own holds and brings these to
+/// the liaison.
+fn operator_holds(stores: &Stores) -> Vec<&str> {
+    let mut slugs: Vec<_> = holds(stores)
+        .into_iter()
+        .filter(|(_, reason)| Owner::of(reason).0 == Some(Owner::Operator))
+        .map(|(slug, _)| slug)
+        .collect();
+    slugs.sort_unstable();
+    slugs
+}
+
+/// The lines whose epic carries a capacity hold, each with its reason.
+fn holds(stores: &Stores) -> Vec<(&str, &str)> {
     stores
         .city
         .iter()
         .filter(|epic| epic["issue_type"] == "epic")
-        .filter(|epic| text(&epic["metadata"], "weforge.capacity.hold").is_some())
         .filter_map(|epic| {
+            let reason = text(&epic["metadata"], "weforge.capacity.hold")?;
             let mut slugs = epic["labels"]
                 .as_array()?
                 .iter()
                 .filter_map(Value::as_str)
                 .filter(|label| !label.is_empty() && !label.contains(':'));
             let slug = slugs.next()?;
-            slugs.next().is_none().then_some(slug)
+            slugs.next().is_none().then_some((slug, reason))
         })
         .collect()
 }

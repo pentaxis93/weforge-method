@@ -157,6 +157,30 @@ pub enum Reason {
     Idle,
 }
 
+/// Whose decision a capacity hold is. A hold's reason opens with it, as
+/// `mayor:` or `operator:`; the Mayor lifts its own, and a hold of the
+/// operator's stays until the operator lifts it through the liaison.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Owner {
+    Mayor,
+    Operator,
+}
+
+impl Owner {
+    /// The owner a hold's reason opens with, and the reason after it. A reason
+    /// that opens with no owner is its whole text and no owner.
+    pub fn of(reason: &str) -> (Option<Owner>, &str) {
+        for (name, owner) in [("mayor:", Owner::Mayor), ("operator:", Owner::Operator)] {
+            if let Some(head) = reason.get(..name.len())
+                && head.eq_ignore_ascii_case(name)
+            {
+                return (Some(owner), reason[name.len()..].trim_start());
+            }
+        }
+        (None, reason)
+    }
+}
+
 pub struct Line {
     pub slug: String,
     pub priority: u64,

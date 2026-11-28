@@ -11,7 +11,7 @@ use super::Env;
 use super::burn::{self, Row};
 use super::harness::{self, Harness};
 use super::machine::{self, Machine};
-use super::pipeline::{self, Pipeline, Reason, Stage, Stores};
+use super::pipeline::{self, Owner, Pipeline, Reason, Stage, Stores};
 use super::readings::{self, Reading};
 use super::routes::{self, State, Usable};
 use super::table::{Class, Shape, Table};
@@ -334,11 +334,18 @@ fn counts((closed, total): (usize, usize)) -> Value {
     json!({"closed":closed,"total":total})
 }
 
-fn reason(reason: &Reason) -> (&str, Option<&str>) {
+/// A reason's kind, its text and, for a hold, its owner and whether the reason
+/// states it. A reason that opens with no owner is read as the Mayor's, and not
+/// stated, so that the card marks it for the Mayor to put right.
+fn reason(reason: &Reason) -> (&str, Option<&str>, Option<(Owner, bool)>) {
     match reason {
-        Reason::Parked => ("parked", None),
-        Reason::Held(text) => ("held", Some(text)),
-        Reason::Idle => ("idle", None),
+        Reason::Parked => ("parked", None, None),
+        Reason::Held(text) => {
+            let (owner, why) = Owner::of(text);
+            let owner = owner.map_or((Owner::Mayor, false), |owner| (owner, true));
+            ("held", Some(why), Some(owner))
+        }
+        Reason::Idle => ("idle", None, None),
     }
 }
 
@@ -355,8 +362,19 @@ pub fn json(card: &Card) -> Value {
                 .filter(|line| line.stage == *stage)
                 .map(|line| {
                     let reason = line.reason.as_ref().map(|r| {
-                        let (kind, text) = reason(r);
-                        json!({"kind": kind, "text": text})
+                        let (kind, text, owner) = reason(r);
+                        match owner {
+                            Some((owner, stated)) => json!({
+                                "kind": kind,
+                                "text": text,
+                                "owner": match owner {
+                                    Owner::Mayor => "mayor",
+                                    Owner::Operator => "operator",
+                                },
+                                "owner_stated": stated,
+                            }),
+                            None => json!({"kind": kind, "text": text}),
+                        }
                     });
                     json!({
                         "slug": line.slug,
@@ -559,7 +577,13 @@ fn progress(line: &pipeline::Line) -> String {
         }
     }
     if let Some(why) = &line.reason {
-        let (kind, text) = reason(why);
+        let (kind, text, owner) = reason(why);
+        let kind = match (kind, owner) {
+            ("held", Some((Owner::Mayor, true))) => "held by the Mayor",
+            ("held", Some((Owner::Mayor, false))) => "held by the Mayor, owner?",
+            ("held", Some((Owner::Operator, _))) => "held by the operator",
+            _ => kind,
+        };
         result.push(
             text.map(|text| format!("{kind}: {text}"))
                 .unwrap_or_else(|| kind.to_owned()),

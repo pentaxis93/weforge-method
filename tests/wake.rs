@@ -1898,6 +1898,8 @@ struct SweepTest {
     // Whom the mail of case `room-design` goes to: the Mayor's where a change
     // waits for its brainstorm or its plan, the liaison's where none does.
     design_to: &'static str,
+    // The lines the mail of case `room-held` names as the operator's holds.
+    operator_held: Vec<&'static str>,
     // The city's open session records, as `gc bd list --type session` lists
     // them, and its open start-failure records.
     records: Vec<Value>,
@@ -1939,6 +1941,7 @@ impl SweepTest {
                 .into(),
             stops: vec![],
             design_to: "mayor",
+            operator_held: vec![],
             records: vec![],
             episodes: vec![],
             liaison_messages: vec![],
@@ -2232,8 +2235,16 @@ impl SweepTest {
                 } else {
                     "Claude"
                 };
+                let operators = if case == "room-held" && !self.operator_held.is_empty() {
+                    format!(
+                        "\nHeld by the operator, not yours to lift: {}.\nA hold of the operator's stays until the operator lifts it through the liaison.",
+                        self.operator_held.join(", ")
+                    )
+                } else {
+                    String::new()
+                };
                 format!(
-                    "{meter} reads behind, and {said}.\nRead gc --city {} weforge-method capacity.",
+                    "{meter} reads behind, and {said}.{operators}\nRead gc --city {} weforge-method capacity.",
                     self.t.city.display()
                 )
             } else if case == "meter-stopped" && self.stopped == "readings" {
@@ -5981,6 +5992,41 @@ fn a_room_of_held_lines_is_told_to_the_mayor_every_six_hours() {
             ("mayor".into(), wake_key("room-held", "claude")),
             ("mayor".into(), wake_key("room-held", "claude")),
         ]
+    );
+}
+
+#[test]
+fn the_notice_of_room_names_the_operator_s_holds() {
+    // Row 2 says which of the held lines are the operator's: the Mayor lifts
+    // its own, and brings an operator's to the liaison. A hold that names no
+    // owner is named by neither list, and is shown on the card.
+    let mut t = SweepTest::new();
+    t.line(
+        "held-change",
+        "build",
+        "in_progress",
+        Some("operator: the upgrade's pause"),
+    );
+    t.line("held-queued", "plan", "open", Some("mayor: its live day"));
+    t.line("held-wait", "plan", "open", Some("Operator: its own day"));
+    t.line("held-bare", "plan", "open", Some("its live day"));
+    t.operator_held = vec!["held-change", "held-wait"];
+    t.meter("behind", "2026-11-11T06:00:00Z");
+    success(&t.run(None));
+    t.now = "2026-11-11T06:16:00Z".into();
+    let output = t.run(Some("room-held"));
+    success(&output);
+    assert!(stdout(&output).contains("mailed: room-held Claude"));
+    // The notice holds the slugs and no reason: the city's mail is public.
+    assert_eq!(
+        room_sends(&t),
+        [("mayor".into(), wake_key("room-held", "claude"))]
+    );
+    let body = &t.sends()[0];
+    let body = &body[body.iter().position(|arg| arg == "-m").unwrap() + 1];
+    assert!(
+        body.contains("held-change, held-wait") && !body.contains("upgrade"),
+        "{body}"
     );
 }
 

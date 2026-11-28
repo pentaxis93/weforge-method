@@ -77,6 +77,42 @@ const GRACE: u64 = 120;
 const SIX_HOURS: u64 = 6 * 60 * 60;
 /// How long a turn is owed before the sweep restarts the Mayor.
 const RESTART_AFTER: u64 = 15 * 60;
+/// How long after the controller started the boot's report waits, so that the
+/// sessions the start brings have come up before they are counted as gone.
+const BOOT_WAIT: u64 = 5 * 60;
+/// The checks of `gc doctor` the boot's report reads: the store, the sessions
+/// and the orders.
+const BOOT_CHECKS: [&str; 3] = ["beads-store", "agent-sessions", "order-firing-current"];
+/// The doctor order's run: a minute for `gc doctor` and the mail for what it
+/// found, inside the order's three minutes with room to save and exit.
+const DOCTOR_BUDGET: Duration = Duration::from_secs(150);
+/// A run of `gc doctor` over several checks took 36 seconds on Babbie's city on
+/// 2026-11-19, each check alone from 9 to 31.
+const DOCTOR_BOUND: Duration = Duration::from_secs(60);
+/// The checks of `gc doctor` that bear on the watch, which the doctor order
+/// runs every 30 minutes. `order-outcome-healthy` is left to the watchdog's
+/// orders condition, which reads the same events from the log's tail and
+/// mails once for each streak of failures: run here too, one failing order
+/// would be mailed twice, under two keys, for a check that reads the whole log.
+const DOCTOR_CHECKS: [&str; 11] = [
+    "controller",
+    "supervisor-http-api",
+    "agent-sessions",
+    "zombie-sessions",
+    "orphan-sessions",
+    "startup-health-episodes",
+    "order-firing-current",
+    "beads-store",
+    "events-log-size",
+    "route-recovery-quarantine",
+    "nudge-unconfirmed",
+];
+/// The doctor order's own check beside `gc doctor`'s: the finished-build wake's
+/// cursor stands. The wake's condition check moves the cursor at every tick of
+/// the controller, so a cursor that has not moved for this long, with events
+/// after it, means the wake is not running.
+const CURSOR_CHECK: &str = "wake-closed-cursor";
+const CURSOR_STANDS_AFTER: u64 = 15 * 60;
 /// The names of the sessions the wake mails.
 const MAYOR: &str = "mayor";
 const LIAISON: &str = "liaison";
@@ -85,6 +121,7 @@ const LIAISON: &str = "liaison";
 pub enum Command {
     Closed,
     Sweep,
+    Doctor,
 }
 
 /// The requested wake and the city it belongs to.
@@ -161,6 +198,10 @@ struct State {
     /// recorded it, for the boot's report.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     started: Option<String>,
+    /// The controller start the boot's report was last made for, as the
+    /// event recorded it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reported_start: Option<String>,
     /// The steps upstream reported stalled and the workers it reported
     /// stranded at the last run, by the event's subject, which the next run
     /// reports if upstream has not cleared them by then.
@@ -178,6 +219,16 @@ struct State {
     /// case's restart reads as no list. It is no state across runs.
     #[serde(skip)]
     waiting: Option<HashSet<String>>,
+    /// The aliases of the hands that hold a bead and have no session, as the
+    /// hands' case read them in this run; `None` where it was skipped, which
+    /// the boot's case reads as no answer. It is no state across runs.
+    #[serde(skip)]
+    unsessioned: Option<Vec<String>>,
+    /// The sessions the sessions' case found in quarantine or failing to
+    /// start in this run, by alias and in words; `None` where it was skipped.
+    /// It is no state across runs.
+    #[serde(skip)]
+    not_coming_back: Option<Vec<(String, &'static str)>>,
 }
 
 impl State {
@@ -384,7 +435,7 @@ type Case = fn(&Wake<'_>, &Sweep, &mut State, &Path) -> Result<bool, String>;
 /// The cases in order of urgency, so that a run short of time skips the least
 /// urgent, each with the seconds it may take. Their names are the outcome's
 /// scopes and the keys of the wake's `skips`.
-const CASES: [(&str, u64, Case); 9] = [
+const CASES: [(&str, u64, Case); 10] = [
     ("prompts", 20, |wake, sweep, state, path| {
         wake.prompts(sweep, state, path)
     }),
@@ -408,6 +459,9 @@ const CASES: [(&str, u64, Case); 9] = [
     }),
     ("dated", 60, |wake, sweep, state, path| {
         wake.dated(sweep, state, path)
+    }),
+    ("boot", 45, |wake, sweep, state, path| {
+        wake.boot(sweep, state, path)
     }),
     ("room", 30, |wake, sweep, state, path| {
         wake.room(sweep, state, path)
@@ -922,6 +976,7 @@ impl Wake<'_> {
         }
         let mut mailed = false;
         let mut told = HashSet::new();
+        let mut not_coming_back = Vec::new();
         for (case, alias) in found {
             state.reported.insert(alias.to_owned());
             // One mail for a session and a case, whatever the records that show it.
@@ -929,6 +984,9 @@ impl Wake<'_> {
                 continue;
             }
             let words = case.words();
+            if matches!(case, SessionCase::Quarantined | SessionCase::FailingToStart) {
+                not_coming_back.push((alias.to_owned(), words));
+            }
             mailed |= self.sweep_mail(
                 &run,
                 state,
@@ -945,6 +1003,7 @@ impl Wake<'_> {
                 },
             )?;
         }
+        state.not_coming_back = Some(not_coming_back);
         Ok(mailed)
     }
 
@@ -1058,6 +1117,232 @@ impl Wake<'_> {
         Ok(mailed)
     }
 
+    /// Report a start of the controller to the Mayor, once. The first run that
+    /// falls `BOOT_WAIT` after the newest start the pool's case has read, and
+    /// whose start is not the one last reported, checks what a start can leave
+    /// undone and mails the Mayor one report for it, clean or naming what
+    /// failed: the Mayor and the liaison running, every hand's bead holding a
+    /// session, no session in quarantine or failing to start, and `gc doctor`'s
+    /// checks of the store, the sessions and the orders passing. The cases
+    /// before it have read the hands and the sessions already, so it only reads
+    /// their results; it is skipped, and the start kept for the next run, where
+    /// either was skipped, as a report on a start it could not check would
+    /// say it was clean. A start younger than the wait is reported at a later
+    /// run, from the start the pool kept, with no new event.
+    fn boot(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
+        let Some(started) = state.started.clone() else {
+            return Ok(false);
+        };
+        if state.reported_start.as_ref() == Some(&started) {
+            return Ok(false);
+        }
+        let at = Utc::parse(&started)
+            .map_err(|_| format!("the controller's start, {started}, is not a time"))?;
+        if (sweep.now.since(at).max(0) as u64) < BOOT_WAIT {
+            return Ok(false);
+        }
+        let run = sweep.run()?;
+        let sessions = sweep.sessions()?;
+        let unsessioned = state
+            .unsessioned
+            .clone()
+            .ok_or("the hands' case did not complete, so the hands were not read")?;
+        let not_coming_back = state
+            .not_coming_back
+            .clone()
+            .ok_or("the sessions' case did not complete, so the sessions were not read")?;
+        let mut failed = Vec::new();
+        for name in standing::NAMES {
+            if standing::running(sessions, name).is_none() {
+                failed.push(format!("The {name} is not running."));
+            }
+        }
+        for alias in &unsessioned {
+            failed.push(format!("Hand {alias} holds a bead and has no session."));
+        }
+        for (alias, words) in &not_coming_back {
+            failed.push(format!("Session {alias} {words}."));
+        }
+        let (failing, missing) = self.doctor_failures(&BOOT_CHECKS)?;
+        // A check the doctor did not answer is a check not read, and a report
+        // that left it out would say the start was clean.
+        if !missing.is_empty() {
+            return Err(missing.join("; "));
+        }
+        for name in failing {
+            failed.push(format!("gc doctor's check {name} fails."));
+        }
+        let (subject, body) = if failed.is_empty() {
+            (
+                "wake: the city started, and the check after the start is clean".to_owned(),
+                format!(
+                    "The controller started at {started}, and the check after the start is clean: the Mayor and the liaison run, every hand's bead has a session, no session is in quarantine or failing to start, and gc doctor's checks of the store, the sessions and the orders pass."
+                ),
+            )
+        } else {
+            (
+                format!(
+                    "wake: the city started, and {} of its checks failed",
+                    failed.len()
+                ),
+                format!(
+                    "The controller started at {started}, and the check after the start found:\n{}",
+                    failed.join("\n")
+                ),
+            )
+        };
+        let sent = self.sweep_mail(
+            &run,
+            state,
+            path,
+            &Mail {
+                case: "boot",
+                identity: &started,
+                every: None,
+                subject: &subject,
+                body: &body,
+                label: "boot",
+            },
+        )?;
+        state.reported_start = Some(started);
+        Ok(sent)
+    }
+
+    /// The checks among `checks` that `gc doctor` reports as an error, and the
+    /// faults of the checks it did not report on. A warning is not an error: it
+    /// leaves the doctor's own verdict passing. A check asked for that has no
+    /// result, or a result whose status is not `ok`, `warning` or `error`, was
+    /// not read: that is a fault and does not hide the checks that have one, and a
+    /// doctor whose answer cannot be read is a fault of the whole call, not a
+    /// pass. Without `--fix` no check repairs anything.
+    fn doctor_failures(&self, checks: &[&str]) -> Result<(Vec<String>, Vec<String>), String> {
+        let list = checks.join(",");
+        let args: Vec<OsString> = vec![
+            "--city".into(),
+            self.city.as_os_str().to_owned(),
+            "doctor".into(),
+            "--check".into(),
+            list.into(),
+            "--json".into(),
+        ];
+        // The doctor exits 1 where a check fails, and says which on its output.
+        let answer = self.call_allowing("gc", &args, None, &[1], DOCTOR_BOUND)?;
+        let answer: Value =
+            serde_json::from_str(&answer).map_err(|_| "gc doctor did not return JSON")?;
+        let results = answer["results"]
+            .as_array()
+            .ok_or("gc doctor did not return results")?;
+        let (mut failing, mut missing) = (Vec::new(), Vec::new());
+        for name in checks {
+            match results
+                .iter()
+                .find(|result| text(result, "name") == Some(name))
+            {
+                None => missing.push(format!("gc doctor gave no result for {name}")),
+                Some(result) => match text(result, "status") {
+                    Some("error") => failing.push((*name).to_owned()),
+                    Some("ok" | "warning") => {}
+                    _ => missing.push(format!("gc doctor gave no readable status for {name}")),
+                },
+            }
+        }
+        Ok((failing, missing))
+    }
+
+    /// Run the doctor's checks and the finished-build wake's, and mail the
+    /// Mayor for each that fails, with one key for each check, so that a
+    /// check still failing at the next run is mailed again only when its mail
+    /// is no longer open. A run that cannot read a check still mails the ones
+    /// it could, and then fails.
+    fn doctor(&self, state: &mut State, path: &Path) -> Result<(), String> {
+        let now = Utc::now(self.env).map_err(|_| "cannot read the current UTC time")?;
+        let open = self.open_mail(MAYOR)?;
+        let run = Run { now, open: &open };
+        let mut faults = Vec::new();
+        let mut failing = Vec::new();
+        match self.doctor_failures(&DOCTOR_CHECKS) {
+            Ok((names, missing)) => {
+                failing.extend(names.into_iter().map(|name| (name, None)));
+                faults.extend(missing);
+            }
+            Err(reason) => faults.push(reason),
+        }
+        match self.cursor_stands(now) {
+            Ok(Some((minutes, behind))) => failing.push((
+                CURSOR_CHECK.to_owned(),
+                Some(format!(
+                    "The wake of finished builds has not moved its cursor for {minutes} minutes, and the event log holds {behind} events after it, so a build that stopped may go untold.\nRead the last runs of the wake-closed order."
+                )),
+            )),
+            Ok(None) => {}
+            Err(reason) => faults.push(reason),
+        }
+        let mut mailed = false;
+        for (name, words) in &failing {
+            let body = words.clone().unwrap_or_else(|| {
+                format!(
+                    "gc doctor reports its check {name} failing.\nRead gc doctor --check {name}."
+                )
+            });
+            let mail = Mail {
+                case: "doctor",
+                identity: name,
+                every: None,
+                subject: &format!("wake: the doctor's check {name} fails"),
+                body: &body,
+                label: &format!("doctor {name}"),
+            };
+            match self.sweep_mail(&run, state, path, &mail) {
+                Ok(sent) => mailed |= sent,
+                Err(reason) => faults.push(format!("doctor {name}: {reason}")),
+            }
+        }
+        if failing.is_empty() && faults.is_empty() {
+            println!("quiet: the doctor's checks pass");
+        } else if !mailed && faults.is_empty() {
+            println!("held: every failing check's mail is open");
+        }
+        if faults.is_empty() {
+            Ok(())
+        } else {
+            Err(faults.join("; "))
+        }
+    }
+
+    /// Whether the finished-build wake's cursor stands: it last moved more than
+    /// `CURSOR_STANDS_AFTER` seconds ago and the log's head is above it, with
+    /// the minutes it has stood and the events after it. The wake's condition
+    /// check moves the cursor at every tick of the controller, past the events
+    /// that end no build, so a cursor that stands is a wake that does not run.
+    /// A wake that has not run yet has no cursor to stand.
+    fn cursor_stands(&self, now: Utc) -> Result<Option<(u64, u64)>, String> {
+        let file = state_file(&Command::Closed);
+        let Some(cursor) = fs::read(state::city_dir(self.city).join(file))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<State>(&bytes).ok())
+        else {
+            return Ok(None);
+        };
+        let (Some(seq), Some(at)) = (
+            cursor.last_seq,
+            cursor.last_at.as_deref().and_then(|at| Utc::parse(at).ok()),
+        ) else {
+            return Ok(None);
+        };
+        let age = now.since(at).max(0) as u64;
+        if age <= CURSOR_STANDS_AFTER {
+            return Ok(None);
+        }
+        let head = self.head()?;
+        // A head below the cursor is a log replaced since the cursor was
+        // saved, not a wake behind.
+        Ok(if head > seq {
+            Some((age / 60, head - seq))
+        } else {
+            None
+        })
+    }
+
     /// Tell the Mayor of each hand that has not started, is quiet or is gone,
     /// and of each whose charge it cannot read, as a fault of the charging. A
     /// hand is found by the beads assigned to its alias, and each case is
@@ -1099,9 +1384,13 @@ impl Wake<'_> {
         }
         let mut mailed = false;
         let mut told = HashSet::new();
+        let mut unsessioned = Vec::new();
         for (alias, held) in &hands {
             let alias = *alias;
             let session = hand_session(sessions, alias);
+            if session.is_none() {
+                unsessioned.push(alias.to_owned());
+            }
             // A session the sessions' case told of is told of there alone.
             if state.reported.contains(alias)
                 || session
@@ -1217,6 +1506,7 @@ impl Wake<'_> {
             mailed |= self.hand_mail(&run, state, path, HandCase::Uncharged, who)?;
         }
         state.charges = cache;
+        state.unsessioned = Some(unsessioned);
         Ok(mailed)
     }
 
@@ -2148,6 +2438,19 @@ impl Wake<'_> {
         input: Option<&[u8]>,
         bound: Duration,
     ) -> Result<String, String> {
+        self.call_allowing(program, args, input, &[], bound)
+    }
+
+    /// [`Self::call`], where the child's exit with a status among `allowed` is
+    /// no failure.
+    fn call_allowing(
+        &self,
+        program: &str,
+        args: &[OsString],
+        input: Option<&[u8]>,
+        allowed: &[i32],
+        bound: Duration,
+    ) -> Result<String, String> {
         let left = self.deadline.saturating_duration_since(Instant::now());
         if left.is_zero() {
             return Err("the wake's time ran out".into());
@@ -2157,7 +2460,7 @@ impl Wake<'_> {
             args,
             self.city,
             self.env,
-            &[],
+            allowed,
             input,
             bound.min(left),
         )
@@ -2495,11 +2798,16 @@ fn state_file(command: &Command) -> &'static str {
     match command {
         Command::Closed => "wake-closed.json",
         Command::Sweep => "wake-sweep.json",
+        Command::Doctor => "wake-doctor.json",
     }
 }
 
 fn wake(args: Args, env: &Env) -> Result<(), Fault> {
-    let deadline = Instant::now() + BUDGET;
+    let deadline = Instant::now()
+        + match args.command {
+            Command::Doctor => DOCTOR_BUDGET,
+            _ => BUDGET,
+        };
     let city = city_of(args.city, env)?;
     if city_ready(&city, env) == Readiness::NotYet {
         return match skip_for_start("wake", env) {
@@ -2530,6 +2838,7 @@ fn wake(args: Args, env: &Env) -> Result<(), Fault> {
     let result = match args.command {
         Command::Closed => wake.closed(&mut state),
         Command::Sweep => wake.sweep(&mut state, &path),
+        Command::Doctor => wake.doctor(&mut state, &path),
     };
     if (state.last_seq.is_some() || matches!(args.command, Command::Sweep))
         && let Err(message) = save_state(&path, &state)

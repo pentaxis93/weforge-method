@@ -30,6 +30,9 @@ enum Wake {
         due: bool,
     },
     Sweep,
+    /// Run `gc doctor`'s checks that bear on the watch, and the finished-build
+    /// wake's cursor, and mail the Mayor for each that fails.
+    Doctor,
     /// The sessions that wait on a prompt, and the answer to one.
     Prompt {
         #[command(subcommand)]
@@ -64,6 +67,7 @@ fn main() -> ExitCode {
     let (command, due) = match cli.command {
         Wake::Closed { due } => (Command::Closed, due),
         Wake::Sweep => (Command::Sweep, false),
+        Wake::Doctor => (Command::Doctor, false),
         Wake::Prompt { command } => {
             let command = match command {
                 Asked::List { json } => Prompt::List { json },

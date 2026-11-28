@@ -1893,6 +1893,10 @@ struct SweepTest {
     // Whom the mail of case `prompt` goes to, and what its key concerns.
     prompt_to: &'static str,
     prompt_identity: String,
+    // What `gc doctor` answers the boot's report, and the start the report is
+    // for, as the log's event recorded it.
+    doctor: Value,
+    boot_start: String,
 }
 
 impl SweepTest {
@@ -1921,6 +1925,8 @@ impl SweepTest {
             liaison_messages: vec![],
             prompt_to: "mayor",
             prompt_identity: PROMPT_IDENTITY.into(),
+            doctor: doctor_answer(&[]),
+            boot_start: BOOT_START.into(),
         }
     }
 
@@ -2082,6 +2088,9 @@ impl SweepTest {
             ],
             json!(self.messages),
         );
+        // The boot's report asks `gc doctor` for the three checks of the store,
+        // the sessions and the orders, answered by default as a pass.
+        answer_json(&mut self.t, &BOOT_DOCTOR, self.doctor.clone());
         // The mail open to the liaison, read beside the Mayor's.
         answer_json(
             &mut self.t,
@@ -2131,6 +2140,7 @@ impl SweepTest {
                 | "step-stalled"
                 | "worker-stranded" => "does not come back",
                 "prompt" => "waits on a prompt",
+                "boot" => "was started",
                 "meter-behind" => "reads behind",
                 "case-unwatched" => "is not being watched",
                 _ => panic!("unknown case"),
@@ -2141,6 +2151,7 @@ impl SweepTest {
                 "hand-uncharged" => self.uncharged,
                 "meter-behind" => "claude",
                 "prompt" => &self.prompt_identity,
+                "boot" => &self.boot_start,
                 "check-down" => "machine",
                 "case-unwatched" => "checks",
                 _ => "weforge-method.loop-in-city-hand",
@@ -2154,6 +2165,7 @@ impl SweepTest {
                 "wake: the checks case is not being watched".into()
             } else if case == "hand-uncharged"
                 || case == "prompt"
+                || case == "boot"
                 || case.starts_with("session-")
                 || matches!(case, "step-stalled" | "worker-stranded")
             {
@@ -2182,6 +2194,7 @@ impl SweepTest {
                 )
             } else if case == "hand-uncharged"
                 || case == "prompt"
+                || case == "boot"
                 || case.starts_with("session-")
                 || matches!(case, "step-stalled" | "worker-stranded")
             {
@@ -2674,9 +2687,229 @@ fn step_bead() -> Value {
     json!({"id":"wm-step", "status":"in_progress", "labels":[], "metadata":{}})
 }
 
+/// The start the log's first event records, at the time `log_events` gives
+/// the event with sequence 1.
+const BOOT_START: &str = "2026-11-11T05:01:00Z";
+
+/// The call the boot's report makes of `gc doctor`: the store, the sessions
+/// and the orders, in one call.
+const BOOT_DOCTOR: [&str; 4] = [
+    "doctor",
+    "--check",
+    "beads-store,agent-sessions,order-firing-current",
+    "--json",
+];
+
+/// What `gc doctor --json` answers for the checks `names`, the ones of
+/// `failing` as an error and the others passing.
+fn doctor_results(names: &[&str], failing: &[&str]) -> Value {
+    let results = names
+        .iter()
+        .map(|name| {
+            let status = if failing.contains(name) {
+                "error"
+            } else {
+                "ok"
+            };
+            json!({"name":name, "status":status, "severity":"blocking",
+                "message":format!("{name} {status}")})
+        })
+        .collect::<Vec<_>>();
+    json!({"ok":failing.is_empty(), "failed":failing.len(),
+        "passed":names.len() - failing.len(), "warned":0, "fixed":0,
+        "blocking_failed":failing.len(), "results":results})
+}
+
+/// What `gc doctor --json` answers for the boot's three checks.
+fn doctor_answer(failing: &[&str]) -> Value {
+    doctor_results(
+        &["beads-store", "agent-sessions", "order-firing-current"],
+        failing,
+    )
+}
+
+/// Mark the controller start at `at` as already reported, so that a test of
+/// what the pool's case reads from the log is not also a test of the boot's
+/// report.
+fn start_reported(t: &SweepTest, at: &str) {
+    fs::write(
+        t.t.state.join("wake-sweep.json"),
+        json!({"reported_start": at}).to_string(),
+    )
+    .unwrap();
+}
+
+/// The Mayor's and the liaison's sessions, the ones of `names`, running and in
+/// the middle of a turn at `now`, beside the sessions the test holds.
+fn standing_running(t: &mut SweepTest, names: &[&str]) {
+    t.sessions
+        .retain(|row| !names.contains(&row["alias"].as_str().unwrap_or("")));
+    for name in names {
+        t.sessions.push(
+            json!({"id":format!("s-{name}"), "alias":name, "closed":false,
+            "state":"active", "last_active":"2026-11-11T05:59:30Z",
+            "created_at":"2026-11-11T05:00:00Z"}),
+        );
+    }
+}
+
+/// How many calls of `gc doctor` the runs made.
+fn doctor_calls(t: &SweepTest) -> usize {
+    t.t.h
+        .calls()
+        .iter()
+        .filter(|call| call["tool"] == "gc" && call["argv"][2] == "doctor")
+        .count()
+}
+
+/// The body of the one boot report a run sent for the start at `start`.
+fn boot_report(t: &SweepTest, start: &str) -> String {
+    let sends = t.sends();
+    let send = mail_for(&sends, "boot", start);
+    assert_eq!(send[2], "mayor", "{send:?}");
+    send[send.iter().position(|arg| arg == "-m").unwrap() + 1].clone()
+}
+
+#[test]
+fn a_start_is_reported_once() {
+    let mut t = SweepTest::new();
+    standing_running(&mut t, &["mayor", "liaison"]);
+    log_events(&t, &[(1, STARTED, "")]);
+    t.also.push("boot".into());
+    success(&t.run(None));
+    assert_eq!(t.mails(), 1);
+    assert_mail_omits_city(&t, mail_for(&t.sends(), "boot", BOOT_START));
+    // The next run finds the same start, reported, and mails nothing more.
+    success(&t.run(None));
+    assert_eq!(t.mails(), 1);
+    assert_eq!(sweep_state(&t)["reported_start"], BOOT_START);
+}
+
+#[test]
+fn a_start_under_five_minutes_old_waits() {
+    let mut t = SweepTest::new();
+    standing_running(&mut t, &["mayor", "liaison"]);
+    // Sequence 58 is recorded at 05:58, two minutes before the run.
+    log_events(&t, &[(58, STARTED, "")]);
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
+    let state = sweep_state(&t);
+    assert_eq!(state["started"], "2026-11-11T05:58:00Z");
+    assert!(state.get("reported_start").is_none(), "{state}");
+}
+
+#[test]
+fn a_start_read_young_is_reported_at_a_later_run() {
+    let mut t = SweepTest::new();
+    standing_running(&mut t, &["mayor", "liaison"]);
+    log_events(&t, &[(58, STARTED, "")]);
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
+    // No event is new at the next run, which falls five minutes after the
+    // start: the start the pool kept is reported then.
+    t.now = "2026-11-11T06:03:00Z".into();
+    standing_running(&mut t, &["mayor", "liaison"]);
+    t.sessions.iter_mut().for_each(|row| {
+        row["last_active"] = json!("2026-11-11T06:02:30Z");
+    });
+    t.boot_start = "2026-11-11T05:58:00Z".into();
+    t.also.push("boot".into());
+    success(&t.run(None));
+    assert_eq!(t.mails(), 1);
+    boot_report(&t, "2026-11-11T05:58:00Z");
+    assert_eq!(sweep_state(&t)["reported_start"], "2026-11-11T05:58:00Z");
+}
+
+#[test]
+fn the_report_names_what_failed() {
+    let mut t = SweepTest::new();
+    // The liaison is not running, and a hand's bead holds no session.
+    t.charge("in_progress");
+    standing_running(&mut t, &["mayor"]);
+    log_events(&t, &[(1, STARTED, "")]);
+    t.also.extend(["hand-gone".into(), "boot".into()]);
+    success(&t.run(None));
+    let body = boot_report(&t, BOOT_START);
+    assert!(body.contains("liaison"), "{body}");
+    assert!(body.contains("weforge-method.loop-in-city-hand"), "{body}");
+    assert_mail_omits_city(&t, mail_for(&t.sends(), "boot", BOOT_START));
+}
+
+#[test]
+fn a_quarantined_session_is_named_by_the_report() {
+    let alias = "weforge-method.loop-in-city-hand";
+    let mut t = SweepTest::new();
+    standing_running(&mut t, &["mayor", "liaison"]);
+    t.records = vec![session_record(
+        alias,
+        json!({"sleep_reason":"quarantine", "quarantined_until":"2026-11-11T06:30:00Z"}),
+    )];
+    log_events(&t, &[(1, STARTED, "")]);
+    t.also.extend(["session-quarantined".into(), "boot".into()]);
+    success(&t.run(None));
+    let body = boot_report(&t, BOOT_START);
+    assert!(body.contains(alias), "{body}");
+}
+
+#[test]
+fn a_failing_check_of_the_doctor_is_named_by_the_report() {
+    let mut t = SweepTest::new();
+    standing_running(&mut t, &["mayor", "liaison"]);
+    t.doctor = doctor_answer(&["order-firing-current"]);
+    log_events(&t, &[(1, STARTED, "")]);
+    t.also.push("boot".into());
+    success(&t.run(None));
+    let body = boot_report(&t, BOOT_START);
+    assert!(body.contains("order-firing-current"), "{body}");
+    assert!(!body.contains("beads-store"), "{body}");
+}
+
+#[test]
+fn a_boot_check_without_a_status_keeps_the_start_unreported() {
+    let mut t = SweepTest::new();
+    standing_running(&mut t, &["mayor", "liaison"]);
+    // The doctor names `beads-store` and gives it no verdict, and
+    // `order-firing-current` fails: no report may call the start clean, and
+    // none may leave the failing check out, so the start waits.
+    t.doctor = doctor_answer(&["order-firing-current"]);
+    t.doctor["results"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("status");
+    log_events(&t, &[(1, STARTED, "")]);
+    t.also.push("boot".into());
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
+    let state = sweep_state(&t);
+    assert!(state.get("reported_start").is_none(), "{state}");
+}
+
+#[test]
+fn a_clean_start_says_so() {
+    let mut t = SweepTest::new();
+    standing_running(&mut t, &["mayor", "liaison"]);
+    log_events(&t, &[(1, STARTED, "")]);
+    t.also.push("boot".into());
+    success(&t.run(None));
+    assert_eq!(t.mails(), 1);
+    let body = boot_report(&t, BOOT_START);
+    assert!(body.contains("clean"), "{body}");
+    // The doctor was asked once, for the three checks.
+    assert_eq!(doctor_calls(&t), 1);
+}
+
+#[test]
+fn a_run_with_no_start_to_report_does_not_ask_the_doctor() {
+    let mut t = SweepTest::new();
+    standing_running(&mut t, &["mayor", "liaison"]);
+    success(&t.run(None));
+    assert_eq!(doctor_calls(&t), 0);
+}
+
 #[test]
 fn a_first_read_reports_nothing_the_log_held() {
     let mut t = SweepTest::new();
+    start_reported(&t, BOOT_START);
     t.beads = vec![step_bead()];
     t.sessions = vec![
         json!({"id":"wm-sess", "alias":"pool-worker", "closed":false,
@@ -2700,6 +2933,7 @@ fn a_first_read_reports_nothing_the_log_held() {
 #[test]
 fn a_stalled_step_still_held_is_reported() {
     let mut t = SweepTest::new();
+    start_reported(&t, BOOT_START);
     log_events(&t, &[(1, STARTED, "")]);
     t.beads = vec![step_bead()];
     success(&t.run(None));
@@ -2723,6 +2957,7 @@ fn a_stalled_step_still_held_is_reported() {
 #[test]
 fn a_stalled_step_cleared_by_the_next_run_is_not_reported() {
     let mut t = SweepTest::new();
+    start_reported(&t, BOOT_START);
     log_events(&t, &[(1, STARTED, "")]);
     t.beads = vec![step_bead()];
     success(&t.run(None));
@@ -2738,6 +2973,7 @@ fn a_stalled_step_cleared_by_the_next_run_is_not_reported() {
 #[test]
 fn a_stranded_worker_still_listed_is_reported() {
     let mut t = SweepTest::new();
+    start_reported(&t, BOOT_START);
     log_events(&t, &[(1, STARTED, "")]);
     t.sessions = vec![
         json!({"id":"wm-sess", "alias":"pool-worker", "closed":false,
@@ -2760,6 +2996,7 @@ fn a_stranded_worker_still_listed_is_reported() {
     );
     // A worker the controller has returned is not told of.
     let mut gone = SweepTest::new();
+    start_reported(&gone, BOOT_START);
     log_events(&gone, &[(1, STARTED, "")]);
     gone.sessions = t.sessions.clone();
     success(&gone.run(None));
@@ -2773,6 +3010,7 @@ fn a_stranded_worker_still_listed_is_reported() {
 #[test]
 fn a_skipped_pool_case_reads_its_events_again() {
     let mut t = SweepTest::new();
+    start_reported(&t, BOOT_START);
     log_events(&t, &[(1, STARTED, "")]);
     t.beads = vec![json!({"id":"wm-first", "status":"in_progress", "labels":[],
         "metadata":{}})];
@@ -3730,6 +3968,13 @@ fn every_case_skipped_is_a_skipped_run() {
     // every shared read.
     t.meter("behind", "2026-11-11T06:00:00Z");
     t.checks("down");
+    // A start the pool read at an earlier run and the boot's case has yet to
+    // report: without one the boot's case has nothing to do.
+    fs::write(
+        t.t.state.join("wake-sweep.json"),
+        json!({"started": BOOT_START}).to_string(),
+    )
+    .unwrap();
     for args in [
         vec!["rig", "list", "--json"],
         SESSION_LIST.to_vec(),
@@ -3744,7 +3989,8 @@ fn every_case_skipped_is_a_skipped_run() {
     assert_eq!(
         scopes_of(&declared),
         [
-            "prompts", "owed", "sessions", "hands", "pool", "parks", "checks", "dated", "room"
+            "prompts", "owed", "sessions", "hands", "pool", "parks", "checks", "dated", "boot",
+            "room"
         ]
     );
     assert_eq!(t.mails(), 0);
@@ -3791,8 +4037,8 @@ fn a_case_past_the_run_s_time_is_skipped() {
     // seconds, and the hands' reads of its records 43 more (29 and 14, inside
     // the case's 45), which leaves the run 22. Owed and hands finish in their
     // time; the parks send then runs into the run's deadline, though its own
-    // ceiling is 30 seconds; and checks and room come to a run with no time
-    // left.
+    // ceiling is 30 seconds; and checks, dated, boot and room come to a run
+    // with no time left.
     t.mail_delay = 60;
     slow_reads(&mut t, &json!([]));
     slow_comments(&mut t, "wm-charge", 29);
@@ -3805,7 +4051,7 @@ fn a_case_past_the_run_s_time_is_skipped() {
     assert!(!told.contains("skipped: hands:"), "{told}");
     // A case the run's deadline cut short is skipped, as are those after it.
     assert!(told.contains("skipped: parks: "), "{told}");
-    for case in ["checks", "dated", "room"] {
+    for case in ["checks", "dated", "boot", "room"] {
         assert!(
             told.contains(&format!("skipped: {case}: the run's time ran out\n")),
             "{told}"
@@ -3815,7 +4061,10 @@ fn a_case_past_the_run_s_time_is_skipped() {
     assert_eq!(t.sends().len(), 1, "{:?}", t.sends());
     let declared = declared.expect("a run short of time declares itself");
     assert_eq!(declared["outcome"], "partial");
-    assert_eq!(scopes_of(&declared), ["parks", "checks", "dated", "room"]);
+    assert_eq!(
+        scopes_of(&declared),
+        ["parks", "checks", "dated", "boot", "room"]
+    );
 }
 
 #[test]
@@ -4846,7 +5095,7 @@ fn due(t: &WakeTest, case: &str) -> Output {
 
 #[test]
 fn a_city_not_yet_ready_ends_skipped() {
-    for case in ["closed", "sweep"] {
+    for case in ["closed", "sweep", "doctor"] {
         let t = WakeTest::new();
         t.supervisor.starting();
         let outcome = t.h.root.path().join("outcome.json");
@@ -5431,4 +5680,411 @@ fn a_due_date_the_sweep_cannot_read_is_a_skip_after_the_other_checks() {
     let told = stdout(&output);
     assert!(told.contains("skipped: dated: "), "{told}");
     assert_eq!(scopes_of(&declared.unwrap()), ["dated"]);
+}
+
+/// The checks the doctor order runs: the twelve that bear on the watch less
+/// `order-outcome-healthy`, which the watchdog's condition on the orders reads.
+const DOCTOR_CHECKS: [&str; 11] = [
+    "controller",
+    "supervisor-http-api",
+    "agent-sessions",
+    "zombie-sessions",
+    "orphan-sessions",
+    "startup-health-episodes",
+    "order-firing-current",
+    "beads-store",
+    "events-log-size",
+    "route-recovery-quarantine",
+    "nudge-unconfirmed",
+];
+
+/// The wake's cursor as `wake-closed.json` records it: the sequence of the last
+/// event handled, when it was recorded, and the head the log has now.
+struct Cursor {
+    last_seq: u64,
+    last_at: &'static str,
+    head: u64,
+}
+
+/// Run `weforge-wake doctor` at 06:00 over a doctor that fails the checks
+/// `failing`, answering the mail the run may send for each of `mailed` by the
+/// check's name, and the wake's cursor where one is given.
+fn run_doctor(
+    t: &mut WakeTest,
+    failing: &[&str],
+    mailed: &[&str],
+    cursor: Option<Cursor>,
+) -> Output {
+    t.answers.clear();
+    let checks = DOCTOR_CHECKS.join(",");
+    answer_json(
+        t,
+        &["doctor", "--check", &checks, "--json"],
+        doctor_results(&DOCTOR_CHECKS, failing),
+    );
+    open_mail(t, json!([]));
+    if let Some(cursor) = cursor {
+        fs::write(
+            t.state.join("wake-closed.json"),
+            json!({"last_seq":cursor.last_seq, "last_at":cursor.last_at}).to_string(),
+        )
+        .unwrap();
+        head(t, cursor.head);
+    }
+    for name in mailed {
+        t.answer(
+            &[
+                "mail",
+                "send",
+                "mayor",
+                "--notify",
+                "--from",
+                "controller",
+                "--dedup",
+                &wake_key("doctor", name),
+                "-s",
+                "*",
+                "-m",
+                "*",
+                "--json",
+            ],
+            json!({"sleep_after_secs":0}),
+        );
+    }
+    t.command()
+        .arg("doctor")
+        .env("WEFORGE_NOW", "2026-11-11T06:00:00Z")
+        .output()
+        .unwrap()
+}
+
+/// The mail the doctor run sent, by the check each is for.
+fn doctor_mails(t: &WakeTest) -> Vec<Vec<String>> {
+    t.h.calls()
+        .iter()
+        .filter(|call| call["tool"] == "gc" && call["argv"][2] == "mail")
+        .map(|call| {
+            call["argv"].as_array().unwrap()[2..]
+                .iter()
+                .map(|arg| arg.as_str().unwrap().to_string())
+                .collect()
+        })
+        .collect()
+}
+
+#[test]
+fn each_failing_check_is_mailed_by_its_name() {
+    let mut t = WakeTest::new();
+    let failing = ["beads-store", "zombie-sessions"];
+    success(&run_doctor(&mut t, &failing, &failing, None));
+    let sends = doctor_mails(&t);
+    assert_eq!(sends.len(), 2, "{sends:?}");
+    for name in failing {
+        let send = mail_for(&sends, "doctor", name);
+        assert_eq!(send[2], "mayor");
+        let body = &send[send.iter().position(|arg| arg == "-m").unwrap() + 1];
+        assert!(body.contains(name), "{body}");
+        let city = t.city.to_str().unwrap();
+        assert!(!body.contains(city), "{body}");
+    }
+}
+
+#[test]
+fn the_order_outcome_check_is_not_run() {
+    let mut t = WakeTest::new();
+    success(&run_doctor(&mut t, &[], &[], None));
+    let asked: Vec<Vec<String>> =
+        t.h.calls()
+            .iter()
+            .filter(|call| call["tool"] == "gc" && call["argv"][2] == "doctor")
+            .map(|call| {
+                call["argv"].as_array().unwrap()[2..]
+                    .iter()
+                    .map(|arg| arg.as_str().unwrap().to_string())
+                    .collect()
+            })
+            .collect();
+    // One call, which names the eleven checks and not the twelfth.
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    let checks = &asked[0][asked[0].iter().position(|arg| arg == "--check").unwrap() + 1];
+    let names: Vec<&str> = checks.split(',').collect();
+    assert_eq!(names, DOCTOR_CHECKS);
+    assert!(!names.contains(&"order-outcome-healthy"));
+}
+
+#[test]
+fn a_passing_doctor_mails_nothing() {
+    let mut t = WakeTest::new();
+    success(&run_doctor(&mut t, &[], &[], None));
+    assert!(doctor_mails(&t).is_empty());
+}
+
+#[test]
+fn a_warning_is_not_a_failing_check() {
+    let mut t = WakeTest::new();
+    let mut answer = doctor_results(&DOCTOR_CHECKS, &[]);
+    answer["results"][2]["status"] = json!("warning");
+    answer["warned"] = json!(1);
+    t.answers.clear();
+    let checks = DOCTOR_CHECKS.join(",");
+    answer_json(&mut t, &["doctor", "--check", &checks, "--json"], answer);
+    open_mail(&mut t, json!([]));
+    success(
+        &t.command()
+            .arg("doctor")
+            .env("WEFORGE_NOW", "2026-11-11T06:00:00Z")
+            .output()
+            .unwrap(),
+    );
+    assert!(doctor_mails(&t).is_empty());
+}
+
+#[test]
+fn a_doctor_that_exits_with_its_answer_is_read() {
+    let mut t = WakeTest::new();
+    t.answers.clear();
+    let checks = DOCTOR_CHECKS.join(",");
+    t.answer(
+        &["doctor", "--check", &checks, "--json"],
+        json!({"code":1, "stdout":doctor_results(&DOCTOR_CHECKS, &["controller"]).to_string()}),
+    );
+    open_mail(&mut t, json!([]));
+    t.answer(
+        &[
+            "mail",
+            "send",
+            "mayor",
+            "--notify",
+            "--from",
+            "controller",
+            "--dedup",
+            &wake_key("doctor", "controller"),
+            "-s",
+            "*",
+            "-m",
+            "*",
+            "--json",
+        ],
+        json!({"sleep_after_secs":0}),
+    );
+    success(
+        &t.command()
+            .arg("doctor")
+            .env("WEFORGE_NOW", "2026-11-11T06:00:00Z")
+            .output()
+            .unwrap(),
+    );
+    assert_eq!(doctor_mails(&t).len(), 1);
+}
+
+#[test]
+fn a_doctor_that_gives_no_answer_fails_the_run_and_mails_nothing() {
+    let mut t = WakeTest::new();
+    t.answers.clear();
+    let checks = DOCTOR_CHECKS.join(",");
+    t.answer(
+        &["doctor", "--check", &checks, "--json"],
+        json!({"code":2, "stderr":"gc: no doctor"}),
+    );
+    open_mail(&mut t, json!([]));
+    let output = t
+        .command()
+        .arg("doctor")
+        .env("WEFORGE_NOW", "2026-11-11T06:00:00Z")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1), "{}", stdout(&output));
+    assert!(doctor_mails(&t).is_empty());
+}
+
+#[test]
+fn a_doctor_that_leaves_out_a_check_still_mails_the_checks_it_gave() {
+    let mut t = WakeTest::new();
+    t.answers.clear();
+    let checks = DOCTOR_CHECKS.join(",");
+    // `supervisor-http-api` is asked for before `controller` fails, and the
+    // answer leaves it out.
+    let mut answer = doctor_results(&DOCTOR_CHECKS, &["controller", "zombie-sessions"]);
+    let results = answer["results"].as_array_mut().unwrap();
+    results.retain(|result| result["name"] != "supervisor-http-api");
+    t.answer(
+        &["doctor", "--check", &checks, "--json"],
+        json!({"code":1, "stdout":answer.to_string()}),
+    );
+    open_mail(&mut t, json!([]));
+    for name in ["controller", "zombie-sessions"] {
+        t.answer(
+            &[
+                "mail",
+                "send",
+                "mayor",
+                "--notify",
+                "--from",
+                "controller",
+                "--dedup",
+                &wake_key("doctor", name),
+                "-s",
+                "*",
+                "-m",
+                "*",
+                "--json",
+            ],
+            json!({"sleep_after_secs":0}),
+        );
+    }
+    let output = t
+        .command()
+        .arg("doctor")
+        .env("WEFORGE_NOW", "2026-11-11T06:00:00Z")
+        .output()
+        .unwrap();
+    // The run fails for the check it could not read, after mailing the others.
+    assert_eq!(output.status.code(), Some(1), "{}", stdout(&output));
+    let sends = doctor_mails(&t);
+    assert_eq!(sends.len(), 2, "{sends:?}");
+    mail_for(&sends, "doctor", "controller");
+    mail_for(&sends, "doctor", "zombie-sessions");
+}
+
+#[test]
+fn a_doctor_result_without_a_status_is_a_fault_beside_the_checks_it_gave() {
+    let mut t = WakeTest::new();
+    t.answers.clear();
+    let checks = DOCTOR_CHECKS.join(",");
+    // `supervisor-http-api` comes before the failing `controller` and names
+    // itself with no verdict: a name is not a pass.
+    let mut answer = doctor_results(&DOCTOR_CHECKS, &["controller"]);
+    let result = answer["results"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|result| result["name"] == "supervisor-http-api")
+        .unwrap();
+    result.as_object_mut().unwrap().remove("status");
+    t.answer(
+        &["doctor", "--check", &checks, "--json"],
+        json!({"code":1, "stdout":answer.to_string()}),
+    );
+    open_mail(&mut t, json!([]));
+    t.answer(
+        &[
+            "mail",
+            "send",
+            "mayor",
+            "--notify",
+            "--from",
+            "controller",
+            "--dedup",
+            &wake_key("doctor", "controller"),
+            "-s",
+            "*",
+            "-m",
+            "*",
+            "--json",
+        ],
+        json!({"sleep_after_secs":0}),
+    );
+    let output = t
+        .command()
+        .arg("doctor")
+        .env("WEFORGE_NOW", "2026-11-11T06:00:00Z")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1), "{}", stdout(&output));
+    let sends = doctor_mails(&t);
+    assert_eq!(sends.len(), 1, "{sends:?}");
+    mail_for(&sends, "doctor", "controller");
+}
+
+#[test]
+fn a_status_the_doctor_does_not_use_is_a_fault() {
+    let mut t = WakeTest::new();
+    t.answers.clear();
+    let checks = DOCTOR_CHECKS.join(",");
+    let mut answer = doctor_results(&DOCTOR_CHECKS, &[]);
+    answer["results"][0]["status"] = json!("unknown");
+    answer_json(&mut t, &["doctor", "--check", &checks, "--json"], answer);
+    open_mail(&mut t, json!([]));
+    let output = t
+        .command()
+        .arg("doctor")
+        .env("WEFORGE_NOW", "2026-11-11T06:00:00Z")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1), "{}", stdout(&output));
+    assert!(doctor_mails(&t).is_empty());
+}
+
+#[test]
+fn a_log_head_below_an_old_cursor_is_no_wake_behind() {
+    let mut t = WakeTest::new();
+    // The log was replaced since the cursor moved: its head is below the
+    // cursor's sequence, so no event waits after it.
+    let cursor = Cursor {
+        last_seq: 9,
+        last_at: "2026-11-11T05:30:00Z",
+        head: 5,
+    };
+    success(&run_doctor(
+        &mut t,
+        &["beads-store"],
+        &["beads-store"],
+        Some(cursor),
+    ));
+    let sends = doctor_mails(&t);
+    assert_eq!(sends.len(), 1, "{sends:?}");
+    mail_for(&sends, "doctor", "beads-store");
+}
+
+#[test]
+fn a_standing_cursor_fails_its_check() {
+    let mut t = WakeTest::new();
+    // Last moved at 05:30, thirty minutes before the run, with events since.
+    let cursor = Cursor {
+        last_seq: 5,
+        last_at: "2026-11-11T05:30:00Z",
+        head: 9,
+    };
+    success(&run_doctor(
+        &mut t,
+        &[],
+        &["wake-closed-cursor"],
+        Some(cursor),
+    ));
+    let sends = doctor_mails(&t);
+    assert_eq!(sends.len(), 1, "{sends:?}");
+    mail_for(&sends, "doctor", "wake-closed-cursor");
+}
+
+#[test]
+fn a_cursor_at_the_head_passes() {
+    let mut t = WakeTest::new();
+    // No event since the cursor's, however long ago it moved.
+    let cursor = Cursor {
+        last_seq: 9,
+        last_at: "2026-11-11T05:30:00Z",
+        head: 9,
+    };
+    success(&run_doctor(&mut t, &[], &[], Some(cursor)));
+    assert!(doctor_mails(&t).is_empty());
+}
+
+#[test]
+fn a_cursor_behind_for_under_fifteen_minutes_passes() {
+    let mut t = WakeTest::new();
+    let cursor = Cursor {
+        last_seq: 5,
+        last_at: "2026-11-11T05:50:00Z",
+        head: 9,
+    };
+    success(&run_doctor(&mut t, &[], &[], Some(cursor)));
+    assert!(doctor_mails(&t).is_empty());
+}
+
+#[test]
+fn a_wake_that_has_not_run_has_no_cursor_to_fail() {
+    let mut t = WakeTest::new();
+    // No `wake-closed.json`: no cursor, and so no question to the log's head.
+    success(&run_doctor(&mut t, &[], &[], None));
+    assert!(doctor_mails(&t).is_empty());
 }

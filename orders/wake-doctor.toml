@@ -1,0 +1,19 @@
+# Upstream runs its doctor only when someone asks. This order asks every 30
+# minutes for the checks that bear on the watch, and mails the Mayor once for
+# each that fails, under a key of its own, so that a failing check is one open
+# mail and a passing doctor mails nothing. It adds a check of its own: the wake
+# of finished builds, whose cursor stands while the event log moves, is not
+# running, and no check of upstream's reads a condition order.
+# It leaves out `order-outcome-healthy`: the watchdog's condition on the orders
+# reads the same events from the log's tail and mails once for each streak of
+# failures, so the check run here too would mail the same failing order twice,
+# under two keys, and read the whole log to do it.
+# While the city is still starting the run is skipped: the checks ask the
+# city's API, which upstream's start does not wait for.
+[order]
+scope = "city"
+no_work_gate = true
+trigger = "cooldown"
+interval = "30m"
+timeout = "3m"
+exec = 'weforge-wake doctor'

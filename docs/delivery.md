@@ -363,12 +363,16 @@ Run `gc weforge-method capacity --help` from the city: it must print the
 through the installed pack.
 
 Check the city's orders with `gc --city <city> order list`: `wake-closed`,
-`wake-sweep` and `capacity-meter` must each appear once. The
+`wake-sweep`, `wake-doctor` and `capacity-meter` must each appear once. The
 capacity order records provider gauges hourly, with no work gate. The first
 run of the event order, `wake-closed`, prints `seeded:` and mails
 nothing: it records the current event sequence rather than replaying old
 incidents. Later runs read events after that sequence. `wake-sweep` runs every
-five minutes for the cases that fire no event.
+five minutes for the cases that fire no event, and mails the Mayor one report
+of each start of the controller, five minutes after it. `wake-doctor` runs
+every 30 minutes and mails the Mayor for each failing check of `gc doctor`
+that bears on the watch, and for a `wake-closed` cursor that has stopped
+moving; a delivery that leaves one failing reaches the Mayor there.
 
 A bridge run that has gone through every scope exits 0, so gc does not mark it
 failed and the supervisor's journal keeps none of its output. Read the run's

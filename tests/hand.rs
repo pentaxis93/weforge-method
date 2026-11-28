@@ -91,11 +91,6 @@ fn the_prompt_keeps_to_what_a_hand_may_do() {
         "the prompt stays lean: it is over one hundred and nine lines, \
          though the start protocol and what a hand keeps are its new duties"
     );
-    assert_eq!(
-        text.matches("Mayor").count(),
-        1,
-        "Mayor belongs in the mail sentence only"
-    );
 }
 
 #[test]
@@ -240,4 +235,14 @@ fn the_hand_s_prompt_says_how_a_hand_ends_and_to_work_from_pwd_p() {
         not_do < ends && ends < store,
         "the ending belongs under what a hand does not do"
     );
+}
+
+#[test]
+fn the_prompt_has_a_section_on_a_command_the_provider_refused() {
+    let text = read("agents/hand/prompt.template.md");
+    let section = text
+        .split_once("\n## A command the provider refused\n")
+        .expect("the prompt has no section on a command the provider refused")
+        .1;
+    assert!(!section.split("\n## ").next().unwrap().trim().is_empty());
 }

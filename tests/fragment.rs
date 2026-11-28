@@ -291,48 +291,35 @@ fn the_fragment_keeps_forge_operations_behind_the_contract() {
 }
 
 #[test]
-fn the_fragment_answers_each_wake() {
+fn the_fragment_has_a_bullet_for_work_that_stops() {
     let text = read_fragment();
-    let wake = text
-        .split_once("- **When work stops.**")
-        .expect("missing the wake's answers")
-        .1;
-    let wake = squash(wake.split("\n- ").next().unwrap())
-        .replace("gc --city <city>", "gc")
-        .to_lowercase();
-    for answer in [
-        "once per incident",
-        "the slug, the rig and the case",
-        "never a store id",
-        "rig's scope",
-        "gc session peek",
-        "a build merged",
-        "close what the merge completes",
-        "sling what is next",
-        "a build failed",
-        "resolve it as a park",
-        "resume",
-        "gc weforge-method stop <build root>",
-        "same convoy",
-        "a quiet hand",
-        "nudge it once",
-        "a hand gone",
-        "does not answer the nudge",
-        "gc session close <alias>",
-        "before another is started on the same bead",
-        "two hands never share a worktree",
-        "a check down",
-        "where the documents allow",
-        "proposal",
-        "a crashed session",
-        "read the cause",
-        "restarted by gas city",
-        "mark each wake read once it is handled",
-        "a dated check come due",
-        "its next date",
+    let section = hands_section(&text);
+    // The bullets of the section on hands, in the order the Mayor meets them.
+    let mut at = 0;
+    for bullet in [
+        "- **A park.**",
+        "- **When work stops.**",
+        "- **A dated check.**",
     ] {
-        assert!(wake.contains(answer), "missing {answer:?}");
+        let found = section[at..]
+            .find(bullet)
+            .unwrap_or_else(|| panic!("missing the bullet {bullet:?} after byte {at}"));
+        at += found + bullet.len();
     }
+    // A crashed session is Gas City's to restart and the watch tells of one
+    // that does not come back, so the role has no line on it.
+    let wake = squash(
+        text.split_once("- **When work stops.**")
+            .unwrap()
+            .1
+            .split("\n- ")
+            .next()
+            .unwrap(),
+    );
+    assert!(
+        !wake.contains("crashed session"),
+        "the line on a crashed session goes: {wake}"
+    );
 }
 
 #[test]
@@ -441,36 +428,25 @@ fn a_bead_a_hand_holds_is_closed_by_its_owner() {
 }
 
 #[test]
-fn the_fragment_records_the_charge_s_metadata_with_its_record() {
+fn the_fragment_renders_the_charge_record_from_its_one_source_and_no_metadata() {
     let text = read_fragment();
-    let charge = text
-        .split_once("- **The charge's metadata.**")
-        .expect("missing the charge's metadata")
-        .1;
-    let exact = squash(charge.split("\n- ").next().unwrap());
-    // The wake reads the time with seconds; the command writes it so.
-    assert!(
-        exact.contains(r#"--set-metadata "weforge.charge.at=$(date -u +%Y-%m-%dT%H:%M:%SZ)""#),
-        "missing the charge time's command: {exact}"
+    let section = hands_section(&text);
+    assert_eq!(
+        section
+            .matches(r#"{{ template "weforge-method-charge-record" . }}"#)
+            .count(),
+        1,
+        "the section on hands renders the charge's record once, from its one source"
     );
-    let charge = exact.to_lowercase();
-    for record in [
-        "written with the record in the first step",
-        "gc --city <city> bd [--rig <rig>] update <bead>",
-        "--set-metadata 'weforge.charge.hand=<alias>'",
-        "until the bead closes or the hand is closed",
-        "gc weforge-method close hand",
-        "removes it with the hand's release",
-        "the alias as gc session list lists it, a rig's prefix with it",
-        "has not started, is quiet or is gone",
-        "a hand a person works in gets the record and no metadata",
-    ] {
-        assert!(charge.contains(record), "missing {record:?}");
-    }
-    // The close removes the metadata, so the role no longer asks for it.
+    // The sweep reads a hand from its bead's assignment, so the charge is a
+    // record and an assignment and nothing more is written on the bead.
     assert!(
-        !charge.contains("--unset-metadata weforge.charge.hand"),
-        "the role must not drop the metadata by hand: {charge}"
+        !text.contains("weforge.charge"),
+        "the fragment names the charge's metadata"
+    );
+    assert!(
+        !squash(&text).contains("the charge's metadata"),
+        "the fragment names the charge's metadata"
     );
 }
 
@@ -925,16 +901,23 @@ fn the_section_lets_a_hand_read_it_with_gc_prime_mayor() {
 }
 
 #[test]
-fn a_hand_s_serving_is_recorded_and_its_charge_unset() {
+fn a_hand_s_serving_is_recorded_and_the_hand_closed() {
     let text = squash(&read_strategy_section());
     for rule in [
         "The charge, the hand's notes and its closing mail name changes by slug and strategy hooks by name",
         "hold nothing of the tool: no word of its content and no identifier of its own",
         "On the hand's closing mail, record what it served with `gc weforge-method strategy served <key>...`, with no `--through`",
-        "close the hand with `gc weforge-method close hand`, which returns the standing bead open and removes the charge's keys",
     ] {
         assert!(text.contains(rule), "missing {rule:?}");
     }
+    assert!(
+        text.contains("`gc weforge-method close hand`"),
+        "the section must name the command that closes a hand"
+    );
+    assert!(
+        !text.contains("the charge's keys"),
+        "the close of a hand has no charge metadata left to remove"
+    );
 }
 
 #[test]

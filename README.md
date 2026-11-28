@@ -341,20 +341,23 @@ failed, or a workflow fails outside a retry attempt; the failed closes of one cl
 build's root fold into one mail, read or not, and only a root closed again is
 a new failure. A session that dies is restarted by the controller. Every five
 minutes, `wake-sweep` mails for a charged hand that has not started, is quiet
-or is gone, a charge whose time it cannot read, a blocked step no lane mailed, a
+or is gone, a hand with no charge's record it can read, a blocked step no lane mailed, a
 health check that is down, or a capacity meter that reads behind while the
-queue holds ready work. One unreadable charge is skipped and stops no other report. Every five minutes the
+queue holds ready work. The sweep reads a hand from the bead assigned to its
+alias and from the charge's record on that bead; the Mayor records no other
+mark of a charge. It also tells a waiting prompt to its owner, the Mayor's for a
+session that works alone and the liaison's otherwise, and reports a session
+that does not come back and a step or a worker the controller has not cleared.
+A mail holds one key for its condition and comes again while the condition
+stands. A hand with no readable record is reported once, as uncharged, and
+stops no other report. Every five minutes the
 sweep also nudges an idle standing session, the Mayor or the liaison, once for
 the mail from others it has left unread for two minutes, so that a mail that
-arrived during a turn opens a turn once the session is idle. Before mailing a
-hand its charge, the Mayor records `weforge.charge.hand` (the alias) and
-`weforge.charge.at` (UTC to the second, as `date -u +%Y-%m-%dT%H:%M:%SZ` writes
-it) on the bead; the record stands until it closes or the Mayor closes the
-hand. A hand Gas City lists as start-pending or creating has not started yet,
-and is reported only once the quiet limit has passed since its charge; one in
-a stopped state is gone. A charge without a rig's prefix names the one rig's
-hand so listed when no session has that alias. A person's interactive hand
-has no charge record. The health checks are read through the channel's carrier
+arrived during a turn opens a turn once the session is idle. A bead assigned
+to a hand that no session has claimed is reported once the quiet limit has
+passed, and a bead a hand claimed whose session is closed marks the hand as
+gone. A hand whose record the sweep cannot read is treated as a person's until
+the Mayor writes the record. The health checks are read through the channel's carrier
 with a read-only key, when configured. Each wake names the slug, rig and case
 and points to where the Mayor reads the details. `wake-closed`
 runs on a condition, `weforge-wake closed --due`, which passes

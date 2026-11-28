@@ -457,3 +457,9 @@ fn the_channel_is_the_liaison_s_and_names_no_path() {
         assert!(!text.contains(part), "the channel names: {part}");
     }
 }
+
+#[test]
+fn the_prompt_has_a_section_on_a_prompt_it_is_told_of() {
+    let text = section("A prompt you are told of");
+    assert!(!text.trim().is_empty());
+}

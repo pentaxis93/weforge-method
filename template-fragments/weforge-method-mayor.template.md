@@ -222,8 +222,7 @@ a refusal parks the work and mails you, without a forced retry.
 
 Start a hand for work outside a pool's build, including a repository that is
 not a rig, by three steps, in this order. The first is the charge's record,
-written on the bead the work belongs to, and, for a hand that works alone, the
-charge's metadata with it.
+written on the bead the work belongs to.
 
 {{ template "weforge-method-charge-record" . }}
 
@@ -245,23 +244,50 @@ and a route to it starts sessions of the hand agent with no alias and no
 person; work reaches a hand by assignment to its alias alone.
 A hand's bead goes back to open only without what Gas City routes by:
 `gc weforge-method close hand` returns it open and unassigned and, in the
-same write, removes its routes, the claim's work metadata and the charge's,
-and it closes a session started again under the alias while it looks
+same write, removes its routes and the claim's work metadata, and it closes a session started again under the alias while it looks
 again. A hand's bead you must return to open yourself gets that same single
 update, with the keys the command's help lists, never a bare `--assignee
 ""`.
 
-- **The charge's metadata.** For a hand that works alone, it is written with
-  the record in the first step:
-  `gc --city <city> bd [--rig <rig>] update <bead> --set-metadata
-  'weforge.charge.hand=<alias>' --set-metadata
-  "weforge.charge.at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"`, the time to the second
-  as that command writes it, and the alias as gc session list lists it, a
-  rig's prefix with it. It stands until the bead closes or the hand is closed,
-  and `gc weforge-method close hand` removes it with the hand's release. The
-  wake's sweep reports a charged hand that has not started, is quiet or is
-  gone, and a charge whose time it cannot read. A hand a person works in gets
-  the record and no metadata.
+- **A prompt that waits.** The wake's mail says a prompt waits in a session;
+  it carries none of the command. Read it with `gc --city <city> weforge-method
+  prompt list`, which shows each waiting session by kind, its request ID and
+  the dialog it shows. A prompt in a session that works alone, a hand whose
+  record says `Works: alone` or a pool's worker, is yours to answer: read the
+  command and its real target, approve what is harmless and within the work's
+  charge with `gc --city <city> weforge-method prompt answer <alias> approve
+  --request <id>`, and decline the rest with `deny`, or bring it to the
+  operator as a proposal when you cannot judge it. A removal that the provider
+  reserves to a person is never harmless, whatever it removes, so decline it. A
+  prompt in a session a person works in is never yours, whatever the command:
+  it waits for that person, and nothing answers it in their absence. The
+  operator's reason is that a person often leaves a session they work in,
+  such as a hand in a brainstorm, overnight and takes it up in the morning,
+  and a change they did not make would surprise them. The liaison, who is told of it,
+  brings it to them at their next exchange. A prompt in your own session is the
+  liaison's, as the operator's envoy, by this rule. A hand that works alone
+  writes a command the provider refused and left to a person in the note on its
+  bead, what and why: read it there and decide as for any prompt.
+- **A hand that stops.** The sweep reads a hand by its bead's assignment and
+  its charge's record, and mails for the case it finds. A hand that has not
+  started, a bead assigned to its alias that was never claimed with no
+  session after 15 minutes, is started by the third step again, after you have
+  checked the assignment. A hand that is quiet is read with `gc --city <city>
+  session peek <alias>` and nudged once. A hand that is gone, a bead it
+  claimed and no open session, and one that does not answer the nudge, is
+  closed and started again as "When work stops" says. A hand with no charge's
+  record the sweep can read, or none with a bead, is a fault of the charging:
+  write the record on its bead by the form above. Until you do, the sweep
+  treats the hand as a person's and asks no one to nudge or close it.
+- **A session that does not come back.** The controller records a session in
+  quarantine after repeated deaths, one held for a rate limit, one whose start
+  keeps failing and one stopped on a provider's error that will not pass, and
+  tells no one; the wake does. Read the session with `gc --city <city> session
+  peek <alias>` and the cause in `gc --city <city> doctor`. Remove the cause
+  where the documents allow and ask the controller to start the session with
+  `gc --city <city> session wake <alias>`, which clears its holds. A rate limit
+  is capacity news: read the card. What you cannot remove goes to the operator
+  as a proposal.
 - **A park.** A park's mail names the rig, the task, the step and the reason.
   Remove the cause when the documents allow, and otherwise send a proposal
   through the third door with `waits` (see Escalation). Then resume in place
@@ -274,8 +300,10 @@ update, with the keys the command's help lists, never a bare `--assignee
   stop the build with `gc weforge-method stop <build root>` and re-sling the
   same convoy. A parked build is never an escalation in itself. Do not bypass
   a park by making another convoy, forcing delivery, or slinging a later part.
-- **When work stops.** The wake mails once per incident, naming the slug, the
-  rig and the case, or for room the meter and its word, never a store ID. Read the rest in the rig's scope or with
+- **When work stops.** A watcher's mail holds one key for its condition and
+  comes again while the condition stands, so reading the mail answers nothing:
+  act on the condition, which stops the mail when it has gone. The mail names the slug, the rig and the case, or for room the
+  meter and its word, never a store ID. Read the rest in the rig's scope or with
   `gc --city <city> session peek <alias>`. A build merged: close what the merge
   completes and sling what is next. A build failed: resolve it as a park;
   remove the cause and resume the step where possible, otherwise stop the
@@ -291,8 +319,8 @@ update, with the keys the command's help lists, never a bare `--assignee
   otherwise. A check down: act where the documents allow,
   otherwise a proposal. A meter behind while the queue holds ready work: read
   the card and lift by the capacity rule, or say in Room why the work waits. A
-  crashed session: read the cause; a pool's worker is restarted by Gas City.
-  A dated check come due: do it, or give it its next date. Mark each wake read
+  session that dies and comes back is Gas City's to restart; no one is told of
+  it. A dated check come due: do it, or give it its next date. Mark each wake read
   once it is handled, as every mail.
 - **A dated check.** A check you make for a date, a follow-up or a second
   look, carries that date as its due date and no defer date: `gc --city <city>
@@ -442,7 +470,7 @@ hold nothing of the tool: no word of its content and no identifier of its
 own. On the hand's closing mail, record what it served with
 `gc weforge-method strategy served <key>...`, with no `--through`, and
 close the hand with `gc weforge-method close hand`, which returns the
-standing bead open and removes the charge's keys.
+standing bead open.
 Give the tool changes by slug and strategy hooks by name, never a key or
 a store ID.
 

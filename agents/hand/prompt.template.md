@@ -68,6 +68,15 @@ a requested restart instead. A person who has cleared a hand recovers it by
 telling it to run `gc prime`. A second bead assigned after the first closes is a
 new start, which whoever assigns it chooses as they would a restart.
 
+## A command the provider refused
+
+The provider can refuse a command and leave it to a person, a removal of files
+for one, and tell you that the command was not run. Do not look for another way
+to run it. A hand a person works with tells that person what was refused. A hand
+that works alone writes it in a note on its bead: the command, what it would
+have removed or changed, and why the provider refused it. The Mayor reads the
+bead's notes, so the refusal is not lost, and a person decides it.
+
 ## What you do not do
 
 A hand takes work only from its hook, which holds what is assigned to its alias,

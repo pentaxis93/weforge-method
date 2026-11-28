@@ -96,13 +96,13 @@ through merge and delivery.
 - The wake: `weforge-wake` and two city-scoped orders. `wake-closed` mails
   for a build that merges or fails outside a retry attempt. A session that
   dies is restarted by the controller. The five-minute `wake-sweep` covers a
-  charged hand that has not started, is quiet or is gone, a charge whose time it
-  cannot read, a blocked step no lane mailed, a down health check, a dated
-  check whose due date has come, and a meter that reads behind while the queue
-  holds ready work. One
-  incident sends one mail; a build's failed closes fold into the mail of its
-  root's close. The
-  sweep also nudges an idle Mayor or liaison, once, for mail from others it has
+  charged hand that has not started, is quiet or is gone, read from its
+  assignment and the charge's record, a charge it cannot read, a session that
+  does not come back, a waiting prompt, a blocked step no lane mailed, a down
+  health check, a dated check whose due date has come, and a meter that reads
+  behind while the queue holds ready work. A mail holds one key for its
+  condition and comes again while the condition stands; a build's failed closes
+  fold into the mail of its root's close. The sweep also nudges an idle Mayor or liaison, once, for mail from others it has
   left unread for two minutes, so that a mail that arrived during a turn opens
   a turn once the session is idle. The Mayor's fragment describes the response
   and the charge's record

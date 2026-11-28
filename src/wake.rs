@@ -203,8 +203,9 @@ struct State {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reported_start: Option<String>,
     /// The steps upstream reported stalled and the workers it reported
-    /// stranded at the last run, by the event's subject, which the next run
-    /// reports if upstream has not cleared them by then.
+    /// stranded, by the event's subject, which each run after the one that
+    /// read the event reports for as long as upstream has not cleared them:
+    /// the step's bead in progress, the worker listed open.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     stalled: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1038,6 +1039,9 @@ impl Wake<'_> {
                 else {
                     continue;
                 };
+                // Kept for the next run while the step stays in progress,
+                // whether or not this run mailed it.
+                state.stalled.push(id.clone());
                 let (store, rig) = rig_of(id, rigs)?;
                 let slug = self.charge_slug(bead, rigs)?;
                 let mut body = format!(
@@ -1076,6 +1080,9 @@ impl Wake<'_> {
                 }) else {
                     continue;
                 };
+                // Kept for the next run while the worker stays listed open,
+                // whether or not this run mailed it.
+                state.stranded.push(subject.clone());
                 let name = text(session, "alias")
                     .or_else(|| text(session, "session_name"))
                     .unwrap_or("a pool worker");
@@ -1419,8 +1426,15 @@ impl Wake<'_> {
                         let active = last_active(session)
                             .ok_or("a hand session has no valid last_active time")?;
                         // Only a hand that works alone is quiet: a person's is
-                        // never, and neither is one whose record cannot be read.
+                        // never, and neither is one whose record cannot be read,
+                        // nor one the prompts' case read waiting on a prompt at
+                        // this run, which that case has told of. Where that
+                        // case read no list, a hand is judged by its activity.
+                        let prompted = state.waiting.as_ref().is_some_and(|waiting| {
+                            text(session, "id").is_some_and(|id| waiting.contains(id))
+                        });
                         (record.is_some_and(|(alone, _)| alone)
+                            && !prompted
                             && (now.since(active).max(0) as u64) > quiet)
                             .then_some(HandCase::Quiet)
                     }

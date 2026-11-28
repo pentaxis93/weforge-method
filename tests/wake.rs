@@ -2586,6 +2586,49 @@ fn a_prompt_answered_between_runs_is_not_mailed_again() {
 }
 
 #[test]
+fn a_hand_waiting_on_a_prompt_is_not_quiet() {
+    let alias = "weforge-method.loop-in-city-hand";
+    let mut t = SweepTest::new();
+    t.charge("in_progress");
+    // Inactive for thirty minutes, past the quiet limit, and waiting.
+    t.session("active", "2026-11-11T05:30:00Z");
+    t.t.supervisor
+        .pending("city", &[("s-hand", "req-1")], PROMPT_MARKER);
+    // Let the double answer a quiet mail, so that one sent shows in the sends.
+    t.also.push("hand-quiet".into());
+    success(&t.run(Some("prompt")));
+    assert_prompt_mail(&t, PROMPT_IDENTITY, alias, "mayor");
+    let keys: Vec<String> = t
+        .sends()
+        .iter()
+        .map(|args| dedup_of(args).to_owned())
+        .collect();
+    assert_eq!(keys, [wake_key("prompt", PROMPT_IDENTITY)]);
+    // The prompt is answered and the hand has not been active since: it is
+    // quiet again.
+    t.t.supervisor.pending("city", &[], PROMPT_MARKER);
+    t.also.clear();
+    t.now = "2026-11-11T06:05:00Z".into();
+    success(&t.run(Some("hand-quiet")));
+    let sends = t.sends();
+    mail_for(&sends, "hand-quiet", alias);
+}
+
+#[test]
+fn a_quiet_hand_is_told_of_at_a_run_whose_prompt_case_was_skipped() {
+    let alias = "weforge-method.loop-in-city-hand";
+    let mut t = SweepTest::new();
+    t.charge("in_progress");
+    t.session("active", "2026-11-11T05:30:00Z");
+    t.t.supervisor.gone();
+    let output = t.run(Some("hand-quiet"));
+    success(&output);
+    assert!(stdout(&output).contains("skipped: prompts: "));
+    let sends = t.sends();
+    mail_for(&sends, "hand-quiet", alias);
+}
+
+#[test]
 fn a_person_s_prompt_returns_to_the_liaison_after_six_hours() {
     let alias = "weforge-method.loop-in-city-hand";
     let mut t = prompt_scenario(alias, "weforge-method/hand", "liaison");
@@ -3005,6 +3048,67 @@ fn a_stranded_worker_still_listed_is_reported() {
     gone.sessions[0]["closed"] = json!(true);
     success(&gone.run(None));
     assert_eq!(gone.mails(), 0);
+}
+
+#[test]
+fn a_stalled_step_still_held_is_reported_again_once_its_mail_is_closed() {
+    let mut t = SweepTest::new();
+    start_reported(&t, BOOT_START);
+    log_events(&t, &[(1, STARTED, "")]);
+    t.beads = vec![step_bead()];
+    success(&t.run(None));
+    log_events(&t, &[(2, STALLED, "wm-step")]);
+    success(&t.run(None));
+    success(&t.run(Some("step-stalled")));
+    assert_eq!(t.mails(), 1);
+    // The mail stands, read or not: the step is kept, and nothing is sent.
+    t.messages.push(
+        json!({"issue_type":"message", "assignee":"mayor", "status":"open",
+        "labels":[], "metadata":{"mail.dedup_key":wake_key("step-stalled", "wm-step")}}),
+    );
+    success(&t.run(None));
+    success(&t.run(None));
+    assert_eq!(t.mails(), 1);
+    // The Mayor closed it with no new event: the step still stalled is told of.
+    t.messages.clear();
+    success(&t.run(Some("step-stalled")));
+    assert_eq!(t.mails(), 2);
+    // The controller cleared it: nothing more is sent.
+    t.beads[0]["status"] = json!("open");
+    success(&t.run(None));
+    success(&t.run(None));
+    assert_eq!(t.mails(), 2);
+}
+
+#[test]
+fn a_stranded_worker_still_listed_is_reported_again_once_its_mail_is_closed() {
+    let mut t = SweepTest::new();
+    start_reported(&t, BOOT_START);
+    log_events(&t, &[(1, STARTED, "")]);
+    t.sessions = vec![
+        json!({"id":"wm-sess", "alias":"pool-worker", "closed":false,
+        "state":"active", "last_active":"2026-11-11T05:59:00Z"}),
+    ];
+    success(&t.run(None));
+    log_events(&t, &[(2, STRANDED, "wm-sess")]);
+    success(&t.run(None));
+    success(&t.run(Some("worker-stranded")));
+    assert_eq!(t.mails(), 1);
+    t.messages.push(
+        json!({"issue_type":"message", "assignee":"mayor", "status":"open",
+        "labels":[], "metadata":{"mail.dedup_key":wake_key("worker-stranded", "wm-sess")}}),
+    );
+    success(&t.run(None));
+    success(&t.run(None));
+    assert_eq!(t.mails(), 1);
+    t.messages.clear();
+    success(&t.run(Some("worker-stranded")));
+    assert_eq!(t.mails(), 2);
+    // The controller returned the worker: nothing more is sent.
+    t.sessions[0]["closed"] = json!(true);
+    success(&t.run(None));
+    success(&t.run(None));
+    assert_eq!(t.mails(), 2);
 }
 
 #[test]

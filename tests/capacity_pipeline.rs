@@ -5,7 +5,9 @@ mod support;
 use serde_json::{Map, Value, json};
 use std::fs;
 use support::Harness;
-use weforge_method::capacity::pipeline::{Pipeline, Reason, Stage, Stores, pipeline, read};
+use weforge_method::capacity::pipeline::{
+    Pipeline, Reason, Stage, Stores, fix_batches_ready, pipeline, read,
+};
 
 #[test]
 fn the_first_phase_bead_not_closed_is_the_stage() {
@@ -1037,4 +1039,68 @@ fn a_hand_charged_with_a_task_of_no_part_is_counted_once() {
     stores.city.extend([audit, again, deferred]);
     stores.rigs.push(("workshop".into(), vec![member]));
     assert_eq!(facts(&stores).running.hands, 2);
+}
+
+/// A finding of a `fixes:<repo>` batch, in the stage the Mayor set on it.
+fn finding(id: &str, repo: &str, stage: &str, status: &str) -> Value {
+    let mut finding = bead(id, "task", status, &[&format!("fixes:{repo}")], None);
+    finding["metadata"] = json!({"weforge.stage":stage});
+    finding
+}
+
+#[test]
+fn an_accepted_fix_batch_is_ready_work() {
+    // The batch is the findings of one `fixes:<repo>` label that the Mayor has
+    // accepted; it is named by its repository, in either kind of scope.
+    let mut stores = Stores {
+        city: vec![finding("wf-1", "weforge-method", "accepted", "open")],
+        rigs: vec![(
+            "workshop".into(),
+            vec![finding("wm-1", "workshop", "accepted", "open")],
+        )],
+    };
+    assert_eq!(fix_batches_ready(&stores), ["weforge-method", "workshop"]);
+    // One accepted finding of a batch whose others wait is the batch ready.
+    stores
+        .city
+        .push(finding("wf-2", "weforge-method", "waiting", "open"));
+    assert_eq!(fix_batches_ready(&stores), ["weforge-method", "workshop"]);
+}
+
+#[test]
+fn a_batch_with_an_assigned_bead_is_not() {
+    // A bead taken by a hand, or in progress with none named, is the batch
+    // started: the room has been used.
+    let mut taken = finding("wf-1", "weforge-method", "accepted", "open");
+    taken["assignee"] = "weforge-method.fix-hand".into();
+    let stores = Stores {
+        city: vec![taken, finding("wf-2", "weforge-method", "accepted", "open")],
+        rigs: vec![],
+    };
+    assert!(fix_batches_ready(&stores).is_empty());
+    let stores = Stores {
+        city: vec![
+            finding("wf-1", "weforge-method", "accepted", "in_progress"),
+            finding("wf-2", "weforge-method", "accepted", "open"),
+        ],
+        rigs: vec![],
+    };
+    assert!(fix_batches_ready(&stores).is_empty());
+}
+
+#[test]
+fn a_batch_not_accepted_is_not() {
+    // A `fixes:` label alone names a backlog. Only the Mayor's stage
+    // `accepted` makes work ready, and a closed finding is no work.
+    let stores = Stores {
+        city: vec![
+            finding("wf-1", "weforge-method", "parked", "open"),
+            finding("wf-2", "weforge-method", "waiting", "open"),
+            finding("wf-3", "weforge-method", "expedite", "open"),
+            finding("wf-4", "weforge-method", "accepted", "closed"),
+            bead("wf-5", "task", "open", &["fixes:weforge-method"], None),
+        ],
+        rigs: vec![],
+    };
+    assert!(fix_batches_ready(&stores).is_empty());
 }

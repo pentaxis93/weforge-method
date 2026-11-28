@@ -2144,7 +2144,7 @@ impl SweepTest {
                 | "worker-stranded" => "does not come back",
                 "prompt" => "waits on a prompt",
                 "boot" => "was started",
-                "meter-behind" => "reads behind",
+                "room-ready" | "room-held" | "room-none" => "reads behind",
                 "case-unwatched" => "is not being watched",
                 _ => panic!("unknown case"),
             };
@@ -2152,7 +2152,7 @@ impl SweepTest {
                 "step-blocked" | "step-stalled" => "wm-step",
                 "worker-stranded" => "wm-sess",
                 "hand-uncharged" => self.uncharged,
-                "meter-behind" => "claude",
+                "room-ready" | "room-held" | "room-none" => "claude",
                 "prompt" => &self.prompt_identity,
                 "boot" => &self.boot_start,
                 "check-down" => "machine",
@@ -2162,7 +2162,7 @@ impl SweepTest {
             let key = wake_key(case, identity);
             let subject = if case == "check-down" {
                 "wake: a check is down".into()
-            } else if case == "meter-behind" {
+            } else if case.starts_with("room-") {
                 "wake: Claude reads behind".into()
             } else if case == "case-unwatched" {
                 "wake: the checks case is not being watched".into()
@@ -2185,9 +2185,14 @@ impl SweepTest {
             );
             let body = if case == "check-down" {
                 "A check is down.\nCheck: machine.".into()
-            } else if case == "meter-behind" {
+            } else if case.starts_with("room-") {
+                let said = match case {
+                    "room-ready" => "the queue holds ready work",
+                    "room-held" => "every line is held or parked",
+                    _ => "no line is queued, held or parked.\nOnly new work can use the room",
+                };
                 format!(
-                    "Claude reads behind, and the queue holds ready work.\nRead gc --city {} weforge-method capacity.",
+                    "Claude reads behind, and {said}.\nRead gc --city {} weforge-method capacity.",
                     self.t.city.display()
                 )
             } else if case == "case-unwatched" {
@@ -2212,6 +2217,8 @@ impl SweepTest {
             };
             let to = if case == "prompt" {
                 self.prompt_to
+            } else if case == "room-none" {
+                "liaison"
             } else {
                 "mayor"
             };
@@ -5802,11 +5809,11 @@ fn a_meter_behind_waits_the_quiet_limit() {
     t.now = "2026-11-11T06:10:00Z".into();
     success(&t.run(None));
     t.now = "2026-11-11T06:16:00Z".into();
-    let output = t.run(Some("meter-behind"));
+    let output = t.run(Some("room-ready"));
     success(&output);
-    assert!(String::from_utf8_lossy(&output.stdout).contains("mailed: meter-behind Claude"));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("mailed: room-ready Claude"));
     t.now = "2026-11-11T06:20:00Z".into();
-    success(&t.run(Some("meter-behind")));
+    success(&t.run(Some("room-ready")));
     // Reading otherwise ends it, and a later reading waits the limit again.
     t.meter("on pace", "2026-11-11T06:20:00Z");
     success(&t.run(None));
@@ -5814,7 +5821,7 @@ fn a_meter_behind_waits_the_quiet_limit() {
     t.meter("behind", "2026-11-11T06:30:00Z");
     success(&t.run(None));
     t.now = "2026-11-11T06:46:00Z".into();
-    success(&t.run(Some("meter-behind")));
+    success(&t.run(Some("room-ready")));
     assert_eq!(t.mails(), 3);
 }
 
@@ -5825,7 +5832,7 @@ fn an_idle_line_is_ready_work_and_an_emptied_queue_ends_the_episode() {
     t.line("between-parts", "build", "in_progress", None);
     success(&t.run(None));
     t.now = "2026-11-11T06:16:00Z".into();
-    success(&t.run(Some("meter-behind")));
+    success(&t.run(Some("room-ready")));
     t.city_beads.clear();
     t.now = "2026-11-11T06:20:00Z".into();
     success(&t.run(None));
@@ -5833,7 +5840,7 @@ fn an_idle_line_is_ready_work_and_an_emptied_queue_ends_the_episode() {
     t.now = "2026-11-11T06:25:00Z".into();
     success(&t.run(None));
     t.now = "2026-11-11T06:41:00Z".into();
-    success(&t.run(Some("meter-behind")));
+    success(&t.run(Some("room-ready")));
     assert_eq!(t.mails(), 2);
 }
 
@@ -5848,31 +5855,217 @@ fn the_gap_between_two_parts_mails_nothing() {
     t.city_beads
         .push(json!({"id":"wf-next-part", "issue_type":"task",
         "status":"in_progress", "labels":["between-parts"]}));
+    // The sling ends the Mayor's reading: a line with a task running is no
+    // ready work, and what its room is told as begins at the sling.
     t.now = "2026-11-11T06:10:00Z".into();
     success(&t.run(None));
-    t.now = "2026-11-11T06:30:00Z".into();
+    t.now = "2026-11-11T06:20:00Z".into();
     success(&t.run(None));
     assert_eq!(t.mails(), 0);
 }
 
+/// The key of the room's case for the meter, and who it was sent to, in the
+/// sends the runs made.
+fn room_sends(t: &SweepTest) -> Vec<(String, String)> {
+    t.sends()
+        .iter()
+        .map(|send| (send[2].clone(), dedup_of(send).to_owned()))
+        .collect()
+}
+
 #[test]
-fn a_meter_behind_with_no_ready_work_mails_nothing() {
+fn a_ready_room_is_told_to_the_mayor_at_each_run() {
+    // Row 1: a queued line, neither held nor parked, is work the Mayor may
+    // start. The case holds no time of its own, so each run sends while its
+    // mail is not open, and gc suppresses a send while it is.
     let mut t = SweepTest::new();
+    t.line("queued-change", "plan", "open", None);
     t.meter("behind", "2026-11-11T06:00:00Z");
     success(&t.run(None));
-    // Held lines, queued or between parts, a line awaiting its brainstorm and
-    // a line its own work occupies are none of them ready.
+    t.now = "2026-11-11T06:16:00Z".into();
+    success(&t.run(Some("room-ready")));
+    t.now = "2026-11-11T07:16:00Z".into();
+    t.meter("behind", "2026-11-11T07:10:00Z");
+    success(&t.run(Some("room-ready")));
+    assert_eq!(
+        room_sends(&t),
+        [
+            ("mayor".into(), wake_key("room-ready", "claude")),
+            ("mayor".into(), wake_key("room-ready", "claude")),
+        ]
+    );
+}
+
+#[test]
+fn a_room_of_held_lines_is_told_to_the_mayor_every_six_hours() {
+    // Row 2: work exists and every line is held or parked, so the room is the
+    // Mayor's to put to use, by lifting a hold or resuming a park.
+    let mut t = SweepTest::new();
     t.line("held-change", "build", "in_progress", Some("its live day"));
     t.line("held-queued", "plan", "open", Some("the upgrade's pause"));
+    t.meter("behind", "2026-11-11T06:00:00Z");
+    success(&t.run(None));
+    t.now = "2026-11-11T06:16:00Z".into();
+    let output = t.run(Some("room-held"));
+    success(&output);
+    assert!(stdout(&output).contains("mailed: room-held Claude"));
+    // Within the six hours, however many runs, no second mail.
+    t.now = "2026-11-11T12:15:00Z".into();
+    t.meter("behind", "2026-11-11T12:10:00Z");
+    success(&t.run(None));
+    assert_eq!(t.mails(), 1);
+    t.now = "2026-11-11T12:17:00Z".into();
+    success(&t.run(Some("room-held")));
+    assert_eq!(
+        room_sends(&t),
+        [
+            ("mayor".into(), wake_key("room-held", "claude")),
+            ("mayor".into(), wake_key("room-held", "claude")),
+        ]
+    );
+}
+
+#[test]
+fn a_room_of_a_parked_queued_line_is_told_to_the_mayor_every_six_hours() {
+    // Row 2's park half: a queued line whose task is blocked is parked, not
+    // ready work, so an otherwise empty room is held, on the six-hour cadence.
+    let mut t = SweepTest::new();
+    t.line("parked-queued", "plan", "open", None);
+    t.city_beads
+        .push(json!({"id":"wf-parked-task", "issue_type":"task",
+        "status":"blocked", "labels":["parked-queued"]}));
+    t.meter("behind", "2026-11-11T06:00:00Z");
+    success(&t.run(None));
+    t.now = "2026-11-11T06:16:00Z".into();
+    let output = t.run(Some("room-held"));
+    success(&output);
+    assert!(stdout(&output).contains("mailed: room-held Claude"));
+    // Within the six hours, however many runs, no second mail.
+    t.now = "2026-11-11T12:15:00Z".into();
+    t.meter("behind", "2026-11-11T12:10:00Z");
+    success(&t.run(None));
+    assert_eq!(t.mails(), 1);
+    t.now = "2026-11-11T12:17:00Z".into();
+    success(&t.run(Some("room-held")));
+    assert_eq!(
+        room_sends(&t),
+        [
+            ("mayor".into(), wake_key("room-held", "claude")),
+            ("mayor".into(), wake_key("room-held", "claude")),
+        ]
+    );
+}
+
+#[test]
+fn a_parked_line_does_not_hold_back_another_queued_line() {
+    // The park is the line's own: a second queued line, not parked, is still
+    // ready work, so the room is told as ready.
+    let mut t = SweepTest::new();
+    t.line("parked-queued", "plan", "open", None);
+    t.line("free-queued", "plan", "open", None);
+    t.city_beads
+        .push(json!({"id":"wf-parked-task", "issue_type":"task",
+        "status":"blocked", "labels":["parked-queued"]}));
+    t.meter("behind", "2026-11-11T06:00:00Z");
+    success(&t.run(None));
+    t.now = "2026-11-11T06:16:00Z".into();
+    success(&t.run(Some("room-ready")));
+    assert_eq!(
+        room_sends(&t),
+        [("mayor".into(), wake_key("room-ready", "claude"))]
+    );
+}
+
+#[test]
+fn a_room_with_nothing_to_start_is_told_to_the_liaison_every_six_hours() {
+    // Row 3: no line is queued, idle, held or parked; only new work can use
+    // the room, and what the city builds next is the operator's. A line
+    // briefed for its brainstorm or occupied by its own work counts for none.
+    let mut t = SweepTest::new();
     t.line("briefed-change", "brainstorm", "open", None);
     t.line("busy-change", "build", "in_progress", None);
     t.city_beads
         .push(json!({"id":"wf-busy-task", "issue_type":"task",
         "status":"in_progress", "labels":["busy-change"]}));
+    t.meter("behind", "2026-11-11T06:00:00Z");
     success(&t.run(None));
-    t.now = "2026-11-11T06:30:00Z".into();
+    t.now = "2026-11-11T06:16:00Z".into();
+    let output = t.run(Some("room-none"));
+    success(&output);
+    assert!(stdout(&output).contains("mailed: room-none Claude"));
+    t.now = "2026-11-11T12:15:00Z".into();
+    t.meter("behind", "2026-11-11T12:10:00Z");
     success(&t.run(None));
-    assert_eq!(t.mails(), 0);
+    assert_eq!(t.mails(), 1);
+    t.now = "2026-11-11T12:17:00Z".into();
+    success(&t.run(Some("room-none")));
+    assert_eq!(
+        room_sends(&t),
+        [
+            ("liaison".into(), wake_key("room-none", "claude")),
+            ("liaison".into(), wake_key("room-none", "claude")),
+        ]
+    );
+}
+
+#[test]
+fn a_line_waiting_for_its_owner_is_not_ready() {
+    // A line in the stage merge waits for its owner's word, which no one in
+    // the city can hurry: it is ready work in no row, so a city whose only
+    // line waits has nothing to start and tells the liaison.
+    let mut t = SweepTest::new();
+    t.line("waiting-change", "plan", "in_progress", None);
+    t.city_beads.last_mut().unwrap()["metadata"] = json!({
+        "weforge.wait.proposal": "plan-proposal",
+        "weforge.wait.repository": "/repos/plan",
+        "weforge.wait.since": "2026-11-11T05:00:00Z"
+    });
+    t.meter("behind", "2026-11-11T06:00:00Z");
+    success(&t.run(None));
+    t.now = "2026-11-11T06:16:00Z".into();
+    success(&t.run(Some("room-none")));
+    assert_eq!(
+        room_sends(&t),
+        [("liaison".into(), wake_key("room-none", "claude"))]
+    );
+}
+
+#[test]
+fn an_accepted_fix_batch_is_told_as_ready_work() {
+    // The batch the Mayor accepted waits though the card shows no line: the
+    // room is the Mayor's, not reported idle to the operator.
+    let mut t = SweepTest::new();
+    t.city_beads
+        .push(json!({"id":"wf-fix", "issue_type":"task", "status":"open",
+        "labels":["fixes:weforge-method"], "metadata":{"weforge.stage":"accepted"}}));
+    t.meter("behind", "2026-11-11T06:00:00Z");
+    success(&t.run(None));
+    t.now = "2026-11-11T06:16:00Z".into();
+    success(&t.run(Some("room-ready")));
+    assert_eq!(
+        room_sends(&t),
+        [("mayor".into(), wake_key("room-ready", "claude"))]
+    );
+}
+
+#[test]
+fn a_room_changing_hands_waits_the_quiet_limit_again() {
+    // Told as held at 06:16, then a hold is lifted: the line is queued, and the
+    // Mayor is told only after the new reading has held past the limit.
+    let mut t = SweepTest::new();
+    t.line("held-queued", "plan", "open", Some("the upgrade's pause"));
+    t.meter("behind", "2026-11-11T06:00:00Z");
+    success(&t.run(None));
+    t.now = "2026-11-11T06:16:00Z".into();
+    success(&t.run(Some("room-held")));
+    t.city_beads.clear();
+    t.line("held-queued", "plan", "open", None);
+    t.now = "2026-11-11T06:20:00Z".into();
+    success(&t.run(None));
+    assert_eq!(t.mails(), 1);
+    t.now = "2026-11-11T06:36:00Z".into();
+    success(&t.run(Some("room-ready")));
+    assert_eq!(t.mails(), 2);
 }
 
 #[test]

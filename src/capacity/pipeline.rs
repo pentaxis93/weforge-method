@@ -1,6 +1,6 @@
 //! Pipeline facts read from the city's and rigs' planning stores.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::Path;
 use std::time::Duration;
@@ -224,6 +224,39 @@ pub struct Pipeline {
     pub queues: (usize, usize),
     pub running: Running,
     pub unreadable: Vec<String>,
+    /// The slugs a blocked step or task is parked under, whatever the line's
+    /// stage; the card shows a park only for a line in build or deploy.
+    pub parked: HashSet<String>,
+}
+
+/// The repositories whose accepted fix batch is ready work, in order.
+///
+/// A batch is the findings of one `fixes:<repo>` label, in the city's scope or
+/// a rig's. The label alone names a backlog, not work to start: the Mayor
+/// accepts a batch for a hand by setting `weforge.stage` to `accepted` on its
+/// findings. The batch is ready while one such finding is open and none of
+/// them is assigned or in progress, since the room is used once a hand takes
+/// one. The card does not print it; the wake's `room` reads it.
+pub fn fix_batches_ready(stores: &Stores) -> Vec<String> {
+    // Each repository, with whether any accepted finding of it is taken.
+    let mut batches: BTreeMap<&str, bool> = BTreeMap::new();
+    let scopes = std::iter::once(&stores.city).chain(stores.rigs.iter().map(|(_, rows)| rows));
+    for finding in scopes.flatten() {
+        if finding["status"] == "closed"
+            || text(&finding["metadata"], "weforge.stage") != Some("accepted")
+        {
+            continue;
+        }
+        let taken = finding["status"] == "in_progress" || text(finding, "assignee").is_some();
+        for repo in labels(finding).filter_map(|label| label.strip_prefix("fixes:")) {
+            *batches.entry(repo).or_default() |= taken;
+        }
+    }
+    batches
+        .into_iter()
+        .filter(|(repo, taken)| !repo.is_empty() && !taken)
+        .map(|(repo, _)| repo.to_owned())
+        .collect()
 }
 
 /// Derive card facts without reading stores or deciding what should run.
@@ -450,6 +483,7 @@ pub fn pipeline(
             brainstorms,
         },
         unreadable: unreadable.into_iter().collect(),
+        parked,
     }
 }
 

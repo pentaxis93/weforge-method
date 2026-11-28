@@ -175,8 +175,8 @@ struct State {
     /// cursors alone: its episodes and the rest are dropped.
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     charges: HashMap<String, Recorded>,
-    /// Meters reading behind while the queue holds ready work, by meter: when
-    /// the reading began, for the quiet limit.
+    /// Meters reading behind, by meter: when the reading began in its room, for
+    /// the quiet limit.
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     room: HashMap<String, Behind>,
     /// When a mail of a 6-hour case was last sent, by dedup key.
@@ -328,6 +328,32 @@ impl Recorded {
 #[derive(Clone, Deserialize, Serialize)]
 struct Behind {
     start: String,
+    /// The room it began in, as its case names it; a reading of the shape
+    /// before rooms had one begins again.
+    #[serde(default)]
+    room: String,
+}
+
+/// What a meter that reads behind is told: the work that can use the room.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Room {
+    /// A line is queued or idle, or an accepted fix batch waits: the Mayor's.
+    Ready,
+    /// Work exists and every line is held or parked: the Mayor's.
+    Held,
+    /// No line is queued, idle, held or parked: the liaison's.
+    None,
+}
+
+impl Room {
+    /// The case of the sweep that tells it, and the key's.
+    fn case(self) -> &'static str {
+        match self {
+            Self::Ready => "room-ready",
+            Self::Held => "room-held",
+            Self::None => "room-none",
+        }
+    }
 }
 
 /// The hand a mail tells of: its alias, the change it works on and the rig
@@ -1904,61 +1930,101 @@ impl Wake<'_> {
         Ok(mailed)
     }
 
-    /// Wake the Mayor at each run in which a meter has read behind, while the
-    /// queue holds ready work, for longer than the quiet limit. Nothing else
-    /// opens its turn then: with nothing running, no close is due. The
-    /// word is the card's, worked from the meter's recorded readings; ready work
-    /// is a line the card shows queued or idle, neither held nor parked. The
-    /// reading's start is kept, so that the gap between a part's merge and the
-    /// next part's sling, which the merge's own mail covers, and a word
-    /// flickering at its band's edge mail nothing. It ends when the meter reads
-    /// otherwise or nothing is ready. A city with no capacity table has no
-    /// case; one the sweep cannot read is a skip and changes nothing. It runs
-    /// last, so that its reads never spend the time an owed turn needs.
+    /// Tell a meter that reads behind, for longer than the quiet limit, to
+    /// whoever can use the room, by the spec's table: the Mayor at each run
+    /// while a line is queued or idle or an accepted fix batch waits, the
+    /// Mayor every 6 hours while every line is held or parked, and the liaison
+    /// every 6 hours while no line is queued, idle, held or parked. Nothing
+    /// else opens the Mayor's turn then: with nothing running, no close is due.
+    /// The word is the card's, worked from the meter's recorded readings; a
+    /// line is ready as the card shows it queued or idle, neither held nor
+    /// parked. A line in the stage `merge` waits for its owner, whom no one in
+    /// the city can hurry, and counts in none of the rows. The reading's start
+    /// is kept for the room it was told in, so that the gap between a part's
+    /// merge and the next part's sling, which the merge's own mail covers, and a
+    /// word flickering at its band's edge mail nothing. It ends when the meter
+    /// reads otherwise, and begins again when the room changes. A city with no
+    /// capacity table has no case; one the sweep cannot read is a skip and
+    /// changes nothing. It runs last, so that its reads never spend the time an
+    /// owed turn needs.
     fn room(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
         let behind = self.room_meters(sweep)?;
         state
             .room
-            .retain(|meter, _| behind.iter().any(|(id, _)| id == meter));
+            .retain(|meter, _| behind.iter().any(|(id, ..)| id == meter));
         if behind.is_empty() {
             return Ok(false);
         }
         let run = sweep.run()?;
         let mut mailed = false;
-        for (meter, label) in behind {
+        for (meter, label, room) in behind {
             let reading = state.room.entry(meter.clone()).or_insert_with(|| Behind {
                 start: run.now.to_string(),
+                room: room.case().into(),
             });
+            if reading.room != room.case() {
+                *reading = Behind {
+                    start: run.now.to_string(),
+                    room: room.case().into(),
+                };
+            }
             let held = Utc::parse(&reading.start)
                 .map(|start| run.now.since(start).max(0) as u64 > sweep.quiet)
                 .unwrap_or(true);
             if !held {
                 continue;
             }
-            let body = format!(
-                "{label} reads behind, and the queue holds ready work.\nRead gc --city {} weforge-method capacity.",
-                self.city.display()
-            );
-            mailed |= self.sweep_mail(
+            let (to, open, every, body) = match room {
+                Room::Ready => (
+                    MAYOR,
+                    run.open,
+                    None,
+                    format!(
+                        "{label} reads behind, and the queue holds ready work.\nRead gc --city {} weforge-method capacity.",
+                        self.city.display()
+                    ),
+                ),
+                Room::Held => (
+                    MAYOR,
+                    run.open,
+                    Some(SIX_HOURS),
+                    format!(
+                        "{label} reads behind, and every line is held or parked.\nRead gc --city {} weforge-method capacity.",
+                        self.city.display()
+                    ),
+                ),
+                Room::None => (
+                    LIAISON,
+                    need(&sweep.liaison_open, "the open mail to the liaison")?,
+                    Some(SIX_HOURS),
+                    format!(
+                        "{label} reads behind, and no line is queued, held or parked.\nOnly new work can use the room.\nRead gc --city {} weforge-method capacity.",
+                        self.city.display()
+                    ),
+                ),
+            };
+            mailed |= self.mail_to(
+                to,
+                open,
                 &run,
                 state,
                 path,
                 &Mail {
-                    case: "meter-behind",
+                    case: room.case(),
                     identity: &meter,
-                    every: None,
+                    every,
                     subject: &format!("wake: {label} reads behind"),
                     body: &body,
-                    label: &format!("meter-behind {label}"),
+                    label: &format!("{} {label}", room.case()),
                 },
             )?;
         }
         Ok(mailed)
     }
 
-    /// The meters, by ID and the card's label, that read behind while the
-    /// queue holds ready work; none when nothing is ready.
-    fn room_meters(&self, sweep: &Sweep) -> Result<Vec<(String, String)>, String> {
+    /// The meters, by ID and the card's label, that read behind, each with
+    /// the room it is told in; none when no meter reads behind.
+    fn room_meters(&self, sweep: &Sweep) -> Result<Vec<(String, String, Room)>, String> {
         if !self.city.join("capacity.toml").exists() {
             return Ok(vec![]);
         }
@@ -1974,11 +2040,25 @@ impl Wake<'_> {
             .map(|row| (row.meter, row.label))
             .collect();
         if behind.is_empty() {
-            return Ok(behind);
+            return Ok(vec![]);
         }
+        let room = self.room_now(sweep)?;
+        Ok(behind
+            .into_iter()
+            .map(|(meter, label)| (meter, label, room))
+            .collect())
+    }
+
+    /// The room a behind meter is told in, by what the queue holds.
+    fn room_now(&self, sweep: &Sweep) -> Result<Room, String> {
         let (stores, rigs) = (&sweep.beads()?.stores, sweep.rigs()?);
-        // A hold is recorded on the line's epic; the card reads it only for a
-        // line in build or deploy, so a queued line's is read here.
+        // An accepted fix batch is ready work whatever the lines are.
+        if !pipeline::fix_batches_ready(stores).is_empty() {
+            return Ok(Room::Ready);
+        }
+        // A hold is recorded on the line's epic; the card reads a hold or a
+        // park only for a line in build or deploy, so a queued line's are read
+        // here.
         let held: HashSet<&str> = stores
             .city
             .iter()
@@ -1995,15 +2075,16 @@ impl Wake<'_> {
             })
             .collect();
         let queued = |pipeline: &pipeline::Pipeline| {
-            pipeline
-                .lines
-                .iter()
-                .any(|line| line.stage == Stage::Queued && !held.contains(line.slug.as_str()))
+            pipeline.lines.iter().any(|line| {
+                line.stage == Stage::Queued
+                    && !held.contains(line.slug.as_str())
+                    && !pipeline.parked.contains(&line.slug)
+            })
         };
         // A queued line's stage needs no build resolved, so the builds are
         // read only when no queued line settles it.
         if queued(&pipeline::pipeline(stores, &|_| Ok(None))) {
-            return Ok(behind);
+            return Ok(Room::Ready);
         }
         let pipeline = pipeline::pipeline(stores, &|bead| {
             let root = workflow::build_root(self, bead, rigs)?;
@@ -2012,11 +2093,24 @@ impl Wake<'_> {
         if !pipeline.unreadable.is_empty() {
             return Err(pipeline.unreadable.join("; "));
         }
-        let ready = pipeline
+        if pipeline
             .lines
             .iter()
-            .any(|line| line.reason == Some(Reason::Idle));
-        Ok(if ready { behind } else { vec![] })
+            .any(|line| line.reason == Some(Reason::Idle))
+        {
+            return Ok(Room::Ready);
+        }
+        // A queued line that is held or parked is a hold the card does not show.
+        let held_line = |line: &pipeline::Line| {
+            matches!(line.reason, Some(Reason::Held(_) | Reason::Parked))
+                || (line.stage == Stage::Queued
+                    && (held.contains(line.slug.as_str()) || pipeline.parked.contains(&line.slug)))
+        };
+        Ok(if pipeline.lines.iter().any(held_line) {
+            Room::Held
+        } else {
+            Room::None
+        })
     }
 
     /// Open the turn a standing session is owed, by the ladder of the spec's "A

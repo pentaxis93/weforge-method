@@ -68,6 +68,24 @@ fn cwd() -> PathBuf {
     env::current_dir().unwrap_or_else(|error| die(&format!("no working directory: {error}")))
 }
 
+/// The process that ran the double: its pid, and the `GC_` names in the
+/// environment it was started with, as `/proc/<pid>/environ` holds it. That
+/// file, not the variables a program sets after it starts, is what Gas City's
+/// sweep of the process table reads to tie a process to a session.
+fn caller() -> Value {
+    let pid = std::os::unix::process::parent_id();
+    let names: Vec<String> = fs::read(format!("/proc/{pid}/environ"))
+        .unwrap_or_default()
+        .split(|byte| *byte == 0)
+        .filter_map(|entry| {
+            let entry = String::from_utf8_lossy(entry);
+            let (name, _) = entry.split_once('=')?;
+            name.starts_with("GC_").then(|| name.to_string())
+        })
+        .collect();
+    json!({"pid": pid, "gc_names": names})
+}
+
 fn read_json(path: &Path) -> Value {
     let text = fs::read_to_string(path)
         .unwrap_or_else(|error| die(&format!("cannot read {}: {error}", path.display())));
@@ -224,6 +242,7 @@ fn answers(tool: &str, args: &[String]) {
             "gc_env": env::vars()
                 .filter(|(name, _)| name.starts_with("GC_") || name.starts_with("BEADS_"))
                 .collect::<std::collections::BTreeMap<_, _>>(),
+            "caller": caller(),
             "read": var("STUB_READ").and_then(|path| fs::read_to_string(path).ok()),
         }),
     );

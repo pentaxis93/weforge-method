@@ -48,9 +48,17 @@ printed while the later steps still run:
 2. Close the open session under the alias. When the session is the one running
    this command (`GC_ALIAS` is its alias or `GC_SESSION_ID` its id), the command
    first detaches: the parent prints `detached: <pid>` and exits 0, and the
-   child makes its own session, waits for its parent to exit and runs the
-   steps, writing to
-   `<city>/.gc/runtime/packs/weforge-method/close-hand-<slug>.log`.
+   child makes its own session, waits for its parent to exit and then runs
+   the same command again from the city, writing to
+   `<city>/.gc/runtime/packs/weforge-method/close-hand-<slug>.log`. That run
+   starts without `GC_SESSION_ID`, `GC_SESSION_NAME`, `GC_ALIAS`, `GC_AGENT`
+   and `GC_DIR`, so that it is no session's process: Gas City's sweep of the
+   process table ends a process started with a closed session's
+   `GC_SESSION_ID` as that session's orphan, which would end the close
+   before it reached the branches. It proves again before it removes, as any
+   close from the city does; under `--discard` it runs without `--proposal`,
+   which step 1 has already withdrawn. Every step runs its calls from the city, which
+   the close does not remove, wherever the command was run.
 3. Release the hand's beads, once the session is closed or gone. When the
    session did not close, it prints `left: beads of <alias>, its session
    did not close` and releases nothing, since a live hand may still be

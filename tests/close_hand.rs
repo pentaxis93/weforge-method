@@ -387,6 +387,11 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
+        self.run_in(self.h.root.path(), args)
+    }
+
+    /// Run the command with `dir` as its working directory.
+    fn run_in(&self, dir: &Path, args: &[&str]) -> Output {
         let fixture = self.h.root.path().join("fixture.json");
         fs::write(&fixture, Value::Object(self.answers.clone()).to_string()).unwrap();
         let mut env = self.h.env();
@@ -406,7 +411,7 @@ impl Fixture {
         Command::new("sh")
             .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("commands/close/run.sh"))
             .args(args)
-            .current_dir(self.h.root.path())
+            .current_dir(dir)
             .env_clear()
             .envs(env)
             .output()
@@ -1220,16 +1225,35 @@ fn a_late_write_of_anything_else_is_left() {
     assert!(f.worktree.join("notes.md").is_file());
 }
 
+/// The session's own environment, as Gas City gives it to a hand: its names,
+/// and its worktree as its directory.
+fn as_the_session(f: &mut Fixture) {
+    for (name, value) in [
+        ("GC_ALIAS", ALIAS.to_string()),
+        ("GC_AGENT", ALIAS.to_string()),
+        ("GC_SESSION_ID", "s-1".to_string()),
+        ("GC_SESSION_NAME", "s-hand".to_string()),
+        ("GC_DIR", f.worktree.display().to_string()),
+    ] {
+        f.env.insert(name.into(), value);
+    }
+}
+
 #[test]
 fn a_close_from_inside_detaches_first() {
     let mut f = Fixture::merged();
+    // The detached run proves again from the start: the parent's three
+    // calls, then the whole close.
+    f.rigs();
+    f.default_branch();
+    f.open_session();
     f.whole_close();
-    f.env.insert("GC_ALIAS".into(), ALIAS.into());
+    as_the_session(&mut f);
     let log = f
         .city
         .join(".gc/runtime/packs/weforge-method/close-hand-x.log");
 
-    let output = f.run(&["hand", "rig", SLUG]);
+    let output = f.run_in(&f.worktree.clone(), &["hand", "rig", SLUG]);
 
     // The parent says where the child went and is gone before the child
     // closes the session: the child polls every 100 ms for its parent's exit.
@@ -1265,8 +1289,92 @@ fn a_close_from_inside_detaches_first() {
         &lines,
         &format!("removed: worktree {}", f.worktree.display()),
     );
+    line_at(&lines, &format!("removed: branch {SLUG}"));
+    line_at(&lines, &format!("removed: forge-branch {SLUG}"));
+    assert!(
+        !text.contains("close hand:"),
+        "a step failed in the child: {text}"
+    );
+    let mut wanted = f.head_calls();
+    wanted.push(f.whole_calls()[2].clone());
+    wanted.extend(f.whole_calls());
+    assert_eq!(f.calls(), wanted);
+    assert!(!f.worktree.exists());
+    assert!(!f.branches().contains(&SLUG.to_string()));
+
+    // Gas City's sweep of the process table ends a process whose environment
+    // names a closed session, as the session's own did: the process that
+    // runs the steps is started with none of the session's names, from the
+    // city, which the close does not remove.
+    let logged = f.h.calls();
+    let (parent, child) = logged.split_at(3);
+    for call in parent {
+        assert_ne!(call["caller"]["pid"].to_string(), pid, "{call}");
+    }
+    for call in child {
+        assert_eq!(call["caller"]["pid"].to_string(), pid, "{call}");
+        let names = call["caller"]["gc_names"].as_array().unwrap();
+        for name in [
+            "GC_SESSION_ID",
+            "GC_SESSION_NAME",
+            "GC_ALIAS",
+            "GC_AGENT",
+            "GC_DIR",
+        ] {
+            assert!(!names.contains(&json!(name)), "{name} in {call}");
+        }
+        assert!(names.contains(&json!("GC_CITY")), "{call}");
+        if call["tool"] == "gc" {
+            assert_eq!(call["cwd"], json!(f.city_arg()), "{call}");
+        }
+    }
+}
+
+#[test]
+fn a_city_named_through_the_worktree_is_reached_after_the_worktree_goes() {
+    let mut f = Fixture::merged();
+    f.whole_close();
+    // From the worktree, `store/repo/weforge-method.x`, up to the fixture's
+    // root and down to the city.
+    f.env.insert("GC_CITY".into(), "../../../city".into());
+
+    let output = f.run_in(&f.worktree.clone(), &["hand", "rig", SLUG]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(stderr(&output), "");
+    assert_eq!(f.calls(), f.whole_calls());
+    for call in
+        f.h.calls()
+            .iter()
+            .skip(1)
+            .filter(|call| call["tool"] == "gc")
+    {
+        assert_eq!(call["cwd"], json!(f.city_arg()), "{call}");
+    }
+}
+
+#[test]
+fn a_close_from_inside_the_worktree_runs_its_steps_from_the_city() {
+    let mut f = Fixture::merged();
+    f.whole_close();
+
+    let output = f.run_in(&f.worktree.clone(), &["hand", "rig", SLUG]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(stderr(&output), "");
     assert_eq!(f.calls(), f.whole_calls());
     assert!(!f.worktree.exists());
+    // Every call to gc of the steps, the watch's after the worktree is gone
+    // among them, runs from the city; only the rigs' listing runs from where
+    // the close was called.
+    for call in
+        f.h.calls()
+            .iter()
+            .skip(1)
+            .filter(|call| call["tool"] == "gc")
+    {
+        assert_eq!(call["cwd"], json!(f.city_arg()), "{call}");
+    }
 }
 
 #[test]
@@ -1635,6 +1743,74 @@ fn discard_withdraws_an_open_proposal_before_removing_anything_and_removes_any_t
             .count(),
         1
     );
+    assert_eq!(f.branches(), ["main"]);
+}
+
+#[test]
+fn a_session_s_own_discard_withdraws_once_and_its_detached_run_finishes() {
+    let mut f = Fixture::merged();
+    f.unmerge();
+    // The parent: the rigs, the head, the withdrawal, the session.
+    f.rigs();
+    f.default_branch();
+    f.forge(
+        &["state", "p1"],
+        &json!({"status": "open", "head": f.tip, "merged_commit": null, "ci": "none"}).to_string(),
+        0,
+    );
+    f.forge(&["delete", "p1"], &json!({"deleted": true}).to_string(), 0);
+    f.open_session();
+    // The run it hands on: no second read of the withdrawn proposal.
+    f.rigs();
+    f.default_branch();
+    f.open_session();
+    f.gc(&["session", "close", ALIAS], "", 0);
+    f.no_beads();
+    f.quiet_watch();
+    f.forge_tail();
+    as_the_session(&mut f);
+    let log = f
+        .city
+        .join(".gc/runtime/packs/weforge-method/close-hand-x.log");
+
+    let output = f.run_in(
+        &f.worktree.clone(),
+        &["hand", "rig", SLUG, "--proposal", "p1", "--discard"],
+    );
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    line_at(&lines, "removed: proposal p1");
+    assert!(
+        lines.last().unwrap().starts_with("detached: "),
+        "{lines:#?}"
+    );
+    // The main checkout is level already: the forge's branch is the last line.
+    let start = Instant::now();
+    let text = loop {
+        let text = fs::read_to_string(&log).unwrap_or_default();
+        if text
+            .lines()
+            .any(|line| line.starts_with("removed: forge-branch "))
+        {
+            break text;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(20),
+            "the child's log: {text}"
+        );
+        thread::sleep(Duration::from_millis(50));
+    };
+    assert!(!text.contains("close hand:"), "a step failed: {text}");
+    let lines: Vec<String> = text.lines().map(String::from).collect();
+    line_at(&lines, &format!("removed: branch {SLUG}"));
+    line_at(&lines, &format!("removed: forge-branch {SLUG}"));
+    let states = f
+        .calls()
+        .iter()
+        .filter(|(_, args)| args.contains(&"state".to_string()))
+        .count();
+    assert_eq!(states, 1);
     assert_eq!(f.branches(), ["main"]);
 }
 

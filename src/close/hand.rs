@@ -11,11 +11,18 @@
 //! steps still run. The close releases a hand's beads routed nowhere, closes
 //! a session that comes back under the alias while it looks again, and reads
 //! the beads it released once more at the end.
+//!
+//! The steps run every call from the city, which the close does not remove.
+//! A close run by the session it closes hands itself to a process outside
+//! the session: the same command, run from the city with no variable that
+//! names the session, as it would be run from another session there.
 
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::os::fd::AsRawFd;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::clock::Utc;
@@ -49,6 +56,18 @@ const RELEASE_KEYS: [&str; 9] = [
     "gc.claimed_at",
     "gc.continuation_group",
     "gc.session_affinity",
+];
+/// The variables that name the hand's session or its directory, which the
+/// close a session hands on is run without. Gas City's sweep of the process
+/// table ends a process started with the `GC_SESSION_ID` of a closed session,
+/// as that session's orphan; the close takes a run with the session's alias
+/// or ID for the session itself; and `GC_DIR` is the worktree it removes.
+const SESSION_NAMES: [&str; 5] = [
+    "GC_SESSION_ID",
+    "GC_SESSION_NAME",
+    "GC_ALIAS",
+    "GC_AGENT",
+    "GC_DIR",
 ];
 
 /// A bead this close released, and the rig whose scope holds it (`None` for
@@ -98,8 +117,8 @@ pub fn run(args: Args, city: Option<PathBuf>, env: &Env) -> i32 {
 /// What the steps need to know.
 struct Plan<'a> {
     args: &'a Args,
+    /// The city, as an absolute path; the steps' calls run from it.
     city: PathBuf,
-    here: PathBuf,
     target: Target,
     worktree: PathBuf,
     /// The forge's default branch and its head.
@@ -113,7 +132,7 @@ struct Plan<'a> {
 fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<Outcome, Stop> {
     let here = std::env::current_dir().map_err(|error| Stop::Failed(error.to_string()))?;
     hand::check_slug(&args.slug, &here, env)?;
-    let city = find_city(city, env)?;
+    let city = city_path(find_city(city, env)?)?;
     let hand_args = hand::Args {
         target: args.target.clone(),
         slug: args.slug.clone(),
@@ -150,7 +169,6 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<Outcome, Stop>
     let mut plan = Plan {
         args,
         city,
-        here,
         target,
         worktree,
         branch,
@@ -307,7 +325,7 @@ impl Plan<'_> {
         // The session, detaching first when this is the session.
         let alias = &self.target.alias;
         let mut session_closed = true;
-        match hand::find_session(&self.city, alias, &self.here, self.env) {
+        match hand::find_session(&self.city, alias, &self.city, self.env) {
             Err(error) => {
                 session_closed = false;
                 fail("session", error);
@@ -315,17 +333,13 @@ impl Plan<'_> {
             Ok(None) => say(&format!("gone: session {alias}")),
             Ok(Some(id)) => {
                 if self.is_this_session(alias, &id) {
-                    match self.detach()? {
-                        Fork::Parent(pid) => {
-                            say(&format!("detached: {pid}"));
-                            return Ok(Outcome::Detached);
-                        }
-                        Fork::Child => {}
-                    }
+                    let pid = self.detach()?;
+                    say(&format!("detached: {pid}"));
+                    return Ok(Outcome::Detached);
                 }
                 let closed = call(
                     self.env,
-                    &self.here,
+                    &self.city,
                     "gc",
                     &argv!["--city", &self.city, "session", "close", alias],
                     &[],
@@ -434,7 +448,7 @@ impl Plan<'_> {
         let scope = rig.map_or_else(|| "the city's scope".to_string(), |r| format!("rig {r}"));
         let listing = call_json(
             self.env,
-            &self.here,
+            &self.city,
             "gc",
             &self.bd(
                 rig,
@@ -478,7 +492,7 @@ impl Plan<'_> {
             }
             // Exits 13, having written nothing, when the alias no longer holds
             // the bead or its status has moved.
-            let output = call(self.env, &self.here, "gc", &self.bd(rig, &rest), &[13])
+            let output = call(self.env, &self.city, "gc", &self.bd(rig, &rest), &[13])
                 .map_err(|error| Stop::Failed(format!("bead {id}: release: {error}")))?;
             if output.status != 0 {
                 say(&format!("left: bead {id} held by another"));
@@ -525,9 +539,24 @@ impl Plan<'_> {
     }
 
     /// Fork, so that the steps run outside the session's process tree and its
-    /// process group: the child makes its own session and runs the steps only
-    /// when its parent has exited.
-    fn detach(&self) -> Result<Fork, Stop> {
+    /// process group: the child makes its own session and, once its parent
+    /// has exited, becomes the same close run from the city without the
+    /// session's names. Returns the child's pid to the parent; the child
+    /// returns only a failure, which ends it.
+    fn detach(&self) -> Result<libc::pid_t, Stop> {
+        let program = std::env::current_exe()
+            .map_err(|error| Stop::Failed(format!("the close's own program: {error}")))?;
+        let mut again = Command::new(program);
+        again
+            .args(self.again_args()?)
+            .current_dir(&self.city)
+            .env_clear()
+            .envs(
+                self.env.iter().filter(|(name, _)| {
+                    !SESSION_NAMES.iter().any(|drop| name.as_os_str() == *drop)
+                }),
+            )
+            .env("PWD", &self.city);
         let log = self
             .city
             .join(".gc/runtime/packs/weforge-method")
@@ -560,7 +589,7 @@ impl Plan<'_> {
             )));
         }
         if pid > 0 {
-            return Ok(Fork::Parent(pid));
+            return Ok(pid);
         }
 
         // The child. A failure from here is printed on standard error, which
@@ -586,7 +615,38 @@ impl Plan<'_> {
         while std::os::unix::process::parent_id() as libc::pid_t == parent {
             std::thread::sleep(Duration::from_millis(100));
         }
-        Ok(Fork::Child)
+        // A forked process keeps the environment its parent was started with
+        // in `/proc/<pid>/environ`, whatever it sets later, so only a new
+        // program image leaves the session's names behind. The new image
+        // proves again before it removes, as a close from the city does.
+        let error = again.exec();
+        Err(Stop::Failed(format!(
+            "{}: {error}",
+            again.get_program().to_string_lossy()
+        )))
+    }
+
+    /// The close's own arguments, with every path absolute, for the run from
+    /// the city. Under `--discard` the proposal is left out: the withdrawal,
+    /// its only use there, is done before the close detaches, and a second
+    /// read of a deleted proposal would fail the run.
+    fn again_args(&self) -> Result<Vec<OsString>, Stop> {
+        let args = self.args;
+        let mut again = argv!["hand", &args.target, &args.slug, "--city", &self.city].to_vec();
+        if let Some(repo) = &args.repo {
+            let repo = std::path::absolute(repo)
+                .map_err(|error| Stop::Failed(format!("{}: {error}", repo.display())))?;
+            again.extend(argv!["--repo", repo]);
+        }
+        if let Some(proposal) = &args.proposal
+            && !args.discard
+        {
+            again.extend(argv!["--proposal", proposal]);
+        }
+        if args.discard {
+            again.push("--discard".into());
+        }
+        Ok(again)
     }
 
     /// Remove the worktree and say so. Returns whether something was removed.
@@ -686,7 +746,7 @@ impl Plan<'_> {
                     }
                 }
             }
-            match hand::find_session(&self.city, alias, &self.here, self.env) {
+            match hand::find_session(&self.city, alias, &self.city, self.env) {
                 Ok(None) => {}
                 Err(error) => {
                     eprintln!("close hand: session: {error}");
@@ -699,7 +759,7 @@ impl Plan<'_> {
                     ));
                     let closed = call(
                         self.env,
-                        &self.here,
+                        &self.city,
                         "gc",
                         &argv!["--city", &self.city, "session", "close", alias],
                         &[],
@@ -731,7 +791,7 @@ impl Plan<'_> {
             let (rig, id) = (bead.rig.as_deref(), bead.id.as_str());
             let shown = call_json(
                 self.env,
-                &self.here,
+                &self.city,
                 "gc",
                 &self.bd(rig, &["show", id, "--json"]),
             )
@@ -761,7 +821,7 @@ impl Plan<'_> {
                 rest.extend(["--unset-metadata", key]);
             }
             // Exits 13, having written nothing, when someone claimed it since.
-            let output = call(self.env, &self.here, "gc", &self.bd(rig, &rest), &[13])
+            let output = call(self.env, &self.city, "gc", &self.bd(rig, &rest), &[13])
                 .map_err(|error| Stop::Failed(format!("bead {id}: clear: {error}")))?;
             if output.status == 0 {
                 say(&format!("unrouted: bead {id}"));
@@ -870,9 +930,21 @@ impl Plan<'_> {
     }
 }
 
-enum Fork {
-    Parent(i32),
-    Child,
+/// The city as an absolute path that does not pass through the worktree the
+/// close removes: one with a `..` in it, such as `--city ../../..` from
+/// inside the worktree, is resolved to its real path while it still exists;
+/// any other is kept as given, made absolute.
+fn city_path(city: PathBuf) -> Result<PathBuf, Stop> {
+    let failed = |error: std::io::Error| Stop::Failed(format!("{}: {error}", city.display()));
+    let absolute = std::path::absolute(&city).map_err(failed)?;
+    if absolute
+        .components()
+        .any(|part| part == std::path::Component::ParentDir)
+    {
+        fs::canonicalize(&absolute).map_err(failed)
+    } else {
+        Ok(absolute)
+    }
 }
 
 fn same_path(a: &Path, b: &Path) -> bool {

@@ -104,10 +104,43 @@ checkout it names.
    the guest. It therefore runs on Oreb or Mani by the operator's hand, or by a
    narrow key once one exists; no session logs into those machines. The Mayor
    escalates it as a proposal that waits, with the commands for the operator to
-   copy. They begin with the planned-restart mark, run on Babbie, so that its
-   window opens just before the restart; the deploy then runs detached on the
-   workstation, so that Babbie's restart does not end it, and the operator reads
-   its outcome there. Once Babbie is back, the Mayor confirms the installed
+   copy, in the order native-watch's Decision 25 sets. The Mayor has asked the
+   liaison first. The operator runs them as one command on the workstation, from
+   weforge-infra, so that nothing waits on the operator's hand between the
+   broadcast and the deploy. It sends the broadcast to every running session,
+   from Babbie, naming the time five minutes on by Babbie's clock, so that a
+   hand finishes its step and writes its note before the restart; Babbie fixes
+   that time as it sends, so the notice is five minutes however long the ssh
+   takes, and gives it back to the command as the deadline. It then opens the
+   planned-restart mark on Babbie, whose window therefore opens five minutes
+   before the restart, with minutes that cover those five, the deploy and the
+   restart, and deploys five minutes after the broadcast, at the time it named. If the broadcast or the mark came back after
+   that time, it stops and deploys nothing, since the hands were told a time
+   that has passed, and the operator runs it again. It runs detached, so that
+   Babbie's restart does not end it, and the operator reads its outcome in its
+   log:
+
+       nohup sh -c '
+         set -e
+         d=$(ssh babbie "
+           set -e
+           d=\$((\$(date -u +%s) + 300))
+           t=\$(date -u -d @\$d +%H:%M:%S)
+           gc --city <city> mail send --all --notify --from mayor \
+               -s \"restart at \$t UTC: Babbie\" \
+               -m \"Babbie restarts at \$t UTC: finish your step and write your note\" >&2
+           echo \$d")
+         [ $(date -u +%s) -lt $d ] || {
+           echo "the broadcast came back after the announced time: no deploy" >&2; exit 1; }
+         ssh babbie weforge-benchmark watch --planned-restart <minutes>
+         w=$((d - $(date -u +%s)))
+         [ $w -ge 0 ] || {
+           echo "the mark came back after the announced time: no deploy" >&2; exit 1; }
+         [ $w -eq 0 ] || sleep $w
+         bin/deploy --skip-checks .#metal-1
+       ' >deploy.log 2>&1 &
+
+   Once Babbie is back, the Mayor confirms the installed
    build by [Verification](#verification) below and resumes the `benchmark`
    order as the section above says. "Deploy and roll back" in weforge-infra's
    `docs/operations.md` gives the procedure. Once factory-machine gives Babbie

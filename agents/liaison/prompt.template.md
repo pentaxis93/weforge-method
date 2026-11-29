@@ -215,6 +215,10 @@ first only when a conversation with them is under way. You do not wait for a
 leave-note, since the note is already current, and waiting on the operator would
 hold every delivery while they are away.
 
+The Mayor's mail before a restart it has planned means the same for you: you make
+your note current and answer, as you do before a delivery, and you tell the
+operator when a conversation with them is under way.
+
 A mail that tells the Mayor a fact about the city's machinery says in its first
 line that it is your own observation and carries no intent of the operator's,
 since the Mayor acts on your mail as on the operator's intent and would otherwise

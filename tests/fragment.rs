@@ -1166,21 +1166,218 @@ fn the_handoff_and_the_briefing_begin_with_the_claim() {
     }
 }
 
+/// A planned restart is announced with upstream's broadcast, after the liaison
+/// has been asked. The test holds the commands the passage names, which the
+/// machinery has, and no more of its words.
 #[test]
-fn the_mayor_asks_the_liaison_before_a_delivery_that_restarts_it() {
+fn the_mayor_announces_a_planned_restart_with_the_broadcast() {
     let liaison = section(&read_fragment(), "The liaison");
-    for phrase in [
-        "launch configuration",
-        "skill",
-        "sling",
-        "deploy",
-        "note is current",
-        "whose moment publish sets",
-        "under way",
-        "handoff",
-    ] {
-        assert!(liaison.contains(phrase), "missing {phrase:?}");
+    for command in ["mail send --all", "--notify"] {
+        assert!(
+            liaison.contains(command),
+            "the section \"The liaison\" does not name `{command}`"
+        );
     }
+    let asked = liaison.find("--notify").unwrap();
+    let announced = liaison.find("mail send --all").unwrap();
+    assert!(
+        asked < announced,
+        "the liaison is asked before the broadcast goes out"
+    );
+}
+
+/// Step 2 of `docs/delivery.md` gives a deploy that restarts Babbie in
+/// Decision 25's order: the broadcast, the planned-restart mark, then the
+/// detached deploy.
+#[test]
+fn the_restart_deploy_gives_its_commands_in_decision_25_s_order() {
+    let delivery =
+        fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/delivery.md")).unwrap();
+    let step = delivery
+        .split_once("\n2. ")
+        .expect("docs/delivery.md has no step 2")
+        .1
+        .split("\n3. ")
+        .next()
+        .unwrap();
+    let find = |command: &str| {
+        step.find(command)
+            .unwrap_or_else(|| panic!("step 2 gives no `{command}` command"))
+    };
+    let broadcast = find("mail send --all");
+    let mark = find("weforge-benchmark watch --planned-restart");
+    let deploy = step
+        .rfind("bin/deploy")
+        .expect("step 2 gives no deploy command");
+    assert!(
+        broadcast < mark,
+        "the broadcast comes before the planned-restart mark"
+    );
+    assert!(
+        mark < deploy,
+        "the detached deploy comes after the planned-restart mark"
+    );
+}
+
+/// The documented restart command, run with a clock the test sets and `ssh`
+/// and `sleep` stubs that take the time the test gives them. The `ssh` stub
+/// runs the broadcast's remote script in a subshell, with a `gc` that logs. It returns the
+/// command's exit status and the log its stubs wrote, whose lines are
+/// `broadcast <clock> ...`, `mark <clock>`, `sleep <seconds>` and
+/// `deploy <clock>`. Nothing is sent, and nothing is deployed.
+fn run_restart_command(start: u64, broadcast_takes: u64, mark_takes: u64) -> (bool, String) {
+    let delivery =
+        fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/delivery.md")).unwrap();
+    let body = delivery
+        .split_once("nohup sh -c '\n")
+        .expect("docs/delivery.md gives no detached command")
+        .1
+        .split_once("\n       ' >deploy.log")
+        .expect("the detached command does not end in its log")
+        .0
+        .replace("<city>", "weforge")
+        .replace("<minutes>", "30")
+        .replace("bin/deploy --skip-checks .#metal-1", "record");
+    assert!(body.contains("record"), "the command gives no deploy");
+    let stubs = r#"
+gc() { echo "broadcast $(cat "$CLOCK") $*" >>"$LOG"; }
+ssh() {
+  c=$(cat "$CLOCK")
+  case "$*" in
+    *"mail send"*) ( shift; eval "$1" ); took=$BROADCAST_TAKES ;;
+    *) echo "mark $c" >>"$LOG"; took=$MARK_TAKES ;;
+  esac
+  echo $((c + took)) >"$CLOCK"
+}
+sleep() { echo "sleep $1" >>"$LOG"; echo $(($(cat "$CLOCK") + $1)) >"$CLOCK"; }
+date() { if [ "$*" = "-u +%s" ]; then cat "$CLOCK"; else command date "$@"; fi; }
+record() { echo "deploy $(cat "$CLOCK")" >>"$LOG"; }
+"#;
+    let dir = tempfile::tempdir().unwrap();
+    let clock = dir.path().join("clock");
+    let log = dir.path().join("log");
+    fs::write(&clock, start.to_string()).unwrap();
+    fs::write(&log, "").unwrap();
+    let status = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(format!("{stubs}{body}"))
+        .env("CLOCK", &clock)
+        .env("LOG", &log)
+        .env("BROADCAST_TAKES", broadcast_takes.to_string())
+        .env("MARK_TAKES", mark_takes.to_string())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .expect("sh runs");
+    (status.success(), fs::read_to_string(&log).unwrap())
+}
+
+/// The clock of the log line that begins with `kind`.
+fn logged_clock(log: &str, kind: &str) -> Option<u64> {
+    log.lines()
+        .find(|line| line.starts_with(kind))
+        .map(|line| line.split(' ').nth(1).unwrap().parse().unwrap())
+}
+
+/// The restart command gives Decision 25's interval: the broadcast names the
+/// time five minutes after it is sent, however the seconds fall and however
+/// long the two ssh calls take within those minutes, and the deploy starts at
+/// that time, five minutes after the broadcast.
+#[test]
+fn the_restart_command_deploys_five_minutes_after_the_broadcast() {
+    // 2026-11-29 12:00:00 UTC is 1_795_953_600; the day starts at 1_795_910_400.
+    let midday = 1_795_953_600_u64;
+    let day = midday - midday % 86_400;
+    for seconds in [0, 1, 30, 59] {
+        for (broadcast_takes, mark_takes) in [(0, 0), (5, 5), (60, 60), (60, 120)] {
+            let start = midday + seconds;
+            let (ok, log) = run_restart_command(start, broadcast_takes, mark_takes);
+            let case = format!(
+                "seconds {seconds}, broadcast takes {broadcast_takes}, mark takes {mark_takes}"
+            );
+            assert!(ok, "the command fails ({case}): {log}");
+            let sent = logged_clock(&log, "broadcast").unwrap();
+            let named = log
+                .split("restart at ")
+                .nth(1)
+                .unwrap_or_else(|| panic!("no time named ({case}): {log}"));
+            let named = day
+                + named[..2].parse::<u64>().unwrap() * 3600
+                + named[3..5].parse::<u64>().unwrap() * 60
+                + named[6..8].parse::<u64>().unwrap();
+            assert_eq!(
+                named,
+                sent + 300,
+                "the broadcast does not name the time five minutes on ({case}): {log}"
+            );
+            let marked = logged_clock(&log, "mark").unwrap();
+            let deployed =
+                logged_clock(&log, "deploy").unwrap_or_else(|| panic!("no deploy ({case}): {log}"));
+            assert!(
+                marked >= sent,
+                "the mark comes before the broadcast ({case})"
+            );
+            assert_eq!(
+                deployed,
+                sent + 300,
+                "the deploy does not start five minutes after the broadcast ({case}): {log}"
+            );
+        }
+    }
+}
+
+/// A planned-restart mark that returns after the announced time deploys
+/// nothing: the hands were told a time that has passed, and the deploy does not
+/// start at a later time no one was told.
+#[test]
+fn the_restart_command_deploys_nothing_after_a_slow_mark() {
+    for seconds in [0, 1, 30, 59] {
+        let start = 1_795_953_600 + seconds;
+        // The announced time is 300 seconds after the broadcast, so a mark of
+        // 600 seconds always returns after it.
+        let (ok, log) = run_restart_command(start, 60, 600);
+        assert!(
+            !ok,
+            "a mark past the announced time does not stop the command: {log}"
+        );
+        assert!(
+            logged_clock(&log, "broadcast").is_some() && logged_clock(&log, "mark").is_some(),
+            "the case does not reach the mark: {log}"
+        );
+        assert!(
+            logged_clock(&log, "deploy").is_none(),
+            "a mark past the announced time is followed by the deploy: {log}"
+        );
+    }
+}
+
+/// A broadcast that came back after the announced time opens no mark and
+/// deploys nothing.
+#[test]
+fn the_restart_command_deploys_nothing_after_a_late_broadcast() {
+    for seconds in [0, 30, 59] {
+        let (ok, log) = run_restart_command(1_795_953_600 + seconds, 400, 0);
+        assert!(!ok, "a late broadcast does not stop the command: {log}");
+        assert!(
+            logged_clock(&log, "deploy").is_none() && logged_clock(&log, "mark").is_none(),
+            "a late broadcast is followed by the mark or the deploy: {log}"
+        );
+    }
+}
+
+/// The Mayor's broadcast carries Decision 25's subject, which names the time
+/// as well as what restarts.
+#[test]
+fn the_mayor_s_broadcast_subject_names_the_time() {
+    let text = squash(&read_fragment());
+    let send = text
+        .split_once("mail send --all --notify --from mayor")
+        .expect("the Mayor's role gives no broadcast")
+        .1;
+    assert!(
+        send.trim_start()
+            .starts_with("-s \"restart at <UTC>: <what restarts>\""),
+        "the broadcast's subject is not `restart at <UTC>: <what restarts>`: {send}"
+    );
 }
 
 /// Every file under `dir`, found by walking it.

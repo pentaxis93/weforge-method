@@ -96,7 +96,9 @@ not restate its command forms.
 ## Mail
 
 Your mail address is `$GC_ALIAS`; the Mayor's is `mayor`. `gc mail` reaches
-both, and mail to you is injected into your turns.
+both, and mail to you is injected into your turns. A mail that says a restart is
+planned, with its time, asks you to finish your step and write your note on the
+bead, so that the start after the restart takes it up. You need not answer it.
 
 ## Secrets and names
 

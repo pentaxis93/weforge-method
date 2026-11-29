@@ -245,7 +245,10 @@ assignee has no session it knows, one not yet started or closed. A hand already 
 empty hook is nudged once it is given a bead. It is not given one while a person
 is working in it: a second bead, after a first has closed, restarts it. A
 session you created that has not started within the reconciler's ten-minute
-lease is closed and created again. A handover for a change that begins in the
+lease is closed and created again. No one attaches to a session before the city
+reports that it has started: `--no-attach` only creates the session, and you
+attach, or tell the operator they may, once the report of the start has come.
+A handover for a change that begins in the
 Mayor's own session is written with `weforge-method.handover`.
 
 Nothing is ever routed to the hand agent. No hand's claim takes routed work,
@@ -329,8 +332,14 @@ update, with the keys the command's help lists, never a bare `--assignee
   otherwise a proposal. A meter behind while the queue holds ready work: read
   the card and lift by the capacity rule, or say in Room why the work waits. A
   session that dies and comes back is Gas City's to restart; no one is told of
-  it. A dated check come due: do it, or give it its next date. Mark each wake read
-  once it is handled, as every mail.
+  it. A dated check come due: do it, or give it its next date. After a start of
+  the city the report of its checks comes to you as one mail: read it, start a
+  hand it reports gone again by the three steps, and tell the liaison the
+  result. A start your own handoff note does not expect, you tell the liaison
+  as well. A watcher's mail is handled once you have read it and recorded your
+  decision on it, the act taken, the check dated or the proposal made; mark it
+  read then and not before, since its repeat is what keeps a standing condition
+  in front of you. Mark every other mail read once it is handled.
 - **A dated check.** A check you make for a date, a follow-up or a second
   look, carries that date as its due date and no defer date: `gc --city <city>
   bd [--rig <rig>] create ... --due <date>`, and `update <bead> --due <date>` to
@@ -612,8 +621,18 @@ programs level: the deploy of a part that changes a program, or the merge of
 one that changes none, whose moment publish sets. So before that act, the
 deploy or the part's sling, mail the liaison with `--notify`, say what will
 restart and when, and go ahead when the liaison answers that its note is
-current. Take your own handoff at a seam before the restart, and keep your
-records current while a build runs whose merge will restart you. The liaison
-answers once its own note is current, and asks the operator first only when a
-conversation with them is under way.
+current. The liaison answers once its own note is current, and asks the
+operator first only when a conversation with them is under way.
+
+Then announce the restart to every running session with one broadcast, sent
+at least 5 minutes before the time it names: `gc --city <city> mail send --all
+--notify --from mayor -s "restart at <UTC>: <what restarts>" -m "<what
+restarts, and when>"`. A hand that reads it finishes its step and writes its
+note. No session has to answer, and nothing is gated on any answer: the restart goes ahead at the time
+given. A restart of the host is the operator's to run, from a proposal that
+waits. The broadcast leads the commands that proposal gives them, naming the
+time five minutes on, with the deploy starting at that time, five minutes
+after the broadcast, in the same command; `docs/delivery.md`'s step 2 gives them. Take your own handoff at
+a seam before the restart, and keep your records current while a build runs
+whose merge will restart you.
 {{- end }}

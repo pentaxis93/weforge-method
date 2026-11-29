@@ -64,12 +64,72 @@ fn radicles_merge_comment_names_the_slug() {
 }
 
 #[test]
-fn radicle_syncs_after_a_merge_pushed_without_sync() {
+fn radicle_announces_a_merge_pushed_without_sync() {
     let text = squashed(&skill("radicle"));
     assert!(
-        text.contains("After a merge pushed with `-o no-sync`, run `rad sync`."),
+        text.contains(
+            "After a merge pushed with `-o no-sync`, announce it with \
+             `rad sync --announce --replicas 1`"
+        ),
         "radicle must replicate a merge pushed without sync"
     );
+}
+
+/// Every `rad sync` command the pack's text gives, with the file it is in. A
+/// line ending in a backslash runs on to the next, whitespace is collapsed, and
+/// a command ends at its code span, quote, shell comment or separator.
+fn sync_commands(dir: &Path, found: &mut Vec<(String, String)>) {
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            sync_commands(&path, found);
+            continue;
+        }
+        let Ok(text) = fs::read_to_string(&path) else {
+            continue;
+        };
+        let text = text.replace("\\\n", " ");
+        for line in text.lines() {
+            let line = squashed(line);
+            for (at, _) in line.match_indices("rad sync") {
+                let rest = &line[at..];
+                let command = rest
+                    .split(['`', '"', '\'', '#', ';', '|', '&', ')'])
+                    .next()
+                    .unwrap();
+                found.push((path.display().to_string(), command.trim().to_string()));
+            }
+        }
+    }
+}
+
+#[test]
+fn the_pack_runs_no_sync_that_fetches() {
+    // A fetch connects the node to the repository's seeds, public ones among
+    // them; an announcement reaches only the peers already connected. The text
+    // writes no fetching sync even as an example, since an agent reading it may
+    // run what it shows. The forge program's syncs are pinned by its own tests.
+    let mut found = Vec::new();
+    for dir in ["skills", "commands", "formulas", "orders", "methodologies"] {
+        let dir = Path::new(ROOT).join(dir);
+        if dir.is_dir() {
+            sync_commands(&dir, &mut found);
+        }
+    }
+    assert!(
+        !found.is_empty(),
+        "the radicle skill gives the merge's sync"
+    );
+    for (file, command) in found {
+        let words: Vec<&str> = command.split_whitespace().collect();
+        let reads = words.get(2) == Some(&"status");
+        let announces = words.contains(&"--announce") || words.contains(&"-a");
+        let fetches = words.contains(&"--fetch") || words.contains(&"-f");
+        assert!(
+            reads || (announces && !fetches),
+            "{file} gives a sync that fetches: {command}"
+        );
+    }
 }
 
 #[test]

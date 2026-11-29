@@ -76,7 +76,12 @@ wherever that head is checked out, such as the patch's worktree:
 git push -o no-sync rad "$HEAD:refs/heads/$TARGET"
 ```
 
-After a merge pushed with `-o no-sync`, run `rad sync`.
+After a merge pushed with `-o no-sync`, announce it with
+`rad sync --announce --replicas 1`, the form `weforge-forge propose` uses.
+Announcing tells only the peers the node is already connected to. A sync
+without `--announce` fetches first, and the fetch connects the node to the
+seeds its routing table lists for the repository, public ones among them; the
+node keeps no sessions with public peers, so no step runs a sync that fetches.
 
 If the target has moved, rebase the patch onto it and publish a new revision
 first. Once the target contains the patch head, Radicle records the patch as

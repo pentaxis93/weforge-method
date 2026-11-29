@@ -45,7 +45,7 @@ use crate::standing;
 use crate::state;
 use crate::supervisor_api::{Api, Readiness, city_ready, skip_for_start};
 use crate::wait;
-use crate::workflow::{self, StoreRead, rig_of};
+use crate::workflow::{self, StoreRead, bd, rig_of};
 
 type Env = HashMap<OsString, OsString>;
 
@@ -1189,7 +1189,8 @@ impl Wake<'_> {
                 let (store, rig) = rig_of(id, rigs)?;
                 let slug = self.charge_slug(bead, rigs)?;
                 let mut body = format!(
-                    "A step is stalled in {rig}, and the controller has not cleared it.\nRead gc bd --rig {store} list"
+                    "A step is stalled in {rig}, and the controller has not cleared it.\nRead gc {} list",
+                    bd(store).join(" ")
                 );
                 if let Some(slug) = &slug {
                     body.push_str(&format!(" --label {slug}"));
@@ -1699,8 +1700,9 @@ impl Wake<'_> {
         let comments = if count == Some(0) {
             Value::Array(vec![])
         } else {
-            let (store, _) = rig_of(id, rigs)?;
-            self.json(&["bd", "--rig", store, "comments", id, "--json"])?
+            let mut args = bd(rig_of(id, rigs)?.0);
+            args.extend(["comments", id, "--json"]);
+            self.json(&args)?
         };
         let comments = comments
             .as_array()
@@ -1802,8 +1804,9 @@ impl Wake<'_> {
                 slug.as_deref().unwrap_or("wake")
             );
             let mut body = format!(
-                "A step is blocked in {rig}.\nRead gc --city {} bd --rig {store} list",
-                self.city.display()
+                "A step is blocked in {rig}.\nRead gc --city {} {} list",
+                self.city.display(),
+                bd(store).join(" ")
             );
             if let Some(slug) = slug {
                 body.push_str(&format!(" --label {slug}"));
@@ -1916,8 +1919,9 @@ impl Wake<'_> {
                 .map(|title| format!(": {title}"))
                 .unwrap_or_default();
             let body = format!(
-                "A dated check in {rig} came due at {due}{what}.\nRead gc --city {} bd --rig {store} list --overdue.",
-                self.city.display()
+                "A dated check in {rig} came due at {due}{what}.\nRead gc --city {} {} list --overdue.",
+                self.city.display(),
+                bd(store).join(" ")
             );
             mailed |= self.sweep_mail(
                 &run,
@@ -2964,7 +2968,7 @@ impl Wake<'_> {
             _ => workflow::build_root(self, bead, rigs)?,
         };
         let id = text(&root, "id").ok_or("build root has no ID")?;
-        let (store_rig, rig) = rig_of(id, rigs)?;
+        let (store, rig) = rig_of(id, rigs)?;
         let case = if merged { "merged" } else { "failed" };
         let label = format!("build-{case} {rig}");
         let failure = (!merged).then(|| failure_of(&root));
@@ -3005,8 +3009,9 @@ impl Wake<'_> {
             slug.as_deref().unwrap_or("wake")
         );
         let mut body = format!(
-            "A build {case} in {rig}.\nRead gc --city {} bd --rig {store_rig} list",
-            self.city.display()
+            "A build {case} in {rig}.\nRead gc --city {} {} list",
+            self.city.display(),
+            bd(store).join(" ")
         );
         if let Some(slug) = slug {
             body.push_str(&format!(" --label {slug}"));
@@ -3066,7 +3071,10 @@ impl Wake<'_> {
             bound.min(left),
         )
         .map(|output| output.stdout)
-        .map_err(|error| error.to_string())
+        .map_err(|error| match gc_error(program, &error) {
+            Some(line) => format!("gc exited {}: {line}", error.status),
+            None => error.to_string(),
+        })
     }
 
     /// A standing session's unread mail, under the inbox's longer bound.
@@ -3106,8 +3114,9 @@ impl StoreRead for Wake<'_> {
     }
 
     fn show(&self, id: &str, rigs: &Value) -> Result<Value, String> {
-        let (rig, _) = rig_of(id, rigs)?;
-        let value = self.json(&["bd", "--rig", rig, "show", id, "--json"])?;
+        let mut args = bd(rig_of(id, rigs)?.0);
+        args.extend(["show", id, "--json"]);
+        let value = self.json(&args)?;
         let value = match value {
             Value::Array(mut beads) if beads.len() == 1 => beads.remove(0),
             value @ Value::Object(_) => value,
@@ -3149,15 +3158,25 @@ impl Read {
 /// gc's own word for why it failed: the last line of its standard error that
 /// is gc's, as its configuration's warnings come first.
 fn gc_reason(stderr: &str) -> String {
-    stderr
-        .lines()
+    gc_line(stderr).unwrap_or(NO_REASON).to_owned()
+}
+
+/// gc's own last line in `text`: gc writes its warnings before its error.
+fn gc_line(text: &str) -> Option<&str> {
+    text.lines()
         .map(str::trim)
         .rfind(|line| line.starts_with("gc ") || line.starts_with("gc:"))
-        .unwrap_or(NO_REASON)
-        .to_owned()
 }
 
 const NO_REASON: &str = "gc gave no reason";
+
+/// The error line of a gc that exited with a failing status, where it wrote
+/// one, so that a reason, which is one line, is gc's error and not a warning.
+fn gc_error<'a>(program: &str, error: &'a process::CommandError) -> Option<&'a str> {
+    (program == "gc" && error.status > 0)
+        .then(|| gc_line(&error.output))
+        .flatten()
+}
 
 /// A `bead.closed` event's bead, and whether it may end a build, by
 /// [`closed_case`]: `None` for any other event.

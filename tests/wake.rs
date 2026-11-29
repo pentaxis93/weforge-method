@@ -767,17 +767,15 @@ fn a_charge_with_no_session_has_not_started() {
     assert!(record.is_object());
 }
 
+/// `gc bd show` answered for `id`, from the city's store, which gc reaches
+/// with no selector, or the rig's.
 fn show(t: &mut WakeTest, id: &str, value: Value) {
-    let rig = if id.starts_with("wf-") {
-        "weforge"
-    } else {
-        "weforge-method"
-    };
-    answer_json(
-        t,
-        &["bd", "--rig", rig, "show", id, "--json"],
-        json!([value]),
-    );
+    let mut args = vec!["bd"];
+    if !id.starts_with("wf-") {
+        args.extend(["--rig", "weforge-method"]);
+    }
+    args.extend(["show", id, "--json"]);
+    answer_json(t, &args, json!([value]));
 }
 
 fn closed_mail_args(
@@ -802,13 +800,13 @@ fn closed_mail_args(
     } else {
         "weforge-method"
     };
-    let lookup_rig = if root.starts_with("wf-") {
-        "weforge"
+    let lookup = if root.starts_with("wf-") {
+        "bd".to_owned()
     } else {
-        rig
+        format!("bd --rig {rig}")
     };
     let mut body = format!(
-        "A build {case} in {rig}.\nRead gc --city {} bd --rig {lookup_rig} list",
+        "A build {case} in {rig}.\nRead gc --city {} {lookup} list",
         t.city.display()
     );
     if let Some(slug) = slug {
@@ -1619,9 +1617,7 @@ fn the_slug_comes_from_the_root_or_the_convoys_first_task() {
         if !root_slug {
             answer_json(
                 &mut t,
-                &[
-                    "bd", "--rig", "weforge", "dep", "list", "wf-t2", "--type", "tracks", "--json",
-                ],
+                &["bd", "dep", "list", "wf-t2", "--type", "tracks", "--json"],
                 json!([{"id":"wm-t3","dependency_type":"tracks"},{"id":"wm-t4","dependency_type":"tracks"}]),
             );
             let mut task = bead("wm-t3", json!({}));
@@ -2135,12 +2131,15 @@ impl SweepTest {
         if let Some(case) = mail {
             mails.push(case.to_owned());
         }
+        // A city bead's comments are read with no selector: gc refuses the
+        // city's own name after --rig.
         for (id, comments) in &self.comments {
-            answer_json(
-                &mut self.t,
-                &["bd", "--rig", "weforge-method", "comments", id, "--json"],
-                comments.clone(),
-            );
+            let mut args = vec!["bd"];
+            if !id.starts_with("wf-") {
+                args.extend(["--rig", "weforge-method"]);
+            }
+            args.extend(["comments", id, "--json"]);
+            answer_json(&mut self.t, &args, comments.clone());
         }
         for case in &mails {
             let case = case.as_str();
@@ -4617,6 +4616,72 @@ fn success_or_skipped(output: &Output) {
 }
 
 #[test]
+fn a_hand_on_a_city_bead_has_its_record_read_from_the_city() {
+    let mut t = SweepTest::new();
+    // The hand's bead is the city's, and its record is a comment the sweep
+    // has not read before.
+    t.city_beads.push(json!({"id":"wf-charge", "status":"open",
+        "assignee":"weforge-method.loop-in-city-hand", "labels":["loop-in-city"],
+        "comment_count": 1, "metadata":{"weforge.publish.slug":"loop-in-city"}}));
+    t.comments.push((
+        "wf-charge".into(),
+        json!([record_comment(
+            "weforge-method.loop-in-city-hand",
+            "alone",
+            "2026-11-11T05:00:00Z"
+        )]),
+    ));
+    t.session("active", "2026-11-11T05:30:00Z");
+    let output = t.run(Some("hand-quiet"));
+    success(&output);
+    assert!(!stdout(&output).contains("skipped:"), "{}", stdout(&output));
+    assert_eq!(sweep_state(&t)["charges"]["wf-charge"]["comments"], 1);
+    // The city's store is reached with no --rig selector.
+    assert!(
+        t.t.calls()
+            .iter()
+            .any(|call| call[..] == ["bd", "comments", "wf-charge", "--json"]),
+        "{:?}",
+        t.t.calls()
+    );
+    assert!(
+        !t.t.calls()
+            .iter()
+            .any(|call| call.windows(2).any(|pair| pair == ["--rig", "weforge"])),
+        "{:?}",
+        t.t.calls()
+    );
+}
+
+#[test]
+fn a_skipped_case_says_gcs_error_rather_than_its_warnings() {
+    let mut t = SweepTest::new();
+    t.charge("open");
+    t.session("active", "2026-11-11T05:30:00Z");
+    // gc writes its warnings before its error, and the error is the reason.
+    t.replaced.push((
+        vec![
+            "bd",
+            "--rig",
+            "weforge-method",
+            "comments",
+            "wm-charge",
+            "--json",
+        ],
+        json!({"code":1, "stderr":
+            "named_session \"mayor\": mode \"always\" starts a fresh provider session\ngc bd: rig \"weforge-method\" not found\n"}),
+    ));
+    let output = t.run(None);
+    assert_eq!(output.status.code(), Some(0));
+    assert!(
+        stdout(&output)
+            .contains("skipped: hands: gc exited 1: gc bd: rig \"weforge-method\" not found\n"),
+        "{}",
+        stdout(&output)
+    );
+}
+
+#[test]
 fn a_skipped_case_leaves_its_state_as_it_was() {
     let mut t = SweepTest::new();
     t.charge("open");
@@ -6235,16 +6300,16 @@ impl SweepTest {
                 check["due_at"].as_str().unwrap(),
             );
             let (store, rig) = if id.starts_with("wf-") {
-                ("weforge", "the city")
+                ("bd", "the city")
             } else {
-                ("weforge-method", "weforge-method")
+                ("bd --rig weforge-method", "weforge-method")
             };
             let slug = check["metadata"]["weforge.publish.slug"]
                 .as_str()
                 .unwrap_or("wake");
             let key = wake_key("check-due", &format!("{id} {due}"));
             let body = format!(
-                "A dated check in {rig} came due at {due}: the second assessment.\nRead gc --city {} bd --rig {store} list --overdue.",
+                "A dated check in {rig} came due at {due}: the second assessment.\nRead gc --city {} {store} list --overdue.",
                 self.t.city.display()
             );
             self.t.answer(

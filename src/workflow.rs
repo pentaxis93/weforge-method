@@ -45,10 +45,10 @@ pub fn slug(store: &dyn StoreRead, root: &Value, rigs: &Value) -> Result<Option<
     let Some(convoy) = text(&root["metadata"], "gc.input_convoy_id") else {
         return Ok(None);
     };
-    let (rig, _) = rig_of(convoy, rigs)?;
-    let members = store.json(&[
-        "bd", "--rig", rig, "dep", "list", convoy, "--type", "tracks", "--json",
-    ])?;
+    let (convoy_store, _) = rig_of(convoy, rigs)?;
+    let mut args = bd(convoy_store);
+    args.extend(["dep", "list", convoy, "--type", "tracks", "--json"]);
+    let members = store.json(&args)?;
     let members = members
         .as_array()
         .ok_or("gc bd dep list did not return a list")?;
@@ -69,8 +69,11 @@ pub fn slug(store: &dyn StoreRead, root: &Value, rigs: &Value) -> Result<Option<
     })
 }
 
-/// Return the store's name for commands and its readable name for mail.
-pub fn rig_of<'a>(id: &str, listing: &'a Value) -> Result<(&'a str, &'a str), String> {
+/// The store of bead `id` and the name a mail gives its rig: a rig's own
+/// name for both, or for the city's bead no store name and "the city". The
+/// city's store is the one `gc bd` reaches without a selector; gc refuses
+/// `--rig` with the city's own name.
+pub fn rig_of<'a>(id: &str, listing: &'a Value) -> Result<(Option<&'a str>, &'a str), String> {
     let prefix = id.split('-').next().unwrap_or(id);
     let rigs = listing["rigs"]
         .as_array()
@@ -83,14 +86,19 @@ pub fn rig_of<'a>(id: &str, listing: &'a Value) -> Result<(&'a str, &'a str), St
         return Err("build prefix does not identify one rig".into());
     };
     let name = text(rig, "name").ok_or("rig has no name")?;
-    Ok((
-        name,
-        if rig["hq"].as_bool() == Some(true) {
-            "the city"
-        } else {
-            name
-        },
-    ))
+    Ok(if rig["hq"].as_bool() == Some(true) {
+        (None, "the city")
+    } else {
+        (Some(name), name)
+    })
+}
+
+/// `gc bd`'s arguments up to its subcommand for the store [`rig_of`] gives:
+/// `bd --rig <rig>` for a rig's, and `bd` alone for the city's.
+pub fn bd(store: Option<&str>) -> Vec<&str> {
+    let mut args = vec!["bd"];
+    args.extend(store.into_iter().flat_map(|rig| ["--rig", rig]));
+    args
 }
 
 fn text<'a>(value: &'a Value, name: &str) -> Option<&'a str> {

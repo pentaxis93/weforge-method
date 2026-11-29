@@ -860,20 +860,13 @@ struct Store<'a> {
 
 impl StoreRead for Store<'_> {
     fn json(&self, args: &[&str]) -> Result<Value, String> {
-        // The city is a scope without a --rig selector. The synthetic name is
-        // used only by the shared resolver's prefix map, never sent to gc.
+        // The city's synthetic name is used only by the shared resolver's
+        // prefix map: the resolver reaches the city with no --rig selector.
         if let Some(answer) =
             crate::rigs::bd_direct(self.city, self.env, args, Duration::from_secs(20))
         {
             return answer.map_err(|_| "cannot read workflow relationship".to_owned());
         }
-        let args = if args.starts_with(&["bd", "--rig", "@city"]) {
-            std::iter::once("bd")
-                .chain(args[3..].iter().copied())
-                .collect::<Vec<_>>()
-        } else {
-            args.to_vec()
-        };
         let mut full = vec![OsString::from("--city"), self.city.as_os_str().to_owned()];
         full.extend(args.iter().map(OsString::from));
         let output = process::run_bounded(

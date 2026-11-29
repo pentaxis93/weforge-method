@@ -34,7 +34,7 @@ city puts it to, and the card shows it under that meter as a share of its own
 cap, with no pace and nothing to spare.
 
 The cross-repository change to priority and the queue is proposed in
-weforge-commons' ADR 0024, *A city's capacity is its subscriptions' burn and
+weforge-commons' ADR 0027, *A city's capacity is its subscriptions' burn, and
 priority orders the queue*, in `rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`. This
 record decides the pack's meter, card and route tool for `city-capacity`;
 the commons record owns the loop's priority rule.

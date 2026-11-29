@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -374,8 +375,11 @@ pub(super) fn read_city(city: &Path, env: &Env) -> Result<(String, String), Stri
 
 /// Write the fragment and reload. A fragment that names an agent the
 /// configuration has since lost stops every command that loads the city, so
-/// then the header alone is written first, the configuration and the agents
-/// read again, and the whole written.
+/// then the provider sections alone are written first, the configuration and
+/// the agents read again, and the whole written. Where `city.toml` declares a
+/// provider the fragment declares, the fragment is written and loaded and the
+/// command fails, since Gas City keeps that declaration's model and effort
+/// over the floor.
 fn apply(table: &Table, city: &Path, env: &Env) -> i32 {
     match apply_fragment(table, city, env) {
         Ok(()) => 0,
@@ -392,19 +396,45 @@ fn apply_fragment(table: &Table, city: &Path, env: &Env) -> Result<(), String> {
     let state = routes::load(&dir)?;
     let path = routes::fragment_path(&dir);
     let workspace = resolve::city_provider(city)?;
+    let declares = resolve::city_declares(city, &path)?;
+    let orphaned = orphaned_patches(table, city, &path, &declares)?;
+    if !orphaned.is_empty() {
+        return Err(format!(
+            "the city's files patch provider {}, which the fragment declares only while \
+             capacity.toml names its models, so the city would not load; name its models \
+             in the table or remove the patch; the fragment is not written",
+            orphaned.join(" and ")
+        ));
+    }
     let mut mended = false;
     let (config, listed) = match read_city(city, env) {
         Ok(read) => read,
         Err(error) if error.contains(LACKS) => {
             // Every command that loads the city fails on the stale entry,
             // `gc config show` as `gc agent list` does, so the fragment is
-            // first written with the header alone, which always loads.
+            // first written with its provider sections alone, which loads:
+            // it names no agent, and it declares the providers that
+            // `city.toml`'s provider patches name.
+            // Kept, so that the fragment can go back as it stood; a mend that
+            // could not put it back is not begun.
+            let stale = fs::read(&path)
+                .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
             let bare = fragment::render(table, &state, &[], &Providers::new(&workspace, []))?;
             routes::atomic(&path, bare.as_bytes())?;
             mended = true;
-            read_city(city, env).map_err(|error| {
-                format!("{error} (the fragment stands as its header alone, which loads)")
-            })?
+            match read_city(city, env) {
+                Ok(read) => read,
+                Err(error) => {
+                    // The provider sections do not load either, from a cause
+                    // the files read here do not show, so the fragment goes
+                    // back as it stood.
+                    routes::atomic(&path, &stale)?;
+                    return Err(format!(
+                        "{error} (the provider sections alone do not load either, so the \
+                         fragment is put back as it stood)"
+                    ));
+                }
+            }
         }
         Err(error) => return Err(error),
     };
@@ -419,8 +449,47 @@ fn apply_fragment(table: &Table, city: &Path, env: &Env) -> Result<(), String> {
     }
     let whole = fragment::render(table, &state, &listing, &providers)?;
     let held = fragment::applied(table, &state, &listing, &providers)?;
+    // The text the city last loaded: the fragment as it stood, or, in a
+    // mend, its provider sections alone.
+    let previous = fs::read(&path).ok();
     routes::atomic(&path, whole.as_bytes())?;
     println!("wrote: {}", path.display());
+    // The configuration Gas City resolves from the written files is what an
+    // unnamed agent starts on, whatever gave it, so it is read at once, before
+    // the reload that can fail or overrun its bound, and the city's own files
+    // name the likely cause of a floor it lacks.
+    let loaded = match gc(city, env, &["config", "show", "--json"]) {
+        Ok(loaded) => loaded.stdout,
+        Err(error) => {
+            // A city that no longer loads, from a cause the files read here
+            // do not show, such as a remote include's patch of a provider the
+            // fragment no longer declares, goes back to the text it loaded.
+            if let Some(previous) = &previous {
+                routes::atomic(&path, previous)?;
+            }
+            return Err(format!(
+                "gc cannot show the configuration with the fragment written, so the fragment \
+                 the city last loaded is restored and nothing is reloaded: {error}"
+            ));
+        }
+    };
+    let lost: Vec<String> = fragment::floor_gaps(&whole, &loaded)
+        .into_iter()
+        .map(|gap| {
+            eprintln!(
+                "policy: the configuration gives provider {} model {} and effort {}, not the \
+                 fragment's floor of model {} and effort {}, so an agent the fragment does \
+                 not name starts there: {}",
+                gap.provider,
+                gap.given.0,
+                gap.given.1,
+                gap.floor.0,
+                gap.floor.1,
+                floor_cause(&gap.provider, &declares)
+            );
+            gap.provider
+        })
+        .collect();
     if mended {
         println!("mended: the fragment named an agent the configuration lacks");
     }
@@ -447,5 +516,51 @@ fn apply_fragment(table: &Table, city: &Path, env: &Env) -> Result<(), String> {
     for name in unlisted_names {
         println!("unlisted: {name}");
     }
-    Ok(())
+    if lost.is_empty() {
+        Ok(())
+    } else {
+        Err("the fragment is loaded and the providers' floor is not in force".into())
+    }
+}
+
+/// Why the configuration does not give `provider` the fragment's floor, as
+/// the city's own files show it: a file Gas City merges before the fragment
+/// that declares the provider, whose `option_defaults` Gas City 1.5.1 keeps
+/// over the fragment's, or else something the files read here do not show,
+/// such as a provider patch with `_replace` or a remote include.
+pub(super) fn floor_cause(provider: &str, declares: &[resolve::Declared]) -> String {
+    match declares
+        .iter()
+        .find(|found| found.ahead && found.provider == provider)
+    {
+        Some(found) => format!(
+            "{} declares [providers.{provider}], whose model and effort Gas City keeps over \
+             the fragment's; give its settings for {provider} as a [[patches.providers]] \
+             entry in city.toml with name = \"{provider}\"",
+            found.file.display()
+        ),
+        None => format!(
+            "a file or patch Gas City merges replaces the fragment's {provider}, such as a \
+             provider patch with _replace or a remote include ahead of the fragment"
+        ),
+    }
+}
+
+/// The providers the city's own files patch that the fragment for `table`
+/// would not declare and no other file of the city declares: the fragment declares
+/// Claude and Codex only while the table names them, and Gas City stops
+/// loading the city at a patch of a provider no file declares.
+pub(super) fn orphaned_patches(
+    table: &Table,
+    city: &Path,
+    fragment_path: &Path,
+    declares: &[resolve::Declared],
+) -> Result<Vec<String>, String> {
+    let declared = fragment::declared(table);
+    Ok(resolve::city_patches(city, fragment_path)?
+        .into_iter()
+        .filter(|name| fragment::DECLARED.contains(&name.as_str()))
+        .filter(|name| !declared.contains(&name.as_str()))
+        .filter(|name| !declares.iter().any(|found| &found.provider == name))
+        .collect())
 }

@@ -589,13 +589,41 @@ impl CheckCity {
     /// A city whose fragment is what `apply` writes for `agents`.
     fn with(table: &str, agents: &[&'static str]) -> Self {
         let city = PolicyCity::new(table);
-        let this = Self {
+        let mut this = Self {
             city,
             agents: agents.to_vec(),
-            config: json!({"config": {"Providers": {"claude": {}}}}),
+            config: Value::Null,
         };
         this.write_fragment(agents);
+        this.config = this.loaded();
         this
+    }
+
+    /// The loaded configuration with `fields` added to the Claude provider's.
+    fn claude(&mut self, fields: Value) {
+        let mut config = self.loaded();
+        let claude = config["config"]["Providers"]["claude"]
+            .as_object_mut()
+            .unwrap();
+        claude.extend(fields.as_object().unwrap().clone());
+        self.config = config;
+    }
+
+    /// The configuration Gas City gives once it loads the fragment: each
+    /// provider the fragment declares, with the fragment's floor.
+    fn loaded(&self) -> Value {
+        let text = fs::read_to_string(self.routes()).unwrap();
+        let fragment: toml::Table = toml::from_str(&text).unwrap();
+        let providers: serde_json::Map<String, Value> = fragment["providers"]
+            .as_table()
+            .unwrap()
+            .iter()
+            .map(|(name, section)| {
+                let floor = serde_json::to_value(&section["option_defaults"]).unwrap();
+                (name.clone(), json!({ "OptionDefaults": floor }))
+            })
+            .collect();
+        json!({"config": {"Providers": providers}})
     }
 
     fn routes(&self) -> PathBuf {
@@ -745,6 +773,39 @@ fn check_fails_a_fragment_entry_for_an_agent_the_listing_lacks() {
 }
 
 #[test]
+fn check_fails_a_provider_the_configuration_gives_no_floor_the_fragment_declares() {
+    // `city.toml` declares Claude itself, so Gas City keeps that declaration
+    // and drops the fragment's `option_defaults`.
+    let mut city = CheckCity::new();
+    city.config = json!({"config": {"Providers": {"claude": {"OptionDefaults": {}}}}});
+    let lines = city.found(2, 0, 1);
+    assert!(lines[0].starts_with("floor: "), "{lines:?}");
+    assert!(lines[0].contains("claude"), "{lines:?}");
+    // A floor other than the fragment's fails the same way.
+    city.claude(json!({
+        "OptionDefaults": {"model": "claude-opus-5-5", "effort": "max"}
+    }));
+    let lines = city.found(2, 0, 1);
+    assert!(lines[0].starts_with("floor: "), "{lines:?}");
+}
+
+#[test]
+fn check_fails_a_provider_patch_the_fragment_would_leave_without_its_provider() {
+    // The check's table names Claude alone, so the fragment never declares
+    // Codex, and a patch of Codex in `city.toml` would stop the city loading.
+    let city = CheckCity::new();
+    let toml = city.city.city.join("city.toml");
+    let mut text = fs::read_to_string(&toml).unwrap();
+    text.push_str("\n[[patches.providers]]\nname = \"codex\"\nready_delay_ms = 0\n");
+    fs::write(&toml, text).unwrap();
+    let lines = city.found(2, 0, 1);
+    assert!(
+        lines[0].starts_with("provider-patch: ") && lines[0].contains("codex"),
+        "{lines:?}"
+    );
+}
+
+#[test]
 fn check_fails_where_gc_cannot_load_the_city_for_a_stale_entry() {
     let city = CheckCity::new();
     let (status, lines) = city.run_with(Some(json!([{
@@ -761,14 +822,14 @@ fn check_fails_a_second_model_above_the_tier_second_names() {
     // Within the tier: Sonnet under a middleweight ceiling is level.
     let table = check_table("middleweight", r#"["mayor"]"#);
     let mut city = CheckCity::with(&table, &["mayor"]);
-    city.config = json!({"config": {"Providers": {"claude": {
+    city.claude(json!({
         "args_append": ["review_model=claude-sonnet-5-5"]
-    }}}});
+    }));
     assert_eq!(city.found(0, 0, 0), ["level"]);
     // Above it: Opus is heavyweight.
-    city.config = json!({"config": {"Providers": {"claude": {
+    city.claude(json!({
         "args_append": ["review_model=claude-opus-5-5"]
-    }}}});
+    }));
     let lines = city.found(2, 0, 1);
     assert!(
         lines[0].starts_with("second-model: ") && lines[0].contains("claude-opus-5-5"),
@@ -781,14 +842,14 @@ fn check_reads_a_flag_followed_by_its_model_and_a_quoted_value() {
     let table = check_table("middleweight", r#"["mayor"]"#);
     let mut city = CheckCity::with(&table, &["mayor"]);
     // A quoted TOML string, as `-c review_model="..."` gives it, is level.
-    city.config = json!({"config": {"Providers": {"claude": {
+    city.claude(json!({
         "args_append": ["-c", "review_model=\"claude-sonnet-5-5\""]
-    }}}});
+    }));
     assert_eq!(city.found(0, 0, 0), ["level"]);
     // The two-word flag names the model in the next argument.
-    city.config = json!({"config": {"Providers": {"claude": {
+    city.claude(json!({
         "args_append": ["--fallback-model", "claude-opus-5-5"]
-    }}}});
+    }));
     let lines = city.found(2, 0, 1);
     assert!(
         lines[0].starts_with("second-model: ") && lines[0].contains("claude-opus-5-5"),
@@ -796,9 +857,9 @@ fn check_reads_a_flag_followed_by_its_model_and_a_quoted_value() {
     );
     // And under `second = "none"` any such flag fails.
     let mut none = CheckCity::new();
-    none.config = json!({"config": {"Providers": {"claude": {
+    none.claude(json!({
         "args_append": ["--fallback-model", "claude-haiku-5-5"]
-    }}}});
+    }));
     let lines = none.found(2, 0, 1);
     assert!(
         lines[0].starts_with("second-model: ") && lines[0].contains("claude-haiku-5-5"),
@@ -809,8 +870,8 @@ fn check_reads_a_flag_followed_by_its_model_and_a_quoted_value() {
 #[test]
 fn check_fails_any_second_model_where_second_is_none() {
     let mut city = CheckCity::new();
-    city.config = json!({"config": {"Agents": [{"name": "mayor", "advisorModel": "claude-haiku-5-5"}],
-        "Providers": {"claude": {}}}});
+    city.config["config"]["Agents"] =
+        json!([{"name": "mayor", "advisorModel": "claude-haiku-5-5"}]);
     let lines = city.found(2, 0, 1);
     assert!(
         lines[0].starts_with("second-model: ") && lines[0].contains("claude-haiku-5-5"),
@@ -821,9 +882,9 @@ fn check_fails_any_second_model_where_second_is_none() {
 #[test]
 fn check_fails_the_subagent_model_force_variable_set_anywhere() {
     let mut city = CheckCity::new();
-    city.config = json!({"config": {"Providers": {"claude": {
+    city.claude(json!({
         "env": {"CLAUDE_CODE_SUBAGENT_MODEL_FORCE": "claude-opus-5-5"}
-    }}}});
+    }));
     let lines = city.found(2, 0, 1);
     assert!(
         lines[0].starts_with("force: ") && lines[0].contains("Providers.claude.env"),

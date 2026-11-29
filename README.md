@@ -404,15 +404,19 @@ records the kind; `weforge-launch` then starts the hand on that kind's model and
 effort in place of the ones Gas City passed, and on what Gas City passed where
 there is no record or no policy. `close hand` removes the record. The pack's
 `policy` check warns of a city with no policy, an agent no kind lists and a
-fragment out of date, and fails a second model above its tier and the
-subagent model's force variable.
+fragment out of date, and fails a second model above its tier, the subagent
+model's force variable and a provider the configuration gives no floor.
 
 Every Claude session the city starts receives the pack's overlay: hooks for
 session starts, agent calls, shell commands, workflows and model switches,
 and an agent type `weforge-method-<kind>` for each of the nine kinds. Each type
 leaves its model and effort to the city's policy. In the new shape, the routes
-fragment gives each provider the research tier as its unnamed agents' floor,
-the policy's speed settings, and Claude's short names and second-model switch.
+fragment declares the Claude and Codex providers itself and gives each the
+research tier as its unnamed agents' floor, the policy's speed settings, and
+Claude's short names and second-model switch. Gas City 1.5.1 drops a
+fragment's floor for a provider that `city.toml` also declares, so a city in
+the new shape gives its own settings for those two providers as
+`[[patches.providers]]` entries.
 It also gives Codex its agent types and session, agent and shell hooks through
 its arguments. Codex takes `--dangerously-bypass-hook-trust` because its pack
 hooks otherwise cannot run without a project's trust hash. The flag also lets

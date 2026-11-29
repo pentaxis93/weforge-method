@@ -363,6 +363,11 @@ can carry them. Each has its reason.
      own model.
    A provider section is written only for a provider the resolved
    configuration has, since a patch of an absent provider is an error (fact 2).
+   Amended 2026-11-29 by model-policy-repair and ADR 0038: Gas City 1.5.1
+   drops an included file's `option_defaults` for a provider `city.toml` also
+   declares, so the fragment declares Claude and Codex itself, each the table
+   names, on its builtin base, whatever the configuration had, and `city.toml`
+   gives its own settings for them as `[[patches.providers]]`.
    Reason: facts 2, 5, 8, 10 and 15. The fragment is the one file the city
    includes that the program owns, a fragment's provider settings merge with
    `city.toml`'s, and the provider's defaults are the floor for every agent the
@@ -1612,9 +1617,13 @@ hand starts (The order, for factory-definition's part 8):
   `weforge-method.liaison`, implement's and review's roles as today's groups'
   with their formula, upkeep's role `dog` with `the dog's orders`; the groups
   removed. `mayor_provider` and the meters stay.
-- `city.toml`: `[providers.claude]` and `[providers.codex]` lose
-  `option_defaults` and the Claude provider its `env`; the Mayor's and the
-  liaison's patches lose `option_defaults`; the comments that named a model
+- `city.toml`: `[providers.claude]` and `[providers.codex]` are removed, and
+  the settings they held beside their model, effort and `env` (today
+  `ready_delay_ms = 0` for each) become a `[[patches.providers]]` entry each
+  (amended 2026-11-29 by model-policy-repair and ADR 0038: Gas City 1.5.1
+  drops the fragment's `option_defaults` for a provider `city.toml` also
+  declares, so the fragment declares both); the Mayor's and the liaison's
+  patches lose `option_defaults`; the comments that named a model
   say instead that the city's table sets every agent's model through the
   fragment `policy apply` writes, and why.
 - `AGENTS.md`: the paragraph on a hand's model says that a hand starts on its
@@ -1646,7 +1655,10 @@ table: pull the commit that changes `capacity.toml` alone into
 `~/cities/weforge` and run `gc weforge-method policy apply`, so that the
 fragment names every agent's model while `city.toml` still names its own; then
 the commit that removes `city.toml`'s models, pulled with a second `policy
-apply`, so that no session starts in a window with neither. Record the routes
+apply`, so that no session starts in a window with neither. The first apply
+exits 1 and names `city.toml`'s provider declarations, which the second commit
+removes; the second apply passes, and `policy check` then has no `floor`
+failure (amended 2026-11-29, ADR 0038). Record the routes
 state before and after the first apply (Decision 21). Run `route assign` for
 part 7 and sling it at once (The order). Record
 on the epic the merge, the fragment written, `policy show`'s line for each

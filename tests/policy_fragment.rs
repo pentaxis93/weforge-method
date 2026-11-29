@@ -493,16 +493,38 @@ fn the_codex_patch_declares_every_kind_with_the_policy_description() {
 }
 
 #[test]
-fn no_provider_section_is_written_for_a_provider_the_configuration_lacks() {
+fn the_fragment_declares_each_provider_of_the_table_with_its_base_whatever_the_configuration_has() {
+    // Gas City keeps a provider that `city.toml` declares over the fragment's
+    // and drops the fragment's `option_defaults`, so the fragment declares the
+    // providers itself, whether or not the configuration had them before.
     let fragment = render(POLICY_TABLE, &AGENTS, &["claude"]);
+    for (name, base, model) in [
+        ("claude", "builtin:claude", "claude-sonnet-5-5"),
+        ("codex", "builtin:codex", "gpt-6.1-terra"),
+    ] {
+        let section = &fragment["providers"][name];
+        assert_eq!(section["base"], base, "{fragment}");
+        assert_eq!(
+            section["option_defaults"],
+            json!({"model": model, "effort": "high"}),
+            "{fragment}"
+        );
+    }
+    let patches = fragment["patches"]["providers"].as_array().unwrap();
+    assert!(patches.iter().any(|patch| patch["name"] == "codex"));
+}
+
+#[test]
+fn a_table_with_one_provider_declares_that_provider_alone() {
+    let claude_only: String = POLICY_TABLE
+        .lines()
+        .filter(|line| !line.starts_with("codex = ") && !line.contains("codex-session-files"))
+        .filter(|line| *line != "[providers.codex]")
+        .map(|line| format!("{line}\n"))
+        .collect();
+    let fragment = render(&claude_only, &AGENTS, &BOTH);
+    assert!(fragment["providers"].get("claude").is_some(), "{fragment}");
     assert!(fragment["providers"].get("codex").is_none(), "{fragment}");
-    assert!(fragment["providers"].get("claude").is_some());
-    let patches = fragment["patches"]
-        .get("providers")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    assert!(patches.iter().all(|patch| patch["name"] != "codex"));
 }
 
 fn today_state() -> State {
@@ -614,8 +636,41 @@ impl Apply {
         );
     }
 
+    /// Answer the reading of the configuration once the fragment is written,
+    /// as Gas City resolves it where nothing replaces the fragment's
+    /// providers: each with the floor the fragment gives it, and the soft
+    /// reload. An answer a test gave before this one is taken first.
     fn reload(&mut self) {
+        self.answer(
+            &["config", "show", "--json"],
+            json!({"stdout": self.loaded().to_string()}),
+        );
         self.answer(&["reload", "--soft"], json!({"stdout": ""}));
+    }
+
+    /// The configuration of a city whose providers have the floor of the
+    /// fragment the table renders.
+    fn loaded(&self) -> Value {
+        let table = table::load(&self.city).expect("the table loads");
+        let text = fragment::render(
+            &table,
+            &State::default(),
+            &[],
+            &Providers::new("claude", BOTH),
+        )
+        .unwrap();
+        let fragment: toml::Table = toml::from_str(&text).unwrap();
+        let providers: Map<String, Value> = fragment
+            .get("providers")
+            .and_then(toml::Value::as_table)
+            .into_iter()
+            .flatten()
+            .map(|(name, section)| {
+                let floor = serde_json::to_value(&section["option_defaults"]).unwrap();
+                (name.clone(), json!({ "OptionDefaults": floor }))
+            })
+            .collect();
+        json!({"config": {"Providers": providers}})
     }
 
     /// Run `weforge-policy apply`, with the fragment copied before each gc
@@ -740,11 +795,14 @@ fn apply_lists_writes_the_fragment_by_rename_and_reloads_softly() {
     assert!(fragment["providers"].get("claude").is_some());
     assert!(!city.routes().with_extension("tmp").exists());
 
+    // The configuration is read again once the fragment is written, for the
+    // providers' floor, and the reload follows.
     assert_eq!(
         city.calls(),
         vec![
             call(&["config", "show", "--json"]),
             call(&["agent", "list", "--json"]),
+            call(&["config", "show", "--json"]),
             call(&["reload", "--soft"]),
         ]
     );
@@ -780,24 +838,34 @@ fn apply_mends_a_fragment_that_names_an_agent_the_configuration_lacks() {
         "{stdout}"
     );
 
-    // The header alone is written, then the configuration read again and the
-    // agents listed, then the whole written, in that order of calls.
+    // The provider sections alone are written, then the configuration read
+    // again and the agents listed, then the whole written, in that order of
+    // calls.
     assert_eq!(
         city.calls(),
         vec![
             call(&["config", "show", "--json"]),
             call(&["config", "show", "--json"]),
             call(&["agent", "list", "--json"]),
+            call(&["config", "show", "--json"]),
             call(&["reload", "--soft"]),
         ]
     );
     // Before the first call the stale fragment stands; before the second and
-    // the listing it holds the header alone, no provider section and no agent
-    // entry; before the reload it is whole.
+    // the listing it holds the provider sections and no agent entry, which
+    // loads, since `city.toml`'s provider patches need the providers it
+    // declares; before the reload it is whole.
     assert!(city.snapshot(0).contains_key("patches"));
     for n in [1, 2] {
         let bare = city.snapshot(n);
-        assert!(bare.is_empty(), "{bare:?}");
+        let providers = bare["providers"].as_table().unwrap();
+        assert!(providers.contains_key("claude") && providers.contains_key("codex"));
+        assert!(
+            bare.get("patches")
+                .and_then(|patches| patches.get("agent"))
+                .is_none(),
+            "{bare:?}"
+        );
     }
     let whole = city.snapshot(3);
     let agents = whole["patches"]["agent"].as_array().unwrap();
@@ -807,6 +875,265 @@ fn apply_mends_a_fragment_that_names_an_agent_the_configuration_lacks() {
             .iter()
             .all(|agent| agent["name"].as_str() != Some("gc.gone"))
     );
+}
+
+#[test]
+fn apply_fails_where_city_toml_declares_a_provider_the_fragment_declares() {
+    let mut city = Apply::new();
+    // Gas City keeps this declaration over the fragment's and drops the
+    // fragment's `option_defaults`, so the floor would not reach Claude.
+    fs::write(
+        city.city.join("city.toml"),
+        "[workspace]\nname = \"test\"\nprovider = \"claude\"\n\n[providers.claude]\nbase = \"builtin:claude\"\n",
+    )
+    .unwrap();
+    city.config(&BOTH);
+    city.listing(&AGENTS.map(|agent| (agent, "claude")));
+    // As Gas City resolves it: Claude without the floor, Codex with it.
+    let loaded = json!({"config": {"Providers": {
+        "claude": {"OptionDefaults": {}},
+        "codex": {"OptionDefaults": {"model": "gpt-6.1-terra", "effort": "high"}},
+    }}});
+    city.answer(
+        &["config", "show", "--json"],
+        json!({"stdout": loaded.to_string()}),
+    );
+    city.reload();
+    let output = city.run();
+    assert_eq!(output.status.code(), Some(1), "{}", text(&output));
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(stderr.contains("[providers.claude]"), "{stderr}");
+    assert!(!stderr.contains("[providers.codex]"), "{stderr}");
+    // The fragment is still written whole and loaded, so every named agent
+    // runs at its entry.
+    let whole = city.snapshot(2);
+    assert_eq!(
+        whole["patches"]["agent"].as_array().unwrap().len(),
+        AGENTS.len()
+    );
+    assert_eq!(city.calls().last().unwrap(), &call(&["reload", "--soft"]));
+}
+
+#[test]
+fn apply_names_city_toml_s_provider_though_the_reload_fails() {
+    let mut city = Apply::new();
+    fs::write(
+        city.city.join("city.toml"),
+        "[workspace]\nname = \"test\"\nprovider = \"claude\"\n\n[providers.codex]\nbase = \"builtin:codex\"\n",
+    )
+    .unwrap();
+    city.config(&BOTH);
+    city.listing(&AGENTS.map(|agent| (agent, "claude")));
+    let loaded = json!({"config": {"Providers": {
+        "claude": {"OptionDefaults": {"model": "claude-sonnet-5-5", "effort": "high"}},
+        "codex": {"OptionDefaults": {}},
+    }}});
+    city.answer(
+        &["config", "show", "--json"],
+        json!({"stdout": loaded.to_string()}),
+    );
+    city.answer(
+        &["reload", "--soft"],
+        json!({"code": 1, "stderr": "another reload is already in progress\n"}),
+    );
+    let output = city.run();
+    assert_eq!(output.status.code(), Some(1), "{}", text(&output));
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(stderr.contains("[providers.codex]"), "{stderr}");
+}
+
+#[test]
+fn apply_fails_where_a_file_included_before_the_fragment_declares_a_provider() {
+    // Gas City merges the files in their order, so a declaration in a file
+    // included before the fragment is the one the fragment's is merged into,
+    // and the fragment's `option_defaults` are dropped as for `city.toml`'s.
+    for (order, code) in [("before", 1), ("after", 0)] {
+        let mut city = Apply::new();
+        let routes = city.routes().display().to_string();
+        fs::write(
+            city.city.join("other.toml"),
+            "[providers.claude]\nready_delay_ms = 0\n",
+        )
+        .unwrap();
+        let include = match order {
+            "before" => format!("[\"other.toml\", \"{routes}\"]"),
+            _ => format!("[\"{routes}\", \"other.toml\"]"),
+        };
+        fs::write(
+            city.city.join("city.toml"),
+            format!("include = {include}\n\n[workspace]\nname = \"test\"\nprovider = \"claude\"\n"),
+        )
+        .unwrap();
+        city.config(&BOTH);
+        city.listing(&AGENTS.map(|agent| (agent, "claude")));
+        if order == "before" {
+            // As Gas City resolves it: Claude's floor dropped.
+            let loaded = json!({"config": {"Providers": {
+                "claude": {"OptionDefaults": {}},
+                "codex": {"OptionDefaults": {"model": "gpt-6.1-terra", "effort": "high"}},
+            }}});
+            city.answer(
+                &["config", "show", "--json"],
+                json!({"stdout": loaded.to_string()}),
+            );
+        }
+        city.reload();
+        let output = city.run();
+        assert_eq!(
+            output.status.code(),
+            Some(code),
+            "{order}: {}",
+            text(&output)
+        );
+        let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+        assert_eq!(
+            stderr.contains("other.toml"),
+            code == 1,
+            "{order}: {stderr}"
+        );
+    }
+}
+
+#[test]
+fn apply_refuses_a_table_that_would_leave_a_provider_patch_without_its_provider() {
+    // The table names Claude alone, so the fragment would no longer declare
+    // Codex, and `city.toml`'s patch of Codex would stop the city loading.
+    let mut city = Apply::new();
+    let claude_only: String = POLICY_TABLE
+        .lines()
+        .filter(|line| !line.starts_with("codex = ") && !line.contains("codex-session-files"))
+        .filter(|line| *line != "[providers.codex]")
+        .map(|line| format!("{line}\n"))
+        .collect();
+    fs::write(city.city.join("capacity.toml"), &claude_only).unwrap();
+    fs::write(
+        city.city.join("city.toml"),
+        "[workspace]\nname = \"test\"\nprovider = \"claude\"\n\n[[patches.providers]]\nname = \"codex\"\nready_delay_ms = 0\n",
+    )
+    .unwrap();
+    fs::create_dir_all(city.routes().parent().unwrap()).unwrap();
+    fs::write(city.routes(), "# an earlier fragment\n").unwrap();
+    city.config(&BOTH);
+    city.listing(&AGENTS.map(|agent| (agent, "claude")));
+    city.reload();
+    let output = city.run();
+    assert_eq!(output.status.code(), Some(1), "{}", text(&output));
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(stderr.contains("codex"), "{stderr}");
+    assert_eq!(
+        fs::read_to_string(city.routes()).unwrap(),
+        "# an earlier fragment\n"
+    );
+    assert!(city.calls().is_empty(), "{:?}", city.calls());
+
+    // Gas City gathers the patches of every included file, so a patch of
+    // Codex in another included file is refused the same way.
+    let mut city = Apply::new();
+    fs::write(city.city.join("capacity.toml"), &claude_only).unwrap();
+    fs::write(
+        city.city.join("overrides.toml"),
+        "[[patches.providers]]\nname = \"codex\"\nready_delay_ms = 0\n",
+    )
+    .unwrap();
+    fs::write(
+        city.city.join("city.toml"),
+        "include = [\"overrides.toml\"]\n\n[workspace]\nname = \"test\"\nprovider = \"claude\"\n",
+    )
+    .unwrap();
+    city.config(&BOTH);
+    city.listing(&AGENTS.map(|agent| (agent, "claude")));
+    city.reload();
+    let output = city.run();
+    assert_eq!(output.status.code(), Some(1), "{}", text(&output));
+    assert!(city.calls().is_empty(), "{:?}", city.calls());
+}
+
+#[test]
+fn apply_fails_where_the_loaded_configuration_lacks_the_floor() {
+    // Whatever replaced it, a `_replace` provider patch or a remote include
+    // among them, the configuration Gas City resolves once the fragment is
+    // written is what an unnamed agent starts on.
+    for (claude, code) in [
+        (json!({"model": "claude-sonnet-5-5", "effort": "high"}), 0),
+        (json!({}), 1),
+    ] {
+        let mut city = Apply::new();
+        city.config(&BOTH);
+        city.listing(&AGENTS.map(|agent| (agent, "claude")));
+        let loaded = json!({"config": {"Providers": {
+            "claude": {"OptionDefaults": claude},
+            "codex": {"OptionDefaults": {"model": "gpt-6.1-terra", "effort": "high"}},
+        }}});
+        city.answer(
+            &["config", "show", "--json"],
+            json!({"stdout": loaded.to_string()}),
+        );
+        city.reload();
+        let output = city.run();
+        assert_eq!(output.status.code(), Some(code), "{}", text(&output));
+        let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+        assert_eq!(stderr.contains("provider claude"), code == 1, "{stderr}");
+        assert!(!stderr.contains("provider codex"), "{stderr}");
+    }
+}
+
+#[test]
+fn apply_restores_the_fragment_the_city_last_loaded_where_the_written_one_does_not_load() {
+    // A patch the program cannot read, a remote include's among them, can
+    // name a provider the new fragment no longer declares.
+    let mut city = Apply::new();
+    fs::create_dir_all(city.routes().parent().unwrap()).unwrap();
+    fs::write(city.routes(), "# the fragment the city loads\n").unwrap();
+    city.config(&BOTH);
+    city.listing(&AGENTS.map(|agent| (agent, "claude")));
+    city.answer(
+        &["config", "show", "--json"],
+        json!({"code": 1, "stderr": "applying patches: provider \"codex\" not found\n"}),
+    );
+    let output = city.run();
+    assert_eq!(output.status.code(), Some(1), "{}", text(&output));
+    assert_eq!(
+        fs::read_to_string(city.routes()).unwrap(),
+        "# the fragment the city loads\n"
+    );
+    assert!(
+        !city.calls().contains(&call(&["reload", "--soft"])),
+        "{:?}",
+        city.calls()
+    );
+}
+
+#[test]
+fn a_mend_whose_provider_sections_do_not_load_puts_the_fragment_back() {
+    // A patch the program cannot read can name a provider the provider
+    // sections no longer declare, so the city still does not load.
+    let mut city = Apply::new();
+    let stale = "[[patches.agent]]\nrig = \"*\"\nname = \"gc.gone\"\nprovider = \"claude\"\n";
+    fs::create_dir_all(city.routes().parent().unwrap()).unwrap();
+    fs::write(city.routes(), stale).unwrap();
+    let lacks = json!({
+        "code": 1,
+        "stderr": "applying patches: patches.agent[0]: agent \"gc.gone\" not found in merged config\n"
+    });
+    city.answer(&["config", "show", "--json"], lacks);
+    city.answer(
+        &["config", "show", "--json"],
+        json!({"code": 1, "stderr": "applying patches: provider \"codex\" not found\n"}),
+    );
+    let output = city.run();
+    assert_eq!(output.status.code(), Some(1), "{}", text(&output));
+    // The provider sections were written and read again before the
+    // fragment went back.
+    assert_eq!(
+        city.calls(),
+        vec![
+            call(&["config", "show", "--json"]),
+            call(&["config", "show", "--json"]),
+        ]
+    );
+    let sections = city.snapshot(1);
+    assert!(sections.contains_key("providers"), "{sections:?}");
+    assert_eq!(fs::read_to_string(city.routes()).unwrap(), stale);
 }
 
 #[test]
@@ -1000,21 +1327,29 @@ fn an_assignments_move_takes_its_kinds_entry_a_tier_up_or_down() {
 }
 
 #[test]
-fn an_assignment_to_a_provider_the_configuration_lacks_writes_no_entry() {
+fn an_assignment_to_a_provider_the_fragment_declares_writes_its_entry() {
     let (_dir, table) = load(POLICY_TABLE);
-    let state = State {
+    let assigned = |provider: &str| State {
         assignments: BTreeMap::from([(
             "alpha".into(),
             Assignment {
-                implement: Some("codex".into()),
+                implement: Some(provider.into()),
                 ..Assignment::default()
             },
         )]),
         ..State::default()
     };
     let agents = vec!["alpha/gc.implementation-worker".to_owned()];
+    // The configuration has Claude alone, and the fragment declares Codex.
     let providers = Providers::new("claude", ["claude"]);
-    let entries = entries_of(&fragment::render(&table, &state, &agents, &providers).unwrap());
+    let entries =
+        entries_of(&fragment::render(&table, &assigned("codex"), &agents, &providers).unwrap());
+    assert_eq!(entries.len(), 2, "the kinds' entry and the assignment's");
+    // A provider neither the configuration has nor the fragment declares gets
+    // no entry, since a patch naming an absent provider is an error.
+    let entries = entries_of(
+        &fragment::render(&table, &assigned("antigravity"), &agents, &providers).unwrap(),
+    );
     assert_eq!(entries.len(), 1, "the kinds' entry alone");
 }
 

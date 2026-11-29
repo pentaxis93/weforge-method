@@ -16,8 +16,8 @@ use crate::capacity::routes;
 use crate::capacity::table::{Class, Shape, Table};
 
 use super::fragment::{self, Providers};
-use super::program::{LACKS, parse_listing, read_city, rig_removed, unlisted};
-use super::resolve::city_provider;
+use super::program::{LACKS, orphaned_patches, parse_listing, read_city, rig_removed, unlisted};
+use super::resolve::{self, city_provider};
 use super::{TIERS, ambiguous_roles, matches_role};
 
 /// The keys that name a model a session brings in beside its own: an advisor,
@@ -80,6 +80,7 @@ pub fn check(table: &Table, city: &Path, env: &Env) -> Findings {
     match read_city(city, env) {
         Ok((config, listed)) => {
             listing_findings(table, city, &config, &listed, &path, &mut found);
+            floor_findings(city, &config, &path, &mut found);
             configuration_findings(table, &config, &mut found);
         }
         Err(error) if error.contains(LACKS) => found.failures.push(format!(
@@ -93,8 +94,24 @@ pub fn check(table: &Table, city: &Path, env: &Env) -> Findings {
             first_line(&error)
         )),
     }
+    patch_findings(table, city, &path, &mut found);
     age_finding(city, &path, &mut found);
     found
+}
+
+/// A provider patch of the city's own files that the fragment would leave
+/// with no provider, so that `apply` refuses to write it.
+fn patch_findings(table: &Table, city: &Path, path: &Path, found: &mut Findings) {
+    let Ok(declares) = resolve::city_declares(city, path) else {
+        return;
+    };
+    for name in orphaned_patches(table, city, path, &declares).unwrap_or_default() {
+        found.failures.push(format!(
+            "provider-patch: the city's files patch provider {name}, which the fragment declares \
+             only while capacity.toml names its models; apply refuses to write the fragment \
+             until the table names them or the patch is removed"
+        ));
+    }
 }
 
 fn first_line(text: &str) -> &str {
@@ -195,6 +212,30 @@ fn fragment_agents(text: &str) -> Vec<String> {
         .flatten()
         .filter_map(|entry| entry.get("name")?.as_str().map(str::to_owned))
         .collect()
+}
+
+/// Each provider the fragment declares whose floor the configuration does not
+/// give: Gas City keeps a declaration of the same provider in `city.toml`, or
+/// in a file merged before the fragment, and drops the fragment's
+/// `option_defaults`, so an agent the fragment does not name starts on the
+/// harness's defaults.
+fn floor_findings(city: &Path, config: &str, path: &Path, found: &mut Findings) {
+    let Ok(text) = fs::read_to_string(path) else {
+        return;
+    };
+    let declares = resolve::city_declares(city, path).unwrap_or_default();
+    for gap in fragment::floor_gaps(&text, config) {
+        let (name, (model, effort)) = (&gap.provider, &gap.given);
+        found.failures.push(format!(
+            "floor: {} gives provider {name} model {} and effort {}, and the configuration \
+             gives it model {model} and effort {effort}, on which an agent the fragment does \
+             not name starts: {}",
+            path.display(),
+            gap.floor.0,
+            gap.floor.1,
+            super::program::floor_cause(name, &declares),
+        ));
+    }
 }
 
 /// A fragment older than the table it was written from.

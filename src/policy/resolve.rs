@@ -1,7 +1,7 @@
 //! The resolver: for a kind of work, which provider, model and effort.
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::capacity::table::{Class, ModelName, Shape, Table};
 
@@ -64,17 +64,104 @@ pub fn model_at<'a>(table: &'a Table, class: Class, provider: &str) -> Option<&'
 /// The city's own provider: the one `city.toml`'s `[workspace] provider`
 /// names, which is the one Gas City gives an agent that names none.
 pub fn city_provider(city: &Path) -> Result<String, String> {
-    let path = city.join("city.toml");
-    let text = fs::read_to_string(&path)
-        .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-    let config: toml::Table = toml::from_str(&text)
-        .map_err(|error| format!("cannot parse {}: {error}", path.display()))?;
+    let (path, config) = city_toml(city)?;
     config
         .get("workspace")
         .and_then(|workspace| workspace.get("provider"))
         .and_then(toml::Value::as_str)
         .map(str::to_owned)
         .ok_or_else(|| format!("{} names no [workspace] provider", path.display()))
+}
+
+/// A provider that one of the city's own files declares: `city.toml`, or a
+/// file it includes other than the routes fragment.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Declared {
+    pub provider: String,
+    pub file: PathBuf,
+    /// Whether Gas City merges the file before the fragment, so that the
+    /// fragment's declaration of the provider is merged into this one.
+    pub ahead: bool,
+}
+
+/// Each provider the city's own files declare by a `[providers.<name>]`
+/// table: `city.toml` and each file its `include` names other than
+/// `fragment`.
+pub fn city_declares(city: &Path, fragment: &Path) -> Result<Vec<Declared>, String> {
+    Ok(city_files(city, fragment)?
+        .iter()
+        .flat_map(|(file, config, ahead)| {
+            config
+                .get("providers")
+                .and_then(toml::Value::as_table)
+                .into_iter()
+                .flat_map(|providers| providers.keys())
+                .map(|provider| Declared {
+                    provider: provider.clone(),
+                    file: file.clone(),
+                    ahead: *ahead,
+                })
+        })
+        .collect())
+}
+
+/// The providers the `[[patches.providers]]` entries of the city's own files
+/// name, which Gas City gathers from `city.toml` and every file it includes:
+/// those of `city.toml` and of each included file other than `fragment`.
+pub fn city_patches(city: &Path, fragment: &Path) -> Result<Vec<String>, String> {
+    Ok(city_files(city, fragment)?
+        .iter()
+        .flat_map(|(_, config, _)| {
+            config
+                .get("patches")
+                .and_then(|patches| patches.get("providers"))
+                .and_then(toml::Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|patch| patch.get("name")?.as_str().map(str::to_owned))
+        })
+        .collect())
+}
+
+/// `city.toml` and each file its `include` names other than `fragment`, a
+/// relative name being relative to the city, each parsed and marked whether
+/// Gas City merges it before the fragment. A file that cannot be read or
+/// parsed is left out, since Gas City then reports it itself.
+fn city_files(city: &Path, fragment: &Path) -> Result<Vec<(PathBuf, toml::Table, bool)>, String> {
+    let (path, config) = city_toml(city)?;
+    let fragment = fs::canonicalize(fragment).unwrap_or_else(|_| fragment.to_owned());
+    let includes: Vec<String> = config
+        .get("include")
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|name| name.as_str().map(str::to_owned))
+        .collect();
+    let mut files = vec![(path, config, true)];
+    let mut ahead = true;
+    for name in includes {
+        let file = city.join(name);
+        if fs::canonicalize(&file).unwrap_or_else(|_| file.clone()) == fragment {
+            ahead = false;
+            continue;
+        }
+        let parsed = fs::read_to_string(&file)
+            .ok()
+            .and_then(|text| toml::from_str::<toml::Table>(&text).ok());
+        if let Some(included) = parsed {
+            files.push((file, included, ahead));
+        }
+    }
+    Ok(files)
+}
+
+fn city_toml(city: &Path) -> Result<(PathBuf, toml::Table), String> {
+    let path = city.join("city.toml");
+    let text = fs::read_to_string(&path)
+        .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+    let config: toml::Table = toml::from_str(&text)
+        .map_err(|error| format!("cannot parse {}: {error}", path.display()))?;
+    Ok((path, config))
 }
 
 /// Resolve `kind` to a provider, a model and an effort.

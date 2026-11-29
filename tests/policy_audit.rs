@@ -80,7 +80,9 @@ impl City {
             r#"#!/bin/sh
 case "$*" in
   *"session list"*) cat "$SESSIONS" ;;
-  *"config show"*) echo '{"config":{"Providers":{"claude":{},"codex":{}}}}' ;;
+  # The providers as Gas City resolves them once the fragment is loaded,
+  # each with the table's floor.
+  *"config show"*) echo '{"config":{"Providers":{"claude":{"OptionDefaults":{"model":"claude-haiku-test","effort":"medium"}},"codex":{"OptionDefaults":{"model":"gpt-light-test","effort":"medium"}}}}}' ;;
   *"agent list"*) cat "$AGENTS" ;;
   *"reload --soft"*) echo "reloaded" ;;
   *"mail send"*)

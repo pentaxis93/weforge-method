@@ -182,18 +182,53 @@ than that, which the sessions after it are still held to.
 Each entry names the provider the table gives, a kind's tie or else the
 city's own, and never the provider the listing shows, which is what an earlier
 fragment left. The hand's agent is written at the research tier and names no
-provider, since a hand's kind comes from its charge. A provider section is
-written only for a provider the city's configuration has.
+provider, since a hand's kind comes from its charge.
+
+The fragment declares the Claude and Codex providers itself, each the table
+names, on Gas City's builtin of the same name. It has to: Gas City 1.5.1 merges
+an included file's provider into one that `city.toml` declares field by field
+and drops its `option_defaults`, so a floor written over a declaration in
+`city.toml` never reaches the provider, and an agent the fragment does not name
+starts on the harness's own defaults (Claude at effort `max` with no model,
+Codex on `gpt-5.5`). A city in the new shape therefore declares neither
+provider in `city.toml`, and gives its own settings for them as
+`[[patches.providers]]` entries, which Gas City applies after the files are
+merged:
+
+```toml
+[[patches.providers]]
+name = "claude"
+ready_delay_ms = 0
+```
+
+A file that Gas City merges before the fragment, `city.toml` or a file its
+`include` lists ahead of the fragment, must not declare either provider, and no
+provider patch may replace one with `_replace`. Once the fragment is written,
+`apply` reads the configuration Gas City resolves from it. Where a provider
+lacks the fragment's floor there, `apply` still loads the fragment, so that
+every agent it names runs at its entry, names the provider and the file that
+declares it ahead of the fragment, where one does, on standard error, and
+exits `1`. Where `gc` cannot show the configuration with the fragment written,
+the city may no longer load, so `apply` puts back the fragment the city last
+loaded, reloads nothing and exits `1`.
+The fragment declares a provider only while the table names its models, so a
+table that drops one while `city.toml`, or a file it includes, still patches it
+would leave the patch with no provider, and Gas City would stop loading the
+city. `apply` refuses such a table where the patch is in a file it can read,
+and writes nothing.
 
 `apply` prints `wrote: <path>` and `reloaded: soft`, and `unlisted: <agent>`
-for each agent no kind lists, which runs at the research tier. A fragment that
-names an agent the configuration has since lost stops every command that
-loads the city, `gc config show` and `gc agent list` among them; then `apply`
-writes the header alone, which loads, reads the configuration and the agents
-again, writes the whole and prints `mended: the fragment named an agent the
-configuration lacks`. A role that matches two agents of one scope is refused
-and the fragment is not written; where the fragment had to be mended first,
-the header alone stands, which loads.
+for each agent no kind lists, which runs at the research tier.
+
+A fragment that names an agent the configuration has since lost stops every
+command that loads the city, `gc config show` and `gc agent list` among them.
+Then `apply` writes the provider sections alone, which name no agent, reads
+the configuration and the agents again, writes the whole and prints `mended:
+the fragment named an agent the configuration lacks`. Where the provider
+sections alone do not load either, `apply` puts the fragment back as it stood
+and exits `1`. A role that matches two agents of one scope is refused and the
+fragment is not written; where the fragment had to be mended first, the
+provider sections alone stand, since they loaded.
 
 ## Check
 
@@ -215,7 +250,13 @@ for an agent the listing lacks, which stops every command that loads the city;
 `advisorModel`, `fallbackModel` or `review_model`, given as a key, as
 `key=value` or as a flag followed by its model, above the tier `[policy]
 second` allows, or one the table does not name) and `force`
-(`CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is set anywhere in the configuration).
+(`CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is set anywhere in the configuration) and
+`floor` (the configuration gives a provider the fragment declares another model
+or effort than the fragment's floor, or none, so an agent the fragment does not
+name starts there; a declaration of that provider in `city.toml`, or in a file
+included ahead of the fragment, is the usual cause, and the finding names it)
+and `provider-patch` (`city.toml`, or a file it includes, patches a provider
+the fragment would not declare, so `apply` refuses to write it).
 Exit `0` is level, `1` a warning, `2` a failure.
 
 ## Audit

@@ -16,10 +16,75 @@ use super::{HAND, SHORT_NAMES, codex_policy_settings, matches_role, quote, tier_
 /// whose launcher starts a hand in Claude Code.
 const HAND_BASE: &str = "claude";
 
+/// The providers whose sections the fragment writes, and so declares: Gas
+/// City 1.5.1 merges an included file's provider into one `city.toml`
+/// declares field by field and drops its `option_defaults`, so the fragment
+/// declares these itself and `city.toml` gives its own settings for them as
+/// `[[patches.providers]]`, which apply after the files are merged.
+pub const DECLARED: [&str; 2] = ["claude", "codex"];
+
+/// The providers of `table` that the fragment declares.
+pub fn declared(table: &Table) -> Vec<&'static str> {
+    DECLARED
+        .into_iter()
+        .filter(|name| table.providers.contains_key(*name))
+        .collect()
+}
+
+/// A provider the fragment gives a floor that the configuration Gas City
+/// resolved does not give it, so that an agent the fragment does not name
+/// starts on the configuration's model and effort instead. `none` stands for
+/// a value the configuration lacks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Gap {
+    pub provider: String,
+    pub floor: (String, String),
+    pub given: (String, String),
+}
+
+/// Each provider section of `fragment` (its text) whose `option_defaults`
+/// the configuration (`gc config show --json`) does not give its provider.
+/// A fragment or a configuration that cannot be parsed has none.
+pub fn floor_gaps(fragment: &str, config: &str) -> Vec<Gap> {
+    let (Ok(fragment), Ok(config)) = (
+        toml::from_str::<toml::Table>(fragment),
+        serde_json::from_str::<Value>(config),
+    ) else {
+        return Vec::new();
+    };
+    let sections = fragment.get("providers").and_then(toml::Value::as_table);
+    let mut gaps = Vec::new();
+    for (name, section) in sections.into_iter().flatten() {
+        let Some(floor) = section
+            .get("option_defaults")
+            .and_then(toml::Value::as_table)
+        else {
+            continue;
+        };
+        let given = config
+            .pointer(&format!("/config/Providers/{name}/OptionDefaults"))
+            .and_then(Value::as_object);
+        let pair = |read: &dyn Fn(&str) -> Option<String>| {
+            let value = |key: &str| read(key).unwrap_or_else(|| "none".to_owned());
+            (value("model"), value("effort"))
+        };
+        let floor = pair(&|key| floor.get(key)?.as_str().map(str::to_owned));
+        let given = pair(&|key| given?.get(key)?.as_str().map(str::to_owned));
+        if floor != given {
+            gaps.push(Gap {
+                provider: name.clone(),
+                floor,
+                given,
+            });
+        }
+    }
+    gaps
+}
+
 /// The resolved configuration, as the fragment reads it: the city's own
-/// provider and the providers the configuration has. A provider section is
-/// written only for a provider the configuration has, since a patch of an
-/// absent provider is an error.
+/// provider and the providers the configuration has. An entry naming a
+/// provider is written only for one the configuration has or the fragment
+/// declares, since a patch naming an absent provider is an error.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Providers {
     /// The provider `[workspace] provider` names, which Gas City gives an
@@ -48,6 +113,16 @@ impl Providers {
             .and_then(Value::as_object)
             .ok_or("gc config show --json holds no .config.Providers")?;
         Ok(Self::new(workspace, providers.keys().map(String::as_str)))
+    }
+
+    /// These providers and those the fragment for `table` declares.
+    fn declaring(&self, table: &Table) -> Self {
+        let mut names = self.names.clone();
+        names.extend(declared(table).into_iter().map(str::to_owned));
+        Self {
+            workspace: self.workspace.clone(),
+            names,
+        }
     }
 }
 
@@ -104,6 +179,7 @@ fn build(
 ) -> Result<(String, Vec<Patch>), String> {
     let mut text = "# weforge-policy apply writes this file; city.toml includes it.\n".to_owned();
     let mut patches = Vec::new();
+    let providers = &providers.declaring(table);
     sections(table, providers, &mut text)?;
     entries(table, providers, agents, &mut text, &mut patches)?;
     assigned(table, state, providers, agents, &mut text, &mut patches)?;
@@ -158,19 +234,17 @@ fn resolve(
     )
 }
 
-/// What every session of a provider is given at its start.
+/// What every session of a provider is given at its start, in the section
+/// that declares the provider on Gas City's own.
 fn sections(table: &Table, providers: &Providers, text: &mut String) -> Result<(), String> {
     let policy = table.policy.as_ref().expect("a table of the new shape");
     let mut patches = String::new();
-    for name in table.providers.keys() {
-        if !providers.names.contains(name) {
-            continue;
-        }
+    for name in declared(table) {
         let floor = resolve(table, providers, "research", Some(name), None)?;
-        match name.as_str() {
+        match name {
             "claude" => {
                 text.push_str(&format!(
-                    "\n[providers.claude]\noption_defaults = {{ model = {}, effort = {} }}\n\n[providers.claude.env]\n",
+                    "\n[providers.claude]\nbase = \"builtin:claude\"\noption_defaults = {{ model = {}, effort = {} }}\n\n[providers.claude.env]\n",
                     quote(&floor.model),
                     quote(&floor.effort)
                 ));
@@ -204,7 +278,7 @@ fn sections(table: &Table, providers: &Providers, text: &mut String) -> Result<(
             }
             "codex" => {
                 text.push_str(&format!(
-                    "\n[providers.codex]\noption_defaults = {{ model = {}, effort = {} }}\n",
+                    "\n[providers.codex]\nbase = \"builtin:codex\"\noption_defaults = {{ model = {}, effort = {} }}\n",
                     quote(&floor.model),
                     quote(&floor.effort)
                 ));
@@ -325,8 +399,8 @@ fn entry(text: &mut String, patches: &mut Vec<Patch>, label: &str, patch: Patch)
 
 /// The entries of each rig's, and the city's, standing assignment: each convoy
 /// kind's agents on the provider it was assigned, at the kind's tier. A
-/// provider the configuration lacks is left out, since a patch of an absent
-/// provider is an error.
+/// provider neither the configuration has nor the fragment declares is left
+/// out, since a patch naming an absent provider is an error.
 fn assigned(
     table: &Table,
     state: &State,

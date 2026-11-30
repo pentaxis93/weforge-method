@@ -568,6 +568,51 @@ fn capacity_tools_and_their_decisions_are_discoverable() {
 }
 
 #[test]
+fn the_watch_record_stands_and_amends_the_wake_s() {
+    let watch =
+        "The city's watch is Gas City's: the controller and programs notice, and the Mayor judges";
+    let wake = "Work that stops wakes the Mayor, by Gas City's events where it fires them and a sweep where it does not";
+    let (filename, status) = record_section(watch, "Status");
+    assert!(
+        status.starts_with("Proposed "),
+        "the watch's record stays Proposed until a release contains it"
+    );
+
+    // The records it amends and cites are linked by the file names they have now.
+    let linked = |number: &str| {
+        let prefix = format!("{number}-");
+        let record = fs::read_dir(Path::new(ROOT).join("docs/adr"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .find(|name| name.starts_with(&prefix))
+            .unwrap_or_else(|| panic!("ADR {number} is missing"));
+        format!("]({record})")
+    };
+    for (number, role) in [
+        ("0024", "amends"),
+        ("0033", "cites for the ledger"),
+        ("0035", "cites for the order that keeps failing"),
+    ] {
+        assert!(
+            status.contains(&linked(number)),
+            "the watch's record does not link ADR {number}, which it {role}"
+        );
+    }
+
+    // The record it amends says so, and a reader of the README finds both.
+    let (_, wake_status) = record_section(wake, "Status");
+    assert!(
+        wake_status.contains("Amended ") && wake_status.contains(&format!("]({filename})")),
+        "ADR 0024's status must link the watch's record as an amendment"
+    );
+    let readme = fs::read_to_string(Path::new(ROOT).join("README.md")).unwrap();
+    assert!(
+        readme.contains(&format!("docs/adr/{filename}")),
+        "README.md does not link to {filename}"
+    );
+}
+
+#[test]
 fn the_clean_close_decisions_are_recorded_and_amend_what_they_change() {
     let readme = fs::read_to_string(Path::new(ROOT).join("README.md")).unwrap();
     let records: Vec<_> = fs::read_dir(Path::new(ROOT).join("docs/adr"))

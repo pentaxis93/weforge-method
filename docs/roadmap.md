@@ -93,9 +93,12 @@ through merge and delivery.
   owed for 30 minutes, a passed proposal still open), the store, the
   escalations, the wake's sweep (a completed run of its core cases within an
   hour) and the orders.
-- The wake: `weforge-wake` and two city-scoped orders. `wake-closed` mails
+- The wake: `weforge-wake` and three city-scoped orders. The city's watch is
+  Gas City's: the controller and programs notice, the Mayor judges, and the city
+  runs no patrol agent ([ADR 0038](adr/0038-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md)). `wake-closed` mails
   for a build that merges or fails outside a retry attempt. A session that
-  dies is restarted by the controller. The five-minute `wake-sweep` covers a
+  dies is restarted by the controller, and no order listens for a crash. The
+  five-minute `wake-sweep` covers a
   charged hand that has not started, is quiet or is gone, read from its
   assignment and the charge's record, a charge it cannot read, a session that
   does not come back, a waiting prompt, a blocked step no lane mailed, a down
@@ -107,9 +110,13 @@ through merge and delivery.
   second, nudges each recipient once, and leaves to the next run what its
   time does not allow. The sweep also nudges an idle Mayor or liaison, once, for mail from others it has
   left unread for two minutes, so that a mail that arrived during a turn opens
-  a turn once the session is idle. The Mayor's fragment describes the response
-  and the charge's record
-  ([ADR 0024](adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md)).
+  a turn once the session is idle, and restarts a Mayor whose turn has been
+  owed for 15 minutes. It mails the Mayor once for each start of the controller,
+  and `wake-doctor` mails it each failing check of `gc doctor` that bears on
+  the watch, every 30 minutes. `gc weforge-method prompt` reads and answers a
+  waiting prompt. The Mayor's fragment describes the response and the charge's
+  record ([ADR 0024](adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md), amended by
+  [ADR 0038](adr/0038-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md)).
 - The capacity card: `gc weforge-method capacity` reads queues, pipeline,
   progress, burn, routes and what is running from the city's and rigs' stores
   and local readings, and the machine's load, memory and Nix build from the

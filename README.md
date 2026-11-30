@@ -334,13 +334,15 @@ part's tasks form one chain, each blocked by the one before it alone, since the
 stacked worktree joins nothing. The bridge publishes scopes and touches no
 claim; gc's orphan sweep and lease recovery release claims.
 
-Work that stops reaches the Mayor through `weforge-wake` and two city-scoped
+The city's watch is Gas City's: the controller and programs notice, and the
+Mayor judges ([ADR 0038](docs/adr/0038-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md)). The city runs no patrol agent.
+Work that stops reaches the Mayor through `weforge-wake` and three city-scoped
 orders. `wake-closed` reads `bead.closed` and mails when a build merges,
 including a resumed publish that merges after its park closed the build
 failed, or a workflow fails outside a retry attempt; the failed closes of one close of a
 build's root fold into one mail, read or not, and only a root closed again is
-a new failure. A session that dies is restarted by the controller. Every five
-minutes, `wake-sweep` mails for a charged hand that has not started, is quiet
+a new failure. A session that dies is restarted by the controller, and no order listens for
+a crash. Every five minutes, `wake-sweep` mails for a charged hand that has not started, is quiet
 or is gone, a hand with no charge's record it can read, a blocked step no lane mailed, a
 health check that is down, or a capacity meter that reads behind while the
 queue holds ready work. The sweep reads a hand from the bead assigned to its
@@ -348,8 +350,13 @@ alias and from the charge's record on that bead; the Mayor records no other
 mark of a charge. It also tells a waiting prompt to its owner, the Mayor's for a
 session that works alone and the liaison's otherwise, and reports a session
 that does not come back and a step or a worker the controller has not cleared.
-A mail holds one key for its condition and comes again while the condition
-stands. A hand with no readable record is reported once, as uncharged, and
+A mail holds one key for its condition, with no time in it: it is not sent
+again while its mail is open, and comes again after it has been read and closed
+while the condition stands. The sweep also tells the Mayor, once for each
+start of the controller, whether the city came back whole, and `wake-doctor`,
+every 30 minutes, tells it each failing check of `gc doctor` that bears on the
+watch. `gc weforge-method prompt list` and `prompt answer` read and answer a
+waiting prompt; no program answers one. A hand with no readable record is reported once, as uncharged, and
 stops no other report. Every five minutes the
 sweep also nudges an idle standing session, the Mayor or the liaison, once for
 the mail from others it has left unread for two minutes, so that a mail that
@@ -370,8 +377,10 @@ again from below the cursor, is read from after its first event, passing by
 what was recorded before the last event the wake handled. The city may take Gas City's
 rotation at any `[events.rotation] max_size_bytes` and keep its archives for
 as long as it likes. The order is
-upstream's to have and retire at the pin bump that brings upstream's own
-([ADR 0024](docs/adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md)).
+a departure the city keeps, with its reason and what would retire it in
+[the ledger](docs/upstream/departures.md)
+([ADR 0024](docs/adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md), amended by
+[ADR 0038](docs/adr/0038-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md)).
 
 The Mayor reads the city's work and subscriptions' burn with `gc weforge-method
 capacity`, the capacity card. The `capacity-meter` order runs `weforge-capacity

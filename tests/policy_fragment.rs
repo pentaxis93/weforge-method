@@ -700,7 +700,10 @@ impl Apply {
             &["config", "show", "--json"],
             json!({"stdout": self.loaded().to_string()}),
         );
-        self.answer(&["reload", "--soft"], json!({"stdout": ""}));
+        self.answer(
+            &["reload", "--soft", "--timeout", "5m"],
+            json!({"stdout": ""}),
+        );
     }
 
     /// The configuration of a city whose providers have the floor of the
@@ -908,7 +911,7 @@ fn apply_lists_writes_the_fragment_by_rename_and_reloads_softly() {
             call(&["config", "show", "--json"]),
             call(&["agent", "list", "--json"]),
             call(&["config", "show", "--json"]),
-            call(&["reload", "--soft"]),
+            call(&["reload", "--soft", "--timeout", "5m"]),
         ]
     );
 }
@@ -942,7 +945,7 @@ fn apply_mends_a_fragment_that_names_an_agent_the_configuration_lacks() {
             place("shadow", &["config", "show", "--json"]),
             place("shadow", &["agent", "list", "--json"]),
             place("city", &["config", "show", "--json"]),
-            place("city", &["reload", "--soft"]),
+            place("city", &["reload", "--soft", "--timeout", "5m"]),
         ]
     );
     // One write, of the whole: the stale fragment stands until the shadow's
@@ -1121,7 +1124,10 @@ fn apply_fails_where_city_toml_declares_a_provider_the_fragment_declares() {
         whole["patches"]["agent"].as_array().unwrap().len(),
         AGENTS.len()
     );
-    assert_eq!(city.calls().last().unwrap(), &call(&["reload", "--soft"]));
+    assert_eq!(
+        city.calls().last().unwrap(),
+        &call(&["reload", "--soft", "--timeout", "5m"])
+    );
 }
 
 #[test]
@@ -1143,7 +1149,7 @@ fn apply_names_city_toml_s_provider_though_the_reload_fails() {
         json!({"stdout": loaded.to_string()}),
     );
     city.answer(
-        &["reload", "--soft"],
+        &["reload", "--soft", "--timeout", "5m"],
         json!({"code": 1, "stderr": "another reload is already in progress\n"}),
     );
     let output = city.run();
@@ -1307,7 +1313,9 @@ fn apply_restores_the_fragment_the_city_last_loaded_where_the_written_one_does_n
         "# the fragment the city loads\n"
     );
     assert!(
-        !city.calls().contains(&call(&["reload", "--soft"])),
+        !city
+            .calls()
+            .contains(&call(&["reload", "--soft", "--timeout", "5m"])),
         "{:?}",
         city.calls()
     );
@@ -1358,7 +1366,9 @@ fn a_mend_whose_whole_fragment_does_not_load_puts_the_stale_one_back() {
     assert_eq!(output.status.code(), Some(1), "{}", text(&output));
     assert_eq!(fs::read_to_string(city.routes()).unwrap(), STALE);
     assert!(
-        !city.calls().contains(&call(&["reload", "--soft"])),
+        !city
+            .calls()
+            .contains(&call(&["reload", "--soft", "--timeout", "5m"])),
         "{:?}",
         city.calls()
     );
@@ -1786,4 +1796,254 @@ fn a_table_of_todays_shape_has_no_snapshot() {
             .unwrap()
             .is_empty()
     );
+}
+
+#[test]
+fn gas_city_s_agent_for_a_provider_keeps_its_provider() {
+    // Gas City adds an agent named for each provider of the configuration,
+    // at the city and in every rig, so that `gc session new <rig>/codex`
+    // starts Codex (internal/config/config.go, InjectImplicitAgents).
+    let (_dir, table) = load(POLICY_TABLE);
+    let state = State {
+        proofs: BTreeMap::from([(
+            "t1".into(),
+            Proof {
+                rig: "alpha".into(),
+                pairs: BTreeMap::from([("research".into(), "claude-haiku-5-5".into())]),
+            },
+        )]),
+        ..State::default()
+    };
+    let agents: Vec<String> = [
+        "claude",
+        "codex",
+        "antigravity",
+        "mayor",
+        "alpha/claude",
+        "alpha/codex",
+        "alpha/antigravity",
+        "alpha/gc.design-author",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    let providers = Providers::new("claude", ["claude", "codex", "antigravity"]);
+    let text = fragment::render(&table, &state, &agents, &providers).unwrap();
+    let written: toml::Table = toml::from_str(&text).expect("the fragment is TOML");
+    let written = serde_json::to_value(written).unwrap();
+    for rig in [None, Some("*")] {
+        let codex = entry(&written, "codex", rig);
+        assert_eq!(codex["provider"], "codex", "{text}");
+        assert_eq!(model_and_effort(codex), ("gpt-6.1-terra", "high"));
+        let claude = entry(&written, "claude", rig);
+        assert_eq!(claude["provider"], "claude", "{text}");
+        assert_eq!(model_and_effort(claude), ("claude-sonnet-5-5", "high"));
+    }
+    // The table names no model on antigravity, so its agent has no entry and
+    // keeps Gas City's own, rather than being written onto Claude.
+    let entries = written["patches"]["agent"].as_array().unwrap();
+    assert!(
+        entries.iter().all(|entry| entry["name"] != "antigravity"),
+        "{text}"
+    );
+    // A proof of research in the rig moves the rig's unlisted agents, and
+    // not the agents of a provider.
+    assert!(
+        entries
+            .iter()
+            .all(|entry| !(entry["name"] == "codex" && entry["rig"] == "alpha")),
+        "{text}"
+    );
+    let applied = fragment::applied(&table, &state, &agents, &providers).unwrap();
+    let is = |provider: &str, model: &str, effort: &str| {
+        (provider.to_owned(), model.to_owned(), effort.to_owned())
+    };
+    assert_eq!(
+        held(&applied, "alpha/codex"),
+        is("codex", "gpt-6.1-terra", "high")
+    );
+    assert_eq!(
+        held(&applied, "codex"),
+        is("codex", "gpt-6.1-terra", "high")
+    );
+    assert_eq!(
+        held(&applied, "alpha/gc.design-author"),
+        is("claude", "claude-haiku-5-5", "high")
+    );
+    assert!(
+        applied
+            .iter()
+            .all(|line| !line["agent"].as_str().unwrap().ends_with("antigravity")),
+        "{applied:?}"
+    );
+}
+
+#[test]
+fn apply_says_what_an_agent_of_a_provider_the_table_names_no_model_on_runs() {
+    let mut city = Apply::new();
+    city.config(&["claude", "codex", "antigravity"]);
+    city.listing(&[
+        ("mayor", "claude"),
+        ("codex", "codex"),
+        ("antigravity", "antigravity"),
+        ("alpha/antigravity", "antigravity"),
+    ]);
+    city.reload();
+    let output = city.run();
+    assert_eq!(output.status.code(), Some(0), "{}", text(&output));
+    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert!(lines.contains(&"unlisted: codex"), "{stdout}");
+    assert!(
+        lines.contains(
+            &"unlisted: antigravity keeps Gas City's defaults, as capacity.toml names no model on antigravity"
+        ),
+        "{stdout}"
+    );
+}
+
+/// The `applied` lines of the resolver's file of an `Apply` city.
+fn applied_lines(city: &Apply) -> Vec<Value> {
+    fs::read_to_string(city.city.join("state/policy.jsonl"))
+        .unwrap_or_default()
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|line| line["door"] == "applied")
+        .collect()
+}
+
+#[test]
+fn apply_asks_again_for_a_reload_another_holds_back_and_then_records_it_applied() {
+    // Gas City's watch ignores the fragment, under the city's `.gc`, so only
+    // a reload loads it: one that another reload holds back is asked for
+    // again until it is taken, waited for as long as gc waits, and the line
+    // the audit holds sessions to comes after.
+    let refused = json!({"code": 1, "stderr": "Reload request could not be accepted because another reload is already in progress.\n"});
+    let mut city = Apply::new();
+    city.config(&BOTH);
+    city.listing(&AGENTS.map(|agent| (agent, "claude")));
+    let loaded = city.loaded();
+    city.answer(
+        &["config", "show", "--json"],
+        json!({"stdout": loaded.to_string()}),
+    );
+    let reload = ["reload", "--soft", "--timeout", "5m"];
+    city.answer(&reload, refused.clone());
+    city.answer(&reload, refused);
+    // A soft reload answers at the end of the controller's tick, which can
+    // take longer than gc's other calls are given.
+    city.answer(&reload, json!({"stdout": "", "sleep_secs": 40}));
+    let output = city.run();
+    assert_eq!(output.status.code(), Some(0), "{}", text(&output));
+    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert!(
+        lines.iter().position(|line| *line == "reloaded: soft")
+            < lines.iter().position(|line| *line == "recorded: applied"),
+        "{stdout}"
+    );
+    assert!(lines.contains(&"recorded: applied"), "{stdout}");
+    assert!(stderr.contains("another reload is in progress"), "{stderr}");
+    let reloads = city.calls().iter().filter(|call| **call == reload).count();
+    assert_eq!(reloads, 3, "{:?}", city.calls());
+    let applied = applied_lines(&city);
+    assert_eq!(applied.len(), 1, "{applied:?}");
+    assert_eq!(applied[0]["agents"].as_array().unwrap().len(), AGENTS.len());
+}
+
+#[test]
+fn apply_records_a_fragment_no_reload_loaded_and_fails() {
+    // `gc session new` reads the written fragment at once, so the line is
+    // written whatever the reload does, saying that no reload was answered.
+    let mut city = Apply::new();
+    city.config(&BOTH);
+    city.listing(&AGENTS.map(|agent| (agent, "claude")));
+    let loaded = city.loaded();
+    city.answer(
+        &["config", "show", "--json"],
+        json!({"stdout": loaded.to_string()}),
+    );
+    city.answer(
+        &["reload", "--soft", "--timeout", "5m"],
+        json!({"code": 1, "stderr": "gc: the city is not running\n"}),
+    );
+    let output = city.run();
+    assert_eq!(output.status.code(), Some(1), "{}", text(&output));
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(stderr.contains("no reload loaded it"), "{stderr}");
+    let applied = applied_lines(&city);
+    assert_eq!(applied.len(), 1, "{applied:?}");
+    assert_eq!(applied[0]["loaded"], false, "{applied:?}");
+    assert_eq!(
+        city.calls()
+            .iter()
+            .filter(|call| call[0] == "reload")
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn apply_asks_again_where_gc_s_own_wait_for_the_reload_ends() {
+    // gc's wait ended and the reload goes on in the controller, so the next
+    // ask is held back until it is done, then taken.
+    let mut city = Apply::new();
+    city.config(&BOTH);
+    city.listing(&AGENTS.map(|agent| (agent, "claude")));
+    let loaded = city.loaded();
+    city.answer(
+        &["config", "show", "--json"],
+        json!({"stdout": loaded.to_string()}),
+    );
+    let reload = ["reload", "--soft", "--timeout", "5m"];
+    city.answer(
+        &reload,
+        json!({"code": 1, "stderr": "Reload did not finish before timeout; it may still complete later.\n"}),
+    );
+    city.answer(
+        &reload,
+        json!({"code": 1, "stderr": "Reload request could not be accepted because another reload is already in progress.\n"}),
+    );
+    city.answer(&reload, json!({"stdout": ""}));
+    let output = city.run();
+    assert_eq!(output.status.code(), Some(0), "{}", text(&output));
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(
+        stderr.contains("did not finish within gc's wait"),
+        "{stderr}"
+    );
+    let applied = applied_lines(&city);
+    assert_eq!(applied.len(), 1, "{applied:?}");
+    // The line holds when the fragment was written and when the reload was
+    // answered, the controller's load falling between them.
+    let written = applied[0]["written"].as_str().expect("written");
+    let at = applied[0]["at"].as_str().expect("at");
+    assert!(written <= at, "{applied:?}");
+    assert_eq!(applied[0]["loaded"], true, "{applied:?}");
+}
+
+#[test]
+fn apply_opens_no_window_where_the_fragment_s_text_did_not_change() {
+    let mut city = Apply::new();
+    city.config(&BOTH);
+    city.listing(&AGENTS.map(|agent| (agent, "claude")));
+    city.reload();
+    // The fragment `apply` would write is already there.
+    let table = table::load(&city.city).expect("the table loads");
+    let agents: Vec<String> = AGENTS.map(str::to_owned).to_vec();
+    let present = fragment::render(
+        &table,
+        &State::default(),
+        &agents,
+        &Providers::new("claude", BOTH),
+    )
+    .unwrap();
+    fs::create_dir_all(city.routes().parent().unwrap()).unwrap();
+    fs::write(city.routes(), &present).unwrap();
+    let output = city.run();
+    assert_eq!(output.status.code(), Some(0), "{}", text(&output));
+    let applied = applied_lines(&city);
+    assert_eq!(applied.len(), 1, "{applied:?}");
+    assert!(applied[0].get("written").is_none(), "{applied:?}");
+    assert_eq!(applied[0]["loaded"], true, "{applied:?}");
 }

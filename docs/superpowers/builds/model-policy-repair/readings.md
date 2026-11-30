@@ -509,3 +509,295 @@ Seen beside it, and left as Decision 17 has it: two Mayor calls that the one
 pending move would both admit are both admissions, so while the log stays held
 past the bound neither is answered. Both go through as the session made them.
 That is an admission failing open, the same before this change as after it.
+
+## 4. What the audit reads, the reload's time and Gas City's agent for a provider
+
+The proof's reading 5 and the two things it saw beside reading 1. The audit
+read a Codex agent's copy of its parent's history as turns the agent ran, and
+dated a session by the bead Gas City keeps for it, so that the Mayor and the
+liaison, whose beads are older than the policy, were never audited. `apply`
+wrote no `applied` line when its soft reload overran its bound. The `codex`
+agents of the city and the rig were written onto Claude. On 2026-11-30, on the
+same pins.
+
+### The causes, in the evidence and the source
+
+- **A Codex agent's copied history.** In the proof's rollouts (`ev/codex-sessions/home1`),
+  a child's rollout begins with its own `session_meta`, then the parent's
+  `session_meta`, the parent's turn with the parent's `turn_id` and its
+  `turn_context` (`gpt-6-luna` at `low`), a `turn_aborted` of that turn, and
+  only then the child's own turn under a new `turn_id`. `records::codex` read
+  every `turn_context` of the rollout as the child's.
+- **A session's start.** `audit::sessions` dated a listed session by its row's
+  `created_at`. A named session's bead lasts across its restarts. In the
+  scratch city the Mayor's bead was made at 2026-11-29T20:28:21Z, and its
+  conversation then running began at 06:58Z the next day.
+- **Two more ways a session went unread, found here.** Gas City lists a hand
+  on the pack's `hand` provider (WeForge's city lists every hand so), while
+  its harness is Claude Code: the hand's own `session` line, and its
+  environment, say `claude`. So the audit found no record and no `run` line
+  for a listed hand, and every listed hand was `unread`. And Gas City lists a
+  Codex session with no `session_key`, which the audit skipped without a line.
+- **The reload.** Gas City's watch on its files ignores every event under a
+  `.gc` directory (`cmd/gc/controller.go`, `shouldIgnoreConfigWatchEvent`), and
+  the table's directory, which holds the fragment, is `.gc/weforge-capacity`
+  in the scratch city as in WeForge's. Only a reload loads the fragment, so a
+  soft reload that does not finish leaves it written and not loaded, and
+  `apply` exited `1` before its `applied` line.
+- **The `codex` agents.** Gas City adds an agent named for each provider of
+  the configuration, at the city and in every rig, with that provider
+  (`internal/config/config.go`, `InjectImplicitAgents`). No kind lists them,
+  so Decision 10's rule wrote them on the city's provider, Claude.
+
+### Before: main at the merge of the refusal
+
+Built with `nix build` from main at `4f665c6a`
+(`/nix/store/j0pzp4xragg41wxvvdmmh7lj7gjqgbcy-weforge-method-0.1.0`).
+
+- **The copied history**, on the proof's own evidence (`audit-proof/`). The
+  proof's audit was run again as it ran at 19:42Z: the proof's
+  `policy.jsonl`, Claude transcripts and first Codex home, its table as it
+  stood then (the tie of `deploy` to Codex, and the tiers before reading 6
+  moved three), and a stand-in `gc` with an empty listing, since the proof's
+  city is gone. It printed the proof's three findings, `ran gpt-6-luna@low`
+  among them, and `unread: alpha/proof-codex-c`. The two hands the proof
+  listed are not there, as nothing lists them.
+- **The scratch city**, restarted with its own supervisor. Its sessions were
+  stand-ins, which run no hook and keep no record, so for the Mayor real
+  Claude Code ran once in print mode under the key Gas City gave its new
+  conversation (`--session-id`), in the city's root, with every `GC_` variable
+  of that start and the pack's `SessionStart` hook, on `claude-sonnet-5-5` at
+  `high`, after the table's `orchestrate` was set to `lightweight` for this
+  reading. It cost $0.03 by the harness's count. The hook wrote the
+  Mayor's `session` line at 06:58:39Z, after the `applied` line of 06:58:03Z.
+  `audit --since 1d` printed `unread: bd.dog-2`, `unread:
+  alpha/proof-after-free` and no line for the Mayor.
+- **The reload.** `apply` with a soft reload started by hand a second before
+  printed `wrote:` and `gc cannot reload: ... another reload is already in
+  progress`, and exited `1`; the `applied` lines stayed at seven.
+- **The `codex` agent.** `apply` wrote its entry `provider = "claude"` at
+  `claude-sonnet-5-5`, and `gc session new codex` started Claude Code
+  (`--model claude-sonnet-5-5`).
+
+### The fix
+
+- A Codex agent's turns leave out each turn whose `turn_id` the rollout of the
+  thread that started it holds, its own turns and those it copied in turn, so
+  a grandchild's copy of its grandparent's turns is left out as well. A turn
+  whose context names no id is still read as the agent's.
+- A session's start is when its conversation began: the first `session` line
+  of its key, else the first time its record holds, and never the bead's
+  `created_at`. A listed session is read on the harness its `session` line
+  names, and a hand listed on `hand` on Claude where it has none. A session
+  that ran in the window under the policy and whose start, key or record
+  cannot be found is `unread`. A row with no key is `unread` unless a
+  `session` line of its alias and provider, written since Gas City made it,
+  names a session the audit read or reported unread with work in the
+  window, or left out as older than the policy.
+- `apply` waits for the soft reload as long as gc does, passing gc its own
+  wait of five minutes, since a soft reload is answered only at the end of the
+  controller's tick (`cmd/gc/city_runtime.go`), and asks again every three
+  seconds while another reload holds it back or after gc's wait ends while
+  the reload goes on, for up to ten minutes. `gc session new` reads the
+  fragment from the files once it is written, so the `applied` line is then
+  written whatever the reload did, with the time the fragment was written,
+  the time of the answer or of giving up, and whether a reload was answered.
+  The audit holds no session that started in the line's window, from the
+  write to the answer and two minutes more, or to the next line's write where
+  none was answered, to either policy. Where no reload is answered, the
+  command exits `1` and says to run it again.
+  The route tool reloads the same way. The first revision wrote the line
+  whatever the reload did, on the belief, from the proof's reading 1, that
+  Gas City's watch loads the fragment anyway; the reading below found that it
+  does not. The second asked again after an overrun of gc's 35-second bound,
+  which the review found cannot succeed where every tick is longer.
+- Gas City's agent for a provider, where no kind lists it, keeps that provider
+  at the research tier, and no assignment or proof moves it. Where the table
+  names no model on the provider, as on WeForge's `antigravity`, the agent has
+  no entry and keeps the provider's defaults, and `apply`, `show` and the
+  check say so.
+
+Tests, each seen failing first: the copied history for a child and a
+grandchild; the Mayor's case and its converse; a listed session dated by its
+record; a hand listed on `hand`, with and without its `session` line; a row
+with no key, and a fixture's row that never ran; the reload held back twice
+and then answered after longer than gc's other calls are given; a failure of
+it; and the agents for `claude`, `codex` and `antigravity`, beside a proof of
+research in their rig. Gc's own wait ending, which records nothing, was added
+with the third revision.
+
+### After: this change's build
+
+Built with `nix build` from this change's tree, the copied history read with
+the first revision
+(`/nix/store/zp7s15kqdxcmrzkba8xawjk1lc5z7ifm-weforge-method-0.1.0`), whose
+audit the second does not change, and the rest with the second
+(`/nix/store/wijgld742kpn91m696r1lz1y9kgp8652-weforge-method-0.1.0`).
+
+- **The copied history.** The same replay printed the findings of
+  `gpt-6-astra@high` and `gpt-6.1-terra@high`, which no line let through, and
+  `unread: alpha/proof-codex-c`, and no `gpt-6-luna@low`: `audit: 2 findings,
+  0 person, 1 unread`.
+- **The Mayor.** `audit` printed `finding: mayor above its model let through
+  as orchestrate ran claude-sonnet-5-5@high`, which is the run's, and
+  `finding: mayor a second model let through as orchestrate ran
+  claude-opus-5-5@high`: the run had the city's `GC_` variables and none of
+  the fragment's environment, so Claude Code's advisor was on, and its record
+  says so. The stand-in sessions were `unread`, as each ran in the window
+  under the policy and holds no record: `a-later-claude`, `a-later-codex`,
+  `a-named-a` and `a-new-codex`, whose beads are older than the first
+  `applied` line and whose conversations began at the city's restart, and
+  `a-codex`, `b-codex` and `a2-codex`, which Gas City lists with no key once
+  the fragment gives them Codex.
+- **The reload, the first revision.** With a soft reload started by hand a
+  second before, `apply` wrote the fragment, said the reload had not finished,
+  wrote the `applied` line (seven to eight) and exited `1`. Gas City then did
+  not load the fragment. The supervisor's log shows no reload from the write
+  at 06:50:31Z to 06:55:21Z, and a `codex` session started at 06:51Z on
+  Claude. So that revision recorded a policy the city was not running.
+- **The reload, the second revision.** The same case: `apply` said five times
+  that another reload was in progress and asked again, its sixth ask finished,
+  and it printed `reloaded: soft` and `recorded: applied` (eight to nine) and
+  exited `0`, 28 seconds after it began. The reload started by hand had loaded
+  the fragment (`Config reloaded: 12 agents`).
+- **The reload, the third revision**
+  (`/nix/store/cfhsc1zx9ca7fp7lgn5g6q7va0a01gkd-weforge-method-0.1.0`), in
+  the scratch city started again: with a soft reload started by hand a second
+  before, `apply` was held back seven times, its own reload was then taken and
+  answered, and it printed `reloaded: soft` and `recorded: applied` (ten to
+  eleven) and exited `0` after 48 seconds.
+- **The `codex` agent.** `apply` wrote its entry `provider = "codex"` at
+  `gpt-6.1-terra` and `high`, and so the `applied` line holds it. `gc session
+  new codex` started Codex on `--model gpt-6.1-terra -c
+  model_reasoning_effort=high` with the floor, the switch, the pack's hooks
+  and the agent types.
+
+The scratch city's table was put back, the city stopped with `gc stop` and its
+supervisor with `gc supervisor stop`, and no process of it was left. The
+Mayor's transcript was moved out of `~/.claude/projects/` into the evidence,
+under `ev/e/`, beside each step's output.
+
+### The review's findings, and a third revision
+
+The patch's first revision was reviewed on Claude, by a session that wrote
+none of it, and each finding was checked against the code and Gas City's
+source:
+
+- The second revision's bound on one ask was gc's 35 seconds for any call.
+  A soft reload is answered at the end of the controller's tick, after its
+  orders and its sessions' phases, and `gc reload` itself waits five minutes
+  and two more for the controller to take the request
+  (`cmd/gc/cmd_reload.go`, `reloadControlReadTimeout`). Where every tick is
+  longer than 35 seconds, each ask the controller took was killed before its
+  answer, and `apply` gave up after five minutes on a city that had loaded the
+  fragment, saying it had not. Now the ask is given gc's own wait, and only a
+  reload another holds back is asked for again.
+- The `applied` line was dated when the asking ended, which after being held
+  back could be minutes after the fragment loaded. It is now dated when the
+  ask that finished was made; the tick that answers it loads the
+  configuration before it starts a session.
+- A keyless row was taken as read by any `session` line of its alias written
+  since its bead was made, an earlier conversation's among them. It now needs
+  the line's session to have been read with work in the window; a test of an
+  earlier conversation's line, seen failing without the change, holds it.
+- `apply` holds the routes lock while it waits, which can now be minutes, and
+  a route command waits 30 seconds for that lock. The lock stays held, so that
+  no other fragment is written and recorded between this one's write and its
+  `applied` line, and the help says that a route command run meanwhile fails
+  and is to be run again.
+- The help said an assignment or a proof moves a provider's own agent, which
+  the code and the plan do not do. It now says that none does.
+
+The third revision was reviewed on Claude again, by a session that wrote none
+of it, and each finding was checked:
+
+- Dated at the ask that finished, the line could fall after the load, where
+  another reload held the ask back and loaded the fragment itself, or before
+  it, where a tick already running started a session on the old
+  configuration. No one outside the controller sees when it loads the
+  fragment. So the line now holds the time the fragment was written and the
+  time the reload was answered, and a session that started between them is
+  `unread`, held to neither policy. The texts that said a session started
+  after the date runs the new fragment said more than holds, and say this now.
+- A row with no key whose session the audit reported `unread` was counted
+  `unread` a second time, and one whose conversation began before the policy
+  was `unread` though the session was left out. A row now stands for the
+  session its newest `session` line names, and is accounted for where that
+  session was read, reported or left out with work in the window. What
+  remains is a row whose present conversation wrote no line: it is taken for
+  its last that did.
+- gc's own wait ending while the reload goes on now asks again within the
+  ten minutes, as a reload held back does, where it recorded nothing.
+
+The reviewer's two reproductions became tests, and with the window's test and
+gc's timeout's, each was seen failing against the third revision.
+The fourth revision asks gc for the reload as the third did, so its reading in
+the scratch city stands; the `written` time and the asking after gc's wait
+were not read there again, and the tests hold them.
+
+The fourth revision was reviewed on Claude a third time, by a session that
+wrote none of it, and each finding was checked:
+
+- `gc session new` reads the configuration from the files
+  (`cmd/gc/cmd_session.go`), and the hand command starts sessions so. A
+  fragment is therefore in force for those from its write, whatever any
+  reload does, and the fourth revision, which wrote no line where no reload
+  was answered, left them held to the line before. The line is now written
+  whatever the reload does, with `loaded`, and where it is false the window
+  stays open to the next line's write.
+- A session's `session` line is written once its harness runs, after Gas
+  City fixed its command, so a start the controller made before the load
+  could be dated after the answer. The window now runs two minutes past the
+  answer, beyond the half minute the longest start in the scratch city's
+  readings took. The two minutes are not measured against a slow city.
+- A session in the window that only its record showed in the audit's window
+  was left out silently; the window and an unknown standing now read the
+  record's last turn as well.
+- A session in the first line's window was left out as older than the
+  policy, as no line stood before it; the window is now tested first.
+- A keyless row whose session began before the policy, with no line of it
+  since, was `unread`; a session left out as older than the policy now
+  accounts for its row whatever its lines' times.
+- The route tool took `written` when it began to reload, after its comments
+  on the part; it now takes it as the fragment is saved.
+
+Each of these but the route tool's `written` has a test, seen failing against
+the fourth revision.
+
+The fifth revision was reviewed on Claude a fourth time, by a session that
+wrote none of it. It found no defect of weight, and five small ones, each
+checked and mended with a test where the code changed, seen failing against
+the fifth revision:
+
+- A session with no key and no line, or with no start, that ran only in the
+  first line's window was taken for one before the policy and left out; a
+  session that ran after any line's write is now under the policy.
+- Where no reload was answered and the line then could not be written, the
+  command said the fragment was loaded; it now says written. The doc of the
+  record, the doc of the keyless match and the failure's words now say what
+  the code does.
+- A fragment whose text did not change opened a window all the same, which a
+  failed reload then left open; such a line now holds no `written` and opens
+  none, for `apply` and the route tool alike.
+- A window no reload loaded ended at the next line's write by time, at the
+  second; it now ends at the next line in the file's order that wrote a
+  fragment, or else at the next a reload loaded, so that a line of the same
+  fragment whose reload also failed ends nothing.
+
+The final review on Claude, of the change after the help was reshaped, by a
+session that wrote none of it, accepted it and found three small things. The
+resolver file's pruning kept only the newest older `applied` line, which can
+now be one with no `written`, so a window still open could lose its line; it
+now keeps as well the newest older line with a `written` whose reload was not
+answered, unless an older line, which pruning drops, closed its window. The
+same reviewer found two earlier forms of that fix wrong: kept whatever
+followed it, the line could reopen a window a pruned line had closed; dropped
+whenever any later line closed it, the line was lost where only a recent line
+did, though its window ran on into the last 56 days. Each form has a test,
+seen failing against the code before it. The help said the route commands write their line only when
+the fragment changes, and left out the two minutes after the answer of the
+next line a reload loaded; it now says what the code does. Left as it is: a
+fragment is judged unchanged against the file on disk, so where a command
+wrote it and then failed to write its line, a run again records no
+`written`, and the sessions started during that run's reload are held to the
+line before; this needs a write that already failed.

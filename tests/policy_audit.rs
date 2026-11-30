@@ -1895,13 +1895,13 @@ impl City {
     /// `opus_session` makes one, under `key` and started at `created`.
     fn opus_session_of(&mut self, key: &str, created: &str) {
         self.lists(key, AGENT, ALIAS, "claude", created);
+        // The record begins when the conversation did, which dates it.
         self.claude(
             key,
-            &[assistant(
-                "2026-11-26T11:00:00Z",
-                "claude-opus-test",
-                "high",
-            )],
+            &[
+                json!({"type": "user", "timestamp": created}),
+                assistant("2026-11-26T11:00:00Z", "claude-opus-test", "high"),
+            ],
         );
     }
 }
@@ -2187,6 +2187,681 @@ fn the_newest_applied_line_older_than_the_retention_stays_when_the_file_is_prune
         [
             ("applied".to_owned(), "2026-09-01T00:00:00Z".to_owned()),
             ("session".to_owned(), STARTED.to_owned()),
+        ]
+    );
+}
+
+/// A Codex rollout's line: its metadata, a turn's context with the turn's
+/// id, or an event of a turn. A child's rollout begins with a copy of its
+/// parent's history, the parent's metadata and turns with the parent's turn
+/// ids among it, before the child's own turn (the proof's reading 5).
+fn meta(id: &str, parent: Option<&str>, path: Option<&str>) -> Value {
+    json!({"type": "session_meta", "payload": {"id": id,
+        "parent_thread_id": parent, "agent_path": path}})
+}
+
+fn context(at: &str, turn: &str, model: &str, effort: &str) -> Value {
+    json!({"type": "turn_context", "timestamp": at,
+        "payload": {"model": model, "effort": effort, "turn_id": turn}})
+}
+
+fn turn_event(kind: &str, turn: &str) -> Value {
+    json!({"type": "event_msg", "payload": {"type": kind, "turn_id": turn}})
+}
+
+/// A Codex session that ran on Light at low and spawned a child that ran on
+/// Heavy at high with no line to let it through, the child's rollout copying
+/// the parent's history as Codex writes it.
+fn copied_history_city() -> City {
+    let mut city = City::new();
+    city.policy(&[applied(APPLIED, AGENT, "codex", "gpt-middle-test", "high")]);
+    city.lists("thread-1", AGENT, ALIAS, "codex", STARTED);
+    city.rollout(
+        "thread-1",
+        &[
+            meta("thread-1", None, None),
+            turn_event("task_started", "turn-p"),
+            context("2026-11-26T09:05:00Z", "turn-p", "gpt-light-test", "low"),
+        ],
+    );
+    city.also(&[
+        json!({"at": STARTED, "door": "ran", "session": "thread-1", "provider": "codex",
+        "model": "gpt-heavy-test", "child": "child-1", "agent_path": "/root/probe_a"}),
+    ]);
+    city.rollout(
+        "child-1",
+        &[
+            meta("child-1", Some("thread-1"), Some("/root/probe_a")),
+            meta("thread-1", None, None),
+            turn_event("task_started", "turn-p"),
+            context("2026-11-26T09:06:00Z", "turn-p", "gpt-light-test", "low"),
+            turn_event("turn_aborted", "turn-p"),
+            turn_event("task_started", "turn-c"),
+            context("2026-11-26T09:06:02Z", "turn-c", "gpt-heavy-test", "high"),
+        ],
+    );
+    city
+}
+
+#[test]
+fn a_codex_child_s_copy_of_its_parent_s_history_is_not_a_turn_of_the_child() {
+    let city = copied_history_city();
+    assert_eq!(
+        city.report(),
+        [
+            format!("finding: {ALIAS} nothing let through as none ran gpt-heavy-test@high"),
+            "audit: 1 findings, 0 person, 0 unread".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn a_codex_grandchild_s_copy_of_its_grandparent_s_turns_is_not_its_own() {
+    let city = copied_history_city();
+    // The child let a grandchild through on Light at low; the grandchild's
+    // rollout copies the child's history, the parent's turn it copied among
+    // it, and its own turn ran what its line let through.
+    city.also(&[
+        json!({"at": STARTED, "door": "agent", "session": "child-1",
+        "call": "call-g", "task_name": "probe_g", "alias": ALIAS, "kind": "research",
+        "tier": "lightweight", "provider": "codex", "model": "gpt-light-test",
+        "effort": "low"}),
+        json!({"at": STARTED, "door": "ran", "session": "child-1", "provider": "codex",
+        "model": "gpt-light-test", "child": "grand-1", "agent_path": "/root/probe_a/probe_g"}),
+    ]);
+    city.rollout(
+        "grand-1",
+        &[
+            meta("grand-1", Some("child-1"), Some("/root/probe_a/probe_g")),
+            meta("thread-1", None, None),
+            context("2026-11-26T09:07:00Z", "turn-p", "gpt-light-test", "low"),
+            context("2026-11-26T09:07:00Z", "turn-c", "gpt-heavy-test", "high"),
+            turn_event("turn_aborted", "turn-c"),
+            context("2026-11-26T09:07:02Z", "turn-g", "gpt-light-test", "low"),
+        ],
+    );
+    assert_eq!(
+        city.report(),
+        [
+            format!("finding: {ALIAS} nothing let through as none ran gpt-heavy-test@high"),
+            "audit: 1 findings, 0 person, 0 unread".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn a_named_session_is_dated_by_its_conversation_s_start_and_not_by_its_bead() {
+    let mut city = City::new();
+    // The Mayor's bead was made before the policy was applied and lasts
+    // across its restarts; the conversation it runs now began after.
+    city.lists(
+        "mayor-now",
+        "mayor",
+        "mayor",
+        "claude",
+        "2026-11-20T00:00:00Z",
+    );
+    city.also(&[session_line("mayor-now", "mayor", "mayor", "claude")]);
+    city.claude(
+        "mayor-now",
+        &[assistant(
+            "2026-11-26T09:05:00Z",
+            "claude-opus-test",
+            "xhigh",
+        )],
+    );
+    assert_eq!(
+        city.report(),
+        [
+            "finding: mayor above its model let through as research ran claude-opus-test@xhigh",
+            "finding: mayor above its effort let through as research ran claude-opus-test@xhigh",
+            "audit: 2 findings, 0 person, 0 unread",
+        ]
+    );
+}
+
+#[test]
+fn a_named_session_whose_conversation_began_before_the_policy_is_not_audited() {
+    let mut city = City::new();
+    // The bead is newer than the line, as a bead remade under the policy can
+    // be, but the conversation it holds began before the policy was applied.
+    city.lists("old-talk", "mayor", "mayor", "claude", STARTED);
+    let mut line = session_line("old-talk", "mayor", "mayor", "claude");
+    line["at"] = json!("2026-11-26T07:00:00Z");
+    city.also(&[line]);
+    city.claude(
+        "old-talk",
+        &[assistant(
+            "2026-11-26T09:05:00Z",
+            "claude-opus-test",
+            "xhigh",
+        )],
+    );
+    assert_eq!(city.report(), ["audit: 0 findings, 0 person, 0 unread"]);
+}
+
+#[test]
+fn a_listed_session_with_no_session_line_is_dated_by_its_record() {
+    let mut city = City::new();
+    city.lists("bead-old", AGENT, ALIAS, "claude", "2026-11-20T00:00:00Z");
+    city.claude(
+        "bead-old",
+        &[
+            json!({"type": "user", "timestamp": "2026-11-26T09:00:00Z"}),
+            assistant("2026-11-26T09:05:00Z", "claude-opus-test", "high"),
+        ],
+    );
+    assert_eq!(
+        city.report(),
+        [
+            format!(
+                "finding: {ALIAS} above its model let through as implement ran claude-opus-test@high"
+            ),
+            "audit: 1 findings, 0 person, 0 unread".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn a_hand_listed_on_the_hand_provider_is_read_as_the_harness_it_runs() {
+    // Gas City lists a hand on the pack's `hand` provider, whose harness is
+    // Claude Code; its `session` line names that harness, and with no line
+    // it is read as the hand provider's base.
+    for with_line in [true, false] {
+        let mut city = hand_city("middleweight", "claude-opus-test", "xhigh", None);
+        city.sessions[0]["provider"] = json!("hand");
+        if with_line {
+            city.also(&[session_line("hand", HAND_ALIAS, HAND, "claude")]);
+        }
+        assert_eq!(
+            city.report(),
+            [
+                format!(
+                    "finding: {HAND_ALIAS} above its model let through as implement ran claude-opus-test@xhigh"
+                ),
+                format!(
+                    "finding: {HAND_ALIAS} above its effort let through as implement ran claude-opus-test@xhigh"
+                ),
+                "audit: 2 findings, 0 person, 0 unread".to_owned(),
+            ],
+            "with a session line: {with_line}"
+        );
+    }
+}
+
+#[test]
+fn a_listed_session_with_no_key_is_unread_until_its_session_line_reads_it() {
+    let mut city = City::new();
+    city.sessions.push(json!({
+        "id": "wf-nokey", "template": AGENT, "provider": "codex", "agent_name": ALIAS,
+        "work_dir": "/work", "created_at": STARTED, "closed": false, "state": "active",
+    }));
+    // A row that never ran in the window, as a fixture's bead, is not a session.
+    city.sessions.push(json!({
+        "id": "wf-fixture", "created_at": "2026-11-20T00:00:00Z",
+        "last_active": "0001-01-01T00:00:00Z", "closed": false, "state": "benchmark-fixture",
+    }));
+    assert_eq!(
+        city.report(),
+        [
+            format!("unread: {ALIAS}"),
+            "audit: 0 findings, 0 person, 1 unread".to_owned(),
+        ]
+    );
+    // The harness's own `session` line, of the alias and provider, reads it.
+    let mut line = session_line("thread-9", ALIAS, AGENT, "codex");
+    line["at"] = json!("2026-11-26T09:00:05Z");
+    city.also(&[line]);
+    city.rollout(
+        "thread-9",
+        &[
+            meta("thread-9", None, None),
+            context("2026-11-26T09:05:00Z", "turn-9", "gpt-heavy-test", "high"),
+        ],
+    );
+    assert_eq!(
+        city.report(),
+        [
+            format!(
+                "finding: {ALIAS} above its model let through as implement ran gpt-heavy-test@high"
+            ),
+            "audit: 1 findings, 0 person, 0 unread".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn a_session_line_of_an_earlier_conversation_does_not_read_a_listed_session_with_no_key() {
+    let mut city = City::new();
+    // The policy stood from before the window, and the alias's earlier
+    // conversation, read by its own line and record, ran only before it.
+    city.also(&[applied(
+        "2026-11-24T00:00:00Z",
+        AGENT,
+        "codex",
+        "gpt-middle-test",
+        "high",
+    )]);
+    let mut line = session_line("thread-old", ALIAS, AGENT, "codex");
+    line["at"] = json!("2026-11-25T10:00:00Z");
+    city.also(&[line]);
+    city.rollout(
+        "thread-old",
+        &[
+            meta("thread-old", None, None),
+            context(
+                "2026-11-25T10:05:00Z",
+                "turn-old",
+                "gpt-middle-test",
+                "high",
+            ),
+        ],
+    );
+    // The bead lasts across both; the conversation in the window left no line.
+    city.sessions.push(json!({
+        "id": "wf-nokey", "template": AGENT, "provider": "codex", "agent_name": ALIAS,
+        "work_dir": "/work", "created_at": "2026-11-20T00:00:00Z",
+        "last_active": "2026-11-26T11:00:00Z", "closed": false, "state": "active",
+    }));
+    assert_eq!(
+        city.report(),
+        [
+            format!("unread: {ALIAS}"),
+            "audit: 0 findings, 0 person, 1 unread".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn a_listed_session_with_no_key_whose_session_is_unread_is_counted_once() {
+    let mut city = City::new();
+    city.sessions.push(json!({
+        "id": "wf-nokey", "template": AGENT, "provider": "codex", "agent_name": ALIAS,
+        "work_dir": "/work", "created_at": STARTED, "last_active": "2026-11-26T11:00:00Z",
+        "closed": false, "state": "active",
+    }));
+    // Its harness's line names the session, whose rollout is not found.
+    let mut line = session_line("thread-9", ALIAS, AGENT, "codex");
+    line["at"] = json!("2026-11-26T09:00:05Z");
+    city.also(&[line]);
+    assert_eq!(
+        city.report(),
+        [
+            format!("unread: {ALIAS}"),
+            "audit: 0 findings, 0 person, 1 unread".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn a_listed_session_with_no_key_whose_conversation_began_before_the_policy_is_left_out() {
+    let mut city = City::new();
+    city.sessions.push(json!({
+        "id": "wf-nokey", "template": AGENT, "provider": "codex", "agent_name": ALIAS,
+        "work_dir": "/work", "created_at": "2026-11-26T07:00:00Z",
+        "last_active": "2026-11-26T11:00:00Z", "closed": false, "state": "active",
+    }));
+    // The conversation began before the first `applied` line and ran on.
+    let mut line = session_line("thread-9", ALIAS, AGENT, "codex");
+    line["at"] = json!("2026-11-26T07:00:05Z");
+    city.also(&[line]);
+    city.rollout(
+        "thread-9",
+        &[
+            meta("thread-9", None, None),
+            context("2026-11-26T10:05:00Z", "turn-9", "gpt-heavy-test", "high"),
+        ],
+    );
+    assert_eq!(city.report(), ["audit: 0 findings, 0 person, 0 unread"]);
+}
+
+#[test]
+fn a_session_that_started_while_a_fragment_was_loading_is_unread() {
+    // The fragment was written at 10:00 and its reload answered at 10:05:
+    // a session that started between them, or in the two minutes a harness
+    // may take to write its line after a start the controller made before,
+    // may have run either policy.
+    for (started, expected) in [
+        ("2026-11-26T09:59:00Z", "finding"),
+        ("2026-11-26T10:02:00Z", "unread"),
+        ("2026-11-26T10:06:00Z", "unread"),
+        ("2026-11-26T10:08:00Z", "level"),
+    ] {
+        let mut city = City::new();
+        let mut later = applied(
+            "2026-11-26T10:05:00Z",
+            AGENT,
+            "claude",
+            "claude-opus-test",
+            "high",
+        );
+        later["written"] = json!("2026-11-26T10:00:00Z");
+        city.also(&[later]);
+        city.lists("loading", AGENT, ALIAS, "claude", started);
+        let mut line = session_line("loading", ALIAS, AGENT, "claude");
+        line["at"] = json!(started);
+        city.also(&[line]);
+        city.claude(
+            "loading",
+            &[assistant(
+                "2026-11-26T10:10:00Z",
+                "claude-opus-test",
+                "high",
+            )],
+        );
+        let report = city.report();
+        let want: Vec<String> = match expected {
+            "finding" => vec![
+                format!(
+                    "finding: {ALIAS} above its model let through as implement ran claude-opus-test@high"
+                ),
+                "audit: 1 findings, 0 person, 0 unread".to_owned(),
+            ],
+            "unread" => vec![
+                format!("unread: {ALIAS}"),
+                "audit: 0 findings, 0 person, 1 unread".to_owned(),
+            ],
+            _ => vec!["audit: 0 findings, 0 person, 0 unread".to_owned()],
+        };
+        assert_eq!(report, want, "started at {started}");
+    }
+}
+
+/// An `applied` line whose fragment was written at `written` and whose
+/// reload was answered at `at`, or not answered.
+fn applied_window(at: &str, written: &str, loaded: bool, model: &str) -> Value {
+    let mut line = applied(at, AGENT, "claude", model, "high");
+    line["written"] = json!(written);
+    line["loaded"] = json!(loaded);
+    line
+}
+
+#[test]
+fn a_session_in_the_loading_window_whose_record_alone_shows_the_window_is_unread() {
+    let mut city = City::new();
+    city.policy(&[applied_window(
+        "2026-11-24T10:05:00Z",
+        "2026-11-24T10:00:00Z",
+        true,
+        "claude-sonnet-test",
+    )]);
+    // Asleep now: nothing but its record shows that it ran today.
+    city.lists("long", AGENT, ALIAS, "claude", "2026-11-24T10:02:00Z");
+    let mut line = session_line("long", ALIAS, AGENT, "claude");
+    line["at"] = json!("2026-11-24T10:02:00Z");
+    city.also(&[line]);
+    city.claude(
+        "long",
+        &[assistant(
+            "2026-11-26T11:00:00Z",
+            "claude-opus-test",
+            "high",
+        )],
+    );
+    assert_eq!(
+        city.report(),
+        [
+            format!("unread: {ALIAS}"),
+            "audit: 0 findings, 0 person, 1 unread".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn a_session_in_the_first_line_s_loading_window_is_unread_and_not_left_out() {
+    let mut city = City::new();
+    city.policy(&[applied_window(
+        "2026-11-26T08:00:00Z",
+        "2026-11-26T07:55:00Z",
+        true,
+        "claude-sonnet-test",
+    )]);
+    city.lists("early", AGENT, ALIAS, "claude", "2026-11-26T07:58:00Z");
+    let mut line = session_line("early", ALIAS, AGENT, "claude");
+    line["at"] = json!("2026-11-26T07:58:00Z");
+    city.also(&[line]);
+    city.claude(
+        "early",
+        &[assistant(
+            "2026-11-26T09:00:00Z",
+            "claude-opus-test",
+            "high",
+        )],
+    );
+    assert_eq!(
+        city.report(),
+        [
+            format!("unread: {ALIAS}"),
+            "audit: 0 findings, 0 person, 1 unread".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn a_fragment_no_reload_loaded_leaves_its_sessions_unread_until_the_next_line() {
+    let mut city = City::new();
+    city.also(&[
+        applied_window(
+            "2026-11-26T09:10:00Z",
+            "2026-11-26T09:00:00Z",
+            false,
+            "claude-opus-test",
+        ),
+        applied_window(
+            "2026-11-26T10:05:00Z",
+            "2026-11-26T10:00:00Z",
+            true,
+            "claude-opus-test",
+        ),
+    ]);
+    for (key, started) in [
+        ("before", "2026-11-26T08:59:00Z"),
+        ("open", "2026-11-26T09:30:00Z"),
+        ("after", "2026-11-26T10:30:00Z"),
+    ] {
+        city.lists(key, AGENT, &format!("{ALIAS}-{key}"), "claude", started);
+        let mut line = session_line(key, &format!("{ALIAS}-{key}"), AGENT, "claude");
+        line["at"] = json!(started);
+        city.also(&[line]);
+        // Sonnet: within what each line lets through.
+        city.claude(
+            key,
+            &[assistant(
+                "2026-11-26T11:00:00Z",
+                "claude-sonnet-test",
+                "high",
+            )],
+        );
+    }
+    assert_eq!(
+        city.report(),
+        [
+            format!("unread: {ALIAS}-open"),
+            "audit: 0 findings, 0 person, 1 unread".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn a_listed_session_with_no_key_whose_session_began_before_the_policy_and_wrote_no_line_since_is_left_out()
+ {
+    let mut city = City::new();
+    // A Codex conversation begun before the policy, its one line long before
+    // the window, still running: Gas City shows it active today.
+    let mut line = session_line("thread-old", ALIAS, AGENT, "codex");
+    line["at"] = json!("2026-11-20T07:00:00Z");
+    city.also(&[line]);
+    city.sessions.push(json!({
+        "id": "wf-nokey", "template": AGENT, "provider": "codex", "agent_name": ALIAS,
+        "work_dir": "/work", "created_at": "2026-11-20T06:59:00Z",
+        "last_active": "2026-11-26T11:00:00Z", "closed": false, "state": "active",
+    }));
+    assert_eq!(city.report(), ["audit: 0 findings, 0 person, 0 unread"]);
+}
+
+#[test]
+fn a_listed_session_with_no_key_that_ran_only_in_the_first_line_s_window_is_unread() {
+    let mut city = City::new();
+    city.policy(&[applied_window(
+        "2026-11-26T10:05:00Z",
+        "2026-11-26T10:00:00Z",
+        true,
+        "claude-sonnet-test",
+    )]);
+    // Started by `gc session new` on the written fragment, it left no line.
+    city.sessions.push(json!({
+        "id": "wf-nokey", "template": AGENT, "provider": "codex", "agent_name": ALIAS,
+        "work_dir": "/work", "created_at": "2026-11-26T10:01:00Z",
+        "last_active": "2026-11-26T10:04:00Z", "closed": true, "state": "closed",
+    }));
+    assert_eq!(
+        city.report(),
+        [
+            format!("unread: {ALIAS}"),
+            "audit: 0 findings, 0 person, 1 unread".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn a_window_no_reload_loaded_ends_at_the_next_line_a_reload_loaded() {
+    let mut city = City::new();
+    let mut unchanged = applied(
+        "2026-11-26T10:00:00Z",
+        AGENT,
+        "claude",
+        "claude-opus-test",
+        "high",
+    );
+    unchanged["loaded"] = json!(true);
+    let mut unchanged_unloaded = unchanged.clone();
+    unchanged_unloaded["at"] = json!("2026-11-26T09:30:00Z");
+    unchanged_unloaded["loaded"] = json!(false);
+    city.also(&[
+        applied_window(
+            "2026-11-26T09:10:00Z",
+            "2026-11-26T09:00:00Z",
+            false,
+            "claude-opus-test",
+        ),
+        // The same fragment again, its reload not answered: it ends nothing.
+        unchanged_unloaded,
+        // The same fragment again, loaded: the window ends two minutes on.
+        unchanged,
+    ]);
+    for (key, started) in [
+        ("open", "2026-11-26T09:45:00Z"),
+        ("grace", "2026-11-26T10:01:00Z"),
+        ("after", "2026-11-26T10:03:00Z"),
+    ] {
+        let alias = format!("{ALIAS}-{key}");
+        city.lists(key, AGENT, &alias, "claude", started);
+        let mut line = session_line(key, &alias, AGENT, "claude");
+        line["at"] = json!(started);
+        city.also(&[line]);
+        city.claude(
+            key,
+            &[assistant(
+                "2026-11-26T11:00:00Z",
+                "claude-sonnet-test",
+                "high",
+            )],
+        );
+    }
+    assert_eq!(
+        city.report(),
+        [
+            format!("unread: {ALIAS}-open"),
+            format!("unread: {ALIAS}-grace"),
+            "audit: 0 findings, 0 person, 2 unread".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn pruning_keeps_the_older_line_whose_window_no_later_line_closed() {
+    let city = City::new();
+    // A fragment written and never loaded, then the same text again, its
+    // reload also not answered: the first line's window is still open.
+    city.policy(&[
+        json!({"at": "2026-08-01T00:10:00Z", "door": "applied", "agents": [],
+               "written": "2026-08-01T00:00:00Z", "loaded": false}),
+        json!({"at": "2026-09-01T00:10:00Z", "door": "applied", "agents": [],
+               "loaded": false}),
+    ]);
+    city.session_starts("some", STARTED);
+    let lines = fs::read_to_string(city.root().join("state/policy.jsonl")).unwrap();
+    let doors: Vec<(String, String)> = lines
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .map(|line| {
+            (
+                line["door"].as_str().unwrap().to_owned(),
+                line["at"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        doors,
+        [
+            ("applied".to_owned(), "2026-08-01T00:10:00Z".to_owned()),
+            ("applied".to_owned(), "2026-09-01T00:10:00Z".to_owned()),
+            ("session".to_owned(), STARTED.to_owned()),
+        ]
+    );
+}
+
+#[test]
+fn pruning_drops_an_older_line_whose_window_a_later_line_closed() {
+    let city = City::new();
+    // Written and never loaded, then loaded by a run of the same text, then
+    // that text again with its reload not answered: the window is closed.
+    city.policy(&[
+        json!({"at": "2026-08-01T00:10:00Z", "door": "applied", "agents": [],
+               "written": "2026-08-01T00:00:00Z", "loaded": false}),
+        json!({"at": "2026-08-15T00:10:00Z", "door": "applied", "agents": [],
+               "loaded": true}),
+        json!({"at": "2026-09-01T00:10:00Z", "door": "applied", "agents": [],
+               "loaded": false}),
+    ]);
+    city.session_starts("some", STARTED);
+    let lines = fs::read_to_string(city.root().join("state/policy.jsonl")).unwrap();
+    let kept: Vec<String> = lines
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|line| line["door"] == "applied")
+        .map(|line| line["at"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(kept, ["2026-09-01T00:10:00Z"]);
+}
+
+#[test]
+fn pruning_keeps_an_older_line_whose_window_only_a_recent_line_closed() {
+    let city = City::new();
+    // Written and never loaded, the same text again unloaded, and weeks later
+    // a new fragment loaded: the first window ran until then.
+    city.policy(&[
+        json!({"at": "2026-08-01T00:10:00Z", "door": "applied", "agents": [],
+               "written": "2026-08-01T00:00:00Z", "loaded": false}),
+        json!({"at": "2026-09-01T00:10:00Z", "door": "applied", "agents": [],
+               "loaded": false}),
+        json!({"at": "2026-11-20T00:10:00Z", "door": "applied", "agents": [],
+               "written": "2026-11-20T00:00:00Z", "loaded": true}),
+    ]);
+    city.session_starts("some", STARTED);
+    let lines = fs::read_to_string(city.root().join("state/policy.jsonl")).unwrap();
+    let kept: Vec<String> = lines
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|line| line["door"] == "applied")
+        .map(|line| line["at"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(
+        kept,
+        [
+            "2026-08-01T00:10:00Z",
+            "2026-09-01T00:10:00Z",
+            "2026-11-20T00:10:00Z"
         ]
     );
 }

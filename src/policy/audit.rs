@@ -4,9 +4,15 @@
 //! The sessions are those Gas City lists together with those the resolver
 //! wrote a `session` line for, so that a session Gas City no longer lists is
 //! still read. Each is held to the policy it started under: the newest
-//! `applied` line before its start. A session that started before the first
-//! `applied` line was never under the policy and is left out. A session no
-//! harness record is found for is `unread`, never a finding.
+//! `applied` line before its start. A session's start is when its
+//! conversation began, as the harness's first `session` line for its key
+//! says, else as its record does, and never the `created_at` of Gas City's
+//! bead, which a named session keeps across every restart. A session that
+//! started before the first `applied` line was never under the policy and is
+//! left out, and one that started while a fragment was written and not yet
+//! known loaded, from its write to its reload's answer and a harness's boot
+//! after, is `unread`. A session that ran in the window and whose start, key or harness
+//! record is not found is `unread`, never a finding.
 
 use std::collections::HashSet;
 use std::ffi::OsStr;
@@ -21,6 +27,7 @@ use crate::capacity::readings::{append_lines, load_lines, locked, utc};
 use crate::capacity::table::Table;
 use crate::clock::Utc;
 
+use super::fragment::{HAND_BASE, HAND_PROVIDER};
 use super::records::{self, Join, Record, Turn};
 use super::{TIERS, hands, matches_role, program, record};
 
@@ -89,8 +96,23 @@ struct Session {
     id: Option<String>,
     alias: String,
     template: String,
+    /// The harness the session ran: the provider its `session` line names.
     provider: String,
-    start: Utc,
+    /// When its conversation began, by its first `session` line; none where
+    /// it has none, and its record is to say.
+    start: Option<Utc>,
+    /// The last time anything shows it running: Gas City's `created_at` and
+    /// `last_active`, its start, and the resolver's lines of its key.
+    last: Option<Utc>,
+}
+
+/// A session Gas City lists with no key, which the audit cannot read, and the
+/// last time the listing shows it running.
+struct Keyless {
+    alias: String,
+    provider: String,
+    created: Option<Utc>,
+    last: Option<Utc>,
 }
 
 /// What a session or an agent may run, and the kind it was let through as.
@@ -108,19 +130,74 @@ fn at(line: &Value) -> Option<Utc> {
     Utc::parse(line.get("at")?.as_str()?).ok()
 }
 
-/// The sessions Gas City lists, then those only the resolver's file knows.
-fn sessions(city: &Path, env: &Env, policy: &[Value]) -> Result<Vec<Session>, String> {
+/// The time a listing's field holds; Gas City writes its zero time where it
+/// has none.
+fn listed_time(value: &Value) -> Option<Utc> {
+    text(value)
+        .and_then(|at| Utc::parse(at).ok())
+        .filter(|at| at.0 > 0)
+}
+
+/// The later of two times either may lack.
+fn later(one: Option<Utc>, other: Option<Utc>) -> Option<Utc> {
+    one.max(other)
+}
+
+/// The first `session` line of a key: its conversation's start, the provider
+/// its harness gave and the times of the lines of its key.
+fn first_session_line<'a>(policy: &'a [Value], key: &str) -> Option<(&'a Value, Utc)> {
+    policy
+        .iter()
+        .filter(|line| line["door"] == "session" && line["session"] == key)
+        .filter_map(|line| Some((line, at(line)?)))
+        .min_by_key(|&(_, when)| when)
+}
+
+/// The newest line of the resolver's file that names the key.
+fn last_line_of(policy: &[Value], key: &str) -> Option<Utc> {
+    policy
+        .iter()
+        .filter(|line| line["session"] == key)
+        .filter_map(at)
+        .max()
+}
+
+/// The sessions Gas City lists, then those only the resolver's file knows,
+/// and the rows Gas City lists with no key.
+fn sessions(
+    city: &Path,
+    env: &Env,
+    policy: &[Value],
+) -> Result<(Vec<Session>, Vec<Keyless>), String> {
     let listing = program::gc(city, env, &["session", "list", "--json", "--state", "all"])?;
     let listing: Value = serde_json::from_str(&listing.stdout)
         .map_err(|error| format!("gc's session listing is not JSON: {error}"))?;
     let mut found: Vec<Session> = Vec::new();
+    let mut keyless: Vec<Keyless> = Vec::new();
     for row in listing["sessions"].as_array().into_iter().flatten() {
-        let (Some(key), Some(start)) = (
-            text(&row["session_key"]),
-            text(&row["created_at"]).and_then(|at| Utc::parse(at).ok()),
-        ) else {
+        let listed = later(
+            listed_time(&row["created_at"]),
+            listed_time(&row["last_active"]),
+        );
+        // Gas City lists a hand on the pack's `hand` provider, whose harness
+        // is Claude Code.
+        let provider = match text(&row["provider"]).unwrap_or_default() {
+            HAND_PROVIDER => HAND_BASE,
+            provider => provider,
+        };
+        let Some(key) = text(&row["session_key"]) else {
+            keyless.push(Keyless {
+                alias: text(&row["agent_name"])
+                    .or_else(|| text(&row["id"]))
+                    .unwrap_or("a session with no key")
+                    .to_owned(),
+                provider: provider.to_owned(),
+                created: listed_time(&row["created_at"]),
+                last: listed,
+            });
             continue;
         };
+        let first = first_session_line(policy, key);
         found.push(Session {
             key: key.to_owned(),
             id: text(&row["id"]).map(str::to_owned),
@@ -129,27 +206,119 @@ fn sessions(city: &Path, env: &Env, policy: &[Value]) -> Result<Vec<Session>, St
                 .unwrap_or(key)
                 .to_owned(),
             template: text(&row["template"]).unwrap_or_default().to_owned(),
-            provider: text(&row["provider"]).unwrap_or_default().to_owned(),
-            start,
+            provider: first
+                .and_then(|(line, _)| text(&line["provider"]))
+                .unwrap_or(provider)
+                .to_owned(),
+            start: first.map(|(_, when)| when),
+            last: later(listed, last_line_of(policy, key)),
         });
     }
     for line in policy.iter().filter(|line| line["door"] == "session") {
-        let (Some(key), Some(start)) = (text(&line["session"]), at(line)) else {
+        let Some(key) = text(&line["session"]) else {
             continue;
         };
         if found.iter().any(|session| session.key == key) {
             continue;
         }
+        let Some((first, start)) = first_session_line(policy, key) else {
+            continue;
+        };
         found.push(Session {
             key: key.to_owned(),
             id: None,
-            alias: text(&line["alias"]).unwrap_or(key).to_owned(),
-            template: text(&line["template"]).unwrap_or_default().to_owned(),
-            provider: text(&line["provider"]).unwrap_or_default().to_owned(),
-            start,
+            alias: text(&first["alias"]).unwrap_or(key).to_owned(),
+            template: text(&first["template"]).unwrap_or_default().to_owned(),
+            provider: text(&first["provider"]).unwrap_or_default().to_owned(),
+            start: Some(start),
+            last: last_line_of(policy, key),
         });
     }
-    Ok(found)
+    Ok((found, keyless))
+}
+
+/// Whether the session a keyless row stands for is accounted for: the one
+/// the newest `session` line of its alias and provider names, written since
+/// Gas City made the row, which is the row's present conversation. A row
+/// whose conversation left no line is taken for its last that did. A session
+/// is accounted for where the audit read it or reported it with work in the
+/// window, or left it out as older than the policy.
+fn read_by_line(policy: &[Value], row: &Keyless, accounted: &HashSet<String>) -> bool {
+    policy
+        .iter()
+        .filter(|line| {
+            line["door"] == "session"
+                && line["alias"] == row.alias.as_str()
+                && line["provider"] == row.provider.as_str()
+        })
+        .filter_map(|line| Some((at(line)?, text(&line["session"])?)))
+        .filter(|(when, _)| row.created.is_none_or(|created| *when >= created))
+        .max_by_key(|(when, _)| *when)
+        .is_some_and(|(_, key)| accounted.contains(key))
+}
+
+/// How long after a reload's answer a session's `session` line may still
+/// come from a start the controller made on the configuration before it: the
+/// harness writes the line once it is running, and Gas City starts sessions
+/// apart from its tick, a start taking up to half a minute in the scratch
+/// city's readings.
+const BOOT_GRACE: u64 = 120;
+
+/// Whether `start` falls in an `applied` line's window, when a session may
+/// have started on the fragment before it or on the one it holds: from the
+/// time the fragment was written, which `gc session new` reads at once, to
+/// the reload's answer, by which the controller has loaded it, and
+/// `BOOT_GRACE` more; or, where no reload was answered, as `windows` says.
+fn loading(policy: &[Value], start: Utc) -> bool {
+    windows(policy)
+        .iter()
+        .any(|&(written, end)| written <= start && end.is_none_or(|end| start < end))
+}
+
+/// Each `applied` line's window, as `loading` reads it: from its `written`
+/// to its end, none where it is open. A window no reload loaded ends at the
+/// next line in the file's order that wrote a fragment, or else at the next
+/// a reload loaded, with the same grace. A line with no `written`, whose
+/// fragment's text did not change, opens none.
+fn windows(policy: &[Value]) -> Vec<(Utc, Option<Utc>)> {
+    let lines: Vec<&Value> = policy
+        .iter()
+        .filter(|line| line["door"] == "applied")
+        .collect();
+    lines
+        .iter()
+        .enumerate()
+        .filter_map(|(index, line)| {
+            let written = Utc::parse(line["written"].as_str()?).ok()?;
+            let end = if line["loaded"].as_bool() != Some(false) {
+                at(line).map(|answered| Utc(answered.0.saturating_add(BOOT_GRACE)))
+            } else {
+                lines[index + 1..].iter().find_map(|next| {
+                    match next["written"]
+                        .as_str()
+                        .and_then(|text| Utc::parse(text).ok())
+                    {
+                        Some(written) => Some(written),
+                        None if next["loaded"].as_bool() != Some(false) => {
+                            at(next).map(|answered| Utc(answered.0.saturating_add(BOOT_GRACE)))
+                        }
+                        None => None,
+                    }
+                })
+            };
+            Some((written, end))
+        })
+        .collect()
+}
+
+/// The last time a record shows anything running, its agents' turns included.
+fn last_turn(record: &Record) -> Option<Utc> {
+    record
+        .turns
+        .iter()
+        .chain(record.children.iter().flat_map(|child| &child.turns))
+        .filter_map(|turn| turn.at)
+        .max()
 }
 
 /// What an `applied` line says a session was let through as.
@@ -314,16 +483,27 @@ fn hand_allowed(
     })
 }
 
-/// The newest `applied` line before the session's start: what stood for it.
-/// None where no line stood, and the session was never under the policy.
-fn applied_before<'a>(policy: &'a [Value], session: &Session) -> Option<&'a Value> {
+/// The newest `applied` line at or before `start`: what stood for a session
+/// that started then. None where no line stood, and the session was never
+/// under the policy.
+fn applied_before(policy: &[Value], start: Utc) -> Option<&Value> {
     policy
         .iter()
         .filter(|line| line["door"] == "applied")
         .filter_map(|line| at(line).map(|when| (when, line)))
-        .filter(|(when, _)| *when <= session.start)
+        .filter(|(when, _)| *when <= start)
         .max_by_key(|(when, _)| *when)
         .map(|(_, line)| line)
+}
+
+/// Whether a session last seen at `last` ran in the window and under the
+/// policy: at or after the cutoff, and after the first `applied` line.
+fn ran_under_policy(policy: &[Value], last: Option<Utc>, cutoff: Utc) -> bool {
+    last.is_some_and(|last| {
+        last >= cutoff
+            && (applied_before(policy, last).is_some()
+                || windows(policy).iter().any(|window| window.0 <= last))
+    })
 }
 
 /// What `applied` let the session run: what the launcher let it start as,
@@ -453,6 +633,7 @@ struct Context<'a> {
 fn audit_session(
     context: &Context,
     session: &Session,
+    start: Utc,
     allowed: &Allowed,
     floor: Option<&Allowed>,
     record: &Record,
@@ -543,7 +724,7 @@ fn audit_session(
                 report.findings += 1;
                 report.entries.push(Entry {
                     session: session.key.clone(),
-                    started: session.start,
+                    started: start,
                     line: line.clone(),
                 });
             }
@@ -597,37 +778,88 @@ pub fn run(table: &Table, city: &Path, env: &Env, since: u64) -> Result<Report, 
         policy: &policy,
         cutoff,
     };
-    for session in sessions(city, env, &policy)? {
-        let Some(applied) = applied_before(&policy, &session) else {
+    let (sessions, keyless) = sessions(city, env, &policy)?;
+    // The sessions this audit has accounted for with work in the window:
+    // read, reported unread, or left out as older than the policy. A row
+    // Gas City lists with no key is accounted for by its session.
+    let mut accounted: HashSet<String> = HashSet::new();
+    let unread = |report: &mut Report, accounted: &mut HashSet<String>, session: &Session| {
+        report.unread += 1;
+        report.lines.push(format!("unread: {}", session.alias));
+        accounted.insert(session.key.clone());
+    };
+    for session in sessions {
+        // A session its `session` line dates before the policy is never read.
+        if session.start.is_some_and(|start| {
+            applied_before(&policy, start).is_none() && !loading(&policy, start)
+        }) {
+            accounted.insert(session.key.clone());
+            continue;
+        }
+        let record = read_record(env, &policy, &session);
+        let Some(start) = session
+            .start
+            .or_else(|| record.as_ref().and_then(|record| record.started))
+        else {
+            // Neither the harness's line nor its record says when the
+            // conversation began, so what stood for it is not known.
+            if ran_under_policy(&policy, session.last, cutoff) {
+                unread(&mut report, &mut accounted, &session);
+            }
+            continue;
+        };
+        let ran = later(
+            later(session.last, Some(start)),
+            record.as_ref().and_then(last_turn),
+        )
+        .is_some_and(|last| last >= cutoff);
+        // A session that started while a fragment was written and not yet
+        // known to be loaded may have started on either policy.
+        if loading(&policy, start) {
+            if ran {
+                unread(&mut report, &mut accounted, &session);
+            }
+            continue;
+        }
+        let Some(applied) = applied_before(&policy, start) else {
+            accounted.insert(session.key.clone());
             continue;
         };
         let allowed = match allowed_for(table, city, &policy, applied, &session)? {
             Standing::Unknown => {
-                if session.start >= cutoff {
-                    report.unread += 1;
-                    report.lines.push(format!("unread: {}", session.alias));
+                if ran {
+                    unread(&mut report, &mut accounted, &session);
                 }
                 continue;
             }
             Standing::Allowed(allowed) => allowed,
         };
-        match read_record(env, &policy, &session) {
+        match record {
             Some(record) => {
+                if ran {
+                    accounted.insert(session.key.clone());
+                }
                 let floor = research_at(table, applied, &session.provider);
                 audit_session(
                     &context,
                     &session,
+                    start,
                     &allowed,
                     floor.as_ref(),
                     &record,
                     &mut report,
                 )?
             }
-            None if session.start >= cutoff => {
-                report.unread += 1;
-                report.lines.push(format!("unread: {}", session.alias));
-            }
+            None if ran => unread(&mut report, &mut accounted, &session),
             None => (),
+        }
+    }
+    // A row Gas City lists with no key cannot be read by it, and stands for
+    // the session its newest `session` line names.
+    for row in keyless {
+        if ran_under_policy(&policy, row.last, cutoff) && !read_by_line(&policy, &row, &accounted) {
+            report.unread += 1;
+            report.lines.push(format!("unread: {}", row.alias));
         }
     }
     Ok(report)

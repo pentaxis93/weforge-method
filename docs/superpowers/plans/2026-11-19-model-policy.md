@@ -391,6 +391,13 @@ can carry them. Each has its reason.
     spec's "Every agent of the city's configuration", and fact 3: an entry for
     an absent agent stops the city, so every write starts from the live
     listing.
+    Amended 2026-11-30 by model-policy-repair: a second exception is Gas
+    City's agent for a provider, which it adds at the city and in every rig,
+    named for each provider of the configuration, so that `gc session new
+    <rig>/codex` starts Codex. Where no kind lists it, its entry names that
+    provider, at the research tier, and no assignment or proof moves it;
+    where the table names no model on that provider, it has no entry and
+    keeps the provider's own defaults (model-policy-repair's readings, 4).
 11. **`policy apply` writes the fragment and reloads, and mends a fragment
     that names a gone agent.** `gc weforge-method policy apply` renders the
     fragment from the table, the route state and the live listing, writes it
@@ -416,6 +423,17 @@ can carry them. Each has its reason.
     fragment, and writes the fragment once, whole; and since gc finds a pack's
     commands by loading the city, the mend runs as `weforge-policy apply
     --city <path>`.
+    Amended 2026-11-30 by model-policy-repair: Gas City's watch on its files
+    ignores everything under a `.gc` directory, where the fragment is, so
+    only a reload loads it. A soft reload is answered at the end of the
+    controller's tick, so it is waited for as long as gc waits, its own five
+    minutes, and asked for again while another reload holds it back, for up
+    to ten minutes, as after gc's wait ends while the reload goes on. Since
+    `gc session new` reads the fragment from the files at once, the
+    `applied` line is written whatever the reload does, with the time the
+    fragment was written where its text changed, the time the reload was answered or given up, and
+    whether one was answered; where none was, `apply` exits `1`. The route
+    tool's reload is the same (model-policy-repair's readings, 4).
 12. **A hand's kind is read from the phase of the bead its alias holds.** The
     hand command lists the open and in-progress beads assigned to the alias, in
     the city's scope and, for a rig's hand, the rig's, as the rest of the pack
@@ -650,6 +668,20 @@ can carry them. Each has its reason.
     a finding. Reason: the spec's "It reads no session on the machine that is
     not the city's" (facts 10, 14); the key is the one id both Gas City and the
     harness hold, and a session is held to the policy it was started under.
+    Amended 2026-11-30 by model-policy-repair: a session's start is when its
+    conversation began, its first `session` line or else the first time its
+    record holds, never the `created_at` of Gas City's bead, which a named
+    session keeps across its restarts, and one that started in an `applied`
+    line's window, from its write to its reload's answer and two minutes
+    more, or where no reload was answered to the next line that wrote a
+    fragment or that a reload loaded, is `unread`; a listed session is read on the
+    harness its `session` line names, a hand on Claude where it has none; a
+    Codex agent's turns leave out the copy of the history of the thread that
+    started it, by that thread's turn ids; and a session Gas City lists with
+    no key is `unread` unless the newest `session` line of its alias and
+    provider names a session the audit read or reported with work in the
+    window, or left out as older than the policy (model-policy-repair's
+    readings, 4).
 28. **The audit's order mails each finding once.** A city-scoped order of the
     pack, `policy-audit`, every hour, runs `weforge-policy audit --mail`, which
     mails the Mayor one mail for each finding not mailed before, remembered in

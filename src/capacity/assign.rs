@@ -591,7 +591,11 @@ pub fn run(table: &Table, city: &Path, env: &Env, request: Request) -> Result<bo
         at: now_text.clone(),
         moves: moves.clone(),
     };
-    routes::save(table, &state, &dir, Some(&ctx))?;
+    let changed = routes::save(table, &state, &dir, Some(&ctx))?;
+    let written = changed
+        .then(|| Utc::now(env))
+        .transpose()
+        .map_err(|_| "invalid clock".to_owned())?;
 
     if let Some(part) = &part {
         let mut text = format!(
@@ -636,6 +640,6 @@ pub fn run(table: &Table, city: &Path, env: &Env, request: Request) -> Result<bo
             ]);
         }
     }
-    gc.reload_applied(table, &state, &dir, Some(&ctx));
+    gc.reload_applied(table, &state, &dir, Some(&ctx), written);
     Ok(gc.failed)
 }

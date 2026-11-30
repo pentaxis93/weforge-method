@@ -12,9 +12,12 @@ use crate::capacity::table::{Shape, Table};
 use super::resolve::{Move, Resolved, resolve_with};
 use super::{HAND, SHORT_NAMES, codex_policy_settings, matches_role, quote, tier_name};
 
+/// The pack's provider for a hand, which Gas City lists a hand's session on.
+pub(super) const HAND_PROVIDER: &str = "hand";
+
 /// The provider the hand's agent is written on: the `hand` provider's base,
 /// whose launcher starts a hand in Claude Code.
-const HAND_BASE: &str = "claude";
+pub(super) const HAND_BASE: &str = "claude";
 
 /// The providers whose sections the fragment writes, and so declares: Gas
 /// City 1.5.1 merges an included file's provider into one `city.toml`
@@ -330,6 +333,17 @@ fn entries(
                 "research",
                 resolve(table, providers, "research", Some(HAND_BASE), None)?,
             )
+        } else if let Some(provider) = provider_agent(table, providers, name) {
+            // Gas City's agent for a provider runs that provider at the
+            // research tier; one the table names no model on keeps Gas City's
+            // own, and no entry is written for it.
+            if !policed(table, provider)? {
+                continue;
+            }
+            (
+                "research",
+                resolve(table, providers, "research", Some(provider), None)?,
+            )
         } else {
             let kind = kind_of(table, name);
             (kind, resolve(table, providers, kind, None, None)?)
@@ -362,9 +376,11 @@ fn entries(
 }
 
 /// The agents the listing shows that run `kind`, by name with the rig
-/// removed: those of the rig named, or the city's when `rig` is `None`.
+/// removed: those of the rig named, or the city's when `rig` is `None`. A
+/// provider's own agent is never one, as it keeps its provider.
 fn agents_of<'a>(
     table: &Table,
+    providers: &Providers,
     agents: &'a [String],
     kind: &str,
     rig: Option<&str>,
@@ -376,8 +392,34 @@ fn agents_of<'a>(
             (None, None) => Some(qualified.as_str()),
             _ => None,
         })
-        .filter(|name| *name != HAND && kind_of(table, name) == kind)
+        .filter(|name| {
+            *name != HAND
+                && provider_agent(table, providers, name).is_none()
+                && kind_of(table, name) == kind
+        })
         .collect()
+}
+
+/// The provider whose own agent `name` is: Gas City adds an agent named for
+/// each provider of the configuration, at the city and in every rig, unless
+/// the city names one so itself (`internal/config/config.go`,
+/// `InjectImplicitAgents`), so that `gc session new <rig>/codex` starts Codex.
+/// It keeps that provider, where no kind lists it as a role.
+pub fn provider_agent<'a>(table: &Table, providers: &Providers, name: &'a str) -> Option<&'a str> {
+    (providers.names.contains(name)
+        && !table
+            .kinds
+            .values()
+            .flat_map(|entry| &entry.roles)
+            .any(|role| matches_role(role, name)))
+    .then_some(name)
+}
+
+/// Whether the table names a model on `provider` at the research tier, which
+/// a provider's own agent runs at.
+pub fn policed(table: &Table, provider: &str) -> Result<bool, String> {
+    let (tier, _, _) = super::resolve::tier_of(table, "research")?;
+    Ok(super::resolve::model_at(table, tier, provider).is_some())
 }
 
 /// One entry for an agent at a model the route tool chose, after the entries
@@ -425,7 +467,7 @@ fn assigned(
                 assignment.moves.get(kind).copied(),
             )?;
             let rig = (scope != "city").then_some(scope.as_str());
-            for name in agents_of(table, agents, kind, rig) {
+            for name in agents_of(table, providers, agents, kind, rig) {
                 entry(
                     text,
                     patches,
@@ -475,7 +517,7 @@ fn proved(
                     )
                 })?;
             let rig = (proof.rig != "city").then_some(proof.rig.as_str());
-            for agent in agents_of(table, agents, kind, rig) {
+            for agent in agents_of(table, providers, agents, kind, rig) {
                 entry(
                     text,
                     patches,

@@ -7,8 +7,13 @@
 //! rollout names as the agents it started, so that an agent an agent started
 //! is found through the agent that started it; a rollout is opened only where
 //! its name ends in the key or in one of those ids.
+//!
+//! A Codex agent's rollout begins with a copy of the history of the thread
+//! that started it: that thread's metadata and its turns, under its own turn
+//! ids. Those turns ran on the thread that started the agent, so a turn whose
+//! id that thread's rollout holds is never read as the agent's.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::OsStr;
 use std::fs;
 use std::io::{self, BufRead, BufReader};
@@ -53,8 +58,19 @@ pub struct Child {
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Record {
+    /// When the session's own record begins: the first time its file holds,
+    /// which is when its conversation started, however often it was resumed.
+    pub started: Option<Utc>,
     pub turns: Vec<Turn>,
     pub children: Vec<Child>,
+}
+
+/// The first time a record's lines hold, else its first turn's.
+fn first_time(lines: &[Value], turns: &[Turn]) -> Option<Utc> {
+    lines
+        .iter()
+        .find_map(|line| time(&line["timestamp"]))
+        .or_else(|| turns.iter().find_map(|turn| turn.at))
 }
 
 fn lines(path: &Path) -> io::Result<Vec<Value>> {
@@ -98,7 +114,11 @@ fn plain(key: &str) -> bool {
 }
 
 fn claude_turns(path: &Path) -> io::Result<Vec<Turn>> {
-    Ok(lines(path)?
+    Ok(claude_turns_of(&lines(path)?))
+}
+
+fn claude_turns_of(lines: &[Value]) -> Vec<Turn> {
+    lines
         .iter()
         .filter(|line| line["type"] == "assistant")
         .filter_map(|line| {
@@ -110,7 +130,7 @@ fn claude_turns(path: &Path) -> io::Result<Vec<Turn>> {
                 speed: text(&line["message"]["usage"]["speed"]),
             })
         })
-        .collect())
+        .collect()
 }
 
 /// Claude Code's record of the session `key` under `home`'s
@@ -125,8 +145,11 @@ pub fn claude(home: &Path, key: &str) -> io::Result<Option<Record>> {
         if !file.is_file() {
             continue;
         }
+        let own = lines(&file)?;
+        let turns = claude_turns_of(&own);
         let mut record = Record {
-            turns: claude_turns(&file)?,
+            started: first_time(&own, &turns),
+            turns,
             children: Vec::new(),
         };
         let subagents = directory.join(key).join("subagents");
@@ -183,7 +206,18 @@ fn spawned(lines: &[Value]) -> Vec<String> {
         .collect()
 }
 
-fn codex_turns_of(lines: &[Value]) -> Vec<Turn> {
+/// The ids of every turn a rollout's lines hold, its own and those it copied.
+fn turn_ids(lines: &[Value]) -> HashSet<String> {
+    lines
+        .iter()
+        .filter_map(|line| text(&line["payload"]["turn_id"]))
+        .collect()
+}
+
+/// The turns of a rollout, leaving out those whose id is in `copied`: the
+/// turns of the thread that started it, which its rollout begins by copying.
+/// A turn whose context names no id is read as the rollout's own.
+fn codex_turns_of(lines: &[Value], copied: &HashSet<String>) -> Vec<Turn> {
     let mut tier = None;
     let mut turns = Vec::new();
     for line in lines {
@@ -194,6 +228,9 @@ fn codex_turns_of(lines: &[Value]) -> Vec<Turn> {
                 }
             }
             Some("turn_context") => {
+                if text(&line["payload"]["turn_id"]).is_some_and(|id| copied.contains(&id)) {
+                    continue;
+                }
                 if let Some(model) = text(&line["payload"]["model"]) {
                     turns.push(Turn {
                         at: time(&line["timestamp"]),
@@ -259,10 +296,16 @@ pub fn codex(
         return Ok(None);
     };
     let own_lines = lines(&own)?;
+    let turns = codex_turns_of(&own_lines, &HashSet::new());
     let mut record = Record {
-        turns: codex_turns_of(&own_lines),
+        started: first_time(&own_lines, &turns),
+        turns,
         children: Vec::new(),
     };
+    // The turns each thread read holds, by its id, so that an agent's copy of
+    // the history of the thread that started it is left out of the agent's.
+    let mut held: HashMap<String, HashSet<String>> =
+        HashMap::from([(key.to_owned(), turn_ids(&own_lines))]);
     // Threads to read, each with the thread that named it, in the order
     // they were named; and the threads already named.
     let mut queue: VecDeque<(String, String)> = VecDeque::new();
@@ -299,11 +342,13 @@ pub fn codex(
             .and_then(|agent| agent.rsplit('/').next().map(str::to_owned))
             .unwrap_or_default();
         let child_lines = lines(&path)?;
+        let copied = held.get(&parent).cloned().unwrap_or_default();
         record.children.push(Child {
             join: Join::Task(join),
             parent: parent.clone(),
-            turns: codex_turns_of(&child_lines),
+            turns: codex_turns_of(&child_lines, &copied),
         });
+        held.insert(id.clone(), turn_ids(&child_lines));
         name_children(&id, &child_lines, &mut queue);
     }
     Ok(Some(record))

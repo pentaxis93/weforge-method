@@ -126,21 +126,44 @@ fn append_with(
         }
         let cutoff = Utc(now.0.saturating_sub(RETENTION_SECONDS));
         let all: Vec<Value> = load_lines(path)?;
-        let baseline = all
-            .iter()
-            .filter(|event| event.get("door").and_then(Value::as_str) == Some("applied"))
-            .filter_map(event_time)
-            .filter(|at| *at < cutoff)
-            .max();
+        let old_applied = || {
+            all.iter()
+                .filter(|event| event.get("door").and_then(Value::as_str) == Some("applied"))
+                .filter(|event| event_time(event).is_some_and(|at| at < cutoff))
+        };
+        // The newest older `applied` line, which later sessions are held to,
+        // and the newest older one that wrote a fragment where its window
+        // reaches past the cutoff, which a line that wrote none cannot carry
+        // on.
+        let baseline = old_applied().filter_map(event_time).max();
+        let wrote = old_applied()
+            .filter(|event| event.get("written").is_some())
+            .filter_map(|event| Some((event_time(event)?, event)))
+            .max_by_key(|&(at, _)| at)
+            .filter(|(_, event)| event.get("loaded").and_then(Value::as_bool) == Some(false))
+            .map(|(at, _)| at)
+            .filter(|&wrote| {
+                // Kept unless a later line that pruning drops closed its
+                // window: one that wrote a fragment, or that a reload
+                // loaded. A later line that stays closes it in the audit.
+                !all.iter()
+                    .filter(|event| event.get("door").and_then(Value::as_str) == Some("applied"))
+                    .filter(|event| event_time(event).is_some_and(|at| at > wrote && at < cutoff))
+                    .any(|event| {
+                        event.get("written").is_some()
+                            || event.get("loaded").and_then(Value::as_bool) != Some(false)
+                    })
+            });
         let kept: Vec<Value> = all
-            .into_iter()
+            .iter()
             .filter(|event| {
                 event_time(event).is_some_and(|at| {
                     at >= cutoff
-                        || (Some(at) == baseline
+                        || ((Some(at) == baseline || Some(at) == wrote)
                             && event.get("door").and_then(Value::as_str) == Some("applied"))
                 })
             })
+            .cloned()
             .collect();
         replace_lines(path, &kept)
     };
@@ -150,20 +173,27 @@ fn append_with(
     }
 }
 
-/// Record what the fragment just loaded gives each agent: an `applied` line
-/// of the resolver's file, which the audit holds each later session to. The
-/// line is written once the reload that brings the fragment into force has
-/// succeeded, with the time of that reload, so that a session started
-/// after it is compared with it and one started before is not. `agents` is
-/// what `fragment::applied` returns.
-pub fn applied(dir: &Path, agents: Vec<Value>, now: Utc) -> io::Result<()> {
-    append(
-        dir,
-        &[serde_json::json!({
-            "at": now.to_string(), "door": "applied", "agents": agents,
-        })],
-        now,
-    )
+/// Record what the fragment just written gives each agent: an `applied` line
+/// of the resolver's file, which the audit holds each later session to.
+/// `now` is when the reload that brings it into force was answered, or
+/// given up where `loaded` is false; `written` is when the fragment was
+/// written, where its text changed, and the audit holds no session that
+/// started between the two, or after a write no reload loaded, to either
+/// policy. `agents` is what `fragment::applied` returns.
+pub fn applied(
+    dir: &Path,
+    agents: Vec<Value>,
+    written: Option<Utc>,
+    loaded: bool,
+    now: Utc,
+) -> io::Result<()> {
+    let mut line = serde_json::json!({
+        "at": now.to_string(), "door": "applied", "agents": agents, "loaded": loaded,
+    });
+    if let Some(written) = written {
+        line["written"] = written.to_string().into();
+    }
+    append(dir, &[line], now)
 }
 
 fn pending(events: &[MoveEvent]) -> Vec<&PendingMove> {

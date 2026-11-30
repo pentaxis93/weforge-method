@@ -150,7 +150,7 @@ impl Assign {
             ],
             json!({"stdout": "[]"}),
         );
-        assign.answer(&["reload", "--soft"], json!({}));
+        assign.answer(&["reload", "--soft", "--timeout", "5m"], json!({}));
         assign
     }
 
@@ -1137,7 +1137,7 @@ fn the_part_is_given_a_comment_and_a_second_assignment_adds_one_and_replaces_not
         first,
         vec![
             format!("bd --rig workshop comments add wk-abc Assigned: {BOTH} {STAMP}"),
-            "reload --soft".to_owned()
+            "reload --soft --timeout 5m".to_owned()
         ]
     );
     a.comment("wk-abc", &format!("Assigned: {BOTH} {STAMP}"));
@@ -1378,4 +1378,29 @@ fn a_kind_with_no_agent_in_the_rig_is_refused_and_nothing_is_written() {
         "{text}"
     );
     a.nothing_written();
+}
+
+#[test]
+fn an_assignment_whose_reload_is_not_answered_records_its_fragment_and_fails() {
+    // The fragment is written, and `gc session new` reads it at once, so the
+    // audit's line is written though no reload loaded it, and says so.
+    let mut a = Assign::new();
+    a.meter("claude", 20);
+    a.meter("codex", 60);
+    a.proofs(&["implement=claude-sonnet-5-5@high review=gpt-6.1-terra@high"]);
+    a.comment("wk-abc", &format!("Assigned: {BOTH} {STAMP}"));
+    a.answer(
+        &["reload", "--soft", "--timeout", "5m"],
+        json!({"code": 1, "stderr": "gc: the city is not running\n"}),
+    );
+    a.run(&["wk-abc"], 1);
+    let log = fs::read_to_string(a.city.join("state/policy.jsonl")).unwrap();
+    let applied: Vec<Value> = log
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|line| line["door"] == "applied")
+        .collect();
+    assert_eq!(applied.len(), 1, "{log}");
+    assert_eq!(applied[0]["loaded"], false, "{log}");
+    assert!(applied[0]["written"].as_str().is_some(), "{log}");
 }

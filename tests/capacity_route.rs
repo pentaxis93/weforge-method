@@ -469,7 +469,7 @@ impl Routes {
         capacity_exists: bool,
     ) {
         self.reads(json!([proof("implement", model)]));
-        self.answer(&["reload", "--soft"], reload);
+        self.answer(&["reload", "--soft", "--timeout", "5m"], reload);
         self.answer(
             &[
                 "bd", "list", "--label", "capacity", "--status", "open", "--json", "-n", "0",
@@ -916,7 +916,7 @@ fn proof_create_recorded(r: &mut Routes, rig: &str, formula: &str, pairs: &str, 
         ],
         json!({"stdout":"{\"id\":\"proof-example\"}"}),
     );
-    r.answer(&["reload", "--soft"], json!({}));
+    r.answer(&["reload", "--soft", "--timeout", "5m"], json!({}));
 }
 
 #[test]
@@ -1133,7 +1133,7 @@ fn proved_closes_removes_and_reloads() {
         ],
         json!({}),
     );
-    r.answer(&["reload", "--soft"], json!({}));
+    r.answer(&["reload", "--soft", "--timeout", "5m"], json!({}));
     let text = r.run(&["proved", "proof-example", "--merge", MERGE], 0);
     assert!(r.saved()["proofs"].as_object().unwrap().is_empty());
     assert!(!r.fragment().contains("# proof"));
@@ -1173,7 +1173,7 @@ fn a_proof_passes_at_a_proposal() {
         ],
         json!({}),
     );
-    r.answer(&["reload", "--soft"], json!({}));
+    r.answer(&["reload", "--soft", "--timeout", "5m"], json!({}));
     let text = r.run(&["proved", "proof-example", "--proposal", "42"], 0);
     assert!(r.saved()["proofs"].as_object().unwrap().is_empty());
     assert!(!r.fragment().contains("# proof"));
@@ -1301,7 +1301,7 @@ fn exactly_one_of_merge_run_and_proposal_is_taken() {
             ],
             json!({}),
         );
-        r.answer(&["reload", "--soft"], json!({}));
+        r.answer(&["reload", "--soft", "--timeout", "5m"], json!({}));
         r.run(&["proved", "proof-example", flag, value], 0);
         assert!(
             r.saved()["proofs"].as_object().unwrap().is_empty(),
@@ -1384,7 +1384,7 @@ fn failed_closes_with_its_reason() {
         ],
         json!({}),
     );
-    r.answer(&["reload", "--soft"], json!({}));
+    r.answer(&["reload", "--soft", "--timeout", "5m"], json!({}));
     r.run(
         &[
             "failed",
@@ -1549,7 +1549,7 @@ fn the_janitor_s_proof_ends_on_a_run() {
         ],
         json!({}),
     );
-    r.answer(&["reload", "--soft"], json!({}));
+    r.answer(&["reload", "--soft", "--timeout", "5m"], json!({}));
     r.run(
         &[
             "proved",
@@ -1744,7 +1744,7 @@ fn a_failed_proof_is_not_printed_as_proven() {
         ],
         json!({}),
     );
-    r.answer(&["reload", "--soft"], json!({}));
+    r.answer(&["reload", "--soft", "--timeout", "5m"], json!({}));
     let text = r.run(
         &["failed", "proof-example", "--reason", "city-capacity fix"],
         0,

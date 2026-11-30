@@ -29,7 +29,9 @@ pack's default, its provider tie, roles and formula, the reason it is given,
 and the model and effort each provider offers at that tier. It then prints the
 policy's `speed` and `second`, and names each agent of the city that no kind
 lists, except the hand's, which takes its kind from its charge. An unlisted
-agent runs at the research tier. Where gc cannot list the agents it says so
+agent runs at the research tier, on its own provider where it is Gas City's
+agent for one (see Apply), and one of a provider the table names no model on
+keeps that provider's defaults. Where gc cannot list the agents it says so
 and prints the rest.
 
 A role that matches two or more agents of one scope, a rig or the city, is
@@ -181,20 +183,48 @@ provider is given at its start: the research tier as the floor for an agent
 that names no model, the four Claude short names, and the speed and second
 model settings the table's `[policy]` makes.
 
-Once the reload is done, `apply` writes an `applied` line to the resolver's
-file, `policy.jsonl`: the time and, for each agent the city lists, the provider,
-model and effort it runs at, after the table's kinds, the standing assignment
-and any open proof. The audit holds each session to the newest such line
-before its start. `route assign` and `route prove`, `proved` and `failed` write
-the same line when they change the fragment and reload. An `applied` line that
-cannot be written makes the command fail, though the fragment is loaded. The
-resolver's file is pruned to 56 days, keeping the newest `applied` line older
-than that, which the sessions after it are still held to.
+Only a reload loads the fragment into the controller: Gas City's watch on its
+files ignores everything under a `.gc` directory, where the table's directory
+and the fragment are. A soft reload is answered at the end of the
+controller's tick, which can take minutes on a slow store, so `apply` asks gc
+to wait its own five minutes for the answer and waits as long as gc does.
+Where another reload holds it back, or gc's wait ends while the reload goes
+on, `apply` says so on standard error and asks again every three seconds, for
+up to ten minutes. Where no reload is answered in that time, or the reload
+fails otherwise, `apply` records the fragment all the same, as below, says
+that no reload loaded it, and exits `1`; run it again. It holds the routes
+lock throughout, so a route command run meanwhile waits its 30 seconds for the
+lock and fails, and is to be run again.
+
+Once the reload is answered or given up, `apply` writes an `applied` line to
+the resolver's file, `policy.jsonl`, whatever the reload did. It must:
+`gc session new`, and so every hand, reads the fragment from the files as soon
+as it is written, while a session the controller starts reads it once a reload
+loads it, at a time nothing outside the controller records, before the
+reload's answer. The line holds the time the reload was answered or given up;
+the time the fragment was written, as `written`, where its text changed;
+whether a reload was answered, as `loaded`; and, for each agent the city
+lists, the provider, model and effort it runs at, after the table's kinds, the
+standing assignment and any open proof. The audit holds each session to the
+newest such line before its start, and reads none that started while the
+fragment may or may not have been in force (see Audit). `route assign` and
+`route prove`, `proved` and `failed` reload the same way and write the same
+line, its `written` where they change the fragment's text. An `applied` line that cannot be written
+makes the command fail, though the fragment is written. The resolver's file is
+pruned to 56 days, keeping the newest `applied` line older than that, which
+the sessions after it are still held to, and the newest older one with a
+`written` whose window no older line closed, which may reach past that time.
 
 Each entry names the provider the table gives, a kind's tie or else the
 city's own, and never the provider the listing shows, which is what an earlier
 fragment left. The hand's agent is written at the research tier and names no
-provider, since a hand's kind comes from its charge.
+provider, since a hand's kind comes from its charge. Gas City adds an agent
+named for each provider of the configuration, at the city and in every rig,
+so that `gc session new <rig>/codex` starts Codex; where no kind lists it, its
+entry keeps that provider at the research tier, and no assignment or proof
+moves it. Where the table names no model on that provider, as for a provider
+the city keeps for work started by hand, the agent has no entry and keeps the
+provider's own defaults.
 
 The fragment declares the Claude and Codex providers itself, each the table
 names, on Gas City's builtin of the same name. It has to: Gas City 1.5.1 merges
@@ -230,7 +260,9 @@ city. `apply` refuses such a table where the patch is in a file it can read,
 and writes nothing.
 
 `apply` prints `wrote: <path>` and `reloaded: soft`, and `unlisted: <agent>`
-for each agent no kind lists, which runs at the research tier.
+for each agent no kind lists, which runs at the research tier, or `unlisted:
+<agent> keeps Gas City's defaults, as capacity.toml names no model on
+<provider>` for an agent of such a provider.
 
 A fragment that names an agent the configuration has since lost stops every
 command that loads the city, `gc config show` and `gc agent list` among them.
@@ -305,8 +337,24 @@ machine that is not the city's is never opened. `--since` bounds the turns read
 and takes a number and `s`, `m`, `h` or `d`; the default is `1d`.
 
 A session is held to the policy it started under, the newest `applied` line
-before its start. One that started before the first `applied` line is left out.
-What it may run is, first, what the launcher let it start as: the kind, model
+before its start. Its start is when its conversation began: the first
+`session` line the hook wrote for its key, or else the first time its record
+holds. It is never the `created_at` of Gas City's bead, which a named session,
+such as the Mayor's, keeps across every restart. One that started before the
+first `applied` line is left out. One that started in a line's window may have
+started on either policy and is `unread`: from the line's `written` to its
+`at` and two minutes more, for a harness started on the configuration before
+it to write its `session` line, or, where `loaded` is false, to the first
+later line that wrote a fragment (its `written`) or that a reload loaded (its
+`at` and two minutes more).
+
+A session Gas City lists is read on the harness its `session` line names, and
+a hand, which Gas City lists on the pack's `hand` provider, on Claude Code
+where it has none. A Codex agent's rollout begins with a copy of the history
+of the thread that started it, and a turn whose id that thread's rollout holds
+is that thread's, never the agent's.
+
+What a session may run is, first, what the launcher let it start as: the kind, model
 and effort of the `run` line it wrote, a move the Mayor made included. That
 covers a hand and a second harness a session started with `policy run`, which
 carries its parent's alias, template and Gas City id, so a `run` line belongs
@@ -342,10 +390,17 @@ other than standard where `speed = "standard"`), `a change inside the session`
 (a new model with no `switch` line) or `nothing`, for an agent no line let
 through, whose kind is `none`. A `person` line is a session whose later turns
 follow a `switch` line, a person's choice; the agents it starts afterwards
-are still held to their kinds. `unread` is a session whose record is not
-found, or whose agents' records could not be read: a directory that exists and
-cannot be listed, or a Codex agent the session names whose rollout is absent or
-does not show the session as its parent, is never taken for no agents. The last line counts each: `audit: <n> findings, <n> person, <n> unread`.
+are still held to their kinds. `unread` is a session that ran in the
+window under the policy and whose record is not found, whose start neither its
+`session` line nor its record shows, or whose agents' records could not be
+read: a directory that exists and cannot be listed, or a Codex agent the
+session names whose rollout is absent or does not show the session as its
+parent, is never taken for no agents. A session Gas City lists with no key, as
+it lists a Codex session, is `unread` unless a `session` line of its alias and
+provider, the newest written since Gas City made it, names a session this
+audit read or reported unread, with work in the window, or left out as older
+than the policy. The last line counts each: `audit: <n> findings, <n> person,
+<n> unread`.
 `audit` exits `0` whatever it finds; in a table of today's shape it says the
 city has no policy yet.
 

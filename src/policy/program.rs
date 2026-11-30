@@ -4,7 +4,8 @@ use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 
@@ -12,7 +13,7 @@ use crate::capacity::routes;
 use crate::capacity::table::{self, Shape, Table};
 use crate::capacity::{self, Env};
 use crate::clock::Utc;
-use crate::process::{Output, run_bounded};
+use crate::process::{CommandError, Output, run_bounded};
 
 use super::check;
 use super::fragment::{self, Providers};
@@ -289,17 +290,47 @@ fn show(table: &Table, city: &Path, env: &Env) -> i32 {
     }
     match listing {
         Ok(names) => {
+            // The configuration's providers say which agents are Gas City's
+            // own for a provider; where gc cannot show it, none is taken for
+            // one.
+            let providers = resolve::city_provider(city).ok().and_then(|workspace| {
+                let config = gc(city, env, &["config", "show", "--json"]).ok()?;
+                Providers::from_config(&workspace, &config.stdout).ok()
+            });
             for name in names
                 .iter()
                 .map(|name| rig_removed(name))
                 .filter(|name| unlisted(table, name))
             {
-                println!("unlisted: {name} runs at the research tier");
+                println!(
+                    "unlisted: {name} {}",
+                    unlisted_runs(table, providers.as_ref(), name)
+                );
             }
         }
         Err(reason) => println!("agents: gc cannot list the agents, so none is checked: {reason}"),
     }
     0
+}
+
+/// The provider of Gas City's agent for a provider the table names no model
+/// on: the fragment gives such an agent no entry, so it keeps that provider's
+/// own defaults.
+fn unpoliced<'a>(table: &Table, providers: Option<&Providers>, name: &'a str) -> Option<&'a str> {
+    providers
+        .and_then(|providers| fragment::provider_agent(table, providers, name))
+        .filter(|provider| fragment::policed(table, provider).is_ok_and(|policed| !policed))
+}
+
+/// What an agent no kind lists runs: the research tier, on its own provider
+/// where it is Gas City's agent for one, else that provider's own defaults.
+pub(super) fn unlisted_runs(table: &Table, providers: Option<&Providers>, name: &str) -> String {
+    match unpoliced(table, providers, name) {
+        Some(provider) => {
+            format!("keeps Gas City's defaults, as capacity.toml names no model on {provider}")
+        }
+        None => "runs at the research tier".to_owned(),
+    }
 }
 
 /// Whether no kind lists the agent, and it is not the hand's.
@@ -331,18 +362,24 @@ pub(super) fn rig_removed(qualified: &str) -> &str {
 
 /// Run `gc --city <city> <args>` and return what it printed.
 pub(super) fn gc(city: &Path, env: &Env, args: &[&str]) -> Result<Output, String> {
+    gc_command(city, env, args).map_err(|error| error.to_string())
+}
+
+/// `gc`, with its failure as the command's, so that its status and words can
+/// be told apart.
+fn gc_command(city: &Path, env: &Env, args: &[&str]) -> Result<Output, CommandError> {
+    gc_bounded(city, env, args, Duration::from_secs(35))
+}
+
+fn gc_bounded(
+    city: &Path,
+    env: &Env,
+    args: &[&str],
+    bound: Duration,
+) -> Result<Output, CommandError> {
     let mut full: Vec<OsString> = vec!["--city".into(), city.as_os_str().into()];
     full.extend(args.iter().map(OsString::from));
-    run_bounded(
-        OsStr::new("gc"),
-        &full,
-        city,
-        env,
-        &[],
-        None,
-        Duration::from_secs(35),
-    )
-    .map_err(|error| error.to_string())
+    run_bounded(OsStr::new("gc"), &full, city, env, &[], None, bound)
 }
 
 pub(super) fn parse_listing(stdout: &str) -> Result<Vec<String>, String> {
@@ -381,7 +418,10 @@ pub(super) fn read_city(city: &Path, env: &Env) -> Result<(String, String), Stri
 /// `city.toml` declares a
 /// provider the fragment declares, the fragment is written and loaded and the
 /// command fails, since Gas City keeps that declaration's model and effort
-/// over the floor.
+/// over the floor. The soft reload is waited for as long as gc waits, and
+/// asked for again while another reload holds it back or it outlasts gc's
+/// wait. The `applied` line is written whatever the reload does, saying
+/// whether one was answered; where none was, the command fails.
 fn apply(table: &Table, city: &Path, env: &Env) -> i32 {
     match apply_fragment(table, city, env) {
         Ok(()) => 0,
@@ -441,6 +481,12 @@ fn apply_fragment(table: &Table, city: &Path, env: &Env) -> Result<(), String> {
     // where the whole does not load, so that the city is left as it was.
     let previous = fs::read(&path).ok();
     routes::atomic(&path, whole.as_bytes())?;
+    // A fragment whose text did not change changes what no session starts
+    // on, so it opens no window.
+    let written = (previous.as_deref() != Some(whole.as_bytes()))
+        .then(|| Utc::now(env))
+        .transpose()
+        .map_err(|error| error.to_string())?;
     println!("wrote: {}", path.display());
     // The configuration Gas City resolves from the written files is what an
     // unnamed agent starts on, whatever gave it, so it is read at once, before
@@ -481,19 +527,37 @@ fn apply_fragment(table: &Table, city: &Path, env: &Env) -> Result<(), String> {
     if mended {
         println!("mended: the fragment named an agent the configuration lacks");
     }
-    let reload = gc(city, env, &["reload", "--soft"])
-        .map_err(|error| format!("the fragment is written and gc cannot reload: {error}"))?;
-    println!("reloaded: soft");
-    for warning in routes::drift_warnings(&reload.stderr) {
-        println!("{warning}");
+    // Gas City's watch on its files ignores everything under a `.gc`
+    // directory (`cmd/gc/controller.go`, `shouldIgnoreConfigWatchEvent`),
+    // where the table's directory and its fragment are, so only a reload
+    // loads the fragment, and apply waits for one as long as gc does.
+    let reload = soft_reload(city, env);
+    match &reload {
+        Ok((output, _)) => {
+            println!("reloaded: soft");
+            for warning in routes::drift_warnings(&output.stderr) {
+                println!("{warning}");
+            }
+        }
+        Err(error) => eprintln!("policy: gc reload --soft was not answered: {error}"),
     }
+    let loaded = reload.is_ok();
+    let now = match &reload {
+        Ok((_, answered)) => *answered,
+        Err(_) => Utc::now(env).map_err(|error| error.to_string())?,
+    };
     // The audit holds a session to the line of the policy that stood at its
-    // start, so the line is written once the reload is done and it stands. A
-    // line that cannot be written is an error, never a policy said to be
-    // applied that the audit has no record of.
-    let now = Utc::now(env).map_err(|error| error.to_string())?;
-    record::applied(&dir, held, now).map_err(|error| {
-        format!("the fragment is loaded and the audit's record of it cannot be written: {error}")
+    // start. A session `gc session new` starts, a hand's among them, reads
+    // the fragment from the files once it is written, and one the controller
+    // starts reads it once a reload loads it, at a time no one outside the
+    // controller sees, before the reload's answer. So the line is written
+    // whatever the reload does, with the time the fragment was written and
+    // whether a reload was answered, and the audit holds no session that
+    // started between the write and that answer, or after a write no answer
+    // followed, to either policy. A line that cannot be written is an error,
+    // never a policy written that the audit has no record of.
+    record::applied(&dir, held, written, loaded, now).map_err(|error| {
+        format!("the fragment is written and the audit's record of it cannot be: {error}")
     })?;
     println!("recorded: applied");
     let unlisted_names: BTreeSet<&str> = listing
@@ -502,12 +566,91 @@ fn apply_fragment(table: &Table, city: &Path, env: &Env) -> Result<(), String> {
         .filter(|name| unlisted(table, name))
         .collect();
     for name in unlisted_names {
-        println!("unlisted: {name}");
+        match unpoliced(table, Some(&providers), name) {
+            Some(_) => println!(
+                "unlisted: {name} {}",
+                unlisted_runs(table, Some(&providers), name)
+            ),
+            None => println!("unlisted: {name}"),
+        }
+    }
+    if let Err(error) = reload {
+        return Err(format!(
+            "the fragment is written and recorded, and no reload loaded it: the controller \
+             starts sessions on it at its next reload, and the audit reads none started \
+             until apply or a route command records a reload answered; run apply again: \
+             {error}"
+        ));
     }
     if lost.is_empty() {
         Ok(())
     } else {
         Err("the fragment is loaded and the providers' floor is not in force".into())
+    }
+}
+
+/// How long gc is asked to wait for a soft reload to finish, which is its own
+/// default (`cmd/gc/cmd_reload.go`).
+const RELOAD_WAIT: &str = "5m";
+
+/// The bound on one ask for a soft reload: gc's wait, the two minutes and ten
+/// seconds gc gives the controller to take the request on top of it
+/// (`reloadControlReadTimeout`), and a margin. A soft reload's answer comes at
+/// the end of the controller's tick, which can take minutes on a slow store,
+/// so the bound is gc's own and never shorter.
+const RELOAD_BOUND: Duration = Duration::from_secs(300 + 130 + 20);
+
+/// How long a reload is asked for again while another holds it back.
+const RELOAD_LIMIT: Duration = Duration::from_secs(600);
+
+/// How long to wait before asking again when another reload holds it back.
+const RELOAD_PAUSE: Duration = Duration::from_secs(3);
+
+/// What gc answers a reload asked for while another is running.
+const IN_PROGRESS: &str = "another reload is already in progress";
+
+/// What gc answers when its own wait for a reload ends first.
+const NOT_FINISHED: &str = "Reload did not finish before timeout";
+
+/// `gc reload --soft`, waited for as long as gc itself waits, and asked again
+/// while another reload holds it back, or when gc's wait or this one's bound
+/// ends first, since that reload goes on and the next ask is taken once it
+/// is done, until one is answered or `RELOAD_LIMIT` passes. Returns gc's
+/// output and the time its answer came: by then the controller has loaded
+/// the configuration the answered ask found, since the tick that answers a
+/// reload loads it first. Any other failure is returned at once.
+pub(crate) fn soft_reload(city: &Path, env: &Env) -> Result<(Output, Utc), String> {
+    let deadline = Instant::now() + RELOAD_LIMIT;
+    loop {
+        let error = match gc_bounded(
+            city,
+            env,
+            &["reload", "--soft", "--timeout", RELOAD_WAIT],
+            RELOAD_BOUND,
+        ) {
+            Ok(output) => {
+                let answered = Utc::now(env).map_err(|error| error.to_string())?;
+                return Ok((output, answered));
+            }
+            Err(error) => error,
+        };
+        let why = if error.output.contains(IN_PROGRESS) {
+            "another reload is in progress"
+        } else if error.output.contains(NOT_FINISHED)
+            || (error.status == -1 && error.output.starts_with("timed out"))
+        {
+            "the reload did not finish within gc's wait"
+        } else {
+            return Err(error.to_string());
+        };
+        if Instant::now() + RELOAD_PAUSE >= deadline {
+            return Err(format!(
+                "{error}; no soft reload was answered in {}s of asking",
+                RELOAD_LIMIT.as_secs()
+            ));
+        }
+        eprintln!("policy: {why}, so the soft reload is asked for again");
+        thread::sleep(RELOAD_PAUSE);
     }
 }
 

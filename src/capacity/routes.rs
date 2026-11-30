@@ -851,24 +851,27 @@ pub(super) struct Ctx {
     pub(super) providers: Providers,
 }
 
-fn fragment(table: &Table, state: &State, dir: &Path, ctx: Option<&Ctx>) -> Result<(), String> {
+/// Write the fragment where its text changed: whether it did.
+fn fragment(table: &Table, state: &State, dir: &Path, ctx: Option<&Ctx>) -> Result<bool, String> {
     let rendered = match ctx {
         Some(ctx) => policy_fragment::render(table, state, &ctx.agents, &ctx.providers)?,
         None => render(table, state),
     };
     let path = fragment_path(dir);
-    if fs::read_to_string(&path).ok().as_deref() != Some(rendered.as_str()) {
-        atomic(&path, rendered.as_bytes())?;
+    if fs::read_to_string(&path).ok().as_deref() == Some(rendered.as_str()) {
+        return Ok(false);
     }
-    Ok(())
+    atomic(&path, rendered.as_bytes())?;
+    Ok(true)
 }
 
+/// Save the state and the fragment: whether the fragment's text changed.
 pub(super) fn save(
     table: &Table,
     state: &State,
     dir: &Path,
     ctx: Option<&Ctx>,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let bytes = serde_json::to_vec(state).map_err(|_| "cannot serialize routes state")?;
     atomic(&dir.join("routes.json"), &bytes)?;
     fragment(table, state, dir, ctx)
@@ -945,45 +948,56 @@ impl Gc<'_> {
             None
         }
     }
-    /// Reload softly. Whether the reload was done.
-    pub(super) fn reload(&mut self) -> bool {
-        let Some(output) = self.call(&["reload", "--soft"]) else {
-            return false;
+    /// Reload softly, as `policy apply` does: when the reload was answered,
+    /// or none where it was not done.
+    pub(super) fn reload(&mut self) -> Option<Utc> {
+        let (output, asked) = match crate::policy::program::soft_reload(self.city, self.env) {
+            Ok(done) => done,
+            Err(error) => {
+                self.failed = true;
+                eprintln!("route: gc reload failed: {error}");
+                return None;
+            }
         };
         println!("reloaded: soft");
         for warning in drift_warnings(&output.stderr) {
             println!("{warning}");
         }
-        true
+        Some(asked)
     }
 
-    /// Reload after the fragment was written from `state`, and in a city of
-    /// the policy's shape record what each agent now runs as an `applied`
-    /// line, which the audit holds later sessions to. The line is written
-    /// only once the reload is done; one that cannot be written fails the
-    /// command, as a reload that cannot be done does.
+    /// Reload after the fragment was written from `state` at `written`, where
+    /// its text changed, and
+    /// in a city of the policy's shape record what each agent now runs as an
+    /// `applied` line, which the audit holds later sessions to, as `policy
+    /// apply` records it: whatever the reload does, saying whether one was
+    /// answered. A reload not answered, or a line that cannot be written,
+    /// fails the command.
     pub(super) fn reload_applied(
         &mut self,
         table: &Table,
         state: &State,
         dir: &Path,
         ctx: Option<&Ctx>,
+        written: Option<Utc>,
     ) {
-        if !self.reload() {
-            return;
-        }
+        let answered = self.reload();
         let Some(ctx) = ctx.filter(|_| table.shape() != Shape::Groups) else {
             return;
         };
         let recorded = policy_fragment::applied(table, state, &ctx.agents, &ctx.providers)
             .and_then(|held| {
-                let now = Utc::now(self.env).map_err(|error| error.to_string())?;
-                crate::policy::record::applied(dir, held, now).map_err(|error| error.to_string())
+                let now = match answered {
+                    Some(answered) => answered,
+                    None => Utc::now(self.env).map_err(|error| error.to_string())?,
+                };
+                crate::policy::record::applied(dir, held, written, answered.is_some(), now)
+                    .map_err(|error| error.to_string())
             });
         if let Err(error) = recorded {
             self.failed = true;
             eprintln!(
-                "route: the fragment is loaded and the audit's record of it cannot be written: {error}"
+                "route: the fragment is written and the audit's record of it cannot be: {error}"
             );
         }
     }
@@ -1417,9 +1431,13 @@ fn open_proof(
             pairs,
         },
     );
-    save(table, state, dir, ctx)?;
+    let changed = save(table, state, dir, ctx)?;
+    let written = changed
+        .then(|| Utc::now(gc.env))
+        .transpose()
+        .map_err(|error| error.to_string())?;
     println!("opened: route-proof {id}");
-    gc.reload_applied(table, state, dir, ctx);
+    gc.reload_applied(table, state, dir, ctx, written);
     println!("sling: {formula} in {rig}, alone, until the proof ends");
     Ok(false)
 }
@@ -1847,9 +1865,13 @@ fn finish(
         .proofs
         .remove(task)
         .expect("proof was validated under the lock");
-    save(table, state, dir, ctx)?;
+    let changed = save(table, state, dir, ctx)?;
+    let written = changed
+        .then(|| Utc::now(gc.env))
+        .transpose()
+        .map_err(|error| error.to_string())?;
     println!("closed: route-proof {task} {result}");
     println!("removed: proof entries in {}", proof.rig);
-    gc.reload_applied(table, state, dir, ctx);
+    gc.reload_applied(table, state, dir, ctx, written);
     Ok(true)
 }

@@ -16,7 +16,9 @@ use crate::capacity::routes;
 use crate::capacity::table::{Class, Shape, Table};
 
 use super::fragment::{self, Providers};
-use super::program::{LACKS, orphaned_patches, parse_listing, read_city, rig_removed, unlisted};
+use super::program::{
+    LACKS, orphaned_patches, parse_listing, read_city, rig_removed, unlisted, unlisted_runs,
+};
 use super::resolve::{self, city_provider};
 use super::{TIERS, ambiguous_roles, matches_role};
 
@@ -139,10 +141,14 @@ fn listing_findings(
         }
     };
     let names: BTreeSet<&str> = listing.iter().map(|name| rig_removed(name)).collect();
+    let providers = city_provider(city)
+        .ok()
+        .and_then(|workspace| Providers::from_config(&workspace, config).ok());
     for name in names.iter().filter(|name| unlisted(table, name)) {
-        found
-            .warnings
-            .push(format!("unlisted: {name} runs at the research tier"));
+        found.warnings.push(format!(
+            "unlisted: {name} {}",
+            unlisted_runs(table, providers.as_ref(), name)
+        ));
     }
     for (kind, entry) in &table.kinds {
         for role in &entry.roles {

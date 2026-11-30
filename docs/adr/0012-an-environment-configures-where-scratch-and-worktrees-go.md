@@ -6,6 +6,8 @@ Date: 2026-09-30
 
 Proposed
 
+Amended 2026-11-30 by [ADR 0039](0039-a-closed-change-s-scratch-is-removed-and-a-filling-share-is-told.md): the close's sweep removes what a closed change keeps under the scratch directory, named by its slug, and the wake tells the Mayor when the scratch share fills; both read `scratch` from this configuration.
+
 ## Context
 
 The methodologies tell agents to work in an isolated worktree and say nothing

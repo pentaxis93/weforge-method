@@ -84,6 +84,7 @@ and never asks for routed work. It runs no formula and never drains: it never
 acknowledges a drain. It sends nothing to `human`. A hand that ships its own work
 ends with `gc weforge-method close hand` after its mail; any other hand is
 closed by whoever merges its work, and a hand removes nothing else of itself.
+Its scratch goes under its change's slug, by `gc weforge-method close --help`.
 
 ## The store
 

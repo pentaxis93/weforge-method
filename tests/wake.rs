@@ -69,11 +69,22 @@ impl WakeTest {
             self.supervisor.endpoint.port.to_string(),
         );
         env.insert("STUB_NUDGES".into(), self.nudge_log().display().to_string());
+        // The environment's workspace configuration, absent unless a test
+        // writes it, so that no run reads the account's own scratch share.
+        env.insert(
+            "WEFORGE_WORKSPACE_SETTINGS".into(),
+            self.workspace().display().to_string(),
+        );
         let mut command = Command::new(
             Path::new(env!("CARGO_BIN_EXE_weforge-test-double")).with_file_name("weforge-wake"),
         );
         command.current_dir(&self.city).env_clear().envs(env);
         command
+    }
+
+    /// The file the wake reads as the environment's workspace configuration.
+    fn workspace(&self) -> PathBuf {
+        self.h.root.path().join("workspace.toml")
     }
 
     fn nudge_log(&self) -> PathBuf {
@@ -7150,4 +7161,52 @@ fn readings_that_cannot_be_read_are_told() {
         room_sends(&t),
         [("mayor".into(), wake_key("meter-stopped", "readings"))]
     );
+}
+
+#[test]
+fn the_scratch_share_is_told_at_its_line_and_not_below() {
+    let mut t = WakeTest::new();
+    let share = t.h.root.path().join("share");
+    fs::create_dir(&share).unwrap();
+    fs::write(
+        t.workspace(),
+        format!("format_version = 1\nscratch = \"{}\"\n", share.display()),
+    )
+    .unwrap();
+    // The share is the test's own file system, whose fill the run reads as
+    // the test does.
+    let percent = weforge_method::workspace::fill(&share).unwrap().percent();
+    let told: &[&str] = if percent >= 70 {
+        &["scratch-share"]
+    } else {
+        &[]
+    };
+    success(&run_doctor(&mut t, &[], told, None));
+    let sends = doctor_mails(&t);
+    assert_eq!(sends.len(), told.len(), "{percent}: {sends:?}");
+    if let Some(name) = told.first() {
+        let send = mail_for(&sends, "doctor", name);
+        let body = &send[send.iter().position(|arg| arg == "-m").unwrap() + 1];
+        assert!(body.contains(&format!("{percent} percent full")), "{body}");
+    }
+}
+
+#[test]
+fn a_scratch_share_that_cannot_be_read_fails_the_run_and_mails_nothing() {
+    let mut t = WakeTest::new();
+    let share = t.h.root.path().join("no-share");
+    fs::write(
+        t.workspace(),
+        format!("format_version = 1\nscratch = \"{}\"\n", share.display()),
+    )
+    .unwrap();
+    let output = run_doctor(&mut t, &[], &[], None);
+    assert_eq!(output.status.code(), Some(1), "{}", stdout(&output));
+    let said = format!(
+        "{}{}",
+        stdout(&output),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(said.contains("scratch-share: "), "{said}");
+    assert!(doctor_mails(&t).is_empty());
 }

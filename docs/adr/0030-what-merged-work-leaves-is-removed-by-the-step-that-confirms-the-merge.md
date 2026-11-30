@@ -8,6 +8,8 @@ Proposed
 
 Amends ADR [11](0011-discarded-work-is-deleted-not-archived.md).
 
+Amended 2026-11-30 by [ADR 0039](0039-a-closed-change-s-scratch-is-removed-and-a-filling-share-is-told.md): the sweep also removes what a closed change keeps under the environment's scratch directory.
+
 ## Context
 
 [ADR 0011](0011-discarded-work-is-deleted-not-archived.md) decided that what a

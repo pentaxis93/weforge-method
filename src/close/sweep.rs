@@ -20,12 +20,14 @@
 //! 8. a directory under a worktrees root that holds nothing but litter;
 //! 9. the store processes of a scope that is no longer the city's or a rig's;
 //! 10. the pack cache's unreferenced clones;
-//! 11. each rig's checkout, brought level, and the litter's exclusion.
+//! 11. each rig's checkout, brought level, and the litter's exclusion;
+//! 12. what a closed change keeps under the environment's scratch directory.
 //!
-//! It never removes a worktree an open session or an open bead names, or
-//! anything holding a commit the default branch does not hold, and says what
-//! it left. No step deletes a ref under `refs/weforge/replaced/`: such a ref
-//! keeps history an owner's merge replaced, and is the Mayor's to delete.
+//! It never removes a worktree or a change's scratch that an open session or
+//! an open bead names, a change's scratch a process works in, or anything
+//! holding a commit the default branch does not hold, and says what it left.
+//! No step deletes a ref under `refs/weforge/replaced/`: such a ref keeps
+//! history an owner's merge replaced, and is the Mayor's to delete.
 //!
 //! With `--dry-run` it prints `would-remove:`, `would-close:`,
 //! `would-record:` and `would-move:` in place of the acting lines, and
@@ -36,7 +38,7 @@
 //! a read it needs failed before any change; 2 invalid arguments.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::fmt::Display;
 use std::fs;
@@ -54,6 +56,7 @@ use super::{
 use crate::hand::Stop;
 use crate::litter::{LITTER, only_litter};
 use crate::wait;
+use crate::workspace;
 
 /// The process table a sweep reads, `/proc` unless `WEFORGE_CLOSE_PROC` names
 /// another directory laid out the same way (the tests fill it).
@@ -118,6 +121,11 @@ struct Sweep<'a> {
     open_parts: Vec<OpenPart>,
     /// The working directories the builds' helper roots record, by real path.
     artifact_roots: RefCell<Vec<PathBuf>>,
+    /// The environment's scratch directory, where its configuration names one.
+    scratch: Option<PathBuf>,
+    /// Each slug a change's epic carries, and whether every epic carrying it is
+    /// closed: an epic with no parent, in the city's scope or a rig's.
+    changes: HashMap<String, bool>,
 }
 
 fn sweep(dry: bool, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
@@ -136,6 +144,8 @@ fn sweep(dry: bool, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
         busy: Busy::default(),
         open_parts: Vec::new(),
         artifact_roots: RefCell::new(Vec::new()),
+        scratch: None,
+        changes: HashMap::new(),
     };
     s.read()?;
     s.builds();
@@ -149,6 +159,7 @@ fn sweep(dry: bool, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
     s.store_processes();
     s.pack_cache();
     s.checkouts();
+    s.scratch();
     Ok(s.failed.get())
 }
 
@@ -200,8 +211,14 @@ impl Sweep<'_> {
         self.add_root(&city.join(".gc/worktrees"));
         self.find_foreign_repositories();
 
+        match workspace::scratch(self.env) {
+            Ok(scratch) => self.scratch = scratch,
+            Err(error) => self.fail("scratch", error),
+        }
+
         let sessions = self.store(None).json(&["session", "list", "--json"])?;
         self.busy.add_sessions(&sessions, |_| false);
+        self.add_hands(&sessions);
 
         let scopes: Vec<Option<String>> = self.repos.iter().map(|repo| repo.rig.clone()).collect();
         let mut seen = HashSet::new();
@@ -218,6 +235,20 @@ impl Sweep<'_> {
                 Busy::OPEN_TASKS,
             ])?;
             self.busy.add_tasks(&beads, |_| false);
+            self.add_live(&beads);
+            if self.scratch.is_some() {
+                let epics = self.store(rig.as_deref()).bd_json(&[
+                    "list",
+                    "--json",
+                    "-n",
+                    "0",
+                    "--type",
+                    "epic",
+                    "--no-parent",
+                    "--all",
+                ])?;
+                self.add_changes(&epics);
+            }
             for bead in beads.as_array().into_iter().flatten() {
                 if waits(bead) {
                     continue;
@@ -254,6 +285,48 @@ impl Sweep<'_> {
             self.repos[index].branches = branches;
         }
         Ok(())
+    }
+
+    /// Record the slugs that the epics of `list` (`bd list --json`) carry, and
+    /// whether each epic is closed. Only a label of a slug's shape is a slug
+    /// ([`is_slug`]), so neither `member:<repo>` nor a one-word label is.
+    fn add_changes(&mut self, list: &Value) {
+        for epic in list.as_array().into_iter().flatten() {
+            let closed = text(epic, "status") == Some("closed");
+            for slug in slugs(epic) {
+                let all = self.changes.entry(slug.to_string()).or_insert(true);
+                *all &= closed;
+            }
+        }
+    }
+
+    /// Mark live each slug that an open bead of `list` carries, of any type: a
+    /// part or a task still open keeps its change's scratch, whatever its
+    /// epic says.
+    fn add_live(&mut self, list: &Value) {
+        for bead in list.as_array().into_iter().flatten() {
+            for slug in slugs(bead) {
+                self.changes.insert(slug.to_string(), false);
+            }
+        }
+    }
+
+    /// Mark live the slug of each open hand session in `list` (`gc session
+    /// list --json`), its alias less any rig and `weforge-method.`: a hand's
+    /// scratch under its own slug is its own while it is open.
+    fn add_hands(&mut self, list: &Value) {
+        for session in list["sessions"].as_array().into_iter().flatten() {
+            if session["closed"].as_bool() == Some(true) {
+                continue;
+            }
+            let Some(alias) = text(session, "alias") else {
+                continue;
+            };
+            let name = alias.rsplit('/').next().unwrap_or(alias);
+            if let Some(slug) = name.strip_prefix(HAND_PREFIX).filter(|slug| is_slug(slug)) {
+                self.changes.insert(slug.to_string(), false);
+            }
+        }
     }
 
     fn add_root(&mut self, root: &Path) {
@@ -1135,6 +1208,101 @@ impl Sweep<'_> {
         }
         Ok(())
     }
+
+    // 12. A closed change's scratch.
+
+    /// Remove each entry directly under the scratch directory that a closed
+    /// change owns: its name is the change's slug, or the slug and a suffix
+    /// set apart by `-` or `.`, the longest slug that matches owning it, and
+    /// every epic carrying that slug is closed. An entry an open session or
+    /// an open task names, or that a process works in or names, is left.
+    fn scratch(&self) {
+        let Some(dir) = &self.scratch else {
+            return;
+        };
+        let mut used: Option<Vec<PathBuf>> = None;
+        for entry in children(dir) {
+            let Some(name) = entry.file_name().and_then(OsStr::to_str) else {
+                continue;
+            };
+            let Some(slug) = owner(name, &self.changes) else {
+                continue;
+            };
+            if !self.changes[slug] {
+                continue;
+            }
+            if let Some(why) = self.guard(&entry) {
+                say(&format!("left: scratch {}: {why}", entry.display()));
+                continue;
+            }
+            let used = used.get_or_insert_with(|| self.paths_in_use());
+            let path = real(&entry);
+            if used
+                .iter()
+                .any(|held| held.starts_with(&path) || held.starts_with(&entry))
+            {
+                say(&format!(
+                    "left: scratch {}: a process works in it",
+                    entry.display()
+                ));
+                continue;
+            }
+            if self.dry {
+                say(&format!("would-remove: scratch {}", entry.display()));
+                continue;
+            }
+            let removed = match fs::symlink_metadata(&entry) {
+                Ok(metadata) if metadata.is_dir() => fs::remove_dir_all(&entry),
+                Ok(_) => fs::remove_file(&entry),
+                Err(error) => Err(error),
+            };
+            match removed {
+                Ok(()) => say(&format!("removed: scratch {}", entry.display())),
+                Err(error) => self.fail(&format!("scratch {}", entry.display()), error),
+            }
+        }
+    }
+
+    /// The paths the running processes work in or name: each one's working
+    /// directory and each absolute path among its arguments, an argument's
+    /// value after `=` among them, from the process table. A process whose
+    /// directory cannot be read is not this account's, and is not counted.
+    fn paths_in_use(&self) -> Vec<PathBuf> {
+        let proc = self
+            .env
+            .get(OsStr::new(PROC))
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("/proc"));
+        let mut paths = Vec::new();
+        for entry in children(&proc) {
+            if entry
+                .file_name()
+                .and_then(OsStr::to_str)
+                .and_then(|name| name.parse::<i32>().ok())
+                .is_none()
+            {
+                continue;
+            }
+            if let Ok(cwd) = fs::read_link(entry.join("cwd")) {
+                paths.push(cwd);
+            }
+            if let Ok(bytes) = fs::read(entry.join("cmdline")) {
+                paths.extend(
+                    bytes
+                        .split(|byte| *byte == 0)
+                        .map(String::from_utf8_lossy)
+                        .flat_map(|arg| {
+                            let value = arg.split_once('=').map(|(_, value)| value.to_string());
+                            [Some(arg.into_owned()), value]
+                        })
+                        .flatten()
+                        .map(PathBuf::from)
+                        .filter(|arg| arg.is_absolute()),
+                );
+            }
+        }
+        paths
+    }
 }
 
 impl Repo {
@@ -1149,7 +1317,44 @@ impl Repo {
     }
 }
 
-/// The directories directly inside `dir`, by path; none when it cannot be read.
+/// The slug among `changes` that owns the scratch entry `name`: the longest
+/// that is `name`, or that `name` continues with `-` or `.`.
+fn owner<'a>(name: &str, changes: &'a HashMap<String, bool>) -> Option<&'a str> {
+    changes
+        .keys()
+        .filter(|slug| {
+            name.strip_prefix(slug.as_str())
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with(['-', '.']))
+        })
+        .max_by_key(|slug| slug.len())
+        .map(String::as_str)
+}
+
+/// The slugs among a bead's labels.
+fn slugs(bead: &Value) -> impl Iterator<Item = &str> {
+    bead["labels"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|label| is_slug(label))
+}
+
+/// Whether `label` has a slug's shape, as weforge-commons' CONTRIBUTING gives
+/// it: two words or more in kebab case, lowercase letters and digits joined by
+/// single hyphens. A one-word label, such as `finding`, or `archive` were one
+/// given, is never a change's slug, so it owns no scratch.
+fn is_slug(label: &str) -> bool {
+    label.contains('-')
+        && label.split('-').all(|word| {
+            !word.is_empty()
+                && word
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        })
+}
+
+/// The entries directly inside `dir`, by path; none when it cannot be read.
 fn children(dir: &Path) -> Vec<PathBuf> {
     let mut found: Vec<PathBuf> = fs::read_dir(dir)
         .into_iter()

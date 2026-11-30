@@ -14,8 +14,10 @@ through merge and delivery.
 - **First release:** `v0.1.0`, versioned as [ADR 0002](adr/0002-release-with-semantic-versioning.md)
   describes, with its public API declared: the pack's import name, commands,
   programs' contracts and skills' names.
-- **The workspace configuration:** deciding whether and how the pack reads
-  `~/.config/weforge/workspace.toml`, which has no reader here.
+- **The workspace configuration:** deciding whether the pack reads
+  `~/.config/weforge/workspace.toml`'s `worktrees`, which has no reader here;
+  its `scratch` is read by the close's sweep and the wake's doctor run
+  ([ADR 0039](adr/0039-a-closed-change-s-scratch-is-removed-and-a-filling-share-is-told.md)).
 - **The remote work app:** the operator's phone and watch app, through which they
   see the city's state at a glance and act. It replaces the channel's carrier,
   currently a Healthchecks check, and leaves the tool, the message, the
@@ -153,6 +155,11 @@ through merge and delivery.
   decision recorded on the bead. publish's pointers and `ship` run it after a
   confirmed merge, and `gc weforge-method close sweep` follows `gc rig remove`
   ([ADR 0030](adr/0030-what-merged-work-leaves-is-removed-by-the-step-that-confirms-the-merge.md)).
+  The sweep also removes what a closed change keeps under the environment's
+  scratch directory, named by its slug, and the Mayor runs it after closing a
+  change's epic; the wake's doctor run tells the Mayor when the scratch share
+  is 70 percent full
+  ([ADR 0039](adr/0039-a-closed-change-s-scratch-is-removed-and-a-filling-share-is-told.md)).
   The `left-behind` check reports what a sweep would remove.
 - The forge contract's `delete-ref` and `branches`: `weforge-forge delete-ref`
   deletes one ref only while the forge holds the leased commit, and `branches`

@@ -488,6 +488,11 @@ impl Fixture {
         );
     }
 
+    /// The file the sweep reads as the environment's workspace configuration.
+    fn workspace(&self) -> PathBuf {
+        self.h.root.path().join("workspace.toml")
+    }
+
     fn run(&self, args: &[&str]) -> Output {
         let fixture = self.h.root.path().join("fixture.json");
         fs::write(&fixture, Value::Object(self.answers.clone()).to_string()).unwrap();
@@ -504,6 +509,12 @@ impl Fixture {
         env.insert("GC_CITY".into(), self.city.display().to_string());
         env.insert("STUB_FIXTURE".into(), fixture.display().to_string());
         env.insert("STUB_LOG".into(), self.h.log.display().to_string());
+        // The environment's workspace configuration, absent unless a test
+        // writes it, so that no run reads the account's own.
+        env.insert(
+            "WEFORGE_WORKSPACE_SETTINGS".into(),
+            self.workspace().display().to_string(),
+        );
         env.extend(self.env.clone());
         Command::new("sh")
             .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("commands/close/run.sh"))
@@ -1765,4 +1776,201 @@ fn a_checkout_past_a_confirmed_build_s_merged_commit_is_level() {
         "{lines:#?}"
     );
     line_at(&lines, &format!("would-close: part {PART}"));
+}
+
+impl Fixture {
+    /// Have the environment keep scratch at `<root>/scratch`, and answer the
+    /// sweep's read of the change epics, the city's `city` and the rig's `rig`,
+    /// once. The directory is returned by its real path.
+    fn scratch(&mut self, city: &Value, rig: &Value) -> PathBuf {
+        let scratch = self.h.root.path().canonicalize().unwrap().join("scratch");
+        fs::create_dir_all(&scratch).unwrap();
+        fs::write(
+            self.workspace(),
+            format!(
+                "format_version = 1\nscratch = \"{}\"\nworktrees = \"/elsewhere\"\n",
+                scratch.display()
+            ),
+        )
+        .unwrap();
+        let epics = [
+            "list",
+            "--json",
+            "-n",
+            "0",
+            "--type",
+            "epic",
+            "--no-parent",
+            "--all",
+        ];
+        let mut in_rig = vec!["bd", "--rig", RIG];
+        in_rig.extend(epics);
+        self.gc(&in_rig, &rig.to_string(), 0);
+        let mut in_city = vec!["bd"];
+        in_city.extend(epics);
+        self.gc(&in_city, &city.to_string(), 0);
+        scratch
+    }
+}
+
+fn epic(id: &str, status: &str, labels: &[&str]) -> Value {
+    json!({"id": id, "status": status, "labels": labels, "parent": null})
+}
+
+#[test]
+fn a_closed_change_s_scratch_is_removed_and_no_other() {
+    let mut f = Fixture::base();
+    let city = json!([
+        epic("e-1", "closed", &["old-change"]),
+        epic("e-2", "open", &["live-change"]),
+        epic("e-3", "closed", &["split-change"]),
+        epic("e-4", "closed", &["held-change"]),
+        epic("e-5", "closed", &["task-change"]),
+        epic("e-7", "closed", &["named-change"]),
+        // An open change whose slug begins as a closed one's does, and a
+        // closed epic's one-word label, which is no slug.
+        epic("e-6", "open", &["old-change-two"]),
+        epic("e-8", "closed", &["archive", "build-cache"]),
+    ]);
+    let rig = json!([]);
+    // A part of `split-change` is open in the rig's scope, beneath its closed
+    // epic; its member label is no slug.
+    f.open
+        .push(json!({"id": "p-1", "status": "open", "parent": "e-3",
+        "labels": ["split-change", "member:repo"], "metadata": {}}));
+    // An open hand works under its own slug, which begins as a closed
+    // change's.
+    f.sessions.push(json!({"id": "s-1", "closed": false,
+        "alias": "rig/weforge-method.old-change-probe", "work_dir": "/elsewhere"}));
+    let root = f.h.root.path().canonicalize().unwrap();
+    let scratch = root.join("scratch");
+    let make = |name: &str| {
+        let dir = scratch.join(name);
+        fs::create_dir_all(dir.join("deep")).unwrap();
+        fs::write(dir.join("deep/file"), "kept work\n").unwrap();
+        dir
+    };
+    let removed = [
+        make("old-change"),
+        make("old-change-plan"),
+        scratch.join("old-change.log"),
+    ];
+    fs::write(&removed[2], "a log\n").unwrap();
+    let kept = [
+        make("old-changes"),
+        make("old-change-two"),
+        make("old-change-two-notes"),
+        make("old-change-probe"),
+        make("live-change"),
+        make("split-change"),
+        make("archive"),
+        make("member:repo"),
+    ];
+    let held = make("held-change");
+    let named = make("named-change");
+    let tasked = make("task-change");
+    // A process works below `held-change`; the table names its directory.
+    let proc = root.join("proc");
+    fs::create_dir_all(proc.join("4242")).unwrap();
+    fs::write(proc.join("4242/cmdline"), "measure\0").unwrap();
+    symlink(held.join("deep"), proc.join("4242/cwd")).unwrap();
+    // Another names a file below `named-change` as an option's value.
+    fs::create_dir_all(proc.join("4343")).unwrap();
+    let option = format!("serve\0--config={}\0", named.join("deep/file").display());
+    fs::write(proc.join("4343/cmdline"), option).unwrap();
+    f.env
+        .insert("WEFORGE_CLOSE_PROC".into(), proc.display().to_string());
+    // An open task works below `task-change`.
+    f.open.push(json!({"id": "t-1", "status": "open",
+        "metadata": {"work_dir": tasked.join("deep").display().to_string()}}));
+
+    f.reads();
+    f.scratch(&city, &rig);
+    let lines = f.dry_run();
+    for path in &removed {
+        line_at(&lines, &format!("would-remove: scratch {}", path.display()));
+        assert!(path.exists(), "{} was removed", path.display());
+    }
+
+    f.reads();
+    f.scratch(&city, &rig);
+    f.closing_calls();
+    let output = f.run(&["sweep"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    for path in &removed {
+        line_at(&lines, &format!("removed: scratch {}", path.display()));
+        assert!(!path.exists(), "{} was kept", path.display());
+    }
+    line_at(
+        &lines,
+        &format!("left: scratch {}: a process works in it", held.display()),
+    );
+    line_at(
+        &lines,
+        &format!("left: scratch {}: a process works in it", named.display()),
+    );
+    line_at(
+        &lines,
+        &format!("left: scratch {}: an open task names it", tasked.display()),
+    );
+    for path in kept.iter().chain([&held, &named, &tasked]) {
+        assert!(
+            path.join("deep/file").exists(),
+            "{} was removed",
+            path.display()
+        );
+    }
+    // An entry no rule removes is not named: only the closed changes' are.
+    let said: Vec<&String> = lines
+        .iter()
+        .filter(|line| line.contains("scratch "))
+        .collect();
+    assert_eq!(said.len(), 6, "{said:#?}");
+}
+
+#[test]
+fn without_a_scratch_directory_no_epic_is_read() {
+    let mut f = Fixture::base();
+    // A configuration that names only the worktrees.
+    fs::write(
+        f.workspace(),
+        "format_version = 1\nworktrees = \"/elsewhere\"\n",
+    )
+    .unwrap();
+    f.reads();
+    f.closing_calls();
+    let output = f.run(&["sweep"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        !f.calls()
+            .iter()
+            .any(|(_, args)| args.iter().any(|arg| arg == "epic")),
+        "{:?}",
+        f.calls()
+    );
+}
+
+#[test]
+fn a_configuration_that_breaks_the_format_fails_the_sweep_after_its_steps() {
+    let mut f = Fixture::base();
+    fs::write(f.workspace(), "format_version = 2\nscratch = \"/s\"\n").unwrap();
+    f.reads();
+    f.closing_calls();
+    let output = f.run(&["sweep"]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("close sweep: scratch: "),
+        "{}",
+        stderr(&output)
+    );
+    // The other steps ran: Gas City's prune was asked for.
+    assert!(
+        f.calls()
+            .iter()
+            .any(|(_, args)| args.iter().any(|arg| arg == "--apply")),
+        "{:?}",
+        f.calls()
+    );
 }

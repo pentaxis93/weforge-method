@@ -31,6 +31,7 @@ pub mod wait;
 pub mod wake;
 pub mod watchdog;
 pub mod workflow;
+pub mod workspace;
 
 /// The `--from` of every mail the pack's orders send: the bridge's, the
 /// watchdog's and the wake's. An order runs in no session, and `gc mail send`

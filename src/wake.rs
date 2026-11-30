@@ -46,6 +46,7 @@ use crate::state;
 use crate::supervisor_api::{Api, Readiness, city_ready, skip_for_start};
 use crate::wait;
 use crate::workflow::{self, StoreRead, bd, rig_of};
+use crate::workspace::{self, Fill};
 
 type Env = HashMap<OsString, OsString>;
 
@@ -119,6 +120,11 @@ const DOCTOR_CHECKS: [&str; 11] = [
 /// after it, means the wake is not running.
 const CURSOR_CHECK: &str = "wake-closed-cursor";
 const CURSOR_STANDS_AFTER: u64 = 15 * 60;
+/// The doctor order's second check of its own: the scratch share fills. It is
+/// told at this share in use, in percent, so that its owners can trim it
+/// before the host's own health check or a write fails.
+const SCRATCH_CHECK: &str = "scratch-share";
+const SCRATCH_TELL_AT: u64 = 70;
 /// The names of the sessions the wake mails.
 const MAYOR: &str = "mayor";
 const LIAISON: &str = "liaison";
@@ -1440,6 +1446,11 @@ impl Wake<'_> {
             Ok(None) => {}
             Err(reason) => faults.push(reason),
         }
+        match self.scratch_fills() {
+            Ok(Some(words)) => failing.push((SCRATCH_CHECK.to_owned(), Some(words))),
+            Ok(None) => {}
+            Err(reason) => faults.push(format!("{SCRATCH_CHECK}: {reason}")),
+        }
         let mut mailed = false;
         for (name, words) in &failing {
             let body = words.clone().unwrap_or_else(|| {
@@ -1470,6 +1481,15 @@ impl Wake<'_> {
         } else {
             Err(faults.join("; "))
         }
+    }
+
+    /// What to tell the Mayor of the scratch share, where the environment
+    /// configures a scratch directory and the share holding it is filling.
+    fn scratch_fills(&self) -> Result<Option<String>, String> {
+        let Some(dir) = workspace::scratch(self.env)? else {
+            return Ok(None);
+        };
+        Ok(scratch_words(&dir, workspace::fill(&dir)?))
     }
 
     /// Whether the finished-build wake's cursor stands: it last moved more than
@@ -3578,5 +3598,58 @@ pub(crate) fn lock(path: &Path, wait: Duration) -> Result<Option<File>, String> 
             return Ok(None);
         }
         thread::sleep(Duration::from_millis(50).min(left));
+    }
+}
+
+/// The mail's words for a scratch share at `dir` filled as `fill`, or none
+/// below [`SCRATCH_TELL_AT`] percent.
+fn scratch_words(dir: &Path, fill: Fill) -> Option<String> {
+    let percent = fill.percent();
+    if percent < SCRATCH_TELL_AT {
+        return None;
+    }
+    let gib = |bytes: u64| bytes as f64 / f64::from(1u32 << 30);
+    Some(format!(
+        "The scratch share at {dir} is {percent} percent full: {used:.1} GiB in use, {free:.1} GiB free. Writes there fail when it is full.\nFind its largest holders with du -sh {dir}/*, ask the owner of each live one to trim it, and run gc weforge-method close sweep, which removes what a closed change keeps there.",
+        dir = dir.display(),
+        used = gib(fill.used),
+        free = gib(fill.available),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_share_is_told_from_seventy_percent() {
+        let dir = Path::new("/scratch");
+        let gib = 1u64 << 30;
+        assert_eq!(
+            scratch_words(
+                dir,
+                Fill {
+                    used: 17 * gib,
+                    available: 8 * gib
+                }
+            ),
+            None
+        );
+        let words = scratch_words(
+            dir,
+            Fill {
+                used: 18 * gib,
+                available: 7 * gib,
+            },
+        )
+        .unwrap();
+        assert!(
+            words.starts_with(
+                "The scratch share at /scratch is 72 percent full: 18.0 GiB in use, 7.0 GiB free."
+            ),
+            "{words}"
+        );
+        assert!(words.contains("du -sh /scratch/*"), "{words}");
+        assert!(words.contains("gc weforge-method close sweep"), "{words}");
     }
 }

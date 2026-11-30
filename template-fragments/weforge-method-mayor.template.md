@@ -104,9 +104,13 @@ left open. Whoever closes the last task of a part left open, its merge recorded
 on it as `weforge.close.merged_commit`, closes the part with `Merged as
 <commit>`. When every part listed in the change's brief is closed, check its
 completion condition against the recorded merges. If that evidence satisfies
-it, close the epic in the city's scope with that evidence in its reason, and
-recommend the next change in the briefing. Otherwise keep it open and brief
-what remains.
+it, close the epic in the city's scope with that evidence in its reason, run
+the sweep below again, and recommend the next change in the briefing. Otherwise
+keep it open and brief what remains.
+
+The scratch directory is shared and has a size. The wake mails you when the
+share holding it is 70 percent full: find its largest holders, ask the owner of
+each live one to trim it, and run the sweep below for a closed change's.
 
 Nothing is left behind when work merges: the step that confirms a merge
 removes what the work left, and only what it can prove merged. For a part that
@@ -124,7 +128,12 @@ task means the pin is where it was.
 After `gc rig remove`, run `gc weforge-method close sweep`. It stops the rig's
 leftover store processes and removes what its work left under its worktrees
 root. Before a change's epic closes, `gc doctor --check
-weforge-method:left-behind` reports nothing of the change.
+weforge-method:left-behind` reports nothing of the change. Once the epic is
+closed, run the sweep again: it removes what the change keeps under the scratch
+directory, now that every epic carrying its slug is closed, unless a bead
+carrying the slug is still open. An entry it leaves with `left: scratch`,
+because a session or a process still uses it, goes at the sweep after that use
+ends, and the left-behind check names it until then.
 
 ### Capacity
 

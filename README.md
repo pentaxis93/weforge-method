@@ -212,7 +212,8 @@ it removes the delivery and item worktrees and the build's working directory,
 closes the convoy, and closes the part, or records the merge on it while a task
 of it is open. publish's pointers run it as their last act, and `ship` ends a
 hand's work with `close hand`. `close sweep` removes what merged work already
-left on the machine, found through the forge's `branches`, and the sweep's
+left on the machine, found through the forge's `branches`, and what a closed
+change keeps under the environment's scratch directory, and the sweep's
 `--dry-run` changes nothing. When a rig is removed, run `gc rig remove <rig>`
 and then `gc weforge-method close sweep`, which removes what the rig's scope
 left running. The [command's help](commands/close/help.md) holds the details,

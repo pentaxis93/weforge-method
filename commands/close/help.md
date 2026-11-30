@@ -1,8 +1,9 @@
 # Remove what a change's merged work left
 
 Remove what a change left behind once its work is merged: a hand's session,
-the assignment of its beads, its worktree and branches, a build's convoy, and
-the files and processes no entry names. A close removes only what it can prove
+the assignment of its beads, its worktree and branches, a build's convoy, the
+files and processes no entry names, and, once the change is closed, its
+scratch. A close removes only what it can prove
 is merged or empty, lists what it leaves and why, and removes work that will
 never merge only on a decision someone recorded. Its inverse is
 `gc weforge-method hand`.
@@ -270,11 +271,45 @@ what an earlier step handled:
 11. Each rig's checkout, brought level with the forge's head as `close build`
     does, and the litter's exclusion appended once to each rig's repository and
     the city's `info/exclude`.
+12. What a closed change keeps under the environment's scratch directory: each
+    file or directory directly under it whose name is a change's slug, or the
+    slug followed by `-` or `.` and anything else, where every epic carrying
+    that slug with no parent, in the city's scope and in each rig's, is closed.
+    A slug is a label of two words or more in kebab case, lowercase letters
+    and digits joined by single hyphens, so neither `member:<repository>` nor
+    a one-word label such as `archive` is one; a label of that shape on an
+    epic is taken for the slug it is by weforge-commons' convention, so an
+    environment's own directory on scratch takes a one-word name. The slug is
+    live, and owns its entries without removing them, while any bead of any
+    type carrying it is open, in progress or blocked, and while a hand session
+    open under `weforge-method.<slug>` names it. The longest slug that matches
+    owns the entry, so `old-change-two-notes` is `old-change-two`'s and not
+    `old-change`'s. An entry no slug owns, or whose slug is live, is not the
+    sweep's and is not named.
 
-It never removes a worktree an open session names (`gc session list`: its
-`work_dir` or its `worker_dir`, the directory its process works in), a
-worktree an open bead names by `work_dir`, or anything holding a commit the
-default branch lacks, and says so with `left:`. A session or bead names a
+The scratch directory is the `scratch` key of the environment's workspace
+configuration, `.config/weforge/workspace.toml` under the home that the running
+account's passwd entry names (never `HOME`, which a check's or an order's
+environment replaces with the city), or the file `WEFORGE_WORKSPACE_SETTINGS`
+names, an absolute path, where it is set. With no file or no key, step 12 reads
+nothing. A file that cannot be read or breaks the format fails the sweep, with
+`close sweep: scratch: <reason>`, after every other step has run.
+
+Step 12 is the scratch rule's other half. What work writes outside its
+worktree, a build's cache, a trial's copies or a measurement's readings, goes
+in the scratch directory under its change's slug, in `<slug>/` or an entry
+whose name begins `<slug>-` or `<slug>.`, and nowhere at its top under another
+name. Work with no epic, such as a finding a hand carries alone, keeps its
+scratch under the hand's slug, which the sweep leaves while the hand is open,
+and the hand removes it before its close. While a change is open, what it
+keeps there is its own to trim: the share is shared and has a size, and the
+wake's doctor run mails the Mayor when it is 70 percent full.
+
+It never removes a worktree or a change's scratch that an open session names
+(`gc session list`: its `work_dir` or its `worker_dir`, the directory its
+process works in) or an open bead names by `work_dir`, a change's scratch that
+a running process works in or names among its arguments, or anything holding a
+commit the default branch lacks, and says so with `left:`. A session or bead names a
 worktree when its directory is the worktree or lies inside it. It lists as `left:` a local
 branch, a forge branch and a worktree holding unmerged work, a checkout it
 cannot bring level, a directory under a worktrees directory that holds more
@@ -328,7 +363,8 @@ reason, `kept:` for history a ref keeps, and `returned:` for a directory or a se
 before it is removed or closed again. The kinds are `worktree`, `branch`,
 `forge-branch`, `parked-ref`,
 `directory`, `working-directory`, `report`, `session`, `convoy`, `part`,
-`proposal`, `checkout`, `store-process`, `pack-clone` and `exclude`. An item worktree's path and a convoy's or part's ID
+`proposal`, `checkout`, `store-process`, `pack-clone`, `exclude` and
+`scratch`. An item worktree's path and a convoy's or part's ID
 are store text, so the output stays out of mail, patches and commit messages.
 
 ## Exit status

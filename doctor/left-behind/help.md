@@ -1,5 +1,6 @@
 `gc weforge-method close sweep` removes what merged work already left in the
-city and its rigs. This check runs `weforge-close sweep --dry-run` and reads
+city and its rigs, and what a closed change keeps under the environment's
+scratch directory. This check runs `weforge-close sweep --dry-run` and reads
 what it prints, changing nothing. It is an error when the sweep would remove,
 close, record or move something, or when a session's files (`.gc`, `.claude`,
 `.agents` or `.codex`) show as untracked in a checkout. It is a warning for

@@ -382,11 +382,25 @@ fn the_continuity_record_and_its_ledger_stand() {
 
     let ledger = fs::read_to_string(Path::new(ROOT).join("docs/upstream/departures.md"))
         .expect("the ledger of departures is missing");
-    let rows: Vec<Vec<&str>> = ledger
-        .lines()
-        .filter(|line| line.starts_with('|'))
-        .map(|line| line.trim_matches('|').split('|').map(str::trim).collect())
-        .collect();
+    // The rows of the table that opens at `from` in `lines`: from its first line
+    // that opens with `|` to the first line after that which does not.
+    fn table_rows<'a>(lines: &[&'a str], from: usize) -> Vec<Vec<&'a str>> {
+        lines[from..]
+            .iter()
+            .skip_while(|line| !line.starts_with('|'))
+            .take_while(|line| line.starts_with('|'))
+            .map(|line| line.trim_matches('|').split('|').map(str::trim).collect())
+            .collect()
+    }
+    let lines: Vec<&str> = ledger.lines().collect();
+    let heading = |name: &str| {
+        lines
+            .iter()
+            .position(|line| line.starts_with('#') && line.contains(name))
+            .unwrap_or_else(|| panic!("the ledger has no heading for {name}"))
+    };
+
+    let rows = table_rows(&lines, 0);
     assert_eq!(
         rows[0],
         [
@@ -420,8 +434,45 @@ fn the_continuity_record_and_its_ledger_stand() {
             "a ledger row leaves no cell empty: {entry:?}"
         );
         assert!(
-            ["the pack", "WeForge's city"].contains(&entry[1]),
+            ["the pack", "WeForge's city", "the host's configuration"].contains(&entry[1]),
             "a ledger row says where it lives: {entry:?}"
+        );
+    }
+    assert!(
+        entries
+            .iter()
+            .any(|entry| entry[1] == "the host's configuration"),
+        "the ledger lists a departure that lives in the host's configuration"
+    );
+
+    // The two parts that follow the table, each found by its heading.
+    let additions = heading("What the city adds where upstream has nothing");
+    let layer = heading("Upstream's optional layer not taken");
+    let table_end = lines.iter().position(|line| line.starts_with('|')).unwrap() + rows.len();
+    assert!(
+        additions >= table_end,
+        "the additions follow the departures' table"
+    );
+    assert!(
+        additions < layer,
+        "the optional layer follows the additions"
+    );
+    let added = table_rows(&lines[..layer], additions);
+    assert_eq!(
+        added[0],
+        ["Addition", "What would retire it"],
+        "the additions' columns"
+    );
+    assert!(
+        added[1].iter().all(|cell| cell.starts_with("---")),
+        "the additions' header is followed by its rule"
+    );
+    assert!(added.len() > 2, "the additions table lists no addition");
+    for entry in &added[2..] {
+        assert_eq!(entry.len(), 2, "an addition has two cells: {entry:?}");
+        assert!(
+            entry.iter().all(|cell| !cell.is_empty()),
+            "an addition leaves no cell empty: {entry:?}"
         );
     }
 }

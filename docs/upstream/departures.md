@@ -1,8 +1,10 @@
 # Departures from upstream
 
 This is the one place that lists every departure from upstream that the city
-keeps. Each entry says what departs, where it lives (the pack, or WeForge's
-city), the reason, and what would retire it. A departure is kept only with its
+keeps, and, below the table, what the city adds where upstream has nothing and
+the optional layer of upstream's that the city does not take. Each entry of the
+table says what departs, where it lives (the pack, WeForge's city, or the
+host's configuration), the reason, and what would retire it. A departure is kept only with its
 reason here ([ADR 0033](../adr/0033-a-session-s-continuity-is-gas-city-s-and-the-city-lists-each-departure-from-upstream-with-its-reason.md)),
 and it often leaves when upstream takes the matching request, which is why the file
 sits beside [the contributions prepared for upstream](README.md).
@@ -22,3 +24,37 @@ sits beside [the contributions prepared for upstream](README.md).
 | `7835`: only a long-lived open spends the admission ladder's recover rung, a `bd dolt stop`; a one-shot open of a zombie proxy leaves the server alone, returns a non-terminal `backend_unreachable` and falls back to the bd store (`nix/gascity-main/gascity-7835.patch`, the main line only). Upstream's ladder lets a one-shot open spend the recover rung and returns the terminal `proxy_zombie`. | the pack | A one-shot command on a zombie proxy stopped the server that the city's long-lived owner was using ([gastownhall/gascity#9173](https://github.com/gastownhall/gascity/issues/9173)); the machines of WeForge run one build of Gas City. The patch is upstream's pull request #7835 as fetched, with its tests. | The merge of upstream's pull request #7835 ([gastownhall/gascity#7835](https://github.com/gastownhall/gascity/pull/7835)). |
 | `spawn-storm`: `spawn-storm-detect` hands the pool, and the id lists its two loops read, to jq and to the loops through a pipe, never a here-string, and when jq fails says jq's own error (`nix/gascity-main/gascity-spawn-storm.patch`, the main line only). Upstream's script checks the pool and reads its recovery metadata with here-strings (`jq ... <<<"$OPEN_BEADS"`), and feeds its two loops from the ids it derives the same way (`done <<< "$RESET_IDS"`), which bash writes to a temp file in `$TMPDIR` once the pool passes a pipe's 64 KiB. | the pack | Where `$TMPDIR` cannot serve that file back, the order failed every sweep with "did not answer a JSON array" about a pool that was valid: jq read the file on virtiofs as "Stale file handle". The trial's scratch cities were such a place; the live city's supervisor sets no `$TMPDIR`, so its temp files are on tmpfs, and its order, on 1.5.1, has not failed. The machines of WeForge run one build of Gas City. A loop that cannot read its list ends without failing the script, so the sweep also skipped its counts and alerts, or kept closed beads in the ledger, and exited 0. The change is a pipe in each place a list that grows with the pool or the ledger is read, with a test that caps the size of any file the script can write below the pool's size, and one that watches `$TMPDIR` for the temp file of a larger here-string over the loops' lists. | Upstream taking the change; its pull request is prepared in [the document](gascity-spawn-storm.md). |
 | `antigravity-skills`: an agent on the antigravity provider receives its city's skills in `.agents/skills`, the sink codex and pi share, which Antigravity CLI (agy) reads as a workspace's skills (`nix/gascity-antigravity-skills.patch` and `nix/gascity-main/gascity-antigravity-skills.patch`, on both lines). Upstream's `vendorSinks` maps no sink for antigravity, so such an agent receives no skills. | the pack | agy is the city's Gemini harness, on equal terms with Claude and Codex (the operator's decision of 2026-11-28, change gemini-harness), and a harness without the pack's skills is not their equal; the machines of WeForge run one build of Gas City. | An upstream release, or the main line's base, whose `vendorSinks` maps antigravity; the patch is entry 9 of [the contributions](README.md). |
+| The wait for an owner's merge is a record on the work and a patrol through the pack's forge program, where upstream has a `gh:pr` gate and Gas Town a reconcile for GitHub alone. | the pack | The gate reads GitHub alone, under the controller's own login, and reads nothing an owner writes; the factory reads every forge as itself and by one path. | A gate upstream that reads a forge through a city's own program and reports what is written on a proposal. |
+| The supervisor's unit, which is the operator's own and not the one upstream's install writes, is a notify unit (`Type=notify`, `NotifyAccess=main`) with a watchdog interval of 10 minutes (`WatchdogSec=10min`), whose signal is the one the supervisor handles (`WatchdogSignal=SIGTERM`). It restarts on any exit (`Restart=always`) as upstream's does, and keeps upstream's refusal to restart a duplicate that lost the API's port (`RestartPreventExitStatus=3`). Upstream's is a simple unit with no watchdog. | the host's configuration | A supervisor that hangs is otherwise never restarted. The supervisor already signals its finished reconcile to systemd, every 10 seconds between reconciles, and has taken at most 3 minutes from its start to its cities' readiness, so 10 minutes leaves room above every interval the host has shown. A supervisor stopped dead was restarted by the watchdog within its interval, by the preserve path, and the sessions' panes kept their processes. | Upstream's install writing a notify unit with a watchdog interval. |
+| The wake for a finished build is a condition order with its own cursor in the event log, where upstream has an event trigger. | the pack | Upstream's event trigger writes its cursor before the order's program runs and passes the program no event, so a failed run loses its events and the program needs a cursor all the same; and event orders share the tick's budget. | Upstream passing an event order's program the events it fired on and moving the cursor only when the run succeeds. |
+| A capacity hold is metadata on a change's epic, where the store has a deferral. | WeForge's city | In this city a deferred change means its course has changed: the strategy hook reports it and the card leaves it out. A change held for room is still on course. | Nothing foreseen; it is a difference of meaning. |
+
+## What the city adds where upstream has nothing
+
+Each addition is something the city runs that upstream has no counterpart for,
+with what would retire it.
+
+| Addition | What would retire it |
+| --- | --- |
+| The watchers' mail to the Mayor for what upstream records and announces to no one: a session in quarantine or failing to start, a prompt that waits, a finished build, a city's start. | Upstream emitting the quarantine event it has registered, an event for a waiting prompt, and a notice of its own. |
+| The program that nudges and then restarts a stuck Mayor. | A stall timeout upstream that can be set for one agent. |
+| The doctor on a schedule. | Upstream scheduling its own doctor. |
+| The command that lists the sessions waiting on a prompt and answers one, over upstream's API. | Upstream's own command for a waiting prompt. |
+| The check from outside that the city, its store and its Mayor are alive. | Nothing foreseen: a city cannot report its own death. |
+| The operator's channel and its proposals. | An upstream notice to a person that carries options and a default at a deadline. |
+| The capacity meter, its card and the notice of room. | Upstream reading a subscription's meter. |
+| The machines' checks arriving as mail. | Nothing foreseen; they are WeForge's machines. |
+
+## Upstream's optional layer not taken
+
+Gas Town's four roles judge with a model. Upstream's guide for people coming
+from Gas Town calls them optional, and the city runs none of them as a patrol
+agent. Its judge is the Mayor, and what watches is a controller and programs.
+Each role's work, and where it lies here:
+
+| Role | Its work in Gas Town | Why it is not taken, and where its work lies in this city |
+| --- | --- | --- |
+| Boot | Watches the Deacon, the patrol's judge. | The city's judge is the Mayor, and its watcher is a program: a nudge for an owed turn, then a restart, then the outside check. |
+| The Deacon | Patrols the city: witnesses, refineries, dogs, starved queues, the store, `gc doctor`. | Its mechanical duties are already the core pack's orders. Its run of `gc doctor` becomes an order. Its check for a session with open work and no movement is the sweep's. Its judgment of who is stuck is the Mayor's. |
+| The Witness | Returns a dead worker's beads and salvages its worktree; finds stuck polecats. | The controller and the orphan sweep return a pool worker's work. Whether a worktree is salvaged is native-pipeline's to weigh. |
+| The Dog | Carries out a warrant: three nudges, then a kill. | Not taken as an agent. The one session the Mayor cannot judge is itself, and for it the same ladder runs as a program. |

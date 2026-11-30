@@ -26,8 +26,9 @@ Warnings:
 Failures:
 
 - `fragment-agent`: the fragment has an entry for an agent the listing lacks,
-  or `gc` cannot load the city because it does. Run `weforge-policy apply`,
-  which mends it.
+  or `gc` cannot load the city because it does. Run `weforge-policy apply
+  --city <path>`, which mends it; while `gc` cannot load the city it cannot
+  find the pack's commands, `gc weforge-method policy apply` among them.
 - `second-model`: the configuration names a second model (an `advisorModel`,
   `fallbackModel` or `review_model` setting, as a key, as a `key=value`
   argument, or as a flag followed by its model, such as `--fallback-model

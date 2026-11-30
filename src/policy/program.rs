@@ -18,6 +18,7 @@ use super::check;
 use super::fragment::{self, Providers};
 use super::record;
 use super::resolve::{self, resolve};
+use super::shadow;
 use super::{HAND, KINDS, ambiguous_roles, matches_role, privileged, tier_name};
 
 #[derive(Debug, clap::Subcommand)]
@@ -375,8 +376,9 @@ pub(super) fn read_city(city: &Path, env: &Env) -> Result<(String, String), Stri
 
 /// Write the fragment and reload. A fragment that names an agent the
 /// configuration has since lost stops every command that loads the city, so
-/// then the provider sections alone are written first, the configuration and
-/// the agents read again, and the whole written. Where `city.toml` declares a
+/// then the configuration and the agents are read from a shadow of the city
+/// without the fragment's agent entries, and the whole written once. Where
+/// `city.toml` declares a
 /// provider the fragment declares, the fragment is written and loaded and the
 /// command fails, since Gas City keeps that declaration's model and effort
 /// over the floor.
@@ -411,30 +413,16 @@ fn apply_fragment(table: &Table, city: &Path, env: &Env) -> Result<(), String> {
         Ok(read) => read,
         Err(error) if error.contains(LACKS) => {
             // Every command that loads the city fails on the stale entry,
-            // `gc config show` as `gc agent list` does, so the fragment is
-            // first written with its provider sections alone, which loads:
-            // it names no agent, and it declares the providers that
-            // `city.toml`'s provider patches name.
-            // Kept, so that the fragment can go back as it stood; a mend that
-            // could not put it back is not begun.
-            let stale = fs::read(&path)
-                .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+            // `gc config show` as `gc agent list` does, and Gas City loads
+            // any fragment written that loads at its next tick. So the
+            // configuration and the agents are read from a shadow of the
+            // city that includes the provider sections alone in place of the
+            // fragment, and the fragment is written once, whole.
             let bare = fragment::render(table, &state, &[], &Providers::new(&workspace, []))?;
-            routes::atomic(&path, bare.as_bytes())?;
             mended = true;
-            match read_city(city, env) {
-                Ok(read) => read,
-                Err(error) => {
-                    // The provider sections do not load either, from a cause
-                    // the files read here do not show, so the fragment goes
-                    // back as it stood.
-                    routes::atomic(&path, &stale)?;
-                    return Err(format!(
-                        "{error} (the provider sections alone do not load either, so the \
-                         fragment is put back as it stood)"
-                    ));
-                }
-            }
+            shadow::read(city, &path, &bare, env).map_err(|shadow_error| {
+                format!("{error}; {shadow_error}; the fragment is not written")
+            })?
         }
         Err(error) => return Err(error),
     };
@@ -449,8 +437,8 @@ fn apply_fragment(table: &Table, city: &Path, env: &Env) -> Result<(), String> {
     }
     let whole = fragment::render(table, &state, &listing, &providers)?;
     let held = fragment::applied(table, &state, &listing, &providers)?;
-    // The text the city last loaded: the fragment as it stood, or, in a
-    // mend, its provider sections alone.
+    // The fragment as it stood, the stale one in a mend, which goes back
+    // where the whole does not load, so that the city is left as it was.
     let previous = fs::read(&path).ok();
     routes::atomic(&path, whole.as_bytes())?;
     println!("wrote: {}", path.display());

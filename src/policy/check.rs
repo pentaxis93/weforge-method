@@ -85,7 +85,9 @@ pub fn check(table: &Table, city: &Path, env: &Env) -> Findings {
         }
         Err(error) if error.contains(LACKS) => found.failures.push(format!(
             "fragment-agent: gc cannot load the city, for the fragment names an agent \
-             the configuration lacks: {}",
+             the configuration lacks, and so cannot find the pack's commands; mend it \
+             with weforge-policy apply --city {}: {}",
+            city.display(),
             first_line(&error)
         )),
         Err(error) => found.warnings.push(format!(

@@ -815,6 +815,10 @@ fn check_fails_where_gc_cannot_load_the_city_for_a_stale_entry() {
     assert_eq!(status, Some(2), "{lines:?}");
     assert_eq!(lines[0], "warnings: 0, failures: 1", "{lines:?}");
     assert!(lines[1].starts_with("fragment-agent: "), "{lines:?}");
+    // gc finds the pack's commands by loading the city, so the finding names
+    // the program itself as the mend's command.
+    let mend = format!("weforge-policy apply --city {}", city.city.city.display());
+    assert!(lines[1].contains(&mend), "{lines:?}");
 }
 
 #[test]

@@ -176,3 +176,101 @@ The `apply` that names an agent no kind lists writes it on the city's own
 provider, Claude, whatever the agent's own `provider`: `new-codex`, named by
 the second `apply`, started on `claude-sonnet-5-5`. This is the proof's note
 on the implicit `codex` agents, which another bead of this change concerns.
+
+## 2. The mend
+
+The proof's reading 1b: with the fragment naming an agent the configuration
+has lost, `gc weforge-method policy apply` is an unknown command and only
+`weforge-policy apply --city` runs, and the mend's first write, the fragment
+not yet whole, is loaded and relaunches the standing sessions.
+
+### The cause, in Gas City's source
+
+`cmd/gc/cmd_pack_commands.go`, `registerPackCommands`: gc adds a pack's
+commands only once the city's configuration loads, and gives up silently where
+it does not. `internal/config/patch.go`, `ApplyPatches`: an agent patch whose
+target is absent is an error, which stops the load. So while the fragment
+names a lost agent no pack command exists, and no change of this pack can give
+one. That half is a finding for upstream, brought to the Mayor.
+
+`cmd/gc/city_runtime.go`: a reload that fails leaves the controller's dirty
+mark set, so it tries again at every tick, keeping the old configuration
+until one loads. `cmd/gc/controller.go`, `shouldIgnoreConfigWatchEvent`: the
+watch ignores paths under `.gc/`, where the fragment lives, so it is the tick
+that loads a write of the fragment, not the watch. Whichever write first loads
+is loaded at once, and a mend that writes a fragment not yet whole races the
+tick.
+
+### Before: main at the merge of the providers' floor
+
+Built from `247ea9db`
+(`/nix/store/0wzl9l4dqm7qs1cg33zsknanpy05l1w2-weforge-method-0.1.0`), whose mend writes the provider sections alone
+first. The scratch city ran with the Mayor up on `claude-opus-5-5` at `high`.
+The agent `last-claude`, which the fragment names, was moved out of `agents/`
+at 00:07:14Z on 2026-11-30.
+
+- The controller answered `config reload: ... agent "last-claude" not found in
+  merged config (keeping old config)`, and `gc config show` failed the same.
+- `gc weforge-method policy apply` printed `gc: unknown command
+  "weforge-method"` and exited `1`.
+- `weforge-policy apply --city` printed `wrote:`, `mended:`, `reloaded: soft`
+  and `recorded: applied`, and exited `0`. A copy of the fragment taken every
+  0.2 seconds held three texts in turn: the stale one with 12 agent entries,
+  the provider sections with none, and the whole with 11.
+- The supervisor logged one `Config reloaded: 11 agents (-1)` (rev
+  `ff0e98385d71`), after the whole was written, and no relaunch. This time the
+  tick came after the second write; in the proof's run it came between them,
+  and relaunched the Mayor, the liaison and the dog. A text that loads stood
+  on disk while the city was trying to load at every tick.
+
+### The fix
+
+The mend makes a shadow of the city, `.<city>.policy-mend`, beside the city's
+directory with its links resolved, as gc resolves the path it is given. It
+links every entry of the city but `city.toml`, and whose `city.toml` is the
+city's with the include that names the fragment pointed at the provider
+sections alone. It reads `gc config show` and `gc agent list` there, removes
+the shadow, and writes the fragment once, whole. The stale fragment stands
+until then, so the city keeps failing to load and keeps its old configuration
+until the whole is written. A shadow that does not load either, or a
+`city.toml` that does not include the fragment, writes nothing; a whole that
+does not load puts the stale fragment back. Anything at the shadow's name,
+a shadow a killed mend left among them, stops the mend, and is left for a
+person. The mend's documented command is
+the program itself, `weforge-policy apply --city <path>`: the help says so,
+the check's `fragment-agent` finding and the doctor's help name it, and ADR
+0038 and the plan's Decision 11 carry the change. The tests hold the order of
+the calls, the texts of the fragment before each, the shadow's `city.toml`,
+its links and its removal, a `city.toml` that includes the fragment twice,
+the shadow of a city reached through a link, and each refusal, anything at the
+shadow's name among them. The reviews on Codex found the last three.
+
+Tried by hand before the code: with `last-claude` removed, a shadow made by
+the shell gave `gc agent list` every agent but `last-claude` and `gc config
+show` both providers' floor, in about a second each, and wrote nothing in the
+city.
+
+### After: this change's build
+
+Built with `nix build` from this change's first revision
+(`/nix/store/m0442dlxb3cwggaknbgiyqppmlbyllrw-weforge-method-0.1.0`). The
+reviews' fixes change no step this city takes, since its path passes
+through no link and no directory stood at the shadow's name. The agent was
+put back and the city applied, which wrote the same fragment the reading began
+with, and the reading was run again the same way.
+
+- The controller kept its old configuration, and `gc weforge-method policy
+  apply` was an unknown command, as before.
+- `weforge-policy apply --city` printed `wrote:`, `mended:`, `reloaded: soft`
+  and `recorded: applied`, and exited `0`.
+- The fragment held two texts: the stale one with 12 agent entries, then the
+  whole with 11, the same text as the whole before.
+- The supervisor logged one `Config reloaded: 11 agents (-1)`, at the same rev
+  `ff0e98385d71`, and accepted drift on no session; no session started or was
+  relaunched. No shadow was left beside the city.
+
+The agent was then put back, the fragment applied whole again, and the city
+and its supervisor stopped.
+
+The evidence of both readings, and the script that ran them, are kept under
+`/var/mnt/scratch/model-policy/repair/mend/`.

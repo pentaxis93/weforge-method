@@ -21,6 +21,7 @@ pub mod record;
 pub mod records;
 pub mod resolve;
 pub mod run;
+pub mod shadow;
 pub mod shell;
 
 /// The kinds of work, the pack's fixed vocabulary. A city sets a kind's tier,

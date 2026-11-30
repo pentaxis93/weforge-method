@@ -57,11 +57,14 @@ such as `ready_delay_ms`, are given as `[[patches.providers]]` entries.
 
 `apply` writes the provider sections whatever the configuration had before,
 since the fragment is now what declares them. A fragment that has to be mended
-for a stale agent entry is first written with its provider sections alone,
-which name no agent and so load, and which `city.toml`'s provider patches
-need. Once the fragment is written, `apply` reads the configuration Gas City
-resolves. Where a provider lacks the floor there, `apply` loads the fragment
-and exits `1`, naming the file that declares the provider ahead of the
+for a stale agent entry is written once, whole, from the configuration Gas
+City resolves for a shadow of the city whose `city.toml` includes the provider
+sections alone in place of the fragment: they name no agent, so they load,
+and `city.toml`'s provider patches need them. Gas City loads a city that
+failed to load again at every tick, so the city itself never holds a fragment
+that is not whole. Once the fragment is written, `apply` reads the
+configuration Gas City resolves. Where a provider lacks the floor there,
+`apply` loads the fragment and exits `1`, naming the file that declares the provider ahead of the
 fragment, `city.toml` or an included file, where one does. The resolved
 configuration is read because more than a declaration can replace the
 fragment's provider: a provider patch with `_replace`, or a remote include.

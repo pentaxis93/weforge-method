@@ -409,6 +409,13 @@ can carry them. Each has its reason.
     table, and nothing else of the pack, change what the next start of a kind
     runs on; a pack update that removes a role would otherwise leave the city
     unable to load, the case fact 3 shows.
+    Amended 2026-11-29 by model-policy-repair and ADR 0038: Gas City 1.5.1
+    loads a city that failed to load again at every tick, so the mend reads
+    the configuration and the agents from a shadow of the city, whose
+    `city.toml` includes the provider sections alone in place of the
+    fragment, and writes the fragment once, whole; and since gc finds a pack's
+    commands by loading the city, the mend runs as `weforge-policy apply
+    --city <path>`.
 12. **A hand's kind is read from the phase of the bead its alias holds.** The
     hand command lists the open and in-progress beads assigned to the alias, in
     the city's scope and, for a rig's hand, the rig's, as the rest of the pack

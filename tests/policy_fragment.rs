@@ -9,7 +9,7 @@ mod support;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Output;
 
 use serde_json::{Map, Value, json};
@@ -172,6 +172,18 @@ fn load(capacity: &str) -> (tempfile::TempDir, Table) {
 
 /// The providers the resolved configuration has: both of the table's.
 const BOTH: [&str; 2] = ["claude", "codex"];
+
+/// An earlier fragment naming an agent a pack update has since removed.
+const STALE: &str = "[[patches.agent]]\nrig = \"*\"\nname = \"gc.gone\"\nprovider = \"claude\"\n";
+
+/// What gc answers every command that loads a city whose fragment names an
+/// agent the configuration lacks.
+fn lacks() -> Value {
+    json!({
+        "code": 1,
+        "stderr": "applying patches: patches.agent[0]: agent \"gc.gone\" not found in merged config\n"
+    })
+}
 
 /// The fragment `policy apply` writes for a city whose own provider is
 /// `workspace`, whose configuration has `providers` and whose listing shows
@@ -567,6 +579,9 @@ fn a_table_of_todays_shape_renders_what_the_route_tool_rendered_before() {
 struct Apply {
     h: Harness,
     city: PathBuf,
+    /// The path the program is given for the city, which may pass through a
+    /// link; gc is called with it.
+    given: PathBuf,
     fixture: Map<String, Value>,
 }
 
@@ -583,6 +598,7 @@ impl Apply {
         fs::write(city.join("capacity.toml"), POLICY_TABLE).unwrap();
         Self {
             h,
+            given: city.clone(),
             city,
             fixture: Map::new(),
         }
@@ -592,9 +608,36 @@ impl Apply {
         self.city.join("state").join("routes.toml")
     }
 
+    /// Give the city a stale fragment, which `city.toml` includes.
+    fn stale(&self) {
+        fs::create_dir_all(self.routes().parent().unwrap()).unwrap();
+        fs::write(self.routes(), STALE).unwrap();
+        fs::write(
+            self.city.join("city.toml"),
+            "include = [\"state/routes.toml\"]\n\n[workspace]\nname = \"test\"\nprovider = \"claude\"\n",
+        )
+        .unwrap();
+    }
+
+    /// The shadow city a mend reads beside the city: a directory named for
+    /// it, next to it.
+    fn shadow(&self) -> PathBuf {
+        fs::canonicalize(&self.city)
+            .unwrap()
+            .parent()
+            .unwrap()
+            .join(".city.policy-mend")
+    }
+
     /// Answer `gc --city <city> <args>` once more with `answer`.
     fn answer(&mut self, args: &[&str], answer: Value) {
-        let mut full = vec!["--city".to_owned(), self.city.display().to_string()];
+        let city = self.given.clone();
+        self.answer_at(&city, args, answer);
+    }
+
+    /// Answer `gc --city <place> <args>` once more with `answer`.
+    fn answer_at(&mut self, place: &Path, args: &[&str], answer: Value) {
+        let mut full = vec!["--city".to_owned(), place.display().to_string()];
         full.extend(args.iter().map(|arg| (*arg).to_owned()));
         let key = json!(["gc", full]).to_string();
         self.fixture
@@ -606,12 +649,18 @@ impl Apply {
     }
 
     fn config(&mut self, providers: &[&str]) {
+        let city = self.city.clone();
+        self.config_at(&city, providers);
+    }
+
+    fn config_at(&mut self, place: &Path, providers: &[&str]) {
         let providers: Map<String, Value> = providers
             .iter()
             .map(|name| ((*name).to_owned(), json!({})))
             .collect();
         let config = json!({"config": {"Providers": providers}});
-        self.answer(
+        self.answer_at(
+            place,
             &["config", "show", "--json"],
             json!({"stdout": config.to_string()}),
         );
@@ -620,6 +669,11 @@ impl Apply {
     /// The answer of `agent list`: each agent with the provider an earlier
     /// fragment set on it, which the program must not read.
     fn listing(&mut self, rows: &[(&str, &str)]) {
+        let city = self.city.clone();
+        self.listing_at(&city, rows);
+    }
+
+    fn listing_at(&mut self, place: &Path, rows: &[(&str, &str)]) {
         let rows: Vec<Value> = rows
             .iter()
             .map(|(qualified, provider)| {
@@ -630,7 +684,8 @@ impl Apply {
                 json!({"name": name, "qualified_name": qualified, "provider": provider})
             })
             .collect();
-        self.answer(
+        self.answer_at(
+            place,
             &["agent", "list", "--json"],
             json!({"stdout": json!({"agents": rows}).to_string()}),
         );
@@ -674,12 +729,16 @@ impl Apply {
     }
 
     /// Run `weforge-policy apply`, with the fragment copied before each gc
-    /// call into `snapshots/<n>.toml` (absent when the file was).
+    /// call into `snapshots/<n>.toml` (absent when the file was), and the
+    /// shadow city, where one stands then, into `shadows/<n>`, its links
+    /// kept as links.
     fn run(&self) -> Output {
         let answers = self.h.root.path().join("answers.json");
         fs::write(&answers, Value::Object(self.fixture.clone()).to_string()).unwrap();
         let snapshots = self.h.root.path().join("snapshots");
         fs::create_dir_all(&snapshots).unwrap();
+        let shadows = self.h.root.path().join("shadows");
+        fs::create_dir_all(&shadows).unwrap();
         let double_dir = self.h.root.path().join("double");
         fs::create_dir_all(&double_dir).unwrap();
         let double = double_dir.join("gc");
@@ -689,12 +748,13 @@ impl Apply {
             r#"#!/bin/sh
 n=$(ls "$SNAPSHOTS" | wc -l)
 if [ -f "$ROUTES" ]; then cp "$ROUTES" "$SNAPSHOTS/$n.toml"; else : > "$SNAPSHOTS/$n.toml"; fi
+if [ -d "$SHADOW" ]; then cp -RP "$SHADOW" "$SHADOWS/$n"; fi
 exec "$DOUBLE" "$@"
 "#,
         );
         std::process::Command::new(env!("CARGO_BIN_EXE_weforge-policy"))
             .arg("--city")
-            .arg(&self.city)
+            .arg(&self.given)
             .arg("apply")
             .current_dir(&self.city)
             .env_clear()
@@ -703,6 +763,8 @@ exec "$DOUBLE" "$@"
             .env("STUB_LOG", &self.h.log)
             .env("SNAPSHOTS", &snapshots)
             .env("ROUTES", self.routes())
+            .env("SHADOW", self.shadow())
+            .env("SHADOWS", &shadows)
             .env("DOUBLE", &double)
             .output()
             .unwrap()
@@ -724,6 +786,49 @@ exec "$DOUBLE" "$@"
                     .collect()
             })
             .collect()
+    }
+
+    /// The `gc` calls made, each as where it was made, `city` or `shadow`,
+    /// and the arguments after `--city <place>`.
+    fn placed_calls(&self) -> Vec<(String, Vec<String>)> {
+        let city = self.given.display().to_string();
+        let shadow = self.shadow().display().to_string();
+        self.h
+            .calls()
+            .into_iter()
+            .filter(|call| call["tool"] == "gc")
+            .map(|call| {
+                let argv: Vec<String> = call["argv"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|arg| arg.as_str().unwrap().to_owned())
+                    .collect();
+                let place = match argv.get(1) {
+                    Some(place) if *place == city => "city",
+                    Some(place) if *place == shadow => "shadow",
+                    other => panic!("a gc call at {other:?}"),
+                };
+                (place.to_owned(), argv[2..].to_vec())
+            })
+            .collect()
+    }
+
+    /// The fragment as it stood before the `n`th gc call, as text.
+    fn snapshot_text(&self, n: usize) -> String {
+        fs::read_to_string(
+            self.h
+                .root
+                .path()
+                .join("snapshots")
+                .join(format!("{n}.toml")),
+        )
+        .unwrap()
+    }
+
+    /// The shadow city as it stood before the `n`th gc call.
+    fn shadow_at(&self, n: usize) -> PathBuf {
+        self.h.root.path().join("shadows").join(n.to_string())
     }
 
     fn snapshot(&self, n: usize) -> toml::Table {
@@ -811,24 +916,13 @@ fn apply_lists_writes_the_fragment_by_rename_and_reloads_softly() {
 #[test]
 fn apply_mends_a_fragment_that_names_an_agent_the_configuration_lacks() {
     let mut city = Apply::new();
-    // An earlier fragment names an agent a pack update has since removed.
-    fs::create_dir_all(city.routes().parent().unwrap()).unwrap();
-    fs::write(
-        city.routes(),
-        "[[patches.agent]]\nrig = \"*\"\nname = \"gc.gone\"\nprovider = \"claude\"\n",
-    )
-    .unwrap();
+    city.stale();
     // Gas City loads the whole city for every command, so `config show` fails
     // on the stale entry as `agent list` does, while the stale fragment stands.
-    city.answer(
-        &["config", "show", "--json"],
-        json!({
-            "code": 1,
-            "stderr": "applying patches: patches.agent[0]: agent \"gc.gone\" not found in merged config\n"
-        }),
-    );
-    city.config(&BOTH);
-    city.listing(&AGENTS.map(|agent| (agent, "claude")));
+    city.answer(&["config", "show", "--json"], lacks());
+    let shadow = city.shadow();
+    city.config_at(&shadow, &BOTH);
+    city.listing_at(&shadow, &AGENTS.map(|agent| (agent, "claude")));
     city.reload();
     let output = city.run();
     assert_eq!(output.status.code(), Some(0), "{}", text(&output));
@@ -838,34 +932,24 @@ fn apply_mends_a_fragment_that_names_an_agent_the_configuration_lacks() {
         "{stdout}"
     );
 
-    // The provider sections alone are written, then the configuration read
-    // again and the agents listed, then the whole written, in that order of
-    // calls.
+    // The configuration and the agents are read from the shadow city, then
+    // the whole written and the city's configuration read, in that order.
+    let place = |place: &str, args: &[&str]| (place.to_owned(), call(args));
     assert_eq!(
-        city.calls(),
+        city.placed_calls(),
         vec![
-            call(&["config", "show", "--json"]),
-            call(&["config", "show", "--json"]),
-            call(&["agent", "list", "--json"]),
-            call(&["config", "show", "--json"]),
-            call(&["reload", "--soft"]),
+            place("city", &["config", "show", "--json"]),
+            place("shadow", &["config", "show", "--json"]),
+            place("shadow", &["agent", "list", "--json"]),
+            place("city", &["config", "show", "--json"]),
+            place("city", &["reload", "--soft"]),
         ]
     );
-    // Before the first call the stale fragment stands; before the second and
-    // the listing it holds the provider sections and no agent entry, which
-    // loads, since `city.toml`'s provider patches need the providers it
-    // declares; before the reload it is whole.
-    assert!(city.snapshot(0).contains_key("patches"));
-    for n in [1, 2] {
-        let bare = city.snapshot(n);
-        let providers = bare["providers"].as_table().unwrap();
-        assert!(providers.contains_key("claude") && providers.contains_key("codex"));
-        assert!(
-            bare.get("patches")
-                .and_then(|patches| patches.get("agent"))
-                .is_none(),
-            "{bare:?}"
-        );
+    // One write, of the whole: the stale fragment stands until the shadow's
+    // readings are done, so the city never loads a fragment that is not
+    // whole.
+    for n in [0, 1, 2] {
+        assert_eq!(city.snapshot_text(n), STALE, "before call {n}");
     }
     let whole = city.snapshot(3);
     let agents = whole["patches"]["agent"].as_array().unwrap();
@@ -874,6 +958,132 @@ fn apply_mends_a_fragment_that_names_an_agent_the_configuration_lacks() {
         agents
             .iter()
             .all(|agent| agent["name"].as_str() != Some("gc.gone"))
+    );
+
+    // The shadow holds `city.toml` with the fragment's include pointed at the
+    // provider sections alone, and links every other entry of the city.
+    for n in [1, 2] {
+        let copy = city.shadow_at(n);
+        let toml: toml::Table =
+            toml::from_str(&fs::read_to_string(copy.join("city.toml")).unwrap()).unwrap();
+        let include = shadow.join("policy-mend-routes.toml");
+        assert_eq!(
+            toml["include"].as_array().unwrap(),
+            &vec![toml::Value::String(include.display().to_string())],
+            "{toml:?}"
+        );
+        assert_eq!(toml["workspace"]["provider"].as_str(), Some("claude"));
+        let bare: toml::Table =
+            toml::from_str(&fs::read_to_string(copy.join("policy-mend-routes.toml")).unwrap())
+                .unwrap();
+        let providers = bare["providers"].as_table().unwrap();
+        assert!(providers.contains_key("claude") && providers.contains_key("codex"));
+        assert!(
+            bare.get("patches")
+                .and_then(|patches| patches.get("agent"))
+                .is_none(),
+            "{bare:?}"
+        );
+        for entry in ["capacity.toml", "state"] {
+            assert_eq!(
+                fs::read_link(copy.join(entry)).unwrap(),
+                fs::canonicalize(&city.city).unwrap().join(entry),
+                "{entry}"
+            );
+        }
+    }
+    // It is gone once the mend is done.
+    assert!(!shadow.exists());
+}
+
+#[test]
+fn a_mend_leaves_whatever_stands_at_the_shadows_name_and_writes_nothing() {
+    // Even a shadow an earlier mend left, killed before it removed it, has
+    // only a shape that another directory could share, so the mend removes
+    // nothing there and names it.
+    for left in ["killed", "someone's"] {
+        let mut city = Apply::new();
+        city.stale();
+        let shadow = city.shadow();
+        fs::create_dir(&shadow).unwrap();
+        std::os::unix::fs::symlink(&city.city, shadow.join("linked")).unwrap();
+        fs::write(shadow.join("city.toml"), "# left behind\n").unwrap();
+        fs::write(shadow.join("policy-mend-routes.toml"), "# left behind\n").unwrap();
+        if left == "someone's" {
+            fs::write(shadow.join("notes.txt"), "someone's\n").unwrap();
+        }
+        city.answer(&["config", "show", "--json"], lacks());
+        let output = city.run();
+        assert_eq!(output.status.code(), Some(1), "{left}: {}", text(&output));
+        let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+        assert!(stderr.contains(&shadow.display().to_string()), "{stderr}");
+        assert!(stderr.contains("the fragment is not written"), "{stderr}");
+        assert_eq!(
+            fs::read_to_string(shadow.join("city.toml")).unwrap(),
+            "# left behind\n"
+        );
+        assert!(fs::symlink_metadata(shadow.join("linked")).is_ok());
+        assert_eq!(fs::read_to_string(city.routes()).unwrap(), STALE);
+        assert_eq!(city.calls(), vec![call(&["config", "show", "--json"])]);
+    }
+}
+
+#[test]
+fn a_mend_points_every_include_of_the_fragment_at_the_provider_sections() {
+    let mut city = Apply::new();
+    city.stale();
+    let routes = city.routes().display().to_string();
+    fs::write(
+        city.city.join("city.toml"),
+        format!(
+            "include = [\"state/routes.toml\", \"{routes}\"]\n\n[workspace]\nname = \"test\"\nprovider = \"claude\"\n"
+        ),
+    )
+    .unwrap();
+    city.answer(&["config", "show", "--json"], lacks());
+    let shadow = city.shadow();
+    city.config_at(&shadow, &BOTH);
+    city.listing_at(&shadow, &AGENTS.map(|agent| (agent, "claude")));
+    city.reload();
+    let output = city.run();
+    assert_eq!(output.status.code(), Some(0), "{}", text(&output));
+    let toml: toml::Table =
+        toml::from_str(&fs::read_to_string(city.shadow_at(1).join("city.toml")).unwrap()).unwrap();
+    let bare = toml::Value::String(shadow.join("policy-mend-routes.toml").display().to_string());
+    assert_eq!(
+        toml["include"].as_array().unwrap(),
+        &vec![bare.clone(), bare]
+    );
+}
+
+#[test]
+fn a_mend_of_a_city_reached_through_a_link_stands_its_shadow_beside_the_city_itself() {
+    // gc resolves the city's path through its links, so a name relative to
+    // the city's parent is read from the parent of the directory itself, and
+    // the shadow stands there.
+    let mut city = Apply::new();
+    city.stale();
+    let links = city.h.root.path().join("links");
+    fs::create_dir(&links).unwrap();
+    let live = links.join("live");
+    std::os::unix::fs::symlink(&city.city, &live).unwrap();
+    city.given = live;
+    city.answer(&["config", "show", "--json"], lacks());
+    let shadow = city.shadow();
+    city.config_at(&shadow, &BOTH);
+    city.listing_at(&shadow, &AGENTS.map(|agent| (agent, "claude")));
+    city.reload();
+    let output = city.run();
+    assert_eq!(output.status.code(), Some(0), "{}", text(&output));
+    assert_eq!(
+        city.placed_calls()[1],
+        ("shadow".to_owned(), call(&["config", "show", "--json"]))
+    );
+    assert!(!links.join(".live.policy-mend").exists());
+    let copy = city.shadow_at(1);
+    assert_eq!(
+        fs::read_link(copy.join("capacity.toml")).unwrap(),
+        fs::canonicalize(&city.city).unwrap().join("capacity.toml")
     );
 }
 
@@ -1104,36 +1314,75 @@ fn apply_restores_the_fragment_the_city_last_loaded_where_the_written_one_does_n
 }
 
 #[test]
-fn a_mend_whose_provider_sections_do_not_load_puts_the_fragment_back() {
+fn a_mend_whose_shadow_does_not_load_writes_nothing() {
     // A patch the program cannot read can name a provider the provider
-    // sections no longer declare, so the city still does not load.
+    // sections no longer declare, so the city does not load with the
+    // fragment's agent entries left out either.
     let mut city = Apply::new();
-    let stale = "[[patches.agent]]\nrig = \"*\"\nname = \"gc.gone\"\nprovider = \"claude\"\n";
-    fs::create_dir_all(city.routes().parent().unwrap()).unwrap();
-    fs::write(city.routes(), stale).unwrap();
-    let lacks = json!({
-        "code": 1,
-        "stderr": "applying patches: patches.agent[0]: agent \"gc.gone\" not found in merged config\n"
-    });
-    city.answer(&["config", "show", "--json"], lacks);
+    city.stale();
+    city.answer(&["config", "show", "--json"], lacks());
+    let shadow = city.shadow();
+    city.answer_at(
+        &shadow,
+        &["config", "show", "--json"],
+        json!({"code": 1, "stderr": "applying patches: provider \"codex\" not found\n"}),
+    );
+    let output = city.run();
+    assert_eq!(output.status.code(), Some(1), "{}", text(&output));
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(stderr.contains("the fragment is not written"), "{stderr}");
+    assert_eq!(
+        city.placed_calls(),
+        vec![
+            ("city".to_owned(), call(&["config", "show", "--json"])),
+            ("shadow".to_owned(), call(&["config", "show", "--json"])),
+        ]
+    );
+    assert_eq!(fs::read_to_string(city.routes()).unwrap(), STALE);
+    assert!(!shadow.exists());
+}
+
+#[test]
+fn a_mend_whose_whole_fragment_does_not_load_puts_the_stale_one_back() {
+    let mut city = Apply::new();
+    city.stale();
+    city.answer(&["config", "show", "--json"], lacks());
+    let shadow = city.shadow();
+    city.config_at(&shadow, &BOTH);
+    city.listing_at(&shadow, &AGENTS.map(|agent| (agent, "claude")));
     city.answer(
         &["config", "show", "--json"],
         json!({"code": 1, "stderr": "applying patches: provider \"codex\" not found\n"}),
     );
     let output = city.run();
     assert_eq!(output.status.code(), Some(1), "{}", text(&output));
-    // The provider sections were written and read again before the
-    // fragment went back.
-    assert_eq!(
-        city.calls(),
-        vec![
-            call(&["config", "show", "--json"]),
-            call(&["config", "show", "--json"]),
-        ]
+    assert_eq!(fs::read_to_string(city.routes()).unwrap(), STALE);
+    assert!(
+        !city.calls().contains(&call(&["reload", "--soft"])),
+        "{:?}",
+        city.calls()
     );
-    let sections = city.snapshot(1);
-    assert!(sections.contains_key("providers"), "{sections:?}");
-    assert_eq!(fs::read_to_string(city.routes()).unwrap(), stale);
+}
+
+#[test]
+fn a_mend_refuses_a_city_toml_that_does_not_include_the_fragment() {
+    // The fragment is then not what stops the city, and a shadow without it
+    // would read another city.
+    let mut city = Apply::new();
+    city.stale();
+    fs::write(
+        city.city.join("city.toml"),
+        "[workspace]\nname = \"test\"\nprovider = \"claude\"\n",
+    )
+    .unwrap();
+    city.answer(&["config", "show", "--json"], lacks());
+    let output = city.run();
+    assert_eq!(output.status.code(), Some(1), "{}", text(&output));
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(stderr.contains("does not include"), "{stderr}");
+    assert_eq!(fs::read_to_string(city.routes()).unwrap(), STALE);
+    assert_eq!(city.calls(), vec![call(&["config", "show", "--json"])]);
+    assert!(!city.shadow().exists());
 }
 
 #[test]

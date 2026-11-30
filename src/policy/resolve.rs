@@ -129,7 +129,6 @@ pub fn city_patches(city: &Path, fragment: &Path) -> Result<Vec<String>, String>
 /// parsed is left out, since Gas City then reports it itself.
 fn city_files(city: &Path, fragment: &Path) -> Result<Vec<(PathBuf, toml::Table, bool)>, String> {
     let (path, config) = city_toml(city)?;
-    let fragment = fs::canonicalize(fragment).unwrap_or_else(|_| fragment.to_owned());
     let includes: Vec<String> = config
         .get("include")
         .and_then(toml::Value::as_array)
@@ -140,11 +139,11 @@ fn city_files(city: &Path, fragment: &Path) -> Result<Vec<(PathBuf, toml::Table,
     let mut files = vec![(path, config, true)];
     let mut ahead = true;
     for name in includes {
-        let file = city.join(name);
-        if fs::canonicalize(&file).unwrap_or_else(|_| file.clone()) == fragment {
+        if names_fragment(city, &name, fragment) {
             ahead = false;
             continue;
         }
+        let file = city.join(name);
         let parsed = fs::read_to_string(&file)
             .ok()
             .and_then(|text| toml::from_str::<toml::Table>(&text).ok());
@@ -153,6 +152,13 @@ fn city_files(city: &Path, fragment: &Path) -> Result<Vec<(PathBuf, toml::Table,
         }
     }
     Ok(files)
+}
+
+/// Whether `name`, an entry of `city.toml`'s `include`, relative to the city
+/// where it is relative, names the routes fragment at `fragment`.
+pub fn names_fragment(city: &Path, name: &str, fragment: &Path) -> bool {
+    let canonical = |path: &Path| fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+    canonical(&city.join(name)) == canonical(fragment)
 }
 
 fn city_toml(city: &Path) -> Result<(PathBuf, toml::Table), String> {

@@ -222,13 +222,30 @@ for each agent no kind lists, which runs at the research tier.
 
 A fragment that names an agent the configuration has since lost stops every
 command that loads the city, `gc config show` and `gc agent list` among them.
-Then `apply` writes the provider sections alone, which name no agent, reads
-the configuration and the agents again, writes the whole and prints `mended:
-the fragment named an agent the configuration lacks`. Where the provider
-sections alone do not load either, `apply` puts the fragment back as it stood
-and exits `1`. A role that matches two agents of one scope is refused and the
-fragment is not written; where the fragment had to be mended first, the
-provider sections alone stand, since they loaded.
+gc finds a pack's commands by loading the city, so `gc weforge-method policy
+apply` then fails as an unknown command, and the mend runs as the program
+itself:
+
+```sh
+weforge-policy apply --city <path>
+```
+
+The mend reads the configuration and the agents from a shadow of the city, a
+directory named `.<city>.policy-mend` beside the city's directory, its links
+resolved as gc resolves them, which links every entry of
+the city but `city.toml`, and whose `city.toml` includes the fragment's
+provider sections alone in place of the fragment. It then writes the fragment
+once, whole, and prints `mended: the fragment named an agent the configuration
+lacks`. Gas City loads a city that failed to load again at every tick, so a
+fragment that was not whole would be loaded the moment it was written; the
+fragment is never written so. The shadow is removed once it has been read.
+Anything that stands at that name stops the mend, which names it and writes
+nothing; a mend killed before it removed its shadow leaves one there, which a
+person looks at and removes. Where the shadow does not load
+either, or `city.toml` does not include the fragment, `apply` writes nothing
+and exits `1`. Where the whole fragment does not load, the stale one goes back,
+as above. A role that matches two agents of one scope is refused and the
+fragment is not written.
 
 ## Check
 

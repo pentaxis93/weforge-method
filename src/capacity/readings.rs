@@ -128,7 +128,48 @@ pub(crate) fn locked<T>(
     action: impl FnOnce(&Path) -> io::Result<T>,
 ) -> io::Result<T> {
     DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
-    let _lock = lock(&dir.join(format!("{name}.lock")))?;
+    let _lock = lock(&dir.join(format!("{name}.lock")), LOCK_WAIT)?;
+    action(&dir.join(name))
+}
+
+/// The error of [`locked_within`] whose lock was still held when its wait
+/// ran out, told apart from any error of the action by [`Busy::is`].
+#[derive(Debug)]
+pub(crate) struct Busy(PathBuf);
+
+impl std::fmt::Display for Busy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} is busy", self.0.display())
+    }
+}
+
+impl std::error::Error for Busy {}
+
+impl Busy {
+    /// The error for `path`'s lock, held or no longer to be waited for.
+    pub(crate) fn error(path: &Path) -> io::Error {
+        io::Error::new(io::ErrorKind::WouldBlock, Busy(path.to_owned()))
+    }
+
+    pub(crate) fn is(error: &io::Error) -> bool {
+        error.get_ref().is_some_and(|inner| inner.is::<Busy>())
+    }
+}
+
+/// As [`locked`], waiting at most `wait` for the lock; a lock still held
+/// then is a [`Busy`] error.
+pub(crate) fn locked_within<T>(
+    dir: &Path,
+    name: &str,
+    wait: Duration,
+    action: impl FnOnce(&Path) -> io::Result<T>,
+) -> io::Result<T> {
+    DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+    let lock_path = dir.join(format!("{name}.lock"));
+    let _lock = lock(&lock_path, wait).map_err(|error| match error.kind() {
+        io::ErrorKind::TimedOut => Busy::error(&lock_path),
+        _ => error,
+    })?;
     action(&dir.join(name))
 }
 
@@ -167,22 +208,25 @@ pub(crate) fn replace_lines<T: Serialize>(path: &Path, entries: &[T]) -> io::Res
     result
 }
 
-fn write_lines<T: Serialize>(file: &mut File, entries: &[T]) -> io::Result<()> {
+/// Write whole lines through a buffer: serde writes each token on its own,
+/// and on the city's file system every write is a round trip to the host.
+fn write_lines<T: Serialize, W: Write>(file: W, entries: &[T]) -> io::Result<()> {
+    let mut file = io::BufWriter::new(file);
     for entry in entries {
-        serde_json::to_writer(&mut *file, entry).map_err(io::Error::other)?;
+        serde_json::to_writer(&mut file, entry).map_err(io::Error::other)?;
         file.write_all(b"\n")?;
     }
-    Ok(())
+    file.flush()
 }
 
-fn lock(path: &Path) -> io::Result<File> {
+fn lock(path: &Path, wait: Duration) -> io::Result<File> {
     let file = OpenOptions::new()
         .read(true)
         .write(true)
         .create(true)
         .truncate(false)
         .open(path)?;
-    let deadline = Instant::now() + LOCK_WAIT;
+    let deadline = Instant::now() + wait;
     loop {
         // SAFETY: file owns a live descriptor, retained until the append finishes.
         if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
@@ -203,5 +247,61 @@ fn lock(path: &Path) -> io::Result<File> {
             ));
         }
         thread::sleep(Duration::from_millis(50).min(left));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Counts the writes that reach the file: each is a system call.
+    struct Counted(usize, Vec<u8>);
+
+    impl Write for Counted {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.0 += 1;
+            self.1.extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn lines_reach_the_file_in_a_few_writes_not_one_per_token() {
+        // On the city's file system each write is a round trip to the host,
+        // and a policy log written token by token took the hook past its bound.
+        let entries: Vec<serde_json::Value> = (0..100)
+            .map(|n| serde_json::json!({"at": "2026-11-30T00:00:00Z", "door": "agent", "n": n}))
+            .collect();
+        let mut file = Counted(0, Vec::new());
+        write_lines(&mut file, &entries).unwrap();
+        let text = String::from_utf8(file.1).unwrap();
+        assert_eq!(text.lines().count(), 100);
+        assert!(
+            file.0 <= text.len().div_ceil(8192),
+            "{} writes for {} bytes",
+            file.0,
+            text.len()
+        );
+    }
+
+    #[test]
+    fn only_a_lock_still_held_is_busy() {
+        // take_if tries again on Busy alone: an error of the action itself,
+        // even one of kind WouldBlock, must not run the action a second time.
+        let dir = tempfile::tempdir().unwrap();
+        let wait = Duration::from_millis(50);
+        let own = locked_within(dir.path(), "log", wait, |_| -> io::Result<()> {
+            Err(io::Error::from(io::ErrorKind::WouldBlock))
+        })
+        .unwrap_err();
+        assert!(!Busy::is(&own), "{own}");
+        let held = locked(dir.path(), "log", |_| {
+            Ok(locked_within(dir.path(), "log", wait, |_| Ok(())).unwrap_err())
+        })
+        .unwrap();
+        assert!(Busy::is(&held), "{held}");
     }
 }

@@ -1080,3 +1080,466 @@ fn bash_denies_direct_harness_even_without_its_research_model() {
     let answer = city.answer("claude", Some("liaison"), &event);
     assert_eq!(answer["permissionDecision"], "deny");
 }
+
+/// Hold the policy log's lock, as a slow record or another hook's does, until
+/// the returned file is dropped.
+fn hold_policy_lock(city: &City) -> fs::File {
+    hold_lock(city, "policy.jsonl.lock")
+}
+
+/// Hold one of the state's locks until the returned file is dropped. The wait
+/// is a blocking one: a child another test forks just as this lock was last
+/// let go holds it until that child execs.
+fn hold_lock(city: &City, name: &str) -> fs::File {
+    use std::os::fd::AsRawFd;
+    let dir = city.0.path().join("state");
+    fs::create_dir_all(&dir).unwrap();
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(dir.join(name))
+        .unwrap();
+    // SAFETY: lock owns a live descriptor for the duration of the call.
+    assert_eq!(
+        unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX) },
+        0,
+        "{}",
+        std::io::Error::last_os_error()
+    );
+    lock
+}
+
+#[test]
+fn a_refusal_is_answered_even_when_its_record_outlasts_the_bound() {
+    // The proof's Codex run: the refusal was decided and its line appended,
+    // the record's rewrite passed the bound, nothing was printed, and the
+    // harness let the refused call through. Every refusal, at each door and
+    // for the Mayor as for any session, must be answered whatever the record
+    // takes, and within the bound.
+    let cases: Vec<(&str, &str, Value)> = ["claude", "codex"]
+        .into_iter()
+        .flat_map(|provider| {
+            let higher = if provider == "claude" {
+                "fable"
+            } else {
+                "gpt-6-astra"
+            };
+            let event = City::new().event(provider);
+            let mut spawn = event.clone();
+            spawn["tool_input"]["model"] = higher.into();
+            let mut shell = event.clone();
+            shell["tool_name"] = "Bash".into();
+            shell["tool_input"] = json!({"command": "codex exec hi"});
+            [
+                (provider, "liaison", spawn.clone()),
+                (provider, "mayor", spawn),
+                (provider, "liaison", shell),
+            ]
+        })
+        .chain([("claude", "liaison", {
+            let mut event = City::new().event("claude");
+            event["tool_name"] = "Workflow".into();
+            event["tool_input"] = json!({"script": "agent({model: 'opus'})"});
+            event
+        })])
+        .collect();
+    let runs: Vec<_> = cases
+        .into_iter()
+        .map(|(provider, alias, event)| {
+            std::thread::spawn(move || {
+                let city = City::new();
+                let mut event = event;
+                event["cwd"] = city.0.path().to_str().unwrap().into();
+                let lock = hold_policy_lock(&city);
+                let start = std::time::Instant::now();
+                let output = city.run(provider, Some(alias), &event);
+                let elapsed = start.elapsed();
+                drop(lock);
+                (provider, alias, event["tool_name"].clone(), output, elapsed)
+            })
+        })
+        .collect();
+    for run in runs {
+        let (provider, alias, tool, output, elapsed) = run.join().unwrap();
+        let case = format!("{provider} {alias} {tool}");
+        assert!(output.status.success(), "{case}: {output:?}");
+        assert!(
+            elapsed < std::time::Duration::from_secs(6),
+            "{case}: the hook must keep its bound: {elapsed:?}"
+        );
+        let answer: Value = serde_json::from_slice(&output.stdout).unwrap_or_else(|_| {
+            panic!("{case}: a refusal must be answered though its record waits: {output:?}")
+        });
+        assert_eq!(
+            answer["hookSpecificOutput"]["permissionDecision"], "deny",
+            "{case}: {answer}"
+        );
+        assert!(
+            String::from_utf8_lossy(&output.stderr)
+                .contains("the refusal's record did not finish within the bound"),
+            "{case}: the session is told the record did not finish in time: {output:?}"
+        );
+    }
+}
+
+#[test]
+fn an_admission_whose_record_outlasts_the_bound_goes_through_unanswered() {
+    // An admission is published only once its line is written, so the audit
+    // holds every call the hook let through; one that cannot be written goes
+    // through as the session made it, on the harness's floor.
+    let city = City::new();
+    let lock = hold_policy_lock(&city);
+    let output = city.run("codex", Some("liaison"), &city.event("codex"));
+    drop(lock);
+    assert!(output.status.success(), "{output:?}");
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert!(!output.stderr.is_empty(), "{output:?}");
+}
+
+#[test]
+fn an_answer_that_cannot_reach_the_harness_is_recorded_as_a_failure() {
+    // A refusal on record whose answer never reached the harness would say a
+    // call was refused that may have run; the log must say it was not answered.
+    let city = City::new();
+    let mut event = city.event("codex");
+    event["tool_input"]["model"] = "gpt-6-astra".into();
+    let mut child = city
+        .command("codex", Some("liaison"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    drop(child.stdout.take());
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(serde_json::to_string(&event).unwrap().as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("could not be answered"),
+        "{output:?}"
+    );
+    let records = city.records();
+    assert_eq!(records[0]["door"], "refused");
+    assert_eq!(records.last().unwrap()["door"], "failure", "{records:?}");
+}
+
+#[test]
+fn a_mayors_refusal_does_not_wait_behind_another_mayor_hooks_record() {
+    // The Mayor's calls are decided under the moves lock. A hook that held it
+    // while its own line waited would keep the next Mayor's call undecided
+    // past the bound, and the harness would let a refusal through. Only an
+    // admission that uses a move writes its line under that lock.
+    use std::io::BufRead;
+    for provider in ["claude", "codex"] {
+        let city = City::new();
+        let higher = if provider == "claude" {
+            "fable"
+        } else {
+            "gpt-6-astra"
+        };
+        let mut event = city.event(provider);
+        event["tool_input"]["model"] = higher.into();
+        let lock = hold_policy_lock(&city);
+        let first_answer = |city: &City| {
+            let mut child = city
+                .command(provider, Some("mayor"))
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap();
+            child
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(serde_json::to_string(&event).unwrap().as_bytes())
+                .unwrap();
+            let start = std::time::Instant::now();
+            let mut line = String::new();
+            std::io::BufReader::new(child.stdout.take().unwrap())
+                .read_line(&mut line)
+                .unwrap();
+            (child, start.elapsed(), line)
+        };
+        let (mut first, _, line) = first_answer(&city);
+        assert!(line.contains("\"deny\""), "{provider}: {line}");
+        let (mut second, elapsed, line) = first_answer(&city);
+        assert!(line.contains("\"deny\""), "{provider}: {line}");
+        assert!(
+            elapsed < std::time::Duration::from_secs(2),
+            "{provider}: the second refusal waited {elapsed:?} on the first's record"
+        );
+        first.wait().unwrap();
+        second.wait().unwrap();
+        drop(lock);
+    }
+}
+
+#[test]
+fn a_mayors_refusal_does_not_wait_behind_a_move_whose_line_waits() {
+    // An admission that uses a move writes its line under the moves lock, so
+    // that no move is used by a call without a line. It must not wait there
+    // for the log, or the next Mayor's refusal stays undecided past its bound.
+    for provider in ["claude", "codex"] {
+        let city = City::new();
+        city.make_move(provider, "2026-11-22T20:00:00Z");
+        let lock = hold_policy_lock(&city);
+        let using = city.event(provider);
+        let mut first = city
+            .command(provider, Some("mayor"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        first
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(serde_json::to_string(&using).unwrap().as_bytes())
+            .unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        let mut refused = city.event(provider);
+        refused["tool_use_id"] = "refused-call".into();
+        refused["tool_input"]["model"] = "not-in-the-table".into();
+        let start = std::time::Instant::now();
+        let mut second = city
+            .command(provider, Some("mayor"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        second
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(serde_json::to_string(&refused).unwrap().as_bytes())
+            .unwrap();
+        let mut line = String::new();
+        std::io::BufRead::read_line(
+            &mut std::io::BufReader::new(second.stdout.take().unwrap()),
+            &mut line,
+        )
+        .unwrap();
+        let elapsed = start.elapsed();
+        assert!(line.contains("\"deny\""), "{provider}: {line}");
+        assert!(
+            elapsed < std::time::Duration::from_secs(2),
+            "{provider}: the refusal waited {elapsed:?} behind the move's line"
+        );
+        let output = first.wait_with_output().unwrap();
+        second.wait().unwrap();
+        drop(lock);
+        assert!(output.stdout.is_empty(), "{provider}: {output:?}");
+        assert_eq!(
+            fs::read_to_string(city.0.path().join("state/moves.jsonl"))
+                .unwrap()
+                .lines()
+                .count(),
+            1,
+            "{provider}: a move whose line was not written stays pending"
+        );
+    }
+}
+
+#[test]
+fn a_move_whose_log_frees_within_the_bound_is_used_and_answered() {
+    for provider in ["claude", "codex"] {
+        let city = City::new();
+        city.make_move(provider, "2026-11-22T20:00:00Z");
+        let lock = hold_policy_lock(&city);
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+            drop(lock);
+        });
+        let answer = city.answer(provider, Some("mayor"), &city.event(provider));
+        release.join().unwrap();
+        assert_eq!(
+            answer["permissionDecision"], "allow",
+            "{provider}: {answer}"
+        );
+        assert_eq!(city.records().last().unwrap()["moved"], "up");
+        let moves = fs::read_to_string(city.0.path().join("state/moves.jsonl")).unwrap();
+        assert_eq!(
+            moves.lines().count(),
+            2,
+            "{provider}: the move is used once"
+        );
+    }
+}
+
+#[test]
+fn a_move_that_lapses_while_its_log_is_busy_is_not_used() {
+    // A move made exactly ten minutes before the call is still pending at its
+    // start; a second later, when the log frees, it has lapsed.
+    for provider in ["claude", "codex"] {
+        let city = City::new();
+        city.make_move(provider, "2026-11-22T19:50:00Z");
+        let lock = hold_policy_lock(&city);
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+            drop(lock);
+        });
+        let answer = city.answer(provider, Some("mayor"), &city.event(provider));
+        release.join().unwrap();
+        assert_eq!(
+            answer["updatedInput"]["model"],
+            if provider == "claude" {
+                "sonnet"
+            } else {
+                "gpt-6.1-terra"
+            },
+            "{provider}: {answer}"
+        );
+        let moves = fs::read_to_string(city.0.path().join("state/moves.jsonl")).unwrap();
+        let last: Value = serde_json::from_str(moves.lines().last().unwrap()).unwrap();
+        assert_eq!(last["event"], "lapsed", "{provider}: {moves}");
+    }
+}
+
+#[test]
+fn a_move_that_lapses_while_the_moves_lock_is_held_is_not_used() {
+    for provider in ["claude", "codex"] {
+        let city = City::new();
+        city.make_move(provider, "2026-11-22T19:50:00Z");
+        let lock = hold_lock(&city, "moves.jsonl.lock");
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+            drop(lock);
+        });
+        let answer = city.answer(provider, Some("mayor"), &city.event(provider));
+        release.join().unwrap();
+        assert_eq!(
+            answer["updatedInput"]["model"],
+            if provider == "claude" {
+                "sonnet"
+            } else {
+                "gpt-6.1-terra"
+            },
+            "{provider}: {answer}"
+        );
+    }
+}
+
+#[test]
+fn a_move_is_not_used_once_the_hook_has_stopped_waiting() {
+    // The log frees after the hook's bound, while it records its failure: a
+    // worker still trying would then use the move for a call that went
+    // through unanswered.
+    for provider in ["claude", "codex"] {
+        let city = City::new();
+        city.make_move(provider, "2026-11-22T20:00:00Z");
+        let lock = hold_policy_lock(&city);
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(4930));
+            drop(lock);
+        });
+        let output = city.run(provider, Some("mayor"), &city.event(provider));
+        release.join().unwrap();
+        assert!(output.stdout.is_empty(), "{provider}: {output:?}");
+        let moves = fs::read_to_string(city.0.path().join("state/moves.jsonl")).unwrap();
+        assert_eq!(
+            moves.lines().count(),
+            1,
+            "{provider}: a call that went through unanswered must not use the move: {moves}"
+        );
+    }
+}
+
+#[test]
+fn a_move_is_not_used_once_the_hook_has_stopped_waiting_for_the_moves_lock() {
+    for provider in ["claude", "codex"] {
+        let city = City::new();
+        city.make_move(provider, "2026-11-22T20:00:00Z");
+        let lock = hold_lock(&city, "moves.jsonl.lock");
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(4930));
+            drop(lock);
+        });
+        let output = city.run(provider, Some("mayor"), &city.event(provider));
+        release.join().unwrap();
+        assert!(output.stdout.is_empty(), "{provider}: {output:?}");
+        let moves = fs::read_to_string(city.0.path().join("state/moves.jsonl")).unwrap();
+        assert_eq!(
+            moves.lines().count(),
+            1,
+            "{provider}: a call that went through unanswered must not use the move: {moves}"
+        );
+    }
+}
+
+#[test]
+fn a_line_written_under_the_moves_lock_is_appended_and_the_next_record_prunes() {
+    // Under the moves lock the line is appended alone: reading and rewriting
+    // the whole log there would hold back every Mayor's decision behind it.
+    for provider in ["claude", "codex"] {
+        let city = City::new();
+        city.make_move(provider, "2026-11-22T20:00:00Z");
+        let old = json!({"at": "2026-01-01T00:00:00Z", "door": "agent"});
+        fs::write(city.0.path().join("state/policy.jsonl"), format!("{old}\n")).unwrap();
+        let answer = city.answer(provider, Some("mayor"), &city.event(provider));
+        assert_eq!(answer["permissionDecision"], "allow");
+        let records = city.records();
+        assert_eq!(
+            records[0]["at"], "2026-01-01T00:00:00Z",
+            "{provider}: {records:?}"
+        );
+        assert_eq!(records.last().unwrap()["moved"], "up");
+        city.answer(provider, Some("liaison"), &city.event(provider));
+        let records = city.records();
+        assert!(
+            records
+                .iter()
+                .all(|line| line["at"] != "2026-01-01T00:00:00Z"),
+            "{provider}: {records:?}"
+        );
+        assert_eq!(records.len(), 2, "{provider}: {records:?}");
+    }
+}
+
+#[test]
+fn a_refusal_decided_after_the_bound_is_not_recorded_as_refused() {
+    // The event arrives as the hook records its failure: a refusal decided
+    // then is answered to nobody, and a `refused` line would say a call was
+    // refused that ran.
+    for provider in ["claude", "codex"] {
+        let city = City::new();
+        let mut event = city.event(provider);
+        event["tool_input"]["model"] = "not-in-the-table".into();
+        let mut child = city
+            .command(provider, Some("liaison"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut writer = child.stdin.take().unwrap();
+        // The log is held across the hook's last 100 ms, as a slow file
+        // system holds it, so that its failure line and a late worker meet.
+        std::thread::sleep(std::time::Duration::from_millis(4850));
+        let lock = hold_policy_lock(&city);
+        std::thread::sleep(std::time::Duration::from_millis(70));
+        let _ = writer.write_all(serde_json::to_string(&event).unwrap().as_bytes());
+        drop(writer);
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        drop(lock);
+        let output = child.wait_with_output().unwrap();
+        // Give a worker that outlived the hook no chance to be missed.
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let records = city.records();
+        if output.stdout.is_empty() {
+            assert!(
+                records.iter().all(|line| line["door"] != "refused"),
+                "{provider}: an unanswered refusal is on record: {records:?}"
+            );
+        }
+    }
+}

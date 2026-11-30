@@ -54,17 +54,29 @@ pub fn run(
             line["moved"] =
                 serde_json::to_value(moved.direction).map_err(|error| error.to_string())?;
         }
-        record::append(&table.dir(city), &[line], now).map_err(|error| error.to_string())?;
-        Ok((command, true))
+        Ok((command, line))
     };
-    let mut command = if alias.is_some_and(|alias| alias == "mayor") {
-        record::take_if(&table.dir(city), kind, now, None, |moved| {
-            prepare(moved).map_err(io::Error::other)
+    let dir = table.dir(city);
+    // As at the hook: only a launch that uses a move writes its line under
+    // the moves lock, and never waits there for a busy log.
+    let (mut command, unwritten) = if alias.is_some_and(|alias| alias == "mayor") {
+        let until = std::time::Instant::now() + record::BUSY_WAIT;
+        record::take_if(&dir, kind, now, None, until, |moved| {
+            let (command, line) = prepare(moved).map_err(io::Error::other)?;
+            if moved.is_some() {
+                record::append_held(&dir, std::slice::from_ref(&line), now, until)?;
+                return Ok(((command, None), true));
+            }
+            Ok(((command, Some(line)), false))
         })
         .map_err(|error| error.to_string())?
     } else {
-        prepare(None)?.0
+        let (command, line) = prepare(None)?;
+        (command, Some(line))
     };
+    if let Some(line) = unwritten {
+        record::append(&dir, &[line], now).map_err(|error| error.to_string())?;
+    }
     Err(format!("cannot start {provider}: {}", command.exec()))
 }
 

@@ -3,10 +3,10 @@
 
 use std::ffi::OsStr;
 use std::fs;
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, mpsc};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
@@ -25,52 +25,162 @@ struct Context {
     event: Value,
 }
 
+/// What the worker tells the hook: a refusal the moment it is decided, and
+/// then the evaluation's end.
+enum Message {
+    Refused(Value),
+    Done(Result<Option<Value>, String>),
+}
+
 /// Run the hook within five seconds, including stdin, file reads and locks.
 /// The last 100ms is reserved for best-effort failure recording. The binary
 /// exits after this returns, so a stalled worker cannot hold the hook open.
+///
+/// A refusal decided within the bound is answered at once, before its line
+/// is written, since a harness lets a call the hook does not answer through:
+/// a record that outlasts the bound must not turn a refusal into a call that
+/// runs. One decided once the hook has stopped listening, at the bound, is
+/// not answered, and its line is not written. Any other answer is published only once its line is written.
 pub fn run(city: Option<PathBuf>, env: &Env) -> i32 {
+    let deadline = Instant::now() + Duration::from_millis(4900);
+    // The worker starts no write that uses a move this close to the bound,
+    // so that one it starts is over, and answered, before the hook stops.
+    let worker_until = deadline - Duration::from_millis(200);
     let context = Arc::new(Mutex::new(Context::default()));
     let (sender, receiver) = mpsc::channel();
     let worker_context = Arc::clone(&context);
     let worker_env = env.clone();
+    let refusals = sender.clone();
+    // Whether the hook still listens for a refusal. The worker sends one only
+    // while it holds this open, and the hook closes it at the bound and then
+    // prints what was sent, so every refusal sent is answered.
+    let listening = Arc::new(Mutex::new(true));
+    let worker_listening = Arc::clone(&listening);
     let worker = std::thread::Builder::new().spawn(move || {
-        let result = evaluate(city.as_deref(), &worker_env, &worker_context);
-        let _ = sender.send(result);
+        let refuse = |answer: &Value| {
+            let open = worker_listening.lock().unwrap_or_else(|e| e.into_inner());
+            *open && refusals.send(Message::Refused(answer.clone())).is_ok()
+        };
+        let result = evaluate(
+            city.as_deref(),
+            &worker_env,
+            &worker_context,
+            worker_until,
+            &refuse,
+        );
+        let _ = sender.send(Message::Done(result));
     });
+    let mut refused = false;
+    let mut unanswered = None;
+    let mut timed_out = false;
     let result = match worker {
-        Ok(_) => receiver
-            .recv_timeout(Duration::from_millis(4900))
-            .unwrap_or_else(|error| Err(format!("hook did not finish within its bound: {error}"))),
+        Ok(_) => loop {
+            match receiver.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+                Ok(Message::Refused(answer)) => {
+                    unanswered = answer_now(&answer).err();
+                    refused = true;
+                }
+                Ok(Message::Done(result)) => break result,
+                Err(error) => {
+                    timed_out = true;
+                    let mut open = listening.lock().unwrap_or_else(|e| e.into_inner());
+                    *open = false;
+                    while let Ok(message) = receiver.try_recv() {
+                        if let Message::Refused(answer) = message {
+                            unanswered = answer_now(&answer).err();
+                            refused = true;
+                        }
+                    }
+                    break Err(format!("hook did not finish within its bound: {error}"));
+                }
+            }
+        },
         Err(error) => Err(format!("cannot start the policy hook: {error}")),
     };
-    match result {
-        Ok(Some(answer)) => println!("{answer}"),
-        Ok(None) => (),
-        Err(reason) => {
-            eprintln!("policy: the policy did not answer: {reason}");
-            let snapshot = context.lock().unwrap_or_else(|e| e.into_inner()).clone();
-            let failure_env = env.clone();
-            let (done, wait) = mpsc::channel();
-            let _ = std::thread::Builder::new().spawn(move || {
-                if let Some(dir) = snapshot.dir
-                    && let Ok(now) = Utc::now(&failure_env)
-                {
-                    let mut line = base_record(&snapshot.event, &failure_env, now, "failure");
-                    line["reason"] = reason.into();
-                    let _ = record::append(&dir, &[line], now);
-                }
-                let _ = done.send(());
-            });
-            let _ = wait.recv_timeout(Duration::from_millis(100));
+    // At the bound the worker may still be writing the refusal's line, and a
+    // record that failed may have failed after its line was appended, so the
+    // failure says only that the record did not finish.
+    let not_recorded = if timed_out {
+        "the refusal's record did not finish within the bound"
+    } else {
+        "the refusal's record failed"
+    };
+    let failure = match (result, unanswered) {
+        (Ok(Some(answer)), None) if !refused => answer_now(&answer).err(),
+        (Ok(_), unanswered) => unanswered,
+        (Err(reason), Some(unanswered)) => {
+            eprintln!("policy: and {not_recorded}: {reason}");
+            Some(format!("{unanswered}; and {not_recorded}: {reason}"))
         }
+        (Err(reason), None) if refused => {
+            eprintln!("policy: the call is refused, but {not_recorded}: {reason}");
+            Some(format!(
+                "the call was refused, but {not_recorded}: {reason}"
+            ))
+        }
+        (Err(reason), None) => {
+            eprintln!("policy: the policy did not answer: {reason}");
+            Some(reason)
+        }
+    };
+    if let Some(reason) = failure {
+        let snapshot = context.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let failure_env = env.clone();
+        let (done, wait) = mpsc::channel();
+        let _ = std::thread::Builder::new().spawn(move || {
+            if let Some(dir) = snapshot.dir
+                && let Ok(now) = Utc::now(&failure_env)
+            {
+                let mut line = base_record(&snapshot.event, &failure_env, now, "failure");
+                line["reason"] = reason.into();
+                let _ = record::append(&dir, &[line], now);
+            }
+            let _ = done.send(());
+        });
+        let _ = wait.recv_timeout(Duration::from_millis(100));
     }
     0
+}
+
+/// Print the hook's answer and flush it, so that it is out before the
+/// process can be stopped. An answer that cannot be written is told on
+/// standard error, and returned as the failure to record.
+fn answer_now(answer: &Value) -> Result<(), String> {
+    let mut out = io::stdout().lock();
+    writeln!(out, "{answer}")
+        .and_then(|()| out.flush())
+        .map_err(|error| {
+            let reason = format!("the decision could not be answered: {error}");
+            eprintln!("policy: {reason}");
+            reason
+        })
+}
+
+/// Write a decision's line, answering a refusal first (see [`run`]). A
+/// refusal the hook no longer listens for is not answered, so its line is
+/// not written: the log would say a call was refused that ran.
+fn record_decision(
+    dir: &Path,
+    answer: Option<&Value>,
+    line: Value,
+    now: Utc,
+    refuse: &dyn Fn(&Value) -> bool,
+) -> Result<(), String> {
+    if let Some(answer) = answer
+        && answer["hookSpecificOutput"]["permissionDecision"] == "deny"
+        && !refuse(answer)
+    {
+        return Err("the refusal was decided after the bound and not answered".into());
+    }
+    record::append(dir, &[line], now).map_err(|error| format!("cannot record policy: {error}"))
 }
 
 fn evaluate(
     city: Option<&Path>,
     env: &Env,
     context: &Mutex<Context>,
+    until: Instant,
+    refuse: &dyn Fn(&Value) -> bool,
 ) -> Result<Option<Value>, String> {
     let city = capacity::city(city, env)?;
     let path = city.join("capacity.toml");
@@ -114,7 +224,7 @@ fn evaluate(
             denial(line, "start a harness with gc weforge-method policy run <kind> --provider <provider> -- <arguments>".into())
         }
         Some("PreToolUse") if tool == "Workflow" => {
-            return workflow(&table, &city, env, now, &event);
+            return workflow(&table, &city, env, now, &event, refuse);
         }
         Some("PreModelSwitch") => {
             let mut line = base_record(&event, env, now, "switch");
@@ -124,7 +234,7 @@ fn evaluate(
         }
         Some("PreToolUse") if tool == "Agent" || tool.ends_with("spawn_agent") => {
             let provider = if tool == "Agent" { "claude" } else { "codex" };
-            return admit_and_record(&table, &city, env, now, &event, provider);
+            return admit_and_record(&table, &city, env, now, &event, provider, until, refuse);
         }
         Some("PostToolUse") if tool == "Agent" => {
             let mut line = base_record(&event, env, now, "ran");
@@ -150,9 +260,7 @@ fn evaluate(
         }
         _ => return Ok(None),
     };
-    // Do not publish a decision unless its audit record was written.
-    record::append(&table.dir(&city), &[line], now)
-        .map_err(|error| format!("cannot record policy: {error}"))?;
+    record_decision(&table.dir(&city), answer.as_ref(), line, now, refuse)?;
     Ok(answer)
 }
 
@@ -166,6 +274,7 @@ fn workflow(
     env: &Env,
     now: Utc,
     event: &Value,
+    refuse: &dyn Fn(&Value) -> bool,
 ) -> Result<Option<Value>, String> {
     let script = event["tool_input"]["script"]
         .as_str()
@@ -220,7 +329,7 @@ fn workflow(
     } else {
         (None, line)
     };
-    record::append(&table.dir(city), &[line], now).map_err(|error| error.to_string())?;
+    record_decision(&table.dir(city), answer.as_ref(), line, now, refuse)?;
     Ok(answer)
 }
 
@@ -363,6 +472,7 @@ fn admit(
     Ok((Some(answer), line))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn admit_and_record(
     table: &Table,
     city: &Path,
@@ -370,14 +480,10 @@ fn admit_and_record(
     now: Utc,
     event: &Value,
     provider: &str,
+    until: Instant,
+    refuse: &dyn Fn(&Value) -> bool,
 ) -> Result<Option<Value>, String> {
-    let decide = |moved: Option<&record::PendingMove>| -> Result<_, String> {
-        let (answer, line) = admit(table, city, env, now, event, provider, moved)?;
-        let accepted = line["door"] == "agent";
-        record::append(&table.dir(city), &[line], now)
-            .map_err(|error| format!("cannot record policy: {error}"))?;
-        Ok((answer, accepted))
-    };
+    let dir = table.dir(city);
     if env_text(env, "GC_ALIAS") == Some("mayor") {
         let kind_key = if provider == "claude" {
             "subagent_type"
@@ -389,16 +495,36 @@ fn admit_and_record(
             .and_then(|name| name.strip_prefix("weforge-method-"))
             .filter(|kind| KINDS.contains(kind))
             .unwrap_or("research");
-        record::take_if(
-            &table.dir(city),
+        // The Mayor's calls are decided under the moves lock, so a hook that
+        // held it while its line waited would leave the next one undecided
+        // past the bound. Only an admission that uses a move writes its line
+        // there, so that a move is never used by a call with no line, and it
+        // lets the lock go while the log is busy (`record::append_held`).
+        let (answer, unwritten) = record::take_if(
+            &dir,
             kind,
             now,
             event["tool_use_id"].as_str(),
-            |moved| decide(moved).map_err(io::Error::other),
+            until,
+            |moved| {
+                let (answer, line) = admit(table, city, env, now, event, provider, moved)
+                    .map_err(io::Error::other)?;
+                if moved.is_some() && line["door"] == "agent" {
+                    record::append_held(&dir, &[line], now, until)?;
+                    return Ok(((answer, None), true));
+                }
+                Ok(((answer, Some(line)), false))
+            },
         )
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+        if let Some(line) = unwritten {
+            record_decision(&dir, answer.as_ref(), line, now, refuse)?;
+        }
+        Ok(answer)
     } else {
-        decide(None).map(|(answer, _)| answer)
+        let (answer, line) = admit(table, city, env, now, event, provider, None)?;
+        record_decision(&dir, answer.as_ref(), line, now, refuse)?;
+        Ok(answer)
     }
 }
 

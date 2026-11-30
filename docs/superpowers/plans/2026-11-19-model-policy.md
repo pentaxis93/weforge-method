@@ -504,7 +504,22 @@ can carry them. Each has its reason.
     it prints nothing, writes nothing and exits 0. Reason:
     the spec's "When the hook itself fails": a hook that stopped every agent of
     the city, the Mayor's among them, would be the worse failure, and the floor
-    still holds a call that named no model.
+    still holds a call that named no model. A refusal decided within the
+    bound is answered at once, before its line is written, and stands
+    whatever the record then takes; the session is told when its line could
+    not be written. One decided once the hook has stopped listening, at the
+    bound, is not answered, so its line is not written either. No hook waits for the log while it holds back another
+    hook's decision: the Mayor's calls are decided under the moves lock, and
+    only an admission that uses a move writes its line under it, so that no
+    move is used by a call without a line. It appends that line alone,
+    leaving the log's pruning to the next record, and while the log is busy
+    it lets the lock go and decides again; `policy run` does the same. Only
+    a stall of that one append can still hold back another Mayor's
+    decision. An admission is answered only once its line is written. A call the hook has not decided when the bound passes fails open
+    like any other failure. Reason: a harness lets through a call its hook
+    does not answer, so a refusal that waited for its record, or for another
+    hook's, became a call that ran once the record outlasted the bound
+    (model-policy-repair's readings, 3).
 18. **Whose session it is comes from `GC_ALIAS`.** Both harnesses give a hook
     the session's environment (facts 6, 12). The Mayor's session is the one
     whose `GC_ALIAS` is `mayor`; a person at a terminal is a process with no

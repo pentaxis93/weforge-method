@@ -3,13 +3,14 @@
 use std::collections::{BTreeMap, HashSet};
 use std::io;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::capacity::Env;
 use crate::capacity::readings::{
-    RETENTION_SECONDS, append_lines, load_lines, locked, replace_lines, utc,
+    Busy, RETENTION_SECONDS, append_lines, load_lines, locked, locked_within, replace_lines, utc,
 };
 use crate::clock::Utc;
 
@@ -73,6 +74,43 @@ fn event_time(event: &Value) -> Option<Utc> {
 /// next, and the audit holds a session to nothing else. Without it a policy
 /// applied once and left alone would be pruned out of the audit's reach.
 pub fn append(dir: &Path, events: &[Value], now: Utc) -> io::Result<()> {
+    append_with(dir, events, now, None, true)
+}
+
+/// How long a write made under the moves lock waits for the policy log.
+const HELD_WAIT: Duration = Duration::from_millis(100);
+
+/// How long a caller with no bound of its own lets [`take_if`] go on trying
+/// while the policy log is busy.
+pub(crate) const BUSY_WAIT: Duration = Duration::from_secs(30);
+
+/// [`append`] for an action of [`take_if`], which holds the moves lock. It
+/// waits for the policy log only briefly, so that no hook's record holds the
+/// moves lock, and with it every Mayor's decision; a log still busy is a
+/// [`Busy`] error, on which `take_if` tries again and on no other. It appends
+/// the lines alone, and leaves the log's pruning, which reads and rewrites it
+/// whole, to the next [`append`].
+/// It waits no later than `until`, the bound its [`take_if`] was given.
+pub(crate) fn append_held(
+    dir: &Path,
+    events: &[Value],
+    now: Utc,
+    until: Instant,
+) -> io::Result<()> {
+    let left = until.saturating_duration_since(Instant::now());
+    if left.is_zero() {
+        return Err(Busy::error(&dir.join("policy.jsonl.lock")));
+    }
+    append_with(dir, events, now, Some(HELD_WAIT.min(left)), false)
+}
+
+fn append_with(
+    dir: &Path,
+    events: &[Value],
+    now: Utc,
+    wait: Option<Duration>,
+    prune: bool,
+) -> io::Result<()> {
     if events.iter().any(|event| {
         event_time(event).is_none() || event.get("door").and_then(Value::as_str).is_none()
     }) {
@@ -81,8 +119,11 @@ pub fn append(dir: &Path, events: &[Value], now: Utc) -> io::Result<()> {
             "policy records need at and door",
         ));
     }
-    locked(dir, "policy.jsonl", |path| {
+    let write = |path: &Path| {
         append_lines(path, events)?;
+        if !prune {
+            return Ok(());
+        }
         let cutoff = Utc(now.0.saturating_sub(RETENTION_SECONDS));
         let all: Vec<Value> = load_lines(path)?;
         let baseline = all
@@ -102,7 +143,11 @@ pub fn append(dir: &Path, events: &[Value], now: Utc) -> io::Result<()> {
             })
             .collect();
         replace_lines(path, &kept)
-    })
+    };
+    match wait {
+        Some(wait) => locked_within(dir, "policy.jsonl", wait, write),
+        None => locked(dir, "policy.jsonl", write),
+    }
 }
 
 /// Record what the fragment just loaded gives each agent: an `applied` line
@@ -168,20 +213,59 @@ pub fn take(
     now: Utc,
     call: Option<&str>,
 ) -> io::Result<Option<PendingMove>> {
-    take_if(dir, kind, now, call, |moved| Ok((moved.cloned(), true)))
+    let until = Instant::now() + BUSY_WAIT;
+    take_if(dir, kind, now, call, until, |moved| {
+        Ok((moved.cloned(), true))
+    })
 }
 
 /// Evaluate with the oldest pending move while holding its lock. Consume it
 /// only if the action succeeds and accepts it; refusals and errors leave it
-/// pending. Admission writes its audit inside the action, before consumption.
+/// pending. Admission writes its audit inside the action, before consumption,
+/// with [`append_held`]. Where that finds the policy log busy, the moves lock
+/// is let go and the action runs again, from the moves as they then stand.
+/// Each try judges the moves at the time that has passed since `now`, once
+/// it holds the lock, so that one lapsed in any wait is not used. No try
+/// starts after `until`, the caller's bound, and none waits for the moves lock
+/// past it: a hook that has stopped waiting for its worker must not have a
+/// move used for a call it did not answer.
 pub(crate) fn take_if<T>(
     dir: &Path,
     kind: &str,
     now: Utc,
     call: Option<&str>,
-    action: impl FnOnce(Option<&PendingMove>) -> io::Result<(T, bool)>,
+    until: Instant,
+    mut action: impl FnMut(Option<&PendingMove>) -> io::Result<(T, bool)>,
 ) -> io::Result<T> {
-    locked(dir, "moves.jsonl", |path| {
+    let start = Instant::now();
+    loop {
+        match take_once(dir, kind, now, start, until, call, &mut action) {
+            Err(error) if Busy::is(&error) && Instant::now() < until => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            result => return result,
+        }
+    }
+}
+
+/// One try of [`take_if`], judging the moves at `now` and the time that has
+/// passed since `start`, taken once the lock is held, which it waits for no
+/// later than `until`.
+fn take_once<T>(
+    dir: &Path,
+    kind: &str,
+    now: Utc,
+    start: Instant,
+    until: Instant,
+    call: Option<&str>,
+    action: &mut impl FnMut(Option<&PendingMove>) -> io::Result<(T, bool)>,
+) -> io::Result<T> {
+    let left = until.saturating_duration_since(Instant::now());
+    if left.is_zero() {
+        return Err(Busy::error(&dir.join("moves.jsonl.lock")));
+    }
+    locked_within(dir, "moves.jsonl", left, |path| {
+        let now = now.plus(start.elapsed().as_secs());
         let events = current(path, now)?;
         let moved = pending(&events)
             .into_iter()

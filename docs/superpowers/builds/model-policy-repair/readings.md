@@ -274,3 +274,238 @@ and its supervisor stopped.
 
 The evidence of both readings, and the script that ran them, are kept under
 `/var/mnt/scratch/model-policy/repair/mend/`.
+
+## 3. A refusal the hook did not answer
+
+The proof's reading 4: once in five Codex runs, a spawn the hook refused ran
+anyway, on `gpt-6-astra` at `high`, and the same session's next spawn left no
+line of the hook at all. On 2026-11-30, on the same pins.
+
+### The cause, in the proof's evidence and the program
+
+The hook is slow, and slowest where it writes. In the proof, the runs that kept
+the hook's input and answer show each call of `weforge-policy admit` taking 1.5
+to 5.0 seconds. One of them, the admission of diag2's second spawn, took 5.0
+seconds, and its line is in `policy.jsonl` while its answer is empty: the bound
+passed after the record there too, unseen because that call was an admission,
+and the harness's floor gave its child the same model.
+
+`admit` writes its decision's line before it answers, and its worker has 4.9
+seconds. The line is appended and the whole log is then read, pruned and
+written again (`record::append`). `write_lines`
+(`src/capacity/readings.rs`) wrote through `serde_json::to_writer` straight to
+the file, which is one write call for each JSON token. Traced in the scratch
+city, one refusal against an 11-line, 8 KB log made 2,310 write calls. The
+city's state is on virtiofs, the live city's as the scratch's, where each write
+is a round trip to the host. So the time grows with the log. The live city's
+`readings.jsonl`, written the same way, is 198 KB.
+
+So in the proof's first run, the refusal was decided and its line appended, the
+rewrite passed the bound, and the hook printed nothing. Codex lets through a
+call its hook does not answer. The next spawn's hook started while the first
+child's `SubagentStart` hook held the log's lock. It waited out its own bound,
+and its `failure` line could not take the lock in the 100 ms it has. That is
+the line that was missing.
+
+### Before: main at the merge of the mend
+
+Built with `nix build` from main at the mend's merge
+(`/nix/store/69i1zg85s9lvw1nrpjzsynhfc1y71alc-weforge-method-0.1.0`).
+
+- **The hook alone** (`refusal/timing.sh`). `admit` was given diag2's refused
+  spawn (`gpt-6.1-sol` for research), five times, against a copy of the repair
+  city's table with two logs. On the proof's own log (27 lines, 17 KB), it took
+  1.1, 2.9, 5.1, 2.7 and 3.0 seconds. The third run wrote its `refused` line
+  and printed no answer, which is the proof's one in five. One run made 5,273
+  write calls. On that log grown to 208 KB (476 lines, the proof's lines
+  repeated), every run took 5.0 to 5.2 seconds, wrote its `refused` line and
+  printed no answer: five in five.
+- **Codex, with the log's lock held** (`refusal/codex-run`). This was the
+  proof's run as `codex-run2` made it: Gas City's arguments for the scratch
+  Codex session, the parent on Luna at low, the proof's prompt and a Codex home
+  of its own. The hook was this build's `admit`, and the lock was held for the
+  whole run, as a record slower than the bound holds it. The spawn for
+  `gpt-6-astra` was not answered. Its output was a started agent, and the
+  child started on `gpt-6-astra` at `high`. The second spawn ran at the floor,
+  `gpt-6.1-terra` at `high`. No line was written, neither a decision nor a
+  `failure`.
+
+### The fix
+
+A refusal is answered as soon as it is decided, before its line is written.
+The worker sends the denial to the hook's main thread, which prints and flushes
+it at once. Then the line is written within what is left of the bound. Where
+the line cannot be written, the call stays refused, standard error says that
+its refusal was not recorded, and a `failure` line says the same where the log
+can be written. This holds at every door that refuses: the agent tool for any
+session and for the Mayor, the shell, and a workflow. An admission is still
+answered only once its line is written, so the audit holds every call the hook
+let through. One that cannot be written goes through as the session made it, on
+the floor, as Decision 17 has it. Plan Decision 17 and the policy help say so.
+
+`write_lines` writes through a buffer, so a log reaches the file in a few
+writes, not one for each token.
+
+Nine further revisions, each from a review on Codex, refined this, as the
+section's last part records. The policy help and plan Decision 17 state the
+behaviour as it stands.
+
+The tests: every refusal, by each door and by the Mayor, is answered within the
+bound while a test holds the log's lock. An admission under the same lock goes
+through unanswered, before the fix as after. The unit test counts the writes
+that 100 lines take. The first and the last were seen failing first: the
+refusal unanswered, and 2,400 writes for 5 KB.
+
+### After: this change's build
+
+Built with `nix build` from this change
+(`/nix/store/vk1ldqwv4cjfzamds14krw7ks6zj8wax-weforge-method-0.1.0`).
+
+- **The hook alone.** On the proof's log, the five runs took 20 to 37 ms, with
+  5 write calls. On the 208 KB log, they took 42 to 57 ms, with 27 write calls.
+  Every run answered `deny` and wrote its `refused` line.
+- **Codex, with the log's lock held.** The spawn for `gpt-6-astra` was answered
+  `Tool call blocked by PreToolUse hook: kind research takes the middleweight
+  tier in …`, and no child ran for it. The second spawn ran at the floor,
+  `gpt-6.1-terra` at `high`, unanswered, as an admission whose line cannot be
+  written does.
+- **Codex, as it runs.** The refusal was blocked 64 ms after the call. The
+  second spawn was admitted at `gpt-6.1-terra` at `high`, and its child
+  started 0.3 seconds after the call. The log holds `session`, `refused`,
+  `agent` and `ran`, in that order.
+
+Three Codex runs were made, with the parent on Luna at low and each child
+asked for the word `ok`. Their Codex homes linked the host's `auth.json`, and
+each link was removed after its run. The evidence, the scripts that ran it and
+the rollouts are kept under `/var/mnt/scratch/model-policy/repair/refusal/`.
+
+### The review's findings, and a second revision
+
+The first revision's review on Codex (`gpt-6-luna` at `high`) found two
+things.
+
+- **An answer that could not be written was lost.** `answer_now` dropped the
+  error of its write and its flush, so a hook whose standard output was gone
+  recorded a refusal the harness never received, and said nothing. Now the
+  error is told on standard error and recorded as a `failure` line after the
+  decision's own. Read with each build, the reader of the hook's output having
+  exited before it answered (`refusal/broken-pipe-*`): the first revision
+  wrote its `refused` line and nothing else. This one wrote the `refused`
+  line, said `the decision could not be answered: Broken pipe` and recorded
+  it.
+- **A refusal not decided within the bound is not answered.** That is Decision
+  17's: a call the hook has not decided when its bound passes goes through as
+  the session made it, as on any other failure, and this change keeps it. But
+  one path let another hook's record keep a refusal from being decided. The
+  Mayor's calls are decided under the moves lock, and each Mayor hook held that
+  lock while its own line waited for the log. Behind a record slower than the
+  bound, the next Mayor's call was decided only after its own bound had passed.
+  Now only an admission that uses a move writes its line under the moves lock,
+  so that a move is never used by a call without a line. Every other Mayor
+  decision is written after the lock is let go.
+
+The Mayor's case was read with each build (`refusal/mayor.sh`). The log's lock
+was held as a slow record holds it, the Mayor's hook was given the proof's
+refused spawn, and once it had answered a second Mayor call of the same spawn
+was started, in three rounds a run. On the first revision, three runs left 7 of
+9 second refusals unanswered, and the other 2 were answered at 4.9 and 5.0
+seconds, at the bound's edge. On this revision, all 9 were answered, in 17 to
+126 ms. A test holds the same case, seen failing first with no answer at all.
+
+The second revision's review found the case it left: an admission that uses a
+move still wrote its line under the moves lock, and waited there for the log as
+long as the log was held. So a Mayor's refusal made while such a move was being
+used waited behind that record. Now a write made under the moves lock waits for
+the log at most 100 ms. While the log is busy, the moves lock is let go, and
+the hook decides again from the moves as they then stand, until the log frees
+or its bound passes. Where the bound passes, the admission goes through
+unanswered and the move stays pending, as the sixth revision makes hold
+(below). `policy run` writes the same way. Read
+with each build (`refusal/mayor-move.sh`): a move of research up was made, the
+log's lock was held, and the Mayor's hook was given the proof's spawn, which
+the move admits. Half a second later a second Mayor call asked for
+`gpt-6-astra`, above the moved tier. On the second revision, the refusal came
+at 4.5 seconds in each of three rounds, freed only when the first hook's own
+bound passed. On this revision it came in 36 to 277 ms. Tests hold both sides:
+a refusal behind such a move, seen failing first at 4.5 seconds, and a move
+whose log frees within the bound is used once and answered.
+
+The third revision's review found two faults in that retry, both now fixed. It
+tried again on any error of kind `WouldBlock`, so such an error from writing
+the move's `used` event would have written the admission's line twice. Only
+the log's lock still held when its wait runs out is tried again now. And it
+judged the moves at the call's start each time, so a move that lapsed during
+the wait could still be used. Each try now judges them at the time that has
+passed since then. Tests hold both. The second was seen failing first, with
+the lapsed move used.
+
+The fourth revision's review found that where the bound passes after a
+refusal is answered, standard error and the `failure` line said the refusal
+was not recorded. But the worker may finish its line just after the bound.
+They now say only that its record did not finish within the bound, and
+where the record failed, that it failed. The record appends the line before it
+rewrites the log, so a failed record may still hold the line (the seventh
+revision's review). The test was seen failing first.
+
+The fifth revision's review found that the time a try judged the moves at was
+taken before the moves lock was held. So a move that lapsed while the call
+waited for that lock could still be used, as it could before this change. Each
+try now takes the time once it holds the lock, and a test that holds the moves
+lock past a move's ten minutes was seen failing first. The same review found
+that a move-using admission's line and the move's `used` event are two writes,
+and that the second can fail after the first. That leaves the move pending
+behind a line that says it was used. The order is model-policy's own,
+unchanged here, and is left as a finding for the Mayor.
+
+The sixth revision's review found that a timed-out Mayor hook's worker went on
+trying for up to 30 seconds. So a log that freed just after the hook's bound,
+while it recorded its failure, could still have the move used for a call that
+went through unanswered. The worker is now given the hook's bound less 200 ms.
+After that it starts no try and waits for the log no longer, so a move-using
+write it starts is over, and answered, before the hook stops listening. Only a
+write that itself takes longer than that margin can still cross the bound.
+`policy run`, which has no bound of its own, keeps 30 seconds. The test frees
+the log 4.93 seconds after the call, and was seen failing first, three times in
+three, with the move used. The test that holds the moves lock now takes it with
+a blocking wait. Taken without one, it failed once in the Nix build: a child
+that another test forked just as the lock was let go held it until it execed.
+
+The seventh revision's review found that a try still waited up to 30 seconds
+for the moves lock itself. A worker could take it after the hook had stopped
+and use the move. Now no try waits for either lock past the worker's bound, and
+none starts after it. The test holds the moves lock until 4.93 seconds after
+the call and finds the move unused. It was not seen failing first: on the
+seventh revision the hook's own failure line happened to hold the log just
+then. The fault was read in the code, not in a run.
+
+The eighth revision's review found that the 100 ms covered only the wait for
+the log's lock. The write under the moves lock then read and rewrote the whole
+log to prune it, for as long as that took. Now a line written under the moves
+lock is appended alone, and the next record prunes the log. A test, seen
+failing first, finds the old line kept by such a write and pruned by the next.
+What remains is the least that any write under a lock holds: a stall of that
+one append, a seek and a write of one line, still holds back the next Mayor's
+decision.
+
+The ninth revision's review found that the worker went on after the bound. A
+table or an event that was slow to read could still let it decide a refusal in
+the hook's last 100 ms. It would send that refusal to a hook that no longer
+read it, and then write its `refused` line: the proof's own signature, a call
+on record as refused that ran. Now the worker answers a refusal only while the
+hook still listens, under a lock. At the bound the hook closes that, under the
+same lock, and prints any refusal already sent. A refusal decided after it is
+not answered and its line is not written. The test sends the event at 4.92
+seconds while it holds the log across the hook's last 100 ms, and was seen
+failing first, four times in four, with the unanswered refusal on record.
+
+The tenth revision's review, and the last, on the final revision, found only
+texts that said more than the code does. A failure line is written where the
+log can be written within the hook's last 100 ms. A refusal sent in the moment
+between the bound and the hook's closing is still printed, and so is recorded.
+The rule is that a refusal the hook no longer listens for is neither answered
+nor recorded. The help, Decision 17 and the code's comments now say so.
+
+Seen beside it, and left as Decision 17 has it: two Mayor calls that the one
+pending move would both admit are both admissions, so while the log stays held
+past the bound neither is answered. Both go through as the session made them.
+That is an admission failing open, the same before this change as after it.

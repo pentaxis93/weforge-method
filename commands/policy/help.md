@@ -105,12 +105,24 @@ and effort set. Each decision is recorded in `policy.jsonl`; `SessionStart`
 records a session, Claude's `PostToolUse` and Codex's `SubagentStart` record
 the model that ran. These audit events return no decision.
 
-The hook reads files only, never the store, and bounds its work to five
-seconds. If it cannot answer it prints no decision, exits `0`, explains the
-failure on standard error and records it where the log can be written. This
-lets the session continue when the hook itself fails. A missing
-`capacity.toml` or a table of today's shape is completely silent and writes
-nothing. `admit` always exits `0`; its deny decision is what refuses a call.
+The hook reads files only, never the store, and bounds its work to five seconds.
+A refusal decided within the bound is answered at once, before its line is
+written, so a record slower than the bound never lets a refused call through;
+where the line cannot be written the call stays refused and standard error says
+so. A refusal decided once the hook has stopped listening, at the bound, is not
+answered, and is not recorded as refused. No hook waits for the log while it
+holds back another's decision: the Mayor's calls are decided under the moves
+lock, and only an admission that uses a move writes its line there. It appends
+that line alone, waits for the log at most 100 ms, and otherwise lets the lock
+go and decides again. An admission is answered only once its line is written. A
+call not decided within the bound, as where the table or the event is slow to
+read, goes through as the session made it. An answer that cannot be written is
+told on standard error and recorded as a failure, as below. If it cannot answer
+it prints no decision, exits `0`, explains the failure on standard error and
+records it where the log can be written within its last 100 ms. This lets the
+session continue when the hook itself fails. A missing `capacity.toml` or a
+table of today's shape is completely silent and writes nothing. `admit` always
+exits `0`; its deny decision is what refuses a call.
 
 The Bash hook refuses commands that directly start `claude` or `codex`, and
 points to `policy run`. It reads each command's program, including after shell

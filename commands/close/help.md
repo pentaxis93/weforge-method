@@ -186,7 +186,9 @@ printed while the later steps still run:
 4. For each member of the convoy, remove the worktree its record's `work_dir`
    names, whatever its tree holds, and delete the refs under
    `refs/weforge/parked/<member>/`. A path that git does not list as a worktree
-   of the repository is left.
+   of the repository is left. A convoy whose status cannot be read and whose
+   bead the rig's store does not hold is `gone`; any other failure on the convoy
+   is printed as `close build: convoy <convoy> of part <part>: <reason>`.
 5. Remove the working directory whole when it is `weforge-build.<slug>.<n>`
    directly under the real path of the repository's `worktrees` directory; when
    it is inside the checkout, remove the untracked files under it and nothing

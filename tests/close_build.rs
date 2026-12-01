@@ -1081,6 +1081,89 @@ fn a_second_run_reports_the_rest_as_gone() {
     assert_eq!(f.calls()[before..].to_vec(), expected);
 }
 
+/// A second run of a merged build's close, with the part closed and holding
+/// its record, up to the convoy, whose `convoy status` fails with `stderr`
+/// and whose bead `bd list --id` lists as `listed`.
+fn convoy_unread(f: &mut Fixture, stderr: &str, listed: Value) {
+    f.read_records();
+    f.state("merged");
+    f.default_branch();
+    let record = f.merge_record();
+    let held: Map<String, Value> = record
+        .iter()
+        .map(|(key, value)| (key.to_string(), json!(value)))
+        .collect();
+    let shown = json!([{"id": PART, "status": "closed", "metadata": held}]).to_string();
+    f.gc(&["bd", "--rig", RIG, "show", PART, "--json"], &shown, 0);
+    let mut full = vec!["--city".to_string(), f.city.display().to_string()];
+    full.extend(
+        ["convoy", "--rig", RIG, "status", CONVOY, "--json"]
+            .iter()
+            .map(|arg| arg.to_string()),
+    );
+    let key = serde_json::to_string(&json!(["gc", full])).unwrap();
+    f.answers
+        .entry(key)
+        .or_insert_with(|| json!([]))
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"stdout": "", "stderr": stderr, "code": 1}));
+    f.nobody_works();
+    f.gc(
+        &[
+            "bd", "--rig", RIG, "list", "--id", CONVOY, "--all", "--json", "-n", "0",
+        ],
+        &listed.to_string(),
+        0,
+    );
+}
+
+#[test]
+fn a_convoy_whose_bead_is_gone_is_reported_gone() {
+    let mut f = Fixture::merged();
+    f.whole_close();
+    let first = f.run(&["build", ROOT, "--rig", RIG]);
+    assert_eq!(first.status.code(), Some(0), "{}", stderr(&first));
+
+    f.answers.clear();
+    convoy_unread(&mut f, "gc convoy status: bead not found\n", json!([]));
+
+    let output = f.run(&["build", ROOT, "--rig", RIG]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(stderr(&output), "");
+    let lines = stdout(&output);
+    line_at(&lines, &format!("gone: convoy {CONVOY}"));
+    line_at(&lines, &format!("gone: part {PART}"));
+}
+
+#[test]
+fn a_convoy_that_cannot_be_read_is_named_with_its_part() {
+    let mut f = Fixture::merged();
+    f.whole_close();
+    let first = f.run(&["build", ROOT, "--rig", RIG]);
+    assert_eq!(first.status.code(), Some(0), "{}", stderr(&first));
+
+    // The record names a bead that is there and is no convoy.
+    f.answers.clear();
+    convoy_unread(
+        &mut f,
+        &format!("gc convoy status: bead {CONVOY} is not a convoy\n"),
+        json!([{"id": CONVOY, "issue_type": "task", "status": "closed"}]),
+    );
+
+    let output = f.run(&["build", ROOT, "--rig", RIG]);
+
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    let said = stderr(&output);
+    assert!(
+        said.contains(&format!("close build: convoy {CONVOY} of part {PART}: ")),
+        "{said}"
+    );
+    assert!(said.contains("is not a convoy"), "{said}");
+    line_at(&stdout(&output), &format!("gone: part {PART}"));
+}
+
 #[test]
 fn discard_withdraws_the_proposal_and_leaves_the_part() {
     let mut f = Fixture::merged();

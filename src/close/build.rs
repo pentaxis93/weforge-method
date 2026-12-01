@@ -643,7 +643,8 @@ impl Plan<'_> {
             fail("copies", error);
         }
 
-        // 3. The convoy's members: their worktrees and parked refs.
+        // 3. The convoy's members: their worktrees and parked refs. A convoy
+        // that cannot be read and whose bead the store does not hold is gone.
         let mut convoy_open = None;
         let mut first_member = None;
         if let Some(convoy) = &self.convoy {
@@ -657,7 +658,10 @@ impl Plan<'_> {
                         }
                     }
                 }
-                Err(error) => fail("convoy", error),
+                Err(error) => match self.holds_bead(convoy) {
+                    Ok(false) => say(&format!("gone: convoy {convoy}")),
+                    Ok(true) | Err(_) => fail(&self.convoy_step(convoy), error),
+                },
             }
         } else {
             say("gone: convoy (none recorded)");
@@ -683,7 +687,7 @@ impl Plan<'_> {
                     .call(&["convoy", "--rig", &self.rig, "close", convoy]);
                 match closed {
                     Ok(_) => say(&format!("closed: convoy {convoy}")),
-                    Err(error) => fail("convoy", error),
+                    Err(error) => fail(&self.convoy_step(convoy), error),
                 }
             } else {
                 say(&format!("gone: convoy {convoy}"));
@@ -824,6 +828,28 @@ impl Plan<'_> {
             }
         }
         first_error.map_or(Ok(()), Err)
+    }
+
+    /// The step that failed on the convoy, named with the part it serves, so
+    /// that a failure among many builds says which.
+    fn convoy_step(&self, convoy: &str) -> String {
+        match &self.part {
+            Some(part) => format!("convoy {convoy} of part {part}"),
+            None => format!("convoy {convoy} of no recorded part"),
+        }
+    }
+
+    /// Whether the rig's store holds a bead whose ID is `id` exactly. A record
+    /// that is no single ID, such as a list of tasks, names no bead.
+    fn holds_bead(&self, id: &str) -> Result<bool, Stop> {
+        let listed = self
+            .gc()
+            .bd_json(&["list", "--id", id, "--all", "--json", "-n", "0"])?;
+        Ok(listed
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|bead| bead["id"].as_str() == Some(id)))
     }
 
     /// Whether the convoy is open, and the IDs of its members.

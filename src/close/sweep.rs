@@ -460,16 +460,26 @@ impl Sweep<'_> {
                     continue;
                 }
             };
-            for root in listing.as_array().into_iter().flatten() {
+            let roots: &[Value] = listing.as_array().map_or(&[], Vec::as_slice);
+            for root in roots {
                 let Some(helper_id) = meta(root, "weforge.publish.helper_root") else {
                     continue;
                 };
-                let helper = match self.store(Some(rig)).show(helper_id) {
-                    Ok(helper) => helper,
-                    Err(error) => {
-                        self.fail(&format!("helper of {rig}"), error);
-                        continue;
-                    }
+                // A helper root is a workflow root too, so the listing holds
+                // it, records and all, and a read of its own is spent only on
+                // one it lacks.
+                let listed = roots
+                    .iter()
+                    .find(|bead| bead["id"].as_str() == Some(helper_id));
+                let helper = match listed {
+                    Some(helper) => helper.clone(),
+                    None => match self.store(Some(rig)).show(helper_id) {
+                        Ok(helper) => helper,
+                        Err(error) => {
+                            self.fail(&format!("helper of {rig}"), error);
+                            continue;
+                        }
+                    },
                 };
                 let merged = meta(&helper, "weforge.forge.merge.merged_commit");
                 let published = meta(&helper, "gc.build.publish_status") == Some("published");
@@ -486,6 +496,14 @@ impl Sweep<'_> {
                 let Some(merged) = merged.filter(|_| published) else {
                     continue;
                 };
+                // The forge's default branch, read once for the repository at
+                // the start, serves each of its builds.
+                let default_branch = repo
+                    .forge
+                    .as_ref()
+                    .ok()
+                    .filter(|_| real(path) == real(&repo.path))
+                    .map(|(branch, _)| branch.as_str());
                 let failed = build::close_confirmed(&Confirmed {
                     env: self.env,
                     city: &self.city,
@@ -495,6 +513,7 @@ impl Sweep<'_> {
                     helper: &helper,
                     helper_id,
                     merged,
+                    default_branch,
                     dry: self.dry,
                     handled: &self.handled,
                     guard: &|path| self.guard(path),

@@ -100,7 +100,7 @@ struct Plan<'a> {
     /// The part as `bd show` printed it, when `close build` has read it.
     part_bead: Option<Value>,
     /// The convoy's status and members, when `close build` has read them.
-    convoy_read: Option<Result<(bool, Vec<String>), String>>,
+    convoy_read: Option<Result<(bool, Vec<Member>), String>>,
     env: &'a Env,
 }
 
@@ -299,7 +299,7 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
         part_bead = Some(bead);
         convoy_read = convoy.as_deref().map(|convoy| read_members(&gc, convoy));
         let members = match &convoy_read {
-            Some(Ok((_, members))) => members.clone(),
+            Some(Ok((_, members))) => members.iter().map(|member| member.id.clone()).collect(),
             _ => Vec::new(),
         };
         let helper_id = meta(&root, "weforge.publish.helper_root").unwrap_or_default();
@@ -348,25 +348,35 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
     Ok(plan.steps())
 }
 
-/// The convoy's status and its members' IDs, or why they could not be read.
-fn read_members(gc: &Gc, convoy: &str) -> Result<(bool, Vec<String>), String> {
-    let status = gc
-        .json(&[
-            "convoy",
-            "--rig",
-            gc.rig.unwrap_or_default(),
-            "status",
-            convoy,
-            "--json",
-        ])
-        .map_err(|error| error.to_string())?;
-    let open = status["convoy"]["status"].as_str() != Some("closed");
-    let members = status["children"]
+/// A member of a build's convoy: its ID and the `work_dir` its record gives.
+#[derive(Clone)]
+struct Member {
+    id: String,
+    work_dir: Option<String>,
+}
+
+/// Whether the convoy is open, and its members, or why they could not be read.
+/// `bd show` of a convoy gives each bead it tracks whole, records and all, so
+/// one read of the store serves the convoy and every member: `gc convoy status`
+/// gave the same status and IDs in seconds, with each member's record a read
+/// of its own after it.
+fn read_members(gc: &Gc, convoy: &str) -> Result<(bool, Vec<Member>), String> {
+    let bead = gc.show(convoy).map_err(|error| error.to_string())?;
+    if bead["id"].as_str() != Some(convoy) || bead["issue_type"].as_str() != Some("convoy") {
+        return Err(format!("bead {convoy} is not a convoy"));
+    }
+    let open = bead["status"].as_str() != Some("closed");
+    let members = bead["dependencies"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(|child| child["id"].as_str())
-        .map(String::from)
+        .filter(|dependency| dependency["dependency_type"].as_str() == Some("tracks"))
+        .filter_map(|member| {
+            Some(Member {
+                id: member["id"].as_str()?.to_string(),
+                work_dir: meta(member, "work_dir").map(String::from),
+            })
+        })
         .collect();
     Ok((open, members))
 }
@@ -493,6 +503,9 @@ pub struct Confirmed<'a> {
     pub helper_id: &'a str,
     /// The commit the proposal merged as.
     pub merged: &'a str,
+    /// The repository's default branch, where the caller has read it from the
+    /// forge already; the close asks the forge otherwise.
+    pub default_branch: Option<&'a str>,
     pub dry: bool,
     pub handled: &'a Handled,
     /// What the sweep will not remove: a worktree or working directory an open
@@ -522,9 +535,12 @@ pub fn close_confirmed(build: &Confirmed) -> bool {
         tested: helper("weforge.publish.tested_commit"),
         convoy: helper("weforge.publish.convoy"),
         part: helper("weforge.publish.part"),
-        checkout: checkout_target(build.env, build.repo, Some(build.merged))
-            .map(|(branch, level, _)| (branch, level))
-            .map_err(|error| error.to_string()),
+        checkout: match build.default_branch {
+            Some(branch) => Ok((branch.to_string(), build.merged.to_string())),
+            None => checkout_target(build.env, build.repo, Some(build.merged))
+                .map(|(branch, level, _)| (branch, level))
+                .map_err(|error| error.to_string()),
+        },
         merged: Some(build.merged.to_string()),
         proof: None,
         part_bead: None,
@@ -651,10 +667,10 @@ impl Plan<'_> {
             match self.members(convoy) {
                 Ok((open, members)) => {
                     convoy_open = Some(open);
-                    first_member = members.first().cloned();
+                    first_member = members.first().map(|member| member.id.clone());
                     for member in &members {
                         if let Err(error) = self.remove_member(member) {
-                            fail(&format!("member {member}"), error);
+                            fail(&format!("member {}", member.id), error);
                         }
                     }
                 }
@@ -852,8 +868,8 @@ impl Plan<'_> {
             .any(|bead| bead["id"].as_str() == Some(id)))
     }
 
-    /// Whether the convoy is open, and the IDs of its members.
-    fn members(&self, convoy: &str) -> Result<(bool, Vec<String>), Stop> {
+    /// Whether the convoy is open, and its members.
+    fn members(&self, convoy: &str) -> Result<(bool, Vec<Member>), Stop> {
         if let Some(read) = &self.convoy_read {
             return read.clone().map_err(Stop::Failed);
         }
@@ -862,18 +878,17 @@ impl Plan<'_> {
 
     /// A member's worktree, from the `work_dir` its record gives, and its
     /// parked refs.
-    fn remove_member(&self, member: &str) -> Result<(), Stop> {
-        let bead = self.gc().show(member)?;
+    fn remove_member(&self, member: &Member) -> Result<(), Stop> {
         let mut result = Ok(());
-        match meta(&bead, "work_dir") {
+        match &member.work_dir {
             Some(dir) => {
                 if !self.kept(Path::new(dir)) {
                     result = self.remove_listed_worktree(Path::new(dir));
                 }
             }
-            None => say(&format!("gone: worktree (none recorded for {member})")),
+            None => say(&format!("gone: worktree (none recorded for {})", member.id)),
         }
-        remove_parked_refs(self.env, &self.repo, member, self.dry)?;
+        remove_parked_refs(self.env, &self.repo, &member.id, self.dry)?;
         result
     }
 

@@ -8,9 +8,8 @@
 //!
 //! The store's answers are reduced as `tests/close_build.rs` reduces them: `bd
 //! show` is the one-element array `bd 1.3.2` prints, `bd list --json` an
-//! array, and `convoy status --json` the shape Gas City v1.5.1 writes
-//! (`tests/fixtures/close/convoy-status.json`), whose children carry no
-//! `work_dir`.
+//! array, and a convoy's `bd show` the shape it prints for one
+//! (`tests/fixtures/close/convoy-show.json`), each tracked bead given whole.
 
 mod support;
 
@@ -371,9 +370,9 @@ impl Fixture {
             "[]",
             0,
         );
-        // The rig's default branch is read for the sweep and again for the
-        // checkout the build's steps bring level; the answer it does not use
-        // is harmless.
+        // The rig's default branch is read once for the sweep, which a build's
+        // steps take for the checkout they bring level; a second answer, for a
+        // build in another repository, is harmless where unused.
         let head = json!({"branch": "main", "head": self.head}).to_string();
         let city_head = json!({"branch": "main", "head": self.city_head}).to_string();
         let branches = json!({"branches": self.forge_branches}).to_string();
@@ -389,12 +388,16 @@ impl Fixture {
     /// The helper root as `bd show` prints it: the build's records, and the
     /// merge it confirms.
     fn helper(&mut self) {
+        let records = self.helper_records();
+        self.show(HELPER, records);
+    }
+
+    /// The helper root's records: the build's, and the merge it confirms.
+    fn helper_records(&self) -> Value {
         let (merged, tested) = (self.build().merged.clone(), self.build().tested.clone());
         let delivery = self.build().delivery.display().to_string();
         let artifact_root = self.build().artifact_root.display().to_string();
-        self.show(
-            HELPER,
-            json!({
+        json!({
                 "gc.build.publish_status": "published",
                 "weforge.forge.merge.merged_commit": merged,
                 "weforge.forge.propose.id": "proposal-1",
@@ -405,8 +408,7 @@ impl Fixture {
                 "weforge.publish.part": PART,
                 "weforge.publish.convoy": CONVOY,
                 "weforge.publish.artifact_root": artifact_root,
-            }),
-        );
+        })
     }
 
     /// The steps `close build` takes for the confirmed build, with every task
@@ -415,17 +417,23 @@ impl Fixture {
     /// helper root, read to confirm the merge, is not read again.
     fn build_steps(&mut self, dry: bool) {
         let text = fs::read_to_string(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/close/convoy-status.json"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/close/convoy-show.json"),
         )
         .unwrap();
+        let mut convoy: Value = serde_json::from_str(&text).unwrap();
+        for (member, item) in convoy[0]["dependencies"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .zip(self.build().items.clone())
+        {
+            member["metadata"]["work_dir"] = json!(item.display().to_string());
+        }
         self.gc(
-            &["convoy", "--rig", RIG, "status", CONVOY, "--json"],
-            &text,
+            &["bd", "--rig", RIG, "show", CONVOY, "--json"],
+            &convoy.to_string(),
             0,
         );
-        for (id, item) in MEMBERS.iter().zip(self.build().items.clone()) {
-            self.show(id, json!({"work_dir": item.display().to_string()}));
-        }
         if !dry {
             self.gc(&["convoy", "--rig", RIG, "close", CONVOY], "", 0);
         }
@@ -610,6 +618,39 @@ fn line_at(lines: &[String], wanted: &str) -> usize {
         .iter()
         .position(|line| line == wanted)
         .unwrap_or_else(|| panic!("no line {wanted:?} in {lines:#?}"))
+}
+
+#[test]
+fn a_build_is_closed_from_the_listing_and_the_sweep_s_own_reads() {
+    // The helper root is a workflow root, so the listing gives its records,
+    // and the default branch the sweep read for the rig serves the build: no
+    // read of the helper's own, and one of the forge's default branch.
+    let mut f = Fixture::merged_build();
+    let records = f.helper_records();
+    f.builds.push(json!({"id": HELPER, "metadata": records}));
+    f.reads();
+    f.build_steps(false);
+    f.closing_calls();
+
+    let output = f.run(&["sweep"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    line_at(&stdout(&output), &format!("closed: part {PART}"));
+    let calls = f.calls();
+    assert!(
+        !calls
+            .iter()
+            .any(|(_, args)| args.iter().any(|arg| arg == HELPER) && args.contains(&"show".into())),
+        "{calls:#?}"
+    );
+    let repo = f.repo.display().to_string();
+    let reads = calls
+        .iter()
+        .filter(|(tool, args)| {
+            tool == "weforge-forge" && args[1] == repo && args[2] == "default-branch"
+        })
+        .count();
+    assert_eq!(reads, 1, "{calls:#?}");
 }
 
 #[test]

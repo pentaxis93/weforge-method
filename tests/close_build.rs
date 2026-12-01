@@ -5,9 +5,9 @@
 //! whose `origin` is a bare repository standing for the forge's storage.
 //!
 //! The store's answers are reduced: `bd show` is the one-element array `bd
-//! 1.3.2` prints, and `convoy status --json` is the shape Gas City v1.5.1's
-//! `writeConvoyStatusJSON` writes (`tests/fixtures/close/convoy-status.json`),
-//! whose children carry no `work_dir`, so each member is shown for its own.
+//! 1.3.2` prints, and a convoy's is the shape it prints for one
+//! (`tests/fixtures/close/convoy-show.json`), each bead the convoy tracks
+//! given whole among its dependencies, so that its `work_dir` is read there.
 
 mod support;
 
@@ -486,23 +486,15 @@ impl Fixture {
         (owner, merge)
     }
 
-    /// The convoy as `convoy status` prints it, `status` its record, and each
-    /// member as `bd show` prints it.
+    /// The convoy as `bd show` prints it, `status` its record, with each
+    /// member's `work_dir` its item worktree.
     fn convoy(&mut self, status: &str) {
-        let text = fs::read_to_string(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/close/convoy-status.json"),
-        )
-        .unwrap();
-        let mut answer: Value = serde_json::from_str(&text).unwrap();
-        answer["convoy"]["status"] = json!(status);
+        let answer = convoy_show(status, &self.items);
         self.gc(
-            &["convoy", "--rig", RIG, "status", CONVOY, "--json"],
+            &["bd", "--rig", RIG, "show", CONVOY, "--json"],
             &answer.to_string(),
             0,
         );
-        for (id, item) in MEMBERS.iter().zip(self.items.clone()) {
-            self.show(id, json!({"work_dir": item.display().to_string()}));
-        }
     }
 
     /// What the guard reads at a merge: no open session and no open bead.
@@ -620,7 +612,7 @@ impl Fixture {
         call("weforge-forge", &args)
     }
 
-    /// The calls of a close up to and including the member worktrees' records.
+    /// The calls of a close up to and including the merge's record.
     fn read_calls(&self) -> Vec<(String, Vec<String>)> {
         let mut calls = vec![
             self.gc_call(&["bd", "--rig", RIG, "show", ROOT, "--json"]),
@@ -628,14 +620,10 @@ impl Fixture {
             self.forge_call(&["state", PROPOSAL, "--fetch"]),
             self.forge_call(&["default-branch"]),
             self.gc_call(&["bd", "--rig", RIG, "show", PART, "--json"]),
-            self.gc_call(&["convoy", "--rig", RIG, "status", CONVOY, "--json"]),
+            self.gc_call(&["bd", "--rig", RIG, "show", CONVOY, "--json"]),
         ];
         calls.extend(self.guard_calls());
         calls.push(self.record_call(&self.merge_record()));
-        calls.extend([
-            self.gc_call(&["bd", "--rig", RIG, "show", MEMBERS[0], "--json"]),
-            self.gc_call(&["bd", "--rig", RIG, "show", MEMBERS[1], "--json"]),
-        ]);
         calls
     }
 
@@ -703,6 +691,26 @@ impl Fixture {
             .map(String::from)
             .collect()
     }
+}
+
+/// The convoy as `bd show` prints it (`tests/fixtures/close/convoy-show.json`),
+/// `status` its record, each member's `work_dir` the item worktree at its place.
+fn convoy_show(status: &str, items: &[PathBuf]) -> Value {
+    let text = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/close/convoy-show.json"),
+    )
+    .unwrap();
+    let mut answer: Value = serde_json::from_str(&text).unwrap();
+    answer[0]["status"] = json!(status);
+    for (member, item) in answer[0]["dependencies"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .zip(items)
+    {
+        member["metadata"]["work_dir"] = json!(item.display().to_string());
+    }
+    answer
 }
 
 fn stdout(output: &Output) -> Vec<String> {
@@ -943,25 +951,12 @@ fn a_failed_step_does_not_stop_the_rest() {
     f.state("merged");
     f.default_branch();
     f.show_part("open");
-    // The first member's record cannot be read.
-    let status = fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/close/convoy-status.json"),
-    )
-    .unwrap();
-    f.gc(
-        &["convoy", "--rig", RIG, "status", CONVOY, "--json"],
-        &status,
-        0,
-    );
+    f.convoy("open");
     f.nobody_works();
     let record = f.merge_record();
     f.expect_record(&record);
-    f.gc(&["bd", "--rig", RIG, "show", MEMBERS[0], "--json"], "", 1);
-    f.show(
-        MEMBERS[1],
-        json!({"work_dir": f.items[1].display().to_string()}),
-    );
-    f.gc(&["convoy", "--rig", RIG, "close", CONVOY], "", 0);
+    // The convoy cannot be closed.
+    f.gc(&["convoy", "--rig", RIG, "close", CONVOY], "", 1);
     f.list_part(&["closed"]);
     let reason = format!("Merged as {}", f.merged);
     f.gc(
@@ -973,16 +968,18 @@ fn a_failed_step_does_not_stop_the_rest() {
     let output = f.run(&["build", ROOT, "--rig", RIG]);
 
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert!(stderr(&output).contains(MEMBERS[0]), "{}", stderr(&output));
-    let lines = stdout(&output);
-    line_at(
-        &lines,
-        &format!("removed: worktree {}", f.items[1].display()),
+    let said = stderr(&output);
+    assert!(
+        said.contains(&format!("close build: convoy {CONVOY} of part {PART}: ")),
+        "{said}"
     );
-    line_at(&lines, &format!("closed: convoy {CONVOY}"));
+    let lines = stdout(&output);
+    for item in &f.items {
+        line_at(&lines, &format!("removed: worktree {}", item.display()));
+        assert!(!item.exists());
+    }
+    assert!(!lines.contains(&format!("closed: convoy {CONVOY}")));
     line_at(&lines, &format!("closed: part {PART}"));
-    assert!(f.items[0].exists(), "the unread member's worktree is kept");
-    assert!(!f.items[1].exists());
 }
 
 #[test]
@@ -1082,9 +1079,9 @@ fn a_second_run_reports_the_rest_as_gone() {
 }
 
 /// A second run of a merged build's close, with the part closed and holding
-/// its record, up to the convoy, whose `convoy status` fails with `stderr`
-/// and whose bead `bd list --id` lists as `listed`.
-fn convoy_unread(f: &mut Fixture, stderr: &str, listed: Value) {
+/// its record, up to the convoy, whose `bd show` answers `convoy` and whose
+/// bead `bd list --id` lists as `listed`.
+fn convoy_unread(f: &mut Fixture, convoy: Value, listed: Value) {
     f.read_records();
     f.state("merged");
     f.default_branch();
@@ -1097,7 +1094,7 @@ fn convoy_unread(f: &mut Fixture, stderr: &str, listed: Value) {
     f.gc(&["bd", "--rig", RIG, "show", PART, "--json"], &shown, 0);
     let mut full = vec!["--city".to_string(), f.city.display().to_string()];
     full.extend(
-        ["convoy", "--rig", RIG, "status", CONVOY, "--json"]
+        ["bd", "--rig", RIG, "show", CONVOY, "--json"]
             .iter()
             .map(|arg| arg.to_string()),
     );
@@ -1107,7 +1104,7 @@ fn convoy_unread(f: &mut Fixture, stderr: &str, listed: Value) {
         .or_insert_with(|| json!([]))
         .as_array_mut()
         .unwrap()
-        .push(json!({"stdout": "", "stderr": stderr, "code": 1}));
+        .push(convoy);
     f.nobody_works();
     f.gc(
         &[
@@ -1126,7 +1123,8 @@ fn a_convoy_whose_bead_is_gone_is_reported_gone() {
     assert_eq!(first.status.code(), Some(0), "{}", stderr(&first));
 
     f.answers.clear();
-    convoy_unread(&mut f, "gc convoy status: bead not found\n", json!([]));
+    let missing = json!({"stdout": "", "stderr": "Issue convoy-1 not found\n", "code": 1});
+    convoy_unread(&mut f, missing, json!([]));
 
     let output = f.run(&["build", ROOT, "--rig", RIG]);
 
@@ -1146,11 +1144,9 @@ fn a_convoy_that_cannot_be_read_is_named_with_its_part() {
 
     // The record names a bead that is there and is no convoy.
     f.answers.clear();
-    convoy_unread(
-        &mut f,
-        &format!("gc convoy status: bead {CONVOY} is not a convoy\n"),
-        json!([{"id": CONVOY, "issue_type": "task", "status": "closed"}]),
-    );
+    let task = json!([{"id": CONVOY, "issue_type": "task", "status": "closed"}]);
+    let shown = json!({"stdout": task.to_string(), "stderr": "", "code": 0});
+    convoy_unread(&mut f, shown, task);
 
     let output = f.run(&["build", ROOT, "--rig", RIG]);
 

@@ -1,1 +1,0 @@
-{"schema_version":"1","convoy":{"id":"convoy-1","title":"clean-close build","status":"open","owned":true,"labels":["owned"]},"progress":{"closed":2,"total":2},"children":[{"id":"item-a","title":"First task","status":"closed","type":"task"},{"id":"item-b","title":"Second task","status":"closed","type":"task"}]}

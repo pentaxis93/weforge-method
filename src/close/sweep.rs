@@ -43,6 +43,7 @@ use std::ffi::OsStr;
 use std::fmt::Display;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
@@ -126,6 +127,11 @@ struct Sweep<'a> {
     /// Each slug a change's epic carries, and whether every epic carrying it is
     /// closed: an epic with no parent, in the city's scope or a rig's.
     changes: HashMap<String, bool>,
+    /// The time the sweep is given (`WEFORGE_CLOSE_WITHIN`, in seconds) and
+    /// the moment it runs out, for a caller that bounds it.
+    within: Option<(u64, Instant)>,
+    /// What the sweep began reading last, where it is bounded.
+    last: RefCell<String>,
 }
 
 fn sweep(dry: bool, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
@@ -146,20 +152,50 @@ fn sweep(dry: bool, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
         artifact_roots: RefCell::new(Vec::new()),
         scratch: None,
         changes: HashMap::new(),
+        within: None,
+        last: RefCell::new("nothing yet".into()),
     };
-    s.read()?;
+    if let Some(within) = env.get(OsStr::new("WEFORGE_CLOSE_WITHIN")) {
+        let seconds = within
+            .to_str()
+            .and_then(|seconds| seconds.parse::<u64>().ok())
+            .ok_or_else(|| Stop::Refused("WEFORGE_CLOSE_WITHIN is not whole seconds".into()))?;
+        let at = Instant::now() + Duration::from_secs(seconds);
+        crate::process::end_by(at);
+        s.within = Some((seconds, at));
+    }
+    s.reading("the city, its rigs, sessions and open work")?;
+    // A read that failed for the time is the time's to report.
+    if let Err(error) = s.read() {
+        s.in_time()?;
+        return Err(error);
+    }
+    s.reading("the builds")?;
     s.builds();
+    s.reading("the item worktrees")?;
     s.item_worktrees();
+    s.reading("the convoys and parts")?;
     s.convoys_and_parts();
+    s.reading("the hands")?;
     s.hands();
+    s.reading("the other worktrees")?;
     s.other_worktrees();
+    s.reading("the local branches")?;
     s.local_branches();
+    s.reading("the forge branches")?;
     s.forge_branches();
+    s.reading("the directories")?;
     s.directories();
+    s.reading("the store processes")?;
     s.store_processes();
+    s.reading("the pack cache")?;
     s.pack_cache();
+    s.reading("the checkouts")?;
     s.checkouts();
+    s.reading("the scratch")?;
     s.scratch();
+    // A read cut short by the time leaves the outcome unknown.
+    s.in_time()?;
     Ok(s.failed.get())
 }
 
@@ -168,6 +204,31 @@ fn full_commit(text: &str) -> bool {
 }
 
 impl Sweep<'_> {
+    /// Where the sweep is bounded, say on standard error what it reads next,
+    /// so that a caller that kills it at its time knows where it was; and
+    /// once its time has run out, stop with what it was reading then.
+    fn reading(&self, what: &str) -> Result<(), Stop> {
+        if self.within.is_none() {
+            return Ok(());
+        }
+        self.in_time()?;
+        eprintln!("reading: {what}");
+        *self.last.borrow_mut() = what.to_string();
+        Ok(())
+    }
+
+    /// Whether the sweep is within its time, where it is bounded; once out of
+    /// it, the reason, with what it was reading then.
+    fn in_time(&self) -> Result<(), Stop> {
+        match self.within {
+            Some((seconds, at)) if Instant::now() >= at => Err(Stop::Failed(format!(
+                "out of time after {seconds}s, reading {}",
+                self.last.borrow()
+            ))),
+            _ => Ok(()),
+        }
+    }
+
     fn fail(&self, step: &str, error: impl Display) {
         eprintln!("close sweep: {step}: {error}");
         self.failed.set(true);
@@ -496,6 +557,16 @@ impl Sweep<'_> {
                 let Some(merged) = merged.filter(|_| published) else {
                     continue;
                 };
+                // Out of time, the builds stop here, and the next step says so.
+                if self
+                    .reading(&format!(
+                        "the build {} of {rig}",
+                        text(root, "id").unwrap_or(helper_id)
+                    ))
+                    .is_err()
+                {
+                    return;
+                }
                 // The forge's default branch, read once for the repository at
                 // the start, serves each of its builds.
                 let default_branch = repo

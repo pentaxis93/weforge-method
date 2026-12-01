@@ -152,6 +152,17 @@ fn forward(mut pipe: impl Read, mut sink: impl Write) -> std::io::Result<Vec<u8>
     }
 }
 
+/// The time by which every bounded program this process starts must end,
+/// where a caller that bounds its own run has set one ([`end_by`]).
+static DEADLINE: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+
+/// Bound every later [`run_bounded`] of this process by `at` as well as by its
+/// own timeout, so that a program cut short by its own time leaves no read
+/// running past it. The first deadline set holds.
+pub fn end_by(at: Instant) {
+    let _ = DEADLINE.set(at);
+}
+
 /// How often a bounded program is asked whether it has finished.
 const POLL: Duration = Duration::from_millis(10);
 
@@ -159,9 +170,10 @@ const POLL: Duration = Duration::from_millis(10);
 /// deadline: a descendant that kept the pipes open is not waited for.
 const GRACE: Duration = Duration::from_secs(1);
 
-/// [`run`], within `timeout`, with `stdin` (none: an empty, closed input)
-/// written to the program's standard input. The program runs in a process
-/// group of its own, and at the timeout the whole group is killed; the result
+/// [`run`], within `timeout` and any deadline [`end_by`] set, with `stdin`
+/// (none: an empty, closed input) written to the program's standard input.
+/// The program runs in a process group of its own, and at the timeout the
+/// whole group is killed; the result
 /// is then an error with status -1 and the output `timed out after <n>s`. A
 /// program killed by a signal is an error with status -1 and the output
 /// `killed by a signal`, without what it wrote.
@@ -180,6 +192,9 @@ pub fn run_bounded(
         status: -1,
         output,
     };
+    let timeout = DEADLINE.get().map_or(timeout, |at| {
+        timeout.min(at.saturating_duration_since(Instant::now()))
+    });
     let timed_out = || failed(format!("timed out after {}s", timeout.as_secs_f64()));
     let deadline = Instant::now() + timeout;
 

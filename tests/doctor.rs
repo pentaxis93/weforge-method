@@ -443,6 +443,46 @@ fn the_left_behind_check_errors_warns_and_passes() {
     );
 }
 
+#[test]
+fn the_left_behind_check_says_where_a_slow_sweep_was_when_its_time_ran_out() {
+    // The sweep traces what it reads and runs out in the second build: it
+    // stops there itself, or stalls in a call it does not bound until the
+    // check's backstop, five seconds after its time, ends it.
+    let trace = "reading: the city, its rigs, sessions and open work\nreading: the builds\n\
+                 reading: the build root-1 of rig\nreading: the build root-2 of rig\n";
+    let stopped = json!({"code": 1, "stdout": "gone: worktree /w/a\n", "stderr": format!(
+        "{trace}close sweep: out of time after 1s, reading the build root-2 of rig\n")});
+    let stalled = json!({"code": 0, "stdout": "gone: worktree /w/a\n", "stderr": trace,
+        "sleep_after_secs": 30});
+    for answer in [stopped, stalled] {
+        let h = Harness::new();
+        h.link("weforge-close");
+        let fixture = h.root.path().join("answers.json");
+        let key = serde_json::to_string(&("weforge-close", ["sweep", "--dry-run", "--city", CITY]))
+            .unwrap();
+        fs::write(&fixture, json!({key: [answer]}).to_string()).unwrap();
+        let started = std::time::Instant::now();
+        let output = Command::new(PathBuf::from(ROOT).join("doctor/left-behind/run.sh"))
+            .env_clear()
+            .envs(h.env())
+            .env("GC_CITY_PATH", CITY)
+            .env("STUB_FIXTURE", &fixture)
+            .env("STUB_LOG", &h.log)
+            .env("WEFORGE_LEFT_BEHIND_WITHIN", "1")
+            .output()
+            .unwrap();
+        assert!(started.elapsed() < std::time::Duration::from_secs(20));
+        let printed = String::from_utf8_lossy(&output.stdout).into_owned();
+        assert_eq!(output.status.code(), Some(2), "{printed}");
+        assert_eq!(
+            printed,
+            "weforge-close sweep --dry-run did not finish within 1s for /city; \
+             it was reading the build root-2 of rig \
+             (give it longer with WEFORGE_LEFT_BEHIND_WITHIN and --check-timeout)\n"
+        );
+    }
+}
+
 /// Synthetic packs and a strict process double; no live city is read.
 struct MayorPrompt {
     h: Harness,

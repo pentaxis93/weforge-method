@@ -631,11 +631,25 @@ fn a_build_is_closed_from_the_listing_and_the_sweep_s_own_reads() {
     f.reads();
     f.build_steps(false);
     f.closing_calls();
+    // A caller that bounds the sweep's time is told what it reads.
+    f.env.insert("WEFORGE_CLOSE_WITHIN".into(), "600".into());
 
     let output = f.run(&["sweep"]);
 
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     line_at(&stdout(&output), &format!("closed: part {PART}"));
+    let said: Vec<String> = stderr(&output).lines().map(String::from).collect();
+    let at = [
+        "reading: the builds".to_string(),
+        format!("reading: the build {ROOT} of {RIG}"),
+        "reading: the scratch".to_string(),
+    ]
+    .map(|line| line_at(&said, &line));
+    assert!(at[0] < at[1] && at[1] < at[2], "{said:#?}");
+    assert!(
+        said.iter().all(|line| line.starts_with("reading: ")),
+        "{said:#?}"
+    );
     let calls = f.calls();
     assert!(
         !calls
@@ -651,6 +665,66 @@ fn a_build_is_closed_from_the_listing_and_the_sweep_s_own_reads() {
         })
         .count();
     assert_eq!(reads, 1, "{calls:#?}");
+}
+
+#[test]
+fn a_bounded_sweep_out_of_time_stops_and_says_what_it_was_reading() {
+    // The convoy's read takes two seconds of the sweep's one.
+    let mut f = Fixture::merged_build();
+    f.reads();
+    f.helper();
+    f.build_steps(true);
+    let key = serde_json::to_string(&json!([
+        "gc",
+        [
+            "--city",
+            f.city.display().to_string(),
+            "bd",
+            "--rig",
+            RIG,
+            "show",
+            CONVOY,
+            "--json"
+        ]
+    ]))
+    .unwrap();
+    f.answers.get_mut(&key).unwrap()[0]["sleep_secs"] = json!(2);
+    f.env.insert("WEFORGE_CLOSE_WITHIN".into(), "1".into());
+
+    let output = f.run(&["sweep", "--dry-run"]);
+
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    let said = stderr(&output);
+    let last = said.lines().last().unwrap_or_default();
+    assert_eq!(
+        last,
+        format!("close sweep: out of time after 1s, reading the build {ROOT} of {RIG}"),
+        "{said}"
+    );
+    // It stops there: no later step runs.
+    assert!(!said.contains("reading: the item worktrees"), "{said}");
+}
+
+#[test]
+fn a_bounded_sweep_out_of_time_in_its_first_read_says_so() {
+    // The rig list takes two seconds of the sweep's one, and then fails.
+    let mut f = Fixture::merged_build();
+    let mut full = vec!["--city".to_string(), f.city.display().to_string()];
+    full.extend(["rig", "list", "--json"].map(String::from));
+    let key = serde_json::to_string(&json!(["gc", full])).unwrap();
+    f.answers
+        .insert(key, json!([{"stdout": "", "code": 1, "sleep_secs": 2}]));
+    f.env.insert("WEFORGE_CLOSE_WITHIN".into(), "1".into());
+
+    let output = f.run(&["sweep", "--dry-run"]);
+
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    let said = stderr(&output);
+    assert_eq!(
+        said.lines().last().unwrap_or_default(),
+        "close sweep: out of time after 1s, reading the city, its rigs, sessions and open work",
+        "{said}"
+    );
 }
 
 #[test]

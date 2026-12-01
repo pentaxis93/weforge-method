@@ -333,6 +333,14 @@ prints `left: checkout <repo>: behind <forge's head 12 hex>`; one it could not
 move prints its reason, as in an acting run. It leaves Gas City's convoy check out, which has
 no mode that only reads. The `left-behind` doctor check runs it.
 
+With `WEFORGE_CLOSE_WITHIN=<seconds>`, the sweep is bounded: it prints
+`reading: <what>` on standard error as it begins each step and each build,
+cuts at that time each read it makes of a store directly, and once the time
+has run out stops with `close sweep: out of time after <seconds>s, reading
+<what>` and exit 1, its outcome unknown. A read through `gc`, which it makes
+where it cannot reach a store directly, and its other calls are not cut: a
+caller bounds those with its own timeout, as the `left-behind` check does.
+
 ## Output
 
 On standard output, one line each:

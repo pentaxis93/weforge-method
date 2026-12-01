@@ -11,6 +11,12 @@ Each is named in the lines after the first, which counts them. The dry run
 leaves out Gas City's own check of the convoys, which has no mode that only
 reads, so this check does not see a finished convoy that no build owns.
 
+The dry run is given 50 seconds, inside `gc doctor`'s default budget of a
+minute. A dry run that does not finish in that time is an error that names
+what the sweep was reading when the time ran out; its outcome is unknown, not
+clean. Give it longer with `WEFORGE_LEFT_BEHIND_WITHIN=<seconds>` in the
+doctor's environment, beside a longer `--check-timeout`.
+
 Run `gc weforge-method close sweep` to clear an error. A warning is the
 operator's to read; the sweep never removes it. The Mayor reads this check
 before closing a change's epic. `docs/superpowers/specs/2026-11-12-clean-close-design.md`,

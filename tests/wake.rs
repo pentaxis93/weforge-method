@@ -1866,6 +1866,9 @@ fn record_comment(alias: &str, works: &str, at: &str) -> Value {
         "text": format!("Charge for {alias}\nWorks: {works}\nCharge: below\nDo the work.")})
 }
 
+/// What the quiet case's mail says of a wait the sweep can read.
+const QUIET_WAITS: &str = "If it waits on something the store can check, record that as a blocking dependency of its bead, or mark the bead blocked, and the sweep reads it as waiting.\n";
+
 // A sweep run answers only the calls this scenario permits. Repeated runs keep
 // the program's state, while giving each run a fresh strict command fixture.
 struct SweepTest {
@@ -2222,8 +2225,13 @@ impl SweepTest {
             } else {
                 format!("loop-in-city: a hand {words}")
             };
+            let waits = if case == "hand-quiet" {
+                QUIET_WAITS
+            } else {
+                ""
+            };
             let body = format!(
-                "Hand weforge-method.loop-in-city-hand {words}.\nRead gc --city {} session peek weforge-method.loop-in-city-hand.",
+                "Hand weforge-method.loop-in-city-hand {words}.\n{waits}Read gc --city {} session peek weforge-method.loop-in-city-hand.",
                 self.t.city.display()
             );
             let body = if case == "check-down" {
@@ -3468,6 +3476,90 @@ fn a_record_removed_returns_the_bead_to_the_sweep() {
     success(&t.run(Some("hand-gone")));
 
     assert_eq!(t.mails(), 1);
+}
+
+/// A hand's bead that waits on `on`, a bead in the city's scope with
+/// `status`, by an edge of `kind` as `gc bd list` records it.
+fn depends_on(t: &mut SweepTest, kind: &str, on: &str, status: &str) {
+    t.beads[0]["dependencies"] = json!([{"issue_id":"wm-charge",
+        "depends_on_id":on, "type":kind, "created_at":"2026-11-11T05:10:00Z",
+        "created_by":"mayor", "metadata":"{}"}]);
+    t.city_beads
+        .push(json!({"id":on, "status":status, "assignee":"operator"}));
+}
+
+#[test]
+fn a_hand_waiting_on_an_open_blocking_dependency_is_not_quiet() {
+    for status in ["open", "in_progress", "blocked"] {
+        let mut t = SweepTest::new();
+        t.charge("in_progress");
+        t.session("active", "2026-11-11T05:30:00Z");
+        depends_on(&mut t, "blocks", "wf-word", status);
+
+        success(&t.run(None));
+
+        assert_eq!(t.mails(), 0, "a dependency that is {status}");
+    }
+}
+
+#[test]
+fn a_hand_whose_bead_is_blocked_is_not_quiet() {
+    let mut t = SweepTest::new();
+    t.charge("blocked");
+    t.session("active", "2026-11-11T05:30:00Z");
+
+    success(&t.run(None));
+
+    assert_eq!(t.mails(), 0);
+}
+
+#[test]
+fn a_dependency_closed_or_not_blocking_leaves_a_quiet_hand_quiet() {
+    // A closed bead is absent from the sweep's listing of open beads.
+    for (kind, status) in [
+        ("blocks", "closed"),
+        ("parent-child", "open"),
+        ("related", "open"),
+    ] {
+        let mut t = SweepTest::new();
+        t.charge("in_progress");
+        t.session("active", "2026-11-11T05:30:00Z");
+        depends_on(&mut t, kind, "wf-word", status);
+
+        success(&t.run(Some("hand-quiet")));
+
+        assert_eq!(t.mails(), 1, "a {kind} dependency that is {status}");
+    }
+}
+
+#[test]
+fn a_hand_waiting_on_a_dependency_whose_session_ended_is_gone() {
+    let mut t = SweepTest::new();
+    t.charge("in_progress");
+    depends_on(&mut t, "blocks", "wf-word", "open");
+
+    success(&t.run(Some("hand-gone")));
+
+    assert_eq!(t.mails(), 1);
+}
+
+#[test]
+fn a_dependency_that_closes_returns_a_quiet_hand_to_the_sweep() {
+    let mut t = SweepTest::new();
+    t.charge("in_progress");
+    t.session("active", "2026-11-11T05:30:00Z");
+    depends_on(&mut t, "blocks", "wf-word", "open");
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
+
+    t.city_beads[0]["status"] = json!("closed");
+    success(&t.run(Some("hand-quiet")));
+
+    assert_eq!(t.mails(), 1);
+    // The mail says how a wait is recorded, so that one answer ends it.
+    let sends = sent(&t.t);
+    let mail = mail_for(&sends, "hand-quiet", "weforge-method.loop-in-city-hand");
+    assert!(mail.iter().any(|arg| arg.contains(QUIET_WAITS)), "{mail:?}");
 }
 
 #[test]

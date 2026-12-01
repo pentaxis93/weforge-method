@@ -348,8 +348,11 @@ or is gone, a hand with no charge's record it can read, a blocked step no lane m
 health check that is down, or a capacity meter that reads behind while the
 queue holds ready work. The sweep reads a hand from the bead assigned to its
 alias and from the charge's record on that bead; the Mayor records no other
-mark of a charge. It also tells a waiting prompt to its owner, the Mayor's for a
-session that works alone and the liaison's otherwise, and reports a session
+mark of a charge. A hand that works alone and waits on what the store records,
+an open bead that blocks its bead or its bead's blocked status, is waiting, not
+quiet, so that the Mayor answers a wait on a person once, by recording it; a
+bead whose proposal waits for its owner is reported by no case. It also tells
+a waiting prompt to its owner, the Mayor's for a session that works alone and the liaison's otherwise, and reports a session
 that does not come back and a step or a worker the controller has not cleared.
 A mail holds one key for its condition, with no time in it: it is not sent
 again while its mail is open, and comes again after it has been read and closed

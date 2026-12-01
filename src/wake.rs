@@ -1532,11 +1532,17 @@ impl Wake<'_> {
     /// judged on each of them, by the record `charge::record` reads on that
     /// bead for its assignee. A bead whose proposal
     /// waits for its owner is no hand's bead, and a hand that holds only such
-    /// beads is passed over by every case.
+    /// beads is passed over by every case. A bead that waits on what the store
+    /// records, an open bead that blocks it or its own blocked status, makes
+    /// its hand waiting rather than quiet, and leaves the other cases as they
+    /// are.
     fn hands(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
         let (rigs, sessions, beads) = (sweep.rigs()?, sweep.sessions()?, &sweep.beads()?.all);
         let run = sweep.run()?;
         let (now, quiet) = (sweep.now, sweep.quiet);
+        // Every scope's open beads are listed, so a bead that blocks and is
+        // missing from the list is closed.
+        let open: HashSet<&str> = beads.iter().filter_map(|bead| text(bead, "id")).collect();
         // Each hand's beads, in the order the sweep reads them, and every
         // alias a bead is assigned to, waiting or not.
         let mut hands: Vec<(&str, Vec<&Value>)> = Vec::new();
@@ -1604,13 +1610,16 @@ impl Wake<'_> {
                         // Only a hand that works alone is quiet: a person's is
                         // never, and neither is one whose record cannot be read,
                         // nor one the prompts' case read waiting on a prompt at
-                        // this run, which that case has told of. Where that
-                        // case read no list, a hand is judged by its activity.
+                        // this run, which that case has told of, nor one whose
+                        // bead waits on what the store records. Where the
+                        // prompts' case read no list, a hand is judged by its
+                        // activity.
                         let prompted = state.waiting.as_ref().is_some_and(|waiting| {
                             text(session, "id").is_some_and(|id| waiting.contains(id))
                         });
                         (record.is_some_and(|(alone, _)| alone)
                             && !prompted
+                            && !waits_on_store(bead, &open)
                             && (now.since(active).max(0) as u64) > quiet)
                             .then_some(HandCase::Quiet)
                     }
@@ -1763,7 +1772,12 @@ impl Wake<'_> {
             (
                 format!("{slug}: a hand {words}"),
                 format!(
-                    "Hand {alias} {words}.\nRead gc --city {} session peek {alias}.",
+                    "Hand {alias} {words}.\n{}Read gc --city {} session peek {alias}.",
+                    if matches!(case, HandCase::Quiet) {
+                        "If it waits on something the store can check, record that as a blocking dependency of its bead, or mark the bead blocked, and the sweep reads it as waiting.\n"
+                    } else {
+                        ""
+                    },
                     self.city.display()
                 ),
             )
@@ -3393,6 +3407,22 @@ fn standing_name(session: &Value) -> Option<&'static str> {
         text("alias") == Some(name)
             || text("template").and_then(|template| template.rsplit('.').next()) == Some(name)
     })
+}
+
+/// Whether a hand's bead waits on what the store records: its own status is
+/// blocked, or a bead among `open` blocks it. `gc bd list` gives each edge from
+/// the bead it lists; an external reference is never among `open`.
+fn waits_on_store(bead: &Value, open: &HashSet<&str>) -> bool {
+    bead["status"] == "blocked"
+        || bead["dependencies"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|edge| {
+                edge["type"] == "blocks"
+                    && (edge.get("issue_id").is_none() || edge["issue_id"] == bead["id"])
+                    && text(edge, "depends_on_id").is_some_and(|on| open.contains(on))
+            })
 }
 
 fn session_phase(state: Option<&str>) -> Phase {

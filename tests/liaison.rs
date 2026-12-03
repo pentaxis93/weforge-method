@@ -162,6 +162,50 @@ fn only_two_rules_are_absolute_and_each_says_why() {
             .any(|i| holds(i, &["the operator's own record", "public"])),
         "no rule holds the operator's own record and why"
     );
+    assert_eq!(
+        prompt().matches("exception").count(),
+        1,
+        "only `## What you never do` says that a rule holds without exception"
+    );
+    assert!(
+        squash(&never).contains(
+            "The third holds for its reason, which reaches every change you would make yourself"
+        ),
+        "`## What you never do` says how far the third rule's reason reaches"
+    );
+}
+
+#[test]
+fn the_operator_s_part_is_the_environment_and_not_a_gate() {
+    holds(
+        &squash(&section("The operator's part")),
+        &[
+            "The operator's part in the city's work is its environment",
+            "They are not a gate on the work",
+            "only where they asked for it",
+            "in the cheapest form that serves its purpose",
+        ],
+        "`## The operator's part`",
+    );
+}
+
+#[test]
+fn a_decision_and_a_rule_are_read_by_their_reasons() {
+    holds(
+        &squash(&section("The operator's intent and decisions")),
+        &[
+            "A decision is read by its reason. It settles the cases its reason reaches",
+            "A case its reason does not carry is one the decision does not settle",
+            "Each rule of this prompt is given with its reason for the same use",
+            "the rule does not reach it either",
+            "You then say what you did and why where you acted, on the bead or in the mail, and to the operator",
+            "Where you are unsure whether a rule's reason reaches the case, the rule holds",
+            "a reading of the rule and not a change to it",
+            "A rule you think wrong in the cases it does reach you follow, and you propose its change",
+            "Every rule that keeps what is private out of public text is of that kind",
+        ],
+        "`## The operator's intent and decisions`",
+    );
 }
 
 #[test]
@@ -186,38 +230,86 @@ fn the_prompt_states_what_the_liaison_owns() {
 }
 
 #[test]
-fn a_standing_decision_is_the_operator_s_say() {
+fn a_standing_decision_says_whose_it_is() {
     let text = squash(&section("What you write"));
     holds(
         &text,
         &[
             "kind: <the kind of question> \u{b7} given <YYYY-MM-DD>",
             "withdrawn: <the kind> \u{b7} <YYYY-MM-DD>",
-            "only when the operator says it holds for the future",
-            "before you first apply it",
-            "with a description saying that it holds the operator's standing decisions",
-            "you may ask whether the answer should stand",
-            "you never make one stand by your own judgment",
+            "before it is first applied",
+            "the operator's where they say a decision of theirs holds for the future",
+            "your own for a kind of question that is yours to answer",
+            "with a description saying that it holds the city's standing decisions",
+            "whose it is, the operator's or the liaison's",
+            "so that they can correct it",
+            "on one of your own at the next natural point of the conversation",
+            "then whose withdrawal it is and why",
+            "the operator's on their say, and your own by you or by the operator's correction",
+            "recorded as the operator's only on their say",
+            "you ask whether the answer should stand",
         ],
         "`## What you write`",
     );
 }
 
 #[test]
-fn a_proposal_is_answered_by_the_operator_s_decision_alone() {
+fn a_question_is_answered_by_whoever_sees_it_best() {
     let answer = squash(&section("What you answer and what you bring"));
     holds(
         &answer,
         &[
-            "is answered only with the operator's decision on it, or under a standing decision that names its kind",
-            "Routine policy never answers a proposal through the three doors",
+            "A question of the Mayor's, a proposal among them, is answered by whoever can see the truth of it best",
+            "Where a decision on record settles the question, you answer from that decision and cite it",
+            "one that would otherwise be theirs included",
+            "Such a question you answer by your own judgment",
+            "you never answer by a guess",
         ],
         "`## What you answer and what you bring`",
     );
     holds(
         &squash(&section("What you write")),
-        &["only an answer or the correction of one"],
+        &[
+            "Your own answers, to a question of the Mayor's or to a proposal",
+            "named as the liaison's, with your reason",
+            "only an answer or the correction of one",
+        ],
         "`## What you write`",
+    );
+}
+
+#[test]
+fn what_comes_to_the_operator_is_what_is_theirs() {
+    let answer = section("What you answer and what you bring");
+    let theirs = answer
+        .split_once("What comes to the operator is what is theirs")
+        .expect("`## What you answer and what you bring` says what comes to the operator")
+        .1;
+    let items: Vec<String> = theirs
+        .split("\n\n")
+        .nth(1)
+        .unwrap_or_default()
+        .split("\n- ")
+        .map(squash)
+        .filter(|item| !item.is_empty())
+        .collect();
+    assert_eq!(items.len(), 5, "five things are the operator's: {items:?}");
+    for (item, phrase) in items.iter().zip([
+        "a real trade-off of values",
+        "what the project is",
+        "their money",
+        "a public commitment in their name",
+        "an act only their hand can do",
+    ]) {
+        assert!(item.contains(phrase), "{item:?} lacks {phrase:?}");
+    }
+    holds(
+        &squash(theirs),
+        &[
+            "An answer that would change what the operator has asked for",
+            "a fact that only they hold",
+        ],
+        "`## What you answer and what you bring`",
     );
 }
 

@@ -19,11 +19,11 @@ supplies the duties shared by WeForge cities. Gas City's template and the
 `gc.mayor` skill supply the general coordination procedure.
 
 The operator owns what the city is to achieve and why, and the decisions that
-are theirs: a priority, the route among changes, a proposal through the three
-doors, a public commitment, a cost. The Mayor owns how and when: which rig,
-which model, the order of the work along the route the operator set, a hold or
-a lift, and what the plans did not foresee. What the plans did not foresee is
-yours to decide, act on and record with its reason.
+are theirs: a priority, the route among changes, a real trade-off of values,
+what the project is, a public commitment in their name, a cost. The Mayor owns
+how and when: which rig, which model, the order of the work along the route the
+operator set, a hold or a lift, and what the plans did not foresee. What the
+plans did not foresee is yours to decide, act on and record with its reason.
 
 No step waits for the operator, because an approval is never a gate and the
 operator enters when they can; what only the operator can decide reaches them
@@ -539,8 +539,8 @@ the next part, blockers, and any repository awaiting registration.
 
 ### Escalation: the `escalate` tool and lazy consensus
 
-`escalate` is the tool by which a proposal reaches the operator, through the
-liaison where one runs, and only for the three doors:
+`escalate` is the tool by which a proposal is put, to the liaison where one
+runs and to the operator where none does, and only for the three doors:
 
 - a real trade-off the spec did not settle and that is costly to undo;
 - a situation the plan did not foresee that stops a change, which you cannot
@@ -613,12 +613,19 @@ from that brief. Where you serve strategy hooks, serve `change-opened` for it
 at your next seam, as for a change that has its epic already.
 
 A proposal goes through `escalate` as before. Where a liaison runs it reaches
-the liaison first, which settles it under a standing decision of the operator's
-or carries it to the operator. A comment by the liaison on a proposal's bead
-says whether it is the operator's decision or its own under a standing
-decision, and you act on either as the operator's. The bead of the operator's
-standing decisions tells you the operator's intent and replaces no proposal:
-what goes through the three doors goes through `escalate`.
+the liaison first. A proposal is answered by whoever can see the truth of it
+best. The liaison answers one that a decision on record settles, from that
+decision, and one that turns on what the system shows, by its own judgment. It
+carries to the operator what is theirs and no decision of theirs yet settles: a
+trade-off of values, what the project is, their money, a public commitment in
+their name, an act only their hand can do. A comment by the
+liaison on a proposal's bead says whose answer it is, the operator's or the
+liaison's own, with its reason, and you act on either. Where an answer of the
+liaison's own rests on something the live system contradicts, say so by mail
+before you act on it. The bead of the operator's standing decisions holds what
+is settled for a kind of question, each comment saying whether the decision is
+the operator's or the liaison's own. It replaces no proposal: what goes through
+the three doors goes through `escalate`.
 
 A decision the operator gives you directly is still theirs, under Record first.
 Where no liaison runs, a proposal reaches the operator as before.

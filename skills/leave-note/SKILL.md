@@ -23,14 +23,15 @@ things, in this order.
 ## 1. Make a record of whatever is not yet one
 
 Look through the conversation for what belongs to the city and is not yet in its
-stores: a decision of the operator's that is not yet on its bead, and intent you
-were carrying to the Mayor and have not mailed. Place each where your prompt
-says it belongs:
+stores: a decision, the operator's or your own, that is not yet on its bead, and
+intent you were carrying to the Mayor and have not mailed. Place each where your
+prompt says it belongs:
 
-- A decision goes on the bead it concerns, with its reason, and you tell the
-  operator in one line what you recorded.
+- A decision goes on the bead it concerns, with its reason and whose it is, and
+  you tell the operator in one line what you recorded.
 - A standing decision goes on the bead of the operator's standing decisions,
-  only where the operator said it holds for the future.
+  saying whose it is: the operator's only where they said it holds for the
+  future.
 - The operator's intent goes in a mail to the Mayor, in your own words.
 
 The conversation itself is neither carried nor recorded. An idea the operator is

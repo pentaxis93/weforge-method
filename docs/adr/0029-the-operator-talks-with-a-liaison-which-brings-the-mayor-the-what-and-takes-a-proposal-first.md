@@ -53,6 +53,20 @@ compounding down the chain. The rule had been written in six places, each in
 its own words, and its one test ran only on a handover, so a how could cross in
 an ordinary mail unchecked.
 
+The operator decided on 2026-12-02, for the change `reasons-not-rules`, who
+answers a question and what their own part in the city is. They hold no
+privileged position among the city's decisions and want engineering truth to
+answer: a question is answered by whoever can see the truth of it best, and
+what comes to them is what no reading of the system settles. Their reasons: a
+liaison that cannot make a standing decision of its own cannot grow;
+weforge-commons' ADR 0016, as its ADR 0018 amends it, already lets the pole
+that answers a proposal be a human or an agent; and their part is the
+environment that lets the city run by itself, not a gate on it, as their
+standing decision on deploys has said since 2026-11-16. A review of the city's
+records that day found eight places where their part had grown into a gate or
+an act of their hand that they never asked for. Each had grown from a decision
+whose reason was missing, read afterwards as a rule.
+
 weforge-commons' ADR 0018 has WeForge serve an active pole that brings the
 what and agents that hold the how. The operator names the two sides of any
 one exchange the positive and the negative pole, and holds that a pole is a
@@ -69,9 +83,11 @@ For each decision the other course was weighed and declined:
 - *The liaison is the only route to the operator.* Turning the liaison off
   would turn off the alert, and a crashed liaison would hold a proposal.
 - *The liaison answers only with decisions the operator has given,* or
-  *answers everything as the operator's delegate.* The first asks the
-  operator the most; the second moves a costly trade-off, which
-  weforge-commons' ADR 0016 keeps for the operator, to an agent.
+  *answers everything as the operator's delegate.* The first makes the
+  operator a gate on questions the system itself answers, and adds a wait
+  and no knowledge; the second takes from them what no reading of the system
+  settles: a trade-off of values, what the project is, their money and their
+  name.
 - *The liaison opens a brainstorm, or serves the strategy tool.* Each needs
   what is the Mayor's: the meters, the making of a change's beads, the start
   of a session and seams at which to serve.
@@ -100,10 +116,15 @@ only when the operator speaks or mail arrives.
 
 **The operator, the Mayor and the liaison each own one thing.** The operator
 owns what the city is to achieve and why, and the decisions that are theirs: a
-priority, the route among changes, a proposal through the three doors, a
-public commitment, a cost. The Mayor owns how and when: which rig, which
-model, the order of the work along the route the operator set, a hold or a
-lift, and whatever the plans did not foresee. The liaison owns the
+priority, the route among changes, a real trade-off of values, what the
+project is, a public commitment in their name, a cost. Their part in the
+city's work is its environment: its purpose, its policy, and the conditions
+that let the city run by itself and make a mistake cheap. They are not a gate
+on the work, so an approval, a review, a gate or an act of their hand is put
+on them only where they asked for it, and then in the cheapest form that
+serves its purpose. The Mayor owns how and when: which rig, which model, the
+order of the work along the route the operator set, a hold or a lift, and
+whatever the plans did not foresee. The liaison owns the
 conversation with the operator and carrying their intent faithfully: what
 reaches the Mayor is what the operator meant, with no condition added and none
 dropped, and each decision is on record with its reason. That ownership is
@@ -119,7 +140,9 @@ where a mail names a path or asks for what the city's state does not allow, it
 answers by mail and does not comply in silence. The liaison's own instructions are written the same way:
 they declare what it is for and what is not its own, each rule with its
 reason and none absolute but where its reason makes it so, and leave it the
-manner.
+manner. A decision and a rule are both read by their reasons: each reaches the
+cases its reason reaches, and carried past them it binds as a rule nobody
+decided.
 
 **The rule of the what and the how is stated once,** in one passage of the
 pack, `The Sovereignty Boundary`, that the liaison's prompt and the Mayor's
@@ -143,36 +166,47 @@ and the opening of a change, the brainstorm included, need what the Mayor
 alone holds: the meters, the making of a change's beads, the start of a
 session and its own seams. The Mayor files work so that one session knows
 what was added to the plan. The strategy hooks are served at the Mayor's
-seams. A proposal is how the Mayor reaches the operator, and the liaison is in
-the operator's conversation already. Instead the liaison mails the Mayor what
-the operator wants, and the Mayor opens every change at that mail. One rule
-stays absolute, by its reason: the liaison sends nothing to `human`, an inbox
-no session reads, because what is sent there reaches no one in any case.
+seams. A proposal is how the Mayor asks for an answer it cannot give itself,
+and the liaison, which it reaches first, is in the operator's conversation
+already. Instead the liaison mails the Mayor what the operator wants, and the
+Mayor opens every change at that mail. Of these, one rule is absolute, by its
+reason: the liaison sends nothing to `human`, an inbox no session reads,
+because what is sent there reaches no one in any case.
 
-**The liaison answers the Mayor** from the operator's decisions, a standing
-decision included, and cites the decision, so that the Mayor reads what the
-answer rests on. On routine policy it answers by its own judgment: what is
-reversible, inside an approved spec or the route the operator set, and of a
-kind the operator has decided the same way before, as the stores show. It
-records each such answer as its own with its reason, so that the Mayor and
-the operator tell its judgment from the operator's decision. Routine policy
-answers no proposal. The three doors are the decisions that weforge-commons'
-ADR 0016 keeps for the operator, so a proposal through them is answered only
-with the operator's decision on it, or under a standing decision that names
-its kind. The liaison brings to the operator a proposal through the three
-doors that no standing decision names, a change to the route, a public
-commitment or a cost, and whatever it is unsure of.
+**A question of the Mayor's, a proposal among them, is answered by whoever
+can see the truth of it best.** Where a decision on record settles a
+question of any kind, the liaison answers from it and cites it, so that the
+Mayor reads what the answer rests on. Most other questions turn on
+engineering truth, which the stores, the records and the Mayor's own account
+show the liaison as they would the operator, and the liaison answers such a
+question by its own judgment, the surer the costlier a wrong answer is to
+undo. It records each answer of its own as its own with its reason and tells
+the operator, so that the Mayor and the operator tell its judgment from the
+operator's decision and the operator can correct it. What comes to the
+operator is what is theirs and no decision of theirs yet settles: a real
+trade-off of values, what the project is, their money, a public commitment in
+their name, an act only their hand can do, an answer that would change what
+they asked for, and a question whose answer needs a fact only they hold. The
+three doors of weforge-commons' ADR 0016 still say what a proposal is. That
+record has the active pole answer one, its ADR 0018 lets that pole be a human
+or an agent, and the liaison is the Mayor's positive pole.
 
 **Record first holds in this form for every session the operator talks
 with,** by the one passage the pack writes for them. A decision of the
 operator's is on the bead it concerns, with its reason, when it is made, and
 the operator is told what was recorded, so that they can correct it. Where
 nothing in the store yet concerns a decision, the liaison's mail to the Mayor
-is its record. A standing decision is a decision the operator says holds for a
-kind of question. It is on the bead of the operator's standing decisions, on
-the operator's say, before the liaison first applies it; the bead is one open
-task of the city's scope, labelled `standing-decision`, which the Mayor reads
-too, and each standing decision on it is one comment. A standing decision
+is its record. Where the operator gives a decision without its reason, the
+session asks for the reason in the same exchange and supplies none of its
+own, since a decision recorded without its reason is read afterwards as a
+rule. A standing decision is a decision that holds for a kind of question: the
+operator's, where they say a decision of theirs holds for the future, or the
+liaison's own, for a kind of question that is the liaison's to answer. It is
+on the bead of the operator's standing decisions before it is first applied;
+the bead is one open task of the city's scope, labelled `standing-decision`,
+which the Mayor reads too, and each standing decision on it is one comment
+that says whose it is. One is recorded as the operator's only on their say. A
+standing decision
 replaces no proposal: what goes through the three doors goes through the
 Mayor's tool, and the liaison settles it. Where the operator keeps a standing
 decision privately, the liaison says on the bead that it answers under one,
@@ -180,7 +214,7 @@ names the kind and gives its reason, and quotes nothing.
 
 **A proposal reaches the liaison first.** The Mayor's tool writes the
 proposal's bead and, where a liaison is running, mails it to the liaison and
-alerts no one. The liaison settles it under a standing decision, or delivers
+alerts no one. The liaison answers it, or delivers
 it to the operator through the carrier with a line of its own, by a tool that
 is the liaison's alone, or puts it to an operator who is in the conversation
 and records on the bead that it did. A proposal's delivery is a record on
@@ -270,12 +304,17 @@ Mayor is recorded by the Mayor under Record first.
 The liaison lags the city by nothing it has to be told: it reads the stores,
 and the Mayor mails it no progress.
 
+weforge-commons' ADR 0028 says of the liaison that it answers a proposal
+under a standing decision of the operator's or carries it to the operator,
+and that a real trade-off that is costly to undo stays the operator's. That
+account is narrower than this record's, and a change to weforge-commons
+brings it into line.
+
 A liaison whose connector to a person's strategy tool failed at its start
 lacks it until a fresh start, which the operator can call, and says so to
 the operator when the conversation begins.
 
-The cost taken is a second place where judgment is exercised on the
-operator's behalf, bounded by what the liaison always brings to them and
-visible in the record; one mail's round trip before a brainstorm opens; and
+The cost taken is a second place where judgment is exercised, bounded by
+what comes to the operator and visible in the record; one mail's round trip before a brainstorm opens; and
 a delay of the bound before the alert for a proposal that a running liaison
 failed to take.

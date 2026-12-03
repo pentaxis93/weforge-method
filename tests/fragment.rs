@@ -1003,6 +1003,7 @@ fn the_fragment_states_the_mayors_posture_and_upstream_boundary() {
         "what the plans did not foresee",
         "decide, act on and record with its reason",
         "the operator owns what the city is to achieve and why",
+        "a real trade-off of values, what the project is, a public commitment in their name, a cost",
         "the mayor owns how and when",
         "the order of the work along the route the operator set",
         "no step waits for the operator, because an approval is never a gate",
@@ -1016,6 +1017,10 @@ fn the_fragment_states_the_mayors_posture_and_upstream_boundary() {
     ] {
         assert!(text.contains(rule), "missing {rule:?}");
     }
+    assert!(
+        !text.contains("a proposal through the three doors, a public commitment"),
+        "a proposal is not among the decisions that are the operator's"
+    );
 }
 
 #[test]
@@ -1073,6 +1078,14 @@ fn the_fragment_has_the_liaison_s_section() {
         "Mail it no progress",
         "Make the epic from that brief",
         "reaches the liaison first",
+        "answered by whoever can see the truth of it best",
+        "one that a decision on record settles, from that decision",
+        "one that turns on what the system shows, by its own judgment",
+        "what is theirs and no decision of theirs yet settles",
+        "says whose answer it is, the operator's or the liaison's own",
+        "you act on either",
+        "rests on something the live system contradicts, say so by mail before you act on it",
+        "each comment saying whether the decision is the operator's or the liaison's own",
         "the operator's intent, as the liaison carries it",
         "ask the liaison and do not wait",
         "The bead of the operator's standing decisions",
@@ -1097,7 +1110,7 @@ fn the_five_sentences_name_the_liaison() {
         ),
         (
             "Escalation: the `escalate` tool and lazy consensus",
-            "`escalate` is the tool by which a proposal reaches the operator, through the liaison where one runs",
+            "`escalate` is the tool by which a proposal is put, to the liaison where one runs and to the operator where none does",
         ),
         (
             "Capacity",

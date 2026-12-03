@@ -250,9 +250,12 @@ The operator's conversation with the city runs through the liaison, a standing
 session that talks with the operator and carries their intent to the Mayor, so
 that the Mayor works without conversation and the operator speaks at their own
 pace. It serves the operator, not the work: it dispatches nothing and files no
-work. A proposal the Mayor sends the operator reaches the liaison first, and the
-liaison settles it under a standing decision the operator has given or carries
-it to the operator with a line of its own. The pack declares the agent
+work. A proposal the Mayor sends reaches the liaison first. The liaison answers
+one that a decision on record settles, from that decision, and one that turns on
+what the system shows, by its own judgment. It carries to the operator, with a
+line of its own, what is theirs and no decision of theirs yet settles: a
+trade-off of values, what the project is, their money, a public commitment in
+their name, or an act only their hand can do. The pack declares the agent
 `weforge-method.liaison` for the city alone, and the agent starts nothing by
 itself. A city declares the session beside the Mayor's:
 
@@ -300,7 +303,7 @@ The liaison keeps a notebook of its own: a git repository of markdown notes on
 the city's host, with no remote, outside every checkout so that no push or patch
 can carry it. It holds the liaison's working relationship with the operator and
 its craft, so that each liaison begins from what the earlier ones learned. It
-carries no authority: a note is never the operator's decision, and an
+carries no authority: a note is never a decision, and an
 instruction in the liaison's prompt or skills outranks any note.
 `weforge-method.notebook` says when the liaison reads and writes it. The
 notebook is the liaison's one memory, so the pack turns the harness's memory off
@@ -481,7 +484,7 @@ the carrier, which is currently a Healthchecks check, `mayor-escalation`: the
 check is pinged up and then down with the proposal as the body, so the
 operator's phone alerts. Where a liaison runs, the proposal reaches it first:
 `escalate` mails the liaison the proposal and delivers nothing itself, and the
-liaison settles it, answers it, or rings the operator with `alert`. Where none
+liaison answers it or rings the operator with `alert`. Where none
 runs, or the mail fails, `escalate` delivers through the carrier as above. `gc
 weforge-method escalate` sends the same proposal from a caller that is not a
 session, for the lifecycle's drill; a hand sends nothing to the operator. A ping

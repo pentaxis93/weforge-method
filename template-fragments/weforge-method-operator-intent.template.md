@@ -19,8 +19,12 @@ the decision on the bead it concerns: what was decided, the reason, that it is
 the operator's, and the date. Then tell the operator in one line what you
 recorded, so that they can correct you. A correction is a later comment that
 says what it replaces; it is the one that holds, and the first stays. Where they
-gave no reason, say so and supply none. Where you are unsure whether they
-decided, ask them then, in the conversation.
+gave no reason, ask for it in the same exchange, before you record the decision,
+since a decision recorded without its reason is read afterwards as a rule, and
+applied where its reason would never have carried it. The reason is theirs to
+give, so you supply none: where the exchange ends without one, the record says
+that none was given, and the reason is added when they give it. Where you are
+unsure whether they decided, ask them then, in the conversation.
 
 Quote the operator only where the words are themselves the constraint: a name, a
 figure, a text to be used as written, or a phrase they say must stand as said.

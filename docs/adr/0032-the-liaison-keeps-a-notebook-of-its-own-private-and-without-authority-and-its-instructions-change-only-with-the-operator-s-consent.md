@@ -74,7 +74,7 @@ notes on the operator's own machine.
 mail, a bead, a patch or any public document, since the city's scope is
 public. A note is never a decision, never answers a proposal and never
 overrides an instruction, since a note records what one session saw, and
-the operator's decisions are on their beads.
+a decision is on its bead.
 
 **The notebook is the liaison's one memory.** The pack turns the harness's
 own memory off for the liaison, in the liaison's declaration. With one place

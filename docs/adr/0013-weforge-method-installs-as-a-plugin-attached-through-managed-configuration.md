@@ -22,10 +22,11 @@ a stale copy of it, finds no skill or reads the wrong files, and nothing reports
 it, so the installation needs a check that an environment runs. Codex's plugin
 manifest has no field for depending on another plugin, so the plugin declares
 no dependency on Superpowers, and the route and the check verify the
-integration's contract instead. *Building Microservices* (second edition, "DRY
-and the Perils of Code Reuse") asks that consumers stay in charge of when they
-upgrade, which versioned releases provide
-([ADR 0002](0002-release-with-semantic-versioning.md)).
+integration's contract instead. Consumers should stay in charge of when they
+upgrade (library record, 1), which versioned releases provide
+([ADR 0002](0002-release-with-semantic-versioning.md)). What the reference
+library gave is kept privately in
+`pentaxis93-library: citations/weforge-method/0013-weforge-method-installs-as-a-plugin-attached-through-managed-configuration.md`.
 
 Two other arrangements were considered.
 

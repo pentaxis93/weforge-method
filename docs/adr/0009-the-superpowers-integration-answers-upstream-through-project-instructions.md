@@ -34,9 +34,10 @@ raise it, and Codex by default at 2,500 tokens, estimated at four bytes each.
 Text over either cap is replaced by a file path and a preview that the session
 is not asked to read, so the answers are read from files. In WeForge projects a
 project's `AGENTS.md` already works as a thin routing layer that points into
-modular files, as *Building Reliable AI Systems* (§7.9.2, "Designing
-agent-legible environments") recommends: give agents a map, not an
-encyclopedia. The arrangement relies on the harnesses' mechanisms, `AGENTS.md`
+modular files, which suits agents: give them a map, not an encyclopedia
+(library record, 1). What the reference library gave is kept privately in
+`pentaxis93-library: citations/weforge-method/0009-the-superpowers-integration-answers-upstream-through-project-instructions.md`.
+The arrangement relies on the harnesses' mechanisms, `AGENTS.md`
 and skills, working as intended; a mechanism that misbehaves gets a workaround
 kept outside the arrangement, as plugin skills in Codex's `exec` sessions have.
 

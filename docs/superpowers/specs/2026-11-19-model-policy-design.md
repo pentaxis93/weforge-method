@@ -1036,55 +1036,35 @@ depends on it is planned.
   and Codex's on configuration, sub-agents, hooks and managed configuration,
   with the Codex program on the city's host.
 
-**The library.** The operator's reference library was consulted at the level of
-a decision, by two readers the brainstorm's hand sent, each of whom checked the
-original's checksum against its card. The hand did not read the passages
-itself. No book assigns a tier to design, planning, implementing or reviewing;
-on that the evidence above stands alone.
+**The library.** The need: which controls and practices a city's policy for
+choosing models should borrow, at the level of a decision. The operator's
+reference library was consulted at that level, by two readers the brainstorm's
+hand sent, each of whom checked the original's checksum against its card. The
+hand did not read the passages itself. The passages cited are kept privately in
+`pentaxis93-library: citations/weforge-method/2026-11-19-model-policy-design.md`.
+The record lists no corrections to the catalogue. No book assigns a tier to
+design, planning, implementing or reviewing; on that the evidence above stands
+alone.
 
-- *Kubernetes – An Enterprise Guide*, 3rd edition (978-1-83508-695-7;
-  `kubernetes_anenterpriseguidethirdedition.epub`, sha256 `bb91cb1cb704`),
-  `OEBPS/Text/Chapter_11.xhtml#_idParaDest-361`, "Introduction to dynamic
-  admission controllers", read in full, with the section on mutation. Used for:
-  the decision sits where every request must pass and is keyed on the object,
+The design's own judgment, where it rests on a passage:
+
+- The decision sits where every request must pass and is keyed on the object,
   not on the requester's word; setting a default on a request does not remove
-  the need to refuse.
-- *Kubernetes Security and Observability* (9781098107109;
-  `kubernetessecurityandobservability.epub`, sha256 `397235f57208`),
-  `OEBPS/ch08.html#admissions_controllers`, "Admission Controllers", read in
-  full; `OEBPS/ch07.html#policy_staging_and_audit_modes`, "Policy Staging and
-  Audit Modes", read in full. The second advises running a new policy recording
-  before it refuses. The brainstorm put that to the operator as a switch, and
-  the operator declined it; this design does not stage.
-- *Building Evolutionary Architectures*, 2nd edition (978-1-491-98636-3;
-  `buildingevolutionaryarchitectures2ndedition.epub`, sha256 `c5ff5ad972ff`),
-  `OEBPS/ch04.html#idm45887158456576`, "Fitness Functions as Architectural
-  Governance", read in full with the chapter's opening. Used for: a rule that
-  nothing runs is an aspiration.
-- *Building Microservices*, 2nd edition (9781492034025;
-  `buildingmicroservices2ndedition.epub`, sha256 `b5de62e56196`),
-  `OEBPS/ch16.html#idm45699524570736`, "Exception Handling", read in full. Used
-  for: log each exception to a rule, and change the rule when they pile up,
-  which is the shape of the Mayor's moves and its proposal to the operator.
-- *Agentic AI for DevOps Engineers* (978-1-80808-357-0;
-  `agenticaifordevopsengineers.epub`, sha256 `eb34fc17313f`),
-  `EPUB/Chapter_5.xhtml#h2_126`, "Guardrails for DevOps agents", read in full.
-  Used for: an explicit list of what an agent may do, and a record of what it
-  did.
-- *Building Reliable AI Systems* (urn:isbn:9781633436732;
-  `Building_Reliable_AI_Systems.epub`, sha256 `f7a4a2e0dadb`),
-  `OEBPS/Text/chapter-2.html#p7`, `#p12` and `#p16`, sections 2.1.1 to 2.1.3,
-  read in full. Used for: the smallest model that meets the bar for
-  high-volume work, and the model's name kept as configuration.
-- *LLM Evaluation and Alignment* (urn:isbn:9781633434240;
-  `LLM_Evaluation_and_Alignment_The_Founda_v4_MEAP.epub`, sha256
-  `5c25bce47a44`), `OEBPS/Text/chapter-4.html#p256`, section 4.3.3, read in
-  full. Used for: a judge favours its own family's output, and a judge of
-  another family is the remedy, which agrees with reviewing on another
-  provider. The authors caution that part of the measured preference may be
-  real difference in quality.
-- *AI Model Evaluation* (urn:isbn:9781633435674;
-  `AI_Model_Evaluation_v5_MEAP.epub`, sha256 `81be73575044`),
-  `OEBPS/Text/chapter-9.html#p288`, section 9.10.2, read in full. Used for:
-  record the model and version that judged. Applying it to which model wrote
-  and reviewed each change is the brainstorm's inference.
+  the need to refuse (library record, 1).
+- A reading advised running a new policy recording before it refuses. The
+  brainstorm put that to the operator as a switch, and the operator declined
+  it; this design does not stage (library record, 3).
+- A rule that nothing runs is an aspiration (library record, 4).
+- Log each exception to a rule, and change the rule when they pile up, which is
+  the shape of the Mayor's moves and its proposal to the operator (library
+  record, 5).
+- An explicit list of what an agent may do, and a record of what it did
+  (library record, 6).
+- The smallest model that meets the bar for high-volume work, and the model's
+  name kept as configuration (library record, 7).
+- A judge favours its own family's output, and a judge of another family is the
+  remedy, which agrees with reviewing on another provider. The reading cautions
+  that part of the measured preference may be real difference in quality
+  (library record, 8).
+- Record the model and version that judged. Applying it to which model wrote
+  and reviewed each change is the brainstorm's inference (library record, 9).

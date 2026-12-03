@@ -928,45 +928,19 @@ what was achieved and makes the call.
 
 ## What was read in the reference library
 
-Each passage was read in the original, at the depth stated. The author's
-advice is kept apart from the design's own judgment, which is in the sections
-above.
+The need: what published practice says about caching and invalidation for the
+load fix, many small reads of a store for the tick, the form of a standing
+benchmark, and latency and percentiles for the figures. The library was read;
+each passage was read in the original, and the passages cited, with the depth
+stated and the author's advice apart from the design's own judgment, are kept
+privately in
+`pentaxis93-library: citations/weforge-method/2026-11-21-city-performance-design.md`.
+The record lists no corrections to the catalogue. The design's own judgment is
+in the sections above.
 
-- **Caching and invalidation, for the load fix.** Sam Newman, *Building
-  Microservices*, 2nd ed., 9781492034025, `buildingmicroservices2ndedition.epub`,
-  sha256 `b5de62e5`; `OEBPS/ch13.html#ch13-caching`, §Caching read in full,
-  from "For Performance" through "Cache Poisoning". Newman's rule is that
-  "the ideal number of places to cache is zero" and that caches belong in as
-  few places as possible, since nested caches make freshness hard to reason
-  about. He describes the conditional GET, which keeps a copy and revalidates
-  it by a cheap fingerprint, as the fit where regenerating is the cost.
-- **Many small reads of a store, for the tick.** Harry Percival and Bob
-  Gregory, *Architecture Patterns with Python*, 978-1-492-05220-3,
-  `architecturepatternswithpython.epub`, sha256 `619a2f68`; `OEBPS/ch12.html`,
-  read in full: §"Obvious" Alternative 1, §Your Domain Model Is Not Optimized
-  for Read Operations, §"Obvious" Alternative 2, §SELECT N+1 and Other
-  Performance Considerations, the opening of §Time to Completely Jump the
-  Shark, and the wrap-up's table. Not read: the sections on a read model kept
-  by event handlers. The authors shape the query to the read first, and reach
-  for a separate read model only at the limits of that.
-- **The standing benchmark's form.** Neal Ford, Rebecca Parsons, Patrick Kua
-  and Pramod Sadalage, *Building Evolutionary Architectures*, 2nd ed.,
-  978-1-491-98636-3, `buildingevolutionaryarchitectures2ndedition.epub`,
-  sha256 `c5ff5ad9`; `OEBPS/ch02.html#ch02-fitness_functions`, chapter 2 read
-  in full except the ArchUnit cycle example. The authors sort a fitness
-  function by scope (atomic or holistic) and cadence (triggered or
-  continual), and hold that a monitor becomes one only with an objective
-  measure and an alarm.
-- **Latency and percentiles, for the figures.** Brendan Burns, *Designing
-  Distributed Systems*, 2nd ed., 9781098156350,
-  `designingdistributedsystems2ndedition.epub`, sha256 `512c3444`;
-  `OEBPS/ch02.html#id11` §Latency and `#percentiles` §Percentiles, both read
-  in full. Burns holds that a latency measure must be representative of the
-  end user's experience and attributable, and that a percentile of single
-  requests overstates an experience made of many requests.
-- **Nothing found** on a process per query against a held connection. The
-  originals were searched for "connection pool", "chatty", "process per
-  request" and "persistent connection", and no passage covered it.
+Nothing was found on a process per query against a held connection; the
+originals were searched, and no passage covered it. The terms searched are in
+the record.
 
 ## Inputs
 

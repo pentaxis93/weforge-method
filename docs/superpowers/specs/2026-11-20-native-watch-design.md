@@ -1227,14 +1227,14 @@ is made for the proof alone.
   checks arriving as mail, the poller lock files.
 - The pack's wake, watchdog, channel and capacity programs and the city's
   configuration, as they ran on 2026-11-20, and the city's event log.
-- The reference library, for one passage, read in full: the section Health
-  Checks of *Designing Distributed Systems*, second edition, by Brendan Burns
-  (2024; `designingdistributedsystems2ndedition.epub`, SHA-256 `512c3444b379`,
-  `OEBPS/ch02.html#id18`). It separates liveness, whether a thing should be
-  restarted, from readiness, whether it can yet be used. Two points here rest
-  on that distinction: an order that finds the city alive and not ready ends
-  as skipped and not failed, and a session that is alive is not thereby
-  working, which the controller's liveness check cannot see and the sweep's
-  cases do. The catalogue's tables of contents were searched for heartbeat,
-  watchdog, liveness, health check, supervision and alert fatigue; no other
-  passage covers the question.
+- The reference library, for one passage, read in full, kept privately in
+  `pentaxis93-library: citations/weforge-method/2026-11-20-native-watch-design.md`
+  (the record lists no corrections to the catalogue). The need: how to tell a
+  thing that should be restarted from a thing that is not yet usable. It
+  separates liveness, whether a thing should be restarted, from readiness,
+  whether it can yet be used (library record, 1). Two points here rest on that
+  distinction: an order that finds the city alive and not ready ends as skipped
+  and not failed, and a session that is alive is not thereby working, which the
+  controller's liveness check cannot see and the sweep's cases do. The
+  catalogue's tables of contents were searched; no other passage covers the
+  question.

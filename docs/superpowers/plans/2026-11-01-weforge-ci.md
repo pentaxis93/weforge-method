@@ -57,19 +57,17 @@ weforge-commons ADR 0010 (`docs/adr/0010-a-service-file-carries-an-enabled-switc
 
 ## Library
 
-*Building Microservices*, 2nd edition, Sam Newman
-(`buildingmicroservices2ndedition.epub`, SHA-256 `b5de62e56196…`):
+The need: how to remove the old way of declaring the method's switch without
+breaking the members that still use it. The library was read; the passages
+cited are kept privately in
+`pentaxis93-library: citations/weforge-method/2026-11-01-weforge-ci.md`. The
+record lists no corrections to the catalogue.
 
-- `OEBPS/ch05.html#idm45699529186432`, "Avoiding Breaking Changes", through
-  "Expansion Changes", read in full: add to the interface without removing
-  from it while consumers are tolerant of the addition.
-- `OEBPS/ch05.html#idm45699529022592`, "Emulate the Old Interface", read in
-  full: expand to support old and new together, and contract, removing the old
-  way, once the consumers do things in the new way.
-- `OEBPS/ch05.html#idm45699529009904`, "The Social Contract", and
-  `OEBPS/ch05.html#idm45699529000784`, "Tracking Usage", read in full: agree
-  who updates the consumers and know whether they actually have before
-  removing the old interface.
+An author advises adding to an interface without removing from it while
+consumers are tolerant of the addition, and expanding to support old and new
+together, then contracting once the consumers do things in the new way, after
+agreeing who updates them and knowing whether they have (library record, 1 to
+4).
 
 From these, my own judgment: the route patch must reach the controller before
 any member adds the line, since today's route refuses any key but

@@ -502,3 +502,169 @@ fn the_skills_update_a_patch_through_the_forge_program() {
     }
     assert!(verbs > 0, "the skills name the forge program's verbs");
 }
+
+/// Each harness command the harnesses skill gives in its fenced blocks, of any
+/// language, with continuations joined and whitespace collapsed.
+fn harness_runs() -> Vec<(String, String)> {
+    let dir = Path::new(ROOT).join("skills/harnesses");
+    let mut runs = Vec::new();
+    for entry in fs::read_dir(&dir).unwrap() {
+        let path = entry.unwrap().path();
+        let text = fs::read_to_string(&path).unwrap();
+        for block in fenced_blocks(&text) {
+            harness_commands(&path, &block, &mut runs);
+        }
+    }
+    runs
+}
+
+/// The bodies of a Markdown text's fenced blocks. A fence is three or more
+/// backticks or tildes, indented or not, and a block ends at a fence of the
+/// same character at least as long.
+fn fenced_blocks(text: &str) -> Vec<String> {
+    let mut blocks = Vec::new();
+    let mut open: Option<(char, usize)> = None;
+    let mut block = String::new();
+    for line in text.lines() {
+        let trimmed = line.trim_start();
+        let mark = trimmed.chars().next().filter(|c| *c == '`' || *c == '~');
+        let length = mark.map_or(0, |c| trimmed.chars().take_while(|d| *d == c).count());
+        match (open, mark) {
+            (None, Some(c)) if length >= 3 => open = Some((c, length)),
+            (Some((c, at_least)), Some(d))
+                if d == c && length >= at_least && trimmed[length..].trim().is_empty() =>
+            {
+                blocks.push(std::mem::take(&mut block));
+                open = None;
+            }
+            (Some(_), _) => {
+                block.push_str(line);
+                block.push('\n');
+            }
+            (None, _) => {}
+        }
+    }
+    assert!(open.is_none(), "a fence is left open");
+    blocks
+}
+
+/// The shell commands of a block that run a harness: a line is cut at `;`,
+/// `&` and `|` outside quotes, and a comment is dropped; a command runs a
+/// harness wherever `agy` or `codex exec` stands in it, behind `timeout` or
+/// `env` too.
+fn harness_commands(path: &Path, block: &str, runs: &mut Vec<(String, String)>) {
+    for line in block.replace("\\\n", " ").lines() {
+        let mut commands = vec![String::new()];
+        let mut quote: Option<char> = None;
+        let mut previous = ' ';
+        let mut escaped = false;
+        for c in line.chars() {
+            if escaped || (c == '\\' && quote != Some('\'')) {
+                // An escaped character is a word's, never syntax.
+                escaped = !escaped;
+                commands.last_mut().unwrap().push(c);
+                previous = 'x';
+                continue;
+            }
+            match (quote, c) {
+                (Some(q), c) if c == q => quote = None,
+                (None, '"' | '\'') => quote = Some(c),
+                (None, ';' | '&' | '|') => commands.push(String::new()),
+                (None, '#') if previous.is_whitespace() => break,
+                _ => {}
+            }
+            if quote.is_some() || !matches!(c, ';' | '&' | '|') {
+                commands.last_mut().unwrap().push(c);
+            }
+            previous = c;
+        }
+        for command in commands {
+            let command = squashed(&command);
+            let words: Vec<&str> = command.split_whitespace().collect();
+            let runs_harness = words.iter().enumerate().any(|(at, word)| {
+                *word == "agy" || (*word == "codex" && words.get(at + 1) == Some(&"exec"))
+            });
+            if runs_harness {
+                runs.push((path.display().to_string(), command));
+            }
+        }
+    }
+}
+
+#[test]
+fn the_harness_parser_finds_every_command_of_a_line() {
+    let mut runs = Vec::new();
+    harness_commands(
+        Path::new("example"),
+        "timeout 60 codex exec \"$P\"; codex exec \"$P\" </dev/null\n\
+         agy \\\n  -p \"$PROMPT\" </dev/null\n\
+         codex exec \"review a; b | c\" </dev/null\n\
+         codex exec \"$P\" # </dev/null\n\
+         codex exec \"review \\\"a\" # </dev/null\n",
+        &mut runs,
+    );
+    let commands: Vec<&str> = runs.iter().map(|(_, c)| c.as_str()).collect();
+    assert_eq!(
+        commands,
+        [
+            "timeout 60 codex exec \"$P\"",
+            "codex exec \"$P\" </dev/null",
+            "agy -p \"$PROMPT\" </dev/null",
+            "codex exec \"review a; b | c\" </dev/null",
+            "codex exec \"$P\"",
+            "codex exec \"review \\\"a\"",
+        ]
+    );
+}
+
+#[test]
+fn the_harness_parser_reads_every_fence() {
+    let text = "```sh\none\n```\n~~~\ntwo\n~~~\n  ````bash\nthree\n```\nstill three\n  ````\nout\n";
+    assert_eq!(
+        fenced_blocks(text),
+        ["one\n", "two\n", "three\n```\nstill three\n"]
+    );
+}
+
+#[test]
+fn every_harness_run_the_skill_gives_ends_its_stdin_and_its_prompt_last() {
+    let runs = harness_runs();
+    assert!(
+        runs.iter().any(|(_, c)| c.starts_with("agy "))
+            && runs.iter().any(|(_, c)| c.starts_with("codex exec")),
+        "the harnesses skill gives a run of agy and of codex"
+    );
+    for (file, command) in runs {
+        assert!(
+            command.ends_with(" </dev/null") && !command.ends_with("\\ </dev/null"),
+            "{file}: a run waits on an open stdin: {command}"
+        );
+        if command.split_whitespace().any(|word| word == "agy") {
+            // agy's -p takes the next word as its prompt.
+            assert!(
+                command.ends_with("-p \"$PROMPT\" </dev/null"),
+                "{file}: agy's -p must come last, with its prompt: {command}"
+            );
+        }
+    }
+}
+
+#[test]
+fn harnesses_says_an_orchestrators_settings_take_display_names() {
+    let skill = squashed(&skill("harnesses"));
+    for file in ["agy.md", "codex.md"] {
+        assert!(
+            skill.contains(&format!("]({file})")),
+            "harnesses must list {file}"
+        );
+    }
+    let agy =
+        squashed(&fs::read_to_string(Path::new(ROOT).join("skills/harnesses/agy.md")).unwrap());
+    for required in [
+        "The values are display names as `agy models` prints them",
+        "`--effort` is refused for an orchestrator",
+        "Given a slug there, a run took Gemini 4 Neon (High) without complaint.",
+    ] {
+        assert!(agy.contains(required), "agy.md must say: {required}");
+    }
+}

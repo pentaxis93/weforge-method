@@ -15,6 +15,7 @@ projects, and one that any documentation work can use
 | `weforge-method.leave-note` | `/weforge-method.leave-note` | The liaison's: make its conversation ready to be left, with one note that a later start reads |
 | `weforge-method.fresh-start` | `/weforge-method.fresh-start` | The liaison's: restart it so that a new liaison begins with its whole prompt |
 | `weforge-method.handover` | found by its description | Write a change's handover, whether as the liaison or the Mayor |
+| `weforge-method.harnesses` | found by its description | Run a coding harness's CLI, agy or codex, with the model and effort meant, and keep what is learned about it |
 
 Ship reviews with whatever practice the project's instructions name. In a city
 that imports Superpowers, that practice is Superpowers' `requesting-code-review`
@@ -27,7 +28,8 @@ not serve the Codex harness. A city that imports `weforge-method` gives its
 sessions `weforge-method.ship`, `weforge-method.reshape`,
 `weforge-method.radicle`, `weforge-method.documentation`,
 `weforge-method.notebook`, `weforge-method.leave-note`,
-`weforge-method.fresh-start` and `weforge-method.handover`.
+`weforge-method.fresh-start`, `weforge-method.handover` and
+`weforge-method.harnesses`.
 
 ## Documentation on its own
 

@@ -176,8 +176,12 @@ through merge and delivery.
   programs are behind
   ([ADR 0031](adr/0031-the-city-s-pin-follows-the-pack-by-an-order-and-never-names-a-pack-whose-programs-are-not-installed.md)).
 - The pack's skills, found under the import name: `weforge-method.ship`,
-  `weforge-method.reshape`, `weforge-method.radicle` and
-  `weforge-method.documentation`.
+  `weforge-method.reshape`, `weforge-method.radicle`,
+  `weforge-method.documentation` and `weforge-method.harnesses`.
+- What the city has learned about running a coding harness's CLI, agy and
+  codex among them: its model and effort forms, the traps that give another
+  model or a run that never ends, and how to read what a run used, in the
+  skill `weforge-method.harnesses`, one file to a harness.
 - The Superpowers integration pack, `weforge-superpowers` at
   `methodologies/superpowers/`, which a city imports beside the WeForge pack:
   the continuation formula `superpowers-build-from-convoy`, which runs

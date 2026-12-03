@@ -6,7 +6,8 @@ revision `8ab5f303a1d0500f8adaf68de2f217141de00b29` (2026-09-14), paths
 `recipes/orca/skills/reshape` and `recipes/orca/skills/converge`. That
 repository records their authorship, pentaxis93 <git@pentaxis93.dev>, and their
 complete history. The radicle skill is adapted from the imported Radicle
-reference. Ship was written in WeForge Method.
+reference. Ship was written in WeForge Method, and so was harnesses, from
+runs of the harnesses' installed CLIs on Babbie.
 
 ## Documentation skill
 

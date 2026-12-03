@@ -56,6 +56,10 @@ notes.
 
 When the charge names a phase bead (one labelled `phase:<name>`), the claim has
 set it in progress. The hand leaves its close to whoever the loop names.
+{{- with templateFirst . "hand-design-research" }}
+
+{{ . }}
+{{- end }}
 
 ## What a hand keeps
 

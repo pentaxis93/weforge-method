@@ -87,9 +87,10 @@ fn the_prompt_keeps_to_what_a_hand_may_do() {
     let ids = Regex::new(r"\b(?:wf|wc|wm|wi)-[a-z0-9]+\b").unwrap();
     assert!(!ids.is_match(&text));
     assert!(
-        text.lines().count() < 110,
-        "the prompt stays lean: it is over one hundred and nine lines, \
-         though the start protocol and what a hand keeps are its new duties"
+        text.lines().count() < 114,
+        "the prompt stays lean: it is over one hundred and thirteen lines, \
+         though the start protocol and what a hand keeps are its new duties \
+         and four lines are the slot for a person's own pack"
     );
 }
 
@@ -245,4 +246,35 @@ fn the_prompt_has_a_section_on_a_command_the_provider_refused() {
         .expect("the prompt has no section on a command the provider refused")
         .1;
     assert!(!section.split("\n## ").next().unwrap().trim().is_empty());
+}
+
+const DESIGN_RESEARCH_SLOT: &str =
+    "{{- with templateFirst . \"hand-design-research\" }}\n\n{{ . }}\n{{- end }}\n";
+
+#[test]
+fn the_charge_ends_with_the_slot_for_a_person_s_own_pack() {
+    let text = read("agents/hand/prompt.template.md");
+    assert_eq!(
+        text.matches("templateFirst").count(),
+        1,
+        "the prompt has one slot"
+    );
+    let at = text
+        .find(DESIGN_RESEARCH_SLOT)
+        .expect("the slot is written in its mid-file form");
+    let before = &text[..at];
+    assert!(
+        before.ends_with(".\n") && !before.ends_with("\n\n"),
+        "the slot follows the charge's last sentence with no blank line between"
+    );
+    let heading = before.rfind("\n## ").expect("a section precedes the slot");
+    assert!(
+        before[heading..].starts_with("\n## Your charge\n"),
+        "the slot is the end of the charge's section"
+    );
+    let after = &text[at + DESIGN_RESEARCH_SLOT.len()..];
+    assert!(
+        after.starts_with("\n## What a hand keeps\n"),
+        "one blank line, then the next section, follows the slot"
+    );
 }

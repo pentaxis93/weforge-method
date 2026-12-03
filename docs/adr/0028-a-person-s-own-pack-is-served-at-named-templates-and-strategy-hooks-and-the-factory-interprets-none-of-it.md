@@ -8,6 +8,8 @@ Proposed
 
 Amended 2026-11-15 by [ADR 0029](0029-the-operator-talks-with-a-liaison-which-brings-the-mayor-the-what-and-takes-a-proposal-first.md): a third template, liaison-charter, and the strategy tool's entry rendered in the liaison's prompt.
 
+Amended 2026-12-03 by [ADR 0040](0040-the-hand-s-prompt-renders-a-template-of-a-person-s-own-pack-at-the-end-of-its-charge.md): a fourth template, hand-design-research, rendered at the end of the hand's charge.
+
 ## Context
 
 A person who runs a factory brings two things of their own to it: who they

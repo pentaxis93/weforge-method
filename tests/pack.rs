@@ -341,6 +341,47 @@ fn the_liaison_record_states_what_was_built_and_the_records_it_amends_say_so() {
 }
 
 #[test]
+fn the_readme_describes_the_hand_s_template() {
+    let readme = fs::read_to_string(Path::new(ROOT).join("README.md"))
+        .unwrap()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    for entry in [
+        "A person's own pack may define a template named `hand-design-research`",
+        "at the end of its charge",
+        "Otherwise the prompt renders nothing there",
+    ] {
+        assert!(readme.contains(entry), "README.md omits {entry}");
+    }
+}
+
+#[test]
+fn the_hand_s_template_has_its_record_and_the_own_pack_record_says_so() {
+    let title =
+        "The hand's prompt renders a template of a person's own pack at the end of its charge";
+    let (filename, status) = record_section(title, "Status");
+    assert!(
+        status.starts_with("Proposed "),
+        "the record stays Proposed until a release contains it"
+    );
+    let number = filename.split('-').next().unwrap();
+    let (_, decision) = record_section(title, "Decision");
+    for entry in ["`hand-design-research`", "interprets none", "minor version"] {
+        assert!(
+            decision.contains(entry),
+            "the record's Decision omits {entry}"
+        );
+    }
+    let own_pack = "A person's own pack is served at named templates and strategy hooks, and the factory interprets none of it";
+    let (_, amended) = record_section(own_pack, "Status");
+    let clause = format!(
+        "by [ADR {number}]({filename}): a fourth template, hand-design-research, rendered at the end of the hand's charge."
+    );
+    assert!(amended.contains(&clause), "ADR 0028 lacks: {clause}");
+}
+
+#[test]
 fn the_notebook_record_stands_beside_the_liaison_s() {
     let notebook = "The liaison keeps a notebook of its own, private and without authority, and its instructions change only with the operator's consent";
     let liaison = "The operator talks with a liaison, which brings the Mayor the what and takes a proposal first";

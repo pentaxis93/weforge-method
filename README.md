@@ -177,6 +177,13 @@ and routed nowhere. Its `work_dir` is the change's worktree, named
 is weforge-commons' ADR 0015 (`docs/adr/0015-weforge-s-sessions-are-autonomous-and-the-mayor-is-their-executive.md`
 in `rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`).
 
+A person's own pack may define a template named `hand-design-research`. When a
+pack the city imports defines it, every hand's prompt renders it at the end of
+its charge, in the city and in every rig, so that the pack can say in its own
+words what a hand consults when it designs, before it settles a brainstorm's
+approach or a plan's techniques. Otherwise the prompt renders nothing there
+([ADR 0040](docs/adr/0040-the-hand-s-prompt-renders-a-template-of-a-person-s-own-pack-at-the-end-of-its-charge.md)).
+
 The command starts one for you:
 
     gc weforge-method hand <rig|city> <slug> [--repo <path>] [--no-attach]

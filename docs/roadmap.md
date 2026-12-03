@@ -146,7 +146,8 @@ through merge and delivery.
   the city and `<rig>/weforge-method.hand` in every rig, interactive, taking
   its charge from its hook and never draining, and the command `gc weforge-method
   hand`, which makes a change's worktree and starts or attaches to the hand in
-  it.
+  it. A person's own pack may define `hand-design-research`, rendered at the
+  end of every hand's charge.
 - The close: `weforge-close`, run as `gc weforge-method close hand|build|sweep`,
   removes what merged work left, a dispatched part's or a hand's: the session,
   the worktrees, the branches local and on the forge, the convoy, the build's

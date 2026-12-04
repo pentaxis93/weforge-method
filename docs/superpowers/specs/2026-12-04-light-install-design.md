@@ -1,8 +1,9 @@
 # The light install: one command installs WeForge's factory in an account of its own, and one command removes it
 
-Date: 2026-12-04. Status: draft, awaiting three answers of the operator's
-(Waiting on the operator), an outside review, and the liaison's approval as
-the operator's envoy. Designed in an envoy brainstorm: the liaison sat in the
+Date: 2026-12-04. Status: draft. One matter is being reworked with the
+operator (Being reworked with the operator); an outside review has been made
+and its triage is held until that matter is settled; the liaison's approval
+as the operator's envoy follows both. Designed in an envoy brainstorm: the liaison sat in the
 operator's chair and answered where the operator's decisions and principles
 answer, and each answer is recorded on the brainstorm's phase bead as the
 liaison's.
@@ -52,8 +53,7 @@ afterwards that the machine is as it was.
   factory, that makes and removes everything after Nix is on the machine.
 - **The person's command**: the one command the install puts in the person's
   reach, through which they start, stop, upgrade, enter and uninstall the
-  factory. Its name waits on the operator; this document writes it
-  `<command>`.
+  factory. It is `weforge`.
 - **The receipt**: the install's own list of what it made on the machine. The
   uninstall removes that list and nothing else.
 - **The statement**: a signed file that the release publishes for each
@@ -81,6 +81,9 @@ weforge-commons.
 | The uninstall removes what the installer made and nothing it found, and never touches the person's own work: their repositories, their cities' records, their keys. | It leaves the machine as it was, and what the factory delivers is theirs. | 2026-12-04 |
 | One command installs and one command uninstalls. A stranger succeeds from the public site alone, and the site states the prerequisites before the install begins. | The release's drill is run from the public site only, on a clean machine, and counts every reach for developer knowledge. | The release's drill |
 | Release 1 is Radicle-only. The definition and its city template stay forge-neutral. | The Radicle path works end to end and the city proves it every day; GitHub support is the next release's. | 2026-11-20; ADR 0034. 2026-11-13 |
+| Release 1's install supports, and the site names, the current long-term Ubuntu, the current stable Debian, the current Fedora and Arch, each proven by a machine test that installs and uninstalls it. On any other system with systemd the installer checks its needs before changing anything; where they are met it goes on and says the system was not tested, and where they are not it stops, having changed nothing. NixOS is pointed to the definition's machine module. | These cover the families the release's audience uses, Fedora adds SELinux, and Arch is the operator's own family; every public claim has a run behind it. | 2026-12-04 |
+| Release 1's install needs no KVM and installs no Radicle CI. Checks on the forge are a feature of their own, after this one. | The install runs on any laptop, desktop or rented machine and adds nothing to the definition. CI installed by a light install would run on the person's own machine inside the same factory: it would isolate the runs and make no independent check, while the project's own checks and the review still gate every change (ADR 0034). | 2026-12-04 |
+| The person types `weforge`: one name for the whole factory, its first run, start, stop, upgrade and uninstall. The present `weforge` command keeps working until a change folds it in before Release 1; its `init` is a Hub act. | One name for one thing, and the name the record already points to (ADR 0024). | 2026-12-04 |
 | A released factory upgrades at its owner's command and at no other time, to a release whose signature is verified. | No schedule in the product changes the factory. | ADR 0025 |
 
 That Nix is required is a fact of the design and no decision: the factory is
@@ -131,30 +134,16 @@ liaison's reading until the operator has read it.
    itself, and removing them would mean editing what the installer found.
    "As it was" is read as true of everything the factory made.
 
-## Waiting on the operator
+## Being reworked with the operator
 
-Three questions went to the operator through the liaison, since each is a
-choice two good engineers could settle either way. The design is built so
-that none of them changes its structure, and each place that depends on one
-says so.
-
-1. **Which Linux systems the install supports and claims in public.** The
-   positions put: a short named list, each proven by machine (the current
-   long-term Ubuntu, the current stable Debian and the current Fedora, with
-   Arch, the operator's own family of system, put forward by the liaison);
-   the same with NixOS added; or one system only. On NixOS an account made
-   by command is kept by default, but the directory an added command goes
-   in, `/usr/local/bin`, does not exist, so NixOS would need its own place
-   for the person's command.
-2. **Whether the install needs KVM, or installs anything that needs it,
-   Radicle CI above all.** The positions put: no KVM and no CI in the
-   install, with checks on the forge named as a feature of its own; CI where
-   the machine has KVM; or KVM as a prerequisite.
-3. **The name of the person's command.** The liaison recommends `weforge`.
-   The other position put is `weforge-factory`. Whichever is chosen, two
-   things hold: the present `weforge` command that the site's `/install.sh`
-   puts in a person's `~/.local/bin` is neither overwritten nor shadowed,
-   and the install's closing words name only what exists.
+The factory's own Radicle identity is being reworked with the operator: who
+owns it, whether a person may bring an existing one at the install, and
+whether the uninstall hands it back rather than destroying it. That reaches
+the liaison's sixth reading above and, in the design, the making of the key
+at the install, the factory's own key under The boundary, The factory's
+identities and its node, and the uninstall's steps for the factory's
+delegations and for the handover. Those places stand as they were designed
+before the rework and change with its outcome. Nothing else waits.
 
 ## Goals
 
@@ -187,6 +176,12 @@ says so.
   that stays up.
 - **Which harness runs which role** (`harness-adapter`).
 - **macOS and Windows.**
+- **NixOS.** The installer points a person on NixOS to the definition's
+  machine module and changes nothing. The place an added command goes on
+  other systems, `/usr/local/bin`, does not exist there, and a system whose
+  accounts are declared is the module's ground.
+- **Checks on the forge, Radicle CI.** A feature of its own, after this
+  one. The install needs no KVM.
 - **Several people sharing one machine's factory**, or several factories on
   one machine.
 - **Building the factory from source on the person's machine.** A stranger
@@ -315,7 +310,7 @@ receipt lists these and nothing else, each act by itself.
    listed by name in the receipt. A Nix that was already there loses exactly
    them at the uninstall, and nothing it had.
 5. **The person's command**, the administrator's, at
-   `/usr/local/bin/<command>`.
+   `/usr/local/bin/weforge`.
 
 It leaves nothing else: no file in the person's home, no line in their
 shell's startup files, no administrator's rule, no change to a Nix it found
@@ -331,7 +326,7 @@ The first run, the release and the site's follow-up are built against these.
 | The install's directory | `/var/lib/weforge-factory` |
 | The receipt | `/var/lib/weforge-factory/receipt.toml` |
 | The account's home | `/var/lib/weforge-factory/home` |
-| The person's command | `/usr/local/bin/<command>`, its name the operator's |
+| The person's command | `/usr/local/bin/weforge` |
 | The command's verbs | `start`, `stop`, `status`, `run`, `shell`, `upgrade` with `--rollback`, `check`, `uninstall` |
 | The installer program | `libexec/weforge-install` in the factory, on no session's path |
 | The unit of the factory's Radicle node | `weforge-factory-radicle.service`, a user unit |
@@ -410,8 +405,14 @@ the plan, act, check again (library record, 11).
    the statement names. A Nix without a daemon belongs to one account and
    serves no other, and a Nix that was found is never changed. A check
    that fails stops the install with one sentence that says what was found
-   and what to do. Nothing has changed. Which systems pass, and what a
-   system outside the list is told, waits on the operator's first answer.
+   and what to do. Nothing has changed.
+
+   The systems the release names are the current long-term Ubuntu, the
+   current stable Debian, the current Fedora and Arch. On any other system
+   with systemd the script makes the same checks; where they pass it goes
+   on, and what it shows the person in step 3 says that the release was not
+   tested on this system. On NixOS it stops and names the definition's
+   machine module.
 2. **Fetches and verifies the statement**, as above.
 3. **Shows the person what it will do**: each of the five things in a line;
    Nix's installer named with its version where Nix will be installed; the
@@ -505,7 +506,7 @@ nothing of the person's that the person did not hand it.
 **The account.** A system account with no password. It holds no
 administrator's right by any road: no rule, no membership of a group that
 carries one, and no trusted standing with Nix. The install checks this at
-its end, and `<command> check` reports it at any time. Its home is closed to
+its end, and `weforge check` reports it at any time. Its home is closed to
 every other account. An unattended agent is treated as one more user of the
 system, given the least that its work needs (library record, 10).
 
@@ -567,9 +568,10 @@ refused by the receipt.
 
 ### The person's command
 
-A small shell script that the factory ships and the installer places. It is
-outside the Nix store and the administrator's, so that it is there before
-the account is entered and after the store is gone.
+`weforge`, a small shell script that the factory ships and the installer
+places at `/usr/local/bin/weforge`. It is outside the Nix store and the
+administrator's, so that it is there before the account is entered and after
+the store is gone.
 
 - `start`, `stop` and `status` act on the factory's unit in the account.
 - `run <a command of the factory's>` runs it in the account, and `shell`
@@ -581,6 +583,16 @@ the account is entered and after the store is gone.
 
 It carries the signers, for the upgrade. After an upgrade's switch it is
 replaced by the new factory's copy.
+
+**Beside the present command.** A person may already hold the present
+`weforge` command, which the site's `/install.sh` puts in their
+`~/.local/bin` and whose `init` is a Hub act. It keeps working until the
+change that folds it into the factory's, and this installer neither
+overwrites it nor shadows it. So the factory's command hands a verb it does
+not know to another `weforge` on the person's path, where there is one. And
+where the person's shell finds the present command first, the install's
+closing words say so and give the factory's command by its full path. Both
+arrangements end with the fold.
 
 ### The factory's identities and its node
 
@@ -609,7 +621,7 @@ person's:
 
 ### The uninstall
 
-The person types `<command> uninstall`. One rule fixes its order: nothing of
+The person types `weforge uninstall`. One rule fixes its order: nothing of
 the person's is put at risk before it is safe, and nothing is removed before
 the last thing the person must do is done.
 
@@ -662,13 +674,13 @@ and the uninstall cannot know what another node holds.
 
 ### The upgrade
 
-The person types `<command> upgrade`. It fetches the newest release's
+The person types `weforge upgrade`. It fetches the newest release's
 statement and checks it as the install does. Equal to what is installed, it
 says so and ends; older, it refuses. The administrator fetches the new
 factory from the cache and adds its packages to the receipt. Then, as the
 account, it runs the definition's own upgrade with the fetched factory,
 unchanged: its check in a scratch copy of each city, its wait for a moment
-with no build in flight, its switch, and its rollback. `<command> upgrade
+with no build in flight, its switch, and its rollback. `weforge upgrade
 --rollback` is the definition's rollback. After a switch the person's
 command is replaced by the new factory's.
 
@@ -684,10 +696,12 @@ wording itself is the build's and the site's follow-up's; what must be said
 is fixed here.
 
 **The prerequisites**, which the site states before the install and the
-script checks: a machine with x86-64 Linux and systemd, of a system on the
-release's list; the person an administrator of it; their home closed to
-other accounts; room on the disk; and a network connection. Whether KVM is
-among them waits on the operator's second answer.
+script checks: a machine with x86-64 Linux and systemd; the person an
+administrator of it; their home closed to
+other accounts; room on the disk; and a network connection. Virtualization
+is not among them. The site names the four systems the release was tested
+on, and says that on another system with systemd the installer checks the
+same things and says that it was not tested there.
 
 **Before the one question**: the five things the install makes, what it does
 not touch, and what the separation covers and does not.
@@ -708,7 +722,7 @@ what happened and the backup copies its account tools keep.
 
 ### The seams
 
-This feature ends where another's work begins in seven places. Each is
+This feature ends where another's work begins in eight places. Each is
 stated as what this feature gives and what it expects, so that the other
 feature's handover inherits it.
 
@@ -750,8 +764,13 @@ feature's handover inherits it.
    assumes one.
 6. **The next release, with GitHub**: the account beside the factory's that
    holds the App's key.
-7. **Checks on the forge, Radicle CI**: as the operator's second answer
-   settles.
+7. **Checks on the forge, Radicle CI**: a feature of its own, after this
+   one. On a light install the forge's checks are absent, which a build's
+   gates allow (ADR 0034), and the project's own checks and the review gate
+   every change.
+8. **The present `weforge` command.** A change folds it into the factory's
+   before Release 1, and that change is not this feature's. Until then the
+   two share a name on a machine that holds both (The person's command).
 
 ### The records
 
@@ -782,16 +801,18 @@ layer runs on.
 The receipt is written before each act and read back after a cut. A
 statement with a bad signature, or older than what is installed, is refused.
 Each refusal of the install's checks changes nothing. The person's command
-carries nothing of the person's environment across. The program reaches the
-machine through one narrow interface, so these tests run against a stand-in
-for the machine and need no administrator.
+carries nothing of the person's environment across, and hands a verb it
+does not know to another `weforge` on the path. A system the release does
+not name is told so, and NixOS is refused with the machine module named.
+The program reaches the machine through one narrow interface, so these
+tests run against a stand-in for the machine and need no administrator.
 
-**Layer 2: the machine proof.** For each system on the list, a clean machine
-as its distribution publishes it, run under the builder's virtualization,
-with no network but one server the test provides. The server holds a release
-made for the test: the script, a statement signed with a test's key, Nix's
-installer, and a cache of the factory as built from the commit under test.
-On each system:
+**Layer 2: the machine proof.** For each of the four systems the release
+names, a clean machine as its distribution publishes it, run under the
+builder's virtualization, with no network but one server the test provides.
+The server holds a release made for the test: the script, a statement signed
+with a test's key, Nix's installer, and a cache of the factory as built from
+the commit under test. On each system:
 
 - **From clean, with no Nix.** A record of the machine is taken: its
   accounts and groups; its files outside the temporary and log directories,
@@ -915,8 +936,10 @@ The feature is complete when:
 
 ## Left to the Mayor
 
-- **The operator's three answers** enter this spec where it waits on them,
-  before the plan is charged.
+- **The outcome of the rework of the factory's Radicle identity** enters
+  this spec before the outside review's triage and the approval.
+- **Checks on the forge** are opened as a feature of their own, after this
+  one, by the operator's decision of 2026-12-04.
 - **The first run's handover** takes the list under The seams. The liaison
   writes it.
 - **The release's and the site's follow-up's handovers** take theirs.

@@ -1,13 +1,13 @@
 # The light install: one command installs WeForge's factory, and one command removes it
 
 Date: 2026-12-04, reworked on 2026-12-05 for the operator's decisions on the
-Radicle identity. Status: draft. One point waits on the operator (Waiting
-on the operator). Two outside reviews were made, one of the text before
-the rework and one of the reworked text, and what they found is taken in;
-the liaison's approval as the operator's envoy follows. Designed in an envoy
-brainstorm: the liaison sat in the operator's chair and answered where the
-operator's decisions and principles answer, and each answer is recorded on
-the brainstorm's phase bead as the liaison's.
+Radicle identity. Status: draft. Nothing in it waits on the operator. Two
+outside reviews were made, one of the text before the rework and one of the
+reworked text, and what they found is taken in; the liaison's approval as
+the operator's envoy follows. Designed in an envoy brainstorm: the liaison
+sat in the operator's chair and answered where the operator's decisions
+and principles answer, and each answer is recorded on the brainstorm's
+phase bead as the liaison's.
 Home: weforge-method, the factory's repository (weforge-commons ADR 0024).
 Slug: `light-install`. It follows `factory-definition`, which supplies what
 it installs, and it is the factory's front door on the factory release's
@@ -70,8 +70,9 @@ afterwards that the machine is as it was.
   factory, that makes and removes everything after Nix is on the machine.
 - **The command**: `weforge`, the one command through which the person
   starts, stops, upgrades, enters and uninstalls the factory. It is the
-  same program as the `weforge` command people have today, which gains the
-  factory's verbs.
+  same program as the `weforge` command people have today. The factory's
+  verbs are at its top level, and the verbs it has today, which act on the
+  public service, are under the noun `hub`.
 - **The receipt**: the install's own list of what it made on the machine. The
   uninstall removes that list and nothing else.
 - **The statement**: a signed file that the release publishes for each
@@ -106,7 +107,8 @@ weforge-commons.
 | Release 1 is Radicle-only. The definition and its city template stay forge-neutral. | The Radicle path works end to end and the city proves it every day; GitHub support is the next release's. | 2026-11-20; ADR 0034. 2026-11-13 |
 | Release 1's install supports, and the site names, the current long-term Ubuntu, the current stable Debian, the current Fedora and Arch, each proven by a machine test that installs and uninstalls it. On any other system with systemd the installer checks its needs before changing anything; where they are met it goes on and says the system was not tested, and where they are not it stops, having changed nothing. NixOS is pointed to the definition's machine module. | These cover the families the release's audience uses, Fedora adds SELinux, and Arch is the operator's own family; every public claim has a run behind it. | 2026-12-04 |
 | Release 1's install needs no KVM and installs no Radicle CI. Checks on the forge are a feature of their own, after this one. | The install runs on any laptop, desktop or rented machine and adds nothing to the definition. CI installed by a light install would run on the person's own machine inside the same factory: it would isolate the runs and make no independent check, while the project's own checks and the review still gate every change (ADR 0034). | 2026-12-04 |
-| The person types `weforge`: one name for the whole factory, its first run, start, stop, upgrade and uninstall. The release's `weforge` is one command, holding the present command's verbs (`init`, `remove`, `status`, `tools`; the Hub's) and the factory's. Installing the factory updates the person's present `weforge` rather than standing beside it, and no second program of that name forwards to the first. | One name for one thing, and the name the record already points to (ADR 0024). Two programs sharing a name, with what runs depending on the order of the person's search path and one forwarding to the other, is a fragile design; the fold was already planned before Release 1, and doing it first removes the interim. | 2026-12-04, 16:40Z; 2026-12-05, 19:02Z |
+| The person types `weforge`: one name for the whole factory, its first run, start, stop, upgrade and uninstall. The release's `weforge` is one command, holding the present command's verbs (the Hub's) and the factory's. Installing the factory updates the person's present `weforge` rather than standing beside it, and no second program of that name forwards to the first. | One name for one thing, and the name the record already points to (ADR 0024). Two programs sharing a name, with what runs depending on the order of the person's search path and one forwarding to the other, is a fragile design; the fold was already planned before Release 1, and doing it first removes the interim. | 2026-12-04, 16:40Z; 2026-12-05, 19:02Z |
+| In the one command the factory holds the top level, and its report is `weforge status`. The public service's repository verbs move under the noun `hub`: `weforge hub add`, which takes the place of `init`, `weforge hub remove` and `weforge hub status`. Each action word means one thing under every noun. A top-level `init` is left to the first run. | A command's names should map two axes, which system a verb acts on and what it does; in one flat list the choice of synonym carried the object. The top level belongs to what a person works with day to day, which for a WeForge user is the factory. `hub` is short and plain for a shared central place; `repo` names an object the factory also acts on, and `seed` already has a meaning in Radicle. The cost accepted: `hub` is a new public word. | 2026-12-05, 20:04Z and 20:05Z |
 | A released factory upgrades at its owner's command and at no other time, to a release whose signature is verified. | No schedule in the product changes the factory. | ADR 0025 |
 
 That Nix is required is a fact of the design and no decision: the factory is
@@ -197,20 +199,37 @@ readings were given under, so the sixth, which the operator's decision of
     touch. It must not strand the release of the present command that is
     in flight, and a person on the present command keeps a working one
     throughout.
-15. **What `weforge init` does on a new key is the first run's.** It must
-    not make a second identity there, by the operator's decision of
-    2026-12-05, and the release waits on it. This feature's proof does not
-    exercise it.
-
-## Waiting on the operator
-
-One choice of this design is the operator's to confirm, and is with them
-through the liaison.
-
-1. **The name of the factory's report verb in the one command.** `status`
-   is the present command's, for a repository's standing on the Hub. This
-   spec has the factory report under `check` (The command). A verb is a
-   name the person types.
+15. **On a new key no verb of the command makes a second identity
+    unasked.** Today the Hub's `init`, which becomes `hub add`, makes a
+    Radicle identity where the person's home has none, and on a new key
+    it has none. What `hub add` does there instead, and what a top-level
+    `init` does, are the first run's to design together, and the release
+    waits on them. Reason: the operator's decision of 2026-12-05 that no
+    install needs a second identity is read as following the act and not
+    the verb's name. This feature's proof does not exercise either verb
+    on a new key.
+16. **The present command's fourth verb is `weforge hub tools`.** The
+    operator's decision names three verbs under `hub` and is silent on
+    `tools`, which installs or repairs the Radicle tools the Hub's verbs
+    run on, in the person's own home. Reason: the noun says which system
+    a verb acts on; the factory carries its own Radicle tools in its
+    release, and at the top level `tools` would read as the factory's.
+17. **Each action word means one thing from the fold on, and the present
+    top-level verbs are carried by a line, not by a second meaning.** The
+    top-level `status` is the factory's report; where no factory is
+    installed it says so and names `weforge hub status` in the same
+    line. The top-level `remove` answers as `hub remove` for a release,
+    with a line naming the new verb. The top-level `init` answers as
+    `hub add` with that line until the first run's `init` takes the
+    name, and that `init` then owes a person who meant the Hub's a line
+    saying where it went. Reason: people on the present command's
+    release use these verbs; `status` cannot keep the Hub's meaning
+    beside the factory's, and a word whose meaning follows where it is
+    typed is what the decision on names rules out. The cost: a script
+    that calls `weforge status` for a repository's standing stops at the
+    fold, with a line saying why. These are requirements on the move and
+    on the first run (The seams, 8 and 2), which this feature does not
+    design.
 
 ## Goals
 
@@ -462,8 +481,9 @@ The first run, the release and the site's follow-up are built against these.
 | The receipt | `/var/lib/weforge-factory/receipt.toml` |
 | The account's home | `/var/lib/weforge-factory/home` |
 | The command | `weforge`: at `/usr/local/bin/weforge`, or where the person already has it |
-| The factory's verbs in it | `start`, `stop`, `check`, `run`, `shell`, `upgrade` with `--rollback`, `uninstall` |
-| The Hub's verbs in it | `init`, `remove`, `status`, `tools` |
+| The factory's verbs in it, at the top level | `start`, `stop`, `status`, `run`, `shell`, `upgrade` with `--rollback`, `uninstall` |
+| The Hub's verbs in it, under the noun `hub` | `hub add` (the present `init`), `hub remove`, `hub status`, `hub tools` |
+| A top-level `init` | The first run's to design |
 | The installer program | `libexec/weforge-install` in the factory, on no session's path |
 | The unit of the factory's Radicle node, on a new key | `weforge-factory-radicle.service`, a user unit |
 | The script's address | `https://weforge.build/releases/weforge-factory/install.sh` |
@@ -760,7 +780,7 @@ the person did not hand it.
 **The account.** A system account with a locked password. It holds no
 administrator's right by any road: no rule, no membership of a group that
 carries one, and no trust of Nix's. The install checks this at its end, and
-`weforge check` reports it at any time. Its home is closed to every other
+`weforge status` reports it at any time. Its home is closed to every other
 account. An unattended agent is treated as one more user of the system,
 given the least that its work needs (library record, 10).
 
@@ -883,7 +903,7 @@ this form is the first run's and `harness-adapter`'s to settle (The seams).
 
 The install stores no passphrase and makes no copy of the person's key. The
 factory signs while the person's key is unlocked for their own session, and
-`weforge check` reports whether it can.
+`weforge status` reports whether it can.
 
 Where the person's account can become administrator without a password,
 the workers can too. The install ships no such rule and removes none it
@@ -904,12 +924,15 @@ form the person chooses knowingly.
 
 ### The command
 
-`weforge` is one program. It holds the verbs people know from the present
-command, which are the Hub's, and the factory's verbs beside them. The
-definition builds it from the factory's repository, to which the command
-moves before this feature is built (The seams, 8), as a self-contained
-file that needs nothing of the Nix store. So it is there before the factory
-is entered and after the store is gone.
+`weforge` is one program. The factory's verbs are at its top level, since
+the factory is what its person works with day to day. The verbs people
+know from the present command act on the public service, and are under
+the noun `hub`. Each action word means one thing under every noun:
+`status` reports, on the factory at the top level and on a repository's
+standing under `hub`. The definition builds it from the factory's
+repository, to which the command moves before this feature is built (The
+seams, 8), as a self-contained file that needs nothing of the Nix store.
+So it is there before the factory is entered and after the store is gone.
 
 **Where it sits.** Where the person has no `weforge`, the install places it
 at `/usr/local/bin/weforge`, the administrator's. Where they have one, the
@@ -923,7 +946,9 @@ receipt lists.
 **The factory's verbs** are thin. Each finds the receipt and runs the
 installed factory's own program for the verb, crossing into the factory's
 account on a new key and running as the person on their own identity.
-Where there is no receipt they say that no factory is installed.
+Where there is no receipt they say that no factory is installed, and
+`status` names `weforge hub status` in the same line, for a person who
+meant a repository's standing (Answered from silence, 17).
 
 - `start` brings the factory up, and `stop` ends everything of the
   factory's that runs: the supervisor, every city's sessions and stores,
@@ -934,7 +959,7 @@ Where there is no receipt they say that no factory is installed.
 - `run <a command of the factory's>` runs it in the factory, and `shell`
   opens a shell there. The first run's one command is built on these.
 - `upgrade` and `upgrade --rollback` are below.
-- `check` reports whether the factory runs, the receipt's list against what
+- `status` reports whether the factory runs, the receipt's list against what
   the machine holds, and what the workers can reach: on a new key the
   account's rights, and on the person's own identity whether the node runs,
   whether the factory can sign, and any rule that lets the workers become
@@ -944,9 +969,13 @@ Where there is no receipt they say that no factory is installed.
 
 It carries the signers, for the upgrade.
 
-**The Hub's verbs** are carried as they are. What `init` does on a machine
-whose factory is on a new key is the first run's to design (The seams, 2),
-and this feature neither changes nor proves it.
+**The Hub's verbs** are `weforge hub add`, which is the present `init`,
+`weforge hub remove`, `weforge hub status` and `weforge hub tools`. They
+do what the present command's verbs do, and the move gives them these
+names and carries the old ones (The seams, 8). A top-level `init` is the
+first run's to design, with what `hub add` does on a machine whose
+factory is on a new key (The seams, 2). This feature neither changes nor
+proves the Hub's verbs beyond their answering as before.
 
 **The command and the release in use.** The factory's profile says which
 fetched release runs, and the factory itself moves it: the definition's
@@ -960,8 +989,8 @@ the profile at the pending release, it names that release as in use and
 replaces the command, where it sits, with that release's copy. A rollback
 is made by `weforge upgrade --rollback` as administrator, which writes the
 receipt itself. Where the profile points anywhere else, an older release
-the receipt lists included, nothing is taken from there and `check` says
-so. The command is therefore never replaced by an older copy at a worker's
+the receipt lists included, nothing is taken from there and `status`
+says so. The command is therefore never replaced by an older copy at a worker's
 doing, and no verb asks for administrator rights that did not before.
 
 ### The person's key and the node
@@ -990,7 +1019,7 @@ node as they are, with the factory's own Radicle tools. Once the factory is
 fetched and before anything is placed in the person's account, the install
 confirms that those tools work with the node the person runs, and undoes
 itself where they do not. Where the node is not running there is nothing to
-confirm, and `weforge check` confirms it later.
+confirm, and `weforge status` confirms it later.
 
 ### The uninstall
 
@@ -1114,8 +1143,8 @@ or waiting for a build in flight. Where it switched, the pending release
 becomes the one in use and the command takes that release's copy of itself
 (The command). Where it waits, the Mayor finishes the switch
 inside the factory, and `weforge upgrade`, typed again, finds it finished
-and takes it up; until then `check` says that a finished switch waits to
-be taken up. `weforge upgrade --rollback` runs the definition's rollback
+and takes it up; until then `status` says that a finished switch waits
+to be taken up. `weforge upgrade --rollback` runs the definition's rollback
 and names the release it returned to as the one in use.
 
 Nothing upgrades the factory but this command, typed by the person. This is
@@ -1209,13 +1238,19 @@ feature's handover inherits it.
    factory's own merge, which a released factory ships off in both forms
    (ADR 0031); and the next step that the install's closing words name.
 
-   It also owns what `weforge init` does on a machine whose factory is on
-   a new key. Today `init` makes a Radicle identity in the person's own
-   account. On a new key the person's one identity rests in the factory's
-   account, whose workers cannot enter the person's home, so `init` there
-   must reach a project in the person's home with that identity and must
-   not make a second one (the operator, 2026-12-05). The release waits on
-   this, and this feature's proof does not exercise `init` on a new key.
+   It also owns the top-level `init`, which the decision on the command's
+   names leaves free for it, and what `weforge hub add` does on a machine
+   whose factory is on a new key. Today the Hub's `init`, which becomes
+   `hub add`, makes a Radicle identity in the person's own account where
+   there is none. On a new key the person's one identity rests in the
+   factory's account, whose workers cannot enter the person's home. So
+   no verb there makes a second identity unasked (the operator,
+   2026-12-05): a project in the person's home is reached with the one
+   identity, and `hub add` either does that or says so and names the verb
+   that does. Where the first run's `init` takes the name the Hub's had,
+   it owes a person who meant the Hub's a line saying where it went. The
+   release waits on this, and this feature's proof exercises neither verb
+   on a new key.
 
    It owes the install no second identity and the uninstall no act on a
    repository's delegates: the key stays the person's.
@@ -1249,7 +1284,14 @@ feature's handover inherits it.
    repository and leaves the Hub's interface contracts where they are. It
    must not strand the release of the present command that is in flight,
    and a person on the present command keeps a working one throughout. It
-   settles what the one command is on macOS, where there is no factory and
+   gives the Hub's verbs their names under `hub` and carries the present
+   top-level ones: `remove` answers as `hub remove` for a release, and
+   `init` as `hub add` until the first run's `init` takes the name, each
+   with a line naming the new verb; `status` at the top level is the
+   factory's, and until this feature writes it, and wherever no factory
+   is installed, it says where the Hub's went. The public service's
+   pages that name the present verbs change with the names. It settles
+   what the one command is on macOS, where there is no factory and
    the factory's verbs say that the factory is a Linux release. This
    feature then writes the factory's verbs into the command beside the
    installer program, with which they share the receipt's code.
@@ -1313,8 +1355,9 @@ list, and a script cut short are each refused; and the administrator's
 part installs the version the person was shown and no other. Of the
 command: its factory's verbs say that no factory is installed where there
 is no receipt; they carry nothing of the person's environment across;
-they follow the profile to the pending release and to no other; and the
-Hub's verbs answer as they did before the factory's were added.
+they follow the profile to the pending release and to no other; `status`
+with no receipt names `weforge hub status`; and the Hub's verbs under
+`hub` answer as they did before the factory's were added.
 
 **Layer 2: the machine proof.** For each of the four systems the release
 names, a clean machine as its distribution publishes it, run under the
@@ -1341,7 +1384,7 @@ points at them. On each system:
   asks, and the answer is given. No account is made, and the person's
   lingering is as it was. The scratch city comes up, and the factory signs
   with the person's key, once with a key that has no passphrase and once
-  with one unlocked for the person's session; with the key locked, `check`
+  with one unlocked for the person's session; with the key locked, `status`
   says the factory cannot sign. Where the person's account takes
   administrator's rights without a password, the install names the rule
   and goes on, and a password the system still remembers does not make it
@@ -1426,18 +1469,18 @@ points at them. On each system:
   person's environment arrives, under the system's own settings; and after
   `run` and `shell` end, nothing in the account can read or write the
   person's terminal. With the account's profile pointed at a program a
-  worker made, and then at an older release the receipt lists, `check`,
+  worker made, and then at an older release the receipt lists, `status`,
   `upgrade` and `uninstall` run nothing of the first and the command is
   not replaced by the second's copy.
 - **Where the person already has the command.** With the present
   `weforge` installed first, by its own release's installer, the install
   updates that file where it is and places no other. The Hub's verbs
-  answer as before, and what the present command keeps in the person's
-  home is unchanged. After the uninstall the file is still there, at the
-  version the factory brought, its factory's verbs say that no factory is
-  installed, and the record equals the first but for that file. With no
-  `weforge` on the machine, the install places the command and the
-  uninstall removes it.
+  answer under `hub` as before, and what the present command keeps in the
+  person's home is unchanged. After the uninstall the file is still
+  there, at the version the factory brought, its factory's verbs say that
+  no factory is installed, and the record equals the first but for that
+  file. With no `weforge` on the machine, the install places the command
+  and the uninstall removes it.
 
 These are named outputs of the flake, one for each system, outside `nix
 flake check`, since each takes long and needs virtualization. The Mayor runs
@@ -1530,8 +1573,6 @@ The feature is complete when:
 
 ## Left to the Mayor
 
-- **The operator's answer to the one point** under Waiting on the
-  operator enters this spec before its approval.
 - **Checks on the forge** are opened as a feature of their own, after this
   one, by the operator's decision of 2026-12-04.
 - **The first run's handover** takes the list under The seams. The liaison

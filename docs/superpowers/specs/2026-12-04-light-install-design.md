@@ -1,12 +1,13 @@
-# The light install: one command installs WeForge's factory in an account of its own, and one command removes it
+# The light install: one command installs WeForge's factory, and one command removes it
 
-Date: 2026-12-04. Status: draft. One matter is being reworked with the
-operator (Being reworked with the operator); an outside review has been made
-and its triage is held until that matter is settled; the liaison's approval
-as the operator's envoy follows both. Designed in an envoy brainstorm: the liaison sat in the
-operator's chair and answered where the operator's decisions and principles
-answer, and each answer is recorded on the brainstorm's phase bead as the
-liaison's.
+Date: 2026-12-04, reworked on 2026-12-05 for the operator's decisions on the
+Radicle identity. Status: draft. Two questions wait on the operator (Waiting
+on the operator). An outside review was made of the text before the rework
+and what it found is taken in; a second review, of this text, and the
+liaison's approval as the operator's envoy follow. Designed in an envoy
+brainstorm: the liaison sat in the operator's chair and answered where the
+operator's decisions and principles answer, and each answer is recorded on
+the brainstorm's phase bead as the liaison's.
 Home: weforge-method, the factory's repository (weforge-commons ADR 0024).
 Slug: `light-install`. It follows `factory-definition`, which supplies what
 it installs, and it is the factory's front door on the factory release's
@@ -27,13 +28,19 @@ build the definition with Nix, set a profile, link a unit, set identities.
 `factory-definition` writes those steps in its README and names this feature
 as what automates them.
 
-This feature is that automation, with one thing the manual steps do not
-have. The factory's workers run unattended, and agents can be steered by
-what they read. A public release cannot hand such workers every key on a
-person's machine. So the factory is installed in an account of its own,
-which the installer makes beside the person's and the uninstall removes. The
-person holds the whole of the factory, and the factory holds nothing of the
-person's that they did not hand it.
+This feature is that automation. It has two forms, and one fact gives it
+both. In WeForge the agent is how a person changes code, so what the factory
+signs is the person's work, and it signs with a key that is theirs. But the
+factory's workers run unattended, and agents can be steered by what they
+read. A public release cannot, unasked, hand such workers everything on a
+person's machine.
+
+So the install makes a new key for the person and runs the factory in an
+account of its own, which the installer makes beside the person's and the
+uninstall removes. The factory holds that key and nothing else of the
+person's. A person who already has a Radicle identity on the machine is
+asked, and may choose to put the factory on that identity instead. Then it
+runs as them, in their own account, and holds what they hold.
 
 The quality this feature is judged by is trust. A stranger grants it
 administrator rights on their own machine. In return it tells them before
@@ -45,8 +52,19 @@ afterwards that the machine is as it was.
 - **The person**: whoever runs the install on their own machine, and for
   whom the factory is installed. The install is made for one person, whom
   its receipt names.
-- **The factory's account**: the system account `weforge-factory`, which the
-  install makes and in which every part of the factory runs.
+- **The person's key**: the Radicle key the factory signs with. It is the
+  person's in both forms: one they brought, or one the install made for
+  them.
+- **An install on a new key**: the form in which the install makes the key
+  and the factory runs in an account of its own.
+- **An install on the person's own identity**: the form in which the factory
+  runs in the person's own account, with the Radicle identity and the node
+  they already have on the machine.
+- **The factory's account**: the system account `weforge-factory`, which an
+  install on a new key makes and in which every part of the factory then
+  runs.
+- **The factory's directory**: on the person's own identity, the one
+  directory in the person's home that holds the factory's own state.
 - **The script**: the short shell script the site's one line fetches and
   runs.
 - **The installer program**: a program of the definition, shipped inside the
@@ -61,9 +79,9 @@ afterwards that the machine is as it was.
   to check it by.
 - **The account contract**: the definition's manifest of what an install
   places in an account outside the Nix store (`factory-definition`).
-- **The handover**: the uninstall's act of putting the person's work, which
-  came to exist in the factory's account, into the person's own home before
-  the account is removed.
+- **The handover**: the uninstall's act of putting the person's key and
+  work, which came to exist in the factory's account, into the person's own
+  home before the account is removed.
 
 ## The operator's decisions this feature carries
 
@@ -73,8 +91,11 @@ weforge-commons.
 | Decision | Reason | Source |
 | --- | --- | --- |
 | The factory is a light install for the person, and what it delivers is theirs. | A first trial of a new package should be low friction: an install with an easy uninstall and no virtual machine. | ADR 0019, 2026-11-11 |
-| On every forge the factory signs as itself, with an identity of its own, never with the person's keys or login. | One principle on every forge, and the owner's credentials kept from the factory's workers. | 2026-11-18; ADR 0033 |
-| The factory runs in an account of its own, which the installer makes beside the person's and the uninstall removes. | It keeps the person's credentials out of the workers' reach on the machine as well as on the forges; agents can be steered by what they read, and the release's quality is trust. | 2026-12-04 |
+| The factory signs with a key that is the person's. A person who already has a Radicle identity on the machine is asked at the install to choose: the factory runs on that identity, or on a new one made for them. Neither is preselected, and each says in one line what it means. A person with no Radicle identity gets a new key with no question. | In WeForge the agent is how the developer changes code, so what it signs is their work, and their reputation builds on the key it signs with. A second key would split their record and leave their real work under an identity nobody knows. | 2026-12-04, 18:46Z. On Radicle it takes the place of the decision of 2026-11-18 that ADR 0033 carries, that the factory signs as itself. |
+| On a new key the factory runs in an account of its own, guarded, which the installer makes beside the person's and the uninstall removes. On the person's own identity it runs in their own account on their existing node, ungated, the agents can sign as them, and no separate account is made. | The account keeps the person's credentials out of the workers' reach on the machine; agents can be steered by what they read, and the release's quality is trust. The person who brings their own identity chooses to have the factory work as them. | 2026-12-04, 15:32Z and 18:46Z |
+| A new key is the person's from its making, is kept on their machine, and is never destroyed. The uninstall hands it back with its node's state. On the person's own identity the uninstall leaves their key and node untouched. | A key is a lasting identity, so one made for the person is theirs. | 2026-12-04, 18:46Z |
+| The install offers only a Radicle identity already on the machine: the key in the Radicle profile, with its node. No other SSH key is offered or converted, and the install sees only this machine's profile. | What a person brings is the identity, the key with its node and its history on Radicle. An ordinary SSH key has none there, so making one into an identity gives them nothing a new key does not. | 2026-12-04, 18:49Z |
+| `owner-merge`'s gate of two identities applies to installs on a new key. On the person's own identity the factory merges as them. | The first reason above. | 2026-12-04, 18:46Z |
 | The release ships no passwordless sudo, and the factory's workers hold only what the factory needs. | The release is proven on WeForge's own machine, and its workers hold no root there or in the product. | 2026-11-18 |
 | Release 1 is a Linux release; macOS is not a platform of it. | The operator has no Mac, so a macOS install could be neither tested nor supported by the one who runs the release's drill. | 2026-12-04 |
 | Where the factory requires Nix and the machine lacks it, the installer installs it. The uninstall removes Nix only where the installer put it there. | The one command provides what the factory requires; the uninstall leaves the machine as it was. | 2026-12-04 |
@@ -93,7 +114,9 @@ a Nix flake installed as a Nix profile of its own (ADR 0025).
 
 The liaison gave these answers where no decision or principle of the
 operator's covers the point. The operator reads this section. Each is the
-liaison's reading until the operator has read it.
+liaison's reading until the operator has read it. The numbers are those the
+readings were given under, so the sixth, which the operator's decision of
+2026-12-04 replaced, keeps its place.
 
 1. **The proof shows a city coming up without the install making one.** The
    operator's record has a line for this feature's proof, that a city with a
@@ -102,56 +125,75 @@ liaison's reading until the operator has read it.
    installed factory. Reason: the release's route gives the person's first
    city to the first run, and the proof only has to show that the installed
    factory runs one.
-2. **The person's own Radicle identity is the first run's.** The factory's
-   own identity is the install's. A stranger with no Radicle identity must
-   still get one or be told plainly how, and that need is named here as the
-   first run's, so that its handover inherits it. Reason: the first run is
-   where the person's own repository on Radicle is met.
+2. **Where a person's own Radicle identity comes from.** This reading gave
+   it to the first run, and the factory's own identity to the install. The
+   operator's decision of 2026-12-04 has since made the key the factory
+   signs with the person's, so the install now gives every person an
+   identity. What remains of the reading is the identity a person on a new
+   key gives their own word with, and that waits on the operator (Waiting
+   on the operator, 2).
 3. **The directory the uninstall leaves in the person's home does not break
    "the machine as it was".** Reason: the operator gave that rule together
    with "what the factory delivers is theirs", so what is left is the
-   person's own work handed back and nothing of the factory's. The person
-   deletes it if they want nothing kept.
-4. **The factory runs from boot, and not only when the person has started
-   it.** Reason: the trial's stated purpose is low friction, and a factory
-   that is down after every reboot until someone remembers to start it is
-   friction. The person's control is the stop in their command, together
-   with a true statement of what an idle factory costs.
-5. **On a machine whose home is open to other accounts, the one command
-   becomes two:** close the home, then install again. Reason: the reason for
-   the factory's own account has to be true wherever the factory is
-   installed, and an act on the person's own home is theirs to make
-   knowingly. "One command installs" yields here.
-6. **Where the factory is a delegate of a person's repository, the uninstall
-   finishes only once the person has accepted the factory's removal with
-   their own key, and it never leaves a factory key behind.** Reason: a key
-   that still holds a delegate's power is a credential of the factory's
-   outliving it, which the reason for the factory's own account rules out.
-   "One command uninstalls" yields here.
+   person's own key and work handed back and nothing of the factory's. The
+   person deletes it if they want nothing kept.
+4. **On a new key the factory runs from boot, and not only when the person
+   has started it.** Reason: the trial's stated purpose is low friction, and
+   a factory that is down after every reboot until someone remembers to
+   start it is friction. The person's control is the stop in their command,
+   together with a true statement of what an idle factory costs.
+5. **On a new key, on a machine whose home is open to other accounts, the
+   one command becomes two:** close the home, then install again. Reason:
+   the reason for the factory's own account has to be true wherever that
+   account is made, and an act on the person's own home is theirs to make
+   knowingly. "One command installs" yields here. On the person's own
+   identity no account is made and nothing is refused for an open home.
+6. **Withdrawn.** It had the uninstall wait until the person accepted the
+   factory's removal as a delegate, so that no factory key was left behind.
+   The operator's decision of 2026-12-04 replaces it: a key the install made
+   is the person's, is never destroyed, and is handed back.
 7. **After an uninstall the machine still holds the system's own logs of
    what happened and the backup copies its account tools keep, and the
    closing words say so.** Reason: those are records the system keeps of
    itself, and removing them would mean editing what the installer found.
    "As it was" is read as true of everything the factory made.
+8. **On the person's own identity the factory starts with the person's
+   session, and the install changes no lingering.** Where their account
+   already lingers, it runs from boot as a result, and the closing words say
+   which holds on this machine. Reason: the operator gave that form as the
+   person's account and node as they are. Lingering turned on would change
+   how the whole account behaves, beyond the factory, on the install meant
+   to touch least of theirs; and a key with a passphrase cannot sign until
+   the person is there, so a factory up at boot would gain nothing.
 
-## Being reworked with the operator
+## Waiting on the operator
 
-The factory's own Radicle identity is being reworked with the operator: who
-owns it, whether a person may bring an existing one at the install, and
-whether the uninstall hands it back rather than destroying it. That reaches
-the liaison's sixth reading above and, in the design, the making of the key
-at the install, the factory's own key under The boundary, The factory's
-identities and its node, and the uninstall's steps for the factory's
-delegations and for the handover. Those places stand as they were designed
-before the rework and change with its outcome. Nothing else waits.
+Two questions that the rework raised are with the operator, through the
+liaison. Each is marked where it lands in the design. Neither changes the
+design's structure.
+
+1. **The workers and administrator's rights on the person's own identity.**
+   There the workers run as the person. Where the person's account can
+   become administrator without a password, the workers can too, and the
+   operator's decision of 2026-11-18 has the factory's workers hold no root
+   in the product. The positions: the install refuses the person's own
+   identity on such a machine and offers the new key; or it says what it
+   found and goes on; or it checks nothing. The hand recommends the first.
+2. **The owner's word on a new key, where the person has no other Radicle
+   identity.** `owner-merge` reads the owner's word from the owner's own
+   identities and refuses the factory's among them. A person who had no
+   identity holds, after the install, only the key the factory signs with.
+   The positions: the identity they give their own word with is the first
+   run's to make or to explain; or the install makes it; or the gate does
+   not apply to them. The hand recommends the first.
 
 ## Goals
 
 - One line, pasted from the site by a person who is an administrator of
-  their own Linux machine, installs the working factory in an account of its
-  own.
+  their own Linux machine, installs the working factory: on a new key in an
+  account of its own, or on their own identity in their own account.
 - One command removes it and leaves the machine as it was, with the person's
-  work handed to them.
+  key and work in their hands.
 - The installer says what it will do before it does it, and takes
   administrator rights once.
 - Nothing is trusted for the address it came from, except the script.
@@ -165,8 +207,7 @@ before the rework and change with its outcome. Nothing else waits.
 ## Non-goals
 
 - **The first run.** Reaching the Mayor, the provider and the harness login,
-  the first city, the person's own Radicle identity and their repository
-  (The seams).
+  the first city and the person's repository (The seams).
 - **The site's page**, the wording around the one line, and what becomes of
   `/install.sh`.
 - **The release.** The version, the signers, the statement's making and
@@ -182,6 +223,10 @@ before the rework and change with its outcome. Nothing else waits.
   accounts are declared is the module's ground.
 - **Checks on the forge, Radicle CI.** A feature of its own, after this
   one. The install needs no KVM.
+- **A Radicle identity from another machine, or one made from another SSH
+  key.** The install sees this machine's Radicle profile and nothing else.
+- **Changing an installed factory from one form to the other.** The person
+  uninstalls and installs again.
 - **Several people sharing one machine's factory**, or several factories on
   one machine.
 - **Building the factory from source on the person's machine.** A stranger
@@ -196,15 +241,21 @@ before the rework and change with its outcome. Nothing else waits.
 
 - An administrator's rule, of sudo or of any other tool, left on the machine
   for any account.
-- A file written in the person's home by the install, a line added to their
-  shell's startup files, or a change to their own harness configuration.
+- A line added to the person's shell's startup files, or a change to their
+  own harness configuration, their Radicle profile or their node, in either
+  form.
+- On a new key, a file written in the person's home by the install.
 - A change to a Nix that was on the machine, to its settings or to anything
   in its store that the install did not add.
 - A removal of anything the receipt does not list.
-- An account removed before the person's work is out of it and checked.
-- A factory key destroyed while it is still a delegate of a repository.
+- An account removed before the person's key and work are out of it and
+  checked.
+- A key destroyed.
 - Anything of the person's environment carried into the factory's account: a
   variable, a token, a key agent, a working directory.
+- Anything a worker could have written, run as administrator or as the
+  person: a program found through the account's home, a repository's own
+  configuration or hooks, a file reached through a link.
 - A second packaging path: a tool or a program reaching the machine by
   another road than the definition, once the script has done its part.
 - A claim that no run has shown.
@@ -219,6 +270,15 @@ Facts the design rests on.
   `~/.local/state/nix/profiles/weforge-factory`, the unit
   `weforge-factory.service`, and the upgrade command `gc weforge-method
   upgrade`, which takes the store path of a built factory.
+- **The definition's unit leaves the cities' sessions and stores running
+  when the supervisor stops**, so that an upgrade restarts the supervisor
+  without ending work in flight. Stopping the unit therefore does not stop
+  the factory.
+- **The definition's upgrade ends with the same success whether it switched
+  or recorded that it waits** for a build in flight, and the Mayor finishes
+  a waiting switch later, inside the factory.
+- **A profile outside Nix's own directories is kept alive by a root that Nix
+  registers in its own directory**, which outlives the profile's removal.
 - **An account that nobody logs into runs services only where lingering is
   on for it.**
 - **The site** is weforge.build, served from the seed's guest, which
@@ -226,6 +286,8 @@ Facts the design rests on.
   by weforge-infra's release publishing procedure. `/install.sh` and
   `/releases/weforge/` are taken by the present `weforge` command, which
   keeps serving people today.
+- **The present `weforge` command's verbs** are `init`, `remove`, `status`
+  and `tools`.
 - **The present release practice**, which this feature follows: a file is
   published with a checksum and an OpenSSH signature, the script carries the
   signers, and it runs only from its last line, so that a download cut short
@@ -236,14 +298,13 @@ Facts the design rests on.
   `/nix/nix-installer uninstall`. It can be told to leave shells' startup
   files alone. Read from its README on 2026-12-04.
 - **A Nix from a distribution's package may admit only a group to its
-  daemon.** Arch's does.
-- **A change to a Radicle repository's delegates needs the acceptance of the
-  delegate being removed.** `owner-merge`'s plan trial measured it: with the
-  factory's node and one owner device as delegates and a threshold of one,
-  a revision signed by the owner alone did not reach a quorum until the
-  factory's node accepted it.
+  daemon.** Arch's does. A Nix's settings may also name accounts it trusts,
+  and an account Nix trusts can do as the administrator in the store.
+- **A store path of the factory names what it was built from and not the
+  bytes in it.** A cache's own signature is what vouches for the bytes,
+  unless something else names their hashes.
 - **The person's own Radicle node often runs on the same machine.** The
-  present `weforge` command's first use starts one.
+  present `weforge` command's first use starts one, with a key.
 - **On some systems a home is open to other accounts.** Fedora, Arch, Debian
   since 12 and Ubuntu since 21.04 make a new home closed, Ubuntu's to all
   but the person's own group; older installs, and systems upgraded from
@@ -273,7 +334,7 @@ reads the same account contract the machine module applies. The upgrade is
 the same program, so an install and an upgrade are proven together. Its
 costs: the script still installs Nix in shell, a short stretch but an
 administrator's; a failure between Nix and the program is the script's to
-undo by itself; and no install is possible until the release's cache exists.
+undo by itself; and no install is possible until a release's cache exists.
 
 **A short script, then a self-contained installer fetched before Nix**, as
 the present `weforge` command is released. Everything, the Nix step too,
@@ -284,9 +345,26 @@ would have to be kept as a copy outside the store.
 
 ## Design
 
+### The two forms
+
+One install, one script, one statement, one receipt and one command serve
+both forms. They differ in where the factory runs and in what it holds.
+
+| | On a new key | On the person's own identity |
+| --- | --- | --- |
+| Who gets it | A person with no Radicle identity on the machine, with no question; a person with one, who chooses it | A person with a Radicle identity on the machine, who chooses it |
+| The account | `weforge-factory`, made by the install | The person's own |
+| The key | Made at the install, the person's from its making, held in the factory's account | The person's existing key, where it is |
+| The node | The factory's own, in its account | The person's existing node, as it is |
+| What the workers hold | That key, and what the person hands the factory | Everything the person's account holds |
+| `owner-merge` | Its gate of two identities applies | The factory merges as the person |
+| When it runs | From boot | With the person's session |
+| In the person's home | Nothing | The factory's profile, its unit and its directory |
+| The uninstall | Hands back the key, the node's state and the work, and removes the account | Leaves key, node, cities and repositories where they are |
+
 ### What the install leaves on the machine
 
-After an install the machine holds five things it did not hold before. The
+**On a new key** the machine holds five things it did not hold before. The
 receipt lists these and nothing else, each act by itself.
 
 1. **Nix**, only where it was absent, installed by the Nix project's own
@@ -294,27 +372,47 @@ receipt lists these and nothing else, each act by itself.
    factory needs no shell of the person's to know Nix.
 2. **One directory, `/var/lib/weforge-factory`**, the administrator's. It
    holds the receipt and, inside it, the home of the factory's account,
-   closed to every other account. The account is a system account: it has no
-   password, nobody logs into it, and it is on no login screen. Lingering is
-   on for it, so its services run without a login. Where the machine's Nix
-   admits only a group to its daemon, the account is in that group.
+   closed to every other account. The account is a system account: its
+   password is locked, nobody logs into it, and it is on no login screen. It
+   has an ordinary shell, since the supervisor and its sessions start
+   through one. Lingering is on for it, so its services run without a
+   login. Where the machine's Nix admits only a group to its daemon, the
+   account is in that group.
 3. **In that home, the account contract**, applied as the definition's
    machine module applies it: the factory's profile, and its unit linked and
-   enabled. Beside it is what is the factory's own in an account of its own:
-   its Dolt identity, its git identity, its Radicle key and its node. Gas
-   City's home and Dolt's home stay where each keeps it by default, inside
-   that home. The question `factory-definition` left open, whether they are
-   moved so that an uninstall removes one directory, is answered by the
-   account: the whole home is the installer's, and it goes with the account.
+   enabled. Beside it are a Dolt identity and a git identity that name the
+   factory, the person's new key, and the node. Gas City's home and Dolt's
+   home stay where each keeps it by default, inside that home. The question
+   `factory-definition` left open, whether they are moved so that an
+   uninstall removes one directory, is answered here by the account: the
+   whole home is the installer's, and it goes with the account.
 4. **The factory's packages in the Nix store**: those the install fetched,
-   listed by name in the receipt. A Nix that was already there loses exactly
-   them at the uninstall, and nothing it had.
+   listed by name in the receipt, and the roots that keep them. A Nix that
+   was already there loses exactly them at the uninstall, and nothing it
+   had.
 5. **The person's command**, the administrator's, at
    `/usr/local/bin/weforge`.
 
 It leaves nothing else: no file in the person's home, no line in their
 shell's startup files, no administrator's rule, no change to a Nix it found
 or to that Nix's settings.
+
+**On the person's own identity** the first, fourth and fifth are the same.
+`/var/lib/weforge-factory` holds the receipt alone, and no account is made.
+The account contract is applied in the person's own home, by acts made as
+the person: the factory's profile, its unit linked and enabled, and the
+factory's directory, `~/.local/share/weforge-factory`. That directory holds
+Gas City's home and Dolt's home, which the unit and the person's command
+name to the factory. They are moved there because on this form the open
+question returns: a person may already have a `~/.gc` or a `~/.dolt` of
+their own, and the install neither writes into one it found nor leaves one
+it made. The Dolt identity is set from the person's own git identity. Every
+other place the account contract names keeps its path in the person's home,
+and the receipt records for each whether it existed before the install.
+
+The install changes nothing of the person's Radicle profile or node: no
+setting, and no start. It adds no line to a shell's startup files and no
+administrator's rule, and it leaves the person's lingering as it found it.
 
 ### The names other features rely on
 
@@ -326,15 +424,19 @@ The first run, the release and the site's follow-up are built against these.
 | The install's directory | `/var/lib/weforge-factory` |
 | The receipt | `/var/lib/weforge-factory/receipt.toml` |
 | The account's home | `/var/lib/weforge-factory/home` |
+| The factory's directory, on the person's own identity | `~/.local/share/weforge-factory` |
 | The person's command | `/usr/local/bin/weforge` |
-| The command's verbs | `start`, `stop`, `status`, `run`, `shell`, `upgrade` with `--rollback`, `check`, `uninstall` |
+| The command's verbs | `start`, `stop`, `check`, `run`, `shell`, `upgrade` with `--rollback`, `uninstall` |
 | The installer program | `libexec/weforge-install` in the factory, on no session's path |
-| The unit of the factory's Radicle node | `weforge-factory-radicle.service`, a user unit |
+| The unit of the factory's Radicle node, on a new key | `weforge-factory-radicle.service`, a user unit |
 | The script's address | `https://weforge.build/releases/weforge-factory/install.sh` |
 | The pointer to the newest release | `https://weforge.build/releases/weforge-factory/latest` |
 | A release's statement and its signature | `https://weforge.build/releases/weforge-factory/<version>/statement.toml` and `statement.toml.sig` |
+| The signature's namespace | `weforge-factory` |
 | The flag that answers the one question with yes | `--yes` |
-| The directory of the person's work after an uninstall | `weforge-factory-kept-<date>` in the person's home |
+| The flag that names the form where the install would ask | `--identity own` or `--identity new` |
+| The script's flag that undoes or finishes from a receipt | `--uninstall` |
+| The directory of the person's key and work after an uninstall | `weforge-factory-kept-<date and time>` in the person's home |
 
 The script's address does not change between releases. `/install.sh` stays
 the present command's; a shorter address for the factory's script, and which
@@ -362,31 +464,52 @@ the server; and a validly signed older release, served in place of the
 newest, is still an attack (library record, 7).
 
 **The statement** is a TOML file the release publishes for each release,
-with an OpenSSH signature beside it in the form the present releases use. It
-holds:
+with an OpenSSH signature beside it. The signature is made in a namespace
+of this feature's own, `weforge-factory`, so that a signature the same
+signers made over a file of the present command's cannot be passed off as a
+statement. The statement holds:
 
-- the version and the revision it was built from;
+- the version, the revision it was built from, and the date it was made;
 - the factory's store path for x86-64 Linux, and its size;
+- every store path the factory needs to run, each with the hash of its
+  contents;
 - the cache's address and the cache's public key;
 - the oldest version of Nix the factory installs under;
-- the Nix installer's version, its address and its SHA-256.
+- the Nix installer's version, its address and its SHA-256, and the same
+  for anything further that installer fetches.
 
-The script reads the pointer to the newest release, fetches that release's
-statement and signature, and verifies the signature. It refuses a statement
-whose version is older than the version a receipt on the machine names. The
-installed person's command carries the same signers and does the same at an
-upgrade.
+**What the cache is trusted for: nothing.** The install fetches from the
+release's cache, which holds every path the statement lists, and from no
+other. It then compares the hash of each path's contents with the
+statement's before anything in them is run. A cache that was taken over,
+its signing key with it, can therefore serve nothing that the release's
+signers did not name. Where a hash differs the install removes what it
+fetched and stops.
+
+**Older releases.** The script carries the version it was released with and
+refuses a statement older than that, so a fresh install takes nothing older
+than its script. It also refuses a statement older than the version a
+receipt on the machine names, and the installed command does the same at an
+upgrade. This does not show that a newer release exists: a server that
+keeps serving the release a machine already has cannot be told from one
+with nothing newer. The upgrade therefore prints the date of the statement
+it found, and the spec claims no more than this.
 
 **The script is generated.** The flake builds it from one source with the
-signers as an input, so the product's script carries the release's signers
-and the proof's script carries a test's key. An environment variable names
-another releases address, as the present script has one; it changes where
-signed files are fetched from and nothing about what is accepted.
+signers and the version as inputs, so the product's script carries the
+release's signers and the proof's script carries a test's key. It fetches
+over HTTPS alone. An environment variable names another releases address,
+as the present script has one, and with it a file on the machine is
+admitted, for the proof; it changes where signed files are fetched from and
+nothing about what is accepted.
 
 **The script's own care.** It sets its own `PATH` and makes its temporary
 directory with `mktemp`, since it will run as administrator and a planted
 program or a predictable file name is how such a script is turned (library
-record, 12 and 14).
+record, 12 and 14). The script reaches the shell through a pipe, so it asks
+its questions at the person's terminal itself and not on its input. Its
+administrator's part reads nothing the person's part left in a place the
+person can write: it fetches and verifies the statement again for itself.
 
 ### The install, step by step
 
@@ -397,79 +520,115 @@ the plan, act, check again (library record, 11).
 **Before anything changes**, the script, as the person:
 
 1. **Checks the machine.** x86-64 Linux; systemd as its init; the person can
-   act as administrator, and as another account; the tools the script itself
-   calls, `curl` and `ssh-keygen` among them; room on the disk for the
-   factory's stated size; no account named `weforge-factory` that an install
-   did not make; the person's home closed to other accounts (below); and,
-   where Nix is present, that it runs a daemon and is at least the version
-   the statement names. A Nix without a daemon belongs to one account and
-   serves no other, and a Nix that was found is never changed. A check
-   that fails stops the install with one sentence that says what was found
-   and what to do. Nothing has changed.
+   act as administrator through `sudo`, and as another account, which is
+   then left no handle on the person's terminal; the tools
+   the script itself calls, `curl` and `ssh-keygen` among them; room on the
+   disk for the factory's stated size; no receipt of an install made for
+   another person; and, where Nix is present, that it runs a daemon and is
+   at least the version the statement names. A Nix without a daemon belongs
+   to one account and serves no other, and a Nix that was found is never
+   changed. A check that fails stops the install with one sentence that
+   says what was found and what to do. Nothing has changed.
 
    The systems the release names are the current long-term Ubuntu, the
    current stable Debian, the current Fedora and Arch. On any other system
    with systemd the script makes the same checks; where they pass it goes
-   on, and what it shows the person in step 3 says that the release was not
+   on, and what it shows the person in step 4 says that the release was not
    tested on this system. On NixOS it stops and names the definition's
    machine module.
 2. **Fetches and verifies the statement**, as above.
-3. **Shows the person what it will do**: each of the five things in a line;
-   Nix's installer named with its version where Nix will be installed; the
-   size; what it will not touch; and what the account's separation covers
-   and does not. It asks once, at the terminal. With no terminal it stops,
-   unless it was started with `--yes`.
-4. **Asks for administrator rights once.** From here one administrator's
+3. **Settles the form.** It looks in the person's Radicle profile on this
+   machine for a key. Where there is none, the form is a new key and nothing
+   is asked. Where there is one, it names the identity it found and asks
+   which the factory runs on, with neither answer offered as the default and
+   one line for each (What the person is told). With no terminal it stops
+   and names `--identity`, since `--yes` answers the consent and not this.
+
+   Then it makes the form's own checks, which also change nothing. On a new
+   key: no account named `weforge-factory` that an install did not make; the
+   person's home closed to other accounts (below); and, where Nix is
+   present, that the account will be able to use its daemon without any
+   setting changed and without Nix trusting it. Where the daemon admits a
+   group, joining that group is enough. Where it admits named accounts
+   alone, or would trust the account, the script stops and says so. On the
+   person's own identity: the person can use the daemon as they are; and
+   what the first question under Waiting on the operator settles, for an
+   account that can become administrator without a password. Where the
+   person's node is not running, it goes on and the closing words say so.
+4. **Shows the person what it will do**: each thing the form makes, in a
+   line; Nix's installer named with its version where Nix will be
+   installed; the size; what it will not touch; and what the form means for
+   what the workers can reach. It asks once, at the terminal. With no
+   terminal it stops, unless it was started with `--yes`.
+5. **Asks for administrator rights once.** From here one administrator's
    process does the rest, and no rule is written to make that possible.
 
 **As administrator**, the script:
 
-5. **Makes the receipt**, with the person's name and the release, before any
-   other act. Every act from here is written to the receipt before it is
-   made and marked when it is done.
-6. **Installs Nix where it is absent.** It fetches the Nix project's
+6. **Makes the receipt**, with the person's name, the form and the release,
+   before any other act. Every act from here is written to the receipt
+   before it is made and marked when it is done.
+7. **Installs Nix where it is absent.** It fetches the Nix project's
    installer at the version the statement names, checks it against the
-   statement's hash, and runs it with the shells' startup files left alone.
-7. **Fetches the factory** from the release's cache, by the store path the
-   statement names, checked against the cache's key the statement names. The
-   administrator fetches, so no setting of a Nix that was found is changed
-   and the factory's account needs no standing with Nix. The packages this
-   fetch adds are written to the receipt by name before they are fetched.
-8. **Hands over** to the installer program inside the factory it fetched.
+   statement's hash, keeps it in the install's directory until Nix is
+   marked as made, and runs it with the shells' startup files left alone.
+8. **Fetches the factory** from the release's cache, and checks every path
+   against the statement's hashes. The administrator fetches, so no setting
+   of a Nix that was found is changed and the factory's account needs no
+   standing with Nix. The paths this fetch adds are those of the statement's
+   list that the store does not hold, and they are written to the receipt
+   by name before they are fetched.
+9. **Hands over** to the installer program inside the factory it fetched,
+   by the store path the receipt now names.
 
 **As administrator**, the program:
 
-9. **Makes the account** and its home, turns its lingering on, and then,
-   acting as the account: sets the factory's profile; links, enables and
-   starts the supervisor's unit; gives the account its Dolt and git
-   identity; makes the factory's Radicle key; and starts the factory's node
-   (The factory's identities and its node).
-10. **Places the person's command.**
-11. **Checks its own work.** The unit is up and `gc` answers in the account.
-    The node is up. The account holds no administrator's right by any road
-    and no trusted standing with Nix. Acting as the account, the person's
-    home cannot be entered. Then it marks the receipt complete.
-12. **Prints its closing words** (What the person is told).
+10. **Places the factory.** On a new key it makes the account and its home,
+    turns its lingering on, waits until the account's own service manager
+    is up, and then, acting as the account: sets the factory's profile;
+    links, enables and starts the supervisor's unit; sets the Dolt and git
+    identity; makes the person's new key; and starts the node (The person's
+    key and the node). On the person's own identity it makes no account,
+    and acting as the person: makes the factory's directory; sets the
+    profile; links, enables and starts the unit; and sets the Dolt
+    identity. Each root that Nix registers for a profile is written to the
+    receipt.
+11. **Places the person's command.**
+12. **Checks its own work.** The unit is up and `gc` answers. On a new key:
+    the node is up; the account holds no administrator's right by any road
+    and no trust of Nix's; acting as the account, the person's home cannot
+    be entered; and the crossing gives the account no handle on the
+    person's terminal. On the person's own identity: whether the person's
+    node runs and whether the factory can sign with their key, each of
+    which it reports and neither of which it changes. Then it marks the
+    receipt complete.
+13. **Prints its closing words** (What the person is told).
 
 **When a step fails**, the install undoes, in reverse, what the receipt
-lists as made, by the same code the uninstall uses, and says what failed in
-one sentence. Nothing of the person's exists in the account yet, so there is
-no handover. Where the undoing itself is cut short, by a loss of power for
-one, the receipt remains, and the next run of the install or of the
-uninstall reads it, looks at what is on the machine, and finishes one way or
-the other. An install never starts as if the machine were clean when a
-receipt exists. The reason is that an act can succeed on the machine and
-fail to reach the record, so a second run has to compare the record with
-what is there and adopt or remove what it finds (library record, 3).
+lists as made, and says what failed in one sentence. Before the handover to
+the program the script undoes its own acts; after it the program does, by
+the same code the uninstall uses. Nothing of the person's exists in the
+factory yet, so there is no handover. Where the undoing itself is cut short,
+by a loss of power for one, the receipt remains. The one line, run again,
+reads it, looks at what is on the machine, and finishes the install; run
+with `--uninstall` it finishes the undoing. The person's command, where it
+is already placed, does the same. An install never starts as if the machine
+were clean when a receipt exists. The reason is that an act can succeed on
+the machine and fail to reach the record, so a second run has to compare
+the record with what is there and adopt or remove what it finds (library
+record, 3). Where Nix's own installer was cut short, the script's kept copy
+of it undoes what it began.
 
-**The person's home.** The installer checks whether an account other than
-the person's could enter their home: whether the home's permissions admit
-everyone, or admit a group that has any member but the person. Where one
-could, it stops, says what it found and why it matters, gives the one
-command that closes the home, and asks the person to run the install again.
-It changes nothing of the person's. The reason for the factory's own account
-is true only where the home is closed, and the home's permissions are the
-person's to change (library record, 6).
+**The person's home, on a new key.** The installer checks whether an account
+other than the person's could enter their home: by its permissions for
+everyone; by its permissions for its group, counting as members the
+accounts that have that group as their own as well as those the group
+lists; and by any access list on it. Where one could, it stops, says what
+it found and why it matters, gives the one command that closes the home,
+and asks the person to run the install again. It changes nothing of the
+person's. The reason for the factory's own account is true only where the
+home is closed, and the home's permissions are the person's to change
+(library record, 6).
 
 ### The receipt
 
@@ -480,13 +639,20 @@ tool that keeps a record of what it made, and looks at nothing else, cannot
 remove what it found (library record, 1). The receipt is both.
 
 It is a TOML file, the administrator's, readable by everyone and writable
-by the administrator alone. It names the person the factory was installed
-for, the installed release, and its own state: installing, installed or
-uninstalling. Below that it lists each thing made, with its kind, what
-identifies it, and whether it is intended, made or removed. The kinds are:
-Nix; the directory; the account; a membership of a group; lingering; the
-packages added to the store; and the person's command. The form admits a
-second account, for the release that brings GitHub.
+by the administrator alone, in a form plain enough that the script and the
+program read and write it alike; the program's tests fix that form. It
+names the person the factory was installed for, the form, and its own
+state: installing, installed or uninstalling. It lists every release the
+install or an upgrade fetched, each with its store path, and marks the one
+in use. Below that it lists each thing made, with its kind, what identifies
+it, and whether it is intended, made or removed. The kinds are: Nix; the
+directory; the account, with whatever it owns in the system's temporary
+directories; a membership of a group; lingering; the packages added to the
+store; the roots Nix registered; the person's command; the node's port;
+the handover, with its place and its state; and, on the person's own
+identity, the profile, the unit's links, the factory's directory, and each
+place of the account contract with whether it existed before. The form
+admits a second account, for the release that brings GitHub.
 
 It is outside the factory's account, so that it survives the account and the
 workers cannot write it. An entry is written before its act, since a record
@@ -494,21 +660,24 @@ written afterwards is lost with the act that was cut short.
 
 The account contract and the receipt divide the work. The contract is the
 definition's list of what an install places inside an account. The receipt
-is this feature's list of what an install places on a machine. The account's
-home goes whole with the account, so the uninstall removes the receipt's
-list, and the contract's entries go with the home.
+is this feature's list of what an install places on a machine. On a new key
+the account's home goes whole with the account, so the uninstall removes
+the receipt's list, and the contract's entries go with the home. On the
+person's own identity there is no home to go, so the receipt lists the
+contract's places one by one.
 
-### The boundary
+### The boundary, on a new key
 
 **The rule.** The person holds the whole of the factory. The factory holds
-nothing of the person's that the person did not hand it.
+the key the person was given for it and nothing else of the person's that
+the person did not hand it.
 
-**The account.** A system account with no password. It holds no
+**The account.** A system account with a locked password. It holds no
 administrator's right by any road: no rule, no membership of a group that
-carries one, and no trusted standing with Nix. The install checks this at
-its end, and `weforge check` reports it at any time. Its home is closed to
-every other account. An unattended agent is treated as one more user of the
-system, given the least that its work needs (library record, 10).
+carries one, and no trust of Nix's. The install checks this at its end, and
+`weforge check` reports it at any time. Its home is closed to every other
+account. An unattended agent is treated as one more user of the system,
+given the least that its work needs (library record, 10).
 
 **From the person to the factory, one road.** The person's command enters
 the account by the administrator's rights the person already holds. The
@@ -519,36 +688,54 @@ so nothing has to be added. A helper program with special permissions of its
 own is a thing not to write (library record, 5), and none is needed.
 
 The command carries across the terminal's type and the language settings,
-and nothing else: no variable of the person's environment, no key agent, no
-token, and no working directory of theirs. An agent that acts on what it
+and nothing else of the person's: no variable of their environment, no key
+agent, no token, and no working directory of theirs. What the account needs
+of its own the command sets for it: its own runtime directory, and a path
+that holds the factory's programs and Nix's. An agent that acts on what it
 reads becomes the deputy of whoever wrote it, and whatever authority of the
 person's is within its reach is then theirs to spend (library record, 9).
 So nothing of the person's authority crosses.
 
+The crossing also gives the account no handle on the person's terminal.
+`run` and `shell` put a terminal of their own between the two, so that
+nothing in the account can read what the person types afterwards or type
+for them. The install checks this on the machine as it is configured,
+before it changes anything and again at its end, and stops where it cannot
+be had.
+
 Anyone else who is an administrator of the machine can enter too, being an
 administrator. The receipt names the one person the factory was installed
-for, and the uninstall hands the work to that person.
+for, and the uninstall hands the key and the work to that person.
 
 **From the factory to the person, no road.** No rule, no shared group, no
 shared socket, no shared directory. The person's work reaches the factory
 only through the forge: the factory's node takes a repository from Radicle,
 and no path in the person's home is ever given to it.
 
-**What the person hands it, knowingly.** Two things, both acts of the first
-run and named here so that the account of the boundary is whole. The first
-is a harness login, made inside the factory's account, which the workers
-then hold because the factory cannot work without it. It is the one
-credential of the person's that the factory holds, and the site says so. It
+**Nothing a worker wrote is run by the administrator or by the person.**
+Everything in the account's home is the workers' to write, the profile
+among it. So the administrator's side never finds a program through that
+home. It runs the installer program, and takes the command's copy, from a
+store path the receipt lists, which the administrator fetched and checked.
+Where it reads the account's home, at the handover, it reads as the account,
+follows no link out of it, and takes no repository's own configuration or
+hooks with it.
+
+**What the person hands it, knowingly.** Beside the key, two things, both
+acts of the first run and named here so that the account of the boundary is
+whole. The first is a harness login, made inside the factory's account,
+which the workers then hold because the factory cannot work without it. It
 is a subscription that agents use unattended, and the providers' terms for
 that use are an open matter of the release's own check of licenses and
 terms, which this feature does not settle. The second is the standing of
 delegate on a repository.
 
-**The factory's own key.** The factory's Radicle key rests in the account's
-home without a passphrase, since a node that starts with nobody present
-cannot be asked for one, and the workers can use it. It is the factory's
-identity, and it opens nothing of the person's but what they delegated to
-it.
+**The key.** The person's new key rests in the account's home without a
+passphrase, since a node that starts with nobody present cannot be asked
+for one, and the workers can use it. That is what the form means: the
+agents sign the person's work with a key that is the person's. A steered
+worker can sign with it whatever that key may sign. It opens nothing else
+of the person's.
 
 **What the separation does not cover.** The spec, the site and the closing
 words say this alike.
@@ -559,6 +746,11 @@ words say this alike.
   account on an ordinary system can list.
 - Files the person has put where every account can read, outside their
   home.
+- What the factory prints while the person is in `weforge shell` or
+  `weforge run`. It can clear the screen or print something that looks like
+  the system asking for a password.
+- What the uninstall hands back. It was written by the factory's workers,
+  and the person opens it as they would anything an agent wrote.
 - A machine where the workers could become administrator. The installer
   gives them no road to it, and the release's gate that the workers hold no
   root is what holds the rest.
@@ -566,107 +758,178 @@ words say this alike.
 **One machine, one factory, one person.** A second install on a machine is
 refused by the receipt.
 
+### No boundary, on the person's own identity
+
+The factory runs as the person. Its workers hold what the person's account
+holds: their files, their keys and logins, their harness configuration, and
+their Radicle key, with which they sign as the person. Nothing is guarded,
+and `owner-merge` reads no second identity: the factory merges as the
+person. This is the form the person chose, and the line beside the choice
+says it before they choose.
+
+The factory's sessions read the person's own harness configuration and
+login, their hooks, plugins and instructions among it, as
+`factory-definition` found. A harness configuration of the factory's own on
+this form is the first run's and `harness-adapter`'s to settle (The seams).
+
+The install stores no passphrase and makes no copy of the person's key. The
+factory signs while the person's key is unlocked for their own session, and
+`weforge check` reports whether it can.
+
+What holds for an account that can become administrator without a password
+waits on the operator (Waiting on the operator, 1).
+
 ### The person's command
 
 `weforge`, a small shell script that the factory ships and the installer
 places at `/usr/local/bin/weforge`. It is outside the Nix store and the
-administrator's, so that it is there before the account is entered and after
-the store is gone.
+administrator's, so that it is there before the factory is entered and after
+the store is gone. On a new key it crosses into the factory's account; on
+the person's own identity it runs the factory's programs as the person, with
+the factory's directory named to them.
 
-- `start`, `stop` and `status` act on the factory's unit in the account.
-- `run <a command of the factory's>` runs it in the account, and `shell`
+- `start` brings the factory up, and `stop` ends everything of the
+  factory's that runs: the supervisor, every city's sessions and stores,
+  and on a new key the node. After `stop` no program of the factory's runs
+  and nothing is spent. The person's own node is never stopped.
+- `run <a command of the factory's>` runs it in the factory, and `shell`
   opens a shell there. The first run's one command is built on these.
 - `upgrade` and `upgrade --rollback` are below.
-- `check` reports the receipt's list against what the machine holds, and
-  the account's rights.
+- `check` reports whether the factory runs, the receipt's list against what
+  the machine holds, and what the workers can reach: on a new key the
+  account's rights, and on the person's own identity whether the node runs
+  and the factory can sign.
 - `uninstall` is below.
 
-It carries the signers, for the upgrade. After an upgrade's switch it is
-replaced by the new factory's copy.
+It carries the signers, for the upgrade.
+
+**The command and the release in use.** The factory's profile says which
+fetched release runs, and the factory itself moves it: the definition's
+upgrade switches it, at once or later when a build in flight has ended, and
+its rollback switches it back. The administrator's side reads where the
+profile points as a fact and runs nothing through it. Each time the command
+starts, it compares that with the receipt. Where the profile points to a
+release the receipt lists, the receipt marks that one as in use and the
+command is replaced by that release's copy. Where it points anywhere else,
+`check` says so and nothing is taken from there.
 
 **Beside the present command.** A person may already hold the present
 `weforge` command, which the site's `/install.sh` puts in their
 `~/.local/bin` and whose `init` is a Hub act. It keeps working until the
-change that folds it into the factory's, and this installer neither
-overwrites it nor shadows it. So the factory's command hands a verb it does
-not know to another `weforge` on the person's path, where there is one. And
-where the person's shell finds the present command first, the install's
-closing words say so and give the factory's command by its full path. Both
-arrangements end with the fold.
+change that folds it into the factory's, and this installer does not
+overwrite it. The factory's command takes no verb the present command has,
+which is why it reports under `check` and has no `status`, and it hands a
+verb it does not know to another `weforge` on the person's path, where
+there is one. So whichever of the two the person's shell finds first, every
+verb of both works. Where the shell finds the present command first, the
+factory's verbs are reached by the full path, and the install's closing
+words say so. Both arrangements end with the fold.
 
-### The factory's identities and its node
+### The person's key and the node
 
-An account of its own has identities of its own, as ADR 0033 decides for
-every forge. The installer sets them in the account and never from the
-person's:
+**On a new key.** The key is made at the install, in the factory's account,
+by the factory's own Radicle tools. Its alias is the person's login name,
+which they can change, since the identity is theirs and not the factory's.
+The install's closing words give the identity. The Dolt and git identities
+in the account name the factory, since they mark which program wrote and
+are not the person's identity on a forge.
 
-- **Dolt's and git's identity** name the factory. `factory-definition`
-  counted the Dolt identity as the person's, in a person's own account; in
-  the factory's account it is the factory's.
-- **The Radicle key** is made at the install, with an alias that names the
-  factory. This is the node identity of the factory's own that ADR 0033
-  requires of the feature that builds the install, and with it `owner-merge`
-  reads its owner's word on a light install, which it could not while the
-  factory signed with its owner's key.
-- **The node** runs from a unit the definition gains,
-  `weforge-factory-radicle.service`, which the installer links, enables and
-  starts in the account. The definition ships the unit and enables it
-  nowhere by itself, so it stays forge-neutral. The node keeps everything of
-  its own in the account's home. It listens only on the machine's own
-  address, at a port that is not Radicle's usual one, and takes no setting,
-  key or socket of the person's. It therefore runs the same whether the
-  person has a node or not. The port is in the receipt, where the first run
-  reads it. How the person's node and the factory's node meet is the first
-  run's.
+The node runs from a unit the definition gains,
+`weforge-factory-radicle.service`, which the installer links, enables and
+starts in the account. The definition ships the unit and enables it nowhere
+by itself, so it stays forge-neutral. The node keeps everything of its own
+in the account's home. It listens only on the machine's own address, at a
+port that is not Radicle's usual one, and takes no setting, key or socket of
+the person's. It therefore runs the same whether the person has a node of
+their own or not. The port is in the receipt, where the first run reads it.
+How a node of the person's own and the factory's node meet is the first
+run's.
+
+**On the person's own identity.** No key is made and no node's unit is
+installed. The factory uses the person's Radicle profile and their running
+node as they are, with the factory's own Radicle tools. The install's
+checks confirm that those tools work with the node the person runs, and
+stop before any change where they do not.
 
 ### The uninstall
 
 The person types `weforge uninstall`. One rule fixes its order: nothing of
 the person's is put at risk before it is safe, and nothing is removed before
-the last thing the person must do is done.
+the person's key and work are in their hands.
+
+**On a new key:**
 
 1. **It shows what it will do.** What it will remove, each thing in a line;
-   what it will leave, which is the person's work in one directory in their
-   home and the system's own records; and that work in flight will stop. It
-   asks once. Administrator rights are taken from here as the acts need
-   them, and the owner's half of the next step is done as the person.
-2. **The factory's delegations.** For each repository of which the factory's
-   node is a delegate, it calls the act that takes the factory out, which
-   belongs to the feature that made it a delegate (The seams). The factory's
-   half is its node's own signed proposal. The owner's half is asked for in
-   the same run, in the person's terminal and as the person: their own
-   Radicle tools are run at their own key's prompt, one repository at a
-   time. Where their tools are not found, it names the command and waits. It
-   goes on only when no repository lists the factory as a delegate. Until
-   then nothing has been removed, and a person who stops here still has a
-   working factory.
-3. **It stops the factory.**
-4. **The handover.** In the person's home it makes one directory,
-   `weforge-factory-kept-<date>`, the person's own. Into it go every city's
-   directory, whole, with its records; and, for every repository the account
-   holds, in its clones, its worktrees and its node's storage, one file that
-   git reads and that holds every ref, with what a worktree held uncommitted
-   kept as a commit on a ref of its own. A page in plain words says what
-   each thing is and how to read it. Then it checks the handover against its
-   source: every file by its hash, and every repository's file by git's own
-   verification and by the list of refs it holds. Only when the check passes
-   does it go on. If the handover or its check fails, the uninstall stops
-   and says what failed, and the account is whole and can be started again.
-5. **It removes**, marking each in the receipt: the account's lingering and
-   its running programs; whatever the account owns outside its home, in the
-   system's temporary directories; the account, with its home and its
-   memberships; the factory's packages the receipt names, each only if
-   nothing else on the machine now uses it, and it says which it left for
-   that reason; Nix, only where the receipt says the install put it there,
-   by the Nix installer's own uninstall; the person's command; and last the
-   receipt and its directory.
-6. **It checks** that nothing the receipt listed remains, and prints its
+   what it will leave, which is the person's key, their node's state and
+   their work in one directory in their home, and the system's own records;
+   how much room that directory needs; and that work in flight will stop.
+   It asks once.
+2. **It stops the factory**, as `stop` does, and then checks that no program
+   of the account's runs. Nothing writes in the account's home from here.
+   The account is whole and can be started again.
+3. **The handover.** It is packed inside the install's directory, by acts
+   made as the account, and nothing in it is in a form that runs when it is
+   opened. Into it go:
+   - the Radicle home: the key, the node's state, and the repositories the
+     node holds, each made anew from every ref the node has, so that the
+     person's own Radicle tools take it up and no configuration a worker
+     wrote comes with it;
+   - every city's directory, with its records, as one archive each;
+   - for every other repository found in the account's home, in its clones
+     and its worktrees, one file that git reads and that holds every ref,
+     with what a worktree held uncommitted, and what it held that git did
+     not yet track and does not ignore, kept as a commit on a ref of its
+     own, made without changing the worktree;
+   - every other place the account contract marks as the person's to keep,
+     the liaison's notebooks and the bridge's hubs among them;
+   - a page in plain words that says what each thing is and how to take it
+     up, that the workers wrote it, and that the key rested without a
+     passphrase, with the command that gives it one.
+
+   Then it is checked against its source: every file by its hash, and every
+   repository by fetching it into an empty repository, checking every
+   object, and comparing the list of refs. Only when the check passes is
+   it moved into the person's home as
+   `weforge-factory-kept-<date and time>`, the person's own and closed to
+   others, as plain files and directories alone. The receipt records its
+   place and its state, so that a second run neither repeats nor overwrites
+   it. If the handover or its check fails, the uninstall stops and says
+   what failed, and the account is whole and can be started again.
+4. **It removes**, marking each in the receipt: the account's lingering and
+   its session, waiting until both have ended; whatever the account owns in
+   the system's temporary directories; the account, with its home and its
+   memberships; the roots the receipt lists; the factory's packages the
+   receipt names, together, each only if nothing else on the machine now
+   uses it, and it says which it left for that reason; Nix, where the
+   receipt says the install put it there and nothing but the factory's is
+   in it, by the Nix installer's own uninstall; the person's command; and
+   last the receipt and its directory.
+5. **It checks** that nothing the receipt listed remains, and prints its
    closing words.
 
-An uninstall that is cut short is finished by running it again; the receipt
-says where it stood. The last acts remove the store the installer program
-lives in, so the person's command, which is outside the store, performs
-them.
+**On the person's own identity** there is no handover, since everything is
+already the person's and in their home. The uninstall shows what it will
+do and asks once; stops the factory, and not the person's node; moves the
+factory's directory, and each place of the account contract that the
+receipt says the install's factory made, into
+`weforge-factory-kept-<date and time>`; removes the profile, the unit's
+links, the roots, the packages, Nix and the command by the same rules; and
+checks. The person's key, their Radicle profile and node, their cities and
+their repositories stay where they are, untouched, and the closing words
+name them. A place of the account contract that existed before the install
+stays where it is and is named too.
+
+**Nix that the person has come to use.** Where the install put Nix on the
+machine and the uninstall finds in it something that is not the factory's,
+a profile or a root of the person's own, it leaves Nix, says so, and names
+the Nix installer's command that removes it. Removing it would take the
+person's own work with it.
+
+**Cut short.** An uninstall that is cut short is finished by running it
+again; the receipt says where it stood. The last acts remove the store the
+installer program lives in, so the person's command, which is outside the
+store, performs them. Where the command is already gone and a receipt
+remains, the one line with `--uninstall` finishes.
 
 Every repository goes into the handover, whether or not its work is on a
 forge. The factory's own node is the only place some of its work may be,
@@ -675,19 +938,28 @@ and the uninstall cannot know what another node holds.
 ### The upgrade
 
 The person types `weforge upgrade`. It fetches the newest release's
-statement and checks it as the install does. Equal to what is installed, it
-says so and ends; older, it refuses. The administrator fetches the new
-factory from the cache and adds its packages to the receipt. Then, as the
-account, it runs the definition's own upgrade with the fetched factory,
-unchanged: its check in a scratch copy of each city, its wait for a moment
-with no build in flight, its switch, and its rollback. `weforge upgrade
---rollback` is the definition's rollback. After a switch the person's
-command is replaced by the new factory's.
+statement and checks it as the install does, and prints its date. Equal to
+what is installed, it says so and ends; older, it refuses. The administrator
+fetches the new factory from the cache, checks it against the statement's
+hashes, and adds the release, its packages and its roots to the receipt.
+Then, in the factory, it runs the definition's own upgrade with the fetched
+factory, unchanged: its check in a scratch copy of each city, its wait for
+a moment with no build in flight, its switch, and its rollback. `weforge
+upgrade --rollback` is the definition's rollback.
+
+The command reads what the definition's upgrade did and says it: switched,
+or waiting for a build in flight. It marks the new release as in use, and
+takes that release's copy of itself, only when the profile points to it
+(The person's command). A switch that the Mayor finishes later is taken up
+the next time the command starts, and so is a rollback.
 
 Nothing upgrades the factory but this command, typed by the person. This is
 also where the release's signature check, a gate of the factory release, is
 met for an install: no factory is fetched or switched to but one a signed
-statement names.
+statement names. ADR 0025 has an upgrade verify the signature of the
+release's tag; the statement names the revision that tag is on and is
+signed by the release's signers, and the record this feature writes says
+so (The records).
 
 ### What the person is told
 
@@ -697,26 +969,37 @@ is fixed here.
 
 **The prerequisites**, which the site states before the install and the
 script checks: a machine with x86-64 Linux and systemd; the person an
-administrator of it; their home closed to
-other accounts; room on the disk; and a network connection. Virtualization
-is not among them. The site names the four systems the release was tested
-on, and says that on another system with systemd the installer checks the
-same things and says that it was not tested there.
+administrator of it, through `sudo`; room on the disk; and a network
+connection. For an install on a new key, also the person's home closed to
+other accounts. Virtualization is not among them. The site names the four
+systems the release was tested on, and says that on another system with
+systemd the installer checks the same things and says that it was not
+tested there. It says that a person with a Radicle identity on the machine
+will be asked which the factory runs on.
 
-**Before the one question**: the five things the install makes, what it does
-not touch, and what the separation covers and does not.
+**Beside the choice**, one line for each answer. The factory on your own
+identity: it runs as you, in your account and on your node; its agents sign
+as you and can use everything your account can. The factory on a new key:
+the key is yours, and the factory runs in an account of its own; its agents
+can use that key and nothing else of yours.
 
-**The install's closing words**: what was installed, and its version; the
-factory's Radicle identity; how to stop, start, check and uninstall; what
-the separation covers and does not; that the factory runs from boot until
-it is stopped; what an idle factory spends, as the proof measured it; and
-the first run's command, once that feature exists. Until it exists, the
-closing words name only what exists.
+**Before the one question**: the things the install makes, what it does not
+touch, and what the form covers and does not.
 
-**The uninstall's closing words**: what was removed; where the person's work
-is, and that it is theirs to keep or delete; any package left because
-something else uses it; and what remains, which is the system's own logs of
-what happened and the backup copies its account tools keep.
+**The install's closing words**: what was installed, its version and its
+form; the identity the factory signs with; how to stop, start, check and
+uninstall; on a new key what the separation covers and does not, and on
+the person's own identity that nothing is separated; when the factory
+runs, from boot or with the person's session, as it is on this machine;
+what an idle factory spends, as the proof measured it; and the first run's
+command, once that feature exists. Until it exists, the closing words name
+only what exists.
+
+**The uninstall's closing words**: what was removed; where the person's key
+and work are, and that they are theirs to keep or delete; that the key
+rested without a passphrase; anything left because something else uses it,
+Nix among it; and what remains, which is the system's own logs of what
+happened and the backup copies its account tools keep.
 
 **Every refusal**: one sentence that says what was found and what to do.
 
@@ -727,43 +1010,56 @@ stated as what this feature gives and what it expects, so that the other
 feature's handover inherits it.
 
 1. **`factory-definition`.** This feature builds on the factory output, its
-   unit, the account contract and the upgrade command. It adds four things
-   to the definition: the unit of the factory's Radicle node, the installer
-   program, the person's command, and the receipt's form. One line of the
-   account contract changes: lingering is the install's to turn on in both
-   of the definition's forms, where the plan has it the person's on a trial.
-   The definition's non-goal named for this brainstorm, isolating a city's
-   sessions from a person's own harness configuration, is answered by the
-   account and needs no feature: the factory's sessions read the factory's
-   own account.
-2. **The first run.** It receives a running, empty factory in its own
-   account, with its own Radicle identity and node, and a road into the
-   account on which to build its one command. It owns: the provider and the
-   harness login, made in the factory's account; the person's own Radicle
-   identity, which a stranger with none must get or be told plainly how to
-   make; how the person's node and the factory's node meet; the owner's DIDs
-   written into the factory's settings for Radicle, which `owner-merge`
-   expects of the install and which falls to the first run because the
-   install makes no city; the first city; making the factory a delegate of a
-   repository, and with it the act that takes the factory out again, both
-   halves, which the uninstall calls; and the next step that the install's
-   closing words name.
+   unit, the account contract and the upgrade command. It adds to the
+   definition: the unit of the factory's Radicle node; the installer
+   program; the person's command; the receipt's form; Nix's own tools
+   within the factory's reach, which the definition's upgrade calls by
+   name; and a way to stop everything of the factory's that runs. The
+   account contract changes in these lines: lingering is the install's to
+   turn on, on a new key, where the plan has it the person's on a trial;
+   the node's unit and its links, and the Radicle home, are added for a new
+   key; the Dolt identity is made by the install; how a session finds the
+   factory's programs is the command's, and no shell's startup file; Gas
+   City's home and Dolt's home are named to the factory on the person's own
+   identity; and each entry gains a mark saying whether it is the person's
+   to keep at an uninstall. The definition's non-goal named for this
+   brainstorm, isolating a city's sessions from a person's own harness
+   configuration, is answered by the account on a new key and stays open on
+   the person's own identity.
+2. **The first run.** It receives a running, empty factory that signs with
+   a key of the person's, and a command on which to build its own. It owns:
+   the provider and the harness login, made in the factory's account on a
+   new key; on the person's own identity, which harness configuration the
+   factory's sessions read; how a node of the person's own and the
+   factory's node meet; the owner's identities written into the factory's
+   settings for Radicle, which `owner-merge` expects of the install and
+   which falls to the first run because the install makes no city; the
+   first city; making the factory's key a delegate of a repository; and the
+   next step that the install's closing words name. What it owes a person
+   on a new key who has no other identity, so that they can give the
+   owner's word, waits on the operator (Waiting on the operator, 2). It no
+   longer owes the uninstall an act that takes the factory out of a
+   repository's delegates: the key stays the person's.
 3. **The release.** For each release it makes, signs and publishes the
-   statement and the pointer to the newest, and it names the signers that
-   the script and the installed command carry. It owns the cache, the
-   version, the upgrade test from one real release to the next, the check of
+   statement, with the hash of every path, and the pointer to the newest;
+   it names the signers that the script and the installed command carry;
+   and its cache holds every path the statement lists. It owns the version,
+   the upgrade test from one real release to the next, the check of
    licenses and of the providers' terms for a subscription used unattended,
-   and the operator's drill. This feature fixes what the installer reads and
-   what it refuses, and proves itself against a release made for the test.
+   the first install from the public address, and the operator's drill.
+   This feature fixes what the installer reads and what it refuses, and
+   proves itself against a release made for the test.
 4. **The site's follow-up** (`site-and-download`). It owns the page, the
-   wording of the prerequisites, a shorter address if one is wanted, and
-   what becomes of `/install.sh` and the present command beside the
-   factory's. This feature gives it the prerequisites as the installer
-   checks them and the statement of what the separation covers.
+   wording of the prerequisites and of the choice, a shorter address if one
+   is wanted, and what becomes of `/install.sh` and the present command
+   beside the factory's. This feature gives it the prerequisites as the
+   installer checks them and the statement of what each form covers.
 5. **`harness-adapter`**: which harness runs which role. Nothing here
    assumes one.
 6. **The next release, with GitHub**: the account beside the factory's that
-   holds the App's key.
+   holds the App's key. The operator's decisions on the person's key speak
+   of Radicle, and this feature says nothing of how the factory signs on
+   GitHub.
 7. **Checks on the forge, Radicle CI**: a feature of its own, after this
    one. On a light install the forge's checks are absent, which a build's
    gates allow (ADR 0034), and the project's own checks and the review gate
@@ -774,22 +1070,30 @@ feature's handover inherits it.
 
 ### The records
 
-- **weforge-commons**, one record, Proposed, which amends ADR 0019 again, as
-  ADR 0033 foresees. It records: the factory runs in an account of its own,
-  which the install makes and the uninstall removes; the uninstall removes
-  what the installer made and nothing it found, and hands the person their
-  work; Nix is installed where absent and removed only where the install put
-  it; the release is a Linux release; the install leaves no administrator's
-  rule; it is refused where the person's home is open; and a factory key
-  that is still a delegate is never destroyed. Each entry carries the
-  operator's reason and date, or is marked as the liaison's reading until
-  the operator has read Answered from silence. It notes that ADR 0034's
-  cost of a light install whose factory signs with its owner's key ends
-  with this feature.
+- **weforge-commons**, one record, Proposed. It amends ADR 0019 again, as
+  ADR 0033 foresees, and ADR 0033 and ADR 0025 with it. It records: on
+  Radicle the factory signs with a key that is the person's, one they
+  brought or one the install made for them, which takes the place of ADR
+  0033's node identity of the factory's own; on a new key the factory runs
+  in an account of its own, which the install makes and the uninstall
+  removes, and on the person's own identity it runs as them; a key is
+  never destroyed, and the uninstall hands back one the install made; the
+  uninstall removes what the installer made and nothing it found; Nix is
+  installed where absent and removed only where the install put it and
+  nothing else has come to live in it; the release is a Linux release; the
+  install leaves no administrator's rule; on a new key it is refused where
+  the person's home is open; and an upgrade verifies the release's signed
+  statement, which names the revision, where ADR 0025 has the tag's
+  signature. Each entry carries the operator's reason and date, or is
+  marked as the liaison's reading until the operator has read Answered
+  from silence. It notes for ADR 0034 and `owner-merge` that an install on
+  the person's own identity is the case in which the factory's identity
+  and its owner's are one, now by the person's choice.
 - **weforge-method**, one record in the pack's series, for the mechanism: a
   short script and then a program of the definition; the receipt as the
-  uninstall's only list; and trust taken from the signed statement and
-  never from an address.
+  uninstall's only list; trust taken from the signed statement and its
+  hashes, and never from an address or a cache; and nothing a worker wrote
+  run by the administrator or the person.
 
 ### The proof
 
@@ -797,15 +1101,20 @@ The proof serves the definition's rule that the documents claim nothing no
 run has shown. The list of systems the site states is the list the second
 layer runs on.
 
-**Layer 1: the program's own tests**, in `nix flake check`, at every merge.
-The receipt is written before each act and read back after a cut. A
-statement with a bad signature, or older than what is installed, is refused.
-Each refusal of the install's checks changes nothing. The person's command
-carries nothing of the person's environment across, and hands a verb it
-does not know to another `weforge` on the path. A system the release does
-not name is told so, and NixOS is refused with the machine module named.
+**Layer 1: the tests at every merge**, in `nix flake check`. Of the
+program: the receipt is written before each act and read back after a cut;
+each refusal of the install's checks changes nothing; a system the release
+does not name is told so, and NixOS is refused with the machine module
+named; the form is asked only where an identity is found, is never
+defaulted, and is refused without `--identity` where there is no terminal.
 The program reaches the machine through one narrow interface, so these
-tests run against a stand-in for the machine and need no administrator.
+tests run against a stand-in for the machine and need no administrator. Of
+the script and the command, which are shell: a statement with a bad
+signature, one signed in another namespace, one older than the script or
+than what is installed, an installer or a path whose hash differs, and a
+script cut short are each refused; the command carries nothing of the
+person's environment across, takes no verb of the present command's, and
+hands a verb it does not know to another `weforge` on the path.
 
 **Layer 2: the machine proof.** For each of the four systems the release
 names, a clean machine as its distribution publishes it, run under the
@@ -814,37 +1123,74 @@ The server holds a release made for the test: the script, a statement signed
 with a test's key, Nix's installer, and a cache of the factory as built from
 the commit under test. On each system:
 
-- **From clean, with no Nix.** A record of the machine is taken: its
-  accounts and groups; its files outside the temporary and log directories,
-  with their owners, modes and hashes; its enabled services; and whether it
-  has Nix. Comparing such a record before and after an act is how a change
-  to a machine is shown whole (library record, 13). Install. The install's
-  own checks pass. A scratch city made by the definition's steps comes up
-  under the installed factory's supervisor and passes the doctor. Uninstall.
-  The record taken again equals the first, but for the system's own records
-  that the seventh reading names and the directory of the person's work.
+- **On a new key, from clean, with no Nix.** A record of the machine is
+  taken: its accounts and groups; its files outside the temporary and log
+  directories, with their owners, modes and hashes; its enabled services;
+  and whether it has Nix. Comparing such a record before and after an act
+  is how a change to a machine is shown whole (library record, 13).
+  Install. The install's own checks pass. A scratch city made by the
+  definition's steps comes up under the installed factory's supervisor and
+  passes the doctor. The machine is restarted, and the factory and its node
+  are up with nobody logged in. `stop` leaves no program of the account's
+  running. Uninstall. The record taken again equals the first, but for the
+  system's own records that the seventh reading names and the directory of
+  the person's key and work.
+- **On the person's own identity.** With a Radicle profile and a node made
+  for the test, the install asks, and the answer is given. No account is
+  made. The scratch city comes up, and the factory signs with the person's
+  key. Uninstall. The person's profile, key and node are byte for byte as
+  they were, a `~/.gc` and a `~/.dolt` put there before the install are
+  untouched, and the record equals the first but for the kept directory.
 - **With Nix already there**, once as that system's own package where it has
   one and once as the Nix project's installer leaves it. After install and
-  uninstall, that Nix, its settings and every package it held are as they
-  were.
-- **Each refusal**: an open home, an account of the factory's name that no
-  install made, a Nix too old or without a daemon, a person who is no
-  administrator. Each leaves the record unchanged.
-- **Cut short.** The install is killed after each of its acts in turn; a
-  second install finishes, and in a separate run an uninstall leaves the
-  record as it was. The uninstall is killed after each of its acts likewise,
-  and a second run finishes.
+  uninstall, that Nix, its settings and every package and root it held are
+  as they were. After an install that put Nix there, and a profile of the
+  person's own added to it, the uninstall leaves Nix and says so.
+- **Each refusal**: an open home, by its permissions, by its group and by an
+  access list; an account of the factory's name that no install made; a Nix
+  too old, without a daemon, or one that would trust the account; a person
+  who is no administrator; a second install; too little room; no terminal
+  without `--yes`, and without `--identity` where an identity is found.
+  Each leaves the record unchanged.
+- **The chain of trust**, against the test's server: a path in the cache
+  whose contents differ from the statement's hash, though the cache signed
+  it, is refused before anything of it runs, and so is each case of Layer
+  1's on the real machine.
+- **Cut short.** The install is killed after each of its acts in turn; the
+  one line run again finishes, and in a separate run the one line with
+  `--uninstall` leaves the record as it was. The uninstall is killed after
+  each of its acts likewise, and a second run finishes, by the command or,
+  where the command is gone, by the one line.
 - **The handover.** With a city that holds records, a clone that holds a
-  commit on no forge, and a worktree with uncommitted changes, the uninstall
-  leaves all three in the person's directory, checked. With the handover
-  made to fail, the account is whole afterwards.
-- **The delegate.** With a repository of which the factory's node is a
-  delegate, made by hand for the test, the uninstall removes nothing until
-  the owner has accepted, and the key is gone only after.
+  commit on no forge, a worktree with changes uncommitted and files
+  untracked, an empty repository, a repository that only the node holds,
+  with a patch on it, and a liaison's notebook, the uninstall leaves all
+  of them in the person's directory, checked, and each is taken up from
+  there: the commits are read back, and a node started on the handed-back
+  Radicle home has the same identity and serves the same repositories. A
+  link planted in a city that points outside the account's home, and a
+  hook and a setting planted in a repository, are neither followed nor
+  run, and none reaches the person's directory in a form that runs. With
+  the handover made to fail, the account is whole afterwards. A second
+  uninstall on the same day overwrites nothing.
+- **The key.** The identity the install's closing words gave is the
+  identity of the handed-back key, and a repository of which it was a
+  delegate still lists it.
 - **The upgrade**, from the test's first release to its second, and the
-  rollback.
-- **The boundary.** Acting as the account, the person's home cannot be
-  entered and no administrator's right is held.
+  rollback; an upgrade that waits for a build in flight and is finished
+  inside the factory, after which the command and the receipt name the new
+  release; and an uninstall after an upgrade, which leaves the record as it
+  was.
+- **The boundary, on a new key.** Acting as the account: the person's home
+  cannot be entered; no administrator's right is held; Nix refuses the
+  account what it refuses an account it does not trust; nothing of the
+  person's environment arrives, under the system's own settings; and after
+  `run` and `shell` end, nothing in the account can read or write the
+  person's terminal. With the account's profile pointed at a program a
+  worker made, `check`, `upgrade` and `uninstall` run nothing of it.
+- **Beside the present command.** With the present `weforge` installed
+  first, and found first or second on the path, every verb of both works,
+  and the present command's file is unchanged.
 
 These are named outputs of the flake, one for each system, outside `nix
 flake check`, since each takes long and needs virtualization. The Mayor runs
@@ -908,16 +1254,16 @@ One or more for each repository. The plan settles their order and their
 number.
 
 - **weforge-method**: the receipt and the installer program, with its
-  tests; the definition's additions (the node's unit, the program and the
-  person's command in the factory output, the receipt's form, the account
-  contract's line on lingering); the script and its generation; the upgrade;
-  the proof's harness and its runs; the README's and the delivery document's
-  account of installing, which replace the steps by hand for an adopter, and
-  the pack's record.
+  tests; the definition's additions and the account contract's changed
+  lines (The seams, 1); the script and its generation; the command; the
+  upgrade; the proof's harness and its runs; the README's and the delivery
+  document's account of installing, which replace the steps by hand for an
+  adopter; `owner-merge`'s documents, where they say when a light install
+  on Radicle reads its owner's word; and the pack's record.
 - **weforge-infra**: the seed's guest serves `/releases/weforge-factory/`
   from the directory it serves releases from, and the release publishing
   procedure names it.
-- **weforge-commons**: the record that amends ADR 0019.
+- **weforge-commons**: the record that amends ADRs 0019, 0033 and 0025.
 
 ## Completion
 
@@ -926,8 +1272,10 @@ The feature is complete when:
 - on every system of the release's list, layer 2's runs pass from the commit
   that merges, and their evidence is published;
 - layer 3's two runs are made and recorded, and the liaison has the figure;
-- the script is served at its address from a release made by weforge-infra's
-  procedure, and an install from that address succeeds on a clean machine;
+- the seed's guest serves `/releases/weforge-factory/`, shown by a file
+  published there by weforge-infra's procedure and fetched from the public
+  address. The first install from that address is the release's, since no
+  release exists before it;
 - the README and the delivery document describe the install, the uninstall
   and the upgrade as the runs showed them, and claim no system the runs did
   not cover;
@@ -936,20 +1284,22 @@ The feature is complete when:
 
 ## Left to the Mayor
 
-- **The outcome of the rework of the factory's Radicle identity** enters
-  this spec before the outside review's triage and the approval.
+- **The operator's answers to the two questions** under Waiting on the
+  operator enter this spec before its approval.
 - **Checks on the forge** are opened as a feature of their own, after this
   one, by the operator's decision of 2026-12-04.
 - **The first run's handover** takes the list under The seams. The liaison
   writes it.
 - **The release's and the site's follow-up's handovers** take theirs.
-- **`factory-definition`'s open plan** gains the changed line on lingering
-  and the four additions, or this feature's parts carry them, as the plan
-  settles with the part that is in flight.
+- **`factory-definition`'s open plan** gains the definition's additions and
+  the account contract's changed lines, or this feature's parts carry them,
+  as the plan settles with the part that is in flight.
 - **The finding on Dolt's home** closes when this spec merges. **The
-  release's task on a stranger's Radicle identity** passes to the first
-  run's handover. **The finding that a delegate's removal takes the node's
-  own acceptance** closes when the uninstall is built.
+  release's task on a stranger's Radicle identity** is met by the install
+  for the key the factory signs with; what remains of it follows the
+  operator's answer to the second question. **The finding that a delegate's
+  removal takes the node's own acceptance** no longer bears on the
+  uninstall, and passes to whichever feature removes a delegate.
 - **The dependency of the build**: which part of `factory-definition` lets
   the definition install into an account is named at the plan.
 
@@ -958,16 +1308,25 @@ The feature is complete when:
 - **The home's place on a system with SELinux enforcing.** The spec places
   it at `/var/lib/weforge-factory/home`. A trial on such a system confirms
   that an account's services run from a home there, or moves the home and
-  records why.
+  records why; a rule the trial needs is a kind of the receipt's.
+- **By which of the system's tools the crossing is made on each system**,
+  so that it sets the account's own runtime directory and gives the account
+  no handle on the person's terminal, shown by a trial on each of the four.
+- **How `stop` ends the cities' sessions and stores**, which the
+  definition's unit leaves running by design.
 - **The node's port**, and how the installer finds it free.
 - **How "an administrator who may act as another account" is tested** on
   each system before anything changes.
-- **The form of a worktree's uncommitted state in the handover**, and how
-  large a city's directory is allowed to be before the handover says how
-  much room it needs.
-- **How Radicle counts a quorum** when the factory's node proposes its own
-  removal, which `owner-merge`'s trial did not measure further; the first
-  run's design of the act that takes the factory out depends on it.
+- **Whether the Nix project's installer fetches anything further when it
+  runs.** Where it does, the statement names it and the proof's server
+  holds it.
+- **The form of the handed-back Radicle home**, shown by a node started on
+  it; and the form of a worktree's uncommitted state.
+- **How large a handover is allowed to be** before the uninstall says how
+  much room it needs and stops for want of it.
+- **On the person's own identity: how the factory's sessions reach the
+  person's unlocked key**, with no passphrase stored and no copy made; and
+  which versions of a person's node the factory's Radicle tools work with.
 - **Where layer 3's runs are made.**
 - **The clean machines of layer 2**: where each distribution's image comes
   from, how it is pinned, and how it is refreshed at a release.
@@ -984,11 +1343,14 @@ The feature is complete when:
   upgrade, the README's steps by hand, and Left to the Mayor.
 - weforge-method, `docs/superpowers/specs/2026-11-17-owner-merge-design.md`
   and `docs/superpowers/builds/owner-merge-plan/trial.md`: who can merge, the
-  owner's DIDs, and the trial's facts on delegates.
-- The present install script of the `weforge` command, in the Hub's
-  repository, `release/install.sh`.
+  owner's identities, and the trial's facts on delegates.
+- The present `weforge` command, in the Hub's repository: its install
+  script, `release/install.sh`, and its verbs.
 - The Nix project's installer's README, and Determinate Systems' installer's
   README, read on 2026-12-04.
 - The operator's decisions of 2026-11-18, 2026-11-20 and 2026-12-04, on the
   factory release's epic in the city's scope.
-- The liaison's answers of 2026-12-04, on the brainstorm's phase bead.
+- The liaison's answers of 2026-12-04 and 2026-12-05, on the brainstorm's
+  phase bead.
+- The outside review of 2026-12-04, made of this spec before its rework,
+  and its triage, on the brainstorm's phase bead.

@@ -1,7 +1,7 @@
 # The light install: one command installs WeForge's factory, and one command removes it
 
 Date: 2026-12-04, reworked on 2026-12-05 for the operator's decisions on the
-Radicle identity. Status: draft. Three points wait on the operator (Waiting
+Radicle identity. Status: draft. Two points wait on the operator (Waiting
 on the operator). Two outside reviews were made, one of the text before
 the rework and one of the reworked text, and what they found is taken in;
 the liaison's approval as the operator's envoy follows. Designed in an envoy
@@ -93,9 +93,9 @@ weforge-commons.
 | On a new key the factory runs in an account of its own, guarded, which the installer makes beside the person's and the uninstall removes. On the person's own identity it runs in their own account on their existing node, ungated, the agents can sign as them, and no separate account is made. | The account keeps the person's credentials out of the workers' reach on the machine; agents can be steered by what they read, and the release's quality is trust. The person who brings their own identity chooses to have the factory work as them. | 2026-12-04, 15:32Z and 18:46Z |
 | A new key is the person's from its making, is kept on their machine, and is never destroyed. The uninstall hands it back with its node's state. On the person's own identity the uninstall leaves their key and node untouched. | A key is a lasting identity, so one made for the person is theirs. | 2026-12-04, 18:46Z |
 | The install offers only a Radicle identity already on the machine: the key in the Radicle profile, with its node. No other SSH key is offered or converted, and the install sees only this machine's profile. | What a person brings is the identity, the key with its node and its history on Radicle. An ordinary SSH key has none there, so making one into an identity gives them nothing a new key does not. | 2026-12-04, 18:49Z |
-| `owner-merge`'s gate of two identities applies to installs on a new key. On the person's own identity the gate does not apply, and what the factory merges there, where its owner has turned its merge on (ADR 0031), it merges as them. | The first reason above. | 2026-12-04, 18:46Z; the qualifier is the liaison's tenth reading |
+| No install needs a second identity. A person has one Radicle identity, theirs, brought or made new: it owns their repositories, signs their agents' work, and gives their word on a merge. On a new key the guard is the separate account and the release's cautious default, that the factory merges nothing until its owner turns its merge on (ADR 0031). How `owner-merge` tells the owner's word from the factory's without a second identity is that feature's to redesign. | The newcomer owns their repository, and WeForge itself runs on one identity. | 2026-12-05, 18:54Z |
 | The release ships no passwordless sudo, and the factory's workers hold only what the factory needs. The gate that the workers hold no administrator's right is the install's on a new key, where the factory has an account of its own. | The release is proven on WeForge's own machine, and its workers hold no root there or in the product. | 2026-11-18, narrowed on 2026-12-05 |
-| On the person's own identity, where the person's account can become administrator without a password, the install says so, naming the rule it found by a check that no remembered password satisfies, and goes on. | That form is ungated, the agents being the person's hands. Where their own account can take root without a password their own sessions already can, and the factory adds no exposure of its own. | 2026-12-05, 18:43Z |
+| On the person's own identity, where the person's account can become administrator without a password, the install says so, naming the rule it found by a check that no remembered password satisfies, and goes on. Its line says plainly what the rule allows, that an unattended agent of the factory, steered by something it read, could become administrator of the machine, and names the two safer paths: require a password for sudo, or choose the new key. The spec states the risk that remains. | That form is ungated, the agents being the person's hands. But the factory runs unattended and reads others' input, which a person's own sessions do not, so the case for going on rests on the person choosing it knowingly. | 2026-12-05, 18:43Z and 18:54Z |
 | Release 1 is a Linux release; macOS is not a platform of it. | The operator has no Mac, so a macOS install could be neither tested nor supported by the one who runs the release's drill. | 2026-12-04 |
 | Where the factory requires Nix and the machine lacks it, the installer installs it. The uninstall removes Nix only where the installer put it there. | The one command provides what the factory requires; the uninstall leaves the machine as it was. | 2026-12-04 |
 | The uninstall removes what the installer made and nothing it found, and never touches the person's own work: their repositories, their cities' records, their keys. | It leaves the machine as it was, and what the factory delivers is theirs. | 2026-12-04 |
@@ -124,13 +124,10 @@ readings were given under, so the sixth, which the operator's decision of
    installed factory. Reason: the release's route gives the person's first
    city to the first run, and the proof only has to show that the installed
    factory runs one.
-2. **Where a person's own Radicle identity comes from.** This reading gave
-   it to the first run, and the factory's own identity to the install. The
-   operator's decision of 2026-12-04 has since made the key the factory
-   signs with the person's, so the install now gives every person an
-   identity. What remains of the reading is the identity a person on a new
-   key gives their own word with, and that waits on the operator (Waiting
-   on the operator, 1).
+2. **Replaced.** It gave the person's own Radicle identity to the first
+   run, and an identity of the factory's own to the install. The operator's
+   decisions of 2026-12-04 and 2026-12-05 replace it: a person has one
+   identity, theirs, and the install gives it to a person who has none.
 3. **The directory the uninstall leaves in the person's home does not break
    "the machine as it was".** Reason: the operator gave that rule together
    with "what the factory delivers is theirs", so what is left is the
@@ -169,48 +166,31 @@ readings were given under, so the sixth, which the operator's decision of
    copy back.** Reason: a worker can overwrite the key it signs with, and
    the operator has a key never destroyed; the administrator could read
    the first copy already, so the second opens nothing new.
-10. **"Ungated", on the person's own identity, speaks to the gate of two
-    identities and not to the factory's own merge.** Whether the factory
-    merges stays its owner's setting, which a released factory ships off
-    (ADR 0031), and what it merges it merges as the person. Reason: the
-    operator's record of 2026-12-04 names the gate and says nothing of ADR
-    0031, and an upgrade or an install never makes a factory bolder than
-    its owner set it. Confirmed by the liaison on 2026-12-05 at 18:31Z.
+10. **"Ungated", on the person's own identity, does not turn the factory's
+    own merge on.** Whether the factory merges stays its owner's setting
+    there too, which a released factory ships off (ADR 0031), and what it
+    merges it merges as the person. Reason: the operator's record names no
+    change to ADR 0031 on that form and keeps its default as the guard on
+    a new key, and an install never makes a factory bolder than its owner
+    set it. Confirmed by the liaison on 2026-12-05 at 18:31Z.
 11. **On the person's own identity the install refuses where the person
     already has a Gas City home, and offers the new key.** Waiting on the
-    operator (Waiting on the operator, 2). Reason, as the design gives it:
+    operator (Waiting on the operator, 1). Reason, as the design gives it:
     the definition's programs are built on Gas City's default home, two
     Gas Cities cannot share it, and the install writes into nothing it
     found. "One command installs" yields for such a person on that form.
 
 ## Waiting on the operator
 
-Three points are with the operator, through the liaison: one question that
-the rework raised, and two choices of this design that are the operator's
-to confirm. Each is marked where it lands in the design.
+Two choices of this design are the operator's to confirm, and are with them
+through the liaison. Each is marked where it lands in the design.
 
-1. **The owner's word on a new key, where the person has no other Radicle
-   identity.** `owner-merge` reads the owner's word from the owner's own
-   identities and refuses the factory's among them. A person who had no
-   identity holds, after the install, only the key the factory signs with.
-   The positions:
-   - The identity they give their own word with is the first run's to make
-     or to explain. The hand recommends it, and the design is written for
-     it.
-   - The install makes it. This changes the design: the install would
-     write a Radicle profile into the person's home on a new key, which it
-     otherwise never does, and the uninstall would leave it, since a key
-     is never destroyed. The anti-goal, the receipt's kinds and the proof's
-     comparison of the machine would each change.
-   - The gate does not apply to them. The factory's own merge would then
-     still be off as a released factory ships it (ADR 0031), as it is on
-     the person's own identity, so this position alone merges nothing.
-2. **The refusal of the person's own identity where they already have a Gas
+1. **The refusal of the person's own identity where they already have a Gas
    City home.** The definition's programs are built on Gas City's default
    home, and two Gas Cities cannot share it, so the design refuses that
    form there and offers the new key (What the install leaves on the
    machine). "One command installs" yields for such a person on that form.
-3. **The command has no `status`.** The present `weforge` command has that
+2. **The command has no `status`.** The present `weforge` command has that
    verb, so the factory's command reports under `check` until the two are
    folded into one (The person's command). A verb is a name the person
    types.
@@ -385,7 +365,7 @@ both forms. They differ in where the factory runs and in what it holds.
 | The key | Made at the install, the person's from its making, held in the factory's account | The person's existing key, where it is |
 | The node | The factory's own, in its account | The person's existing node, as it is |
 | What the workers hold | That key, and what the person hands the factory | Everything the person's account holds |
-| `owner-merge` | Its gate of two identities applies | The gate does not apply; what the factory merges, where its owner has turned its merge on, it merges as the person |
+| The factory's own merge | Off until its owner turns it on (ADR 0031); what it merges it signs with the person's key | The same |
 | When it runs | From boot | With the person's session |
 | In the person's home | Nothing | The factory's profile and its unit, and what the factory makes there as the person |
 | The uninstall | Hands back the key, the node's state and the work, and removes the account | Leaves key, node, cities and repositories where they are |
@@ -597,8 +577,9 @@ the plan, act, check again (library record, 11).
    person has no Gas City home of their own; and whether the person's
    account can become administrator without a password, by a check that a
    password the system still remembers does not satisfy. Where it can, the
-   script names the rule it found, says in step 4 that the workers will be
-   able to use it, and goes on. Where the person's node is not running, it
+   script names the rule it found, says in step 4 what it allows and which
+   two paths are safer (No boundary, on the person's own identity), and
+   goes on if the person consents. Where the person's node is not running, it
    goes on and the closing words say so.
 4. **Shows the person what it will do**: each thing the form makes, in a
    line; Nix's installer named with its version where Nix will be
@@ -798,23 +779,35 @@ Where it reads the account's home, at the handover, it reads as the account,
 follows no link out of it, and takes no repository's own configuration or
 hooks with it.
 
-**What the person hands it, knowingly.** Beside the key, two things, both
-acts of the first run and named here so that the account of the boundary is
-whole. The first is a harness login, made inside the factory's account,
-which the workers then hold because the factory cannot work without it. It
-is a subscription that agents use unattended, and the providers' terms for
-that use are an open matter of the release's own check of licenses and
-terms, which this feature does not settle. The second is the standing of
-delegate on a repository.
+**What the person hands it, knowingly.** Beside the key, one thing, an act
+of the first run and named here so that the account of the boundary is
+whole: a harness login, made inside the factory's account, which the
+workers then hold because the factory cannot work without it. It is a
+subscription that agents use unattended, and the providers' terms for that
+use are an open matter of the release's own check of licenses and terms,
+which this feature does not settle.
 
 **The key.** The person's new key rests in the account's home without a
 passphrase, since a node that starts with nobody present cannot be asked
 for one, and the workers can use it. That is what the form means: the
-agents sign the person's work with a key that is the person's. A steered
-worker can sign with it whatever that key may sign. It opens nothing else
-of the person's. A worker could also overwrite it, so the administrator
-keeps a copy from its making, in the install's directory and readable by
-the administrator alone. That copy is what the uninstall hands back.
+agents sign the person's work with a key that is the person's. It is the
+person's one identity: it owns their repositories on Radicle and gives
+their word on a merge, and no second identity stands beside it.
+
+So the account guards the machine and everything else of the person's, and
+it does not guard what the key itself may sign. A steered worker can sign
+with it whatever that key may sign, a change to the main branch of a
+repository the key owns among it. What stands against that is the
+release's cautious default, under which the factory's own programs merge
+nothing until the owner turns its merge on (ADR 0031), and the review and
+the checks a change passes on its way. A worker that was steered past the
+factory's programs is not held by them. The spec, the site and the closing
+words say this with what the separation does not cover. The key opens
+nothing else of the person's.
+
+A worker could also overwrite the key, so the administrator keeps a copy
+from its making, in the install's directory and readable by the
+administrator alone. That copy is what the uninstall hands back.
 
 **What the separation does not cover.** The spec, the site and the closing
 words say this alike.
@@ -830,6 +823,8 @@ words say this alike.
   the system asking for a password.
 - What the uninstall hands back. It was written by the factory's workers,
   and the person opens it as they would anything an agent wrote.
+- What the person's key may sign. The workers hold it, and a repository it
+  owns is theirs to change with it.
 - A machine where the workers could become administrator. The installer
   gives them no road to it, and the release's gate that the workers hold no
   root is what holds the rest.
@@ -845,9 +840,8 @@ their Radicle key, with which they sign as the person. Nothing is guarded.
 This is the form the person chose, and the line beside the choice says it
 before they choose.
 
-`owner-merge` reads no second identity on this form, and its gate of two
-identities does not apply: the factory's identity and its owner's are one.
-Whether the factory merges at all stays its owner's setting, which a
+As on a new key, the person has one identity and no second stands beside
+it. Whether the factory merges at all stays its owner's setting, which a
 released factory ships off (ADR 0031) and this feature does not change.
 What it merges, where its owner has turned that on, it merges as the
 person.
@@ -866,9 +860,20 @@ factory signs while the person's key is unlocked for their own session, and
 
 Where the person's account can become administrator without a password,
 the workers can too. The install ships no such rule and removes none it
-finds. It names the rule before the person consents, the closing words
-repeat it, and `weforge check` reports it. The release's gate that the
-workers hold no administrator's right is the install's on a new key.
+finds. Before the person consents it names the rule it found and says
+plainly what it allows: an unattended agent of the factory, steered by
+something it read, could become administrator of the machine. It names the
+two safer paths, to require a password for sudo or to choose the new key,
+and goes on if the person does. The closing words repeat it, and `weforge
+check` reports it.
+
+The risk that remains is stated here as it is. On such a machine one page,
+one issue or one file that a worker reads and is steered by can cost the
+person the whole machine, and nothing of this feature's stands in the way.
+A person's own sessions on that machine carry the same rule, but they are
+attended and the factory's are not. The release's gate that the workers
+hold no administrator's right is the install's on a new key, and on this
+form the person chooses knowingly.
 
 ### The person's command
 
@@ -1132,7 +1137,7 @@ are where they were, and where the kept directory is.
 
 ### The seams
 
-This feature ends where another's work begins in eight places. Each is
+This feature ends where another's work begins in nine places. Each is
 stated as what this feature gives and what it expects, so that the other
 feature's handover inherits it.
 
@@ -1154,21 +1159,18 @@ feature's handover inherits it.
    configuration, is answered by the account on a new key and stays open on
    the person's own identity.
 2. **The first run.** It receives a running, empty factory that signs with
-   a key of the person's, and a command on which to build its own. It owns:
-   the provider and the harness login, made in the factory's account on a
-   new key; on the person's own identity, which harness configuration the
-   factory's sessions read; how a node of the person's own and the
-   factory's node meet; the owner's identities written into the factory's
-   settings for Radicle, which `owner-merge` expects of the install and
-   which falls to the first run because the install makes no city; the
-   first city; making the factory's key a delegate of a repository; whether
-   and how a person turns on the factory's own merge, which a released
-   factory ships off in both forms (ADR 0031); and the next step that the
-   install's closing words name. What it owes a person
-   on a new key who has no other identity, so that they can give the
-   owner's word, waits on the operator (Waiting on the operator, 1). It no
-   longer owes the uninstall an act that takes the factory out of a
-   repository's delegates: the key stays the person's.
+   the person's one identity, and a command on which to build its own. It
+   owns: the provider and the harness login, made in the factory's account
+   on a new key; on the person's own identity, which harness configuration
+   the factory's sessions read; how a node of the person's own and the
+   factory's node meet, where a person on a new key has both; the first
+   city; the person's repositories on Radicle, which their one identity
+   owns; how a person on a new key acts with that identity by their own
+   hand, since it rests in the factory's account; whether and how a person
+   turns on the factory's own merge, which a released factory ships off in
+   both forms (ADR 0031); and the next step that the install's closing
+   words name. It owes the install no second identity and the uninstall no
+   act on a repository's delegates: the key stays the person's.
 3. **The release.** For each release it makes, signs and publishes the
    statement, with the hash of every path, and the pointer to the newest;
    it names the signers that the script and the installed command carry;
@@ -1196,6 +1198,14 @@ feature's handover inherits it.
 8. **The present `weforge` command.** A change folds it into the factory's
    before Release 1, and that change is not this feature's. Until then the
    two share a name on a machine that holds both (The person's command).
+9. **`owner-merge`.** It was designed on two identities, the factory's and
+   its owner's, and tells the owner's word from the factory's by who
+   signed. No install now has a second identity. How it tells the two
+   apart under one identity is that feature's to redesign (ADR 0034), and
+   is a known consequence of the operator's decision of 2026-12-05, not
+   the install's to settle. Until it is redesigned the factory reads a
+   proposal's state and not its owner's word, as `owner-merge` already
+   has it where the two identities are one.
 
 ### The records
 
@@ -1203,9 +1213,10 @@ feature's handover inherits it.
   ADR 0033 foresees, and ADR 0033 and ADR 0025 with it. It records: on
   Radicle the factory signs with a key that is the person's, one they
   brought or one the install made for them, which takes the place of ADR
-  0033's node identity of the factory's own; on a new key the factory runs
-  in an account of its own, which the install makes and the uninstall
-  removes, and on the person's own identity it runs as them; a key is
+  0033's node identity of the factory's own, and is the person's one
+  identity; on a new key the factory runs in an account of its own, which
+  the install makes and the uninstall removes, and on the person's own
+  identity it runs as them; a key is
   never destroyed, and the uninstall hands back one the install made; the
   uninstall removes what the installer made and nothing it found; Nix is
   installed where absent and removed only where the install put it and
@@ -1215,9 +1226,9 @@ feature's handover inherits it.
   statement, which names the revision, where ADR 0025 has the tag's
   signature. Each entry carries the operator's reason and date, or is
   marked as the liaison's reading until the operator has read Answered
-  from silence. It notes for ADR 0034 and `owner-merge` that an install on
-  the person's own identity is the case in which the factory's identity
-  and its owner's are one, now by the person's choice.
+  from silence. It notes for ADR 0034 and `owner-merge` that no install has
+  a second identity, so the factory's identity and its owner's are one in
+  both forms, by the operator's decision of 2026-12-05.
 - **weforge-method**, one record in the pack's series, for the mechanism: a
   short script and then a program of the definition; the receipt as the
   uninstall's only list; trust taken from the signed statement and its
@@ -1433,8 +1444,7 @@ number.
   lines (The seams, 1); the script and its generation; the command; the
   upgrade; the proof's harness and its runs; the README's and the delivery
   document's account of installing, which replace the steps by hand for an
-  adopter; `owner-merge`'s documents, where they say when a light install
-  on Radicle reads its owner's word; and the pack's record.
+  adopter; and the pack's record.
 - **weforge-infra**: the seed's guest serves `/releases/weforge-factory/`
   from the directory it serves releases from, and the release publishing
   procedure names it.
@@ -1459,22 +1469,23 @@ The feature is complete when:
 
 ## Left to the Mayor
 
-- **The operator's answers to the three points** under Waiting on the
+- **The operator's answers to the two points** under Waiting on the
   operator enter this spec before its approval.
 - **Checks on the forge** are opened as a feature of their own, after this
   one, by the operator's decision of 2026-12-04.
 - **The first run's handover** takes the list under The seams. The liaison
   writes it.
+- **`owner-merge`'s redesign for one identity** is opened as work of that
+  feature's own (The seams, 9).
 - **The release's and the site's follow-up's handovers** take theirs.
 - **`factory-definition`'s open plan** gains the definition's additions and
   the account contract's changed lines, or this feature's parts carry them,
   as the plan settles with the part that is in flight.
 - **The finding on Dolt's home** closes when this spec merges. **The
-  release's task on a stranger's Radicle identity** is met by the install
-  for the key the factory signs with; what remains of it follows the
-  operator's answer to the second question. **The finding that a delegate's
-  removal takes the node's own acceptance** no longer bears on the
-  uninstall, and passes to whichever feature removes a delegate.
+  release's task on a stranger's Radicle identity** is met by the install,
+  which gives a person with none their one identity. **The finding that a
+  delegate's removal takes the node's own acceptance** no longer bears on
+  the uninstall, and passes to whichever feature removes a delegate.
 - **The dependency of the build**: which part of `factory-definition` lets
   the definition install into an account is named at the plan.
 

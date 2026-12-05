@@ -93,7 +93,7 @@ weforge-commons.
 | On a new key the factory runs in an account of its own, guarded, which the installer makes beside the person's and the uninstall removes. On the person's own identity it runs in their own account on their existing node, ungated, the agents can sign as them, and no separate account is made. | The account keeps the person's credentials out of the workers' reach on the machine; agents can be steered by what they read, and the release's quality is trust. The person who brings their own identity chooses to have the factory work as them. | 2026-12-04, 15:32Z and 18:46Z |
 | A new key is the person's from its making, is kept on their machine, and is never destroyed. The uninstall hands it back with its node's state. On the person's own identity the uninstall leaves their key and node untouched. | A key is a lasting identity, so one made for the person is theirs. | 2026-12-04, 18:46Z |
 | The install offers only a Radicle identity already on the machine: the key in the Radicle profile, with its node. No other SSH key is offered or converted, and the install sees only this machine's profile. | What a person brings is the identity, the key with its node and its history on Radicle. An ordinary SSH key has none there, so making one into an identity gives them nothing a new key does not. | 2026-12-04, 18:49Z |
-| `owner-merge`'s gate of two identities applies to installs on a new key. On the person's own identity the factory merges as them. | The first reason above. | 2026-12-04, 18:46Z |
+| `owner-merge`'s gate of two identities applies to installs on a new key. On the person's own identity the gate does not apply, and what the factory merges there, where its owner has turned its merge on (ADR 0031), it merges as them. | The first reason above. | 2026-12-04, 18:46Z; the qualifier is the liaison's tenth reading |
 | The release ships no passwordless sudo, and the factory's workers hold only what the factory needs. | The release is proven on WeForge's own machine, and its workers hold no root there or in the product. | 2026-11-18 |
 | Release 1 is a Linux release; macOS is not a platform of it. | The operator has no Mac, so a macOS install could be neither tested nor supported by the one who runs the release's drill. | 2026-12-04 |
 | Where the factory requires Nix and the machine lacks it, the installer installs it. The uninstall removes Nix only where the installer put it there. | The one command provides what the factory requires; the uninstall leaves the machine as it was. | 2026-12-04 |
@@ -168,28 +168,58 @@ readings were given under, so the sixth, which the operator's decision of
    copy back.** Reason: a worker can overwrite the key it signs with, and
    the operator has a key never destroyed; the administrator could read
    the first copy already, so the second opens nothing new.
+10. **"Ungated", on the person's own identity, speaks to the gate of two
+    identities and not to the factory's own merge.** Whether the factory
+    merges stays its owner's setting, which a released factory ships off
+    (ADR 0031), and what it merges it merges as the person. Reason: the
+    operator's record of 2026-12-04 names the gate and says nothing of ADR
+    0031, and an upgrade or an install never makes a factory bolder than
+    its owner set it. Confirmed by the liaison on 2026-12-05 at 18:31Z.
+11. **On the person's own identity the install refuses where the person
+    already has a Gas City home, and offers the new key.** Waiting on the
+    operator (Waiting on the operator, 3). Reason, as the design gives it:
+    the definition's programs are built on Gas City's default home, two
+    Gas Cities cannot share it, and the install writes into nothing it
+    found. "One command installs" yields for such a person on that form.
 
 ## Waiting on the operator
 
 Four points are with the operator, through the liaison: two questions that
 the rework raised, and two choices of this design that are the operator's
-to confirm. Each is marked where it lands in the design. None changes the
-design's structure.
+to confirm. Each is marked where it lands in the design.
 
 1. **The workers and administrator's rights on the person's own identity.**
    There the workers run as the person. Where the person's account can
    become administrator without a password, the workers can too, and the
    operator's decision of 2026-11-18 has the factory's workers hold no root
-   in the product. The positions: the install refuses the person's own
-   identity on such a machine and offers the new key; or it says what it
-   found and goes on; or it checks nothing. The hand recommends the first.
+   in the product. The positions:
+   - The install refuses the person's own identity on such a machine and
+     offers the new key. The hand recommends it. The default account of
+     many rented machines' images has such a rule, so this position refuses
+     that form there. Its check must not be satisfied by a password the
+     system still remembers from a moment before.
+   - The install says what it found and goes on.
+   - The install checks nothing.
+
+   The second and third leave an install on which the workers can hold
+   root. They stand only if the release's gate is narrowed to installs on
+   a new key, which is the operator's to say.
 2. **The owner's word on a new key, where the person has no other Radicle
    identity.** `owner-merge` reads the owner's word from the owner's own
    identities and refuses the factory's among them. A person who had no
    identity holds, after the install, only the key the factory signs with.
-   The positions: the identity they give their own word with is the first
-   run's to make or to explain; or the install makes it; or the gate does
-   not apply to them. The hand recommends the first.
+   The positions:
+   - The identity they give their own word with is the first run's to make
+     or to explain. The hand recommends it, and the design is written for
+     it.
+   - The install makes it. This changes the design: the install would
+     write a Radicle profile into the person's home on a new key, which it
+     otherwise never does, and the uninstall would leave it, since a key
+     is never destroyed. The anti-goal, the receipt's kinds and the proof's
+     comparison of the machine would each change.
+   - The gate does not apply to them. The factory's own merge would then
+     still be off as a released factory ships it (ADR 0031), as it is on
+     the person's own identity, so this position alone merges nothing.
 3. **The refusal of the person's own identity where they already have a Gas
    City home.** The definition's programs are built on Gas City's default
    home, and two Gas Cities cannot share it, so the design refuses that
@@ -365,12 +395,12 @@ both forms. They differ in where the factory runs and in what it holds.
 
 | | On a new key | On the person's own identity |
 | --- | --- | --- |
-| Who gets it | A person with no Radicle identity on the machine, with no question; a person with one, who chooses it | A person with a Radicle identity on the machine, who chooses it |
+| Who gets it | A person with no Radicle identity on the machine, with no question; a person with one, who chooses it | A person with a Radicle identity on the machine, who chooses it, and who has no Gas City home of their own (waiting on the operator) |
 | The account | `weforge-factory`, made by the install | The person's own |
 | The key | Made at the install, the person's from its making, held in the factory's account | The person's existing key, where it is |
 | The node | The factory's own, in its account | The person's existing node, as it is |
 | What the workers hold | That key, and what the person hands the factory | Everything the person's account holds |
-| `owner-merge` | Its gate of two identities applies | The gate does not apply; what the factory merges, it merges as the person |
+| `owner-merge` | Its gate of two identities applies | The gate does not apply; what the factory merges, where its owner has turned its merge on, it merges as the person |
 | When it runs | From boot | With the person's session |
 | In the person's home | Nothing | The factory's profile and its unit, and what the factory makes there as the person |
 | The uninstall | Hands back the key, the node's state and the work, and removes the account | Leaves key, node, cities and repositories where they are |
@@ -620,8 +650,10 @@ the plan, act, check again (library record, 11).
     turns its lingering on, waits until the account's own service manager
     is up, and then, acting as the account: sets the factory's profile;
     links, enables and starts the supervisor's unit; sets the Dolt and git
-    identity; and last makes the person's new key and starts the node (The
-    person's key and the node). On the person's own identity it makes no
+    identity; and makes the person's new key and starts the node (The
+    person's key and the node). The key is the last thing this step makes
+    before the node, after everything else of the step has succeeded, and
+    before steps 11 and 12. On the person's own identity it makes no
     account. It first confirms that the factory's own Radicle tools work
     with the person's node, where that node runs, and a failure here undoes
     the install like any other. Then, acting as the person: it sets the
@@ -986,8 +1018,10 @@ the person's key and work are in their hands.
    run neither repeats nor overwrites it. If the handover or its check
    fails, the uninstall stops and says what failed, and the account is
    whole and can be started again.
-4. **It removes**, marking each in the receipt: the account's lingering;
-   whatever the account owns in the system's temporary directories; the
+4. **It removes**, marking each in the receipt: the account's lingering,
+   after which it ends any session of the account's that remains and waits
+   until none does, since an account in use cannot be removed; whatever
+   the account owns in the system's temporary directories; the
    account, with its home and its memberships; the factory's roots; the
    factory's packages the receipt names, together, each only if nothing
    else on the machine now uses it, and it says which it left for that
@@ -1120,7 +1154,8 @@ feature's handover inherits it.
    account contract changes in these lines: lingering is the install's to
    turn on, on a new key, where the plan has it the person's on a trial;
    the node's unit and its links, and the Radicle home, are added for a new
-   key; the Dolt identity is made by the install; how a session finds the
+   key; the Dolt identity is made by the install, and so, on a new key, is a
+   git identity that names the factory; how a session finds the
    factory's programs is the command's, and no shell's startup file; and
    each entry gains a mark saying whether it is the person's to keep at an
    uninstall. The definition's non-goal named for this
@@ -1247,24 +1282,29 @@ points at them. On each system:
 - **On the person's own identity.** With a Radicle profile and a node made
   for the test, and a `~/.dolt` put there before the install, the install
   asks, and the answer is given. No account is made, and the person's
-  lingering is as it was. The person's Radicle profile is byte for byte
-  the same before and after the install. The scratch city comes up, and
-  the factory signs with the person's key, once with a key that has no
-  passphrase and once with one unlocked for the person's session; with the
-  key locked, `check` says the factory cannot sign. `stop` leaves the
-  person's node running. After a restart the factory is down until the
-  person logs in. The upgrade, the rollback and an install and an
-  uninstall cut short are run on this form too. Uninstall. The person's
-  profile, key and node are byte for byte the same before and after the
-  uninstall, the `~/.dolt` is untouched, and the record equals the first
-  but for the kept directory and what the person's node gained while the
-  factory worked. With a `~/.gc` put there first, a node that is stopped,
-  and a node the factory's tools do not work with, the install on this
-  form refuses, goes on and says so, and undoes itself, in that order.
+  lingering is as it was. The scratch city comes up, and the factory signs
+  with the person's key, once with a key that has no passphrase and once
+  with one unlocked for the person's session; with the key locked, `check`
+  says the factory cannot sign. `stop` leaves the person's node running.
+  After a restart the factory is down until the person logs in. The
+  upgrade, the rollback and an install and an uninstall cut short are run
+  on this form too. Uninstall. The `~/.dolt` is untouched, and the record
+  equals the first but for the kept directory and what the person's node
+  gained while the factory worked. With a `~/.gc` put there first, a node
+  that is stopped, and a node the factory's tools do not work with, the
+  install on this form refuses, goes on and says so, and undoes itself, in
+  that order.
 - **On a new key beside an identity of the person's own.** With the same
   profile and node, and the other answer given, the factory's node and the
-  person's run side by side, and the person's profile, key and node are
-  byte for byte the same after the install and after the uninstall.
+  person's run side by side.
+- **What of the person's Radicle is compared, in both of these.** A running
+  node writes to its own databases without anyone's act, so the node is
+  not compared byte for byte. The person's key and the settings of their
+  profile are, across the install and across the uninstall. The node is
+  compared by what can be held: its identity, its settings, and the refs
+  of its repositories as the person left them, none of which the install
+  or the uninstall may change. What the factory's own work added to the
+  node on the person's own identity is the work, and is expected.
 - **With Nix already there**, once as that system's own package where it has
   one and once as the Nix project's installer leaves it. After install and
   uninstall, that Nix, its settings and every package and root it held are

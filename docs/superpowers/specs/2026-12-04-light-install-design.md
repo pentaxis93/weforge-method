@@ -1,7 +1,7 @@
 # The light install: one command installs WeForge's factory, and one command removes it
 
 Date: 2026-12-04, reworked on 2026-12-05 for the operator's decisions on the
-Radicle identity. Status: draft. Two questions wait on the operator (Waiting
+Radicle identity. Status: draft. Four points wait on the operator (Waiting
 on the operator). Two outside reviews were made, one of the text before
 the rework and one of the reworked text, and what they found is taken in;
 the liaison's approval as the operator's envoy follows. Designed in an envoy
@@ -163,11 +163,17 @@ readings were given under, so the sixth, which the operator's decision of
    how the whole account behaves, beyond the factory, on the install meant
    to touch least of theirs; and a key with a passphrase cannot sign until
    the person is there, so a factory up at boot would gain nothing.
+9. **On a new key the administrator keeps a copy of the person's key from
+   its making, outside the factory's account, and the uninstall hands that
+   copy back.** Reason: a worker can overwrite the key it signs with, and
+   the operator has a key never destroyed; the administrator could read
+   the first copy already, so the second opens nothing new.
 
 ## Waiting on the operator
 
-Two questions that the rework raised are with the operator, through the
-liaison. Each is marked where it lands in the design. Neither changes the
+Four points are with the operator, through the liaison: two questions that
+the rework raised, and two choices of this design that are the operator's
+to confirm. Each is marked where it lands in the design. None changes the
 design's structure.
 
 1. **The workers and administrator's rights on the person's own identity.**
@@ -184,6 +190,15 @@ design's structure.
    The positions: the identity they give their own word with is the first
    run's to make or to explain; or the install makes it; or the gate does
    not apply to them. The hand recommends the first.
+3. **The refusal of the person's own identity where they already have a Gas
+   City home.** The definition's programs are built on Gas City's default
+   home, and two Gas Cities cannot share it, so the design refuses that
+   form there and offers the new key (What the install leaves on the
+   machine). "One command installs" yields for such a person on that form.
+4. **The command has no `status`.** The present `weforge` command has that
+   verb, so the factory's command reports under `check` until the two are
+   folded into one (The person's command). A verb is a name the person
+   types.
 
 ## Goals
 
@@ -497,7 +512,9 @@ on the machine, as the receipt names it, and the installed command does the
 same at an upgrade. This does not show that a newer release exists: a
 server that keeps serving the release a machine already has cannot be told
 from one with nothing newer. The upgrade therefore prints the date of the
-statement it found, and the spec claims no more than this.
+statement it found, and the spec claims no more than this. It is a known
+limit of this release: a statement that lapses unless its signers renew it
+would close it, and is a later release's to weigh.
 
 **The script is generated.** The flake builds it from one source with the
 signers and the version as inputs, so the product's script carries the
@@ -1408,7 +1425,7 @@ The feature is complete when:
 
 ## Left to the Mayor
 
-- **The operator's answers to the two questions** under Waiting on the
+- **The operator's answers to the four points** under Waiting on the
   operator enter this spec before its approval.
 - **Checks on the forge** are opened as a feature of their own, after this
   one, by the operator's decision of 2026-12-04.

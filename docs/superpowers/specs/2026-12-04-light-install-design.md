@@ -1,7 +1,7 @@
 # The light install: one command installs WeForge's factory, and one command removes it
 
 Date: 2026-12-04, reworked on 2026-12-05 for the operator's decisions on the
-Radicle identity. Status: draft. Two points wait on the operator (Waiting
+Radicle identity. Status: draft. One point waits on the operator (Waiting
 on the operator). Two outside reviews were made, one of the text before
 the rework and one of the reworked text, and what they found is taken in;
 the liaison's approval as the operator's envoy follows. Designed in an envoy
@@ -94,6 +94,7 @@ weforge-commons.
 | A new key is the person's from its making, is kept on their machine, and is never destroyed. The uninstall hands it back with its node's state. On the person's own identity the uninstall leaves their key and node untouched. | A key is a lasting identity, so one made for the person is theirs. | 2026-12-04, 18:46Z |
 | The install offers only a Radicle identity already on the machine: the key in the Radicle profile, with its node. No other SSH key is offered or converted, and the install sees only this machine's profile. | What a person brings is the identity, the key with its node and its history on Radicle. An ordinary SSH key has none there, so making one into an identity gives them nothing a new key does not. | 2026-12-04, 18:49Z |
 | No install needs a second identity. A person has one Radicle identity, theirs, brought or made new: it owns their repositories, signs their agents' work, and gives their word on a merge. On a new key the guard is the separate account and the release's cautious default, that the factory merges nothing until its owner turns its merge on (ADR 0031). How `owner-merge` tells the owner's word from the factory's without a second identity is that feature's to redesign. | The newcomer owns their repository, and WeForge itself runs on one identity. | 2026-12-05, 18:54Z |
+| Where the person already runs a Gas City of their own, the install refuses the form on their own identity and offers the new key, which installs there beside it. "One command installs" yields for that person on that form. | Both would claim Gas City's one home and its supervisor's port. Very few people run a Gas City of their own, and they are experienced enough to choose. Making the two coexist moves Gas City's home, which breaks the definition's wrapper and unit, and is a later release's work. | 2026-12-05, 18:56Z |
 | The release ships no passwordless sudo, and the factory's workers hold only what the factory needs. The gate that the workers hold no administrator's right is the install's on a new key, where the factory has an account of its own. | The release is proven on WeForge's own machine, and its workers hold no root there or in the product. | 2026-11-18, narrowed on 2026-12-05 |
 | On the person's own identity, where the person's account can become administrator without a password, the install says so, naming the rule it found by a check that no remembered password satisfies, and goes on. Its line says plainly what the rule allows, that an unattended agent of the factory, steered by something it read, could become administrator of the machine, and names the two safer paths: require a password for sudo, or choose the new key. The spec states the risk that remains. | That form is ungated, the agents being the person's hands. But the factory runs unattended and reads others' input, which a person's own sessions do not, so the case for going on rests on the person choosing it knowingly. | 2026-12-05, 18:43Z and 18:54Z |
 | Release 1 is a Linux release; macOS is not a platform of it. | The operator has no Mac, so a macOS install could be neither tested nor supported by the one who runs the release's drill. | 2026-12-04 |
@@ -173,24 +174,16 @@ readings were given under, so the sixth, which the operator's decision of
     change to ADR 0031 on that form and keeps its default as the guard on
     a new key, and an install never makes a factory bolder than its owner
     set it. Confirmed by the liaison on 2026-12-05 at 18:31Z.
-11. **On the person's own identity the install refuses where the person
-    already has a Gas City home, and offers the new key.** Waiting on the
-    operator (Waiting on the operator, 1). Reason, as the design gives it:
-    the definition's programs are built on Gas City's default home, two
-    Gas Cities cannot share it, and the install writes into nothing it
-    found. "One command installs" yields for such a person on that form.
+11. **Decided.** It had the install refuse the person's own identity beside
+    a Gas City home of the person's own. The operator decided so on
+    2026-12-05, and it stands in the table above.
 
 ## Waiting on the operator
 
-Two choices of this design are the operator's to confirm, and are with them
-through the liaison. Each is marked where it lands in the design.
+One choice of this design is the operator's to confirm, and is with them
+through the liaison.
 
-1. **The refusal of the person's own identity where they already have a Gas
-   City home.** The definition's programs are built on Gas City's default
-   home, and two Gas Cities cannot share it, so the design refuses that
-   form there and offers the new key (What the install leaves on the
-   machine). "One command installs" yields for such a person on that form.
-2. **The command has no `status`.** The present `weforge` command has that
+1. **The command has no `status`.** The present `weforge` command has that
    verb, so the factory's command reports under `check` until the two are
    folded into one (The person's command). A verb is a name the person
    types.
@@ -360,7 +353,7 @@ both forms. They differ in where the factory runs and in what it holds.
 
 | | On a new key | On the person's own identity |
 | --- | --- | --- |
-| Who gets it | A person with no Radicle identity on the machine, with no question; a person with one, who chooses it | A person with a Radicle identity on the machine, who chooses it, and who has no Gas City home of their own (waiting on the operator) |
+| Who gets it | A person with no Radicle identity on the machine, with no question; a person with one, who chooses it | A person with a Radicle identity on the machine, who chooses it, and who runs no Gas City of their own |
 | The account | `weforge-factory`, made by the install | The person's own |
 | The key | Made at the install, the person's from its making, held in the factory's account | The person's existing key, where it is |
 | The node | The factory's own, in its account | The person's existing node, as it is |
@@ -543,9 +536,7 @@ the plan, act, check again (library record, 11).
    then left no handle on the person's terminal; the tools
    the script itself calls, `curl` and `ssh-keygen` among them; room on the
    disk for the factory's stated size; no receipt of an install made for
-   another person; the port the factory's supervisor listens on free, since
-   a Gas City of the person's own may hold it; and, where Nix is present,
-   that it runs a daemon and is
+   another person; and, where Nix is present, that it runs a daemon and is
    at least the version the statement names. A Nix without a daemon belongs
    to one account and serves no other, and a Nix that was found is never
    changed. A check that fails stops the install with one sentence that
@@ -616,7 +607,9 @@ the plan, act, check again (library record, 11).
 
 10. **Places the factory.** On a new key it makes the account and its home,
     turns its lingering on, waits until the account's own service manager
-    is up, and then, acting as the account: sets the factory's profile;
+    is up, and then, acting as the account: gives the factory's supervisor
+    a port of its own where a Gas City of the person's own holds the usual
+    one, so that the two run side by side; sets the factory's profile;
     links, enables and starts the supervisor's unit; sets the Dolt and git
     identity; and makes the person's new key and starts the node (The
     person's key and the node). The key is the last thing this step makes
@@ -698,7 +691,8 @@ Below that it lists each thing made, with its kind, what identifies it, and
 whether it is intended, made or removed. The kinds are: Nix; the directory;
 the account, with whatever it owns in the system's temporary directories;
 a membership of a group; lingering; the packages added to the store; the
-person's command; the node's port; the kept directory, with its place and
+person's command; the node's port and the supervisor's; the kept
+directory, with its place and
 its state, in both forms; and, on the person's own identity, the profile,
 the unit's links, and each place of the account contract and each
 directory made above one, with whether it existed before. The form admits a
@@ -1146,7 +1140,8 @@ feature's handover inherits it.
    definition: the unit of the factory's Radicle node; the installer
    program; the person's command; the receipt's form; Nix's own tools
    within the factory's reach, which the definition's upgrade calls by
-   name; and a way to stop everything of the factory's that runs. The
+   name; a way to stop everything of the factory's that runs; and a way
+   for the install to give the supervisor a port. The
    account contract changes in these lines: lingering is the install's to
    turn on, on a new key, where the plan has it the person's on a trial;
    the node's unit and its links, and the Radicle home, are added for a new
@@ -1321,9 +1316,12 @@ points at them. On each system:
   access list; an account of the factory's name that no install made; a Nix
   too old, without a daemon, or one that would trust the account; a person
   who is no administrator; a second install; too little room; no terminal
-  without `--yes`, and without `--identity` where an identity is found; a
-  port the supervisor needs already held. Each leaves the record
-  unchanged.
+  without `--yes`, and without `--identity` where an identity is found.
+  Each leaves the record unchanged.
+- **Beside a Gas City of the person's own**, running in the person's
+  account: the install on a new key comes up beside it, on a port of its
+  own, and the person's Gas City and its home are as they were after the
+  install and after the uninstall.
 - **The chain of trust**, against the test's server: a path in the cache
   whose contents differ from the statement's hash, though the cache signed
   it, is refused before anything of it runs; a path the cache says the
@@ -1469,8 +1467,8 @@ The feature is complete when:
 
 ## Left to the Mayor
 
-- **The operator's answers to the two points** under Waiting on the
-  operator enter this spec before its approval.
+- **The operator's answer to the one point** under Waiting on the
+  operator enters this spec before its approval.
 - **Checks on the forge** are opened as a feature of their own, after this
   one, by the operator's decision of 2026-12-04.
 - **The first run's handover** takes the list under The seams. The liaison
@@ -1510,8 +1508,8 @@ The feature is complete when:
   runs.** Where it does, the statement names it and the script hands it
   over. **And what that installer leaves when it is cut at each of its
   acts**, by a trial, with what a second run can then finish.
-- **The port the factory's supervisor listens on**, and how the script
-  learns it before the factory is fetched.
+- **The supervisor's port**: how the install finds the usual one held and
+  gives the factory's supervisor another.
 - **The form of the handed-back Radicle home**, shown by a node started on
   it; and the form of a worktree's uncommitted state.
 - **How large a handover is allowed to be** before the uninstall says how

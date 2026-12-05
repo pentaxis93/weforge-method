@@ -177,6 +177,12 @@ readings were given under, so the sixth, which the operator's decision of
 11. **Decided.** It had the install refuse the person's own identity beside
     a Gas City home of the person's own. The operator decided so on
     2026-12-05, and it stands in the table above.
+12. **On a new key beside a Gas City of the person's own, the factory's
+    supervisor takes a port of its own, and the install does not refuse
+    for the usual port being held.** Reason: the operator chose that the
+    new key is what such a person is offered, so it has to install there;
+    the person's Gas City holds the usual port, and the account's own home
+    already keeps everything else apart.
 
 ## Waiting on the operator
 

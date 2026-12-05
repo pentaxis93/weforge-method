@@ -1,7 +1,7 @@
 # The light install: one command installs WeForge's factory, and one command removes it
 
 Date: 2026-12-04, reworked on 2026-12-05 for the operator's decisions on the
-Radicle identity. Status: draft. Four points wait on the operator (Waiting
+Radicle identity. Status: draft. Three points wait on the operator (Waiting
 on the operator). Two outside reviews were made, one of the text before
 the rework and one of the reworked text, and what they found is taken in;
 the liaison's approval as the operator's envoy follows. Designed in an envoy
@@ -94,7 +94,8 @@ weforge-commons.
 | A new key is the person's from its making, is kept on their machine, and is never destroyed. The uninstall hands it back with its node's state. On the person's own identity the uninstall leaves their key and node untouched. | A key is a lasting identity, so one made for the person is theirs. | 2026-12-04, 18:46Z |
 | The install offers only a Radicle identity already on the machine: the key in the Radicle profile, with its node. No other SSH key is offered or converted, and the install sees only this machine's profile. | What a person brings is the identity, the key with its node and its history on Radicle. An ordinary SSH key has none there, so making one into an identity gives them nothing a new key does not. | 2026-12-04, 18:49Z |
 | `owner-merge`'s gate of two identities applies to installs on a new key. On the person's own identity the gate does not apply, and what the factory merges there, where its owner has turned its merge on (ADR 0031), it merges as them. | The first reason above. | 2026-12-04, 18:46Z; the qualifier is the liaison's tenth reading |
-| The release ships no passwordless sudo, and the factory's workers hold only what the factory needs. | The release is proven on WeForge's own machine, and its workers hold no root there or in the product. | 2026-11-18 |
+| The release ships no passwordless sudo, and the factory's workers hold only what the factory needs. The gate that the workers hold no administrator's right is the install's on a new key, where the factory has an account of its own. | The release is proven on WeForge's own machine, and its workers hold no root there or in the product. | 2026-11-18, narrowed on 2026-12-05 |
+| On the person's own identity, where the person's account can become administrator without a password, the install says so, naming the rule it found by a check that no remembered password satisfies, and goes on. | That form is ungated, the agents being the person's hands. Where their own account can take root without a password their own sessions already can, and the factory adds no exposure of its own. | 2026-12-05, 18:43Z |
 | Release 1 is a Linux release; macOS is not a platform of it. | The operator has no Mac, so a macOS install could be neither tested nor supported by the one who runs the release's drill. | 2026-12-04 |
 | Where the factory requires Nix and the machine lacks it, the installer installs it. The uninstall removes Nix only where the installer put it there. | The one command provides what the factory requires; the uninstall leaves the machine as it was. | 2026-12-04 |
 | The uninstall removes what the installer made and nothing it found, and never touches the person's own work: their repositories, their cities' records, their keys. | It leaves the machine as it was, and what the factory delivers is theirs. | 2026-12-04 |
@@ -129,7 +130,7 @@ readings were given under, so the sixth, which the operator's decision of
    signs with the person's, so the install now gives every person an
    identity. What remains of the reading is the identity a person on a new
    key gives their own word with, and that waits on the operator (Waiting
-   on the operator, 2).
+   on the operator, 1).
 3. **The directory the uninstall leaves in the person's home does not break
    "the machine as it was".** Reason: the operator gave that rule together
    with "what the factory delivers is theirs", so what is left is the
@@ -177,34 +178,18 @@ readings were given under, so the sixth, which the operator's decision of
     its owner set it. Confirmed by the liaison on 2026-12-05 at 18:31Z.
 11. **On the person's own identity the install refuses where the person
     already has a Gas City home, and offers the new key.** Waiting on the
-    operator (Waiting on the operator, 3). Reason, as the design gives it:
+    operator (Waiting on the operator, 2). Reason, as the design gives it:
     the definition's programs are built on Gas City's default home, two
     Gas Cities cannot share it, and the install writes into nothing it
     found. "One command installs" yields for such a person on that form.
 
 ## Waiting on the operator
 
-Four points are with the operator, through the liaison: two questions that
+Three points are with the operator, through the liaison: one question that
 the rework raised, and two choices of this design that are the operator's
 to confirm. Each is marked where it lands in the design.
 
-1. **The workers and administrator's rights on the person's own identity.**
-   There the workers run as the person. Where the person's account can
-   become administrator without a password, the workers can too, and the
-   operator's decision of 2026-11-18 has the factory's workers hold no root
-   in the product. The positions:
-   - The install refuses the person's own identity on such a machine and
-     offers the new key. The hand recommends it. The default account of
-     many rented machines' images has such a rule, so this position refuses
-     that form there. Its check must not be satisfied by a password the
-     system still remembers from a moment before.
-   - The install says what it found and goes on.
-   - The install checks nothing.
-
-   The second and third leave an install on which the workers can hold
-   root. They stand only if the release's gate is narrowed to installs on
-   a new key, which is the operator's to say.
-2. **The owner's word on a new key, where the person has no other Radicle
+1. **The owner's word on a new key, where the person has no other Radicle
    identity.** `owner-merge` reads the owner's word from the owner's own
    identities and refuses the factory's among them. A person who had no
    identity holds, after the install, only the key the factory signs with.
@@ -220,12 +205,12 @@ to confirm. Each is marked where it lands in the design.
    - The gate does not apply to them. The factory's own merge would then
      still be off as a released factory ships it (ADR 0031), as it is on
      the person's own identity, so this position alone merges nothing.
-3. **The refusal of the person's own identity where they already have a Gas
+2. **The refusal of the person's own identity where they already have a Gas
    City home.** The definition's programs are built on Gas City's default
    home, and two Gas Cities cannot share it, so the design refuses that
    form there and offers the new key (What the install leaves on the
    machine). "One command installs" yields for such a person on that form.
-4. **The command has no `status`.** The present `weforge` command has that
+3. **The command has no `status`.** The present `weforge` command has that
    verb, so the factory's command reports under `check` until the two are
    folded into one (The person's command). A verb is a name the person
    types.
@@ -609,10 +594,12 @@ the plan, act, check again (library record, 11).
    group, joining that group is enough. Where it admits named accounts
    alone, or would trust the account, the script stops and says so. On the
    person's own identity: the person can use the daemon as they are; the
-   person has no Gas City home of their own; and what the first question
-   under Waiting on the operator settles, for an account that can become
-   administrator without a password. Where the person's node is not
-   running, it goes on and the closing words say so.
+   person has no Gas City home of their own; and whether the person's
+   account can become administrator without a password, by a check that a
+   password the system still remembers does not satisfy. Where it can, the
+   script names the rule it found, says in step 4 that the workers will be
+   able to use it, and goes on. Where the person's node is not running, it
+   goes on and the closing words say so.
 4. **Shows the person what it will do**: each thing the form makes, in a
    line; Nix's installer named with its version where Nix will be
    installed; the size; what it will not touch; and what the form means for
@@ -877,8 +864,11 @@ The install stores no passphrase and makes no copy of the person's key. The
 factory signs while the person's key is unlocked for their own session, and
 `weforge check` reports whether it can.
 
-What holds for an account that can become administrator without a password
-waits on the operator (Waiting on the operator, 1).
+Where the person's account can become administrator without a password,
+the workers can too. The install ships no such rule and removes none it
+finds. It names the rule before the person consents, the closing words
+repeat it, and `weforge check` reports it. The release's gate that the
+workers hold no administrator's right is the install's on a new key.
 
 ### The person's command
 
@@ -1123,8 +1113,9 @@ touch, and what the form covers and does not.
 **The install's closing words**: what was installed, its version and its
 form; the identity the factory signs with; how to stop, start, check and
 uninstall; on a new key what the separation covers and does not, and on
-the person's own identity that nothing is separated; when the factory
-runs, from boot or with the person's session, as it is on this machine;
+the person's own identity that nothing is separated, and any rule found
+that lets the workers become administrator; when the factory runs, from
+boot or with the person's session, as it is on this machine;
 what an idle factory spends, as the proof measured it; and the first run's
 command, once that feature exists. Until it exists, the closing words name
 only what exists.
@@ -1175,7 +1166,7 @@ feature's handover inherits it.
    factory ships off in both forms (ADR 0031); and the next step that the
    install's closing words name. What it owes a person
    on a new key who has no other identity, so that they can give the
-   owner's word, waits on the operator (Waiting on the operator, 2). It no
+   owner's word, waits on the operator (Waiting on the operator, 1). It no
    longer owes the uninstall an act that takes the factory out of a
    repository's delegates: the key stays the person's.
 3. **The release.** For each release it makes, signs and publishes the
@@ -1285,7 +1276,10 @@ points at them. On each system:
   lingering is as it was. The scratch city comes up, and the factory signs
   with the person's key, once with a key that has no passphrase and once
   with one unlocked for the person's session; with the key locked, `check`
-  says the factory cannot sign. `stop` leaves the person's node running.
+  says the factory cannot sign. Where the person's account takes
+  administrator's rights without a password, the install names the rule
+  and goes on, and a password the system still remembers does not make it
+  say so. `stop` leaves the person's node running.
   After a restart the factory is down until the person logs in. The
   upgrade, the rollback and an install and an uninstall cut short are run
   on this form too. Uninstall. The `~/.dolt` is untouched, and the record
@@ -1465,7 +1459,7 @@ The feature is complete when:
 
 ## Left to the Mayor
 
-- **The operator's answers to the four points** under Waiting on the
+- **The operator's answers to the three points** under Waiting on the
   operator enter this spec before its approval.
 - **Checks on the forge** are opened as a feature of their own, after this
   one, by the operator's decision of 2026-12-04.
@@ -1497,7 +1491,10 @@ The feature is complete when:
   definition's unit leaves running by design.
 - **The node's port**, and how the installer finds it free.
 - **How "an administrator who may act as another account" is tested** on
-  each system before anything changes.
+  each system before anything changes; and how the script learns, on the
+  person's own identity, that an account takes administrator's rights
+  without a password, by a check that a remembered password does not
+  satisfy.
 - **Whether the Nix project's installer fetches anything further when it
   runs.** Where it does, the statement names it and the script hands it
   over. **And what that installer leaves when it is cut at each of its

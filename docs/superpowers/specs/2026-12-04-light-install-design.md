@@ -1,13 +1,13 @@
 # The light install: one command installs WeForge's factory, and one command removes it
 
 Date: 2026-12-04, reworked on 2026-12-05 for the operator's decisions on the
-Radicle identity. Status: draft. Nothing in it waits on the operator. Two
-outside reviews were made, one of the text before the rework and one of the
-reworked text, and what they found is taken in; the liaison's approval as
-the operator's envoy follows. Designed in an envoy brainstorm: the liaison
-sat in the operator's chair and answered where the operator's decisions
-and principles answer, and each answer is recorded on the brainstorm's
-phase bead as the liaison's.
+Radicle identity. Status: approved on 2026-12-05 by the liaison as the
+operator's envoy, read whole, after two outside reviews, one of the text
+before the rework and one of the reworked text, whose findings are taken
+in. Nothing in it waits on the operator. Designed in an envoy brainstorm:
+the liaison sat in the operator's chair and answered where the operator's
+decisions and principles answer, and each answer is recorded on the
+brainstorm's phase bead as the liaison's.
 Home: weforge-method, the factory's repository (weforge-commons ADR 0024).
 Slug: `light-install`. It follows `factory-definition`, which supplies what
 it installs, and it is the factory's front door on the factory release's

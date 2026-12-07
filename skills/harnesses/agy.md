@@ -129,8 +129,45 @@ command with `--dry-run` has listed exactly those; the clean leaves
 
 ## Skills
 
-Reported, from a trial on agy 1.5.4 (2026-11-30): agy finds a skill in a
-workspace's `.agents/skills` when it is a directory, or a link that stays inside
-the workspace, a submodule included, and not through a link that leaves the
-workspace. Gas City links a session's skills from its worktree into a cache
-outside it, so an agy session in a city worktree may find none of them.
+agy finds a skill in a workspace's `.agents/skills` when it is a real directory,
+or a link that stays inside the workspace, a submodule included, and not
+through a link that leaves the workspace. Established on agy 1.5.20 on Babbie,
+2026-12-07: from two scratch workspaces and one prompt, the same skill was
+listed when it was a copied directory and not listed (`NONE`) when it was a link
+into `~/.gc/cache`, which is how Gas City writes a session's skills. The
+city's series patch `antigravity-session` makes a session's directory hold
+copies, marked with `.gc-skill-copy` and redone at each start.
+
+agy names a skill by the `name` in its `SKILL.md`, not by its directory: the
+directory `weforge-method.harnesses` is listed as `harnesses`. To see what a
+session was given, ask it for the skills its harness loaded, with no command
+and no file read, and compare with the six that agy ships (`agy-customizations`,
+`antigravity-guide`, `conversations`, `run-workflow`, `swarm_monitor`,
+`swarm_pane`).
+
+## Trust
+
+An interactive start in a folder `trustedWorkspaces` does not name stops at
+"Do you trust the contents of this project?", and agy loads the folder's
+`.agents/hooks.json` only after it is answered (`cli.log`: `loaded 0 named
+hooks` before, `loaded 3 named hooks from 1 hooks.json file(s)` after). The
+trust is of the exact directory: a trusted parent, `/var/home/pentaxis93`
+among them, does not cover a folder below it. Answering writes the folder
+into the operator's `settings.json`.
+
+`--settings '{"trustedWorkspaces":["/exact/dir"]}'` trusts the directory for
+that run alone and writes nothing to `settings.json`; a parent directory in
+it did not stop the dialog (two scratch runs on 1.5.20, 2026-12-07). Gas City
+adds it to the launch command of a session on the antigravity provider, with
+the session's own directory.
+
+## Under gc
+
+On agy 1.5.20 a nudge to a session (`gc session nudge`) is queued, and gc says
+"live delivery is unsupported for antigravity; the queued dispatcher delivers
+it": it reaches the session at its next turn, through the
+`gascity-nudge-drain` hook, and does not wake an idle one. The hooks gc
+installs in the session's `.agents/hooks.json` (`gascity-prime`,
+`gascity-nudge-drain`, `gascity-mail-check`) run before each model invocation:
+unread mail reached a session's context with no command of its own, and the
+prime's beacon line came with later turns too.

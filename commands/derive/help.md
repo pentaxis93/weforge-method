@@ -18,8 +18,12 @@ gc weforge-method derive <plan> --part <n> [--city <path>] [--dry-run]
   `Verify:` paragraph; they are numbered consecutively from `<n>.1`.
 - `--city <path>` names the city when `GC_CITY`, which gc sets for a pack
   command, does not. Without either the command is refused.
-- `--dry-run` renders the inputs and runs upstream's dry run, printing the
-  proposed changes. It creates no epic, task or convoy and updates no bead.
+- `--dry-run` reads the inputs and prints the part, convoy, task results and
+  sling variables that a real run would give. It writes nothing: no artifact
+  directory, no `requirements.md`, `implementation-plan.md` or `tasks.md`, no
+  epic, task or convoy, and no bead. It does not run upstream's bead script,
+  so it does not check that the script is present or that the script would
+  accept `tasks.md`; a real run does both.
 
 The part's repository must be a rig in that city. Upstream's script creates
 beads in a rig's scope alone; the command refuses a repository that is not a
@@ -38,14 +42,14 @@ In this order, stopping at the first command that fails:
    and its `weforge.plan.part` number, including closed epics. Reuses it,
    or makes it with the part's prose. Several matches are refused. An old
    part with no number is left as it is.
-4. Resolves the rig's existing `worktrees` directory and writes
-   `requirements.md`, `implementation-plan.md` and `tasks.md` under
-   `weforge-build.<slug>.<n>/` there. On a rerun, carries the status,
-   `created_beads_at` and Created Beads record from the old `tasks.md`.
-5. Finds `create_beads_from_tasks.py` beside the first formula search path
-   returned by `gc formula show build-from-convoy --json` that supplies it.
-   Runs it on `tasks.md`, first with `--dry-run`, then for real unless this
-   command is itself a dry run. Both calls use `--force` once the carried
+4. Resolves the rig's existing `worktrees` directory and, unless this command
+   is a dry run, writes `requirements.md`, `implementation-plan.md` and
+   `tasks.md` under `weforge-build.<slug>.<n>/` there. On a rerun, carries the
+   status, `created_beads_at` and Created Beads record from the old `tasks.md`.
+5. Unless this command is a dry run, finds `create_beads_from_tasks.py` beside
+   the first formula search path returned by `gc formula show
+   build-from-convoy --json` that supplies it. Runs it on `tasks.md`, first
+   with `--dry-run`, then for real. Both calls use `--force` once the carried
    status is `created`; upstream's script reuses the recorded task keys and
    makes only new ones.
 6. Puts tasks without a parent beneath the part. On a rerun, rewrites a

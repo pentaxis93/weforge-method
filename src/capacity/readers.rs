@@ -151,8 +151,18 @@ fn claude(env: &Env, provider: &str, now: Utc) -> Result<Vec<Reading>, Failure> 
     let (_, body) = claude_get("/api/oauth/usage", env)?;
     let data: Value = serde_json::from_str(&body).map_err(|_| Failure::Shape)?;
     let limits = data["limits"].as_array().ok_or(Failure::Shape)?;
-    let start = timestamp(&data["seven_day_breakdown"]["window_started_at"])?;
-    let gauge_at = timestamp(&data["seven_day_breakdown"]["as_of"])?;
+    let start = data["seven_day_breakdown"]
+        .get("window_started_at")
+        .filter(|value| !value.is_null())
+        .map(timestamp)
+        .transpose()?;
+    let gauge_at = data["seven_day_breakdown"]
+        .get("as_of")
+        .filter(|value| !value.is_null())
+        .or_else(|| data.get("as_of").filter(|value| !value.is_null()))
+        .map(timestamp)
+        .transpose()?
+        .unwrap_or(now);
     let mut readings = Vec::new();
     for row in limits {
         let meter = match row["kind"].as_str() {
@@ -171,6 +181,10 @@ fn claude(env: &Env, provider: &str, now: Utc) -> Result<Vec<Reading>, Failure> 
             .and_then(|n| u32::try_from(n).ok())
             .ok_or(Failure::Shape)?;
         let resets_at = timestamp(&row["resets_at"])?;
+        let start = match start {
+            Some(start) => start,
+            None => Utc(resets_at.0.checked_sub(7 * 24 * 60 * 60).ok_or(Failure::Shape)?),
+        };
         let window_seconds = resets_at
             .0
             .checked_sub(start.0)

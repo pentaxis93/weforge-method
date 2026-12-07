@@ -245,7 +245,11 @@ fn codex_event(percent: f64) -> Value {
 #[test]
 fn claude_s_two_limits_are_two_meters() {
     let mut t = MeterTest::claude();
-    t.ok(claude_body());
+    let mut body = claude_body();
+    // Both breakdown timestamps take precedence over the fallbacks.
+    body["seven_day_breakdown"]["window_started_at"] = json!("2026-11-06T15:00:01Z");
+    body["as_of"] = json!("2026-11-12T21:59:00Z");
+    t.ok(body);
     let output = t.run();
     assert_eq!(
         output.status.code(),
@@ -262,9 +266,74 @@ fn claude_s_two_limits_are_two_meters() {
             &json!({
                 "at": NOW, "provider": "claude", "meter": meter,
                 "percent": percent, "resets_at": "2026-11-13T14:00:01Z",
-                "window_seconds": 604800, "gauge_at": "2026-11-12T21:53:13Z"
+                "window_seconds": 601200, "gauge_at": "2026-11-12T21:53:13Z"
             })
         );
+    }
+}
+
+#[test]
+fn claude_null_breakdown_reads_limits_with_response_time_or_now() {
+    for response_time in [None, Some("2026-11-12T21:59:00.123+00:00")] {
+        let mut t = MeterTest::claude();
+        let mut body = claude_body();
+        body["seven_day_breakdown"] = Value::Null;
+        body["limits"][0]["percent"] = json!(0);
+        body["limits"][1]["percent"] = json!(12);
+        // A banked reset can give each limit a different window.
+        body["limits"][1]["resets_at"] = json!("2026-11-19T21:30:00Z");
+        if let Some(at) = response_time {
+            body["as_of"] = json!(at);
+        }
+        t.ok(body);
+        let output = t.run();
+        assert_eq!(output.status.code(), Some(0));
+        assert_eq!(output.stdout, b"recorded: claude\nrecorded: claude:Fable\n");
+        assert_eq!(
+            t.readings(),
+            vec![
+                json!({"at": NOW, "provider": "claude", "meter": "claude", "percent": 0,
+                    "resets_at": "2026-11-13T14:00:01Z", "window_seconds": 604800,
+                    "gauge_at": if response_time.is_some() { "2026-11-12T21:59:00Z" } else { NOW }}),
+                json!({"at": NOW, "provider": "claude", "meter": "claude:Fable", "percent": 12,
+                    "resets_at": "2026-11-19T21:30:00Z", "window_seconds": 604800,
+                    "gauge_at": if response_time.is_some() { "2026-11-12T21:59:00Z" } else { NOW }})
+            ]
+        );
+    }
+}
+
+#[test]
+fn claude_missing_breakdown_fields_use_independent_fallbacks() {
+    for field in ["window_started_at", "as_of"] {
+        for null in [false, true] {
+            let mut t = MeterTest::claude();
+            let mut body = claude_body();
+            if null {
+                body["seven_day_breakdown"][field] = Value::Null;
+            } else {
+                body["seven_day_breakdown"]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove(field);
+            }
+            t.ok(body);
+            assert_eq!(t.run().status.code(), Some(0));
+            let readings = t.readings();
+            assert_eq!(readings.len(), 2);
+            for (reading, percent) in readings.iter().zip([86, 90]) {
+                assert_eq!(reading["percent"], percent);
+                assert_eq!(reading["window_seconds"], 604800);
+                assert_eq!(
+                    reading["gauge_at"],
+                    if field == "as_of" {
+                        NOW
+                    } else {
+                        "2026-11-12T21:53:13Z"
+                    }
+                );
+            }
+        }
     }
 }
 
@@ -302,9 +371,11 @@ fn a_403_is_unauthorized_and_other_http_statuses_are_named() {
 
 #[test]
 fn a_body_without_limits_is_shape() {
-    let mut t = MeterTest::claude();
-    t.ok(json!({}));
-    t.failure(&t.run(), "shape");
+    for body in [json!({}), json!({"seven_day_breakdown": null})] {
+        let mut t = MeterTest::claude();
+        t.ok(body);
+        t.failure(&t.run(), "shape");
+    }
 }
 
 #[test]
@@ -314,8 +385,6 @@ fn incomplete_or_wrongly_typed_limits_are_shape() {
         "/limits/0/percent",
         "/limits/1/scope/model/display_name",
         "/limits/0/resets_at",
-        "/seven_day_breakdown/window_started_at",
-        "/seven_day_breakdown/as_of",
     ] {
         let mut body = claude_body();
         *body.pointer_mut(pointer).unwrap() = Value::Null;
@@ -325,9 +394,15 @@ fn incomplete_or_wrongly_typed_limits_are_shape() {
     body["limits"][0]["percent"] = json!("86");
     cases.push(body);
     for body in cases {
-        let mut t = MeterTest::claude();
-        t.ok(body);
-        t.failure(&t.run(), "shape");
+        for null_breakdown in [false, true] {
+            let mut body = body.clone();
+            if null_breakdown {
+                body["seven_day_breakdown"] = Value::Null;
+            }
+            let mut t = MeterTest::claude();
+            t.ok(body);
+            t.failure(&t.run(), "shape");
+        }
     }
 }
 

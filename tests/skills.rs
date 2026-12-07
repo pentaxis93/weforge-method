@@ -135,6 +135,10 @@ fn the_pack_runs_no_sync_that_fetches() {
 #[test]
 fn radicle_pushes_a_branch_by_its_full_refspec() {
     let text = squashed(&skill("radicle"));
+    assert!(text.contains("rad \"${HEAD}:refs/patches\""));
+    assert!(text.contains("rad \"${HEAD}:refs/heads/$TARGET\""));
+    assert!(!text.contains("$HEAD:"), "brace refspec variables for zsh");
+    assert!(!text.contains("$TARGET:"), "brace refspec variables for zsh");
     assert!(
         text.contains(
             "Push a branch by its full refspec, never a branch that tracks the default branch."

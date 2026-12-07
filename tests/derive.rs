@@ -517,21 +517,40 @@ fn a_dry_run_writes_nothing_in_the_store() {
             .into_iter()
             .filter(|call| call["tool"] == "python3")
             .collect();
-    assert_eq!(calls.len(), 1);
+    assert!(calls.is_empty());
+    assert!(!f.work.exists());
     assert!(
-        calls[0]["argv"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|s| s == "--dry-run")
+        stdout.ends_with(&format!(
+            "rig: weforge-commons\nvar: artifact_root={0}/\nvar: requirements_path={0}/requirements.md\nvar: plan_path={0}/implementation-plan.md\nvar: decomposition_path={0}/tasks.md\nvar: interaction_mode=autonomous\nvar: push=true\nvar: open_pr=true\n",
+            f.work.display()
+        )),
+        "{stdout}"
     );
-    assert!(f.work.join("requirements.md").exists());
-    assert!(f.work.join("implementation-plan.md").exists());
-    assert!(
-        !fs::read_to_string(f.work.join("tasks.md"))
+}
+
+#[test]
+fn a_dry_run_leaves_existing_artifacts_byte_for_byte_unchanged() {
+    let mut f = CommandFixture::new();
+    f.existing(&[("8.1", "task-one"), ("8.2", "task-two")]);
+    fs::write(f.work.join("requirements.md"), b"existing requirements\0\xff").unwrap();
+    fs::write(f.work.join("implementation-plan.md"), b"existing plan\r\n").unwrap();
+    fs::write(f.work.join("keep.txt"), b"unrelated artifact").unwrap();
+    let snapshot = || {
+        fs::read_dir(&f.work)
             .unwrap()
-            .contains("## Created Beads")
-    );
+            .map(|entry| {
+                let path = entry.unwrap().path();
+                let bytes = fs::read(&path).unwrap();
+                (path, bytes)
+            })
+            .collect::<std::collections::BTreeMap<_, _>>()
+    };
+    let before = snapshot();
+    let stdout = f.success(&["--dry-run"]);
+    assert_eq!(snapshot(), before);
+    assert!(stdout.contains(&format!("var: artifact_root={}/\n", f.work.display())));
+    assert!(f.updates().is_empty());
+    assert!(!f.h.calls().iter().any(|call| call["tool"] == "python3"));
 }
 
 #[test]

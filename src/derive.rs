@@ -624,7 +624,7 @@ fn id_of(value: &Value) -> Result<&str, Error> {
 
 /// Keep upstream's creation record across a fresh rendering. Store raw front
 /// matter lines: PyYAML may quote a value that our original renderer did not.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Created {
     status: Option<String>,
     at: Option<String>,
@@ -846,65 +846,72 @@ fn derive(args: &Args, env: &Env) -> Result<String, Error> {
         return Err(Error::Refused("the rig has no worktrees directory".into()));
     }
     let work = worktrees.join(format!("weforge-build.{}.{}", part.slug, part.number));
-    fs::create_dir_all(&work)?;
-    let work = absolute_input(&work)?;
+    if !args.dry_run {
+        fs::create_dir_all(&work)?;
+    }
+    let work = if work.exists() {
+        absolute_input(&work)?
+    } else {
+        work
+    };
     let tasks_path = work.join("tasks.md");
     let before = match fs::read_to_string(&tasks_path) {
         Ok(text) => Created::read(&text),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Created::default(),
         Err(error) => return Err(error.into()),
     };
-    let files = render(
-        &part,
-        &spec,
-        &Context {
-            slug: part.slug.clone(),
-            rig: part.repository.clone(),
-            rig_root,
-            work_dir: work.clone(),
-            spec_path,
-            plan_path,
-            priority,
-            time: crate::clock::now(env)
-                .map_err(|error| Error::Failed(error.to_string()))?
-                .to_string(),
-        },
-    );
-    fs::write(work.join("requirements.md"), files.requirements_md)?;
-    fs::write(
-        work.join("implementation-plan.md"),
-        files.implementation_plan_md,
-    )?;
-    fs::write(&tasks_path, before.carry(files.tasks_md))?;
-    let formula = gc.json(&["formula", "show", "build-from-convoy", "--json"])?;
-    let script = formula["search_paths"].as_array().into_iter().flatten().filter_map(Value::as_str)
-        .map(|path| Path::new(path).join("../assets/scripts/create_beads_from_tasks.py"))
-        .find(|path| path.is_file()).ok_or_else(|| Error::Refused("upstream's create_beads_from_tasks.py script cannot be found in formula search_paths".into()))?;
-    let script = absolute_input(&script)?;
-    gc.here = &work;
-    for dry in [true, false] {
-        if !dry && args.dry_run {
-            break;
+    let after = if args.dry_run {
+        before.clone()
+    } else {
+        let files = render(
+            &part,
+            &spec,
+            &Context {
+                slug: part.slug.clone(),
+                rig: part.repository.clone(),
+                rig_root,
+                work_dir: work.clone(),
+                spec_path,
+                plan_path,
+                priority,
+                time: crate::clock::now(env)
+                    .map_err(|error| Error::Failed(error.to_string()))?
+                    .to_string(),
+            },
+        );
+        fs::write(work.join("requirements.md"), files.requirements_md)?;
+        fs::write(
+            work.join("implementation-plan.md"),
+            files.implementation_plan_md,
+        )?;
+        fs::write(&tasks_path, before.carry(files.tasks_md))?;
+        let formula = gc.json(&["formula", "show", "build-from-convoy", "--json"])?;
+        let script = formula["search_paths"].as_array().into_iter().flatten().filter_map(Value::as_str)
+            .map(|path| Path::new(path).join("../assets/scripts/create_beads_from_tasks.py"))
+            .find(|path| path.is_file()).ok_or_else(|| Error::Refused("upstream's create_beads_from_tasks.py script cannot be found in formula search_paths".into()))?;
+        let script = absolute_input(&script)?;
+        gc.here = &work;
+        for dry in [true, false] {
+            let mut script_args = vec![
+                script.clone().into_os_string(),
+                tasks_path.clone().into_os_string(),
+                "--city".into(),
+                city.clone().into_os_string(),
+            ];
+            if dry {
+                script_args.push("--dry-run".into());
+            }
+            if before.created() {
+                script_args.push("--force".into());
+            }
+            let python = env
+                .get(OsStr::new("WEFORGE_PYTHON"))
+                .map(OsString::as_os_str)
+                .unwrap_or(OsStr::new("python3"));
+            process::run(python, &script_args, &work, env, &[])?;
         }
-        let mut script_args = vec![
-            script.clone().into_os_string(),
-            tasks_path.clone().into_os_string(),
-            "--city".into(),
-            city.clone().into_os_string(),
-        ];
-        if dry {
-            script_args.push("--dry-run".into());
-        }
-        if before.created() {
-            script_args.push("--force".into());
-        }
-        let python = env
-            .get(OsStr::new("WEFORGE_PYTHON"))
-            .map(OsString::as_os_str)
-            .unwrap_or(OsStr::new("python3"));
-        process::run(python, &script_args, &work, env, &[])?;
-    }
-    let after = Created::read(&read_input(&tasks_path)?);
+        Created::read(&read_input(&tasks_path)?)
+    };
     let convoy_key = format!("part-{}", part.number);
     let convoy = after
         .ids

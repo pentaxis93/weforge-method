@@ -39,7 +39,7 @@ magic ref:
 ```sh
 git push -o no-sync -o "patch.base=$BASE" \
   -o "patch.message=$TITLE" -o "patch.message=$PARAGRAPH" \
-  rad "$HEAD:refs/patches"
+  rad "${HEAD}:refs/patches"
 ```
 
 The push output names the patch ID. `rad patch set "$PATCH"` associates the
@@ -73,7 +73,7 @@ Merge by fast-forwarding the canonical default branch to the patch head, from
 wherever that head is checked out, such as the patch's worktree:
 
 ```sh
-git push -o no-sync rad "$HEAD:refs/heads/$TARGET"
+git push -o no-sync rad "${HEAD}:refs/heads/$TARGET"
 ```
 
 After a merge pushed with `-o no-sync`, announce it with

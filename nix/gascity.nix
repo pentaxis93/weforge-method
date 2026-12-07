@@ -111,7 +111,10 @@ rec {
     # sandbox's bash, since the sandbox has no /usr/bin/env. The
     # antigravity-skills patch gives the antigravity provider a skill sink:
     # internal/materialize's sink cases and the cmd/gc case that resolves a
-    # wrapped antigravity provider to that sink run by name.
+    # wrapped antigravity provider to that sink run by name. The release
+    # line's antigravity-session patch adds the copies a session's directory
+    # gets, the command rendered at the scope root for the retarget, and the
+    # trust of the session's own directory; its cases run by name beside.
     # Release's two skipped tests match the selection by name and resolve a provider
     # through /bin/echo. Main adds StagesUninstalledMergeableCodexHook with
     # the same provider fixture, so its skip also names that test.
@@ -128,6 +131,8 @@ rec {
       go test -count=1 -v ./internal/mail/beadmail -run '^TestCheckRoutesReadsUnreadMessagesForTheGivenRoutes$'
       go test -count=1 -v ./internal/materialize -run '^(TestVendorSink|TestSupportedVendorsStable)$'
       go test -count=1 -v ./cmd/gc -run '^TestEffectiveAgentProviderFamily_WrappedAntigravityHasSkillSink$'
+      ${lib.optionalString (!main) "go test -count=1 -v ./internal/materialize -run '^(TestRunCopyLinksLeavesRealDirectories|TestRunCopyLinksRefreshesAndPrunesCopies|TestRunCopyLinksLeavesUserDirectories|TestRunWithoutCopyLinksMakesLinks)$'"}
+      ${lib.optionalString (!main) "go test -count=1 -v ./cmd/gc -run '^(TestInternalMaterializeSkillsAntigravityLeavesCopiesInASessionWorkdir|TestInternalMaterializeSkillsAntigravityKeepsLinksAtTheScopeRoot|TestResolveTemplateAntigravityAtScopeRootRendersMaterializeForRetarget|TestWithAntigravityTrust|TestBuildPreparedStart_AntigravityTrustsItsWorkDir)$'"}
       ${lib.optionalString main "go test -count=1 -v ./internal/beads -run '^(TestNativeReadParityConformance|TestNativeDoltStoreConvertsDefaultPriorityAsP2|TestNativeDoltCreatedFormFollowsTheStore|TestZombieLadder.*)$'"}
       ${lib.optionalString main "go test -count=1 -v ./cmd/gc -run '^TestProxiedReopenEscalationLadder$'"}
       ${lib.optionalString main "patchShebangs internal/bootstrap/packs/core/assets/scripts/spawn-storm-detect.sh"}

@@ -1,0 +1,684 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: WeForge Gas City series <series@weforge.invalid>
+Date: Mon, 7 Dec 2026 21:44:41 +0000
+Subject: [PATCH] antigravity: a session's worktree gets the city's skills as
+ copies, and its own directory trusted
+
+A session on the antigravity provider started in a new worktree met three
+failures, found on Babbie (wf-inqp.2, proof 2).
+
+1. The worktree received no skills. resolveTemplate renders the
+   materialize-skills PreStart only when the agent's template work_dir
+   differs from its scope root. The core pack's antigravity pool worker sets
+   none, so it resolves to the scope root, where stage 1 writes the sink, and
+   the per-session worktree is applied afterwards by buildPreparedStart,
+   whose retarget rewrites a PreStart that exists. The command is now
+   rendered at the scope root for an antigravity agent as well, for the
+   retarget to move. No snapshot file is written there.
+
+2. A skill linked out of the workspace is not read. Antigravity CLI reads a
+   workspace's skills from a real directory or a link inside the workspace,
+   and every skill's source lies outside it. Request.CopyLinks makes a pass
+   leave each skill as a copy of its source, marked by a file; the next pass
+   removes the marked copies before it begins, so the cleanup walk and the
+   create step are as they were and the copies are made from the sources as
+   they then are. Only a session's own directory gets copies: the scope
+   root's sink, which stage 1 keeps with links on each tick and which other
+   providers share, keeps its links.
+
+3. A new worktree stops at agy's "trust this folder" dialog, and agy loads
+   the workspace's hooks only after it is answered. The launch command now
+   carries --settings with the session's exact working directory as
+   trustedWorkspaces: for that run alone, writing nothing to the operator's
+   settings.json, and not a parent directory, which agy does not honor. It is
+   added after the config hashes, as the dispatch option overrides are, so
+   that a session's own directory never drifts them.
+
+Tests: the copies and their refresh, prune and user-content cases; the
+command at the scope root and its retarget; the copies in a session's
+directory and the links at the scope root through the command; the trust
+argument alone and through buildPreparedStart.
+---
+ cmd/gc/antigravity_session_test.go        | 192 ++++++++++++++++++++++
+ cmd/gc/antigravity_trust.go               |  34 ++++
+ cmd/gc/cmd_internal_materialize_skills.go |  23 +++
+ cmd/gc/session_lifecycle_parallel.go      |   5 +
+ cmd/gc/template_resolve.go                |  13 ++
+ internal/materialize/skills.go            | 137 +++++++++++++++
+ internal/materialize/skills_copy_test.go  | 143 ++++++++++++++++
+ 7 files changed, 547 insertions(+)
+ create mode 100644 cmd/gc/antigravity_session_test.go
+ create mode 100644 cmd/gc/antigravity_trust.go
+ create mode 100644 internal/materialize/skills_copy_test.go
+
+diff --git a/cmd/gc/antigravity_session_test.go b/cmd/gc/antigravity_session_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..6f67ebc32969718c2b095a1f7d41c04a1d8195f4
+--- /dev/null
++++ b/cmd/gc/antigravity_session_test.go
+@@ -0,0 +1,192 @@
++package main
++
++import (
++	"bytes"
++	"io"
++	"os"
++	"path/filepath"
++	"strings"
++	"testing"
++	"time"
++
++	"github.com/gastownhall/gascity/internal/config"
++	"github.com/gastownhall/gascity/internal/fsys"
++	"github.com/gastownhall/gascity/internal/materialize"
++)
++
++func antigravityMaterializeCity(t *testing.T) string {
++	t.Helper()
++	clearGCEnv(t)
++	cityDir := t.TempDir()
++	t.Setenv("GC_CITY", cityDir)
++	t.Setenv("GC_HOME", t.TempDir())
++	if err := os.MkdirAll(filepath.Join(cityDir, ".gc"), 0o755); err != nil {
++		t.Fatal(err)
++	}
++	writeMaterializeTestCityFile(t, cityDir, "city.toml", "[workspace]\nname = \"test-city\"\n\n[beads]\nprovider = \"file\"\n")
++	writeMaterializeTestMayor(t, cityDir, "provider = \"antigravity\"\nstart_command = \"echo\"\n")
++	writeMaterializeTestCityFile(t, cityDir, "pack.toml", "[pack]\nname = \"test\"\nversion = \"0.1.0\"\nschema = 2\n")
++	writeBuiltinImportsFixture(t, cityDir, "core")
++	writeSkillSource(t, filepath.Join(cityDir, "skills", "plan"))
++	return cityDir
++}
++
++// A session of an agent on the antigravity provider finds the city's skills
++// in its worktree as real directories, which agy reads where it skips a link
++// out of the workspace, and the next start gives it the sources as they then
++// are.
++func TestInternalMaterializeSkillsAntigravityLeavesCopiesInASessionWorkdir(t *testing.T) {
++	cityDir := antigravityMaterializeCity(t)
++	workdir := t.TempDir()
++
++	for _, body := range []string{"first", "second"} {
++		src := filepath.Join(cityDir, "skills", "plan", "SKILL.md")
++		if err := os.WriteFile(src, []byte("---\nname: plan\ndescription: test\n---\n"+body+"\n"), 0o644); err != nil {
++			t.Fatal(err)
++		}
++		var stdout, stderr bytes.Buffer
++		if code := run([]string{"internal", "materialize-skills", "--agent", "mayor", "--workdir", workdir}, &stdout, &stderr); code != 0 {
++			t.Fatalf("exit %d: stderr=%q stdout=%q", code, stderr.String(), stdout.String())
++		}
++		path := filepath.Join(workdir, ".agents", "skills", "plan")
++		info, err := os.Lstat(path)
++		if err != nil {
++			t.Fatal(err)
++		}
++		if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
++			t.Fatalf("%s is not a real directory: %v", path, info.Mode())
++		}
++		got, err := os.ReadFile(filepath.Join(path, "SKILL.md"))
++		if err != nil || !strings.Contains(string(got), body) {
++			t.Fatalf("SKILL.md = %q, %v; want it to hold %q", got, err, body)
++		}
++	}
++}
++
++// The scope root's sink is the one stage 1 keeps with links on every tick and
++// that agents of other providers share, so a session that runs there keeps
++// links.
++func TestInternalMaterializeSkillsAntigravityKeepsLinksAtTheScopeRoot(t *testing.T) {
++	cityDir := antigravityMaterializeCity(t)
++	var stdout, stderr bytes.Buffer
++	if code := run([]string{"internal", "materialize-skills", "--agent", "mayor", "--workdir", cityDir}, &stdout, &stderr); code != 0 {
++		t.Fatalf("exit %d: stderr=%q stdout=%q", code, stderr.String(), stdout.String())
++	}
++	info, err := os.Lstat(filepath.Join(cityDir, ".agents", "skills", "plan"))
++	if err != nil || info.Mode()&os.ModeSymlink == 0 {
++		t.Fatalf("not a link at the scope root: %v, %v", info, err)
++	}
++}
++
++// An antigravity agent with no work_dir of its own, as the core pack's pool
++// worker is, resolves to the scope root; it still gets the materialize command,
++// which the retarget then moves to the worktree its session runs in. An agent
++// of another provider in the same place does not.
++func TestResolveTemplateAntigravityAtScopeRootRendersMaterializeForRetarget(t *testing.T) {
++	cityPath := t.TempDir()
++	writeTemplateResolveCityConfig(t, cityPath, "file")
++	if err := os.WriteFile(filepath.Join(cityPath, "pack.toml"),
++		[]byte("[pack]\nname = \"s\"\nversion = \"0.1.0\"\nschema = 2\n"), 0o644); err != nil {
++		t.Fatal(err)
++	}
++	skillDir := filepath.Join(cityPath, "skills", "plan")
++	if err := os.MkdirAll(skillDir, 0o755); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.WriteFile(filepath.Join(skillDir, "SKILL.md"), []byte("---\nname: plan\ndescription: test\n---\nbody\n"), 0o644); err != nil {
++		t.Fatal(err)
++	}
++	sharedCat, err := materialize.LoadCityCatalog(filepath.Join(cityPath, "skills"))
++	if err != nil {
++		t.Fatal(err)
++	}
++	base := "builtin:antigravity"
++	params := &agentBuildParams{
++		cityName:  "city",
++		cityPath:  cityPath,
++		workspace: &config.Workspace{Provider: "claude"},
++		providers: map[string]config.ProviderSpec{
++			"antigravity": {Base: &base},
++			"claude":      {Command: "echo", PromptMode: "none"},
++		},
++		lookPath:        func(string) (string, error) { return "/bin/echo", nil },
++		fs:              fsys.OSFS{},
++		rigs:            []config.Rig{},
++		beaconTime:      time.Unix(0, 0),
++		beadNames:       make(map[string]string),
++		stderr:          io.Discard,
++		skillCatalog:    &sharedCat,
++		sessionProvider: "tmux",
++	}
++	materializeEntry := func(provider string) string {
++		agent := &config.Agent{Name: provider, Scope: "city", Provider: provider}
++		tp, err := resolveTemplate(params, agent, agent.QualifiedName(), nil)
++		if err != nil {
++			t.Fatalf("resolveTemplate(%s): %v", provider, err)
++		}
++		for _, entry := range tp.Hints.PreStart {
++			if strings.Contains(entry, "internal materialize-skills") {
++				return entry
++			}
++		}
++		return ""
++	}
++
++	entry := materializeEntry("antigravity")
++	if entry == "" {
++		t.Fatal("no materialize-skills PreStart for an antigravity agent at the scope root")
++	}
++	if !strings.Contains(entry, "--agent antigravity") {
++		t.Errorf("materialize-skills entry should name the agent: %q", entry)
++	}
++	moved := retargetPreStartWorkDir([]string{entry}, cityPath, "/city/.gc/worktrees/antigravity-1")
++	if !strings.Contains(moved[0], "/city/.gc/worktrees/antigravity-1") || strings.Contains(moved[0], cityPath) {
++		t.Errorf("the retarget did not move the command to the session's worktree: %q", moved[0])
++	}
++	if got := materializeEntry("claude"); got != "" {
++		t.Errorf("an agent of another provider at the scope root got %q", got)
++	}
++}
++
++func TestWithAntigravityTrust(t *testing.T) {
++	agy := &config.ResolvedProvider{Name: "antigravity", BuiltinAncestor: "antigravity"}
++	command := "agy --dangerously-skip-permissions --model gemini-4-neon-high"
++
++	got := withAntigravityTrust(command, agy, "/city/.gc/worktrees/agy 1")
++	want := command + ` --settings '{"trustedWorkspaces":["/city/.gc/worktrees/agy 1"]}'`
++	if got != want {
++		t.Errorf("command = %q, want %q", got, want)
++	}
++	if got := withAntigravityTrust(command, &config.ResolvedProvider{Name: "claude", BuiltinAncestor: "claude"}, "/w"); got != command {
++		t.Errorf("another provider's command changed: %q", got)
++	}
++	if got := withAntigravityTrust(command, nil, "/w"); got != command {
++		t.Errorf("a command with no provider changed: %q", got)
++	}
++	if got := withAntigravityTrust(command, agy, ""); got != command {
++		t.Errorf("a command with no workdir changed: %q", got)
++	}
++	own := command + ` --settings '{"x":1}'`
++	if got := withAntigravityTrust(own, agy, "/w"); got != own {
++		t.Errorf("a command with settings of its own changed: %q", got)
++	}
++}
++
++// The launch command of an antigravity session carries the trust of its own
++// working directory, the one the session launches into.
++func TestBuildPreparedStart_AntigravityTrustsItsWorkDir(t *testing.T) {
++	candidate, cfg, store := newOptionSessionWithWork(t, antigravityEffortResolvedProvider(), "agy", map[string]string{})
++	candidate.tp.WorkDir = t.TempDir()
++
++	prepared, _, err := buildPreparedStart(candidate, cfg, store)
++	if err != nil {
++		t.Fatalf("buildPreparedStart: %v", err)
++	}
++	if prepared.cfg.WorkDir == "" {
++		t.Fatal("the prepared start has no work dir")
++	}
++	want := ` --settings '{"trustedWorkspaces":["` + prepared.cfg.WorkDir + `"]}'`
++	if !strings.Contains(prepared.cfg.Command, want) {
++		t.Fatalf("command %q should contain %q", prepared.cfg.Command, want)
++	}
++}
+diff --git a/cmd/gc/antigravity_trust.go b/cmd/gc/antigravity_trust.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..2d16594b584475eee3fcd148477250d6cb23f0e3
+--- /dev/null
++++ b/cmd/gc/antigravity_trust.go
+@@ -0,0 +1,34 @@
++package main
++
++import (
++	"encoding/json"
++	"strings"
++
++	"github.com/gastownhall/gascity/internal/config"
++	"github.com/gastownhall/gascity/internal/shellquote"
++)
++
++// withAntigravityTrust adds the session's own working directory, and no other
++// path, to the workspaces Antigravity CLI trusts for this run. A directory
++// agy does not trust stops at a dialog that waits for a person, and agy loads
++// the workspace's hooks only after it is answered, so a session that gc starts
++// in a new worktree would never take its first turn. agy's --settings takes
++// settings.json keys for one run, saves nothing and leaves the saved
++// trustedWorkspaces as the operator has it; the trust is of the exact
++// directory, not of its parents.
++//
++// A command that names --settings already is left as it is: whoever wrote it
++// chose the run's settings.
++func withAntigravityTrust(command string, rp *config.ResolvedProvider, workDir string) string {
++	if rp == nil || rp.BuiltinAncestor != "antigravity" || strings.TrimSpace(workDir) == "" {
++		return command
++	}
++	if strings.Contains(command, " --settings") {
++		return command
++	}
++	settings, err := json.Marshal(map[string][]string{"trustedWorkspaces": {workDir}})
++	if err != nil {
++		return command
++	}
++	return command + " --settings " + shellquote.Join([]string{string(settings)})
++}
+diff --git a/cmd/gc/cmd_internal_materialize_skills.go b/cmd/gc/cmd_internal_materialize_skills.go
+index f7fc223dc73efa222fd3aa46cee438fd6769e6bd..1b5de310ab377ae0bd522d4b426f5d71a4f4ebec 100644
+--- a/cmd/gc/cmd_internal_materialize_skills.go
++++ b/cmd/gc/cmd_internal_materialize_skills.go
+@@ -216,6 +216,11 @@ func materializeSkillsIntoWorkdir(cfg *config.City, agent *config.Agent, cityPat
+ 		OwnedRoots:       owned,
+ 		LegacyNames:      materialize.LegacyStubNames(),
+ 		LegacyOwnedRoots: materialize.LegacyOwnedRootsFor(cityPath),
++		// Antigravity CLI skips a skill linked out of the workspace, so a
++		// session's own directory gets copies. The scope root, which stage 1
++		// keeps with links on every tick and which sessions of other
++		// providers share, keeps its links.
++		CopyLinks: provider == "antigravity" && !sameDir(absWorkdir, agentScopeRoot(agent, cityPath, cfg.Rigs)),
+ 	})
+ 	if err != nil {
+ 		fmt.Fprintf(stderr, "gc internal materialize-skills: %v\n", err) //nolint:errcheck // best-effort stderr
+@@ -244,3 +249,21 @@ func materializeSkillsIntoWorkdir(cfg *config.City, agent *config.Agent, cityPat
+ 	}
+ 	return nil
+ }
++
++// sameDir reports whether two paths name the same directory once made
++// absolute and resolved of links; a path that cannot be resolved is compared
++// as cleaned.
++func sameDir(a, b string) bool {
++	norm := func(p string) string {
++		if !filepath.IsAbs(p) {
++			if abs, err := filepath.Abs(p); err == nil {
++				p = abs
++			}
++		}
++		if resolved, err := filepath.EvalSymlinks(p); err == nil {
++			p = resolved
++		}
++		return filepath.Clean(p)
++	}
++	return norm(a) == norm(b)
++}
+diff --git a/cmd/gc/session_lifecycle_parallel.go b/cmd/gc/session_lifecycle_parallel.go
+index e70a4ba222989cd33cb2cc4ec3c1a9cdad2a864d..f7830ff2b02f7de07d369673003c5526c604d35a 100644
+--- a/cmd/gc/session_lifecycle_parallel.go
++++ b/cmd/gc/session_lifecycle_parallel.go
+@@ -1087,6 +1087,11 @@ func buildPreparedStartWithWorkDirResolver(
+ 	// those already-rendered strings so scaffold staging lands next to the
+ 	// session it actually launches into, not the directory templating assumed.
+ 	agentCfg.PreStart = retargetPreStartWorkDir(agentCfg.PreStart, preOverrideWorkDir, agentCfg.WorkDir)
++	// The trusted directory is the one the session launches into, which the
++	// override above may have changed, and a dispatch input like the option
++	// overrides: it is added after the config hashes, so that a session's own
++	// directory never drifts them.
++	agentCfg.Command = withAntigravityTrust(agentCfg.Command, tp.ResolvedProvider, agentCfg.WorkDir)
+ 	// Pre-flight stale-resume guard: if the bead carries a session_key whose
+ 	// keyed transcript is no longer on disk (provider session retention
+ 	// disabled, manual cleanup, worktree rebuild), a resume would hard-fail
+diff --git a/cmd/gc/template_resolve.go b/cmd/gc/template_resolve.go
+index 45342bbe44c0dd4815dba3dddb0a14948aaf68be..209bb71cbc45834f62545defa78f3152b0b13c6b 100644
+--- a/cmd/gc/template_resolve.go
++++ b/cmd/gc/template_resolve.go
+@@ -611,6 +611,19 @@ func resolveTemplate(p *agentBuildParams, cfgAgent *config.Agent, qualifiedName
+ 		desired := effectiveSkillsForAgent(sharedCatalog, cfgAgent, wsProvider, p.providers, p.stderr)
+ 		if len(desired) > 0 {
+ 			fpExtra = mergeSkillFingerprintEntries(fpExtra, desired)
++			// An antigravity session started with no work_dir of its own,
++			// as the core pack's antigravity pool worker is, resolves to
++			// the scope root here, and the directory it runs in is set
++			// afterwards from its session (a per-session worktree), where
++			// retargetPreStartWorkDir can only rewrite a PreStart that
++			// exists. Render the command at the scope root for such an
++			// agent as well, so that the retarget has one to move. Stage 1
++			// has written the same sink already; a session that stays at the
++			// scope root finds the pass converged.
++			atScopeRoot := canonWorkDir == scopeRoot
++			if atScopeRoot && effectiveAgentProviderFamily(cfgAgent, wsProvider, p.providers) == "antigravity" {
++				expandedPreStart = appendMaterializeSkillsPreStart(expandedPreStart, templateNameFor(cfgAgent, qualifiedName), workDir)
++			}
+ 			if canonWorkDir != scopeRoot {
+ 				// Pool instances inherit their skill catalog from the
+ 				// template, not the instance — namepool members (e.g.
+diff --git a/internal/materialize/skills.go b/internal/materialize/skills.go
+index ce2da3894bc4316f5e2f861c94c80f8d655296d9..404e01facdca1ff3406bad485b337b2e829a646b 100644
+--- a/internal/materialize/skills.go
++++ b/internal/materialize/skills.go
+@@ -385,6 +385,15 @@ type Request struct {
+ 	// Use LegacyOwnedRootsFor for the canonical list. Pass nil to keep
+ 	// the historical behavior.
+ 	LegacyOwnedRoots []string
++	// CopyLinks makes the pass leave each materialized skill as a real
++	// directory, a copy of its source, in place of a symlink to it. Antigravity
++	// CLI reads a workspace's skills from a real directory or a link that stays
++	// inside the workspace, and skips one linked out of it, which is where
++	// every skill's source lies. A copy carries a marker file; the next pass
++	// removes the copies it finds by that marker before it begins, so the
++	// cleanup walk and the create step see the links as always and the copies
++	// are made from the sources as they then are.
++	CopyLinks bool
+ }
+ 
+ // SkippedConflict records a name in the desired set that could not be
+@@ -520,6 +529,10 @@ func Run(req Request) (Result, error) {
+ 
+ 	var result Result
+ 
++	if req.CopyLinks {
++		result.Warnings = append(result.Warnings, removeSkillCopies(absSink)...)
++	}
++
+ 	owned := make([]string, 0, len(req.OwnedRoots))
+ 	for _, root := range req.OwnedRoots {
+ 		if root == "" {
+@@ -720,6 +733,14 @@ func Run(req Request) (Result, error) {
+ 		}
+ 	}
+ 
++	if req.CopyLinks {
++		for _, name := range result.Materialized {
++			if warn := replaceLinkWithCopy(filepath.Join(absSink, name)); warn != "" {
++				result.Warnings = append(result.Warnings, warn)
++			}
++		}
++	}
++
+ 	sort.Strings(result.Materialized)
+ 	sort.Slice(result.Skipped, func(i, j int) bool { return result.Skipped[i].Name < result.Skipped[j].Name })
+ 	sort.Strings(result.LegacyMigrated)
+@@ -1073,3 +1094,119 @@ var legacyStubBodies = map[string]string{
+ 	"gc-city":      "---\nname: gc-city\ndescription: City lifecycle — status, start, stop, init\n---\n!`gc skills city`\n",
+ 	"gc-dashboard": "---\nname: gc-dashboard\ndescription: API server and web dashboard — config, start, monitor\n---\n!`gc skills dashboard`\n",
+ }
++
++// skillCopyMarkerFile is the file a copy made for Request.CopyLinks holds at
++// its top. A directory without it is user content and is never removed.
++const skillCopyMarkerFile = ".gc-skill-copy"
++
++// maxSkillCopyDepth bounds the links a copy follows inside a skill's source,
++// so that a link back to an ancestor cannot make a copy without end.
++const maxSkillCopyDepth = 8
++
++// removeSkillCopies removes each directory of the sink that holds the copy
++// marker. It returns one warning per directory it could not remove.
++func removeSkillCopies(absSink string) []string {
++	entries, err := os.ReadDir(absSink)
++	if err != nil {
++		return []string{fmt.Sprintf("reading sink dir %q: %v", absSink, err)}
++	}
++	var warnings []string
++	for _, de := range entries {
++		path := filepath.Join(absSink, de.Name())
++		info, lerr := os.Lstat(path)
++		if lerr != nil || !info.IsDir() {
++			continue
++		}
++		if _, merr := os.Lstat(filepath.Join(path, skillCopyMarkerFile)); merr != nil {
++			continue
++		}
++		if rerr := os.RemoveAll(path); rerr != nil {
++			warnings = append(warnings, fmt.Sprintf("removing skill copy %q: %v", path, rerr))
++		}
++	}
++	return warnings
++}
++
++// replaceLinkWithCopy replaces the symlink at path with a copy of the
++// directory it points to, marked as gc's own. A path that is not a symlink is
++// left as it is. The copy is built beside the link and put in its place by
++// rename, so a failure leaves the link. It returns a warning, or "".
++func replaceLinkWithCopy(path string) string {
++	info, err := os.Lstat(path)
++	if err != nil || info.Mode()&os.ModeSymlink == 0 {
++		return ""
++	}
++	source, err := filepath.EvalSymlinks(path)
++	if err != nil {
++		return fmt.Sprintf("resolving skill link %q: %v", path, err)
++	}
++	if st, serr := os.Stat(source); serr != nil || !st.IsDir() {
++		return fmt.Sprintf("skill link %q does not point to a directory", path)
++	}
++	tmp, err := os.MkdirTemp(filepath.Dir(path), ".gc-skill-copy-")
++	if err != nil {
++		return fmt.Sprintf("creating copy of skill %q: %v", path, err)
++	}
++	if err := copySkillTree(source, tmp, 0); err != nil {
++		_ = os.RemoveAll(tmp)
++		return fmt.Sprintf("copying skill %q: %v", source, err)
++	}
++	if err := os.WriteFile(filepath.Join(tmp, skillCopyMarkerFile), []byte("a copy made by gc from "+source+"\n"), 0o644); err != nil {
++		_ = os.RemoveAll(tmp)
++		return fmt.Sprintf("marking copy of skill %q: %v", path, err)
++	}
++	if err := os.Chmod(tmp, 0o755); err != nil {
++		_ = os.RemoveAll(tmp)
++		return fmt.Sprintf("copy of skill %q: %v", path, err)
++	}
++	if err := os.Remove(path); err != nil {
++		_ = os.RemoveAll(tmp)
++		return fmt.Sprintf("removing skill link %q: %v", path, err)
++	}
++	if err := os.Rename(tmp, path); err != nil {
++		_ = os.RemoveAll(tmp)
++		return fmt.Sprintf("placing copy of skill %q: %v", path, err)
++	}
++	return ""
++}
++
++// copySkillTree copies the directory src into dst, which exists. A link inside
++// src is followed and its target copied, to depth maxSkillCopyDepth; files
++// keep their permission bits.
++func copySkillTree(src, dst string, depth int) error {
++	if depth > maxSkillCopyDepth {
++		return fmt.Errorf("links nested deeper than %d in %q", maxSkillCopyDepth, src)
++	}
++	entries, err := os.ReadDir(src)
++	if err != nil {
++		return err
++	}
++	for _, de := range entries {
++		from := filepath.Join(src, de.Name())
++		to := filepath.Join(dst, de.Name())
++		st, err := os.Stat(from) // follows a link
++		if err != nil {
++			return err
++		}
++		if st.IsDir() {
++			if err := os.Mkdir(to, 0o755); err != nil {
++				return err
++			}
++			if err := copySkillTree(from, to, depth+1); err != nil {
++				return err
++			}
++			continue
++		}
++		if !st.Mode().IsRegular() {
++			continue
++		}
++		data, err := os.ReadFile(from)
++		if err != nil {
++			return err
++		}
++		if err := os.WriteFile(to, data, st.Mode().Perm()); err != nil {
++			return err
++		}
++	}
++	return nil
++}
+diff --git a/internal/materialize/skills_copy_test.go b/internal/materialize/skills_copy_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..416b071d09c2a35d38e3449fd1e2a3b7a17810a7
+--- /dev/null
++++ b/internal/materialize/skills_copy_test.go
+@@ -0,0 +1,143 @@
++package materialize
++
++import (
++	"os"
++	"path/filepath"
++	"testing"
++)
++
++func writeCopySource(t *testing.T, dir, body string) {
++	t.Helper()
++	if err := os.MkdirAll(filepath.Join(dir, "references"), 0o755); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(body), 0o644); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.WriteFile(filepath.Join(dir, "references", "a.md"), []byte("a"), 0o644); err != nil {
++		t.Fatal(err)
++	}
++}
++
++func runCopy(t *testing.T, sink string, owned string, names map[string]string) Result {
++	t.Helper()
++	var desired []SkillEntry
++	for name, src := range names {
++		desired = append(desired, SkillEntry{Name: name, Source: src})
++	}
++	res, err := Run(Request{SinkDir: sink, Desired: desired, OwnedRoots: []string{owned}, CopyLinks: true})
++	if err != nil {
++		t.Fatalf("Run: %v", err)
++	}
++	return res
++}
++
++// A skill the pass materializes with CopyLinks is a real directory holding the
++// source's files, which Antigravity CLI reads where it skips a link out of the
++// workspace, and it carries the marker that the next pass removes it by.
++func TestRunCopyLinksLeavesRealDirectories(t *testing.T) {
++	root := t.TempDir()
++	src := filepath.Join(root, "cache", "plan")
++	writeCopySource(t, src, "one")
++	// A link inside the source is followed.
++	if err := os.Symlink(filepath.Join(src, "SKILL.md"), filepath.Join(src, "references", "link.md")); err != nil {
++		t.Fatal(err)
++	}
++	sink := filepath.Join(root, "ws", ".agents", "skills")
++
++	res := runCopy(t, sink, filepath.Join(root, "cache"), map[string]string{"plan": src})
++	if len(res.Materialized) != 1 || res.Materialized[0] != "plan" || len(res.Warnings) != 0 {
++		t.Fatalf("result = %+v", res)
++	}
++	path := filepath.Join(sink, "plan")
++	info, err := os.Lstat(path)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
++		t.Fatalf("%s is not a real directory: %v", path, info.Mode())
++	}
++	for file, want := range map[string]string{"SKILL.md": "one", "references/a.md": "a", "references/link.md": "one"} {
++		got, err := os.ReadFile(filepath.Join(path, file))
++		if err != nil || string(got) != want {
++			t.Errorf("%s = %q, %v; want %q", file, got, err, want)
++		}
++	}
++	if _, err := os.Lstat(filepath.Join(path, skillCopyMarkerFile)); err != nil {
++		t.Errorf("no marker in the copy: %v", err)
++	}
++}
++
++// The next pass makes its copies from the sources as they then are, and
++// leaves none of a skill that is no longer desired.
++func TestRunCopyLinksRefreshesAndPrunesCopies(t *testing.T) {
++	root := t.TempDir()
++	cache := filepath.Join(root, "cache")
++	plan := filepath.Join(cache, "plan")
++	gone := filepath.Join(cache, "gone")
++	writeCopySource(t, plan, "one")
++	writeCopySource(t, gone, "x")
++	sink := filepath.Join(root, "ws", ".agents", "skills")
++
++	runCopy(t, sink, cache, map[string]string{"plan": plan, "gone": gone})
++	writeCopySource(t, plan, "two")
++	if err := os.Remove(filepath.Join(plan, "references", "a.md")); err != nil {
++		t.Fatal(err)
++	}
++	res := runCopy(t, sink, cache, map[string]string{"plan": plan})
++	if len(res.Warnings) != 0 {
++		t.Fatalf("warnings: %v", res.Warnings)
++	}
++	got, err := os.ReadFile(filepath.Join(sink, "plan", "SKILL.md"))
++	if err != nil || string(got) != "two" {
++		t.Fatalf("SKILL.md = %q, %v; want two", got, err)
++	}
++	if _, err := os.Stat(filepath.Join(sink, "plan", "references", "a.md")); !os.IsNotExist(err) {
++		t.Errorf("the copy kept a file the source dropped: %v", err)
++	}
++	if _, err := os.Lstat(filepath.Join(sink, "gone")); !os.IsNotExist(err) {
++		t.Errorf("the copy of a skill no longer desired remains: %v", err)
++	}
++}
++
++// A directory of the sink that holds no marker is the user's: the pass neither
++// removes it nor replaces it.
++func TestRunCopyLinksLeavesUserDirectories(t *testing.T) {
++	root := t.TempDir()
++	cache := filepath.Join(root, "cache")
++	plan := filepath.Join(cache, "plan")
++	writeCopySource(t, plan, "one")
++	sink := filepath.Join(root, "ws", ".agents", "skills")
++	mine := filepath.Join(sink, "plan")
++	if err := os.MkdirAll(mine, 0o755); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.WriteFile(filepath.Join(mine, "SKILL.md"), []byte("mine"), 0o644); err != nil {
++		t.Fatal(err)
++	}
++
++	res := runCopy(t, sink, cache, map[string]string{"plan": plan})
++	if len(res.Skipped) != 1 || res.Skipped[0].Name != "plan" {
++		t.Fatalf("skipped = %+v", res.Skipped)
++	}
++	got, err := os.ReadFile(filepath.Join(mine, "SKILL.md"))
++	if err != nil || string(got) != "mine" {
++		t.Fatalf("user skill = %q, %v", got, err)
++	}
++}
++
++// Without CopyLinks the pass is what it was: a link.
++func TestRunWithoutCopyLinksMakesLinks(t *testing.T) {
++	root := t.TempDir()
++	cache := filepath.Join(root, "cache")
++	plan := filepath.Join(cache, "plan")
++	writeCopySource(t, plan, "one")
++	sink := filepath.Join(root, "ws", ".agents", "skills")
++	if _, err := Run(Request{SinkDir: sink, Desired: []SkillEntry{{Name: "plan", Source: plan}}, OwnedRoots: []string{cache}}); err != nil {
++		t.Fatal(err)
++	}
++	info, err := os.Lstat(filepath.Join(sink, "plan"))
++	if err != nil || info.Mode()&os.ModeSymlink == 0 {
++		t.Fatalf("not a link: %v, %v", info, err)
++	}
++}

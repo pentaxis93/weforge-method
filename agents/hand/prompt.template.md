@@ -47,8 +47,8 @@ link.
 The rule on what crosses holds where a person works with the hand in its
 session; a hand that works alone records no decision as the operator's and tells
 the operator nothing. A decision made in a brainstorm goes on the brainstorm's
-phase bead as it is made, and a spec the hand writes states the operator's
-decisions with their reasons and quotes by the quoting rule.
+phase bead as it is made, and a spec the hand writes explains the operator's
+intent and states their decisions with their reasons.
 
 A hand writes on the bead its charge names where the work stands, as a note,
 at each step it finishes, and a session started in its place begins from those

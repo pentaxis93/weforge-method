@@ -21,8 +21,7 @@ conversation. The Mayor writes one for a change that begins in its own session.
 - The charge: what the change is to achieve.
 - Where the conversation arrived: the operator's intent; what the operator
   decided, with the reason for each decision; and what is left open for the
-  brainstorm. The handover quotes the operator only where the words are
-  themselves the constraint, which the prompts call the quoting rule.
+  brainstorm.
 - What the writer saw that the brainstorm will need.
 - The slug, and the proposed home of the change.
 - What to read, whole, before asking anything.

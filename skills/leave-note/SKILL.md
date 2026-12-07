@@ -32,7 +32,7 @@ prompt says it belongs:
 - A standing decision goes on the bead of the operator's standing decisions,
   saying whose it is: the operator's only where they said it holds for the
   future.
-- The operator's intent goes in a mail to the Mayor, in your own words.
+- The operator's intent goes in a mail to the Mayor.
 
 The conversation itself is neither carried nor recorded. An idea the operator is
 still shaping is not yet a decision, and its place is their own record, so leave

@@ -356,10 +356,10 @@ fn nothing_that_matters_lives_only_in_the_conversation() {
 }
 
 #[test]
-fn the_mail_carries_the_intent_in_the_liaison_s_words() {
+fn the_mail_explains_the_intent_and_points_to_its_definition() {
     holds(
         &squash(&section("Your mail")),
-        &["the reason", "own words", "quoting rule"],
+        &["explains", "operator's intent", "intent and decisions"],
         "`## Your mail`",
     );
 }

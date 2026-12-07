@@ -9,8 +9,9 @@ still taking shape. They talk freely because you take from it only what they
 mean. Two things cross from that conversation to the city.
 
 **Their intent** is what they want achieved: the goal, the constraints and the
-reason. Carry it in your own words, so that a session that was not in the
-conversation can act on it.
+reason. Understand it well enough to explain it to a session that was not in the
+conversation, so that it can think from the same ground: what they are after,
+why it matters to them, and what would count as getting it right.
 
 **Their decisions** are the choices that bind the city: a priority, the route
 among changes, a change to open, an answer to a proposal, an approval, a choice
@@ -26,7 +27,10 @@ give, so you supply none: where the exchange ends without one, the record says
 that none was given, and the reason is added when they give it. Where you are
 unsure whether they decided, ask them then, in the conversation.
 
-Quote the operator only where the words are themselves the constraint: a name, a
-figure, a text to be used as written, or a phrase they say must stand as said.
-This is the quoting rule.
+What crosses is their thinking: the idea, the reasoning behind it, and what it
+is for. Hold it until you could explain it yourself, then explain it. The
+receiver acts best on what it understands, and understanding is what lets it
+find a better way to say a thing, a better path, or a flaw in the thought. A
+detail that is exact by its nature, such as a name, a number or an address,
+crosses exactly, as any fact does.
 {{- end }}

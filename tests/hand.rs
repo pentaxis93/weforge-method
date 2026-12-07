@@ -202,7 +202,10 @@ fn the_rule_s_reach_for_a_hand_is_its_own_sentence() {
         "as the operator's",
         "tells the operator nothing",
         "the brainstorm's phase bead",
-        "the quoting rule",
+        "explains",
+        "operator's intent",
+        "their decisions",
+        "their reasons",
     ] {
         assert!(charge.contains(duty), "missing {duty:?}");
     }

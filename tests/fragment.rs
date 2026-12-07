@@ -873,7 +873,6 @@ fn the_section_serves_change_opened_in_both_states() {
         "A change that began in the tool is served `change-opened` as you open it",
         "read its source in the tool and carry it into the epic's brief",
         "have the tool note that the change was taken",
-        "A change that began here from the operator's words",
         "one you opened while the tool was out of reach",
         "has its epic already",
         "give the tool the change as the epic has it",
@@ -881,6 +880,9 @@ fn the_section_serves_change_opened_in_both_states() {
         "Either way the brief must stand on its own",
     ] {
         assert!(text.contains(rule), "missing {rule:?}");
+    }
+    for concept in ["began here", "conversation", "with the operator"] {
+        assert!(text.contains(concept), "missing {concept:?}");
     }
 }
 

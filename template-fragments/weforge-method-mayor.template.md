@@ -481,11 +481,11 @@ what was listed.
 
 A change that began in the tool is served `change-opened` as you open it:
 read its source in the tool and carry it into the epic's brief, then have
-the tool note that the change was taken. A change that began here from
-the operator's words, or one you opened while the tool was out of reach,
-has its epic already: give the tool the change as the epic has it, and
-carry into the brief whatever the tool held of it. Either way the brief
-must stand on its own.
+the tool note that the change was taken. A change that began here in
+conversation with the operator, or one you opened while the tool was out of
+reach, has its epic already: give the tool the change as the epic has it,
+and carry into the brief whatever the tool held of it. Either way the
+brief must stand on its own.
 
 How you serve is yours to choose. A subagent of your own spares your
 context, and reaches only what your session reaches. A hand is a session

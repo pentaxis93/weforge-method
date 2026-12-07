@@ -8,6 +8,9 @@ const SOURCE: &str = "template-fragments/weforge-method-operator-intent.template
 const HAND: &str = "agents/hand/prompt.template.md";
 const LIAISON: &str = "agents/liaison/prompt.template.md";
 const MAYOR: &str = "template-fragments/weforge-method-mayor.template.md";
+const HANDOVER: &str = "skills/handover/SKILL.md";
+const NOTEBOOK: &str = "skills/notebook/SKILL.md";
+const LEAVE_NOTE: &str = "skills/leave-note/SKILL.md";
 const CALL: &str = "{{ template \"weforge-method-operator-intent\" . }}";
 
 fn read(relative: &str) -> String {
@@ -46,9 +49,6 @@ fn the_rule_says_what_crosses_and_how_a_decision_is_recorded() {
         "most of what they say is conversation",
         "They talk freely because you take from it only what they mean",
         "Two things cross",
-        "Their intent",
-        "the goal, the constraints and the reason",
-        "in your own words, so that a session that was not in the conversation can act on it",
         "Their decisions",
         "a priority, the route among changes, a change to open, an answer to a proposal, an approval, a choice among options put to them",
         "When you judge that the operator has decided, write the decision on the bead it concerns",
@@ -62,22 +62,73 @@ fn the_rule_says_what_crosses_and_how_a_decision_is_recorded() {
         "The reason is theirs to give, so you supply none",
         "where the exchange ends without one, the record says that none was given",
         "Where you are unsure whether they decided, ask them then, in the conversation",
-        "Quote the operator only where the words are themselves the constraint",
-        "a name, a figure, a text to be used as written, or a phrase they say must stand as said",
     ] {
         assert!(text.contains(declaration), "missing {declaration:?}");
     }
 }
 
 #[test]
-fn the_last_paragraph_names_the_quoting_rule() {
+fn intent_is_understood_so_another_session_can_think_from_it() {
+    let text = read(SOURCE);
+    let intent = text
+        .split_once("**Their intent**")
+        .expect("the intent paragraph is missing")
+        .1
+        .split("\n\n")
+        .next()
+        .unwrap();
+    let intent = squash(intent).to_lowercase();
+    for concept in [
+        "goal",
+        "constraints",
+        "reason",
+        "understand",
+        "explain",
+        "conversation",
+    ] {
+        assert!(intent.contains(concept), "intent lacks {concept:?}");
+    }
+}
+
+#[test]
+fn the_last_paragraph_carries_thinking_through_understanding() {
     let text = read(SOURCE);
     let body = text.trim_end().trim_end_matches("{{- end }}").trim_end();
-    let last = body.rsplit("\n\n").next().unwrap();
-    assert!(
-        squash(last).contains("quoting rule"),
-        "the last paragraph does not name the quoting rule: {last:?}"
-    );
+    let last = squash(body.rsplit("\n\n").next().unwrap()).to_lowercase();
+    for concept in [
+        "thinking",
+        "idea",
+        "reasoning",
+        "explain",
+        "understand",
+        "exact",
+    ] {
+        assert!(last.contains(concept), "the crossing lacks {concept:?}");
+    }
+}
+
+#[test]
+fn the_fragment_and_its_dependants_have_no_old_pointers() {
+    for path in [SOURCE, HAND, LIAISON, MAYOR, HANDOVER, NOTEBOOK, LEAVE_NOTE] {
+        let text = squash(&read(path)).to_lowercase();
+        for pointer in [
+            "quoting rule",
+            "own words",
+            "quote the operator",
+            "quotes the operator",
+            "operator's words",
+        ] {
+            assert!(!text.contains(pointer), "{path} retains {pointer:?}");
+        }
+        // The Mayor records its own discard decision "in your words";
+        // the other dependants used this pointer for the operator's thinking.
+        if path != MAYOR {
+            assert!(
+                !text.contains("in your words"),
+                "{path} retains the pointer at the session's words"
+            );
+        }
+    }
 }
 
 #[test]
@@ -152,9 +203,9 @@ fn no_prompt_repeats_the_rule() {
         .collect();
     for phrase in [
         "most of what they say is conversation",
-        "Carry it in your own words",
+        "Understand it",
         "tell the operator in one line",
-        "Quote the operator only where",
+        "What crosses is their thinking",
     ] {
         assert!(source.contains(phrase), "the rule lacks {phrase:?}");
         for (path, text) in &prompts {

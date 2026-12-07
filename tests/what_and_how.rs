@@ -161,6 +161,30 @@ fn the_rule_is_one_named_template() {
 }
 
 #[test]
+fn the_comment_assigns_approval_to_thinking_and_wording_to_revision() {
+    let text = read(SOURCE);
+    let comment = text
+        .split_once("{{- /*")
+        .unwrap()
+        .1
+        .split_once("*/ -}}")
+        .unwrap()
+        .0;
+    let comment = squash(comment).to_lowercase();
+    for concept in [
+        "thinking",
+        "2026-11-19",
+        "approve",
+        "wording",
+    ] {
+        assert!(comment.contains(concept), "the comment lacks {concept:?}");
+    }
+    for pointer in ["operator's words", "words change"] {
+        assert!(!comment.contains(pointer), "the comment retains {pointer:?}");
+    }
+}
+
+#[test]
 fn only_the_liaison_and_the_mayor_render_the_rule() {
     let mut renderers = Vec::new();
     for (path, text) in pack_files() {

@@ -36,9 +36,9 @@ The operator decided on 2026-11-16, in the brainstorm of the change
 `operator-intent`, what crosses from that conversation to the city. Most of
 what the operator says is conversation, which they can say freely only if a
 session takes from it just what they mean. Two things cross: their intent,
-which a session carries in its own words so that a session that was not in the
-conversation can act on it, and their decisions, which are recorded with their
-reasons on the beads they concern. The spec is
+which a session explains so that a session that was not in the conversation
+can understand it and act from the same ground, and their decisions, which are
+recorded with their reasons on the beads they concern. The spec is
 `docs/superpowers/specs/2026-11-16-operator-intent-design.md`. It is recorded
 here, beside the decision it refines, because the liaison is the session where
 it matters most.
@@ -66,6 +66,18 @@ standing decision on deploys has said since 2026-11-16. A review of the city's
 records that day found eight places where their part had grown into a gate or
 an act of their hand that they never asked for. Each had grown from a decision
 whose reason was missing, read afterwards as a rule.
+
+The operator decided on 2026-12-07, for the change `thinking-crosses`, that
+what crosses is their thinking: the idea, the reasoning behind it, and what
+it is for. Their reason: a passage that points a session at their words
+anchors it to wording, so that it carries and guards phrases and stops
+thinking. The change `operator-intent` had moved attention to a session's own
+words with a quoting rule beside it, which kept it on words. The city does
+its best work from the operator's reasons and purpose, which a session can
+rethink and improve on. Understanding lets the receiver find a better way to
+say a thing, a better path, or a flaw in the thought. The thinking on how work
+crosses between sessions is the operator's to approve; the passage's wording
+serves it and is improved like any text.
 
 weforge-commons' ADR 0018 has WeForge serve an active pole that brings the
 what and agents that hold the how. The operator names the two sides of any
@@ -134,10 +146,11 @@ its session's ownership in that session's own terms.
 
 **The liaison brings the Mayor the what,** by the rule of the what and the
 how stated once below. The operator is the liaison's positive pole, and the
-liaison is the Mayor's. The liaison's mail states the operator's intent in the
-liaison's own words, and the Mayor acts on it as on the operator's intent;
-where a mail names a path or asks for what the city's state does not allow, it
-answers by mail and does not comply in silence. The liaison's own instructions are written the same way:
+liaison is the Mayor's. The liaison's mail explains the operator's intent so
+that the Mayor can think from the same ground, and the Mayor acts on it as on
+the operator's intent; where a mail names a path or asks for what the city's
+state does not allow, it answers by mail and does not comply in silence. The
+liaison's own instructions are written the same way:
 they declare what it is for and what is not its own, each rule with its
 reason and none absolute but where its reason makes it so, and leave it the
 manner. A decision and a rule are both read by their reasons: each reaches the
@@ -147,8 +160,9 @@ decided.
 **The rule of the what and the how is stated once,** in one passage of the
 pack, `The Sovereignty Boundary`, that the liaison's prompt and the Mayor's
 both render, since those are the two sessions that write charges for others.
-Its words are the operator's, approved by them on 2026-11-19, and change only
-with their approval. It holds the division and its reason, that the receiver
+It sets out the operator's thinking, approved by them on 2026-11-19. A change
+to that thinking is theirs to approve. Its wording serves the thinking and is
+improved like any text. It holds the division and its reason, that the receiver
 plans the path when it does the work, with the live system in front of it,
 and that the what includes the facts the sender sees and the receiver cannot;
 that it recurs at every crossing and every scale, the operator's with an

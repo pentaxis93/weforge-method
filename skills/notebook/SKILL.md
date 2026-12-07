@@ -293,8 +293,8 @@ Two rules bind what is written, and no subject is off limits:
 What bears on how the operator works is what you are expected to remember,
 whatever its subject, so a list of forbidden subjects would keep out the things
 you most need. The two rules, and a repository with no remote, bind what is
-written. Write what the operator told you in your own words, and quote them only by
-the quoting rule in your prompt's section on the operator's intent and decisions.
+written. Write what the operator meant, as your prompt's section on the operator's
+intent and decisions sets out, so that a later liaison can understand it.
 
 Each thing a note states about the operator ends with a mark and a date, so that a
 guess is never read later as a fact. A note on one subject may hold things of
@@ -302,7 +302,7 @@ different marks.
 
 | Mark | It means | It holds | It reads |
 | --- | --- | --- | --- |
-| Told | The operator said it | What they said, in your words, and when | `(told YYYY-MM-DD)` |
+| Told | The operator said it | What they meant, and when | `(told YYYY-MM-DD)` |
 | Observed | You have seen it | What you saw, and on which occasions | `(observed YYYY-MM-DD, YYYY-MM-DD)`, the occasions' dates |
 | Inferred | You conclude it | The conclusion, written as a conclusion, and what it rests on | `(inferred YYYY-MM-DD, from <what it rests on>)` |
 

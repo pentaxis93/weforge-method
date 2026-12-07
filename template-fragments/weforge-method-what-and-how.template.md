@@ -1,9 +1,10 @@
 {{ define "weforge-method-what-and-how" -}}
 {{- /*
-This passage is the pack's own, in the operator's words, approved by them on
-2026-11-19; its words change only with their approval. The liaison's prompt and
-the Mayor's fragment render it as a section of their own level, and it is not
-offered to a city as interface.
+This passage is the pack's own. It sets out the operator's thinking on how work
+crosses between sessions, which they approved on 2026-11-19. A change to that
+thinking is theirs to approve. Its wording serves the thinking and is improved
+like any text. The liaison's prompt and the Mayor's fragment render it as a
+section of their own level, and it is not offered to a city as interface.
 */ -}}
 ## The Sovereignty Boundary
 

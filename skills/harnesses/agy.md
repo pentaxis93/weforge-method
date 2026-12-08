@@ -120,6 +120,39 @@ grep -oE '"model":"[^"]*"' \
 `ID` is the run's `conversation_id`. A run of Orchestrator (Neon) at its
 defaults shows `gemini-4-neon-high` and `gemini-4-hydrogen-high`.
 
+## The account's quota
+
+Checked on agy 1.5.20 on Babbie, 2026-12-08. The quota is read without a
+turn:
+
+```sh
+agy --output-format json --log-file /dev/null -p /usage </dev/null
+```
+
+- `-p` comes last, with `/usage` as its prompt, as in every print-mode run.
+- It starts no agent turn, spends no quota and leaves no conversation; its
+  `conversation_id` is empty. `agy usage`, the same reading as a subcommand,
+  came with agy 1.5.22, and 1.5.20 refuses it.
+- `command.data.groups[]` holds two groups, "Gemini Models" and "Claude and GPT
+  models", whose quotas are separate. Each group's `buckets[]` holds a weekly
+  and a five-hour window, by `id` (`gemini-weekly`, `gemini-5h`, `3p-weekly`,
+  `3p-5h`), each with `window` (`weekly` or `5h`), `remaining_fraction` from 0
+  to 1, and `reset_time` in UTC.
+- A window not yet begun shows a `reset_time` at the epoch, or one a whole
+  window from now while nothing is used; a window starts at its first use.
+- With no sign-in stored, the run prints a JSON answer whose `status` is
+  `ERROR` and `error` is "authentication failed or timed out", then waits for
+  a sign-in until it is killed: a script bounds the run, or first checks that
+  `~/.gemini/antigravity-cli/antigravity-oauth-token` exists.
+- `--log-file /dev/null` keeps the run from writing a log under `log/` and from
+  moving `cli.log`, which then still links the last real run.
+- Run with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true`, while an interactive session
+  and the remote-control daemon were signed in, the reading left the stored
+  sign-in's tokens and expiry as they were, compared by hash, and both stayed
+  signed in. A refresh of the access token by another run, near its expiry,
+  kept the refresh token too. The capacity meter reads Gemini's line this
+  way, hourly.
+
 ## Conversations
 
 Every run is saved as a conversation in the operator's history. An experiment

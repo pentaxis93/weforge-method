@@ -643,10 +643,11 @@ fn every_harness_run_the_skill_gives_ends_its_stdin_and_its_prompt_last() {
             command.ends_with(" </dev/null") && !command.ends_with("\\ </dev/null"),
             "{file}: a run waits on an open stdin: {command}"
         );
-        if command.split_whitespace().any(|word| word == "agy") {
+        let words: Vec<_> = command.split_whitespace().collect();
+        if words.contains(&"agy") {
             // agy's -p takes the next word as its prompt.
             assert!(
-                command.ends_with("-p \"$PROMPT\" </dev/null"),
+                words.len() >= 3 && words[words.len() - 3] == "-p",
                 "{file}: agy's -p must come last, with its prompt: {command}"
             );
         }

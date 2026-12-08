@@ -212,15 +212,21 @@ behind = 90
 stale_hours = 2
 mayor_provider = "claude"
 brainstorm_cost = 2
-classes = {}
 groups = {}
 [providers.codex]
 reader = "codex-session-files"
 [providers.claude]
 reader = "claude-oauth-usage"
+[providers.gemini]
+reader = "agy-usage"
+[classes.heavyweight]
+claude = { id = "claude-opus-5-5", name = "Opus" }
+codex = { id = "gpt-6.1-sol", name = "Sol" }
 "#,
     )
     .unwrap();
+    // Gemini holds no model, so no pair is proved on it and its harness is
+    // not read: the double has no answer for it and would fail the call.
     let env = fixture_env(
         &h,
         &[

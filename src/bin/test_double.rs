@@ -242,6 +242,9 @@ fn answers(tool: &str, args: &[String]) {
             "gc_env": env::vars()
                 .filter(|(name, _)| name.starts_with("GC_") || name.starts_with("BEADS_"))
                 .collect::<std::collections::BTreeMap<_, _>>(),
+            "agy_env": env::vars()
+                .filter(|(name, _)| name.starts_with("AGY_"))
+                .collect::<std::collections::BTreeMap<_, _>>(),
             "caller": caller(),
             "read": var("STUB_READ").and_then(|path| fs::read_to_string(path).ok()),
         }),

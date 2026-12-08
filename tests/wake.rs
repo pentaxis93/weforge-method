@@ -6064,6 +6064,36 @@ fn a_meter_behind_waits_the_quiet_limit() {
 }
 
 #[test]
+fn a_meter_of_a_provider_with_no_model_is_never_told_as_room() {
+    // Gemini's capacity is the operator's first: the card shows it, and no
+    // route reaches it, so its room is not the city's to fill.
+    let mut t = SweepTest::new();
+    t.line("queued-change", "plan", "open", None);
+    t.meter("behind", "2026-11-11T06:00:00Z");
+    fs::write(
+        t.t.city.join("capacity.toml"),
+        format!("{ROOM_TABLE}\n[providers.gemini]\nreader = \"agy-usage\"\n"),
+    )
+    .unwrap();
+    let reading = |meter: &str, percent: u32| {
+        json!({"at":"2026-11-11T06:00:00Z", "provider":meter.split(':').next().unwrap(),
+            "meter":meter, "percent":percent, "resets_at":"2026-11-14T18:00:00Z",
+            "window_seconds":604800})
+    };
+    fs::write(
+        t.t.city.join("capacity/readings.jsonl"),
+        format!("{}\n{}\n", reading("claude", 46), reading("gemini", 40)),
+    )
+    .unwrap();
+    success(&t.run(None));
+    t.now = "2026-11-11T06:16:00Z".into();
+    success(&t.run(None));
+    t.now = "2026-11-11T06:30:00Z".into();
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
+}
+
+#[test]
 fn an_idle_line_is_ready_work_and_an_emptied_queue_ends_the_episode() {
     let mut t = SweepTest::new();
     t.meter("behind", "2026-11-11T06:00:00Z");

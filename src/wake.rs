@@ -2201,9 +2201,12 @@ impl Wake<'_> {
             .map_err(|error| error.lines().next().unwrap_or_default().to_owned())?;
         let readings = readings::load(&table.dir(self.city))
             .map_err(|_| "cannot read the capacity readings")?;
+        // A provider the table holds no model of is a meter the card shows
+        // alone: no route reaches it, so its room is not the city's to fill.
         let (design, behind): (Vec<_>, Vec<_>) = burn::rows(&table, &readings, now)
             .into_iter()
             .filter(|row| row.word.as_deref() == Some("behind"))
+            .filter(|row| table.has_models(table::provider_of(&row.meter)))
             .partition(|row| row.within.is_some());
         if behind.is_empty() && design.is_empty() {
             return Ok(vec![]);

@@ -218,7 +218,7 @@ pub fn load(city: &Path) -> Result<Table, String> {
     for (name, provider) in &table.providers {
         if !matches!(
             provider.reader.as_str(),
-            "claude-oauth-usage" | "codex-session-files" | "none"
+            "claude-oauth-usage" | "codex-session-files" | "agy-usage" | "none"
         ) {
             return Err(format!(
                 "unknown reader for provider {name}: {}",
@@ -455,6 +455,16 @@ impl Table {
                 })
             })
         })
+    }
+
+    /// Whether a class names a model of `provider`. A provider with none, as
+    /// Gemini, whose capacity is the operator's first, is a meter the card
+    /// shows and nothing else: no route reaches it, so it has no harness to
+    /// prove pairs on and no room for the city's work.
+    pub fn has_models(&self, provider: &str) -> bool {
+        self.classes
+            .values()
+            .any(|models| models.contains_key(provider))
     }
 
     /// The shape the table is in: the new shape is marked by `[policy]`.

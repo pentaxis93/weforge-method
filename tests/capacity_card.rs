@@ -1083,6 +1083,58 @@ fn a_table_that_still_names_a_gated_meter_shows_it_within_its_provider_and_warns
 }
 
 #[test]
+fn gemini_shows_its_week_with_its_five_hours_under_it_and_no_route() {
+    // Gemini holds no model: its line is a meter alone, with no route, and
+    // no harness of its is read, so the card warns of none.
+    let city = CardCity::new();
+    let path = city.city.join("capacity.toml");
+    let table = fs::read_to_string(&path).unwrap().replace(
+        "meters = { \"claude:Fable\" = { within = \"claude\", use = \"design\" } }",
+        "meters = { \"claude:Fable\" = { within = \"claude\", use = \"design\" }, \
+         \"gemini:Five-hour\" = { within = \"gemini\" } }",
+    ) + "[providers.gemini]\nreader = \"agy-usage\"\n";
+    fs::write(&path, table).unwrap();
+    let path = city.city.join("state/readings.jsonl");
+    let mut readings = fs::read_to_string(&path).unwrap();
+    for (meter, percent, reset, window) in [
+        ("gemini", 50, "2026-11-14T12:00:00Z", 604800),
+        ("gemini:Five-hour", 30, "2026-11-12T14:00:00Z", 18000),
+    ] {
+        readings.push_str(
+            &json!({"at":"2026-11-12T12:00:00Z", "provider":"gemini", "meter":meter,
+                "percent":percent, "resets_at":reset, "window_seconds":window})
+            .to_string(),
+        );
+        readings.push('\n');
+    }
+    fs::write(&path, readings).unwrap();
+    let output = city.card(&[]);
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    let text = successful(output);
+    let burn: Vec<_> = text
+        .split("Burn      ")
+        .nth(1)
+        .unwrap()
+        .split("Routes")
+        .next()
+        .unwrap()
+        .lines()
+        .skip(1)
+        .collect();
+    assert_eq!(burn.len(), 5, "{text}");
+    assert_eq!(
+        burn[3],
+        "  Gemini   50% / 71% →  70% ·  25   behind    resets Sat 12:00Z"
+    );
+    assert_eq!(
+        burn[4],
+        "    of it, Five-hour  30% of its cap · resets Thu 14:00Z"
+    );
+    assert!(!text.contains("gemini's harness"), "{text}");
+    assert!(!stderr.contains("gemini"), "{stderr}");
+}
+
+#[test]
 fn a_meter_within_one_with_no_row_names_the_whole_it_is_part_of() {
     let city = CardCity::new();
     let path = city.city.join("state/readings.jsonl");

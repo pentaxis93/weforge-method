@@ -43,6 +43,7 @@ pub fn read(reader: &str, provider: &str, env: &Env, now: Utc) -> Vec<Reading> {
         "none" => return Vec::new(),
         "claude-oauth-usage" => claude(env, provider, now),
         "codex-session-files" => codex(env, provider, now),
+        "agy-usage" => gemini(env, provider, now),
         _ => Err(Failure::Shape),
     };
     result.unwrap_or_else(|failure| {
@@ -296,6 +297,130 @@ fn codex(env: &Env, provider: &str, now: Utc) -> Result<Vec<Reading>, Failure> {
         });
     }
     Ok(readings)
+}
+
+/// Gemini's quota, as the Antigravity CLI reports it for the operator's
+/// account. `agy -p /usage` answers from the account's quota without starting
+/// an agent turn, spending quota or leaving a conversation (`agy usage`, from
+/// agy 1.5.22, is the same reading). Its quota has two groups, each with a
+/// weekly and a five-hour window: Gemini's models, which the city's Gemini
+/// work runs on, and the Claude and GPT models agy also offers. The weekly
+/// window of Gemini's group is the provider's meter, and its five-hour window
+/// a meter of its own, since it can stop a run on its own; the city runs no
+/// work on the other group, so it is not read.
+///
+/// The meter runs this once a run, hourly, as it reads the other providers:
+/// a reading costs no quota, but each is a second agy process signed in to
+/// the operator's account beside any session of theirs, so it runs no more
+/// often than the card needs. It is made with the sign-in kept in agy's file
+/// (`AGY_CLI_FORCE_FILE_TOKEN_STORAGE`), the form in which a reading was seen
+/// to leave the stored sign-in as it was and a session beside it signed in,
+/// and with agy's log sent nowhere, so that an hourly reading neither leaves a
+/// log behind nor moves `cli.log` away from the last real run.
+fn gemini(env: &Env, provider: &str, now: Utc) -> Result<Vec<Reading>, Failure> {
+    // Without a stored sign-in agy waits for one until it is killed; only
+    // the file's presence is looked at, never what it holds.
+    if !home(env)
+        .ok_or(Failure::NoCredentials)?
+        .join(".gemini/antigravity-cli/antigravity-oauth-token")
+        .is_file()
+    {
+        return Err(Failure::NoCredentials);
+    }
+    let mut env = env.clone();
+    env.insert(
+        "AGY_CLI_FORCE_FILE_TOKEN_STORAGE".into(),
+        OsString::from("true"),
+    );
+    // A test can shorten the bound, but never lengthen the production budget.
+    let bound = env
+        .get(OsStr::new("WEFORGE_CAPACITY_AGY_TIMEOUT_MS"))
+        .and_then(|s| s.to_str())
+        .and_then(|s| s.parse::<u64>().ok())
+        .map(Duration::from_millis)
+        .unwrap_or(Duration::from_secs(30))
+        .min(Duration::from_secs(30));
+    // `-p` takes the next word as its prompt, so it comes last.
+    let args: Vec<OsString> = [
+        "--output-format",
+        "json",
+        "--log-file",
+        "/dev/null",
+        "-p",
+        "/usage",
+    ]
+    .map(OsString::from)
+    .into();
+    // A stored sign-in agy cannot use makes it print its error and then wait
+    // for a new one, as it does with none: the bound ends that run, and it
+    // reads unreachable.
+    let output = run_bounded(
+        OsStr::new("agy"),
+        &args,
+        Path::new("/"),
+        &env,
+        &[],
+        None,
+        bound,
+    )
+    .map_err(|_| Failure::Unreachable)?;
+    let data: Value = serde_json::from_str(&output.stdout).map_err(|_| Failure::Shape)?;
+    if data["status"] != "SUCCESS" {
+        let error = data["error"].as_str().unwrap_or_default();
+        return Err(if error.contains("authentication") {
+            Failure::Unauthorized
+        } else {
+            Failure::Unreachable
+        });
+    }
+    let buckets: Vec<&Value> = data["command"]["data"]["groups"]
+        .as_array()
+        .ok_or(Failure::Shape)?
+        .iter()
+        .filter_map(|group| group["buckets"].as_array())
+        .flatten()
+        .collect();
+    let bucket = |id: &str| buckets.iter().find(|bucket| bucket["id"] == id);
+    let mut readings = vec![quota(
+        bucket("gemini-weekly").ok_or(Failure::Shape)?,
+        provider.to_owned(),
+        provider,
+        now,
+    )?];
+    // agy has shown the five-hour window disabled while the weekly is spent,
+    // in a shape not yet recorded: the weekly is the meter that matters then,
+    // so a five-hour window that cannot be read is left out, not a failure.
+    if let Some(Ok(reading)) =
+        bucket("gemini-5h").map(|five| quota(five, format!("{provider}:Five-hour"), provider, now))
+    {
+        readings.push(reading);
+    }
+    Ok(readings)
+}
+
+/// One window of agy's quota as a reading: the share used is what does not
+/// remain. A reset at or before the run, as the epoch agy gives a window not
+/// yet begun, is no reset.
+fn quota(bucket: &Value, meter: String, provider: &str, now: Utc) -> Result<Reading, Failure> {
+    let remaining = bucket["remaining_fraction"]
+        .as_f64()
+        .filter(|n| (0.0..=1.0).contains(n))
+        .ok_or(Failure::Shape)?;
+    let window_seconds = match bucket["window"].as_str() {
+        Some("weekly") => 7 * 86_400,
+        Some("5h") => 5 * 3600,
+        _ => return Err(Failure::Shape),
+    };
+    let reset = timestamp(&bucket["reset_time"])?;
+    Ok(Reading::Meter {
+        at: now,
+        provider: provider.to_owned(),
+        meter,
+        percent: ((1.0 - remaining) * 100.0).round() as u32,
+        resets_at: (reset > now).then_some(reset),
+        window_seconds: Some(window_seconds),
+        gauge_at: Some(now),
+    })
 }
 
 fn children(path: &Path) -> Vec<PathBuf> {

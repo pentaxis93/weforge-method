@@ -15,6 +15,19 @@ use weforge_method::clock::Utc;
 
 const TOKEN: &str = "sk-ant-oat01-made-up-for-tests";
 const NOW: &str = "2026-11-12T22:00:00Z";
+/// agy's stored sign-in, under the home, which the reader looks for and never reads.
+const AGY_TOKEN: &str = ".gemini/antigravity-cli/antigravity-oauth-token";
+const AGY_SECRET: &str = "ya29.made-up-for-tests";
+const AGY_ARGS: [&str; 6] = [
+    "--output-format",
+    "json",
+    "--log-file",
+    "/dev/null",
+    "-p",
+    "/usage",
+];
+/// The time the recorded `agy` sample was read at.
+const AGY_NOW: &str = "2026-12-08T04:42:02Z";
 const CURL_ARGS: [&str; 12] = [
     "--silent",
     "--show-error",
@@ -53,12 +66,19 @@ struct MeterTest {
 
 impl MeterTest {
     fn new(claude: &str, codex: &str) -> Self {
+        Self::with_gemini(claude, codex, "none")
+    }
+
+    fn with_gemini(claude: &str, codex: &str, gemini: &str) -> Self {
         let h = Harness::new();
         h.link("curl");
+        h.link("agy");
         let city = h.root.path().join("city");
         let home = h.root.path().join("home");
         fs::create_dir(&city).unwrap();
         fs::create_dir_all(home.join(".claude")).unwrap();
+        fs::create_dir_all(home.join(".gemini/antigravity-cli")).unwrap();
+        fs::write(home.join(AGY_TOKEN), AGY_SECRET).unwrap();
         fs::write(
             home.join(".claude/.credentials.json"),
             json!({"claudeAiOauth": {"accessToken": TOKEN}}).to_string(),
@@ -81,6 +101,8 @@ groups = {{}}
 reader = "{claude}"
 [providers.codex]
 reader = "{codex}"
+[providers.gemini]
+reader = "{gemini}"
 "#
             ),
         )
@@ -129,6 +151,24 @@ reader = "{codex}"
     }
     fn codex() -> Self {
         Self::new("none", "codex-session-files")
+    }
+
+    /// Gemini's reader alone, at the time the recorded sample was read.
+    fn gemini() -> Self {
+        let mut t = Self::with_gemini("none", "none", "agy-usage");
+        t.env.insert("WEFORGE_NOW".into(), AGY_NOW.into());
+        t
+    }
+
+    /// `agy` answers the usage reading with `answer`.
+    fn agy(&mut self, answer: Value) {
+        self.answers
+            .insert(json!(["agy", AGY_ARGS]).to_string(), json!([answer]));
+    }
+
+    /// `agy` prints `body` and exits 0.
+    fn agy_ok(&mut self, body: &Value) {
+        self.agy(json!({"stdout": body.to_string()}));
     }
 
     fn answer(&mut self, answer: Value) {
@@ -231,6 +271,23 @@ fn claude_body() -> Value {
             "as_of": "2026-11-12T21:53:13.513655+00:00"
         }
     })
+}
+
+/// A reading of `agy -p /usage --output-format json` recorded on the city's
+/// host; it holds no account data.
+fn agy_sample() -> Value {
+    serde_json::from_str(include_str!("fixtures/capacity/agy-usage.json")).unwrap()
+}
+
+/// The sample's Gemini bucket `id`, to change in a test.
+fn gemini_bucket<'a>(body: &'a mut Value, id: &str) -> &'a mut Value {
+    body["command"]["data"]["groups"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .flat_map(|group| group["buckets"].as_array_mut().unwrap().iter_mut())
+        .find(|bucket| bucket["id"] == id)
+        .unwrap()
 }
 
 fn codex_event(percent: f64) -> Value {
@@ -704,4 +761,198 @@ fn a_readings_write_failure_exits_one_without_recorded_lines() {
     assert_eq!(output.status.code(), Some(1));
     assert!(output.stdout.is_empty());
     assert!(!String::from_utf8_lossy(&output.stderr).contains(TOKEN));
+}
+
+#[test]
+fn gemini_s_weekly_and_five_hour_windows_are_two_meters() {
+    let mut t = MeterTest::gemini();
+    t.agy_ok(&agy_sample());
+    let output = t.run();
+    assert_eq!(output.status.code(), Some(0));
+    assert!(output.stderr.is_empty());
+    assert_eq!(
+        output.stdout,
+        b"recorded: gemini\nrecorded: gemini:Five-hour\n"
+    );
+    // The Claude and GPT group is not read: the city runs no work on it.
+    assert_eq!(
+        t.readings(),
+        vec![
+            json!({"at": AGY_NOW, "provider": "gemini", "meter": "gemini", "percent": 1,
+                "resets_at": "2026-12-15T04:42:02Z", "window_seconds": 604800,
+                "gauge_at": AGY_NOW}),
+            json!({"at": AGY_NOW, "provider": "gemini", "meter": "gemini:Five-hour",
+                "percent": 1, "resets_at": "2026-12-08T09:42:02Z", "window_seconds": 18000,
+                "gauge_at": AGY_NOW}),
+        ]
+    );
+}
+
+#[test]
+fn gemini_s_used_share_is_what_remains_taken_from_the_whole() {
+    let mut t = MeterTest::gemini();
+    let mut body = agy_sample();
+    gemini_bucket(&mut body, "gemini-weekly")["remaining_fraction"] = json!(0);
+    gemini_bucket(&mut body, "gemini-5h")["remaining_fraction"] = json!(0.375);
+    t.agy_ok(&body);
+    assert_eq!(t.run().status.code(), Some(0));
+    let readings = t.readings();
+    assert_eq!(readings[0]["percent"], 100);
+    assert_eq!(readings[1]["percent"], 63);
+}
+
+#[test]
+fn agy_is_run_with_file_storage_from_the_root_and_its_log_sent_nowhere() {
+    let mut t = MeterTest::gemini();
+    t.agy_ok(&agy_sample());
+    let output = t.run();
+    assert_eq!(output.status.code(), Some(0));
+    let calls = t.calls();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0]["tool"], "agy");
+    assert_eq!(calls[0]["argv"], json!(AGY_ARGS));
+    assert_eq!(calls[0]["cwd"], "/");
+    assert_eq!(calls[0]["stdin"], "");
+    assert_eq!(
+        calls[0]["agy_env"]["AGY_CLI_FORCE_FILE_TOKEN_STORAGE"],
+        "true"
+    );
+}
+
+#[test]
+fn a_passed_or_unset_gemini_reset_is_no_reset() {
+    // An unused window reads as a reset at the epoch.
+    for reset in ["1970-01-01T00:00:00Z", AGY_NOW] {
+        let mut t = MeterTest::gemini();
+        let mut body = agy_sample();
+        gemini_bucket(&mut body, "gemini-5h")["reset_time"] = json!(reset);
+        t.agy_ok(&body);
+        assert_eq!(t.run().status.code(), Some(0));
+        let five = &t.readings()[1];
+        assert_eq!(five["meter"], "gemini:Five-hour");
+        assert_eq!(five["percent"], 1);
+        assert!(five.get("resets_at").is_none(), "{five}");
+    }
+}
+
+#[test]
+fn a_five_hour_window_that_cannot_be_read_leaves_the_weekly() {
+    // agy has shown the five-hour window as disabled while the weekly is
+    // spent, in a shape not yet recorded; the weekly is the line.
+    for change in ["remove", "null"] {
+        let mut t = MeterTest::gemini();
+        let mut body = agy_sample();
+        let bucket = gemini_bucket(&mut body, "gemini-5h");
+        match change {
+            "remove" => *bucket = json!({"id": "gemini-other"}),
+            _ => bucket["remaining_fraction"] = Value::Null,
+        }
+        t.agy_ok(&body);
+        let output = t.run();
+        assert_eq!(output.status.code(), Some(0));
+        assert_eq!(output.stdout, b"recorded: gemini\n");
+        assert_eq!(t.readings().len(), 1);
+    }
+}
+
+fn gemini_failure(t: &MeterTest, output: &Output, kind: &str) {
+    assert_eq!(output.status.code(), Some(0));
+    assert!(output.stderr.is_empty());
+    assert_eq!(
+        t.readings(),
+        vec![json!({"at": AGY_NOW, "provider": "gemini", "failure": kind})]
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        format!("failed: gemini {kind}\n")
+    );
+}
+
+#[test]
+fn an_unreadable_weekly_window_is_shape() {
+    let mut cases = Vec::new();
+    for (field, value) in [
+        ("remaining_fraction", Value::Null),
+        ("remaining_fraction", json!("0.5")),
+        ("remaining_fraction", json!(1.5)),
+        ("remaining_fraction", json!(-0.1)),
+        ("reset_time", Value::Null),
+        ("reset_time", json!("next week")),
+        ("window", json!("fortnightly")),
+    ] {
+        let mut body = agy_sample();
+        gemini_bucket(&mut body, "gemini-weekly")[field] = value;
+        cases.push(body);
+    }
+    let mut body = agy_sample();
+    gemini_bucket(&mut body, "gemini-weekly")["id"] = json!("gemini-monthly");
+    cases.push(body);
+    cases.push(json!({"status": "SUCCESS", "command": {"name": "usage"}}));
+    for body in cases {
+        let mut t = MeterTest::gemini();
+        t.agy_ok(&body);
+        gemini_failure(&t, &t.run(), "shape");
+    }
+    let mut t = MeterTest::gemini();
+    t.agy(json!({"stdout": "not json"}));
+    gemini_failure(&t, &t.run(), "shape");
+}
+
+#[test]
+fn agy_s_failures_have_safe_kinds() {
+    for (answer, kind) in [
+        (
+            json!({"stdout": json!({"status": "ERROR", "error": "authentication failed or timed out"}).to_string()}),
+            "unauthorized",
+        ),
+        (
+            json!({"stdout": json!({"status": "ERROR", "error": "quota service unavailable"}).to_string()}),
+            "unreachable",
+        ),
+        (json!({"stderr": "agy: crashed", "code": 3}), "unreachable"),
+        // Its answer is not taken from a run that failed.
+        (
+            json!({"stdout": agy_sample().to_string(), "code": 1}),
+            "unreachable",
+        ),
+    ] {
+        let mut t = MeterTest::gemini();
+        t.agy(answer);
+        gemini_failure(&t, &t.run(), kind);
+    }
+}
+
+#[test]
+fn no_stored_sign_in_is_no_credentials_and_agy_is_not_run() {
+    // Without one, agy waits for a sign-in until it is killed.
+    let t = MeterTest::gemini();
+    fs::remove_file(t.home.join(AGY_TOKEN)).unwrap();
+    gemini_failure(&t, &t.run(), "no-credentials");
+    assert!(t.calls().is_empty());
+}
+
+#[test]
+fn a_slow_agy_is_stopped_at_its_bound() {
+    let mut t = MeterTest::gemini();
+    t.env
+        .insert("WEFORGE_CAPACITY_AGY_TIMEOUT_MS".into(), "40".into());
+    t.agy(json!({"stdout": agy_sample().to_string(), "sleep_secs": 2}));
+    let started = Instant::now();
+    let output = t.run();
+    assert!(started.elapsed() < Duration::from_secs(2));
+    gemini_failure(&t, &output, "unreachable");
+}
+
+#[test]
+fn what_agy_prints_reaches_no_text() {
+    let mut t = MeterTest::gemini();
+    t.agy(json!({"stdout": format!("{AGY_SECRET} 73%"), "stderr": format!("{AGY_SECRET} 73%")}));
+    let output = t.run();
+    gemini_failure(&t, &output, "shape");
+    for text in [
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+        fs::read_to_string(t.city.join("state/readings.jsonl")).unwrap(),
+    ] {
+        assert!(!text.contains(AGY_SECRET) && !text.contains("73"));
+    }
 }

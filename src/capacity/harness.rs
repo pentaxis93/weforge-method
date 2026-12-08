@@ -72,12 +72,16 @@ pub fn read(city: &Path, env: &Env, provider: &str) -> Result<Harness, String> {
     Ok(Harness { command, version })
 }
 
-/// Every provider's harness in the table, and the warning for each that
-/// cannot be read.
+/// The harness of every provider in the table that holds a model, and the
+/// warning for each that cannot be read. A provider with no model has no pair
+/// to prove, so its harness is not read.
 pub fn current(table: &Table, city: &Path, env: &Env) -> (BTreeMap<String, Harness>, Vec<String>) {
     let mut found = BTreeMap::new();
     let mut warnings = Vec::new();
     for provider in table.providers.keys() {
+        if !table.has_models(provider) {
+            continue;
+        }
         match read(city, env, provider) {
             Ok(harness) => {
                 found.insert(provider.clone(), harness);

@@ -57,8 +57,11 @@ with no work gate. Each provider has a reader. `claude-oauth-usage` reads the
 provider's usage endpoint, taking the existing access token from the local
 credentials file for that request alone and passing it on curl's standard
 input. It neither refreshes nor writes the token. `codex-session-files` reads
-the newest gauge in recent local session files. A provider without a reader
-can be named with `none`, and the card says it has no gauge.
+the newest gauge in recent local session files. `agy-usage` reads the quota
+the Antigravity CLI reports for the account, a reading that runs no agent and
+spends nothing; it runs agy with its sign-in kept in agy's own file, and
+itself looks only for that file's presence, never at the credential. A provider
+without a reader can be named with `none`, and the card says it has no gauge.
 
 The meter appends the time, provider, meter, used percentage, reset and, where
 known, window length and gauge time to `readings.jsonl`. A failure records
@@ -88,7 +91,20 @@ The Mayor supplies the heading and Room judgement. Burn projects from the
 window's rate and the recent day's rate; early, stale and missing gauges
 remain explicit rather than pretending to be projections. A meter within
 another shows its used share of its own cap and its use, indented under the
-meter it is part of, with no projection, points to spare or word.
+meter it is part of, with no projection, points to spare or word. A provider's
+shorter window that can stop its work alone, as Gemini's five hours beside its
+week, is declared within the provider's meter in the same way.
+
+A provider can be capacity the city reads and does not spend. Gemini's quota
+serves the operator's own work first: the city shows it so that what it runs
+there is budgeted against a gauge, and routes no work to it. The table marks
+such a provider by naming no model of it in any class. Its meters are on the
+card with their burn, its harness is not read, since it has no pair to prove,
+and the wake's sweep never reports its room, since room the city may not fill
+is no reason to open the Mayor's turn. A meter of it that stops is still
+told, as any meter's is: the budget of the city's runs there is the Mayor's,
+and it is read against that meter. Naming its models in the classes is what
+would make it a route.
 
 `gc weforge-method route` shows, sets and proves group or role routes within
 the table's ranges. A normal swap needs a proven pair on the current pins

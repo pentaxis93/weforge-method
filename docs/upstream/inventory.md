@@ -17,6 +17,8 @@ own subject.
 
 ## What was read
 
+For name and path dependencies during a city move, see [the city identity reading](city-identity.md).
+
 | Source | Version | Notes |
 | --- | --- | --- |
 | Gas City, the `gc` program and its documents | tag `v1.5.1` | The city runs 1.5.1. Paths such as `cmd/gc/city_runtime.go` are in this source. |

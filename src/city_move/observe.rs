@@ -310,13 +310,10 @@ fn observe_processes(facts: &mut CityFacts, proc: &Path) {
         }
         let cwd = match std::fs::read_link(entry.path().join("cwd")) {
             Ok(cwd) => cwd,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(_) => {
-                facts
-                    .observation_errors
-                    .push(format!("cannot inspect process {pid} working directory"));
-                continue;
-            }
+            // Protected processes and processes that have exited establish no
+            // working directory beneath either root. Only observed cwd paths
+            // can trigger the process refusal.
+            Err(_) => continue,
         };
         if !source_roots(facts).any(|root| cwd.starts_with(root)) {
             continue;
@@ -636,11 +633,13 @@ fn observe_surfaces(facts: &mut CityFacts, locations: &Inspection, name: &str) {
     }
     let city = facts.city.clone();
     let mut scopes = vec![city.clone()];
+    let mut backup_scopes = std::collections::BTreeSet::from([city.clone()]);
     if let Some(v) = toml_file(&city.join("city.toml"), facts) {
         if let Some(rigs) = v.get("rigs").and_then(|r| r.as_array()) {
             for rig in rigs {
                 if let Some(path) = rig.get("path").and_then(|p| p.as_str()) {
                     scopes.push(city.join(path));
+                    backup_scopes.insert(city.join(path));
                 }
             }
         }
@@ -650,9 +649,12 @@ fn observe_surfaces(facts: &mut CityFacts, locations: &Inspection, name: &str) {
     // GC's composing loader, whose builtin-pack refresh can write files.
     if let Some(journal) = json_file(&city.join(".gc/scope-ownership.json"), facts) {
         if let Some(entries) = journal.get("scopes").and_then(|v| v.as_object()) {
-            for entry in entries.values() {
+            for (key, entry) in entries {
                 if let Some(path) = entry.get("scope_path").and_then(|v| v.as_str()) {
                     scopes.push(city.join(path));
+                    if key.starts_with("rig:") {
+                        backup_scopes.insert(city.join(path));
+                    }
                 }
             }
         }
@@ -660,9 +662,17 @@ fn observe_surfaces(facts: &mut CityFacts, locations: &Inspection, name: &str) {
     scopes.sort();
     scopes.dedup();
     for scope in scopes {
+        let mut prefix = None;
         for leaf in ["proxied_server_client_info.json", "metadata.json"] {
             let file = scope.join(".beads").join(leaf);
             if let Some(v) = json_file(&file, facts) {
+                if leaf == "metadata.json" {
+                    prefix = v
+                        .get("dolt_database")
+                        .and_then(|v| v.as_str())
+                        .filter(|s| valid_prefix(s))
+                        .map(str::to_owned);
+                }
                 if json_paths(&v, facts, name, &file, false) {
                     rewrite_paths(facts, &file, name, "provider address fields");
                 }
@@ -690,23 +700,24 @@ fn observe_surfaces(facts: &mut CityFacts, locations: &Inspection, name: &str) {
             );
         }
         let config = scope.join(".beads/config.yaml");
-        if let Some(bytes) = optional_file(&config, facts) {
-            if let Ok(text) = std::str::from_utf8(&bytes) {
-                if let Some(prefix) = text.lines().find_map(|line| {
-                    line.trim()
-                        .strip_prefix("issue-prefix:")
-                        .map(|s| s.trim().trim_matches(['\'', '"']))
-                }) {
-                    if !prefix.is_empty()
-                        && prefix
-                            .bytes()
-                            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-                    {
-                        facts.backups.push((scope.clone(), prefix.into()));
-                    }
-                }
+        observe_address_file(&config, facts, name, "provider configuration addresses");
+        if backup_scopes.contains(&scope) {
+            if prefix.is_none() {
+                prefix = json_file(&scope.join(".beads/dolt-backup.json"), facts).and_then(|v| {
+                    let address = v.get("backup_url")?.as_str()?.strip_prefix("file://")?;
+                    Path::new(address)
+                        .file_name()?
+                        .to_str()
+                        .filter(|s| valid_prefix(s))
+                        .map(str::to_owned)
+                });
             }
-            observe_address_file(&config, facts, name, "provider configuration addresses");
+            match prefix {
+                Some(prefix) => facts.backups.push((scope.clone(), prefix)),
+                None => facts
+                    .observation_errors
+                    .push(format!("cannot read store prefix for {}", scope.display())),
+            }
         }
     }
     let agents = city.join(".gc/agents");
@@ -749,6 +760,13 @@ fn observe_surfaces(facts: &mut CityFacts, locations: &Inspection, name: &str) {
     facts.harness_moves.dedup();
     facts.occupied_keys.sort();
     facts.occupied_keys.dedup();
+}
+
+fn valid_prefix(prefix: &str) -> bool {
+    !prefix.is_empty()
+        && prefix
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 fn observe_address_file(file: &Path, facts: &mut CityFacts, name: &str, what: &str) {

@@ -221,6 +221,7 @@ impl CityFixture {
         fs::write(city.join("city.toml"), "name = \"pack\"\n").unwrap();
         fs::write(city.join(".gc/site.toml"), "workspace_name = \"alder\"\n").unwrap();
         fs::write(city.join(".gc/scope-ownership.json"), "{}").unwrap();
+        write_store(&city, "fixture");
         symlink(&worktrees, city.join(".gc/worktrees")).unwrap();
         for args in [
             vec!["init", "-b", "main"],
@@ -297,6 +298,67 @@ impl CityFixture {
             stderr,
         }
     }
+}
+
+fn write_store(scope: &std::path::Path, prefix: &str) {
+    fs::create_dir_all(scope.join(".beads")).unwrap();
+    fs::write(scope.join(".beads/config.yaml"), "# issue-prefix: \"\"\n").unwrap();
+    fs::write(
+        scope.join(".beads/metadata.json"),
+        serde_json::json!({"dolt_database": prefix}).to_string(),
+    )
+    .unwrap();
+    fs::write(
+        scope.join(".beads/dolt-backup.json"),
+        serde_json::json!({"backup_url": format!("file://{}/.dolt-backup/{prefix}", scope.display())}).to_string(),
+    ).unwrap();
+}
+
+#[test]
+fn an_unreadable_process_cwd_does_not_establish_a_process_beneath_a_root() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = CityFixture::new();
+    let proc = f.root.path().join("proc/4000021");
+    fs::create_dir_all(&proc).unwrap();
+    symlink(f.root.path().join("elsewhere"), proc.join("cwd")).unwrap();
+    fs::set_permissions(&proc, fs::Permissions::from_mode(0o000)).unwrap();
+    let denied = fs::read_link(proc.join("cwd")).unwrap_err();
+    assert_eq!(denied.kind(), std::io::ErrorKind::PermissionDenied);
+    let out = f.check(&[]);
+    fs::set_permissions(&proc, fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+#[test]
+fn missing_store_prefix_refuses_instead_of_omitting_backup_steps() {
+    let f = CityFixture::new();
+    fs::remove_file(f.city.join(".beads/metadata.json")).unwrap();
+    fs::remove_file(f.city.join(".beads/dolt-backup.json")).unwrap();
+    let out = f.check(&[]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        String::from_utf8(out.stderr)
+            .unwrap()
+            .contains("cannot read store prefix")
+    );
+}
+
+#[test]
+fn a_store_backup_address_can_supply_its_prefix() {
+    let f = CityFixture::new();
+    fs::remove_file(f.city.join(".beads/metadata.json")).unwrap();
+    let facts = f.facts(None);
+    assert_eq!(facts.backups, vec![(f.city.clone(), "fixture".into())]);
+    assert!(
+        facts.observation_errors.is_empty(),
+        "{:?}",
+        facts.observation_errors
+    );
 }
 
 #[test]
@@ -838,8 +900,6 @@ fn worktree_repairs_and_backups_name_every_affected_scope() {
                 .success()
         );
     }
-    fs::create_dir_all(f.city.join(".beads")).unwrap();
-    fs::write(f.city.join(".beads/config.yaml"), "issue-prefix: fixture\n").unwrap();
     let plan = build_plan(&f.facts(None), "cedar", None);
     assert!(plan.refusals.is_empty(), "{:?}", plan.refusals);
     let lines = plan
@@ -859,12 +919,41 @@ fn worktree_repairs_and_backups_name_every_affected_scope() {
     assert!(lines.contains(".dolt-backup/fixture"));
     assert!(lines.contains("backup status"));
     let included = f.city.join("rigs/included");
-    fs::create_dir_all(included.join(".beads")).unwrap();
+    write_store(&included, "included");
+    let scratch = f.city.join("scratch");
+    write_store(&scratch, "scratch");
+    let configured = f.city.join("rigs/configured");
+    write_store(&configured, "configured");
     fs::write(
-        included.join(".beads/config.yaml"),
-        "issue-prefix: included\n",
+        f.city.join("city.toml"),
+        "name = \"pack\"\n[[rigs]]\nname = \"configured\"\npath = \"rigs/configured\"\n",
     )
     .unwrap();
+    assert!(
+        std::process::Command::new("git")
+            .args(["add", "city.toml"])
+            .current_dir(&f.city)
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert!(
+        std::process::Command::new("git")
+            .args([
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "commit",
+                "-m",
+                "rig fixture"
+            ])
+            .current_dir(&f.city)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
     fs::write(
         included.join(".beads/proxied_server_client_info.json"),
         serde_json::json!({"root_path":f.city.join(".provider-data")}).to_string(),
@@ -872,10 +961,18 @@ fn worktree_repairs_and_backups_name_every_affected_scope() {
     .unwrap();
     fs::write(
         f.city.join(".gc/scope-ownership.json"),
-        serde_json::json!({"scopes":{"path:included":{"scope_path":included}}}).to_string(),
+        serde_json::json!({"scopes":{
+            "rig:included":{"scope_path":included},
+            "rig:configured":{"scope_path":configured},
+            "path:scratch":{"scope_path":scratch}
+        }})
+        .to_string(),
     )
     .unwrap();
-    let plan = build_plan(&f.facts(None), "cedar", None);
+    let before = tree(f.root.path());
+    let facts = f.facts(None);
+    let plan = build_plan(&facts, "cedar", None);
+    assert!(plan.refusals.is_empty(), "{:?}", plan.refusals);
     let lines = plan
         .steps
         .iter()
@@ -887,6 +984,36 @@ fn worktree_repairs_and_backups_name_every_affected_scope() {
         "{lines}"
     );
     assert!(lines.contains(".dolt-backup/included"), "{lines}");
+    assert!(lines.contains(".dolt-backup/configured"), "{lines}");
+    assert!(!lines.contains(".dolt-backup/scratch"), "{lines}");
+    assert_eq!(facts.backups.len(), 3);
+    assert_eq!(
+        lines.lines().filter(|l| l.contains("backup init")).count(),
+        3
+    );
+    assert_eq!(
+        lines
+            .lines()
+            .filter(|l| l.contains("backup status"))
+            .count(),
+        3
+    );
+    assert_eq!(
+        lines
+            .lines()
+            .filter(|l| l.contains("--rig") && l.contains("bd list -n 1"))
+            .count(),
+        2
+    );
+    for leaf in ["included", "configured"] {
+        assert!(
+            lines.lines().any(|l| l.contains("--rig")
+                && l.contains(&format!("rigs/{leaf}"))
+                && l.contains("bd list -n 1")),
+            "{lines}"
+        );
+    }
+    assert_eq!(tree(f.root.path()), before);
 }
 
 #[test]

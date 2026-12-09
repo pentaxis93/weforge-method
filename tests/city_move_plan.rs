@@ -1061,6 +1061,96 @@ fn a_city_controller_and_its_store_are_allowed_but_a_city_environment_alone_is_n
 }
 
 #[test]
+fn city_bound_orders_descended_from_a_controller_outside_the_roots_are_allowed() {
+    let f = CityFixture::new();
+    let outside = f.root.path().join("outside");
+    for (pid, parent, cwd, city_bound) in [
+        (4000030, 1, &outside, false),
+        (4000031, 4000030, &f.city, true),
+        (4000032, 4000030, &outside, false),
+        (4000033, 4000032, &f.worktrees, true),
+        (4000034, 1, &f.city, true),
+        (4000035, 4000030, &f.city, false),
+    ] {
+        let proc = f.root.path().join(format!("proc/{pid}"));
+        fs::create_dir_all(proc.join("fd")).unwrap();
+        symlink(cwd, proc.join("cwd")).unwrap();
+        fs::write(
+            proc.join("environ"),
+            if city_bound {
+                format!("GC_CITY={}\0", f.city.display())
+            } else {
+                String::new()
+            },
+        )
+        .unwrap();
+        fs::write(
+            proc.join("cmdline"),
+            if pid == 4000030 {
+                "gc\0supervisor\0run\0"
+            } else {
+                "order\0"
+            },
+        )
+        .unwrap();
+        // A command name may contain spaces and parentheses; PPID follows its last ')'.
+        fs::write(
+            proc.join("stat"),
+            format!("{pid} (order (worker)) S {parent} 0 0\n"),
+        )
+        .unwrap();
+        if pid == 4000030 {
+            symlink(f.city.join(".gc/controller.lock"), proc.join("fd/4")).unwrap();
+        }
+    }
+    let before = tree(f.root.path());
+    let out = f.check(&[]);
+    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(tree(f.root.path()), before);
+    let refusals = String::from_utf8(out.stderr).unwrap();
+    for pid in [4000031, 4000033] {
+        assert!(!refusals.contains(&pid.to_string()), "{refusals}");
+    }
+    for pid in [4000034, 4000035] {
+        assert!(refusals.contains(&pid.to_string()), "{refusals}");
+        fs::remove_dir_all(f.root.path().join(format!("proc/{pid}"))).unwrap();
+    }
+    // Removing only the unrelated processes makes the same city acceptable.
+    assert_eq!(f.check(&[]).status.code(), Some(0));
+}
+
+#[test]
+fn missing_malformed_or_cyclic_process_ancestry_does_not_establish_ownership() {
+    let f = CityFixture::new();
+    for (pid, stat) in [
+        (4000040, None),
+        (4000041, Some("malformed")),
+        (4000042, Some("4000042 (cycle) S 4000043")),
+        (4000043, Some("4000043 (cycle) S 4000042")),
+        (4000044, Some("4000044 (gone parent) S 4000099")),
+    ] {
+        let proc = f.root.path().join(format!("proc/{pid}"));
+        fs::create_dir_all(&proc).unwrap();
+        symlink(&f.city, proc.join("cwd")).unwrap();
+        fs::write(
+            proc.join("environ"),
+            format!("GC_CITY={}\0", f.city.display()),
+        )
+        .unwrap();
+        fs::write(proc.join("cmdline"), "order\0").unwrap();
+        if let Some(stat) = stat {
+            fs::write(proc.join("stat"), stat).unwrap();
+        }
+    }
+    let out = f.check(&[]);
+    assert_eq!(out.status.code(), Some(2));
+    let refusals = String::from_utf8(out.stderr).unwrap();
+    for pid in 4000040..=4000044 {
+        assert!(refusals.contains(&pid.to_string()), "{refusals}");
+    }
+}
+
+#[test]
 fn commit_ancestry_is_checked_without_moving_head() {
     let f = CityFixture::new();
     let git = |args: &[&str]| {

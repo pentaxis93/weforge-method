@@ -295,7 +295,15 @@ fn observe_processes(facts: &mut CityFacts, proc: &Path) {
             return;
         }
     };
-    for entry in entries.flatten() {
+    let entries: Vec<_> = entries.flatten().collect();
+    // The supervisor can hold the city's lock while working outside both roots.
+    // Find it before limiting the processes that can refuse a move by cwd.
+    let controllers: std::collections::BTreeSet<u32> = entries
+        .iter()
+        .filter(|entry| is_city_controller(&entry.path(), facts))
+        .filter_map(|entry| entry.file_name().to_string_lossy().parse().ok())
+        .collect();
+    for entry in entries {
         let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() else {
             continue;
         };
@@ -341,25 +349,62 @@ fn observe_processes(facts: &mut CityFacts, proc: &Path) {
             .and_then(|s| Path::new(s).file_name())
             .and_then(|s| s.to_str())
             .unwrap_or_default();
-        let controller = executable == "gc"
-            && std::fs::read_dir(entry.path().join("fd")).is_ok_and(|fds| {
-                fds.flatten().any(|fd| {
-                    std::fs::read_link(fd.path()).is_ok_and(|path| {
-                        path == facts.city.join(".gc/controller.lock")
-                            || facts
-                                .resolved_city
-                                .as_ref()
-                                .is_some_and(|root| path == root.join(".gc/controller.lock"))
-                    })
-                })
-            });
         let store = (executable == "dolt" && args.iter().any(|a| *a == b"sql-server"))
             || (executable == "bd" && args.iter().any(|a| *a == b"db-proxy-child"));
         facts.processes.push(ProcessFact {
             pid,
-            owned: controller || (city_bound && (session || store)),
+            owned: controllers.contains(&pid)
+                || (city_bound
+                    && (session || store || descends_from_controller(pid, proc, &controllers))),
         });
     }
+}
+
+fn is_city_controller(process: &Path, facts: &CityFacts) -> bool {
+    let cmd = std::fs::read(process.join("cmdline")).unwrap_or_default();
+    let executable = cmd.split(|b| *b == 0).next().unwrap_or_default();
+    std::str::from_utf8(executable)
+        .ok()
+        .and_then(|s| Path::new(s).file_name())
+        .is_some_and(|name| name == "gc")
+        && std::fs::read_dir(process.join("fd")).is_ok_and(|fds| {
+            fds.flatten().any(|fd| {
+                std::fs::read_link(fd.path()).is_ok_and(|path| {
+                    path == facts.city.join(".gc/controller.lock")
+                        || facts
+                            .resolved_city
+                            .as_ref()
+                            .is_some_and(|root| path == root.join(".gc/controller.lock"))
+                })
+            })
+        })
+}
+
+fn descends_from_controller(
+    mut pid: u32,
+    proc: &Path,
+    controllers: &std::collections::BTreeSet<u32>,
+) -> bool {
+    let mut visited = std::collections::BTreeSet::new();
+    while pid != 0 && visited.insert(pid) {
+        if controllers.contains(&pid) {
+            return true;
+        }
+        let Ok(stat) = std::fs::read_to_string(proc.join(pid.to_string()).join("stat")) else {
+            return false;
+        };
+        // Field 2 is parenthesized and can itself contain spaces or ')'.
+        // The state and parent PID (fields 3 and 4) follow the final ')'.
+        let Some(parent) = stat
+            .rsplit_once(')')
+            .and_then(|(_, fields)| fields.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+        else {
+            return false;
+        };
+        pid = parent;
+    }
+    false
 }
 
 fn optional_file(path: &Path, facts: &mut CityFacts) -> Option<Vec<u8>> {

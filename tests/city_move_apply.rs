@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use tempfile::tempdir;
-use weforge_method::city_move::journal::{Journal, StepState};
+use weforge_method::city_move::journal::{Journal, Operation, StepState};
 use weforge_method::city_move::{apply, apply::StepOutcome, plan::CityFacts};
 
 struct Fixture {
@@ -735,4 +735,133 @@ fn journal_preserves_move_identity_and_progress_outside_the_moved_city() {
     let json: serde_json::Value =
         serde_json::from_slice(&fs::read(&journal_path).unwrap()).unwrap();
     assert!(json.is_object());
+}
+
+#[test]
+fn toml_forward_edits_preserve_comments_spacing_and_key_order() {
+    let f = Fixture::new();
+    let site = "# user configuration\nworkspace_prefix  = 'wf' # keep first\nworkspace_name = \"alder\" # city binding\n\n[extra] # table\nkeep = 7\n";
+    let custom = format!(
+        "# provider configuration\nz_last = 4 # retain order\ndata_dir  = \"{}\" # address\npaths = [ \"{}/data\", 'relative/data' ] # array\ninline = {{ dir = \"{}/inline\", keep = 8 }} # inline\n\n[[listeners]] # array of tables\nsocket = \"{}/socket\" # nested\n\n[credentials] # untouched subtree\npath = '{}'\n",
+        f.facts.city.display(),
+        f.facts.city.display(),
+        f.facts.city.display(),
+        f.facts.city.display(),
+        f.facts.city.display()
+    );
+    fs::write(f.facts.city.join(".gc/site.toml"), site).unwrap();
+    fs::write(f.facts.city.join(".beads/custom.toml"), &custom).unwrap();
+    let before = snapshot(f.root.path());
+    let mut j = f.journal();
+    apply::forward(&mut j, &f.journal_path).unwrap();
+    let city = f.facts.city.with_file_name("cedar");
+    assert_eq!(
+        fs::read_to_string(city.join(".gc/site.toml")).unwrap(),
+        site.replace("\"alder\"", "\"cedar\"")
+    );
+    let expected = custom.replacen(f.facts.city.to_str().unwrap(), city.to_str().unwrap(), 4);
+    assert_eq!(
+        fs::read_to_string(city.join(".beads/custom.toml")).unwrap(),
+        expected
+    );
+    apply::backward(&mut j, &f.journal_path).unwrap();
+    assert_eq!(snapshot(f.root.path()), before);
+}
+
+#[test]
+fn execution_conflicts_preserve_intruders_and_durable_started_states() {
+    for inverse in [false, true] {
+        for case in [
+            "file",
+            "rename",
+            "link-target",
+            "link-occupied",
+            "directory",
+        ] {
+            let f = Fixture::new();
+            // Include the removal/restoration of an accepted empty destination.
+            let destination = f.facts.worktrees.as_ref().unwrap().with_file_name("cedar");
+            fs::create_dir(&destination).unwrap();
+            let mut j = f.journal();
+            let name = match case {
+                "file" => "rewrite-site",
+                "rename" => "rename-directory",
+                "directory" => "remove-empty-directory",
+                _ => "point-worktrees-link",
+            };
+            let index = j.steps.iter().position(|s| s.name == name).unwrap();
+            if inverse {
+                apply::forward(&mut j, &f.journal_path).unwrap();
+                for i in ((index + 1)..j.steps.len()).rev() {
+                    apply::backward_step(&mut j, &f.journal_path, i).unwrap();
+                }
+            } else {
+                for i in 0..index {
+                    apply::forward_step(&mut j, &f.journal_path, i).unwrap();
+                }
+            }
+            let path = match j.steps[index].operation.as_ref().unwrap() {
+                Operation::File { saved, .. } => saved.path.clone(),
+                Operation::Rename { from, to, .. } => if inverse { from } else { to }.clone(),
+                Operation::Link { path, .. } | Operation::Directory { path, .. } => path.clone(),
+                _ => unreachable!(),
+            };
+            match case {
+                "file" => fs::write(&path, "# operator edit\nkeep = true\n").unwrap(),
+                "rename" => {
+                    fs::create_dir(&path).unwrap();
+                    fs::write(path.join("intruder"), "keep this").unwrap();
+                }
+                "link-target" => {
+                    fs::remove_file(&path).unwrap();
+                    symlink("/unrelated/operator-target", &path).unwrap();
+                }
+                "link-occupied" => {
+                    fs::remove_file(&path).unwrap();
+                    fs::write(&path, "operator file").unwrap();
+                }
+                "directory" => {
+                    if !inverse {
+                        fs::remove_dir(&path).unwrap();
+                    }
+                    fs::write(&path, "operator file").unwrap();
+                }
+                _ => unreachable!(),
+            }
+            let before = snapshot(f.root.path());
+            let result = if inverse {
+                apply::backward(&mut j, &f.journal_path)
+            } else {
+                apply::forward(&mut j, &f.journal_path)
+            };
+            let error = result.unwrap_err().to_string();
+            let expected = match case {
+                "file" => "file changed since preparation",
+                "rename" => "rename state conflicts",
+                "link-target" => "link target changed",
+                "link-occupied" => "link is occupied",
+                _ => "directory state conflicts",
+            };
+            assert!(
+                error.contains(expected),
+                "{case}, inverse={inverse}: {error}"
+            );
+            let state = if inverse {
+                StepState::UndoStarted
+            } else {
+                StepState::Started
+            };
+            assert_eq!(j.steps[index].state, state);
+            let mut resumed = Journal::load(&f.journal_path).unwrap();
+            assert_eq!(resumed.steps[index].state, state);
+            assert_eq!(snapshot(f.root.path()), before);
+            let retry = if inverse {
+                apply::backward(&mut resumed, &f.journal_path)
+            } else {
+                apply::forward(&mut resumed, &f.journal_path)
+            };
+            assert!(retry.is_err());
+            assert_eq!(snapshot(f.root.path()), before);
+        }
+    }
 }

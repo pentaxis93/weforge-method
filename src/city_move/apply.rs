@@ -173,21 +173,24 @@ pub fn prepare(facts: &CityFacts, name: &str, head: &str) -> io::Result<Journal>
 
     let site_path = facts.city.join(".gc/site.toml");
     let site_saved = saved_file(&site_path, target.join(".gc/site.toml"))?;
-    let mut site: toml::Value = std::str::from_utf8(&site_saved.bytes)
+    let mut site: toml_edit::DocumentMut = std::str::from_utf8(&site_saved.bytes)
         .map_err(|e| error(e.to_string()))?
         .parse()
-        .map_err(|_: toml::de::Error| error("cannot parse site binding"))?;
-    site.as_table_mut()
-        .ok_or_else(|| error("site binding must be a table"))?
-        .insert("workspace_name".into(), name.into());
+        .map_err(|_: toml_edit::TomlError| error("cannot parse site binding"))?;
+    if let Some(value) = site.get_mut("workspace_name") {
+        let value = value
+            .as_value_mut()
+            .ok_or_else(|| error("workspace_name must be a value"))?;
+        replace_toml_string(value, name);
+    } else {
+        site["workspace_name"] = toml_edit::value(name);
+    }
     push(
         &mut j,
         "rewrite-site",
         Operation::File {
             saved: site_saved,
-            after: toml::to_string(&site)
-                .map_err(|e| error(e.to_string()))?
-                .into_bytes(),
+            after: site.to_string().into_bytes(),
         },
     );
 
@@ -387,21 +390,55 @@ fn rewrite_json(
     Ok(())
 }
 
-fn rewrite_toml(value: &mut toml::Value, facts: &CityFacts, name: &str) {
-    match value {
-        toml::Value::Table(map) => {
-            for (key, value) in map {
-                if !secret(key) {
-                    rewrite_toml(value, facts, name);
+fn replace_toml_string(value: &mut toml_edit::Value, next: &str) {
+    let decor = value.decor().clone();
+    *value = toml_edit::Value::from(next);
+    *value.decor_mut() = decor;
+}
+
+fn rewrite_toml(item: &mut toml_edit::Item, facts: &CityFacts, name: &str) {
+    match item {
+        toml_edit::Item::Table(table) => {
+            for (key, item) in table.iter_mut() {
+                if !secret(key.get()) {
+                    rewrite_toml(item, facts, name);
                 }
             }
         }
-        toml::Value::Array(items) => {
-            for value in items {
-                rewrite_toml(value, facts, name);
+        toml_edit::Item::ArrayOfTables(tables) => {
+            for table in tables.iter_mut() {
+                for (key, item) in table.iter_mut() {
+                    if !secret(key.get()) {
+                        rewrite_toml(item, facts, name);
+                    }
+                }
             }
         }
-        toml::Value::String(value) => *value = address(value, facts, name),
+        toml_edit::Item::Value(value) => rewrite_toml_value(value, facts, name),
+        toml_edit::Item::None => {}
+    }
+}
+
+fn rewrite_toml_value(value: &mut toml_edit::Value, facts: &CityFacts, name: &str) {
+    match value {
+        toml_edit::Value::InlineTable(table) => {
+            for (key, value) in table.iter_mut() {
+                if !secret(key.get()) {
+                    rewrite_toml_value(value, facts, name);
+                }
+            }
+        }
+        toml_edit::Value::Array(items) => {
+            for value in items.iter_mut() {
+                rewrite_toml_value(value, facts, name);
+            }
+        }
+        toml_edit::Value::String(current) => {
+            let next = address(current.value(), facts, name);
+            if next != *current.value() {
+                replace_toml_string(value, &next);
+            }
+        }
         _ => {}
     }
 }
@@ -420,21 +457,15 @@ fn rewrite_config(bytes: &[u8], path: &Path, facts: &CityFacts, name: &str) -> i
             }
         }
         Some("toml") => {
-            let mut value: toml::Value = text.parse().map_err(|_: toml::de::Error| {
-                error(format!(
-                    "cannot parse provider configuration: {}",
-                    path.display()
-                ))
-            })?;
-            let before = value.clone();
-            rewrite_toml(&mut value, facts, name);
-            if before == value {
-                Ok(bytes.into())
-            } else {
-                Ok(toml::to_string(&value)
-                    .map_err(|e| error(e.to_string()))?
-                    .into_bytes())
-            }
+            let mut value: toml_edit::DocumentMut =
+                text.parse().map_err(|_: toml_edit::TomlError| {
+                    error(format!(
+                        "cannot parse provider configuration: {}",
+                        path.display()
+                    ))
+                })?;
+            rewrite_toml(value.as_item_mut(), facts, name);
+            Ok(value.to_string().into_bytes())
         }
         Some("yaml" | "yml") => rewrite_yaml(text, facts, name),
         _ => Err(error(format!(

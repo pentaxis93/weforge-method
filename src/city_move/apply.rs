@@ -562,21 +562,28 @@ fn git(repository: &Path, args: &[&str]) -> io::Result<String> {
     Ok(String::from_utf8_lossy(&result.stdout).trim().into())
 }
 
-/// Resume forward execution, including a step whose completion was not saved.
-pub fn forward(j: &mut Journal, path: &Path) -> io::Result<()> {
-    for index in 0..j.steps.len() {
-        forward_step(j, path, index)?;
-    }
-    Ok(())
+/// Whether a step mutated its inputs or found its desired state already present.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StepOutcome {
+    Done,
+    AlreadyDone,
 }
 
-pub fn forward_step(j: &mut Journal, path: &Path, index: usize) -> io::Result<()> {
+/// Resume forward execution, including a step whose completion was not saved.
+/// Outcomes follow journal order; callers can report each through `forward_step`.
+pub fn forward(j: &mut Journal, path: &Path) -> io::Result<Vec<StepOutcome>> {
+    (0..j.steps.len())
+        .map(|index| forward_step(j, path, index))
+        .collect()
+}
+
+pub fn forward_step(j: &mut Journal, path: &Path, index: usize) -> io::Result<StepOutcome> {
     let step = j
         .steps
         .get_mut(index)
         .ok_or_else(|| error("step index out of bounds"))?;
     if step.state == StepState::Complete {
-        return Ok(());
+        return Ok(StepOutcome::AlreadyDone);
     }
     if step.state == StepState::UndoStarted {
         return Err(error(
@@ -589,27 +596,29 @@ pub fn forward_step(j: &mut Journal, path: &Path, index: usize) -> io::Result<()
         .ok_or_else(|| error("step has no operation"))?;
     step.state = StepState::Started;
     j.save(path)?;
-    execute(&operation, false)?;
+    let outcome = execute(&operation, false)?;
     j.steps[index].state = StepState::Complete;
-    j.save(path)
+    j.save(path)?;
+    Ok(outcome)
 }
 
 /// Reverse completed or started operations in reverse order. Pending steps did
 /// not mutate anything. Undo intent is durable before restoring their inputs.
-pub fn backward(j: &mut Journal, path: &Path) -> io::Result<()> {
-    for index in (0..j.steps.len()).rev() {
-        backward_step(j, path, index)?;
-    }
-    Ok(())
+/// Outcomes follow reverse journal order.
+pub fn backward(j: &mut Journal, path: &Path) -> io::Result<Vec<StepOutcome>> {
+    (0..j.steps.len())
+        .rev()
+        .map(|index| backward_step(j, path, index))
+        .collect()
 }
 
-pub fn backward_step(j: &mut Journal, path: &Path, index: usize) -> io::Result<()> {
+pub fn backward_step(j: &mut Journal, path: &Path, index: usize) -> io::Result<StepOutcome> {
     let step = j
         .steps
         .get_mut(index)
         .ok_or_else(|| error("step index out of bounds"))?;
     if matches!(step.state, StepState::Pending | StepState::Undone) {
-        return Ok(());
+        return Ok(StepOutcome::AlreadyDone);
     }
     let operation = step
         .operation
@@ -617,12 +626,13 @@ pub fn backward_step(j: &mut Journal, path: &Path, index: usize) -> io::Result<(
         .ok_or_else(|| error("step has no operation"))?;
     step.state = StepState::UndoStarted;
     j.save(path)?;
-    execute(&operation, true)?;
+    let outcome = execute(&operation, true)?;
     j.steps[index].state = StepState::Undone;
-    j.save(path)
+    j.save(path)?;
+    Ok(outcome)
 }
 
-fn execute(operation: &Operation, inverse: bool) -> io::Result<()> {
+fn execute(operation: &Operation, inverse: bool) -> io::Result<StepOutcome> {
     match operation {
         Operation::Rename {
             from,
@@ -633,9 +643,11 @@ fn execute(operation: &Operation, inverse: bool) -> io::Result<()> {
             let (from, to) = if inverse { (to, from) } else { (from, to) };
             match (metadata(from)?, metadata(to)?) {
                 (Some(meta), None) if meta.dev() == *device && meta.ino() == *inode => {
-                    fs::rename(from, to)
+                    fs::rename(from, to).map(|()| StepOutcome::Done)
                 }
-                (None, Some(meta)) if meta.dev() == *device && meta.ino() == *inode => Ok(()),
+                (None, Some(meta)) if meta.dev() == *device && meta.ino() == *inode => {
+                    Ok(StepOutcome::AlreadyDone)
+                }
                 _ => Err(error(format!(
                     "rename state conflicts: {} -> {}",
                     from.display(),
@@ -650,14 +662,21 @@ fn execute(operation: &Operation, inverse: bool) -> io::Result<()> {
         } => {
             let desired = if inverse { before } else { after };
             match (metadata(path)?, desired) {
-                (None, None) => Ok(()),
-                (Some(meta), None) if meta.is_dir() => fs::remove_dir(path),
+                (None, None) => Ok(StepOutcome::AlreadyDone),
+                (Some(meta), None) if meta.is_dir() => {
+                    fs::remove_dir(path).map(|()| StepOutcome::Done)
+                }
                 (None, Some(mode)) => {
                     fs::create_dir(path)?;
                     fs::set_permissions(path, fs::Permissions::from_mode(*mode))
+                        .map(|()| StepOutcome::Done)
                 }
                 (Some(meta), Some(mode)) if meta.is_dir() && entries(path)?.is_empty() => {
+                    if meta.mode() & 0o7777 == *mode {
+                        return Ok(StepOutcome::AlreadyDone);
+                    }
                     fs::set_permissions(path, fs::Permissions::from_mode(*mode))
+                        .map(|()| StepOutcome::Done)
                 }
                 _ => Err(error(format!(
                     "directory state conflicts: {}",
@@ -681,7 +700,7 @@ fn execute(operation: &Operation, inverse: bool) -> io::Result<()> {
                 _ => return Err(error(format!("link is occupied: {}", path.display()))),
             };
             if &current == desired {
-                return Ok(());
+                return Ok(StepOutcome::AlreadyDone);
             }
             if current.is_some() && &current != expected {
                 return Err(error(format!("link target changed: {}", path.display())));
@@ -693,9 +712,9 @@ fn execute(operation: &Operation, inverse: bool) -> io::Result<()> {
                 if current.is_some() {
                     fs::remove_file(path)?;
                 }
-                symlink(target, path)
+                symlink(target, path).map(|()| StepOutcome::Done)
             } else {
-                fs::remove_file(path)
+                fs::remove_file(path).map(|()| StepOutcome::Done)
             }
         }
         Operation::File { saved, after } => {
@@ -706,7 +725,7 @@ fn execute(operation: &Operation, inverse: bool) -> io::Result<()> {
             };
             let current = saved_file(&saved.path, saved.path.clone())?;
             if current.bytes == *desired && current.mode == saved.mode {
-                return Ok(());
+                return Ok(StepOutcome::AlreadyDone);
             }
             if current.bytes != *expected && current.bytes != *desired {
                 return Err(error(format!(
@@ -714,18 +733,26 @@ fn execute(operation: &Operation, inverse: bool) -> io::Result<()> {
                     saved.path.display()
                 )));
             }
-            atomic_write(&saved.path, desired, saved.mode)
+            atomic_write(&saved.path, desired, saved.mode).map(|()| StepOutcome::Done)
         }
         Operation::RepairWorktree {
             repository,
             worktree,
             saved,
         } => {
+            let before = saved
+                .iter()
+                .map(|file| saved_file(&file.path, file.path.clone()))
+                .collect::<io::Result<Vec<_>>>()?;
             if inverse {
-                for file in saved {
-                    atomic_write(&file.path, &file.bytes, file.mode)?;
+                let mut outcome = StepOutcome::AlreadyDone;
+                for (file, current) in saved.iter().zip(&before) {
+                    if current.bytes != file.bytes || current.mode != file.mode {
+                        atomic_write(&file.path, &file.bytes, file.mode)?;
+                        outcome = StepOutcome::Done;
+                    }
                 }
-                Ok(())
+                Ok(outcome)
             } else {
                 let output = Command::new("git")
                     .current_dir(repository)
@@ -734,7 +761,13 @@ fn execute(operation: &Operation, inverse: bool) -> io::Result<()> {
                     .arg(worktree)
                     .output()?;
                 if output.status.success() {
-                    Ok(())
+                    for file in &before {
+                        let current = saved_file(&file.path, file.path.clone())?;
+                        if current.bytes != file.bytes || current.mode != file.mode {
+                            return Ok(StepOutcome::Done);
+                        }
+                    }
+                    Ok(StepOutcome::AlreadyDone)
                 } else {
                     Err(error(format!(
                         "git worktree repair failed: {}",

@@ -7,7 +7,7 @@ use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use tempfile::tempdir;
 use weforge_method::city_move::journal::{Journal, StepState};
-use weforge_method::city_move::{apply, plan::CityFacts};
+use weforge_method::city_move::{apply, apply::StepOutcome, plan::CityFacts};
 
 struct Fixture {
     root: tempfile::TempDir,
@@ -74,6 +74,77 @@ impl Fixture {
                 ..Default::default()
             },
             journal_path,
+        }
+    }
+
+    fn with_git_worktrees() -> Self {
+        let f = Self::new();
+        let external = f.root.path().join("external");
+        fs::create_dir_all(&external).unwrap();
+        for (repository, leaf) in [(&f.facts.city, "city-hand"), (&external, "external-hand")] {
+            git_command(repository, &["init", "-b", "main"]);
+            git_command(
+                repository,
+                &[
+                    "-c",
+                    "commit.gpgsign=false",
+                    "commit",
+                    "--allow-empty",
+                    "-m",
+                    "fixture",
+                ],
+            );
+            git_command(
+                repository,
+                &[
+                    "worktree",
+                    "add",
+                    "--detach",
+                    f.facts
+                        .worktrees
+                        .as_ref()
+                        .unwrap()
+                        .join(leaf)
+                        .to_str()
+                        .unwrap(),
+                ],
+            );
+        }
+        assert_eq!(
+            f.journal()
+                .steps
+                .iter()
+                .filter(|s| s.name == "repair-worktree")
+                .count(),
+            2
+        );
+        f
+    }
+
+    fn check_git_worktrees(&self, moved: bool) {
+        let city = if moved {
+            self.facts.city.with_file_name("cedar")
+        } else {
+            self.facts.city.clone()
+        };
+        let worktrees = self.facts.worktrees.as_ref().unwrap();
+        let worktrees = if moved {
+            worktrees.with_file_name("cedar")
+        } else {
+            worktrees.clone()
+        };
+        for (repository, leaf) in [
+            (city, "city-hand"),
+            (self.root.path().join("external"), "external-hand"),
+        ] {
+            let worktree = worktrees.join(leaf);
+            let listed = git_command(&repository, &["worktree", "list", "--porcelain"]);
+            assert!(
+                listed.contains(&format!("worktree {}\n", worktree.display())),
+                "{listed}"
+            );
+            assert!(!listed.contains("prunable"), "{listed}");
+            git_command(&worktree, &["rev-parse", "--verify", "HEAD"]);
         }
     }
 
@@ -224,7 +295,10 @@ fn directory_and_record_moves_are_reversible_without_copying() {
     let before = snapshot(f.root.path());
     let inode = fs::metadata(&f.facts.city).unwrap().ino();
     let mut j = f.journal();
-    apply::forward(&mut j, &f.journal_path).unwrap();
+    assert_eq!(
+        apply::forward(&mut j, &f.journal_path).unwrap(),
+        vec![StepOutcome::Done; j.steps.len()]
+    );
     f.check_forward();
     assert_eq!(
         fs::metadata(f.facts.city.with_file_name("cedar"))
@@ -232,17 +306,26 @@ fn directory_and_record_moves_are_reversible_without_copying() {
             .ino(),
         inode
     );
-    apply::forward(&mut j, &f.journal_path).unwrap();
-    apply::backward(&mut j, &f.journal_path).unwrap();
-    apply::backward(&mut j, &f.journal_path).unwrap();
+    assert_eq!(
+        apply::forward(&mut j, &f.journal_path).unwrap(),
+        vec![StepOutcome::AlreadyDone; j.steps.len()]
+    );
+    assert_eq!(
+        apply::backward(&mut j, &f.journal_path).unwrap(),
+        vec![StepOutcome::Done; j.steps.len()]
+    );
+    assert_eq!(
+        apply::backward(&mut j, &f.journal_path).unwrap(),
+        vec![StepOutcome::AlreadyDone; j.steps.len()]
+    );
     assert_eq!(snapshot(f.root.path()), before);
 }
 
 #[test]
 fn interruption_after_each_mutation_resumes_from_the_external_journal() {
-    let count = Fixture::new().journal().steps.len();
+    let count = Fixture::with_git_worktrees().journal().steps.len();
     for stop in 0..count {
-        let f = Fixture::new();
+        let f = Fixture::with_git_worktrees();
         let before = snapshot(f.root.path());
         let mut j = f.journal();
         for i in 0..=stop {
@@ -252,9 +335,15 @@ fn interruption_after_each_mutation_resumes_from_the_external_journal() {
         j.steps[stop].state = StepState::Started;
         j.save(&f.journal_path).unwrap();
         let mut resumed = Journal::load(&f.journal_path).unwrap();
+        assert_eq!(
+            apply::forward_step(&mut resumed, &f.journal_path, stop).unwrap(),
+            StepOutcome::AlreadyDone
+        );
         apply::forward(&mut resumed, &f.journal_path).unwrap();
         f.check_forward();
+        f.check_git_worktrees(true);
         apply::backward(&mut resumed, &f.journal_path).unwrap();
+        f.check_git_worktrees(false);
         assert_eq!(snapshot(f.root.path()), before, "interrupted step {stop}");
     }
 }
@@ -269,9 +358,31 @@ fn tmpfiles_skeleton_and_empty_worktrees_are_restored_by_the_inverse() {
     symlink(&target_worktrees, target.join(".gc/worktrees")).unwrap();
     let before = snapshot(f.root.path());
     let mut j = f.journal();
-    apply::forward(&mut j, &f.journal_path).unwrap();
+    for index in 0..j.steps.len() {
+        assert_eq!(
+            apply::forward_step(&mut j, &f.journal_path, index).unwrap(),
+            StepOutcome::Done
+        );
+        j.steps[index].state = StepState::Started;
+        j.save(&f.journal_path).unwrap();
+        assert_eq!(
+            apply::forward_step(&mut j, &f.journal_path, index).unwrap(),
+            StepOutcome::AlreadyDone
+        );
+    }
     f.check_forward();
-    apply::backward(&mut j, &f.journal_path).unwrap();
+    for index in (0..j.steps.len()).rev() {
+        assert_eq!(
+            apply::backward_step(&mut j, &f.journal_path, index).unwrap(),
+            StepOutcome::Done
+        );
+        j.steps[index].state = StepState::UndoStarted;
+        j.save(&f.journal_path).unwrap();
+        assert_eq!(
+            apply::backward_step(&mut j, &f.journal_path, index).unwrap(),
+            StepOutcome::AlreadyDone
+        );
+    }
     assert_eq!(snapshot(f.root.path()), before);
 }
 
@@ -295,38 +406,7 @@ fn git_command(repository: &Path, args: &[&str]) -> String {
 
 #[test]
 fn git_worktrees_of_the_city_and_an_external_repository_survive_both_directions() {
-    let f = Fixture::new();
-    let external = f.root.path().join("external");
-    fs::create_dir_all(&external).unwrap();
-    for (repository, leaf) in [(&f.facts.city, "city-hand"), (&external, "external-hand")] {
-        git_command(repository, &["init", "-b", "main"]);
-        git_command(
-            repository,
-            &[
-                "-c",
-                "commit.gpgsign=false",
-                "commit",
-                "--allow-empty",
-                "-m",
-                "fixture",
-            ],
-        );
-        git_command(
-            repository,
-            &[
-                "worktree",
-                "add",
-                "--detach",
-                f.facts
-                    .worktrees
-                    .as_ref()
-                    .unwrap()
-                    .join(leaf)
-                    .to_str()
-                    .unwrap(),
-            ],
-        );
-    }
+    let f = Fixture::with_git_worktrees();
     let before = snapshot(f.root.path());
     let mut j = f.journal();
     let first_provider = j
@@ -344,36 +424,9 @@ fn git_worktrees_of_the_city_and_an_external_repository_survive_both_directions(
         "inventory additions follow Git repairs"
     );
     apply::forward(&mut j, &f.journal_path).unwrap();
-    for (repository, leaf) in [
-        (f.facts.city.with_file_name("cedar"), "city-hand"),
-        (external.clone(), "external-hand"),
-    ] {
-        let worktree = f
-            .facts
-            .worktrees
-            .as_ref()
-            .unwrap()
-            .with_file_name("cedar")
-            .join(leaf);
-        let listed = git_command(&repository, &["worktree", "list", "--porcelain"]);
-        assert!(
-            listed.contains(&format!("worktree {}\n", worktree.display())),
-            "{listed}"
-        );
-        assert!(!listed.contains("prunable"), "{listed}");
-        git_command(&worktree, &["rev-parse", "--verify", "HEAD"]);
-    }
+    f.check_git_worktrees(true);
     apply::backward(&mut j, &f.journal_path).unwrap();
-    for (repository, leaf) in [(&f.facts.city, "city-hand"), (&external, "external-hand")] {
-        let worktree = f.facts.worktrees.as_ref().unwrap().join(leaf);
-        let listed = git_command(repository, &["worktree", "list", "--porcelain"]);
-        assert!(
-            listed.contains(&format!("worktree {}\n", worktree.display())),
-            "{listed}"
-        );
-        assert!(!listed.contains("prunable"), "{listed}");
-        git_command(&worktree, &["rev-parse", "--verify", "HEAD"]);
-    }
+    f.check_git_worktrees(false);
     assert_eq!(snapshot(f.root.path()), before);
 }
 
@@ -428,9 +481,9 @@ fn occupied_destinations_and_ownership_key_collisions_refuse_without_mutations()
 
 #[test]
 fn interrupted_inverse_resumes_and_preserves_every_original_byte() {
-    let count = Fixture::new().journal().steps.len();
+    let count = Fixture::with_git_worktrees().journal().steps.len();
     for stop in 0..count {
-        let f = Fixture::new();
+        let f = Fixture::with_git_worktrees();
         let before = snapshot(f.root.path());
         let mut j = f.journal();
         apply::forward(&mut j, &f.journal_path).unwrap();
@@ -440,7 +493,12 @@ fn interrupted_inverse_resumes_and_preserves_every_original_byte() {
         j.steps[stop].state = StepState::UndoStarted;
         j.save(&f.journal_path).unwrap();
         let mut resumed = Journal::load(&f.journal_path).unwrap();
+        assert_eq!(
+            apply::backward_step(&mut resumed, &f.journal_path, stop).unwrap(),
+            StepOutcome::AlreadyDone
+        );
         apply::backward(&mut resumed, &f.journal_path).unwrap();
+        f.check_git_worktrees(false);
         assert_eq!(snapshot(f.root.path()), before, "inverse step {stop}");
     }
 }
@@ -516,9 +574,9 @@ fn journal_cannot_be_written_under_any_moved_root() {
 
 #[test]
 fn a_started_step_can_be_reversed_before_it_mutates_the_filesystem() {
-    let count = Fixture::new().journal().steps.len();
+    let count = Fixture::with_git_worktrees().journal().steps.len();
     for stop in 0..count {
-        let f = Fixture::new();
+        let f = Fixture::with_git_worktrees();
         let before = snapshot(f.root.path());
         let mut j = f.journal();
         for i in 0..stop {
@@ -527,7 +585,12 @@ fn a_started_step_can_be_reversed_before_it_mutates_the_filesystem() {
         j.steps[stop].state = StepState::Started;
         j.save(&f.journal_path).unwrap();
         let mut resumed = Journal::load(&f.journal_path).unwrap();
+        assert_eq!(
+            apply::backward_step(&mut resumed, &f.journal_path, stop).unwrap(),
+            StepOutcome::AlreadyDone
+        );
         apply::backward(&mut resumed, &f.journal_path).unwrap();
+        f.check_git_worktrees(false);
         assert_eq!(snapshot(f.root.path()), before, "unstarted mutation {stop}");
     }
 }

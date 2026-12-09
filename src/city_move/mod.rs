@@ -1,5 +1,7 @@
-//! Read-only planning for a city's move.
+//! Planning and reversible filesystem operations for a city's move.
 
+pub mod apply;
+pub mod journal;
 pub mod observe;
 pub mod plan;
 

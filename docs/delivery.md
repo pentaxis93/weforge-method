@@ -101,8 +101,8 @@ checkout it names.
 
    A deploy that leaves Babbie running runs from Babbie. One that restarts
    Babbie stops the city's sessions with it, and deploy-guard refuses it inside
-   the guest. It therefore runs on Oreb or Mani by the operator's hand, or by a
-   narrow key once one exists; no session logs into those machines. The Mayor
+   the guest. It therefore runs on Oreb or Mani by the operator's hand;
+   no session logs into those machines. The Mayor
    escalates it as a proposal that waits, with the commands for the operator to
    copy, in the order native-watch's Decision 25 sets. The Mayor has asked the
    liaison first. The operator runs them as one command on the workstation, from

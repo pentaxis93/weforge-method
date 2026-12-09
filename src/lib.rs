@@ -3,6 +3,7 @@ pub mod bridge;
 pub mod capacity;
 pub mod channel;
 pub mod charge;
+pub mod city_move;
 pub mod clock;
 pub mod close;
 pub mod derive;

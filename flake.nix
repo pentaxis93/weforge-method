@@ -69,6 +69,7 @@
           pkgs.curl
           pkgs.git
           pkgs.jq
+          tools.python
           beads.bd
           beads.dolt
         ];

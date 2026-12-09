@@ -90,6 +90,10 @@ path = "src/bin/benchmark.rs"
 name = "weforge-test-double"
 path = "src/bin/test_double.rs"
 
+[[bin]]
+name = "weforge-city-move"
+path = "src/bin/city_move.rs"
+
 [dependencies]
 clap = { version = "4", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }

@@ -101,8 +101,9 @@ The pack's programs are written in Rust, as weforge-commons' ADR 0014
 `weforge-merged-check`, `weforge-move-parts`, `weforge-hand`, `weforge-stop`,
 `weforge-close`, `weforge-channel`, `weforge-watchdog`, `weforge-wake`,
 `weforge-derive`, `weforge-evidence-check`, `weforge-capacity`, `weforge-pin`,
-`weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait` and `weforge-benchmark`, nineteen programs built from the crate
-at the repository root. The flake's package `weforge-method` installs all nineteen: its
+`weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
+`weforge-benchmark` and `weforge-city-move`, twenty programs built from the crate
+at the repository root. The flake's package `weforge-method` installs all twenty: its
 `postInstall` removes only the test double, so a program the crate declares
 needs no change to the flake. `nix flake check` builds the crate and runs all
 its tests. A plain `cargo test` skips those that need `bd` and Dolt as ignored,
@@ -111,7 +112,8 @@ or as `cargo test -- --include-ignored` inside `nix develop`. On Babbie a
 `cargo` outside the dev shell hands the build to a compute host that has neither
 program, so they fail there. The pack's orders, commands and gate call the
 programs by name, found on `PATH`; `WEFORGE_FORGE_CMD` still overrides the
-forge. Every forge operation goes through `weforge-forge`. Besides opening,
+forge. `weforge-city-move check` prints the plan and refusals for a city
+rename without changing the city. Every forge operation goes through `weforge-forge`. Besides opening,
 reading, merging and deleting a patch, its contract has two verbs for removal:
 `delete-ref` deletes one ref of the node's namespace, only while the forge still
 holds the commit the caller leases, and `branches` lists the node's branches but
@@ -617,7 +619,7 @@ A city configures the pack in `city.toml` and uses its migration command:
 
 The environment installs the programs, and the city imports the pack.
 pentaxis93-nix-config takes this repository's flake as its `weforge-method`
-input and installs the package `weforge-method`, which puts all eighteen programs
+input and installs the package `weforge-method`, which puts all twenty programs
 on Babbie's system `PATH`. The city pins the pack in `pack.toml` and
 `packs.lock` as above. weforge-method is public and registered with
 seed.weforge.build.

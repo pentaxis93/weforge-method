@@ -1,7 +1,7 @@
 # Delivering WeForge Method
 
 WeForge Method is delivered in two places: Babbie's system, which holds the
-pack's eighteen Rust programs, and the weforge city, which holds the pack. A merge
+pack's twenty Rust programs, and the weforge city, which holds the pack. A merge
 to `main` is delivered when pentaxis93-nix-config's `weforge-method` input names
 it, Babbie has been rebuilt from it, and the city's pin in `packs.lock` has
 moved to a commit compatible with the installed build.
@@ -10,7 +10,8 @@ The programs are `weforge-forge`, `weforge-bridge`, `weforge-merged-check`,
 `weforge-move-parts`, `weforge-hand`, `weforge-stop`, `weforge-close`,
 `weforge-channel`, `weforge-watchdog`, `weforge-wake`, `weforge-derive`,
 `weforge-evidence-check`, `weforge-capacity`, `weforge-pin`,
-`weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait` and `weforge-benchmark`, built from this repository's flake
+`weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
+`weforge-benchmark` and `weforge-city-move`, built from this repository's flake
 package `weforge-method`.
 The pack's orders, commands and gate call them by name on `PATH`, so a pack
 commit and an installed build must agree on the programs' contracts. Babbie also
@@ -370,7 +371,7 @@ the order in which the Mayor posts them.
 
 On Babbie, confirm that the programs are installed:
 
-    command -v weforge-forge weforge-bridge weforge-merged-check weforge-move-parts weforge-hand weforge-stop weforge-close weforge-channel weforge-watchdog weforge-wake weforge-derive weforge-evidence-check weforge-capacity weforge-pin weforge-policy weforge-launch weforge-own-pack weforge-wait weforge-benchmark
+    command -v weforge-forge weforge-bridge weforge-merged-check weforge-move-parts weforge-hand weforge-stop weforge-close weforge-channel weforge-watchdog weforge-wake weforge-derive weforge-evidence-check weforge-capacity weforge-pin weforge-policy weforge-launch weforge-own-pack weforge-wait weforge-benchmark weforge-city-move
 
 Every name prints a path. Then confirm the installed build is the merged
 commit: `weforge-forge --version` prints `weforge-forge <commit>`, and the

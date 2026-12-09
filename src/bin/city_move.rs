@@ -3,7 +3,7 @@
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 use std::process::ExitCode;
-use weforge_method::city_move::plan::{Inspection, check};
+use weforge_method::city_move::{check, observe::Inspection};
 
 #[derive(Parser)]
 #[command(

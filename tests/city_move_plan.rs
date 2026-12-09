@@ -257,8 +257,8 @@ impl CityFixture {
         }
     }
 
-    fn inspection(&self) -> weforge_method::city_move::plan::Inspection {
-        weforge_method::city_move::plan::Inspection {
+    fn inspection(&self) -> weforge_method::city_move::observe::Inspection {
+        weforge_method::city_move::observe::Inspection {
             home: self.root.path().join("home"),
             state_home: self.root.path().join("state"),
             gc_home: self.root.path().join("registry"),
@@ -267,7 +267,7 @@ impl CityFixture {
     }
 
     fn facts(&self, commit: Option<&str>) -> CityFacts {
-        weforge_method::city_move::plan::collect_facts(
+        weforge_method::city_move::observe::collect_facts(
             &self.city,
             "cedar",
             commit,
@@ -283,7 +283,7 @@ impl CityFixture {
             .windows(2)
             .find(|pair| pair[0] == "--commit")
             .map(|pair| pair[1]);
-        let status = weforge_method::city_move::plan::check(
+        let status = weforge_method::city_move::check(
             &self.city,
             "cedar",
             commit,
@@ -450,12 +450,43 @@ fn binary_exposes_check_and_reports_missing_city_as_a_refusal() {
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(2));
-    assert!(
-        String::from_utf8(out.stderr)
-            .unwrap()
-            .contains("cannot resolve")
+    assert!(out.stdout.is_empty(), "{:?}", out.stdout);
+    assert_eq!(
+        String::from_utf8(out.stderr).unwrap(),
+        "cannot resolve the city directory\n"
     );
     assert_eq!(tree(f.root.path()), before);
+}
+
+#[test]
+fn a_city_missing_required_structure_reports_only_its_observation_failure() {
+    for missing in ["city.toml", ".gc"] {
+        let f = CityFixture::new();
+        let path = f.city.join(missing);
+        if path.is_dir() {
+            fs::remove_dir_all(path).unwrap();
+        } else {
+            fs::remove_file(path).unwrap();
+        }
+        let before = tree(f.root.path());
+        let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+        let status = weforge_method::city_move::check(
+            &f.city,
+            "cedar",
+            Some("not-observed"),
+            &f.inspection(),
+            &mut stdout,
+            &mut stderr,
+        );
+        assert_eq!(status, 2);
+        assert!(stdout.is_empty(), "{:?}", stdout);
+        assert_eq!(
+            String::from_utf8(stderr).unwrap(),
+            "city needs city.toml and a .gc directory\n"
+        );
+        assert_eq!(tree(f.root.path()), before);
+    }
 }
 
 #[test]
@@ -979,7 +1010,7 @@ fn run_lines_name_commands_and_keep_checks_and_registration_in_execution_order()
 
 #[test]
 fn a_city_named_through_a_parent_symlink_keeps_that_parent_for_its_destination() {
-    use weforge_method::city_move::plan::collect_facts;
+    use weforge_method::city_move::observe::collect_facts;
     let f = CityFixture::new();
     let alias = f.root.path().join("city-alias");
     symlink(f.city.parent().unwrap(), &alias).unwrap();

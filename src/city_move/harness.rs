@@ -1,12 +1,26 @@
 //! Journal operations for external harness selectors inventoried by `check`.
 
-use std::{fs, io};
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+    process::Output,
+};
 
 use super::{
     apply,
-    journal::{Journal, JournalStep, Operation, StepState},
-    plan::{CityFacts, destination, source_roots},
+    journal::{HarnessKind, Journal, JournalStep, Operation, StepState},
+    plan::{CityFacts, RewriteKind, destination, source_roots},
 };
+
+// Observation, preflight and application use the same address/collision rules.
+// Concatenation keeps isolated Python execution independent of import paths.
+pub(super) const SELECTORS: &str = concat!(
+    include_str!("selector_addresses.py"),
+    "\n",
+    include_str!("sqlite_selectors.py"),
+    "\n",
+    include_str!("harness_state.py"),
+);
 
 /// Append directory renames and typed selector edits after city operations.
 /// Preview validates destinations without changing the inventoried stores.
@@ -24,119 +38,117 @@ pub(super) fn append_steps(journal: &mut Journal, facts: &CityFacts) -> io::Resu
         }
         apply::rename(journal, from, to.clone())?;
     }
-    let mappings: Vec<_> = source_roots(facts)
+    let roots: Vec<_> = source_roots(facts)
         .map(|p| (p.clone(), destination(p, &journal.new_name)))
         .collect();
-    for (path, _) in &facts.rewrites {
-        let kind = if path.ends_with(".claude.json") {
-            "claude"
-        } else if path.ends_with(".codex/config.toml") {
-            "codex-config"
-        } else if path.ends_with(".gemini/antigravity-cli/settings.json") {
-            "antigravity-trust"
-        } else if path.ends_with(".gemini/antigravity-cli/cache/last_conversations.json") {
-            "antigravity-cache"
-        } else if path.ends_with(".gemini/antigravity-cli/history.jsonl") {
-            "antigravity-history"
-        } else if path.ends_with(".codex/state_5.sqlite") {
-            "codex-db"
-        } else if path.ends_with(".gemini/antigravity-cli/conversation_summaries.db") {
-            "antigravity-db"
-        } else if path
-            .file_name()
-            .is_some_and(|p| p.to_string_lossy().starts_with("rollout-"))
-            && path.extension().is_some_and(|p| p == "jsonl")
-        {
-            "codex-rollout"
-        } else if path.ends_with("events-export-cursor.json") {
-            "export-cursor"
-        } else if path.ends_with("supervisor.toml") {
-            "export-config"
-        } else {
-            continue;
+    for (path, kind, _) in &facts.rewrites {
+        let kind = match kind {
+            RewriteKind::Harness(kind) => *kind,
+            RewriteKind::CityRecord | RewriteKind::Notebook => continue,
         };
-        let mappings = if matches!(kind, "export-cursor" | "export-config") {
-            vec![(
-                std::path::PathBuf::from(&journal.old_name),
-                std::path::PathBuf::from(&journal.new_name),
-            )]
-        } else {
-            mappings.clone()
+        let mappings = match kind {
+            HarnessKind::ExportCursor | HarnessKind::ExportConfig => vec![(
+                PathBuf::from(&journal.old_name),
+                PathBuf::from(&journal.new_name),
+            )],
+            HarnessKind::Claude
+            | HarnessKind::CodexConfig
+            | HarnessKind::CodexRollout
+            | HarnessKind::CodexDb
+            | HarnessKind::AntigravityTrust
+            | HarnessKind::AntigravityCache
+            | HarnessKind::AntigravityHistory
+            | HarnessKind::AntigravityDb => roots.clone(),
         };
-        run(path, kind, &mappings, "preview")?;
+        preview(path, kind, &mappings)?;
         journal.steps.push(JournalStep {
-            name: format!("carry-{kind}"),
+            name: format!("carry-{}", kind.as_str()),
             state: StepState::Pending,
             operation: Some(Operation::HarnessState {
                 path: path.clone(),
-                kind: kind.into(),
-                mappings: mappings.clone(),
+                kind,
+                mappings,
             }),
         });
     }
     Ok(())
 }
 
-fn run(
-    path: &std::path::Path,
-    kind: &str,
-    mappings: &[(std::path::PathBuf, std::path::PathBuf)],
-    mode: &str,
-) -> io::Result<bool> {
-    let python = std::env::var_os("WEFORGE_PYTHON").unwrap_or_else(|| "python3".into());
-    let database_preview = mode == "preview" && matches!(kind, "codex-db" | "antigravity-db");
-    let mut command = std::process::Command::new(python);
-    command.args([
-        "-I",
-        "-c",
-        if database_preview {
-            include_str!("sqlite_selectors.py")
-        } else {
-            include_str!("harness_state.py")
-        },
-    ]);
-    command
-        .arg(path)
-        .arg(if database_preview {
-            if kind == "codex-db" {
-                "codex"
-            } else {
-                "antigravity"
-            }
-        } else {
-            kind
-        })
-        .arg(serde_json::to_string(mappings)?);
-    if !database_preview {
-        command.arg(mode);
-    }
-    let output = command.output()?;
-    if !output.status.success() {
-        return Err(io::Error::other(format!(
-            "cannot {mode} {kind} selectors: {}",
-            path.display()
-        )));
-    }
-    if database_preview {
-        let (_, collision): (bool, bool) = serde_json::from_slice(&output.stdout)?;
-        if collision {
-            return Err(io::Error::other(format!(
-                "replacement directory selector is occupied: {}",
-                path.display()
-            )));
+#[derive(Clone, Copy)]
+enum Mode {
+    Preview,
+    Apply,
+}
+impl Mode {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Preview => "preview",
+            Self::Apply => "apply",
         }
-    }
-    if mode == "preview" {
-        Ok(false)
-    } else {
-        Ok(serde_json::from_slice(&output.stdout)?)
     }
 }
 
+// Only fixed refusal codes cross the subprocess boundary. Unexpected parser or
+// database errors may contain private values and must never be forwarded.
+pub(super) fn refusal(stderr: &[u8]) -> Option<&str> {
+    match std::str::from_utf8(stderr).ok()?.trim() {
+        code @ ("selector-map-not-object"
+        | "replacement-selector-occupied"
+        | "unsupported-toml-path-key"
+        | "invalid-json-object"
+        | "invalid-json-separator"
+        | "invalid-json-array"
+        | "unsupported-export-section"
+        | "missing-export-city-list"
+        | "unsupported-export-cities"
+        | "missing-codex-session-metadata"
+        | "unsupported-selector-kind"
+        | "replacement-directory-selector-occupied"
+        | "missing-directory-selector-column"
+        | "selector-file-changing"
+        | "directory-index-changing"
+        | "python-tomllib-unavailable") => Some(code),
+        _ => None,
+    }
+}
+
+fn run(
+    path: &Path,
+    kind: HarnessKind,
+    mappings: &[(PathBuf, PathBuf)],
+    mode: Mode,
+) -> io::Result<Output> {
+    let python = std::env::var_os("WEFORGE_PYTHON").unwrap_or_else(|| "python3".into());
+    let output = std::process::Command::new(python)
+        .args(["-I", "-c", SELECTORS])
+        .arg(path)
+        .arg(kind.as_str())
+        .arg(serde_json::to_string(mappings)?)
+        .arg(mode.as_str())
+        .output()?;
+    if !output.status.success() {
+        let reason = refusal(&output.stderr)
+            .map(|code| format!(" ({code})"))
+            .unwrap_or_default();
+        return Err(io::Error::other(format!(
+            "cannot {} {} selectors: {}{reason}",
+            mode.as_str(),
+            kind.as_str(),
+            path.display()
+        )));
+    }
+    Ok(output)
+}
+
+fn preview(path: &Path, kind: HarnessKind, mappings: &[(PathBuf, PathBuf)]) -> io::Result<()> {
+    run(path, kind, mappings, Mode::Preview)?;
+    Ok(())
+}
+
 pub(super) fn execute(
-    path: &std::path::Path,
-    kind: &str,
-    mappings: &[(std::path::PathBuf, std::path::PathBuf)],
+    path: &Path,
+    kind: &HarnessKind,
+    mappings: &[(PathBuf, PathBuf)],
     inverse: bool,
 ) -> io::Result<apply::StepOutcome> {
     let reversed;
@@ -149,7 +161,8 @@ pub(super) fn execute(
     } else {
         mappings
     };
-    Ok(if run(path, kind, mappings, "apply")? {
+    let output = run(path, *kind, mappings, Mode::Apply)?;
+    Ok(if serde_json::from_slice::<bool>(&output.stdout)? {
         apply::StepOutcome::Done
     } else {
         apply::StepOutcome::AlreadyDone

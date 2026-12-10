@@ -1,7 +1,17 @@
 //! Pure move planning and step rendering from observed city facts.
 
+use super::journal::HarnessKind;
 use std::fmt;
 use std::path::{Path, PathBuf};
+
+/// Ownership of an inventoried rewrite; harness preparation skips only the
+/// explicitly separate city-record and notebook operations.
+#[derive(Debug, Clone, Copy)]
+pub enum RewriteKind {
+    Harness(HarnessKind),
+    CityRecord,
+    Notebook,
+}
 
 /// Observed city paths and checkout identity. Constructing these facts performs
 /// no inspection; callers must supply the actual branch names.
@@ -30,7 +40,7 @@ pub struct CityFacts {
     pub observation_errors: Vec<String>,
     pub state: Option<PathBuf>,
     pub harness_moves: Vec<(PathBuf, PathBuf)>,
-    pub rewrites: Vec<(PathBuf, String)>,
+    pub rewrites: Vec<(PathBuf, RewriteKind, String)>,
     pub worktree_repositories: Vec<(PathBuf, PathBuf)>,
     /// Scope paths and database prefixes, without database contents.
     pub backups: Vec<(PathBuf, String)>,
@@ -235,7 +245,7 @@ pub fn build_plan(facts: &CityFacts, name: &str, commit: Option<&str>) -> Plan {
             to: to.clone(),
         });
     }
-    for (file, what) in &facts.rewrites {
+    for (file, _, what) in &facts.rewrites {
         plan.steps.push(Step::Rewrite {
             file: rebase(file, facts, name),
             what: what.clone(),

@@ -2,8 +2,9 @@
 
 use std::path::{Path, PathBuf};
 
+use super::journal::HarnessKind;
 use super::plan::{
-    CityFacts, ProcessFact, TargetState, destination, rebase, source_roots, valid_name,
+    CityFacts, ProcessFact, RewriteKind, TargetState, destination, rebase, source_roots, valid_name,
 };
 
 /// Locations resolved once by the caller; tests use an entirely invented home.
@@ -446,7 +447,7 @@ fn toml_file(path: &Path, facts: &mut CityFacts) -> Option<toml::Value> {
     }
 }
 
-fn rewrite_paths(facts: &mut CityFacts, file: &Path, name: &str, what: &str) {
+fn rewrite_paths(facts: &mut CityFacts, file: &Path, name: &str, kind: RewriteKind, what: &str) {
     // Only fixed field names and root addresses enter output, never setting
     // values, conversation text, trust contents or notebook contents.
     let mut changes = format!(
@@ -461,7 +462,7 @@ fn rewrite_paths(facts: &mut CityFacts, file: &Path, name: &str, what: &str) {
             destination(root, name).display()
         ));
     }
-    facts.rewrites.push((file.to_owned(), changes));
+    facts.rewrites.push((file.to_owned(), kind, changes));
 }
 
 fn changed_key(key: &str, facts: &CityFacts, name: &str) -> Option<String> {
@@ -605,28 +606,36 @@ fn observe_surfaces(facts: &mut CityFacts, locations: &Inspection, name: &str) {
                 .push("cannot enumerate Claude project keys".into()),
         }
     }
-    for (relative, what) in [
-        (".claude.json", "projects path keys"),
+    for (relative, kind, what) in [
+        (".claude.json", HarnessKind::Claude, "projects path keys"),
         (
             ".gemini/antigravity-cli/settings.json",
+            HarnessKind::AntigravityTrust,
             "trustedWorkspaces selectors",
         ),
         (
             ".gemini/antigravity-cli/cache/last_conversations.json",
+            HarnessKind::AntigravityCache,
             "workspace lookup keys",
         ),
     ] {
         let file = locations.home.join(relative);
         if let Some(v) = json_file(&file, facts) {
             if json_paths(&v, facts, name, &file, false) {
-                rewrite_paths(facts, &file, name, what);
+                rewrite_paths(facts, &file, name, RewriteKind::Harness(kind), what);
             }
         }
     }
     let codex = locations.home.join(".codex/config.toml");
     if let Some(v) = toml_file(&codex, facts) {
         if toml_paths(&v, facts, name, &codex) {
-            rewrite_paths(facts, &codex, name, "projects and hooks.state path keys");
+            rewrite_paths(
+                facts,
+                &codex,
+                name,
+                RewriteKind::Harness(HarnessKind::CodexConfig),
+                "projects and hooks.state path keys",
+            );
         }
     }
     let supervisor = locations.gc_home.join("supervisor.toml");
@@ -648,9 +657,11 @@ fn observe_surfaces(facts: &mut CityFacts, locations: &Inspection, name: &str) {
                     .and_then(|v| v.as_array())
                     .is_some_and(|items| items.iter().any(|v| v.as_str() == Some(&old)))
                 {
-                    facts
-                        .rewrites
-                        .push((supervisor, format!("events.export.cities {old} -> {name}")));
+                    facts.rewrites.push((
+                        supervisor,
+                        RewriteKind::Harness(HarnessKind::ExportConfig),
+                        format!("events.export.cities {old} -> {name}"),
+                    ));
                 }
                 let cursor = locations.gc_home.join("events-export-cursor.json");
                 if let Some(v) = json_file(&cursor, facts) {
@@ -669,6 +680,7 @@ fn observe_surfaces(facts: &mut CityFacts, locations: &Inspection, name: &str) {
                         }
                         facts.rewrites.push((
                             cursor,
+                            RewriteKind::Harness(HarnessKind::ExportCursor),
                             format!("city cursor key {old} -> {name}; preserve sequence"),
                         ));
                     }
@@ -719,7 +731,13 @@ fn observe_surfaces(facts: &mut CityFacts, locations: &Inspection, name: &str) {
                         .map(str::to_owned);
                 }
                 if json_paths(&v, facts, name, &file, false) {
-                    rewrite_paths(facts, &file, name, "provider address fields");
+                    rewrite_paths(
+                        facts,
+                        &file,
+                        name,
+                        RewriteKind::CityRecord,
+                        "provider address fields",
+                    );
                 }
                 if let Some(config) = v.get("config_path").and_then(|p| p.as_str()) {
                     let path = scope.join(config);
@@ -779,11 +797,13 @@ fn observe_surfaces(facts: &mut CityFacts, locations: &Inspection, name: &str) {
                             if new != path {
                                 facts.rewrites.push((
                                     pointer,
+                                    RewriteKind::Notebook,
                                     format!("pointer {} -> {}", path.display(), new.display()),
                                 ));
                                 // The notebook is deliberately not opened at all during check.
                                 facts.rewrites.push((
                                     new.join("index.md"),
+                                    RewriteKind::Notebook,
                                     format!(
                                         "city header only: {} -> {}",
                                         city.display(),
@@ -822,14 +842,14 @@ fn observe_address_file(file: &Path, facts: &mut CityFacts, name: &str, what: &s
             .chain(facts.worktrees.iter())
             .any(|root| data.contains(root.to_string_lossy().as_ref()))
         {
-            rewrite_paths(facts, file, name, what);
+            rewrite_paths(facts, file, name, RewriteKind::CityRecord, what);
         }
     }
 }
 
 fn observe_directory_indices(facts: &mut CityFacts, locations: &Inspection, name: &str) {
     use std::io::BufRead;
-    let mut selectors = Vec::<(PathBuf, String)>::new();
+    let mut selectors = Vec::<(PathBuf, HarnessKind, String)>::new();
     let sessions = locations.home.join(".codex/sessions");
     let mut dirs = if present(&sessions) {
         vec![sessions]
@@ -884,7 +904,7 @@ fn observe_directory_indices(facts: &mut CityFacts, locations: &Inspection, name
                                 if let Some(cwd) =
                                     v.pointer("/payload/cwd").and_then(|v| v.as_str())
                                 {
-                                    selectors.push((file, cwd.into()));
+                                    selectors.push((file, HarnessKind::CodexRollout, cwd.into()));
                                 } else {
                                     facts
                                         .observation_errors
@@ -914,7 +934,11 @@ fn observe_directory_indices(facts: &mut CityFacts, locations: &Inspection, name
                     {
                         Some(v) => {
                             if let Some(workspace) = v.get("workspace").and_then(|v| v.as_str()) {
-                                selectors.push((history.clone(), workspace.into()));
+                                selectors.push((
+                                    history.clone(),
+                                    HarnessKind::AntigravityHistory,
+                                    workspace.into(),
+                                ));
                             }
                         }
                         None => facts
@@ -929,31 +953,32 @@ fn observe_directory_indices(facts: &mut CityFacts, locations: &Inspection, name
         }
     }
     let current: std::collections::HashSet<_> =
-        selectors.iter().map(|(_, key)| key.as_str()).collect();
+        selectors.iter().map(|(_, _, key)| key.as_str()).collect();
     let mut affected = Vec::new();
-    for (file, key) in &selectors {
+    for (file, kind, key) in &selectors {
         if let Some(next) = changed_key(key, facts, name) {
             if current.contains(next.as_str()) {
                 facts.occupied_keys.push(file.clone());
             }
-            affected.push(file.clone());
+            affected.push((file.clone(), *kind));
         }
     }
-    affected.sort();
+    affected.sort_by(|a, b| a.0.cmp(&b.0));
     affected.dedup();
-    for file in affected {
+    for (file, kind) in affected {
         rewrite_paths(
             facts,
             &file,
             name,
+            RewriteKind::Harness(kind),
             "directory metadata selector only; preserve conversation IDs and bodies",
         );
     }
     for (relative, kind) in [
-        (".codex/state_5.sqlite", "codex"),
+        (".codex/state_5.sqlite", HarnessKind::CodexDb),
         (
             ".gemini/antigravity-cli/conversation_summaries.db",
-            "antigravity",
+            HarnessKind::AntigravityDb,
         ),
     ] {
         let file = locations.home.join(relative);
@@ -965,13 +990,15 @@ fn observe_directory_indices(facts: &mut CityFacts, locations: &Inspection, name
             .collect();
         let python = std::env::var_os("WEFORGE_PYTHON").unwrap_or_else(|| "python3".into());
         let output = std::process::Command::new(python)
-            .args(["-I", "-c", SQLITE_SELECTORS])
+            .args(["-I", "-c", super::harness::SELECTORS])
             .arg(&file)
-            .arg(kind)
+            .arg(kind.as_str())
             .arg(serde_json::to_string(&mappings).expect("path mappings are JSON serializable"))
+            .arg("inspect")
             .env("PYTHONDONTWRITEBYTECODE", "1")
             .output();
         match output
+            .as_ref()
             .ok()
             .filter(|o| o.status.success())
             .and_then(|o| serde_json::from_slice::<(bool, bool)>(&o.stdout).ok())
@@ -982,6 +1009,7 @@ fn observe_directory_indices(facts: &mut CityFacts, locations: &Inspection, name
                         facts,
                         &file,
                         name,
+                        RewriteKind::Harness(kind),
                         "directory index selectors only; preserve IDs and opaque payloads",
                     );
                 }
@@ -989,17 +1017,21 @@ fn observe_directory_indices(facts: &mut CityFacts, locations: &Inspection, name
                     facts.occupied_keys.push(file);
                 }
             }
-            None => facts.observation_errors.push(format!(
-                "cannot inspect SQLite directory selectors read-only: {}",
-                file.display()
-            )),
+            None => {
+                let reason = output
+                    .as_ref()
+                    .ok()
+                    .and_then(|output| super::harness::refusal(&output.stderr))
+                    .map(|code| format!(" ({code})"))
+                    .unwrap_or_default();
+                facts.observation_errors.push(format!(
+                    "cannot inspect SQLite directory selectors read-only: {}{reason}",
+                    file.display()
+                ));
+            }
         }
     }
 }
-
-// Python follows the pack's WEFORGE_PYTHON convention. Only two booleans
-// cross the subprocess boundary; see the helper for its snapshot guarantees.
-const SQLITE_SELECTORS: &str = include_str!("sqlite_selectors.py");
 
 /// Claude's project-directory key replaces path separators and dots with dashes.
 pub(crate) fn claude_key(path: &Path) -> String {

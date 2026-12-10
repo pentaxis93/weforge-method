@@ -52,17 +52,19 @@ fn header(path: &Path, city: &Path) -> io::Result<Option<(u64, u64)>> {
                 return Err(error(path));
             }
         }
+        // Match the startup reader's `sed '1d;/^---$/,$d'` boundary.
+        if first {
+            first = false;
+            continue;
+        }
         if line == b"---" {
-            if !first {
-                return Ok(found);
-            }
+            return Ok(found);
         } else if line == expected.as_bytes() {
             if found.is_some() {
                 return Err(error(path));
             }
             found = Some((start, offset));
         }
-        first = false;
     }
     Err(error(path))
 }
@@ -157,6 +159,8 @@ fn copy_range(input: &File, output: &File, start: u64, length: u64) -> io::Resul
     let mut offset = start as libc::off64_t;
     let mut left = length;
     while left > 0 {
+        // SAFETY: both descriptors stay open for the call, offset points to a
+        // live off64_t, and the bounded count needs no userspace buffer.
         let count = unsafe {
             libc::copy_file_range(
                 input.as_raw_fd(),
@@ -190,11 +194,28 @@ pub(super) fn execute(
     } else {
         (before, after)
     };
+    // A crash before publication may leave a private copy. Remove only regular
+    // files with this operation's numeric temporary-name format, without reading.
+    for entry in fs::read_dir(path)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let stale = name
+            .to_str()
+            .and_then(|name| name.strip_prefix(".city-move-"))
+            .and_then(|name| name.split_once('-'))
+            .is_some_and(|(pid, serial)| {
+                pid.parse::<u32>().is_ok() && serial.parse::<u64>().is_ok()
+            });
+        if stale && entry.file_type()?.is_file() {
+            fs::remove_file(entry.path())?;
+        }
+    }
     let index = path.join("index.md");
     let mut outcome = StepOutcome::AlreadyDone;
     if let Some((start, end)) = header(&index, before)? {
         let input = File::open(&index)?;
         let metadata = input.metadata()?;
+        let remaining = metadata.len().checked_sub(end).ok_or_else(|| error(path))?;
         let temporary = path.join(format!(
             ".city-move-{}-{}",
             std::process::id(),
@@ -208,7 +229,7 @@ pub(super) fn execute(
                 .open(&temporary)?;
             copy_range(&input, &output, 0, start)?;
             writeln!(output, "city: {}", after.display())?;
-            copy_range(&input, &output, end, metadata.len() - end)?;
+            copy_range(&input, &output, end, remaining)?;
             output.set_permissions(metadata.permissions())?;
             output.sync_all()?;
             fs::rename(&temporary, &index)?;

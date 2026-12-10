@@ -25,6 +25,39 @@ pub struct SavedFile {
     pub mode: u32,
 }
 
+/// Inventoried harness stores, serialized with the existing journal kind names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum HarnessKind {
+    Claude,
+    CodexConfig,
+    CodexRollout,
+    CodexDb,
+    AntigravityTrust,
+    AntigravityCache,
+    AntigravityHistory,
+    AntigravityDb,
+    ExportCursor,
+    ExportConfig,
+}
+
+impl HarnessKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Claude => "claude",
+            Self::CodexConfig => "codex-config",
+            Self::CodexRollout => "codex-rollout",
+            Self::CodexDb => "codex-db",
+            Self::AntigravityTrust => "antigravity-trust",
+            Self::AntigravityCache => "antigravity-cache",
+            Self::AntigravityHistory => "antigravity-history",
+            Self::AntigravityDb => "antigravity-db",
+            Self::ExportCursor => "export-cursor",
+            Self::ExportConfig => "export-config",
+        }
+    }
+}
+
 /// Typed operations carry their inverse data before any mutation begins.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Operation {
@@ -55,7 +88,7 @@ pub enum Operation {
     },
     HarnessState {
         path: PathBuf,
-        kind: String,
+        kind: HarnessKind,
         mappings: Vec<(PathBuf, PathBuf)>,
     },
     RepairWorktree {

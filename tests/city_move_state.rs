@@ -4,7 +4,11 @@ use std::fs;
 use std::os::unix::fs::{MetadataExt, symlink};
 
 use tempfile::tempdir;
-use weforge_method::city_move::{apply, journal::Journal, plan::CityFacts};
+use weforge_method::city_move::{
+    apply,
+    journal::{HarnessKind, Journal},
+    plan::{CityFacts, RewriteKind},
+};
 
 #[test]
 fn claude_project_directories_follow_both_roots_and_return_without_copying() {
@@ -162,9 +166,11 @@ fn claude_project_keys_preserve_values_and_other_writers_across_resume_and_inver
         .to_owned();
     let value = serde_json::json!({"hasTrustDialogAccepted":true,"opaque":old});
     fs::write(&file, serde_json::json!({"projects":{old.clone():value.clone(),format!("{old}extra"):false},"other":1}).to_string()).unwrap();
-    facts
-        .rewrites
-        .push((file.clone(), "projects path keys".into()));
+    facts.rewrites.push((
+        file.clone(),
+        RewriteKind::Harness(HarnessKind::Claude),
+        "projects path keys".into(),
+    ));
     let mut journal = apply::prepare(&facts, "cedar", "fixture-head").unwrap();
     // A session outside the city publishes after preparation.
     let mut concurrent: serde_json::Value =
@@ -203,9 +209,11 @@ fn codex_path_table_keys_keep_all_other_bytes_and_return() {
         "# kept verbatim\nmodel = 'fixture' # comment\n[projects.'{old}/hand'] # trust\ntrust_level = 'trusted'\n[hooks.state.\"{old}\"]\nhash = 'kept'\n[other]\npath = '{old}'\n"
     );
     fs::write(&file, &text).unwrap();
-    facts
-        .rewrites
-        .push((file.clone(), "projects and hooks.state path keys".into()));
+    facts.rewrites.push((
+        file.clone(),
+        RewriteKind::Harness(HarnessKind::CodexConfig),
+        "projects and hooks.state path keys".into(),
+    ));
     let mut journal = apply::prepare(&facts, "cedar", "fixture-head").unwrap();
     let path = root.path().join("journal.json");
     interrupted_forward(&mut journal, &path);
@@ -232,26 +240,30 @@ fn antigravity_selectors_export_and_conversation_headers_follow_roots_and_return
         .unwrap()
         .to_owned();
     let cases = [
-        ("home/.gemini/antigravity-cli/settings.json", serde_json::json!({"trustedWorkspaces":{old.clone():true}, "other":old}).to_string(), serde_json::json!({"trustedWorkspaces":{new.clone():true}, "other":old}).to_string()),
-        ("home/.gemini/antigravity-cli/cache/last_conversations.json", serde_json::json!({old.clone():"kept-uuid", "unrelated":"other-id"}).to_string(), serde_json::json!({new.clone():"kept-uuid", "unrelated":"other-id"}).to_string()),
-        ("home/.gemini/antigravity-cli/history.jsonl", format!("{}\n",serde_json::json!({"workspace":old,"id":"kept-uuid","text":old})), format!("{}\n",serde_json::json!({"workspace":new,"id":"kept-uuid","text":old}))),
-        ("home/.codex/sessions/2026/12/rollout-kept-uuid.jsonl",format!("{}\n{{\"text\":\"{old}\"}}\n",serde_json::json!({"type":"session_meta","payload":{"cwd":old,"id":"kept-uuid"}})),format!("{}\n{{\"text\":\"{old}\"}}\n",serde_json::json!({"type":"session_meta","payload":{"cwd":new,"id":"kept-uuid"}}))),
-        ("registry/events-export-cursor.json", "{\"alder\":42,\"other\":99}".into(), "{\"cedar\":42,\"other\":99}".into()),
-        ("registry/supervisor.toml", "# keep\n[events.export]\nendpoint = 'https://example.invalid'\ncities = ['alder', 'other'] # keep\n".into(), "# keep\n[events.export]\nendpoint = 'https://example.invalid'\ncities = ['cedar', 'other'] # keep\n".into()),
+        ("home/.gemini/antigravity-cli/settings.json", HarnessKind::AntigravityTrust, serde_json::json!({"trustedWorkspaces":{old.clone():true}, "other":old}).to_string(), serde_json::json!({"trustedWorkspaces":{new.clone():true}, "other":old}).to_string()),
+        ("home/.gemini/antigravity-cli/cache/last_conversations.json", HarnessKind::AntigravityCache, serde_json::json!({old.clone():"kept-uuid", "unrelated":"other-id"}).to_string(), serde_json::json!({new.clone():"kept-uuid", "unrelated":"other-id"}).to_string()),
+        ("home/.gemini/antigravity-cli/history.jsonl", HarnessKind::AntigravityHistory, format!("{}\n",serde_json::json!({"workspace":old,"id":"kept-uuid","text":old})), format!("{}\n",serde_json::json!({"workspace":new,"id":"kept-uuid","text":old}))),
+        ("home/.codex/sessions/2026/12/rollout-kept-uuid.jsonl", HarnessKind::CodexRollout, format!("{}\n{{\"text\":\"{old}\"}}\n",serde_json::json!({"type":"session_meta","payload":{"cwd":old,"id":"kept-uuid"}})),format!("{}\n{{\"text\":\"{old}\"}}\n",serde_json::json!({"type":"session_meta","payload":{"cwd":new,"id":"kept-uuid"}}))),
+        ("registry/events-export-cursor.json", HarnessKind::ExportCursor, "{\"alder\":42,\"other\":99}".into(), "{\"cedar\":42,\"other\":99}".into()),
+        ("registry/supervisor.toml", HarnessKind::ExportConfig, "# keep\n[events.export]\nendpoint = 'https://example.invalid'\ncities = ['alder', 'other'] # keep\n".into(), "# keep\n[events.export]\nendpoint = 'https://example.invalid'\ncities = ['cedar', 'other'] # keep\n".into()),
     ];
     let brain = root.path().join("home/.gemini/antigravity/brain/kept-uuid");
     fs::create_dir_all(&brain).unwrap();
     fs::write(brain.join("conversation.pb"), b"opaque\0protobuf\xff").unwrap();
-    for (relative, before, _) in &cases {
+    for (relative, kind, before, _) in &cases {
         let file = root.path().join(relative);
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(&file, before).unwrap();
-        facts.rewrites.push((file, "observed selector".into()));
+        facts.rewrites.push((
+            file,
+            RewriteKind::Harness(*kind),
+            "observed selector".into(),
+        ));
     }
     let path = root.path().join("journal.json");
     let mut journal = apply::prepare(&facts, "cedar", "fixture-head").unwrap();
     interrupted_forward(&mut journal, &path);
-    for (relative, _, expected) in &cases {
+    for (relative, _, _, expected) in &cases {
         let current = fs::read_to_string(root.path().join(relative)).unwrap();
         if relative.ends_with(".toml") {
             assert_eq!(current, *expected);
@@ -276,7 +288,7 @@ fn antigravity_selectors_export_and_conversation_headers_follow_roots_and_return
     assert!(brain.join("conversation.pb").is_file());
     let mut journal = Journal::load(&path).unwrap();
     interrupted_backward(&mut journal, &path);
-    for (relative, before, _) in &cases {
+    for (relative, _, before, _) in &cases {
         let current = fs::read_to_string(root.path().join(relative)).unwrap();
         if relative.ends_with(".json") {
             assert_eq!(
@@ -307,7 +319,17 @@ c=sqlite3.connect(ag); c.execute('CREATE TABLE summaries(id TEXT PRIMARY KEY, wo
 "#;
     python(script, &[&codex, &antigravity, &facts.city]);
     facts.rewrites.extend(
-        [codex.clone(), antigravity.clone()].map(|p| (p, "directory index selectors".into())),
+        [
+            (codex.clone(), HarnessKind::CodexDb),
+            (antigravity.clone(), HarnessKind::AntigravityDb),
+        ]
+        .map(|(p, k)| {
+            (
+                p,
+                RewriteKind::Harness(k),
+                "directory index selectors".into(),
+            )
+        }),
     );
     let path = root.path().join("journal.json");
     let mut journal = apply::prepare(&facts, "cedar", "fixture-head").unwrap();
@@ -377,10 +399,17 @@ fn notebook_header_pointer_and_literal_start_block_work_after_forward_and_invers
             String::from_utf8_lossy(&output.stderr)
         );
     }
+    fs::write(
+        notebook.join(".city-move-999999-0"),
+        "stale fixture notebook copy",
+    )
+    .unwrap();
     facts.state = Some(state.clone());
-    facts
-        .rewrites
-        .push((agent.join(".liaison-notebook"), "notebook pointer".into()));
+    facts.rewrites.push((
+        agent.join(".liaison-notebook"),
+        RewriteKind::Notebook,
+        "notebook pointer".into(),
+    ));
     let path = root.path().join("journal.json");
     let mut journal = apply::prepare(&facts, "cedar", "fixture-head").unwrap();
     journal.save(&path).unwrap();
@@ -388,6 +417,7 @@ fn notebook_header_pointer_and_literal_start_block_work_after_forward_and_invers
     interrupted_forward(&mut journal, &path);
     let moved = state.with_file_name("cedar").join("liaison-notebook");
     let new_city = facts.city.with_file_name("cedar");
+    assert!(!moved.join(".city-move-999999-0").exists());
     assert_eq!(
         fs::read_to_string(moved.join("index.md")).unwrap(),
         text.replacen(
@@ -478,9 +508,18 @@ fn selector_collisions_refuse_before_mutation_in_each_json_and_toml_store() {
         let file = root.path().join(relative);
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(&file, &text).unwrap();
-        facts
-            .rewrites
-            .push((file.clone(), "observed selector".into()));
+        let store = match kind {
+            "claude" => HarnessKind::Claude,
+            "codex" => HarnessKind::CodexConfig,
+            "cache" => HarnessKind::AntigravityCache,
+            "trust" => HarnessKind::AntigravityTrust,
+            _ => HarnessKind::ExportCursor,
+        };
+        facts.rewrites.push((
+            file.clone(),
+            RewriteKind::Harness(store),
+            "observed selector".into(),
+        ));
         assert!(
             apply::prepare(&facts, "cedar", "fixture").is_err(),
             "{kind} accepted collision"
@@ -528,7 +567,12 @@ fn claude_retries_a_writer_between_read_and_publication() {
     fs::write(&file, original).unwrap();
     let code = format!(
         "{}\n{}",
-        include_str!("../src/city_move/harness_state.py"),
+        concat!(
+            include_str!("../src/city_move/selector_addresses.py"),
+            "
+",
+            include_str!("../src/city_move/harness_state.py")
+        ),
         r#"
 path,old,new=sys.argv[1:]
 original_fsync=os.fsync
@@ -591,10 +635,10 @@ fn interrupted_backward(journal: &mut Journal, path: &std::path::Path) {
 #[test]
 fn sqlite_collision_created_after_observation_refuses_before_city_moves() {
     for (relative, kind) in [
-        ("home/.codex/state_5.sqlite", "codex"),
+        ("home/.codex/state_5.sqlite", HarnessKind::CodexDb),
         (
             "home/.gemini/antigravity-cli/conversation_summaries.db",
-            "antigravity",
+            HarnessKind::AntigravityDb,
         ),
     ] {
         let (root, mut facts) = state_fixture();
@@ -605,7 +649,7 @@ fn sqlite_collision_created_after_observation_refuses_before_city_moves() {
 import sqlite3,sys,json
 p,old,new=sys.argv[1:]
 c=sqlite3.connect(p)
-if '{kind}'=='codex':
+if '{kind:?}'=='CodexDb':
  c.execute('CREATE TABLE threads(cwd TEXT)');c.executemany('INSERT INTO threads VALUES(?)',[(old,),(new,)])
 else:
  c.execute('CREATE TABLE summaries(workspace_uris TEXT)');c.executemany('INSERT INTO summaries VALUES(?)',[(json.dumps([old]),),(json.dumps([new]),)])
@@ -617,10 +661,14 @@ c.commit();c.close()
             &[&file, &facts.city, &facts.city.with_file_name("cedar")],
         );
         let before = fs::read(&file).unwrap();
-        facts.rewrites.push((file.clone(), "observed index".into()));
+        facts.rewrites.push((
+            file.clone(),
+            RewriteKind::Harness(kind),
+            "observed index".into(),
+        ));
         assert!(
             apply::prepare(&facts, "cedar", "fixture").is_err(),
-            "accepted stale {kind} collision"
+            "accepted stale {kind:?} collision"
         );
         assert!(facts.city.exists());
         assert_eq!(fs::read(&file).unwrap(), before);
@@ -634,9 +682,11 @@ fn export_multiline_cities_changes_only_the_enabled_city_selector() {
     fs::create_dir_all(file.parent().unwrap()).unwrap();
     let text = "# header\n[events.export]\nendpoint='https://example.invalid'\ncities = [\n  'alder', # city\n  'other',\n]\n[other]\nname='alder'\n";
     fs::write(&file, text).unwrap();
-    facts
-        .rewrites
-        .push((file.clone(), "explicit export city selection".into()));
+    facts.rewrites.push((
+        file.clone(),
+        RewriteKind::Harness(HarnessKind::ExportConfig),
+        "explicit export city selection".into(),
+    ));
     let mut journal = apply::prepare(&facts, "cedar", "fixture").unwrap();
     let path = root.path().join("journal.json");
     interrupted_forward(&mut journal, &path);
@@ -646,4 +696,210 @@ fn export_multiline_cities_changes_only_the_enabled_city_selector() {
     );
     interrupted_backward(&mut journal, &path);
     assert_eq!(fs::read_to_string(file).unwrap(), text);
+}
+
+#[test]
+fn inventoried_store_kind_does_not_depend_on_its_filename() {
+    let (root, mut facts) = state_fixture();
+    let file = root.path().join("relocated-config.json");
+    let worktrees = root.path().join("worktrees/alder");
+    fs::create_dir_all(&worktrees).unwrap();
+    symlink(&worktrees, facts.city.join(".gc/worktrees")).unwrap();
+    let resolved = root.path().join("physical/alder");
+    facts.worktrees = Some(worktrees.clone());
+    facts.resolved_city = Some(resolved.clone());
+    let roots = [&facts.city, &worktrees, &resolved];
+    let projects: serde_json::Map<String, serde_json::Value> = roots
+        .iter()
+        .map(|path| (format!("{}/hand", path.display()), true.into()))
+        .collect();
+    fs::write(&file, serde_json::json!({"projects":projects}).to_string()).unwrap();
+    facts.rewrites.push((
+        file.clone(),
+        RewriteKind::Harness(HarnessKind::Claude),
+        "projects path keys".into(),
+    ));
+    let mut journal = apply::prepare(&facts, "cedar", "fixture").unwrap();
+    let path = root.path().join("journal.json");
+    interrupted_forward(&mut journal, &path);
+    let current: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    for old in roots {
+        assert_eq!(
+            current["projects"][format!("{}/hand", old.with_file_name("cedar").display())],
+            true
+        );
+        assert!(
+            current["projects"]
+                .get(format!("{}/hand", old.display()))
+                .is_none()
+        );
+    }
+    interrupted_backward(&mut journal, &path);
+    let current: serde_json::Value = serde_json::from_slice(&fs::read(file).unwrap()).unwrap();
+    assert_eq!(current["projects"], serde_json::Value::Object(projects));
+}
+
+#[test]
+fn sqlite_uri_suffix_bytes_survive_forward_and_inverse() {
+    let (root, mut facts) = state_fixture();
+    let city = root.path().join("parent@+ uri/alder");
+    fs::create_dir_all(city.parent().unwrap()).unwrap();
+    fs::rename(&facts.city, &city).unwrap();
+    facts.city = city;
+    let file = root
+        .path()
+        .join("home/.gemini/antigravity-cli/conversation_summaries.db");
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let create = r#"
+import sqlite3,sys,json
+p,old=sys.argv[1:]
+values=['file://'+old+suffix for suffix in ['/x@y','/a+b','/a:b','/a%2fb','/a%20b']]
+c=sqlite3.connect(p); c.execute('CREATE TABLE summaries(id TEXT, workspace_uris TEXT)');c.execute('INSERT INTO summaries VALUES(?,?)',('uuid',json.dumps(values)));c.commit();c.close()
+"#;
+    python(create, &[&file, &facts.city]);
+    facts.rewrites.push((
+        file.clone(),
+        RewriteKind::Harness(HarnessKind::AntigravityDb),
+        "directory index".into(),
+    ));
+    let mut journal = apply::prepare(&facts, "cedar", "fixture").unwrap();
+    let path = root.path().join("journal.json");
+    interrupted_forward(&mut journal, &path);
+    let verify = r#"
+import sqlite3,sys,json
+p,root=sys.argv[1:]
+c=sqlite3.connect(p);values=json.loads(c.execute('SELECT workspace_uris FROM summaries WHERE id=?',('uuid',)).fetchone()[0]);c.close()
+assert values==['file://'+root+suffix for suffix in ['/x@y','/a+b','/a:b','/a%2fb','/a%20b']],values
+"#;
+    python(verify, &[&file, &facts.city.with_file_name("cedar")]);
+    interrupted_backward(&mut journal, &path);
+    python(verify, &[&file, &facts.city]);
+}
+
+#[test]
+fn fixed_refusal_reasons_cross_the_process_boundary_without_private_values() {
+    let (root, mut facts) = state_fixture();
+    let file = root.path().join("home/.claude.json");
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let new = facts.city.with_file_name("cedar");
+    fs::write(&file, serde_json::json!({"projects":{facts.city.to_str().unwrap():true,new.to_str().unwrap():false}}).to_string()).unwrap();
+    facts.rewrites.push((
+        file.clone(),
+        RewriteKind::Harness(HarnessKind::Claude),
+        "projects path keys".into(),
+    ));
+    let error = apply::prepare(&facts, "cedar", "fixture")
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("replacement-selector-occupied"), "{error}");
+    fs::write(&file, "{PRIVATE-PARSER-PAYLOAD").unwrap();
+    let error = apply::prepare(&facts, "cedar", "fixture")
+        .unwrap_err()
+        .to_string();
+    assert!(!error.contains("PRIVATE-PARSER-PAYLOAD"), "{error}");
+    assert!(facts.city.exists());
+}
+
+#[test]
+fn notebook_first_line_is_excluded_like_the_startup_reader() {
+    let (root, mut facts) = state_fixture();
+    let state = root.path().join("state/weforge-method/alder");
+    let notebook = state.join("liaison-notebook");
+    fs::create_dir_all(&notebook).unwrap();
+    fs::write(
+        notebook.join("index.md"),
+        format!(
+            "city: {}\n---\nprivate fixture body\n",
+            facts.city.display()
+        ),
+    )
+    .unwrap();
+    for args in [
+        vec!["init", "-q", "-b", "main"],
+        vec!["config", "user.name", "Fixture"],
+        vec!["config", "user.email", "fixture@example.invalid"],
+        vec!["add", "index.md"],
+        vec!["commit", "-q", "-m", "fixture"],
+    ] {
+        assert!(
+            std::process::Command::new("git")
+                .current_dir(&notebook)
+                .args(args)
+                .status()
+                .unwrap()
+                .success()
+        );
+    }
+    facts.state = Some(state);
+    assert!(apply::prepare(&facts, "cedar", "fixture").is_err());
+    assert!(facts.city.exists());
+}
+
+#[test]
+fn sqlite_preview_and_apply_refuse_equivalent_uri_collisions() {
+    let (root, mut facts) = state_fixture();
+    let file = root.path().join("selectors.db");
+    python(
+        r#"
+import sqlite3,sys
+p,old=sys.argv[1:]
+c=sqlite3.connect(p); c.execute('CREATE TABLE summaries(workspace_uris TEXT)');c.execute('INSERT INTO summaries VALUES(?)',('file://'+old+'/x%40y',));c.commit();c.close()
+"#,
+        &[&file, &facts.city],
+    );
+    facts.rewrites.push((
+        file.clone(),
+        RewriteKind::Harness(HarnessKind::AntigravityDb),
+        "directory index".into(),
+    ));
+    let mut journal = apply::prepare(&facts, "cedar", "fixture").unwrap();
+    python(
+        r#"
+import sqlite3,sys
+p,new=sys.argv[1:]
+c=sqlite3.connect(p);c.execute('INSERT INTO summaries VALUES(?)',('file://'+new+'/x@y',));c.commit();c.close()
+"#,
+        &[&file, &facts.city.with_file_name("cedar")],
+    );
+    let before = fs::read(&file).unwrap();
+    let last = journal.steps.len() - 1;
+    let error = apply::forward_step(&mut journal, &root.path().join("journal.json"), last)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("replacement-directory-selector-occupied"),
+        "{error}"
+    );
+    let error = apply::prepare(&facts, "cedar", "fixture")
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("replacement-directory-selector-occupied"),
+        "{error}"
+    );
+    assert!(facts.city.exists());
+    assert_eq!(fs::read(&file).unwrap(), before);
+}
+
+#[test]
+fn missing_sqlite_selector_column_has_a_safe_reason() {
+    let (root, mut facts) = state_fixture();
+    let file = root.path().join("selectors.db");
+    python(
+        "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute('CREATE TABLE threads(private_column TEXT)'); c.commit(); c.close()",
+        &[&file],
+    );
+    facts.rewrites.push((
+        file,
+        RewriteKind::Harness(HarnessKind::CodexDb),
+        "directory index".into(),
+    ));
+    let error = apply::prepare(&facts, "cedar", "fixture")
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("missing-directory-selector-column"),
+        "{error}"
+    );
+    assert!(!error.contains("private_column"), "{error}");
 }

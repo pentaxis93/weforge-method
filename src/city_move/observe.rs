@@ -24,6 +24,7 @@ impl Inspection {
         Ok(Self {
             state_home: std::env::var_os("XDG_STATE_HOME")
                 .map(PathBuf::from)
+                .filter(|path| path.is_absolute())
                 .unwrap_or_else(|| home.join(".local/state")),
             gc_home: std::env::var_os("GC_HOME")
                 .map(PathBuf::from)

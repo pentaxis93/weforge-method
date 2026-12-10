@@ -1,4 +1,4 @@
-//! Check a city's proposed move without performing it.
+//! Check, execute and return a journaled city move.
 
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
@@ -9,7 +9,7 @@ use weforge_method::city_move::{check, observe::Inspection};
 #[command(
     name = "weforge-city-move",
     version = weforge_method::version::commit_and_version(),
-    about = "Plan a city's move without changing anything"
+    about = "Move a city with a reversible journal"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -18,6 +18,19 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Verb {
+    /// Return a completed move to its earlier location.
+    Back,
+    /// Return an abandoned unfinished move, if no runner is alive.
+    Recover,
+    /// Stop, move and restart a city, returning completed steps after a failure.
+    Run {
+        #[arg(long)]
+        city: PathBuf,
+        #[arg(long)]
+        to: String,
+        #[arg(long)]
+        commit: String,
+    },
     /// Read the city and print every proposed step and reason to refuse.
     Check {
         #[arg(long)]
@@ -30,9 +43,7 @@ enum Verb {
 }
 
 fn main() -> ExitCode {
-    let Cli {
-        command: Verb::Check { city, to, commit },
-    } = Cli::parse();
+    let cli = Cli::parse();
     let locations = match Inspection::from_environment() {
         Ok(locations) => locations,
         Err(reason) => {
@@ -40,12 +51,33 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    ExitCode::from(check(
-        &city,
-        &to,
-        commit.as_deref(),
-        &locations,
-        &mut std::io::stdout().lock(),
-        &mut std::io::stderr().lock(),
-    ))
+    let code = match cli.command {
+        Verb::Back => weforge_method::city_move::run::back(
+            &locations,
+            &mut std::io::stdout().lock(),
+            &mut std::io::stderr().lock(),
+        ),
+        Verb::Recover => weforge_method::city_move::run::recover(
+            &locations,
+            &mut std::io::stdout().lock(),
+            &mut std::io::stderr().lock(),
+        ),
+        Verb::Check { city, to, commit } => check(
+            &city,
+            &to,
+            commit.as_deref(),
+            &locations,
+            &mut std::io::stdout().lock(),
+            &mut std::io::stderr().lock(),
+        ),
+        Verb::Run { city, to, commit } => weforge_method::city_move::run::run(
+            &city,
+            &to,
+            &commit,
+            &locations,
+            &mut std::io::stdout().lock(),
+            &mut std::io::stderr().lock(),
+        ),
+    };
+    ExitCode::from(code)
 }

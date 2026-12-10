@@ -77,12 +77,16 @@ pub(super) fn append_steps(journal: &mut Journal, facts: &CityFacts) -> io::Resu
 #[derive(Clone, Copy)]
 enum Mode {
     Preview,
+    Readback,
+    Discovery,
     Apply,
 }
 impl Mode {
     fn as_str(self) -> &'static str {
         match self {
             Self::Preview => "preview",
+            Self::Readback => "readback",
+            Self::Discovery => "discovery",
             Self::Apply => "apply",
         }
     }
@@ -167,4 +171,43 @@ pub(super) fn execute(
     } else {
         apply::StepOutcome::AlreadyDone
     })
+}
+
+/// Check for stale directory selectors. The lifecycle also compares the owned
+/// selector digest, which detects missing entries without requiring a candidate
+/// store to contain a selector in the first place.
+pub(super) fn verify(
+    path: &Path,
+    kind: HarnessKind,
+    mappings: &[(PathBuf, PathBuf)],
+    inverse: bool,
+) -> io::Result<()> {
+    let reversed: Vec<_> = mappings
+        .iter()
+        .map(|(a, b)| (b.clone(), a.clone()))
+        .collect();
+    let stale = if inverse { &reversed[..] } else { mappings };
+    let changed: bool = serde_json::from_slice(&run(path, kind, stale, Mode::Readback)?.stdout)?;
+    if changed {
+        return Err(io::Error::other(format!(
+            "harness discovery readback differs: {}",
+            path.display()
+        )));
+    }
+    Ok(())
+}
+
+/// Return a digest of owned directory selectors; no stored payload crosses the
+/// helper boundary or enters the move journal.
+pub(super) fn discovery(
+    path: &Path,
+    kind: HarnessKind,
+    mappings: &[(PathBuf, PathBuf)],
+) -> io::Result<String> {
+    let signature: String =
+        serde_json::from_slice(&run(path, kind, mappings, Mode::Discovery)?.stdout)?;
+    if signature.len() != 64 || !signature.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(io::Error::other("invalid harness discovery digest"));
+    }
+    Ok(signature)
 }

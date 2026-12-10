@@ -116,6 +116,8 @@ pub struct Journal {
     pub steps: Vec<JournalStep>,
     #[serde(default)]
     pub moved_roots: Vec<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<super::run::RunState>,
 }
 
 impl Journal {
@@ -141,6 +143,7 @@ impl Journal {
                 })
                 .collect(),
             moved_roots: vec![old.to_owned(), new.to_owned()],
+            run: None,
         })
     }
 

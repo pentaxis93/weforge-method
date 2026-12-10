@@ -6,6 +6,7 @@ pub mod journal;
 pub mod notebook;
 pub mod observe;
 pub mod plan;
+pub mod run;
 
 use std::path::Path;
 

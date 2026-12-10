@@ -25,7 +25,7 @@ def row_keys(rows):
     return {key for _, _, values in rows for value in values for key in selectors(value)}
 
 
-def inspect_sqlite(path, kind, mappings):
+def inspect_sqlite(path, kind, mappings, return_keys=False):
     # SQLite's ordinary read-only mode can update the original shared-memory
     # sidecar; immutable mode misses committed WAL frames. Query a private
     # temporary snapshot of main/WAL/journal instead, leaving every original
@@ -56,7 +56,8 @@ def inspect_sqlite(path, kind, mappings):
         raise Refusal('directory-index-changing')
     db = sqlite3.connect(str(target))
     try:
-        return selector_status(row_keys(selector_rows(db, kind)), mappings)
+        keys = row_keys(selector_rows(db, kind))
+        return keys if return_keys else selector_status(keys, mappings)
     finally:
         db.close()
         snapshot.cleanup()

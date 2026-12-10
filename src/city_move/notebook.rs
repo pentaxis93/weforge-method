@@ -266,3 +266,11 @@ pub(super) fn execute(
     }
     Ok(outcome)
 }
+
+/// The lifecycle readback uses the same bounded header reader as migration.
+pub(super) fn verify(path: &Path, city: &Path) -> io::Result<()> {
+    if header(path, city)?.is_none() {
+        return Err(error(path));
+    }
+    Ok(())
+}

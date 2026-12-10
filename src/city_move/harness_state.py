@@ -273,21 +273,68 @@ def publish(path, edit):
     raise Refusal('selector-file-changing')
 
 
+def discovery(path, kind, mappings):
+    # Fingerprint only discovery selectors, normalized to the later roots.
+    # Unrelated writers and opaque conversation/trust payloads do not affect it.
+    import hashlib
+    if kind in ('codex-db', 'antigravity-db'):
+        keys = list(inspect_sqlite(path, kind, mappings, return_keys=True))
+    else:
+        with open(path, 'rb') as source:
+            data = source.read()
+        keys = []
+        if kind == 'codex-config':
+            def visit(value):
+                if isinstance(value, dict):
+                    for key, item in value.items():
+                        keys.append(key)
+                        visit(item)
+                elif isinstance(value, list):
+                    for item in value:
+                        visit(item)
+            visit(tomllib.loads(data.decode()))
+        elif kind == 'export-config':
+            keys = tomllib.loads(data.decode()).get('events', {}).get('export', {}).get('cities', [])
+        elif kind == 'antigravity-history':
+            keys = [json.loads(line).get('workspace', '') for line in data.splitlines() if line.strip()]
+        elif kind == 'codex-rollout':
+            keys = [json.loads(data.split(b'\n', 1)[0]).get('payload', {}).get('cwd', '')]
+        else:
+            value = json.loads(data)
+            if kind == 'claude':
+                value = value.get('projects', {})
+            elif kind == 'antigravity-trust':
+                value = value.get('trustedWorkspaces', {})
+            keys = list(value)
+    reverse = [(new, old) for old, new in mappings]
+    selected = [address(key, mappings) for key in keys if isinstance(key, str)
+                and (address(key, mappings) != key or address(key, reverse) != key)]
+    return hashlib.sha256(json.dumps(sorted(selected), ensure_ascii=False).encode()).hexdigest()
+
+
 def main():
     path, kind, encoded, mode = sys.argv[1:]
     mappings = json.loads(encoded)
+    if mode == 'discovery':
+        print(json.dumps(discovery(path, kind, mappings)))
+        return
     if kind in ('codex-db', 'antigravity-db'):
-        if mode in ('inspect', 'preview'):
+        if mode in ('inspect', 'preview', 'readback'):
             status = inspect_sqlite(path, kind, mappings)
             if mode == 'inspect':
                 print(json.dumps(status))
+            elif mode == 'readback':
+                print(json.dumps(status[0]))
             elif status[1]:
                 raise Refusal('replacement-directory-selector-occupied')
         else:
             print(json.dumps(sqlite_edit(path, kind, mappings)))
-    elif mode == 'preview':
+    elif mode in ('preview', 'readback'):
         with open(path, 'rb') as source:
-            transform(source.read(), kind, mappings)
+            before = source.read()
+        after = transform(before, kind, mappings)
+        if mode == 'readback':
+            print(json.dumps(before != after))
     else:
         changed = publish(path, lambda data: transform(data, kind, mappings))
         print(json.dumps(changed))

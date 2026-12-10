@@ -1,7 +1,9 @@
 //! Planning and reversible filesystem operations for a city's move.
 
 pub mod apply;
+pub mod harness;
 pub mod journal;
+pub mod notebook;
 pub mod observe;
 pub mod plan;
 

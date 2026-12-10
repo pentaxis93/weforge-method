@@ -73,7 +73,7 @@ fn remove_directory(j: &mut Journal, path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn rename(j: &mut Journal, from: &Path, to: PathBuf) -> io::Result<()> {
+pub(super) fn rename(j: &mut Journal, from: &Path, to: PathBuf) -> io::Result<()> {
     let meta = fs::symlink_metadata(from)?;
     if !meta.is_dir() {
         return Err(error(format!("expected directory: {}", from.display())));
@@ -91,7 +91,7 @@ fn rename(j: &mut Journal, from: &Path, to: PathBuf) -> io::Result<()> {
     Ok(())
 }
 
-/// Prepare only this task's directory and city-record operations. The supplied
+/// Prepare directory, city-record, harness-state and notebook operations. The supplied
 /// facts come from `check`; fresh filesystem checks protect their destinations.
 pub fn prepare(facts: &CityFacts, name: &str, head: &str) -> io::Result<Journal> {
     let plan = build_plan(facts, name, None);
@@ -313,6 +313,8 @@ pub fn prepare(facts: &CityFacts, name: &str, head: &str) -> io::Result<Journal>
             );
         }
     }
+    super::harness::append_steps(&mut j, facts)?;
+    super::notebook::append_steps(&mut j, facts, name)?;
     Ok(j)
 }
 
@@ -665,6 +667,16 @@ pub fn backward_step(j: &mut Journal, path: &Path, index: usize) -> io::Result<S
 
 fn execute(operation: &Operation, inverse: bool) -> io::Result<StepOutcome> {
     match operation {
+        Operation::Notebook {
+            path,
+            before,
+            after,
+        } => super::notebook::execute(path, before, after, inverse),
+        Operation::HarnessState {
+            path,
+            kind,
+            mappings,
+        } => super::harness::execute(path, kind, mappings, inverse),
         Operation::Rename {
             from,
             to,

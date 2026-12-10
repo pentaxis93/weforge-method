@@ -48,6 +48,16 @@ pub enum Operation {
         saved: SavedFile,
         after: Vec<u8>,
     },
+    Notebook {
+        path: PathBuf,
+        before: PathBuf,
+        after: PathBuf,
+    },
+    HarnessState {
+        path: PathBuf,
+        kind: String,
+        mappings: Vec<(PathBuf, PathBuf)>,
+    },
     RepairWorktree {
         repository: PathBuf,
         worktree: PathBuf,

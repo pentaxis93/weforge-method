@@ -72,27 +72,43 @@ fn is_prompt(path: &str) -> bool {
 fn check_copy(dir: &Path, commit: &str, copy: &Table) -> Result<(), String> {
     let path = string(copy, "path");
     let upstream_path = string(copy, "upstream_path");
+    // A substitution is one pair of strings, or two arrays of them, pair by
+    // pair, for a copy changed in more than one place.
     let mut fields = Vec::new();
     for key in ["upstream_text", "copy_text", "appended_text"] {
         let field = match copy.get(key) {
             None => None,
-            Some(value) => Some(
-                value
-                    .as_str()
-                    .filter(|text| !text.trim().is_empty())
-                    .ok_or_else(|| format!("{path}: {key} must be a non-empty string"))?,
-            ),
+            Some(value) => {
+                let texts = match value.as_array() {
+                    Some(items) if key != "appended_text" && !items.is_empty() => {
+                        items.iter().map(|item| item.as_str()).collect()
+                    }
+                    Some(_) => vec![None],
+                    None => vec![value.as_str()],
+                };
+                Some(
+                    texts
+                        .into_iter()
+                        .map(|text| {
+                            text.filter(|text| !text.trim().is_empty())
+                                .ok_or_else(|| format!("{path}: {key} must be a non-empty string"))
+                        })
+                        .collect::<Result<Vec<_>, _>>()?,
+                )
+            }
         };
         fields.push(field);
     }
-    let (upstream_text, copy_text, appended_text) = (fields[0], fields[1], fields[2]);
+    let [upstream_text, copy_text, appended_text] = [&fields[0], &fields[1], &fields[2]];
     if upstream_text.is_some() != copy_text.is_some()
         || (upstream_text.is_none() && appended_text.is_none())
+        || upstream_text.as_ref().map(Vec::len) != copy_text.as_ref().map(Vec::len)
     {
         return Err(format!(
             "{path}: expected a substitution pair, appended_text, or both"
         ));
     }
+    let appended_text = appended_text.as_ref().map(|texts| texts[0]);
     let text = fs::read_to_string(dir.join(path)).map_err(|_| format!("{path} is missing"))?;
     let body = if is_prompt(path) {
         text.as_str()
@@ -117,17 +133,18 @@ fn check_copy(dir: &Path, commit: &str, copy: &Table) -> Result<(), String> {
     } else {
         body
     };
-    let undone = if let (Some(upstream), Some(copied)) = (upstream_text, copy_text) {
-        if !body.contains(copied) {
-            return Err(format!("{path}: the body never says {copied}"));
+    let mut undone = body.to_string();
+    if let (Some(upstream), Some(copied)) = (upstream_text, copy_text) {
+        for (upstream, copied) in upstream.iter().zip(copied) {
+            if !body.contains(copied) {
+                return Err(format!("{path}: the body never says {copied}"));
+            }
+            if body.contains(upstream) {
+                return Err(format!("{path}: the body says {upstream}"));
+            }
+            undone = undone.replace(copied, upstream);
         }
-        if body.contains(upstream) {
-            return Err(format!("{path}: the body says {upstream}"));
-        }
-        body.replace(copied, upstream)
-    } else {
-        body.to_string()
-    };
+    }
     let digest = sha256(undone.as_bytes());
     if digest != string(copy, "sha256") {
         return Err(format!(
@@ -359,6 +376,46 @@ fn an_entry_substitutes_appends_or_both() {
             assert_eq!(substitutes, copy.contains_key("copy_text"));
             assert!(substitutes || copy.contains_key("appended_text"));
         }
+    }
+}
+
+#[test]
+fn a_copy_changed_in_two_places_undoes_each_pair() {
+    let pristine = "First upstream line.\nSecond upstream line.\n";
+    let body = "First copied line.\nSecond copied line.\n";
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("prompt.md"), body).unwrap();
+    let mut copy = Table::new();
+    for (key, value) in [
+        ("path", "prompt.md"),
+        ("upstream_path", "superpowers/prompt.md"),
+        ("sha256", sha256(pristine.as_bytes()).as_str()),
+    ] {
+        copy.insert(key.into(), value.into());
+    }
+    let pairs =
+        |texts: &[&str]| toml::Value::Array(texts.iter().map(|text| (*text).into()).collect());
+    copy.insert(
+        "upstream_text".into(),
+        pairs(&["First upstream", "Second upstream"]),
+    );
+    copy.insert(
+        "copy_text".into(),
+        pairs(&["First copied", "Second copied"]),
+    );
+    check_copy(dir.path(), "unused", &copy).unwrap();
+    // A pair the body never says, a list one pair short, an empty list and an
+    // empty text are each refused.
+    let mut absent = copy.clone();
+    absent.insert("copy_text".into(), pairs(&["First copied", "Third copied"]));
+    assert!(check_copy(dir.path(), "unused", &absent).is_err());
+    let mut short = copy.clone();
+    short.insert("copy_text".into(), pairs(&["First copied"]));
+    assert!(check_copy(dir.path(), "unused", &short).is_err());
+    for empty in [pairs(&[]), pairs(&["First copied", " "])] {
+        let mut invalid = copy.clone();
+        invalid.insert("copy_text".into(), empty);
+        assert!(check_copy(dir.path(), "unused", &invalid).is_err());
     }
 }
 

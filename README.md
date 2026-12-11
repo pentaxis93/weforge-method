@@ -366,7 +366,9 @@ an open bead that blocks its bead or its bead's blocked status, is waiting, not
 quiet, so that the Mayor answers a wait on a person once, by recording it; a
 bead whose proposal waits for its owner is reported by no case. It also tells
 a waiting prompt to its owner, the Mayor's for a session that works alone and the liaison's otherwise, and reports a session
-that does not come back and a step or a worker the controller has not cleared.
+that does not come back, and a stalled step or a stranded worker whose work is
+unattended, no running worker holding it and its lease run out, at two runs in
+a row ([ADR 0041](docs/adr/0041-a-pool-worker-keeps-its-turn-while-a-command-runs-and-the-wake-tells-only-of-unattended-work.md)).
 A mail holds one key for its condition, with no time in it: it is not sent
 again while its mail is open, and comes again after it has been read and closed
 while the condition stands. The sweep also tells the Mayor, once for each

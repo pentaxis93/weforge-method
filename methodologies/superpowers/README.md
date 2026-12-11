@@ -106,9 +106,17 @@ pack ships.
   refuses a step whose prompt and role disagree: where the claimed bead's
   description tells the worker to park or hold it, it makes the update and
   sends the mail given, closes no bead, writes no `gc.outcome`, claims nothing
-  more, and runs `gc runtime drain-ack` and exits. Nothing else changes. It
-  reaches every role that includes the fragment, the reviewers among them, and
-  no other prompt. Gascity's stable override interface names asset and
+  more, and runs `gc runtime drain-ack` and exits. The copy also tells the
+  worker, at the end of its Claim section, to keep its turn while a command
+  runs: Gas City's execution backstop reads a claimed pool session whose
+  terminal has been quiet for 90 seconds as one that stopped, reports the step
+  stalled and drains the session, which ends the command. A worker that runs
+  its command in the background and ends its turn to wait for it is that quiet
+  session. The copy has it run each command in the foreground, and wait in the
+  foreground, by bounded commands, for one that outlasts its tool's limit
+  ([ADR 0041](../../docs/adr/0041-a-pool-worker-keeps-its-turn-while-a-command-runs-and-the-wake-tells-only-of-unattended-work.md)).
+  Nothing else changes. The copy reaches every role that includes the
+  fragment, the reviewers among them, and no other prompt. Gascity's stable override interface names asset and
   formula shadowing, not fragments, so this copy relies on Gas City's loader
   order above rather than on the gascity pack's promise.
 - **The artifact-root shadow.** The convoy review's setup step says an

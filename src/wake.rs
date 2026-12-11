@@ -222,6 +222,15 @@ struct State {
     stalled: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     stranded: Vec<String>,
+    /// The held steps and workers, by the same subjects, that the last run
+    /// found unattended: no running worker holds the work, and its claim's
+    /// lease has run out. One the next run finds so again is told; a worker
+    /// that a drain restarts, or that passes between its steps, is found so
+    /// at one run at most.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    unattended_steps: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    unattended_workers: Vec<String>,
     /// The aliases of the sessions the sessions' case told of in this run, so
     /// that the hands' case, which runs after it, passes them by. It is no
     /// state across runs.
@@ -1159,10 +1168,18 @@ impl Wake<'_> {
     }
 
     /// Tell the Mayor of a step Gas City reported stalled and of a worker it
-    /// reported stranded, once the controller has not cleared them by the
-    /// next run: the step's bead still in progress, the worker still listed
-    /// open. The reports are the event log's tail after the cursor this case
-    /// keeps, which a run that skips the case does not move. A first read
+    /// reported stranded, once the work is unattended at two runs in a row
+    /// after the one that read the report. A step is held while its bead is in
+    /// progress, and a worker while it is listed open; either is unattended
+    /// where no running worker holds the work and the claim's lease has run
+    /// out. Gas City reports a step stalled when its worker's pane has been
+    /// quiet for 90 seconds, which a live worker waiting on a command can
+    /// be, and drains that worker, which comes back on the same step; it
+    /// reports a worker stranded when its runtime is not alive with work
+    /// assigned, which a worker passing between its steps is for seconds. A
+    /// gone worker, or one asleep with its lease run out, is unattended at
+    /// both runs. The reports are the event log's tail after the cursor this
+    /// case keeps, which a run that skips the case does not move. A first read
     /// starts at the log's end and reports nothing the log held, and notes
     /// the newest start of the controller for the boot's report.
     fn pool(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
@@ -1180,8 +1197,10 @@ impl Wake<'_> {
         .map_err(|error| format!("the event log could not be read: {error}"))?;
         let mut mailed = false;
         let stalled = std::mem::take(&mut state.stalled);
+        let seen = std::mem::take(&mut state.unattended_steps);
         if !stalled.is_empty() {
             let (rigs, beads) = (sweep.rigs()?, &sweep.beads()?.all);
+            let sessions = sweep.sessions()?;
             for id in &stalled {
                 let Some(bead) = beads
                     .iter()
@@ -1192,10 +1211,17 @@ impl Wake<'_> {
                 // Kept for the next run while the step stays in progress,
                 // whether or not this run mailed it.
                 state.stalled.push(id.clone());
+                if attended(bead, sessions, sweep.now) {
+                    continue;
+                }
+                state.unattended_steps.push(id.clone());
+                if !seen.contains(id) {
+                    continue;
+                }
                 let (store, rig) = rig_of(id, rigs)?;
                 let slug = self.charge_slug(bead, rigs)?;
                 let mut body = format!(
-                    "A step is stalled in {rig}, and the controller has not cleared it.\nRead gc {} list",
+                    "A step is stalled in {rig}: no running worker holds it, and its claim's lease has run out.\nRead gc {} list",
                     bd(store).join(" ")
                 );
                 if let Some(slug) = &slug {
@@ -1221,8 +1247,9 @@ impl Wake<'_> {
             }
         }
         let stranded = std::mem::take(&mut state.stranded);
+        let seen = std::mem::take(&mut state.unattended_workers);
         if !stranded.is_empty() {
-            let sessions = sweep.sessions()?;
+            let (sessions, beads) = (sweep.sessions()?, &sweep.beads()?.all);
             for subject in &stranded {
                 let Some(session) = sessions.iter().find(|session| {
                     session["closed"] == false
@@ -1234,6 +1261,23 @@ impl Wake<'_> {
                 // Kept for the next run while the worker stays listed open,
                 // whether or not this run mailed it.
                 state.stranded.push(subject.clone());
+                // Its work is every open or in-progress bead assigned to it,
+                // as Gas City counts work stranded: a step it claimed, and a
+                // continuation pinned to it before it claims it.
+                let mut held = beads.iter().filter(|bead| {
+                    matches!(bead["status"].as_str(), Some("open" | "in_progress"))
+                        && assigned_to(session, bead)
+                });
+                // A worker that runs attends its work, and one whose every
+                // bead has a current lease, or that holds none, has nothing
+                // stranded.
+                if runs(session) || held.all(|bead| lease_current(bead, sweep.now)) {
+                    continue;
+                }
+                state.unattended_workers.push(subject.clone());
+                if !seen.contains(subject) {
+                    continue;
+                }
                 let name = text(session, "alias")
                     .or_else(|| text(session, "session_name"))
                     .unwrap_or("a pool worker");
@@ -1247,7 +1291,7 @@ impl Wake<'_> {
                         every: None,
                         subject: &format!("wake: pool worker {name} is stranded"),
                         body: &format!(
-                            "Pool worker {name} was stranded, and the controller has not returned its work.\nRead gc session peek {name}."
+                            "Pool worker {name} was stranded and has not come back: it does not run, and its work's lease has run out.\nRead gc session peek {name}."
                         ),
                         label: &format!("worker-stranded {name}"),
                     },
@@ -3437,6 +3481,46 @@ fn session_phase(state: Option<&str>) -> Phase {
         ) => Phase::Stopped,
         _ => Phase::Starting,
     }
+}
+
+/// Whether a session runs now: Gas City lists it active or awake, or in a
+/// state the wake does not know, which may mean it lives. One asleep or
+/// stopped does not run.
+fn runs(session: &Value) -> bool {
+    let state = text(session, "state");
+    match session_phase(state) {
+        Phase::Starting => true,
+        Phase::Live => state != Some("asleep"),
+        Phase::Stopped => false,
+    }
+}
+
+/// Whether `bead` is assigned to `session`, by the session's ID, its
+/// session name or its alias: a pool worker's work names its ID, a hand's its
+/// alias.
+fn assigned_to(session: &Value, bead: &Value) -> bool {
+    text(bead, "assignee").is_some_and(|assignee| {
+        ["id", "session_name", "alias"]
+            .into_iter()
+            .any(|field| text(session, field) == Some(assignee))
+    })
+}
+
+/// Whether the claim on `bead` has a lease that has not run out at `now`. A
+/// bead with no lease, or one that cannot be read, has none current.
+fn lease_current(bead: &Value, now: Utc) -> bool {
+    text(bead, "lease_expires_at")
+        .and_then(|at| Utc::parse(at).ok())
+        .is_some_and(|at| at.since(now) > 0)
+}
+
+/// Whether a step in progress is attended: its claim's lease is current, or
+/// an open session that runs holds it.
+fn attended(bead: &Value, sessions: &[Value], now: Utc) -> bool {
+    lease_current(bead, now)
+        || sessions.iter().any(|session| {
+            session["closed"] == false && assigned_to(session, bead) && runs(session)
+        })
 }
 
 /// The open session a charge names. A rig's hand is listed under its rig's

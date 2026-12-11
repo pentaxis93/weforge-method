@@ -77,8 +77,14 @@ copy_text = "validates the artifact you record on the workflow root at `gc.build
 path = "template-fragments/gc-role-worker.template.md"
 upstream_path = "gascity/template-fragments/gc-role-worker.template.md"
 sha256 = "16d07ebfb6ad531d9452dcd37a634bdcbd9b82a095570f20c97a48ab9ab47b3f"
-upstream_text = "Update or close exactly one explicit claimed bead id. Quote every metadata"
-copy_text = "Update or close exactly one explicit claimed bead id. One exception, to this and to using no bead id but the claim's: where the claimed bead's description or result contract tells you to update or close another bead, such as the workflow root or the source anchor, update or close that bead by the id the contract gives or tells you how to find, and close no bead but the claimed one and those the contract tells you to close. One case closes nothing: where the claimed bead's description tells you to park or hold it, make the update and send the mail it gives, then close no bead, write no `gc.outcome`, claim nothing more, and run `gc runtime drain-ack` and exit. That park or hold stands in place of this section's close and of Continue below. Quote every metadata"
+upstream_text = [
+  "Update or close exactly one explicit claimed bead id. Quote every metadata",
+  "close it instead of idling.\n\n## Close",
+]
+copy_text = [
+  "Update or close exactly one explicit claimed bead id. One exception, to this and to using no bead id but the claim's: where the claimed bead's description or result contract tells you to update or close another bead, such as the workflow root or the source anchor, update or close that bead by the id the contract gives or tells you how to find, and close no bead but the claimed one and those the contract tells you to close. One case closes nothing: where the claimed bead's description tells you to park or hold it, make the update and send the mail it gives, then close no bead, write no `gc.outcome`, claim nothing more, and run `gc runtime drain-ack` and exit. That park or hold stands in place of this section's close and of Continue below. Quote every metadata",
+  "close it instead of idling.\n\nKeep your turn while a command runs. Gas City reads a claimed worker whose\nterminal has been quiet for 90 seconds as one that stopped: it reports the step\nstalled and drains the session, which ends every command the session started.\nA worker that ends its turn to wait for a background command, its notice or a\nmonitor is quiet; one whose command runs in the foreground is not. Run each\ncommand in the foreground, with your command tool's timeout set to cover it, up\nto the tool's limit (in Claude Code, `timeout: 600000`). Start a command that\nmay outlast that limit detached, with its exit status written to a file only\nwhen it ends, after removing any status file left from before:\n`rm -f <status file>; nohup bash -c '<command> > <log file> 2>&1; echo $? > <status file>' >/dev/null 2>&1 &`.\nThen wait for it in the foreground, one bounded call at a time, each with the\ntool's timeout above that call's own,\n`timeout 540 bash -c 'until test -e <status file>; do sleep 10; done'`, and call\nit again until the status file exists. Never end your turn while a command your\nstep needs is running.\n\n## Close",
+]
 
 [[copies]]
 path = "assets/workflows/superpowers-development/verify-test-fails.md"

@@ -3077,15 +3077,44 @@ fn a_first_read_reports_nothing_the_log_held() {
     assert_eq!(sweep_state(&t)["started"], "2026-11-11T05:01:00Z");
 }
 
-#[test]
-fn a_stalled_step_still_held_is_reported() {
+/// The pool worker `wm-sess`, listed open in `state`.
+fn pool_worker(state: &str) -> Value {
+    json!({"id":"wm-sess", "alias":"pool-worker", "closed":false,
+        "state":state, "last_active":"2026-11-11T05:59:00Z"})
+}
+
+/// The step `wm-step`, in progress and held by the pool worker, its claim's
+/// lease running out at `lease`.
+fn held_step(lease: &str) -> Value {
+    json!({"id":"wm-step", "status":"in_progress", "assignee":"wm-sess",
+        "lease_expires_at":lease, "labels":[], "metadata":{}})
+}
+
+/// A lease that has run out at the scenario's time, and one that has not.
+const LEASE_OUT: &str = "2026-11-11T05:30:00Z";
+const LEASE_ON: &str = "2026-11-11T06:30:00Z";
+
+/// A scenario whose log has recorded the controller's start and that has
+/// made its first read, with `beads` and `sessions` as Gas City lists them.
+fn pool_scenario(beads: Vec<Value>, sessions: Vec<Value>) -> SweepTest {
     let mut t = SweepTest::new();
     start_reported(&t, BOOT_START);
     log_events(&t, &[(1, STARTED, "")]);
-    t.beads = vec![step_bead()];
+    t.beads = beads;
+    t.sessions = sessions;
     success(&t.run(None));
+    t
+}
+
+#[test]
+fn a_stalled_step_no_running_worker_holds_is_reported_at_the_second_run_that_finds_it() {
+    let mut t = pool_scenario(vec![step_bead()], vec![]);
     log_events(&t, &[(2, STALLED, "wm-step")]);
     // The run that reads the event waits a run to see if upstream clears it.
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
+    // The next finds it unattended once, which a worker that a drain
+    // restarts can be.
     success(&t.run(None));
     assert_eq!(t.mails(), 0);
     success(&t.run(Some("step-stalled")));
@@ -3093,21 +3122,20 @@ fn a_stalled_step_still_held_is_reported() {
     let sends = t.sends();
     let send = mail_for(&sends, "step-stalled", "wm-step");
     assert_mail_omits_city(&t, send);
-    // The mail still names the rig and the condition.
+    // The mail still names the rig and the condition, and says why it is one.
     let body = &send[send.iter().position(|arg| arg == "-m").unwrap() + 1];
     assert!(
-        body.contains("weforge-method") && body.contains("stalled"),
+        body.contains("weforge-method")
+            && body.contains("stalled")
+            && body.contains("no running worker holds it")
+            && body.contains("lease has run out"),
         "{body}"
     );
 }
 
 #[test]
 fn a_stalled_step_cleared_by_the_next_run_is_not_reported() {
-    let mut t = SweepTest::new();
-    start_reported(&t, BOOT_START);
-    log_events(&t, &[(1, STARTED, "")]);
-    t.beads = vec![step_bead()];
-    success(&t.run(None));
+    let mut t = pool_scenario(vec![step_bead()], vec![]);
     log_events(&t, &[(2, STALLED, "wm-step")]);
     success(&t.run(None));
     // The controller cleared it: its bead is no longer in progress.
@@ -3118,16 +3146,76 @@ fn a_stalled_step_cleared_by_the_next_run_is_not_reported() {
 }
 
 #[test]
-fn a_stranded_worker_still_listed_is_reported() {
-    let mut t = SweepTest::new();
-    start_reported(&t, BOOT_START);
-    log_events(&t, &[(1, STARTED, "")]);
-    t.sessions = vec![
-        json!({"id":"wm-sess", "alias":"pool-worker", "closed":false,
-        "state":"active", "last_active":"2026-11-11T05:59:00Z"}),
-    ];
+fn a_stalled_step_whose_worker_runs_is_not_reported_however_long_it_works() {
+    // Gas City reports a step stalled when its worker's pane is quiet, as a
+    // worker's is that waits on a long command; the worker runs, and its
+    // claim's lease ran out long before.
+    let mut t = pool_scenario(vec![held_step(LEASE_OUT)], vec![pool_worker("active")]);
+    log_events(&t, &[(2, STALLED, "wm-step")]);
+    for _ in 0..4 {
+        success(&t.run(None));
+    }
+    t.sessions = vec![pool_worker("awake")];
     success(&t.run(None));
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
+    // It stays held while the step is in progress.
+    assert_eq!(sweep_state(&t)["stalled"], json!(["wm-step"]));
+}
+
+#[test]
+fn a_stalled_step_is_reported_only_when_two_runs_in_a_row_find_it_unattended() {
+    let mut t = pool_scenario(vec![held_step(LEASE_OUT)], vec![pool_worker("active")]);
+    log_events(&t, &[(2, STALLED, "wm-step")]);
+    success(&t.run(None));
+    // Gas City drains the worker after the report and starts it again on the
+    // same step: a run can find it asleep between the two.
+    t.sessions = vec![pool_worker("asleep")];
+    success(&t.run(None));
+    t.sessions = vec![pool_worker("active")];
+    success(&t.run(None));
+    t.sessions = vec![pool_worker("asleep")];
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
+    // Asleep at a second run in a row, with its lease run out: it is told.
+    success(&t.run(Some("step-stalled")));
+    assert_eq!(t.mails(), 1);
+}
+
+#[test]
+fn a_stalled_step_whose_worker_sleeps_with_a_current_lease_is_reported_once_it_runs_out() {
+    let mut t = pool_scenario(vec![held_step(LEASE_ON)], vec![pool_worker("asleep")]);
+    log_events(&t, &[(2, STALLED, "wm-step")]);
+    for _ in 0..3 {
+        success(&t.run(None));
+    }
+    assert_eq!(t.mails(), 0);
+    t.now = "2026-11-11T06:40:00Z".into();
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
+    success(&t.run(Some("step-stalled")));
+    assert_eq!(t.mails(), 1);
+}
+
+#[test]
+fn a_stalled_step_whose_worker_is_gone_is_reported() {
+    let mut t = pool_scenario(vec![held_step(LEASE_OUT)], vec![pool_worker("active")]);
+    log_events(&t, &[(2, STALLED, "wm-step")]);
+    success(&t.run(None));
+    // Its session is closed, or quarantined: neither runs.
+    t.sessions[0]["closed"] = json!(true);
+    success(&t.run(None));
+    t.sessions = vec![pool_worker("quarantined")];
+    success(&t.run(Some("step-stalled")));
+    assert_eq!(t.mails(), 1);
+}
+
+#[test]
+fn a_stranded_worker_still_not_running_with_its_work_is_reported() {
+    let mut t = pool_scenario(vec![held_step(LEASE_OUT)], vec![pool_worker("asleep")]);
     log_events(&t, &[(2, STRANDED, "wm-sess")]);
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
     success(&t.run(None));
     assert_eq!(t.mails(), 0);
     success(&t.run(Some("worker-stranded")));
@@ -3142,12 +3230,9 @@ fn a_stranded_worker_still_listed_is_reported() {
         "{body}"
     );
     // A worker the controller has returned is not told of.
-    let mut gone = SweepTest::new();
-    start_reported(&gone, BOOT_START);
-    log_events(&gone, &[(1, STARTED, "")]);
-    gone.sessions = t.sessions.clone();
-    success(&gone.run(None));
+    let mut gone = pool_scenario(vec![held_step(LEASE_OUT)], vec![pool_worker("asleep")]);
     log_events(&gone, &[(2, STRANDED, "wm-sess")]);
+    success(&gone.run(None));
     success(&gone.run(None));
     gone.sessions[0]["closed"] = json!(true);
     success(&gone.run(None));
@@ -3155,13 +3240,55 @@ fn a_stranded_worker_still_listed_is_reported() {
 }
 
 #[test]
-fn a_stalled_step_still_held_is_reported_again_once_its_mail_is_closed() {
-    let mut t = SweepTest::new();
-    start_reported(&t, BOOT_START);
-    log_events(&t, &[(1, STARTED, "")]);
-    t.beads = vec![step_bead()];
+fn a_stranded_worker_that_runs_again_is_not_reported() {
+    // Gas City reports a worker stranded when its runtime is not alive with
+    // work assigned, as a worker's is for seconds between two steps; by the
+    // next run it has claimed its next step and runs.
+    let mut t = pool_scenario(vec![held_step(LEASE_OUT)], vec![pool_worker("active")]);
+    log_events(&t, &[(2, STRANDED, "wm-sess")]);
+    for _ in 0..4 {
+        success(&t.run(None));
+    }
+    assert_eq!(t.mails(), 0);
+}
+
+#[test]
+fn a_stranded_worker_with_no_lapsed_work_is_not_reported() {
+    // Asleep, and holding nothing in progress.
+    let mut t = pool_scenario(vec![], vec![pool_worker("asleep")]);
+    log_events(&t, &[(2, STRANDED, "wm-sess")]);
+    for _ in 0..3 {
+        success(&t.run(None));
+    }
+    // Asleep, and holding a step whose lease is current.
+    t.beads = vec![held_step(LEASE_ON)];
+    for _ in 0..3 {
+        success(&t.run(None));
+    }
+    assert_eq!(t.mails(), 0);
+}
+
+#[test]
+fn a_stranded_worker_whose_only_work_is_a_pinned_continuation_is_reported() {
+    // Asleep, with the next step pinned to it and not yet claimed: open,
+    // assigned and with no lease.
+    let mut pinned = held_step(LEASE_OUT);
+    pinned["status"] = json!("open");
+    pinned.as_object_mut().unwrap().remove("lease_expires_at");
+    let mut t = pool_scenario(vec![pinned], vec![pool_worker("asleep")]);
+    log_events(&t, &[(2, STRANDED, "wm-sess")]);
     success(&t.run(None));
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
+    success(&t.run(Some("worker-stranded")));
+    assert_eq!(t.mails(), 1);
+}
+
+#[test]
+fn a_stalled_step_still_held_is_reported_again_once_its_mail_is_closed() {
+    let mut t = pool_scenario(vec![step_bead()], vec![]);
     log_events(&t, &[(2, STALLED, "wm-step")]);
+    success(&t.run(None));
     success(&t.run(None));
     success(&t.run(Some("step-stalled")));
     assert_eq!(t.mails(), 1);
@@ -3186,15 +3313,9 @@ fn a_stalled_step_still_held_is_reported_again_once_its_mail_is_closed() {
 
 #[test]
 fn a_stranded_worker_still_listed_is_reported_again_once_its_mail_is_closed() {
-    let mut t = SweepTest::new();
-    start_reported(&t, BOOT_START);
-    log_events(&t, &[(1, STARTED, "")]);
-    t.sessions = vec![
-        json!({"id":"wm-sess", "alias":"pool-worker", "closed":false,
-        "state":"active", "last_active":"2026-11-11T05:59:00Z"}),
-    ];
-    success(&t.run(None));
+    let mut t = pool_scenario(vec![held_step(LEASE_OUT)], vec![pool_worker("asleep")]);
     log_events(&t, &[(2, STRANDED, "wm-sess")]);
+    success(&t.run(None));
     success(&t.run(None));
     success(&t.run(Some("worker-stranded")));
     assert_eq!(t.mails(), 1);
@@ -3248,8 +3369,10 @@ fn a_skipped_pool_case_reads_its_events_again() {
         stdout(&skipped)
     );
     t.replaced.clear();
-    // The first stall is cleared; the next run reads the second event again.
+    // The first stall is cleared; the next run reads the second event again,
+    // and the two after it find the step unattended.
     t.beads = vec![step_bead()];
+    success(&t.run(None));
     success(&t.run(None));
     assert_eq!(t.mails(), 0);
     success(&t.run(Some("step-stalled")));

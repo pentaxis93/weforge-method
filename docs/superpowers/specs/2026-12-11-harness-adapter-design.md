@@ -371,12 +371,20 @@ on Gemini 4 Neon still waits on.
 
 10. `agy --version`.
 11. The sign-in file's presence. agy does not tell its lapse, and the adapter
-    declares so.
+    declares so. The file is shared with the operator's own sessions, and a
+    run that refreshed the token and could not save it left the host signed
+    out on 2026-12-07. Every agy the city starts, a session, a run or a
+    reading, is therefore started with the setting that saves a refreshed
+    token to that file, which the meter's reading already uses and which left
+    the sign-in whole in its proof.
 12. agy's own listing of models, which starts no conversation. The adapter
     adds each model's family and allowance: Gemini models draw on the Gemini
     group, Claude and GPT models on the other.
 13. The reading the meter takes today, which starts no turn and spends no
     quota, now for both groups, each with its weekly and its five-hour window.
+    agy answers a reading from one of two snapshots at random, about half a
+    weekly point apart; the adapter reads more than once and gives the lower
+    remaining figure, so that a reading does not move with nothing spent.
 14. As the first rule above says. An orchestrator's planner and executor are
     written by its settings.
 15. The print-mode form the harnesses skill records: the model named, the
@@ -385,14 +393,17 @@ on Gemini 4 Neon still waits on.
     transcript, under its state directory. `ran` reads it there.
 17. What this section says of each item, with agy 1.5.20 as the version
     checked on.
-18. The saved settings and their default model, which is why every form names
-    its model; the global configuration directory, through which skills,
+18. The sign-in itself, as item 11 says; the saved settings and their default
+    model, which is why every form names its model; the global configuration
+    directory, through which skills,
     plugins and tool servers reach every session on the host; the operator's
     conversation history, in which every run is saved; and the always-running
     daemon, which holds plugins' connections. Whether agy keeps a memory
     across conversations is established in part 2 by reading its state
     directory, and declared either way.
-19. agy has its own remote access, the daemon's browser view. Declared.
+19. agy has its own remote access, the daemon's browser view. Declared. Its
+    flag replaces a start's prompt with its own first input, so a session that
+    is given a prompt is not started with it.
 
 **A city run and the operator's history.** A conversation the city started is
 taken out of the operator's history once its session has ended and its lines
@@ -703,6 +714,9 @@ The design's own choices:
   moving.
 - **The names of the allowances** (`gemini`, `3p`, after agy's own), and the
   two keys' names. The old `reader` key stays readable.
+- **Antigravity's meter gives the lower of several reads.** agy answers from
+  one of two snapshots at random; the lower remaining figure is the cautious
+  one.
 - **The hand is declared once per harness.** Gas City offers no provider per
   session.
 - **The record is one file beside the meter's readings**, written at a close

@@ -8,10 +8,10 @@ Status: written on 2026-12-11 by the hand `harness-adapter`, from an envoy
 brainstorm. The liaison sat in the operator's chair, answered from the
 operator's record, and approved the design in seven sections. Every answer that
 no decision of the operator's covers is in
-[Answered from silence](#answered-from-silence). Revised the same day to the
-first outside review, by a model of another family, which gave eighteen
-findings; all were taken, four of them met another way
-([The outside review](#the-outside-review)). A second review of this revision
+[Answered from silence](#answered-from-silence). Revised twice the same day,
+to two reviews by models of other families; after the second the liaison cut
+the design back to its own scope
+([The outside reviews](#the-outside-reviews)). A third review of this revision
 and the liaison's approval as envoy follow.
 
 ## Intent
@@ -42,15 +42,16 @@ and nothing relates them.
 When the change is done, a build's roles move to Antigravity, and back, by the
 route line the Mayor already uses; a hand starts on the harness named at its
 start; and each has what the other two harnesses give it: mail into its turns,
-its skills, declared tools such as the alert, a capacity meter and a route.
-What ran is read from the harness's own record and compared with what was
-asked at the start, and work that a harness could not serve returns to one
-that can.
+its skills, declared tools such as the alert, a capacity meter and a route. A
+line that names what a harness cannot give is refused where it is written.
+What ran is read from the harness's own record after the run, and a review
+counts only where that record shows a model of another family.
 
 ## The operator's decisions
 
-Each is recorded on the planning store, on the change's own record or the
-record of gemini-harness, which this change replaces.
+Each is recorded on the planning store, on the change's own record, the record
+of gemini-harness, which this change replaces, or the operator's standing
+decisions.
 
 - **Brought forward** (2026-12-08), ahead of the factory route's next items.
   Reason: the capacity squeeze above.
@@ -83,7 +84,11 @@ record of gemini-harness, which this change replaces.
   Antigravity session is a problem of its own.
 - **A user with no Gemini account sees nothing fail and nothing nag**,
   wherever the harness ships (2026-11-28).
-- **A Gemini build is reviewed by a model of another family** (2026-12-10).
+- **Who reviews a piece of work** (2026-12-11, widening the condition of
+  2026-12-10 on Gemini builds): every review, of code, a plan, a spec or a
+  handover, is done by a model of another family than its author's. A review
+  counts as another family's only where the run's own record shows the model
+  that ran, not the model requested.
 - **Standing decisions that shape the design**: upstream Gas City's own
   mechanism is the default, and a departure needs a recorded reason
   (2026-11-17); the city follows Gas City's releases with a small patch series
@@ -99,11 +104,15 @@ record of gemini-harness, which this change replaces.
   work and moved back, and the alert is proved apart, from a session in a
   scratch city. The operator named hands as the aim, so a group alone cannot
   prove done; the alert is held only by roles this change does not move.
-- **What holds where a harness lacks what a role needs.** The move is refused,
-  with the gap named, where the line is checked and at the start. No model or
-  effort is ever substituted. A refusal refuses the move, never the work: the
-  role stays on, or goes to, a harness that can serve it (the decision of
-  2026-11-28).
+- **What holds where a harness lacks what a role needs.** The line that would
+  move the role is refused where it is checked, with the gap named, and the
+  role stays where it was: a refusal refuses the move, never the work (the
+  decision of 2026-11-28). No form is ever written that a harness would
+  replace with another model. Whether a run did what was asked is verified
+  after the run, from its own record (the decision of 2026-12-11). The
+  liaison first answered "at the line's check and at the start" and corrected
+  it after the second review: a check at every start put the pack's own
+  machinery into Gas City's lifecycle, which is not this change's to enter.
 - **The unit the measurement records.** The piece of work, a bead a session
   claimed and closed. Parts and features are the sums, by the store's
   parentage. The record is one store that the operator's work line on the
@@ -116,15 +125,34 @@ record of gemini-harness, which this change replaces.
   it does now.** Where it would refuse a seat that Claude Code or Codex serves
   today, it stays off for that seat on that harness until the gap is closed or
   the need is shown not to require it.
+- **Gemini builds become regular routes only when an idle Antigravity session
+  is woken by the city, and that is proved.** No watch stands in meanwhile.
+- **What belongs to the queue's line.** Recovering a claim held by an idle or
+  failed session, any sweep that closes sessions, and any program that
+  switches routes on its own are queue management, which the
+  workflow-deep-dive line owns. This change builds none of them and gives
+  that line what its reviews found ([The boundary](#the-boundary)).
 
 ## The boundary
 
-An adapter says what its harness can run, starts exactly what it is told, and
-records what ran. It assigns no model. Which model a kind of work takes, the
-shape of the capacity table, and when capacity is spent belong to the
-workflow-deep-dive line, which also holds model-policy's table and
-capacity-to-spend. This change serves that line: it gives it harnesses that
-answer the same questions the same way, and the record it steers by.
+An adapter says what its harness can run, refuses a line it cannot honor, and
+records what ran. It assigns no model, starts no recovery, closes no session
+and moves no route.
+
+Which model a kind of work takes, the shape of the capacity table, and when
+capacity is spent belong to the workflow-deep-dive line, which also holds
+model-policy's table and capacity-to-spend. So does what the city does when
+work is stranded. This change serves that line: it gives it harnesses that
+answer the same questions the same way, the record it steers by, and, as
+evidence filed on that line's record, what the two reviews of this design
+found about stranded work: that closing a session returns its claim to the
+queue at once while killing or suspending one does not; that Gas City's own
+backstop for an idle worker holding a claim needs to know when the session was
+last active; that a second program closing sessions on a timer would race that
+backstop and could end a quiet build or a person's session; that a step
+already closed is not reliably run again by opening it; and that a program
+choosing a fallback route would have to keep the rule of another family and
+would take a judgment Gas City's watch leaves to the Mayor.
 
 ## Approaches
 
@@ -132,10 +160,9 @@ Gas City's provider layer already holds a session's mechanics for each
 harness: the start, the prime, mail and nudges into a turn, skills, continuity,
 readiness and trust. For the sessions it runs on Claude Code and Codex it also
 records each model call's model and tokens. It holds no meter, no route, no
-sign-in state, no record for Antigravity, and nothing that says what a session
-was finally started with. The pack holds meters and routes, and names a
-harness in about fifteen places of its own, nearly all for Claude Code and
-Codex alone.
+sign-in state and no record for Antigravity. The pack holds meters and routes,
+and names a harness in about fifteen places of its own, nearly all for Claude
+Code and Codex alone.
 
 1. **Two layers under one contract. Chosen.** The contract is one record. A
    session's mechanics stay in Gas City's provider layer, each harness on Gas
@@ -153,7 +180,9 @@ Codex alone.
 3. **All in the pack.** Each harness is wrapped by the pack's own launcher and
    hooks, and Gas City sees one plain provider. One codebase; but it rebuilds
    what upstream already has, which the standing decision of 2026-11-17
-   reverts.
+   reverts. The first revision of this design went part of this way, with the
+   pack's launcher in front of every session, and the second review showed it
+   colliding with how Gas City starts and resumes sessions.
 
 The convention for this problem is ports and adapters, with the port owned by
 its consumer and kept small (library record, 3); the first approach follows it.
@@ -183,10 +212,13 @@ and needs no new adapter. This is the room principle 6 asks for.
 **A recipe is not one model.** Antigravity's orchestrators run two models in
 one turn, a planner and an executor, each with its own effort, and the two may
 be of different families. The contract calls such an entry a recipe. A recipe
-has no family or allowance of its own: its leaves have them. A recipe is asked
-for with each leaf named, model and effort; one whose leaves are left to the
-harness's saved settings is refused. Its families are the set of its leaves'
-families.
+has no family or allowance of its own: its leaves have them, and its families
+are the set of its leaves' families. A recipe is asked for with each leaf
+named, model and effort; one whose leaves are left to the harness's saved
+settings is refused. Under this change a recipe is run in print mode only,
+which is how the city's reviews use Orchestrator (Neon). A session's model is
+a single model, and a route to a recipe waits on the capacity table's shape,
+which is the workflow-deep-dive line's.
 
 ### The contract
 
@@ -222,7 +254,7 @@ callers use and no more (library record, 6).
 12. The models and recipes offered, each model with its allowance, its family,
     and how its effort is written.
 13. The meters of each allowance.
-14. The exact start form of a model and effort, or of a recipe, or a refusal.
+14. The exact start form of a model and effort, or a refusal.
 15. A print-mode run, bounded and unattended.
 16. What ran: each model with its tokens, from the harness's own record.
 17. What the adapter declares of each item of this list: native, met by a
@@ -250,16 +282,17 @@ The program is built as `weforge-forge` is: `weforge-harness <verb> --harness
 Exit 0 is a result, 1 is `{"error": …}`, and 3 is `{"refused": …}` with the
 reason. One adapter per harness, one module each behind one interface, chosen
 by the name. A caller reads the fields it needs and ignores the rest, and the
-output grows only by addition (library record, 8, 10).
+output grows only by addition (library record, 8, 10). The program reads and
+answers; it changes nothing in a city.
 
 | Verb | It answers | Item |
 | --- | --- | --- |
 | `version` | The harness's command and its version | 10 |
 | `login` | One of four states, below | 11 |
-| `models` | Each model: its name as the harness lists it, its display name, family, allowance, the efforts it takes and how an effort is written (a flag, part of the name, or a setting); each recipe with the leaves it permits | 12 |
+| `models` | Each model: its name as the harness lists it, its display name, family, allowance, the efforts it takes and how an effort is written (a flag, part of the name, or a setting); each recipe with the leaves the adapter knows it to permit | 12 |
 | `meters` | Each allowance's windows: what is left, as exactly as the harness gives it; when the harness measured it; which window it is, by its reset; and, where a reading is noisy, each sample taken and their spread | 13 |
-| `form` | For a model and an effort, or a recipe with its leaves: the provider options, arguments, settings and environment that start exactly that; and, for the harness, how its provider is declared | 14 |
-| `run` | Runs one prompt in print mode, bounded by a timeout, its input closed; answers with the result, what was asked and what ran | 15 |
+| `form` | For a model and an effort: the provider options, arguments and environment that start exactly that; and, for the harness, how its provider is declared | 14 |
+| `run` | Runs one prompt in print mode on a model or a recipe, bounded by a timeout, its input closed; answers with the result, what was asked and what ran | 15 |
 | `ran` | For a session or a harness's own conversation, over a span of time: each model that ran, with its family, allowance and tokens by kind; and, for the host, every such use the harness's records hold | 16 |
 | `declares` | The adapter's word on each of the nineteen items, with the harness version each was checked on | 17 |
 | `channels` | The harness's own channels, each with its disposition, and what the inherited ones hold on this host | 18 |
@@ -273,22 +306,27 @@ verified them. `signed-out` and `absent`, where the harness is not installed
 or was never signed in, complete the four. A stored credential is not a
 working sign-in: a route is written only to a harness that is `signed-in`.
 
-**`run` tells how its read-only is kept.** A caller asks for `enforced`, where
-the harness itself stops a write, or accepts `instructed`, where the agent is
-told to change nothing and nothing stops it. The adapter declares which it
-gives and refuses a run that asks for more.
+**`run` is how a review by another family is run and shown to count.** A
+caller may name the family the run must not be: a run in which a model of that
+family ran ends as a refusal, since by the operator's rule it does not count
+as that review. A caller asks for read-only that is `enforced`, where the
+harness itself stops a write, or accepts `instructed`, where the agent is told
+to change nothing and nothing stops it; the adapter declares which it gives
+and refuses a run that asks for more. `run` never uses a form of a harness
+that leaves no record, and it writes its own line in
+[the record of what ran](#the-record-of-what-ran) from the run's own output.
 
 Three rules hold in every adapter.
 
 **`form` never emits a form the harness would replace.** It builds a form only
-from the models and recipes the harness lists, in the way that harness writes
-them, and refuses anything else with the reason. For Antigravity that means an
-effort is part of a single model's name, a recipe's leaves are written in its
-settings, and no effort flag is ever written. The fault of 2026-12-10, where a
-route named one model and another ran, is closed here, at its root.
+from the models the harness lists, in the way that harness writes a model and
+its effort, and refuses anything else with the reason. For Antigravity that
+means an effort is part of a single model's name and no effort flag is ever
+written. The fault of 2026-12-10, where a route named one model and another
+ran, is closed here, at its root.
 
-**What ran is compared with what was asked at the start.** `run` and `ran`
-report the models the harness's own record names. A run whose record names a
+**What ran is reported from the harness's own record.** `run` and `ran` report
+the models that record names, never the request. A run whose record names a
 model that was not asked for ends as a refusal that names both, and its answer
 is not given as the run's result. For a recipe, every model that ran must be
 one of the leaves asked for. An effort is compared where the harness's record
@@ -305,70 +343,8 @@ Every place in the pack that now decides by which harness it is, builds a
 harness's command line or reads a harness's own files calls the adapter
 instead: the meter's readers, the route tool, the policy's fragment, its doors
 on an agent's start, its second-harness run and its shell guard, the readers
-of each harness's session files, the launcher, the model-list check and the
-hand command.
-
-### The start, its receipt, and what is verified
-
-Checking a route when it is written does not check what is finally started.
-Gas City applies a session's own overrides and a work bead's one-shot options
-for model and effort after the route is resolved, and it keeps no record of
-the command line it then runs. A plan's task can carry such an option today.
-
-So every session the city starts on a harness goes through the pack's
-launcher, which that harness's provider names as its command. This is Gas
-City's own key for a provider's program, and the hand's provider uses it
-today. The launcher is given the final command line, after every override,
-and at each start it does five things in order:
-
-1. It asks the adapter to read the model, effort and settings in that command
-   line and to verify them as `form` would.
-2. Where an override cannot be honored, it refuses the override: the session
-   starts on its route's own checked form, and the refusal is kept on the
-   receipt and told to the Mayor. Where the route's own form cannot be
-   honored, it starts nothing, keeps the refusal, and
-   [recovery](#recovery-work-returns-to-a-harness-that-can-serve-it) moves the
-   role.
-3. It composes the harness's settings into one object. For Antigravity these
-   are the trust of the session's exact directory, which the series' patch
-   leaves out as soon as a command names settings of its own, and a recipe's
-   leaves. A test holds the two together.
-4. It writes the **receipt**: the session, its alias, the harness and its
-   version, the effective request (model and effort, or a recipe with its
-   leaves), any refusal, and the time. Receipts are one file of the city's,
-   beside the meter's readings, one line for each start.
-5. It replaces itself with the harness, having written nothing to the
-   session's terminal.
-
-If the launcher cannot ask, because the table cannot be read or the adapter
-fails, the session starts as Gas City composed it and its receipt says
-`unchecked`. A launcher that stopped every start in a city would be the worse
-failure.
-
-**An execution is verified, not as asked, or unverified.** An execution is one
-session's work over a span: a piece's attempt, or a print-mode run. It is
-*verified* when its start's receipt is checked and every model that `ran`
-shows over its span is the model the receipt names, or one of its recipe's
-leaves. It is *not as asked* when a model differs. It is *unverified* when
-its receipt is unchecked or missing, or the harness's record cannot be read.
-The comparison is always with the receipt, never with the role's present
-route: a route changes while its earlier sessions run on, and a short run is
-long over when anything looks.
-
-**A review counts only when its execution is verified.** The rule that a build
-is reviewed by a model of another family is kept at the part's gate, before
-the merge: each review of the part must be a verified execution whose families
-share none with the executions it reviewed. A mixed-family recipe therefore
-cannot review work by either of its families, and this design relaxes nothing
-for it; a relaxation would be the operator's. A review that is not as asked or
-unverified is void, and recovery has it done again. The wake's sweep makes the
-same comparison for running and lately ended sessions, so that the gate seldom
-finds anything.
-
-Until part 3 puts the launcher in front of Claude Code and Codex, their starts
-have no receipt and their executions are unverified, as they are today. That
-is declared by a waiver, below, and the gate's rule applies to a route this
-change newly enables from the day it is enabled.
+of each harness's session files, the hand's launcher, the model-list check and
+the hand command.
 
 ### What a seat needs, and the check
 
@@ -383,29 +359,34 @@ session sits in and lists, for each, the contract's items it must have:
 | Run | A print-mode run | 15, 16 |
 
 A session's needs are its seat's list together with what its own resolved
-configuration requires: an agent that declares a tool server needs item 6,
-whatever its seat, and an agent of a city whose table has the policy's shape
-needs item 9. The lists are the pack's data, kept beside the adapters, and a
-city does not loosen them. Item 16 is in every list: a seat on a harness whose
-record cannot be read can never be verified.
+configuration requires: an agent that declares a tool server needs item 6; one
+with the context advisory switched on needs 7c; one that resumes its
+conversation at a wake, or whose formula keeps a step in its predecessor's
+conversation, needs 7a; and an agent of a city whose table has the policy's
+shape needs item 9. The lists are the pack's data, kept beside the adapters,
+and a city does not loosen them. Item 16 is in every list: a seat on a harness
+whose record cannot be read can never be verified.
 
 `check` reads the city's resolved configuration and its capacity table and
 refuses each line it cannot honor, naming the gap:
 
 - a session on a harness whose adapter declares one of its needs absent;
 - a harness that is not `signed-in`;
-- a model its harness does not list, an effort that model does not take, or a
-  recipe whose leaves are not all named;
+- a model its harness does not list, or an effort that model does not take;
 - an argument, an option or an environment setting that belongs to another
   harness than the line's own, such as Claude Code's Remote Control flag handed
   to `agy`;
 - a provider declared so that the controller would write a form `form` would
-  refuse, such as an effort flag on Antigravity, or one whose sessions do not
-  start through the launcher.
+  refuse;
+- an agent started by a command line of its own in place of a provider, which
+  stands outside the contract: nothing can say what it runs.
 
-The route tool runs `check` before it writes a route, the hand command before
-it starts a hand, and the pack's doctor check on the city's configuration as it
-stands. A refused route leaves the role on the route it had.
+The route tool runs `check` before it writes a route, for that route's seat
+and its agents' own needs, from the first part on. The hand command runs it
+before it starts a hand. The pack's doctor check runs it on the city's
+configuration as it stands. A refused line changes nothing: the role stays on
+the route it had, and the hand command names the harnesses that can serve the
+seat.
 
 **A gap the city already lives with is declared, not enforced.** Where the
 check would refuse a seat that a harness serves in the city on the day the
@@ -414,55 +395,59 @@ and item, with its reason and its date. `check` lists a waived gap in its
 answer and does not refuse it, so no gap is silent and no working harness is
 taken out of work. A waiver keeps existing work going and does nothing else:
 it is never written for a route this change newly enables, and it never makes
-an unverified execution count as verified. A waiver ends when the gap is
-closed or the need is shown not to require the item.
+an unverified run count as verified. A waiver ends when the gap is closed or
+the need is shown not to require the item.
 
 **The absent harness.** An adapter whose harness answers `absent` to `login`
 has no meter line, no warning and no check of its own. It is refused only
 where a line names it. This is the condition of 2026-11-28, kept in one verb.
 
-### Recovery: work returns to a harness that can serve it
+### Verification follows the run
 
-A refusal refuses the move, never the work. Three things call for recovery: a
-start the launcher refused, an execution found not as asked or unverified
-where it must be verified, and a worker that sits idle holding a claim. The
-pack has one procedure for all three, run by the launcher's refusal, the
-sweep and the gate, and it rests on Gas City's own means:
+A line's check cannot see everything that is finally started: Gas City applies
+a session's own overrides and a work bead's one-shot options for model and
+effort after the route is resolved, and a plan's task can carry such an
+option. This change puts nothing of its own into a session's start. It
+verifies afterward, from records that already exist.
 
-1. **The evidence is kept.** The receipt, the harness's record and the
-   execution's line in [the record of what ran](#the-record-of-what-ran) stay,
-   with what it cost.
-2. **The session is closed.** Closing a session releases its claim at once:
-   Gas City sets the bead open and unassigned again, still routed to its role,
-   so the role's next worker claims it at its own start, which needs no wake.
-3. **A void result is done again.** A step that a not-as-asked or unverified
-   execution had closed is opened again, unassigned, so that the formula runs
-   it again; its earlier result is not counted.
-4. **The role goes to a route that can serve it.** Where the fault was the
-   route (a refused start, or a run not as asked), the role moves to a route
-   that passes `check` now and whose allowance is not stopped: the route it
-   left, where that passes, and otherwise another of its group's standing
-   routes. A worker that only stalled keeps its route, and a second stall on
-   the same step moves the role. The move is written to the routes' state.
-5. **The Mayor is told**, each time, with the step and the cause. Where no
-   route passes, the telling is all there is: that is the one case in which
-   work waits, as it does when every allowance is spent.
+**What was asked.** For a piece of work it is the route in force for the
+session's role when the session started, which the route tool keeps with its
+time, together with any option the piece's bead or the session carried. For a
+hand it is the harness and model the hand command started it on. The record's
+pass writes it into the piece's line when it first sees the claim, minutes
+after the start, so that a later change of route does not rewrite it.
 
-A refused hand start leaves the charge as it was, writes the refusal on the
-charge's bead, and names to the caller the harnesses that can serve the seat;
-the sweep's case for a charged hand that has not started carries the reason to
-the Mayor.
+**What ran** is the adapter's `ran` over the piece's span.
 
-**The idle worker.** Gas City has a backstop of its own for a pool's worker
-that holds one claim and has been quiet: it sends the claim's nudge again by
-typing it into the session's pane, three times, and then recycles the
-session. It needs to know when the session was last active. Whether that
-reached the Antigravity reviewers that sat idle in the week of 2026-12-08 is
-the first thing part 1 establishes. Until item 4 is proved for a harness, the
-sweep adds a bound of its own for workers on it: one that is alive, idle and
-holding a claim for fifteen minutes, which Gas City's backstop has not
-recycled, is recovered by steps 2 and 5. The sweep is an order of the city's
-that runs every five minutes, and no session's turn has to open for it.
+**A run is verified, not as asked, or unverified.** It is *verified* when what
+was asked is known and every model that ran is the model asked for, with its
+effort where the harness's record shows one. It is *not as asked* when a model
+or a shown effort differs. It is *unverified* when what was asked is not
+known or the harness's record cannot be read. The pass tells the Mayor once of
+each run that is not as asked, with the piece, what was asked and what ran.
+What follows is the Mayor's judgment, as Gas City's watch has it: programs
+notice, the Mayor judges.
+
+**A review counts only where the record shows it.** A review is another
+family's when its own record shows the models that ran and none of their
+families is a family that the records of the reviewed work show. Both sides
+must be readable: where the reviewed work's family cannot be read, the review
+does not count, since nothing shows the families differ. A mixed-family recipe
+therefore cannot review work by either of its families, and this design
+relaxes nothing for it; a relaxation would be the operator's.
+
+The rule is held in two places. A print-mode review is held by `run`, which
+refuses a run of the family it was told to avoid. A build's reviews are held
+by one check that the pack's publish formula gains at its first step, before
+anything is pushed or proposed: every review of the part counts. Where one
+does not, the step fails its check, and the formula's own handling of a failed
+check brings it to the Mayor. That check lands with the record, in part 5,
+when all three harnesses have `ran`; until then the Mayor verifies a Gemini
+build's review with `ran` by hand.
+
+Verification after the run does not stop a wrong model from running to the end
+of its piece. It makes sure that the piece is not counted as what it was not,
+and that the Mayor knows within minutes of its end.
 
 ### The Antigravity adapter
 
@@ -474,23 +459,28 @@ probe fails stays declared absent and the sessions that need it stay refused;
 where the proof of done rests on it, the finding returns to the liaison as a
 collision.
 
-**A session's half**, on Gas City's builtin `antigravity` provider, started
-through the launcher:
+**A session's half**, on Gas City's builtin `antigravity` provider:
 
 1. *Start.* Proved, with the series' trust flag, which trusts the session's
-   own directory for that run. The provider is declared with no effort flag,
-   through Gas City's own option schema and with no patch, and the launcher
-   composes the settings.
+   own directory for that run. A single model's effort is part of its name, so
+   the provider is declared, through Gas City's own option schema and with no
+   patch, with an effort option that is accepted and writes no flag. The
+   option stays declared because Gas City refuses a whole set of overrides
+   when one of them names an option the provider does not have, and would
+   then start the session on the harness's default model. An effort that an
+   override asks for beside a model whose name carries another is therefore
+   not passed to agy; it is part of what was asked, and the run's record shows
+   it not as asked.
 2. *Prime.* Proved: Gas City's hook runs before each model call.
 3. *Mail and nudges into a turn.* Proved, by the same hooks.
-4. *A nudge opens a turn in an idle session.* Absent until shown. Gas City
+4. *A nudge opens a turn in an idle session.* Absent until proved. Gas City
    queues a nudge for this harness, and its dispatcher is meant to type it
-   into a quiet session; on 2026-12-07 that did not wake a hand. Part 2
-   establishes why, and the fix is a small series patch prepared for
-   upstream. The hand's seat needs this item, and the proof of done rests on
-   it. For the worker's seat the adapter declares the item met by another
-   means: Gas City's backstop and the idle worker's bound above, which end in
-   a fresh worker that claims the step at its own start.
+   into a quiet session; on 2026-12-07 that did not wake a hand, and in the
+   week of 2026-12-08 reviewers sat idle holding their steps although Gas City
+   has a backstop that types a claim's nudge again. Part 2 establishes why,
+   and the fix is a small series patch prepared for upstream. The worker's and
+   the hand's seats need this item: no Antigravity route is written for either
+   until it is proved, and the proof of done rests on it.
 5. *Skills.* Proved, by the series' two patches: Antigravity's skills
    directory, and copies in a session's directory, since agy does not follow a
    link that leaves the workspace. To try: agy's own `skills.json`, which
@@ -504,9 +494,9 @@ through the launcher:
    absent, agy has none. (c) The context advisory: absent, it does not reach
    this harness.
 8. *The controller's reading.* (a) Ready and (b) busy: proved. (c) Idle, with
-   the last activity, and (d) waiting on a prompt: to try, in part 1, since
-   the idle worker's bound reads them. (e) Out of quota: to try; the meter
-   tells the Mayor of a stopped allowance either way.
+   the last activity, and (d) waiting on a prompt: to try, in part 2. (e) Out
+   of quota: to try; the meter tells the Mayor of a stopped allowance either
+   way.
 9. *A hook on an agent's start.* agy documents a hook before each tool that
    can refuse or rewrite the call. To try, and wired when the policy is
    switched on.
@@ -525,7 +515,11 @@ on Gemini 4 Neon still waits on.
 12. agy's own listing of models, which starts no conversation. The adapter
     adds each model's family and allowance: Gemini models draw on the Gemini
     group, Claude and GPT models on the other. An orchestrator is listed as a
-    recipe, with the planners and executors it permits.
+    recipe. agy's listing does not name the planners and executors a recipe
+    permits, and agy takes a leaf it does not know without complaint and runs
+    its default; so the leaves are the adapter's own table, and a live probe
+    on each agy version runs a recipe with a planner and an executor that are
+    not the defaults and reads both from the record.
 13. The reading the meter takes today, which starts no turn and spends no
     quota, now for both groups, each with its weekly and its five-hour window,
     in agy's own fractions and no longer rounded to whole points. agy answers
@@ -533,12 +527,17 @@ on Gemini 4 Neon still waits on.
     apart; the adapter takes more than one sample and reports each, with
     their spread.
 14. As the first rule above says.
-15. The print-mode form the harnesses skill records: the model named, the
-    timeout with its unit, the input closed. Its read-only is `instructed`:
-    agy's plan mode tells the agent to change nothing, and nothing stops it.
+15. The print-mode form the harnesses skill records: the model or the recipe
+    with its leaves named, the timeout with its unit, the input closed. Its
+    read-only is `instructed`: agy's plan mode tells the agent to change
+    nothing, and nothing stops it. Its output names the conversation and the
+    run's tokens, from which `run` writes its line.
 16. agy keeps each step's model and tokens in the conversation's own
-    transcript, under its state directory. `ran` reads it there, and its
-    slugs carry the effort.
+    transcript, under its state directory, and its model names carry the
+    effort. A session's conversation is the one Gas City records for it as
+    the session's key, which Gas City's hook captures at the first model
+    call; a session that has none is unverified. `ran` reads the transcript
+    there.
 17. What this section says of each item, with agy 1.5.20 as the version
     checked on.
 18. Each channel with its disposition:
@@ -571,14 +570,16 @@ on Gemini 4 Neon still waits on.
     is given a prompt is not started with it.
 
 **A city run and the operator's history.** A conversation the city started is
-taken out of the operator's history once its session has ended and its lines
-in the record of what ran are final. agy's own command removes the entry from
-the history and leaves the conversation's files, the transcript among them,
-where they were, so what ran can still be read and a run can still be
-recovered. What is given up is finding a city run in agy's own list of
-conversations. A print-mode run's conversation is taken out when the run's
-line is final. If a probe finds a way to keep a city run out of the history
-from its start, that way replaces this one.
+taken out of the operator's history once its session has ended and its line in
+the record of what ran is final. agy's own command removes the entry from the
+history and leaves the conversation's files, the transcript among them, where
+they were, so what ran can still be read and a run can still be recovered.
+What is given up is finding and resuming a city run from agy's own list of
+conversations. The other choice is to leave every city run in that list,
+where the operator's own conversations then sit among the city's. This is the
+operator's to confirm ([Answered from silence](#answered-from-silence)). If a
+probe finds a way to keep a city run out of the history from its start, that
+way replaces this one.
 
 What the city learns about agy stays in the harnesses skill's file for it,
 which is the adapter's own record: a fact goes there with how it was
@@ -591,15 +592,16 @@ For these two, starting and metering are moved and observing is extended.
 **Moved as it is.** What the pack already does for each harness goes behind
 the interface unchanged: the meter's two readers become their `meters`; the
 route tool's effort forms and the policy fragment's per-harness settings
-become their `form`; the launcher's flags that name a session and start Remote
-Control become Claude Code's own start; the policy's doors on an agent's start
-(Claude Code's agent tool, Codex's spawn), its second-harness run and its
-shell guard's list of harness commands are asked of the adapters; the
-model-list check asks `models`, and the version reading asks `version`. Their
-session half is Gas City's builtins, which already give it. A move changes
-where code lives and not what it does, and the proof is the tests the pack
-already has for each of these: they pass unchanged, except where a test names
-the module that moved.
+become their `form`; the hand launcher's flags that name a session and start
+Remote Control become Claude Code's own start of a hand; the policy's doors on
+an agent's start (Claude Code's agent tool, Codex's spawn), its second-harness
+run and its shell guard's list of harness commands are asked of the adapters;
+the model-list check asks `models`, and the version reading asks `version`.
+Their session half is Gas City's builtins, which already give it, and nothing
+in how their sessions start or resume is changed. A move changes where code
+lives and not what it does, and the proof is the tests the pack already has
+for each of these: they pass unchanged, except where a test names the module
+that moved.
 
 **Extended.** The pack's present readers of each harness's session files tell
 a turn's model and hold no tokens, and Codex's reads a turn's context, which
@@ -617,13 +619,13 @@ use and the host's other use for a share's arithmetic to hold, and Gas City's
 record holds neither a print-mode run, nor a session Gas City did not start,
 nor Antigravity. The live probes compare `ran` with Gas City's record for a
 session both saw, and a difference is a finding. This is a departure from
-upstream's own mechanism, recorded with this reason; the registration of
-Antigravity in Gas City's record is prepared for upstream, and if upstream
-comes to hold all of it the adapters' readers narrow.
+upstream's own mechanism, allowed under the standing decision of 2026-11-17
+and recorded with this reason; the registration of Antigravity in Gas City's
+record is prepared for upstream, and when upstream comes to hold all of it the
+choice is revisited.
 
 **No special case in either direction.** After part 3 the three adapters stand
-behind one interface with the same verbs, each harness's sessions start
-through the launcher with a receipt, and each adapter declares all nineteen
+behind one interface with the same verbs, and each declares all nineteen
 items, its gaps as Antigravity's are declared. Known ones: Gas City wakes an
 idle Claude Code session live and queues the nudge for Codex, as for
 Antigravity; Codex may let a hook refuse an agent's start without changing it;
@@ -635,10 +637,6 @@ own session files. Where the shared cases of [Tests](#tests) find a difference
 in what these two harnesses do, it is recorded as a finding before anything is
 changed. The harnesses skill gains a file for Claude Code when the first fact
 is written there.
-
-Putting the launcher in front of a harness changes its provider's declaration,
-and the controller may restart a session whose declaration changed. For Claude
-Code and Codex the Mayor chooses the seam at which that is done.
 
 ### The lines that move a role
 
@@ -663,48 +661,56 @@ harness = "antigravity"
 allowance = "3p"
 ```
 
-A class then holds a model under such an entry as it does under `claude` and
-`codex`. Which class a model sits in, and which work takes it, stay the
-table's owner's. The workflow-deep-dive line owns the table's shape; these
-keys are additive, and that line may carry them into whatever shape it gives
-the table.
+A class then holds a single model under such an entry as it does under
+`claude` and `codex`. Which class a model sits in, and which work takes it,
+stay the table's owner's. The workflow-deep-dive line owns the table's shape;
+these keys are additive, and that line may carry them into whatever shape it
+gives the table, a recipe's place among them.
 
 **A build's roles.** The line is the one the Mayor already has: the group's
 route, set to a model the table holds. The model belongs to an entry, the
 entry names its harness, so naming the model moves the harness, and the same
 line with the other model moves it back. The route tool writes the provider as
 Gas City knows it, `antigravity` and never the table's key, with the adapter's
-`form`. No route is written by hand, so no reading command can erase one. That
-a reading command writes at all stays that finding's own fix.
+`form`, after `check` has passed the route. It keeps each route it writes with
+its time, which is what a run's verification later reads. No route is written
+by hand, so no reading command can erase one. That a reading command writes at
+all stays that finding's own fix.
 
 **Another family.** The rule compares families, which `models` gives, where
 the tool today compares providers. The route tool refuses a pair of routes
-whose families overlap when it is asked to pair them, and the part's gate
-holds the rule for what actually ran. Neon implementing with
+whose families overlap when it is asked to pair them, and the publish
+formula's check holds the rule for what actually ran. Neon implementing with
 Opus-in-Antigravity reviewing passes; Neon with Neon is refused, whatever the
 entries are called.
 
 **A hand.** Gas City gives a session its provider from its template and offers
 none per session, and its hooks, its skills directory and its readings follow
 the provider's builtin. So the pack declares the hand once per harness, each
-on that harness's builtin through the launcher, which asks the adapter for
-that harness's own way to name the session and for its start form. The
-session's alias, the charge, the claim and the close do not change. A session
-keeps its harness for its life, so a hand's line is the line that starts it:
+on that harness's builtin through the launcher the hand already has, which
+asks the adapter for that harness's own way to name the session. Each hand's
+template takes its harness's own way of passing a prompt, and each hand's
+provider names the harness's real program as the one Gas City looks for, so
+that a missing harness is still noticed. A hand starts fresh at every start,
+so the launcher never meets a harness's resume form. The session's alias, the
+charge, the claim and the close do not change. A session keeps its harness for
+its life, so a hand's line is the line that starts it:
 
 ```sh
 gc weforge-method hand <rig|city> <slug> [--harness <name>]
 ```
 
-Today every hand starts on Claude Code, whatever the city's own provider is,
-and the command refuses any other. With no `--harness` a hand now starts on
-the harness of the city's own provider, the one its `[workspace]` names. For a
-city on Claude Code nothing changes; a city on another harness, which could
-start no hand before, gets its hands there. The present template stays as
-Claude Code's hand, so a session started before the change is not disturbed.
-Moving a hand back is starting its next charge on the other harness. Where a
-city's table has the policy's shape, the kind's own line decides, and
-`--harness` against it is refused as `--kind` against a phase is.
+The Antigravity hand is added in part 2 and the Codex hand in part 3, each
+with its adapter. Today every hand starts on Claude Code, whatever the city's
+own provider is, and the command refuses any other. From part 3, with no
+`--harness`, a hand starts on the harness of the city's own provider, the one
+its `[workspace]` names. For a city on Claude Code nothing changes; a city on
+another harness, which could start no hand before, gets its hands there. The
+present template stays as Claude Code's hand, so a session started before the
+change is not disturbed. Moving a hand back is starting its next charge on the
+other harness. Where a city's table has the policy's shape, the kind's own
+line decides, and `--harness` against it is refused as `--kind` against a
+phase is.
 
 **The standing sessions.** The Mayor's and the liaison's lines in `city.toml`
 are not changed by this change. `check` reads them, and refuses a provider
@@ -714,51 +720,53 @@ harness.
 ### The record of what ran
 
 Principle 5's record is one file of the city's, kept beside the meter's
-readings and the receipts and, like them, outside git and the planning store.
-The workflow-deep-dive line reads it; this change ships no report of its own.
+readings and, like them, outside git and the planning store. The
+workflow-deep-dive line reads it; this change ships no report of its own.
 
-**One line for each execution.** A piece is a bead a session claimed: a
-convoy's task or step, or a hand's charge. Each attempt at a piece is an
-execution and has its own line, so a worker that spent quota and crashed, and
-the worker that replaced it, are two lines of one piece. A print-mode run is
-an execution too, and its line names the session and the piece that asked for
-it. A line holds:
+**One line for each run.** A piece is a bead a session claimed: a convoy's
+task or step, or a hand's charge. Each attempt at a piece has its own line, so
+a worker that spent quota and lost its claim, and the worker that took the
+piece up after it, are two lines of one piece. A print-mode run has a line
+too, naming the session and the piece that asked for it. A line holds:
 
 - the piece: its bead, its scope, its role or kind, and the part and feature
   above it, from the store's parentage;
 - the session, its harness and the harness's version;
-- what was asked, from the start's receipt;
-- what ran, from the adapter's `ran` over the execution's span: each model
-  with its family, its allowance and its tokens by kind, split at each reading
-  of the meter that fell inside the span;
-- whether the execution is verified, not as asked or unverified;
-- how it ended: closed, released, recovered, or the session gone.
+- what was asked, as [above](#verification-follows-the-run);
+- what ran, from the adapter's `ran` over the run's span: each model with its
+  family, its allowance and its tokens by kind, split at each reading of the
+  meter that fell inside the span;
+- whether the run is verified, not as asked or unverified;
+- how it ended: the piece closed, the claim given up, or the session gone.
 
-**A line is rebuilt, never lost.** Everything a line holds can be read again:
-which session claimed which bead and when, from Gas City's event log and the
-store; what was asked, from the receipts; what ran, from the harness's record;
-the readings, from the meter's series. So a line has no writer that must
-succeed at one moment. A pass of the sweep writes each line that is missing or
-not yet final, keyed by its bead, session and claim so that it is written
-once. A line is final when the execution has ended and the harness's record
+**A piece's line is rebuilt, never lost.** Everything it holds can be read
+again: which session claimed which bead and when, from Gas City's event log
+and the store; the route then in force, from the route tool's own record;
+what ran, from the harness's record; the readings, from the meter's series.
+So a piece's line has no writer that must succeed at one moment. A pass of the
+pack's, which reads and never acts on a session, writes each line that is
+missing or not yet final, keyed by its bead, session and claim so that it is
+written once. A line is final when the run has ended and the harness's record
 has been quiet for a short time, since a close inside a tool call comes before
-the last usage is written. Nothing waits on a line, and a close is never
-stopped for one.
+the last usage is written; and it is written within a day of the run's end,
+before the city's short-lived records are pruned. Nothing waits on a line, and
+a close is never stopped for one. A print-mode run's line is written by `run`
+itself, from the run's own output, and `run` says in its answer whether the
+line was written.
 
 **Review's verdict.** A verdict is a line of its own that names what it
 judged: the piece, the revision that was reviewed, each lane's verdict where
-a formula has lanes, the round in which the piece was accepted, and the
-executions that reviewed, which must be verified for the verdict to count. A
-piece is *accepted in the first round*, *accepted after so many returns*,
-which is the rounds less one and never the number of lanes, or *not
-accepted*. Three states are kept apart from those: *pending*, not yet judged;
-*unreviewed*, closed by a formula that reviews nothing at that step; and
-*unavailable*, where the store does not hold what the mapping needs. A hand's
-charge takes its verdict from the review of its proposal through the forge
-contract, which names the head it judged; a later head has no verdict until
-it is reviewed. The mapping from the store's fields is written for each
-formula the city runs before part 5 is built, and a formula with no mapping
-yields *unavailable*, never a guess.
+a formula has lanes, the round in which the piece was accepted, and the runs
+that reviewed, with whether each counts. A piece is *accepted in the first
+round*, *accepted after so many returns*, which is the rounds less one and
+never the number of lanes, or *not accepted*. Three states are kept apart from
+those: *pending*, not yet judged; *unreviewed*, closed by a formula that
+reviews nothing at that step; and *unavailable*, where the store does not hold
+what the mapping needs. A hand's charge takes its verdict from the review of
+its proposal through the forge contract, which names the head it judged; a
+later head has no verdict until it is reviewed. The mapping from the store's
+fields is written for each formula the city runs before part 5 is built, and a
+formula with no mapping yields *unavailable*, never a guess.
 
 **The standing sessions.** The Mayor and the liaison claim no bead, and a
 reading of 2026-12-11 puts them near a third of Claude's tokens. Each standing
@@ -766,8 +774,8 @@ session gets one line a day of the same form, its tokens split at the meter's
 readings like any other, and no verdict.
 
 **A line holds facts; the share is the reader's estimate.** With several
-sessions on one meter at once, no reading gives one execution's debit. The
-store's written description gives the method and its limits:
+sessions on one meter at once, no reading gives one run's debit. The store's
+written description gives the method and its limits:
 
 - Work is divided over the intervals between two successive readings of an
   allowance in the same window. An interval's movement is divided among
@@ -783,9 +791,9 @@ store's written description gives the method and its limits:
   record could not be read.
 
 Tokens are a rough weight: in the reading of the burn by role, leaving cache
-reads out halved the Mayor's share, and the description says so.
-The store holds no price: weighing accepted work against a subscription's
-price is the reading line's.
+reads out halved the Mayor's share, and the description says so. The store
+holds no price: weighing accepted work against a subscription's price is the
+reading line's.
 
 The description of the file is part of the pack's documentation and is a
 contract that grows only by addition.
@@ -796,12 +804,12 @@ contract that grows only by addition.
    every adapter with stand-in CLIs, in the pack's flake check, as the forge
    contract's tests run against a stand-in `rad`. The set holds the refusals
    as well as the answers: a gap that must be declared, a form that must be
-   refused, a run whose record names another model, a recipe with an
-   unpinned leaf, a launch whose override cannot be honored. An adapter that
-   fails to report a gap fails the test. One suite passing against a stand-in
-   and against the real thing is what makes it a contract (library record,
-   7); stated intentions that nothing checks drift and mislead (library
-   record, 3, 4).
+   refused, a run whose record names another model, a recipe with an unnamed
+   leaf, a review run by the family it was to avoid. An adapter that fails to
+   report a gap fails the test. One suite passing against a stand-in and
+   against the real thing is what makes it a contract (library record, 7);
+   stated intentions that nothing checks drift and mislead (library record,
+   3, 4).
 2. **The dispatch test.** It fails where the pack's code outside the adapters
    builds a harness's command line, reads a harness's own files, or decides by
    which harness it is. A harness's name as data is allowed: in packaging, in
@@ -811,16 +819,14 @@ contract that grows only by addition.
    without notice and runs none of WeForge's tests (library record, 7, 9).
    `prove` starts, in a scratch city, a real session of a seat on one harness
    and checks each item the adapter declares, reading what ran from the
-   record. It also proves recovery: a start made wrong on purpose is
-   recovered, and its work completes on another route. A part that first
-   enables a seat or an item on a harness runs the probes for what it enables
-   before any route uses it. Afterward the probes run when a harness's
-   version, its adapter or the contract changes, never for a change of
-   prompt, inside a budget stated from the meter before they start. Their
-   result is the evidence for what the adapter declares, with the version it
-   was checked on. A harness whose installed version is not the one its
-   adapter was checked on is due the probes; `check` says so and refuses
-   nothing for it.
+   record. A part that first enables a seat or an item on a harness runs the
+   probes for what it enables before any route uses it. Afterward the probes
+   run when a harness's version, its adapter or the contract changes, never
+   for a change of prompt, inside a budget stated from the meter before they
+   start. Their result is the evidence for what the adapter declares, with
+   the version it was checked on. A harness whose installed version is not the
+   one its adapter was checked on is due the probes; `check` says so and
+   refuses nothing for it.
 
 ## How it is proven
 
@@ -829,7 +835,7 @@ what ran, never from the route:
 
 1. **A build group.** One rig's implementation group is routed to an
    Antigravity model by its one line, builds one real part, is reviewed by a
-   verified execution of another family, and is routed back by the same line.
+   run of another family that counts, and is routed back by the same line.
 2. **A hand.** A hand that works alone is started on Antigravity for one real
    charge and carries it out with mail into its turns, its skills, and a
    nudge that wakes it. Its next charge starts on Claude Code.
@@ -842,58 +848,58 @@ rule of 2026-12-08 asks of every city run in agy.
 
 ## The parts, in order
 
-Each part lands alone, and each start path it enables lands with its own
-checks and probes.
+Each part lands alone and leaves the city working as it was, and each line it
+newly allows comes with its check and its probes.
 
-1. **Antigravity's worker, regular and safe.** The interface and
-   `weforge-harness`, with `version`, `models` and `form` for all three
-   harnesses, Claude Code's and Codex's being their present forms moved, so
-   that the route tool can write every route through `form`. Antigravity's
-   whole city half. The table's two keys, the route tool's check of a route,
-   and families in the review rule. The launcher in front of Antigravity's
-   sessions, with receipts. Verification, the gate's rule for routes this
-   change enables, recovery, and the sweep's bound for the idle worker. The
-   probes of the worker's seat on Antigravity. The city's Gemini builds then
-   need nothing written by hand, the effort fault is closed, and a stalled or
-   wrongly started worker's step returns to the queue with no one watching a
-   pane.
-2. **Antigravity's hand and its tools.** Waking and declared tools as series
-   patches, the remaining items marked to try, the hand per harness with the
-   check of its start, and their probes.
+1. **The interface and Antigravity's city half.** `weforge-harness`, with
+   `version`, `models` and `form` for all three harnesses, Claude Code's and
+   Codex's being their present forms moved, so that the route tool writes
+   every route through `form`; Antigravity's `login`, `meters`, `run`, `ran`,
+   `declares` and `channels`; the table's two keys; the route tool's check of
+   a route, with its seat's and its agents' needs, and families in its
+   pairing. After it the tool can express an Antigravity route and refuses to
+   write one for a worker, since item 4 is not yet proved; the meter shows
+   both of Antigravity's allowances; and a print-mode review on Antigravity
+   is run and shown to count through `run`.
+2. **Antigravity's session half.** Why an idle Antigravity session is not
+   woken, and the series patch that wakes it, proved by the probes; declared
+   tools as a series patch; the items marked to try. With item 4 proved, the
+   worker's route on Antigravity is allowed, and the Antigravity hand is added
+   with the check of its start.
 3. **Claude Code and Codex.** The rest of their adapters moved; `ran` for
-   them; the launcher and receipts for their sessions; the dispatch test
+   them; the Codex hand, and the hand's default harness; the dispatch test
    switched on.
-4. **The check, everywhere.** The seats' needs with what a configuration
-   requires, the doctor check, and the waivers.
-5. **The record of what ran.**
+4. **The check, everywhere.** The doctor check on the city's whole
+   configuration, and the waivers for what the city already does.
+5. **The record of what ran**, and the publish formula's check that a part's
+   reviews count.
 6. **The proof of done.**
 
-Capacity comes first in this order. The first Gemini build under part 1 runs
-only after a review route of another family has been seen to run as named,
-from its receipt and its record.
+A Gemini build becomes a regular route in part 2 and not before. Until then
+the Mayor's builds on Antigravity are the Mayor's own measures under the
+operator's decision of 2026-12-10, outside this change; from part 1 the Mayor
+can read what such a build's sessions ran with `ran`.
 
 ## What changes, by repository
 
-- **weforge-method.** The adapters and `weforge-harness`; the launcher in
-  front of every session, the receipts and recovery; the capacity program's
-  readers, table, routes and review rule; the gate's rule; the policy's
-  harness-specific code; the hand command and the hand declared once per
-  harness; the wake's sweep; the record's pass; the doctor check; two patches
-  in the Gas City series; the harnesses skill; the documents below.
+- **weforge-method.** The adapters and `weforge-harness`; the capacity
+  program's readers, table, routes and pairing; the policy's harness-specific
+  code; the hand command, its launcher and the hand declared once per harness;
+  the record's pass; one check in the publish formula; the doctor check; two
+  patches in the Gas City series; the harnesses skill; the documents below.
 - **A city.** Its `capacity.toml` may name `harness` and `allowance`.
-  WeForge's own city adds them as above, declares its `antigravity` provider
-  with no effort flag, and names the launcher as each harness's command, part
-  by part.
+  WeForge's own city adds them as above and declares its `antigravity`
+  provider with an effort option that writes no flag.
 - **weforge-commons.** The decision below.
 - **weforge-internal.** Its sign-in watch knows two harnesses and answers
   "unknown" for any other. A finding filed there asks it to read `login`.
 - **Upstream Gas City.** Four filings prepared for the Mayor, none filed by
   this change's sessions: the builtin `antigravity` provider writes an effort
-  flag beside a model whose name carries its effort; the wake of an idle
-  Antigravity session; the projection of an agent's tool servers for
-  Antigravity; and Antigravity's place in Gas City's own record of model
-  calls, with a note that nothing durable records what a session was finally
-  started with.
+  flag beside a model whose name carries its effort, and a set of overrides
+  with one unknown option is dropped whole; the wake of an idle Antigravity
+  session; the projection of an agent's tool servers for Antigravity; and
+  Antigravity's place in Gas City's own record of model calls, with a note
+  that nothing durable records what a session was finally started with.
 
 ## The records
 
@@ -904,12 +910,13 @@ from its receipt and its record.
   forge contract's record counts its verbs.
 - **The pack.** An ADR for the two halves and `weforge-harness`. It amends the
   capacity record, in which a reader belongs to a provider, and the record of
-  the pack's departures from upstream, which gains two with their reasons:
-  the launcher stands in front of every session, since Gas City keeps no
-  record of a session's final start and offers no check before it; and `ran`
+  the pack's departures from upstream, which gains one with its reason: `ran`
   reads each harness's own record where Gas City holds one of its own for two
   harnesses. The upstream documents, the roadmap, the commands' help and the
-  descriptions of the two files follow.
+  description of the record's file follow.
+- **The workflow-deep-dive line.** What the two reviews found about stranded
+  work is filed on that line's record as evidence, as
+  [The boundary](#the-boundary) lists it.
 - **gemini-harness's open pieces.** Its trial is done by the builder trial of
   2026-12-10 and 11 and by this change's proof. Its store of what the city
   learns about agy closes into the harnesses skill's agy file as the adapter's
@@ -925,13 +932,18 @@ The liaison's answers:
 
 - **Every proof reads the model that ran from the run's own record, never the
   model requested.** On 2026-12-10 review routes named one model and another
-  ran; a proof that trusts the request proves nothing.
+  ran; a proof that trusts the request proves nothing. The operator's decision
+  of 2026-12-11 has since said the same of every review.
 - **A city run's conversation is taken out of the operator's history after its
-  record is final**, unless agy can keep it out from the start. The history is
-  the operator's own, and the city already cleans up after its experiments
-  this way. agy's command removes the entry and leaves the conversation's
-  files, so what ran stays readable and a run stays recoverable. What is given
-  up: a city run is no longer found in agy's own list of conversations.
+  record is final**, unless agy can keep it out from the start. The other
+  choice is to leave every city run in agy's list of conversations. Taking
+  them out keeps the operator's own list their own, and the city already
+  cleans up after its experiments this way; agy's command removes the entry
+  and leaves the conversation's files, so what ran stays readable and a run
+  stays recoverable. What is given up: a city run is no longer found, or
+  resumed, from agy's own list. Both reviews asked that the operator confirm
+  this one, since it weighs the tidiness of their list against finding the
+  city's runs in it.
 - **A session keeps its harness for its life, and a hand's line is its
   start.** No settings key moves every hand at once: brainstorms run on Fable
   by the operator's rule, and such a key would move them too.
@@ -948,18 +960,16 @@ The design's own choices:
 - **The contract's nineteen items and their two halves**, with item 7's three
   parts and item 8's five.
 - **The program's eleven verbs and their names**, and its form after
-  `weforge-forge`; `login`'s four states; the two kinds of read-only.
-- **The launcher stands in front of every session, and writes a receipt.** It
-  is the one place that sees what is finally started. A start it cannot check
-  goes ahead and is marked unchecked.
-- **An execution is verified, not as asked or unverified, and a review counts
-  only when verified.** The gate before the merge holds the rule of another
-  family for what actually ran.
-- **A recipe names its leaves, and a mixed-family recipe gets no relaxation of
-  the review rule.**
-- **Recovery's five steps**, the order in which a role is given another route,
-  and the fifteen minutes after which an idle worker holding a claim is
-  recovered.
+  `weforge-forge`; `login`'s four states; the two kinds of read-only; `run`'s
+  refusal of a review by the family it was to avoid.
+- **A run is verified, not as asked or unverified**, from the route kept with
+  its time and the options a bead carried; and a review whose reviewed work
+  cannot be read does not count.
+- **The publish formula's first step holds the rule of another family for a
+  build**, and a failed check goes the way the formula's failed checks go.
+- **A recipe names its leaves, runs in print mode only under this change, and
+  a mixed-family recipe gets no relaxation of the review rule.**
+- **Antigravity's provider keeps an effort option that writes no flag.**
 - **The four seats and each one's needs**, with what a session's own
   configuration adds. The standing seat needs declared tools and the context
   advisory, because the Mayor and the liaison use both today. Remote access is
@@ -971,10 +981,10 @@ The design's own choices:
   use alike.
 - **The names of the allowances** (`gemini`, `3p`, after agy's own), and the
   two keys' names. The old `reader` key stays readable.
-- **With no `--harness`, a hand starts on the harness of the city's own
-  provider**, where today it always starts on Claude Code.
-- **The record has a line for each execution, rebuilt from its sources**, and
-  a share is worked out over the intervals between readings, with the host's
+- **From part 3, with no `--harness`, a hand starts on the harness of the
+  city's own provider**, where today it always starts on Claude Code.
+- **The record has a line for each run, rebuilt from its sources**, and a
+  share is worked out over the intervals between readings, with the host's
   other use kept apart.
 - **The probes refuse nothing for a harness version they have not seen.** The
   pack pins each harness's version, so a new one arrives by a change that can
@@ -1004,70 +1014,71 @@ what it does not know (library record, 8, 10); and an option to swap is paid
 for in complexity, so the shared surface stays thin (library record, 11). The
 library held nothing on a capability a tool lacks, on recording which model
 served a request, or on dividing a shared quota among consumers. The declared
-capabilities with refusal, the receipt and what ran, and the estimate of a
-share are this design's own. The record lists three corrections to the
+capabilities with refusal, what was asked beside what ran, and the estimate of
+a share are this design's own. The record lists three corrections to the
 catalogue.
 
-## The outside review
+## The outside reviews
 
-The first review was run by the liaison on 2026-12-11, on a model of another
-family than the spec's writer (Codex, GPT-6.1 Sol at high effort, read from
-the run's own header), against the spec as first committed. Its verdict was
-not to approve. It gave six findings that block, nine to fix and three
-smaller ones. Each was checked against the code and the CLIs it cited before
-it was taken. All eighteen were taken; four were met another way than the
-review proposed.
+Both were run by the liaison on 2026-12-11, each on a model of another family
+than the spec's writer, the model read from the run's own record. Each finding
+was checked against the code and the CLIs it cited before it was taken.
 
-Taken as proposed:
+**The first**, on Codex (GPT-6.1 Sol, high), read the spec as first committed
+and did not approve: six findings that block, nine to fix, three smaller. The
+revision that answered it took all eighteen, and answered four of the blocking
+ones by adding machinery: the pack's launcher in front of every session, a
+receipt at each start, a sweep that closed an idle worker, and a recovery that
+moved routes on its own.
 
-- The final launch was unchecked: Gas City applies a work bead's options
-  after a route is resolved. Now the launcher checks every start
-  ([The start](#the-start-its-receipt-and-what-is-verified)).
-- The sweep compared a session with its role's present route. Now every
-  comparison is with the start's receipt, and a review is verified before it
-  counts.
-- A restored route left its claimed work where it was. Now recovery closes
-  the session, which releases the claim, and a void result is done again.
-- An orchestrator is not one model. Now it is a recipe with named leaves.
-- The seats could not express a role's own needs, and bundled the
-  controller's five readings. Now a session's configuration adds to its
-  seat's list, item 8 has five parts, and what ran must be readable for every
-  seat.
-- The seam between the first two parts rested on a watch nobody was bound to
-  keep. Now the idle worker's bound and recovery land in part 1, with the
-  forms of all three harnesses.
-- Model settings turned the trust patch off. Now the launcher composes one
-  settings object.
-- The present readers hold no tokens. Now `ran` for Claude Code and Codex is
-  named as new work, with what it must count.
-- A review's verdict needs the revision judged, the lane and the round. Now
-  the verdict's line names them, and three states stand apart from rejected.
-- Plan mode is an instruction, not a sandbox. Now `run` tells which kind of
-  read-only it gives.
-- Item 18 listed channels without saying what becomes of each. Now each has a
-  disposition, and the probe compares a session's whole tool set with the one
-  intended.
-- A stored credential is not a sign-in. Now `login` tells `configured` from
-  `signed-in`.
-- "As now" was false for a hand's default harness. Now it is named as a
-  change.
-- A ban on harness names would catch names used as data. Now the test is on
-  what the code does.
+**The second**, on Gemini 4 Neon, read that revision and did not approve: it
+found that machinery colliding with Gas City's own lifecycle (a launcher as a
+provider's command breaks the standing sessions' arguments and Codex's resume;
+a refusal inside a start races the controller; a sweep on a timer fights Gas
+City's backstop and could end a quiet build), and six further findings.
 
-Met another way:
+**The liaison's re-scope.** After the second review the liaison judged that
+the design had drifted out of its scope into the queue's, and cut it back:
+refuse at the line's check, verify after the run, make no Gemini build a
+regular route before an idle Antigravity session is woken, and leave stranded
+work to the workflow-deep-dive line. This revision is that design.
 
-- *A queue of failed record writes.* Every line can be read again from its
-  sources, so the sweep rebuilds a missing or unfinished line; no second
-  queue is kept.
-- *A share that keeps an unknown remainder.* A remainder cannot be told from
-  tokens alone. The host's other use is read from the harness's records and
-  keeps its own share, and use from another machine is named as the limit
-  that makes every share an upper estimate.
-- *The meter's cautious figure.* The adapter reports each sample and the
-  spread and chooses nothing; a figure to admit work against is the
-  workflow-deep-dive line's policy.
-- *Reusing Gas City's record of model calls.* It is the cross-check, for the
-  reason given under the two adapters.
+What stands from the first review: the orchestrator as a recipe with named
+leaves; a session's needs drawn from its own configuration, item 8 in five
+parts, and what ran readable for every seat; `ran` for Claude Code and Codex
+named as new work; a line for each run, final only when the harness's record
+is quiet; the share worked out over the intervals between readings, with the
+host's other use apart and its limits said; the meter's samples and spread
+with no figure chosen; a verdict's line naming the revision, the lane and the
+round; the two kinds of read-only; a disposition for each channel; `login`'s
+four states; the hand's default named as a change; and a test on what code
+does in place of a ban on names.
+
+Met another way: its finding that the final launch is unchecked is met by
+verification after the run, which reads the options a bead carried as part of
+what was asked. Its findings that a restored route strands its claim and that
+the seam between two parts had no watch are met by building neither a restore
+nor a seam, and their substance is filed for the workflow-deep-dive line. Its
+finding on settings turning the trust patch off falls away, since a session
+runs a single model and names no settings of its own.
+
+Taken from the second review: the effort option stays declared and writes no
+flag, since Gas City drops a whole set of overrides for one unknown option;
+the check of a build's reviews is named, the publish formula's first step, and
+lands when all three harnesses have `ran`; a recipe's leaves are the adapter's
+own table, proved by a probe on each version, and a route to a recipe waits on
+the table's shape; a session's conversation is the one Gas City records as
+its key, and a print-mode run writes its own line from its own output; both
+sides of a review must be readable; each hand takes its harness's own way of
+passing a prompt and is added with its adapter, the default changing only in
+part 3; the check draws needs from the context advisory and from resumed
+conversations and names an agent started outside a provider; and the route
+tool checks a route's needs from the first part.
+
+Fallen away with the re-scope, and filed for the workflow-deep-dive line where
+they bear on it: the second review's findings on the launcher as a provider's
+command, on a refusal inside a start, on the idle worker's sweep, and on
+recovery's reopening of a step and choice of a fallback route.
 
 ## Non-goals
 
@@ -1075,6 +1086,9 @@ Met another way:
   evidence, after this change.
 - Which model a kind of work takes, the capacity table's shape, and when
   capacity is spent.
+- What the city does with stranded work: recovering a claim, closing a
+  session, moving a route on a program's own judgment.
+- A check or a program of the pack's inside a session's start.
 - Any subscription bought.
 - Phone access for an Antigravity session, and a standing session on
   Antigravity.
@@ -1093,8 +1107,7 @@ Met another way:
   no run of this change in agy starts during a circle.
 - **The live city keeps working.** A trial that changes anything runs in a
   scratch city or on copies. The saved settings of a harness on the city's
-  host are the operator's, and no run changes them. A change that restarts a
-  standing session is the Mayor's to place.
+  host are the operator's, and no run changes them.
 - **The operator's Antigravity sign-in is placed in no guest** (2026-12-08),
   so no proof runs on the Gazette.
 - **Nothing is filed upstream by this change's sessions.**
@@ -1102,19 +1115,21 @@ Met another way:
 ## Left to the plan
 
 - The interface's exact signatures and each verb's fields; the stand-in CLIs.
-- Where the `antigravity` provider's declaration and each harness's launcher
-  line are written in a city of each table shape.
+- How the `antigravity` provider's effort option is declared so that it writes
+  no flag, and where that declaration is written in a city of each table
+  shape.
 - The names of the hand's templates, with the present one kept working.
-- The receipts' and the record's file names, how long a harness's record must
-  be quiet for a line to be final, and how often the meter reads.
+- The record's file name, how the route tool keeps a route's time, how long a
+  harness's record must be quiet for a line to be final, and how often the
+  meter reads.
 - For each formula the city runs: the mapping from the store's fields to a
-  verdict's line, and the call that opens a closed step again.
-- Part 1's first tasks: whether Gas City's backstop reaches an idle
-  Antigravity worker, and the controller's readings of idle and of a waiting
-  prompt there. Part 2's: why the queued nudge does not wake an idle hand,
-  and the probes of `skills.json`, the plugin for declared tools, the global
-  configuration, the hook on an agent's start, the reading of a spent quota
-  and agy's own way to name a session.
+  verdict's line, and which of a part's steps are its reviews.
+- Part 1's reading of agy's state directory for a memory across
+  conversations. Part 2's first task: why neither the queued nudge nor Gas
+  City's backstop wakes an idle Antigravity session; and the probes of the
+  controller's readings, `skills.json`, the plugin for declared tools, the
+  global configuration, the hook on an agent's start and agy's own way to
+  name a session.
 - Which kind of read-only Claude Code's print mode gives.
 - The budget of each live probe.
 
@@ -1125,8 +1140,8 @@ Met another way:
   the proof.
 - Closing gemini-harness and its open pieces as [The records](#the-records)
   says.
-- The seam at which Claude Code's and Codex's sessions first start through
-  the launcher.
+- Until part 5, reading with `ran` that a Gemini build's review ran a model of
+  another family.
 
 ## Inputs
 
@@ -1141,12 +1156,12 @@ Met another way:
   release 1.5.1 with the pack's series; every place the pack and the city
   treat a harness specially, with the forge contract's shape; and how Gas
   City releases a claim, records model calls and starts a session.
-- The first outside review and its brief, beside them at
-  `/var/mnt/scratch/harness-adapter/review-codex.md`.
+- The two outside reviews, beside them at
+  `/var/mnt/scratch/harness-adapter/review-codex.md` and `review-gemini.md`.
 - agy 1.5.20's own documentation of its hooks, tool servers, skills and
   plugins, as installed on the city's host, and the harnesses skill.
 - This repository: the forge contract's program and tests, the capacity and
-  policy code, the launcher and the hand command, ADRs 0026, 0027, 0033 and
-  0038 (the routes fragment), and the model-policy spec. weforge-commons: ADRs
-  0020, 0025 and 0027.
+  policy code, the publish formula, the launcher and the hand command, ADRs
+  0026, 0027, 0033 and both numbered 0038, and the model-policy spec.
+  weforge-commons: ADRs 0020, 0025 and 0027.
 - The city: `capacity.toml` and `city.toml` as they stood on 2026-12-11.

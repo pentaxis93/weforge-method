@@ -443,10 +443,17 @@ systemd-run --user --unit=city-move --collect --setenv=PATH="$PATH" \
 ```
 
 Before stopping a finished city, `back` checks the applied HEAD, tracked
-checkout, carried files, hooks and journaled worktree pointers. Drift causes
-exit 1 with the affected path named, leaving the city running at its later
-path and the journal `finished`. A removed worktree whose Git pointers are
-both gone is accepted. A worktree created after the move is named in a
+checkout, carried files, rewritten hooks and journaled worktree pointers.
+Drift causes exit 1 with the affected path named, leaving the city running at
+its later path and the journal `finished`. Hooks the move left unchanged are
+left alone, including any later edits. A removed worktree whose Git pointers
+are both gone is accepted. Rewritten hooks whose containing directory is also
+gone, as after pruning a worktree or reaping an agent, are skipped and never
+recreated. A rewritten hook missing from a directory that still exists is
+refused as `rollback hook drift`, as is changed hook JSON. Preserve the later
+hook changes separately, then restore the hook's post-move JSON from its
+`run.hooks[].after` byte array in the journal before retrying. Do not edit the
+journal to bypass the check. A worktree created after the move is named in a
 refusal; preserve its work and remove or relocate it with Git before retrying.
 Resolve other drift deliberately before retrying, preserving changes made
 since the move.

@@ -879,6 +879,9 @@ fn readback_files(j: &Journal, inverse: bool) -> io::Result<()> {
     for hook in &j.run.as_ref().unwrap().hooks {
         if inverse {
             let at = current(&hook.path);
+            if hook.unchanged() || hook_directory_gone(&at)? {
+                continue;
+            }
             match &hook.before {
                 Some(saved) if fs::read(&at)? == saved.bytes => {}
                 None if fs::symlink_metadata(&at)
@@ -1184,12 +1187,19 @@ fn restore(
                 )));
             }
             for hook in &run.hooks {
-                if hook.state == StepState::Complete {
+                if hook.state == StepState::Complete && !hook.unchanged() {
                     if let Some(after) = &hook.after {
-                        let bytes = fs::read(&hook.path)
-                            .map_err(|e| error(format!("{}: {e}", hook.path.display())))?;
+                        if hook_directory_gone(&hook.path)? {
+                            continue;
+                        }
+                        let bytes = fs::read(&hook.path).map_err(|e| {
+                            error(format!("rollback hook drift: {}: {e}", hook.path.display()))
+                        })?;
                         let current: Value = serde_json::from_slice(&bytes).map_err(|_| {
-                            error(format!("invalid hook JSON: {}", hook.path.display()))
+                            error(format!(
+                                "rollback hook drift: {}: invalid hook JSON",
+                                hook.path.display()
+                            ))
                         })?;
                         let expected: Value = serde_json::from_slice(after)?;
                         if current != expected {
@@ -1242,6 +1252,31 @@ struct Hook {
     before: Option<SavedFile>,
     after: Option<Vec<u8>>,
     state: StepState,
+}
+
+impl Hook {
+    // Compare the journaled bytes, including for journals from older versions.
+    // A hook created during the move has no before image and still needs undo.
+    fn unchanged(&self) -> bool {
+        matches!((&self.before, &self.after), (Some(before), Some(after)) if before.bytes == *after)
+    }
+}
+
+// A pruned worktree or reaped session takes its hook directory with it. Never
+// recreate that directory on return; a missing file in an existing directory
+// instead remains drift that the finished-move preflight must refuse.
+fn hook_directory_gone(path: &Path) -> io::Result<bool> {
+    match fs::symlink_metadata(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            match fs::symlink_metadata(path.parent().unwrap()) {
+                Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(true),
+                Err(e) => Err(e),
+                Ok(_) => Ok(false),
+            }
+        }
+        Err(e) => Err(e),
+        Ok(_) => Ok(false),
+    }
 }
 
 /// Replace complete address roots in operational command fields. Sibling names
@@ -1526,18 +1561,20 @@ fn hooks(j: &mut Journal, journal: &Path, inverse: bool) -> io::Result<()> {
     for index in 0..len {
         let hook = j.run.as_ref().unwrap().hooks[index].clone();
         if inverse {
-            if matches!(hook.state, StepState::Pending | StepState::Undone) {
+            if matches!(hook.state, StepState::Pending | StepState::Undone) || hook.unchanged() {
                 continue;
             }
             j.run.as_mut().unwrap().hooks[index].state = StepState::UndoStarted;
             j.save(journal)?;
-            match hook.before {
-                Some(saved) => atomic_write(&saved.path, &saved.bytes, saved.mode)?,
-                None => match fs::remove_file(&hook.path) {
-                    Ok(()) => {}
-                    Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-                    Err(e) => return Err(e),
-                },
+            if !hook_directory_gone(&hook.path)? {
+                match hook.before {
+                    Some(saved) => atomic_write(&saved.path, &saved.bytes, saved.mode)?,
+                    None => match fs::remove_file(&hook.path) {
+                        Ok(()) => {}
+                        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                        Err(e) => return Err(e),
+                    },
+                }
             }
             j.run.as_mut().unwrap().hooks[index].state = StepState::Undone;
         } else {

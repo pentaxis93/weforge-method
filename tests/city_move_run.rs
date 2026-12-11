@@ -2420,6 +2420,7 @@ fn back_refuses_record_or_head_drift_before_stopping_the_city() {
         "missing-worktree-pointer",
         "changed-worktree-pointer",
         "hook",
+        "missing-hook",
         "tracked",
     ] {
         let f = MoveFixture::new();
@@ -2466,6 +2467,11 @@ fn back_refuses_record_or_head_drift_before_stopping_the_city() {
                 let file = f.target.join(".gc/settings.json");
                 fs::write(&file, "{\"new\":true}").unwrap();
                 file.display().to_string()
+            }
+            "missing-hook" => {
+                let file = f.target.join(".gc/settings.json");
+                fs::remove_file(&file).unwrap();
+                format!("rollback hook drift: {}", file.display())
             }
             "tracked" => {
                 fs::write(f.target.join("city.toml"), "name='later change'\n").unwrap();
@@ -2514,6 +2520,12 @@ fn back_handles_removed_worktrees_and_refuses_new_ones_before_stopping() {
     for add_new in [false, true] {
         let f = MoveFixture::new();
         f.add_harnesses_and_notebook();
+        let hook =
+            f.h.root
+                .path()
+                .join("home/worktrees/alder/hand/.gc/settings.json");
+        fs::create_dir_all(hook.parent().unwrap()).unwrap();
+        fs::write(&hook, r#"{"hooks": {}}"#).unwrap();
         let mut answers = f.answers();
         f.add_return_answers(&mut answers);
         f.set_answers(answers);
@@ -2561,6 +2573,11 @@ fn back_handles_removed_worktrees_and_refuses_new_ones_before_stopping() {
                 String::from_utf8_lossy(&out.stderr)
             );
             assert!(f.city.exists());
+            assert!(
+                !hook.exists(),
+                "rollback resurrected the removed worktree hook"
+            );
+            assert!(!hook.parent().unwrap().exists());
             assert!(!git(&f.h, &f.city, &["worktree", "list", "--porcelain"]).contains("/cedar"));
         }
     }
@@ -2616,4 +2633,88 @@ fn readback_allows_new_selectors(kind: &str) {
     f.assert_harness_discovery(false);
     let state: serde_json::Value = serde_json::from_slice(&fs::read(&journal).unwrap()).unwrap();
     assert_eq!(state["run"]["status"], "returned");
+}
+
+#[test]
+fn back_preserves_later_changes_to_hooks_the_move_left_unchanged() {
+    let f = MoveFixture::new();
+    f.add_harnesses_and_notebook();
+    fs::write(f.city.join(".gc/settings.json"), r#"{"hooks": {}}"#).unwrap();
+    let mut answers = f.answers();
+    f.add_return_answers(&mut answers);
+    f.set_answers(answers);
+    let out = f.command("run").output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let later = r#"{"hooks": {"later": true}}"#;
+    fs::write(f.target.join(".gc/settings.json"), later).unwrap();
+    let out = f.command("back").output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        fs::read_to_string(f.city.join(".gc/settings.json")).unwrap(),
+        later
+    );
+}
+
+#[test]
+fn back_does_not_resurrect_rewritten_hooks_in_removed_directories() {
+    for worktree in [true, false] {
+        let f = MoveFixture::new();
+        f.add_harnesses_and_notebook();
+        let relative = if worktree {
+            "home/worktrees/alder/hand"
+        } else {
+            "home/cities/alder/.gc/agents/reaped"
+        };
+        let earlier = f.h.root.path().join(relative);
+        let later = PathBuf::from(earlier.to_str().unwrap().replace("alder", "cedar"));
+        let hook = earlier.join(".gc/settings.json");
+        fs::create_dir_all(hook.parent().unwrap()).unwrap();
+        fs::write(
+            &hook,
+            serde_json::json!({"command":format!("gc --city {} prime", f.city.display())})
+                .to_string(),
+        )
+        .unwrap();
+        let mut answers = f.answers();
+        f.add_return_answers(&mut answers);
+        f.set_answers(answers);
+        let out = f.command("run").output().unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let rewritten = fs::read_to_string(later.join(".gc/settings.json")).unwrap();
+        assert!(rewritten.contains(f.target.to_str().unwrap()));
+        if worktree {
+            git(
+                &f.h,
+                &f.target,
+                &["worktree", "remove", "--force", later.to_str().unwrap()],
+            );
+        } else {
+            fs::remove_dir_all(&later).unwrap();
+        }
+        let out = f.command("back").output().unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(f.city.exists());
+        assert!(
+            !earlier.exists(),
+            "rollback resurrected {}",
+            earlier.display()
+        );
+        assert!(!later.exists());
+    }
 }

@@ -448,13 +448,22 @@ session's key was cleared at it) and a *resume* otherwise. For each start,
 what was asked is the route in force for the session's role and rig at that
 time (`routes-history.jsonl`), the session bead's `template_overrides` and the
 work bead's `opt_model` and `opt_effort`, from the bead's history in the store
-as they stood then.
+as they stood then: a work bead is an issue, whose every version Dolt keeps
+(`gc bd sql` on `dolt_history_issues`, its `metadata` column), while a
+session bead is a wisp, which Dolt does not version, so the session's
+`template_overrides` are read from the pack's own observation of them (below).
 
-What ran is read from the conversations the session *owns* over the span. A
-conversation is owned where the session's key names it: the key Gas City
-writes on the session bead from the harness at a conversation's first call,
-cleared at a fresh wake, a drain or a reset and written again at the next
-(fact 5), read from the store's history of the session bead's metadata; and,
+What ran is read from the conversations the session *owns* over the span. A conversation is owned where a key the session held names it. Gas City
+writes the key on the session bead from the harness at a conversation's
+first call, clears it at a fresh wake, a drain or a reset and writes it again
+at the next (fact 5), and keeps no history of it, since a session bead is a
+wisp, which the store does not version (`bd history` reads no metadata, and
+`dolt_history_wisps` holds nothing). So the pack keeps its own: every run of
+the record's pass, and every hourly meter run, appends to
+`<dir>/session-keys.jsonl` each open session's current `session_key`,
+`template_overrides`, `work_dir`, provider and template, read from its session
+bead (`gc bd show <id> --json`), with the time, once per change. `ran` reads
+the keys from there and the current one from the bead. And,
 for Antigravity, where agy's `history.jsonl` puts it in the session's
 directory, it began in one of this session's fresh segments, and no other
 session listed over the span had that directory. A conversation found by
@@ -717,9 +726,10 @@ re-exported for the meter until Task 7.1, and Codex's from `models_cache.json`
 check, asks the adapters' `models` and keeps its output and exit status as
 they are; `tests/capacity_models.rs` passes unchanged.
 
-Antigravity's `models` runs `agy models` with its input closed and a
-thirty-second bound, skips the first line, reads each `slug<TAB>display` line
-(fact 1), and places each by Decision 4: a single model's `effort` is the
+Antigravity's `models` runs `agy models` with its input closed and a thirty-second bound and reads
+each `slug<TAB>display` line of its standard output (fact 1; the line
+`Fetching available models...` goes to standard error, and a line without a
+tab is skipped), and places each by Decision 4: a single model's `effort` is the
 name's last word where it is one of `low`, `medium`, `high`, `xhigh`, and its
 `efforts` is that one effort with `effort_form` `name`; an orchestrator slug
 (`gemini-pro-orchestrator*`) is a recipe, with the leaves the adapter's own
@@ -919,12 +929,14 @@ from the harness's own record"; Decisions 9, 10 and 11; facts 2 to 5, 9).
 and count each step with a `model` once: its model, family and allowance (by
 Decision 4), its role where the conversation is a recipe's (Decision 9), and
 its `input`, `output` and `cache_read` tokens, `cache_written` absent.
-`--session <gc session id> --since --until`: read `gc session list --state
-all --json` for the session's `work_dir`, `provider` and current
-`session_key` (the listing the supervisor serves carries them; reduce a
-fixture from a real listing, never write one by hand), the session key's
-history from `bd history <session bead>`, and the other sessions listed over
-the span with their directories; the conversations are those the session owns
+`--session <gc session id> --since --until`: read the session bead's
+metadata (`gc bd show <id> --json`: `work_dir`, `provider`, `template`,
+`session_key`; the listing the supervisor serves omits some of these, so it is
+not the source), the keys the session held from `<dir>/session-keys.jsonl`
+where the city's table names a `dir` (Decision 10), and the other sessions
+listed over the span with their directories (`gc session list --state all
+--json`, for their ids, then each one's bead); reduce every fixture from a
+real answer, never write one by hand; the conversations are those the session owns
 by Decision 10, each read as above, its steps within the span, and every
 other conversation of `history.jsonl` in the directory over the span is
 named in `gaps`. `--host
@@ -959,8 +971,8 @@ Tests, from the fixtures in a temporary `HOME`: `a_single_model_conversation_rep
 `gemini-4-neon-high`, executor `gemini-4-hydrogen-high`),
 `a_step_out_of_its_role_leaves_the_recipe_unverified` (the fixture edited so a
 step before `exit_plan_mode` names the executor's model),
-`a_session_s_conversations_are_those_it_owns` (two keys in the bead's
-history, one conversation outside the span, one for another directory),
+`a_session_s_conversations_are_those_it_owns` (two keys in `session-keys.jsonl`, one conversation outside the span, one
+for another directory),
 `a_directory_shared_with_another_session_is_a_gap_not_a_count` (two sessions
 listed with one directory over overlapping spans),
 `a_resume_is_met_by_its_conversation_continuing`,
@@ -1012,7 +1024,9 @@ count.
 ties the line to its conversation durably: the pass of Task 9.1 finds a
 pending print run's conversation, where `run` died before its end, as the
 transcript begun in the run's window whose first user step hashes the same,
-reading that step only to hash it); run `agy --mode plan
+reading that step only to hash it; where more than one transcript in the
+window hashes the same, as two runs of one prompt at once, none is taken and
+the line ends unverified); run `agy --mode plan
 --output-format json --print-timeout <seconds>s <form args> -p <prompt>` with
 stdin from `/dev/null`, `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true`, its working
 directory the caller's, bounded by the timeout and thirty seconds more; read
@@ -1572,11 +1586,16 @@ is at least ninety seconds old, and `ran` shows no model call since, then sends 
   session resource (its `activity` field, through `src/supervisor_api.rs`'s
   client; confirm the field and its values from Gas City 1.5.1's
   `internal/api` before writing, and reduce a fixture from a real answer),
-  with the listing's `last_active`, at the moments the probe makes: ready (after the start,
-  before any nudge), busy (during the turn item 4 opens), idle with its last
-  activity (item 4's wait), waiting on a prompt (a second session of the
-  same template started with the provider's trust or approval dialog left to
-  answer, as the agy file's "Trust" shows for Antigravity, and closed after),
+  with the listing's `last_active`, at the moments the probe makes; the API's `activity` gives `idle`, `in-turn`
+or nothing, so ready and a waiting prompt are read from what the controller
+does on them: ready (Gas City delivered the session's first prompt, item 2's evidence,
+which it does once it reads the session ready), busy (`in-turn` during the
+turn item 4 opens), idle with its last
+  activity (item 4's wait), waiting on a prompt (a second session of the same template started with the
+provider's trust or approval dialog left to answer, as the agy file's "Trust"
+shows for Antigravity, read from the record the pack's watchers keep of a
+waiting prompt, their mail to the scratch city's Mayor or its event; read
+`src/watchdog.rs` and `src/wake.rs` for which, and close the session after),
   and out of quota, which no probe can cause: `skipped` with the reason, and
   the meter's stopped-meter mail named as what tells the Mayor.
 - **7b and 7c.** Where the adapter declares them other than absent, the
@@ -1881,12 +1900,9 @@ comment in the style of `[providers.hand]`'s on why it is named for its agent
 and why its base is the city's own provider. `agents/hand-antigravity/agent.toml`
 is `agents/hand/agent.toml` with `provider = "hand-antigravity"` and without
 `prompt_mode`, so that the session takes the builtin's own way of passing a
-prompt (`--prompt-interactive`). Its prompt is the hand's own: the agent's `prompt_template` names
-`../hand/prompt.template.md` (Gas City's field; read how a pack agent's
-`prompt_template` path resolves in Gas City 1.5.1's `internal/config` before
-writing, and where it cannot leave the agent's directory, make
-`agents/hand-antigravity/prompt.template.md` a link to the hand's file that
-the pack's copy keeps).
+prompt (`--prompt-interactive`). Its prompt is the hand's own: the agent's `prompt_template` names `agents/hand/prompt.template.md`, since
+Gas City resolves an explicit `prompt_template` from the pack's root
+(`internal/config/pack.go`, the pack loader).
 
 The launcher's naming moves behind the adapters: `launch::arguments` asks the
 program's adapter (`harness::open` by the program's name, `agy` mapping to
@@ -2405,7 +2421,9 @@ Read first this plan's Global Constraints and Decisions
 (`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
 this task.
 
-The pass is `weforge-capacity record`, run by its own order every fifteen
+The pass is `weforge-capacity record`, which also appends the session keys
+Decision 10 keeps (and the meter does the same at each hourly run), run by its
+own order every fifteen
 minutes (`orders/ran-record.toml`, after `capacity-meter.toml`'s form, with a
 five-minute timeout), since it reads the meter's series and writes beside it.
 Each run finds its work in three places: every claim still open in the
@@ -2414,9 +2432,10 @@ long run has a pending line from its first pass; every claim the event log
 shows closed or released since the oldest line not yet final, or the last
 day, whichever is earlier; and every pending `print:` line, whose
 conversation it finds by its `prompt_sha256` and window (Task 1.6) where `run`
-did not live to finish it. For a final line it reads again only where one of
-its recorded conversations' files changed after the line was written, by the
-file's modification time, for lines of the last thirty days. For the claims
+did not live to finish it. For a final line it reads again only where one of its recorded
+conversations' files changed after the line was written, by the file's
+modification time; every final line's files are looked at, with no horizon,
+since a look is one `stat` of each recorded file. For the claims
 it reads
 the claims, from Gas City's event log and its archives (fact 8; name the
 claim and release events from `gc events --help` and a reduced fixture of
@@ -2444,7 +2463,9 @@ the harnesses' fixtures: `a_closed_claim_gets_its_line`, `a_claim_that_outlasts_
 `two_passes_write_each_line_once_in_effect`,
 `an_open_claim_older_than_a_day_gets_a_pending_line`,
 `a_late_change_to_an_older_final_line_revises_it`,
-`a_print_run_whose_runner_died_is_finished_by_the_pass`, `the_mayor_is_told_once`,
+`a_print_run_whose_runner_died_is_finished_by_the_pass`,
+`two_runs_of_one_prompt_at_once_leave_the_orphan_unverified`,
+`the_keys_each_session_holds_are_kept_once_per_change`, `the_mayor_is_told_once`,
 `the_tokens_are_split_at_each_reading`, `the_pass_acts_on_no_session` (the
 call log holds no `gc session` call but `list`, and no `bd` write).
 
@@ -2531,9 +2552,10 @@ calling build's root on it as `weforge.publish.caller_root`
 (`assets/workflows/publish/preflight.md`), which the check follows and
 validates as preflight does; a missing or invalid pointer fails the check.
 From the caller's root it finds the review steps and the other steps
-(Decision 15): every attempt of the code-review loop and its lanes, and the
-implementation steps they judged, which are the build's steps that are not
-reviews. A build that should have reviews by its formula's mapping and has
+(Decision 15): every attempt of the code-review loop and its lanes, and, for each review attempt, the work it judged: the build's steps whose
+run target is a role of the table's implement group, or of the `implement`
+kind in the policy's shape, closed before that attempt began. Setup,
+finalizing and the publish helper's own steps are neither side. A build that should have reviews by its formula's mapping and has
 none fails the check, never passes it empty. It
 writes now any of their run lines the pass has not yet made final (the pass's
 own function, in-process), and answers whether every review counts: a review
@@ -2775,6 +2797,10 @@ Verify: each filing's address or bead is on the epic.
   workflow-deep-dive line (Task 10.7).
 - A probe of part 5 that the proof of done rests on and that fails (items 4
   and 6) goes back to the liaison as a collision.
+- Before part 1 is slung, the liaison's word on Codex's `signed-in` (Task 1.3,
+  Answered from the spec's silence), which departs from the spec's definition;
+  where the liaison refuses it, Task 1.3's Codex adapter answers `configured`
+  at best, and Codex routes wait on a verifying means agreed with them.
 
 ## Answered from the spec's silence
 
@@ -2899,3 +2925,19 @@ are taken, two in part, and the revision is this plan.
   2026-12-11 carried both, so the briefs keep reading them there, from a
   fixture reduced from a real listing, and take the finding's point on the
   lifecycle `state`.
+
+A second review by Codex (GPT-6.1 Sol, high, read from its header) checked
+the revision against the first review's findings, found sixteen answered and
+nine in part, and did not approve on two new problems; all are taken. The
+store keeps no history of a session bead's metadata, since a session bead is
+a wisp, which Dolt does not version (checked on the city's store), so the
+record's pass and the meter keep each session's keys and overrides as they
+see them (Decision 10). The thirty-day horizon on revisiting a final line is
+removed (Decision 13). Two runs of one prompt at once leave an orphaned run
+unverified rather than guess. A session's provider and key are read from its
+bead, which carries them, not from the listing; ready and a waiting prompt
+are read from what the controller and the pack's watchers do on them. A
+review is compared with the implementation steps closed before it, not every
+step. agy's banner goes to standard error. The hand's shared prompt is named
+from the pack's root. Codex's `signed-in` departure goes to the liaison
+before part 1 is slung (Left to the Mayor).

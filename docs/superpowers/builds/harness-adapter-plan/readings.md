@@ -8,8 +8,8 @@ commands, with no agy turn and nothing written outside this directory: agy
 with every prompt, answer, thought, path and tool argument taken out.
 
 1. **agy's models.** `agy models`, which starts no conversation, lists twenty
-   entries, each a slug and a display name separated by a tab, after a first
-   line `Fetching available models...`: Gemini 4 Neon and Hydrogen at low,
+   entries on standard output, each a slug and a display name separated by a
+   tab; the line `Fetching available models...` goes to standard error: Gemini 4 Neon and Hydrogen at low,
    medium, high and xhigh; Gemini 4 Carbon at low, medium and high; three
    orchestrators (`gemini-pro-orchestrator-neon`, `gemini-pro-orchestrator`,
    `gemini-pro-orchestrator-argon`); Claude Opus 5.5 and Claude Sonnet 5.5 at
@@ -43,12 +43,15 @@ with every prompt, answer, thought, path and tool argument taken out.
    while the key is empty (`cmd/gc/cmd_prime.go`, the guard on
    `info.SessionKey`); Gas City clears it at a fresh wake, a drain or a reset
    (`internal/session/chat.go` sets it to the empty string as stale resume
-   metadata), and the next conversation's first call writes it again. The key
-   on the bead at any moment therefore names the conversation then in force,
-   and the store's history of the bead (`bd history <id>`, every version of
-   the issue) names each one in turn. The plan read the guard first and took
-   it for a single capture; the review of this plan corrected it, and
-   Decision 10 reads the key's history.
+   metadata), and the next conversation's first call writes it again. The
+   key on the bead at any moment names the conversation then in force. A
+   session bead is a wisp, which the store does not version: `bd history`
+   reads no metadata, and `dolt_history_wisps` holds no row of it, while a
+   work bead, an issue, keeps every version in `dolt_history_issues` (read
+   with `gc bd sql`). So nothing keeps a session's past keys, and Decision 10
+   has the pack keep them. The plan first read the guard as a single capture;
+   the first review of the plan corrected it, and the second showed that the
+   store keeps no history of it.
 6. **Gas City's record of model calls.** `.gc/usage.jsonl` in the city has a
    line per model call of the sessions it runs on Claude Code and Codex, with
    `at`, `model`, `provider`, `session_id`, `run_id`, `worker`, `kind`,

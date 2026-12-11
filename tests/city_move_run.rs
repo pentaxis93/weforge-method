@@ -2411,3 +2411,209 @@ fn hook_readback_preserves_sibling_paths_that_share_an_earlier_root_prefix() {
         assert_eq!(actual, original);
     }
 }
+
+#[test]
+fn back_refuses_record_or_head_drift_before_stopping_the_city() {
+    for drift in [
+        "file",
+        "head",
+        "missing-worktree-pointer",
+        "changed-worktree-pointer",
+        "hook",
+        "tracked",
+    ] {
+        let f = MoveFixture::new();
+        f.add_harnesses_and_notebook();
+        fs::write(
+            f.city.join(".gc/settings.json"),
+            serde_json::json!({"command":format!("gc --city {} prime", f.city.display())})
+                .to_string(),
+        )
+        .unwrap();
+        let mut answers = f.answers();
+        f.add_return_answers(&mut answers);
+        f.set_answers(answers);
+        let out = f.command("run").output().unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let expected = match drift {
+            "file" => {
+                let file = f.target.join(".gc/scope-ownership.json");
+                fs::write(&file, "{\"new\":true}").unwrap();
+                file.display().to_string()
+            }
+            "head" => {
+                git(
+                    &f.h,
+                    &f.target,
+                    &[
+                        "-c",
+                        "user.name=Fixture",
+                        "-c",
+                        "user.email=fixture@example.invalid",
+                        "commit",
+                        "--allow-empty",
+                        "-qm",
+                        "later work",
+                    ],
+                );
+                "HEAD".into()
+            }
+            "hook" => {
+                let file = f.target.join(".gc/settings.json");
+                fs::write(&file, "{\"new\":true}").unwrap();
+                file.display().to_string()
+            }
+            "tracked" => {
+                fs::write(f.target.join("city.toml"), "name='later change'\n").unwrap();
+                "tracked".into()
+            }
+            "changed-worktree-pointer" => {
+                let file = f.h.root.path().join("home/worktrees/cedar/hand/.git");
+                fs::write(&file, "gitdir: /nonexistent\n").unwrap();
+                file.display().to_string()
+            }
+            _ => {
+                let file = f.h.root.path().join("home/worktrees/cedar/hand/.git");
+                fs::remove_file(&file).unwrap();
+                file.display().to_string()
+            }
+        };
+        let before = tree(&f.h.root.path().join("home"));
+        let calls = f.h.calls().len();
+        let out = f.command("back").output().unwrap();
+        assert_eq!(
+            out.status.code(),
+            Some(1),
+            "{drift}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains(&expected),
+            "{drift}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(
+            f.h.calls().len(),
+            calls,
+            "{drift}: rollback stopped the city"
+        );
+        assert_eq!(
+            tree(&f.h.root.path().join("home")),
+            before,
+            "{drift}: refusal changed state"
+        );
+    }
+}
+
+#[test]
+fn back_handles_removed_worktrees_and_refuses_new_ones_before_stopping() {
+    for add_new in [false, true] {
+        let f = MoveFixture::new();
+        f.add_harnesses_and_notebook();
+        let mut answers = f.answers();
+        f.add_return_answers(&mut answers);
+        f.set_answers(answers);
+        let out = f.command("run").output().unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let trees = f.h.root.path().join("home/worktrees/cedar");
+        git(
+            &f.h,
+            &f.target,
+            &[
+                "worktree",
+                "remove",
+                "--force",
+                trees.join("hand").to_str().unwrap(),
+            ],
+        );
+        if add_new {
+            git(
+                &f.h,
+                &f.target,
+                &[
+                    "worktree",
+                    "add",
+                    "--detach",
+                    trees.join("fresh-hand").to_str().unwrap(),
+                ],
+            );
+        }
+        let calls = f.h.calls().len();
+        let out = f.command("back").output().unwrap();
+        if add_new {
+            assert_eq!(out.status.code(), Some(1));
+            assert!(String::from_utf8_lossy(&out.stderr).contains("fresh-hand"));
+            assert_eq!(f.h.calls().len(), calls);
+            assert!(f.target.exists());
+            git(&f.h, &trees.join("fresh-hand"), &["status", "--porcelain"]);
+        } else {
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            assert!(f.city.exists());
+            assert!(!git(&f.h, &f.city, &["worktree", "list", "--porcelain"]).contains("/cedar"));
+        }
+    }
+}
+
+#[test]
+fn final_and_inverse_readback_allow_new_claude_selectors() {
+    readback_allows_new_selectors("claude");
+}
+
+#[test]
+fn final_and_inverse_readback_allow_new_codex_selectors() {
+    readback_allows_new_selectors("codex");
+}
+
+fn readback_allows_new_selectors(kind: &str) {
+    let f = MoveFixture::new();
+    f.add_harnesses_and_notebook();
+    let mut answers = f.answers();
+    f.add_return_answers(&mut answers);
+    f.set_answers(answers);
+    let home = f.h.root.path().join("home");
+    let fresh = home.join("worktrees/cedar/fresh-hand");
+    let script = if kind == "claude" {
+        format!(
+            "python3 -I -c 'import json,sys; p,k=sys.argv[1:]; v=json.load(open(p)); v[\"projects\"][k]={{}}; json.dump(v,open(p,\"w\"))' '{}' '{}'",
+            home.join(".claude.json").display(),
+            fresh.display()
+        )
+    } else {
+        format!(
+            "python3 -I -c 'import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute(\"INSERT OR REPLACE INTO threads VALUES(?,?,?)\",(\"fresh\",sys.argv[2],b\"opaque\")); c.commit()' '{}' '{}'",
+            home.join(".codex/state_5.sqlite").display(),
+            fresh.display()
+        )
+    };
+    f.before_readback(&script);
+    let out = f.command("run").output().unwrap();
+    assert!(
+        out.status.success(),
+        "{kind}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let journal = home.join("state/weforge-method/city-move.json");
+    let state: serde_json::Value = serde_json::from_slice(&fs::read(&journal).unwrap()).unwrap();
+    assert_eq!(state["run"]["status"], "finished");
+    let out = f.command("back").output().unwrap();
+    assert!(
+        out.status.success(),
+        "{kind}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    f.assert_harness_discovery(false);
+    let state: serde_json::Value = serde_json::from_slice(&fs::read(&journal).unwrap()).unwrap();
+    assert_eq!(state["run"]["status"], "returned");
+}

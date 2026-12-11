@@ -34,7 +34,8 @@ fn entries(path: &Path) -> io::Result<Vec<PathBuf>> {
 }
 
 fn saved_file(path: &Path, address: PathBuf) -> io::Result<SavedFile> {
-    let meta = fs::symlink_metadata(path)?;
+    let context = |e: io::Error| io::Error::new(e.kind(), format!("{}: {e}", path.display()));
+    let meta = fs::symlink_metadata(path).map_err(context)?;
     if !meta.is_file() {
         return Err(error(format!(
             "expected a regular file: {}",
@@ -43,7 +44,7 @@ fn saved_file(path: &Path, address: PathBuf) -> io::Result<SavedFile> {
     }
     Ok(SavedFile {
         path: address,
-        bytes: fs::read(path)?,
+        bytes: fs::read(path).map_err(context)?,
         mode: meta.mode() & 0o7777,
     })
 }
@@ -665,6 +666,85 @@ pub fn backward_step(j: &mut Journal, path: &Path, index: usize) -> io::Result<S
     Ok(outcome)
 }
 
+/// A pruned worktree has neither side of its Git backlink pair. One missing
+/// side is corruption and must retain the path in its diagnostic.
+pub(super) fn worktree_gone(saved: &[SavedFile]) -> io::Result<bool> {
+    let present = saved
+        .iter()
+        .map(|file| metadata(&file.path).map(|m| m.is_some()))
+        .collect::<io::Result<Vec<_>>>()?;
+    Ok(present.iter().all(|exists| !exists))
+}
+
+/// Check durable inverse inputs before a later rollback stops a healthy city.
+pub(super) fn preflight_backward(j: &Journal) -> io::Result<()> {
+    let mut known = BTreeSet::new();
+    for step in &j.steps {
+        if step.state != StepState::Complete {
+            continue;
+        }
+        match &step.operation {
+            Some(Operation::File { saved, after }) => {
+                let current = saved_file(&saved.path, saved.path.clone())?;
+                if current.bytes != *after || current.mode != saved.mode {
+                    return Err(error(format!(
+                        "rollback file drift: {}",
+                        saved.path.display()
+                    )));
+                }
+            }
+            Some(Operation::RepairWorktree {
+                worktree, saved, ..
+            }) => {
+                known.insert(worktree.clone());
+                if !worktree_gone(saved)? {
+                    for file in saved {
+                        let current = saved_file(&file.path, file.path.clone())?;
+                        let mut expected = String::from_utf8(file.bytes.clone()).map_err(|_| {
+                            error(format!("invalid Git pointer: {}", file.path.display()))
+                        })?;
+                        for step in &j.steps {
+                            if let Some(Operation::Rename { from, to, .. }) = &step.operation {
+                                expected = expected.replace(
+                                    from.to_string_lossy().as_ref(),
+                                    to.to_string_lossy().as_ref(),
+                                );
+                            }
+                        }
+                        if current.bytes != expected.as_bytes() || current.mode != file.mode {
+                            return Err(error(format!(
+                                "rollback worktree pointer drift: {}",
+                                file.path.display()
+                            )));
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    // New linked worktrees were not journaled. List them before any lifecycle
+    // changes instead of moving them with dangling Git pointers.
+    let root = j.new_path.join(".gc/worktrees");
+    if root.is_dir() {
+        for worktree in entries(&root)? {
+            if worktree.join(".git").is_file() {
+                let worktree = fs::canonicalize(worktree)?;
+                let recorded = known
+                    .iter()
+                    .any(|p| fs::canonicalize(p).is_ok_and(|p| p == worktree));
+                if !recorded {
+                    return Err(error(format!(
+                        "rollback has an unjournaled worktree; remove or relocate it before retrying: {}",
+                        worktree.display()
+                    )));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 fn execute(operation: &Operation, inverse: bool) -> io::Result<StepOutcome> {
     match operation {
         Operation::Notebook {
@@ -783,6 +863,9 @@ fn execute(operation: &Operation, inverse: bool) -> io::Result<StepOutcome> {
             worktree,
             saved,
         } => {
+            if inverse && worktree_gone(saved)? {
+                return Ok(StepOutcome::AlreadyDone);
+            }
             let before = saved
                 .iter()
                 .map(|file| saved_file(&file.path, file.path.clone()))

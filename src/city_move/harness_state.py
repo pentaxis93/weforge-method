@@ -309,7 +309,10 @@ def discovery(path, kind, mappings):
     reverse = [(new, old) for old, new in mappings]
     selected = [address(key, mappings) for key in keys if isinstance(key, str)
                 and (address(key, mappings) != key or address(key, reverse) != key)]
-    return hashlib.sha256(json.dumps(sorted(selected), ensure_ascii=False).encode()).hexdigest()
+    return {
+        'digest': hashlib.sha256(json.dumps(sorted(selected), ensure_ascii=False).encode()).hexdigest(),
+        'selectors': sorted({hashlib.sha256(key.encode()).hexdigest() for key in selected}),
+    }
 
 
 def main():

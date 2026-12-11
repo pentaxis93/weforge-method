@@ -1260,3 +1260,82 @@ fn a_harness_directory_at_the_new_key_refuses_even_without_an_old_directory() {
         plan.refusals
     );
 }
+
+#[test]
+fn check_lists_hook_rewrites_after_backups_and_live_records_after_merge() {
+    let f = CityFixture::new();
+    let worktree = f.worktrees.join("hand");
+    let agent = f.city.join(".gc/agents/liaison");
+    for dir in [&f.city, &worktree, &agent] {
+        fs::create_dir_all(dir.join(".codex")).unwrap();
+        fs::write(
+            dir.join(".codex/hooks.json"),
+            serde_json::json!({"command":format!("gc --city {} prime", f.city.display())})
+                .to_string(),
+        )
+        .unwrap();
+    }
+    let commit = std::process::Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .current_dir(&f.city)
+        .output()
+        .unwrap();
+    let commit = String::from_utf8(commit.stdout).unwrap();
+    let facts = f.facts(Some(commit.trim()));
+    let plan = build_plan(&facts, "cedar", Some(commit.trim()));
+    assert!(plan.refusals.is_empty(), "{:?}", plan.refusals);
+    let lines: Vec<_> = plan.steps.iter().map(ToString::to_string).collect();
+    let at = |needle: &str| {
+        lines
+            .iter()
+            .position(|line| line.contains(needle))
+            .unwrap_or_else(|| panic!("missing {needle}: {lines:#?}"))
+    };
+    let merge = at("merge --ff-only");
+    let metadata = at("routed live session/work");
+    let validate = at("config show --validate");
+    let register = at("run: gc register");
+    let start = at("run: gc start");
+    let backup = at("backup status");
+    for hook in [
+        f.city.with_file_name("cedar").join(".codex/hooks.json"),
+        f.worktrees
+            .with_file_name("cedar")
+            .join("hand/.codex/hooks.json"),
+        f.city
+            .with_file_name("cedar")
+            .join(".gc/agents/liaison/.codex/hooks.json"),
+    ] {
+        let hook = at(hook.to_str().unwrap());
+        assert!(
+            merge < metadata
+                && metadata < validate
+                && validate < register
+                && register < start
+                && start < backup
+                && backup < hook,
+            "{lines:#?}"
+        );
+    }
+}
+
+#[test]
+fn check_names_existing_hooks_even_when_json_escapes_hide_the_earlier_root() {
+    let f = CityFixture::new();
+    let session = f.city.join("scratch/session");
+    fs::create_dir_all(session.join(".agents")).unwrap();
+    let hook = session.join(".agents/hooks.json");
+    let bytes = serde_json::json!({"command":format!("gc --city {} prime", f.city.display())})
+        .to_string()
+        .replace('/', "\\/");
+    fs::write(&hook, &bytes).unwrap();
+    let facts = f.facts(None);
+    let plan = build_plan(&facts, "cedar", None);
+    assert!(plan.refusals.is_empty(), "{:?}", plan.refusals);
+    let expected = f
+        .city
+        .with_file_name("cedar")
+        .join("scratch/session/.agents/hooks.json");
+    assert!(plan.steps.iter().any(|step| matches!(step, weforge_method::city_move::plan::Step::Rewrite { file, .. } if file == &expected)));
+    assert_eq!(fs::read_to_string(hook).unwrap(), bytes);
+}

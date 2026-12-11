@@ -442,9 +442,18 @@ systemd-run --user --unit=city-move --collect --setenv=PATH="$PATH" \
   weforge-city-move back
 ```
 
-The return marks the journal `returning` when it starts. If `back` fails or
-is interrupted, either `back` or `recover` resumes the return in the same
-environment. A recovery backstop that is still pending may resume it too;
+Before stopping a finished city, `back` checks the applied HEAD, tracked
+checkout, carried files, hooks and journaled worktree pointers. Drift causes
+exit 1 with the affected path named, leaving the city running at its later
+path and the journal `finished`. A removed worktree whose Git pointers are
+both gone is accepted. A worktree created after the move is named in a
+refusal; preserve its work and remove or relocate it with Git before retrying.
+Resolve other drift deliberately before retrying, preserving changes made
+since the move.
+
+Once these checks pass, the return marks the journal `returning`. If the
+return fails or is interrupted, either `back` or `recover` resumes it in the
+same environment. A recovery backstop that is still pending may resume it too;
 the command above arms no new backstop. If the machine restarts during this
 return, whoever starts next runs `back` or `recover` before starting city
 work. Read the log and journal for status `returned`, then read back the

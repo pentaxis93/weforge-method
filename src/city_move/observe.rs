@@ -719,6 +719,38 @@ fn observe_surfaces(facts: &mut CityFacts, locations: &Inspection, name: &str) {
     }
     scopes.sort();
     scopes.dedup();
+    match hook_directories(facts, scopes.iter().cloned()) {
+        Ok(dirs) => {
+            for dir in dirs {
+                for relative in [
+                    ".gc/settings.json",
+                    ".codex/hooks.json",
+                    ".agents/hooks.json",
+                ] {
+                    let file = dir.join(relative);
+                    match std::fs::symlink_metadata(&file) {
+                        Ok(meta) if meta.is_file() => rewrite_paths(
+                            facts,
+                            &file,
+                            name,
+                            RewriteKind::Hook,
+                            "retained custom hook launch addresses; managed hooks regenerate at start",
+                        ),
+                        Ok(_) => facts
+                            .observation_errors
+                            .push(format!("hook must be a regular file: {}", file.display())),
+                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                        Err(e) => facts
+                            .observation_errors
+                            .push(format!("cannot inspect hook {}: {e}", file.display())),
+                    }
+                }
+            }
+        }
+        Err(e) => facts
+            .observation_errors
+            .push(format!("cannot enumerate hook directories: {e}")),
+    }
     for scope in scopes {
         let mut prefix = None;
         for leaf in ["proxied_server_client_info.json", "metadata.json"] {
@@ -750,18 +782,6 @@ fn observe_surfaces(facts: &mut CityFacts, locations: &Inspection, name: &str) {
                     );
                 }
             }
-        }
-        for relative in [
-            ".gc/settings.json",
-            ".codex/hooks.json",
-            ".agents/hooks.json",
-        ] {
-            observe_address_file(
-                &scope.join(relative),
-                facts,
-                name,
-                "retained custom hook launch addresses; managed hooks regenerate at start",
-            );
         }
         let config = scope.join(".beads/config.yaml");
         observe_address_file(&config, facts, name, "provider configuration addresses");
@@ -833,6 +853,36 @@ fn valid_prefix(prefix: &str) -> bool {
         && prefix
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// Enumerate hook locations in scopes and moved roots without following links
+/// or entering Git's private object/admin directories. Sharing this inventory
+/// keeps preview and lifecycle preparation aligned, including session cwd's
+/// nested below a scope or a worktree.
+pub(super) fn hook_directories(
+    facts: &CityFacts,
+    scopes: impl IntoIterator<Item = PathBuf>,
+) -> std::io::Result<std::collections::BTreeSet<PathBuf>> {
+    fn visit(root: PathBuf, dirs: &mut std::collections::BTreeSet<PathBuf>) -> std::io::Result<()> {
+        if !root.is_dir() || !dirs.insert(root.clone()) {
+            return Ok(());
+        }
+        for entry in std::fs::read_dir(&root)? {
+            let entry = entry?;
+            if entry.file_name() != ".git" && entry.file_type()?.is_dir() {
+                visit(entry.path(), dirs)?;
+            }
+        }
+        Ok(())
+    }
+    let mut dirs = std::collections::BTreeSet::new();
+    for root in scopes
+        .into_iter()
+        .chain(super::plan::source_roots(facts).cloned())
+    {
+        visit(root, &mut dirs)?;
+    }
+    Ok(dirs)
 }
 
 fn observe_address_file(file: &Path, facts: &mut CityFacts, name: &str, what: &str) {

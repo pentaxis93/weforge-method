@@ -44,7 +44,7 @@ pub(super) fn append_steps(journal: &mut Journal, facts: &CityFacts) -> io::Resu
     for (path, kind, _) in &facts.rewrites {
         let kind = match kind {
             RewriteKind::Harness(kind) => *kind,
-            RewriteKind::CityRecord | RewriteKind::Notebook => continue,
+            RewriteKind::CityRecord | RewriteKind::Hook | RewriteKind::Notebook => continue,
         };
         let mappings = match kind {
             HarnessKind::ExportCursor | HarnessKind::ExportConfig => vec![(
@@ -173,9 +173,8 @@ pub(super) fn execute(
     })
 }
 
-/// Check for stale directory selectors. The lifecycle also compares the owned
-/// selector digest, which detects missing entries without requiring a candidate
-/// store to contain a selector in the first place.
+/// Check for stale directory selectors. The lifecycle separately checks that
+/// every previously owned selector is still discoverable.
 pub(super) fn verify(
     path: &Path,
     kind: HarnessKind,
@@ -197,17 +196,46 @@ pub(super) fn verify(
     Ok(())
 }
 
-/// Return a digest of owned directory selectors; no stored payload crosses the
-/// helper boundary or enters the move journal.
+/// Fingerprint selectors individually so unrelated additions cannot mask loss.
+/// Legacy journal digests remain readable and keep their original comparison.
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[serde(untagged)]
+pub(super) enum Discovery {
+    Legacy(String),
+    Selectors {
+        digest: String,
+        selectors: std::collections::BTreeSet<String>,
+    },
+}
+
+impl Discovery {
+    pub(super) fn retains(&self, before: &Self) -> bool {
+        match (self, before) {
+            (
+                Self::Selectors { selectors, .. },
+                Self::Selectors {
+                    selectors: expected,
+                    ..
+                },
+            ) => expected.is_subset(selectors),
+            (Self::Selectors { digest, .. }, Self::Legacy(expected)) => digest == expected,
+            _ => false,
+        }
+    }
+}
+
+/// Only hashes of selectors cross the helper boundary; no stored payload does.
 pub(super) fn discovery(
     path: &Path,
     kind: HarnessKind,
     mappings: &[(PathBuf, PathBuf)],
-) -> io::Result<String> {
-    let signature: String =
+) -> io::Result<Discovery> {
+    let signature: Discovery =
         serde_json::from_slice(&run(path, kind, mappings, Mode::Discovery)?.stdout)?;
-    if signature.len() != 64 || !signature.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err(io::Error::other("invalid harness discovery digest"));
+    let valid = |s: &str| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit());
+    if !matches!(&signature, Discovery::Selectors { digest, selectors } if valid(digest) && selectors.iter().all(|s| valid(s)))
+    {
+        return Err(io::Error::other("invalid harness discovery fingerprint"));
     }
     Ok(signature)
 }

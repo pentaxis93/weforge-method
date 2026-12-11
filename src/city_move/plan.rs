@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 pub enum RewriteKind {
     Harness(HarnessKind),
     CityRecord,
+    Hook,
     Notebook,
 }
 
@@ -245,13 +246,15 @@ pub fn build_plan(facts: &CityFacts, name: &str, commit: Option<&str>) -> Plan {
             to: to.clone(),
         });
     }
-    for (file, _, what) in &facts.rewrites {
+    for (file, kind, what) in &facts.rewrites {
+        if matches!(kind, RewriteKind::Hook) {
+            continue;
+        }
         plan.steps.push(Step::Rewrite {
             file: rebase(file, facts, name),
             what: what.clone(),
         });
     }
-    plan.steps.push(Step::Rewrite { file: city_destination.join(".beads"), what: format!("routed live session/work work_dir, gc.work_dir, worker_dir and launch selectors: {} -> {}; preserve IDs and historical text", facts.city.display(), city_destination.display()) });
     if let Some(commit) = commit {
         plan.steps.push(run(format!(
             "git -C {} merge --ff-only {}",
@@ -259,6 +262,7 @@ pub fn build_plan(facts: &CityFacts, name: &str, commit: Option<&str>) -> Plan {
             quote(Path::new(commit))
         )));
     }
+    plan.steps.push(Step::Rewrite { file: city_destination.join(".beads"), what: format!("routed live session/work work_dir, gc.work_dir, worker_dir and launch selectors: {} -> {}; preserve IDs and historical text", facts.city.display(), city_destination.display()) });
     plan.steps.push(run(format!(
         "gc --city {} config show --validate",
         quote(&city_destination)
@@ -281,6 +285,14 @@ pub fn build_plan(facts: &CityFacts, name: &str, commit: Option<&str>) -> Plan {
         )));
         plan.steps
             .push(run(format!("bd -C {} backup status", quote(&scope))));
+    }
+    for (file, kind, what) in &facts.rewrites {
+        if matches!(kind, RewriteKind::Hook) {
+            plan.steps.push(Step::Rewrite {
+                file: rebase(file, facts, name),
+                what: what.clone(),
+            });
+        }
     }
     plan.steps.push(run(format!(
         "gc --city {} status --json # read back readiness and managed hooks after start",

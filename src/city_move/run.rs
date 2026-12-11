@@ -30,7 +30,7 @@ pub struct RunState {
     hooks: Vec<Hook>,
     mappings: Vec<(PathBuf, PathBuf)>,
     #[serde(default)]
-    discovery: Vec<(usize, String)>,
+    discovery: Vec<(usize, super::harness::Discovery)>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -823,6 +823,8 @@ fn readback_files(j: &Journal, inverse: bool) -> io::Result<()> {
                 }
                 Some(Operation::File { saved, .. }) => file(&current(&saved.path))?,
                 Some(Operation::RepairWorktree { saved, .. }) => {
+                    let current_saved: Vec<_> = saved.iter().map(|s| SavedFile { path: current(&s.path), ..s.clone() }).collect();
+                    if inverse && apply::worktree_gone(&current_saved)? { return Ok(()); }
                     for saved in saved {
                         file(&current(&saved.path))?;
                     }
@@ -841,7 +843,7 @@ fn readback_files(j: &Journal, inverse: bool) -> io::Result<()> {
                         .iter()
                         .find(|(step, _)| *step == index)
                     {
-                        if &super::harness::discovery(path, *kind, mappings)? != expected {
+                        if !super::harness::discovery(path, *kind, mappings)?.retains(expected) {
                             return Err(error("harness discovery selectors differ"));
                         }
                     }
@@ -1156,6 +1158,56 @@ fn restore(
         let _ = writeln!(stdout, "move is {}; nothing to do", run.status);
         return 0;
     }
+    if run.status == "finished" {
+        let preflight = (|| {
+            let head = command("git", &["rev-parse".into(), "HEAD".into()], &j.new_path)?;
+            if head.trim() != run.commit {
+                return Err(error(format!(
+                    "rollback HEAD drift: {}",
+                    j.new_path.display()
+                )));
+            }
+            let changes = command(
+                "git",
+                &[
+                    "--no-optional-locks".into(),
+                    "status".into(),
+                    "--porcelain=v1".into(),
+                    "--untracked-files=no".into(),
+                ],
+                &j.new_path,
+            )?;
+            if !changes.trim().is_empty() {
+                return Err(error(format!(
+                    "rollback tracked checkout drift: {}",
+                    j.new_path.display()
+                )));
+            }
+            for hook in &run.hooks {
+                if hook.state == StepState::Complete {
+                    if let Some(after) = &hook.after {
+                        let bytes = fs::read(&hook.path)
+                            .map_err(|e| error(format!("{}: {e}", hook.path.display())))?;
+                        let current: Value = serde_json::from_slice(&bytes).map_err(|_| {
+                            error(format!("invalid hook JSON: {}", hook.path.display()))
+                        })?;
+                        let expected: Value = serde_json::from_slice(after)?;
+                        if current != expected {
+                            return Err(error(format!(
+                                "rollback hook drift: {}",
+                                hook.path.display()
+                            )));
+                        }
+                    }
+                }
+            }
+            apply::preflight_backward(&j)
+        })();
+        if let Err(e) = preflight {
+            let _ = writeln!(stderr, "rollback preflight: {e}");
+            return 1;
+        }
+    }
     match return_move(&mut j, &journal, locations, stdout) {
         Ok(()) => 0,
         Err(e) => {
@@ -1401,30 +1453,7 @@ fn prepare_hooks(
     addresses: &[AddressChange],
 ) -> io::Result<Vec<Hook>> {
     use std::os::unix::fs::PermissionsExt;
-    fn directories(root: &Path, dirs: &mut BTreeSet<PathBuf>) -> io::Result<()> {
-        if !root.exists() {
-            return Ok(());
-        }
-        if fs::symlink_metadata(root.join(".git")).is_ok() {
-            return directories(&root.join(".gc/agents"), dirs);
-        }
-        for entry in fs::read_dir(root)? {
-            let entry = entry?;
-            if entry.file_type()?.is_dir() {
-                dirs.insert(entry.path());
-                directories(&entry.path(), dirs)?;
-            }
-        }
-        Ok(())
-    }
-    let mut dirs = BTreeSet::from([facts.city.clone()]);
-    for scope in scopes {
-        dirs.insert(scope.old.clone());
-        directories(&scope.old.join(".gc/agents"), &mut dirs)?;
-    }
-    if let Some(worktrees) = &facts.worktrees {
-        directories(worktrees, &mut dirs)?;
-    }
+    let mut dirs = super::observe::hook_directories(facts, scopes.iter().map(|s| s.old.clone()))?;
     for edit in addresses {
         if matches!(
             edit.key.as_str(),

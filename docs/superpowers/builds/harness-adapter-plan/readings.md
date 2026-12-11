@@ -14,7 +14,7 @@ with every prompt, answer, thought, path and tool argument taken out.
    orchestrators (`gemini-pro-orchestrator-neon`, `gemini-pro-orchestrator`,
    `gemini-pro-orchestrator-argon`); Claude Opus 5.5 and Claude Sonnet 5.5 at
    low, medium and high. It lists no GPT model. Fixture:
-   `fixtures/agy-models.out`.
+   `fixtures/agy-models.txt`.
 2. **agy's record of a conversation.** Each conversation keeps
    `brain/<id>/.system_generated/logs/transcript_full.jsonl` under
    `~/.gemini/antigravity-cli/`. A line is a step with `step_index`, `source`
@@ -38,13 +38,17 @@ with every prompt, answer, thought, path and tool argument taken out.
    `last_modified_time`; the crate has no SQLite reader and adds no crate
    (weforge-commons ADR 0014), so `ran` reads `history.jsonl`. Fixture of the
    four line shapes: `fixtures/agy-history-shapes.jsonl`.
-5. **Gas City records an agy session's conversation once.** The prime hook
-   writes the session bead's `session_key` from `ANTIGRAVITY_CONVERSATION_ID`
-   only while the key is empty (`cmd/gc/cmd_prime.go`, the guard on
-   `info.SessionKey`), so a later conversation of the same session bead, after
-   a fresh wake, is not recorded there. The spec's "history of the key Gas City
-   records for the session" therefore holds the first conversation only;
-   `history.jsonl` holds the rest (Decision 10).
+5. **Gas City's key for a session's conversation.** The prime hook writes
+   the session bead's `session_key` from `ANTIGRAVITY_CONVERSATION_ID` only
+   while the key is empty (`cmd/gc/cmd_prime.go`, the guard on
+   `info.SessionKey`); Gas City clears it at a fresh wake, a drain or a reset
+   (`internal/session/chat.go` sets it to the empty string as stale resume
+   metadata), and the next conversation's first call writes it again. The key
+   on the bead at any moment therefore names the conversation then in force,
+   and the store's history of the bead (`bd history <id>`, every version of
+   the issue) names each one in turn. The plan read the guard first and took
+   it for a single capture; the review of this plan corrected it, and
+   Decision 10 reads the key's history.
 6. **Gas City's record of model calls.** `.gc/usage.jsonl` in the city has a
    line per model call of the sessions it runs on Claude Code and Codex, with
    `at`, `model`, `provider`, `session_id`, `run_id`, `worker`, `kind`,

@@ -12,12 +12,13 @@ repository.
 > **For agentic workers:** parts 1, 2, 4, 6, 7, 8 and 9 are rig parts built
 > by the dispatched path (`superpowers-build-from-convoy` over one convoy
 > each, slung by the Mayor) from the build inputs `gc weforge-method derive`
-> makes from this plan. A task's brief is what its bead carries, with this
-> plan's Global Constraints and Decisions. Part 5 is a weforge-method part
+> makes from this plan. A task's bead carries its brief alone (`derive`
+> writes no more into it), and each brief opens by sending its worker to this
+> plan's Global Constraints and Decisions on `main`, which bind it. Part 5 is a weforge-method part
 > worked by a hand in a scratch city, since it diagnoses, patches Gas City and
 > runs live probes. Parts 3 and 10 are in the city's own repository, which
-> is not a rig `derive` reaches: a hand for the city's files and the proofs, the Mayor for every delivery and every act after a
-> merge. Steps use checkbox (`- [ ]`) syntax; each carries only its step's
+> is not a rig `derive` reaches: a hand for the city's files and the
+> proofs, the Mayor for every delivery and every act after a merge. Steps use checkbox (`- [ ]`) syntax; each carries only its step's
 > title, and the step's instruction follows it.
 
 **Goal:** Claude Code, Codex and Antigravity each stand behind one adapter of
@@ -87,8 +88,7 @@ before it has merged and, where it changes a program, been delivered to Babbie
 10. **Part 10, weforge, the deliveries and the proof of done.** The Mayor's
     deliveries after each part, and the three proofs.
 
-**The open Escape Wheel work comes first where work competes** (the
-operator's order of the city's work, wf-x2pk's point 3). The order of the
+**The open Escape Wheel work comes first where work competes** (the operator's order of the city's work, its point 3). The order of the
 builds is the Mayor's; this plan sets only what each part needs before it.
 
 **Between part 5 and part 9 the Mayor reads both sides of a Gemini build's
@@ -104,7 +104,8 @@ Gemini's meter first, and stops when the meter shows it spent.
 
 ## Global Constraints
 
-Every dispatched task carries these in its brief.
+Every task's brief opens by sending its worker here; these and the
+Decisions bind every dispatched task.
 
 - The spec is on weforge-method's `main` at its path once this plan merges. A
   brief that names a passage of it, as "the spec's "The contract"", means that
@@ -139,10 +140,12 @@ Every dispatched task carries these in its brief.
   comment and mail is public: it names the change by its slug,
   `harness-adapter`, never by a store ID, names no path of the operator's
   home, holds no prompt, answer or thought from a harness's record, and holds
-  nothing of the operator's own record. No credential, token or the contents
-  of a sign-in file appear in any argument, fixture, log or answer; an adapter
-  looks at a sign-in file's presence and never reads it, as the meter's
-  readers do today.
+  nothing of the operator's own record. No credential, token or the contents of a sign-in file appear in any
+  argument, fixture, log or answer. An adapter looks at a sign-in file's
+  presence and reads nothing in it, with one exception kept as it is today:
+  Claude Code's adapter keeps the meter's one narrow authenticated reader
+  (`readers::claude_get`, moved), which reads the access token only to send
+  it in that request's header and never prints, logs or returns it.
 - **Every rule is given with its reason,** in the style of the text it joins,
   written with the pack's documentation skill (`weforge-method.documentation`)
   from the spec's declarations and this plan's, and nothing beyond them.
@@ -229,15 +232,17 @@ first needs them. The record is
 | Which kind of read-only Claude Code's print mode gives | `enforced`, by naming only the tools that read, confirmed by a run in Task 10.3 | Decision 5 |
 | Each live probe's budget | Decision 14 | Decision 14 |
 
-Three readings correct the spec's facts, and the plan takes each in:
+Readings that correct or sharpen the spec's facts, and the plan takes each in:
 
 - **A recipe's steps do not name their role** (fact 3). The plan reads the
   role from the steps' order and leaves a run unverified wherever the order
   and the models disagree (Decision 9), which keeps the spec's rule that a
   call whose role the record does not tell leaves the run unverified.
-- **Gas City records an Antigravity session's conversation once** (fact 5).
-  The plan finds a session's later conversations in agy's own `history.jsonl`
-  by the session's directory over the claim's span (Decision 10).
+- **Directory and time do not establish which session ran a conversation.**
+  The spec reads a session's conversations from the key Gas City records and
+  from agy's own records for the session's directory; the plan keeps both,
+  with the key's history first (fact 5) and a directory match counted only
+  where no other session could have made it (Decision 10).
 - **The transcript counts no cache written** for Antigravity (fact 2). `ran`
   reports that kind as absent for this harness, not as zero.
 
@@ -320,7 +325,7 @@ the harness. The verbs' fields:
 | `meters` | `[--allowance <name>]` | `windows`: `allowance`, `window` (`weekly`, `five-hour`), `remaining` (as the harness gives it), `resets_at`, `measured_at`, `samples` (each `remaining` with its `at`), `spread` |
 | `form` | `--model <name> [--effort <e>] [--planner <display>] [--executor <display>] [--provider]` | `model`, `effort` as the harness takes them, `option_defaults` (what a Gas City agent's option defaults hold), `args`, `env`; with `--provider`, `provider` (the TOML of the provider's declaration) |
 | `run` | `--model <name> [--effort] [--planner] [--executor] --prompt-file <path> --timeout <seconds> --read-only <enforced\|instructed> [--not-family <family>] --asked-by <alias> [--piece <bead>]` | `result` (the harness's answer text), `asked`, `ran` (as `ran` gives it), `verification` (`verified`, `not-as-asked`, `unverified`, with `why`), `conversation`, `line` (the record's key) |
-| `ran` | `--session <gc session id> --since <t> --until <t>`, or `--conversation <id>`, or `--host --since <t> --until <t>` | `conversations` (each id with its first and last step's time), `models`: `name`, `family`, `allowance`, `role` where a recipe's, `tokens` (`input`, `output`, `cache_read`, `cache_written`, each absent where the harness does not count it), `calls`; `gaps` (what could not be found) |
+| `ran` | `--session <gc session id> --since <t> --until <t>`, or `--conversation <id>`, or `--host --since <t> --until <t>` | `conversations` (each id with its first and last step's time), `models`: `name`, `effort` (where the harness's record shows one; one model run at two efforts is two entries), `family`, `allowance`, `role` where a recipe's, `tokens` (`input`, `output`, `cache_read`, `cache_written`, each absent where the harness does not count it), `calls`; `gaps` (what could not be found) |
 | `declares` | | `version_checked`, `items`: `item` (`1`, `7a` and so on), `word` (`native`, `other`, `absent`), `means`, `evidence` |
 | `channels` | | `channels`: `name`, `lives`, `disposition` (`kept-from`, `inherits`), `how`, `holds` where inherited |
 | `check` | `[--route <rig>/<role>=<model>] [--hand <harness>] [--seat <seat>]` | `refused` (each `line`, `gap`), `waived` (each `line`, `gap`, `waiver`), `due` (harnesses due the probes) |
@@ -342,12 +347,17 @@ across harnesses (principle 6), and a model the adapter cannot place cannot be
 counted.
 
 **5. Read-only kinds.** Antigravity's `run` gives `instructed` (`--mode
-plan`); Codex's gives `enforced` (`codex exec --sandbox read-only`); Claude
-Code's gives `enforced`, by `--allowedTools` naming only `Read`, `Grep` and
-`Glob` in print mode, where a tool not allowed is refused without a prompt;
-Task 10.3 confirms it with a run that is asked to write a file and leaves
-none. A request for `enforced` of Antigravity is refused. Reason: the spec's
-two kinds, and the one question it left about Claude Code.
+plan`); Codex's gives `enforced` (`codex exec --sandbox read-only`). Claude
+Code's form restricts the tools the run has, not only those it may use
+without asking: `--tools Read,Grep,Glob` names the whole available set, and
+`--strict-mcp-config` with no `--mcp-config` keeps every inherited tool server
+out (`claude --help`, Claude Code as `nix/tools.nix` pins it). It is declared
+`enforced` only once a live run under permissive saved settings, asked to
+write a file, has left none (Task 10.3); until then Claude Code's adapter
+declares it unproved and refuses `--read-only enforced`. A request for
+`enforced` of Antigravity is refused. Reason: the spec's two kinds; the
+review of this plan showed that allowing three tools does not make the
+others unavailable, and that a kind is declared from evidence.
 
 ### Forms and the city's lines
 
@@ -422,34 +432,53 @@ neither leaf's is not as asked; a planner's step whose model is the executor's
 leaf, or an executor's step whose model is the planner's, where the two leaves
 differ, leaves the run unverified, since the record then does not tell its
 role. The first model step must be the planner's leaf, or the run is not as
-asked. The live probe of Task 5.4 runs a recipe with non-default leaves on
-each agy version and checks this reading; where it fails, the adapter declares
-recipes unverifiable and every recipe run ends unverified. Reason: the spec's
+asked. Until the live probe of Task 5.4, which runs a recipe with non-default
+leaves, has shown this reading on the installed agy, the adapter declares it
+unproved and every recipe run ends unverified; Task 5.4 switches it on where
+the probe passes, and the probe is due again on each agy version. Reason: the spec's
 rule, read on the record agy actually keeps.
 
-**10. A session's conversations and starts.** What was asked for a piece is
-collected over the claim's span: the session's starts are its `session.woke`
-events in Gas City's event log (archives included) within the span, with the
-session bead's creation; for each start, the route in force for the session's
-role and rig at that time (`routes-history.jsonl`), the session bead's
-`template_overrides` and the work bead's `opt_model` and `opt_effort` (from
-the bead's history in the store, as they stood at the start). What ran is
-read from every conversation of the session's work directory over the span:
-for Antigravity, `history.jsonl`'s lines whose `workspace` is the session's
-directory and whose `timestamp` falls in the span, with the session bead's
-`session_key` (fact 4, 5); for Claude Code, the transcripts under
-`~/.claude/projects/` whose `cwd` is the directory (Task 7.2); for Codex, the
-rollouts under `$CODEX_HOME/sessions` whose `cwd` is the directory (Task 7.2).
-A start with no conversation beginning between it and the next start is a
-gap, and the run is unverified. Reason: a claim can outlast a conversation
-(the spec's "Verification follows the run"), and Gas City keeps only the
-first.
+**10. A session's conversations and starts.** What was asked for a piece
+is collected over the claim's span. The starts are the session's last start
+at or before the claim, since a worker starts before it claims, and every
+start within the span: `session.woke` events in Gas City's event log
+(archives included) and the session bead's creation. A start is *fresh* where
+it begins a new conversation (the session's wake mode is fresh, or the
+session's key was cleared at it) and a *resume* otherwise. For each start,
+what was asked is the route in force for the session's role and rig at that
+time (`routes-history.jsonl`), the session bead's `template_overrides` and the
+work bead's `opt_model` and `opt_effort`, from the bead's history in the store
+as they stood then.
+
+What ran is read from the conversations the session *owns* over the span. A
+conversation is owned where the session's key names it: the key Gas City
+writes on the session bead from the harness at a conversation's first call,
+cleared at a fresh wake, a drain or a reset and written again at the next
+(fact 5), read from the store's history of the session bead's metadata; and,
+for Antigravity, where agy's `history.jsonl` puts it in the session's
+directory, it began in one of this session's fresh segments, and no other
+session listed over the span had that directory. A conversation found by
+directory alone that another session could have made, or one in the
+directory that no session's key names while it overlaps the span, is a gap,
+never counted (the review of this plan: two sessions, or a person's CLI, can
+share a directory). For Claude Code the transcripts under
+`~/.claude/projects/` and for Codex the rollouts under `$CODEX_HOME/sessions`
+are found the same way, by key first and directory second (Task 7.2). A
+fresh start with no owned conversation beginning after it and before the
+next start is a gap; a resume is met by its conversation continuing after
+it. A gap leaves the run unverified. Reason: a claim can outlast a
+conversation (the spec's "Verification follows the run"), a worker's launch
+precedes its claim, and only ownership, not a shared directory, ties a call
+to a piece.
 
 **11. Tokens.** By kind: `input`, `output`, `cache_read`, `cache_written`.
 Antigravity counts no cache written (fact 2), so its `cache_written` is
 absent. Claude Code's counts are each completed assistant message's `usage`,
-counted once by message id; Codex's are the differences of its cumulative
-`token_count` events within one rollout. An agent a session started is counted
+counted once by message id, with the effort its record shows; Codex's are the
+differences of its cumulative `token_count` events within one rollout, with
+the model and effort of the turn context in force. An effort the record shows
+is compared with the effort asked; a model run at two efforts is two
+entries. An agent a session started is counted
 with the session, its record found as the policy's readers find it today
 (`src/policy/records.rs`). Reason: the spec's "Extended", one reading that
 counts a session's use and the host's alike.
@@ -468,27 +497,34 @@ own provider of the harness (`antigravity`, `codex`). The hand command's
 `weforge-method.<slug>`. Reason: Gas City gives a session its provider from
 its template alone (the spec's "A hand").
 
-**13. Frequencies and bounds.** A line of the record is final ten minutes
-after the run ended with no write to any of its conversations' records in that
-time; a record that changes after its line is final makes the pass append a
-revised line, never drop the change (library record, 4). The meter reads
-hourly, as the capacity-meter order does today; Antigravity's `meters` takes
-three samples per reading, two seconds apart, since agy answers from one of
-two snapshots at random. `login`'s `signed-in` holds for two hours after the
-call that verified it, the table's `stale_hours` in WeForge's city. Reason:
-the spec leaves these to the plan; ten minutes covers a close inside a tool
-call, and two hours is the meter's own staleness.
+**13. Frequencies and bounds.** One function, `record::is_final`, decides
+a line's finality for every writer. A print-mode run's line is final when the
+harness's process has exited and its record has been read, since nothing
+writes to it after. A session's line is final ten minutes after the run ended
+with no write to any of its conversations' records in that time, since a
+close inside a tool call comes before the last usage is written. A record
+that changes after its line is final makes the pass append a revised line,
+never drop the change (library record, 4). The meter reads hourly, as the
+capacity-meter order does today; Antigravity's `meters` takes three samples
+per reading, two seconds apart, since agy answers from one of two snapshots
+at random. `login`'s `signed-in` holds for two hours after the call that
+verified it, the table's `stale_hours` in WeForge's city. Reason: the spec
+leaves these to the plan.
 
 **14. The probes' budget.** `prove` refuses to start on Antigravity without
-`--budget <points>`, reads Gemini's weekly window before it starts, stops
-before an item whose start would leave less than the budget unspent, and
-reports `spent` from a reading after. A full set of probes for one seat on
-Antigravity is budgeted at two points of the weekly window of the allowance it
-draws on; a recipe probe at one. On Claude Code and Codex the probes run only
-in Task 10.3, at one point of the weekly meter each. No probe
-starts during a crafting circle. Reason: the spec's "The live probes", run
-"inside a budget stated from the meter before they start", and the Mayor's
-rule of 2026-12-08.
+`--budget <points>`. A point is one percentage point of the weekly window of
+the allowance the probes draw on. `prove` reads that window before its first
+item; `spent` is the share used now less the share used then, read after
+each item. Before each item, where `spent` plus the item's reserve (half a
+point; one point for a recipe) exceeds the budget, that item and every one
+after are `skipped` with the arithmetic. The budget belongs to one
+invocation; a task that runs several states each one's on the bead and keeps
+their sum within the task's. A full set of probes for one seat on
+Antigravity is budgeted at one point, a recipe probe at one. On Claude Code
+and Codex the probes run only in Task 10.3, at one point of the weekly meter
+each. No probe starts during a crafting circle. Reason: the spec's "The live
+probes", run "inside a budget stated from the meter before they start", and
+the Mayor's rule of 2026-12-08.
 
 **15. Which steps are reviews, and the verdict.** A part's reviews are the
 closed beads of its workflow (`gc.root_bead_id`) whose `gc.run_target` is a
@@ -499,9 +535,9 @@ attempt whose `code_review.verdict` is `done`; each lane's verdict is
 `code_review.review_verdict` and `code_review.gap_verdict` of that attempt;
 *accepted in the first round* where that attempt is 1, *accepted after n
 returns* with n the attempt less one, *not accepted* where the workflow closed
-with no `done`. The revision is the head the build proposed, from the forge's
-record of the proposal, since the store names none for a round (fact 7); a
-round that returned carries no revision. A hand's charge takes its verdict
+with no `done`. The revision a round judged is `unavailable` for a build, since neither the
+store nor the review report names it (fact 7), and the line says so rather
+than borrow the proposal's later head. A hand's charge takes its verdict
 from the forge contract's `reviews` of its proposal, which names the head it
 judged. Any other formula yields `unavailable` until a mapping is written for
 it. Reason: the spec's "Review's verdict", on the fields the store holds.
@@ -588,6 +624,10 @@ through `run`.
 
 **Brief:**
 
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
+
 The program's frame (the spec's "`weforge-harness`" and "The contract"; this
 plan's Decisions 1 to 3). `src/harness/mod.rs` defines `Adapter`, `open`,
 `HARNESSES`, `Ctx` and `HarnessError` as Decision 2 gives them, and the answer
@@ -655,9 +695,13 @@ Commit: `Add weforge-harness, the harness contract's program, with each adapter'
 
 **Files:**
 - Modify: `src/harness/claude.rs`, `src/harness/codex.rs`, `src/harness/antigravity.rs`, `src/harness/mod.rs`, `src/capacity/models.rs`, `src/capacity/readers.rs`, `tests/harness.rs`, `tests/capacity_models.rs`
-- Create: `tests/fixtures/harness/agy-models.out` (from the plan's `fixtures/agy-models.out`)
+- Create: `tests/fixtures/harness/agy-models.txt` (from the plan's `fixtures/agy-models.txt`; a `.out` name is ignored by the host's git)
 
 **Brief:**
+
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
 
 `models` and `form` (the spec's table of verbs, its first rule, "`form` never
 emits a form the harness would replace"; Decisions 4 and 6).
@@ -736,20 +780,29 @@ Commit: `Give each harness's adapter its models and the one form that starts exa
 
 **Brief:**
 
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
+
 `login`'s four states (the spec's "`login` tells four states"; Decision 13's
 two hours). Each adapter first looks for its program on `PATH` and for its
 stored sign-in's presence: no program, or no sign-in ever stored, is `absent`.
 A stored sign-in is `configured` until a call that generates nothing shows it
 working:
 
-- Claude Code: the usage call the meter makes today
-  (`readers::claude_get` on the OAuth usage endpoint); 200 is `signed-in` at
-  now, 401 `signed-out`, anything else `configured`.
-- Codex: no call generates nothing, so the adapter reads the newest completed
-  model call in its session files (as `readers::codex` finds them): one within
-  two hours is `signed-in` at its time, else `configured`; `codex login
-  status` saying it is not logged in is `signed-out`. The adapter declares
-  item 11 `other`, naming this means.
+- Claude Code: the usage call the meter makes today (`readers::claude_get` on
+  the OAuth usage endpoint, the one narrow reader the Global Constraints keep);
+  200 is `signed-in` at now, 401 `signed-out`, anything else, an unreadable
+  credentials file among them, `configured`.
+- Codex: Codex has no call that generates nothing, which the spec's
+  `signed-in` asks for. The adapter reads the newest completed model call in
+  its session files (as `readers::codex` finds them): one within two hours is
+  `signed-in` at its time, else `configured`; `codex login status` saying it is
+  not logged in is `signed-out`. This departs from the spec's definition, and
+  the plan says so (Answered from the spec's silence): a sign-in revoked after
+  such a call reads `signed-in` for up to two hours. Without it no Codex route
+  could ever be written. The adapter declares item 11 `other`, naming this
+  means.
 - Antigravity: the reading of the meter (`agy --output-format json --log-file
   /dev/null -p /usage` with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true` and the
   meter's bound), whose `SUCCESS` is `signed-in` and whose authentication
@@ -762,8 +815,10 @@ it plainly; each declares item 11's lapse `absent`). The sign-in files are
 looked at for presence alone, never read, as the meter's readers do.
 
 Tests: shared `login_is_absent_without_the_program_or_a_stored_sign_in`,
-`a_stored_sign_in_alone_is_configured`, `no_sign_in_file_is_ever_read` (the
-file is unreadable, mode 000, and the answers are unchanged); per harness, the
+`a_stored_sign_in_alone_is_configured`, `no_answer_or_call_carries_a_sign_in_s_contents`
+(a made-up token in each sign-in file appears in no answer, no argument of the
+call log and no line written; for Antigravity and Codex the file is mode 000
+and the answers are unchanged); per harness, the
 call that verifies and the answer for each of its outcomes, from canned
 answers (`claude` through a stand-in for `curl` as `tests/capacity_meter.rs`
 does, `agy` from `tests/fixtures/capacity/agy-usage.json` and its error form).
@@ -785,6 +840,10 @@ Commit: `Tell each harness's sign-in in four states, a stored credential never c
 - Modify: `src/harness/antigravity.rs`, `src/capacity/table.rs`, `src/capacity/readers.rs`, `src/capacity/readings.rs`, `src/capacity/meter.rs`, `tests/capacity_meter.rs`, `tests/capacity_table.rs`, `tests/harness.rs`
 
 **Brief:**
+
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
 
 The meter of each allowance (the spec's item 13 for Antigravity and "The
 capacity table's two keys"; Decision 13).
@@ -848,6 +907,10 @@ Commit: `Read both of Antigravity's allowances through its adapter, and let a ta
 
 **Brief:**
 
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
+
 What ran, from agy's own record (the spec's item 16 and "What ran is reported
 from the harness's own record"; Decisions 9, 10 and 11; facts 2 to 5, 9).
 
@@ -856,11 +919,15 @@ from the harness's own record"; Decisions 9, 10 and 11; facts 2 to 5, 9).
 and count each step with a `model` once: its model, family and allowance (by
 Decision 4), its role where the conversation is a recipe's (Decision 9), and
 its `input`, `output` and `cache_read` tokens, `cache_written` absent.
-`--session <gc session id> --since --until`: read `gc session list --state all
---json` for the session's `work_dir`, `session_key` and `provider`; the
-conversations are the `session_key` and every `conversationId` of
-`history.jsonl` whose `workspace` is the `work_dir` and whose `timestamp`
-falls in the span; each is read as above, its steps within the span. `--host
+`--session <gc session id> --since --until`: read `gc session list --state
+all --json` for the session's `work_dir`, `provider` and current
+`session_key` (the listing the supervisor serves carries them; reduce a
+fixture from a real listing, never write one by hand), the session key's
+history from `bd history <session bead>`, and the other sessions listed over
+the span with their directories; the conversations are those the session owns
+by Decision 10, each read as above, its steps within the span, and every
+other conversation of `history.jsonl` in the directory over the span is
+named in `gaps`. `--host
 --since --until`: every conversation of `history.jsonl` with a line in the
 span, and every `brain/` directory whose transcript has a step in the span,
 counted once. A conversation named and not found, or a transcript that cannot
@@ -892,10 +959,12 @@ Tests, from the fixtures in a temporary `HOME`: `a_single_model_conversation_rep
 `gemini-4-neon-high`, executor `gemini-4-hydrogen-high`),
 `a_step_out_of_its_role_leaves_the_recipe_unverified` (the fixture edited so a
 step before `exit_plan_mode` names the executor's model),
-`a_session_s_conversations_are_found_by_its_directory_and_span` (two
-conversations in `history.jsonl` for the session's directory, one outside the
-span, one for another directory; the session listing from a canned `gc`
-answer), `a_missing_transcript_is_a_gap`, `the_host_reading_counts_each_conversation_once`,
+`a_session_s_conversations_are_those_it_owns` (two keys in the bead's
+history, one conversation outside the span, one for another directory),
+`a_directory_shared_with_another_session_is_a_gap_not_a_count` (two sessions
+listed with one directory over overlapping spans),
+`a_resume_is_met_by_its_conversation_continuing`,
+`one_model_at_two_efforts_is_two_entries`, `a_missing_transcript_is_a_gap`, `the_host_reading_counts_each_conversation_once`,
 `ran_reports_no_model_it_did_not_read` (no field of the answer holds a model
 absent from the fixture), and `channels_names_every_channel_without_reading_a_secret`.
 
@@ -919,6 +988,10 @@ Commit: `Report what ran in Antigravity from agy's own record, and declare its c
 
 **Brief:**
 
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
+
 A print-mode run that is shown to count (the spec's "`run` is how a review by
 another family is run and shown to count", item 15 and "The record of what
 ran"; Decisions 5, 8 and 9).
@@ -934,14 +1007,19 @@ refused `no-record`, since a run that leaves no record cannot be shown to
 count.
 
 `run` (Antigravity): read the prompt from `--prompt-file`; check the form with
-`form` (a recipe's leaves named); mint the key; append a pending line (`final:
-false`, `asked`, `asked_by`, `piece`, `asked_at`); run `agy --mode plan
+`form` (a recipe's leaves named); mint the key; append a pending line (`final: false`, `asked`, `asked_by`,
+`piece`, `asked_at`, `pid`, and `prompt_sha256`, the prompt's hash, which
+ties the line to its conversation durably: the pass of Task 9.1 finds a
+pending print run's conversation, where `run` died before its end, as the
+transcript begun in the run's window whose first user step hashes the same,
+reading that step only to hash it); run `agy --mode plan
 --output-format json --print-timeout <seconds>s <form args> -p <prompt>` with
 stdin from `/dev/null`, `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true`, its working
 directory the caller's, bounded by the timeout and thirty seconds more; read
 `conversation_id` and `response` from its answer; read `ran --conversation`;
 compare with what was asked (Decision 9 for a recipe; a single model's every
-step its slug); append the final line. The answer gives `result` only where
+step its slug); append the line, final by `record::is_final` (Decision 13)
+since agy has exited. The answer gives `result` only where
 the run is `verified` and no model of `--not-family`'s family ran; a model of
 that family ends as a refusal `same-family` naming the models, a differing
 model as `not-as-asked` naming both, an unread record as `unverified`, each
@@ -961,7 +1039,8 @@ answer hook or by the call order in the log), `a_verified_run_answers_its_result
 `enforced_read_only_is_refused_for_antigravity`, `no_run_without_a_record`,
 `the_conversation_is_taken_out_of_the_list_only_after_its_line_is_final` (call
 order: final line, `--dry-run`, then the clean, with exactly the run's id),
-`no_run_ever_passes_effort` (no `--effort` in any call).
+`no_run_ever_passes_effort` (no `--effort` in any call),
+`the_pending_line_carries_what_finds_its_conversation_later`.
 
 Verify: `cargo test --test harness`, clippy, fmt.
 
@@ -982,6 +1061,10 @@ Commit: `Run a print-mode review in Antigravity that counts only where agy's rec
 
 **Brief:**
 
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
+
 `check` (the spec's "What a seat needs, and the check"; Decisions 12 and 16).
 
 `needs.toml` holds the four seats and their needs as the spec's table gives
@@ -999,7 +1082,10 @@ today, and each gets its waiver with its reason; the city's files themselves
 are not read by the test.
 
 `check::run(ctx, request) -> Answer` reads the city's resolved configuration
-(`gc config show --json` through `ctx`, as `weforge-policy check` reads it) and its capacity table,
+(`gc config show` through `ctx`, as TOML: its JSON form drops a provider's
+`options_schema`, `flag_template` and `flag_args`, which Gas City tags
+`json:"-"`, and the check needs them; reduce the fixtures from a real
+`gc config show` of a scratch city) and its capacity table,
 and for each agent and provider, or only the line `--route`, `--hand` or
 `--seat` names, gives the seat (an agent of a provider named `hand*` is a
 hand; the Mayor's and the liaison's are standing; any other agent a worker),
@@ -1018,8 +1104,9 @@ the harness (its provider's builtin), and refuses, naming the gap:
 - an Antigravity provider or agent whose arguments name `--settings` (the
   spec's item 1: the trust flag is then left out);
 - a provider whose declaration would let Gas City write a form `form` refuses
-  (for Antigravity: an effort option whose any choice renders an argument, or
-  an open effort option);
+  (for Antigravity: an effort option that is open or has a choice that renders
+an argument, read from the declared provider merged by key over what the
+adapter knows of the builtin, whose effort option is open);
 - an agent with a `start_command` of its own, which stands outside the
   contract.
 
@@ -1052,6 +1139,10 @@ Commit: `Check every line of a city's configuration against what its harness can
 - Modify: `commands/route/help.md`
 
 **Brief:**
+
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
 
 The lines that move a role (the spec's "A build's roles" and "Another
 family"; Decisions 6 and 7).
@@ -1117,6 +1208,10 @@ Commit: `Write and check every route through the harness adapters, keeping each 
 
 **Brief:**
 
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
+
 The pack's record of the decision (the spec's "The records", "The pack"), in
 the series' form: the contract's two halves, the session's in Gas City's
 provider layer and the city's in `weforge-harness` with one adapter per
@@ -1176,6 +1271,10 @@ so it is recorded where the forge contract's is (the spec's "The records",
 
 **Brief:**
 
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
+
 Write the record in the series' form, beside ADR 0020 (the forge contract)
 and after ADR 0040 (a piece of work is reviewed by a model of another family),
 which it cites: the three words (harness, allowance, family), the nineteen
@@ -1226,6 +1325,10 @@ is the Mayor's (the spec's "Left to the Mayor").
 
 **Brief:**
 
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
+
 In the city's repository, on a branch of the change: in `capacity.toml`, the
 `gemini` entry gains `harness = "antigravity"` and `allowance = "gemini"`
 (its `reader` stays, and agrees); a new entry `[providers.antigravity-3p]`
@@ -1268,6 +1371,10 @@ scratch city's stand-in recorded no `--effort`.
 **Covers:** 2
 
 **Brief:**
+
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
 
 Read Gemini's meter (the card's `gemini` and `antigravity-3p` lines) and state
 on the epic the budget: one point of the weekly window of the allowance the
@@ -1328,6 +1435,10 @@ real.
 
 **Brief:**
 
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
+
 The probes' frame (Decision 14). A scratch city is one whose root holds the
 file `.weforge-scratch`, which the person who makes it writes; `prove`
 refuses any other city `not-scratch`, and refuses one that `gc supervisor`'s
@@ -1337,11 +1448,11 @@ the pack imported as WeForge's city imports it, the marker written, the
 supervisor started for it, and how to tear it down.
 
 `prove` reads the seat's needs (Task 1.7's `needs.toml`) and the adapter's
-`declares`; the items to probe are the needs, or `--item`'s alone. On
-Antigravity it reads the allowance's weekly window through `meters` first,
-refuses without `--budget`, and before each item compares the reading taken
-after the previous one with the budget: an item whose start would leave less
-than the budget unspent is `skipped` with that reason, as is every item after.
+`declares`; the items to probe are the needs, or `--item`'s alone. On Antigravity it refuses without `--budget` and keeps the budget by
+Decision 14's arithmetic: the allowance's weekly window read through `meters`
+before the first item and after each, `spent` the difference in points, and
+an item skipped, with every one after, where `spent` plus its reserve would
+exceed the budget.
 It starts one session of the seat (`gc session new <template> --alias
 prove-<harness>-<seat> --no-attach` in the scratch city, the template the
 pack's for the seat on that harness: a pool worker's for `worker`, the hand's
@@ -1363,7 +1474,9 @@ the evidence `declares` cites.
 Tests in `tests/harness_prove.rs`, with `gc`, `agy` and `bd` as the test
 double over a temporary scratch city: `a_city_without_the_marker_is_refused`,
 `the_caller_s_own_city_is_refused`, `antigravity_needs_a_budget`,
-`an_item_past_the_budget_is_skipped_with_every_one_after`,
+`an_item_past_the_budget_is_skipped_with_every_one_after` (readings of 40.0,
+40.4 and 40.9 percent with a budget of one point skip the third item and
+after), `a_recipe_item_reserves_a_whole_point`,
 `the_session_is_closed_after_a_failure`, `an_item_that_outlasts_its_bound_fails_naming_what_was_missing`,
 `the_answer_is_written_beside_the_scratch_city`.
 
@@ -1384,6 +1497,10 @@ Commit: `Add prove's frame: one session of a seat in a scratch city, inside a bu
 - Modify: `src/harness/prove.rs`, `tests/harness_prove.rs`
 
 **Brief:**
+
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
 
 One function per item, each giving its evidence:
 
@@ -1439,15 +1556,23 @@ Commit: `Probe what a session shows in its own turns: its start, prime, mail, sk
 
 **Brief:**
 
-- **4, a nudge opens a turn in an idle session.** `prove` waits until `gc
-  session list --json` shows the session idle with a `last_active` at least
-  ninety seconds old and `ran` shows no model call since, then sends a nudge
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
+
+- **4, a nudge opens a turn in an idle session.** `prove` waits until the API's `activity` shows the session idle and the listing's `last_active`
+is at least ninety seconds old, and `ran` shows no model call since, then sends a nudge
   (`gc session nudge`) asking for a token in `.weforge-prove/4.json`, and
   sends nothing else: within five minutes a new model call must appear in
   `ran` and the file must hold the token. It records the delivery Gas City
   reported (live or queued).
 - **8a to 8e, the controller's reading.** `gc session list --json`'s `state`
-  and `last_active` at the moments the probe makes: ready (after the start,
+  is the session's lifecycle (`active`, `closed`), not its turn, so the probe
+  reads the controller's own reading of a turn from the supervisor's API
+  session resource (its `activity` field, through `src/supervisor_api.rs`'s
+  client; confirm the field and its values from Gas City 1.5.1's
+  `internal/api` before writing, and reduce a fixture from a real answer),
+  with the listing's `last_active`, at the moments the probe makes: ready (after the start,
   before any nudge), busy (during the turn item 4 opens), idle with its last
   activity (item 4's wait), waiting on a prompt (a second session of the
   same template started with the provider's trust or approval dialog left to
@@ -1531,13 +1656,18 @@ adapter", first paragraph); the part does not land a waiver in its place.
 
 **Brief:**
 
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
+
 Make the scratch city by `gc weforge-method harness prove --help`'s recipe,
 on the pack's delivered build, with the `antigravity` provider declared as
 WeForge's city declares it after part 3 and the worker's and the hand's
-templates on it. Read the meter and state on the part's bead the part's whole
-budget (six points of Gemini's weekly window at most) and this task's (two).
-Run `prove --seat worker --harness antigravity --budget 2` and the same for
-`hand`. Record on the bead each item's result and the evidence file's path,
+templates on it. Read the meter and state on the part's bead the part's whole budget (six points of Gemini's
+weekly window at most) and this task's (two, one for each seat). Run `prove
+--seat worker --harness antigravity --budget 1` and `prove --seat hand
+--harness antigravity --template <the scratch city's hand agent on
+antigravity> --budget 1`. Record on the bead each item's result and the evidence file's path,
 and keep the evidence files under the scratch city until the part merges.
 
 Verify: two evidence files exist, each naming agy 1.5.20 and every item of its
@@ -1555,6 +1685,10 @@ seat, item 4 among them.
 - Modify: `nix/gascity-series.txt`, and `nix/gascity-main/series.txt` with its own copy where the patch applies to the main line's base; `docs/upstream/departures.md`, `docs/upstream/README.md`
 
 **Brief:**
+
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
 
 Establish why neither Gas City's queued nudge nor its execution backstop
 wakes an idle Antigravity session (the spec's item 4; the surveys:
@@ -1596,6 +1730,10 @@ Commit: `Wake an idle Antigravity session with a nudge, by a patch of the series
 
 **Brief:**
 
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
+
 Gas City projects an agent's tool servers for Claude Code (`.mcp.json`) and
 Codex (`.codex/config.toml`) and not for Antigravity
 (`internal/materialize/mcp_project.go`). agy's own form is a plugin in the
@@ -1626,6 +1764,10 @@ Commit: `Give an Antigravity session the tools its city declares, by a patch of 
 
 **Brief:**
 
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
+
 Settle each, in the scratch city, inside the task's budget (two points), and
 write each fact into `skills/harnesses/agy.md` with how it was established
 and on agy 1.5.20, as the skill's rule says:
@@ -1652,9 +1794,10 @@ and on agy 1.5.20, as the skill's rule says:
   `run` and in the record's pass from part 9.
 - The recipe's roles (Decision 9): a print-mode run of Orchestrator (Neon)
   with planner Gemini 4 Carbon (Medium) and executor Claude Sonnet 5.5 (Low),
-  which are not the defaults, through `run`; its record must attribute each
-  step to its leaf by Decision 9's reading. Where it does not, the adapter
-  declares recipes unverifiable.
+  which are not the defaults, through `run`; its record must attribute each step to its leaf by Decision 9's reading.
+Where it does, switch the adapter's reading of a recipe on, its declaration
+citing the evidence; where it does not, it stays off and every recipe run
+ends unverified.
 
 Verify: each fact is in the agy file with its version; the probes named
 answer as the file says.
@@ -1673,6 +1816,10 @@ Commit: `Settle what the Antigravity adapter was to try, and record each fact wi
 - Modify: `src/harness/antigravity.rs`, `tests/harness.rs`, `tests/harness_check.rs`, `docs/upstream/departures.md`
 
 **Brief:**
+
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
 
 Bring the Antigravity adapter's `declares` to the evidence: each item `native`
 or `other` with its means and the evidence file's name, or `absent` where its
@@ -1724,16 +1871,22 @@ Antigravity by its line (the spec's "A hand"; Decision 12).
 
 **Brief:**
 
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
+
 `pack.toml` gains `[providers.hand-antigravity]` with `base = "antigravity"`,
 `command = "weforge-launch"`, `args = ["agy"]`, `path_check = "agy"`, and a
 comment in the style of `[providers.hand]`'s on why it is named for its agent
 and why its base is the city's own provider. `agents/hand-antigravity/agent.toml`
 is `agents/hand/agent.toml` with `provider = "hand-antigravity"` and without
 `prompt_mode`, so that the session takes the builtin's own way of passing a
-prompt (`--prompt-interactive`). Its prompt is the hand's own: the two agents
-share one prompt file where Gas City allows it (an agent's `prompt` key
-naming `../hand/prompt.template.md`); otherwise a test holds the two files
-equal.
+prompt (`--prompt-interactive`). Its prompt is the hand's own: the agent's `prompt_template` names
+`../hand/prompt.template.md` (Gas City's field; read how a pack agent's
+`prompt_template` path resolves in Gas City 1.5.1's `internal/config` before
+writing, and where it cannot leave the agent's directory, make
+`agents/hand-antigravity/prompt.template.md` a link to the hand's file that
+the pack's copy keeps).
 
 The launcher's naming moves behind the adapters: `launch::arguments` asks the
 program's adapter (`harness::open` by the program's name, `agy` mapping to
@@ -1746,7 +1899,8 @@ Code's and Codex's until Task 7.4; for `agy` it changes nothing.
 Tests in `tests/launch.rs`: `an_antigravity_hand_gets_agy_s_naming_and_no_claude_flag`,
 `a_claude_hand_is_started_as_today` (today's cases, unchanged), and in
 `tests/pack.rs`: `every_hand_provider_is_named_for_its_agent_and_checks_its_program`,
-`the_hands_share_one_prompt`.
+`the_hands_share_one_prompt_file` (both agents' prompt resolves to the same
+path; no test compares the prompt's words).
 
 Verify: `cargo test --test launch --test pack --test hand`, clippy, fmt.
 
@@ -1766,6 +1920,10 @@ Commit: `Declare the hand on Antigravity, started through the launcher in agy's 
 
 **Brief:**
 
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
+
 `Args` gains `harness: Option<String>`. `resolve_target`'s template is
 `weforge-method.hand` for `claude` or no `--harness`, and
 `weforge-method.hand-<harness>` for another, at the city or `<rig>/` as now;
@@ -1778,14 +1936,16 @@ refused: a session keeps its harness for its life. Where the city's table has
 the policy's shape, the kind's line decides the harness, and `--harness`
 against it is refused as `--kind` against a phase is; the refusal at today's
 `plan_start` that a hand starts in Claude Code becomes "the kind's line names
-<harness>, and `--harness` was <other>" only where they differ, and a kind
-whose line names Antigravity starts the Antigravity hand. The help gives the
+<harness>, and `--harness` was <other>" only where they differ, and a kind whose line names Antigravity is refused, naming the harness
+contract's Task 7.4, until the policy's fragment declares the Antigravity
+provider and the launcher rewrites its model there; Task 7.4 lifts it. The help gives the
 form and the refusal.
 
 Tests in `tests/hand_command.rs`: `a_hand_starts_on_antigravity_by_its_line`
 (the `gc session new` call names `weforge-method.hand-antigravity`),
 `a_refused_hand_names_the_harnesses_that_can_serve`, `no_harness_starts_claude_code_as_today`,
-`an_open_session_keeps_its_harness`, `the_kind_s_line_decides_in_the_policy_s_shape`.
+`an_open_session_keeps_its_harness`, `the_kind_s_line_decides_in_the_policy_s_shape`,
+`a_kind_on_antigravity_is_refused_until_the_policy_declares_it`.
 
 Verify: `cargo test --test hand_command --test hand --test launch`, clippy,
 fmt; then `nix flake check` (detached and locked), which passes.
@@ -1840,6 +2000,10 @@ pass unchanged, except where a test names the module that moved.
 
 **Brief:**
 
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
+
 `readers::claude` and `readers::codex` move into the two adapters as their
 `meters` (windows as Decision 3 gives them, with `remaining` and the windows
 each harness reports today), and `readers::read` becomes the meter's call of
@@ -1870,6 +2034,10 @@ Commit: `Read Claude Code's and Codex's meters through their adapters`.
 
 **Brief:**
 
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
+
 `ran`'s three queries for the two harnesses (Decisions 10 and 11; the spec's
 "Extended"). Claude Code: the transcripts under `~/.claude/projects/` whose
 first line's `cwd` is the session's directory, and for `--host` every one
@@ -1882,12 +2050,17 @@ the rollouts under `$CODEX_HOME/sessions` (`~/.codex/sessions` by default)
 whose `session_meta`'s `cwd` is the directory; each `token_count` event's
 cumulative totals read as differences from the one before in the same
 rollout, assigned to the model of the turn context in force, a spawned
-agent's rollout counted with its parent as `records::codex` joins them. A
-reading keeps, per file, the byte offset it ended at in
-`<city>/.gc/weforge-harness/ran-cursor.json`, and takes up from it, so a
-lookup never walks the whole tree twice; the cursor is written by one atomic
-rename with the reading it belongs to (library record, 2), and a file shorter
-than its cursor is read again from its start. `policy::records` keeps its
+agent's rollout counted with its parent as `records::codex` joins them. A reading keeps a cache, `<city>/.gc/weforge-harness/ran-cache/<harness>.json`:
+for each file read, its byte offset, its length and modification time, the
+parser's state at the offset (for Codex the last cumulative counters and the
+model and effort of the turn context in force), and every call parsed from
+it (its id, time, model, effort and tokens by kind). A reading parses only
+what lies past each file's offset, adds the new calls, and answers any span
+from the cached calls, so a second or an overlapping query answers the same
+as the first; the cache is written by one atomic rename with everything it
+holds (library record, 2). A file shorter than its offset, or changed below
+it, is parsed again from its start, its cached calls replaced. A call is
+keyed by its message or event id, so a file read twice counts it once. `policy::records` keeps its
 present functions for the audit, calling the adapters' readers where they
 are the same reading.
 
@@ -1905,7 +2078,9 @@ record of model calls (its transcript's model and tokens, fact 2), with the
 note that nothing durable records what a session was finally started with.
 
 Tests: shared `ran_counts_each_call_once_by_kind`, `a_sub_agent_is_counted_with_its_session`,
-`a_reading_takes_up_where_the_last_ended`, `an_incomplete_call_is_not_counted`;
+`a_reading_takes_up_where_the_last_ended`,
+`a_repeated_or_overlapping_query_answers_the_same`,
+`a_truncated_file_is_read_again_from_its_start`, `an_incomplete_call_is_not_counted`;
 for Codex `cumulative_counters_are_read_as_differences`; and
 `ran_agrees_with_gas_city_s_record_for_the_same_session` (the fixtures: equal
 models and tokens by kind, or the difference named).
@@ -1930,24 +2105,40 @@ Commit: `Report what ran in Claude Code and Codex from each harness's own record
 
 **Brief:**
 
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
+
 `run` as Task 1.6 built it for Antigravity, with each harness's print form:
 Claude Code `claude -p --model <m> --effort <e> --output-format json
---allowedTools Read,Grep,Glob <prompt>` with stdin from `/dev/null`, its
-read-only `enforced` (Decision 5), its conversation the answer's
-`session_id`; Codex `codex exec --model <m> -c model_reasoning_effort=<e>
+--session-id <uuid> --tools Read,Grep,Glob --strict-mcp-config <prompt>` with
+stdin from `/dev/null`, the session id minted before the run and kept in the
+pending line, which ties the line to its transcript durably; its read-only
+`enforced` refused until Task 10.3 has proved it (Decision 5), so a run asks
+`instructed` until then; Codex `codex exec --model <m> -c model_reasoning_effort=<e>
 --sandbox read-only --json <prompt>` with stdin from `/dev/null` (the codex
 file's form), its conversation the rollout it names. Each writes the pending
 line first and the final line from `ran --conversation`, refuses a run of the
-family to avoid, and gives `result` only where verified. `channels`: Claude Code's own
-memory (`inherits`, turned off for the liaison by `CLAUDE_CODE_DISABLE_AUTO_MEMORY`),
-its saved settings and its global skills and agents under `~/.claude/`
-(`inherits`, with the names they hold); Codex's saved configuration and its
-session files under `CODEX_HOME` (`inherits`, with names).
+family to avoid, and gives `result` only where verified. `channels`, item 18 in full for each, every channel with its disposition and
+how. Claude Code: the sign-in (`inherits`, the city has no other); the saved
+default model and effort (`kept-from`: every form names them); its own memory
+(`inherits`, turned off for the liaison by `CLAUDE_CODE_DISABLE_AUTO_MEMORY`);
+its saved settings and permissions, global skills, agents and tool servers
+under `~/.claude/` (`inherits`, with the names they hold; a print-mode run
+keeps tool servers out by `--strict-mcp-config`); its conversation history
+(`inherits`); remote control's process (`kept-from`: a city session is its
+own). Codex: the sign-in (`inherits`); the saved default model and effort in
+`config.toml` (`kept-from`: every form names them); the rest of its saved
+configuration, profiles and tool servers (`inherits`, with names); its
+session files under `CODEX_HOME` (`inherits`).
 
 Tests: shared `a_run_writes_a_pending_line_before_it_starts`,
 `a_run_of_the_family_to_avoid_is_refused_and_recorded`,
-`a_verified_run_answers_its_result`, `channels_names_every_channel_without_reading_a_secret`
-over all three harnesses.
+`a_verified_run_answers_its_result`,
+`channels_gives_every_channel_a_disposition` (the sign-in, the saved default
+model, memory, global configuration and history each present with a
+disposition, for each harness), `channels_names_every_channel_without_reading_a_secret`
+over all three harnesses, and for Claude Code `enforced_is_refused_until_proved`.
 
 Verify: `cargo test --test harness`, clippy, fmt.
 
@@ -1963,10 +2154,14 @@ Commit: `Run a print-mode review in Claude Code or Codex that counts only where 
 **Covers:** 4
 
 **Files:**
-- Modify: `src/harness/mod.rs`, `src/harness/claude.rs`, `src/harness/codex.rs`, `src/harness/antigravity.rs`, `src/policy/fragment.rs`, `src/policy/admit.rs`, `src/policy/run.rs`, `src/policy/shell.rs`, `src/policy/mod.rs`, `src/launch.rs`, `src/capacity/routes.rs`
+- Modify: `src/harness/mod.rs`, `src/harness/claude.rs`, `src/harness/codex.rs`, `src/harness/antigravity.rs`, `src/policy/fragment.rs`, `src/policy/admit.rs`, `src/policy/run.rs`, `src/policy/shell.rs`, `src/policy/mod.rs`, `src/policy/audit.rs`, `src/launch.rs`, `src/capacity/routes.rs`, `src/hand.rs`
 - Test: `tests/policy_fragment.rs`, `tests/policy_admit.rs`, `tests/policy_run.rs`, `tests/policy.rs`, `tests/launch.rs`, `tests/capacity_route.rs`
 
 **Brief:**
+
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
 
 The trait gains `fn policy(&self) -> PolicyForm`, the data each policy door
 needs and nothing else:
@@ -1997,7 +2192,15 @@ entries name through their harness, asking `form --provider` and `policy()`;
 the output for a table of Claude Code and Codex is byte for byte today's. The
 shell guard's `claude | codex` match asks every adapter's `commands` and
 `no_session`; `admit`'s branches on `provider == "claude"` ask the adapter's
-`agent_tool`; `policy run` runs through the adapter's `run` (Task 7.3). The launcher's
+`agent_tool`; `policy run` keeps what it does today, a launch that validates its trailing
+arguments, sets the policy's defaults and replaces itself with the harness,
+keeping the harness's exit status: its argument validation and launch
+construction move behind `PolicyForm` as `launch: fn(&Resolved, &[OsString])
+-> Result<Vec<OsString>, String>`, and it is not the print-mode `run`.
+`policy audit`'s choice of reader by harness and its reading of `CODEX_HOME`
+(`src/policy/audit.rs`) ask the adapters' `ran` readers; the route tool's
+reading of a Codex resume command's model flag (`routes::override_model` and
+`override_check`) asks the Codex adapter. The launcher's
 `with_policy` asks `form` for the model and effort arguments. The route
 tool's refusal of an Antigravity assignment in the policy's shape (Task 1.8)
 is removed.
@@ -2030,6 +2233,10 @@ Commit: `Ask the harness adapters at every door of the policy and the launcher`.
 
 **Brief:**
 
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
+
 `[providers.hand-codex]` and `agents/hand-codex/` as Task 6.1 made the
 Antigravity hand's, with `args = ["codex"]`, `path_check = "codex"`, the
 prompt passed as Codex's builtin passes it, and Codex's `hand_start` naming
@@ -2060,9 +2267,13 @@ Commit: `Declare the Codex hand, and start a hand on the city's own harness when
 
 **Files:**
 - Create: `tests/one_harness_path.rs`
-- Modify: `docs/roadmap.md`, `README.md`, the ADR of Task 1.9 (its Status line only, where the record's series amends), `skills/harnesses/SKILL.md`, `commands/harness/help.md`
+- Modify: `src/city_move/observe.rs` (where a hit is a read, not a name), `docs/roadmap.md`, `README.md`, `skills/harnesses/SKILL.md`, `commands/harness/help.md`
 
 **Brief:**
+
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
 
 The dispatch test (the spec's "Tests", 2; library record, 5): it walks
 `src/` outside `src/harness/` and `src/bin/test_double.rs` and fails, naming
@@ -2072,10 +2283,14 @@ the file and line, on (a) a string literal that is a harness's program name
 (`== "claude"`, `matches!(..., "claude" | ...)`); (b) a path into a
 harness's own files (`.claude/`, `.codex/`, `.gemini/`, `CODEX_HOME`); (c) a
 harness's own flag (`--effort`, `--model`, `--remote-control`, `-c
-model_reasoning_effort`). A harness's name as data is allowed by an explicit
-list, each entry with its reason: the city move's list of kinds of file
-(`src/city_move/`), the capacity table's reader names, `pack.toml` and
-`nix/`. The test's header says what it cannot see (a command built at run
+model_reasoning_effort`). A harness's name as data is allowed by an explicit list of expressions, each
+with its file, line pattern and reason: the city move's list of kinds of file
+(`HarnessKind`'s names in `src/city_move/journal.rs` and the file names
+`src/city_move/observe.rs` lists), the capacity table's reader names in
+`src/capacity/table.rs`, and nothing else; a read of a harness's file in
+`observe.rs` beyond naming it is moved behind the adapters in this task.
+Before writing the list, run the scan over `src/` and inventory every hit,
+each either moved in this part or listed with its reason. The test's header says what it cannot see (a command built at run
 time from pieces) so a reader does not take it for more. Run it first on
 `main` before this part's other tasks to see it fail on today's places, then
 pass now.
@@ -2120,6 +2335,10 @@ check" and part 4).
 - Modify: `src/harness/check.rs`, `src/bin/harness.rs`, `tests/harness_check.rs`, `tests/doctor.rs`
 
 **Brief:**
+
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
 
 `weforge-harness check --doctor` prints the doctor's form, as `weforge-policy
 check` prints it (`doctor/policy/help.md`): a first line `warnings: <n>,
@@ -2182,10 +2401,23 @@ From its delivery the Mayor no longer reads a Gemini build's reviews by hand.
 
 **Brief:**
 
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
+
 The pass is `weforge-capacity record`, run by its own order every fifteen
 minutes (`orders/ran-record.toml`, after `capacity-meter.toml`'s form, with a
 five-minute timeout), since it reads the meter's series and writes beside it.
-Each run reads, since the oldest line not yet final and at most a day back:
+Each run finds its work in three places: every claim still open in the
+store, whatever its age, from the beads in progress with an assignee, so a
+long run has a pending line from its first pass; every claim the event log
+shows closed or released since the oldest line not yet final, or the last
+day, whichever is earlier; and every pending `print:` line, whose
+conversation it finds by its `prompt_sha256` and window (Task 1.6) where `run`
+did not live to finish it. For a final line it reads again only where one of
+its recorded conversations' files changed after the line was written, by the
+file's modification time, for lines of the last thirty days. For the claims
+it reads
 the claims, from Gas City's event log and its archives (fact 8; name the
 claim and release events from `gc events --help` and a reduced fixture of
 the city's log, kept under `tests/fixtures/harness/events/`), each with its
@@ -2209,7 +2441,10 @@ Tests in `tests/harness_record.rs`, with the test double as `gc` and `bd` and
 the harnesses' fixtures: `a_closed_claim_gets_its_line`, `a_claim_that_outlasts_a_conversation_is_read_over_every_one`,
 `a_start_without_a_conversation_leaves_the_run_unverified`, `a_line_is_final_only_after_its_records_are_quiet`,
 `a_record_that_changes_after_its_line_is_final_revises_it`,
-`two_passes_write_each_line_once_in_effect`, `the_mayor_is_told_once`,
+`two_passes_write_each_line_once_in_effect`,
+`an_open_claim_older_than_a_day_gets_a_pending_line`,
+`a_late_change_to_an_older_final_line_revises_it`,
+`a_print_run_whose_runner_died_is_finished_by_the_pass`, `the_mayor_is_told_once`,
 `the_tokens_are_split_at_each_reading`, `the_pass_acts_on_no_session` (the
 call log holds no `gc session` call but `list`, and no `bd` write).
 
@@ -2233,16 +2468,22 @@ Commit: `Write the record of what ran for each attempt at a piece, rebuilt from 
 
 **Brief:**
 
-Verdict lines by Decision 15 (fact 7): for each part whose workflow closed,
-one `verdict:<part>` line with the piece, the revision accepted, each lane's
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
+
+Verdict lines by Decision 15 (fact 7): for each part with a workflow, open or
+closed, one `verdict:<part>` line (`pending` while open) with the piece, the
+revision judged where the store or the forge names it and `unavailable`
+otherwise, each lane's
 verdict, the round, the reviewing runs' keys with whether each counts (Task
 9.3's rule), and the state (`accepted in the first round`, `accepted after n
 returns`, `not accepted`, `pending`, `unreviewed`, `unavailable`); a hand's
 charge from `weforge-forge reviews` of its proposal. Standing lines: for the
 Mayor and the liaison (the agents the configuration marks standing, Task
 1.7's seats), one `standing:<alias>:<date>` line a day, from `ran --session`
-over the day, its tokens split at the meter's readings, no verdict. Once a
-run line of an Antigravity session is final, the pass takes each of its
+over the day, its tokens split at the meter's readings, no verdict. Once an Antigravity session has ended (the listing shows it closed) and
+every run line of its conversations is final, the pass takes each of those
 conversations out of agy's list as Task 1.6's `run` does (dry run first,
 exactly those ids), unless Task 5.4 found a way that keeps a city run out of
 the list from its start, in which case nothing is removed.
@@ -2257,7 +2498,9 @@ is a contract that grows only by addition.
 
 Tests: `a_first_round_acceptance`, `acceptance_after_returns_counts_rounds_not_lanes`,
 `a_formula_without_a_mapping_is_unavailable`, `a_standing_session_gets_one_line_a_day`,
-`an_antigravity_session_leaves_the_list_only_after_its_line_is_final`.
+`an_antigravity_session_leaves_the_list_only_after_it_ends_and_its_lines_are_final`,
+`a_finished_claim_in_a_live_session_leaves_nothing_from_the_list`,
+`an_open_workflow_is_pending`.
 
 Verify: `cargo test --test harness_record --test links`, clippy, fmt.
 
@@ -2278,8 +2521,20 @@ Commit: `Record each part's verdict and each standing session's day, and describ
 
 **Brief:**
 
-`weforge-capacity reviews --bead <publish step>` finds the part's workflow
-from the step's root, its review steps and its other steps (Decision 15),
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
+
+`weforge-capacity reviews --bead <publish step>` finds the build the publish
+helper serves: the step's root is the helper's own, and preflight records the
+calling build's root on it as `weforge.publish.caller_root`
+(`assets/workflows/publish/preflight.md`), which the check follows and
+validates as preflight does; a missing or invalid pointer fails the check.
+From the caller's root it finds the review steps and the other steps
+(Decision 15): every attempt of the code-review loop and its lanes, and the
+implementation steps they judged, which are the build's steps that are not
+reviews. A build that should have reviews by its formula's mapping and has
+none fails the check, never passes it empty. It
 writes now any of their run lines the pass has not yet made final (the pass's
 own function, in-process), and answers whether every review counts: a review
 counts where its own lines and the reviewed work's lines are verified or not
@@ -2294,7 +2549,9 @@ failed checks go, to the Mayor.
 
 Tests: `tests/harness_record.rs`'s `a_review_by_another_family_counts`,
 `a_review_by_the_same_family_does_not_count`, `an_unreadable_side_does_not_count`,
-`a_mixed_family_recipe_cannot_review_either_family`; `tests/publish.rs`'s
+`a_mixed_family_recipe_cannot_review_either_family`,
+`the_check_follows_the_caller_root_from_the_helper`,
+`a_build_without_its_expected_reviews_fails`; `tests/publish.rs`'s
 `preflight_checks_that_the_reviews_count` (the formula parses with the check
 on its first step, by the TOML's fields).
 
@@ -2343,6 +2600,10 @@ runs inside a budget stated from the meter first.
 
 **Brief:**
 
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
+
 After each of parts 1, 4, 5, 6, 7, 8 and 9 merges, deliver its programs by
 `docs/delivery.md`, beside other changes' deliveries where the timing allows,
 so that the pin, which follows the pack only once its programs are installed
@@ -2361,6 +2622,10 @@ Verify: `packs.lock` names part 9's merge or later, and
 
 **Brief:**
 
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
+
 After part 5's delivery: in a scratch city on the delivered build, state the
 budget (two points of Gemini's weekly window), run `prove` for the worker and
 the hand seat on Antigravity, and record on the epic each item's result and
@@ -2378,22 +2643,36 @@ installed `gc` and agy.
 
 **Brief:**
 
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
+
 After part 7's delivery, in a scratch city, inside a budget of one point of
 each harness's weekly meter: `prove` for the worker and the hand seat on
 Claude Code and on Codex; a `run` on Claude Code asked to write a file in a
 scratch directory, which must leave none (Decision 5); and for one session
 on each, `ran` compared with the city's Gas City record of model calls for
-the same session (fact 6), a difference recorded as a finding. Record on the
-epic each result and the evidence's path.
+the same session (fact 6), a difference recorded as a finding. Where Claude Code's run left no file, the hand switches its read-only to
+`enforced` by a one-line patch of weforge-method (Claude Code's adapter's
+declaration, its test changed from refused to allowed), shipped as a hand's
+patch, and writes the fact with how and on which version in a new
+`skills/harnesses/claude.md`, linked from the skill's index (the spec: the
+skill gains a file for Claude Code when the first fact is written there).
+Record on the epic each result and the evidence's path.
 
 Verify: the evidence files show every need of each seat proved, the file
-absent, and `ran` and Gas City's record agreeing or the difference named.
+absent, and `ran` and Gas City's record agreeing or the difference named;
+the patch is merged and `skills/harnesses/claude.md` exists.
 
 #### Task 10.4: the proof by a build group (the Mayor)
 
 **Covers:** 4
 
 **Brief:**
+
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
 
 After part 9's delivery, the Mayor chooses one real part of a rig and the
 model a class holds for the Antigravity entry (the spec's "Left to the
@@ -2416,6 +2695,10 @@ model, the reviews on another family and counting, and the route back in
 
 **Brief:**
 
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
+
 After part 9's delivery, the Mayor charges a hand that works alone with one
 real charge, started by `gc weforge-method hand <rig|city> <slug> --harness
 antigravity`, inside a budget stated from the meter. The hand carries it out;
@@ -2435,6 +2718,10 @@ context and a model call within minutes of the nudge.
 
 **Brief:**
 
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
+
 In a scratch city on the delivered build, inside a budget of one point, a
 session on Antigravity whose agent declares the channel's tool server rings
 the alert to a test target, and `prove --item 6 --item 18` shows the tool
@@ -2452,6 +2739,10 @@ the city did not give the session, or names each with its channel.
 
 **Brief:**
 
+Read first this plan's Global Constraints and Decisions
+(`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
+this task.
+
 The Mayor files the four upstream reports prepared in `docs/upstream/` by
 parts 1, 5 and 7 (the effort flag beside a model whose name carries its
 effort, and the overrides dropped whole for one unknown option; the wake of an
@@ -2468,7 +2759,8 @@ Verify: each filing's address or bead is on the epic.
 ## Left to the Mayor
 
 - The order of the builds among the city's work, the open Escape Wheel work
-  first where work competes (wf-x2pk's point 3); this plan sets only what each
+  first where work competes (the operator's order of the city's work, its
+  point 3); this plan sets only what each
   part needs before it.
 - Charging a hand with parts 3 and 5 and with Tasks 10.2, 10.3 and 10.6, and
   placing part 10's tasks under the change's proof-and-deploy bead, Task 10.1
@@ -2505,8 +2797,9 @@ settles it, each with what it rests on:
 - **A recipe's roles are read from the order of its steps** (Decision 9),
   since agy's record does not name them (fact 3); the spec's rule that a call
   whose role the record does not tell leaves the run unverified is kept.
-- **A session's later conversations are found in agy's `history.jsonl`**
-  (Decision 10), since Gas City records only the first (fact 5).
+- **A session's conversations are those it owns**: named by its key's history
+  in the store, or found in its directory where no other session could have
+  made them; anything else in the directory is a gap (Decision 10).
 - **Families are named by their makers** (`anthropic`, `openai`, `google`),
   and the allowances by the harnesses' own names (Decision 4).
 - **An Antigravity form writes the model alone**, and a group's effort map
@@ -2516,8 +2809,13 @@ settles it, each with what it rests on:
   since the record sits beside the meter's readings and splits at them; the
   record is one append-only file read as the last line of each key
   (Decision 8).
-- **A verdict names the revision accepted only**, since the store names none
-  for a round that returned (Decision 15, fact 7).
+- **A build's verdict gives its revision as unavailable**, since nothing the
+  store or the report holds names the revision a round judged (Decision 15,
+  fact 7); a hand's charge names it, from the forge's review.
+- **Codex's `signed-in` is read from its newest completed call within two
+  hours**, where the spec's definition asks for a call that generates nothing,
+  which Codex does not have (Task 1.3); without it no Codex route could be
+  written. The departure is stated here for the liaison and the operator.
 - **A scratch city is marked by a file**, `.weforge-scratch`, and `prove`
   refuses any other city (Task 4.1).
 - **The probes' budgets** (Decision 14), and **`login`'s two hours**, the
@@ -2551,3 +2849,53 @@ recovery or on Rust architecture tests; those are this plan's own. The record
 lists one correction to the catalogue.
 
 ## The outside review
+
+The plan was reviewed on 2026-12-11 by Codex (GPT-6.1 Sol, high effort,
+read-only), a model of another family than its author's, the model read from
+the run's own header. It read the plan, the spec, the readings, the code, Gas
+City's source and the CLIs' help, and did not approve, on twenty-six
+findings. Each was checked against what it cites before it was taken; all
+are taken, two in part, and the revision is this plan.
+
+- **Taken.** `policy run` keeps its launch and exit status, moved behind the
+  adapters apart from the print-mode `run` (1, Task 7.4). A conversation
+  counts for a session only where the session owns it, by its key's history
+  or by a directory no other session shares; anything else is a gap (2,
+  Decision 10). The start before a claim is part of what was asked, and a
+  resume is met by its conversation continuing (3). `ran` reports the effort
+  each call ran at (4). A pending print run carries its prompt's hash, and the
+  pass finishes one whose runner died (5, Tasks 1.6, 9.1). An Antigravity
+  session leaves the operator's list only once it has ended and all its lines
+  are final (7). The check reads `gc config show` as TOML, since its JSON drops
+  the options schema (8). The probes read a turn's state from the API's
+  activity, not the listing's lifecycle (9, in part). Publish's check follows
+  the caller's root and fails on missing reviews (10). `ran`'s cache keeps its
+  calls and parser state, so a repeated query answers the same (11). Open
+  claims of any age and late changes to older lines are found (12). A
+  policy-shaped kind on Antigravity stays refused until Task 7.4 (13). Each
+  brief opens by sending its worker to the Global Constraints and Decisions,
+  since `derive` carries the brief alone (14). The one narrow reader of
+  Claude's token is kept and named (15). Codex's sign-in reading is stated as
+  a departure (16). Claude Code's print run restricts its tools and keeps tool
+  servers out, and is declared enforced only once Task 10.3 proves it (17,
+  Decision 5). Fact 5 is corrected: Gas City clears and rewrites the key (18).
+  The models fixture was dropped by the host's ignore of `.out` and is now
+  `agy-models.txt` (19). The dispatch test's inventory and exemptions are
+  narrowed, and `audit.rs`, the route tool's flag reading and the city move's
+  reads are moved (20). Recipe reading and Claude Code's enforced read-only
+  are off until their probes pass (21). Channels are declared in full for
+  each harness, and the Claude Code file is written with its first fact (22).
+  The shared prompt uses `prompt_template` and no test compares its words
+  (23). Open workflows are `pending`, and a build's revision is unavailable
+  rather than borrowed (24). The budget's arithmetic is defined (25). No
+  store ID is named (26).
+- **Declined in part.** Finding 6 asked for the ten quiet minutes on every
+  line. One function now decides finality for every writer (Decision 13), but
+  a print-mode run's line is final when the harness's process has exited and
+  its record is read, since a process that has exited writes nothing more;
+  the quiet period answers a session's close inside a tool call, which a
+  print run does not have. Finding 9 said the listing the supervisor serves
+  omits `provider` and `session_key`; WeForge's city's own listing on
+  2026-12-11 carried both, so the briefs keep reading them there, from a
+  fixture reduced from a real listing, and take the finding's point on the
+  lifecycle `state`.

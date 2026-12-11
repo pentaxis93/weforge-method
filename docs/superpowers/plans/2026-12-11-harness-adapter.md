@@ -2548,6 +2548,6 @@ about what code may call, run as an ordinary test that names the file that
 breaks it, with what a source scan cannot see said in the test (library
 record, 5). The library held nothing on a file-based single-writer log's
 recovery or on Rust architecture tests; those are this plan's own. The record
-lists two corrections to the catalogue.
+lists one correction to the catalogue.
 
 ## The outside review

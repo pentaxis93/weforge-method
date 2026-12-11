@@ -43,6 +43,10 @@ Before a run, read the file of the harness it uses, whole.
   anything else differs, someone else has changed the file meanwhile, so it
   takes out its own change alone and says so to whoever gave the word.
 - Run a review in the harness's read-only mode, from the checkout under review.
+  A review is by a model of another family than its author's, and counts as
+  that family's only where the run's own record shows the model that ran, not
+  the model requested, as weforge-commons (`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`)
+  records in ADR 0040. The review's report names the model its record shows.
 
 ## Keeping what is learned
 

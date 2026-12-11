@@ -944,8 +944,8 @@ named in `gaps`. `--host
 span, and every `brain/` directory whose transcript has a step in the span,
 counted once. A conversation named and not found, or a transcript that cannot
 be parsed, is a `gap` with its id and what is missing; `ran` names gaps and
-never fills them. Whether a session is an Antigravity one is its `provider`'s
-builtin, read from the listing; another is an error naming its harness.
+never fills them. Whether a session is an Antigravity one is its `provider`'s builtin, read
+from its bead's `provider` and the provider's `base` in `gc config show`; another is an error naming its harness.
 
 `channels` gives the spec's item 18 for agy, each with its disposition and
 how: the sign-in (`inherits`; every agy the adapter starts carries
@@ -1588,14 +1588,23 @@ is at least ninety seconds old, and `ran` shows no model call since, then sends 
   `internal/api` before writing, and reduce a fixture from a real answer),
   with the listing's `last_active`, at the moments the probe makes; the API's `activity` gives `idle`, `in-turn`
 or nothing, so ready and a waiting prompt are read from what the controller
-does on them: ready (Gas City delivered the session's first prompt, item 2's evidence,
-which it does once it reads the session ready), busy (`in-turn` during the
+does on them: ready (the controller's own record of having observed the session ready;
+read Gas City 1.5.1's start path first, `internal/runtime/tmux/adapter.go`,
+whose readiness probe may fail without failing the start and whose prompt is
+attached before launch, so a delivered prompt is no evidence; where Gas City
+records the observation, in an event, a session metadata key or the API, the
+probe reads it, and where it records none the item is `skipped` with that
+reason and never proved from a proxy), busy (`in-turn` during the
 turn item 4 opens), idle with its last
   activity (item 4's wait), waiting on a prompt (a second session of the same template started with the
 provider's trust or approval dialog left to answer, as the agy file's "Trust"
-shows for Antigravity, read from the record the pack's watchers keep of a
-waiting prompt, their mail to the scratch city's Mayor or its event; read
-`src/watchdog.rs` and `src/wake.rs` for which, and close the session after),
+shows for Antigravity, read from the supervisor's list of pending interactions, which the pack's
+watcher reads (`src/wake.rs`), and close the session after; the probe needs a
+prompt Gas City's interaction parser recognizes
+(`internal/runtime/tmux/interaction.go`), so it names the prompt it provokes
+for each harness, and where none of a harness's prompts is recognized, as
+agy's trust question is not by the parser's pattern, the item fails with that
+reason),
   and out of quota, which no probe can cause: `skipped` with the reason, and
   the meter's stopped-meter mail named as what tells the Mayor.
 - **7b and 7c.** Where the adapter declares them other than absent, the
@@ -1796,7 +1805,14 @@ and on agy 1.5.20, as the skill's rule says:
   making copies and declares the path instead, and `prove --item 5` passes on
   that build.
 - The controller's readings 8c, 8d and 8e: `prove --item 8c --item 8d --item
-  8e` for the worker seat on the patched build.
+  8e` for the worker seat on the patched build. Gas City's interaction parser
+  does not recognize agy's trust question; where it recognizes none of the
+  prompts an agy session can show, a third small series patch teaches it
+  agy's, with a Go test, the filing and the departure as Task 5.2's, and the
+  Mayor files it with the others (Task 10.7); where no agy prompt can arise
+  in a city session started as the provider starts it (trust given for the
+  run, permissions unrestricted), the item is declared `other` with that
+  reason and its evidence.
 - The hook on an agent's start (9): agy's hook before each tool, whether it
   sees a sub-agent's start and can refuse or rewrite it; `prove --item 9`.
 - The global configuration directory: whether a session can be started
@@ -2768,8 +2784,8 @@ this task.
 The Mayor files the four upstream reports prepared in `docs/upstream/` by
 parts 1, 5 and 7 (the effort flag beside a model whose name carries its
 effort, and the overrides dropped whole for one unknown option; the wake of an
-idle Antigravity session; the projection of an agent's tool servers for
-Antigravity; Antigravity's place in Gas City's record of model calls, with
+idle Antigravity session; the projection of an agent's tool servers for Antigravity; agy's prompts in
+the interaction parser, where Task 5.4 prepared one; Antigravity's place in Gas City's record of model calls, with
 the note that nothing durable records what a session was finally started
 with), and the finding in weforge-internal that its sign-in watch read
 `login`; closes gemini-harness's open pieces as the spec's "The records"
@@ -2941,3 +2957,15 @@ review is compared with the implementation steps closed before it, not every
 step. agy's banner goes to standard error. The hand's shared prompt is named
 from the pack's root. Codex's `signed-in` departure goes to the liaison
 before part 1 is slung (Left to the Mayor).
+
+A third, narrow review by Codex (GPT-6.1 Sol, high) found both of the second
+review's problems and its partly answered findings answered but one, and did
+not approve on two problems in Task 4.3's new evidence; all are taken. A
+delivered prompt does not show that Gas City observed the session ready,
+since the prompt is attached before launch and the readiness probe may fail
+without failing the start, so the probe reads the controller's own record of
+the observation or skips the item, never proves it from a proxy. Gas City's
+interaction parser does not recognize agy's trust question, so the waiting
+probe names a prompt the parser recognizes, and Task 5.4 settles agy's case
+by a small patch or a declaration with its reason. A session's provider is
+read from its bead, not the listing.

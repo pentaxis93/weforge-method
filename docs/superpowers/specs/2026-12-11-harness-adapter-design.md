@@ -11,8 +11,10 @@ no decision of the operator's covers is in
 [Answered from silence](#answered-from-silence). Revised three times the same
 day, to three reviews by models of other families; after the second the
 liaison cut the design back to its own scope
-([The outside reviews](#the-outside-reviews)). The liaison's approval as envoy
-follows.
+([The outside reviews](#the-outside-reviews)). Approved by the liaison as envoy
+on 2026-12-11 at 17:45 UTC, after the third review and after the operator
+decided the one answer that two reviews asked be theirs, on a city run and
+their own list of conversations.
 
 ## Intent
 
@@ -89,6 +91,12 @@ decisions.
   handover, is done by a model of another family than its author's. A review
   counts as another family's only where the run's own record shows the model
   that ran, not the model requested.
+- **A city run in Antigravity is taken out of the operator's own list of
+  conversations once its record is written** (2026-12-11); its files stay on
+  disk. Reason: the list stays the operator's own, and a run is still
+  recoverable from its files. What is given up is finding or resuming a city
+  run from Antigravity's list. The liaison first answered this from silence,
+  and two reviews asked that the operator decide it.
 - **Standing decisions that shape the design**: upstream Gas City's own
   mechanism is the default, and a departure needs a recorded reason
   (2026-11-17); the city follows Gas City's releases with a small patch series
@@ -595,15 +603,15 @@ on Gemini 4 Neon still waits on.
 
 **A city run and the operator's history.** A conversation the city started is
 taken out of the operator's history once its session has ended and its line in
-the record of what ran is final. agy's own command removes the entry from the
+the record of what ran is final. The operator decided this on 2026-12-11
+([The operator's decisions](#the-operators-decisions)): their list of
+conversations stays their own. agy's own command removes the entry from the
 history and leaves the conversation's files, the transcript among them, where
 they were, so what ran can still be read and a run can still be recovered.
 What is given up is finding and resuming a city run from agy's own list of
-conversations. The other choice is to leave every city run in that list,
-where the operator's own conversations then sit among the city's. This is the
-operator's to confirm ([Answered from silence](#answered-from-silence)). If a
-probe finds a way to keep a city run out of the history from its start, that
-way replaces this one.
+conversations. If a probe finds a way to keep a city run out of the list from
+its start, with its files kept as they are, that way serves the same decision
+and replaces this one.
 
 What the city learns about agy stays in the harnesses skill's file for it,
 which is the adapter's own record: a fact goes there with how it was
@@ -942,8 +950,8 @@ hand, as [Verification follows the run](#verification-follows-the-run) says.
   reads each harness's own record where Gas City holds one of its own for two
   harnesses. The upstream documents, the roadmap, the commands' help and the
   description of the record's file follow.
-- **The workflow-deep-dive line.** What the two reviews found about stranded
-  work is filed on that line's record as evidence, as
+- **The workflow-deep-dive line.** What the first two reviews found about
+  stranded work is filed on that line's record as evidence, as
   [The boundary](#the-boundary) lists it.
 - **gemini-harness's open pieces.** Its trial is done by the builder trial of
   2026-12-10 and 11 and by this change's proof. Its store of what the city
@@ -954,7 +962,9 @@ hand, as [Verification follows the run](#verification-follows-the-run) says.
 
 Answers the liaison gave as envoy, and choices the design made, that no
 decision, standing decision or principle of the operator's covers. Each gives
-what was chosen and what it rests on.
+what was chosen and what it rests on. One answer first given here, on a city
+run and the operator's own list of conversations, the operator has since
+decided, and it stands among [their decisions](#the-operators-decisions).
 
 The liaison's answers:
 
@@ -962,16 +972,6 @@ The liaison's answers:
   model requested.** On 2026-12-10 review routes named one model and another
   ran; a proof that trusts the request proves nothing. The operator's decision
   of 2026-12-11 has since said the same of every review.
-- **A city run's conversation is taken out of the operator's history after its
-  record is final**, unless agy can keep it out from the start. The other
-  choice is to leave every city run in agy's list of conversations. Taking
-  them out keeps the operator's own list their own, and the city already
-  cleans up after its experiments this way; agy's command removes the entry
-  and leaves the conversation's files, so what ran stays readable and a run
-  stays recoverable. What is given up: a city run is no longer found, or
-  resumed, from agy's own list. Both reviews asked that the operator confirm
-  this one, since it weighs the tidiness of their list against finding the
-  city's runs in it.
 - **A session keeps its harness for its life, and a hand's line is its
   start.** No settings key moves every hand at once: brainstorms run on Fable
   by the operator's rule, and such a key would move them too.
@@ -1000,6 +1000,9 @@ The design's own choices:
   compared leaf by leaf, and a mixed-family recipe gets no relaxation of the
   review rule.**
 - **Antigravity's provider keeps an effort option that writes no flag.**
+- **A way to keep a city run out of the operator's list from its start
+  replaces the removal afterward**, if a probe finds one that keeps the run's
+  files.
 - **The four seats and each one's needs**, with what a session's own
   configuration adds. The standing seat needs declared tools and the context
   advisory, because the Mayor and the liaison use both today. Remote access is
@@ -1097,6 +1100,11 @@ read before part 2 allows one. The Mayor is told of a run that ends
 unverified as of one not as asked. A print-mode run writes a pending line
 before it starts. And `check` refuses settings named on an Antigravity line,
 since the trust patch then adds none.
+
+**The approval.** The first two reviews asked that the operator decide whether
+a city run leaves their own list of conversations. The operator decided it on
+2026-12-11, and the liaison then approved the design as envoy at the revision
+that took the third review's findings.
 
 Of the first review, met another way: its finding that the final launch is unchecked is met by
 verification after the run, which reads the options a bead carried as part of
@@ -1205,8 +1213,9 @@ recovery's reopening of a step and choice of a fallback route.
   release 1.5.1 with the pack's series; every place the pack and the city
   treat a harness specially, with the forge contract's shape; and how Gas
   City releases a claim, records model calls and starts a session.
-- The two outside reviews, beside them at
-  `/var/mnt/scratch/harness-adapter/review-codex.md` and `review-gemini.md`.
+- The three outside reviews, beside them at
+  `/var/mnt/scratch/harness-adapter/review-codex.md`, `review-gemini.md` and
+  `review-codex-3.md`.
 - agy 1.5.20's own documentation of its hooks, tool servers, skills and
   plugins, as installed on the city's host, and the harnesses skill.
 - This repository: the forge contract's program and tests, the capacity and

@@ -112,8 +112,9 @@ or as `cargo test -- --include-ignored` inside `nix develop`. On Babbie a
 `cargo` outside the dev shell hands the build to a compute host that has neither
 program, so they fail there. The pack's orders, commands and gate call the
 programs by name, found on `PATH`; `WEFORGE_FORGE_CMD` still overrides the
-forge. `weforge-city-move check` prints the plan and refusals for a city
-rename without changing the city. Every forge operation goes through `weforge-forge`. Besides opening,
+forge. `weforge-city-move` checks and performs a city rename, with a journal
+that lets it return a failed or finished move; [Renaming a city](docs/delivery.md#renaming-a-city)
+gives the procedure. Every forge operation goes through `weforge-forge`. Besides opening,
 reading, merging and deleting a patch, its contract has two verbs for removal:
 `delete-ref` deletes one ref of the node's namespace, only while the forge still
 holds the commit the caller leases, and `branches` lists the node's branches but

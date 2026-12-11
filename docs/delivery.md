@@ -325,6 +325,134 @@ keeping, so three conflicting rebases in a row reopen the fork question, which
 goes to the operator through the liaison with those costs, since a fork is the
 operator's to decide.
 
+## Renaming a city
+
+`weforge-city-move` stops a city, carries its directories and state to a new
+name, and starts it there. It journals each step outside the city so that a
+failure can return the work already done. The [identity inventory](upstream/city-identity.md)
+explains which addresses it carries or rewrites and which records keep their
+history. Use the installed program under the account that owns the city.
+
+Prepare the machine before preparing the move. Where the machine holds the
+city's store by path, deploy a generation that supports the store at either
+the earlier or the later path, following whichever directory exists. Its
+mounts and local backing directory must survive the rename and a boot at
+either location; declaring two independent copies is not enough. Update the
+host's backup paths and tmpfiles rules for the later city and worktrees paths
+as well. Read back that generation and its mounts before proceeding. This
+keeps the store available after a restart or a return of the move; the
+generation itself moves nothing. Keep its identity as the oldest generation
+the machine may boot while the city is at the later path.
+
+Prepare the tracked city rename as one commit, including the configuration
+that names the city and its absolute paths. Make that commit available in
+the city's checkout, descending from its current HEAD, while leaving the
+checkout clean on its default branch at the earlier configuration. The move
+applies that commit with `git merge --ff-only` after moving the directories,
+so the tracked configuration changes with the runtime state.
+
+In the commands below, replace `<path>` with the city's absolute earlier
+path, `<name>` with its new name, `<sha>` with that commit and `<log>` with an
+absolute log filename. `<later-path>` is `<path>`'s parent joined with
+`<name>`. In the readback commands, `<rig>` is a rig's name, `<scope>` is the
+absolute city or rig directory at its later path, and `<prefix>` is that
+scope's bead-store prefix. Replace the angle-bracket placeholders before
+running the commands, quoting substituted paths where the shell needs it.
+Run the preflight first:
+
+```sh
+weforge-city-move check --city <path> --to <name> --commit <sha>
+```
+
+It prints the proposed moves and rewrites without changing the city. Exit 0
+means no refusal was found; exit 2 reports refusals to resolve before starting
+the move. Arrange for work in flight to stop and for sessions to leave their
+handoff notes, since the move stops those sessions, including its launcher's.
+
+Create the log's parent directory outside the city and its worktrees, and
+launch both units below from a directory outside those roots. Use the same
+account, `GC_HOME` and `XDG_STATE_HOME` for preflight, both units and later
+recovery. If either variable overrides its default, pass it explicitly with
+`--setenv=GC_HOME="..."` or `--setenv=XDG_STATE_HOME="..."` to every unit:
+transient services do not inherit every variable from the launching shell.
+The journal is `${XDG_STATE_HOME:-$HOME/.local/state}/weforge-method/city-move.json`
+(an absolute state path is required for an override). It stays outside the
+moved roots so recovery can find it at either city path. Keep that state
+directory outside those roots too.
+
+Arm the recovery unit before starting the move, so stopping the launcher's
+session cannot prevent the timer from being created:
+
+```sh
+systemd-run --user --unit=city-move-backstop --collect --on-active=30min \
+  --setenv=PATH="$PATH" \
+  --property=StandardOutput=append:<log> --property=StandardError=inherit \
+  weforge-city-move recover
+```
+
+This second unit runs thirty minutes later. If the move program died, it
+returns the unfinished move without a session's help while the account's
+user manager lives. It does nothing when a runner is still alive or the move
+is already finished or returned. A machine restart in between removes this
+transient timer: whoever starts next reads the log and runs
+`weforge-city-move recover` first, with the same state environment. Recovery
+that had work to return means the attempted move did not finish.
+
+Start the move in its own transient unit, which outlives the session that
+starts it:
+
+```sh
+systemd-run --user --unit=city-move --collect --setenv=PATH="$PATH" \
+  --property=StandardOutput=append:<log> --property=StandardError=inherit \
+  weforge-city-move run --city <path> --to <name> --commit <sha>
+```
+
+Launching the unit does not establish that the move succeeded. Read its log
+and the journal's lifecycle status: a completed move has status `finished`,
+and a completed return has status `returned`. A failure after stopping the
+city returns completed steps in reverse and exits 1; if the return itself
+fails, its error names the remaining work. Run `recover` to resume an
+interrupted return of a failed move rather than moving directories by hand.
+
+After a finished move, read back these results at the later path:
+
+- `gc cities --json` names the city once, under the new name and path, with
+  no registration at the earlier address. `gc --city <later-path> status --json`
+  reports the supervised city ready.
+- `gc --city <later-path> rig list --json` reports the new city/HQ identity
+  and the same rigs. The site binding names the new city, and the registry's
+  rig `default_city` associations point to its later path.
+- `gc --city <later-path> bd list -n 1` answers in the city scope; repeat
+  with `--rig <rig>` for every rig. Each scope's `bd -C <scope> backup status
+  --json` reports `<later-path>/.dolt-backup/<prefix>`, so backups follow the
+  store that moved with the city.
+- The rewritten hooks and live working-directory records use the later
+  roots. Continued sessions discover their harness state at the new paths,
+  and the liaison discovers its carried notebook where one exists. Historical
+  event and conversation text keeps its earlier addresses.
+
+For a rollback decided after success, `weforge-city-move back` returns a
+finished move using the same journal. Wait for the move unit to exit before
+reusing its name. Launch the return outside the affected sessions and moved
+roots, with the same account, state environment and external log:
+
+```sh
+systemd-run --user --unit=city-move --collect --setenv=PATH="$PATH" \
+  --property=StandardOutput=append:<log> --property=StandardError=inherit \
+  weforge-city-move back
+```
+
+The return marks the journal `returning` when it starts. If `back` fails or
+is interrupted, either `back` or `recover` resumes the return in the same
+environment. A recovery backstop that is still pending may resume it too;
+the command above arms no new backstop. If the machine restarts during this
+return, whoever starts next runs `back` or `recover` before starting city
+work. Read the log and journal for status `returned`, then read back the
+earlier registration, stores and sessions.
+A machine that holds the store by path must not boot a generation declaring
+only the earlier path until `back` has completed: that generation cannot
+mount a store that is still at the later path.
+
 ## Where the pack's formulas win
 
 Gas City resolves a formula name to the highest formula layer that defines it,

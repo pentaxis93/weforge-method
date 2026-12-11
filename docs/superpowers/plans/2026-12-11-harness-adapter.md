@@ -2781,7 +2781,7 @@ Read first this plan's Global Constraints and Decisions
 (`docs/superpowers/plans/2026-12-11-harness-adapter.md` on `main`); they bind
 this task.
 
-The Mayor files the four upstream reports prepared in `docs/upstream/` by
+The Mayor files the upstream reports prepared in `docs/upstream/` by
 parts 1, 5 and 7 (the effort flag beside a model whose name carries its
 effort, and the overrides dropped whole for one unknown option; the wake of an
 idle Antigravity session; the projection of an agent's tool servers for Antigravity; agy's prompts in
@@ -2808,7 +2808,7 @@ Verify: each filing's address or bead is on the epic.
 - Between part 5 and part 9, reading that a Gemini build's review ran a model
   of another family: the Antigravity side with `gc weforge-method harness
   ran`, a Claude Code or Codex side from the city's `.gc/usage.jsonl`.
-- Filing the four upstream reports and the finding in weforge-internal,
+- Filing the upstream reports and the finding in weforge-internal,
   closing gemini-harness's open pieces, and filing the evidence for the
   workflow-deep-dive line (Task 10.7).
 - A probe of part 5 that the proof of done rests on and that fails (items 4

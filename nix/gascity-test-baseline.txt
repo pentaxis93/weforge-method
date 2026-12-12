@@ -1,5 +1,7 @@
 # Tests that fail in Gas City 1.5.1+7497 on Babbie, recorded 2026-11-21 by nix/gascity-series.sh test: "<package> <test>", sorted.
 # TestSQLiteWriterFenceSIGKILLAtReservationBoundaries and TestSQLiteWriterFenceProcessComposition fail at random: their helper process dies at start under load. Every subtest of the two is listed, since a different one fails in each run.
+# Added 2026-12-12 with ready-blockers. TestControllerSocketPathUsesShortCanonicalPathForLongAlias and TestSweepStaleTmuxTestServers_ReapsRootGoneKeepsRootPresent failed in the suite on socket paths that the suite's random temp root made too long (102 bytes against the controller's 100-byte limit; a 112-byte tmux socket, "File name too long"), and passed alone in the same checkout with the patch and without it. The static-scope classifier's protected-configuration subtests fail with the patch and without it, because their Git fixture finds nothing to commit. The judge matches entries exactly, so a subtest is listed beside its parent.
+github.com/gastownhall/gascity/cmd/gc TestControllerSocketPathUsesShortCanonicalPathForLongAlias
 github.com/gastownhall/gascity/cmd/gc TestDetectStandaloneBdDoltLiveDoltForDifferentDataDirDoesNotConflict
 github.com/gastownhall/gascity/cmd/gc TestGcBeadsBdInitDoltliteRejectsUnsafeCustomTypes
 github.com/gastownhall/gascity/cmd/gc TestGcBeadsBdProviderOwnedLifecycleUsesBdBoundary
@@ -66,6 +68,7 @@ github.com/gastownhall/gascity/cmd/gc TestResolvedWorkerRuntimeWithConfigUsesSto
 github.com/gastownhall/gascity/cmd/gc TestResolvedWorkerRuntimeWithConfigWithholdsControllerToken
 github.com/gastownhall/gascity/cmd/gc TestResolvedWorkerSessionConfigStagesProviderOverlayForRigBasePiProvider
 github.com/gastownhall/gascity/cmd/gc TestStartBeadsLifecycleRefusesLiveStandaloneBdDolt
+github.com/gastownhall/gascity/cmd/gc TestSweepStaleTmuxTestServers_ReapsRootGoneKeepsRootPresent
 github.com/gastownhall/gascity/examples/bd/dolt TestBackupOrderAlertsWhenASyncFailureReturnsAfterRecovery
 github.com/gastownhall/gascity/examples/bd/dolt TestBackupOrderCountsFailedDestinationRegistration
 github.com/gastownhall/gascity/examples/bd/dolt TestBackupOrderEscalatesFailedSyncWithDiagnostic
@@ -553,6 +556,8 @@ github.com/gastownhall/gascity/scripts TestBeadsChainTreatsPerlTimeoutAsSuccess
 github.com/gastownhall/gascity/scripts TestBeadsChainTreatsTimeoutAsSuccess
 github.com/gastownhall/gascity/scripts TestBeadsChainTreatsUninitializedDatabaseAsSuccess
 github.com/gastownhall/gascity/scripts TestCIStaticScopeClassifierFailsClosedOutsideValidatedPullRequestMerge
+github.com/gastownhall/gascity/scripts TestCIStaticScopeClassifierFailsClosedOutsideValidatedPullRequestMerge/protected_configuration_paths
+github.com/gastownhall/gascity/scripts TestCIStaticScopeClassifierFailsClosedOutsideValidatedPullRequestMerge/protected_configuration_paths/vendor_example.com_dependency_file.go
 github.com/gastownhall/gascity/scripts TestChangedStaticTargetsScopeLintAndFormattingToTheDiff
 github.com/gastownhall/gascity/scripts TestChangedStaticTargetsScopeLintAndFormattingToTheDiff/affected_vet_checks_unchanged_generated_reverse_dependent
 github.com/gastownhall/gascity/scripts TestChangedStaticTargetsScopeLintAndFormattingToTheDiff/assembly-only_diff_selects_its_package

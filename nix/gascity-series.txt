@@ -3,3 +3,4 @@ load-once
 hook
 antigravity-skills
 antigravity-session
+ready-blockers

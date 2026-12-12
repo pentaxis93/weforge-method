@@ -33,7 +33,11 @@
           "radicle-node-${nixpkgs.legacyPackages.${system}.radicle-node.version}"
         ];
       };
-      beads = import ./nix/beads.nix { inherit pkgs; };
+      # bd is built with the Go of Gas City's release line, which its go.mod names.
+      beads = import ./nix/beads.nix {
+        inherit pkgs;
+        go = gascityRelease.go;
+      };
       gascityLine = pkgs.lib.strings.trim (builtins.readFile ./nix/gascity-line.txt);
       gascityRelease = pkgs.callPackage ./nix/gascity.nix { line = "release"; };
       gascityMain = pkgs.callPackage ./nix/gascity.nix { line = "main"; };

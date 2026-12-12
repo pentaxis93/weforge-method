@@ -1,0 +1,602 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Julian Knutsen <julianknutsen@users.noreply.github.com>
+Date: Fri, 16 Oct 2026 07:19:24 +0000
+Subject: [PATCH] perf(schema): probe the column sentinel with SHOW COLUMNS,
+ behind a carrier-table read (#7592)
+
+* perf(schema): probe sentinel columns with SHOW COLUMNS, not INFORMATION_SCHEMA.COLUMNS
+
+cursorRealityFloor runs on every store open. Its column sentinel used
+INFORMATION_SCHEMA.COLUMNS, whose predicate Dolt does not push down: on a
+sql-server hosting ~30 databases the probe scanned every database and took
+5-6 s per open (measured 2026-09-17, dolt 2.3.x). A 15-store federated
+gc ready spent ~80 s of its 90 s there. SHOW COLUMNS on the same server
+answers in 0.15 s.
+
+The existing content_hash prober is generalised into showColumnExists and
+the open-path sentinel points at it; the repair paths keep
+schemaColumnExists as is (they run once per migration, not per open). Mocks
+pinned to the old form are moved to the SHOW COLUMNS form.
+
+Rebased onto current main: lock_test.go conflicted only on context
+(newer tests above expectIgnoredSentinelProbes); kept, helper comment
+taken from this change.
+
+(cherry picked from commit f02fff7bb5e1483cc8650afd20323d779db57334)
+
+Claude-Session: https://claude.ai/code/session_01Ww5wAw2ybpByzduNHo5UYB
+(cherry picked from commit e012f3a605b2d5a9b72b72662eb8928e72e6e4e8)
+
+* test(schema): pin the column sentinel probe to a never-failing carrier read
+
+Red half of guarding #7297's SHOW COLUMNS sentinel probe (be-bv7x).
+SHOW COLUMNS fails on a missing table, and on the store's multiStatements
+DSN a failing statement pins the pooled Dolt session to its pre-statement
+catalog: a table another connection creates afterwards stays "table not
+found" on that session (reproduced on dolt 2.1.8 and on the 2.2.0 the
+test harness pins). leases, the column sentinel's carrier table, is
+exactly what every release-lineage store lacks.
+
+- TestSentinelColumnProbeNeverAsksAMissingTable,
+  TestSentinelColumnProbeReadsAPresentTableExactly and
+  TestSentinelColumnCarrierProbeErrorIsNotTreatedAsContradicted pin the
+  probe through the sentinelTableExists seam.
+- TestIgnoredCursorReadWithLeasesAbsentIssuesNoFailingStatement walks the
+  guarded cursor read with a strict ordered mock (currentVersion surfaces
+  an unexpected statement; atLatest would swallow it).
+- TestSentinelColumnProbe_PoolSeesLaterTables reproduces the pin on a real
+  sql-server: a one-connection pool reads the ignored cursor with leases
+  dropped, leases is re-created on another connection, and the pool must
+  see it.
+
+All of them fail against the unguarded probe. The ordered sentinel mocks
+now expect the carrier read ahead of SHOW COLUMNS.
+
+Agent-Signature: claude-code-claude-opus-5-5-max on behalf of Julian Knutsen
+Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>
+
+* perf(schema): read the column sentinel's carrier table before SHOW COLUMNS
+
+INFORMATION_SCHEMA.COLUMNS, which Dolt does not push down, to SHOW
+COLUMNS: on a sql-server hosting 28 databases that is 372 ms against
+0.9 ms per write-capable open. But SHOW COLUMNS fails on a missing table,
+and the carrier table is exactly what a release-lineage store lacks (no
+leases before ignored/0012). On the store's multiStatements DSN a failing
+statement pins the pooled Dolt session to its pre-statement catalog, so
+the leases table the ignored replay then creates on another connection
+stays "table not found" on that session (be-bv7x; dolt 2.1.8 and 2.2.0).
+
+sentinelColumnExists now reads the carrier's existence through
+sentinelTableExists, whose read succeeds whether or not the table is
+there, and only sends SHOW COLUMNS to a table that exists. A missing
+table still reads as a missing column, so the floors, the short-circuit
+order and the decision in cursorRealityFloor are unchanged; a failed
+existence read surfaces instead of reading as a contradiction.
+
+Agent-Signature: claude-code-claude-opus-5-5-max on behalf of Julian Knutsen
+Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>
+
+---------
+
+Co-authored-by: Eric Cestari <eric@escapevelocity.fr>
+Co-authored-by: Claude Opus 5.5 (1M context) <noreply@anthropic.com>
+(cherry picked from commit de01b0f3e82e007ea6e329295c27643791df6700)
+
+WeForge backport to v1.3.2: lock_test.go conflicted only on context (v1.3.2
+lacks the fresh-bootstrap heal tests that main has above
+expectIgnoredSentinelProbes); the helper's change is taken as upstream wrote it.
+---
+ .../dolt/initschema_pool_poison_test.go       |  77 +++++++
+ .../storage/schema/cursor_reality_test.go     | 201 +++++++++++++++++-
+ internal/storage/schema/lock_test.go          |  17 +-
+ internal/storage/schema/schema.go             |  77 +++++--
+ 4 files changed, 334 insertions(+), 38 deletions(-)
+
+diff --git a/internal/storage/dolt/initschema_pool_poison_test.go b/internal/storage/dolt/initschema_pool_poison_test.go
+index ebc48acdf..c8f7a3ccd 100644
+--- a/internal/storage/dolt/initschema_pool_poison_test.go
++++ b/internal/storage/dolt/initschema_pool_poison_test.go
+@@ -2,9 +2,13 @@ package dolt
+ 
+ import (
+ 	"context"
++	"database/sql"
+ 	"fmt"
+ 	"os"
+ 	"testing"
++
++	"github.com/steveyegge/beads/internal/storage/doltutil"
++	"github.com/steveyegge/beads/internal/storage/schema"
+ )
+ 
+ // TestFreshDB_PoolReadsSchemaMigrations reproduces a pooled-connection
+@@ -60,3 +64,76 @@ func TestFreshDB_PoolReadsSchemaMigrations(t *testing.T) {
+ 		}
+ 	}
+ }
++
++// TestSentinelColumnProbe_PoolSeesLaterTables is the be-bv7x shape for the
++// ignored cursor's column sentinel, leases.granted_node. Every write-capable
++// open reads that cursor through the sentinel probes, and the column's carrier
++// table is exactly what a release-lineage store lacks (no leases before
++// ignored/0012) or what an out-of-band copy can drop. A probe that sends
++// SHOW COLUMNS to the missing table fails, and on the Dolt releases bd runs
++// against (2.1.8 and the 2.2.0 CI pins; 2.4.1 no longer does it) a failing
++// statement on the store's multiStatements session pins that pooled session
++// to its pre-statement catalog: the leases table the ignored replay then
++// creates on another connection stays "table not found" there.
++//
++// The pool under test holds one connection, so the session the probe ran on
++// is the session the follow-up read lands on.
++func TestSentinelColumnProbe_PoolSeesLaterTables(t *testing.T) {
++	skipIfNoDolt(t)
++
++	ctx, cancel := testContext(t)
++	defer cancel()
++
++	dbName := uniqueTestDBName(t)
++	store, err := New(ctx, &Config{
++		Path:            t.TempDir(),
++		CommitterName:   "test",
++		CommitterEmail:  "test@example.com",
++		Database:        dbName,
++		CreateIfMissing: true,
++	})
++	if err != nil {
++		t.Fatalf("failed to create store: %v", err)
++	}
++	defer func() {
++		dropCtx, dropCancel := context.WithTimeout(context.Background(), 5*testTimeout)
++		defer dropCancel()
++		_, _ = store.db.ExecContext(dropCtx, fmt.Sprintf("DROP DATABASE IF EXISTS `%s`", dbName))
++		store.Close()
++	}()
++
++	// Fully migrated, then the column sentinel's carrier table goes missing:
++	// the ignored cursor and every sentinel table are present, leases is not.
++	if _, err := store.db.ExecContext(ctx, "DROP TABLE leases"); err != nil {
++		t.Fatalf("drop leases: %v", err)
++	}
++
++	pool, err := sql.Open("mysql", doltutil.ServerDSN{
++		Host: "127.0.0.1", Port: testServerPort, User: "root", Database: dbName,
++	}.String())
++	if err != nil {
++		t.Fatalf("open single-connection pool: %v", err)
++	}
++	defer pool.Close()
++	pool.SetMaxOpenConns(1)
++	pool.SetMaxIdleConns(1)
++
++	version, err := schema.CurrentIgnoredVersion(ctx, pool)
++	if err != nil {
++		t.Fatalf("CurrentIgnoredVersion with leases missing: %v", err)
++	}
++	if version >= schema.LatestIgnoredVersion() {
++		t.Fatalf("ignored cursor read %d with leases missing; the column sentinel did not contradict it", version)
++	}
++
++	// The ignored replay re-creates leases on its own connection.
++	if _, err := store.db.ExecContext(ctx,
++		"CREATE TABLE leases (id VARCHAR(255) PRIMARY KEY, granted_node VARCHAR(255) NOT NULL DEFAULT '')"); err != nil {
++		t.Fatalf("re-create leases: %v", err)
++	}
++
++	var count int
++	if err := pool.QueryRowContext(ctx, "SELECT COUNT(*) FROM leases").Scan(&count); err != nil {
++		t.Fatalf("the pooled session that ran the sentinel probe cannot see a table created after it (be-bv7x pin): %v", err)
++	}
++}
+diff --git a/internal/storage/schema/cursor_reality_test.go b/internal/storage/schema/cursor_reality_test.go
+index 299a2e7f9..d0ba2afb3 100644
+--- a/internal/storage/schema/cursor_reality_test.go
++++ b/internal/storage/schema/cursor_reality_test.go
+@@ -5,6 +5,7 @@ import (
+ 	"database/sql"
+ 	"errors"
+ 	"regexp"
++	"slices"
+ 	"strings"
+ 	"testing"
+ 
+@@ -45,6 +46,29 @@ func stubSentinelColumns(t *testing.T, present map[string]bool, probeErr error)
+ 	return &probed
+ }
+ 
++// expectSentinelColumnProbe mocks the real column-sentinel probe in order: the
++// carrier table's existence through sentinelTableExists's INFORMATION_SCHEMA
++// point read, then — only when the table is there — the SHOW COLUMNS read. An
++// absent column is an empty SHOW COLUMNS result set, not a zero count.
++func expectSentinelColumnProbe(mock sqlmock.Sqlmock, sc schemaSentinelColumn, tablePresent, columnPresent bool) {
++	count := 0
++	if tablePresent {
++		count = 1
++	}
++	mock.ExpectQuery(regexp.QuoteMeta("FROM INFORMATION_SCHEMA.TABLES")).
++		WithArgs(sc.table).
++		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(count))
++	if !tablePresent {
++		return
++	}
++	rows := sqlmock.NewRows([]string{"Field", "Type", "Null", "Key", "Default", "Extra"})
++	if columnPresent {
++		rows.AddRow(sc.column, "varchar(255)", "YES", "", nil, "")
++	}
++	mock.ExpectQuery(regexp.QuoteMeta("SHOW COLUMNS FROM " + sc.table + " LIKE '" + sc.column + "'")).
++		WillReturnRows(rows)
++}
++
+ // allSentinelTables is the "everything the table sentinels ask for is present"
+ // shape, so column-sentinel cases can say so without repeating the list. Both
+ // the unconditional-floor-0 tables and the floored tables share the same
+@@ -121,12 +145,13 @@ func TestCursorRealityFloor(t *testing.T) {
+ 		// These two cases document the two real-world shapes the stub seam
+ 		// collapses: an absent leases table and a present-but-column-less leases
+ 		// table both drive sentinelColumnExists to false
+-		// (columns["leases.granted_node"] == false), because the real
+-		// schemaColumnExists COUNT(*) is 0 for a missing table and a missing
+-		// column alike. They deliberately exercise the same branch — the naming
+-		// records intent, not a distinct seam path. Both floor at 11, which is
+-		// what lets the replay heal both (0012 re-creates leases, 0016 adds the
+-		// column) without reaching back to 0007.
++		// (columns["leases.granted_node"] == false), because the real probe
++		// reports a missing table (its existence read) and a missing column (its
++		// SHOW COLUMNS read) alike. They deliberately exercise the same branch —
++		// the naming records intent, not a distinct seam path; the probe itself
++		// is pinned by TestSentinelColumnProbeNeverAsksAMissingTable. Both floor
++		// at 11, which is what lets the replay heal both (0012 re-creates leases,
++		// 0016 adds the column) without reaching back to 0007.
+ 		{
+ 			name:        "leases table absent",
+ 			present:     allSentinelTables(),
+@@ -673,8 +698,10 @@ func TestMigrationWorkNeededWhenLeaseGrantedNodeAbsent(t *testing.T) {
+ 		mock.ExpectQuery(regexp.QuoteMeta("FROM INFORMATION_SCHEMA.TABLES")).
+ 			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
+ 	}
+-	mock.ExpectQuery(regexp.QuoteMeta("FROM INFORMATION_SCHEMA.COLUMNS")).
+-		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
++	// leases is present; only its granted_node column is missing.
++	for _, sc := range ignoredSource.sentinelColumns {
++		expectSentinelColumnProbe(mock, sc, true, false)
++	}
+ 
+ 	needed, err := migrationWorkNeeded(context.Background(), db)
+ 	if err != nil {
+@@ -688,6 +715,159 @@ func TestMigrationWorkNeededWhenLeaseGrantedNodeAbsent(t *testing.T) {
+ 	}
+ }
+ 
++// TestIgnoredCursorReadWithLeasesAbsentIssuesNoFailingStatement is the
++// missing-carrier shape end to end through the guarded cursor read every
++// write-capable open performs. Every released tree (v1.1.0, v1.1.2, v1.2.x)
++// has no leases table at all, and an out-of-band copy can arrive at-latest
++// without it. The ordered mock admits exactly the carrier's existence read for
++// the column sentinel: a SHOW COLUMNS sent to the absent table is unexpected,
++// and currentVersion surfaces that rather than swallowing it the way atLatest
++// does, so this fails if the probe ever issues the statement that pins a pooled
++// Dolt session (be-bv7x).
++func TestIgnoredCursorReadWithLeasesAbsentIssuesNoFailingStatement(t *testing.T) {
++	db, mock, err := sqlmock.New()
++	if err != nil {
++		t.Fatalf("sqlmock.New: %v", err)
++	}
++	defer db.Close()
++
++	expectCursorProbe(mock, "ignored_schema_migrations", true)
++	expectScalar(mock, "SELECT COALESCE(MAX(version), 0) FROM ignored_schema_migrations", "version", LatestIgnoredVersion())
++	for range ignoredSource.sentinelTables {
++		mock.ExpectQuery(regexp.QuoteMeta("FROM INFORMATION_SCHEMA.TABLES")).
++			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
++	}
++	for range ignoredSource.sentinelFlooredTables {
++		mock.ExpectQuery(regexp.QuoteMeta("FROM INFORMATION_SCHEMA.TABLES")).
++			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
++	}
++	for _, sc := range ignoredSource.sentinelColumns {
++		expectSentinelColumnProbe(mock, sc, false, false)
++	}
++
++	got, err := ignoredSource.currentVersion(context.Background(), db)
++	if err != nil {
++		t.Fatalf("currentVersion with leases absent: %v", err)
++	}
++	if want := 11; got != want {
++		t.Errorf("currentVersion = %d, want the leases.granted_node replayFloor %d", got, want)
++	}
++	if err := mock.ExpectationsWereMet(); err != nil {
++		t.Fatalf("unmet ordered sentinel probes: %v", err)
++	}
++}
++
++// TestSentinelColumnProbeNeverAsksAMissingTable pins the probe mechanism behind
++// the column sentinel, through the real sentinelColumnExists and a stubbed
++// sentinelTableExists. SHOW COLUMNS errors on a missing table, and with the
++// store's multiStatements DSN a failing statement leaves the pooled Dolt
++// session pinned to its pre-statement catalog, so tables that other
++// connections create afterwards stay invisible to it (be-bv7x; reproduced on
++// dolt 2.1.8 and 2.2.0). The carrier table must therefore be established by
++// the existence probe, which answers an empty set rather than an error, before
++// any SHOW COLUMNS is sent. The mock has no expectations: any statement at all
++// fails the probe.
++func TestSentinelColumnProbeNeverAsksAMissingTable(t *testing.T) {
++	if len(ignoredSource.sentinelColumns) == 0 {
++		t.Fatal("ignoredSource has no sentinel columns; this guard is inert")
++	}
++	probed := stubSentinelTables(t, allSentinelTables(), nil)
++	db, mock, err := sqlmock.New()
++	if err != nil {
++		t.Fatalf("sqlmock.New: %v", err)
++	}
++	defer db.Close()
++
++	for _, sc := range ignoredSource.sentinelColumns {
++		present, err := sentinelColumnExists(context.Background(), db, sc.table, sc.column)
++		if err != nil {
++			t.Fatalf("sentinelColumnExists(%s.%s) with the table absent: %v", sc.table, sc.column, err)
++		}
++		if present {
++			t.Errorf("sentinelColumnExists(%s.%s) = true with the table absent", sc.table, sc.column)
++		}
++		if !slices.Contains(*probed, sc.table) {
++			t.Errorf("carrier table %s was never probed for existence; probed %v", sc.table, *probed)
++		}
++	}
++	if err := mock.ExpectationsWereMet(); err != nil {
++		t.Fatalf("unmet SQL expectations: %v", err)
++	}
++}
++
++// TestSentinelColumnProbeReadsAPresentTableExactly covers the other half: once
++// the carrier exists, SHOW COLUMNS answers, and its Field is compared exactly
++// because '_' is a LIKE single-character wildcard.
++func TestSentinelColumnProbeReadsAPresentTableExactly(t *testing.T) {
++	present := allSentinelTables()
++	for _, sc := range ignoredSource.sentinelColumns {
++		present[sc.table] = true
++	}
++	probed := stubSentinelTables(t, present, nil)
++	db, mock, err := sqlmock.New()
++	if err != nil {
++		t.Fatalf("sqlmock.New: %v", err)
++	}
++	defer db.Close()
++
++	showColumns := regexp.QuoteMeta("SHOW COLUMNS FROM leases LIKE 'granted_node'")
++	columns := []string{"Field", "Type", "Null", "Key", "Default", "Extra"}
++	mock.ExpectQuery(showColumns).WillReturnRows(sqlmock.NewRows(columns).AddRow("grantedXnode", "varchar(255)", "YES", "", nil, ""))
++	mock.ExpectQuery(showColumns).WillReturnRows(sqlmock.NewRows(columns))
++	mock.ExpectQuery(showColumns).WillReturnRows(sqlmock.NewRows(columns).AddRow("granted_node", "varchar(255)", "YES", "", nil, ""))
++
++	for i, want := range []bool{false, false, true} {
++		got, err := sentinelColumnExists(context.Background(), db, "leases", "granted_node")
++		if err != nil {
++			t.Fatalf("probe %d: sentinelColumnExists: %v", i, err)
++		}
++		if got != want {
++			t.Errorf("probe %d: sentinelColumnExists = %v, want %v", i, got, want)
++		}
++	}
++	if want := []string{"leases", "leases", "leases"}; !slices.Equal(*probed, want) {
++		t.Errorf("carrier existence probes = %v, want %v (one ahead of every SHOW COLUMNS)", *probed, want)
++	}
++	if err := mock.ExpectationsWereMet(); err != nil {
++		t.Fatalf("unmet SQL expectations: %v", err)
++	}
++}
++
++// A failed carrier probe must surface, not read as "column absent": that would
++// clamp a healthy at-latest cursor to the column's replayFloor and replay the
++// tail on a catalog nobody could read — the same rule
++// TestCursorProbeErrorIsNotTreatedAsContradicted pins for the table sentinels.
++func TestSentinelColumnCarrierProbeErrorIsNotTreatedAsContradicted(t *testing.T) {
++	boom := errors.New("information_schema unavailable")
++	present := allSentinelTables()
++	orig := sentinelTableExists
++	t.Cleanup(func() { sentinelTableExists = orig })
++	sentinelTableExists = func(_ context.Context, _ DBConn, table string) (bool, error) {
++		for _, sc := range ignoredSource.sentinelColumns {
++			if table == sc.table {
++				return false, boom
++			}
++		}
++		return present[table], nil
++	}
++	db, mock, err := sqlmock.New()
++	if err != nil {
++		t.Fatalf("sqlmock.New: %v", err)
++	}
++	defer db.Close()
++
++	_, limited, err := ignoredSource.cursorRealityFloor(context.Background(), db)
++	if !errors.Is(err, boom) {
++		t.Errorf("carrier probe error was swallowed: err = %v", err)
++	}
++	if limited {
++		t.Error("an unreadable carrier probe reported the cursor as contradicted")
++	}
++	if err := mock.ExpectationsWereMet(); err != nil {
++		t.Fatalf("unmet SQL expectations: %v", err)
++	}
++}
++
+ // TestMigrateAppliesUnderContradictedCursor closes the loop the work-needed
+ // test cannot: deciding "work needed" is worthless if the applier then
+ // re-reads the cursor raw, believes it, and applies nothing — MigrateUp would
+@@ -778,8 +958,9 @@ func TestMigrateStartsAboveTheFloorUnderColumnContradiction(t *testing.T) {
+ 		mock.ExpectQuery(regexp.QuoteMeta("FROM INFORMATION_SCHEMA.TABLES")).
+ 			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
+ 	}
+-	mock.ExpectQuery(regexp.QuoteMeta("FROM INFORMATION_SCHEMA.COLUMNS")).
+-		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
++	for _, sc := range ignoredSource.sentinelColumns {
++		expectSentinelColumnProbe(mock, sc, true, false)
++	}
+ 
+ 	boom := errors.New("stop here: the applier resumed above the floor")
+ 	mock.ExpectExec(".*").WillReturnError(boom)
+diff --git a/internal/storage/schema/lock_test.go b/internal/storage/schema/lock_test.go
+index c8cb9dc30..203f6be97 100644
+--- a/internal/storage/schema/lock_test.go
++++ b/internal/storage/schema/lock_test.go
+@@ -706,10 +706,14 @@ func TestMigrateUpWithLockFreshBootstrapHealResetsAndRetries(t *testing.T) {
+ 	}
+ }
+ 
+-// expectIgnoredSentinelProbes mocks the INFORMATION_SCHEMA lookups
+-// currentVersion issues to confirm a non-zero ignored cursor against the
+-// schema it claims (gh 5033). They fire only for a non-zero cursor, in
+-// ignoredSource's table then floored-table then column sentinel order.
++// expectIgnoredSentinelProbes mocks the schema lookups currentVersion issues
++// to confirm a non-zero ignored cursor against the schema it claims (gh 5033):
++// an INFORMATION_SCHEMA.TABLES count per sentinel and floored table, then per
++// sentinel column its carrier table's existence and a SHOW COLUMNS read
++// (expectSentinelColumnProbe — the INFORMATION_SCHEMA.COLUMNS form cost 5-6 s
++// per store open on a many-database Dolt server). They fire only for a
++// non-zero cursor, in ignoredSource's table then floored-table then column
++// sentinel order.
+ func expectIgnoredSentinelProbes(mock sqlmock.Sqlmock, present bool) {
+ 	count := 0
+ 	if present {
+@@ -724,9 +728,8 @@ func expectIgnoredSentinelProbes(mock sqlmock.Sqlmock, present bool) {
+ 			mock.ExpectQuery(regexp.QuoteMeta("FROM INFORMATION_SCHEMA.TABLES")).
+ 				WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
+ 		}
+-		for range ignoredSource.sentinelColumns {
+-			mock.ExpectQuery(regexp.QuoteMeta("FROM INFORMATION_SCHEMA.COLUMNS")).
+-				WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
++		for _, sc := range ignoredSource.sentinelColumns {
++			expectSentinelColumnProbe(mock, sc, true, true)
+ 		}
+ 	}
+ }
+diff --git a/internal/storage/schema/schema.go b/internal/storage/schema/schema.go
+index 659b82b03..da8760b8d 100644
+--- a/internal/storage/schema/schema.go
++++ b/internal/storage/schema/schema.go
+@@ -296,8 +296,8 @@ type schemaSentinelColumn struct {
+ 	//        — just without the timestamp damage.
+ 	//   (ii) The migration that creates the column AND the migration that
+ 	//        creates the table carrying it must both be ABOVE the floor, so the
+-	//        replay can still heal both shapes the single INFORMATION_SCHEMA
+-	//        COUNT(*) probe collapses: table absent entirely, and table present
++	//        replay can still heal both shapes the column probe collapses
++	//        (sentinelColumnExists): table absent entirely, and table present
+ 	//        but column-less. A floor above the table's creator would strand
+ 	//        the table-absent shape in a permanent re-migration loop.
+ 	//
+@@ -346,9 +346,8 @@ var (
+ 		// A historical ignored-v16 ordinal collision can leave the local
+ 		// leases table present but without the column frozen 0016 adds; a
+ 		// database materialized out of band can be missing the leases table
+-		// altogether. The single COLUMNS probe reads both shapes as absent and
+-		// the replay heals both: 0012 re-creates the table, 0016 adds the
+-		// column.
++		// altogether. The column probe reads both shapes as absent and the
++		// replay heals both: 0012 re-creates the table, 0016 adds the column.
+ 		//
+ 		// The floor of 11 is what keeps that heal from also being a data loss.
+ 		// Every released tree (v1.1.0, v1.1.2, v1.2.x) tops the ignored series
+@@ -1262,28 +1261,40 @@ func (m migrationSource) bootstrapSQL() string {
+ 
+ // hasContentHashColumn reports whether the cursor table already carries the
+ // content_hash column. A not-yet-created table simply reports false.
+-//
+-// It probes a single table with SHOW COLUMNS rather than INFORMATION_SCHEMA.COLUMNS,
+-// whose predicate Dolt does not push down. The LIKE narrows the result set, but
+-// we still compare the Field name exactly because '_' is a LIKE single-character
+-// wildcard.
+ func (m migrationSource) hasContentHashColumn(ctx context.Context, db DBConn) (bool, error) {
+-	//nolint:gosec // G201: m.cursorTable is a hardcoded constant; the LIKE literal is fixed.
+-	rows, err := db.QueryContext(ctx, "SHOW COLUMNS FROM "+m.cursorTable+" LIKE 'content_hash'")
++	return showColumnExists(ctx, db, m.cursorTable, "content_hash")
++}
++
++// showColumnExists reports whether table carries column, probing the ONE table
++// with SHOW COLUMNS rather than INFORMATION_SCHEMA.COLUMNS, whose predicate Dolt
++// does not push down: on a server hosting ~30 databases the INFORMATION_SCHEMA
++// form scanned every database and took 5-6 s per probe (measured 2026-09-17,
++// portharbour, dolt 2.3.x), and cursorRealityFloor runs it on EVERY store open —
++// a 15-store federated `gc ready` spent ~80 s of its 90 s here. SHOW COLUMNS on
++// the same server answers in 0.15 s.
++//
++// The LIKE narrows the result set, but the Field name is still compared exactly
++// because '_' is a LIKE single-character wildcard (the LIKE literal is left
++// unescaped on purpose: the exact compare is the guard, and the repair-path
++// mocks pin this literal form). A missing table reports false, as the
++// INFORMATION_SCHEMA count did. table and column are the hardcoded
++// identifiers the migration series names — never user input.
++func showColumnExists(ctx context.Context, db DBConn, table, column string) (bool, error) {
++	//nolint:gosec // G201: table and the LIKE literal are migration-series constants.
++	rows, err := db.QueryContext(ctx, "SHOW COLUMNS FROM "+table+" LIKE '"+column+"'")
+ 	if err != nil {
+-		// SHOW COLUMNS errors on a missing table; the old INFORMATION_SCHEMA
+-		// probe returned count 0 instead. Preserve that: an absent cursor table
+-		// has no content_hash column.
++		// SHOW COLUMNS errors on a missing table; the INFORMATION_SCHEMA probe
++		// returned count 0 instead. Preserve that: an absent table has no columns.
+ 		if dberrors.IsTableNotExist(err) {
+ 			return false, nil
+ 		}
+-		return false, fmt.Errorf("checking %s.content_hash: %w", m.cursorTable, err)
++		return false, fmt.Errorf("checking %s.%s: %w", table, column, err)
+ 	}
+ 	defer func() { _ = rows.Close() }()
+ 
+ 	cols, err := rows.Columns()
+ 	if err != nil {
+-		return false, fmt.Errorf("checking %s.content_hash: %w", m.cursorTable, err)
++		return false, fmt.Errorf("checking %s.%s: %w", table, column, err)
+ 	}
+ 	// SHOW COLUMNS returns Field, Type, Null, Key, Default, Extra (and possibly
+ 	// more on some servers); scan every column into RawBytes and read the first
+@@ -1295,14 +1306,14 @@ func (m migrationSource) hasContentHashColumn(ctx context.Context, db DBConn) (b
+ 	}
+ 	for rows.Next() {
+ 		if err := rows.Scan(dest...); err != nil {
+-			return false, fmt.Errorf("checking %s.content_hash: %w", m.cursorTable, err)
++			return false, fmt.Errorf("checking %s.%s: %w", table, column, err)
+ 		}
+-		if len(cells) > 0 && string(cells[0]) == "content_hash" {
++		if len(cells) > 0 && string(cells[0]) == column {
+ 			return true, nil
+ 		}
+ 	}
+ 	if err := rows.Err(); err != nil {
+-		return false, fmt.Errorf("checking %s.content_hash: %w", m.cursorTable, err)
++		return false, fmt.Errorf("checking %s.%s: %w", table, column, err)
+ 	}
+ 	return false, nil
+ }
+@@ -1509,7 +1520,31 @@ var sentinelTableExists = func(ctx context.Context, db DBConn, table string) (bo
+ 	return n > 0, nil
+ }
+ 
+-var sentinelColumnExists = schemaColumnExists
++// sentinelColumnExists runs on EVERY store open (cursorRealityFloor), so it
++// takes the SHOW COLUMNS prober rather than schemaColumnExists's
++// INFORMATION_SCHEMA form: 0.15 s against 5-6 s per probe on a Dolt server
++// hosting ~30 databases (measured 2026-09-17). The repair paths keep
++// schemaColumnExists as is — they run once per migration, not per open.
++//
++// SHOW COLUMNS fails on a missing table, and the carrier table is exactly what
++// a release-lineage store lacks (no leases before ignored/0012). A failing
++// statement is not free here: on the store's multiStatements DSN it pins the
++// pooled Dolt session to its pre-statement catalog, so a table another
++// connection creates afterwards stays "not found" on it (be-bv7x; reproduced
++// on dolt 2.1.8 and 2.2.0). So the carrier's existence is read first through
++// sentinelTableExists, whose read succeeds whether or not the table is there,
++// and SHOW COLUMNS is only sent to a table that is. A missing table reads as a
++// missing column, as the INFORMATION_SCHEMA count did.
++var sentinelColumnExists = func(ctx context.Context, db DBConn, table, column string) (bool, error) {
++	present, err := sentinelTableExists(ctx, db, table)
++	if err != nil {
++		return false, fmt.Errorf("probing %s: %w", table, err)
++	}
++	if !present {
++		return false, nil
++	}
++	return showColumnExists(ctx, db, table, column)
++}
+ 
+ func (m migrationSource) pendingVersions(ctx context.Context, db DBConn) ([]int, error) {
+ 	current, err := m.currentVersion(ctx, db)

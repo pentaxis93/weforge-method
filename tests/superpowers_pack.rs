@@ -713,6 +713,62 @@ fn the_worker_role_lets_a_step_park() {
 }
 
 #[test]
+fn the_worker_role_keeps_its_turn_while_a_command_runs() {
+    // Gas City drains a claimed pool worker whose terminal is quiet for 90 s,
+    // and a worker that ends its turn to wait on a background command or a
+    // lock's queue is that quiet; the drain ends the command it waited on.
+    let text = fs::read_to_string(pack_dir().join(ROLE))
+        .unwrap()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    for rule in [
+        "Keep your turn while a command runs.",
+        "Never end your turn while a command your step needs is running.",
+        "never use your command tool's own background option or a monitor for such a command",
+        "the notice comes only after your turn has ended",
+        "A command that waits its turn, at a lock or a queue on the host, is running and has \
+         not failed",
+        "give it no timeout of its own",
+        "never park because what it waits on is busy",
+        // The procedure itself: detached with a status file, then bounded
+        // foreground waits for it.
+        "nohup bash -c 'bash <script> > <log file> 2>&1; echo $? > <status file>.part; mv \
+         <status file>.part <status file>' >/dev/null 2>&1 &",
+        "A call that ends at its timeout means the command is still running",
+        "`pgrep -f '^bash <script>'` finds no process",
+        "never start it a second time",
+        "`timeout 540 bash -c 'until test -e <status file>; do sleep 10; done'`",
+        "In Codex, a command still running when its call returns is polled in the same turn",
+    ] {
+        assert!(text.contains(rule), "{ROLE} lacks {rule}");
+    }
+}
+
+#[test]
+fn the_ten_command_running_prompts_say_how_to_wait() {
+    let record = read_toml(&pack_dir().join("upstream.toml"));
+    for copy in record["copies"].as_array().unwrap() {
+        let Some(appended) = copy.get("appended_text") else {
+            continue;
+        };
+        let path = copy["path"].as_str().unwrap();
+        let text = appended.as_str().unwrap();
+        assert!(
+            text.starts_with(
+                "\nRun each command in the foreground and keep your turn until it ends, as \
+                 your role's rule on waiting says"
+            ),
+            "{path} does not say how to wait"
+        );
+        assert!(
+            text.find("never at your prompt").unwrap() < text.find("When a command fails").unwrap(),
+            "{path}"
+        );
+    }
+}
+
+#[test]
 fn the_two_packs_ship_no_common_asset_path() {
     let mut ours = Vec::new();
     files_under(&pack_dir().join("assets"), &mut ours);

@@ -45,14 +45,26 @@ A worker that ends its turn to wait for a background command, its notice or a
 monitor is quiet; one whose command runs in the foreground is not. Run each
 command in the foreground, with your command tool's timeout set to cover it, up
 to the tool's limit (in Claude Code, `timeout: 600000`). Start a command that
-may outlast that limit detached, with its exit status written to a file only
-when it ends, after removing any status file left from before:
-`rm -f <status file>; nohup bash -c '<command> > <log file> 2>&1; echo $? > <status file>' >/dev/null 2>&1 &`.
+may outlast that limit detached from the first, not after a timeout: write it
+to a script file, remove any status file left from before, and run the script
+with its exit status written to the status file whole, only when it ends:
+`rm -f <status file>; nohup bash -c 'bash <script> > <log file> 2>&1; echo $? > <status file>.part; mv <status file>.part <status file>' >/dev/null 2>&1 &`.
 Then wait for it in the foreground, one bounded call at a time, each with the
 tool's timeout above that call's own,
-`timeout 540 bash -c 'until test -e <status file>; do sleep 10; done'`, and call
-it again until the status file exists. Never end your turn while a command your
-step needs is running.
+`timeout 540 bash -c 'until test -e <status file>; do sleep 10; done'`. A call
+that ends at its timeout means the command is still running: call it again
+until the status file exists. Where the status file never appears and
+`pgrep -f '^bash <script>'` finds no process, the command ended without one:
+read its log, and start it again or treat it as failed; while that finds one,
+the command is still running, so never start it a second time. In Codex, a command still
+running when its call returns is polled in the same turn until it ends. Never
+end your turn while a command your step needs is running. So never use your
+command tool's own background option or a monitor for such a command, whatever
+the tool says about waiting for its notice: the notice comes only after your
+turn has ended. A command that waits its turn, at a lock or a queue on the
+host, is running and has not failed: wait for it the same way however long it
+takes, give it no timeout of its own (such as `flock -w`), and never park
+because what it waits on is busy.
 
 ## Close
 

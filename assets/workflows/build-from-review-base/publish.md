@@ -51,6 +51,15 @@ helper root has no outcome, whatever it records: a parked helper records
 open root and is resumed in place, so a park is neither success nor failure
 here. Keep this step open while the helper root is open, through any park,
 and record nothing on the build root for a park.
+Wait for the helper root's close in the foreground, as your role's rule on
+waiting says, since a claimed worker quiet at its prompt for 90 seconds is
+drained: one bounded call at a time, with your command tool's timeout above
+it,
+`timeout 540 bash -c 'set -o pipefail; while s=$(timeout 60 gc bd show "$0" --json | jq -er ".[0].status"); do test "$s" = closed && exit 0; sleep 30; done; exit 2' <helper root>`.
+Exit 0 is the root's close. Exit 124, the call's timeout, means the root is
+still open: call it again, through any park, however long it takes. Exit 2
+means the root could not be read, which is no outcome of the helper: find
+why, and call it again once the root reads.
 
 Only after helper success and a passing merge check, copy
 `weforge.forge.propose.id`, `weforge.forge.propose.revision`, and

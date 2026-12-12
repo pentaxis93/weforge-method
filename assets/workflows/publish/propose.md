@@ -140,7 +140,12 @@ current file.
    Do not accept a failed drain merely because its repair was self-reviewed.
    Inspect the final diff for only the intended change, then run the project's
    `AGENTS.md` `Checks:` commands in the delivery worktree, on this final tree,
-   including every rebuilt delivery. Record commands and results on the helper
+   including every rebuilt delivery. Run each in the foreground and keep your
+   turn until it ends, as your role's rule on waiting says: start a check that
+   may outlast your command tool's limit detached from the first, not after a
+   timeout, and wait for it in bounded foreground calls, never at your prompt,
+   since a claimed worker quiet at its prompt for 90 seconds is drained and its
+   check ends with it. Record commands and results on the helper
    root, with `weforge.publish.worktree`, `weforge.publish.base`, and
    `weforge.publish.tested_commit` naming the worktree, base, and full head.
    A failed check or content needing a new review parks without publication.

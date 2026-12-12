@@ -23,15 +23,24 @@ command it was waiting on was lost.
 The cause is Gas City's execution backstop. It is not the claim's lease. A
 pool session that holds an in-progress claim is read as stalled once its
 runtime reports no activity for 90 seconds, which for a tmux session is the
-pane's last output. The backstop then sends the agent's configured claim nudge,
-up to three times. An agent with no nudge, which is the case for every pool
-agent the city runs, gets no nudge: it goes straight to the terminal action, a
-`step_stalled` event and a drain that stops the session. The nudge count does
-not start over while the session holds the same claim, so a nudge would only
-delay the drain.
+pane's last output. The backstop marks the claim then, and once a further 90
+seconds have passed with the pane still quiet, it sends the agent's configured
+claim nudge, up to three times, three minutes apart. An agent with no nudge,
+which is the case for every pool agent the city runs, gets no nudge: it goes
+straight to the terminal action, a `step_stalled` event and a request to drain
+the session, about three minutes after its pane went quiet; the drain then
+stops it. Activity holds the backstop but does not clear its mark, and neither
+the mark nor the nudge count starts over while the session holds the same
+claim, so a later quiet spell of 90 seconds leads to the next nudge or the
+drain as soon as the grace or the backoff since the mark has run, which by
+then it usually has.
 
 A Claude Code worker running a command in the foreground keeps its pane active,
-since the harness's spinner redraws it every second or two. The pane goes
+since the harness's spinner redraws it every second or two; through a silent
+wait of 110 seconds the pane's last activity stayed within a second of the
+clock. A Codex worker keeps its turn while a command it started runs, polling
+it, and redraws its timer the same way: within five seconds through a silent
+command of two minutes. The pane goes
 quiet when the worker ends its turn to wait for a background command, its
 notice or a monitor. The harness pushes a worker toward that: it refuses a
 plain `sleep` in the foreground, points to its background tasks and monitors,
@@ -65,9 +74,21 @@ Three other fixes were considered and not taken. Carrying #9024 as a patch on
 the release line would still need every worker to call `gc runtime heartbeat`,
 and would need a rebuild of Gas City and a restart of the city for a fix the
 prompt gives without one. A longer lease does nothing, because the backstop
-does not read the lease. A claim nudge on every pool agent only delays the
-drain, by about ten minutes of quiet in all, and interrupts the worker's wait
-each time.
+does not read the lease.
+
+A claim nudge on every pool agent was weighed as a net for a worker that slips.
+The backstop sends it only after 90 seconds of quiet, so it never interrupts a
+wait in the foreground, and a worker that answers it by going back to such a
+wait keeps its claim. But the count of nudges does not start over while the
+session holds the claim, so the net catches three lapses at most, and only
+the rule holds a wait of an hour, such as a queue on a shared lock. And the
+nudge the backstop sends is the agent's `nudge`, the same text Gas City types
+as the startup nudge into the turn the worker's prompt has already started.
+Without upstream's fix to the nudge's input check (#8597), a nudge typed into
+that turn made every start of the Dolt pack's maintenance dog fail, which the
+city runs without its nudge for that reason, and a pool worker starts the same
+way. The net is worth taking up once the city's Gas City
+carries that fix.
 
 ## Decision
 
@@ -77,7 +98,14 @@ run each command in the foreground with a timeout that covers it. A command
 that may outlast the command tool's limit is started detached, with its
 output and exit status written to files, and the worker waits for it in
 the foreground, one bounded command at a time, until it ends. It never ends
-its turn while a command its step needs is running.
+its turn while a command its step needs is running, and so never uses its
+command tool's own background option or a monitor for one, whose notice comes
+only after the turn ends. A command waiting its turn at a lock or a queue is
+running: the worker waits for it the same way, gives it no timeout of its own,
+and never parks because what it waits on is busy. The steps that run a
+project's commands, the Superpowers integration's ten that park and the
+publish steps that run the checks, and the publish steps that wait for the
+publish helper say the same where the worker reads them.
 
 The wake's sweep tells the Mayor of a stalled step or a stranded worker only
 when the work is unattended: no open session that runs holds it, and the

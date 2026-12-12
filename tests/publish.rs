@@ -218,6 +218,41 @@ fn the_evidence_prompt_names_its_record_and_repair() {
 }
 
 #[test]
+fn the_steps_that_run_the_checks_keep_the_turn_while_they_run() {
+    // A publisher that waits for its checks at the prompt is drained and its
+    // checks end with it, so each step that runs them says how to wait.
+    for step in ["publish/propose.md", "publish/merge.md"] {
+        let text = prompt(step);
+        for rule in [
+            "Run each in the foreground and keep your turn until it ends",
+            "in bounded foreground calls, never at your prompt",
+            "detached from the first, not after a timeout",
+        ] {
+            assert!(text.contains(rule), "{step} lacks {rule}");
+        }
+    }
+}
+
+#[test]
+fn the_steps_that_wait_for_the_publish_helper_wait_in_the_foreground() {
+    // The build's publish step holds its claim until the helper root closes,
+    // through any park, which may take hours.
+    for step in ["build-base/publish.md", "build-from-review-base/publish.md"] {
+        let text = prompt(step);
+        for rule in [
+            "Wait for the helper root's close in the foreground",
+            "`timeout 540 bash -c 'set -o pipefail; while s=$(timeout 60 gc bd show \"$0\" --json \
+             | jq -er \".[0].status\"); do test \"$s\" = closed && exit 0; sleep 30; done; exit 2' <helper root>`",
+            "Exit 124, the call's timeout, means the root is still open: call it again, through \
+             any park",
+            "Exit 2 means the root could not be read, which is no outcome of the helper",
+        ] {
+            assert!(text.contains(rule), "{step} lacks {rule}");
+        }
+    }
+}
+
+#[test]
 fn a_derive_made_parts_evidence_never_goes_under_its_artifact_root() {
     // A part made by derive may carry an artifact root in the rig's checkout,
     // where no evidence may be written, so the destination never derives from it.

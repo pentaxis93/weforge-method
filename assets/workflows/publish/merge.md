@@ -44,8 +44,12 @@ merge. Missing proposal evidence, changed content, a mismatched head, pending
 or failed CI, or a state error goes to the park handler.
 Checks from the project's `AGENTS.md` `Checks:` line must pass on the exact
 final tree; if it changed since `push`, run them again and require current
-review before proceeding. A failed check or missing approval also uses the
-park handler.
+review before proceeding. Run each in the foreground and keep your turn
+until it ends, as your role's rule on waiting says: start a check that may
+outlast your command tool's limit detached from the first, not after a timeout,
+and wait for it in bounded foreground calls, never at your prompt, since a
+claimed worker quiet at its prompt for 90 seconds is drained and its check ends
+with it. A failed check or missing approval also uses the park handler.
 
 ## Record the attempt before each eligible merge
 

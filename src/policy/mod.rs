@@ -84,10 +84,21 @@ fn quote(text: &str) -> String {
     toml::Value::String(text.to_owned()).to_string()
 }
 
-/// Codex's admission hooks and agent types, shared by session fragments and
-/// `policy run`. Each caller also supplies the hook-trust bypass flag.
-fn codex_policy_settings() -> Vec<String> {
-    let mut settings = Vec::new();
+/// Codex's research floor, speed setting, admission hooks and agent types.
+pub(crate) fn codex_policy_args(
+    policy: &crate::capacity::table::Policy,
+    floor: &resolve::Resolved,
+) -> Vec<String> {
+    let mut settings = vec![
+        format!("agents.default_subagent_model={}", quote(&floor.model)),
+        format!(
+            "agents.default_subagent_reasoning_effort={}",
+            quote(&floor.effort)
+        ),
+    ];
+    if policy.speed == "standard" {
+        settings.push("features.fast_mode=false".into());
+    }
     let hook = r#"{type="command",command="weforge-policy admit",timeout=10}"#;
     for (event, matchers) in [
         ("SessionStart", vec![None]),
@@ -108,7 +119,13 @@ fn codex_policy_settings() -> Vec<String> {
     for (name, description) in AGENT_TYPES {
         settings.push(format!("agents.{name}.description={}", quote(description)));
     }
-    settings
+    std::iter::once("--dangerously-bypass-hook-trust".to_owned())
+        .chain(
+            settings
+                .into_iter()
+                .flat_map(|setting| ["-c".to_owned(), setting]),
+        )
+        .collect()
 }
 
 const ORDINARY_KINDS: [&str; 4] = ["research", "implement", "review", "critique"];
@@ -141,8 +158,14 @@ pub const SHORT_NAMES: [(Class, &str); 4] = [
     (Class::Lightweight, "haiku"),
 ];
 
-/// The hand's agent, which no kind lists: a hand's kind is its charge's.
+/// The hand templates, whose kind comes from the charge.
 pub const HAND: &str = "weforge-method.hand";
+pub const CODEX_HAND: &str = "weforge-method.hand-codex";
+
+pub fn is_hand_template(template: &str) -> bool {
+    let name = template.rsplit('/').next().unwrap_or(template);
+    matches_role("hand", name) || matches_role("hand-codex", name)
+}
 
 /// Whether a role matches an agent. The agent is named with its rig removed,
 /// and a role matches it when it is the name or the name once its binding is

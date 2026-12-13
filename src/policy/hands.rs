@@ -10,17 +10,24 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 use crate::capacity::routes::{atomic, lock_named};
+use crate::charge::Works;
 
 /// What the record holds for one hand.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entry {
     pub kind: String,
     pub provider: String,
+    /// Gas City's ID, bound on the first launch after the command writes the record.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<String>,
+    /// What the governing charge said when the provider was chosen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub works: Option<Works>,
     /// `up` or `down`, where the Mayor moved the hand's tier at its start.
     #[serde(rename = "move")]
     pub moved: Option<String>,
@@ -31,6 +38,19 @@ pub struct Entry {
 /// The record's file in the table's directory.
 pub fn path(dir: &Path) -> PathBuf {
     dir.join("hands.json")
+}
+
+/// Serialize creating and closing the same alias.
+pub fn session_lock(dir: &Path, alias: &str) -> Result<fs::File, String> {
+    let path = Path::new(alias);
+    if path.as_os_str().is_empty()
+        || path
+            .components()
+            .any(|part| !matches!(part, Component::Normal(_)))
+    {
+        return Err(format!("invalid hand alias {alias:?}"));
+    }
+    lock_named(&dir.join("hand-sessions").join(path), "session")
 }
 
 /// Every entry of the record; none where the file is absent.
@@ -47,6 +67,49 @@ pub fn read(dir: &Path) -> Result<BTreeMap<String, Entry>, String> {
 /// The alias's entry, if the record holds one.
 pub fn get(dir: &Path, alias: &str) -> Result<Option<Entry>, String> {
     Ok(read(dir)?.remove(alias))
+}
+
+/// Read a launch record and bind it to its session. A bare session creation
+/// cannot reuse the record of an earlier hand that used the same alias.
+pub fn for_launch(
+    dir: &Path,
+    alias: &str,
+    provider: &str,
+    session: Option<&str>,
+) -> Result<Option<Entry>, String> {
+    let _lock = lock_named(dir, "hands")?;
+    let mut records = read(dir)?;
+    let Some(entry) = records.get_mut(alias) else {
+        return Ok(None);
+    };
+    if entry
+        .session
+        .as_deref()
+        .is_some_and(|id| Some(id) != session)
+    {
+        return if provider == "claude" {
+            Ok(None)
+        } else {
+            Err(format!(
+                "the record for '{alias}' belongs to an earlier session; start it with gc weforge-method hand"
+            ))
+        };
+    }
+    if entry.provider != provider {
+        return Err(format!(
+            "hand '{alias}' was recorded on {}, but its template launched {provider}",
+            entry.provider
+        ));
+    }
+    let bind = entry.session.is_none() && session.is_some();
+    if bind {
+        entry.session = session.map(str::to_owned);
+    }
+    let entry = entry.clone();
+    if bind {
+        save(dir, &records)?;
+    }
+    Ok(Some(entry))
 }
 
 /// Set the alias's entry, replacing any.

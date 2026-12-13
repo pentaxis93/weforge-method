@@ -121,6 +121,8 @@ struct Plan<'a> {
     city: PathBuf,
     target: Target,
     worktree: PathBuf,
+    /// Where the hand command keeps the kind record.
+    kind_dir: Option<PathBuf>,
     /// The forge's default branch and its head.
     branch: String,
     head: String,
@@ -144,6 +146,14 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<Outcome, Stop>
         reason: None,
     };
     let target = hand::resolve_target(&hand_args, &city, &here, env)?;
+    let kind_dir = crate::capacity::table::load(&city)
+        .ok()
+        .map(|table| table.dir(&city));
+    let _start_lock = kind_dir
+        .as_deref()
+        .map(|dir| crate::policy::hands::session_lock(dir, &target.alias))
+        .transpose()
+        .map_err(Stop::Failed)?;
     // The worktrees directory is often a link; the path git lists, and the one
     // printed, is the real one.
     let worktree = fs::canonicalize(&target.worktrees)
@@ -171,6 +181,7 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<Outcome, Stop>
         city,
         target,
         worktree,
+        kind_dir,
         branch,
         head,
         proved: None,
@@ -404,15 +415,11 @@ impl Plan<'_> {
     /// Remove the alias's entry from the record of hands' kinds, if the city
     /// has a policy and the record holds one.
     fn release_kind_record(&self) -> Result<(), Stop> {
-        if !self.city.join("capacity.toml").exists() {
-            return Ok(());
-        }
-        // A table that cannot be read holds no record to find.
-        let Ok(table) = crate::capacity::table::load(&self.city) else {
+        let Some(dir) = &self.kind_dir else {
             return Ok(());
         };
-        let removed = crate::policy::hands::remove(&table.dir(&self.city), &self.target.alias)
-            .map_err(Stop::Failed)?;
+        let removed =
+            crate::policy::hands::remove(dir, &self.target.alias).map_err(Stop::Failed)?;
         if removed {
             say("released: kind record");
         }

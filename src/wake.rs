@@ -1706,8 +1706,7 @@ impl Wake<'_> {
                 continue;
             };
             let agent = text(session, "template").unwrap_or("");
-            let agent = agent.rsplit('/').next().unwrap_or(agent);
-            if !policy::matches_role("hand", agent)
+            if !policy::is_hand_template(agent)
                 || holding.contains(alias)
                 || state.reported.contains(alias)
             {

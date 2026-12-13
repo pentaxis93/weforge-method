@@ -2,11 +2,9 @@
 name = "weforge-method"
 schema = 2
 
-# The provider the hand's agent starts through: it runs `weforge-launch`, which
-# names the session and starts Remote Control, and then replaces itself with
-# `claude`. In a city whose `capacity.toml` has the policy's shape it also
-# starts the hand on the model and effort its kind resolves to, replacing the
-# two values Gas City passes.
+# Each hand template has a provider with the same name. The hand command
+# selects the template from the policy. The launcher applies the model and
+# effort and starts Remote Control for Claude.
 #
 # It is named for the hand agent because Gas City makes an implicit pool-worker
 # agent of every provider's name, at the city and in each rig, except where an
@@ -22,3 +20,8 @@ schema = 2
 base = "claude"
 command = "weforge-launch"
 args = ["claude"]
+
+[providers.hand-codex]
+base = "codex"
+command = "weforge-launch"
+resume_command = "weforge-launch resume {{.SessionKey}}"

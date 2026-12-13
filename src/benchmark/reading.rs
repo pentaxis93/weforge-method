@@ -304,7 +304,7 @@ pub enum Kind {
 /// rig's, as lists of beads; `alive` is the names `tmux
 /// list-sessions` gave. A session is the Mayor or the liaison when its alias is
 /// that name, or its template's last dot-separated element is; a hand when the
-/// template's last element is `hand`; any other open session, other than the
+/// template identifies it as a hand; any other open session, other than the
 /// benchmark's own, a pool worker. It holds a claim when an in-progress bead's
 /// assignee is its bead, its session name or its alias.
 pub fn session_rows(sessions: &Value, claimed: &Value, alive: &[String]) -> Vec<SessionRow> {
@@ -335,7 +335,7 @@ pub fn session_rows(sessions: &Value, claimed: &Value, alive: &[String]) -> Vec<
             Kind::Mayor
         } else if is("liaison") {
             Kind::Liaison
-        } else if is("hand") {
+        } else if is("hand") || crate::policy::is_hand_template(&template) {
             Kind::Hand
         } else {
             Kind::Worker

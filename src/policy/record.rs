@@ -6,7 +6,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::capacity::Env;
 use crate::capacity::readings::{
@@ -15,7 +15,30 @@ use crate::capacity::readings::{
 use crate::clock::Utc;
 
 use super::program;
-use super::resolve::Move;
+use super::resolve::{Move, Resolved};
+
+/// The allowance a launcher records before handing control to a harness.
+pub(crate) fn run_line(
+    env: &Env,
+    now: Utc,
+    resolved: &Resolved,
+    moved: Option<Move>,
+) -> io::Result<Value> {
+    let text = |key| env.get(std::ffi::OsStr::new(key)).and_then(|v| v.to_str());
+    let mut line = json!({
+        "at": now.to_string(), "door": "run",
+        "session": text("GC_SESSION_ID"),
+        "alias": text("GC_ALIAS"),
+        "template": text("GC_TEMPLATE"),
+        "work_dir": std::env::current_dir()?,
+        "kind": resolved.kind, "tier": super::tier_name(resolved.tier),
+        "provider": resolved.provider, "model": resolved.model, "effort": resolved.effort,
+    });
+    if let Some(moved) = moved {
+        line["moved"] = json!(moved);
+    }
+    Ok(line)
+}
 
 /// A made move keeps its identity across later used or lapsed events.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

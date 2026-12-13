@@ -164,15 +164,13 @@ pack's publish helper ([delivery](docs/delivery.md)), and
 lack the check paths the integration pack shadows.
 
 A person who works in a WeForge project, or a part of a repository that no rig
-can take, needs a session of its own, and the pack supplies one: the agent
-`hand`. It is declared without a scope, so a city that imports the pack gets
-`weforge-method.hand` and every rig gets `<rig>/weforge-method.hand`. A hand is
-interactive. It takes its work from its hook and never drains: the charge is a
-comment on the bead the work belongs to, and a hand that starts again, for
-whatever reason, finds it there. It starts fresh through the pack's provider
-`hand`, whose command is `weforge-launch`, and it appears in Remote Control as
-`<slug> · <rig>` or `<slug> · city`. A city whose `claude` provider names its
-own command declares its own `[providers.hand]`. `close hand` ends the hand's
+can take, needs an interactive session of its own. The pack supplies Claude
+and Codex hand templates at the city and in each rig. A hand takes its work
+from its hook and never drains. Its charge is a comment on the bead, where
+the hand finds it again after a restart. Both templates start through
+`weforge-launch`. Claude opens Remote Control as `<slug> · <rig>` or
+`<slug> · city`. Codex offers terminal attachment through
+`gc session attach <alias>`. `close hand` ends the hand's
 work and releases every unclosed bead assigned to its alias, open, unassigned
 and routed nowhere. Its `work_dir` is the change's worktree, named
 `weforge-method.<slug>`, under the rig's
@@ -426,11 +424,12 @@ runs at, after any move and under any open proof. In the new shape `policy apply
 writes `routes.toml` with an entry for every agent the city lists at its kind's tier, and what every
 session of a provider is given at its start, reloads softly, and records what each agent runs at for the audit. The owner runs
 it after editing the table, and the pin runs it after each move of the pack.
-`gc weforge-method hand` takes the hand's kind from the phase of its bead or
-from `--kind`, accepts no model by name, refuses where neither tells, and
-records the kind; `weforge-launch` then starts the hand on that kind's model and
-effort in place of the ones Gas City passed, and on what Gas City passed where
-there is no record or no policy. `close hand` removes the record. The pack's
+`gc weforge-method hand` takes the kind from the bead's phase or `--kind`.
+A hand working alone starts on the kind's provider. A hand working with
+a person uses the kind's tier on Claude for Remote Control. The hand keeps
+its provider across restarts. The launcher applies the kind's model and effort
+with any recorded tier move and writes the result to the policy audit log.
+`close hand` removes the hand's kind record. The pack's
 `policy` check warns of a city with no policy, an agent no kind lists and a
 fragment out of date, and fails a second model above its tier, the subagent
 model's force variable and a provider the configuration gives no floor.

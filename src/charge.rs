@@ -7,9 +7,11 @@ use crate::clock::Utc;
 use crate::close::HAND_PREFIX;
 
 /// Who drives a hand's session.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Works {
     Alone,
+    #[serde(rename = "with a person")]
     WithPerson,
 }
 

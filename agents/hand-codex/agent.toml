@@ -1,0 +1,5 @@
+description = "A hand on Codex: interactive, takes its work from its hook and never drains"
+prompt_mode = "arg"
+provider = "hand-codex"
+wake_mode = "fresh"
+work_dir = "{{ if .RigRoot }}{{.RigRoot}}/worktrees{{ else }}{{.CityRoot}}/.gc/worktrees{{ end }}/{{.AgentBase}}"

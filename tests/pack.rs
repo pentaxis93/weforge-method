@@ -39,13 +39,13 @@ fn the_pack_is_named_for_its_repository() {
 }
 
 #[test]
-fn the_pack_declares_only_itself_and_the_hand_s_provider() {
+fn the_pack_declares_only_itself_and_the_hand_providers() {
     let pack = read_pack();
     let mut keys: Vec<&str> = pack.keys().map(String::as_str).collect();
     keys.sort();
     assert_eq!(keys, ["pack", "providers"]);
     let providers = pack["providers"].as_table().unwrap();
-    assert_eq!(providers.keys().collect::<Vec<_>>(), ["hand"]);
+    assert_eq!(providers.keys().collect::<Vec<_>>(), ["hand", "hand-codex"]);
 }
 
 #[test]
@@ -64,6 +64,17 @@ fn the_pack_declares_the_hand_s_provider() {
         .map(|arg| arg.as_str().unwrap())
         .collect();
     assert_eq!(args, ["claude"]);
+    let codex = pack["providers"]["hand-codex"].as_table().unwrap();
+    assert_eq!(codex["base"].as_str(), Some("codex"));
+    assert_eq!(codex["command"].as_str(), Some("weforge-launch"));
+    assert!(
+        !codex.contains_key("args"),
+        "Codex inherits its base's arguments"
+    );
+    assert_eq!(
+        fs::read_to_string(Path::new(ROOT).join("agents/hand-codex/prompt.template.md")).unwrap(),
+        fs::read_to_string(Path::new(ROOT).join("agents/hand/prompt.template.md")).unwrap(),
+    );
     // Gas City makes an implicit pool worker of every provider's name unless
     // an agent of that name exists, so the provider is named for the hand.
     assert!(

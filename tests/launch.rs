@@ -431,13 +431,17 @@ brainstorm_cost = 2
 
 [providers.claude]
 reader = "claude-oauth-usage"
+[providers.codex]
+reader = "codex-session-files"
 
 [classes.premium]
 claude = { id = "claude-fable-5-2", name = "Fable", effort = "high" }
 [classes.heavyweight]
 claude = { id = "claude-opus-5-5", name = "Opus", effort = "xhigh" }
+codex = { id = "gpt-6.2-sol", name = "Sol", effort = "high" }
 [classes.middleweight]
 claude = { id = "claude-sonnet-5-5", name = "Sonnet", effort = "medium" }
+codex = { id = "gpt-6.1-terra", name = "Terra", effort = "medium" }
 [classes.lightweight]
 claude = { id = "claude-haiku-5-5", name = "Haiku", effort = "low" }
 
@@ -452,6 +456,9 @@ why = "Design needs the strongest model."
 [kinds.implement]
 tier = "middleweight"
 why = "After a detailed plan, a middleweight model is plenty."
+
+[kinds.research]
+tier = "middleweight"
 "#;
 
 /// A city of today's shape: no `[policy]`.
@@ -500,6 +507,8 @@ fn record_kind(city: &Path, kind: &str, moved: Option<&str>) {
         weforge_method::policy::hands::Entry {
             kind: kind.to_string(),
             provider: "claude".to_string(),
+            session: None,
+            works: None,
             moved: moved.map(str::to_string),
             at: "2026-11-20T00:00:00Z".to_string(),
         },
@@ -609,32 +618,128 @@ fn a_hand_with_no_record_starts_as_passed_and_says_so_in_the_log() {
 }
 
 #[test]
-fn a_table_that_cannot_be_read_starts_the_program_as_passed_with_a_line() {
-    let stand = Stand::named("claude");
-    let city = city_with("this is not a table [");
-    let started = stand.started(Some(RIG_ALIAS), Some(city.path()), &GAS_CITY_ARGUMENTS);
-    assert_eq!(
-        started.arguments,
-        named_and_remote("twin · alpha", &GAS_CITY_ARGUMENTS)
-    );
-    let log = launch_log(city.path());
-    assert_eq!(log.lines().count(), 1, "one line, got {log:?}");
-    assert!(log.contains("capacity.toml"), "got {log:?}");
+fn an_unreadable_table_or_invalid_record_refuses_the_launch() {
+    for (table, diagnostic) in [
+        ("this is not a table [", "capacity.toml"),
+        (POLICY_TABLE, "no-such-kind"),
+    ] {
+        let stand = Stand::named("claude");
+        let city = city_with(table);
+        record_kind(city.path(), "no-such-kind", None);
+        let output = stand
+            .command(&GAS_CITY_ARGUMENTS)
+            .env("GC_ALIAS", RIG_ALIAS)
+            .env("GC_CITY_PATH", city.path())
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        assert_silent(&output);
+        assert!(launch_log(city.path()).contains(diagnostic));
+        assert!(!stand.dir.path().join("record").exists());
+    }
 }
 
 #[test]
-fn a_kind_that_cannot_be_resolved_starts_the_program_as_passed_with_a_line() {
-    let stand = Stand::named("claude");
+fn a_codex_hand_keeps_its_provider_and_audits_the_moved_tier() {
+    use weforge_method::{
+        charge::Works,
+        policy::{hands, record},
+    };
+
     let city = city_with(POLICY_TABLE);
-    record_kind(city.path(), "no-such-kind", None);
-    let started = stand.started(Some(RIG_ALIAS), Some(city.path()), &GAS_CITY_ARGUMENTS);
-    assert_eq!(
-        started.arguments,
-        named_and_remote("twin · alpha", &GAS_CITY_ARGUMENTS)
-    );
-    let log = launch_log(city.path());
-    assert_eq!(log.lines().count(), 1, "one line, got {log:?}");
-    assert!(log.contains("no-such-kind"), "got {log:?}");
+    let state = city.path().join("state");
+    hands::write(
+        &state,
+        RIG_ALIAS,
+        hands::Entry {
+            kind: "implement".into(),
+            provider: "codex".into(),
+            session: None,
+            works: Some(Works::Alone),
+            moved: Some("up".into()),
+            at: "2026-11-20T00:00:00Z".into(),
+        },
+    )
+    .unwrap();
+    let stand = Stand::named("codex");
+    let passed = [
+        "--model",
+        "old",
+        "-c",
+        "model_reasoning_effort=low",
+        "the prompt",
+    ];
+    // The table's later tie to Claude cannot switch an existing Codex hand.
+    for (resume, table) in [
+        POLICY_TABLE.to_owned(),
+        POLICY_TABLE.replace(
+            "[kinds.implement]\n",
+            "[kinds.implement]\nprovider = \"claude\"\n",
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        fs::write(city.path().join("capacity.toml"), table).unwrap();
+        let output = Command::new(LAUNCHER)
+            .args((resume == 1).then_some("resume"))
+            .args(passed)
+            .env_clear()
+            .env("PATH", stand.dir.path())
+            .env("GC_ALIAS", RIG_ALIAS)
+            .env("GC_CITY_PATH", city.path())
+            .env("GC_SESSION_ID", "session-1")
+            .env("GC_TEMPLATE", "alpha/weforge-method.hand-codex")
+            .current_dir(stand.work.path())
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert_silent(&output);
+        let expected = strings(&[
+            "--model",
+            "gpt-6.2-sol",
+            "-c",
+            "model_reasoning_effort=high",
+            "the prompt",
+        ]);
+        let received = stand.record().arguments;
+        if resume == 1 {
+            assert!(received.ends_with(&[vec!["resume".into()], expected].concat()));
+            assert!(
+                received
+                    .iter()
+                    .any(|arg| arg.starts_with("hooks.SessionStart="))
+            );
+        } else {
+            assert_eq!(received, expected);
+        }
+    }
+    let log = record::read(&state).unwrap();
+    assert_eq!(log.len(), 2);
+    for line in log {
+        assert_eq!(line["door"], "run");
+        assert_eq!(line["session"], "session-1");
+        assert_eq!(line["alias"], RIG_ALIAS);
+        assert_eq!(line["provider"], "codex");
+        assert_eq!(line["kind"], "implement");
+        assert_eq!(line["model"], "gpt-6.2-sol");
+        assert_eq!(line["effort"], "high");
+        assert_eq!(line["moved"], "up");
+        assert_eq!(line["works"], "alone");
+    }
+    let second_session = Command::new(LAUNCHER)
+        .args(passed)
+        .env_clear()
+        .env("PATH", stand.dir.path())
+        .env("GC_ALIAS", RIG_ALIAS)
+        .env("GC_CITY_PATH", city.path())
+        .env("GC_SESSION_ID", "session-2")
+        .env("GC_TEMPLATE", "alpha/weforge-method.hand-codex")
+        .current_dir(stand.work.path())
+        .output()
+        .unwrap();
+    assert_eq!(second_session.status.code(), Some(1));
+    assert!(launch_log(city.path()).contains("belongs to an earlier session"));
 }
 
 #[test]

@@ -386,8 +386,8 @@ fn the_codex_patch_holds_the_floors_keys_and_the_fast_mode_switch() {
         .map(|arg| arg.as_str().unwrap())
         .collect();
     for pair in [
-        "agents.default_subagent_model=gpt-6.1-terra",
-        "agents.default_subagent_reasoning_effort=high",
+        r#"agents.default_subagent_model="gpt-6.1-terra""#,
+        r#"agents.default_subagent_reasoning_effort="high""#,
         "features.fast_mode=false",
     ] {
         assert!(

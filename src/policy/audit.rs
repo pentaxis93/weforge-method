@@ -27,9 +27,9 @@ use crate::capacity::readings::{append_lines, load_lines, locked, utc};
 use crate::capacity::table::Table;
 use crate::clock::Utc;
 
-use super::fragment::{HAND_BASE, HAND_PROVIDER};
+use super::fragment::{CODEX_HAND_PROVIDER, HAND_BASE, HAND_PROVIDER};
 use super::records::{self, Join, Record, Turn};
-use super::{TIERS, hands, matches_role, program, record};
+use super::{TIERS, hands, is_hand_template, matches_role, program, record};
 
 /// Every effort either harness takes, lowest first.
 const EFFORTS: [&str; 7] = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
@@ -179,10 +179,10 @@ fn sessions(
             listed_time(&row["created_at"]),
             listed_time(&row["last_active"]),
         );
-        // Gas City lists a hand on the pack's `hand` provider, whose harness
-        // is Claude Code.
+        // Gas City lists the hand provider's name. Audit reads its harness.
         let provider = match text(&row["provider"]).unwrap_or_default() {
             HAND_PROVIDER => HAND_BASE,
+            CODEX_HAND_PROVIDER => "codex",
             provider => provider,
         };
         let Some(key) = text(&row["session_key"]) else {
@@ -397,13 +397,13 @@ fn launched_as(policy: &[Value], session: &Session, hand: bool) -> Option<Allowe
         runs()
             .filter(|line| line["session"] == id)
             .filter(|line| owner(policy, line).is_none_or(|key| key == session.key))
-            .max_by_key(|line| at(line))
+            .max_by_key(|line| (line["hand"] == true, at(line)))
     });
     let line = by_id.or_else(|| {
         runs()
             .filter(|line| line["alias"] == session.alias.as_str())
             .filter(|line| owner(policy, line) == Some(session.key.as_str()))
-            .max_by_key(|line| at(line))
+            .max_by_key(|line| (hand && line["hand"] == true, at(line)))
     })?;
     Some(Allowed {
         kind: text(&line["kind"])?.to_owned(),
@@ -516,12 +516,17 @@ fn allowed_for(
     applied: &Value,
     session: &Session,
 ) -> Result<Standing, String> {
-    let name = program::rig_removed(&session.template);
-    let hand = matches_role("hand", name);
+    let hand = is_hand_template(&session.template);
     if let Some(allowed) = launched_as(policy, session, hand) {
         return Ok(Standing::Allowed(allowed));
     }
-    if hand && let Some(entry) = hands::get(&table.dir(city), &session.alias)? {
+    if hand
+        && let Some(entry) = hands::get(&table.dir(city), &session.alias)?
+        && entry
+            .session
+            .as_deref()
+            .is_none_or(|id| session.id.as_deref() == Some(id))
+    {
         return Ok(match hand_allowed(table, applied, session, &entry) {
             Some(allowed) => Standing::Allowed(allowed),
             None => Standing::Unknown,

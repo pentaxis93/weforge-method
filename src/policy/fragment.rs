@@ -10,10 +10,14 @@ use crate::capacity::routes::{self, State};
 use crate::capacity::table::{Shape, Table};
 
 use super::resolve::{Move, Resolved, resolve_with};
-use super::{HAND, SHORT_NAMES, codex_policy_settings, matches_role, quote, tier_name};
+use super::{
+    CODEX_HAND, HAND, SHORT_NAMES, codex_policy_args, is_hand_template, matches_role, quote,
+    tier_name,
+};
 
 /// The pack's provider for a hand, which Gas City lists a hand's session on.
 pub(super) const HAND_PROVIDER: &str = "hand";
+pub(super) const CODEX_HAND_PROVIDER: &str = "hand-codex";
 
 /// The provider the hand's agent is written on: the `hand` provider's base,
 /// whose launcher starts a hand in Claude Code.
@@ -285,16 +289,9 @@ fn sections(table: &Table, providers: &Providers, text: &mut String) -> Result<(
                     quote(&floor.model),
                     quote(&floor.effort)
                 ));
-                let mut args = vec![
-                    format!("agents.default_subagent_model={}", floor.model),
-                    format!("agents.default_subagent_reasoning_effort={}", floor.effort),
-                ];
-                if policy.speed == "standard" {
-                    args.push("features.fast_mode=false".to_owned());
-                }
-                args.extend(codex_policy_settings());
-                let args: Vec<String> = std::iter::once(quote("--dangerously-bypass-hook-trust"))
-                    .chain(args.iter().flat_map(|arg| [quote("-c"), quote(arg)]))
+                let args: Vec<String> = codex_policy_args(policy, &floor)
+                    .iter()
+                    .map(|arg| quote(arg))
                     .collect();
                 patches.push_str(&format!(
                     "\n[[patches.providers]]\nname = \"codex\"\nargs_append = [{}]\n",
@@ -325,13 +322,20 @@ fn entries(
         })
         .collect();
     for (in_rig, name) in keys {
-        let (kind, resolved) = if name == HAND {
+        let hand_provider = match name {
+            HAND => Some(HAND_BASE),
+            CODEX_HAND => Some("codex"),
+            _ => None,
+        };
+        let (kind, resolved) = if let Some(provider) = hand_provider {
             // A hand's kind is its charge's, so its agent runs at the
-            // research tier and names no provider, which keeps the pack's
-            // `hand` provider and its launcher.
+            // research tier until the launcher applies its kind.
+            if name == CODEX_HAND && !policed(table, provider)? {
+                continue;
+            }
             (
                 "research",
-                resolve(table, providers, "research", Some(HAND_BASE), None)?,
+                resolve(table, providers, "research", Some(provider), None)?,
             )
         } else if let Some(provider) = provider_agent(table, providers, name) {
             // Gas City's agent for a provider runs that provider at the
@@ -356,7 +360,7 @@ fn entries(
             text.push_str("rig = \"*\"\n");
         }
         text.push_str(&format!("name = {}\n", quote(name)));
-        if name != HAND {
+        if hand_provider.is_none() {
             text.push_str(&format!("provider = {}\n", quote(&resolved.provider)));
         }
         text.push_str(&format!(
@@ -393,7 +397,7 @@ fn agents_of<'a>(
             _ => None,
         })
         .filter(|name| {
-            *name != HAND
+            !is_hand_template(name)
                 && provider_agent(table, providers, name).is_none()
                 && kind_of(table, name) == kind
         })

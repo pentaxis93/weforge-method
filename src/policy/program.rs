@@ -20,7 +20,7 @@ use super::fragment::{self, Providers};
 use super::record;
 use super::resolve::{self, resolve};
 use super::shadow;
-use super::{HAND, KINDS, ambiguous_roles, matches_role, privileged, tier_name};
+use super::{KINDS, ambiguous_roles, is_hand_template, matches_role, privileged, tier_name};
 
 #[derive(Debug, clap::Subcommand)]
 pub enum Command {
@@ -335,7 +335,7 @@ pub(super) fn unlisted_runs(table: &Table, providers: Option<&Providers>, name: 
 
 /// Whether no kind lists the agent, and it is not the hand's.
 pub(super) fn unlisted(table: &Table, name: &str) -> bool {
-    name != HAND
+    !is_hand_template(name)
         && !table
             .kinds
             .values()

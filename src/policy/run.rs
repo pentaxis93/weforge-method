@@ -6,14 +6,12 @@ use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::Command;
 
-use serde_json::json;
-
 use crate::capacity::Env;
 use crate::capacity::table::Table;
 use crate::clock::Utc;
 
 use super::resolve::{self, Resolved};
-use super::{SHORT_NAMES, codex_policy_settings, may_give, quote, record, tier_name};
+use super::{SHORT_NAMES, codex_policy_args, may_give, quote, record};
 
 /// Validate and audit the launch, then replace this process with the harness.
 pub fn run(
@@ -41,19 +39,8 @@ pub fn run(
         )?;
         let mut command = launch(table, city, env, &resolved)?;
         command.args(arguments);
-        let mut line = json!({
-            "at": now.to_string(), "door": "run",
-            "session": env.get(OsStr::new("GC_SESSION_ID")).and_then(|v| v.to_str()),
-            "alias": alias.and_then(|v| v.to_str()),
-            "template": env.get(OsStr::new("GC_TEMPLATE")).and_then(|v| v.to_str()),
-            "work_dir": std::env::current_dir().map_err(|error| error.to_string())?,
-            "kind": kind, "tier": tier_name(resolved.tier), "provider": provider,
-            "model": resolved.model, "effort": resolved.effort,
-        });
-        if let Some(moved) = moved {
-            line["moved"] =
-                serde_json::to_value(moved.direction).map_err(|error| error.to_string())?;
-        }
+        let line = record::run_line(env, now, &resolved, moved.map(|m| m.direction))
+            .map_err(|error| error.to_string())?;
         Ok((command, line))
     };
     let dir = table.dir(city);
@@ -149,22 +136,7 @@ fn launch(table: &Table, city: &Path, env: &Env, resolved: &Resolved) -> Result<
             command.env("CLAUDE_CODE_DISABLE_ADVISOR_TOOL", "1");
         }
     } else {
-        command.arg("--dangerously-bypass-hook-trust");
-        for setting in [
-            format!("agents.default_subagent_model={}", quote(&floor.model)),
-            format!(
-                "agents.default_subagent_reasoning_effort={}",
-                quote(&floor.effort)
-            ),
-        ] {
-            command.args(["-c", &setting]);
-        }
-        if policy.speed == "standard" {
-            command.args(["-c", "features.fast_mode=false"]);
-        }
-        for setting in codex_policy_settings() {
-            command.args(["-c", &setting]);
-        }
+        command.args(codex_policy_args(policy, &floor));
         command.args([
             "--model",
             &resolved.model,

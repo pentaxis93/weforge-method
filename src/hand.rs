@@ -9,12 +9,14 @@ use std::fmt;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
 use crate::capacity::table::{self, Shape, Table};
+use crate::charge::{self, Works};
 use crate::policy::resolve::{self, Move, Resolved};
-use crate::policy::{KINDS, hands, tier_name};
+use crate::policy::{CODEX_HAND, HAND, KINDS, hands, tier_name};
 use crate::{litter, process};
 
 type Env = HashMap<OsString, OsString>;
@@ -94,8 +96,15 @@ fn start(args: &Args, env: &Env) -> Result<(), Stop> {
     let here = std::env::current_dir().map_err(|error| Stop::Failed(error.to_string()))?;
     check_slug(&args.slug, &here, env)?;
     let city = find_city(args, env)?;
-    let target = resolve_target(args, &city, &here, env)?;
-    let policy = read_policy(&city, args);
+    let mut target = resolve_target(args, &city, &here, env)?;
+    let policy = read_policy(&city, args)?;
+    // Keep the alias lookup, kind record and session creation together.
+    let start_lock = match &policy {
+        Policy::Table(table) => {
+            Some(hands::session_lock(&table.dir(&city), &target.alias).map_err(Stop::Failed)?)
+        }
+        Policy::None { .. } => None,
+    };
     // In a city of the new shape the kind is settled before anything is made.
     let started = match &policy {
         Policy::Table(table) => Some(plan_start(table, args, &city, &target, &here, env)?),
@@ -133,7 +142,21 @@ fn start(args: &Args, env: &Env) -> Result<(), Stop> {
     if let (Policy::Table(table), Some(started)) = (&policy, &started) {
         record_kind(table, started, args, &city, &target, &here, env)?;
     }
-    let outcome = start_or_attach(args, &city, &target, existing.as_deref(), &here, env)?;
+    if started
+        .and_then(|start| start.resolved)
+        .is_some_and(|resolved| resolved.provider == "codex")
+    {
+        target.template = hand_template(&args.target, CODEX_HAND);
+    }
+    let outcome = start_or_attach(
+        args,
+        &city,
+        &target,
+        existing.as_deref(),
+        &here,
+        env,
+        start_lock,
+    )?;
     say(&format!("session: {} {outcome}", target.alias));
     say(&format!("mail: {}", target.alias));
     Ok(())
@@ -148,29 +171,25 @@ enum Policy {
 }
 
 /// Read the table. A city with no `capacity.toml`, or one in today's shape,
-/// has no policy; the second says so once on standard error. A table that
-/// cannot be read is no policy either, with the reason it gave.
-fn read_policy(city: &Path, args: &Args) -> Policy {
+/// has no policy; the second says so once on standard error.
+fn read_policy(city: &Path, args: &Args) -> Result<Policy, Stop> {
     if !city.join("capacity.toml").exists() {
-        return Policy::None {
+        return Ok(Policy::None {
             reason: "the city has no capacity.toml".into(),
-        };
+        });
     }
     match table::load(city) {
-        Ok(table) if table.shape() == Shape::Policy => Policy::Table(Box::new(table)),
+        Ok(table) if table.shape() == Shape::Policy => Ok(Policy::Table(Box::new(table))),
         Ok(_) => {
             let reason = "the city has no policy yet: capacity.toml is in today's shape";
             if args.kind.is_none() && args.moved.is_none() && args.reason.is_none() {
                 eprintln!("hand: {reason}");
             }
-            Policy::None {
+            Ok(Policy::None {
                 reason: reason.into(),
-            }
+            })
         }
-        Err(error) => {
-            eprintln!("hand: {error}; starting the hand with no policy");
-            Policy::None { reason: error }
-        }
+        Err(error) => Err(Stop::Failed(error)),
     }
 }
 
@@ -179,6 +198,7 @@ struct Started {
     /// The open session for the alias, if there is one.
     existing: Option<String>,
     resolved: Option<Resolved>,
+    works: Option<Works>,
     /// The bead the Mayor's move is written on.
     bead: Option<String>,
     /// Whether that bead is in the rig's store and not the city's.
@@ -244,10 +264,7 @@ fn alias_beads(
         &[false, true]
     };
     for &in_rig in scopes {
-        let mut rest = vec!["bd"];
-        if in_rig {
-            rest.extend(["--rig", args.target.as_str()]);
-        }
+        let mut rest = bead_store(args, in_rig);
         rest.extend([
             "list",
             "--assignee",
@@ -288,17 +305,18 @@ fn plan_start(
 ) -> Result<Started, Stop> {
     let alias = &target.alias;
     let existing = find_session(city, alias, here, env)?;
-    if existing.is_some() {
+    if let Some(id) = &existing {
         if args.kind.is_some() || args.moved.is_some() || args.reason.is_some() {
             return Err(Stop::Refused(format!(
                 "{alias} has an open session, which keeps the tier it started with: \
                  --kind, --move and --reason are for a new session"
             )));
         }
-        check_recorded_kind(table, args, city, alias, here, env)?;
+        check_recorded_kind(table, args, city, alias, id, here, env)?;
         return Ok(Started {
             existing,
             resolved: None,
+            works: None,
             bead: None,
             bead_in_rig: false,
         });
@@ -378,46 +396,83 @@ fn plan_start(
             "--move is written on the hand's bead, and none is assigned to {alias}"
         )));
     }
-    let resolved = resolve::resolve(table, city, &kind, None, args.moved).map_err(Stop::Refused)?;
-    // The provider is the kind's tie, or the city's own where the kind has none.
-    if resolved.provider != "claude" {
-        let because = match &resolved.tie {
-            Some(tie) => format!("is tied to {tie}"),
-            None => format!("falls to the city's provider, {}", resolved.provider),
-        };
+    let works = charge_works(charge, args, city, alias, here, env)?;
+    // Keep Remote Control available unless the charge says the hand works alone.
+    let provider = (works != Some(Works::Alone)).then_some("claude");
+    let resolved =
+        resolve::resolve(table, city, &kind, provider, args.moved).map_err(Stop::Refused)?;
+    if !matches!(resolved.provider.as_str(), "claude" | "codex") {
         return Err(Stop::Refused(format!(
-            "kind {kind} {because}, and a hand starts in Claude Code"
+            "kind {kind} resolves to {}, which has no hand template",
+            resolved.provider
         )));
     }
     Ok(Started {
         existing: None,
         resolved: Some(resolved),
+        works,
         bead: bead_id,
         bead_in_rig: charge.is_some_and(|charge| charge.in_rig),
     })
 }
 
+fn charge_works(
+    charge: Option<&Charge>,
+    args: &Args,
+    city: &Path,
+    alias: &str,
+    here: &Path,
+    env: &Env,
+) -> Result<Option<Works>, Stop> {
+    let Some(charge) = charge else {
+        return Ok(None);
+    };
+    let Some(id) = charge.bead["id"].as_str() else {
+        return Ok(None);
+    };
+    if charge.bead["comment_count"].as_u64() == Some(0) {
+        return Ok(None);
+    }
+    let mut query = bead_store(args, charge.in_rig);
+    query.extend(["comments", id, "--json"]);
+    let comments = gc_json(city, &query, here, env)?;
+    let comments = comments
+        .as_array()
+        .ok_or_else(|| Stop::Failed(format!("gc bd comments did not return comments on {id}")))?;
+    Ok(charge::record(comments, alias).map(|charge| charge.works))
+}
+
 /// An open session whose recorded kind is not the one its bead's phase now
-/// gives is refused: the session keeps the tier it started with.
+/// gives is refused, as is handing an open Codex session to a person.
 fn check_recorded_kind(
     table: &Table,
     args: &Args,
     city: &Path,
     alias: &str,
+    session_id: &str,
     here: &Path,
     env: &Env,
 ) -> Result<(), Stop> {
     let Some(entry) = hands::get(&table.dir(city), alias).map_err(Stop::Failed)? else {
         return Ok(());
     };
+    if entry.session.as_deref().is_some_and(|id| id != session_id) {
+        return Ok(());
+    }
     let beads = alias_beads(args, city, alias, here, env)?;
-    let [Charge { bead, .. }] = beads.as_slice() else {
+    let [charge] = beads.as_slice() else {
         return Ok(());
     };
-    let Some(from_phase) = phase_of(bead).and_then(|phase| kind_of_phase(&phase)) else {
-        return Ok(());
-    };
-    if from_phase != entry.kind {
+    if entry.provider == "codex"
+        && charge_works(Some(charge), args, city, alias, here, env)? == Some(Works::WithPerson)
+    {
+        return Err(Stop::Refused(format!(
+            "{alias} runs on Codex, and its charge now says Works: with a person. Run `gc session close {alias}` and start the hand again for Claude Remote Control"
+        )));
+    }
+    if let Some(from_phase) = phase_of(&charge.bead).and_then(|phase| kind_of_phase(&phase))
+        && from_phase != entry.kind
+    {
         return Err(Stop::Refused(format!(
             "{alias} runs as kind {}, and its bead's phase now gives {from_phase}: \
              run `gc session close {alias}` and start the hand again",
@@ -448,10 +503,7 @@ fn record_kind(
     };
     if let (Some(way), Some(bead), Some(reason)) = (way, &started.bead, &args.reason) {
         // The comment and the mark go to the store the bead is in.
-        let mut base = vec!["bd"];
-        if started.bead_in_rig {
-            base.extend(["--rig", args.target.as_str()]);
-        }
+        let base = bead_store(args, started.bead_in_rig);
         let comment = format!("Policy move: {} one tier {way}: {reason}", resolved.kind);
         let mut comments = base.clone();
         comments.extend(["comments", "add", bead, &comment]);
@@ -468,6 +520,8 @@ fn record_kind(
         hands::Entry {
             kind: resolved.kind.clone(),
             provider: resolved.provider.clone(),
+            session: None,
+            works: started.works,
             moved: way.map(str::to_owned),
             at: at.to_string(),
         },
@@ -482,6 +536,14 @@ fn record_kind(
         way.map(|way| format!(" moved {way}")).unwrap_or_default()
     ));
     Ok(())
+}
+
+fn bead_store(args: &Args, in_rig: bool) -> Vec<&str> {
+    let mut scope = vec!["bd"];
+    if in_rig {
+        scope.extend(["--rig", &args.target]);
+    }
+    scope
 }
 
 fn say(line: &str) {
@@ -562,7 +624,7 @@ pub fn resolve_target(args: &Args, city: &Path, here: &Path, env: &Env) -> Resul
         return Ok(Target {
             repo,
             worktrees: city.join(".gc/worktrees"),
-            template: "weforge-method.hand".into(),
+            template: hand_template(&args.target, HAND),
             alias: format!("weforge-method.{}", args.slug),
         });
     }
@@ -588,7 +650,7 @@ pub fn resolve_target(args: &Args, city: &Path, here: &Path, env: &Env) -> Resul
     Ok(Target {
         worktrees: repo.join("worktrees"),
         repo,
-        template: format!("{}/weforge-method.hand", args.target),
+        template: hand_template(&args.target, HAND),
         alias: format!("{}/weforge-method.{}", args.target, args.slug),
     })
 }
@@ -597,6 +659,14 @@ fn gc_args(city: &Path, rest: &[&str]) -> Vec<OsString> {
     let mut full = argv!["--city", city].to_vec();
     full.extend(rest.iter().map(OsString::from));
     full
+}
+
+fn hand_template(target: &str, template: &str) -> String {
+    if target == "city" {
+        template.to_owned()
+    } else {
+        format!("{target}/{template}")
+    }
 }
 
 fn gc_json(city: &Path, rest: &[&str], here: &Path, env: &Env) -> Result<Value, Stop> {
@@ -712,12 +782,7 @@ pub fn find_session(
     here: &Path,
     env: &Env,
 ) -> Result<Option<String>, Stop> {
-    let listing = gc_json(
-        city,
-        &["session", "list", "--json", "--state", "all"],
-        here,
-        env,
-    )?;
+    let listing = session_list(city, here, env)?;
     Ok(listing["sessions"]
         .as_array()
         .into_iter()
@@ -728,15 +793,53 @@ pub fn find_session(
         .map(|session| session["id"].as_str().unwrap_or("").to_string()))
 }
 
+fn session_list(city: &Path, here: &Path, env: &Env) -> Result<Value, Stop> {
+    gc_json(
+        city,
+        &["session", "list", "--json", "--state", "all"],
+        here,
+        env,
+    )
+}
+
+/// Let the reconciler deliver the first prompt before attaching. Attaching
+/// to a still-pending session can start the harness outside that path.
+fn wait_for_start(city: &Path, id: &str, here: &Path, env: &Env) -> Result<(), Stop> {
+    // Match the default wait of `gc session new` with attachment.
+    let deadline = Instant::now() + Duration::from_secs(120);
+    loop {
+        let listing = session_list(city, here, env)?;
+        let row = listing["sessions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|row| row["id"].as_str() == Some(id));
+        match row {
+            Some(row) if row["closed"] == true || row["state"] == "failed-create" => {
+                return Err(Stop::Failed(format!("session {id} failed to start")));
+            }
+            Some(row) if row["state"] == "active" => return Ok(()),
+            _ => (),
+        }
+        if Instant::now() >= deadline {
+            return Err(Stop::Failed(format!(
+                "session {id} did not start within 2 minutes"
+            )));
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
+}
+
 /// `start_or_attach`: attach to the open session, or start one. Returns the
 /// session's outcome for the output: `started`, `existing` or `attached`.
-pub fn start_or_attach(
+fn start_or_attach(
     args: &Args,
     city: &Path,
     target: &Target,
     existing: Option<&str>,
     here: &Path,
     env: &Env,
+    start_lock: Option<fs::File>,
 ) -> Result<String, Stop> {
     // The inner tmux client refuses to start inside a pane of the same server;
     // dropping TMUX bypasses that on purpose.
@@ -745,6 +848,7 @@ pub fn start_or_attach(
     match existing {
         Some(id) if args.no_attach => Ok(format!("existing {id}").trim_end().to_string()),
         Some(_) => {
+            drop(start_lock);
             attach(city, &target.alias, here, &inner)?;
             Ok("attached".into())
         }
@@ -761,6 +865,18 @@ pub fn start_or_attach(
             if args.no_attach {
                 rest.push("--no-attach");
                 call(&inner, here, "gc", &gc_args(city, &rest), &[])?;
+            } else if start_lock.is_some() {
+                rest.extend(["--no-attach", "--json"]);
+                let session = gc_json(city, &rest, here, &inner)?;
+                drop(start_lock);
+                let id = session["session_id"]
+                    .as_str()
+                    .filter(|id| !id.is_empty())
+                    .ok_or_else(|| Stop::Failed("gc session new returned no session ID".into()))?;
+                if session["deferred_start"] == true {
+                    wait_for_start(city, id, here, &inner)?;
+                }
+                attach(city, id, here, &inner)?;
             } else {
                 run_attached(&inner, here, &gc_args(city, &rest))?;
             }

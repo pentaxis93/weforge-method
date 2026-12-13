@@ -2390,6 +2390,41 @@ fn a_hand_listed_on_the_hand_provider_is_read_as_the_harness_it_runs() {
 }
 
 #[test]
+fn a_codex_hand_is_audited_against_its_launch_after_the_alias_is_released() {
+    let mut city = City::new();
+    let template = "alpha/weforge-method.hand-codex";
+    let mut run = run_line(
+        "wf-thread-1",
+        "implement",
+        "heavyweight",
+        "gpt-heavy-test",
+        "high",
+    );
+    run["provider"] = json!("codex");
+    run["template"] = json!(template);
+    run["hand"] = json!(true);
+    run["moved"] = json!("up");
+    city.also(&[run]);
+    city.lists("thread-1", template, HAND_ALIAS, "hand-codex", STARTED);
+    city.rollout("thread-1", &[
+        json!({"type": "session_meta", "timestamp": STARTED, "payload": {"id": "thread-1", "timestamp": STARTED}}),
+        json!({"type": "turn_context", "timestamp": STARTED, "payload": {"model": "gpt-heavy-test", "effort": "xhigh"}}),
+    ]);
+    let expected = [
+        format!(
+            "finding: {HAND_ALIAS} above its effort let through as implement ran gpt-heavy-test@xhigh"
+        ),
+        "audit: 1 findings, 0 person, 0 unread".into(),
+    ];
+    assert_eq!(city.report(), expected);
+    city.sessions.clear();
+    let mut launch = session_line("thread-1", HAND_ALIAS, template, "codex");
+    launch["at"] = json!("2026-11-26T09:00:35Z");
+    city.also(&[launch]);
+    assert_eq!(city.report(), expected);
+}
+
+#[test]
 fn a_listed_session_with_no_key_is_unread_until_its_session_line_reads_it() {
     let mut city = City::new();
     city.sessions.push(json!({

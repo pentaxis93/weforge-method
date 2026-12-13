@@ -767,7 +767,12 @@ impl Fixture {
     }
 
     /// The answer of the rig's store (`in_rig`) or of the city's alone.
-    fn beads_in(&mut self, in_rig: bool, beads: Value) {
+    fn beads_in(&mut self, in_rig: bool, mut beads: Value) {
+        for bead in beads.as_array_mut().unwrap() {
+            if bead["comment_count"].is_null() {
+                bead["comment_count"] = json!(0);
+            }
+        }
         let mut scope = vec!["bd"];
         if in_rig {
             scope.extend(["--rig", "rig"]);
@@ -791,6 +796,53 @@ impl Fixture {
             .expect("the hand command writes state/hands.json");
         serde_json::from_str(&text).unwrap()
     }
+}
+
+#[test]
+fn a_new_interactive_hand_attaches_after_the_reconciler_starts_it() {
+    let mut f = Fixture::new();
+    f.policy_city();
+    f.rigs();
+    f.sessions(json!([]));
+    f.beads(json!([bead("wm-1", &["phase:build"])]));
+    f.forge_head();
+    let id = "wf-wisp-new";
+    f.gc(
+        &[
+            "session",
+            "new",
+            "rig/weforge-method.hand",
+            "--alias",
+            SLUG,
+            "--title",
+            SLUG,
+            "--no-attach",
+            "--json",
+        ],
+        &json!({"session_id": id, "deferred_start": true}).to_string(),
+        0,
+    );
+    let active = f.session("rig/weforge-method.x", id, false);
+    let mut pending = active.clone();
+    pending["state"] = json!("creating");
+    f.sessions(json!([pending]));
+    f.sessions(json!([active]));
+    f.gc(&["session", "attach", id], "", 0);
+
+    let output = f.run(&["rig", SLUG]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let calls = f.calls();
+    assert_eq!(calls.last().unwrap().1[2..], ["session", "attach", id]);
+    assert_eq!(
+        calls
+            .iter()
+            .filter(|(_, args)| args
+                .get(2..4)
+                .is_some_and(|tokens| tokens == ["session", "list"]))
+            .count(),
+        3
+    );
 }
 
 #[test]
@@ -1192,52 +1244,66 @@ fn an_open_session_recorded_as_design_while_its_bead_is_at_plan_is_refused_namin
 }
 
 #[test]
-fn a_hand_tied_to_another_provider_is_refused() {
-    let mut f = Fixture::new();
-    f.policy_city();
-    let table = POLICY_TABLE.replace(
-        "[kinds.implement]\n",
-        "[kinds.implement]\nprovider = \"codex\"\n",
-    );
-    fs::write(f.city.join("capacity.toml"), table).unwrap();
-    f.rigs();
-    f.sessions(json!([]));
-    f.beads(json!([bead("wm-1", &["phase:build"])]));
+fn the_charge_and_policy_choose_the_provider_for_a_new_hand() {
+    for (tie, workspace, works, provider, model) in [
+        ("codex", "claude", Some("alone"), "codex", "gpt-6.1-terra"),
+        ("", "codex", Some("alone"), "codex", "gpt-6.1-terra"),
+        (
+            "codex",
+            "claude",
+            Some("with a person"),
+            "claude",
+            "claude-sonnet-5-5",
+        ),
+        ("codex", "claude", None, "claude", "claude-sonnet-5-5"),
+    ] {
+        let mut f = Fixture::new();
+        f.policy_city();
+        if !tie.is_empty() {
+            let table = POLICY_TABLE.replace(
+                "[kinds.implement]\n",
+                &format!("[kinds.implement]\nprovider = \"{tie}\"\n"),
+            );
+            fs::write(f.city.join("capacity.toml"), table).unwrap();
+        }
+        fs::write(
+            f.city.join("city.toml"),
+            format!("[workspace]\nname = \"test\"\nprovider = \"{workspace}\"\n"),
+        )
+        .unwrap();
+        f.rigs();
+        f.sessions(json!([]));
+        f.beads(json!([{
+            "id": "wm-1", "labels": ["phase:build"], "comment_count": usize::from(works.is_some())
+        }]));
+        if let Some(works) = works {
+            let comments = json!([{
+                "created_at": "2026-11-20T00:00:00Z",
+                "text": format!("Charge for rig/weforge-method.x\nWorks: {works}\nCharge: below\nTry it.")
+            }]);
+            f.gc(
+                &["bd", "--rig", "rig", "comments", "wm-1", "--json"],
+                &comments.to_string(),
+                0,
+            );
+        }
+        f.forge_head();
+        let template = if provider == "codex" {
+            "rig/weforge-method.hand-codex"
+        } else {
+            "rig/weforge-method.hand"
+        };
+        f.session_new(template, true);
 
-    let output = f.run(&["rig", SLUG, "--no-attach"]);
+        let output = f.run(&["rig", SLUG, "--no-attach"]);
 
-    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
-    assert!(
-        stderr(&output).contains("Claude Code"),
-        "{}",
-        stderr(&output)
-    );
-    made_nothing(&f);
-}
-
-#[test]
-fn a_hand_whose_untied_kind_falls_to_the_city_s_other_provider_is_refused() {
-    let mut f = Fixture::new();
-    f.policy_city();
-    // The city's own provider is Codex, and `implement` has no tie.
-    fs::write(
-        f.city.join("city.toml"),
-        "[workspace]\nname = \"test\"\nprovider = \"codex\"\n",
-    )
-    .unwrap();
-    f.rigs();
-    f.sessions(json!([]));
-    f.beads(json!([bead("wm-1", &["phase:build"])]));
-
-    let output = f.run(&["rig", SLUG, "--no-attach"]);
-
-    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
-    assert!(
-        stderr(&output).contains("codex") && stderr(&output).contains("Claude Code"),
-        "{}",
-        stderr(&output)
-    );
-    made_nothing(&f);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        assert!(stdout(&output).contains(&format!("kind: implement middleweight {model}@high")));
+        let record = f.hands();
+        let entry = &record["rig/weforge-method.x"];
+        assert_eq!(entry["provider"], provider);
+        assert_eq!(entry["works"], json!(works));
+    }
 }
 
 #[test]

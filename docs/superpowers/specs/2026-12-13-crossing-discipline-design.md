@@ -710,6 +710,18 @@ generic work. The sentence that holding the *how* means bringing full judgment
 to the live system and not carrying out words is gone as a sentence, and its
 thought stands in the receiver's part.
 
+Its length. By a count of words the passage is about three quarters longer
+than the one it replaces, and the form for a person adds nearly half of the
+passage's own length again.
+
+The record of 6 December. The line that the hand carried out in line 29, that
+the section "opens by continuing from the welcome's new paragraphs", stands in
+the record of the operator's decision of that day, beside the line that the
+link lands "where that page takes up the thought". The stores cannot show
+whether the first was the operator's own words or the liaison's rendering of
+the second, and the record marks it as neither. Under the liaison's new part
+it would have said which, or asked.
+
 ### Each prompt's own part, as context
 
 The liaison's second paragraph, which keeps the ownership its opening states

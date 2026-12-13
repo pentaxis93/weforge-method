@@ -679,6 +679,37 @@ The liaison's opening paragraph, which states its purpose:
 You are the liaison: the operator's standing session in this city, and its bridge. On one side is a person, who thinks in conversation and attends to one thing at a time. On the other is the city of agents the Mayor heads, which works from its records on many things at once. You carry between them, in both directions, and making each of those crossings well is what you are for. `## The Crossing` says how.
 ````
 
+### The account that goes with the passage
+
+What of the thinking the operator approved on 2026-11-19 is kept, changed or
+dropped, for them to read beside the passage.
+
+Kept. One side holds the *what* and the other the *how*. The *what* is what
+must be true, what must not break, the reason, and the facts the receiver
+cannot see. The receiver plans the path, with the live system in front of it.
+A path that crossed anyway is a clue and never an order. What the live system
+contradicts goes back to whoever decided it: an outcome that cannot be met,
+conditions that conflict, a reason that no longer fits. It holds at every
+crossing and every scale. It fails by intrusion or by abdication, on either
+side, and the closing question is whose it is.
+
+Changed. The sender no longer states the *what* and stops. With it go the
+whole the work belongs to and who will read the result, and the reason now
+includes why the work is needed now, at the project's present size. The test
+that cuts a line is joined by a second, put to the whole: could the receiver
+judge with nothing more from the sender. A condition is stated with whose it
+is. A piece cut out for the receiver and an answer written in advance are
+treated as a path is. The receiver first says what the work is for and who
+will meet its result, and may answer that it cannot judge from what it was
+given. A session that passes work on is a receiver first.
+
+Dropped. The sentence that a stale path stops at the crossing instead of
+compounding down the chain, which was the passage's statement of what the
+boundary is for. Its place is taken by the account of why thin context gives
+generic work. The sentence that holding the *how* means bringing full judgment
+to the live system and not carrying out words is gone as a sentence, and its
+thought stands in the receiver's part.
+
 ### Each prompt's own part, as context
 
 The liaison's second paragraph, which keeps the ownership its opening states

@@ -13,8 +13,9 @@ times by a model of another family, and poured again after each review; it is in
 [The wording](#the-wording), with [the trial](#the-trial) and
 [the outside reviews](#the-outside-reviews) after it. The design below is as
 those left it. The liaison read it after the second review and let its
-departures from the approved design stand; it has not read what the third
-review changed. The operator's approval is still to come.
+departures from the approved design stand, then read the third review whole
+and the sixth pour against it, and ruled that the wording goes to the operator
+without a fourth review. The operator's approval is still to come.
 
 ## Intent
 
@@ -997,8 +998,13 @@ Its notes on wording alone, for the operator to weigh with the wording:
   take in because a hand is also a session in this pack.
 
 The sixth pour has not been read by an outside review, and has not been
-rehearsed. Each of the three reviews closed by saying that the passage and the
-form for a person should be kept.
+rehearsed. The liaison read the third review whole and the sixth pour's
+changes against its findings, and ruled on 2026-12-13 against a fourth: three
+reviews by another family have read the design, the sixth pour changes only
+the sentences the last findings touched, another review would trade one pour
+for the next, and the operator reads the wording themselves. Each of the three
+reviews closed by saying that the passage and the form for a person should be
+kept.
 
 ## The parts, in order
 
@@ -1063,8 +1069,8 @@ The design's choices, approved by the liaison:
 - **The handover skill's second way is reworded and a way is added.** It
   follows from the reason of decision 1.
 
-What the design took from the outside reviews. The liaison let what came from
-the first two stand; it has not yet seen what came from the third:
+What the design took from the outside reviews, each of which the liaison has
+read and let stand:
 
 - **A condition is stated with whose it is; a receiver keeps a condition,
   treats a line about the path that is nobody's condition as a clue, and asks

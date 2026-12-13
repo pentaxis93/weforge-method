@@ -8,12 +8,13 @@ brainstorm. The liaison sat in the operator's chair, answered from the
 operator's decisions and principles, and approved the design in five sections.
 Every answer that no decision of the operator's covers is in
 [Answered from silence](#answered-from-silence). The liaison approved the spec
-as written the same day. The wording was then poured and tried, reviewed twice
-by a model of another family, and poured again after each review; it is in
+as written the same day. The wording was then poured and tried, reviewed three
+times by a model of another family, and poured again after each review; it is in
 [The wording](#the-wording), with [the trial](#the-trial) and
 [the outside reviews](#the-outside-reviews) after it. The design below is as
-those left it, and the liaison has not yet read it in this form. The
-operator's approval is still to come.
+those left it. The liaison read it after the second review and let its
+departures from the approved design stand; it has not read what the third
+review changed. The operator's approval is still to come.
 
 ## Intent
 
@@ -152,10 +153,10 @@ The principles the operator agreed, which the design applies:
 
 ## Approaches
 
-The design found that the two halves meet in one account of a crossing. A
-decision is in two parts there: the *what* is already made by whoever owns the
-work, and the *how* is the receiver's to make when it does the work. Each side
-decides its part from what it has, so each must be given what its part needs.
+The design found that the two halves meet in one account of a crossing. Two
+things are held apart there: the *what*, which belongs to whoever decides it,
+and the *how*, which belongs to whoever does the work. Each side works from
+what it has, so each must be given what its part needs.
 The boundary's two ways of breaking already describe line 29's finding: it was
 an intrusion, since the sender had made the receiver's judgment for it, and an
 abdication, since the whole that the judgment needed stayed behind.
@@ -198,17 +199,20 @@ Sovereignty Boundary" names one consequence of two.
 It holds the following, in this order. This is its thinking; the wording is
 poured from it.
 
-**What is settled and what is left open.** When work crosses, some of it is
-settled and some is left open. What is settled is the *what*: what must be
-true when the work is done, what must not break, and why. It stays with
-whoever decided it. What is left open is the *how*, and it passes to the
-receiver, who will have the live system in front of it when the path has to be
-chosen, as the sender does not. Each side works from what it has, and what a
-judgment lacks gets filled in from what is usual, which belongs to no one in
-particular. That is where generic prose comes from, and its seams are where a
-piece was fitted without its whole. A crossing goes well when the receiver can
-tell what is settled from what is left to it, and has what it needs for its
-part.
+**The what and the how, held apart.** The *what* is what must be true when the
+work is done, what must not break, and why, and it belongs to whoever decides
+it. The *how* is the path, and it belongs to whoever does the work, who will
+have the live system in front of it when the path has to be chosen. Passing
+the work on passes the path with it and does not pass the *what*: a question
+about the *what* that is still open is settled by whoever holds it, wherever
+the work has got to. The third review asked for this last sentence: the fifth
+pour had said that whatever is open passes to the receiver, which would hand a
+liaison or a Mayor a question that is the operator's. Each side works from
+what it has, and what a judgment lacks gets filled in from what is usual,
+which belongs to no one in particular. That is where generic prose comes from,
+and its seams are where a piece was fitted without its whole. A crossing goes
+well when the receiver can tell what is settled from what is its own to
+choose, and has what it needs for its part.
 
 **What the sender states.** The *what*: the outcome, each condition with
 whose it is, and the reason, which includes why the work is needed now, at the
@@ -220,15 +224,18 @@ what it must do for them.
 tends to be carried out as though it were settled, as the trial showed, and so
 does a piece cut out for the receiver or an answer written in advance. Where
 such a line really is a condition someone set, as a text to be used as written
-is, the sender says whose it is and why. This is attribution and not a label:
+is, the sender says whose it is, and why where that is known, since a decision
+may stand on record with no reason given. This is attribution and not a label:
 the second review showed that a rule to mark each line as condition or
 suggestion would let a relay make its own guess binding by how it marked it.
 
 **The whole, pointed at or carried.** The receiver is pointed at the whole
 where it can reach it. Where it cannot, or will read nothing but what is sent,
 as a worker reads its bead, what is sent stands whole in itself. A piece that
-travels says where it came from. None of this loosens a rule that keeps what
-is private out of public text: whole in itself means whole in public terms.
+travels says what it was taken from, in terms the place it is going may carry,
+so that the receiver knows there is more than it was shown. None of this
+loosens a rule that keeps what is private out of public text: whole in itself
+means whole in public terms.
 
 **The sender's two questions, and why they are needed.** A sender cannot feel
 what is missing, because their own mind supplies it. The cut is put to each
@@ -246,8 +253,11 @@ chosen it, and its reason tells how far it reaches; that is the operator's
 rule that a decision is read by its reason, and a condition recorded with no
 reason still holds. A line about the path that is nobody's condition is a clue
 to what its sender expected, and the receiver serves what it was for. Where it
-cannot tell which a line is and the difference would change the work, it asks
-whose decision it is before it acts on it.
+cannot tell which a line is, or how far a condition reaches, and the
+difference would change the work, it asks the sender before it acts on that
+part, and goes on with the rest. The third review showed why the question is
+not only whose a decision is: the Mayor knew the line on the opening was the
+operator's and still could not tell what it settled.
 
 **The way back.** Where the live system shows that the *what* cannot hold,
 because the outcome cannot be met, two conditions conflict or the reason no
@@ -271,11 +281,10 @@ decision is it. The operator's names are kept, since the pour arrived at them.
 The passage does not itself point at the human form. The human form follows it
 directly and opens by saying that a person also decides from what they have.
 
-Its length is about three quarters more than the boundary's, by a count of
-words. The design first set a bound of half again; two halves in one passage
-and the relay account for the rest. The fourth pour had reached twice the
-boundary's length by answering the first review with additions, and the fifth
-cut it back. ADR 0029 declined a version of the rule with apparatus because
+Its length is not quite twice the boundary's, by a count of words. The design first set a bound of half again; two halves in one passage
+and the relay account for the rest. The fourth pour had passed twice the boundary's length by answering the first
+review with additions; the fifth cut it back by a seventh, and the sixth gave
+a little of that back to the third review's findings. ADR 0029 declined a version of the rule with apparatus because
 the rule's essence is light, and the passage adds no apparatus: no catalogue
 and no checklist. Whether it is light enough is for the operator to say when
 they read it.
@@ -303,10 +312,12 @@ another form.
 **One thing at a time.** Two matters at once divide a person's attention. This
 is not waiting:
 when the person has taken the item, done it or handed it off, the next comes
-at once without their asking, and the session keeps the list moving. A matter
-whose clock is running, as a proposal's is, goes ahead of the rest. A count
-of what waits may be given. Nothing of the waiting matters rides in the same
-message, not even as a closing reminder.
+at once without their asking, and the session keeps the list moving. When it
+chooses the next, a matter whose clock is running, as a proposal's is, comes
+first. A count of what waits may be given. Nothing of the waiting matters
+rides in the same message, not even as a closing reminder. The point orders
+what the session itself puts; what reaches the person by another route is not
+the session's to order, and the fragment says so.
 
 **In its setting.** A person cannot judge a piece without what it belongs to:
 a sentence needs its page, a figure its plan, a step its purpose. The piece is
@@ -343,7 +354,8 @@ deadline, whatever the liaison is holding in the conversation. So a proposal
 can reach the operator by the watchdog while the liaison is still weighing it
 or holding it behind another matter. That is the city's guard against a
 liaison that has stopped, and this change leaves it as it is. The form's own
-answer is small: a matter whose clock is running goes first.
+answer is small and stays inside what a session controls: among the matters it
+is ready to put, one whose clock is running goes first.
 
 The form does not hold which matters reach a person. That stays in the
 liaison's `## What you answer and what you bring` and the Mayor's three doors.
@@ -391,11 +403,15 @@ short part of their own on what is particular to that session.
   both the liaison is a relay, and its own part says plainly that toward the
   operator the weighing comes first and the form second, since a
   well-formed decision about something whose purpose the liaison cannot
-  explain should not have been put. One thing more is particular to it. Where
-  the operator says something about the path, the liaison carries it as theirs
-  and says which it is, a condition or a thought, and asks them where it
-  cannot tell, since they are in the conversation; this is the first crossing,
-  where line 29's instruction entered. Its abdication stays: a question put to the operator
+  explain should not have been put. One thing more is particular to it, at the
+  first crossing, where line 29's instruction entered. Where what the operator
+  decided reaches into the path, as a text to be used as written does, the
+  liaison's record says that it is their condition, with their reason where
+  they gave one. A thought of theirs about the path that they did not decide
+  stays with the conversation, as the passage on the operator's intent has
+  any thought still taking shape stay, and the liaison asks them where it is
+  unsure which it was. The fifth pour had the liaison carry such a thought to
+  the Mayor, which that passage forbids. Its abdication stays: a question put to the operator
   that is the liaison's to answer, or that a decision of theirs already
   settles.
 - The places that point at the boundary by name, in `## Your mail` and
@@ -412,14 +428,16 @@ short part of their own on what is particular to that session.
   brief, a sling, a mail or a finding it files. Its part says so. It says that
   a bead a worker will execute is that worker's whole context and stands
   whole, and that a finding says what whole the trouble belongs to. It says
-  that where a decision on record speaks of the path and the Mayor cannot tell
-  whether it is a condition, the Mayor asks whoever recorded it and holds that
-  part of the charge until it knows, while the rest goes on; whoever recorded
-  it is the liaison where one runs, as the fragment's section on the liaison
-  already has it, and the operator where the decision was given directly. Its
+  that where a decision on record reaches into the path and the Mayor cannot
+  tell how far it binds, the Mayor asks whoever decided it, through the liaison
+  where one runs, and holds the part of the charge it touches until it knows,
+  while the rest goes on. Its
   abdication stays: what the plans did not foresee put to the operator when it
   was the Mayor's to decide.
-- `### The liaison` points at the passage by its new name.
+- `### The liaison` points at the passage by its new name. Its two sentences
+  that have the Mayor ask the liaison about the operator's meaning and "not
+  wait" are brought into line with the Mayor's own part: the city never waits
+  on the question, and the part of a charge that the question touches does.
 - The briefing and the form of a proposal stand as they are.
 
 **The hand's prompt**, in both copies, `agents/hand/prompt.template.md` and
@@ -431,8 +449,9 @@ short part of their own on what is particular to that session.
   the passage is in the prompt and costs no reading.
 - The hand's own part names its crossings. It receives its charge, and asks
   whoever charged it where it cannot tell what the work is for, who will read
-  it, why it is needed now, or whether a line of the charge is a condition. It
-  sends a
+  it or why it is needed now; and where it cannot tell whether a line of the
+  charge is a condition, and it would change the work, it asks about that part
+  and goes on with the rest. It sends a
   brief to each subagent, which may read nothing else; a note to the session
   started in its place, which begins from the notes alone; findings and mail
   to the Mayor; and a brief to a reviewer of another family. It writes prose
@@ -612,7 +631,7 @@ again from it, and the plan and the build run as the city runs them.
 
 ## The wording
 
-Poured on 2026-12-13 by this brainstorm's hand, five times, as
+Poured on 2026-12-13 by this brainstorm's hand, six times, as
 [The trial](#the-trial) and [The outside reviews](#the-outside-reviews) tell.
 This is the text the build uses unchanged. The first three pieces are put to
 the operator for approval; the rest are each prompt's own text, shown so that
@@ -625,17 +644,17 @@ The passage:
 ````markdown
 ## The Crossing
 
-At a crossing, work passes from the operator to a session, from one session to another, or from a session to its own subagent. Some of it is settled when it crosses and some is left open. What is settled is the *what*: what must be true when the work is done, what must not break, and why. It stays with whoever decided it. What is left open is the *how*, and it passes to the receiver, who will have the live system in front of it when the path has to be chosen, as the sender does not.
+At a crossing, work passes from the operator to a session, from one session to another, or from a session to its own subagent. Two things are held apart there. The *what* is what must be true when the work is done, what must not break, and why, and it belongs to whoever decides it. The *how* is the path, and it belongs to whoever does the work, who will have the live system in front of it when the path has to be chosen. Passing the work on passes the path with it. It does not pass the *what*: a question about the *what* that is still open is settled by whoever holds it, wherever the work has got to.
 
-Each side works from what it has. What a judgment needs and was not given gets filled in from what is usual, and what is usual belongs to no one in particular. That is where generic prose comes from, and its seams are where a piece was fitted without its whole. So a crossing goes well when the receiver can tell what is settled from what is left to it, and has what it needs for its part.
+Each side works from what it has. What a judgment needs and was not given gets filled in from what is usual, and what is usual belongs to no one in particular. That is where generic prose comes from, and its seams are where a piece was fitted without its whole. So a crossing goes well when the receiver can tell what is settled from what is its own to choose, and has what it needs for its part.
 
 ### When you send
 
 State the *what*: the outcome, each condition with whose it is, and the reason, including why the work is needed now, at the size the project is today. Add the facts you can see and the receiver cannot, the whole the work belongs to, and the reader, meaning who will meet the result and what it must do for them.
 
-Leave the path to the receiver. A line about how the work should be done tends to be carried out as though it were settled, and so does a piece you cut out for the receiver or an answer you wrote in advance. Where such a line really is a condition someone set, say whose it is and why.
+Leave the path to the receiver. A line about how the work should be done tends to be carried out as though it were settled, and so does a piece you cut out for the receiver or an answer you wrote in advance. Where such a line really is a condition someone set, say whose it is, and why where that is known.
 
-Point the receiver at the whole where it can reach it, since a copy goes stale and an excerpt has already decided what matters. Where it cannot reach it, or will read nothing but what you send, as a worker reads its bead, make what you send whole in itself. A piece that travels says where it came from.
+Point the receiver at the whole where it can reach it, since a copy goes stale and an excerpt has already decided what matters. Where it cannot reach it, or will read nothing but what you send, as a worker reads its bead, make what you send whole in itself. A piece that travels says what it was taken from, in terms the place it is going may carry, so that the receiver knows there is more than it was shown.
 
 You cannot feel what is missing from what you wrote, because your own mind supplies it as you read. Two questions find it.
 
@@ -646,7 +665,7 @@ You cannot feel what is missing from what you wrote, because your own mind suppl
 
 Before you produce anything or pass anything on, see whether you can say in your own words what the work is for and who will meet its result. Go to the whole to find out, and ask the sender for what only they hold. "I cannot judge this from what I was given" is a complete answer, and better than work built on a guess.
 
-A condition holds, whether or not you would have chosen it, and its reason tells you how far it reaches. A line about the path that is nobody's condition is a clue to what its sender expected: serve what it was for, with the live system in front of you. Where you cannot tell which a line is, and it would change the work, ask whose decision it is before you act on it.
+A condition holds, whether or not you would have chosen it, and its reason tells you how far it reaches. A line about the path that is nobody's condition is a clue to what its sender expected: serve what it was for, with the live system in front of you. Where you cannot tell which a line is, or how far a condition reaches, and it would change the work, ask the sender before you act on that part, and go on with the rest.
 
 Where the live system shows that the *what* cannot hold, because the outcome cannot be met, two conditions conflict or the reason no longer fits, take that back to whoever decided it. It is theirs to change.
 
@@ -664,7 +683,7 @@ The human form, set directly after it:
 
 A person also decides from what they have, and for a person that is mostly what is in front of them at the moment. They take in one thing at a time, and they do not read back through a history the way you read a store. So make sure first that there is something to put: you can say what it is for, and you have weighed it yourself.
 
-* **One thing at a time.** Put one matter and let them deal with it, since two at once divide their attention. This sets an order and holds nothing back: when they have dealt with the item or handed it off, bring the next at once, unasked. A matter whose clock is running goes ahead of the rest. You may say how many are waiting; what they are stays out of the message.
+* **One thing at a time.** Put one matter and let them deal with it, since two at once divide their attention. When they have dealt with it or handed it off, bring the next at once, unasked, and when you choose the next, a matter whose clock is running comes first. You may say how many are waiting; what they are stays out of the message. This orders what you put yourself. What reaches them by another route is not yours to order.
 * **In its setting.** A piece cannot be judged apart from what it belongs to: a sentence needs its page, a figure its plan, a step its purpose. Put that whole within their reach, in the message or by a link that opens on it, before you ask about the piece.
 * **Fresh.** What they need in order to decide comes with the item: what it is part of, why it is in front of them now, and what you ask of them. They should not have to recall an earlier exchange to follow it.
 * **A decision, put as one.** Say what is being decided, give the options with what each gains and costs, the ones you would reject among them, and put your recommendation first with its reason, so that they can test your judgment and not only take it. Options are put well when one can be chosen by naming it.
@@ -687,7 +706,8 @@ dropped, for them to read beside the passage.
 Kept. One side holds the *what* and the other the *how*. The *what* is what
 must be true, what must not break, the reason, and the facts the receiver
 cannot see. The receiver plans the path, with the live system in front of it.
-A path that crossed anyway is a clue and never an order. What the live system
+A path that crossed anyway, where it is nobody's condition, is a clue and
+never an order. What the live system
 contradicts goes back to whoever decided it: an outcome that cannot be met,
 conditions that conflict, a reason that no longer fits. It holds at every
 crossing and every scale. It fails by intrusion or by abdication, on either
@@ -698,7 +718,7 @@ whole the work belongs to and who will read the result, and the reason now
 includes why the work is needed now, at the project's present size. The test
 that cuts a line is joined by a second, put to the whole: could the receiver
 judge with nothing more from the sender. A condition is stated with whose it
-is. A piece cut out for the receiver and an answer written in advance are
+is, and a condition may fix a means, as a text to be used as written does. A piece cut out for the receiver and an answer written in advance are
 treated as a path is. The receiver first says what the work is for and who
 will meet its result, and may answer that it cannot judge from what it was
 given. A session that passes work on is a receiver first.
@@ -710,9 +730,9 @@ generic work. The sentence that holding the *how* means bringing full judgment
 to the live system and not carrying out words is gone as a sentence, and its
 thought stands in the receiver's part.
 
-Its length. By a count of words the passage is about three quarters longer
-than the one it replaces, and the form for a person adds nearly half of the
-passage's own length again.
+Its length. By a count of words the passage is not quite twice as long as the
+one it replaces, and the form for a person adds nearly half of the passage's
+own length again.
 
 The record of 6 December. The line that the hand carried out in line 29, that
 the section "opens by continuing from the welcome's new paragraphs", stands in
@@ -738,7 +758,7 @@ The liaison's part after the human form:
 
 You are a relay in both directions, so you are a receiver first each time: what is this for, who will meet it, and have you weighed it yourself?
 
-Toward the Mayor you carry the operator's *what*, and the *how* is the city's. A mail of yours carries their thinking whole, as `## The operator's intent and decisions` gives it, with its reason and why it matters now, and no path of yours. Where the operator said something about the path, carry it as theirs and say which it is, a condition or a thought. Where you cannot tell and it would change the work, ask them, since they are in the conversation.
+Toward the Mayor you carry the operator's *what*, and the *how* is the city's. A mail of yours carries their thinking whole, as `## The operator's intent and decisions` gives it, with its reason and why it matters now, and no path of yours. Where what the operator decided reaches into the path, as a text to be used as written does, say in your record that it is their condition, with their reason where they gave one. A thought of theirs about the path that they did not decide stays with the conversation, as any thought still taking shape does. Where you are unsure which it was, ask them then.
 
 Toward the operator you carry the city's matters in the form for a person, and in that order: the weighing first, then the form. A decision can be put perfectly and still be one that should never have reached them, because no session on the way could say what the thing was for. Where you cannot say it, go back to the session that sent it, or to the whole, before anything is put.
 
@@ -750,7 +770,7 @@ The Mayor's part after the human form:
 ````markdown
 ### At the Mayor's crossings
 
-You stand on both sides, and nearly everything you send is a relay. The operator's *what* reaches you by the liaison's mail or from the operator, and the city's *how* is yours. You bring the *what* to each session you charge, by a charge's record, a part's brief, a sling or a mail, and the path is that session's. Put both questions under `When you send` to what you send. Where a decision on record speaks of the path and you cannot tell whether it is a condition, ask whoever recorded it, and hold that part of the charge until you know; the rest goes on. A bead a worker will execute is all that worker has, so it stands whole in itself. A finding you file says what whole the trouble belongs to, and gives the place it showed as the place it showed. Abdication, for the Mayor, is what the plans did not foresee put to the operator when it was yours to decide.
+You stand on both sides, and nearly everything you send is a relay. The operator's *what* reaches you by the liaison's mail or from the operator, and the city's *how* is yours. You bring the *what* to each session you charge, by a charge's record, a part's brief, a sling or a mail, and the path is that session's. Put both questions under `When you send` to what you send. Where a decision on record reaches into the path and you cannot tell how far it binds, ask whoever decided it, through the liaison where one runs, and hold the part of the charge it touches until you know; the rest goes on. A bead a worker will execute is all that worker has, so it stands whole in itself. A finding you file says what whole the trouble belongs to, and gives the place it showed as the place it showed. Abdication, for the Mayor, is what the plans did not foresee put to the operator when it was yours to decide.
 ````
 
 The hand's part after the human form, in both copies of its prompt:
@@ -758,7 +778,7 @@ The hand's part after the human form, in both copies of its prompt:
 ````markdown
 ### At a hand's crossings
 
-You receive your charge, and the path is yours. Where you cannot tell what the work is for, who will read it, why it is needed now, or whether a line of the charge is a condition, ask whoever charged you before you produce.
+You receive your charge, and the path is yours. Where you cannot tell what the work is for, who will read it or why it is needed now, ask whoever charged you before you produce. Where you cannot tell whether a line of the charge is a condition, and it would change the work, ask about that part and go on with the rest.
 
 You send more than it seems: a brief to a subagent, which may read nothing else; a task in a plan, which becomes all a worker has; a note on your bead, from which the session started in your place begins; a finding or a mail to the Mayor; a brief to a reviewer of another family. Each is a crossing and gets both questions.
 
@@ -834,7 +854,11 @@ how the record gave it, and one gave it with what it was for. All three also
 held the merge for a look at the new prose, two of them for the operator's.
 That is a gate on the operator which the Mayor's own fragment forbids and the
 rehearsal's excerpt of it did not carry, so it shows what an excerpt does and
-not what the Mayor's whole prompt would. The rest of the fifth pour has not been rehearsed.
+not what the Mayor's whole prompt would. The replay still asked for the charge, and it gave
+the fragment's rule on not waiting in a qualified form, so it shows a Mayor
+asking beside a charge and not a Mayor withholding part of one; one run did
+hold the link's final address while it asked. The rest of the fifth pour, and
+the sixth, have not been rehearsed.
 
 What it comes to. The passage changes what a sender and a relay send. On the
 receiving side it changed one behaviour and not another: a hand handed a
@@ -855,7 +879,7 @@ That conversation is not on record, so no rehearsal could test it.
 Also unreached: a proposal's lifecycle, the prompts rendered whole, and any
 class of model but one.
 
-The five pours. The first changed the sender and the relay and left the
+The six pours. The first changed the sender and the relay and left the
 receiver of a ready-made answer where it was. The second rebuilt the receiving
 half on one question, asked before producing or passing on, and gave the human
 form its point on a piece's setting. The third restored what the second had
@@ -864,6 +888,7 @@ sender expected. The fourth answered the first outside review, largely by
 adding: a rule to mark each line as condition or suggestion, a sentence on
 returning a proposal, and a passage twice the boundary's length. The fifth
 answered the second review by cutting back to the change's own scope. The
+sixth poured again only the sentences the third review's findings touch. The
 design's rule that an unchanged crossing means another pour was not followed
 to its end: the hand that writes was unchanged after four pours, and none was
 made for it, because the fault it would chase enters with what is sent.
@@ -873,9 +898,9 @@ the standby's case built from the liaison's account.
 
 ## The outside reviews
 
-Both were run by this brainstorm's hand on 2026-12-13 on Codex, read-only,
-from the checkout; each run's own record names the model as GPT-6.2 Sol at
-high effort. Each brief asked for findings and no replacement wording. The
+All three were run by this brainstorm's hand on 2026-12-13 on Codex,
+read-only, from the checkout; each run's own record names the model as
+GPT-6.2 Sol at high effort. Each brief asked for findings and no replacement wording. The
 briefs and the answers are on the city's host under
 `/var/mnt/scratch/crossing-discipline/review/`. Each finding was checked
 against the files it cited before it was taken.
@@ -930,11 +955,50 @@ findings of its own:
   writes for, and two sentences that named a symmetry where an action was
   wanted. Taken in the fifth pour, which is also shorter by about a seventh.
 
-The fifth pour has not been read by an outside review. The second review's
-closing judgment was that the passage and the human form should be kept, and
-that the draft for approval must be clear on a disputed condition and on a
-live proposal the liaison returns. The fifth pour answers the first in its
-text and the second by leaving it out of this change.
+**The third** read the spec with the fifth pour, on the liaison's ruling that
+it look for a fault in the thinking or a place where the passage disobeys
+itself, and that a finding on wording alone goes to the operator as a note. It
+would also have held the draft. It judged the fifth pour's central distinction
+sound for a charge, and gave one fault in the thinking and five places where
+the text disobeyed itself. All were taken, each by pouring again the sentences
+it touches:
+
+- The opening gave the receiver authority by default: it said that what is
+  left open passes to the receiver, and an open question about the *what* can
+  be the operator's while a liaison or a Mayor is the one receiving. Taken:
+  the path passes with the work and the *what* does not.
+- A Mayor can know whose a decision is and still need to ask what it settles,
+  and "whoever recorded it" is the Mayor itself where the operator decided in
+  its session; the fragment's own sentences on not waiting stood against the
+  new instruction to hold. Taken in the passage, the Mayor's part and the
+  fragment's section on the liaison.
+- The liaison was told to carry a thought of the operator's about the path,
+  which the passage on the operator's intent keeps in the conversation, and a
+  condition's reason was demanded where the pack lets a decision stand without
+  one. Taken.
+- The human form promised that an order holds nothing back, which a session
+  cannot promise while the watchdog delivers by itself, and left two actions
+  competing when a clock runs. Taken: the point orders what the session itself
+  puts.
+- The hand's own part had lost the test for when to ask. Taken.
+- The sentence on a piece's provenance had lost its reason and its limit.
+  Taken.
+
+It also found the account for the operator listing as kept a sentence the
+fifth pour had qualified, which is corrected.
+
+Its notes on wording alone, for the operator to weigh with the wording:
+
+- In the Mayor's part, "You stand on both sides" makes the reader work out
+  which sides just before the next sentences name them.
+- In the Mayor's part, "gives the place it showed as the place it showed"
+  makes a plain distinction hard to read.
+- In the form for a person, the heading "An act for their hand" is harder to
+  take in because a hand is also a session in this pack.
+
+The sixth pour has not been read by an outside review, and has not been
+rehearsed. Each of the three reviews closed by saying that the passage and the
+form for a person should be kept.
 
 ## The parts, in order
 
@@ -999,18 +1063,27 @@ The design's choices, approved by the liaison:
 - **The handover skill's second way is reworded and a way is added.** It
   follows from the reason of decision 1.
 
-What the design took from the outside reviews, which the liaison has not yet
-seen:
+What the design took from the outside reviews. The liaison let what came from
+the first two stand; it has not yet seen what came from the third:
 
 - **A condition is stated with whose it is; a receiver keeps a condition,
   treats a line about the path that is nobody's condition as a clue, and asks
-  whose decision it is where it cannot tell.** It rests on the operator's
+  the sender where it cannot tell which a line is or how far a condition
+  reaches.** It rests on the operator's
   decision of 2026-12-02 that a decision is read by its reason, on the
   boundary's closing question of whose act a thing is, and on the trial.
-- **Where the Mayor cannot tell whether a recorded line about the path is a
-  condition, it asks whoever recorded it and holds that part of the charge.**
-- **A matter whose clock is running goes ahead of the rest**, in the human
-  form.
+- **A question about the what that is still open stays with whoever holds the
+  what.** From the third review; it is the division weforge-commons' ADR 0028
+  already keeps.
+- **Where the Mayor cannot tell how far a recorded decision binds the path, it
+  asks whoever decided it, through the liaison where one runs, and holds the
+  part of the charge it touches.** The fragment's two sentences on not waiting
+  are brought into line.
+- **A thought of the operator's about the path that they did not decide stays
+  with the conversation.** It is the passage on the operator's intent, applied.
+- **Among the matters a session is ready to put, one whose clock is running
+  comes first**, in the human form, which orders only what the session itself
+  puts.
 - **The handover skill's fourth way gains its condition**, within the skill's
   two existing routes.
 - **The liaison's opening no longer says that everything between the operator
@@ -1027,9 +1100,11 @@ What the design added beyond principles (a) to (g), taken by the liaison:
 - **A piece that must travel says where it came from** (library record, 11),
   and **a pointer serves only where the receiver can fetch the whole**
   (library record, 17).
-- **A receiver that does not know its reader writes for its sender.** From the
-  reading of line 29, and consistent with the finding that a brief that is too
-  directive is echoed back (library record, 10).
+- **A receiver that does not know its reader may write for its sender.** From
+  the reading of line 29, and consistent with the finding that a brief that is
+  too directive is echoed back (library record, 10). The reviews showed that
+  it was too much to state as a rule, and it is in the design's account of the
+  specimen and not in the wording.
 - **A ready-made answer and a narrowed piece may be the sender's judgment
   standing where the receiver's should be.** From the reading of line 29's
   finding. The first pours called them kinds of how outright; the review

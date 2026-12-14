@@ -115,7 +115,8 @@ pack ships.
   session. The copy has it run each command in the foreground, and wait in the
   foreground, by bounded commands, for one that outlasts its tool's limit
   ([ADR 0041](../../docs/adr/0041-a-pool-worker-keeps-its-turn-while-a-command-runs-and-the-wake-tells-only-of-unattended-work.md)).
-  Nothing else changes. The copy reaches every role that includes the
+  On Babbie it also names the lock for memory-intensive builds and excludes
+  remote Cargo jobs from that queue. The copy reaches every role that includes the
   fragment, the reviewers among them, and no other prompt. Gascity's stable override interface names asset and
   formula shadowing, not fragments, so this copy relies on Gas City's loader
   order above rather than on the gascity pack's promise.
@@ -135,9 +136,14 @@ pack ships.
   the script its gate runs, the `gc.check_path` on the validation loop's control
   bead, as the only change; its copy of `superpowers-development/implement.md`
   names the same script, beside the root-record wording.
+- **Tasks with no repository changes.** Both the next worktree and publish
+  require a commit from each item. For an item the plan explicitly confines
+  to scratch, `superpowers-development/verify-test-passes.md` records the
+  verified work with an empty commit on a clean base. This leaves the same
+  ancestry check in force for every item, including the last.
 - **The repair-commit shadow.** The convoy review's fix lane repairs the
-  findings and says nothing of committing them, while publish takes each
-  convoy item's own commits and nothing else, and finalize fails a build whose
+  findings and says nothing of committing them, while publish proposes the
+  head of the convoy's last item and nothing else, and finalize fails a build whose
   approved repairs are uncommitted. The pack copies the prompt,
   `superpowers-code-review/{target}.process-code-review.md` under
   `assets/workflows/`, telling the lane to commit its repairs on the head of

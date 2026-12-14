@@ -5,7 +5,17 @@ run the smallest relevant broader verification command from the approved plan or
 repository conventions. If either command fails, return to the implementation
 change in this same task context until the task evidence is clean.
 
-Record every command, result, and any remaining risk in the task summary. Do
+In a stacked convoy each item needs its own commit. Make an empty commit
+only after verification passes and only if the approved task explicitly
+requires no repository changes, for example when it writes only to scratch.
+In the item's worktree, check that HEAD equals the source anchor's recorded
+`weforge.worktree.base` and `git status --porcelain --untracked-files=all`
+prints nothing. Only then run `git commit --allow-empty -m "<what the task verified>"`
+and record its hash in the summary. If HEAD already holds the task's commit,
+reuse it. Never use an empty commit for a missing or deferred change, a
+dirty tree or an unclear brief. Leave scratch files out of the repository.
+
+In the task summary, record each command, its result and any remaining risk. Do
 not claim verification from memory or from an unrecorded command.
 
 Do not invoke provider-native subagents or upstream plugin runtime commands.

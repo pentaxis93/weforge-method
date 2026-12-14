@@ -47,6 +47,20 @@ fn the_hand_manifest_declares_an_interactive_session() {
 }
 
 #[test]
+fn neither_hand_template_can_spawn_a_pool_worker() {
+    for name in ["hand", "hand-codex"] {
+        let table: toml::Table = read(&format!("agents/{name}/agent.toml")).parse().unwrap();
+        for key in ["min_active_sessions", "max_active_sessions"] {
+            assert_eq!(
+                table.get(key).and_then(toml::Value::as_integer),
+                Some(0),
+                "{name} {key}"
+            );
+        }
+    }
+}
+
+#[test]
 fn the_prompt_names_the_hands_duties() {
     let text = squash(&read("agents/hand/prompt.template.md"));
     assert!(text.contains("# Hand"));
@@ -221,6 +235,7 @@ fn the_rule_s_reach_for_a_hand_is_its_own_sentence() {
 fn the_hand_s_prompt_says_how_a_hand_ends_and_to_work_from_pwd_p() {
     let text = squash(&read("agents/hand/prompt.template.md"));
     for required in [
+        "Send the outcome mail to the Mayor once, before closing the last bead",
         "A hand that ships its own work ends with `gc weforge-method close hand` after its mail",
         "any other hand is closed by whoever merges its work",
         "a hand removes nothing else of itself",

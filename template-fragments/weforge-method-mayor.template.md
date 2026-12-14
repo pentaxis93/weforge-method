@@ -96,7 +96,11 @@ holds its repository's part and tasks. Parts carry the change's slug and
 Order between parts is yours: hold later parts until their predecessors close.
 A part's blocking edges must form one chain, each task blocked by the one
 before it alone, since the stacked worktree joins nothing; check the edge
-shape before the sling.
+shape before the sling. Check that the plan gives each item a commit.
+If an item writes only to scratch, have the plan say explicitly that it
+changes no repository files and name what to verify. The verification step
+then records the result with an empty commit. Keep a required change and
+its commit in the same item.
 
 A closed part allows its successor to proceed. Publish closes a merged part's
 convoy and the part. A part with a task still open, such as a deploy task, is

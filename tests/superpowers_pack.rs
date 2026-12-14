@@ -584,8 +584,8 @@ fn the_task_reviews_lanes_name_the_reviewer_prompt_where_the_rig_has_it() {
 
 #[test]
 fn the_convoy_reviews_fix_lane_commits_its_repairs() {
-    // Publish takes each item's commits alone; an uncommitted repair is lost
-    // and finalize fails the build over it.
+    // Publish proposes the last item's head alone; an uncommitted repair is
+    // lost and finalize fails the build over it.
     let path = "assets/workflows/superpowers-code-review/{target}.process-code-review.md";
     let text = squashed(path);
     for words in [
@@ -596,6 +596,10 @@ fn the_convoy_reviews_fix_lane_commits_its_repairs() {
     ] {
         assert!(text.contains(words), "{path} lacks {words}");
     }
+    assert!(
+        !text.contains("each item's own commits"),
+        "{path} still says publish takes each item's own commits"
+    );
 }
 
 #[test]
@@ -710,6 +714,51 @@ fn the_worker_role_lets_a_step_park() {
         ),
         "{ROLE} does not admit a step's park"
     );
+}
+
+#[test]
+fn only_an_explicit_scratch_only_task_gets_a_marker_after_verification() {
+    let path = "assets/workflows/superpowers-development/verify-test-passes.md";
+    let text = fs::read_to_string(pack_dir().join(path))
+        .unwrap()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    for rule in [
+        "only after verification passes",
+        "explicitly requires no repository changes",
+        "weforge.worktree.base",
+        "git status --porcelain --untracked-files=all",
+        "git commit --allow-empty",
+        "a missing or deferred change",
+    ] {
+        assert!(text.contains(rule), "{path} lacks {rule}");
+    }
+}
+
+#[test]
+fn hands_and_workers_know_which_builds_share_the_host() {
+    for path in [
+        pack_dir().join(ROLE),
+        Path::new(ROOT).join("agents/hand/prompt.template.md"),
+    ] {
+        let text = fs::read_to_string(&path)
+            .unwrap()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        for rule in [
+            "flock /var/mnt/scratch/heavy-run.lock",
+            "nix flake check",
+            "tests/run",
+            "VM tests",
+            "Cargo jobs on the compute pool run outside the lock",
+            "bounded foreground calls",
+            "never park",
+        ] {
+            assert!(text.contains(rule), "{} lacks {rule}", path.display());
+        }
+    }
 }
 
 #[test]

@@ -66,6 +66,13 @@ host, is running and has not failed: wait for it the same way however long it
 takes, give it no timeout of its own (such as `flock -w`), and never park
 because what it waits on is busy.
 
+On Babbie, protect the build host's memory by running one heavy job at a
+time. Use `flock /var/mnt/scratch/heavy-run.lock <command>` for `nix build`,
+`nix flake check`, VM tests, `tests/run` and `bin/check` when it runs Nix.
+Lock the outer command once. Cargo jobs on the compute pool run outside the
+lock unless the charge explicitly includes them. Include the lock in the script
+above and wait in bounded foreground calls for the whole job.
+
 ## Close
 
 Honor bead's requested `gc.outcome` metadata. If no failure contract exists,

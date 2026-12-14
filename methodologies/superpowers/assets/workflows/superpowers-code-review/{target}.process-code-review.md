@@ -44,8 +44,8 @@ write the repair evidence. Commit the repairs before closing, in the worktree
 of the convoy's last item that holds every file they change: in a convoy
 whose items stack, the last item, its `work_dir` on its source anchor. Commit
 on that worktree's HEAD, with a subject naming what the commit repairs and
-no store ID, and name the commit in the review-fix summary. Publish takes
-each item's own commits and nothing else, so an uncommitted repair never
+no store ID, and name the commit in the review-fix summary. Publish proposes
+the last item's head and nothing else, so an uncommitted repair never
 reaches the proposal, and a repair committed in an earlier item's worktree
 breaks the stack of the items after it. Even when the repair and focused tests pass, update
 workflow root metadata with `gc.build.code_review_status=draft` and close with

@@ -2,11 +2,12 @@ use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::time::{Duration, Instant};
 
 use clap::{ArgGroup, Parser, Subcommand, value_parser};
 use weforge_method::item::{
     ItemError,
-    acts::{Acts, Capture, Change},
+    acts::{Acts, Capture, Change, SetDown},
     bead::Party,
     store::Store,
 };
@@ -158,6 +159,27 @@ fn run(cli: Cli, env: &HashMap<OsString, OsString>) -> Result<(), ItemError> {
             })?;
             let suffix = if item.existing { " existing" } else { "" };
             println!("item: {}{suffix}", item.id);
+            Ok(())
+        }
+        Act::TakeUp { id } => {
+            let until = Instant::now() + Duration::from_secs(20);
+            weforge_method::process::end_by(until);
+            println!("{}", acts.take_up(&id, until)?);
+            Ok(())
+        }
+        Act::SetDown {
+            id,
+            waiting_on,
+            waiting,
+            line,
+            ..
+        } => {
+            let destination = match (waiting_on.as_deref(), waiting) {
+                (Some(pointer), _) => SetDown::WaitingOn(pointer),
+                (None, true) => SetDown::Waiting,
+                (None, false) => SetDown::Queued,
+            };
+            println!("{}", acts.set_down(&id, destination, line.as_deref())?);
             Ok(())
         }
         Act::Note {

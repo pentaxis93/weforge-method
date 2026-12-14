@@ -4,6 +4,8 @@ use std::fmt;
 
 pub mod acts;
 pub mod bead;
+pub mod load;
+pub mod open;
 pub mod store;
 
 type Env = HashMap<OsString, OsString>;

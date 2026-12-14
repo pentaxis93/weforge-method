@@ -1,13 +1,14 @@
 use std::ffi::OsString;
 use std::path::Path;
+use std::time::Instant;
 
 use serde_json::{Value, json};
 
 use super::bead::{
-    APPLIED, CALL_BOUND, Item, KEY, LAST_COMMENT, POINTS, Party, Pointer, SINCE, State, WAITING_ON,
-    is_sha256,
+    APPLIED, CALL_BOUND, Item, KEY, LAST_COMMENT, POINTS, Party, Pointer, SINCE, State, TAKEN_AT,
+    WAITING_ON, valid_identity,
 };
-use super::{Env, ItemError, store::Store};
+use super::{Env, ItemError, load::Load, open, store::Store};
 use crate::{clock, clock::Utc, process};
 
 pub struct Capture<'a> {
@@ -34,6 +35,12 @@ pub struct Change<'a> {
     pub no_due: bool,
     pub to: Option<Party>,
     pub requeue: bool,
+}
+
+pub enum SetDown<'a> {
+    Queued,
+    WaitingOn(&'a str),
+    Waiting,
 }
 
 pub struct Acts<'a> {
@@ -129,6 +136,154 @@ impl<'a> Acts<'a> {
             id,
             existing: false,
         })
+    }
+
+    pub fn take_up(&self, id: &str, until: Instant) -> Result<String, ItemError> {
+        let lock = self.store.lock()?;
+        let mut item = Item::read(self.store, self.env, id)?;
+        if item.state == State::Closed {
+            return Err(ItemError::Refused("the item is closed".into()));
+        }
+        self.check_in_hand(item.party, id)?;
+        if item.state != State::InHand {
+            let now = self.now()?;
+            if let Some(comment) = self.record(&item, "taken up", false)? {
+                self.update(
+                    id,
+                    now,
+                    &comment,
+                    json!({ TAKEN_AT: now.to_string() }),
+                    &["--status", State::InHand.status()],
+                    if item.waiting_on.is_some() {
+                        &[WAITING_ON]
+                    } else {
+                        &[]
+                    },
+                )?;
+            }
+            item.since = Some(now);
+            item.taken_at = Some(now);
+        }
+
+        // Re-run this even when the item is already in hand so a retry can
+        // finish a take-up interrupted after the store update.
+        let update_load = || -> std::io::Result<()> {
+            let root = self.store.root();
+            if let Some(mut load) = Load::read(root)?
+                && load.take(id)
+            {
+                load.save(root)?;
+            }
+            Ok(())
+        };
+        update_load().map_err(|error| ItemError::Failed(format!("liaison load: {error}")))?;
+
+        if item.private {
+            return Ok(format!(
+                "handle: {}\nstate: in hand\nthe matter is in the operator's own record under this handle",
+                item.title
+            ));
+        }
+
+        let comments = self.bd(&["comments", id, "--json"])?;
+        drop(lock);
+        let party = item.party.label().trim_start_matches("to:");
+        let mut lines = vec![
+            format!("item: {id}"),
+            format!("title: {}", item.title),
+            format!("party: {party}"),
+            format!("priority: {}", item.priority),
+            "state: in hand".into(),
+            format!("created at: {}", item.created_at),
+        ];
+        for (field, time) in [
+            ("due", item.due),
+            ("since", item.since),
+            ("taken at", item.taken_at),
+        ] {
+            if let Some(time) = time {
+                lines.push(format!("{field}: {time}"));
+            }
+        }
+        lines.extend(
+            rows(&comments)?
+                .iter()
+                .map(|comment| format!("record: {comment}")),
+        );
+        let opened =
+            open::Reader::new(self.city, self.env, until).append_pointers(&item, &mut lines);
+        lines.push(format!("deadline: {opened}"));
+        Ok(lines.join("\n"))
+    }
+
+    pub fn set_down(
+        &self,
+        id: &str,
+        destination: SetDown<'_>,
+        text: Option<&str>,
+    ) -> Result<String, ItemError> {
+        let _lock = self.store.lock()?;
+        let item = Item::read(self.store, self.env, id)?;
+        if item.private {
+            refuse_private_input(text.is_some() || matches!(destination, SetDown::WaitingOn(_)))?;
+        }
+        if item.state == State::Closed {
+            return Err(ItemError::Refused("the item is closed".into()));
+        }
+        let (state, state_text, waiting, word) = match destination {
+            SetDown::Queued => (State::Queued, "queued", None, "set down".into()),
+            SetDown::Waiting if item.private => (State::Waiting, "waiting", None, "waiting".into()),
+            SetDown::Waiting => {
+                return Err(ItemError::Refused("give --waiting-on for this item".into()));
+            }
+            SetDown::WaitingOn(pointer) => {
+                let pointer = self.waiting_pointer(pointer)?;
+                let word = format!("waiting on {pointer}");
+                (State::Waiting, "waiting", Some(pointer), word)
+            }
+        };
+        let name = if item.private { &item.title } else { id };
+        let answer = format!("set down: {name} {state_text}");
+        if item.state != State::InHand {
+            return if item.state == state && item.waiting_on == waiting {
+                Ok(answer)
+            } else {
+                Err(ItemError::Refused("the item is not in hand".into()))
+            };
+        }
+
+        let now = self.now()?;
+        let record = line(&word, text);
+        if let Some(comment) = self.record(&item, &record, false)? {
+            let mut metadata = json!({});
+            let mut unset = Vec::new();
+            if let Some(waiting) = waiting {
+                metadata[WAITING_ON] = json!(waiting);
+            } else if item.waiting_on.is_some() {
+                unset.push(WAITING_ON);
+            }
+            self.update(
+                id,
+                now,
+                &comment,
+                metadata,
+                &["--status", state.status()],
+                &unset,
+            )?;
+        }
+        Ok(answer)
+    }
+
+    fn waiting_pointer(&self, input: &str) -> Result<String, ItemError> {
+        if let Some(name) = input.strip_prefix("party:") {
+            if !valid_identity(name) {
+                return Err(ItemError::Refused(
+                    "give the name of the party the item waits on".into(),
+                ));
+            }
+            return Ok(input.to_owned());
+        }
+        self.point(input).map(|point| point.to_string())
     }
 
     pub fn note(
@@ -401,15 +556,7 @@ impl<'a> Acts<'a> {
     fn points(&self, inputs: &[String]) -> Result<Vec<Pointer>, ItemError> {
         let mut points = Vec::new();
         for input in inputs {
-            let mut point: Pointer = input.parse()?;
-            if let Pointer::File { path, digest } = &mut point
-                && digest.is_none()
-            {
-                let value = self.digest(&["--zero", "--", path], None).map_err(|_| {
-                    ItemError::Refused(format!("could not read file pointer {path}"))
-                })?;
-                *digest = Some(value);
-            }
+            let point = self.point(input)?;
             if !points.contains(&point) {
                 points.push(point);
             }
@@ -417,24 +564,21 @@ impl<'a> Acts<'a> {
         Ok(points)
     }
 
-    fn digest(&self, args: &[&str], input: Option<&[u8]>) -> Result<String, ItemError> {
-        let args: Vec<OsString> = args.iter().map(OsString::from).collect();
-        let failed = || ItemError::Failed("could not compute a SHA-256 digest".into());
-        let output = process::run_bounded(
-            "sha256sum".as_ref(),
-            &args,
-            self.city,
-            self.env,
-            &[],
-            input,
-            CALL_BOUND,
-        )
-        .map_err(|_| failed())?;
-        let digest = output.stdout.split_whitespace().next().ok_or_else(failed)?;
-        if !is_sha256(digest) {
-            return Err(failed());
+    fn point(&self, input: &str) -> Result<Pointer, ItemError> {
+        let mut point: Pointer = input.parse()?;
+        if let Pointer::File { path, digest } = &mut point
+            && digest.is_none()
+        {
+            let value = self
+                .digest(&["--zero", "--", path], None)
+                .map_err(|_| ItemError::Refused(format!("could not read file pointer {path}")))?;
+            *digest = Some(value);
         }
-        Ok(digest.to_ascii_lowercase())
+        Ok(point)
+    }
+
+    fn digest(&self, args: &[&str], input: Option<&[u8]>) -> Result<String, ItemError> {
+        open::digest(self.city, self.env, args, input, CALL_BOUND).map_err(ItemError::Failed)
     }
 
     fn check_deadlines(&self, points: &[Pointer]) -> Result<(), ItemError> {
@@ -494,8 +638,15 @@ impl<'a> Acts<'a> {
         for bead in rows(&answer)? {
             let other = string_field(bead, "id")?;
             if other != id {
+                let name = if bead["labels"].as_array().is_some_and(|labels| {
+                    labels.iter().any(|label| label.as_str() == Some("private"))
+                }) {
+                    string_field(bead, "title")?
+                } else {
+                    other
+                };
                 return Err(ItemError::Refused(format!(
-                    "{other} is already in hand for that party"
+                    "{name} is already in hand for that party"
                 )));
             }
         }

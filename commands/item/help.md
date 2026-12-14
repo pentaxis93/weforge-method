@@ -14,9 +14,8 @@ city's routing so the city's work stays separate from the liaison's items.
 
 ## Item acts
 
-The available acts are init, capture, note, change and close. Take-up,
-set-down, list, the hook acts and backup still report that they are being
-built.
+The available acts are init, capture, take-up, note, change, set-down and
+close. List, the hook acts and backup still report that they are being built.
 
 - `item capture --title <title> --to <party> [--priority <0-4>] [--due <time>] [--points <pointer>]... [--key <key>] [--private] [--line <text>]`
   queues an item and prints `item: <id>`. Titles hold up to 80 characters

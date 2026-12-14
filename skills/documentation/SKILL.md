@@ -165,10 +165,9 @@ worse than none, because a reader, and an agent above all, has no cue to doubt
 it. Keep decision records as history: mark a superseded record as superseded
 and link the record that replaces it.
 
-A flat `docs/` serves while a reader can pick their document from the file
-names, up to about seven documents outside `adr/`. Beyond that, sort `docs/` by
-the reader's need, as the [larger layout](references/larger-layout.md)
-describes.
+A flat `docs/` serves while readers can find what they need from the file
+names. When the names no longer guide readers, group documents by the
+reader's need, as the [larger layout](references/larger-layout.md) describes.
 
 ## Write connected, concrete prose
 

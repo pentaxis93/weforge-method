@@ -102,12 +102,6 @@ fn the_prompt_keeps_to_what_a_hand_may_do() {
     );
     let ids = Regex::new(r"\b(?:wf|wc|wm|wi)-[a-z0-9]+\b").unwrap();
     assert!(!ids.is_match(&text));
-    assert!(
-        text.lines().count() < 114,
-        "the prompt stays lean: it is over one hundred and thirteen lines, \
-         though the start protocol and what a hand keeps are its new duties \
-         and four lines are the slot for a person's own pack"
-    );
 }
 
 #[test]

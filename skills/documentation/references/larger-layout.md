@@ -1,9 +1,8 @@
 # The larger layout
 
-A flat `docs/` serves a project with a handful of documents: a reader scans the
-file names and opens the one they need. When a reader can no longer pick their
-document from the names, beyond about seven documents outside `adr/`, sort
-`docs/` by what the reader needs, following Diátaxis:
+A flat `docs/` lets readers scan the file names and open the one they need.
+When readers can no longer find the right document by name, group the
+documents by the reader's need, following Diátaxis.
 
 ```
 docs/
@@ -15,8 +14,8 @@ docs/
   adr/             decision records
 ```
 
-Create only the directories the project has documents for, and add the index
-when the tree is adopted. Move each existing document into the part that serves
+When adopting this layout, add the index and create only the directories
+the project has documents for. Move each document into the part that serves
 its reader, and update every link to it in the same change. A maintained
 specification, such as a protocol specification, an API contract or a schema,
 is reference.

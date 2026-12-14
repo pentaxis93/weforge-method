@@ -5,6 +5,12 @@ pack, which holds the liaison's prompt, its skills, the Mayor's text and the
 pack's commands. How this spec was made, reviewed and approved is in
 [The record](#the-record), at the end.
 
+An approver can check the design from five parts: the three that open it,
+[The nine losses](#the-nine-losses),
+[What the operator decided](#what-the-operator-decided) and
+[Answered from silence](#answered-from-silence). The sections between are the
+planner's detail.
+
 ## The problem
 
 The liaison generates instructions, proposals and the state of the work from
@@ -68,16 +74,22 @@ is not enough for an exact fact, which a session generates past.
 ### What the mechanism does not do
 
 The mechanism moves four things out of the session: holding the whole, opening
-a thing when a product is made from it, the evidence of load, and the stamps.
-It leaves these to the liaison's judgment, and a loss can still begin at any of
-them:
+what the store holds when a product is made from it and naming what it could
+not open, the evidence of load, and the stamps. It leaves these to the
+liaison's judgment, and a loss can still begin at any of them:
 
 - seeing that an arrival will outlast the turn, and capturing it;
 - pointing an item at the right things, and matching a later arrival to the
   item it belongs to;
+- opening what the command named as not opened, and judging that what was
+  opened is enough and still current;
 - deciding that a product rests on nothing outside the conversation;
 - closing an item only when it has ended;
 - choosing when to start afresh.
+
+The programs this change adds are tested. The passages it adds to the prompt
+direct the liaison and are checked only by their wording; whether a running
+liaison follows them is not something this change can test.
 
 [The nine losses](#the-nine-losses) shows where each recorded loss falls
 against this line.
@@ -114,13 +126,22 @@ prompt says so.
 **An item is never taken for the city's work.** Three programs read the store
 for work: the capacity card, the wake's sweep, and the hook by which a session
 claims a bead. An item, in the shape it is actually stored in, is selected by
-none of them as work, and a test holds each. One reading is changed on purpose.
-As the pack stands, the wake's sweep tells the Mayor of any open or blocked
-bead whose due date has come. For an item with a due time of its own, the
-sweep mails the liaison instead,
-with a notification, so that an item's deadline opens a turn for it. The
-liaison takes turns only when the operator speaks or mail arrives, and without
-this an item can pass its deadline unseen.
+none of them as work, and a test holds each.
+
+**An item's own due time opens a turn.** The liaison takes turns only when the
+operator speaks or mail arrives, so without a call an item can pass its due
+time unseen. As the pack stands, the wake's sweep tells the Mayor of any open
+or blocked bead whose due date has come. For an item that is queued or waiting
+on another, the sweep mails the liaison instead, with a notification, once for
+each due time, counted in the liaison's own mailbox. The mail names the item by
+its title alone. It is sent at the sweep's first run after the due time, within
+the bounds the sweep already has, so a due time is the moment the item must be
+taken up and is set ahead of any hard deadline. Where no liaison runs, the
+sweep tells the Mayor, as for any dated check. Every other dated check goes to
+the Mayor as before. The sweep calls only for an item's own due time: a
+deadline the item reads from a bead it points at is shown in the list and the
+status line, and the program that already watches that bead goes on watching
+it.
 
 An item holds only what the order and the take-up need:
 
@@ -131,7 +152,7 @@ An item holds only what the order and the take-up need:
   one. Where it points at a bead that carries a deadline, the item command
   reads the deadline from that bead, at the place the pack's programs read it,
   whenever the item is listed or taken up. The item then carries no copy that
-  can go stale;
+  can go stale. Where more than one deadline applies, the earliest governs;
 - what it points at: the beads, mails, changes, files or sessions that are the
   thing itself, by exact identity copied from a tool's output and never by a
   name of the liaison's for them. A file is pointed at by its path and the
@@ -145,14 +166,19 @@ so that the item does not become a second record of the bead it serves.
 **An item whose subject is private** holds less. The city's store is public,
 and a pointer, a comment or a close reason can disclose a subject as surely as
 a title. So such an item holds a neutral handle as its title (a word that says
-nothing of the matter), whom it comes to, a priority, a due time and its state,
-and nothing else: no pointer, and no line of record beyond that it was taken
-up, set down or closed. The matter, its pointers and the operator's words live
-in the operator's own record under the same handle. Where a session cannot
-reach that record, or the city has none, the item still shows that something of
-the operator's is open. The liaison then tells the operator that it holds an
-item it cannot open, and takes it up from them. It produces nothing on such an
-item from memory.
+nothing of the matter), whom it comes to, a priority, its state, and a due time
+where the time itself discloses nothing. It holds nothing else: no pointer, and
+no line of record beyond that it was taken up, set down, waiting or closed. The
+handle is coined for the item and then written into the operator's own record;
+it is never an identifier taken from that record. The matter, its pointers, on
+whom the item waits, why it closed and the operator's words live in that record
+under the handle.
+
+Where a session cannot reach that record, or the city has none, the store
+guarantees only that something of the operator's is open. The liaison then
+tells the operator that it holds an item it cannot open, and takes it up from
+them; what they no longer hold is lost, and the design says so and does not
+cover it. The liaison produces nothing on such an item from memory.
 
 An item is in one of four states: **queued**, waiting its turn; **in hand**;
 **waiting on another**, which says on whom and since when; and **closed**, with
@@ -173,23 +199,26 @@ another, and what it points at, and those are what an item holds.
 | Capture | Makes an item from a title and what it points at. |
 | Take up | Puts the item in hand and prints its record whole. It opens what the item points at where the store holds it (a bead, a mail) as it stands now, reports a file whose content differs from the version recorded, and names each thing it did not open, which the liaison then opens itself. |
 | Note | Adds a line to the item's record. |
-| Change | Adds or removes something the item points at, or changes its priority, its due time or whom it comes to, and records the change. |
+| Change | Adds or removes something the item points at, changes its priority, its due time or whom it comes to, or returns a waiting item to queued, and records the change. |
 | Set down | Returns the item in hand to queued or to waiting on another, with a line of where it stands. |
 | Close | Ends the item with a reason. |
-| List | Prints every open item: those in hand, then those queued, then those waiting on another with how long each has waited. For each it prints the title, whom it comes to, the priority, the due time and the state, and nothing of the item's record. It marks the item most recently in hand, and any item that waits on a bead which has since closed. It ends with the session's load. |
+| List | Prints every open item: those in hand, then those queued, then those waiting on another with how long each has waited. For each it prints the title, whom it comes to, the priority, the due time and the state, and nothing of the item's record. It marks the item most recently in hand, which at a start is the thing the operator was in the middle of. An item that waits on a bead which has since closed is marked and listed with the queued. It ends with the session's load. |
 
-The list sorts queued items by due time, then priority, then age. That is the
-part of [the order](#with-the-operator) the store can know. The rest of the
-order is the liaison's, from the conversation.
+The list puts first the queued items due within a day, by due time, and then
+the rest by priority and age. That is the part of
+[the order](#with-the-operator) the store can know. The rest of the order is
+the liaison's, from the conversation.
 
 Every stamp the command writes (when an item was captured, taken up, set down,
 changed or closed) is read from the clock by the command. A time the liaison
 supplies, such as a due time, is a fact about something else and follows
 [the rule for exact facts](#the-check-is-the-take-up).
 
-An act that fails says so, exits with an error and changes nothing, so that an
-act can be run again without making a second item. The liaison runs it again
-before the turn ends, and tells the operator where the store cannot be reached.
+An act that fails says so and exits with an error, and any act can be run again
+without making a second item or a second line, so that an act whose result
+never reached the session is settled by running it again. The liaison does so
+before the turn ends, and tells the operator where the store cannot be
+reached.
 An item's guarantees hold for what the item command does. The store's own
 commands can still alter a bead, and the liaison uses the item command alone
 for its items.
@@ -217,8 +246,9 @@ problem names. The line is information. It asks for nothing and adds no act to
 a turn. It is printed in no other session.
 
 Where the store cannot be read in the time the line is allowed, the line says
-that the items could not be read. It never prints an empty count for a store it
-did not read, since that would look like a whole with nothing in it.
+that the items could not be read, and where the load cannot be read it says
+that of the load. It never prints an empty count for something it did not read,
+since that would look like a whole with nothing in it.
 
 The load it shows is partial evidence. A count of items taken up misses one
 large reading done outside any item, and it is still a reading the session
@@ -239,9 +269,9 @@ nothing of the liaison is read and makes no item, and so does one finished in
 the turn it arrived. Otherwise the store would fill with closed items that were
 never in motion, and the list would stop being the whole.
 
-A mail that leaves something in motion is marked read only after its item
-exists, since unread mail is shown again at each prompt and is the one record
-of the arrival until then.
+A mail that leaves something in motion is marked read only after that arrival
+is on an item's record, a new item's or an existing one's, since unread mail is
+shown again at each prompt and is the one record of the arrival until then.
 
 When the operator's own message opens more than one thread, the threads that
 will wait are captured before the one taken up is answered, so that their
@@ -254,29 +284,34 @@ the operator's to track.
 #### The check is the take-up
 
 Whatever crosses or stands as a record, and rests on a thing outside the
-conversation, is made after that thing is opened. That covers a mail, a
-handover or brief, a record on a bead, a proposal or choice put to the
-operator, an account of where the work stands, and a reply to the operator that
-names a thing, offers it or says it is done.
+conversation, is made from that thing opened. That covers a mail, a handover or
+brief, a record on a bead, a proposal or choice put to the operator, an account
+of where the work stands, and a reply to the operator that names a thing,
+offers it or says it is done.
 
 Opened means three things:
 
-- the thing itself is read in this session, not its name, a summary of it, or
-  the memory of having read it;
+- the thing itself is read in the take-up the product is made from. Its name, a
+  summary of it, and a reading earlier in the session are not the thing;
 - it is the one meant, by its exact identity;
 - what it was for still holds: who made it, when, and what the operator last
   said of it.
 
 For an item, taking it up does the first for what the store holds and names
 the rest; the liaison opens what was named. The second and third are read from
-the item's record and from the thing.
+the item's record and from the thing. Where another session holds the thing, a
+hand with the live system in front of it, that session's answer to a question
+put now is the thing opened, for what that session can see.
 
-Where a thing cannot be opened, what follows depends on the product:
+Where a thing cannot be opened, what follows depends on who acts on the
+product:
 
-- An instruction to the city (a mail that asks the Mayor to act, a handover, a
-  brief) and a proposal or choice put to the operator are not sent on a thing
-  that was not opened. The liaison opens it, asks the session that holds it, or
-  waits. These are the products acted on before anyone checks them.
+- What another acts on is not made on a thing that was not opened: an
+  instruction or an answer to the city (a mail that asks the Mayor to act, a
+  handover, a brief, an answer on a proposal's bead), and whatever the operator
+  is asked to choose or to do. The liaison opens the thing, asks the session
+  that holds it, or waits. These are the products acted on before anyone checks
+  them.
 - Any other product may go, and says what it rests on in place of the thing: a
   name, a summary, another session's reading.
 
@@ -287,7 +322,10 @@ question, an agreement) is not held to the check, and the question costs
 nothing there. That exception holds for the conversation the session actually
 has. After a compaction, what came before is a summary. So the item in hand is
 taken up again, and a reply or record that rests on what the operator said
-before the compaction reads their words where they were recorded.
+before the compaction reads their words where they were recorded. Where their
+words were recorded nowhere, the summary is what the product rests on, and the
+rule above applies to it: what another acts on waits until the operator has
+been asked again.
 
 An exact fact (a time, a date, an id, a count) is copied from a tool's output
 in the turn it is written, and never written from the session's sense of it.
@@ -308,7 +346,8 @@ Which thread comes next is the liaison's choice, in this order:
 5. the rest, by what unblocks most, then priority, then age.
 
 Rules 1, 2 and 4 and "what unblocks most" are read from the conversation and
-are the liaison's judgment. The list gives rule 3 and the rest of rule 5.
+are the liaison's judgment. The list gives rule 3, where a deadline that would
+otherwise pass is one within a day, and the rest of rule 5.
 
 Asked where things stand, the liaison prints the list and answers from it. That
 account is the reply's one thread.
@@ -323,12 +362,12 @@ answered first, and the liaison's own items are worked in the same turn or the
 next that opens, one in hand at a time.
 
 Where such an item needs the reading of a matter other than the one in hand, it
-is done in a context of its own, so that its matter does not enter the session
-that is with the operator. A subagent reads and drafts. It writes nothing to
-the store and sends nothing. What it returns names what it opened, and that
-list is the subagent's own report, so a product sent on its return says that it
-rests on that reading. An instruction to the city or a choice put to the
-operator is held to the rule above: the liaison opens the thing itself first.
+may be done in a context of its own, so that its matter does not enter the
+session that is with the operator. A subagent reads and drafts. It writes
+nothing to the store and sends nothing. What it returns names what it opened,
+and that list is the subagent's own report, so a product sent on its return
+says that it rests on that reading. What another acts on is held to the rule
+above: the liaison opens the thing itself first.
 
 #### The record at the end of a turn
 
@@ -354,8 +393,9 @@ and the exception reaches nothing else.
 A fresh start is taken only at a boundary, with no item in hand. The item in
 hand is closed or set down first, its record saying where it stands. The
 `fresh-start` skill's one command line runs the item command's check that
-nothing is in hand and requests the restart only when that check passes. A
-start in the middle of an item is where a thread is lost.
+nothing is in hand and requests the restart only when that check passes. The
+check fails where the store cannot be read. A start in the middle of an item is
+where a thread is lost.
 
 The liaison chooses from the evidence the status line shows: the session has
 been compacted; it has taken up several items since it began; or a heavy
@@ -369,18 +409,23 @@ one line before it goes.
 opens its prompt and comes before it. The charter is outside this change. A
 charter that says the liaison asks before a fresh start stands against the
 prompt this change writes until its owner brings it into line. In the city this
-change is made for, the operator has approved new charter wording on
-2026-12-14, and adopting it is their act. Until they do, the liaison rests on
-their standing decision of the same day, which is the later word.
+change is made for, the operator approved new charter wording on 2026-12-14,
+and adopting it is their act, asked of them with the approval of this spec.
+Their standing decision of the same day is on record and says that it holds
+where the prompt says otherwise. It does not name the charter, so whether it
+holds against the charter until the adoption is theirs to say, and is listed
+under [Open](#open).
 
 ### A start
 
-A start reads the notebook's index, as now, and then the list. An item still in
-hand from a session that has ended is shown in hand, and the start takes it up
-anew from its record or sets it down. Otherwise the start takes up one item, by
-the order, where one is queued, and waits for the operator where none is. Its
-first line to the operator says that it is back and what it took up. It reads
-no note and writes none.
+A start reads the notebook's index, as now, and then the list. A city has one
+liaison, so an item found in hand at a start was left by a session that has
+ended. The start returns each such item to queued, with a line that it was left
+in hand, since what the ended session held of it is gone. It then takes up one
+item, by the order, where one is queued, and waits for the operator where none
+is. Where the list cannot be read, the start says so to the operator and takes
+up nothing. Its first line to the operator says that it is back and what it
+took up. It reads no note and writes none.
 
 A fresh start helps only when what it begins from is narrow. In the heaviest
 stretch on record, six liaison sessions each began from a note that by then
@@ -395,8 +440,10 @@ gives it the matter of one item.
 The Mayor mails the liaison before a delivery or a restart that will restart
 it, and goes ahead on the liaison's answer. The liaison sets down the item in
 hand and answers. Where a conversation with the operator is under way, it tells
-them first, as now. The Mayor's text and the liaison's prompt both say this in
-place of the wait for the note to be current.
+them first, as now. A turn that opens between the answer and the restart is
+covered by the bound every turn has: its items' records are written before it
+ends. The Mayor's text and the liaison's prompt both say this in place of the
+wait for the note to be current, and nothing else in that procedure changes.
 
 ## What changes in the texts
 
@@ -414,6 +461,9 @@ place of the wait for the note to be current.
 - In `template-fragments/weforge-method-mayor.template.md`, which this
   repository holds: the Mayor's wait for the liaison's answer that its note is
   current.
+- In `docs/upstream/departures.md`: the entry for the liaison's note, rewritten
+  to what still departs from upstream, which is that the liaison's fresh start
+  is a command of its own.
 
 **What stays, changed.**
 
@@ -440,8 +490,11 @@ place of the wait for the note to be current.
 - The change to the wake's sweep for an item's due time.
 - An ADR for the decision that the liaison's items are beads of the city's
   store behind one command, that the sweep calls the liaison for them, and that
-  the note is removed. The lines of `README.md`, `skills/README.md` and
-  `docs/roadmap.md` that describe the two commands and the note.
+  the note is removed. It says how it stands beside the ADRs on a session's
+  continuity and on dated checks, and amends or supersedes what it changes in
+  them. The lines of `README.md`, `skills/README.md` and `docs/roadmap.md` that
+  describe the two commands and the note, and the description in the sweep's
+  order.
 
 ## Delivery
 
@@ -449,25 +502,27 @@ When the change is delivered, every thread of the liaison's last note is an
 item or is closed, once, and nothing in the prompt or a skill refers to the
 note. The deploy's record lists each thread of that note beside the item made
 for it or the reason none was made, so that the move can be checked and run
-again without making an item twice. A thread whose subject is private is moved
-by its handle alone. How the move is done belongs to the deploy.
+again without making an item twice. The note moved is the one that stood when
+the last session on the old text ended. A thread whose subject is private is
+moved by its handle alone, and the record lists it by that handle. How the move
+is done belongs to the deploy.
 
 ## The nine losses
 
 The liaison named nine losses from the record of 2026-12-13 and 2026-12-14. Each
 is set against the mechanism, so that the design can be checked by reading nine
 cases. One is caught by the mechanism alone. Five are caught only where the
-liaison did its part, which the table names. Two are not caught. One is caught
-in part.
+liaison did its part, which the table names and which the mechanism does not
+force. Two are not caught. One is caught in part.
 
 | Loss | Where its record was | Against the mechanism |
 | --- | --- | --- |
-| 1. A draft the operator had rejected was put to them as one they had liked, and published. | The note carried the draft by a name; the rejection was only in the conversation. | **On a condition.** The item points at the draft by path and version, and a choice put to the operator is not sent on a thing that was not opened, so the offer is made by taking the item up. That shows the rejection only where the liaison recorded it on the item in the turn it was said. A file that has changed is reported at take-up, and the liaison then reads it. |
+| 1. A draft the operator had rejected was put to them as one they had liked, and published. | The note carried the draft by a name; the rejection was only in the conversation. | **On a condition.** The item points at the draft by path and version, and a choice put to the operator is not sent on a thing that was not opened, so the offer is made by taking the item up. That shows the rejection only where the liaison recorded it on the item in the turn it was said. A file that has changed is reported at take-up; the liaison then reads it and judges which version the rejection was of. |
 | 2. A workshop's finished output never reached the operator. | The output on disk; nothing in the liaison's tracking. | **On a condition.** Work sent out is an item waiting on another, counted at every prompt and listed with how long it has waited, and it ends only by a close. Nothing discovers the output by itself: the liaison must match the hand's mail to the item when it arrives, and close the item only when the result has been brought to the operator. |
-| 3. A hand's "done" was carried as the operator's, and their session was closed while they worked in it. | The hand's mail; that the operator was in the session was recorded nowhere. | **On a condition.** Where the liaison knows the operator is working in a session, that is an item pointing at the session, open until the operator says they have left it. The mail that reports the work done is an instruction to the city, so it is made by taking that item up. Not caught where the operator enters a session the liaison was never told of. |
+| 3. A hand's "done" was carried as the operator's, and their session was closed while they worked in it. | The hand's mail; that the operator was in the session was recorded nowhere. | **On a condition.** Where the liaison knows the operator is working in a session, that is an item pointing at the session, open until the operator says they have left it. A mail that asks the Mayor to close the session is an instruction to the city, so it is made by taking that item up, and by opening the hand's report, which shows who wrote "done". Not caught where the operator enters a session the liaison was never told of, or where the "done" is passed on as a fact with no request. |
 | 4. Hows the operator spoke were carried into a brief as requirements. | The conversation only. | **Not caught.** This is a matter of what crosses, which the boundary's test and `crossing-discipline` govern. Opening a source does not decide which of its words bind. |
-| 5. The operator was pointed back to a session by a name of the liaison's, and went to another. | Nowhere; the session's identity was never written. | **On a condition.** Where the item was captured with the session's exact identity, copied from a tool's output, the reply that points the operator back is made by taking it up. The item command opens no session, so the identity is as good as its capture. |
-| 6. A setting made for one brainstorm stood past its reason. | The setting and its bead; the end of its reason was in nobody's tracking. | **On a condition.** Where the liaison saw at capture that the decision had an end, "undo this when the brainstorm ends" is an item waiting on the brainstorm's bead, and the list marks it once that bead has closed. Not caught where nobody saw then that it had an end, and the mark is seen only at a turn in which the list is read. |
+| 5. The operator was pointed back to a session by a name of the liaison's, and went to another. | Nowhere; the session's identity was never written. | **On a condition.** Where the item was captured with the session's exact identity, copied from a tool's output, the reply that points the operator back asks them to do something, so it is made by taking the item up. The item command opens no session, so the identity is as good as its capture, and nothing checks that the operator reaches the session meant. |
+| 6. A setting made for one brainstorm stood past its reason. | The setting and its bead; the end of its reason was in nobody's tracking. | **On a condition.** Where the liaison saw at capture that the decision had an end, "undo this when the brainstorm ends" is an item waiting on the brainstorm's bead, and the list marks it and lists it with the queued once that bead has closed. Not caught where nobody saw then that it had an end, and the mark is seen only at a turn in which the list is read. |
 | 7. An item of the note was dropped by a rewrite, and cannot now be named. | The note, which a rewrite emptied. | **Caught**, for whatever was captured. The item command ends an item only by a close, and deletes none. |
 | 8. The operator's delegation of fresh starts was not followed for four days. | A place that carries no authority, which the prompt outranked. | **Not caught.** A decision of the operator's was kept where it does not bind, which the existing rule on standing decisions governs. This change removes the prompt's sentence to the contrary; a charter that says otherwise is its owner's to bring into line. |
 | 9. Times the liaison guessed went onto a bead as a record. | The bead, wrong when written. | **In part.** The item command writes its own stamps from the clock. Every other time, on an item or elsewhere, is held by a rule and not a mechanism: an exact fact is copied from a tool's output in the turn it is written. |
@@ -480,18 +535,26 @@ in part.
   changed file reported at take-up; each thing not opened named; an item
   waiting on a closed bead marked; every stamp taken from an injected clock; a
   failed act changing nothing and safe to run again.
-- A private item: the stored bead holds a handle and no pointer or record line
-  beyond its state.
+- A private item: after each act, a wait and a close among them, the stored
+  bead holds a handle and no pointer or record line beyond its state, and the
+  sweep's mail names it by the handle.
 - An item in its stored shape, with a due time and in each state: not selected
-  as work by the capacity card, by the wake's sweep or by a session's claim;
-  and the sweep mails the liaison, not the Mayor, when its due time comes.
+  as work by the capacity card, by the wake's sweep or by a session's claim.
+  The sweep mails the liaison once when a queued or waiting item's due time
+  comes, the Mayor where no liaison runs, and the Mayor as before for every
+  other dated check.
 - The status line: printed in the liaison's session alone; at most three due
   titles; nothing of any other item's matter; an unreadable store said as
   unreadable; the load reset at a new session.
 - The `fresh-start` command line: no restart requested while an item is in
   hand.
-- A start, in three cases: nothing queued, only items waiting on another, and
-  an item left in hand by a session that ended.
+- The item command at a start, in four cases, each with its outcome: nothing
+  queued (nothing is taken up); only items waiting on another (nothing is taken
+  up, and one whose bead has closed is listed with the queued); one or two
+  items left in hand (each returned to queued with its line); and a store that
+  cannot be read (an error, and nothing changed).
+- An act run twice, and an act whose first result was lost: one item and one
+  line.
 - The texts: the prompt and each skill this change alters or adds, by the
   phrases they must and must not hold. The assertions in `tests/skills.rs` and
   `tests/liaison.rs` that require the note are replaced; those on the alias
@@ -524,11 +587,6 @@ close, priority and due times would have to be built, and no other session
 could read it. The operator's own record would let the operator reorder the
 items where they work, but a city need not have such a tool, a session cannot
 always reach it, and it is the operator's place for shaping.
-
-This design adds a command, a line at each prompt, a change to the sweep and
-one section of the prompt. It takes out the note, its three-step write at each
-pause, its reading and rewriting at every start, and the wait for it before a
-delivery.
 
 ## What the operator decided
 
@@ -569,11 +627,12 @@ correct come first.
 6. "One at a time" governs what is put to the operator and not the liaison's
    own work, which goes on beside their thread. This is the liaison's reading
    of how two sayings of the operator's fit together.
-7. From the review: an instruction to the city, or a choice put to the
-   operator, is not sent on a thing that was not opened. Any other product may
-   say what it rests on instead.
+7. From the review: what another acts on (an instruction or an answer to the
+   city, and whatever the operator is asked to choose or to do) is not made on
+   a thing that was not opened. Any other product may say what it rests on
+   instead.
 8. From the review: the wake's sweep mails the liaison when an item's own due
-   time comes, so that a deadline opens a turn.
+   time comes, so that a due time opens a turn.
 9. The list is the liaison's to keep and order. The operator is not asked to
    tend it and can read it in the store at will.
 10. "Opened" includes the thing's state now: that it is the one meant, and that
@@ -588,6 +647,8 @@ correct come first.
 14. The status line carries counts and what is in hand and never the list, and
     the item command is over the city's store and no second store.
 15. A subagent may read and draft, and what it returns names what it opened.
+    From the review: it writes nothing to the store and sends nothing, and a
+    start returns every item it finds in hand to queued.
 16. A file is pointed at by path and version; a deadline is read from the bead
     that holds it; an item points and does not restate.
 17. After a compaction, the item in hand is taken up again and the operator's
@@ -600,11 +661,18 @@ correct come first.
 
 ## Open
 
+Two things are the operator's to say, and the design rests on neither answer.
+
 What the operator's window does when the liaison restarts is not known: whether
 it carries on into the new session or must be opened again. The liaison has
 asked the operator. The line before a fresh start is given in either case. If
 the window must be opened again, that line is where the liaison says so, and
 nothing else in the design changes.
+
+Whether the standing decision on fresh starts holds against a charter that says
+the liaison asks, between this change's delivery and the charter's adoption.
+Adopting the approved wording when this spec is approved leaves no such
+interval.
 
 ## Left to the plan
 
@@ -612,7 +680,9 @@ How an item's fields and four states are stored on a bead, within the rule that
 no program takes an item for work. The names and flags of the item command's
 acts and of its skill. How the session's start and its compactions are read.
 How the status line reaches the liaison's session under each harness the pack
-supports, and the time it is allowed. How long a title may be. The ADR's
+supports, the time it is allowed, and what is shown when the harness's own hook
+runs out of time. How an act that ended without a result is made safe to run
+again. How long a title may be. The ADR's
 number. Whether a text of weforge-commons describes the note, in which case the
 change cites the record there or proposes one.
 
@@ -628,17 +698,26 @@ brainstorm. The liaison sat in the operator's chair and approved the design in
 three parts. The problem and the four parts of its resolution are the
 operator's.
 
-Reviewed once on 2026-12-14 by a model of another family: Codex, in read-only
-mode, whose own record of the run shows the model `gpt-6.2-sol` at medium
-reasoning effort. It found the design's central claim overstated, five of the
-nine verdicts stronger than the mechanism supported, and gaps in the private
-item, in failed writes, in the restart's authority, in the item's isolation
-from the city's work, in the status line's behavior on failure and in the
-queue's states. This text answers each: the limits are stated under
+Reviewed twice on 2026-12-14 by a model of another family: Codex, in read-only
+mode, whose own record of each run shows the model `gpt-6.2-sol` at medium
+reasoning effort. The first review found the design's central claim
+overstated, five of the nine verdicts stronger than the mechanism supported,
+and gaps in the private item, in failed writes, in the restart's authority, in
+the item's isolation from the city's work, in the status line's behavior on
+failure and in the queue's states. The second, of the revision, found each of
+those partly settled and asked for firmer contracts on the same points: what
+makes an arrival recorded, what a private item's acts may write, which
+instruction governs a fresh start before the charter is adopted, what counts
+as opened and for which products, whom the sweep calls and when, how the list
+and the order agree, and which texts and ADRs the change touches.
+
+This text was revised to both. The limits are stated under
 [What the mechanism does not do](#what-the-mechanism-does-not-do), the verdicts
-are restated, and the gaps are settled in the sections they concern. The points
-the review added that no word of the operator's covers are marked "From the
-review" under [Answered from silence](#answered-from-silence).
+are restated, and each point is answered in the section it concerns or named
+under [Open](#open) or [Left to the plan](#left-to-the-plan). The revision to
+the second review has not itself been reviewed. The points the reviews added
+that no word of the operator's covers are marked "From the review" under
+[Answered from silence](#answered-from-silence).
 
 The operator approves this spec; the liaison's approval as envoy does not stand
 in for theirs.

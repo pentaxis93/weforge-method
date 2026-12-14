@@ -880,7 +880,8 @@ printf '%s\n' '{"id":"notice","notified":true}'
                 "json",
                 "--since",
                 since.as_str(),
-                "--no-pager"
+                "--no-pager",
+                "--all"
             ]
         ])
         .to_string();

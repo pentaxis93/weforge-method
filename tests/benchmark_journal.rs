@@ -10,7 +10,7 @@ use weforge_method::clock::Utc;
 use weforge_method::state;
 
 #[test]
-fn an_exit_with_a_status_is_counted() {
+fn an_exit_after_a_long_supervisor_message_is_counted() {
     let h = Harness::new();
     h.link("journalctl");
     let since = Utc::parse("2026-11-14T10:00:00Z").unwrap();
@@ -25,10 +25,12 @@ fn an_exit_with_a_status_is_counted() {
             "json",
             "--since",
             since.to_string(),
-            "--no-pager"
+            "--no-pager",
+            "--all"
         ]
     ])
     .to_string();
+    let long = record(&"x".repeat(6395));
     let line = json!({
         "__REALTIME_TIMESTAMP": (at.0 * 1_000_000).to_string(),
         "MESSAGE": "gascity.service: Main process exited, code=exited, status=2/INVALIDARGUMENT"
@@ -36,7 +38,7 @@ fn an_exit_with_a_status_is_counted() {
     let fixture = h.root.path().join("answers.json");
     fs::write(
         &fixture,
-        json!({key: [{"stdout": format!("{line}\n")}]}).to_string(),
+        json!({key: [{"stdout": format!("{long}\n{line}\n")}]}).to_string(),
     )
     .unwrap();
     let city = h.root.path().join("city");

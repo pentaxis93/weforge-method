@@ -48,6 +48,8 @@ pub fn read(env: &Env, since: Utc) -> Result<Journal, String> {
         "--since",
         &since.to_string(),
         "--no-pager",
+        // Otherwise journalctl emits null for fields longer than 4096 bytes.
+        "--all",
     ]
     .map(Into::into);
     let output = process::run(OsStr::new("journalctl"), &args, Path::new("."), env, &[])

@@ -136,6 +136,7 @@ fn run(cli: Cli, env: &HashMap<OsString, OsString>) -> Result<(), ItemError> {
         Act::Status | Act::Session | Act::Backup => {
             Err(ItemError::Failed("this act is not built yet".into()))
         }
+        Act::Boundary => acts.boundary(),
         _ if !store.exists() => Err(ItemError::NoStore),
         Act::Capture {
             title,
@@ -222,7 +223,14 @@ fn run(cli: Cli, env: &HashMap<OsString, OsString>) -> Result<(), ItemError> {
             println!("closed: {id}");
             Ok(())
         }
-        _ => Err(ItemError::Failed("this act is not built yet".into())),
+        Act::List => {
+            println!("{}", acts.list()?);
+            Ok(())
+        }
+        Act::Start => {
+            println!("{}", acts.start()?);
+            Ok(())
+        }
     }
 }
 

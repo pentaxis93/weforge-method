@@ -1081,7 +1081,8 @@ fn a_pointed_bead_that_cannot_be_read_is_named_and_the_item_still_taken_up() {
 #[ignore = "runs bd"]
 fn a_private_item_can_be_set_down_to_wait_without_a_pointer() {
     let test = ItemTest::with_real_store();
-    let id = test.capture(&["--private"]);
+    let due = "2027-01-08T09:30:00Z";
+    let id = test.capture(&["--private", "--priority", "1", "--due", due]);
     let output = test.run(&["take-up", &id]);
     assert!(output.contains("check-instrument"), "{output}");
     assert!(!output.contains(&id), "{output}");
@@ -1093,9 +1094,210 @@ fn a_private_item_can_be_set_down_to_wait_without_a_pointer() {
         .unwrap();
     assert_eq!(refused.status.code(), Some(3), "{refused:?}");
     assert!(!String::from_utf8_lossy(&refused.stderr).contains("party:workshop"));
-    test.run(&["set-down", &id, "--waiting"]);
+    successful(
+        test.command(&["set-down", &id, "--waiting"])
+            .env("WEFORGE_NOW", "2026-12-14T16:00:00Z")
+            .output()
+            .unwrap(),
+    );
     let item = test.item(&id);
     assert_eq!(item["status"], "blocked");
     assert!(item["metadata"].get("weforge.item.waiting_on").is_none());
     assert_eq!(test.comments(&id), ["captured", "taken up", "waiting"]);
+
+    let output = successful(
+        test.command(&["list"])
+            .env("WEFORGE_NOW", "2026-12-14T16:01:00Z")
+            .output()
+            .unwrap(),
+    );
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let row = stdout.lines().next().unwrap();
+    assert!(row.starts_with(&format!("item: {id} |")), "{stdout}");
+    for field in [
+        "title: check-instrument",
+        "party: operator",
+        "priority: 1",
+        &format!("deadline: {due}"),
+        "state: waiting",
+        "waiting for: 60s",
+    ] {
+        assert!(row.split(" | ").any(|part| part == field), "{stdout}");
+    }
+    assert!(!row.contains("waiting on:"), "{stdout}");
+    assert!(!row.contains("captured"), "{stdout}");
+    assert!(!row.contains("taken up"), "{stdout}");
+}
+
+#[test]
+#[ignore = "runs bd"]
+fn start_returns_each_item_left_in_hand_with_its_line() {
+    for include_liaison in [false, true] {
+        let test = ItemTest::with_real_store();
+        let mut ids = vec![test.capture(&[])];
+        if include_liaison {
+            let liaison = test.run(&[
+                "capture",
+                "--private",
+                "--title",
+                "check-scale",
+                "--to",
+                "liaison",
+            ]);
+            ids.push(liaison.strip_prefix("item: ").unwrap().to_owned());
+        }
+        ids.sort();
+        for id in &ids {
+            test.run(&["take-up", id]);
+            assert_eq!(test.item(id)["status"], "in_progress");
+        }
+
+        let output = test.run(&["start"]);
+        let mut returned = output
+            .lines()
+            .map_while(|line| line.strip_prefix("returned: "))
+            .collect::<Vec<_>>();
+        returned.sort_unstable();
+        assert_eq!(returned, ids);
+
+        for id in &ids {
+            assert_eq!(test.item(id)["status"], "open");
+            assert_eq!(test.comments(id).len(), 3);
+        }
+    }
+}
+
+#[test]
+#[ignore = "runs bd"]
+fn start_with_nothing_queued_takes_up_nothing() {
+    let test = ItemTest::with_real_store();
+    let closed = test.capture(&[]);
+    test.run(&["close", &closed, "--reason", "calibrated"]);
+    let output = test.run(&["start"]);
+
+    assert_eq!(output, "load: unread");
+    assert_eq!(test.item(&closed)["status"], "closed");
+    assert_eq!(test.comments(&closed).len(), 2);
+}
+
+#[test]
+#[ignore = "runs bd"]
+fn start_with_only_waiting_items_lists_an_ended_wait_among_the_queued() {
+    let test = ItemTest::with_real_store();
+    let active = test.capture(&["--key", "workshop"]);
+    let ended = test.capture(&["--key", "repair"]);
+    for (id, waiting_on) in [(&active, "party:workshop"), (&ended, "bead:town-101")] {
+        test.run(&["take-up", id]);
+        successful(
+            test.command(&["set-down", id, "--waiting-on", waiting_on])
+                .env("WEFORGE_NOW", "2026-12-14T16:00:00Z")
+                .output()
+                .unwrap(),
+        );
+    }
+    test.answer_gc(&[
+        (
+            &["rig", "list", "--json"],
+            json!({"stdout": town_listing().to_string()}),
+        ),
+        (
+            &["bd", "show", "town-101", "--json"],
+            json!({"stdout": json!([{"id": "town-101", "status": "closed"}]).to_string()}),
+        ),
+    ]);
+    let output = successful(
+        test.command(&["start"])
+            .env("WEFORGE_NOW", "2026-12-14T16:01:00Z")
+            .output()
+            .unwrap(),
+    );
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let mut lines = stdout.lines();
+    let queued = lines.next().unwrap();
+    let waiting = lines.next().unwrap();
+
+    assert!(queued.starts_with(&format!("item: {ended} |")), "{stdout}");
+    assert!(queued.contains("state: queued"), "{stdout}");
+    assert!(
+        waiting.starts_with(&format!("item: {active} |")),
+        "{stdout}"
+    );
+    assert!(waiting.contains("state: waiting"), "{stdout}");
+    assert!(waiting.contains("party:workshop"), "{stdout}");
+    assert!(waiting.contains("60s"), "{stdout}");
+    assert_eq!(lines.next(), Some("load: unread"));
+    assert_eq!(lines.next(), None);
+    assert_eq!(test.item(&active)["status"], "blocked");
+    assert_eq!(test.item(&ended)["status"], "blocked");
+}
+
+#[test]
+#[ignore = "runs bd"]
+fn start_with_an_unreadable_store_changes_nothing() {
+    let test = ItemTest::new();
+    fs::create_dir_all(test.store_root().join(".beads")).unwrap();
+    let args = [
+        "list",
+        "--json",
+        "-n",
+        "0",
+        "--status",
+        "open,in_progress,blocked",
+    ];
+    let key = json!(["bd", args]).to_string();
+    fs::write(&test.fixture, json!({ key: [{"code": 1}] }).to_string()).unwrap();
+
+    let output = test.command(&["start"]).output().unwrap();
+
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(output.stdout.is_empty(), "{output:?}");
+    let calls = test.harness.calls();
+    assert_eq!(calls.len(), 1, "{calls:?}");
+    assert_eq!(calls[0]["argv"], json!(args));
+}
+
+#[test]
+#[ignore = "runs bd"]
+fn the_list_prints_nothing_of_a_record() {
+    let test = ItemTest::with_real_store();
+    let id = test.capture(&["--line", "instrument arrived", "--points", "bead:town-101"]);
+    test.run(&["note", &id, "measure voltage"]);
+    test.answer_gc(&[
+        (
+            &["rig", "list", "--json"],
+            json!({"stdout": town_listing().to_string()}),
+        ),
+        (
+            &["bd", "show", "town-101", "--json"],
+            json!({"stdout": "[]"}),
+        ),
+    ]);
+
+    let output = test.run(&["list"]);
+
+    let row = output.lines().next().unwrap();
+    assert!(row.starts_with(&format!("item: {id} |")), "{output}");
+    assert!(row.contains("deadline: unread"), "{output}");
+    assert!(row.contains("bead:town-101"), "{output}");
+    assert!(!output.contains("instrument arrived"), "{output}");
+    assert!(!output.contains("measure voltage"), "{output}");
+    assert_eq!(test.harness.calls().len(), 2);
+}
+
+#[test]
+#[ignore = "runs bd"]
+fn boundary_fails_while_an_item_is_in_hand_or_the_store_is_unreadable() {
+    let test = ItemTest::with_real_store();
+    test.run(&["boundary"]);
+    let id = test.capture(&[]);
+    test.run(&["take-up", &id]);
+
+    let held = test.command(&["boundary"]).output().unwrap();
+    assert_eq!(held.status.code(), Some(1), "{held:?}");
+    assert!(String::from_utf8_lossy(&held.stderr).contains(&id));
+
+    fs::remove_dir_all(test.store_root().join(".beads")).unwrap();
+    let unread = test.command(&["boundary"]).output().unwrap();
+    assert_eq!(unread.status.code(), Some(1), "{unread:?}");
+    assert!(!unread.stderr.is_empty(), "{unread:?}");
 }

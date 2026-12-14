@@ -8,7 +8,7 @@ use super::bead::{
     APPLIED, CALL_BOUND, Item, KEY, LAST_COMMENT, POINTS, Party, Pointer, SINCE, State, TAKEN_AT,
     WAITING_ON, valid_identity,
 };
-use super::{Env, ItemError, load::Load, open, store::Store};
+use super::{Env, ItemError, list, load::Load, open, store::Store};
 use crate::{clock, clock::Utc, process};
 
 pub struct Capture<'a> {
@@ -284,6 +284,65 @@ impl<'a> Acts<'a> {
             return Ok(input.to_owned());
         }
         self.point(input).map(|point| point.to_string())
+    }
+
+    pub fn list(&self) -> Result<String, ItemError> {
+        let items = list::read(self.store, self.env)?;
+        Ok(list::render(&items, self.city, self.env, self.now()?))
+    }
+
+    pub fn start(&self) -> Result<String, ItemError> {
+        let lock = self.store.lock()?;
+        let mut items = list::read(self.store, self.env)?;
+        let now = self.now()?;
+        let mut lines = Vec::new();
+        for item in items.iter_mut().filter(|item| item.state == State::InHand) {
+            let record = "left in hand by a session that ended";
+            if let Some(comment) = self.record(item, record, false)? {
+                self.update(
+                    &item.id,
+                    now,
+                    &comment,
+                    json!({}),
+                    &["--status", State::Queued.status()],
+                    if item.waiting_on.is_some() {
+                        &[WAITING_ON]
+                    } else {
+                        &[]
+                    },
+                )?;
+            }
+            item.state = State::Queued;
+            item.since = Some(now);
+            item.waiting_on = None;
+            lines.push(format!("returned: {}", item.id));
+        }
+        drop(lock);
+        lines.push(list::render(&items, self.city, self.env, now));
+        Ok(lines.join("\n"))
+    }
+
+    pub fn boundary(&self) -> Result<(), ItemError> {
+        let items = list::read(self.store, self.env)?;
+        let in_hand: Vec<_> = items
+            .iter()
+            .filter(|item| item.state == State::InHand)
+            .map(|item| {
+                if item.private {
+                    item.title.as_str()
+                } else {
+                    item.id.as_str()
+                }
+            })
+            .collect();
+        if in_hand.is_empty() {
+            Ok(())
+        } else {
+            Err(ItemError::Failed(format!(
+                "in hand: {}",
+                in_hand.join(", ")
+            )))
+        }
     }
 
     pub fn note(

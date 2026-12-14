@@ -55,9 +55,9 @@ pub fn deadline(item: &Item, opened: &BeadReads) -> Deadline {
     earliest.map_or(Deadline::None, Deadline::At)
 }
 
-fn bead_ids(item: &Item) -> impl Iterator<Item = &str> {
-    item.points.iter().filter_map(|point| match point {
-        Pointer::Bead(id) => Some(id.as_str()),
+pub(super) fn bead_ids(item: &Item) -> impl Iterator<Item = &str> {
+    item.points.iter().filter_map(move |point| match point {
+        Pointer::Bead(id) if !item.private => Some(id.as_str()),
         _ => None,
     })
 }
@@ -78,7 +78,7 @@ impl<'a> Reader<'a> {
     }
 
     pub(super) fn append_pointers(&self, item: &Item, lines: &mut Vec<String>) -> Deadline {
-        let (beads, stores) = self.beads(item);
+        let (beads, stores) = self.beads(bead_ids(item));
         for point in &item.points {
             let opened = match point {
                 Pointer::Bead(id) => self.append_bead(id, &beads, &stores, lines),
@@ -102,10 +102,13 @@ impl<'a> Reader<'a> {
         deadline(item, &beads)
     }
 
-    fn beads<'i>(&self, item: &'i Item) -> (BeadReads, BTreeMap<&'i str, Option<String>>) {
+    pub(super) fn beads<'i>(
+        &self,
+        ids: impl IntoIterator<Item = &'i str>,
+    ) -> (BeadReads, BTreeMap<&'i str, Option<String>>) {
         let mut reads = BTreeMap::new();
         let mut stores = BTreeMap::new();
-        let mut ids = bead_ids(item).peekable();
+        let mut ids = ids.into_iter().peekable();
         if ids.peek().is_none() {
             return (reads, stores);
         }
@@ -239,7 +242,7 @@ impl<'a> Reader<'a> {
     fn remaining(&self) -> Result<Duration, String> {
         self.until
             .checked_duration_since(Instant::now())
-            .ok_or_else(|| "take-up time expired".into())
+            .ok_or_else(|| "pointer read time expired".into())
     }
 }
 

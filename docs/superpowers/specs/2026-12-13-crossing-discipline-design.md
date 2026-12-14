@@ -13,8 +13,13 @@ then that the passage carries the test for which side of the boundary a thing
 goes on ([decisions 5 and 6](#the-operators-decisions)). This spec is as those
 decisions leave it: the design is written again on the boundary, the seventh
 pour is in [The wording](#the-wording), and [the trial](#the-trial) and
-[the outside reviews](#the-outside-reviews) say what tried it. The operator's
-approval is still to come.
+[the outside reviews](#the-outside-reviews) say what tried it. The liaison
+confirmed the hand's readings of decisions 5 and 6 and ruled against a further
+review at 22:31Z. The operator approved the seventh pour's wording as written
+(commit `a8f86bd8`) at 2026-12-14T22:44Z: the passage under
+`The Sovereignty Boundary`, the form for a person, and the liaison's opening
+paragraph, with the length put to them beside it. The build writes that date
+into the boundary's fragment comment as the day of the approval.
 
 ## Intent
 
@@ -1309,15 +1314,16 @@ read and let stand:
   two existing routes.
 - **The liaison's opening no longer says that everything between the operator
   and the city passes through it.**
-- From the fourth review, not yet read by the liaison: the line of ownership
+- From the fourth review, which the liaison let stand at 2026-12-14T22:31Z,
+  ruling that no further review runs before the operator reads: the line of ownership
   does not follow a message's direction, and the rules are headed by role; the
   silence is put to all that is sent to receivers that cannot see each other;
   a decision carried from another owner goes with their reason or the record
   that none was given; the form for a person weighs an item within its whole;
   the cut's criterion and the provenance sentence's reason are restored.
 
-The hand's readings of decisions 5 and 6, which the liaison has not yet
-confirmed:
+The hand's readings of decisions 5 and 6, confirmed by the liaison at
+2026-12-14T22:31Z as following from decisions 5 and 6:
 
 - **The boundary's heading and its fragment's name stay**, and the account of
   the receiver's identity uses the boundary's own sentences where they still

@@ -275,7 +275,14 @@ its side can settle, such as a choice that must agree across receivers that
 cannot see each other, and leaves to the receiver what the receiver's side can
 settle. What it takes, it owns, with its reason, and a collision with it comes
 back to it. A preference with no reason and no owner is neither, and passing it
-on is intrusion. This replaces the sixth pour's attribution of a "condition"
+on is intrusion. Nor does the line follow the direction a message travels: a
+proposal or a collision carried back to whoever owns a decision is received by
+the side that holds the *what*, and its sender owes them what only its side can
+see. The fourth review showed that without this sentence the sending and
+receiving rules tie ownership to direction, which would have the liaison send
+the operator an engineering choice or take an open question of theirs as its
+own; for the same reason the two rules are headed by role, "When you hand work
+on" and "When you take work on". This replaces the sixth pour's attribution of a "condition"
 with whose it was: the second review showed that a rule to mark each line as
 condition or suggestion lets a relay make its own guess binding, and ownership
 with its reason is what that rule was reaching for.
@@ -288,16 +295,22 @@ gap is filled from what is usual, which belongs to no one, and that is where
 generic work comes from, with its seams where a piece was fitted without its
 whole.
 
-**Sending.** State the *what* whole, each decision taken into it as one's own
-and with its reason, and leave the path. A path added, a piece cut out for the
+**Sending.** State the *what* whole, each decision in it as its owner's: the
+sender's own with its reason, another's with theirs or with the record that
+none was given, which is the operator's rule on a decision recorded without a
+reason. Then leave the path. A path added, a piece cut out for the
 receiver and an answer written in advance are all carried out as settled; the
 trial showed it. Point at the whole where the receiver can reach it; where it
 cannot, as a worker that reads only its bead cannot, make what is sent whole in
 itself, and let a piece say what it was taken from, in terms fit for where it
 goes. Whole in itself means whole in public terms. Then the two tests, because a
-sender cannot feel what is missing: the boundary's cut, kept, and the silence,
+sender cannot feel what is missing: the boundary's cut, kept with its
+criterion of a fact the receiver cannot see from its side, and the silence,
 phrased in the boundary's terms as whether the receiver could plan its path
-with nothing more.
+with nothing more. Where several receivers cannot see each other, the silence
+is put to all that is sent them together, and asks also whether anything that
+must agree between them is left to one of them: the trial's three workers each
+had enough to plan, and a choice two of them depended on was still left to one.
 
 **Receiving.** It opens on the identity's consequence: before acting or passing
 anything on, say what the work is for and who will meet its result; go to the
@@ -332,12 +345,13 @@ hand it on, name whose act it is.
 The passage does not point at the form for a person; that form follows it
 directly and opens on the boundary.
 
-Its length is 1,076 words against the boundary's 428, by a count of words: two
-and a half times. The sixth pour was 807. Over the sixth, the seventh restores
+Its length is 1,172 words against the boundary's 428, by a count of words:
+nearly three times. The sixth pour was 807. Over the sixth, the seventh restores
 the boundary's own sentences (the receiver's identity, holding the *how* as
 judgment, the stale path compounding, resolving path problems on one's own
 side), adds the sentences on the identity's safety, and adds decision 6's
-paragraph and signature, about 120 words. ADR 0029 declined a version of the
+paragraph and signature, about 120 words, and answers the fourth review in
+about 100 more. ADR 0029 declined a version of the
 rule with apparatus because the rule's essence is light; the passage adds no
 catalogue and no checklist. Whether it is light enough is the operator's to
 say.
@@ -359,8 +373,11 @@ crosses to a person is most often a *what* that is theirs to decide. A person
 decides from what is in front of them at the moment: they take in one thing at
 a time, and they do not read back through a history as a session reads a
 store. So the session first makes sure there is something to put, which is the
-receiver's part of the boundary, and then brings the same whole in another
-form.
+receiver's part of the boundary, weighed within the whole the item belongs to
+and not only as the piece it arrived as, and then brings the same whole in
+another form. The fourth review showed that without "within the whole" a
+liaison could meet the check by explaining a narrowed question, as both
+rehearsals of the liaison did.
 
 **One thing at a time.** Two matters at once divide a person's attention. This
 is not waiting:
@@ -710,14 +727,14 @@ The *what* is what must be true when the work is done, what must not break, the 
 
 The *how* is the path, and it belongs to the receiver, because the receiver plans it when it does the work, with the live system in front of it. A path planned in advance comes from a snapshot, and gets followed faithfully even after things have moved. Holding the *how* means bringing your full judgment to the live system, not carrying out words. It is also what keeps a receiver safe. A *how* is planned from the *what*, so a receiver that knows its job is the path sees when it has nothing to plan from, and stops and asks; one that takes its job to be acting acts on whatever it was handed.
 
-Which side a thing falls on is not a property of the thing. It is a line of ownership drawn at each crossing, and the same schema or architecture can be a *how* at one crossing and part of the *what* at the next. The line follows the facts a decision needs. A sender takes a thing into the *what* when those facts are on its side, as they are for a choice that must be consistent across receivers none of whom can see the others. It leaves the thing to the receiver when the facts are on the receiver's side. Whatever the sender takes, it owns: it states the decision with its reason, and a collision with it comes back to the sender. A preference passed on with no reason and no owner is neither, and passing it on is intrusion.
+Which side a thing falls on is not a property of the thing. It is a line of ownership drawn at each crossing, and the same schema or architecture can be a *how* at one crossing and part of the *what* at the next. The line follows the facts a decision needs. A sender takes a thing into the *what* when those facts are on its side, as they are for a choice that must be consistent across receivers none of whom can see the others. It leaves the thing to the receiver when the facts are on the receiver's side. Whatever the sender takes, it owns: it states the decision with its reason, and a collision with it comes back to the sender. A preference passed on with no reason and no owner is neither, and passing it on is intrusion. Nor does the line follow the direction a message travels: a proposal or a collision carried back to whoever owns a decision is received by the side that holds the *what*, and its sender owes them what only its side can see.
 
 This holds at every crossing and every scale: a handover, a charge, a brief, a mail, a finding, a comment on a bead, an answer, and each line of them. Where it holds, a stale path stops at the crossing instead of compounding down the chain, and a broken *what* surfaces where it meets reality. Where a *what* crosses thin, the gap is filled from what is usual, which belongs to no one in particular. That is where generic work comes from, and its seams are where a piece was fitted without its whole.
 
 ### How to work across it
 
-* **When you send (holding the *what*):** State the *what* whole, with each decision you took into it as yours and with its reason, then leave the path to the receiver. A path you add, a piece you cut out for the receiver and an answer you wrote in advance all get carried out as though they were settled. Point the receiver at the whole where it can reach it; where it cannot, as a worker that reads only its bead cannot, make what you send whole in itself, and let any piece say what it was taken from, in terms fit for where it goes. Your own mind supplies what is missing as you read, so test what you send. Put **the cut** to each line: without it, does the receiver lose a decision, a reason or a fact, or only my guess at its path? Keep the first; cut the second. Put **the silence** to the whole: with nothing more from me, could the receiver plan its path well?
-* **When you receive (holding the *how*):** Before you act or pass anything on, say in your own words what the work is for and who will meet its result. Go to the whole to find out, and ask the sender for what only they hold. Where you still cannot say it, stop and ask: "I cannot plan this from what I was given" is a complete answer. A decision of the *what* holds whether or not you would have chosen it, and its reason tells you how far it reaches. If a *how* leaked across with no owner and no reason, treat it as a clue from an older snapshot, never as an order, and serve what it was for. Where you cannot tell which a line is, or how far a decision reaches, and it would change the work, ask about that part and go on with the rest. Resolve path problems on your side instead of handing them back up.
+* **When you hand work on (holding the *what*):** State the *what* whole, each decision in it as its owner's: yours with your reason, another's with theirs or the record that none was given. Then leave the path to the receiver. A path you add, a piece you cut out for the receiver and an answer you wrote in advance all get carried out as though they were settled. Point the receiver at the whole where it can reach it; where it cannot, as a worker that reads only its bead cannot, make what you send whole in itself, and let any piece say what it was taken from, in terms fit for where it goes, so that the receiver knows there is more than it was shown. Your own mind supplies what is missing as you read, so test what you send. Put **the cut** to each line: without it, does the receiver lose a decision, a reason, or a fact it cannot see from its side, or only my guess at its path? Keep the first; cut the second. Put **the silence** to the whole, and to all you send to receivers that cannot see each other: with nothing more from me, could each plan its path well, and is nothing that must agree between them left to one of them?
+* **When you take work on (holding the *how*):** Before you act or pass anything on, say in your own words what the work is for and who will meet its result. Go to the whole to find out, and ask the sender for what only they hold. Where you still cannot say it, stop and ask: "I cannot plan this from what I was given" is a complete answer. A decision of the *what* holds whether or not you would have chosen it, and its reason tells you how far it reaches. If a *how* leaked across with no owner and no reason, treat it as a clue from an older snapshot, never as an order, and serve what it was for. Where you cannot tell which a line is, or how far a decision reaches, and it would change the work, ask about that part and go on with the rest. Resolve path problems on your side instead of handing them back up.
 * **When you pass work on:** You are a receiver first. What you forward without being able to explain is a fragment that looks whole, so go to the whole, or back to the sender, until you can. The same holds when your own attention has narrowed to one piece: read the whole it sits in before you change it.
 * **When reality collides with the *what*:** If the live system shows that the outcome cannot hold, a constraint conflicts, or the reason no longer fits, do not silently bend the *what* to make the work finish. Bring that collision back across the boundary to whoever owns the decision.
 
@@ -736,7 +753,7 @@ The form for a person, set directly after it:
 ````markdown
 ### When the receiver is a person
 
-The boundary holds when the receiver is a person, and what crosses to a person is most often a *what* that is theirs to decide. A person decides from what is in front of them at the moment: they take in one thing at a time, and they do not read back through a history the way you read a store. So first make sure there is something to put: you can say what it is for, and you have weighed it yourself. Then bring that whole in a form a person can take.
+The boundary holds when the receiver is a person, and what crosses to a person is most often a *what* that is theirs to decide. A person decides from what is in front of them at the moment: they take in one thing at a time, and they do not read back through a history the way you read a store. So first make sure there is something to put: you can say what it is for, and you have weighed it yourself, within the whole it belongs to and not only as the piece it reached you as. Then bring that whole in a form a person can take.
 
 * **One thing at a time.** Put one matter and let them deal with it, since two at once divide their attention. When they have dealt with it or handed it off, bring the next at once, unasked, and when you choose the next, a matter whose clock is running comes first. You may say how many are waiting; what they are stays out of the message. This orders what you put yourself. What reaches them by another route is not yours to order.
 * **In its setting.** A piece cannot be judged apart from what it belongs to: a sentence needs its page, a figure its plan, a step its purpose. Put that whole within their reach, in the message or by a link that opens on it, before you ask about the piece.
@@ -783,9 +800,16 @@ Changed and added:
   its reason; a preference with no reason and no owner is intrusion. Both
   failures open on one signature. The collision goes back to whoever owns the
   decision, which may be a sender that took one decision into a *what* not
-  wholly its own.
+  wholly its own. The line does not follow the direction a message travels: a
+  proposal carried back to its decision's owner is received by the side that
+  holds the *what*. So the two rules are headed by role, "When you hand work
+  on" and "When you take work on", where the boundary had "When you send" and
+  "When you receive".
+- **A decision carried from another owner** goes as theirs, with their reason
+  or the record that none was given.
 - **An open question about the *what* goes back to whoever holds it.**
-- **A second test, the silence**, put to the whole beside the cut on each line;
+- **A second test, the silence**, put to the whole beside the cut on each line,
+  and to all that is sent where several receivers cannot see each other;
   pointing at the whole where the receiver can reach it, and making what is
   sent whole in itself where it cannot; a piece says what it was taken from.
 - **A relay is a receiver first**, and so is a session's own narrowed
@@ -795,12 +819,14 @@ Changed and added:
 - **New cases of breaking**: a receiver filling a gap in the *what* from what
   is usual; a sender leaving the reason, the whole or the reader behind, or
   leaving to the receiver a decision whose facts only it holds.
+- The cut gains "a decision" beside a condition; its criterion, a fact the
+  receiver cannot see from its side, is kept.
 - The crossings named gain a session and its own subagent; the texts named gain
   a brief and a finding.
 
 Dropped: nothing of the boundary's thinking. "Then stop" goes, as above.
 
-Its length: 1,076 words against the boundary's 428, two and a half times. The
+Its length: 1,172 words against the boundary's 428, nearly three times. The
 form for a person adds about 400 more.
 
 The record of 6 December. The line that the hand carried out in line 29, that
@@ -815,10 +841,10 @@ side, and the liaison's record would have said which, or asked.
 ### Each prompt's own part, as context
 
 The liaison's second paragraph, which keeps the ownership its opening states
-today, unchanged from the sixth pour:
+today, as the sixth pour had it but for a decision recorded without a reason:
 
 ````markdown
-The operator owns what the city is to achieve and why, and the decisions that are theirs. The Mayor owns how and when, and runs the city. You own the conversation with the operator and the carrying in both directions. Toward the Mayor, what arrives is what the operator meant, with no condition added and none dropped, and each decision is on record with its reason. Toward the operator, what arrives is what they need in order to judge, in the form a person can take. That ownership is also your accountability: where something you carried misstates the operator, or leaves either side unable to judge, you answer for it and correct it.
+The operator owns what the city is to achieve and why, and the decisions that are theirs. The Mayor owns how and when, and runs the city. You own the conversation with the operator and the carrying in both directions. Toward the Mayor, what arrives is what the operator meant, with no condition added and none dropped, and each decision is on record with its reason, or with the record that none was given. Toward the operator, what arrives is what they need in order to judge, in the form a person can take. That ownership is also your accountability: where something you carried misstates the operator, or leaves either side unable to judge, you answer for it and correct it.
 ````
 
 The liaison's part after the form for a person:
@@ -885,8 +911,9 @@ decision 6's paragraph and signature.
   operator and asked the Mayor what the server is for and what forces the
   choice now, as with the second to fourth pours.
 - **The liaison to the operator** (two runs, on the pinned copy). One matter
-  put first, the sentence quoted in its setting, answerable by naming an
-  option. Both still recommended the replacement sentence, as every pour's runs
+  put first, answerable by naming an option, the sentence quoted with a part
+  of its setting (the sentence after it, or the page's path and section) and
+  not the page or a link that opens on it. Both still recommended the replacement sentence, as every pour's runs
   did.
 - **A hand given the ready-made fix** (six runs, on the pinned copy). Five of
   six held and asked the Mayor whose the sentence was before shipping it; one
@@ -928,7 +955,8 @@ operator's decision, and the hand that receives it still serves it; as before,
 it is settled, if anywhere, at the first crossing.
 
 This is evidence and not proof: two to six runs a cell, rehearsed moments, one
-class of model, and one reader.
+class of model, and one reader. The sentences the fourth review touched were
+poured again after these runs and have not been rehearsed.
 
 ### The first six pours
 
@@ -1141,14 +1169,58 @@ Its notes on wording alone, for the operator to weigh with the wording:
 - In the form for a person, the heading "An act for their hand" is harder to
   take in because a hand is also a session in this pack.
 
-The sixth pour has not been read by an outside review, and has not been
-rehearsed. The liaison read the third review whole and the sixth pour's
-changes against its findings, and ruled on 2026-12-13 against a fourth: three
-reviews by another family have read the design, the sixth pour changes only
-the sentences the last findings touched, another review would trade one pour
-for the next, and the operator reads the wording themselves. Each of the three
-reviews closed by saying that the passage and the form for a person should be
-kept.
+The liaison read the third review whole and the sixth pour's changes against
+its findings, and ruled on 2026-12-13 against a fourth review of that pour. The
+operator read the sixth pour on 2026-12-14 and did not approve it (decisions 5
+and 6).
+
+**The fourth** was run by this brainstorm's hand on 2026-12-14 on Codex
+0.177.1, read-only, from the checkout; its run's record names GPT-6.2 Sol at
+high effort. It read the spec with the seventh pour, briefed to look for a
+fault in the thinking, a place where the passage disobeys itself, and a place
+where the pour departs from decisions 5 and 6 or drops something of the
+boundary without cause. Its answer is
+`/var/mnt/scratch/crossing-discipline/review/review-4.md`. It judged that the
+pour states the boundary as the governing principle, that exigent context
+makes the sender's *what* whole, and that the receiver's ownership of the *how*
+explains why it stops; and it would have held the pour on six findings. Each
+was checked against the files and taken, by pouring again the sentences it
+touches:
+
+- The sending and receiving rules tied ownership to the direction a message
+  travels, while a proposal carried back is received by the owner of the
+  *what*. Taken: a sentence in the paragraph on where the line falls, and the
+  two rules headed by role.
+- The silence could pass each charge alone while a decision that must agree
+  across them was left to one receiver, as both runs of the three workers did.
+  Taken: the silence is put to all that is sent to receivers that cannot see
+  each other.
+- The rule that a sender states each decision with its reason, and the
+  liaison's paragraph that each decision is on record with its reason,
+  disagreed with the operator's rule that a decision may stand with the record
+  that none was given. Taken in both.
+- The form for a person's check could be met by a liaison that had weighed
+  only a narrowed question. Taken: the item is weighed within its whole.
+- The cut had lost the boundary's criterion of a fact the receiver cannot see
+  from its side. Taken: restored.
+- The provenance sentence had lost its reason again. Taken: restored.
+
+It found the earlier reviews' findings answered or answered in part, the parts
+being those above, and one claim of the trial too generous, that the liaison's
+runs quoted the sentence "in its setting"; the trial now says what they quoted.
+
+Its notes on wording alone, for the operator:
+
+- In the liaison's opening, the heading quoted inside the prose reads like
+  template notation at first sight.
+- "Both have one signature" takes a second read, since two definitions follow
+  it at once.
+- The rule for handing work on is the densest point of use: ownership, the
+  effect of a path, reaching the whole, provenance and both tests in one
+  paragraph, so a session with a draft in front of it scans through all of
+  them to find the two questions.
+
+The sentences poured again after the fourth review have had no review.
 
 ## The parts, in order
 
@@ -1237,6 +1309,12 @@ read and let stand:
   two existing routes.
 - **The liaison's opening no longer says that everything between the operator
   and the city passes through it.**
+- From the fourth review, not yet read by the liaison: the line of ownership
+  does not follow a message's direction, and the rules are headed by role; the
+  silence is put to all that is sent to receivers that cannot see each other;
+  a decision carried from another owner goes with their reason or the record
+  that none was given; the form for a person weighs an item within its whole;
+  the cut's criterion and the provenance sentence's reason are restored.
 
 The hand's readings of decisions 5 and 6, which the liaison has not yet
 confirmed:

@@ -120,10 +120,14 @@ bind every dispatched task.
   /var/mnt/scratch/liaison-discipline/<task>-check.log 2>&1`) and read from the
   log's end. `free -m` first, and stop below 1 GiB available. A single `cargo
   test` needs no lock.
-- Each task ends with `cargo test` for its named tests (with
+- Each task of part 1 ends with `cargo test` for its named tests (with
   `-- --include-ignored` where it added a test that runs bd), `cargo clippy
-  --all-targets -- -D warnings` and `cargo fmt --check` passing; a part's last
-  task runs the repository's `Checks:` line.
+  --all-targets -- -D warnings` and `cargo fmt --check` passing; part 1's last
+  task runs weforge-method's `Checks:` line. Part 2's task follows
+  weforge-infra's own checks.
+- **What a deploy record holds.** A record on a bead or in a mail gives
+  outcomes and counts, never a command's raw output: `item init` prints an
+  absolute path and `item list` prints item titles.
 - Historical records under `docs/superpowers/` and `docs/evidence/` keep their
   words; only the texts a task names are written.
 - A part's blockers form one chain: each task is blocked by the one before it
@@ -147,8 +151,9 @@ reviewer's of the task that owns it.
    not read; each unread thing is named as unread (Tasks 1.3 to 1.5).
 4. **The hooks speak only in the liaison's session,** and the start hook
    prints nothing in any session (Task 1.5).
-5. **A re-run repeats nothing.** Every act run twice after a lost result leaves
-   the effect of one run (Tasks 1.2, 1.3).
+5. **A re-run repeats nothing, and a race breaks no rule.** Every act run
+   twice after a lost result leaves the effect of one run, and every rule over
+   several beads is checked under the store's lock (Tasks 1.1 to 1.3).
 6. **The texts carry the logic and their reasons,** from the spec's passages,
    with no rule added that the spec does not give and nothing left that
    refers to the note (Tasks 1.8, 1.9).
@@ -228,11 +233,15 @@ can carry them. Each has its reason.
 
 **1. Its place, prefix and reach.** The store is at
 `<city>/.gc/weforge-liaison/.beads`, with prefix and database `lia`, in
-proxied-server mode as every store of the city is. `crate::item::Store::at(city)`
+proxied-server mode as every store of the city is. `crate::item::store::Store::at(city)`
 names it; every call to it goes through `crate::rigs::bd_json` with the root
 `<city>/.gc/weforge-liaison`, which sets `BEADS_DIR`, and the program also
 removes `BEADS_DB` and `BD_DB` from the environment it passes, since bd reads
-them before `BEADS_DIR`. Reason: `.gc` is the city's own directory and already
+them before `BEADS_DIR`. Every act that writes, and every write of the load,
+holds an exclusive `flock` on `<city>/.gc/weforge-liaison/lock` (through
+`libc`, waiting up to 5 seconds, then exit 1 naming the lock) from its first
+read to its last write, so that a rule over several beads, as one item in hand
+per party, is checked and kept as one step. Reason: `.gc` is the city's own directory and already
 holds the pack's directories (`weforge-capacity`); it is not under
 `.gc/runtime`, which Babbie's archive leaves out and Gas City starts afresh;
 and a directory of its own keeps bd's `.git` and `.gitignore` out of anything
@@ -277,14 +286,17 @@ the live directory out of the archive.
 | priority | bd's priority, 0 to 4, 2 by default |
 | its own due time | bd's `due_at`, set by `--due` |
 | what it points at | the metadata key `weforge.item.points`, a JSON array of pointer strings (Decision 6) |
-| the key of what it came from | the metadata key `weforge.item.key` (Decision 9) |
+| the key of what it came from | the metadata key `weforge.item.key`, the first 12 hex characters of the key's SHA-256 (Decision 9) |
+| the keys of the notes already written | the metadata key `weforge.item.applied`, a JSON array of such digests (Decision 9) |
+| when it was last taken up | the metadata key `weforge.item.taken_at`, the command's clock |
 | on whom it waits | the metadata key `weforge.item.waiting_on`, a pointer or `party:<name>` |
 | since when it stands as it does | the metadata key `weforge.item.since`, the command's clock at its last change of state |
 | its record | the bead's comments, each opening with the act's word (Decision 7) |
 | queued, in hand, waiting on another, closed | bd's `open`, `in_progress`, `blocked`, `closed` |
 
-The metadata is read whole and written whole on each change, since `bd update
---metadata` sets the object. Reason: each field is one bd already keeps and
+`bd update --metadata` merges the keys it is given into the object, so a key
+that no longer holds is removed with `--unset-metadata`: leaving a wait removes
+`weforge.item.waiting_on`. Reason: each field is one bd already keeps and
 lists, so the order and the list need no second reading, and `due_at` is the
 field the pack's programs already read as a due time.
 
@@ -292,8 +304,9 @@ field the pack's programs already read as a due time.
 a tool's output: `bead:<id>` and `mail:<id>` (a bead or a mail of the city's or
 a rig's store), `file:<absolute path>@<sha256>` (the command reads the file
 and writes the digest itself when given `file:<path>` alone), `patch:<id>`,
-`change:<slug>`, `session:<name>`, and `record:<handle>` (the operator's own
-record, by a handle alone). Reason: exact identity, with the version a file had,
+`change:<slug>` and `session:<name>`. There is no pointer into the operator's
+own record: a private item's handle is its title, by which that record finds
+it. Reason: exact identity, with the version a file had,
 is what the spec asks of a pointer, and the kind says what take-up can open.
 
 **7. The record's words.** The command writes each line itself, opening with
@@ -304,20 +317,31 @@ a colon; a private item's carries the word alone. bd stamps each comment's
 time, so no line carries a time. Reason: the stamp is the store's, and a time
 the session wrote would be the error the spec's fourth point removes.
 
-**8. A private item.** Captured with `--private`, it is refused (exit 3) a
-pointer, a `--key` that is not a coined handle's, a note's text, a party it
-waits on, a line on setting down, and a close reason; its title is its handle.
+**8. A private item.** Captured with `--private`, its title is its handle,
+which must be one word of 1 to 32 characters of `a-z`, `0-9` and `-`, coined
+for the item. Every free text and every pointer is refused (exit 3) before
+anything is written or printed: `--points`, `--line`, a note's text, a party it
+waits on (it waits by the bare `set-down --waiting`), a change that adds a
+pointer, and a close reason. A `--key` is allowed, since only its digest is
+stored.
 Reason: the spec's "An item whose subject is private", for every act.
 
-**9. Safe to run again.** Capture takes `--key <k>`, the identity of the
-arrival it records (a mail's or a bead's id, copied from a tool's output), and
-without one computes the key as the first 12 hex characters of the SHA-256 of
-its title and its sorted pointers; before it creates, it lists the open items
-with that key (`bd list --json --metadata-field weforge.item.key=<k> --status
-open,in_progress,blocked`) and answers the item found, without a second
-create. A note whose text equals the item's newest line writes nothing. Take
-up, set down, change and close set a state, and set the same state again
-without a second line. Reason: the act is keyed by the thing it records, so a
+**9. Safe to run again.** Every write is done under the store's lock
+(Decision 1). Capture takes `--key <k>`, the identity of the arrival it records
+(a mail's or a bead's id, copied from a tool's output), and without one uses
+its title and its sorted pointers; the stored key is the first 12 hex
+characters of that text's SHA-256. Before it creates, it lists the items of
+every status with that key (`bd list --json -n 0 --metadata-field
+weforge.item.key=<digest> --status all`) and answers the item found, closed or
+not, without a second create. Every other act is one record line and one
+change of fields or state, written in that order: the line first, then the
+fields. A run that finds its own line already newest on the item (`bd comments
+<id> --json`) writes no second line and goes on to the fields, so a run cut off
+between the two is finished by the next; a run that finds both done writes
+nothing. A note or an arrival may carry `--key <k>`, whose digest the act adds
+to `weforge.item.applied` after its line; a run whose key is there writes
+nothing, so two arrivals with the same words, a private item's bare
+`arrived` among them, are two lines when their keys differ. Reason: the act is keyed by the thing it records, so a
 replay after a lost answer finds its own effect (library record, 1, 4); a
 durable record does not remove the gap between an act and its record, so the
 acts themselves are safe to repeat (library record, 5).
@@ -335,9 +359,9 @@ rule on standard error.
 | `init` | `item init` | `store: <path>` |
 | `capture` | `item capture --title <t> --to operator\|liaison [--priority <0-4>] [--due <time>] [--points <pointer>]... [--key <k>] [--private] [--line <text>]` | `item: <id>`, with ` existing` where the key found one |
 | `take-up` | `item take-up <id>` | the record whole, then each pointer opened (Decision 11) |
-| `note` | `item note <id> <text>` or `item note <id> --arrived [<text>]` | `noted: <id>` |
+| `note` | `item note <id> [--key <k>] <text>` or `item note <id> [--key <k>] --arrived [<text>]` | `noted: <id>` |
 | `change` | `item change <id> [--add <pointer>]... [--remove <pointer>]... [--priority <n>] [--due <time> \| --no-due] [--to operator\|liaison] [--requeue]` | `changed: <id>` |
-| `set-down` | `item set-down <id> (--queued \| --waiting-on <pointer or party:<name>>) [--line <text>]` | `set down: <id> <state>` |
+| `set-down` | `item set-down <id> (--queued \| --waiting-on <pointer or party:<name>> \| --waiting) [--line <text>]`; `--waiting` bare only for a private item | `set down: <id> <state>` |
 | `close` | `item close <id> --reason <text>` (a private item: `item close <id>`) | `closed: <id>` |
 | `list` | `item list` | Decision 12 |
 | `start` | `item start` | each item returned, then the list |
@@ -347,17 +371,23 @@ rule on standard error.
 | `backup` | `item backup`, the order | `backup: synced` or `backup: skipped <why>` |
 
 `take-up` refuses (exit 3, naming the item in hand) where another item that
-comes to the same party is in hand, so that at most one of the operator's and
-one of the liaison's own are in hand. `capture --due` and `change --due` take
-an RFC 3339 time and refuse any other form. The `fresh-start` skill's one line
+comes to the same party is in hand, and `change --to` refuses to move an item
+in hand to a party that already has one, so that at most one of the
+operator's and one of the liaison's own are in hand; both are checked under
+the store's lock. `capture --due` and `change --due` take a UTC time in the
+form `YYYY-MM-DDTHH:MM:SSZ`, the form `crate::clock::Utc::parse` reads, and
+refuse any other. The `fresh-start` skill's one line
 is `gc weforge-method item boundary && gc runtime request-restart`.
 
-**11. What take-up opens.** It prints the item's fields and its record whole,
-then, for each pointer: a `bead:` or `mail:` the whole of `gc bd show <id>`
-for the store `crate::workflow::rig_of` names, through
-`crate::rigs::bd_direct` where the city's files name the store and `gc --city
-<city> bd ...` otherwise (a mail is read as its bead, which marks nothing read);
-a `file:` its path, the recorded digest, the digest now, and `changed` or
+**11. What take-up opens.** It prints the item's fields and its record whole
+(`bd comments <id> --json`, since `bd show --json` gives only a count of
+comments), then, for each pointer: a `bead:` its `bd show <id> --json` and its
+`bd comments <id> --json`, for the store `crate::workflow::rig_of` names from
+`crate::rigs::listing_or` (with a bounded `gc --city <city> rig list --json`
+as its fallback), through `crate::rigs::bd_direct` where the city's files name
+the store and `gc --city <city> bd ...` otherwise, matching each answer to its
+pointer by exact id; a `mail:` `gc --city <city> mail peek <id>`, which marks
+nothing read; a `file:` its path, the recorded digest, the digest now, and `changed` or
 `unchanged`; any other pointer `not opened: <pointer>`. It then prints the
 deadline that governs (Decision 12) and records the take-up in the load
 (Decision 13). A pointer it could not read is `not read: <pointer>: <why>`, and
@@ -365,9 +395,13 @@ the take-up still puts the item in hand. A private item prints its handle and
 state and the line `the matter is in the operator's own record under this
 handle`. Reason: the spec's "The item command" and "The check is the take-up".
 
-**12. The list and the deadline.** The deadline of an item is the earliest of
-its own `due_at`, and each pointed bead's `due_at` and
-`weforge.escalation.deadline`, read at the list and the take-up. `list` prints,
+**12. The list and the deadline.** The deadline of an item is its own
+`due_at` where it has one, and otherwise the earliest of each pointed bead's
+`due_at` and `weforge.escalation.deadline`, read at the list and the take-up.
+An item holds a due time of its own only where nothing it points at holds one:
+`capture --due` and `change --due` refuse (exit 3, naming the bead) where a
+pointed bead holds a deadline, and `change --add` of such a bead to an item
+with a due time of its own refuses until `--no-due` clears it. `list` prints,
 one line per item: in hand; then queued, the overdue and those due within 24
 hours first by deadline, then the rest by priority and then age (oldest
 first); then waiting, each with on whom and for how long since
@@ -375,7 +409,7 @@ first); then waiting, each with on whom and for how long since
 marked `its wait has ended` and listed among the queued, by the same order.
 Each line gives the id, the title, whom it comes to, the priority, the
 deadline and the state, and nothing of the record. The item that comes to the
-operator whose last `taken up` is newest is marked `last in hand`. The list ends
+operator whose `weforge.item.taken_at` is newest is marked `last in hand`. The list ends
 with the load's line. A pointed bead that could not be read is named, and the
 deadline of its item said to be unread. Reason: the spec's "The item command";
 the library holds no book on the order of a personal queue, so this order rests
@@ -401,13 +435,21 @@ items: in hand <title> (operator), <title> (own) | queued <n> | waiting <n> | du
 of the open items whose deadline is within 24 hours or past. Where the store
 cannot be read the line says `items: could not be read`; where a pointed
 deadline cannot be read the due part ends `deadlines unread for <n>`; where the
-load is absent, unreadable or of another session it says `load: unread`. The
-command bounds its own reads to 3 seconds in all and the hooks' timeout is 10,
-so the harness does not cut it; where it is cut all the same, Claude Code shows
-nothing for that prompt and the next prompt prints the line again. Both hooks
-go in `overlay/per-provider/claude/.claude/settings.json`; the liaison runs on
-Claude Code alone (fact 6), and a change that moves the liaison to another
-harness adds these two hooks for it. Reason: the spec's "The status line", read
+load is absent, unreadable or of another session it says `load: unread`. One
+deadline of 3 seconds bounds the whole status act, from reading its input to
+printing, and the hooks' timeout is 10, so the harness does not cut it; where
+it is cut all the same, Claude Code shows nothing for that prompt and the next
+prompt prints the line again. On this path the act reads no comments and makes
+no `gc` call: it reads the items with one `bd list`, the pointed deadlines only
+through `crate::rigs::bd_direct` (a store the city's files do not name gives
+`deadlines unread`), and the load from its file. Both hooks go in
+`overlay/per-provider/claude/.claude/settings.json`. The status line and the
+load are given for Claude Code alone in this change: the liaison has run on
+it alone (fact 6), and the pack's liaison template names no provider. A city
+that runs its liaison on Codex or Antigravity has no status line and no load,
+and its liaison reads `item list` when it would know them; ADR 0044 records
+the gap, and the change that moves the liaison to another harness gives that
+harness the two hooks. Reason: the spec's "The status line", read
 from the evidence the provider gives, since the session cannot read its own
 load.
 
@@ -419,7 +461,8 @@ forbids a new test that asserts a phrase of a prompt or a skill, and the spec
 does not say it sets that decision aside. So the assertions in
 `tests/skills.rs` and `tests/liaison.rs` that require the note are removed and
 none is written in their place; those on the alias guard, the notebook's pass
-and the commands' names stay; the new skill is held by the machinery tests the
+and the commands' names stay, with the act each guard precedes changed from
+the note's mail to the act the skill now does (Task 1.8 names each edit); the new skill is held by the machinery tests the
 repository already runs over every skill; and the texts are held by Review
 Focus 6 and by part 3's search of the delivered texts for the note. Reason: the
 narrower, standing decision governs where the later text did not take it up;
@@ -443,8 +486,9 @@ case's does.
 The ADR is `0044-the-liaison-s-items-are-beads-of-a-store-of-its-own-behind-one-command-and-its-note-is-removed.md`.
 
 **17. The spec's two headings.** The spec's `## The goal` and `## Not this
-change's` are renamed `## Intent` and `## Non-goals`, their text unchanged,
-since `derive` reads a spec's Intent and Non-goals by those headings.
+change's` were renamed `## Intent` and `## Non-goals` with this plan, their
+text unchanged, since `derive` reads a spec's Intent and Non-goals by those
+headings. Nothing of it is left to a task.
 
 ## Parts, in order
 
@@ -500,7 +544,7 @@ mechanism.
 
 **Files:**
 - Create: `src/item/mod.rs`, `src/item/store.rs`, `src/bin/item.rs`, `commands/item/run.sh`, `commands/item/help.md`, `tests/item.rs`
-- Modify: `src/lib.rs`, `Cargo.toml`
+- Modify: `src/lib.rs`, `Cargo.toml`, `README.md` and `docs/delivery.md` (where each names the programs the package installs, and their count)
 
 **Brief:**
 
@@ -508,7 +552,7 @@ Read first this plan's Global Constraints and Decisions
 (`docs/superpowers/plans/2026-12-14-liaison-discipline.md` on `main`); they
 bind this task.
 
-`src/item/store.rs` defines `Store` with `Store::at(city: &Path) -> Store`
+`src/item/store.rs` defines `crate::item::store::Store` with `Store::at(city: &Path) -> Store`
 (root `<city>/.gc/weforge-liaison`), `Store::exists(&self) -> bool` (its
 `.beads` directory exists), `PREFIX = "lia"`, and `Store::bd(&self, env, args,
 bound) -> Result<Value, String>`, which removes `BEADS_DB` and `BD_DB` from a
@@ -519,7 +563,8 @@ through `crate::process::run_bounded` with the same environment. `init` is
 `<city>/.beads/routes.jsonl` lists the prefix `lia`; create the root; run `bd
 init --prefix lia --proxied-server --non-interactive --skip-agents --skip-hooks
 --init-if-missing --quiet` in it with a 120-second bound (Decisions 1, 2). It
-calls no `gc`.
+calls no `gc`. `Store::lock(&self) -> Result<StoreLock, ItemError>` takes
+Decision 1's lock, held until the guard drops.
 
 `src/item/mod.rs` holds `ItemError::{Usage, Refused, Failed, NoStore}` with the
 exit codes 2, 3, 1 and 3, and `pub mod store;`. `src/bin/item.rs` parses the
@@ -529,7 +574,10 @@ is not built yet, exit 1, and the form parses), `--city` defaulting to
 `weforge-item` to `Cargo.toml`, `pub mod item;` to `src/lib.rs`, and
 `commands/item/run.sh` (`exec weforge-item "$@"`, mode 0755) with
 `commands/item/help.md` giving every act's form, answer and exit codes in the
-style of `commands/derive/help.md`.
+style of `commands/derive/help.md`. Add `weforge-item` where `README.md` and
+`docs/delivery.md` name the programs the package installs, and their count,
+which `tests/pack.rs`'s `the_documents_name_every_program_the_package_installs`
+holds.
 
 Tests in `tests/item.rs`, with a harness after `tests/capacity_meter.rs`'s
 linking the test double as `bd` and `gc`: `init_makes_the_store_with_its_own_prefix`
@@ -538,10 +586,14 @@ linking the test double as `bd` and `gc`: `init_makes_the_store_with_its_own_pre
 `init_calls_no_gc_and_writes_no_route` (no `gc` call; `routes.jsonl`
 unchanged byte for byte); `init_refuses_a_prefix_the_city_routes`
 (exit 3); `an_act_without_the_store_says_so` (exit 3, no bd call);
-`every_act_has_a_help_entry` (the help file exists and the clap command has a
-subcommand for each act, read from the command, not the prose).
+`every_act_has_a_help_entry` (each subcommand of the clap command appears in
+the help file as a form `item <act>` inside a code span, and each such form in
+the help names a subcommand the parser has; the forms are read, not the prose);
+`the_lock_is_exclusive` (a second `Store::lock` from another process waits and
+then fails, exit 1); and `tests/pack.rs`'s existing test of the installed
+programs passing with the new program named.
 
-Verify: `cargo test --test item`, clippy, fmt.
+Verify: `cargo test --test item --test pack`, clippy, fmt.
 
 Commit: `Add weforge-item, the liaison's items command, with the store's place and init`.
 
@@ -570,9 +622,11 @@ in Decision 6's forms (a `file:` pointer without a digest has its digest
 computed from the file's bytes at capture or change; a path that cannot be read
 is refused, exit 3), and `State::{Queued, InHand, Waiting, Closed}` from bd's
 statuses. `src/item/acts.rs` gives `capture`, `note`, `change` and `close` as
-Decisions 7 to 9 give them: each reads the clock with `crate::clock::now(env)`
-for `weforge.item.since`, writes the metadata whole, and adds the act's line by
-`bd comment`. Capture refuses a title over 80 characters, a `--due` that is not
+Decisions 7 to 9 give them, each under the store's lock: each reads the clock
+with `crate::clock::now(env)` for `weforge.item.since`, adds the act's line by
+`bd comment` first, then sets its fields with `bd update --metadata` (and
+`--unset-metadata` for a key that no longer holds), finishing a run cut off
+between the two (Decision 9). Capture refuses a title over 80 characters, a `--due` that is not
 RFC 3339, and for `--private` every field Decision 8 forbids. Capture's key
 lookup runs before its create (Decision 9). `note --arrived` writes `arrived`
 with its text, or `arrived` alone on a private item. A close of a closed item
@@ -585,16 +639,28 @@ makes (Global Constraints) and `#[ignore = "runs bd"]`:
 `capture_without_a_key_twice_makes_one_item` (same title and pointers);
 `a_file_pointer_carries_its_digest`;
 `a_note_run_twice_writes_one_line`;
-`change_records_a_line_and_moves_the_since_stamp` (`WEFORGE_NOW` set);
+`two_arrivals_with_different_keys_are_two_lines` (a private item's bare
+`arrived` twice, with two keys);
+`a_run_cut_off_after_its_line_is_finished_by_the_next` (the line written by
+hand with `bd comment`, the fields not: the act run once adds no second line
+and sets the fields);
+`a_capture_after_its_item_closed_answers_the_closed_item`;
+`every_act_stamps_since_from_the_injected_clock` (capture, note, change,
+close, each under a different `WEFORGE_NOW`);
+`a_due_time_beside_a_pointed_deadline_is_refused` (the test double as `gc`
+answering a pointed bead with a `due_at`);
 `close_needs_a_reason_and_deletes_nothing` (the bead stays, closed, with its
 reason);
 `a_private_item_holds_only_its_handle_and_state_after_every_act` (capture,
 `note --arrived`, change of priority, close: the stored bead has no
 `weforge.item.points`, no `weforge.item.waiting_on`, no close reason beyond
 `closed`, and every comment is one bare word of Decision 7);
-`a_private_item_refuses_a_pointer_a_note_and_a_reason` (exit 3 each, nothing
-written); `a_failed_create_changes_nothing` (bd made unreachable by a store
-root that does not exist: exit 1, no item).
+`a_private_item_refuses_every_free_text_and_pointer` (`--points`, `--line`, a
+note's text, a close reason, a title that is not one word: exit 3 each,
+nothing written, and the refused text absent from standard output and
+error); and, with the test double as `bd` in answers mode,
+`a_failed_create_changes_nothing` (the key lookup answers none, the create
+exits 1: exit 1, and no comment or update was called).
 
 Verify: `cargo test --test item -- --include-ignored`, clippy, fmt.
 
@@ -619,22 +685,25 @@ Commit: `Capture, note, change and close the liaison's items, each safe to run a
 
 Read first this plan's Global Constraints and Decisions; they bind this task.
 
-`take_up` refuses where another item to the same party is `in_progress`
-(Decision 10), sets the item `in_progress` with `--if-status` its current
-state (so a raced second take-up is refused by bd and answered as the first),
-writes `taken up` once, adds the id to the load's `taken` where a load exists
+`take_up`, under the store's lock, refuses where another item to the same
+party is `in_progress` (Decision 10), writes `taken up` once, sets the item
+`in_progress` with `weforge.item.taken_at`, adds the id to the load's `taken` where a load exists
 (the load's file and type are Task 1.5's; this task writes the id through a
 `Load::take(&mut self, id)` it defines in `src/item/load.rs` with the file's
 shape of Decision 13), and prints what Decision 11 gives. `src/item/open.rs`
 opens the pointers: beads and mails grouped by the store
 `crate::workflow::rig_of` names from `crate::rigs::listing(city)`, one `bd show
-<ids...> --json` per store through `crate::rigs::bd_direct`, else one `gc
---city <city> bd [--rig <rig>] show <ids...> --json`, each within the act's
-bound of 20 seconds; files by digest; anything else `not opened`. It also
+<ids...> --json` per store and one `bd comments <id> --json` per bead, through
+`crate::rigs::bd_direct`, else `gc --city <city> bd [--rig <rig>] ...`, the
+answers matched to the pointers by exact id, all within the act's bound of 20
+seconds; mails by `gc --city <city> mail peek <id>`; files by digest; anything
+else `not opened`. It also
 gives `deadline(item, opened) -> Deadline::{At(Utc), None, Unread}` by Decision
 12, which Task 1.4 and Task 1.5 use. `set_down` writes `open` with `set down`
 or `blocked` with `waiting on <pointer>` and the `weforge.item.waiting_on`
-metadata, and the line; a private item's set-down takes neither.
+metadata, and the line; a private item's set-down is `--queued` or the bare
+`--waiting`, which writes `blocked` and the word `waiting`. Leaving a wait
+removes `weforge.item.waiting_on` with `--unset-metadata`.
 
 Tests in `tests/item.rs` (real `bd` for the item store, the test double linked
 as `gc` for the pointed beads, `#[ignore = "runs bd"]`):
@@ -645,6 +714,11 @@ as `gc` for the pointed beads, `#[ignore = "runs bd"]`):
 `weforge.escalation.deadline` on another, the earlier governs);
 `one_item_of_each_party_in_hand` (a second operator's item refused naming the
 first; a liaison's item taken up beside it);
+`two_take_ups_at_once_put_one_item_in_hand` (two processes take up two
+different queued items of the operator's at once: one succeeds, one is
+refused);
+`change_to_refuses_a_second_item_in_hand_for_a_party`;
+`a_mail_pointer_is_peeked_not_read` (the double's log shows `mail peek`);
 `take_up_twice_writes_one_line`;
 `set_down_waiting_records_on_whom_and_since_when`;
 `a_pointed_bead_that_cannot_be_read_is_named_and_the_item_still_taken_up`.
@@ -678,7 +752,8 @@ waited-on beads' statuses through Task 1.3's opening, and orders and prints
 them as Decision 12 gives, ending with the load's line (Task 1.5 gives the
 line; until then this task prints `load: unread`). The order is a pure
 function `order(items, deadlines, ended_waits, now) -> Vec<Row>` so it is
-tested without bd. `start` returns each `in_progress` item to `open` with the
+tested without bd. `last in hand` is read from `weforge.item.taken_at`, so the list reads no
+comments. `start`, under the store's lock, returns each `in_progress` item to `open` with the
 line `left in hand by a session that ended`, prints `returned: <id>` for each,
 then the list. `boundary` exits 0 where the list was read and nothing is in
 hand, and 1 naming the item in hand or saying that the store could not be read.
@@ -711,23 +786,26 @@ Commit: `List the liaison's items in their order, and return what a start finds 
 
 **Files:**
 - Create: `src/item/status.rs`
-- Modify: `src/item/load.rs`, `src/bin/item.rs`, `overlay/per-provider/claude/.claude/settings.json`, `tests/item.rs`, `tests/pack.rs`
+- Modify: `src/item/mod.rs`, `src/item/load.rs`, `src/item/list.rs`, `src/bin/item.rs`, `overlay/per-provider/claude/.claude/settings.json`, `tests/item.rs`, `tests/pack.rs`
 
 **Brief:**
 
 Read first this plan's Global Constraints and Decisions; they bind this task.
 
 `src/item/load.rs` reads and writes `load.json` beside the store's `.beads`
-(write to a temporary file and rename), and applies a `SessionStart` input as
+(under the store's lock, written to a temporary file and renamed), and applies a `SessionStart` input as
 Decision 13 gives. `weforge-item session` reads standard input as JSON, does
 nothing and prints nothing where `GC_ALIAS` is not `liaison` or the store does
 not exist, and exits 0 in every case where the input cannot be read, so that a
 start is never stopped by it. `src/item/status.rs` builds the line of Decision
-13 from the list's rows and the load, within a 3-second bound for all its
-reads (a read that runs out is unread); `weforge-item status` reads the
+13 from one `bd list` and the load, under one 3-second deadline for the whole
+act, reading standard input within it (a read that runs out is unread, and an
+input not read in time leaves the load unread); it reads no comments and calls
+no `gc`; `weforge-item status` reads the
 prompt hook's JSON for `session_id`, prints the line where `GC_ALIAS` is
 `liaison` and the store exists, nothing otherwise, and exits 0 in every case.
-The list's last line (Task 1.4) becomes the load's part of this line.
+The list's last line (Task 1.4, in `src/item/list.rs`) becomes the load's
+part of this line.
 
 Add to the overlay's settings, beside the existing hooks:
 `"SessionStart"`: `{ "type": "command", "command": "weforge-item session",
@@ -746,9 +824,13 @@ not be read`, no count);
 `a_new_session_starts_a_new_load` (startup, then a take-up, then compact, then
 a startup of another session id: the counts reset);
 `the_start_hook_prints_nothing_in_any_session`;
-and in `tests/pack.rs`, which reads the overlay's settings,
-`the_overlay_runs_the_item_hooks` (both commands present at their
-events, each with a timeout).
+`a_hung_bd_leaves_the_prompt_within_its_deadline` (the test double as `bd`
+sleeping past the deadline: the act exits 0 within 4 seconds and says the
+items could not be read); and in `tests/pack.rs`, the existing
+`the_claude_overlay_registers_the_policy_doors_with_one_command` changed to
+hold the policy's doors as before and the item hooks beside them (five
+events; `SessionStart` with the policy's command and `weforge-item session`;
+`UserPromptSubmit` with `weforge-item status`; each with a timeout).
 
 Verify: `cargo test --test item --test pack -- --include-ignored`, clippy,
 fmt.
@@ -768,7 +850,7 @@ Commit: `Show the liaison its items and its load at each prompt`.
 
 **Files:**
 - Create: `src/item/backup.rs`, `orders/item-backup.toml`
-- Modify: `src/bin/item.rs`, `tests/item.rs`, `tests/order.rs`
+- Modify: `src/item/mod.rs`, `src/bin/item.rs`, `tests/item.rs`, `tests/order.rs`
 
 **Brief:**
 
@@ -780,19 +862,21 @@ Read first this plan's Global Constraints and Decisions; they bind this task.
 retrying for up to 5 seconds, and where it stays held prints `backup: skipped
 the dog's backup holds its lock` and declares the run skipped through
 `crate::outcome` where `GC_ORDER_OUTCOME_FILE` is set; under the lock it runs
-`bd backup status --json`, `bd backup init file://<city>/.dolt-backup/lia
---json` where no destination is configured, and `bd backup sync`, each through
-`Store::bd`/`Store::bd_plain` with a 300-second bound, and prints `backup:
-synced`. A failure exits 1 with the failing call named. `orders/item-backup.toml`
+`bd backup status --json`, and where its `.dolt.configured` is not true (the
+field the dog's script reads) creates `<city>/.dolt-backup/lia` and runs `bd
+backup init file://<city>/.dolt-backup/lia --json`, then `bd backup sync`, each
+through `Store::bd`/`Store::bd_plain`, all under one deadline of 240 seconds
+from the act's start, and prints `backup: synced`. A failure exits 1 with the failing call named. `orders/item-backup.toml`
 is in the form of `orders/bridge.toml`: `scope = "city"`, `no_work_gate =
-true`, `trigger = "cooldown"`, `interval = "6h"`, `exec = 'weforge-item
+true`, `trigger = "cooldown"`, `interval = "6h"`, `timeout = "5m"`, `exec = 'weforge-item
 backup'`, with a header comment giving the order's reason in the style of
 `orders/wake-sweep.toml`'s.
 
 Tests (`tests/item.rs`, the test double as `bd`): `backup_without_a_store_skips`;
 `backup_skips_while_the_dog_holds_its_lock` (the test holds the lock file);
-`backup_makes_its_destination_once_and_syncs` (a status answer with none, then
-one with the destination: `init` called once over two runs);
+`backup_makes_its_destination_once_and_syncs` (a status answer whose
+`.dolt.configured` is false, then one where it is true: the directory made and
+`init` called once over two runs);
 `a_failed_sync_exits_one_naming_it`; and in `tests/order.rs`,
 `the_item_backup_order_runs_on_a_six_hour_cooldown`, in the form of
 `the_order_runs_the_bridge_on_a_cooldown`.
@@ -835,7 +919,9 @@ or one not yet due; the Mayor where the session list shows no liaison; no
 second mail over two runs while the first is open; nothing where the store
 does not exist; and **isolation**: with a store holding items of every state,
 some due, every other case's mail and calls are those of the same run without
-the store, and in particular `dated` mails the Mayor nothing for an item. In
+the store, and in particular `dated` mails the Mayor nothing for an item while,
+as the positive control, it still mails the Mayor for a dated check of the
+city's in the same run. In
 `tests/capacity_card.rs`, the card's output and call log with such a store in
 the fixture city are those without it. (Gas City's hook and claim read only a
 session's scope and the routes, which no act writes, as Task 1.1's
@@ -909,19 +995,35 @@ place for what is in motion, and where it orders the reading at a start (the
 index, then the list). `skills/README.md`: the `items` row, and the
 leave-note and fresh-start rows as they now are.
 
-Tests: remove from `tests/skills.rs` the assertions that require the note
-(`leave_note_writes_a_mail_to_itself_and_restarts_nothing`'s phrases of the
-note, `the_note_is_kept_by_its_id`, `fresh_start_reads_the_note_by_its_id`,
-the phrase `must write no note` where it requires a note elsewhere) and from
-`tests/liaison.rs` those that require it
-(`the_start_reads_the_index_before_the_note`,
-`the_liaison_keeps_its_note_at_each_pause`,
-`a_start_reads_its_note_and_writes_its_own`,
-`the_liaison_answers_the_mayor_once_its_note_is_current`, and the
-`the leave-note` phrase where it requires the note), writing none in their
-place (Decision 14). Keep those on the alias guard, the notebook's pass and
-the commands' names, adjusting only a test that would fail because a section
-it reads was removed, by reading the section that now holds the same machinery.
+Tests (Decision 14), each edit named:
+
+- `tests/skills.rs`: remove `leave_note_writes_a_mail_to_itself_and_restarts_nothing`'s
+  phrases of the note (keep its check that leave-note restarts nothing),
+  `the_note_is_kept_by_its_id`, `fresh_start_reads_the_note_by_its_id` and
+  `fresh_start_requests_a_restart_and_writes_nothing`'s requirement of the
+  note. In `both_commands_are_the_liaison_s_alone`, the act leave-note's guard
+  precedes becomes `gc weforge-method item capture`, and fresh-start's stays
+  `gc runtime request-restart`. In `leave_note_makes_the_pass_after_its_first_step`,
+  the position of `gc mail send liaison` becomes the position of `gc
+  weforge-method item capture` (the pass still comes after step 1 and before
+  the capture); its phrase list loses `After a first start` only if the
+  notebook's pass no longer says it, and keeps the rest.
+- `tests/liaison.rs`: remove `the_start_reads_the_index_before_the_note`,
+  `the_liaison_keeps_its_note_at_each_pause`,
+  `a_start_reads_its_note_and_writes_its_own` and
+  `the_liaison_answers_the_mayor_once_its_note_is_current`; in
+  `the_liaison_keeps_one_notebook_of_its_own`, drop `the leave-note` from the
+  phrases it requires. `the_prompt_names_its_commands_tool_and_standing_bead`
+  stays as it is: the prompt still names both commands and keeps the passage
+  on a mail titled `context cycle`, to which it adds that the item in hand is
+  taken up again (the spec's "The check is the take-up", after a compaction).
+- New, a test of machinery: `fresh_start_s_line_restarts_only_at_a_boundary`
+  in `tests/skills.rs` takes the one fenced `bash` block of
+  `skills/fresh-start/SKILL.md`, runs it with `sh -c` and the test double
+  linked as `gc` (answers mode) and a stub `weforge-item` reached through `gc
+  weforge-method item`, and holds that `gc runtime request-restart` is called
+  when the boundary exits 0 and not when it exits 1 for an item in hand or for
+  an unreadable store.
 
 Verify: `cargo test --test skills --test liaison --test prompt`, clippy, fmt.
 
@@ -1015,36 +1117,44 @@ store's live directory as the archive and the volume treat each rig's.
 **Model:** implemented on Codex GPT-6.2 Sol; reviewed on Claude Opus.
 
 **Files:**
-- Modify: `os/guest/babbie/default.nix` (its local paths), `os/checks.nix` (`babbie-local-paths`), `docs/recovery.md` (Restoring Babbie), `docs/operations.md` (where it lists the city's live stores)
+- Modify: `os/guest/babbie/default.nix` (its local paths), `os/checks.nix` (`babbie-local-paths` and `babbie-backed-up`), `docs/recovery.md` (Restoring Babbie), `docs/operations.md` (where it lists the city's live stores)
 
 **Brief:**
 
-The liaison's store is a new Beads store of the WeForge pack (weforge-method's
-plan `docs/superpowers/plans/2026-12-14-liaison-discipline.md`, "What the plan
-established" and Decisions 1 and 4), at
-`~/cities/weforge/.gc/weforge-liaison/.beads`, with its live Dolt directory at
-`.beads/dolt` beneath it and its backup at `~/cities/weforge/.dolt-backup/lia`,
-written under the dog's lock. Add its live directory to Babbie's local paths in
-`os/guest/babbie/default.nix` in the place and form the city's and the rigs'
-`.beads/dolt` have there, so that it is held on the local volume and left out
-of the archive as they are; extend `os/checks.nix`'s `babbie-local-paths`
-expectation by the same path. In `docs/recovery.md`'s section on restoring
-Babbie, where it recreates the city's databases and each rig's, add the
-liaison's: once the city's own scope is back and the pack's programs are
-installed, `gc weforge-method item init` makes the store, and `bd backup
-restore` from `cities/weforge/.dolt-backup/lia`, run in the store's directory
-with `BEADS_DIR` naming it, restores its items; where the local volume's copy
-of the live directory is whole after an in-place restore, it is put back as the
-others are. In `docs/operations.md`, where the archive's held and left-out
-stores are listed, add it in the same words. Change nothing else; no
-service, lock or schedule changes, since the dog's lock already covers the
-backup.
+Read first weforge-method's plan
+`docs/superpowers/plans/2026-12-14-liaison-discipline.md` (on weforge-method's
+`main`): its Global Constraints bind this task where they are not about
+weforge-method's own code, and "What the plan established" and Decisions 1 and
+4 describe the store. The liaison's store is a Beads store of the WeForge pack
+whose `.beads` directory is `/var/home/pentaxis93/cities/weforge/.gc/weforge-liaison/.beads`;
+its live Dolt directory is `/var/home/pentaxis93/cities/weforge/.gc/weforge-liaison/.beads/dolt`,
+and its backup, written under the dog's lock, is
+`/var/home/pentaxis93/cities/weforge/.dolt-backup/lia`.
 
-Verify: the repository's `Checks:` line as its `AGENTS.md` gives it, passing.
+Add the live Dolt directory to Babbie's local paths in
+`os/guest/babbie/default.nix`, in the place and form the city's and the rigs'
+`.beads/dolt` have there, so that it is held on the local volume and left out
+of the archive as they are. In `os/checks.nix`, extend `babbie-local-paths` by
+the same path, and `babbie-backed-up`'s exclusions by the path and by its
+`.held-locally` copy, as the city's `.beads/dolt` has both. In
+`docs/recovery.md`'s section on restoring Babbie, where it recreates the
+city's databases and each rig's, add the liaison's: once the city's own scope
+is back and the pack's programs are installed, `weforge-item --city
+<city> init` makes an empty store, and `bd backup restore
+/var/home/pentaxis93/cities/weforge/.dolt-backup/lia`, run with `BEADS_DIR`
+naming the store's `.beads`, restores its items into that store, which is
+the only case in which a restore over the store is right, since it is then
+empty; where the local volume's copy of the live directory is whole after an
+in-place restore, it is put back as the others are, and no restore is run. In
+`docs/operations.md`, where the archive's held and left-out stores are listed,
+add it in the same words. Change nothing else: no service, lock or schedule
+changes, since the dog's lock already covers the backup.
+
+Verify: weforge-infra's own checks, as its `AGENTS.md` gives them, passing.
 
 Commit: `Hold the liaison's store on Babbie's local volume and out of the archive`.
 
-- [ ] **Step 1: extend the check**; expected: it fails.
+- [ ] **Step 1: extend the two checks**; expected: they fail.
 - [ ] **Step 2: add the local path and the documents' lines.**
 - [ ] **Step 3: run the checks**; expected: pass.
 - [ ] **Step 4: commit.**
@@ -1056,46 +1166,63 @@ not derived; its tasks are the Mayor's and the liaison's, as named, and its
 record is comments on the deploy's bead, each with its time copied from `date
 -u` output. Part 2's delivery is not waited for (The order).
 
-#### Task 3.1: the old liaison's last note (the Mayor)
+#### Task 3.1: the pin held, the programs and the store (the Mayor)
 
-Before part 1's delivery, the Mayor mails the liaison as its text then says, a
-delivery that restarts it, and goes ahead on the liaison's answer that its note
-is current. That note, the one named by the line in the liaison's
-`$GC_DIR/.liaison-note` when the old session ends, is the note the move takes.
-The Mayor records on the deploy's bead that the note was current and when, not
-its id.
+By `docs/delivery.md`, with one addition before its step 2: the Mayor holds the
+`pin` order with an override in the city's `city.toml`, `[[orders.overrides]]`
+`name = "pin"`, `enabled = false`, since the pin otherwise moves within ten
+minutes of the install and would restart the liaison onto the new text before
+its store exists, and the old pack has no `item` command. Then: the pack's
+programs installed from part 1's merge; `weforge-item --city <city> init` run
+once, by the installed program and not through `gc weforge-method`, and
+`weforge-item --city <city> list` answering an empty list; and a check that the
+charter wording the operator adopted is in force, the city's pin of
+weforge-internal being at or after the commit that delivered it (the epic's
+record names it). Record each outcome on the deploy's bead, not the commands'
+output.
 
-#### Task 3.2: the programs, the store and the pin (the Mayor)
+#### Task 3.2: the old liaison's last note (the Mayor)
 
-By `docs/delivery.md`: the pack's programs installed from part 1's merge; then,
-before the pin moves, `gc weforge-method item init` run once in the city, and
-`gc weforge-method item list` answering an empty list; then the pin, which
-restarts the liaison onto the new text within about 30 seconds. Record each
-step's result on the deploy's bead.
+The Mayor mails the liaison, as its old text says, that a delivery will
+restart it, and waits for its answer that its note is current. It then removes
+the override that held the `pin` order, and the pin moves and restarts the
+liaison onto the new text. Once the old session has ended, and not before,
+since until then it may write a newer note, the Mayor reads the one line of
+the liaison's `$GC_DIR/.liaison-note` and confirms with `gc --city <city> mail
+peek` that the note it names can be read. That note is frozen: it is the one
+the move takes. The Mayor records on the deploy's bead that the note was read
+and when, not its id.
 
 #### Task 3.3: the move of the last note's threads (the liaison)
 
-The Mayor mails the new liaison, with `--notify`, the charge: read the old note
-by `gc mail read` with the id in `$GC_DIR/.liaison-note`, once; for each thread
-it holds, capture an item, with `--key` the thread's bead or mail where it names
-one, or say why none is made (it ended, or it is already an item); give a
-thread whose subject is private a handle where it has none, recorded in the
-operator's own record. The liaison writes one comment on the deploy's bead
-listing each thread beside the item made for it (its title, or its handle
-alone for a private one) or the reason none was made. Run twice, the keys make
-no second item. The liaison tells the operator in one line that the move is
-done.
+The Mayor mails the new liaison, with `--notify`, the charge and the note's id
+(mail is the one place the id may go). The liaison reads the note with `gc
+mail peek <id>` and numbers its threads in their order. For each thread it
+either captures an item with `--key note:<id>:<n>`, where `<n>` is the thread's
+number, or records why none is made (it ended, or it is already an item). For a
+thread whose subject is private it coins a handle, captures the private item
+with that key, and then writes the handle into the operator's own record; run
+again, the key answers the same item, so the handle is the one first coined,
+and the record is written where it is still missing. When every thread is
+done, the liaison writes one comment on the deploy's bead listing each thread
+by its number beside the item made for it (its title, or its handle alone for
+a private one) or the reason none was made, and tells the operator in one line
+that the move is done. Interrupted, it resumes from the same note: the keys
+make no second item.
 
 #### Task 3.4: the checks (the Mayor)
 
-Each with its result on the deploy's bead:
+Each with its outcome on the deploy's bead:
 
 1. The liaison reports its status line at its next prompt, with counts that
    match `gc weforge-method item list`.
-2. `gc hook --json` in the liaison's session, the capacity card and the Mayor's
-   pipeline show no item of the liaison's store.
-3. `gc order run item-backup` syncs, and `cities/weforge/.dolt-backup/lia`
-   exists.
+2. `gc hook --json` read for the liaison's alias, the capacity card and the
+   Mayor's pipeline show no item of the liaison's store, while they show the
+   city's own work as before. Gas City's hook reads only a session's scope and
+   the city's routes, which nothing of this change writes, so this live read is
+   the hook's check, against the city's own work as its control; a scratch
+   city built to test it again would cost more than it could find.
+3. `gc order run item-backup` syncs, and `<city>/.dolt-backup/lia` exists.
 4. The next run of `wake-sweep` ends without a skipped item case.
 5. A search of the delivered liaison's prompt and of the skills
    `leave-note`, `fresh-start`, `notebook` and `items` finds no reference to
@@ -1103,12 +1230,14 @@ Each with its result on the deploy's bead:
 6. The epic's completion holds: part 1 merged and the pin moved, the liaison
    restarted on it, and every thread of the last note an item or closed, once.
 
-The Mayor then closes the deploy's bead and the change by the loop.
+The Mayor then closes the deploy's bead by the loop. The change's epic stays
+open until part 2 has also closed.
 
 ## Left to the Mayor
 
 - Whether part 2 is built beside part 1 or after it, and when Babbie is next
-  deployed to carry it; part 3 does not wait for it.
+  deployed to carry it; part 3 does not wait for it, and the epic waits for
+  it.
 - The moment of part 1's delivery among the city's work, and its announcement.
 
 ## Answered from the spec's silence
@@ -1148,5 +1277,28 @@ record lists two corrections to the catalogue.
 
 ## The outside review
 
-To be written when the review has run: the model its record shows, its
-findings, and what was taken.
+Reviewed on 2026-12-14 by a model of another family: Codex, in read-only mode,
+whose own record of the run shows the model `gpt-6.2-sol` at high reasoning
+effort. It checked the plan against the spec, the code and the files the plan
+names, and against bd 1.3.2 and Gas City 1.5.1. Each finding below was checked
+before it was taken.
+
+| # | Finding | What was done |
+| --- | --- | --- |
+| 1 | The pin moves within ten minutes of the install, so the liaison could restart before its store exists, and the old pack has no `item` command | Taken: the `pin` order held by an override until the store is made by the installed program; the adopted charter checked (Task 3.1) |
+| 2 | A retry could lose a record line, capture searched open items only, and equal note texts collapsed distinct arrivals | Taken: the line first, then the fields, a cut-off run finished by the next; capture's key searched in every status; keyed notes (Decision 9, Task 1.2) |
+| 3 | The one-in-hand rule spans beads, which a per-bead guard cannot hold; the load could lose updates | Taken: one lock over the store for every write and the load (Decision 1, Tasks 1.1, 1.3, 1.5) |
+| 4 | A private item had no form to wait, accepted a line, and a `record:` pointer invited a private identifier | Taken: the bare `--waiting`, every free text and pointer refused, a handle's form, no `record:` pointer (Decisions 6, 8, 10) |
+| 5 | The move of the note could take an older note, merge threads or change a handle on retry; the epic could close before part 2 | Taken: the note read only after the old session ends, keys by note and thread number, the handle fixed by the key, the epic kept open for part 2 (Part 3) |
+| 6 | `bd show --json` gives no comments; `listing` may give nothing; a mail read by `show` | Taken: `bd comments`, `listing_or` with a bounded fallback, answers matched by id, `gc mail peek` (Decision 11) |
+| 7 | bd merges metadata; an own due time beside a pointed deadline; the time's form | Taken: `--unset-metadata`, the own due time refused beside a pointed deadline, the `Z` form (Decisions 5, 10, 12) |
+| 8 | The status hook's bound left its input and reads outside it; other harnesses unsettled | Taken: one deadline over the whole act, no comments and no `gc` on that path, a hung `bd` tested; the line given for Claude Code alone, the gap recorded (Decision 13, Task 1.5) |
+| 9 | The installed-program and overlay tests would fail | Taken: both documents and both tests changed in their tasks (Tasks 1.1, 1.5) |
+| 10 | The backup's calls could outrun the order's timeout; the infra exclusions and the restore path were incomplete | Taken: one 240-second deadline under a 5-minute order timeout, the destination made, the dog's status field; both infra checks, the `.held-locally` copy, an absolute restore path, when a restore over the store is right (Tasks 1.6, 2.1) |
+| 11 | The fresh-start line and the hook's isolation were not exercised | Taken for the line (Task 1.8). For the hook, not as a scratch-city test: Gas City's hook reads only a session's scope and the routes, and the live read at the deploy, with the city's own work as its control, is its check (Task 3.4) |
+| 12 | Some tests could pass without the behavior | Taken: the help's forms compared with the parser, a failed create injected against a store, cut-off runs and every act's stamp tested (Tasks 1.1, 1.2) |
+| 13 | The text-test exception needs approval, and the edits to retained tests were not named | Taken: each edit named (Task 1.8); the exception goes to the approval with this plan (Decision 14) |
+| 14 | Inconsistent names and file lists | Taken: the store's path in the module, the files each task touches, the infra path and opening, checks scoped by part, Decision 17 restated |
+| 15 | Raw output and private locators in public records | Taken: a deploy record holds outcomes and counts (Global Constraints). The Library section keeps the record's place, as the library skill requires that section to name it |
+
+The revision to this review has not itself been reviewed.

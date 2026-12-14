@@ -97,20 +97,20 @@ measure = "tick"
 p95_patrol_share_max = 0.75
 
 # Coordination's CPU, in cores, from the process ledger. A bound names the
-# machine as its hostname gives it, lowercased: `gylf` is the reference machine,
-# and its bound is provisional until its first reading.
+# machine by its lowercase hostname. Keep the one-core target on reference-1.
+# Its first reading on 2026-11-28 used 0.88 cores at quiet load and 1.93 at
+# normal load. Raising the target to the latter would hide the overload.
 [[figure]]
 name = "coordination_cpu"
-date = "2026-11-20"
+date = "2026-12-14"
 [[figure.bound]]
 measure = "coordination_cpu"
 machine = "babbie"
 cores_max = 1.5
 [[figure.bound]]
 measure = "coordination_cpu"
-machine = "gylf"
+machine = "reference-1"
 cores_max = 1.0
-provisional = true
 
 # The exit's measure: the coordination wait share, from the process ledger, as
 # a share of the active sessions' wall time. Set by the operator on 2026-11-22

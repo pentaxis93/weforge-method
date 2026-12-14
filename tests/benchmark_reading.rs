@@ -76,9 +76,8 @@ fn the_baseline_fails_its_figures() {
     }
 }
 
-/// The reference machine is `gylf`, named as its hostname gives it, so a reading
-/// taken there is judged against the 1-core bound and one from Babbie against
-/// its own 1.5.
+/// Match the hostname the reading records and keep Babbie's 1.5-core
+/// ceiling separate from the reference machine's one core.
 #[test]
 fn the_reference_machines_cpu_is_judged_on_the_reference_machine() {
     let judged = |machine: &str, cores: f64| {
@@ -91,8 +90,10 @@ fn the_reference_machines_cpu_is_judged_on_the_reference_machine() {
             .find(|judged| judged.name == "coordination_cpu")
             .map(|judged| judged.verdict)
     };
-    assert_eq!(judged("gylf", 1.2), Some(Verdict::Fails));
-    assert_eq!(judged("gylf", 0.8), Some(Verdict::Holds));
+    assert_eq!(judged("reference-1", 1.93), Some(Verdict::Fails));
+    assert_eq!(judged("reference-1", 0.88), Some(Verdict::Holds));
+    assert_eq!(judged("reference-1", 1.0), Some(Verdict::Holds));
+    assert_eq!(judged("reference-1", 1.01), Some(Verdict::Fails));
     assert_eq!(judged("babbie", 1.2), Some(Verdict::Holds));
     assert_eq!(
         judged("another", 1.2),
@@ -179,18 +180,23 @@ fn a_judged_reading_records_each_figures_verdict() {
         let mut taken = outcome(run_of(&FULL, 0), false);
         taken.context.machine = machine.to_string();
         taken.ledger.coordination_cpu_cores = Some(cores);
+        taken.run.samples.insert(Probe::GcBdShow, vec![0.379; 100]);
+        taken.run.samples.insert(Probe::BdShow, vec![0.248; 100]);
+        taken.ledger.wait_share = Some(0.071);
         assemble(&figures(), taken, None)
     };
-    let on_reference = judged("gylf", 1.2);
+    let on_reference = judged("reference-1", 1.93);
     assert!(on_reference.judged);
+    assert_eq!(on_reference.figures["bead_read"].verdict, "holds");
+    assert_eq!(on_reference.figures["coordination_wait"].verdict, "fails");
     let cpu = &on_reference.figures["coordination_cpu"];
     assert_eq!(cpu.verdict, "fails");
-    assert!(cpu.provisional, "the reference bound is provisional");
+    assert!(!cpu.provisional);
     assert_eq!(on_reference.figures["gc_call"].verdict, "holds");
     assert_eq!(on_reference.figures["capacity_card"].verdict, "holds");
     assert_eq!(on_reference.figures["hooks"].verdict, "holds");
     assert_eq!(
-        judged("gylf", 0.8).figures["coordination_cpu"].verdict,
+        judged("reference-1", 0.88).figures["coordination_cpu"].verdict,
         "holds"
     );
     let on_babbie = judged("babbie", 1.2);

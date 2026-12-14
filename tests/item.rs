@@ -30,6 +30,8 @@ const OPEN_ITEMS: [&str; 6] = [
     "--status",
     "open,in_progress,blocked",
 ];
+const BACKUP_STATUS: [&str; 3] = ["backup", "status", "--json"];
+const BACKUP_SYNC: [&str; 2] = ["backup", "sync"];
 const PROMPT_INPUT: &str = r#"{"session_id":"hook-session"}"#;
 
 struct ItemTest {
@@ -262,6 +264,117 @@ fn an_act_without_the_store_says_so() {
     assert_eq!(output.status.code(), Some(3), "{output:?}");
     assert!(String::from_utf8_lossy(&output.stderr).contains("item init"));
     assert!(test.harness.calls().is_empty());
+}
+
+#[test]
+fn backup_without_a_store_skips() {
+    let test = ItemTest::new();
+
+    assert_eq!(test.run(&["backup"]), "backup: skipped no store");
+    assert!(test.harness.calls().is_empty());
+    assert!(!test.city.join(".gc").exists());
+    assert!(!test.city.join(".dolt-backup").exists());
+}
+
+#[test]
+fn backup_skips_while_the_dog_holds_its_lock() {
+    let test = ItemTest::new();
+    fs::create_dir_all(test.store_root().join(".beads")).unwrap();
+    let lock_path = test.harness.root.path().join("dog.lock");
+    let lock = fs::File::create(&lock_path).unwrap();
+    lock.lock().unwrap();
+    let outcome_path = test.harness.root.path().join("outcome.json");
+
+    let started = Instant::now();
+    let output = successful(
+        test.command(&["backup"])
+            .env("GC_DOLT_BACKUP_LOCK_FILE", &lock_path)
+            .env("GC_ORDER_OUTCOME_FILE", &outcome_path)
+            .output()
+            .unwrap(),
+    );
+
+    assert!(started.elapsed() >= Duration::from_secs(5));
+    let reason = "the dog's backup holds its lock";
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).trim(),
+        format!("backup: skipped {reason}")
+    );
+    let outcome: Value = serde_json::from_slice(&fs::read(outcome_path).unwrap()).unwrap();
+    assert_eq!(
+        outcome,
+        json!({"outcome": "skipped", "reason": reason, "scopes": []})
+    );
+    assert!(test.harness.calls().is_empty());
+}
+
+#[test]
+fn backup_makes_its_destination_once_and_syncs() {
+    let test = ItemTest::new();
+    let store = test.store_root();
+    fs::create_dir_all(store.join(".beads")).unwrap();
+    let destination = test.city.join(".dolt-backup/lia");
+    let url = format!("file://{}", destination.display());
+    let init = ["backup", "init", url.as_str(), "--json"];
+    let status_key = json!(["bd", BACKUP_STATUS]).to_string();
+    let init_key = json!(["bd", init]).to_string();
+    let sync_key = json!(["bd", BACKUP_SYNC]).to_string();
+    fs::write(
+        &test.fixture,
+        json!({
+            status_key: [
+                {"stdout": r#"{"dolt":{"configured":false}}"#},
+                {"stdout": r#"{"dolt":{"configured":true}}"#}
+            ],
+            init_key: [{"stdout": "{}"}],
+            sync_key: [{}, {}]
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    assert_eq!(test.run(&["backup"]), "backup: synced");
+    assert!(destination.is_dir());
+    assert_eq!(test.run(&["backup"]), "backup: synced");
+
+    let calls = test.harness.calls();
+    let arguments: Vec<_> = calls.iter().map(|call| &call["argv"]).collect();
+    assert_eq!(
+        json!(arguments),
+        json!([BACKUP_STATUS, init, BACKUP_SYNC, BACKUP_STATUS, BACKUP_SYNC])
+    );
+    for call in &calls {
+        assert_eq!(call["tool"], "bd");
+        assert_eq!(call["cwd"], json!(store));
+        assert_eq!(call["gc_env"]["BEADS_DIR"], json!(store.join(".beads")));
+    }
+    assert!(
+        test.city
+            .join(".gc/runtime/packs/dolt/backup-sync.lock")
+            .is_file()
+    );
+}
+
+#[test]
+fn a_failed_sync_exits_one_naming_it() {
+    let test = ItemTest::new();
+    fs::create_dir_all(test.store_root().join(".beads")).unwrap();
+    test.answer_bd(&[
+        (
+            &BACKUP_STATUS,
+            json!({"stdout": r#"{"dolt":{"configured":true}}"#}),
+        ),
+        (&BACKUP_SYNC, json!({"code": 7})),
+    ]);
+
+    let output = test.command(&["backup"]).output().unwrap();
+
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("bd backup sync"));
+    let calls = test.harness.calls();
+    assert_eq!(calls.len(), 2, "{calls:?}");
+    assert_eq!(calls[1]["argv"], json!(BACKUP_SYNC));
 }
 
 #[test]

@@ -1,0 +1,10 @@
+# Back up the liaison's store beside the city's stores, under the Dolt backup
+# lock that the archive already uses. The six-hour cooldown matches the dog's
+# backup, and the five-minute timeout leaves room for the command's own bound.
+[order]
+scope = "city"
+no_work_gate = true
+trigger = "cooldown"
+interval = "6h"
+timeout = "5m"
+exec = 'weforge-item backup'

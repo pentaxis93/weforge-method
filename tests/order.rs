@@ -1,4 +1,4 @@
-//! The bridge order runs the installed bridge by name on a cooldown.
+//! The city's orders run installed programs by name.
 
 mod support;
 
@@ -133,6 +133,44 @@ fn the_order_runs_the_bridge_on_a_cooldown() {
         .collect();
     assert_eq!(pushed.len(), 3, "{pushed:?}");
     assert_eq!(fs::read_to_string(&outcome).unwrap(), "");
+}
+
+#[test]
+fn the_item_backup_order_runs_on_a_six_hour_cooldown() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("orders/item-backup.toml");
+    assert!(path.is_file(), "item-backup order is missing");
+    let data: Table = fs::read_to_string(path).unwrap().parse().unwrap();
+    let order = data["order"].as_table().unwrap();
+    assert_eq!(order["scope"].as_str(), Some("city"));
+    assert_eq!(order["no_work_gate"].as_bool(), Some(true));
+    assert_eq!(order["trigger"].as_str(), Some("cooldown"));
+    assert_eq!(order["interval"].as_str(), Some("6h"));
+    assert_eq!(order["timeout"].as_str(), Some("5m"));
+    assert_eq!(order["exec"].as_str(), Some("weforge-item backup"));
+
+    let harness = Harness::new();
+    let mut env = harness.env();
+    let built = Path::new(env!("CARGO_BIN_EXE_weforge-item"))
+        .parent()
+        .unwrap();
+    env.insert(
+        "PATH".into(),
+        format!("{}:{}", built.display(), env["PATH"]),
+    );
+    let output = Command::new("sh")
+        .args(["-c", order["exec"].as_str().unwrap()])
+        .current_dir(harness.root.path())
+        .env_clear()
+        .envs(env)
+        .env("GC_CITY", harness.root.path())
+        .output()
+        .unwrap();
+
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).trim(),
+        "backup: skipped no store"
+    );
 }
 
 #[test]

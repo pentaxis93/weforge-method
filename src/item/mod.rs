@@ -3,6 +3,7 @@ use std::ffi::OsString;
 use std::fmt;
 
 pub mod acts;
+pub mod backup;
 pub mod bead;
 mod list;
 pub mod load;

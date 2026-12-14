@@ -9,6 +9,7 @@ use clap::{ArgGroup, Parser, Subcommand, value_parser};
 use weforge_method::item::{
     ItemError,
     acts::{Acts, Capture, Change, SetDown},
+    backup,
     bead::Party,
     load, status,
     store::Store,
@@ -160,7 +161,10 @@ fn run(cli: Cli, env: &HashMap<OsString, OsString>) -> Result<(), ItemError> {
             }
             Ok(())
         }
-        Act::Backup => Err(ItemError::Failed("this act is not built yet".into())),
+        Act::Backup => {
+            println!("backup: {}", backup::run(&store, &city, env)?);
+            Ok(())
+        }
         Act::Boundary => acts.boundary(),
         _ if !store.exists() => Err(ItemError::NoStore),
         Act::Capture {

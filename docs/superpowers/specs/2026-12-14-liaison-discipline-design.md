@@ -29,7 +29,7 @@ opened; proposals generated on thin context; and threads lost when orders came
 fast, where "one thing at a time" was kept as a rule and its premise, that the
 liaison holds the whole, was dropped.
 
-## The goal
+## Intent
 
 The liaison works so that what it produces rests on context it has checked, and
 the whole of what is in motion lives outside its context.
@@ -746,7 +746,7 @@ again. How long a title may be. The ADR's
 number. Whether a text of weforge-commons describes the note, in which case the
 change cites the record there or proposes one.
 
-## Not this change's
+## Non-goals
 
 The wording of `crossing-discipline`, which governs what crosses. The charter
 of a person's own pack. Any change to how the Mayor files or dispatches work.

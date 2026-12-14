@@ -107,14 +107,15 @@ and it is read against that meter. Naming its models in the classes is what
 would make it a route.
 
 `gc weforge-method route` shows, sets and proves group or role routes within
-the table's ranges. A normal swap needs a proven pair on the current pins
+the table's ranges. A normal swap needs a standing proof for the pair
 ([ADR 0027](0027-a-route-s-proof-belongs-to-a-pair-and-is-kept-standing.md)).
 The tool keeps `routes.json` and renders `routes.toml`, the fragment the city
-includes, outside git beside the readings. It writes the fragment whole by
-rename, with every role's default beneath the overrides, before any command
-loads the configuration. The included file is never removed: an absent
-fragment prevents Gas City from loading the city. Writers lock the route
-state through their reload so concurrent swaps cannot lose each other's work.
+includes, outside git beside the readings. A writer replaces the fragment
+whole by rename, with every role's default beneath the overrides. A reader
+uses the saved state without regenerating the fragment, since a read must
+leave even overrides made outside the tool intact. The city cannot load
+without the fragment, so writers never remove it. They lock the route state
+through their reload so concurrent swaps cannot lose each other's work.
 The tool calls `gc reload --soft` to preserve running sessions, warns when
 configuration drift could not be accepted and sessions may drain, and records
 the swap and reason on the city's capacity bead. A failed reload leaves the

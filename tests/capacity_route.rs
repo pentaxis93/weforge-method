@@ -73,27 +73,13 @@ effort = { claude = "high", codex = "high" }
 "#;
 
 #[test]
-fn an_absent_routes_file_is_written_from_the_defaults_before_any_gc_call() {
-    let h = Harness::new();
-    h.link("claude");
-    h.link("codex");
-    let city = h.root.path().join("city");
-    fs::create_dir(&city).unwrap();
-    fs::write(city.join("capacity.toml"), TABLE).unwrap();
-    fs::write(
-        city.join("city.toml"),
-        "[providers.codex]\nresume_command = 'codex resume --model gpt-6.1-sol'\n",
-    )
-    .unwrap();
-    fs::write(
-        city.join("pack.toml"),
-        "[imports.weforge-method]\nversion = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'\n[imports.gc]\nversion = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'\n",
-    )
-    .unwrap();
-    let table = table::load(&city).unwrap();
-    let routes = table.dir(&city).join("routes.toml");
+fn a_writer_restores_missing_defaults_before_any_gc_call() {
+    let mut r = Routes::new();
+    r.reads(json!([]));
+    let table = table::load(&r.city).unwrap();
+    let routes = table.dir(&r.city).join("routes.toml");
     assert!(!routes.exists());
-
+    let h = &r.h;
     // The wrapper snapshots the fragment BEFORE forwarding every call to the
     // answers-mode double. Writing it only after gc returns cannot pass.
     let snapshots = h.root.path().join("at-call");
@@ -103,6 +89,7 @@ fn an_absent_routes_file_is_written_from_the_defaults_before_any_gc_call() {
     let double = double_dir.join("gc");
     symlink(env!("CARGO_BIN_EXE_weforge-test-double"), &double).unwrap();
     let wrapper = h.bin.join("gc");
+    fs::remove_file(&wrapper).unwrap();
     support::stand_in(
         &wrapper,
         r#"#!/bin/sh
@@ -116,66 +103,18 @@ exec "$ROUTE_DOUBLE" "$@"
 "#,
     );
 
-    let mut fixture = Map::new();
-    for (provider, version) in [
-        ("claude", "2.1.322 (Claude Code)\n"),
-        ("codex", "codex-cli 0.167.0\n"),
-    ] {
-        fixture.insert(
-            json!([provider, ["--version"]]).to_string(),
-            json!([{"stdout": version}]),
-        );
-    }
-    let args = json!([
-        "--city",
-        city.display().to_string(),
-        "bd",
-        "list",
-        "--label",
-        "route-proof",
-        "--all",
-        "--json",
-        "-n",
-        "0"
-    ]);
-    fixture.insert(json!(["gc", args]).to_string(), json!([{"stdout":"[]"}]));
-    let answers = h.root.path().join("answers.json");
-    fs::write(&answers, Value::Object(fixture).to_string()).unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_weforge-capacity"))
-        .args(["--city", city.to_str().unwrap(), "route", "show"])
-        .current_dir(&city)
-        .env_clear()
-        .envs(h.env())
-        .env("STUB_FIXTURE", &answers)
-        .env("STUB_LOG", &h.log)
+    // Stop at the missing proof, before set can publish anything else.
+    let output = r
+        .command(&["set", "implement", "claude-sonnet-5-5", "--reason", "swap"])
         .env("ROUTES_AT_CALL", &routes)
         .env("ROUTES_SNAPSHOTS", &snapshots)
         .env("ROUTE_DOUBLE", &double)
         .output()
         .unwrap();
-    assert!(
-        output.status.success(),
-        "route show must render the defaults then read proofs: status {:?}, stdout {}, stderr {}",
-        output.status.code(),
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("the city has no policy yet"), "{stderr}");
-    assert_eq!(stderr.lines().count(), 1, "{stderr}");
-
-    let calls: Vec<_> = h
-        .calls()
-        .into_iter()
-        .filter(|call| call["tool"] == "gc")
-        .collect();
-    assert_eq!(calls.len(), 1, "proof read only");
-    for call in &calls {
-        assert_eq!(call["tool"], "gc");
-        assert_eq!(call["argv"][0], "--city");
-        assert_eq!(call["argv"][1], city.display().to_string());
-        assert_eq!(call["argv"][2], "bd");
-    }
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stdout).contains("unproven"));
+    let calls = r.gc_calls();
+    assert_eq!(calls.len(), 2, "agent listing and proof read");
     let captures: Vec<_> = fs::read_dir(&snapshots).unwrap().collect();
     assert_eq!(
         captures.len(),
@@ -520,12 +459,26 @@ fn active(rig: &str, group: &str, model: &str) -> Value {
 }
 
 #[test]
-fn the_rendering_holds_every_role() {
-    let mut r = Routes::new();
-    r.reads(json!([]));
-    r.run(&["show"], 0);
-    let rendered: toml::Value = toml::from_str(&r.fragment()).unwrap();
-    assert_eq!(rendered["patches"]["agent"].as_array().unwrap().len(), 16);
+fn show_preserves_handwritten_routes_and_creates_nothing_on_first_read() {
+    for mut r in [Routes::new(), Routes::kinds()] {
+        r.reads(json!([]));
+        let dir = r.city.join("state");
+        let text = r.run(&["show"], 0);
+        let calls = r.gc_calls();
+        assert_eq!(calls.len(), 1, "proof read only");
+        assert_eq!(calls[0]["argv"][2], "bd");
+        assert_eq!(
+            text.contains("the city has no policy yet"),
+            !table::load(&r.city).unwrap().groups.is_empty()
+        );
+        assert!(!dir.exists(), "show created {}", dir.display());
+        fs::create_dir(&dir).unwrap();
+        let routes = "[[patches.agent]]\nname = 'gc.publisher'\nprovider = 'antigravity'\n";
+        fs::write(dir.join("routes.toml"), routes).unwrap();
+        r.run(&["show"], 0);
+        assert_eq!(r.fragment(), routes);
+        assert_eq!(fs::read_dir(dir).unwrap().count(), 1);
+    }
 }
 
 #[test]
@@ -937,10 +890,12 @@ fn invalid_rig_targets_are_refused_before_state_proof_or_reload_changes() {
             // A role missing from this rig still exists at city scope. Checking
             // bare role names instead of resolved identities must not pass.
             r.agents(missing);
-            r.run(&["show"], 0);
+            let dir = r.city.join("state");
+            let defaults =
+                routes::render(&table::load(&r.city).unwrap(), &routes::load(&dir).unwrap());
+            fs::write(dir.join("routes.toml"), defaults).unwrap();
             let before_state = fs::read(r.city.join("state/routes.json")).unwrap();
             let before_fragment = r.fragment();
-            fs::remove_file(&r.h.log).unwrap();
             let args = if operation == "set" {
                 vec![
                     "set",
@@ -1445,7 +1400,10 @@ fn an_empty_or_short_routes_file_is_rewritten_whole() {
         r.reads(json!([]));
         fs::create_dir_all(r.city.join("state")).unwrap();
         fs::write(r.city.join("state/routes.toml"), content).unwrap();
-        r.run(&["show"], 0);
+        r.run(
+            &["set", "implement", "claude-sonnet-5-5", "--reason", "swap"],
+            2,
+        );
         let parsed: toml::Value = toml::from_str(&r.fragment()).unwrap();
         assert_eq!(parsed["patches"]["agent"].as_array().unwrap().len(), 16);
     }
@@ -1623,11 +1581,10 @@ fn a_proof_requires_closed_status_and_evidence_and_a_different_effort_is_due() {
 
 #[test]
 fn proof_entries_name_the_task_and_city_janitor_s_matches_its_group_entry() {
-    let mut r = Routes::new();
+    let r = Routes::new();
     r.state(active("city", "janitor", "claude-sonnet-5-5"));
-    r.reads(json!([]));
-    r.run(&["show"], 0);
-    let fragment = r.fragment();
+    let state = routes::load(&r.city.join("state")).unwrap();
+    let fragment = routes::render(&table::load(&r.city).unwrap(), &state);
     assert!(fragment.contains("# proof \"proof-example\""), "{fragment}");
     let parsed: toml::Value = toml::from_str(&fragment).unwrap();
     let entries = parsed["patches"]["agent"].as_array().unwrap();

@@ -784,6 +784,15 @@ fn validate_state(table: &Table, state: &State) -> Result<(), String> {
     Ok(())
 }
 
+// State is replaced by rename. A reader can take a snapshot without
+// creating the directory or lock file, even before the first write.
+fn writer_lock(command: &Command, dir: &Path) -> Result<Option<File>, String> {
+    match command {
+        Command::Show => Ok(None),
+        _ => lock(dir).map(Some),
+    }
+}
+
 pub(crate) fn lock(dir: &Path) -> Result<File, String> {
     lock_named(dir, "routes")
 }
@@ -1138,7 +1147,7 @@ fn execute(table: &Table, city: &Path, env: &Env, command: Command) -> Result<bo
         }
     }
     let dir = table.dir(city);
-    let _lock = lock(&dir)?;
+    let _lock = writer_lock(&command, &dir)?;
     let mut state = load(&dir)?;
     validate_state(table, &state)?;
     if let Command::Proved {
@@ -1166,7 +1175,9 @@ fn execute(table: &Table, city: &Path, env: &Env, command: Command) -> Result<bo
     {
         return Err("proof has no entries in the routes state".into());
     }
-    fragment(table, &state, &dir, None)?;
+    if !matches!(command, Command::Show) {
+        fragment(table, &state, &dir, None)?;
+    }
     let mut gc = Gc {
         city,
         env,
@@ -1689,7 +1700,7 @@ fn execute_kinds(table: &Table, city: &Path, env: &Env, command: Command) -> Res
         }
     }
     let dir = table.dir(city);
-    let _lock = lock(&dir)?;
+    let _lock = writer_lock(&command, &dir)?;
     let mut state = load(&dir)?;
     let dropped = read_in_kinds(&mut state)?;
     if dropped > 0 {

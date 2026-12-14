@@ -43,9 +43,11 @@ reload can accept the configuration drift; a warning names sessions it could
 not keep, which may drain. The command records the swap and reason even when
 the reload fails. Its written state and fragment remain for a retry.
 
-Every form repairs a missing or incomplete fragment before calling gc,
-because `city.toml` includes it. The fragment always holds every role of the
-table, including the defaults beneath overrides. Writers serialize their
+`show` reads the saved routes and proofs without writing anything. A route
+added by hand to `routes.toml` alone survives a read but does not appear in
+the saved routes. A writer rebuilds the fragment from state, replacing such
+edits. With a table of groups, writers repair a missing or incomplete
+fragment before calling gc because `city.toml` includes it. Writers serialize their
 state read, writes and reload through a lock; a lock unavailable for thirty
 seconds is a refusal. Keep the included fragment in place.
 

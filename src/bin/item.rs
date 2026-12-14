@@ -3,8 +3,13 @@ use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use clap::{ArgGroup, Parser, Subcommand, ValueEnum, value_parser};
-use weforge_method::item::{ItemError, store::Store};
+use clap::{ArgGroup, Parser, Subcommand, value_parser};
+use weforge_method::item::{
+    ItemError,
+    acts::{Acts, Capture, Change},
+    bead::Party,
+    store::Store,
+};
 
 #[derive(Parser)]
 #[command(
@@ -19,12 +24,6 @@ struct Cli {
     city: Option<PathBuf>,
     #[command(subcommand)]
     act: Act,
-}
-
-#[derive(Clone, ValueEnum)]
-enum Party {
-    Operator,
-    Liaison,
 }
 
 #[derive(Subcommand)]
@@ -125,6 +124,7 @@ fn run(cli: Cli, env: &HashMap<OsString, OsString>) -> Result<(), ItemError> {
     let city = std::path::absolute(city)
         .map_err(|error| ItemError::Failed(format!("city path: {error}")))?;
     let store = Store::at(&city);
+    let acts = Acts::new(&store, &city, env);
 
     match cli.act {
         Act::Init => {
@@ -136,6 +136,70 @@ fn run(cli: Cli, env: &HashMap<OsString, OsString>) -> Result<(), ItemError> {
             Err(ItemError::Failed("this act is not built yet".into()))
         }
         _ if !store.exists() => Err(ItemError::NoStore),
+        Act::Capture {
+            title,
+            to,
+            priority,
+            due,
+            points,
+            key,
+            private,
+            line,
+        } => {
+            let item = acts.capture(Capture {
+                title: &title,
+                party: to,
+                priority,
+                due: due.as_deref(),
+                points: &points,
+                key: key.as_deref(),
+                private,
+                line: line.as_deref(),
+            })?;
+            let suffix = if item.existing { " existing" } else { "" };
+            println!("item: {}{suffix}", item.id);
+            Ok(())
+        }
+        Act::Note {
+            id,
+            key,
+            arrived,
+            text,
+        } => {
+            acts.note(&id, key.as_deref(), arrived, text.as_deref())?;
+            println!("noted: {id}");
+            Ok(())
+        }
+        Act::Change {
+            id,
+            add,
+            remove,
+            priority,
+            due,
+            no_due,
+            to,
+            requeue,
+        } => {
+            acts.change(
+                &id,
+                Change {
+                    add: &add,
+                    remove: &remove,
+                    priority,
+                    due: due.as_deref(),
+                    no_due,
+                    to,
+                    requeue,
+                },
+            )?;
+            println!("changed: {id}");
+            Ok(())
+        }
+        Act::Close { id, reason } => {
+            acts.close(&id, reason.as_deref())?;
+            println!("closed: {id}");
+            Ok(())
+        }
         _ => Err(ItemError::Failed("this act is not built yet".into())),
     }
 }

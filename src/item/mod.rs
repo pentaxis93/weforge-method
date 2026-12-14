@@ -1,6 +1,12 @@
+use std::collections::HashMap;
+use std::ffi::OsString;
 use std::fmt;
 
+pub mod acts;
+pub mod bead;
 pub mod store;
+
+type Env = HashMap<OsString, OsString>;
 
 #[derive(Debug)]
 pub enum ItemError {

@@ -6,7 +6,8 @@ at `2320b54e`, after the approved wording was applied to a scratch copy of that
 commit, the tests this plan gives were run on it, and the six prompts were
 rendered from it through Gas City in a scratch city; revised after one outside
 review, by a model of another family, whose findings are taken in (The outside
-review).
+review); approved by the liaison as envoy on 2026-12-14, with two changes that
+are made here (The approval).
 Slug: `crossing-discipline`. Home: weforge-method, with the deploy in the city.
 
 **Spec:** `docs/superpowers/specs/2026-12-13-crossing-discipline-design.md`
@@ -53,24 +54,31 @@ of the pack.
 1. **Part 1, weforge-method, the two passages, their callers, the skill, the
    tests and the record.** One convoy, one patch, one delivery. It is slung
    after this plan has merged.
-2. **Part 2, the deploy.** Before part 1's sling the Mayor holds the pin and
-   tells the liaison what will restart; after the merge it names a time,
-   lets the pin move, sees the standing sessions onto the new prompts, and
-   checks the prompts as the city renders them from the delivered pack.
+2. **Part 2, the deploy.** Before part 1's sling the Mayor tells the liaison
+   what will restart; once the part's patch is proposed it holds the pin;
+   after the merge it names a time, lets the pin move, sees the standing
+   sessions onto the new prompts, and checks the prompts as the city renders
+   them from the delivered pack.
 
-**This change and `liaison-discipline` do not overlap, from sling to the
-deploy's close.** `liaison-discipline`, whose plan is on `main` since
+**This change and `liaison-discipline` do not overlap, from this part's sling
+until three things are done:** this change's pin has moved, the liaison and
+the Mayor are running on the new text, and Task 2.4's check of the prompts in
+the live city has passed. `liaison-discipline`, whose plan is on `main` since
 2026-12-14, edits the liaison's prompt, the Mayor's fragment and ADR 0029 too;
 its deploy holds the city's `pin` order while the liaison's store is made, and
-uses the liaison's restart to take the old liaison's last note. So whichever
-of the two is slung first is carried through its merge, its pin's move and the
-close of its deploy before the other's part 1 is slung. Reason: two patches
-over the same passages would meet at the merge; a pin held for one change
-would hold the other's delivery without anyone having chosen that; and one
-move of the pin that carried both would restart the liaison onto the other
-change's text outside the order that change's deploy sets. Which goes first
-is the Mayor's. Each task here names its change by content and applies it to
-the text it finds (Global Constraints).
+uses the liaison's restart to take the old liaison's last note. Reason: two
+patches over the same passages would meet at the merge; a pin held for one
+change would hold the other's delivery without anyone having chosen that; and
+one move of the pin that carried both would restart the liaison onto the
+other change's text outside the order that change's deploy sets. Once the
+three things are done none of these reasons still applies, so the rule ends
+there and does not run on to the deploy's close: Task 2.3 may then wait on a
+hand a person works in, possibly for days, and old and new text run side by
+side safely meanwhile. Where `liaison-discipline` is slung first, the same
+reasons hold the other way round, until its pin has moved, the liaison is
+running on its text and its own deploy's checks of that have passed. Which
+goes first is the Mayor's. Each task here names its change by content and
+applies it to the text it finds (Global Constraints).
 
 The order of the builds among the city's work is the Mayor's; this plan sets
 only what each part needs before it.
@@ -182,7 +190,8 @@ bind every dispatched task.
 - **Model.** Every implement task of part 1 is implemented on Codex's GPT-6.2
   Sol and reviewed on Claude Opus, the city's routes for implement and review
   in weforge-method as `gc weforge-method route show` gave them on
-  2026-12-14T22:56Z; a task's own line says so.
+  2026-12-14T22:56Z; a task's own line says so. The lines record the routes
+  at this plan's writing: the sling follows the routes as they stand then.
 
 ## Review Focus
 
@@ -880,27 +889,37 @@ What the deploy is for: every session that hands work on holds the new text,
 and the Mayor has seen that it does. The pin's move delivers the pack; a
 session holds the new text only once it has started on it.
 
-#### Task 2.1: before part 1's sling (the Mayor)
+#### Task 2.1: before part 1's sling, and when its patch is proposed (the Mayor)
 
-1. `liaison-discipline` is not between its sling and its deploy's close (The
-   order).
+Before the sling:
+
+1. `liaison-discipline` is not inside the span The order gives.
 2. The Mayor lists the sessions that hold a changed prompt: the liaison, the
    Mayor and each open hand, each with its start as `gc session list` gives
    it, and records the list on the deploy's bead by alias. This is what Task
    2.3 is checked against.
-3. The Mayor holds the `pin` order: an override in the city's `city.toml`,
-   `[[orders.overrides]]` with `name = "pin"` and `enabled = false`. Reason:
-   its fragment asks for a broadcast at least five minutes before the time a
-   restart is named for, and publish, not the Mayor, sets the moment of the
-   merge that the pin would follow; held, the pin waits for the Mayor.
-4. The Mayor tells the liaison what will restart and takes its answer, by
+3. The Mayor tells the liaison what will restart and takes its answer, by
    its fragment's rule for a delivery that restarts standing sessions, in
    the form the running prompts give it: the city runs the pack at its pin,
    and that text, not `main`'s, is what the Mayor and the liaison hold at
    that moment.
 
-Recorded: the list, that the pin is held, and that the liaison answered and
-when.
+When part 1's patch is proposed, and no earlier:
+
+4. The Mayor holds the `pin` order: an override in the city's `city.toml`,
+   `[[orders.overrides]]` with `name = "pin"` and `enabled = false`. Reason:
+   its fragment asks for a broadcast at least five minutes before the time a
+   restart is named for, and publish, not the Mayor, sets the moment of the
+   merge that the pin would follow; held, the pin waits for the Mayor. The
+   hold covers only the time in which a merge could arrive without notice:
+   nothing of this part can merge before its patch is proposed, so a hold
+   before then protects nothing, and the pin is the whole city's, so every
+   hour it is held delays the delivery of whatever else merges. While it is
+   held, the Mayor records on the deploy's bead any other merge the hold is
+   delaying. The hold ends at the time Task 2.2 announces.
+
+Recorded: the list, that the liaison answered and when, when the pin was
+held, and each merge the hold delayed.
 
 #### Task 2.2: the pin's move (the Mayor)
 
@@ -1043,9 +1062,12 @@ Mayor then closes the deploy's bead by the loop.
   record (Decision 11).
 - That the prompts are rendered twice, in a scratch city at the build and in
   the live city at the deploy, and by no standing check (Decision 13).
-- That the Mayor holds the `pin` order from part 1's sling until the time it
-  has announced, so that its fragment's notice can be given (Task 2.1), and
-  that the two changes do not overlap from sling to deploy (The order).
+- That the Mayor holds the `pin` order from the time part 1's patch is
+  proposed until the time it has announced, so that its fragment's notice can
+  be given (Task 2.1), and that the two changes do not overlap from this
+  part's sling until its pin has moved, the liaison and the Mayor run on the
+  new text and the live check has passed (The order). The liaison as envoy
+  set both spans (The approval).
 - That the deploy stays open until every session that was running holds the
   new text or has ended (Task 2.3), since the spec has the standing sessions
   restart at delivery.
@@ -1097,9 +1119,9 @@ the files before it was taken. Its answer is on the city's host at
 | --- | --- | --- |
 | 1 | The way back reverted "part 1's merge", which on a part of several commits is its last commit alone and would leave the prompts in service | Taken: the way back is one change that reverts every commit of the part, delivered and checked as the part was (Decision 14) |
 | 2 | The deploy could close with sessions still on the old text, and forbade restarting a hand a person works in, which is not the plan's to decide; `gc prime` shows what a start would get, not what a running session got | Taken: a list of the running sessions before the sling, evidence for each after the pin's move, a kept session changed over at a seam, and the deploy open until each is on the new text or has ended (Tasks 2.1, 2.3, 2.5) |
-| 3 | `liaison-discipline` could interfere at delivery though the builds ran one after the other: its deploy holds the pin and uses the liaison's restart, and one move of the pin could carry both | Taken: the two changes do not overlap from sling to the deploy's close, and the Mayor's handshake is in the form the running prompts give (The order, Task 2.1) |
+| 3 | `liaison-discipline` could interfere at delivery though the builds ran one after the other: its deploy holds the pin and uses the liaison's restart, and one move of the pin could carry both | Taken: the two changes do not overlap through the pin's move and the restart, in the span The approval then set, and the Mayor's handshake is in the form the running prompts give (The order, Task 2.1) |
 | 4 | The render check could pass on incomplete evidence: failed renders went on, the count was printed and not required, any third-level heading stood for the own part, and a literal action in a person's own pack could fail it | Taken: the scripts stop on a failed render, the six are required by name, each prompt must hold in one piece its caller's text with the passages in place of the calls, built from the sources, and the test for leftover actions is gone; tried on a missing and on a damaged prompt (What the plan established, 5 and 6) |
-| 5 | The pin's part gave no way to honour the five-minute notice when publish sets the merge's moment, read every waiting pin as a program mismatch, and assumed the route audit held only this part | Taken: the `pin` order is held from the sling to the announced time, the pin's own lines say which state it is in, and the audit is recorded for what it lists (Tasks 2.1, 2.2) |
+| 5 | The pin's part gave no way to honour the five-minute notice when publish sets the merge's moment, read every waiting pin as a program mismatch, and assumed the route audit held only this part | Taken: the `pin` order is held until the announced time, from the moment The approval then set, the pin's own lines say which state it is in, and the audit is recorded for what it lists (Tasks 2.1, 2.2) |
 | 6 | Task 1.1 said only one suite fails before the texts change, and Task 1.2 must edit a file that already fails the formatter under a rule that forbade both repairing and reporting it | Taken: the red results are stated as they are, and a file a task changes is committed formatted, with nothing under `src/` (Global Constraints, Task 1.1, Task 1.2) |
 | 7 | Task 1.3 took any render failure for a fault in a text, and a detached `nix flake check` gave a log and no outcome | Taken: the worker first places the fault, with what each case needs, and the check writes its own exit status, which alone is a pass (Global Constraints, Task 1.3) |
 | 8 | The tests counted only `template` calls, pooled both passages' places without their heading levels, did not hold the boundary's heading though the spec keeps it, and the scratch copy's test differed from the one to install | Taken: any action that names a passage counts, a passage holds no action, a heading pointer is held to its level, a label to the passage its sentence names, the boundary's heading is held by name, and the installed file is the one that was run, on right and on wrong texts (Decisions 5, 9, 10) |
@@ -1109,3 +1131,31 @@ the files before it was taken. Its answer is on the city's host at
 
 The revision to this review has not itself been reviewed. Its test file and
 scripts were run again as What the plan established tells.
+
+## The approval
+
+The liaison, as envoy, read the plan whole at `3754b745` and approved it on
+2026-12-14, its answer on the plan's phase bead, with two changes, both made
+in this text:
+
+- **The order's span.** The two changes do not overlap from this part's sling
+  until its pin has moved, the liaison and the Mayor are running on the new
+  text and Task 2.4 has passed, and not until the deploy's close. Reason: the
+  order's three reasons are spent by then, and Task 2.3 may wait for days on
+  a hand a person works in; a rule carried past its reason would hold the
+  other change back for no gain.
+- **The pin's hold.** It begins no earlier than when part 1's patch is
+  proposed and ends at the announced time, and the Mayor records any other
+  merge it delays. Reason: the pin is the whole city's, and nothing can merge
+  before the patch is proposed.
+
+It let stand the tests without phrases (Decision 9), since the operator's
+decision of 2026-11-19 settles them and the spec's "by a few phrases"
+described how such checks are done today; the deploy staying open until every
+session is on the new text (Task 2.3); and the revert of the whole part
+(Decision 14). It read the Model lines as a record of the routes at this
+plan's writing, the sling following the routes as they stand then. It ruled
+that the revision is not reviewed a second time: each finding was checked
+against the files, the test file and the scripts were run again on right and
+wrong texts, and what risk remains is in instructions that each task's own
+review and Task 2.4 test where they run.

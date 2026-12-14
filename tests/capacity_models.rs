@@ -370,7 +370,7 @@ fn the_token_is_in_no_text() {
         ),
         (
             json!({"stdout": TOKEN, "stderr": TOKEN, "sleep_secs": 2}),
-            Some("unreachable"),
+            Some("timeout"),
         ),
     ] {
         let mut t = ModelsCity::new();

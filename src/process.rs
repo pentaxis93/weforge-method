@@ -238,10 +238,13 @@ pub fn run_bounded(
             }
         }
     };
-    let wait = deadline
-        .saturating_duration_since(Instant::now())
-        .max(GRACE);
-    let (stdout, stderr) = match (stdout.recv_timeout(wait), stderr.recv_timeout(wait)) {
+    // Both pipes are waited for until one end, never a wait for each.
+    let end = Instant::now()
+        + deadline
+            .saturating_duration_since(Instant::now())
+            .max(GRACE);
+    let left = || end.saturating_duration_since(Instant::now());
+    let (stdout, stderr) = match (stdout.recv_timeout(left()), stderr.recv_timeout(left())) {
         (Ok(stdout), Ok(stderr)) => (stdout, stderr),
         _ => {
             kill_group(&mut child);

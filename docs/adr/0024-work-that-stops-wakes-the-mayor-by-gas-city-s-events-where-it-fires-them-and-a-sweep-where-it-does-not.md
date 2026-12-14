@@ -171,34 +171,36 @@ last sent, since the hourly return of ADR 0038's key would spend more of the
 Mayor's turns than a down check is worth. The carrier remains the only code
 that knows Healthchecks.
 
-The sweep also reports room the city leaves unused: a meter whose word on the
-capacity card is behind while the queue holds ready work: a line the card
-shows queued or idle, neither held nor parked. With nothing running,
+The sweep also reports room the city leaves unused: a meter whose word, worked
+from its recorded readings, is behind while the queue holds ready work: a line
+the card shows queued or idle, neither held nor parked. With nothing running,
 no close or crash is due, so nothing else opens the Mayor's turn; on 17
-November the city sat for about eight hours with room and ready work, until
-an unrelated mail opened one. The case is the sweep's, not the hourly meter's:
-the sweep already keeps the deduplicated mail and its nudge, and the room
-ends when the work is lifted or the queue empties, which the stores show
-between readings, while the meter keeps its one job of recording the readings,
-which a failed mail then cannot cost. The sweep works the word from the
-recorded readings as the card does and reads no provider. Each meter's room is
-mailed under one key for the meter, after it has held past the sweep's quiet
-limit, and again once that mail has been read and closed while the room stands
-and work is ready, which is hourly at the soonest; it stops when the meter
-reads otherwise or nothing is ready. The first mail once ended the matter: the
-room was mailed once for its whole episode, and a city whose mail was read and
-not acted on sat with room and ready work, as on 17 November. The wait lets the
-minutes between a part's merge and the next part's sling, which the merge's
-own mail covers, and a word flickering at its band's edge pass unmailed. Room
-where work exists and every line is held or parked is mailed to the Mayor every
-six hours, and room where nothing is queued, held or parked to the liaison
-every six hours, since only the operator's new work can use it. The
-mail names the meter and its word, never a figure; the Mayor reads the card.
-The case runs after the sweep's others, and reads the running builds only when
-no queued line settles it, so its reads never spend the time an owed turn
-needs. A city with no capacity table has no such case, and a table, readings
-or build the sweep cannot read is one line of the run's output that sends
-no mail and stops no other case.
+November the city sat for about eight hours with room and ready work, until an
+unrelated mail opened one. The case is the sweep's, not the hourly meter's: the
+sweep already keeps the deduplicated mail and its nudge, and the room ends when
+the work is lifted or the queue empties, which the stores show between
+readings, while the meter keeps its one job of recording the readings, which a
+failed mail then cannot cost. The sweep works the word from the recorded
+readings by the table's bands of pace and reads no provider. The card reads
+each meter now and draws its day's rate across twelve hours at least, the sweep
+across one at least from the meter's last run, so their words can differ. Each
+meter's room is mailed under one key for the meter, after it has held past the
+sweep's quiet limit, and again once that mail has been read and closed while
+the room stands and work is ready, which is hourly at the soonest; it stops
+when the meter reads otherwise or nothing is ready. The first mail once ended
+the matter: the room was mailed once for its whole episode, and a city whose
+mail was read and not acted on sat with room and ready work, as on 17 November.
+The wait lets the minutes between a part's merge and the next part's sling,
+which the merge's own mail covers, and a word flickering at its band's edge
+pass unmailed. Room where work exists and every line is held or parked is
+mailed to the Mayor every six hours, and room where nothing is queued, held or
+parked to the liaison every six hours, since only the operator's new work can
+use it. The mail names the meter and its word, never a figure; the Mayor reads
+the card. The case runs after the sweep's others, and reads the running builds
+only when no queued line settles it, so its reads never spend the time an owed
+turn needs. A city with no capacity table has no such case, and a table,
+readings or build the sweep cannot read is one line of the run's output that
+sends no mail and stops no other case.
 
 The Mayor's fragment gives the responses. A merge closes what it completes
 and releases the next part. A failure is resolved as a park: remove the cause

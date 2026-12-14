@@ -1,7 +1,8 @@
 # Read the city's capacity card
 
-Show the work in flight, recorded burn, routes, what is running and the
-machine's reading so the Mayor can decide what the city can take next.
+Show the work in flight, each meter's burn as it is now, routes, what is
+running and the machine's reading so the Mayor can decide what the city can
+take next.
 
 ```sh
 gc weforge-method capacity [--json] [--city <path>]
@@ -11,8 +12,16 @@ gc weforge-method capacity [--json] [--city <path>]
 must name it. The program reads `capacity.toml` there and the readings and route
 state in the directory its `dir` names. It reads the city's planning store and
 every rig's once, with `bd` itself in each store's directory where the city's
-files name the stores (it reads no description or note), and the host's `/proc`. It writes nothing and does not refresh
-a gauge or repair routes.
+files name the stores (it reads no description or note), and the host's `/proc`.
+While it reads them, it reads each provider's meter now, with the reader the
+table names for it, the one the hourly meter runs: a reader asks to start no
+program once 10 seconds from the card's start have passed, and gives each the
+time left to then; scheduling can delay a start or a stop a little past it, and
+output a program's children hold after it exits is waited for up to a second
+longer. A read that ends past 12 seconds from the card's start shows as a
+timeout, and the card does not wait for it. It writes nothing: the readings in
+`readings.jsonl` are the meter's record of the city's burn, the card adds none
+to it, and it repairs no routes.
 
 ## What the card shows
 
@@ -38,17 +47,42 @@ output. The program starts at `Queues` and reports facts from these sources:
   cannot be read here, or an answer that could not be written. A `merge`
   line is never `parked`, `held:` or `idle`, and contributes nothing to
   Running. Those reasons continue to explain other build and deploy pauses.
-- `Burn`: each meter in `readings.jsonl`, or a missing/no gauge row for a provider.
-  It shows used points, the window gone, projection at reset and points to spare.
-  Old readings show `as of` with their time and no computed values. A failed run
-  adds its kind and first failure time. Missing reset times are shown as
-  unknown. Times are UTC. A meter the table declares within another
-  (`[meters."<meter>"]`, with `within` and `use`) is a share of that meter's
-  capacity, not capacity beside it: it is indented under the meter it is part
-  of, as `of it, <name>  <used>% of its cap · <use> only · resets <time>`, with
-  no window gone, projection, points to spare or word. Where that meter has no
-  row, the line names it in place of `it`; where the table gives no use, the
-  use is left out; an old reading shows `as of <time>` in place of its reset.
+- `Burn`: each meter as the card reads it now, or a missing/no gauge row for a
+  provider. A row with no time is the meter now: the card read it itself, its
+  gauge's own time is within five minutes of the card's, which is when it is
+  put together after its reads, and its window resets after both. Claude's and
+  Gemini's gauges answer for the moment they are read. It shows used points,
+  the window gone, the projection at reset and points to spare, worked at the
+  gauge's time. The projection blends the window's rate with the day's, which
+  runs from the record's reading of up to a day before, twelve hours before at
+  the least. A row that is not the meter now shows `as of` with the time its
+  points are from, its date too where it is six days or more before the card's
+  or ahead of it, or `as of an unknown time` where a Codex report gives none,
+  and nothing worked from them. Codex's meter is the newest report in its ten
+  most recently written session files, so a Codex idle for a while reads as of
+  its last report, and a window whose reset had passed when it was read reads
+  `0%` as of its reset (one that resets while the card reads shows its report
+  as of the report's time). A meter whose read fails now, or that a successful
+  read leaves out, shows the record's newest reading as of its time, never the
+  meter now; a provider with no reading at all shows `missing`, and a meter
+  within another that neither the read nor the record holds has no row. A
+  failed read adds its kind, `timeout` where it ran past its bound, and `now`,
+  or `since` the first failure the hourly meter recorded after its last
+  reading; a `missing` row says the same after `missing:`. No reading from the
+  record stands in for a meter's present. Gemini's reader answers from one of
+  two snapshots about half a point apart, and percents are whole, so a point
+  between two reads is not burn: the card draws the day's rate across twelve
+  hours at least, where such a point moves the projection by a few points
+  (more early in the week), and reads a fall in use as no burn. Times are UTC.
+  A meter the table declares within another (`[meters."<meter>"]`, with
+  `within` and `use`) is a share of that meter's capacity, not capacity beside
+  it: it is indented under the meter it is part of, as `of it, <name> <used>%
+  of its cap · <word> · <use> only · resets <time>`, with its own pace word
+  where its window is the longest of the provider's meters read now (else
+  `over` alone), but no window gone, projection or points to spare. Where that
+  meter has no row, the line names it in place of `it`; where the table gives
+  no use, the use is left out; an old reading shows `as of <time>` in place of
+  its word and reset.
 - `Routes`: each group's city model by its capacity class name, plus the standing
   alternate's display name on another provider and its current proof status.
   `set apart` counts role, rig and proof entries
@@ -111,10 +145,14 @@ warning says to remove it.
   combines their stable codes, without duplicates, as listed below.
 - `burn`: rows with `label`, `meter`, `state`, `percent`, `gone` (a fraction),
   `projection`, `spare`, `word`, `within`, `use`, `resets_at`, `as_of`, and
-  `failure`. States are `fresh`, `early`, `old`, `missing`, and `no_gauge`. A
-  meter within another names that meter in `within` and its use in `use`, and
-  its `projection`, `spare` and `word` are null; `within` and `use` are null
-  for any other meter. A failure has `kind` and `since`. Times use the UTC ISO
+  `failure`. States are `fresh`, `early`, `old`, `missing`, and `no_gauge`:
+  `fresh` and `early` are the meter now, and `old` is a meter shown as of
+  `as_of`, the time its points are from (null where its gauge gives none), with
+  nothing worked from them. A failure's `since` is the card's own time where
+  its read is the first to fail. A meter within another names that meter in
+  `within` and its use in `use`, and its `spare` is null, while its
+  `projection` and `word` are its own pace; `within` and `use` are null for
+  any other meter. A failure has `kind` and `since`. Times use the UTC ISO
   format.
 - `routes`: `group`, `model` (the city model's capacity class name), `alternate`
   (its display name), `proven` for the alternate, and `set_apart`. A single
@@ -147,6 +185,7 @@ The printed card gives each wait's note codes as words:
 
 ## Exit status
 
-`0` the inputs were read and the card printed; `1` an input or store could not
-be read, after the other scopes were read and the card printed; `2` invalid
+`0` the inputs were read and the card printed, a meter that could not be read
+now among them, since its row says so; `1` an input or store could not be
+read, after the other scopes were read and the card printed; `2` invalid
 arguments or an unusable city, table or clock.

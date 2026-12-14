@@ -4,7 +4,7 @@ use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
@@ -20,6 +20,8 @@ pub enum Failure {
     Shape,
     Http(u16),
     Unreachable,
+    /// The reader did not answer within its bound.
+    Timeout,
     NoCredentials,
     NoGauge,
 }
@@ -31,6 +33,7 @@ impl fmt::Display for Failure {
             Self::Shape => f.write_str("shape"),
             Self::Http(status) => write!(f, "http-{status}"),
             Self::Unreachable => f.write_str("unreachable"),
+            Self::Timeout => f.write_str("timeout"),
             Self::NoCredentials => f.write_str("no-credentials"),
             Self::NoGauge => f.write_str("no-gauge"),
         }
@@ -39,11 +42,27 @@ impl fmt::Display for Failure {
 
 /// Read all the meters of one provider, or record one safe failure for it.
 pub fn read(reader: &str, provider: &str, env: &Env, now: Utc) -> Vec<Reading> {
+    read_within(reader, provider, env, now, None)
+}
+
+/// As [`read`], for the card, which someone waits for: the reader checks
+/// `until` before it asks to start a program, starts none once it has passed
+/// (the read is a timeout), and gives each the time left to it where its own
+/// bound would run later. Scheduling can delay a start or a stop past `until`,
+/// and output a program's children hold after it exits is waited for up to a
+/// second longer.
+pub fn read_within(
+    reader: &str,
+    provider: &str,
+    env: &Env,
+    now: Utc,
+    until: Option<Instant>,
+) -> Vec<Reading> {
     let result = match reader {
         "none" => return Vec::new(),
-        "claude-oauth-usage" => claude(env, provider, now),
+        "claude-oauth-usage" => claude(env, provider, now, until),
         "codex-session-files" => codex(env, provider, now),
-        "agy-usage" => gemini(env, provider, now),
+        "agy-usage" => gemini(env, provider, now, until),
         _ => Err(Failure::Shape),
     };
     result.unwrap_or_else(|failure| {
@@ -59,6 +78,35 @@ pub fn read(reader: &str, provider: &str, env: &Env, now: Utc) -> Vec<Reading> {
 /// HTTP failures have safe kinds; a successful body is for the caller to parse,
 /// never to print or include in an error.
 pub fn claude_get(path: &str, env: &Env) -> Result<(u16, String), Failure> {
+    claude_get_within(path, env, None)
+}
+
+/// The time left before `until`, which is no limit where there is none.
+fn left(until: Option<Instant>) -> Duration {
+    until.map_or(Duration::MAX, |until| {
+        until.saturating_duration_since(Instant::now())
+    })
+}
+
+/// A program is not started once `until` has passed: its read is a timeout.
+fn in_time(until: Option<Instant>) -> Result<(), Failure> {
+    match until {
+        Some(until) if Instant::now() >= until => Err(Failure::Timeout),
+        _ => Ok(()),
+    }
+}
+
+/// The time a provider answered, for a gauge that answers for the moment it
+/// is read: the run's time, or later where the clock has moved on since.
+fn answered(env: &Env, now: Utc) -> Utc {
+    Utc::now(env).map_or(now, |then| then.max(now))
+}
+
+fn claude_get_within(
+    path: &str,
+    env: &Env,
+    until: Option<Instant>,
+) -> Result<(u16, String), Failure> {
     let credentials = home(env)
         .ok_or(Failure::NoCredentials)?
         .join(".claude/.credentials.json");
@@ -108,7 +156,9 @@ pub fn claude_get(path: &str, env: &Env) -> Result<(u16, String), Failure> {
         .and_then(|s| s.parse::<u64>().ok())
         .map(Duration::from_millis)
         .unwrap_or(Duration::from_secs(35))
-        .min(Duration::from_secs(35));
+        .min(Duration::from_secs(35))
+        .min(left(until));
+    in_time(until)?;
     let output = run_bounded(
         OsStr::new("curl"),
         &args,
@@ -118,7 +168,7 @@ pub fn claude_get(path: &str, env: &Env) -> Result<(u16, String), Failure> {
         Some(config.as_bytes()),
         bound,
     )
-    .map_err(|_| Failure::Unreachable)?;
+    .map_err(failed)?;
     let (body, status) = output
         .stdout
         .trim_end()
@@ -137,6 +187,18 @@ pub fn claude_get(path: &str, env: &Env) -> Result<(u16, String), Failure> {
     }
 }
 
+/// A program that ran out of its bound timed out, as did curl stopped at its
+/// own `--max-time` (its status 28); any other failure to run it leaves its
+/// provider unreachable. Its output is never kept.
+fn failed(error: crate::process::CommandError) -> Failure {
+    let curl_timeout = error.program == "curl" && error.status == 28;
+    if curl_timeout || (error.status == -1 && error.output.starts_with("timed out after")) {
+        Failure::Timeout
+    } else {
+        Failure::Unreachable
+    }
+}
+
 fn home(env: &Env) -> Option<PathBuf> {
     env.get(OsStr::new("HOME")).map(PathBuf::from)
 }
@@ -148,8 +210,14 @@ fn timestamp(value: &Value) -> Result<Utc, Failure> {
     Utc::parse(normalized.as_deref().unwrap_or(text)).map_err(|_| Failure::Shape)
 }
 
-fn claude(env: &Env, provider: &str, now: Utc) -> Result<Vec<Reading>, Failure> {
-    let (_, body) = claude_get("/api/oauth/usage", env)?;
+fn claude(
+    env: &Env,
+    provider: &str,
+    now: Utc,
+    until: Option<Instant>,
+) -> Result<Vec<Reading>, Failure> {
+    let (_, body) = claude_get_within("/api/oauth/usage", env, until)?;
+    let answered = answered(env, now);
     let data: Value = serde_json::from_str(&body).map_err(|_| Failure::Shape)?;
     let limits = data["limits"].as_array().ok_or(Failure::Shape)?;
     let start = data["seven_day_breakdown"]
@@ -163,7 +231,7 @@ fn claude(env: &Env, provider: &str, now: Utc) -> Result<Vec<Reading>, Failure> 
         .or_else(|| data.get("as_of").filter(|value| !value.is_null()))
         .map(timestamp)
         .transpose()?
-        .unwrap_or(now);
+        .unwrap_or(answered);
     let mut readings = Vec::new();
     for row in limits {
         let meter = match row["kind"].as_str() {
@@ -293,7 +361,9 @@ fn codex(env: &Env, provider: &str, now: Utc) -> Result<Vec<Reading>, Failure> {
             percent: if reset <= now { 0 } else { percent },
             resets_at: (reset > now).then_some(reset),
             window_seconds: Some(seconds),
-            gauge_at,
+            // A window that has reset since the report was empty at its
+            // reset, and that is the time its zero is from.
+            gauge_at: if reset <= now { Some(reset) } else { gauge_at },
         });
     }
     Ok(readings)
@@ -309,15 +379,22 @@ fn codex(env: &Env, provider: &str, now: Utc) -> Result<Vec<Reading>, Failure> {
 /// a meter of its own, since it can stop a run on its own; the city runs no
 /// work on the other group, so it is not read.
 ///
-/// The meter runs this once a run, hourly, as it reads the other providers:
-/// a reading costs no quota, but each is a second agy process signed in to
-/// the operator's account beside any session of theirs, so it runs no more
-/// often than the card needs. It is made with the sign-in kept in agy's file
+/// The meter runs this once a run, hourly, as it reads the other providers,
+/// and the card once each time it is read: a reading costs no quota, but each
+/// is a second agy process signed in to the operator's account beside any
+/// session of theirs, so nothing else runs it. agy answers from one of two
+/// snapshots of the quota, which can differ by about half a point, so one
+/// reading is exact to about a point. It is made with the sign-in kept in agy's file
 /// (`AGY_CLI_FORCE_FILE_TOKEN_STORAGE`), the form in which a reading was seen
 /// to leave the stored sign-in as it was and a session beside it signed in,
 /// and with agy's log sent nowhere, so that an hourly reading neither leaves a
 /// log behind nor moves `cli.log` away from the last real run.
-fn gemini(env: &Env, provider: &str, now: Utc) -> Result<Vec<Reading>, Failure> {
+fn gemini(
+    env: &Env,
+    provider: &str,
+    now: Utc,
+    until: Option<Instant>,
+) -> Result<Vec<Reading>, Failure> {
     // Without a stored sign-in agy waits for one until it is killed; only
     // the file's presence is looked at, never what it holds.
     if !home(env)
@@ -339,7 +416,8 @@ fn gemini(env: &Env, provider: &str, now: Utc) -> Result<Vec<Reading>, Failure> 
         .and_then(|s| s.parse::<u64>().ok())
         .map(Duration::from_millis)
         .unwrap_or(Duration::from_secs(30))
-        .min(Duration::from_secs(30));
+        .min(Duration::from_secs(30))
+        .min(left(until));
     // `-p` takes the next word as its prompt, so it comes last.
     let args: Vec<OsString> = [
         "--output-format",
@@ -353,7 +431,8 @@ fn gemini(env: &Env, provider: &str, now: Utc) -> Result<Vec<Reading>, Failure> 
     .into();
     // A stored sign-in agy cannot use makes it print its error and then wait
     // for a new one, as it does with none: the bound ends that run, and it
-    // reads unreachable.
+    // reads as a timeout.
+    in_time(until)?;
     let output = run_bounded(
         OsStr::new("agy"),
         &args,
@@ -363,7 +442,8 @@ fn gemini(env: &Env, provider: &str, now: Utc) -> Result<Vec<Reading>, Failure> 
         None,
         bound,
     )
-    .map_err(|_| Failure::Unreachable)?;
+    .map_err(failed)?;
+    let answered = answered(&env, now);
     let data: Value = serde_json::from_str(&output.stdout).map_err(|_| Failure::Shape)?;
     if data["status"] != "SUCCESS" {
         let error = data["error"].as_str().unwrap_or_default();
@@ -386,22 +466,32 @@ fn gemini(env: &Env, provider: &str, now: Utc) -> Result<Vec<Reading>, Failure> 
         provider.to_owned(),
         provider,
         now,
+        answered,
     )?];
     // agy has shown the five-hour window disabled while the weekly is spent,
     // in a shape not yet recorded: the weekly is the meter that matters then,
     // so a five-hour window that cannot be read is left out, not a failure.
     if let Some(Ok(reading)) =
-        bucket("gemini-5h").map(|five| quota(five, format!("{provider}:Five-hour"), provider, now))
+        bucket("gemini-5h").map(|five| {
+            quota(five, format!("{provider}:Five-hour"), provider, now, answered)
+        })
     {
         readings.push(reading);
     }
     Ok(readings)
 }
 
-/// One window of agy's quota as a reading: the share used is what does not
-/// remain. A reset at or before the run, as the epoch agy gives a window not
-/// yet begun, is no reset.
-fn quota(bucket: &Value, meter: String, provider: &str, now: Utc) -> Result<Reading, Failure> {
+/// One window of agy's quota as a reading, taken by the run at `now` and
+/// answered at `answered`: the share used is what does not remain. A reset at
+/// or before the run, as the epoch agy gives a window not yet begun, is no
+/// reset; the card judges a reset that passed before the answer itself.
+fn quota(
+    bucket: &Value,
+    meter: String,
+    provider: &str,
+    now: Utc,
+    answered: Utc,
+) -> Result<Reading, Failure> {
     let remaining = bucket["remaining_fraction"]
         .as_f64()
         .filter(|n| (0.0..=1.0).contains(n))
@@ -419,7 +509,7 @@ fn quota(bucket: &Value, meter: String, provider: &str, now: Utc) -> Result<Read
         percent: ((1.0 - remaining) * 100.0).round() as u32,
         resets_at: (reset > now).then_some(reset),
         window_seconds: Some(window_seconds),
-        gauge_at: Some(now),
+        gauge_at: Some(answered),
     })
 }
 
@@ -441,4 +531,98 @@ fn rate_limits(value: &Value) -> Option<&Value> {
         return Some(limits);
     }
     fields.values().find_map(rate_limits)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn agy_s_reading_keeps_the_run_s_reset_and_the_answer_s_time() {
+        // The hourly meter's record judges a reset by its run, as before;
+        // the gauge is from when agy answered, past that reset.
+        let now = Utc::parse("2026-11-12T11:59:59Z").unwrap();
+        let answered = Utc::parse("2026-11-12T12:00:02Z").unwrap();
+        let bucket = serde_json::json!({
+            "remaining_fraction": 0.01,
+            "window": "weekly",
+            "reset_time": "2026-11-12T12:00:00Z",
+        });
+        let reading = quota(&bucket, "gemini".into(), "gemini", now, answered).unwrap();
+        let Reading::Meter {
+            at,
+            percent,
+            resets_at,
+            gauge_at,
+            ..
+        } = reading
+        else {
+            panic!("a meter reading");
+        };
+        assert_eq!(at, now);
+        assert_eq!(percent, 99);
+        assert_eq!(resets_at, Utc::parse("2026-11-12T12:00:00Z").ok());
+        assert_eq!(gauge_at, Some(answered));
+    }
+
+    #[test]
+    fn no_program_is_started_once_the_card_s_deadline_has_passed() {
+        assert_eq!(in_time(None), Ok(()));
+        let passed = Instant::now();
+        assert_eq!(in_time(Some(passed)), Err(Failure::Timeout));
+        assert_eq!(in_time(Some(passed + Duration::from_secs(60))), Ok(()));
+        // Each reader, signed in, with curl and agy that leave a mark.
+        let home = tempfile::tempdir().unwrap();
+        let bin = home.path().join("bin");
+        let marks = home.path().join("marks");
+        fs::create_dir_all(home.path().join(".claude")).unwrap();
+        fs::create_dir_all(home.path().join(".gemini/antigravity-cli")).unwrap();
+        fs::create_dir_all(&bin).unwrap();
+        fs::create_dir_all(&marks).unwrap();
+        fs::write(
+            home.path().join(".claude/.credentials.json"),
+            r#"{"claudeAiOauth":{"accessToken":"token"}}"#,
+        )
+        .unwrap();
+        fs::write(
+            home.path().join(".gemini/antigravity-cli/antigravity-oauth-token"),
+            "",
+        )
+        .unwrap();
+        for program in ["curl", "agy"] {
+            let path = bin.join(program);
+            fs::write(
+                &path,
+                format!("#!/bin/sh\n: > '{}/{program}'\n", marks.display()),
+            )
+            .unwrap();
+            let mut permissions = fs::metadata(&path).unwrap().permissions();
+            std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
+            fs::set_permissions(&path, permissions).unwrap();
+        }
+        let env: Env = [
+            ("HOME".into(), home.path().into()),
+            ("PATH".into(), bin.clone().into()),
+        ]
+        .into_iter()
+        .collect();
+        let now = Utc::parse("2026-11-12T12:00:00Z").unwrap();
+        for (reader, provider) in [("claude-oauth-usage", "claude"), ("agy-usage", "gemini")] {
+            let readings = read_within(reader, provider, &env, now, Some(passed));
+            assert_eq!(
+                readings,
+                vec![Reading::Failure {
+                    at: now,
+                    provider: provider.into(),
+                    failure: "timeout".into(),
+                }]
+            );
+        }
+        assert_eq!(fs::read_dir(&marks).unwrap().count(), 0);
+        // Given time, each does start its program.
+        for (reader, provider) in [("claude-oauth-usage", "claude"), ("agy-usage", "gemini")] {
+            read_within(reader, provider, &env, now, None);
+        }
+        assert_eq!(fs::read_dir(&marks).unwrap().count(), 2);
+    }
 }

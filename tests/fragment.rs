@@ -127,7 +127,7 @@ fn the_fragment_has_the_capacity_rule() {
     let record = text.split_once("### Record first\n").unwrap().1;
     let record = squash(record.split("\n### ").next().unwrap()).to_lowercase();
     for source in [
-        "readings file",
+        "meters read out",
         "stores",
         "lines",
         "every open change with phase beads",
@@ -979,8 +979,8 @@ fn the_fragment_records_before_briefing_or_acting() {
     let text = squash(&read_fragment()).to_lowercase();
     for rule in [
         "record first",
-        "briefing is the stores and the readings file read out",
-        "nothing enters it that is not a record first",
+        "briefing is the stores and the meters read out",
+        "nothing enters it that is not a record first, or a meter as the card reads it",
         "a decision the operator gives the mayor",
         "on the bead it concerns",
         "before the mayor acts on it",

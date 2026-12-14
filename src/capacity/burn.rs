@@ -1,9 +1,37 @@
-//! Each meter's burn, worked from recorded readings alone.
+//! Each meter's burn, worked from its readings: the record's alone for the
+//! wake and the route tool, and for the card its own live readings, with the
+//! record's as their history.
 
 use crate::clock::Utc;
 
 use super::readings::Reading;
 use super::table::Table;
+
+/// How far from the card's time a live reading's gauge may be and still be
+/// the meter as it is now. A gauge answers within seconds of its read;
+/// Codex's is the newest report in its session files, which a running
+/// session renews within minutes.
+pub const NOW_SECONDS: u64 = 300;
+
+/// The least time the card draws a day's rate across. A reading is exact to
+/// about a point (agy answers from one of two snapshots about half a point
+/// apart, and percents are whole); across an hour, as the record's rule
+/// allows, a point's error can move a projection by tens of points, and
+/// across twelve hours by a few, more early in the week, when most of the
+/// window is still to come.
+pub const DAY_RATE_SECONDS: u64 = 12 * 3600;
+
+/// The rule by which a row's reading is judged current.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Age {
+    /// The record's, for the wake and the route tool: a reading is old when
+    /// the meter's run that took it is older than the table's `stale_hours`.
+    Record,
+    /// The card's: a reading is the meter now only when the card read it
+    /// itself, its gauge's own time is within [`NOW_SECONDS`] of the card's,
+    /// and its window has not reset since; any other is shown as of its time.
+    Now,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
@@ -28,7 +56,7 @@ pub struct Row {
     pub meter: String,
     pub state: State,
     pub percent: Option<u32>,
-    /// Fraction of the window elapsed at the run, from zero to one.
+    /// Fraction of the window elapsed at the time of `as_of`, from zero to one.
     pub gone: Option<f64>,
     pub projection: Option<i64>,
     pub spare: Option<i64>,
@@ -38,7 +66,9 @@ pub struct Row {
     /// The one use the city puts a meter within another to.
     pub purpose: Option<String>,
     pub resets_at: Option<Utc>,
-    /// The successful meter run's time, independent of the gauge's timestamp.
+    /// The time the percent is from: for [`rows`] the successful meter run's,
+    /// independent of the gauge's timestamp; for [`current`] the gauge's own,
+    /// and none where the gauge gives none.
     pub as_of: Option<Utc>,
     pub failure: Option<Failure>,
 }
@@ -47,7 +77,25 @@ pub struct Row {
 /// Provider order comes from the table; its main meter precedes scoped meters,
 /// and a meter within another follows the one it is part of.
 /// Previously observed providers absent from the table follow in name order.
+/// Each reading is judged by the record's rule: it is old when the meter's
+/// run that took it is older than the table's `stale_hours`.
 pub fn rows(table: &Table, readings: &[Reading], now: Utc) -> Vec<Row> {
+    rows_by(table, readings, None, now)
+}
+
+/// As [`rows`], for the card: `live` holds the card's own readings, taken
+/// now, and `history` the record's. Only a live reading can be the meter now
+/// (its gauge within [`NOW_SECONDS`] of now, its window not reset since);
+/// every other is shown as of its time, with nothing worked
+/// from it, and a provider's live failure is its failure now, whatever the
+/// record holds.
+pub fn current(table: &Table, history: &[Reading], live: &[Reading], now: Utc) -> Vec<Row> {
+    let readings: Vec<Reading> = history.iter().chain(live).cloned().collect();
+    rows_by(table, &readings, Some(live), now)
+}
+
+fn rows_by(table: &Table, readings: &[Reading], live: Option<&[Reading]>, now: Utc) -> Vec<Row> {
+    let age = if live.is_some() { Age::Now } else { Age::Record };
     let mut providers: Vec<&str> = table.providers.keys().map(String::as_str).collect();
     let extra: std::collections::BTreeSet<_> = readings
         .iter()
@@ -62,7 +110,8 @@ pub fn rows(table: &Table, readings: &[Reading], now: Utc) -> Vec<Row> {
     let mut result = Vec::new();
     for provider in providers {
         let mut meters = std::collections::BTreeMap::<&str, Meter>::new();
-        for reading in readings {
+        let history = readings.len() - live.map_or(0, <[Reading]>::len);
+        for (index, reading) in readings.iter().enumerate() {
             if let Reading::Meter {
                 at,
                 provider: owner,
@@ -70,25 +119,50 @@ pub fn rows(table: &Table, readings: &[Reading], now: Utc) -> Vec<Row> {
                 percent,
                 resets_at,
                 window_seconds,
-                ..
+                gauge_at,
             } = reading
                 && owner == provider
             {
+                let is_live = index >= history;
                 let value = Meter {
                     at: *at,
+                    when: age.time(*at, *gauge_at),
+                    live: is_live,
                     meter,
                     percent: *percent,
                     reset: *resets_at,
                     window: *window_seconds,
                 };
-                if meters.get(meter.as_str()).is_none_or(|old| old.at <= *at) {
+                // A live reading is newer than any in the record, whatever
+                // their times say.
+                if meters
+                    .get(meter.as_str())
+                    .is_none_or(|old| is_live || (!old.live && old.at <= *at))
+                {
                     meters.insert(meter, value);
                 }
             }
         }
-        let last_good = meters.values().map(|meter| meter.at).max();
-        let failure = provider_failure(provider, readings, last_good);
-        let longest = meters.values().filter_map(|meter| meter.window).max();
+        let recorded = &readings[..history];
+        let last_good = recorded
+            .iter()
+            .filter_map(|reading| match reading {
+                Reading::Meter { at, provider: owner, .. } if owner == provider => Some(*at),
+                _ => None,
+            })
+            .max();
+        let failure = match live {
+            None => provider_failure(provider, readings, last_good),
+            Some(live) => live_failure(provider, recorded, live, last_good, now),
+        };
+        // Under the card's rule the longest window is among the meters read
+        // now, so an old reading of a meter a read left out takes no word
+        // from one it gave.
+        let longest = meters
+            .values()
+            .filter(|meter| age == Age::Record || meter.current(table, now, age))
+            .filter_map(|meter| meter.window)
+            .max();
         let mut meters: Vec<_> = meters.into_values().collect();
         meters.sort_by_key(|meter| {
             let within = table.meters.get(meter.meter);
@@ -108,7 +182,7 @@ pub fn rows(table: &Table, readings: &[Reading], now: Utc) -> Vec<Row> {
             result.push(row);
         } else {
             for meter in meters {
-                let mut row = burn(table, readings, meter, longest, now);
+                let mut row = burn(table, readings, meter, longest, now, age);
                 row.failure = failure.clone();
                 result.push(row);
             }
@@ -117,13 +191,62 @@ pub fn rows(table: &Table, readings: &[Reading], now: Utc) -> Vec<Row> {
     result
 }
 
+impl Age {
+    /// The time a reading's percent is from, by this rule: under the card's,
+    /// its gauge's own, and a gauge that gives none is from no known time.
+    fn time(self, at: Utc, gauge_at: Option<Utc>) -> Option<Utc> {
+        match self {
+            Self::Record => Some(at),
+            Self::Now => gauge_at,
+        }
+    }
+
+    /// The least time, in seconds, a day's rate is drawn across.
+    fn day_span(self) -> u64 {
+        match self {
+            Self::Record => 3600,
+            Self::Now => DAY_RATE_SECONDS,
+        }
+    }
+
+    /// How old, in seconds, a reading may be and still be current.
+    fn limit(self, table: &Table) -> u64 {
+        match self {
+            Self::Record => table.stale_hours.saturating_mul(3600),
+            Self::Now => NOW_SECONDS,
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Meter<'a> {
+    /// The meter's run that took the reading, which orders the readings.
     at: Utc,
+    /// The time its percent is from, by the rule the rows are judged by.
+    when: Option<Utc>,
+    /// Whether the card read it now.
+    live: bool,
     meter: &'a str,
     percent: u32,
     reset: Option<Utc>,
     window: Option<u64>,
+}
+
+impl Meter<'_> {
+    /// Whether the reading is current against now by the rule: under the
+    /// card's, only a reading it took now, its gauge within the limit of now
+    /// either way, of a window whose reset is after both.
+    fn current(&self, table: &Table, now: Utc, age: Age) -> bool {
+        match (age, self.when) {
+            (Age::Record, Some(when)) => now.0.saturating_sub(when.0) <= age.limit(table),
+            (Age::Now, Some(when)) => {
+                self.live
+                    && now.0.abs_diff(when.0) <= age.limit(table)
+                    && self.reset.is_some_and(|reset| reset > now && reset > when)
+            }
+            (_, None) => false,
+        }
+    }
 }
 
 /// A meter's name on the card: a scoped meter's scope, or its provider's
@@ -184,12 +307,44 @@ fn provider_failure(
     })
 }
 
+/// A provider's failure on the card: its live read's, if that failed, since
+/// the first failure the record holds after its last good reading, or now,
+/// the time the card is put together.
+/// A live read that succeeded clears any failure the record holds.
+fn live_failure(
+    provider: &str,
+    recorded: &[Reading],
+    live: &[Reading],
+    last_good: Option<Utc>,
+    now: Utc,
+) -> Option<Failure> {
+    let mut owned = live.iter().filter(|reading| match reading {
+        Reading::Meter { provider: owner, .. } | Reading::Failure { provider: owner, .. } => {
+            owner == provider
+        }
+    });
+    let Some(first) = owned.next() else {
+        // The card did not read this provider: the record's failure stands.
+        return provider_failure(provider, recorded, last_good);
+    };
+    let Reading::Failure { failure, .. } = first else {
+        return None;
+    };
+    let since = provider_failure(provider, recorded, last_good)
+        .map_or(now, |earlier| earlier.since.min(now));
+    Some(Failure {
+        kind: failure.clone(),
+        since,
+    })
+}
+
 fn burn(
     table: &Table,
     readings: &[Reading],
     meter: Meter<'_>,
     longest: Option<u64>,
     now: Utc,
+    age: Age,
 ) -> Row {
     let mut row = empty_row(meter.meter);
     let within = table.meters.get(meter.meter);
@@ -198,11 +353,13 @@ fn burn(
     row.state = State::Fresh;
     row.percent = Some(meter.percent);
     row.resets_at = meter.reset;
-    row.as_of = Some(meter.at);
-    if now.0.saturating_sub(meter.at.0) > table.stale_hours.saturating_mul(3600) {
+    row.as_of = meter.when;
+    // Nothing is worked from a reading that is not current against now.
+    let current = meter.current(table, now, age);
+    let Some(when) = meter.when.filter(|_| current) else {
         row.state = State::Old;
         return row;
-    }
+    };
     let (Some(reset), Some(window)) = (meter.reset, meter.window) else {
         return row;
     };
@@ -212,10 +369,10 @@ fn burn(
     let Some(start) = reset.0.checked_sub(window) else {
         return row;
     };
-    let Some(elapsed) = meter.at.0.checked_sub(start) else {
+    let Some(elapsed) = when.0.checked_sub(start) else {
         return row;
     };
-    let Some(remaining) = reset.0.checked_sub(meter.at.0) else {
+    let Some(remaining) = reset.0.checked_sub(when.0) else {
         return row;
     };
     let gone = elapsed as f64 / window as f64;
@@ -227,6 +384,8 @@ fn burn(
         return row;
     }
     let window_rate = meter.percent as f64 / elapsed as f64;
+    // The day's rate is drawn across the rule's span at least, so that a
+    // reading's own error of about a point moves it less.
     let oldest = readings
         .iter()
         .filter_map(|reading| match reading {
@@ -235,20 +394,21 @@ fn burn(
                 meter: name,
                 percent,
                 resets_at: Some(old_reset),
+                gauge_at,
                 ..
-            } if name == meter.meter
-                && old_reset.0.abs_diff(reset.0) <= 60
-                && at.0 >= meter.at.0.saturating_sub(86_400)
-                && *at <= meter.at =>
-            {
-                Some((*at, *percent))
+            } if name == meter.meter && old_reset.0.abs_diff(reset.0) <= 60 => {
+                let then = age.time(*at, *gauge_at)?;
+                (then.0 >= when.0.saturating_sub(86_400) && then <= when)
+                    .then_some((then, *percent))
             }
             _ => None,
         })
-        .min_by_key(|(at, _)| *at);
+        .min_by_key(|(then, _)| *then);
     let day_rate = match oldest {
-        Some((at, percent)) if elapsed >= 86_400 && meter.at.0 - at.0 >= 3600 => {
-            (f64::from(meter.percent) - f64::from(percent)) / (meter.at.0 - at.0) as f64
+        Some((then, percent)) if elapsed >= 86_400 && when.0 - then.0 >= age.day_span() => {
+            let rate = (f64::from(meter.percent) - f64::from(percent)) / (when.0 - then.0) as f64;
+            // Use within a window never falls; a fall is a reading's error.
+            if age == Age::Now { rate.max(0.0) } else { rate }
         }
         _ => window_rate,
     };
@@ -374,7 +534,7 @@ use = "design"
             percent,
             resets_at: Some(reset),
             window_seconds: Some(window),
-            gauge_at: None,
+            gauge_at: Some(at),
         }
     }
 
@@ -801,6 +961,273 @@ use = "design"
             assert_eq!(row.resets_at, reset);
             no_computation(&row);
         }
+    }
+
+    fn gauged(meter: &str, elapsed: u64, gauge: u64, percent: u32) -> Reading {
+        let mut reading = weekly(meter, elapsed, percent);
+        if let Reading::Meter { gauge_at, .. } = &mut reading {
+            *gauge_at = Some(START.plus(gauge));
+        }
+        reading
+    }
+
+    /// Claude's weekly meter as a gauge that gives no time of its own.
+    fn undated(elapsed: u64, percent: u32) -> Reading {
+        let mut reading = weekly("claude", elapsed, percent);
+        if let Reading::Meter { gauge_at, .. } = &mut reading {
+            *gauge_at = None;
+        }
+        reading
+    }
+
+    fn only_now(history: &[Reading], live: &[Reading], now: Utc) -> Row {
+        let mut result = current(&table(), history, live, now);
+        assert_eq!(result.len(), 1);
+        result.remove(0)
+    }
+
+    #[test]
+    fn the_card_s_reading_of_now_is_worked_against_now() {
+        // The record's newest reading is a day old; the card's own, taken
+        // now, is the meter now, and the day's rate runs between the two.
+        let now = START.plus(5 * DAY);
+        let row = only_now(
+            &[weekly("claude", 4 * DAY, 60)],
+            &[gauged("claude", 5 * DAY, 5 * DAY, 70)],
+            now,
+        );
+        assert_eq!(row.state, State::Fresh);
+        assert_eq!(row.as_of, Some(now));
+        assert_eq!(row.percent, Some(70));
+        assert_eq!(row.projection, Some(94));
+        assert_eq!(row.spare, Some(1));
+    }
+
+    #[test]
+    fn no_recorded_reading_is_the_meter_now_however_recent() {
+        // The record's rule held a reading of 19:01 current at 19:46; the
+        // card holds none of the record's current, even one a second old.
+        let at = START.plus(5 * DAY);
+        let history = [gauged("claude", 5 * DAY, 5 * DAY, 70)];
+        assert_eq!(only(&history, at.plus(NOW_SECONDS + 1)).state, State::Fresh);
+        for now in [at, at.plus(1), at.plus(NOW_SECONDS + 1)] {
+            let row = only_now(&history, &[], now);
+            assert_eq!(row.state, State::Old);
+            assert_eq!(row.as_of, Some(at));
+            assert_eq!(row.percent, Some(70));
+            no_computation(&row);
+        }
+    }
+
+    #[test]
+    fn the_card_judges_a_live_reading_by_its_gauge_s_time_not_its_run_s() {
+        // A run now that finds Codex's newest report an hour old reads the
+        // meter as it was an hour ago.
+        let now = START.plus(5 * DAY);
+        let row = only_now(&[], &[gauged("claude", 5 * DAY, 5 * DAY - 3600, 70)], now);
+        assert_eq!(row.state, State::Old);
+        assert_eq!(row.as_of, Some(START.plus(5 * DAY - 3600)));
+        no_computation(&row);
+        // Within the limit the window's figures are worked at the gauge's time.
+        let row = only_now(&[], &[gauged("claude", 5 * DAY, 5 * DAY - 60, 70)], now);
+        assert_eq!(row.state, State::Fresh);
+        assert_eq!(row.as_of, Some(START.plus(5 * DAY - 60)));
+        assert!((row.gone.unwrap() - (5.0 * 86_400.0 - 60.0) / WEEK as f64).abs() < 1e-10);
+        // A gauge from ahead of the card's time by more is not now either.
+        let row = only_now(
+            &[],
+            &[gauged("claude", 5 * DAY, 5 * DAY + NOW_SECONDS + 1, 70)],
+            now,
+        );
+        assert_eq!(row.state, State::Old);
+        // A live gauge that gives no time is from no known time.
+        let row = only_now(&[], &[undated(5 * DAY, 70)], now);
+        assert_eq!(row.state, State::Old);
+        assert_eq!(row.as_of, None);
+        no_computation(&row);
+    }
+
+    #[test]
+    fn a_live_reading_of_a_window_that_has_reset_since_is_not_the_meter_now() {
+        let reset = START.plus(WEEK);
+        let row = only_now(
+            &[],
+            &[gauged("claude", WEEK + 60, WEEK - 60, 99)],
+            reset.plus(60),
+        );
+        assert_eq!(row.state, State::Old);
+        assert_eq!(row.as_of, Some(START.plus(WEEK - 60)));
+        no_computation(&row);
+        // Nor is one with no reset, such as the zero Codex's reader gives a
+        // window that has reset since its last report: it is from its time.
+        let mut empty = gauged("claude", WEEK + 60, WEEK, 0);
+        if let Reading::Meter { resets_at, .. } = &mut empty {
+            *resets_at = None;
+        }
+        let row = only_now(&[], &[empty], reset.plus(60));
+        assert_eq!(row.state, State::Old);
+        assert_eq!(row.as_of, Some(reset));
+    }
+
+    #[test]
+    fn a_gauge_at_or_past_its_window_s_reset_is_not_the_meter_now() {
+        // A gauge's clock a minute ahead of the card's, past a reset still
+        // to come by the card's: the reading is of a window gone.
+        let now = START.plus(WEEK - 30);
+        let row = only_now(&[], &[gauged("claude", WEEK - 30, WEEK + 30, 99)], now);
+        assert_eq!(row.state, State::Old);
+        no_computation(&row);
+    }
+
+    #[test]
+    fn a_recorded_reading_with_no_gauge_time_is_from_no_known_time() {
+        // Codex's reader takes a report with no time of its own; the record
+        // keeps it undated, and the card neither shows the meter's run's time
+        // for it nor draws the day's rate from it.
+        let now = START.plus(5 * DAY);
+        let row = only_now(&[undated(4 * DAY, 60)], &[failure(now, "timeout")], now);
+        assert_eq!(row.state, State::Old);
+        assert_eq!(row.as_of, None);
+        let row = only_now(
+            &[undated(4 * DAY + DAY / 2, 69)],
+            &[gauged("claude", 5 * DAY, 5 * DAY, 70)],
+            now,
+        );
+        let alone = only_now(&[], &[gauged("claude", 5 * DAY, 5 * DAY, 70)], now);
+        assert_eq!(row.state, State::Fresh);
+        assert_eq!(row.projection, alone.projection);
+    }
+
+    #[test]
+    fn an_old_reading_of_a_meter_the_read_left_out_takes_no_word_from_one_it_gave() {
+        // The record's month-old reading of a meter within Claude has a
+        // window longer than the one the card reads now.
+        let now = START.plus(5 * DAY);
+        let longer = reading(
+            "claude:Fable",
+            START.plus(DAY),
+            20,
+            START.plus(WEEK + DAY),
+            WEEK + DAY,
+        );
+        let rows = current(
+            &table(),
+            &[longer],
+            &[gauged("claude", 5 * DAY, 5 * DAY, 70)],
+            now,
+        );
+        let claude = rows.iter().find(|row| row.meter == "claude").unwrap();
+        assert_eq!(claude.state, State::Fresh);
+        assert!(claude.word.is_some(), "{claude:?}");
+        let fable = rows.iter().find(|row| row.meter == "claude:Fable").unwrap();
+        assert_eq!(fable.state, State::Old);
+    }
+
+    #[test]
+    fn a_read_that_is_the_first_to_fail_fails_as_of_the_card_s_time() {
+        // The read was started seconds before the card was put together.
+        let now = START.plus(5 * DAY);
+        let row = only_now(
+            &[gauged("claude", 4 * DAY, 4 * DAY, 60)],
+            &[failure(START.plus(5 * DAY - 10), "timeout")],
+            now,
+        );
+        assert_eq!(row.failure.map(|failure| failure.since), Some(now));
+    }
+
+    #[test]
+    fn a_read_that_fails_now_shows_the_record_s_last_as_of_its_time_and_the_failure() {
+        let at = START.plus(5 * DAY);
+        // The live failure stands whatever the record holds, even a good
+        // reading of the same second.
+        for now in [at, at.plus(3600)] {
+            let row = only_now(
+                &[gauged("claude", 5 * DAY, 5 * DAY, 70)],
+                &[failure(now, "timeout")],
+                now,
+            );
+            assert_eq!(row.state, State::Old);
+            assert_eq!(row.as_of, Some(at));
+            assert_eq!(
+                row.failure,
+                Some(Failure {
+                    kind: "timeout".into(),
+                    since: now
+                })
+            );
+            no_computation(&row);
+        }
+        // A failure the meter recorded since its last reading is where the
+        // failure began.
+        let now = at.plus(3600);
+        let row = only_now(
+            &[
+                weekly("claude", 5 * DAY, 70),
+                failure(at.plus(600), "unreachable"),
+            ],
+            &[failure(now, "timeout")],
+            now,
+        );
+        assert_eq!(
+            row.failure,
+            Some(Failure {
+                kind: "timeout".into(),
+                since: at.plus(600)
+            })
+        );
+    }
+
+    #[test]
+    fn a_live_reading_clears_the_record_s_failure_and_a_meter_it_omits_is_old() {
+        let at = START.plus(5 * DAY);
+        let now = at.plus(3600);
+        let mut table = table();
+        table.meters.clear();
+        let result = current(
+            &table,
+            &[
+                weekly("claude", 5 * DAY, 70),
+                gauged("claude:Fable", 5 * DAY, 5 * DAY, 40),
+                failure(at.plus(600), "unreachable"),
+            ],
+            &[gauged("claude", 5 * DAY + 3600, 5 * DAY + 3600, 72)],
+            now,
+        );
+        assert_eq!(result.len(), 2);
+        assert_eq!(result[0].state, State::Fresh);
+        assert_eq!(result[0].percent, Some(72));
+        assert_eq!(result[0].failure, None);
+        assert_eq!(result[1].meter, "claude:Fable");
+        assert_eq!(result[1].state, State::Old);
+        assert_eq!(result[1].as_of, Some(at));
+        no_computation(&result[1]);
+    }
+
+    #[test]
+    fn a_snapshot_s_point_does_not_swing_the_projection() {
+        // agy answers from one of two snapshots; a point between two reads an
+        // hour apart moves the projection by about that point, not by tens.
+        let now = START.plus(5 * DAY);
+        let history = [gauged("claude", 5 * DAY - 3600, 5 * DAY - 3600, 70)];
+        let low = only_now(&history, &[gauged("claude", 5 * DAY, 5 * DAY, 70)], now);
+        let high = only_now(&history, &[gauged("claude", 5 * DAY, 5 * DAY, 71)], now);
+        assert_eq!(low.projection, Some(98));
+        assert_eq!(high.projection, Some(99));
+    }
+
+    #[test]
+    fn the_card_draws_the_day_s_rate_across_twelve_hours_at_least() {
+        let now = START.plus(5 * DAY);
+        let live = [gauged("claude", 5 * DAY, 5 * DAY, 70)];
+        let at = |seconds| [gauged("claude", seconds, seconds, 69)];
+        let row = only_now(&at(5 * DAY - DAY_RATE_SECONDS), &live, now);
+        assert_eq!(row.projection, Some(86));
+        let row = only_now(&at(5 * DAY - DAY_RATE_SECONDS + 1), &live, now);
+        assert_eq!(row.projection, Some(98));
+        // A reading below the record's is its own error, not a fall in use.
+        let history = [gauged("claude", 4 * DAY, 4 * DAY, 71)];
+        let row = only_now(&history, &live, now);
+        assert_eq!(row.projection, Some(84));
     }
 
     #[test]

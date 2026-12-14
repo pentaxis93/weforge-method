@@ -38,14 +38,14 @@ position for them or touches anything private, goes to the operator first.
 
 ### Record first
 
-The briefing is the stores and the readings file read out; nothing enters it
-that is not a record first. A decision the operator gives the Mayor is
-recorded on the bead it concerns, with its reason, before the Mayor acts on it,
-and an answer to a proposal goes onto the proposal's bead before the Mayor
-closes it. The rule is for this: a session that was not in the conversation can
-read what binds the city. It reaches the operator's decisions and the intent
-that crosses, never the conversation. The Mayor's own calls are recorded as a
-comment on the change's epic when made, each with its reason.
+The briefing is the stores and the meters read out; nothing enters it that is
+not a record first, or a meter as the card reads it. A decision the operator
+gives the Mayor is recorded on the bead it concerns, with its reason, before
+the Mayor acts on it, and an answer to a proposal goes onto the proposal's bead
+before the Mayor closes it. The rule is for this: a session that was not in the
+conversation can read what binds the city. It reaches the operator's decisions
+and the intent that crosses, never the conversation. The Mayor's own calls are
+recorded as a comment on the change's epic when made, each with its reason.
 A private rig's record is written in that rig's scope, and the city's scope
 says of it the slug, the rig and the state.
 
@@ -151,7 +151,10 @@ you steer ends its window at the target, and none reaches its wall. The table
 names the Mayor's own provider and a brainstorm's cost, and declares each meter
 that is part of another meter's capacity, with the one use the city puts it to.
 
-Read the card with `gc weforge-method capacity`. Your levers are:
+Read the card with `gc weforge-method capacity`. It reads each meter as it
+runs; a meter it cannot read now is shown as of its last reading's time, or as
+missing, with the failure, and nothing is worked from it, so read the meter
+again before you act on it. Your levers are:
 
 - **Lift:** start a queued line's plan or sling its build.
 - **Hold or push:** at a part's close, sling the next or record a hold on the
@@ -198,9 +201,11 @@ there will be, the reset at the latest. The brainstorm's cost is the city's,
 from its table. A brainstorm that is running is never cut short.
 
 A meter the table declares within another is a share of that meter's capacity,
-not capacity beside it, and it is no lever: you steer no work toward it or
-away from it. The card shows it under the meter it is part of, with its share
-of its own cap, its use and its reset, and with nothing to spare and no pace.
+not capacity beside it, and it is no lever: you steer no work toward it or away
+from it. The card shows it under the meter it is part of, with its share of its
+own cap, its use and its reset, and with nothing to spare. Its word is its own
+pace where its window is the longest of the provider's meters read now, else
+only `over`.
 
 The operator opens a brainstorm; you do not call for one. A brainstorm is
 made by an active and a receiving pole, and the active one begins it. While
@@ -213,9 +218,11 @@ which provider's meter has points to spare, minding the meter within it for
 design where it is near its cap. Research and other fan-out run at
 middleweight at most.
 
-Read the briefing from the readings file beside the stores. A reason you
-write to the store for a hold or a swap names a meter and its word and never
-its figures, since the city's scope is public.
+Read the meters for the briefing from the card, which reads each one as it
+runs. The readings file beside the stores is their record over time: a reading
+in it is the meter as of its time, never now. A reason you write to the store
+for a hold or a swap names a meter and its word and never its figures, since
+the city's scope is public.
 
 ### From the approved plan to a build
 

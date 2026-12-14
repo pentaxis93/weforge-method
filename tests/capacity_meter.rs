@@ -466,8 +466,15 @@ fn incomplete_or_wrongly_typed_limits_are_shape() {
 #[test]
 fn curl_failing_is_unreachable() {
     let mut t = MeterTest::claude();
-    t.answer(json!({"stderr": "connection failed", "code": 28}));
+    t.answer(json!({"stderr": "connection failed", "code": 7}));
     t.failure(&t.run(), "unreachable");
+}
+
+#[test]
+fn curl_stopped_at_its_own_time_is_a_timeout() {
+    let mut t = MeterTest::claude();
+    t.answer(json!({"stderr": "operation timed out", "code": 28}));
+    t.failure(&t.run(), "timeout");
 }
 
 #[test]
@@ -590,7 +597,7 @@ fn what_curl_echoes_reaches_no_text() {
                 "the bound must stop curl before its answer"
             );
         }
-        t.failure(&output, "unreachable");
+        t.failure(&output, if slow { "timeout" } else { "unreachable" });
         assert!(!String::from_utf8_lossy(&output.stdout).contains("73"));
         assert!(!String::from_utf8_lossy(&output.stderr).contains("73"));
         assert!(!json!(t.readings()).to_string().contains("73"));
@@ -678,9 +685,10 @@ fn a_passed_codex_reset_is_an_empty_window() {
         t.readings(),
         vec![
             json!({"at": NOW, "provider": "codex", "meter": "codex", "percent": 0,
-        "window_seconds": 604800, "gauge_at": "2026-11-12T21:59:00Z"})
+        "window_seconds": 604800, "gauge_at": NOW})
         ]
     );
+    // Its zero is from the reset, not from the report of 99 before it.
 }
 
 #[test]
@@ -940,7 +948,7 @@ fn a_slow_agy_is_stopped_at_its_bound() {
     let started = Instant::now();
     let output = t.run();
     assert!(started.elapsed() < Duration::from_secs(2));
-    gemini_failure(&t, &output, "unreachable");
+    gemini_failure(&t, &output, "timeout");
 }
 
 #[test]

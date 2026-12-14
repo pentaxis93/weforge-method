@@ -48,9 +48,38 @@ standing = ["gpt-6.1-sol", "claude-opus-5-5"]
 effort = { claude = "high", codex = "medium" }
 "#;
 
+/// The card's time, and the reset of the week every meter is in.
+const NOW: &str = "2026-11-12T12:00:00Z";
+const RESET: &str = "2026-11-14T12:00:00Z";
+/// The arguments the Claude reader runs `curl` with against the tests' address.
+const CURL_ARGS: [&str; 12] = [
+    "--silent",
+    "--show-error",
+    "--fail-with-body",
+    "--max-time",
+    "30",
+    "--config",
+    "-",
+    "-H",
+    "anthropic-beta: oauth-2025-04-20",
+    "-w",
+    "\\n%{http_code}",
+    "http://capacity.test/api/oauth/usage",
+];
+const AGY_ARGS: [&str; 6] = [
+    "--output-format",
+    "json",
+    "--log-file",
+    "/dev/null",
+    "-p",
+    "/usage",
+];
+
 struct CardCity {
     h: Harness,
     city: PathBuf,
+    /// The home the card's readers find their sign-ins and Codex's sessions in.
+    home: PathBuf,
     answers: PathBuf,
     proc: PathBuf,
 }
@@ -61,6 +90,23 @@ impl CardCity {
         h.link("gc");
         h.link("claude");
         h.link("codex");
+        // The card reads each meter now: its readers run these doubles, with
+        // a home of the test's own, and never the host's.
+        h.link("curl");
+        h.link("agy");
+        let home = h.root.path().join("home");
+        fs::create_dir_all(home.join(".claude")).unwrap();
+        fs::write(
+            home.join(".claude/.credentials.json"),
+            json!({"claudeAiOauth": {"accessToken": "sk-ant-oat01-made-up-for-tests"}}).to_string(),
+        )
+        .unwrap();
+        fs::create_dir_all(home.join(".gemini/antigravity-cli")).unwrap();
+        fs::write(
+            home.join(".gemini/antigravity-cli/antigravity-oauth-token"),
+            "made-up",
+        )
+        .unwrap();
         let city = h.root.path().join("city");
         fs::create_dir(&city).unwrap();
         fs::write(city.join("capacity.toml"), TABLE).unwrap();
@@ -74,7 +120,8 @@ impl CardCity {
                     "meter":meter,
                     "percent":70,
                     "resets_at":"2026-11-14T12:00:00Z",
-                    "window_seconds":604800
+                    "window_seconds":604800,
+                    "gauge_at":"2026-11-12T12:00:00Z"
                 })
                 .to_string()
             })
@@ -138,12 +185,77 @@ impl CardCity {
         .unwrap();
         Self::process(&proc, 524, 1, "nix-daemon");
         Self::process(&proc, 900, 524, "nix-daemon");
-        Self {
+        let city = Self {
             h,
             city,
+            home,
             answers,
             proc,
+        };
+        // Now, the meters read as the record's newest readings do.
+        city.claude_now(&[(None, 70), (Some("Fable"), 70)]);
+        city.codex_now(70, NOW);
+        city
+    }
+
+    /// The tool's answer to `argv`.
+    fn stub(&self, tool: &str, argv: &[&str], answer: Value) {
+        let mut fixture: Value = serde_json::from_slice(&fs::read(&self.answers).unwrap()).unwrap();
+        fixture[json!([tool, argv]).to_string()] = json!([answer]);
+        fs::write(&self.answers, fixture.to_string()).unwrap();
+    }
+
+    /// Claude's usage endpoint answers now with these meters, the provider's
+    /// own (`None`) or one scoped to a model, in the week that resets at
+    /// `RESET`.
+    fn claude_now(&self, meters: &[(Option<&str>, u32)]) {
+        let limits: Vec<_> = meters
+            .iter()
+            .map(|(model, percent)| match model {
+                None => json!({"kind": "weekly_all", "percent": percent, "resets_at": RESET}),
+                Some(name) => json!({"kind": "weekly_scoped", "percent": percent,
+                    "resets_at": RESET, "scope": {"model": {"display_name": name}}}),
+            })
+            .collect();
+        let body = json!({"limits": limits, "seven_day_breakdown": {
+            "window_started_at": "2026-11-07T12:00:00Z", "as_of": NOW}});
+        self.claude_answers(json!({"stdout": format!("{body}\n200")}));
+    }
+
+    /// Claude's reader gets `answer` from `curl`.
+    fn claude_answers(&self, answer: Value) {
+        self.stub("curl", &CURL_ARGS, answer);
+    }
+
+    /// Codex's newest report, at `at`, says `percent` of its week is used.
+    fn codex_now(&self, percent: u32, at: &str) {
+        let dir = self.home.join(".codex/sessions/2026/11/12");
+        fs::create_dir_all(&dir).unwrap();
+        let reset = weforge_method::clock::Utc::parse(RESET).unwrap().0;
+        let event = json!({"timestamp": at, "type": "event_msg", "payload": {
+        "type": "token_count", "rate_limits": {
+            "primary": {"used_percent": percent, "resets_at": reset, "window_minutes": 10080}
+        }}});
+        fs::write(dir.join("session.jsonl"), event.to_string() + "\n").unwrap();
+    }
+
+    /// agy reads Gemini's week and five hours with these shares used.
+    fn gemini_now(&self, week: (u32, &str), five: (u32, &str)) {
+        let mut body: Value =
+            serde_json::from_str(include_str!("fixtures/capacity/agy-usage.json")).unwrap();
+        for bucket in body["command"]["data"]["groups"][0]["buckets"]
+            .as_array_mut()
+            .unwrap()
+        {
+            let (used, reset) = if bucket["id"] == "gemini-weekly" {
+                week
+            } else {
+                five
+            };
+            bucket["remaining_fraction"] = json!(1.0 - f64::from(used) / 100.0);
+            bucket["reset_time"] = json!(reset);
         }
+        self.stub("agy", &AGY_ARGS, json!({"stdout": body.to_string()}));
     }
 
     /// Add a process to the host's table.
@@ -154,17 +266,26 @@ impl CardCity {
     }
 
     fn card(&self, args: &[&str]) -> Output {
+        self.card_with(args, &[])
+    }
+
+    /// The card, with these variables set beside the test's own.
+    fn card_with(&self, args: &[&str], vars: &[(&str, &str)]) -> Output {
         Command::new(env!("CARGO_BIN_EXE_weforge-capacity"))
             .arg("card")
             .args(args)
             .current_dir(&self.city)
             .env_clear()
             .envs(self.h.env())
+            .env("HOME", &self.home)
+            .env("CODEX_HOME", self.home.join(".codex"))
+            .env("WEFORGE_CAPACITY_CLAUDE_URL", "http://capacity.test")
             .env("GC_CITY", &self.city)
-            .env("WEFORGE_NOW", "2026-11-12T12:00:00Z")
+            .env("WEFORGE_NOW", NOW)
             .env("WEFORGE_PROC", &self.proc)
             .env("STUB_FIXTURE", &self.answers)
             .env("STUB_LOG", &self.h.log)
+            .envs(vars.iter().copied())
             .output()
             .unwrap()
     }
@@ -213,7 +334,7 @@ fn the_card_has_the_spec_s_blocks_in_order() {
         headers,
         ["Queues", "Pipeline", "Burn", "Routes", "Running", "Machine"]
     );
-    assert!(text.contains("Burn      used / window gone → at reset · to spare"));
+    assert!(text.contains("Burn      used now / window gone → at reset · to spare"));
     assert!(
         text.contains(
             "Running   builds 0 · hands 0 · brainstorms 0\n\
@@ -429,47 +550,168 @@ fn no_store_id_is_printed() {
     }
 }
 
+/// The text card's row of a top-level meter.
+fn burn_row(text: &str, label: &str) -> String {
+    text.lines()
+        .find(|line| line.trim_start().starts_with(label))
+        .unwrap_or_else(|| panic!("no {label} row: {text}"))
+        .to_owned()
+}
+
 #[test]
-fn an_old_reading_is_shown_with_its_time_and_nothing_computed() {
+fn a_meter_that_cannot_be_read_now_shows_the_record_s_last_as_of_its_time() {
+    // The record's newest reading of Claude is from 08:00, and its read now
+    // fails: the card shows that reading as of its time, says the read
+    // failed, and works nothing from it.
     for args in [vec![], vec!["--json"]] {
         let city = CardCity::new();
         fs::write(
             city.city.join("state/readings.jsonl"),
             json!({
                 "at":"2026-11-12T08:00:00Z", "provider":"claude", "meter":"claude", "percent":70,
-                "resets_at":"2026-11-14T12:00:00Z", "window_seconds":604800
+                "resets_at":RESET, "window_seconds":604800, "gauge_at":"2026-11-12T08:00:00Z"
             })
             .to_string()
                 + "\n",
         )
         .unwrap();
+        city.claude_answers(json!({"stderr": "connection failed", "code": 7}));
         let text = successful(city.card(&args));
         if args.is_empty() {
-            let row = text
-                .lines()
-                .find(|l| l.trim_start().starts_with("Claude"))
-                .unwrap();
+            let row = burn_row(&text, "Claude");
             assert!(
-                row.contains("70%") && row.contains("as of Thu 08:00Z"),
+                row.ends_with("70%  as of Thu 08:00Z · unreachable now"),
                 "{row}"
             );
-            assert!(
-                !row.contains('→')
-                    && !row.contains("ahead")
-                    && !row.contains("on pace")
-                    && !row.contains(" · "),
-                "{row}"
-            );
+            assert!(!row.contains('→') && !row.contains("ahead"), "{row}");
         } else {
             let value: Value = serde_json::from_str(&text).unwrap();
             let row = &value["burn"][0];
             assert_eq!(row["state"], "old");
             assert_eq!(row["as_of"], "2026-11-12T08:00:00Z");
+            assert_eq!(row["failure"], json!({"kind": "unreachable", "since": NOW}));
             for key in ["gone", "projection", "spare", "word"] {
                 assert!(row[key].is_null(), "computed {key}");
             }
         }
     }
+}
+
+#[test]
+fn a_reading_of_an_hour_ago_is_not_shown_as_now() {
+    // Within the record's two stale hours, but not the meter now: a reading
+    // of 11:00 read at 12:00 is shown as of 11:00, never as the present, and
+    // nothing is worked from it.
+    let city = CardCity::new();
+    fs::write(
+        city.city.join("state/readings.jsonl"),
+        json!({
+            "at":"2026-11-12T11:00:00Z", "provider":"claude", "meter":"claude", "percent":40,
+            "resets_at":RESET, "window_seconds":604800, "gauge_at":"2026-11-12T11:00:00Z"
+        })
+        .to_string()
+            + "\n",
+    )
+    .unwrap();
+    city.claude_answers(json!({"stdout": "{}\n500", "code": 22}));
+    let row = burn_row(&successful(city.card(&[])), "Claude");
+    assert_eq!(row, "  Claude   40%  as of Thu 11:00Z · http-500 now");
+}
+
+#[test]
+fn a_meter_with_no_reading_shows_its_failure_now_or_since_it_began() {
+    let city = CardCity::new();
+    fs::write(city.city.join("state/readings.jsonl"), "").unwrap();
+    city.claude_answers(json!({"stdout": "{}\n500", "code": 22}));
+    let row = burn_row(&successful(city.card(&[])), "Claude");
+    assert!(row.ends_with("Claude  missing: http-500 now"), "{row}");
+    let city = CardCity::new();
+    fs::write(
+        city.city.join("state/readings.jsonl"),
+        json!({"at":"2026-11-12T11:00:00Z", "provider":"claude", "failure":"unreachable"})
+            .to_string()
+            + "\n",
+    )
+    .unwrap();
+    city.claude_answers(json!({"stdout": "{}\n500", "code": 22}));
+    let row = burn_row(&successful(city.card(&[])), "Claude");
+    assert!(row.ends_with("Claude  missing: http-500 since Thu 11:00Z"), "{row}");
+}
+
+#[test]
+fn a_reading_a_week_old_is_shown_with_its_date() {
+    let city = CardCity::new();
+    fs::write(
+        city.city.join("state/readings.jsonl"),
+        json!({
+            "at":"2026-11-04T12:00:00Z", "provider":"claude", "meter":"claude", "percent":40,
+            "resets_at":"2026-11-07T12:00:00Z", "window_seconds":604800,
+            "gauge_at":"2026-11-04T12:00:00Z"
+        })
+        .to_string()
+            + "\n",
+    )
+    .unwrap();
+    city.claude_answers(json!({"stdout": "{}\n500", "code": 22}));
+    let row = burn_row(&successful(city.card(&[])), "Claude");
+    assert!(
+        row.ends_with("40%  as of 2026-11-04 Wed 12:00Z · http-500 now"),
+        "{row}"
+    );
+}
+
+#[test]
+fn a_meter_read_now_is_shown_now_whatever_the_record_holds() {
+    // The record's newest reading says 40%, an hour ago; the read now says
+    // 80%, and the card's figures are the read's, worked against now, with
+    // the day's rate from the record's reading of a day ago.
+    let city = CardCity::new();
+    let readings: Vec<_> = [("2026-11-11T12:00:00Z", 60), ("2026-11-12T11:00:00Z", 40)]
+        .into_iter()
+        .map(|(at, percent)| {
+            json!({"at":at, "provider":"claude", "meter":"claude", "percent":percent,
+                "resets_at":RESET, "window_seconds":604800, "gauge_at":at})
+            .to_string()
+        })
+        .collect();
+    fs::write(
+        city.city.join("state/readings.jsonl"),
+        readings.join("\n") + "\n",
+    )
+    .unwrap();
+    city.claude_now(&[(None, 80)]);
+    let row = burn_row(&successful(city.card(&[])), "Claude");
+    assert_eq!(
+        row,
+        "  Claude   80% / 71% → 116% · -21   over      resets Sat 12:00Z"
+    );
+}
+
+#[test]
+fn a_read_that_runs_past_its_bound_shows_as_a_timeout() {
+    let city = CardCity::new();
+    city.claude_answers(json!({"stdout": "{}\n200", "sleep_secs": 3}));
+    let started = std::time::Instant::now();
+    let output = city.card_with(&[], &[("WEFORGE_CAPACITY_CLAUDE_TIMEOUT_MS", "200")]);
+    assert!(started.elapsed() < std::time::Duration::from_secs(3));
+    let row = burn_row(&successful(output), "Claude");
+    // The record's reading, even one of the card's own second, is not the
+    // meter now: it is shown as of its time, beside the read that timed out.
+    assert!(row.ends_with("%  as of Thu 12:00Z · timeout now"), "{row}");
+}
+
+#[test]
+fn codex_s_newest_report_is_shown_as_of_its_time() {
+    // Codex's meter is the newest report in its sessions: with none since
+    // 10:30, the card says so and works nothing from it.
+    let city = CardCity::new();
+    city.codex_now(76, "2026-11-12T10:30:00Z");
+    let row = burn_row(&successful(city.card(&[])), "Codex");
+    assert_eq!(row, "  Codex    76%  as of Thu 10:30Z");
+    let city = CardCity::new();
+    city.codex_now(76, "2026-11-12T11:58:00Z");
+    let row = burn_row(&successful(city.card(&[])), "Codex");
+    assert!(row.starts_with("  Codex    76% / 71% →"), "{row}");
 }
 
 fn closed_proof() -> Value {
@@ -763,7 +1005,9 @@ fn the_card_writes_nothing_even_with_no_state_directory() {
     fs::remove_dir_all(city.city.join("state")).unwrap();
     let before = fs::read(city.city.join("capacity.toml")).unwrap();
     let text = successful(city.card(&[]));
-    assert!(text.contains("missing: never read"));
+    // With no record, the card's own reads are the meters now.
+    assert!(text.contains("  Claude   70% / 71%"), "{text}");
+    assert!(!text.contains("as of"), "{text}");
     assert!(!city.city.join("state").exists());
     assert_eq!(fs::read(city.city.join("capacity.toml")).unwrap(), before);
     assert_eq!(fs::read_dir(&city.city).unwrap().count(), 1);
@@ -1028,19 +1272,7 @@ fn invalid_route_state_is_reported_and_never_replaced() {
 #[test]
 fn burn_words_and_reset_times_keep_the_spec_s_columns() {
     let city = CardCity::new();
-    let path = city.city.join("state/readings.jsonl");
-    let readings = fs::read_to_string(&path).unwrap();
-    let lines: Vec<_> = readings
-        .lines()
-        .map(|line| {
-            let mut reading: Value = serde_json::from_str(line).unwrap();
-            if reading["meter"] == "claude" {
-                reading["percent"] = 65.into();
-            }
-            reading.to_string()
-        })
-        .collect();
-    fs::write(path, lines.join("\n") + "\n").unwrap();
+    city.claude_now(&[(None, 65), (Some("Fable"), 70)]);
     let text = successful(city.card(&[]));
     let columns: Vec<_> = text
         .lines()
@@ -1102,12 +1334,14 @@ fn gemini_shows_its_week_with_its_five_hours_under_it_and_no_route() {
     ] {
         readings.push_str(
             &json!({"at":"2026-11-12T12:00:00Z", "provider":"gemini", "meter":meter,
-                "percent":percent, "resets_at":reset, "window_seconds":window})
+                "percent":percent, "resets_at":reset, "window_seconds":window,
+                "gauge_at":"2026-11-12T12:00:00Z"})
             .to_string(),
         );
         readings.push('\n');
     }
     fs::write(&path, readings).unwrap();
+    city.gemini_now((50, RESET), (30, "2026-11-12T14:00:00Z"));
     let output = city.card(&[]);
     let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
     let text = successful(output);
@@ -1145,6 +1379,7 @@ fn a_meter_within_one_with_no_row_names_the_whole_it_is_part_of() {
         .map(str::to_owned)
         .collect();
     fs::write(&path, readings.join("\n") + "\n").unwrap();
+    city.claude_now(&[(Some("Fable"), 70)]);
     let text = successful(city.card(&[]));
     assert!(
         text.contains(
@@ -1173,7 +1408,8 @@ fn a_meter_within_another_keeps_out_of_the_burn_columns_and_shows_an_old_reading
             "meter":"claude:Longer than any",
             "percent":40,
             "resets_at":"2026-11-14T12:00:00Z",
-            "window_seconds":604800
+            "window_seconds":604800,
+            "gauge_at":"2026-11-12T08:00:00Z"
         })
         .to_string(),
     );

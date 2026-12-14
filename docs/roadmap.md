@@ -120,11 +120,14 @@ through merge and delivery.
   record ([ADR 0024](adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md), amended by
   [ADR 0038](adr/0038-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md)).
 - The capacity card: `gc weforge-method capacity` reads queues, pipeline,
-  progress, burn, routes and what is running from the city's and rigs' stores
-  and local readings, and the machine's load, memory and Nix build from the
-  host. The `capacity-meter` order records provider gauges hourly
-  outside git and the store. The city's `capacity.toml` names its targets,
-  readers, classes and groups; the Mayor chooses what to lift, hold or swap
+  progress, routes and what is running from the city's and rigs' stores and
+  local state, each provider's meter as it is now, or as of a stated time or
+  missing where it cannot be read now, and the machine's load, memory and Nix
+  build from the host. The `capacity-meter` order records
+  provider gauges hourly outside git and the store, the record of the city's
+  burn from which the card draws the day's rate. The city's `capacity.toml`
+  names its targets, readers, classes and groups; the Mayor chooses what to
+  lift, hold or swap
   ([ADR 0026](adr/0026-a-city-s-capacity-is-its-subscriptions-burn-read-by-a-meter-shown-by-a-card-and-steered-by-the-mayor.md)).
 - The route tool: `gc weforge-method route` shows, sets and proves group or
   role routes within the table's ranges, writes the included routes fragment

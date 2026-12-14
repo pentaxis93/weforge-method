@@ -220,6 +220,13 @@ fn curl_to_the_stand_in(tool: &str, args: &[String]) {
 fn answers(tool: &str, args: &[String]) {
     curl_to_the_stand_in(tool, args);
     let path = PathBuf::from(var("STUB_FIXTURE").unwrap_or_default());
+    // Doubles may run at once, as the card's readers do beside its store
+    // reads: each takes its answer from the fixture under a lock on it.
+    let lock = fs::File::open(&path).ok();
+    if let Some(file) = &lock {
+        file.lock()
+            .unwrap_or_else(|error| die(&format!("cannot lock {}: {error}", path.display())));
+    }
     let mut fixture = read_json(&path);
     let log = var("STUB_LOG").unwrap_or_else(|| die("STUB_LOG is not set"));
     let mut input = String::new();
@@ -294,6 +301,7 @@ fn answers(tool: &str, args: &[String]) {
     };
     fs::write(&path, fixture.to_string())
         .unwrap_or_else(|error| die(&format!("cannot write {}: {error}", path.display())));
+    drop(lock);
     // An answer may be slow: `sleep_secs` is how long before it is given.
     // A mail is written when its call is logged; a call killed while it is
     // slow leaves that mail with no nudge, as gc nudges after it writes.

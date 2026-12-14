@@ -2114,7 +2114,10 @@ impl Wake<'_> {
     /// Mayor every 6 hours while every line is held or parked, and the liaison
     /// every 6 hours while no line is queued, idle, held or parked. Nothing
     /// else opens the Mayor's turn then: with nothing running, no close is due.
-    /// The word is the card's, worked from the meter's recorded readings; a
+    /// The word is worked by the table's bands of pace from the meter's
+    /// recorded readings, as of its last run, with the day's rate drawn
+    /// across an hour at least, where the card reads the meter now and draws
+    /// it across twelve at least; a
     /// line is ready as the card shows it queued or idle, neither held nor
     /// parked. A line in the stage `merge` waits for its owner, whom no one in
     /// the city can hurry, and counts in none of the rows. The reading's start

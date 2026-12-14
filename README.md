@@ -405,8 +405,11 @@ a departure the city keeps, with its reason and what would retire it in
 [ADR 0038](docs/adr/0038-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md)).
 
 The Mayor reads the city's work and subscriptions' burn with `gc weforge-method
-capacity`, the capacity card. The `capacity-meter` order runs `weforge-capacity
-meter` hourly, recording provider gauges outside git and the store. The city's
+capacity`, the capacity card, which reads each provider's meter as it runs and
+shows any meter it cannot read now as of its last reading's time, or as
+missing where it has none. The
+`capacity-meter` order runs `weforge-capacity meter` hourly, recording provider
+gauges outside git and the store as the record of the city's burn. The city's
 `capacity.toml` names its providers, capacity classes and role groups with their
 ranges. `gc weforge-method route` moves a group or role to a proven model and
 runs proofs. A proven model stays proven across pin moves until its harness,

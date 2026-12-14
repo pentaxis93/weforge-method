@@ -25,13 +25,27 @@ principle: a program reports what it can know and the Mayor acts on it.
 
 A provider can also cap one model's use at a share of the same subscription,
 and gauge that share as a meter of its own. Such a meter is part of the
-provider's capacity, not capacity beside it: what it has left is not spare,
-and the city presses no work toward it. Shown beside the provider's meter with
+provider's capacity, not capacity beside it: what it has left is not spare, and
+the city presses no work toward it. Shown beside the provider's meter with
 points of its own to spare, it reads as a second subscription with room to
 fill. Leaving it off the card loses what it records. The table therefore
-declares such a meter within the meter it is part of, with the one use the
-city puts it to, and the card shows it under that meter as a share of its own
-cap, with no pace and nothing to spare.
+declares such a meter within the meter it is part of, with the one use the city
+puts it to, and the card shows it under that meter as a share of its own cap,
+with nothing to spare and a word of its own: its pace where its window is the
+longest of the provider's meters read now, else only `over`.
+
+The card first showed each meter's newest reading in the meter's record, which
+the meter takes hourly, and marked one old only after the table's freshness
+limit of two hours. A meter can move tens of points within an hour while the
+city works on it, and a figure shown without its time is read as the present.
+A reading an hour old shown so was acted on as the meter now, and the work
+moved on it. So the card reads each meter itself when it runs (revised on
+2026-12-14). Three other remedies were set aside. A shorter freshness limit
+still shows a copy up to the meter's interval old. A card that wrote its own
+readings into the record would make two writers of it at uneven times, and
+each of its timeouts would be a failure in the record, which the wake tells
+the Mayor as a stopped meter. A cache of the card's reads is a stored copy
+again.
 
 The cross-repository change to priority and the queue is proposed in
 weforge-commons' ADR 0027, *A city's capacity is its subscriptions' burn, and
@@ -76,22 +90,37 @@ The usage endpoint is undocumented. This dependency is taken knowingly
 because it supplies the subscription gauge the Mayor needs. A change to its
 response shape makes the reader record `shape`, without copying the response
 into an error. A meter with no good reading then shows as missing on the card.
-A previous good reading stays visible with the failure and, when old, its
-time rather than computed burn. Restoring the gauge requires adapting the
+A previous good reading stays visible with the failure and its time, rather
+than computed burn. Restoring the gauge requires adapting the
 reader to the endpoint's new shape; no guessed reading substitutes for it.
 
-`gc weforge-method capacity` runs the card. It reads the city's scope and
-every rig's scope once, together with the table, readings and routes. From
-these it reports queues, the pipeline and each line's progress, burn against
-each window, routes, and what is running (builds by rig, hands and
-brainstorms) with no limit on it, in text or JSON. Beside what is running it
-reports the machine's reading from the host: its load against its cores, its
-available memory, and whether a Nix build is running in its store. It writes nothing.
-The Mayor supplies the heading and Room judgement. Burn projects from the
-window's rate and the recent day's rate; early, stale and missing gauges
-remain explicit rather than pretending to be projections. A meter within
-another shows its used share of its own cap and its use, indented under the
-meter it is part of, with no projection, points to spare or word. A provider's
+`gc weforge-method capacity` runs the card. It reads the city's scope and every
+rig's scope once, together with the table, readings and routes, and reads each
+provider's meter itself, with the reader the meter runs, alongside the stores
+and within a bound of seconds, since someone waits for the card. From these it
+reports queues, the pipeline and each line's progress, burn against each
+window, routes, and what is running (builds by rig, hands and brainstorms) with
+no limit on it, in text or JSON. What the card shows of a meter is that meter
+as it is when the card is read, or the card says it is not, and from when. Only
+the card's own reading can be the meter now, and only where its gauge is from
+within minutes of the card's time and its window has not reset since; any other
+reading, the record's newest among them, is shown as of its time with nothing
+worked from it. A read that fails or runs past its bound shows its kind beside
+the record's last reading. The record's readings supply the day's rate of the
+card's projection, drawn across twelve hours at least so that a reading's own
+error of about a point moves it by a few points (more early in the week, when
+most of the window is still to come), where the wake and the route tool keep
+their hour, and never a meter's present. Beside what is running it reports the
+machine's reading from the host: its load against its cores, its available
+memory, and whether a Nix build is running in its store. It writes nothing; the
+meter alone writes the record, which the wake's sweep and the route tool read
+for a meter's room by the table's freshness limit. The Mayor supplies the
+heading and Room judgement. Burn projects from the window's rate and the recent
+day's rate; early, stale and missing gauges remain explicit rather than
+pretending to be projections. A meter within another shows its used share of
+its own cap and its use, indented under the meter it is part of, with its own
+word and, in the text, no window gone, projection or points to spare (the JSON
+gives its window gone and projection, and no points to spare). A provider's
 shorter window that can stop its work alone, as Gemini's five hours beside its
 week, is declared within the provider's meter in the same way.
 
@@ -145,7 +174,8 @@ model is a route act under ADR 0027, not an automatic upgrade.
 
 ## Consequences
 
-The Mayor can choose work from recorded burn and progress without a second
+The Mayor can choose work from each meter's burn, read when the card runs and
+dated where it cannot be, and from progress, without a second
 controller or a patch to city configuration for each swap. A hold or swap
 reason names the meter and its word, never its figures, because the store is
 public. The card's facts do not themselves decide how hard the city runs.

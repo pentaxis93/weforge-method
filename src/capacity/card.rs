@@ -3,7 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::path::Path;
-use std::time::Duration;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
@@ -12,6 +13,7 @@ use super::burn::{self, Row};
 use super::harness::{self, Harness};
 use super::machine::{self, Machine};
 use super::pipeline::{self, Owner, Pipeline, Reason, Stage, Stores};
+use super::readers;
 use super::readings::{self, Reading};
 use super::routes::{self, State, Usable};
 use super::table::{Class, Shape, Table};
@@ -93,6 +95,7 @@ pub struct Card {
 pub fn build(
     table: &Table,
     readings: &[Reading],
+    live: &[Reading],
     state: &State,
     proofs: &[Value],
     harness: &BTreeMap<String, Harness>,
@@ -208,7 +211,7 @@ pub fn build(
     }
     Card {
         at: now,
-        burn: burn::rows(table, readings, now),
+        burn: burn::current(table, readings, live, now),
         pipeline,
         routes,
         kinds,
@@ -598,7 +601,28 @@ fn time(at: Utc) -> String {
     format!("{weekday} {}Z", &iso[11..16])
 }
 
-fn burn_text(row: &Row) -> String {
+/// A past time, with its date where its weekday alone could name a day a
+/// week or more before `now`, as the record's weeks of readings can, or one
+/// ahead of it, as a gauge's clock can be.
+fn past(at: Utc, now: Utc) -> String {
+    if at <= now && now.0 - at.0 < 6 * 86_400 {
+        return time(at);
+    }
+    let iso = at.to_string();
+    format!("{} {}", &iso[..10], time(at))
+}
+
+/// A failed read: its kind, and since when, or `now` where the card's own
+/// read is the first to fail.
+fn failure_text(failure: &burn::Failure, now: Utc) -> String {
+    if failure.since >= now {
+        format!("{} now", failure.kind)
+    } else {
+        format!("{} since {}", failure.kind, past(failure.since, now))
+    }
+}
+
+fn burn_text(row: &Row, now: Utc) -> String {
     let Some(percent) = row.percent else {
         return match row.state {
             burn::State::NoGauge => "no gauge".into(),
@@ -606,15 +630,16 @@ fn burn_text(row: &Row) -> String {
                 "missing: {}",
                 row.failure
                     .as_ref()
-                    .map(|f| f.kind.as_str())
-                    .unwrap_or("never read")
+                    .map(|f| failure_text(f, now))
+                    .unwrap_or_else(|| "never read".into())
             ),
         };
     };
     let mut result = format!("{percent:>3}%");
     if row.state == burn::State::Old {
-        if let Some(at) = row.as_of {
-            result.push_str(&format!("  as of {}", time(at)));
+        match row.as_of {
+            Some(at) => result.push_str(&format!("  as of {}", past(at, now))),
+            None => result.push_str("  as of an unknown time"),
         }
     } else {
         if let Some(gone) = row.gone {
@@ -641,26 +666,23 @@ fn burn_text(row: &Row) -> String {
         }
     }
     if let Some(failure) = &row.failure {
-        result.push_str(&format!(
-            " · {} since {}",
-            failure.kind,
-            time(failure.since)
-        ));
+        result.push_str(&format!(" · {}", failure_text(failure, now)));
     }
     result
 }
 
 /// A meter within another: its share of its own cap, its word, its use and its
 /// reset, and nothing that could be read as capacity to spare.
-fn within_text(row: &Row) -> String {
+fn within_text(row: &Row, now: Utc) -> String {
     let mut result = match row.percent {
         Some(percent) => format!("{percent}% of its cap"),
         None => "missing".into(),
     };
-    if row.state == burn::State::Old
-        && let Some(at) = row.as_of
-    {
-        result.push_str(&format!(" as of {}", time(at)));
+    if row.state == burn::State::Old {
+        match row.as_of {
+            Some(at) => result.push_str(&format!(" as of {}", past(at, now))),
+            None => result.push_str(" as of an unknown time"),
+        }
     }
     if let Some(word) = &row.word {
         result.push_str(&format!(" · {word}"));
@@ -675,11 +697,7 @@ fn within_text(row: &Row) -> String {
         }
     }
     if let Some(failure) = &row.failure {
-        result.push_str(&format!(
-            " · {} since {}",
-            failure.kind,
-            time(failure.since)
-        ));
+        result.push_str(&format!(" · {}", failure_text(failure, now)));
     }
     result
 }
@@ -746,7 +764,7 @@ pub fn text(card: &Card) -> String {
             out.push('\n');
         }
     }
-    out.push_str("Burn      used / window gone → at reset · to spare\n");
+    out.push_str("Burn      used now / window gone → at reset · to spare\n");
     let label_width = card
         .burn
         .iter()
@@ -767,7 +785,7 @@ pub fn text(card: &Card) -> String {
             out.push_str(&format!(
                 "    of {whole}, {}  {}\n",
                 row.label,
-                within_text(row)
+                within_text(row, card.at)
             ));
             continue;
         }
@@ -776,7 +794,7 @@ pub fn text(card: &Card) -> String {
             "  {}{}{}\n",
             row.label,
             " ".repeat(label_width - row.label.chars().count() + 2),
-            burn_text(row)
+            burn_text(row, card.at)
         ));
     }
     if !card.routes.is_empty() {
@@ -920,7 +938,20 @@ fn scope_map(stores: &Stores) -> Value {
     json!({"rigs":rigs})
 }
 
-/// Read all inputs without creating or repairing capacity files.
+/// How long from the card's start a provider's meter may take: its reader
+/// asks to start no program once it has passed, and gives each the time left
+/// to it (see [`readers::read_within`]). It is read while someone waits for
+/// the card, and its store reads take some seconds of their own.
+const READ_BOUND: Duration = Duration::from_secs(10);
+
+/// How long past [`READ_BOUND`] the card takes a read before it gives it up as
+/// a timeout, for a reader stopped at its bound to say so itself. A read that
+/// ends later is a timeout, even where the card's stores took longer still.
+const READ_GRACE: Duration = Duration::from_secs(2);
+
+/// Read all inputs without creating or repairing capacity files. Each
+/// provider's meter is read now, alongside the stores, by the reader the
+/// meter uses; the record's readings are its history, never its present.
 pub fn run(table: &Table, city: &Path, env: &Env, as_json: bool) -> i32 {
     let now = match Utc::now(env) {
         Ok(now) => now,
@@ -929,6 +960,96 @@ pub fn run(table: &Table, city: &Path, env: &Env, as_json: bool) -> i32 {
             return 2;
         }
     };
+    let live = read_meters(table, env, now);
+    print_card(table, city, env, as_json, now, live)
+}
+
+/// Start each provider's read on a thread of its own and return what waits
+/// for them: every read is in by [`READ_BOUND`] and [`READ_GRACE`] from now,
+/// or is a timeout. A read left running is not waited for.
+fn read_meters(table: &Table, env: &Env, now: Utc) -> impl FnOnce() -> Vec<Reading> {
+    let started = Instant::now();
+    let failure = move |provider: &str, failure: readers::Failure| Reading::Failure {
+        at: now,
+        provider: provider.to_owned(),
+        failure: failure.to_string(),
+    };
+    let (sender, receiver) = mpsc::channel();
+    let mut pending = BTreeSet::new();
+    let mut failed = Vec::new();
+    for (provider, config) in &table.providers {
+        let (sender, reader, name, env) = (
+            sender.clone(),
+            config.reader.clone(),
+            provider.clone(),
+            env.clone(),
+        );
+        let spawned = std::thread::Builder::new().spawn(move || {
+            let until = Some(started + READ_BOUND);
+            let readings = readers::read_within(&reader, &name, &env, now, until);
+            let _ = sender.send((name, readings, Instant::now()));
+        });
+        match spawned {
+            Ok(_) => {
+                pending.insert(provider.clone());
+            }
+            Err(_) => failed.push(failure(provider, readers::Failure::Unreachable)),
+        }
+    }
+    drop(sender);
+    move || {
+        let deadline = started + READ_BOUND + READ_GRACE;
+        let mut live = failed;
+        live.extend(collect(&receiver, pending, deadline, failure));
+        live
+    }
+}
+
+/// A read's answer: its provider, its readings and when it ended.
+type Answer = (String, Vec<Reading>, Instant);
+
+/// Take each pending provider's answer by `deadline`. A read that ended past
+/// it is a timeout, though the card took its answer later still, and so is
+/// one not in by then; one that ended without an answer panicked.
+fn collect(
+    receiver: &mpsc::Receiver<Answer>,
+    mut pending: BTreeSet<String>,
+    deadline: Instant,
+    failure: impl Fn(&str, readers::Failure) -> Reading,
+) -> Vec<Reading> {
+    let mut live = Vec::new();
+    let mut kind = readers::Failure::Timeout;
+    while !pending.is_empty() {
+        match receiver.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+            Ok((provider, _, ended)) if ended > deadline => {
+                pending.remove(&provider);
+                live.push(failure(&provider, readers::Failure::Timeout));
+            }
+            Ok((provider, readings, _)) => {
+                pending.remove(&provider);
+                live.extend(readings);
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => break,
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                kind = readers::Failure::Unreachable;
+                break;
+            }
+        }
+    }
+    live.extend(pending.iter().map(|provider| failure(provider, kind)));
+    live
+}
+
+/// Read the stores, the record and the host, take the live readings when they
+/// are in, and print the card.
+fn print_card(
+    table: &Table,
+    city: &Path,
+    env: &Env,
+    as_json: bool,
+    now: Utc,
+    live: impl FnOnce() -> Vec<Reading>,
+) -> i32 {
     let dir = table.dir(city);
     let mut unreadable = Vec::new();
     let readings = readings::load(&dir).unwrap_or_else(|_| {
@@ -967,9 +1088,14 @@ pub fn run(table: &Table, city: &Path, env: &Env, as_json: bool) -> i32 {
     } else {
         (BTreeMap::new(), Vec::new())
     };
+    let live = live();
+    // The card is as of the time it is put together, so that a window that
+    // reset while its stores and meters were read is not shown as current.
+    let now = Utc::now(env).map_or(now, |then| then.max(now));
     let mut card = build(
         table,
         &readings,
+        &live,
         &state,
         &stores.city,
         &harness,
@@ -984,4 +1110,57 @@ pub fn run(table: &Table, city: &Path, env: &Env, as_json: bool) -> i32 {
         print!("{}", text(&card));
     }
     i32::from(!card.pipeline.unreadable.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_read_that_ended_past_the_deadline_is_a_timeout_though_its_answer_waited() {
+        // The stores took longer than the reads: every answer is queued when
+        // the card collects them, past its deadline.
+        let deadline = Instant::now();
+        let now = Utc::parse("2026-11-12T12:00:00Z").unwrap();
+        let reading = |provider: &str| Reading::Meter {
+            at: now,
+            provider: provider.into(),
+            meter: provider.into(),
+            percent: 70,
+            resets_at: None,
+            window_seconds: None,
+            gauge_at: Some(now),
+        };
+        let failure = |provider: &str, failure: readers::Failure| Reading::Failure {
+            at: now,
+            provider: provider.into(),
+            failure: failure.to_string(),
+        };
+        let (sender, receiver) = mpsc::channel();
+        let early = deadline - Duration::from_millis(1);
+        let late = deadline + Duration::from_millis(1);
+        for (provider, ended) in [("claude", early), ("codex", deadline), ("gemini", late)] {
+            sender
+                .send((provider.to_owned(), vec![reading(provider)], ended))
+                .unwrap();
+        }
+        let pending = ["claude", "codex", "gemini", "other"]
+            .map(String::from)
+            .into();
+        let mut live = collect(&receiver, pending, deadline, failure);
+        live.sort_by_key(|reading| match reading {
+            Reading::Meter { provider, .. } | Reading::Failure { provider, .. } => {
+                provider.clone()
+            }
+        });
+        assert_eq!(
+            live,
+            vec![
+                reading("claude"),
+                reading("codex"),
+                failure("gemini", readers::Failure::Timeout),
+                failure("other", readers::Failure::Timeout),
+            ]
+        );
+    }
 }

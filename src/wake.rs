@@ -2436,19 +2436,25 @@ impl Wake<'_> {
         }
         let result = match &owed {
             Some(owed) if name == MAYOR => self.restart_mayor(state, session, owed).map(|()| false),
-            Some(owed) if stalled => self.sweep_mail(
-                &sweep.run()?,
-                state,
-                path,
-                &Mail {
-                    case: "liaison-stuck",
-                    identity: &owed.oldest_id,
-                    every: Some(SIX_HOURS),
-                    subject: "wake: the liaison has not taken its turn",
-                    body: "The liaison still owes a turn after a nudge and 15 minutes of unread mail. Check its pane and whether it took a first turn after restart.",
-                    label: "liaison stuck",
-                },
-            ),
+            Some(owed) if stalled => sweep.run().and_then(|run| {
+                self.sweep_mail(
+                    &run,
+                    state,
+                    path,
+                    &Mail {
+                        case: "liaison-stuck",
+                        identity: &owed.oldest_id,
+                        every: Some(SIX_HOURS),
+                        subject: "wake: the liaison has not taken its turn",
+                        body: concat!(
+                            "The liaison still owes a turn after a nudge and 15 minutes ",
+                            "of unread mail. Check its pane and whether it took a first ",
+                            "turn after restart.",
+                        ),
+                        label: "liaison stuck",
+                    },
+                )
+            }),
             _ => Ok(false),
         };
         save_state(path, state)?;
@@ -3757,6 +3763,46 @@ fn scratch_words(dir: &Path, fill: Fill) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_alert_read_still_saves_the_liaisons_turn_before_the_sweep_ends() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.json");
+        let wake = Wake {
+            city: dir.path(),
+            env: &Env::new(),
+            deadline: Instant::now() + Duration::from_secs(5),
+        };
+        let sweep = Sweep {
+            now: Utc::parse("2026-11-11T06:00:00Z").unwrap(),
+            quiet: 900,
+            rigs: Ok(Value::Null),
+            sessions: Ok(vec![]),
+            beads: Err("unused".into()),
+            open: Err("Mayor inbox unavailable".into()),
+            liaison_open: Ok(HashSet::new()),
+            unread: HashMap::new(),
+            case: Cell::new("owed"),
+            due: RefCell::new(vec![]),
+        };
+        // One of two nudged messages was read. Even if the alert cannot
+        // be filed, persist which mail the liaison still owes a turn.
+        let mut state = State::default();
+        state
+            .owed
+            .insert(LIAISON.into(), vec!["read".into(), "due".into()]);
+        save_state(&path, &state).unwrap();
+        let session = serde_json::json!({"alias":LIAISON,"last_active":"0001-01-01T00:00:00Z"});
+        let inbox = serde_json::json!({"messages":[
+            {"id":"due","from":MAYOR,"created_at":"2026-11-11T05:30:00Z"}
+        ]});
+        let error = wake
+            .owed_turn(&mut state, &path, &sweep, LIAISON, &session, &inbox)
+            .unwrap_err();
+        assert!(error.contains("Mayor inbox unavailable"), "{error}");
+        let saved: State = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+        assert_eq!(saved.owed[LIAISON], ["due"]);
+    }
 
     #[test]
     fn the_share_is_told_from_seventy_percent() {

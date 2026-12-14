@@ -730,6 +730,7 @@ fn only_an_explicit_scratch_only_task_gets_a_marker_after_verification() {
         "weforge.worktree.base",
         "git status --porcelain --untracked-files=all",
         "git commit --allow-empty",
+        "no store ID in the subject",
         "a missing or deferred change",
     ] {
         assert!(text.contains(rule), "{path} lacks {rule}");

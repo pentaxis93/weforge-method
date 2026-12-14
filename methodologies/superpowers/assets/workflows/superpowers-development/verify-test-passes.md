@@ -11,9 +11,10 @@ requires no repository changes, for example when it writes only to scratch.
 In the item's worktree, check that HEAD equals the source anchor's recorded
 `weforge.worktree.base` and `git status --porcelain --untracked-files=all`
 prints nothing. Only then run `git commit --allow-empty -m "<what the task verified>"`
-and record its hash in the summary. If HEAD already holds the task's commit,
-reuse it. Never use an empty commit for a missing or deferred change, a
-dirty tree or an unclear brief. Leave scratch files out of the repository.
+with no store ID in the subject. Record the hash in the summary.
+If HEAD already holds the task's commit, reuse it. Never use an empty commit
+for a missing or deferred change, a dirty tree or an unclear brief. Leave
+scratch files out of the repository.
 
 In the task summary, record each command, its result and any remaining risk. Do
 not claim verification from memory or from an unrecorded command.

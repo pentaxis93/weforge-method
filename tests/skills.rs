@@ -673,3 +673,19 @@ fn harnesses_says_an_orchestrators_settings_take_display_names() {
         assert!(agy.contains(required), "agy.md must say: {required}");
     }
 }
+
+#[test]
+fn agy_runs_protect_the_sign_in_and_verify_the_model() {
+    let agy =
+        squashed(&fs::read_to_string(Path::new(ROOT).join("skills/harnesses/agy.md")).unwrap());
+    for rule in [
+        "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true",
+        "Never start a second Remote Control server",
+        "serve --help",
+        "failed to apply model override",
+        "claude-opus-5-5-high",
+        "generation metadata",
+    ] {
+        assert!(agy.contains(rule), "agy.md lacks {rule}");
+    }
+}

@@ -7,6 +7,17 @@ the version moves only with the pack. agy keeps its state under
 `brain/<conversation id>/` each conversation's artifacts and transcript, and
 `cli.log` links to the latest run's log.
 
+## Before a city run on Babbie
+
+Use the host's `agy` wrapper. It sets `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true`
+for every run, including a review. Keep that setting if invoking the binary
+directly. A session can lack a keyring service. On 1.5.20 a token refresh
+in such a session on 2026-12-07 failed to save to the keyring and emptied
+the shared sign-in file. File storage lets the session save its refresh.
+
+Never start a second Remote Control server. Even `serve --help` starts one
+on 1.5.20. Use `agy help remote-control` for help.
+
 ## A print-mode run
 
 ```sh
@@ -61,7 +72,13 @@ The two ways of naming a model take different names:
 A single model's effort is part of its slug: `gemini-4-neon-low` is Gemini 4
 Neon at low effort. `--effort` sets it for a run given the model's base, as in
 `--model gemini-4-neon --effort low`; a slug that names an effort conflicts
-with `--effort`, and the run is refused.
+with `--effort`. Omit the flag for such a slug, including in provider
+overrides. A conflict can leave a session running on the default model.
+On 2026-12-10 and 11 the city's 1.5.20 reviewer logs reported `failed to
+apply model override` for `claude-opus-5-5-high` with that flag. The
+generation metadata showed Gemini 4 Neon. Count a review only for the
+model its [transcript](#what-a-run-used) shows. If it differs from the
+requested model, check the review's required family before relying on it.
 
 ## An orchestrator's planner and executor
 

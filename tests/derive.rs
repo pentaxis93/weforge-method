@@ -722,6 +722,40 @@ fn a_failing_script_exits_1() {
 }
 
 #[test]
+fn a_closed_part_is_refused_before_reusing_its_tasks() {
+    for extra in [&["--dry-run"][..], &[]] {
+        let mut f = CommandFixture::new();
+        f.existing(&[("8.1", "task-one")]);
+        f.replace_gc(
+            &[
+                "bd",
+                "--rig",
+                "weforge-commons",
+                "list",
+                "--label",
+                "loop-in-city",
+                "--label",
+                "member:weforge-commons",
+                "-t",
+                "epic",
+                "--all",
+                "--json",
+            ],
+            json!([{"id":"part-epic","status":"closed","metadata":{"weforge.plan.part":8}}]),
+        );
+        let tasks = f.work.join("tasks.md");
+        let before = fs::read(&tasks).unwrap();
+        let output = f.run(extra);
+        assert_eq!(output.status.code(), Some(2), "{output:?}");
+        assert!(String::from_utf8_lossy(&output.stderr).contains("part 8 is closed"));
+        assert_eq!(fs::read(tasks).unwrap(), before);
+        assert!(!f.work.join("requirements.md").exists());
+        assert!(f.updates().is_empty());
+        assert!(f.h.calls().iter().all(|call| call["tool"] != "python3"));
+    }
+}
+
+#[test]
 fn two_matching_parts_are_refused() {
     let mut f = CommandFixture::new();
     f.creation_answers();

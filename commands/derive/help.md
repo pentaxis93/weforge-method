@@ -39,9 +39,11 @@ In this order, stopping at the first command that fails:
 2. Finds exactly one city-scope change epic labelled with the slug. Its
    priority is used for the part and its tasks.
 3. Finds the rig's part epic by its slug and `member:<repository>` labels
-   and its `weforge.plan.part` number, including closed epics. Reuses it,
-   or makes it with the part's prose. Several matches are refused. An old
-   part with no number is left as it is.
+   and its `weforge.plan.part` number. Reuses a single live match or creates
+   a part if none matches. Several matches or a closed match stop both a
+   preview and a real run before any file or bead changes. A closed part's
+   saved task keys still point to its old work. An old part with no number
+   is left as it is.
 4. Resolves the rig's existing `worktrees` directory and, unless this command
    is a dry run, writes `requirements.md`, `implementation-plan.md` and
    `tasks.md` under `weforge-build.<slug>.<n>/` there. On a rerun, carries the

@@ -67,7 +67,9 @@ the resulting tasks beneath the part. It prints the part, convoy and variables
 for the skill's sling through the city's continuation. A hand uses the same
 derivation without a sling.
 
-On a rerun, derive carries the script's Created Beads record into the rewritten
+Derive refuses a closed part before reading its saved task keys, since an
+amended plan may reuse the numbers of superseded tasks. On a rerun of a
+live part, derive carries the script's Created Beads record into the rewritten
 file so upstream reuses its task keys. It rewrites a changed brief only while
 the task is open and unassigned, and names removed tasks for the Mayor to
 resolve. It refuses a section it cannot read and a part whose repository is

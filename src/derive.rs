@@ -805,6 +805,14 @@ fn derive(args: &Args, env: &Env) -> Result<String, Error> {
         })
         .collect();
     let part_id = match matches.as_slice() {
+        // A superseded part can still have a Created Beads table on disk.
+        // Reusing its keys would assign the amended plan to closed tasks.
+        [bead] if bead["status"] == "closed" => {
+            return Err(Error::Refused(format!(
+                "part {} is closed and its tasks cannot be reused",
+                part.number
+            )));
+        }
         [bead] => Some(id_of(bead)?.to_owned()),
         [] if args.dry_run => None,
         [] => {

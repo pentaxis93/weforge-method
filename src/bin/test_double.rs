@@ -247,7 +247,9 @@ fn answers(tool: &str, args: &[String]) {
             "rad_home": var("RAD_HOME"),
             "tmux": var("TMUX"),
             "gc_env": env::vars()
-                .filter(|(name, _)| name.starts_with("GC_") || name.starts_with("BEADS_"))
+                .filter(|(name, _)| {
+                    name.starts_with("GC_") || name.starts_with("BEADS_") || name == "BD_DB"
+                })
                 .collect::<std::collections::BTreeMap<_, _>>(),
             "agy_env": env::vars()
                 .filter(|(name, _)| name.starts_with("AGY_"))

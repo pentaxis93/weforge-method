@@ -1,0 +1,152 @@
+use std::collections::HashMap;
+use std::ffi::{OsStr, OsString};
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use clap::{ArgGroup, Parser, Subcommand, ValueEnum, value_parser};
+use weforge_method::item::{ItemError, store::Store};
+
+#[derive(Parser)]
+#[command(
+    name = "weforge-item",
+    version = weforge_method::version::commit_and_version(),
+    about = "Keep the liaison's items in their own store.",
+    disable_help_subcommand = true
+)]
+struct Cli {
+    /// City path, otherwise GC_CITY.
+    #[arg(long, global = true, value_name = "PATH")]
+    city: Option<PathBuf>,
+    #[command(subcommand)]
+    act: Act,
+}
+
+#[derive(Clone, ValueEnum)]
+enum Party {
+    Operator,
+    Liaison,
+}
+
+#[derive(Subcommand)]
+enum Act {
+    /// Make the liaison's store.
+    Init,
+    /// Queue a new item.
+    Capture {
+        #[arg(long)]
+        title: String,
+        #[arg(long, value_enum)]
+        to: Party,
+        #[arg(long, value_parser = value_parser!(u8).range(0..=4))]
+        priority: Option<u8>,
+        #[arg(long)]
+        due: Option<String>,
+        #[arg(long, value_name = "POINTER")]
+        points: Vec<String>,
+        #[arg(long)]
+        key: Option<String>,
+        #[arg(long)]
+        private: bool,
+        #[arg(long)]
+        line: Option<String>,
+    },
+    /// Put an item in hand and open its record.
+    TakeUp { id: String },
+    /// Add to an item's record.
+    Note {
+        id: String,
+        #[arg(long)]
+        key: Option<String>,
+        #[arg(long)]
+        arrived: bool,
+        #[arg(required_unless_present = "arrived")]
+        text: Option<String>,
+    },
+    /// Change an item's fields.
+    Change {
+        id: String,
+        #[arg(long, value_name = "POINTER")]
+        add: Vec<String>,
+        #[arg(long, value_name = "POINTER")]
+        remove: Vec<String>,
+        #[arg(long, value_parser = value_parser!(u8).range(0..=4))]
+        priority: Option<u8>,
+        #[arg(long)]
+        due: Option<String>,
+        #[arg(long, conflicts_with = "due")]
+        no_due: bool,
+        #[arg(long, value_enum)]
+        to: Option<Party>,
+        #[arg(long)]
+        requeue: bool,
+    },
+    /// Put an item back in the queue or mark it waiting.
+    #[command(group(ArgGroup::new("destination").required(true).args(["queued", "waiting_on", "waiting"])))]
+    SetDown {
+        id: String,
+        #[arg(long)]
+        queued: bool,
+        #[arg(long)]
+        waiting_on: Option<String>,
+        #[arg(long)]
+        waiting: bool,
+        #[arg(long)]
+        line: Option<String>,
+    },
+    /// Close an item.
+    Close {
+        id: String,
+        #[arg(long)]
+        reason: Option<String>,
+    },
+    /// List open items.
+    List,
+    /// Return items left in hand to the queue and list open items.
+    Start,
+    /// Check whether an item is in hand.
+    Boundary,
+    /// Print the liaison's prompt status.
+    Status,
+    /// Record the start hook's session information.
+    Session,
+    /// Back up the liaison's store.
+    Backup,
+}
+
+fn run(cli: Cli, env: &HashMap<OsString, OsString>) -> Result<(), ItemError> {
+    let city = cli
+        .city
+        .or_else(|| {
+            env.get(OsStr::new("GC_CITY"))
+                .filter(|value| !value.is_empty())
+                .map(PathBuf::from)
+        })
+        .ok_or_else(|| ItemError::Usage("give --city or set GC_CITY".into()))?;
+    let city = std::path::absolute(city)
+        .map_err(|error| ItemError::Failed(format!("city path: {error}")))?;
+    let store = Store::at(&city);
+
+    match cli.act {
+        Act::Init => {
+            store.init(&city, env)?;
+            println!("store: {}", store.root().display());
+            Ok(())
+        }
+        Act::Status | Act::Session | Act::Backup => {
+            Err(ItemError::Failed("this act is not built yet".into()))
+        }
+        _ if !store.exists() => Err(ItemError::NoStore),
+        _ => Err(ItemError::Failed("this act is not built yet".into())),
+    }
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    match run(cli, &std::env::vars_os().collect()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::from(error.exit_code())
+        }
+    }
+}

@@ -11,6 +11,7 @@ pub mod events;
 pub mod evidence;
 pub mod forge;
 pub mod hand;
+pub mod item;
 pub mod launch;
 pub mod litter;
 pub mod merged;

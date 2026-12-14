@@ -1,0 +1,34 @@
+use std::fmt;
+
+pub mod store;
+
+#[derive(Debug)]
+pub enum ItemError {
+    Usage(String),
+    Refused(String),
+    Failed(String),
+    NoStore,
+}
+
+impl ItemError {
+    pub fn exit_code(&self) -> u8 {
+        match self {
+            Self::Failed(_) => 1,
+            Self::Usage(_) => 2,
+            Self::Refused(_) | Self::NoStore => 3,
+        }
+    }
+}
+
+impl fmt::Display for ItemError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Usage(message) | Self::Refused(message) | Self::Failed(message) => {
+                formatter.write_str(message)
+            }
+            Self::NoStore => formatter.write_str("the city has no liaison store. Run item init"),
+        }
+    }
+}
+
+impl std::error::Error for ItemError {}

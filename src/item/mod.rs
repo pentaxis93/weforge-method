@@ -7,6 +7,7 @@ pub mod bead;
 mod list;
 pub mod load;
 pub mod open;
+pub mod status;
 pub mod store;
 
 type Env = HashMap<OsString, OsString>;

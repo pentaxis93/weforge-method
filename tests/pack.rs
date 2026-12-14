@@ -159,7 +159,7 @@ fn the_claude_overlay_registers_the_policy_doors_with_one_command() {
     .unwrap();
     assert_eq!(settings.as_object().unwrap().len(), 1);
     let hooks = settings["hooks"].as_object().unwrap();
-    assert_eq!(hooks.len(), 4);
+    assert_eq!(hooks.len(), 5);
     for (event, matchers) in [
         ("SessionStart", vec![None]),
         (
@@ -168,17 +168,26 @@ fn the_claude_overlay_registers_the_policy_doors_with_one_command() {
         ),
         ("PostToolUse", vec![Some("Agent")]),
         ("PreModelSwitch", vec![None]),
+        ("UserPromptSubmit", vec![None]),
     ] {
         let entries = hooks[event].as_array().unwrap();
         assert_eq!(entries.len(), matchers.len(), "{event}");
         for (entry, matcher) in entries.iter().zip(matchers) {
             assert_eq!(entry.get("matcher").and_then(|v| v.as_str()), matcher);
-            assert_eq!(
-                entry["hooks"],
-                serde_json::json!([{
-                    "type": "command", "command": "weforge-policy admit", "timeout": 10
-                }])
-            );
+            let commands: &[&str] = match event {
+                "SessionStart" => &["weforge-policy admit", "weforge-item session"],
+                "UserPromptSubmit" => &["weforge-item status"],
+                _ => &["weforge-policy admit"],
+            };
+            let expected: Vec<_> = commands
+                .iter()
+                .map(|command| {
+                    serde_json::json!({
+                        "type": "command", "command": command, "timeout": 10
+                    })
+                })
+                .collect();
+            assert_eq!(entry["hooks"], serde_json::json!(expected), "{event}");
         }
     }
 }

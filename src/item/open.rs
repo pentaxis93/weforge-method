@@ -66,6 +66,7 @@ pub(super) struct Reader<'a> {
     city: &'a Path,
     env: Env,
     until: Instant,
+    direct_only: bool,
 }
 
 impl<'a> Reader<'a> {
@@ -74,7 +75,19 @@ impl<'a> Reader<'a> {
         for key in ["BEADS_DIR", "BEADS_DB", "BD_DB"] {
             env.remove(OsStr::new(key));
         }
-        Self { city, env, until }
+        Self {
+            city,
+            env,
+            until,
+            direct_only: false,
+        }
+    }
+
+    pub(super) fn direct(city: &'a Path, env: &Env, until: Instant) -> Self {
+        Self {
+            direct_only: true,
+            ..Self::new(city, env, until)
+        }
     }
 
     pub(super) fn append_pointers(&self, item: &Item, lines: &mut Vec<String>) -> Deadline {
@@ -113,7 +126,13 @@ impl<'a> Reader<'a> {
             return (reads, stores);
         }
 
-        let listing = rigs::listing_or(self.city, || self.gc_json(&["rig", "list", "--json"]));
+        let listing = rigs::listing_or(self.city, || {
+            if self.direct_only {
+                Err("the city files do not name the stores".into())
+            } else {
+                self.gc_json(&["rig", "list", "--json"])
+            }
+        });
         let mut groups = BTreeMap::<Option<&str>, Vec<&str>>::new();
         for id in ids {
             let rig = listing
@@ -209,6 +228,7 @@ impl<'a> Reader<'a> {
     fn bd(&self, args: &[&str]) -> Result<Value, String> {
         match rigs::bd_direct(self.city, &self.env, args, self.remaining()?) {
             Some(result) => result,
+            None if self.direct_only => Err("the city files do not name the store".into()),
             None => self.gc_json(args),
         }
     }

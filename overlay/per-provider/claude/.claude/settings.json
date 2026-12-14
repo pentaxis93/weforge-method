@@ -1,7 +1,13 @@
 {
   "hooks": {
     "SessionStart": [
-      { "hooks": [{ "type": "command", "command": "weforge-policy admit", "timeout": 10 }] }
+      { "hooks": [
+        { "type": "command", "command": "weforge-policy admit", "timeout": 10 },
+        { "type": "command", "command": "weforge-item session", "timeout": 10 }
+      ] }
+    ],
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "weforge-item status", "timeout": 10 }] }
     ],
     "PreToolUse": [
       { "matcher": "Agent", "hooks": [{ "type": "command", "command": "weforge-policy admit", "timeout": 10 }] },

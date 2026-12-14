@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
+use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
@@ -9,6 +10,7 @@ use weforge_method::item::{
     ItemError,
     acts::{Acts, Capture, Change, SetDown},
     bead::Party,
+    load, status,
     store::Store,
 };
 
@@ -114,6 +116,12 @@ enum Act {
 }
 
 fn run(cli: Cli, env: &HashMap<OsString, OsString>) -> Result<(), ItemError> {
+    let hook = matches!(cli.act, Act::Status | Act::Session);
+    if hook
+        && env.get(OsStr::new("GC_ALIAS")).map(OsString::as_os_str) != Some(OsStr::new("liaison"))
+    {
+        return Ok(());
+    }
     let city = cli
         .city
         .or_else(|| {
@@ -121,9 +129,16 @@ fn run(cli: Cli, env: &HashMap<OsString, OsString>) -> Result<(), ItemError> {
                 .filter(|value| !value.is_empty())
                 .map(PathBuf::from)
         })
-        .ok_or_else(|| ItemError::Usage("give --city or set GC_CITY".into()))?;
-    let city = std::path::absolute(city)
-        .map_err(|error| ItemError::Failed(format!("city path: {error}")))?;
+        .ok_or_else(|| ItemError::Usage("give --city or set GC_CITY".into()))
+        .and_then(|city| {
+            std::path::absolute(city)
+                .map_err(|error| ItemError::Failed(format!("city path: {error}")))
+        });
+    let city = match city {
+        Ok(city) => city,
+        Err(_) if hook => return Ok(()),
+        Err(error) => return Err(error),
+    };
     let store = Store::at(&city);
     let acts = Acts::new(&store, &city, env);
 
@@ -133,9 +148,19 @@ fn run(cli: Cli, env: &HashMap<OsString, OsString>) -> Result<(), ItemError> {
             println!("store: {}", store.root().display());
             Ok(())
         }
-        Act::Status | Act::Session | Act::Backup => {
-            Err(ItemError::Failed("this act is not built yet".into()))
+        Act::Status => {
+            if let Some(line) = status::line(&city, env) {
+                let _ = writeln!(io::stdout().lock(), "{line}");
+            }
+            Ok(())
         }
+        Act::Session => {
+            if store.exists() {
+                load::record_session(&store, env, io::stdin().lock());
+            }
+            Ok(())
+        }
+        Act::Backup => Err(ItemError::Failed("this act is not built yet".into())),
         Act::Boundary => acts.boundary(),
         _ if !store.exists() => Err(ItemError::NoStore),
         Act::Capture {

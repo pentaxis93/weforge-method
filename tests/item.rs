@@ -2,6 +2,7 @@ mod support;
 
 use std::collections::BTreeSet;
 use std::fs;
+use std::io::{Seek, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
@@ -21,6 +22,15 @@ const INIT_ARGS: [&str; 9] = [
     "--init-if-missing",
     "--quiet",
 ];
+const OPEN_ITEMS: [&str; 6] = [
+    "list",
+    "--json",
+    "-n",
+    "0",
+    "--status",
+    "open,in_progress,blocked",
+];
+const PROMPT_INPUT: &str = r#"{"session_id":"hook-session"}"#;
 
 struct ItemTest {
     harness: Harness,
@@ -94,6 +104,21 @@ impl ItemTest {
         test
     }
 
+    fn with_list_answer(answer: Value) -> Self {
+        let test = Self::new();
+        fs::create_dir_all(test.store_root().join(".beads")).unwrap();
+        test.answer_bd(&[(&OPEN_ITEMS, answer)]);
+        test
+    }
+
+    fn answer_bd(&self, responses: &[(&[&str], Value)]) {
+        let answers: serde_json::Map<String, Value> = responses
+            .iter()
+            .map(|(args, response)| (json!(["bd", args]).to_string(), json!([response])))
+            .collect();
+        fs::write(&self.fixture, json!(answers).to_string()).unwrap();
+    }
+
     fn answer_gc(&self, responses: &[(&[&str], Value)]) {
         let answers: serde_json::Map<String, Value> = responses
             .iter()
@@ -132,6 +157,18 @@ impl ItemTest {
     fn run(&self, args: &[&str]) -> String {
         let output = successful(self.command(args).output().unwrap());
         String::from_utf8(output.stdout).unwrap().trim().to_owned()
+    }
+
+    fn hook(&self, act: &str, alias: &str, input: &str) -> Output {
+        let mut stdin = tempfile::tempfile_in(self.harness.root.path()).unwrap();
+        stdin.write_all(input.as_bytes()).unwrap();
+        stdin.rewind().unwrap();
+        self.command(&[act])
+            .env("GC_ALIAS", alias)
+            .env("WEFORGE_NOW", "2026-12-14T16:00:00Z")
+            .stdin(stdin)
+            .output()
+            .unwrap()
     }
 
     fn capture(&self, options: &[&str]) -> String {
@@ -1300,4 +1337,259 @@ fn boundary_fails_while_an_item_is_in_hand_or_the_store_is_unreadable() {
     let unread = test.command(&["boundary"]).output().unwrap();
     assert_eq!(unread.status.code(), Some(1), "{unread:?}");
     assert!(!unread.stderr.is_empty(), "{unread:?}");
+}
+
+#[test]
+#[ignore = "runs bd"]
+fn status_prints_in_the_liaison_s_session_alone() {
+    let test = ItemTest::with_real_store();
+
+    let output = successful(test.hook("status", "liaison", PROMPT_INPUT));
+    let line = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(line.lines().count(), 1, "{line}");
+    assert!(line.starts_with("items: "), "{line}");
+    assert!(line.contains(" | queued 0 | "), "{line}");
+
+    for alias in ["mayor", "weforge-method/hand"] {
+        let output = successful(test.hook("status", alias, PROMPT_INPUT));
+        assert!(output.stdout.is_empty(), "{alias}: {output:?}");
+    }
+    let without_store = ItemTest::new();
+    let output = successful(without_store.hook("status", "liaison", PROMPT_INPUT));
+    assert!(output.stdout.is_empty(), "{output:?}");
+}
+
+fn status_item(id: &str, title: &str, status: &str, due: Option<&str>) -> Value {
+    json!({
+        "id": id, "title": title, "status": status, "priority": 2,
+        "labels": ["to:operator"], "created_at": "2026-12-14T15:00:00Z",
+        "due_at": due
+    })
+}
+
+fn prompt_status(test: &ItemTest) -> String {
+    let output = successful(test.hook("status", "liaison", PROMPT_INPUT));
+    String::from_utf8(output.stdout).unwrap()
+}
+
+#[test]
+#[ignore = "runs bd"]
+fn status_names_at_most_three_due_titles_and_counts_the_rest() {
+    let mut pointed = status_item("lia-1", "check-gauge", "blocked", None);
+    pointed["metadata"]["weforge.item.points"] = json!(["bead:town-101"]);
+    let mut unread = status_item("lia-2", "check-relay", "open", None);
+    unread["metadata"]["weforge.item.points"] = json!(["bead:missing-101"]);
+    let list = json!([
+        status_item("lia-3", "check-clock", "open", Some("2026-12-15T16:00:00Z")),
+        pointed,
+        status_item(
+            "lia-4",
+            "check-battery",
+            "open",
+            Some("2026-12-15T15:00:00Z")
+        ),
+        status_item("lia-5", "check-scale", "open", Some("2026-12-14T15:59:00Z")),
+        status_item("lia-6", "check-lamp", "open", Some("2026-12-15T16:00:01Z")),
+        unread
+    ]);
+    let test = ItemTest::with_list_answer(json!({ "stdout": list.to_string() }));
+    fs::write(test.city.join("city.toml"), "").unwrap();
+    fs::write(
+        test.city.join(".gc/site.toml"),
+        "workspace_name = 'town'\nworkspace_prefix = 'town'\nrig = []\n",
+    )
+    .unwrap();
+    let show = ["show", "town-101", "--json"];
+    let pointed = json!([{ "id": "town-101", "due_at": "2026-12-14T17:00:00Z" }]);
+    test.answer_bd(&[
+        (&OPEN_ITEMS, json!({ "stdout": list.to_string() })),
+        (&show, json!({ "stdout": pointed.to_string() })),
+    ]);
+
+    let line = prompt_status(&test);
+    let due = line.split(" | due: ").nth(1).unwrap();
+    let overdue = due.find("check-scale 2026-12-14T15:59:00Z").unwrap();
+    let pointed = due.find("check-gauge 2026-12-14T17:00:00Z").unwrap();
+    let tomorrow = due.find("check-battery 2026-12-15T15:00:00Z").unwrap();
+    assert!(overdue < pointed && pointed < tomorrow, "{line}");
+    assert!(due.contains("+1 more"), "{line}");
+    assert!(due.contains("deadlines unread for 1"), "{line}");
+    for other in ["check-clock", "check-lamp", "check-relay"] {
+        assert!(!line.contains(other), "{line}");
+    }
+    assert!(line.contains(" | queued 5 | waiting 1 | "), "{line}");
+    let calls = test.harness.calls();
+    assert_eq!(calls.len(), 2, "{calls:?}");
+    assert!(calls.iter().all(|call| call["tool"] == "bd"), "{calls:?}");
+    assert_eq!(calls[0]["argv"], json!(OPEN_ITEMS));
+    assert_eq!(calls[1]["argv"], json!(show));
+}
+
+#[test]
+#[ignore = "runs bd"]
+fn status_prints_nothing_of_another_item_s_record() {
+    let test = ItemTest::with_real_store();
+    let item = test.capture(&["--line", "instrument arrived"]);
+    test.run(&["note", &item, "measure voltage"]);
+    let own = test.run(&["capture", "--title", "check-switch", "--to", "liaison"]);
+    let own = own.strip_prefix("item: ").unwrap();
+    test.run(&["take-up", own]);
+
+    let line = prompt_status(&test);
+    assert!(line.contains("in hand check-switch (own)"), "{line}");
+    assert!(line.contains(" | queued 1 | "), "{line}");
+    for record in ["check-instrument", "instrument arrived", "measure voltage"] {
+        assert!(!line.contains(record), "{line}");
+    }
+    assert!(test.harness.calls().is_empty());
+}
+
+#[test]
+#[ignore = "runs bd"]
+fn an_unreadable_store_reads_as_unread_not_as_empty() {
+    let test = ItemTest::with_list_answer(json!({ "code": 1 }));
+
+    let line = prompt_status(&test);
+    assert!(line.starts_with("items: could not be read"), "{line}");
+    assert!(!line.contains("queued"), "{line}");
+    assert!(!line.contains("waiting"), "{line}");
+    assert_eq!(test.harness.calls().len(), 1);
+}
+
+#[test]
+#[ignore = "runs bd"]
+fn an_unreadable_load_reads_as_unread() {
+    let test = ItemTest::with_list_answer(json!({ "stdout": "[]" }));
+    let load = test.store_root().join("load.json");
+    fs::write(&load, "{malformed").unwrap();
+
+    let line = prompt_status(&test);
+    assert!(line.contains(" | queued 0 | "), "{line}");
+    assert!(line.ends_with(" | load: unread\n"), "{line}");
+
+    test.answer_bd(&[(&OPEN_ITEMS, json!({ "stdout": "[]" }))]);
+    fs::write(
+        load,
+        r#"{"session":"different","began":"2026-12-14T15:00:00Z","compactions":0,"taken":[]}"#,
+    )
+    .unwrap();
+    let line = prompt_status(&test);
+    assert!(line.ends_with(" | load: unread\n"), "{line}");
+}
+
+#[test]
+#[ignore = "runs bd"]
+fn a_new_session_starts_a_new_load() {
+    let test = ItemTest::with_real_store();
+    let start = |id, source| {
+        let input = json!({ "session_id": id, "source": source }).to_string();
+        successful(test.hook("session", "liaison", &input));
+    };
+    start("hook-session", "startup");
+    let item = test.capture(&[]);
+    test.run(&["take-up", &item]);
+    start("hook-session", "compact");
+    start("hook-session", "resume");
+    start("different", "compact");
+
+    let line = prompt_status(&test);
+    assert!(
+        line.ends_with(" | load: since 2026-12-14T16:00:00Z, 1 taken up, 1 compacted\n"),
+        "{line}"
+    );
+    assert!(test.run(&["list"]).ends_with("1 taken up, 1 compacted"));
+
+    start("next", "startup");
+    let old = prompt_status(&test);
+    assert!(old.ends_with(" | load: unread\n"), "{old}");
+    let next = successful(test.hook("status", "liaison", r#"{"session_id":"next"}"#));
+    assert!(String::from_utf8_lossy(&next.stdout).ends_with("0 taken up, 0 compacted\n"));
+
+    start("hook-session", "resume");
+    let line = prompt_status(&test);
+    assert!(line.ends_with("0 taken up, 0 compacted\n"), "{line}");
+    start("hook-session", "compact");
+    start("hook-session", "clear");
+    let line = prompt_status(&test);
+    assert!(line.ends_with("0 taken up, 0 compacted\n"), "{line}");
+}
+
+#[test]
+fn the_start_hook_prints_nothing_in_any_session() {
+    let test = ItemTest::with_list_answer(json!({ "stdout": "[]" }));
+    let load = test.store_root().join("load.json");
+    let valid = r#"{"session_id":"hook-session","source":"startup"}"#;
+    for (alias, input) in [
+        ("mayor", valid),
+        ("weforge-method/hand", valid),
+        ("liaison", "{malformed"),
+    ] {
+        let output = successful(test.hook("session", alias, input));
+        assert!(
+            output.stdout.is_empty() && output.stderr.is_empty(),
+            "{output:?}"
+        );
+        assert!(!load.exists());
+    }
+    let without_store = ItemTest::new();
+    let output = successful(without_store.hook("session", "liaison", valid));
+    assert!(
+        output.stdout.is_empty() && output.stderr.is_empty(),
+        "{output:?}"
+    );
+    assert!(!without_store.store_root().exists());
+
+    let output = successful(test.hook("session", "liaison", valid));
+    assert!(
+        output.stdout.is_empty() && output.stderr.is_empty(),
+        "{output:?}"
+    );
+    assert!(load.is_file());
+    assert!(test.harness.calls().is_empty());
+}
+
+#[test]
+#[ignore = "runs bd"]
+fn a_hung_bd_leaves_the_prompt_within_its_deadline() {
+    let test = ItemTest::with_list_answer(json!({ "sleep_secs": 8, "stdout": "[]" }));
+
+    let start = Instant::now();
+    let line = prompt_status(&test);
+    assert!(start.elapsed() < Duration::from_secs(4), "{line}");
+    assert!(line.starts_with("items: could not be read"), "{line}");
+    assert_eq!(test.harness.calls().len(), 1);
+}
+
+#[test]
+#[ignore = "runs bd"]
+fn an_open_prompt_input_leaves_the_load_unread_within_the_deadline() {
+    let test = ItemTest::with_list_answer(json!({ "stdout": "[]" }));
+    fs::write(
+        test.store_root().join("load.json"),
+        r#"{"session":"hook-session","began":"2026-12-14T15:00:00Z","compactions":0,"taken":[]}"#,
+    )
+    .unwrap();
+    let start = Instant::now();
+    let mut child = test
+        .command(&["status"])
+        .env("GC_ALIAS", "liaison")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let open_input = child.stdin.take().unwrap();
+    while child.try_wait().unwrap().is_none() {
+        if start.elapsed() >= Duration::from_secs(4) {
+            child.kill().unwrap();
+            child.wait().unwrap();
+            panic!("status waited for the open input past its deadline");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let output = successful(child.wait_with_output().unwrap());
+    drop(open_input);
+    let line = String::from_utf8(output.stdout).unwrap();
+    assert!(line.contains(" | queued 0 | "), "{line}");
+    assert!(line.ends_with(" | load: unread\n"), "{line}");
 }

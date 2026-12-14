@@ -1,15 +1,24 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use super::bead::{CALL_BOUND, Item, Party, State};
+use super::load::Load;
 use super::open::{self, BeadReads, Deadline, Reader};
 use super::{Env, ItemError, store::Store};
 use crate::clock::Utc;
 
-const ONE_DAY: u64 = 86_400;
+pub(super) const ONE_DAY: u64 = 86_400;
 
 pub(super) fn read(store: &Store, env: &Env) -> Result<Vec<Item>, ItemError> {
+    read_bounded(store, env, CALL_BOUND)
+}
+
+pub(super) fn read_bounded(
+    store: &Store,
+    env: &Env,
+    bound: Duration,
+) -> Result<Vec<Item>, ItemError> {
     let unread = |why: &str| ItemError::Failed(format!("liaison store could not be read: {why}"));
     if !store.exists() {
         return Err(unread(&ItemError::NoStore.to_string()));
@@ -25,7 +34,7 @@ pub(super) fn read(store: &Store, env: &Env) -> Result<Vec<Item>, ItemError> {
                 "--status",
                 "open,in_progress,blocked",
             ],
-            CALL_BOUND,
+            bound,
         )
         .map_err(|why| unread(&why))?;
     let rows = answer
@@ -58,7 +67,7 @@ pub(super) fn render(items: &[Item], city: &Path, env: &Env, now: Utc) -> String
         .into_iter()
         .map(|row| row.display(&beads))
         .collect();
-    lines.push("load: unread".into());
+    lines.push(Load::line(Store::at(city).root(), None));
     lines.join("\n")
 }
 

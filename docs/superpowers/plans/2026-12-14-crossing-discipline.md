@@ -4,7 +4,9 @@ Date: 2026-12-14. Status: planned by the hand `crossing-discipline` the Mayor
 charged on 2026-12-14, from the approved spec, against weforge-method's `main`
 at `2320b54e`, after the approved wording was applied to a scratch copy of that
 commit, the tests this plan gives were run on it, and the six prompts were
-rendered from it through Gas City in a scratch city.
+rendered from it through Gas City in a scratch city; revised after one outside
+review, by a model of another family, whose findings are taken in (The outside
+review).
 Slug: `crossing-discipline`. Home: weforge-method, with the deploy in the city.
 
 **Spec:** `docs/superpowers/specs/2026-12-13-crossing-discipline-design.md`
@@ -40,27 +42,35 @@ city's pin follows the merge by itself.
 **Tech Stack:** Gas City 1.5.1 with the pack's series, its `text/template`
 prompts and `gc prime`; Rust (edition 2024, `rust-version` 1.98) in the
 pack's crate for the tests, with its existing dependencies and no new one
-(weforge-commons ADR 0014): `regex`; Nix flakes; Radicle 1.10. The three
-scripts this plan commits beside it are POSIX shell that glues `gc`, `grep`,
-`sed`, `csplit` and `diff` and compares their counts, which ADR 0014 leaves to
-shell; they are run by hand at the build and the deploy and are no program of
-the pack.
+(weforge-commons ADR 0014): `regex`; Nix flakes; Radicle 1.10. The four
+scripts this plan commits beside it are shell that glues `gc`, `grep`, `sed`,
+`csplit`, `tr` and `diff` and compares what they give, which ADR 0014 leaves
+to shell; they are run by hand at the build and the deploy and are no program
+of the pack.
 
 ## The order
 
 1. **Part 1, weforge-method, the two passages, their callers, the skill, the
    tests and the record.** One convoy, one patch, one delivery. It is slung
-   after this plan has merged, and while no other part that edits the
-   liaison's prompt, the Mayor's fragment or ADR 0029 is in build in the rig:
-   the plan of `liaison-discipline`, on `main` since 2026-12-14, edits all
-   three, and two patches over the same passages would meet at the merge.
-   Which of the two changes is built first is the Mayor's; each task here
-   names its change by content and applies it to the text it finds (Global
-   Constraints).
-2. **Part 2, the deploy.** Before part 1's sling the Mayor tells the liaison
-   what will restart; after the merge the pin moves by itself, the standing
-   sessions restart onto the new prompts, and the Mayor checks the prompts as
-   the city renders them from the delivered pack.
+   after this plan has merged.
+2. **Part 2, the deploy.** Before part 1's sling the Mayor holds the pin and
+   tells the liaison what will restart; after the merge it names a time,
+   lets the pin move, sees the standing sessions onto the new prompts, and
+   checks the prompts as the city renders them from the delivered pack.
+
+**This change and `liaison-discipline` do not overlap, from sling to the
+deploy's close.** `liaison-discipline`, whose plan is on `main` since
+2026-12-14, edits the liaison's prompt, the Mayor's fragment and ADR 0029 too;
+its deploy holds the city's `pin` order while the liaison's store is made, and
+uses the liaison's restart to take the old liaison's last note. So whichever
+of the two is slung first is carried through its merge, its pin's move and the
+close of its deploy before the other's part 1 is slung. Reason: two patches
+over the same passages would meet at the merge; a pin held for one change
+would hold the other's delivery without anyone having chosen that; and one
+move of the pin that carried both would restart the liaison onto the other
+change's text outside the order that change's deploy sets. Which goes first
+is the Mayor's. Each task here names its change by content and applies it to
+the text it finds (Global Constraints).
 
 The order of the builds among the city's work is the Mayor's; this plan sets
 only what each part needs before it.
@@ -111,9 +121,11 @@ bind every dispatched task.
   roadmap. A test of the machinery that carries text is wanted: that a
   passage has one definition, which texts call it and in what order, that a
   pointer names a place read from the fragment. A layout test may anchor on a
-  section's heading in a prompt, as the tests do today. Where a task changes a
-  sentence that an existing test asserts by a phrase, it removes that phrase
-  from the test and writes none in its place (Decision 9).
+  section's heading in a prompt, as the tests do today, and the boundary's
+  own heading is held as a name (Decision 9). A phrase that an existing test
+  asserts stays where its sentence is unchanged, also in a test a task edits
+  or renames; where a task changes the sentence, it removes that phrase from
+  the test and writes none in its place (Decision 9).
 - **Nothing private, no store IDs.** Every commit message, text, comment and
   report is public. It names the change by its slug, `crossing-discipline`,
   never by a store ID, names no book and nothing of a reference library but
@@ -141,17 +153,23 @@ bind every dispatched task.
   repository's history shows.
 - On Babbie `cargo` is the compute pool's client; set
   `CARGO_TARGET_DIR=/var/mnt/scratch/crossing-discipline/target`. A tool call
-  ends after ten minutes, so `nix flake check` is started detached and under
-  the host's lock for heavy jobs (`setsid -f nohup flock
-  /var/mnt/scratch/heavy-run.lock nix flake check < /dev/null >
-  /var/mnt/scratch/crossing-discipline/<task>-check.log 2>&1`) and read from
-  the log's end. `free -m` first, and stop below 1 GiB available. A single
-  `cargo test` needs no lock.
-- Each task ends with `cargo test` passing for the tests it names, `cargo fmt
-  --check` reporting no file the task changed, and `cargo clippy
-  --all-targets` printing no warning that names a file the task changed. The
-  whole crate's `fmt` and `clippy` are not this change's to make clean (the
-  constraint on program paths above says why).
+  ends after ten minutes, so `nix flake check` is started detached, under the
+  host's lock for heavy jobs, by a command that writes its own outcome
+  (`setsid -f nohup sh -c 'flock /var/mnt/scratch/heavy-run.lock nix flake
+  check; echo "nix flake check exited $?"' < /dev/null >
+  /var/mnt/scratch/crossing-discipline/<task>-check.log 2>&1`). It has passed
+  only when the log's last line is `nix flake check exited 0`: a log without
+  that line is a run still going or one that was cut off, and is no pass.
+  `free -m` first, and stop below 1 GiB available. A single `cargo test` needs
+  no lock.
+- Each task ends with `cargo test` passing for the tests it names. For
+  formatting, run `cargo fmt` and then put back every file it changed that the
+  task does not name (`git checkout -- <file>`), whatever is under `src/`
+  above all; a file the task does change is committed as `cargo fmt` leaves
+  it, its older lines included, so that `cargo fmt --check` reports no file
+  the task changed. `cargo clippy --all-targets` prints no warning that names
+  a file the task changed. The whole crate's `fmt` and `clippy` are not this
+  change's to make clean (the constraint on program paths above says why).
 - The build runs on `main` as it stands at the sling. Another change may have
   landed on a shared file first (the liaison's prompt, the Mayor's fragment,
   ADR 0029, the README, the roadmap, `tests/liaison.rs`): a brief names its
@@ -172,13 +190,18 @@ What the spec implies that no test catches by itself; each line is the
 reviewer's of the task that owns it.
 
 1. **The wording is the spec's.** `wording-check.sh` prints that all seven
-   blocks are the spec's, and the reviewer reads the diff of the two fragments
-   and of each own part against the spec's blocks once by eye (Task 1.1).
-2. **No instruction said twice in other words.** The test finds a clause of a
-   passage copied elsewhere; it does not find the same instruction in other
-   words. Each prompt's own part, the liaison's `## Your mail`, the Mayor's
-   section on the liaison and the handover skill are read for a sentence that
-   restates what a passage already says (Tasks 1.1, 1.2).
+   blocks are the spec's and in their place, and the reviewer reads the diff
+   of the two fragments and of each own part against the spec's blocks once by
+   eye (Task 1.1).
+2. **No instruction said twice in other words, in the text a task writes.**
+   The test finds a clause of a passage copied elsewhere; it does not find
+   the same instruction in other words. The liaison's `## Your mail`, the
+   Mayor's section on the liaison and the handover skill are read for a
+   sentence that restates what a passage already says, and such a sentence is
+   cut. The three own parts are the spec's, poured with the passages, and the
+   hand's repeats the boundary's test for when to ask on purpose; a reviewer
+   who finds another restatement there reports it, and the wording stays
+   (Tasks 1.1, 1.2).
 3. **Nothing else of the three prompts changes.** The liaison's other
    sections, the Mayor's fragment from `## Your WeForge role` on (but the two
    sentences Decision 7 names), and the hand's other sections read as they did
@@ -188,7 +211,10 @@ reviewer's of the task that owns it.
 5. **The handover skill copies nothing private.** Its fourth way's condition
    stays inside the skill's two existing routes, and no sentence can be read
    as leave to copy what a private home holds or to point at it (Task 1.2).
-6. **The record stands on its own.** A reader who finds the boundary in the
+6. **The thin handover is there.** The skill's added way says what the
+   spec's "The handover skill" asks of it; the test holds only that a way was
+   added (Task 1.2).
+7. **The record stands on its own.** A reader who finds the boundary in the
    hand's prompt finds its reason in the new record without ADR 0029, and
    ADR 0029 no longer gives a reason for the hand's prompt not rendering it
    (Task 1.3).
@@ -199,7 +225,7 @@ reviewer's of the task that owns it.
 
 Read and run on 2026-12-14 by this plan's session, on Babbie. The working
 files are under `/var/mnt/scratch/crossing-discipline/plan/` on the city's
-host; the four files a task or the Mayor runs are committed beside this plan
+host; the five files a task or the Mayor uses are committed beside this plan
 in `docs/superpowers/builds/crossing-discipline-plan/`.
 
 1. **`main` has moved since the spec was written.** The spec's branch is 17
@@ -216,50 +242,82 @@ in `docs/superpowers/builds/crossing-discipline-plan/`.
    `what_and_how.rs`, the test file committed beside this plan, was run on it
    with `tests/hand.rs` and `tests/liaison.rs` edited as Task 1.1 says: its
    nine tests pass, as do the tests of `hand`, `liaison`, `fragment`,
-   `skills`, `operator_intent`, `pack`, `charge` and `links`. The check that no
-   other text repeats a clause of a passage, which exists for the boundary
-   today, found no clause of either approved passage in any own part or
-   anywhere else in the pack. On `main` unchanged the file fails, since the
-   second fragment is missing. The file is clean under `cargo fmt` and
-   `cargo clippy`.
-4. **Gas City renders the arrangement.** In a scratch city importing the
+   `skills`, `operator_intent`, `pack`, `charge` and `links`. It was then seen
+   to fail on three wrong texts: a fifth caller that renders the boundary by
+   `templateFirst`, a pointer at the boundary's heading with the wrong level,
+   and a pointer in the liaison's mail at a label of the other passage. The
+   file is clean under `cargo fmt` and `cargo clippy`. `wording-check.sh`
+   passes on the scratch copy, passes with an own part wrapped at another
+   width, and fails with two of the liaison's paragraphs swapped and with two
+   paragraphs of an own part joined.
+4. **A clause between commas cannot be checked.** The check that no other
+   text repeats a clause of a passage splits at full stops, colons and the
+   like, as it does for the boundary today. Split at commas as well, it fails
+   on the approved text: the hand's own part shares `and it would change the
+   work` with the boundary, where the spec has it repeat the test for when to
+   ask. So a copied clause that stands between commas is the reviewer's to
+   find (Review Focus 2).
+5. **Gas City renders the arrangement.** In a scratch city importing the
    scratch copy by path, with no supervisor and every `gc` call under `env
    -i`, `gc prime --strict` exited 0 for `mayor`, `liaison`,
    `weforge-method.hand`, `weforge-method.hand-codex` and the two hands in a
-   rig, and each output showed the boundary's heading once, the heading of the
-   form for a person once after it, the prompt's own part next, no template
-   action left as text and no `gc: prompt template` line on standard error.
-   `render-scratch.sh` makes that city and renders the six, and
-   `render-check.sh` reads the outputs; the two headings are read from the
-   fragments, so the check holds no wording.
-5. **The same check reads the live city.** `gc --city <city> prime --strict
-   <agent>` renders a prompt of the running city from its delivered pack and
-   changes nothing. Run on 2026-12-14 before this change, the check passes for
-   no prompt, as it should: the liaison's and the Mayor's show the boundary
-   once and no form for a person, and the four hands show neither. A prompt
-   rendered in the live city holds a person's own pack's text, so its output
-   is kept in a private directory and only the check's lines are recorded.
-6. **The delivery needs no deploy of the host.** The change touches no path
+   rig. `render-scratch.sh` makes that city and renders the six, and stops if
+   any does not render. `render-check.sh` then requires, for each of the six
+   by name, that the prompt holds each passage's heading once, and holds,
+   whole and in one piece, what its caller's source gives from its own text
+   around the two calls to its next section, with each call replaced by its
+   fragment's passage; and that standard error holds no template error. What
+   it compares with is built from the checkout's sources, so it holds no
+   wording. It passes for all six, and fails for a prompt that is missing and
+   for one with a paragraph of its own part taken out. The scratch city's
+   Mayor is a two-line prompt that calls the pack's fragment, so a city's own
+   Mayor prompt is first rendered at the deploy.
+6. **The same check reads the live city.** `render-live.sh` runs `gc --city
+   <city> prime --strict <agent>` for the six, which renders each prompt of
+   the running city from its delivered pack and changes nothing. Run on
+   2026-12-14, before this change, the check passes for none of the six, as
+   it should. A prompt rendered in the live city holds a person's own pack's
+   text, so its output is kept in a private directory and only the check's
+   lines are recorded. `gc prime` gives what a start of that session would
+   get; it does not show what a session already running got.
+7. **The delivery needs no deploy of the host.** The change touches no path
    of `PROGRAM_PATHS`, so `weforge-pin` moves the city's pin to the merge
    within ten minutes, by `docs/delivery.md`'s step 3 alone. `agents/` is one
    of the pin's route directories (`ROUTE_DIRS` in `src/pin.rs`), so the move
-   opens a route audit, which is information for the Mayor; no formula, step
-   prompt, check or worker role changes.
-7. **What restarts.** The Mayor's fragment says a delivery that changes a
-   standing session's launch configuration restarts it within about 30
-   seconds of the pin's move. This change alters the prompts of the liaison,
-   the Mayor and every hand, and a skill each of them holds.
-8. **The records.** ADR 0043 is the last on `main`; `liaison-discipline`'s
-   plan takes 0044 and also amends ADR 0029.
-9. **The README and the roadmap.** Read whole at `2320b54e`: neither names the
-   boundary or says which sessions render it, and no line was found that the
-   change makes untrue. Their accounts of the liaison say it carries the
-   operator's intent to the Mayor, which stays true and names one direction
-   of two.
-10. **No standing check renders the prompts.** The crate's checks have no `gc`
+   opens a route audit, which is information for the Mayor and lists what
+   changed between the old pin and the new head.
+8. **What `gc weforge-method pin --check` says.** One line for each thing
+   behind: `behind: the pin <a> is not the head <b>`; `behind: a move to <b>
+   is unfinished at <step>`; `behind: the installed programs <a> differ from
+   the head <b> in <paths>`; and `level: pin <b> is the head` when none is.
+   Beside any of them it prints `override: <name> sets PATH` for an order's
+   override that runs a program ahead of the installed one.
+9. **An order can be held.** Gas City's `[[orders.overrides]]` takes `enabled
+   = false` for a named order (`OrderOverride` in its `internal/config`);
+   `liaison-discipline`'s deploy holds the `pin` order that way.
+10. **What restarts.** The Mayor's fragment says a delivery that changes a
+    standing session's launch configuration restarts it within about 30
+    seconds of the pin's move, and asks for a broadcast at least five minutes
+    before the time it names. This change alters the prompts of the liaison,
+    the Mayor and every hand, and a skill each of them holds. An earlier
+    delivery of the pack (the plan of `native-continuity`, its part 3) found
+    the Mayor and the liaison restarted by the pin's move and each open hand
+    kept by the controller on the text it was launched with, until the Mayor
+    changed it over at a seam with `gc session reset`. Which hands the
+    controller keeps at this delivery was not established here.
+11. **The records.** ADR 0043 is the last on `main`; `liaison-discipline`'s
+    plan takes 0044 and also amends ADR 0029.
+12. **The README and the roadmap.** Searched at `2320b54e` for the boundary,
+    the rule of the what and the how, the liaison and the hand, and read where
+    they speak of them: neither names the boundary or says which sessions
+    render it, and no line was found that the change makes untrue. Their
+    accounts of the liaison say it carries the operator's intent to the Mayor,
+    which stays true and names one direction of two. Neither was read whole;
+    Task 1.3 reads both whole.
+13. **No standing check renders the prompts.** The crate's checks have no `gc`
     on their path, and the flake's own checks that run `gc` are written in
     `flake.nix`, a program path.
-11. **Part 1 is in the form `derive` reads.** Its heading is `### Part 1:
+14. **Part 1 is in the form `derive` reads.** Its heading is `### Part 1:
     <repository>, <title>`, its prose stands before `**Requirements**` and the
     numbered list, and each `#### Task 1.<m>: <title>` names `**Covers:**`
     numbers and a `Verify:` paragraph. `gc weforge-method derive <this plan>
@@ -341,19 +399,25 @@ is fixed here once.
 Reason: the spec's "Where it is rendered".
 
 **5. What a pointer is, for the tests.** In the places that point at the
-passages, a span of code is a pointer when it names a heading by its marks
-(`## The Sovereignty Boundary`) or reads as a label: it opens with a capital
-letter and holds a space (`When you hand work on`). Each pointer names a
-place the passages hold, or a heading of its own file. The places are read
-from the two fragments: their headings, the labels of their list items, and
-the terms they set in bold (the boundary's two tests among them). The places
-that point are the liaison's opening, its `## Your mail`, its `## What you
-answer and what you bring` and its own part; the Mayor's own part and its
-`### The liaison`; the hand's own part; and the handover skill's
-introduction, above its first section. Reason: the spec asks that every
-pointer name a place the fragment really holds, read from the fragment; this
-is the form every such pointer has in the pack today, and a span that is a
-command, a flag or a path has neither form.
+passages, a span of code that names a heading by its marks (`## The
+Sovereignty Boundary`) is a pointer: it is a heading one of the passages
+holds, at the level it claims, or a heading of its own file. In a sentence
+that names a passage by its heading, a span that reads as a label (it opens
+with a capital letter and holds a space, as `When you hand work on` does) is
+a pointer into that passage: it is one of that passage's labels, which are
+the labels of its list items and the terms it sets in bold, the boundary's
+two tests among them. Headings and labels are read from the two fragments.
+The places that point are the liaison's opening, its `## Your mail`, its `##
+What you answer and what you bring` and its own part; the Mayor's own part
+and its `### The liaison`; the hand's own part; and the handover skill's
+introduction, above its first section, which names the boundary without
+marks, since its reader's prompt gives the heading its level. Reason: the
+spec asks that every pointer name a place the fragment really holds, read
+from the fragment. A label is looked for only in a sentence that names a
+passage, so that a span of code about something else, a command or another
+skill's section, is not taken for a pointer; and a label is held to the
+passage its sentence names, so that a pointer at the wrong passage does not
+pass.
 
 **6. The liaison's pointer in `## Your mail`.** The sentence that today puts
 "the test under `When you send`" to every line names instead the rule the
@@ -403,30 +467,41 @@ its own part stands under a heading of its own directly after the two calls,
 is not empty, and names one of the tests the boundary sets in bold, read from
 the fragment; the Mayor's own part is held the same way. That the opening
 states the purpose, and that the part names the crossings, are held by the
-wording's comparison with the spec (Review Focus 1). Three existing
-assertions are of sentences this change replaces, and each is removed with
-none written in its place: in `tests/liaison.rs`,
+wording's comparison with the spec (Review Focus 1). One heading is held by
+name: the test file keeps `## The Sovereignty Boundary` as a constant and
+holds that the boundary's fragment opens with it, because the spec's "Tests"
+asks that the fragment keep its heading, and that heading is a name every
+pointer lands on, as the template's name is. Existing assertions of
+sentences this change replaces are removed with none written in their place:
+in `tests/liaison.rs`,
 `the_prompt_states_what_the_liaison_owns` loses the phrase that begins `You
 own the conversation with the operator and carrying`; in `tests/fragment.rs`,
 `the_fragment_has_the_liaison_s_section` loses `ask the liaison and do not
-wait`; and Task 1.2 names those of `tests/skills.rs`. Reason: the narrower,
-standing decision governs where the later text did not take it up; the
-liaison as envoy, or the operator, may say otherwise at this plan's approval.
+wait`; and Task 1.2 names those of `tests/skills.rs`. An existing assertion
+of a sentence that does not change stays, also in a test a task edits or
+renames. Reason: the narrower, standing decision governs where the later text
+did not take it up; the liaison as envoy, or the operator, may say otherwise
+at this plan's approval.
 
 **10. The test file.** `tests/what_and_how.rs` is replaced by
 `docs/superpowers/builds/crossing-discipline-plan/what_and_how.rs`, as
-written. It holds, for both fragments: one named template each, with its
-comment, its heading and no call; each comment naming the operator, the
-thinking, the wording and the day of the approval, `2026-12-14`, a constant
-that a later approval changes with the two comments; exactly four callers by
-path, each rendering each passage once and the second directly after the
-first, and no other definition; no clause of six words or more of either
-passage in any other text of the pack; the layout of Decision 4 in each
-caller; the pointers of Decision 5; and the handover skill's form. A worker
-who finds a fault in the file corrects the code and says so in the task's
-report; what each test holds does not change. No test looks for a retired
-name: the boundary keeps its template name and heading, so the change retires
-none. Reason: the file was run against the approved wording (What the plan
+written. It holds, for both fragments: one named template each, opened by its
+definition and its comment, with no template action of any kind in the
+passage itself; the boundary's heading by its name, and the form for a person
+opening at the third level; each comment naming the operator, the thinking,
+the wording and the day of the approval, `2026-12-14`, a constant that a
+later approval changes with the two comments; exactly four callers by path,
+where a call is any template action that names the passage and does not
+define it (`template` and `templateFirst` alike), each caller rendering each
+passage once, by the five lines of Decision 3, and no other definition; no
+clause of six words or more of either passage in any other text of the pack,
+the passage read as one text so that the clauses are the same however its
+lines are wrapped; the layout of Decision 4 in each caller; the pointers of
+Decision 5; and the handover skill's form. A worker who finds a fault in the
+file corrects the code and says so in the task's report; what each test holds
+does not change. No test looks for a retired name: the boundary keeps its
+template name and heading, so the change retires none. Reason: the file was
+run against the approved wording and against wrong texts (What the plan
 established, 3), which no task's worker can do before the texts exist.
 
 **11. The record.** The new record is `docs/adr/NNNN-the-liaison-the-mayor-and-the-hands-render-the-sovereignty-boundary-and-its-form-for-a-person.md`,
@@ -438,9 +513,9 @@ In the series' form it gives:
   how is stated once in one short passage, with its reason, and the approval
   of 2026-11-19, both taken over from ADR 0029; the cause the operator named
   on 2026-12-13, with the two specimens told in public terms as the spec's
-  "The specimens" tells them; the operator's decisions 2 to 6 of the spec's
-  "The operator's decisions", each with its reason, and the approval of
-  2026-12-14; that weforge-commons' ADR 0018 has an active pole bring the
+  "The specimens" tells them; the operator's decisions 1 to 6 of the spec's
+  "The operator's decisions", each with its reason, the third as the fifth
+  replaced it, and the approval of 2026-12-14; that weforge-commons' ADR 0018 has an active pole bring the
   what and agents hold the how, and its ADR 0028 keeps that division at each
   crossing between the operator, the liaison and the Mayor, each cited by its
   file name in `rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`, and that the passage
@@ -483,28 +558,35 @@ an unreleased record revised in place.
 
 **12. The README and the roadmap.** Task 1.3 reads both again whole, at the
 build, for any line the change makes untrue, and changes such a line and no
-other. None was found at this plan's writing (What the plan established, 9),
+other. None was found at this plan's writing (What the plan established, 12),
 so the task may end with both unchanged, and says in its report that it read
 them. `agents/liaison/agent.toml`'s description stays.
 
 **13. Where the prompts are rendered.** Twice. Before the patch is proposed,
-Task 1.3 renders the six prompts from its own worktree in a scratch city and
-checks them, and its report carries the check's lines: this is the evidence
-the build closes on. After the pin's move, the Mayor renders the six in the
-live city from the delivered pack and checks them, and records the check's
-lines on the deploy's bead: this is the check against what was delivered.
-Both use `render-check.sh`. Reason: the unit tests read the sources and a
+Task 1.3 renders the six prompts from its own worktree in a scratch city
+(`render-scratch.sh`) and checks them (`render-check.sh`), and its report
+carries the check's lines: this is the evidence the build closes on. After
+the pin's move, the Mayor renders the six in the live city from the delivered
+pack (`render-live.sh`) and checks them with the same script against a
+checkout at the pin's commit, and records the check's lines on the deploy's
+bead: this is the check against what was delivered, and the first rendering
+of the city's own Mayor prompt. Reason: the unit tests read the sources and a
 session meets the rendering, so the rendering is checked; and no check before
 a delivery removes the need to look where the thing runs (library record,
 3). A standing check in the flake's checks is not added, since it would
 change `flake.nix` and turn this delivery into a deploy of the host (Left to
 the Mayor).
 
-**14. The way back.** A fault found after delivery is answered by a revert
-of part 1's merge, merged on `main` as any change is; the pin follows it as it
-followed the change, and the standing sessions restart onto the old text.
-Reason: the pin only ever follows the default branch's head, so the way back
-is the way forward run again (library record, 13).
+**14. The way back.** A fault found after delivery is answered by one change
+on `main` that reverts every commit of part 1, from its first to the head
+that was merged, and leaves later work in place. Part 1 reaches `main` as
+several commits, the tasks' and publish's, so a revert of its last commit
+alone would take out the record and leave the prompts in service. The revert
+is delivered as the part was: the liaison told, the time named, the pin
+moved, the standing sessions seen onto the old text (Tasks 2.1 to 2.3), and
+`render-live.sh` exiting 0 for the six. Reason: the pin only ever follows the
+default branch's head, so the way back is the way forward run again (library
+record, 13).
 
 ## Parts, in order
 
@@ -587,8 +669,10 @@ blank line and then a call of a template follow the slot (the text after the
 slot starts with a newline and `{{ template "`), since the passages now stand
 between the charge and that section, and the layout itself is held in
 `tests/what_and_how.rs`. In `tests/liaison.rs` and `tests/fragment.rs`, remove
-the two phrases Decision 9 names. Run the tests: `what_and_how` fails, since
-the second fragment does not exist, and the others pass.
+the two phrases Decision 9 names. Run the tests before any text changes:
+`what_and_how` fails, since the second fragment does not exist, and in `hand`
+the one test just changed fails, since the slot is still followed by a
+section; every other test passes.
 
 The fragments, by Decisions 1 and 2: write the boundary's file again with its
 comment and the spec's first block, and create the form for a person's with
@@ -607,16 +691,19 @@ The hand's prompt, by Decision 4. `agents/hand-codex/prompt.template.md` is a
 link to it and is not edited.
 
 Then run `sh docs/superpowers/builds/crossing-discipline-plan/wording-check.sh`
-from the repository's root; it must print that the wording is the spec's.
+from the repository's root; it must print that the wording is the spec's and
+in its place. Where it names a text instead, that text differs from its block
+or stands elsewhere than Decision 4 puts it.
 
 Verify: `cargo test --test what_and_how --test hand --test liaison --test
 fragment --test operator_intent --test pack --test charge --test links`
-passes, `wording-check.sh` prints `the wording is the spec's: 7 blocks of 7`,
-and `fmt` and `clippy` are as the Global Constraints give them.
+passes, `wording-check.sh` prints `the wording is the spec's and in its
+place: 7 blocks of 7`, and `fmt` and `clippy` are as the Global Constraints
+give them.
 
 Commit: `Pour the Sovereignty Boundary whole on both sides with its form for a person, and render both in the liaison's, the Mayor's and the hand's prompts`.
 
-- [ ] **Step 1: put the tests in place and edit the three others**; expected: `what_and_how` fails, the rest pass.
+- [ ] **Step 1: put the tests in place and edit the three others**; expected: `what_and_how` and the changed test of `hand` fail, the rest pass.
 - [ ] **Step 2: write the two fragments.**
 - [ ] **Step 3: change the liaison's prompt, the Mayor's fragment and the hand's prompt.**
 - [ ] **Step 4: run the tests, the wording's check, fmt and clippy**; expected: pass.
@@ -668,17 +755,24 @@ fn the_handover_skill_keeps_no_test_of_its_own() {
     let ways = section(&text, "## How a handover goes wrong");
     let listed = ways.lines().filter(|line| line.starts_with("- ")).count();
     assert!(
-        listed >= 5,
-        "the skill lists {listed} ways, fewer than five"
+        listed >= 6,
+        "the skill lists {listed} ways: the thin handover is not added to the five it had"
     );
 }
 ```
 
+It asks for at least six ways, one more than the skill had, so that it fails
+until a way is added and does not break when another is. Whether the added
+way is the thin handover is the reviewer's to judge (Review Focus 6).
+
 In `tests/skills.rs`, `handover_holds_the_five_ways` asserts one phrase of
-each of today's five ways. Rename it `handover_holds_its_ways`, keep each
-phrase whose way this task leaves as it is, and remove each phrase the
-skill's text no longer holds once the second and fourth ways are written
-again; write no new phrase (Decision 9). Run the changed tests before the
+each of today's five ways. Rename it `handover_holds_its_ways`, since the
+count goes; keep each phrase whose way this task leaves as it is, as the
+Global Constraints allow for a sentence that does not change; and remove each
+phrase the skill's text no longer holds once the second and fourth ways are
+written again. Write no new phrase (Decision 9). `tests/skills.rs` is one of
+the files `cargo fmt --check` already reports on `main`; it is committed as
+`cargo fmt` leaves it (Global Constraints). Run the changed tests before the
 skill changes: the test in `tests/what_and_how.rs` fails on the old heading.
 
 Verify: `cargo test --test what_and_how --test skills --test charge --test
@@ -700,7 +794,7 @@ Commit: `Hold a handover to both of the sender's tests, and name the thin handov
 
 **Files:**
 - Create: `docs/adr/NNNN-the-liaison-the-mayor-and-the-hands-render-the-sovereignty-boundary-and-its-form-for-a-person.md`
-- Modify: `docs/adr/0029-the-operator-talks-with-a-liaison-which-brings-the-mayor-the-what-and-takes-a-proposal-first.md`; `README.md` and `docs/roadmap.md` only where a line has become untrue
+- Modify: `docs/adr/0029-the-operator-talks-with-a-liaison-which-brings-the-mayor-the-what-and-takes-a-proposal-first.md`; `README.md` and `docs/roadmap.md` only where a line has become untrue; a script under `docs/superpowers/builds/crossing-discipline-plan/` only where the rendering shows it at fault
 
 **Brief:**
 
@@ -721,43 +815,55 @@ nothing of the operator's own record.
 
 The README and the roadmap, by Decision 12.
 
-The rendered prompts, by Decision 13. From the task's worktree, with an empty
-directory under `/var/mnt/scratch/crossing-discipline/` for the scratch city:
+Commit these, then render the prompts, by Decision 13. From the task's
+worktree, with a directory of its own under
+`/var/mnt/scratch/crossing-discipline/` for the scratch city:
 
 ```sh
 B=docs/superpowers/builds/crossing-discipline-plan
 S=/var/mnt/scratch/crossing-discipline/render-build
 rm -rf "$S"
 sh "$B/render-scratch.sh" . "$S"
-sh "$B/render-check.sh" . "$S/out"
+sh "$B/render-check.sh" . "$S/out" r
 ```
 
 The first script makes a city that imports the worktree's pack by path and
 runs `gc prime --strict` for the six prompts with every `gc` call under `env
--i`, so that nothing of the running city is read; the second prints one line
-for each prompt and exits 0 only when each shows the boundary once, the form
-for a person once after it, the prompt's own part next, no template action
-left as text and no template error. Put the second script's seven lines in
-the task's report, as they are; they hold no path and nothing private. If a
-line fails, the fault is in a caller's layout or a fragment's form: correct
-it there, in a commit of its own that names what was wrong, run Task 1.1's
-tests again, and render again.
+-i`, so that nothing of the running city is read; it stops if any does not
+render. The second prints one line for each of the six and exits 0 only when
+each holds both passages once and, in one piece, its caller's text with the
+passages in place of the two calls (What the plan established, 5). Put the
+second script's seven lines in the task's report, as they are; they hold no
+path and nothing private.
 
-Then the repository's `Checks:` line, `nix flake check`, detached under the
-heavy-run lock as the Global Constraints give it, read from its log's end.
+Where either script fails, find out first where the fault is: in a text (a
+caller's layout or a fragment's form), in a script, in the scratch city, or
+in `gc`. A fault in a text is corrected in that text, in a commit of its own
+that says what was wrong, and Task 1.1's whole verification is then run
+again, its tests and `wording-check.sh`, before the prompts are rendered
+again. A fault in a script is corrected in the script, in a commit of its
+own, and the report says what the script got wrong. A fault you cannot place
+in the pack, in `gc` or in the host, is not worked around: the task stops,
+and its report says what was run and what came back.
 
-Verify: `cargo test` passes, `render-check.sh` exits 0 with six lines that
-each read `boundary 1, form for a person 1, in order yes, own part next yes,
-raw template lines 0, template errors 0`, and `nix flake check` passes in its
-log.
+Then the repository's `Checks:` line, `nix flake check`, by the command the
+Global Constraints give, on the commit the patch will propose. It has passed
+only when its log ends `nix flake check exited 0`. If a correction was
+committed after it ran, it is run again.
+
+Verify: `cargo test` passes; `render-check.sh` exits 0 and prints six lines
+that each read `boundary 1, form for a person 1, passages and own part as the
+sources give them yes, template errors 0`, and then `6 of 6 prompts pass`;
+and the log of `nix flake check`, run on the last commit, ends `nix flake
+check exited 0`.
 
 Commit: `Record that the liaison, the Mayor and the hands render the Sovereignty Boundary and its form for a person`.
 
 - [ ] **Step 1: write the record and revise ADR 0029.**
 - [ ] **Step 2: read the README and the roadmap again.**
 - [ ] **Step 3: run the tests, fmt and clippy, and commit.**
-- [ ] **Step 4: render the six prompts in a scratch city and check them**; expected: six passing lines, in the report.
-- [ ] **Step 5: run `nix flake check`**; expected: pass.
+- [ ] **Step 4: render the six prompts in a scratch city and check them**; expected: `6 of 6 prompts pass`, the seven lines in the report.
+- [ ] **Step 5: run `nix flake check` on the last commit**; expected: its log ends `nix flake check exited 0`.
 
 ### Part 2: the deploy (the Mayor, in the city)
 
@@ -765,93 +871,150 @@ The deploy phase, `Deploy: crossing-discipline`. It is not derived; its tasks
 are the Mayor's, and its record is comments on the deploy's bead, each with
 its time copied from `date -u` output, giving outcomes and the check's lines
 and never a command's raw output. The delivery itself is
-[docs/delivery.md](../../delivery.md)'s step 3 alone: part 1 changes no
-program, so no input is edited and the host is not deployed.
+[docs/delivery.md](../../delivery.md)'s step 3: part 1 changes no program, so
+no input is edited and the host is not deployed. A move of the pin is one of
+the things that document's "Readings, deploys and lane changes" has settle
+before a reading begins, and the Mayor follows it here as for any move.
 
-#### Task 2.1: before part 1's sling, what will restart (the Mayor)
+What the deploy is for: every session that hands work on holds the new text,
+and the Mayor has seen that it does. The pin's move delivers the pack; a
+session holds the new text only once it has started on it.
 
-Part 1's merge moves the pin within ten minutes, and the pin's move restarts
-every standing session whose prompt or skills changed: the liaison, the Mayor
-and the hands. The moment is publish's, so the Mayor acts before the part's
-sling, by its fragment's rule for a delivery that restarts standing sessions,
-as that rule stands at the sling: the liaison is told what will restart and
-answers, the running sessions are told, and the Mayor takes its own handoff
-at a seam before the merge and keeps its records current while the build
-runs. The Mayor records on the deploy's bead that the liaison answered and
+#### Task 2.1: before part 1's sling (the Mayor)
+
+1. `liaison-discipline` is not between its sling and its deploy's close (The
+   order).
+2. The Mayor lists the sessions that hold a changed prompt: the liaison, the
+   Mayor and each open hand, each with its start as `gc session list` gives
+   it, and records the list on the deploy's bead by alias. This is what Task
+   2.3 is checked against.
+3. The Mayor holds the `pin` order: an override in the city's `city.toml`,
+   `[[orders.overrides]]` with `name = "pin"` and `enabled = false`. Reason:
+   its fragment asks for a broadcast at least five minutes before the time a
+   restart is named for, and publish, not the Mayor, sets the moment of the
+   merge that the pin would follow; held, the pin waits for the Mayor.
+4. The Mayor tells the liaison what will restart and takes its answer, by
+   its fragment's rule for a delivery that restarts standing sessions, in
+   the form the running prompts give it: the city runs the pack at its pin,
+   and that text, not `main`'s, is what the Mayor and the liaison hold at
+   that moment.
+
+Recorded: the list, that the pin is held, and that the liaison answered and
 when.
 
-#### Task 2.2: the pin (the Mayor)
+#### Task 2.2: the pin's move (the Mayor)
 
-After part 1 has merged: `gc weforge-method pin --check`, run from the city,
-prints `level:` and the pin names the merged commit or a later head. Should
-the pin wait instead, a program path differs between the installed build and
-the head, by this change against its own constraint or by another change
-merged beside it; `docs/delivery.md`'s steps 1 and 2 then apply as for any
-such merge. The pin's move opens a route audit, since `agents/` is a route
-directory; the Mayor reads it and records that no formula, step prompt, check
-or worker role changed. Recorded: the pin's commit and the time it was level.
+After part 1 has merged, and at a moment the Mayor chooses:
 
-#### Task 2.3: the standing sessions on the new text (the Mayor)
+1. The Mayor takes its own handoff at a seam, since the pin's move restarts
+   it.
+2. It announces the restart to every running session by its fragment's
+   broadcast, naming a time at least five minutes on, and at that time
+   removes the hold on the `pin` order. The order's next run, within ten
+   minutes, moves the pin.
+3. It reads `gc weforge-method pin --check`, from the city, and acts on what
+   the pin reports (What the plan established, 8):
+   - `level: pin <b> is the head`, where `<b>` is part 1's merged head or a
+     later one: the pin has moved.
+   - `behind: the pin <a> is not the head <b>` alone: the order has not run
+     since the hold was lifted, or the move's own check failed and left the
+     pin where it was. A task labelled `weforge-pin` in the city's scope says
+     which, and `docs/delivery.md`'s step 3 says what each needs.
+   - `behind: a move to <b> is unfinished at <step>`: a move is under way or
+     stopped at that step; the Mayor reads it again after the order's next
+     run before it treats it as stopped.
+   - `behind: the installed programs <a> differ from the head <b> in
+     <paths>`: a program path differs, by a change merged beside this one or
+     by a task of this part against its constraint. `docs/delivery.md`'s
+     steps 1 and 2 then apply as for any such merge.
+   - `override: <name> sets PATH`, beside any of these: an order runs a
+     program ahead of the installed one; `docs/delivery.md` has it removed.
+   Nothing moves the pin by hand.
+4. The pin's move opens a route audit, since `agents/` is a route directory.
+   It lists what changed between the old pin and the new head, which is this
+   part and anything merged since the old pin. The Mayor reads it and records
+   what it lists.
 
-Each session whose prompt changed is running again and started after the
-pin's move: the liaison, the Mayor and every hand that was open. A session
-that was not restarted, a suspended one or one the controller could keep,
-runs the old text until its next start. That is safe for the city's work,
-since the passages are no interface between sessions: a session on the old
-boundary and one on the new exchange the same mails and beads (library
-record, 11). The Mayor restarts no hand a person is working in for this; it
-records which sessions are on the new text and which, if any, will take it at
-their next start.
+Recorded: the broadcast's time, the pin's commit and the time it was level,
+and what the audit lists.
+
+#### Task 2.3: the sessions on the new text (the Mayor)
+
+For each session of Task 2.1's list the Mayor establishes one of three
+things and records it, with its evidence:
+
+- **It started after the pin's move**: its start in `gc --city <city> session
+  list --json` is later than the `fetched` time `packs.lock` gives the pack.
+  It holds the new text.
+- **The controller kept it**: its start is unchanged. It holds the text it
+  was launched with. The Mayor changes it over at a seam: the session writes
+  its note, and the Mayor restarts it, as the deploy of `native-continuity`
+  did with `gc session reset <alias>`; for a hand a person works in, the seam
+  is picked with that person, through the liaison. Once it has started again
+  it is in the first case.
+- **It has ended**: its work closed since the list was made. A session
+  started in its place starts on the new text.
+
+The deploy stays open until every session of the list is in the first case
+or the third. While some are still to change over, old and new text run side
+by side, and that is safe for the city's work: the passages are no interface
+between sessions, and a session on the old boundary and one on the new
+exchange the same mails and beads (library record, 11). It is not the
+change delivered, so the bead says which sessions wait and why.
 
 #### Task 2.4: the prompts as the city renders them (the Mayor)
 
 Against the delivered pack, in the live city, read only. `<checkout>` is a
-checkout of weforge-method at the pin's commit, which gives the two scripts
-and the two headings; `<rig>` is a rig of the city, `weforge-method` in
-WeForge's own:
+checkout of weforge-method at the pin's commit, so that the sources the check
+builds from are the delivered ones; `<rig>` is a rig of the city,
+`weforge-method` in WeForge's own:
 
 ```sh
+git -C <checkout> rev-parse HEAD
 O=$(mktemp -d /var/mnt/scratch/crossing-discipline/render-live.XXXXXX)
-chmod 700 "$O"
-for a in mayor liaison weforge-method.hand weforge-method.hand-codex \
-    <rig>/weforge-method.hand <rig>/weforge-method.hand-codex; do
-    n=$(printf %s "$a" | tr / _)
-    gc --city <city> prime --strict "$a" > "$O/$n.out" 2> "$O/$n.err"
-done
-sh <checkout>/docs/superpowers/builds/crossing-discipline-plan/render-check.sh <checkout> "$O"
+B=<checkout>/docs/superpowers/builds/crossing-discipline-plan
+sh "$B/render-live.sh" <city> <rig> "$O"
+sh "$B/render-check.sh" <checkout> "$O" <rig>
+rm -rf "$O"
 ```
 
-The check exits 0 with six lines that each read `boundary 1, form for a
-person 1, in order yes, own part next yes, raw template lines 0, template
-errors 0`. The Mayor records those lines on the deploy's bead and removes the
-directory: the rendered prompts hold a person's own pack's text, so nothing
-of them is pasted. A failing line after a build that passed Task 1.3 means
-the city renders the pack otherwise than a scratch city does, in the city's
-own Mayor prompt or in a pack beside this one; the Mayor finds which before
-it closes the deploy, and Decision 14 is the way back if the fault is the
-pack's.
+The first line prints the pin's commit, or the checkout is not the one to
+check against. `render-live.sh` stops if any of the six does not render.
+`render-check.sh` exits 0 and prints six lines that each read `boundary 1,
+form for a person 1, passages and own part as the sources give them yes,
+template errors 0`, and then `6 of 6 prompts pass`. The Mayor records those
+seven lines on the deploy's bead and nothing else of the run: the rendered
+prompts hold a person's own pack's text, so the directory is private and is
+removed. This is the first rendering of the city's own Mayor prompt with the
+new fragment. A failing line after a build that passed Task 1.3 means the
+city renders the pack otherwise than a scratch city does, in the city's own
+Mayor prompt or in a pack beside this one; the Mayor finds which before it
+closes the deploy, and Decision 14 is the way back if the fault is the
+pack's. This check shows what a start would get; Task 2.3 is the evidence
+for the sessions already running.
 
 #### Task 2.5: the close (the Mayor)
 
 The epic's completion holds: the liaison, the Mayor and the hands render the
 boundary as approved and the form for a person after it; the liaison's prompt
 states its purpose in its opening; the spec's tests pass; the six prompts,
-rendered at the city and in a rig, show both passages once and in order; and
-the change is delivered through the pin. The Mayor closes the deploy's bead
-by the loop.
+rendered at the city and in a rig, show both passages once and in order
+(Task 2.4); the change is delivered through the pin (Task 2.2); and every
+session of Task 2.1's list is on the new text or has ended (Task 2.3). The
+Mayor then closes the deploy's bead by the loop.
 
 ## Left to the Mayor
 
 - Merging this plan with its spec: the branch `crossing-discipline` is 17
   commits behind `main` at `2320b54e` and merges into it without conflict.
-- The order of part 1 against `liaison-discipline`'s part 1 (The order), and
-  the moment of its sling among the city's work.
+- Which of this change and `liaison-discipline` is slung first (The order),
+  and the moment of part 1's sling among the city's work.
 - Filing, as one quick fix to the library, the corrections its two private
   records for this change list: six in the spec's and one in this plan's. It
   is not a part.
-- The restart of the standing sessions, by the fragment's own rule (Task
-  2.1).
-- Whether to file a standing check of the rendered prompts. The two scripts
+- The restart of the standing sessions, by the fragment's own rule, and each
+  kept session's seam (Tasks 2.1 to 2.3).
+- Whether to file a standing check of the rendered prompts. The scripts
   beside this plan are what one would run; as a check of the flake it would
   edit `flake.nix`, so it belongs with a change that already touches a
   program path.
@@ -880,11 +1043,21 @@ by the loop.
   record (Decision 11).
 - That the prompts are rendered twice, in a scratch city at the build and in
   the live city at the deploy, and by no standing check (Decision 13).
+- That the Mayor holds the `pin` order from part 1's sling until the time it
+  has announced, so that its fragment's notice can be given (Task 2.1), and
+  that the two changes do not overlap from sling to deploy (The order).
+- That the deploy stays open until every session that was running holds the
+  new text or has ended (Task 2.3), since the spec has the standing sessions
+  restart at delivery.
+- That the check for a copied clause does not split at commas (What the plan
+  established, 4).
+- That the boundary's heading is held by name in the tests (Decision 9).
 - That a block placed in a prompt may be wrapped at the file's width (Global
   Constraints).
-- That the plan's three scripts are shell: they glue tools and compare
-  counts, which weforge-commons' ADR 0014 leaves to shell.
-- That the way back is a revert that the pin follows (Decision 14).
+- That the plan's four scripts are shell: they glue tools and compare what
+  they give, which weforge-commons' ADR 0014 leaves to shell.
+- That the way back is a revert of the whole part, which the pin follows
+  (Decision 14).
 
 ## Library
 
@@ -906,3 +1079,33 @@ where the thing runs and the way back rest on passages 3, 10, 11 and 13.
 Nothing in the library covers announcing a restart to sessions or confirming
 each came back; those are the Mayor's fragment's. The record lists one
 correction to the catalogue.
+
+## The outside review
+
+Reviewed on 2026-12-14 by a model of another family than the plan's author:
+Codex 0.177.1, in its read-only mode, whose own record of the run names the
+model `gpt-6.2-sol` at reasoning effort `high`. It read the plan against the
+spec, `main` at `2320b54e`, the test file and scripts beside the plan, the
+scratch copy with the wording applied and its rendered prompts, and the plan
+of `liaison-discipline`. It would have held the plan back, on the build's and
+the deploy's instructions and not on the wording, which it found in the
+rendered prompts as approved and in order. Each finding was checked against
+the files before it was taken. Its answer is on the city's host at
+`/var/mnt/scratch/crossing-discipline/review/review-plan-1.md`.
+
+| # | Finding | What was done |
+| --- | --- | --- |
+| 1 | The way back reverted "part 1's merge", which on a part of several commits is its last commit alone and would leave the prompts in service | Taken: the way back is one change that reverts every commit of the part, delivered and checked as the part was (Decision 14) |
+| 2 | The deploy could close with sessions still on the old text, and forbade restarting a hand a person works in, which is not the plan's to decide; `gc prime` shows what a start would get, not what a running session got | Taken: a list of the running sessions before the sling, evidence for each after the pin's move, a kept session changed over at a seam, and the deploy open until each is on the new text or has ended (Tasks 2.1, 2.3, 2.5) |
+| 3 | `liaison-discipline` could interfere at delivery though the builds ran one after the other: its deploy holds the pin and uses the liaison's restart, and one move of the pin could carry both | Taken: the two changes do not overlap from sling to the deploy's close, and the Mayor's handshake is in the form the running prompts give (The order, Task 2.1) |
+| 4 | The render check could pass on incomplete evidence: failed renders went on, the count was printed and not required, any third-level heading stood for the own part, and a literal action in a person's own pack could fail it | Taken: the scripts stop on a failed render, the six are required by name, each prompt must hold in one piece its caller's text with the passages in place of the calls, built from the sources, and the test for leftover actions is gone; tried on a missing and on a damaged prompt (What the plan established, 5 and 6) |
+| 5 | The pin's part gave no way to honour the five-minute notice when publish sets the merge's moment, read every waiting pin as a program mismatch, and assumed the route audit held only this part | Taken: the `pin` order is held from the sling to the announced time, the pin's own lines say which state it is in, and the audit is recorded for what it lists (Tasks 2.1, 2.2) |
+| 6 | Task 1.1 said only one suite fails before the texts change, and Task 1.2 must edit a file that already fails the formatter under a rule that forbade both repairing and reporting it | Taken: the red results are stated as they are, and a file a task changes is committed formatted, with nothing under `src/` (Global Constraints, Task 1.1, Task 1.2) |
+| 7 | Task 1.3 took any render failure for a fault in a text, and a detached `nix flake check` gave a log and no outcome | Taken: the worker first places the fault, with what each case needs, and the check writes its own exit status, which alone is a pass (Global Constraints, Task 1.3) |
+| 8 | The tests counted only `template` calls, pooled both passages' places without their heading levels, did not hold the boundary's heading though the spec keeps it, and the scratch copy's test differed from the one to install | Taken: any action that names a passage counts, a passage holds no action, a heading pointer is held to its level, a label to the passage its sentence names, the boundary's heading is held by name, and the installed file is the one that was run, on right and on wrong texts (Decisions 5, 9, 10) |
+| 9 | The skill's test passed with the thin handover missing, since the skill already lists five ways, and the plan both kept phrase assertions and forbade them | Taken: the test asks for one way more than the skill had, the reviewer judges that it is the thin handover, and an assertion of an unchanged sentence stays (Task 1.2, Review Focus 6, Global Constraints) |
+| 10 | The check for a copied clause depended on how lines are wrapped and missed a clause between commas; the wording's check found a block anywhere in its file | Taken for wrapping and for placement: the passage is read as one text, and each block is held to its place and its paragraphs. Not taken for commas: split there, the check fails on the approved text, where the hand's own part repeats a clause of the boundary on purpose; that case is the reviewer's (What the plan established, 3 and 4) |
+| 11 | The record's brief left out the operator's first decision, which the spec asks for and on whose reason the thin handover rests | Taken: decisions 1 to 6 (Decision 11) |
+
+The revision to this review has not itself been reviewed. Its test file and
+scripts were run again as What the plan established tells.

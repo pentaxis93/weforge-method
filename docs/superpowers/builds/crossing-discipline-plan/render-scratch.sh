@@ -1,6 +1,10 @@
 #!/bin/sh
 # Render the pack's six prompts in a scratch city that imports the pack by
-# path. Usage: render-scratch.sh <pack checkout> <empty scratch directory>
+# path, with every gc call under env -i, so that nothing of a running city is
+# read. Usage: render-scratch.sh <pack checkout> <empty scratch directory>
+# The prompts go to <scratch directory>/out; the scratch city's rig is r.
+# The scratch city's Mayor is a two-line prompt that calls the pack's
+# fragment; a city's own Mayor prompt is first rendered by render-live.sh.
 set -eu
 WM=$(cd "$1" && pwd -P)
 mkdir -p "$2"
@@ -53,11 +57,14 @@ run() {
         TMUX_TMPDIR="$R/tmp" TMPDIR="$R/tmp" "$@"
 }
 run git -C "$R/rig" init -q -b main
-run gc --city "$R/city" import install > "$R/out/import.out" 2> "$R/out/import.err"
+run gc --city "$R/city" import install > "$R/import.out" 2> "$R/import.err" ||
+    { echo "gc import install failed; read $R/import.err"; exit 1; }
+failed=0
 for agent in mayor liaison weforge-method.hand weforge-method.hand-codex \
     r/weforge-method.hand r/weforge-method.hand-codex; do
     name=$(printf %s "$agent" | tr / _)
-    run gc --city "$R/city" prime --strict "$agent" > "$R/out/$name.out" 2> "$R/out/$name.err" \
-        || echo "$agent: gc prime exited $?"
+    run gc --city "$R/city" prime --strict "$agent" > "$R/out/$name.out" 2> "$R/out/$name.err" ||
+        { echo "$agent: gc prime --strict exited $?"; failed=1; }
 done
-echo "rendered into $R/out"
+[ "$failed" = 0 ] || { echo "not every prompt rendered"; exit 1; }
+echo "rendered six prompts into $R/out; the rig is r"

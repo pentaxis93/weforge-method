@@ -26,6 +26,9 @@ const PERSON: Passage = Passage {
 };
 const PASSAGES: [&Passage; 2] = [&BOUNDARY, &PERSON];
 
+/// The boundary's heading is a name, as its template's is: every pointer at
+/// the passage lands on it, so it is held here and changed only on purpose.
+const BOUNDARY_HEADING: &str = "## The Sovereignty Boundary";
 const HAND: &str = "agents/hand/prompt.template.md";
 const HAND_CODEX: &str = "agents/hand-codex/prompt.template.md";
 const LIAISON: &str = "agents/liaison/prompt.template.md";
@@ -102,75 +105,92 @@ impl Passage {
             .to_string()
     }
 
-    /// The passage's own heading, without its marks.
-    fn heading(&self) -> String {
+    /// The passage's own heading as its first line gives it, marks included.
+    fn heading_line(&self) -> String {
         let body = self.body();
         let first = body.lines().next().unwrap_or_default();
-        first
+        assert!(
+            first.starts_with('#'),
+            "{} does not open with its heading: {first:?}",
+            self.source
+        );
+        first.to_string()
+    }
+
+    /// The passage's own heading, without its marks.
+    fn heading(&self) -> String {
+        self.heading_line()
             .trim_start_matches('#')
-            .strip_prefix(' ')
-            .filter(|_| first.starts_with('#'))
-            .unwrap_or_else(|| panic!("{} does not open with its heading: {first:?}", self.source))
+            .trim()
             .to_string()
     }
 
-    /// A call of the passage however it is spelled: with or without the
-    /// trimming marks, and with any spacing.
-    fn calls(&self, text: &str) -> usize {
+    /// Every template action in a text that names the passage, whatever the
+    /// action: `template`, `templateFirst`, `define` or `block`.
+    fn actions(&self, text: &str) -> Vec<String> {
         Regex::new(&format!(
-            r#"\{{\{{-?\s*template\s+"{}""#,
+            r#"\{{\{{[^{{}}]*"{}"[^{{}}]*\}}\}}"#,
             regex::escape(self.name)
         ))
         .unwrap()
         .find_iter(text)
-        .count()
+        .map(|found| found.as_str().to_string())
+        .collect()
     }
 
-    /// A definition of the passage however it is spelled.
-    fn defines(&self, text: &str) -> bool {
-        Regex::new(&format!(
-            r#"\{{\{{-?\s*(define|block)\s+"{}""#,
-            regex::escape(self.name)
-        ))
-        .unwrap()
-        .is_match(text)
+    /// The actions that render the passage: those that name it and do not
+    /// define it.
+    fn calls(&self, text: &str) -> usize {
+        self.actions(text)
+            .iter()
+            .filter(|action| !is_definition(action))
+            .count()
     }
+
+    /// Whether a text defines the passage, however it is spelled.
+    fn defines(&self, text: &str) -> bool {
+        self.actions(text)
+            .iter()
+            .any(|action| is_definition(action))
+    }
+
+    /// The labels a pointer can name inside the passage: the labels of its
+    /// list items and the terms it sets in bold, read from the fragment.
+    fn labels(&self) -> Vec<String> {
+        let label = Regex::new(r"^\* \*\*([^(:*]+)").unwrap();
+        let bold = Regex::new(r"\*\*([^*]+)\*\*").unwrap();
+        let mut labels = Vec::new();
+        for line in self.body().lines() {
+            if let Some(found) = label.captures(line) {
+                labels.push(found[1].trim().trim_end_matches('.').to_lowercase());
+            }
+            for found in bold.captures_iter(line) {
+                labels.push(found[1].trim().trim_end_matches(['.', ':']).to_lowercase());
+            }
+        }
+        labels
+    }
+
+    /// The headings the passage holds, each as its line gives it.
+    fn headings(&self) -> Vec<String> {
+        self.body()
+            .lines()
+            .filter(|line| line.starts_with('#'))
+            .map(|line| line.trim_end().to_string())
+            .collect()
+    }
+}
+
+fn is_definition(action: &str) -> bool {
+    Regex::new(r"^\{\{-?\s*(define|block)\s")
+        .unwrap()
+        .is_match(action)
 }
 
 /// Text with its markdown emphasis and list marks taken out, and its
 /// whitespace squashed, so that a repetition is found whatever its markup.
 fn plain(text: &str) -> String {
     squash(&text.replace(['*', '`', '#'], ""))
-}
-
-/// The places in the two passages a pointer can name: their headings, the
-/// labels of their list items and the terms they set in bold, read from the
-/// fragments.
-fn places() -> Vec<String> {
-    let label = Regex::new(r"^\* \*\*([^(:*]+)").unwrap();
-    let bold = Regex::new(r"\*\*([^*]+)\*\*").unwrap();
-    let mut places = Vec::new();
-    for passage in PASSAGES {
-        for line in passage.body().lines() {
-            if line.starts_with('#') {
-                places.push(line.trim_start_matches('#').trim().to_string());
-                continue;
-            }
-            if let Some(found) = label.captures(line) {
-                places.push(found[1].trim().trim_end_matches('.').to_string());
-            }
-            for found in bold.captures_iter(line) {
-                places.push(found[1].trim().trim_end_matches(['.', ':']).to_string());
-            }
-        }
-    }
-    places
-}
-
-/// Whether a pointer names a place, whatever its heading marks or its case.
-fn is_place(name: &str, places: &[String]) -> bool {
-    let bare = name.trim_start_matches('#').trim().to_lowercase();
-    places.iter().any(|place| place.to_lowercase() == bare)
 }
 
 /// Every file of the pack's text, with its path.
@@ -222,7 +242,7 @@ fn own_part(path: &str) -> String {
         "{path}: its own part does not follow the two passages under a heading of its own"
     );
     let own = after.split("\n## ").next().unwrap();
-    let body = own.split_once('\n').map(|(_, body)| body).unwrap_or("");
+    let body = own.split_once('\n').map_or("", |(_, body)| body);
     assert!(!body.trim().is_empty(), "{path}: its own part is empty");
     own.to_string()
 }
@@ -230,7 +250,6 @@ fn own_part(path: &str) -> String {
 #[test]
 fn each_passage_is_one_named_template() {
     let define = Regex::new(r"\{\{-?\s*(define|block)\s").unwrap();
-    let call = Regex::new(r"\{\{-?\s*template\s").unwrap();
     for passage in PASSAGES {
         let text = read(passage.source);
         assert!(
@@ -251,15 +270,21 @@ fn each_passage_is_one_named_template() {
             "{}: more than one define",
             passage.source
         );
-        assert!(!call.is_match(&text), "{} calls a template", passage.source);
-        passage.heading();
+        // No action of any kind stands in the passage itself, so it renders
+        // whole wherever it is called.
+        assert!(
+            !passage.body().contains("{{"),
+            "{} holds a template action in its passage",
+            passage.source
+        );
     }
-    assert!(
-        read(BOUNDARY.source).contains("*/ -}}\n## "),
-        "the boundary does not open a section of the second level"
+    assert_eq!(
+        BOUNDARY.heading_line(),
+        BOUNDARY_HEADING,
+        "the boundary does not keep its heading"
     );
     assert!(
-        read(PERSON.source).contains("*/ -}}\n### "),
+        PERSON.heading_line().starts_with("### "),
         "the form for a person does not open as a part of the boundary's section"
     );
 }
@@ -309,7 +334,7 @@ fn four_texts_render_the_two_passages_once_each_and_in_order() {
         );
         assert!(
             text.contains(&pair()),
-            "{path} does not render the form for a person directly after the boundary"
+            "{path} does not render the form for a person directly after the boundary, by `template`"
         );
         renderers.push(path);
     }
@@ -324,16 +349,17 @@ fn four_texts_render_the_two_passages_once_each_and_in_order() {
 fn no_other_text_repeats_a_passage() {
     for passage in PASSAGES {
         // Every clause of six words or more, taken from the fragment itself.
-        let body = passage.body();
-        let clauses: Vec<String> = body
+        // The passage is read as one text, so that the clauses are the same
+        // however its lines are wrapped.
+        let body: Vec<String> = passage
+            .body()
             .lines()
             .filter(|line| !line.starts_with('#'))
-            .flat_map(|line| {
-                plain(line)
-                    .split(['.', '?', ';', ':', '—', '(', ')'])
-                    .map(|clause| clause.trim().to_string())
-                    .collect::<Vec<_>>()
-            })
+            .map(str::to_string)
+            .collect();
+        let clauses: Vec<String> = plain(&body.join("\n"))
+            .split(['.', '?', ';', ':', '—', '(', ')'])
+            .map(|clause| clause.trim().to_string())
             .filter(|clause| clause.split(' ').count() >= 6)
             .collect();
         assert!(
@@ -369,7 +395,7 @@ fn the_liaison_renders_the_passages_after_its_opening() {
     );
     let first = opening.split("\n\n").next().unwrap();
     assert!(
-        squash(first).contains(&format!("`## {}`", BOUNDARY.heading())),
+        squash(first).contains(&format!("`{BOUNDARY_HEADING}`")),
         "the opening's first paragraph does not point at the boundary by its heading"
     );
     let own = own_part(LIAISON);
@@ -442,10 +468,9 @@ fn the_hand_renders_the_passages_between_its_charge_and_what_it_keeps() {
 
 #[test]
 fn every_pointer_names_a_place_the_passages_hold() {
-    let heading = BOUNDARY.heading();
-    let places = places();
     let liaison = read(LIAISON);
     let mayor = read(MAYOR);
+    let hand = read(HAND);
     let handover = read(HANDOVER);
     // The skill's introduction, above its first section, is where it points.
     let introduction = handover.split("\n## ").next().unwrap().to_string();
@@ -458,32 +483,33 @@ fn every_pointer_names_a_place_the_passages_hold() {
         .unwrap()
         .to_string();
 
-    // The places that point at the boundary by its heading.
+    // The places that point at the boundary by its heading. A skill names it
+    // without marks, since its reader's prompt gives the heading its level.
     for (place, text, pointer) in [
         (
             "the liaison's opening",
             opening.clone(),
-            format!("`## {heading}`"),
+            format!("`{BOUNDARY_HEADING}`"),
         ),
         (
             "the liaison's mail",
             section(&liaison, "## Your mail"),
-            format!("`## {heading}`"),
+            format!("`{BOUNDARY_HEADING}`"),
         ),
         (
             "what the liaison answers and brings",
             section(&liaison, "## What you answer and what you bring"),
-            format!("`## {heading}`"),
+            format!("`{BOUNDARY_HEADING}`"),
         ),
         (
             "the Mayor's section on the liaison",
             section(&mayor, "### The liaison"),
-            format!("`## {heading}`"),
+            format!("`{BOUNDARY_HEADING}`"),
         ),
         (
             "the handover skill",
             introduction.clone(),
-            format!("`{heading}`"),
+            format!("`{}`", BOUNDARY.heading()),
         ),
     ] {
         assert!(
@@ -492,10 +518,12 @@ fn every_pointer_names_a_place_the_passages_hold() {
         );
     }
 
-    // A pointer is a span of code that names a heading, by its marks, or that
-    // reads as a label: it opens with a capital and holds a space. Each one in
-    // a place that points names a place the passages hold, or a heading of its
-    // own file. The places are read from the fragments, so the check rests on
+    // A span of code that names a heading by its marks is a pointer: it is a
+    // heading one of the passages holds, at the level it claims, or a heading
+    // of its own file. In a sentence that names a passage by its heading, a
+    // span that reads as a label (it opens with a capital and holds a space)
+    // is a pointer into that passage: it is one of that passage's labels.
+    // Headings and labels are read from the fragments, so the check rests on
     // no wording.
     let span = Regex::new(r"`([^`]+)`").unwrap();
     for (place, file, text) in [
@@ -517,30 +545,59 @@ fn every_pointer_names_a_place_the_passages_hold() {
             section(&mayor, "### The liaison"),
         ),
         ("the Mayor's own part", &mayor, own_part(MAYOR)),
-        ("the hand's own part", &read(HAND), own_part(HAND)),
+        ("the hand's own part", &hand, own_part(HAND)),
         ("the handover skill", &handover, introduction),
     ] {
-        for found in span.captures_iter(&squash(&text)) {
-            let name = &found[1];
-            let is_heading = name.starts_with('#');
-            let is_label = name.starts_with(char::is_uppercase) && name.contains(' ');
-            if !is_heading && !is_label {
-                continue;
+        let text = squash(&text);
+        for sentence in text.split(". ") {
+            let names: Vec<&str> = span
+                .captures_iter(sentence)
+                .map(|found| found.get(1).unwrap().as_str())
+                .collect();
+            // The passages this sentence names, by a heading with its marks
+            // or, as a skill does, without them.
+            let named: Vec<&Passage> = PASSAGES
+                .into_iter()
+                .filter(|passage| {
+                    names
+                        .iter()
+                        .any(|name| *name == passage.heading_line() || *name == passage.heading())
+                })
+                .collect();
+            for name in names {
+                if name.starts_with('#') {
+                    assert!(
+                        PASSAGES.iter().any(|passage| passage
+                            .headings()
+                            .iter()
+                            .any(|line| line.as_str() == name))
+                            || file.contains(&format!("\n{name}\n")),
+                        "{place} names the heading {name:?}, which neither passage nor its own file holds"
+                    );
+                } else if !named.is_empty()
+                    && name.starts_with(char::is_uppercase)
+                    && name.contains(' ')
+                {
+                    assert!(
+                        named.iter().any(|passage| {
+                            passage.heading() == name
+                                || passage.labels().contains(&name.to_lowercase())
+                        }),
+                        "{place} names {name:?}, which the passage it points at does not hold"
+                    );
+                }
             }
-            assert!(
-                is_place(name, &places) || (is_heading && file.contains(&format!("\n{name}\n"))),
-                "{place} names {name:?}, which neither passage nor its own file holds"
-            );
         }
     }
 
     // The liaison's mail names the rule it puts its lines to by its label,
     // and the Mayor's and the hand's own parts name a test the boundary sets
     // in bold. Which label and which test are read from the fragment.
+    let labels = BOUNDARY.labels();
     let mail = squash(&section(&liaison, "## Your mail"));
     assert!(
         span.captures_iter(&mail)
-            .any(|found| !found[1].starts_with('#') && is_place(&found[1], &places)),
+            .any(|found| labels.contains(&found[1].to_lowercase())),
         "the liaison's mail names no label of the boundary"
     );
     let bold = Regex::new(r"\*\*([^*]+)\*\*").unwrap();

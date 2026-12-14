@@ -5361,6 +5361,20 @@ impl OwedTest {
         }
         self.t
             .answer(&["session", "reset", "mayor"], self.reset.clone());
+        self.t.answer(
+            &[
+                "mail", "send", "mayor", "--from", "controller", "--dedup",
+                &wake_key("liaison-stuck", "mail-1"),
+                "-s", "wake: the liaison has not taken its turn",
+                "-m", "The liaison still owes a turn after a nudge and 15 minutes of unread mail. Check its pane and whether it took a first turn after restart.",
+                "--json",
+            ],
+            json!({"stdout":r#"{"id":"alert"}"#}),
+        );
+        self.t.answer(
+            &["session", "nudge", "mayor", "You have mail from controller"],
+            json!({}),
+        );
         for (name, count, works) in nudges {
             let text = NUDGE_TEXT.replace("{n}", &count.to_string());
             self.t.answer(
@@ -5580,6 +5594,32 @@ fn no_reset_at_a_run_whose_prompt_case_was_skipped_after_it_read_the_list() {
     assert!(stdout(&output).contains("skipped: prompts: "));
     assert_eq!(t.resets(), 0);
     assert_eq!(t.nudged(), ["mayor"]);
+}
+
+#[test]
+fn a_liaison_that_never_took_a_turn_is_reported_after_a_nudge() {
+    let mut t = OwedTest::new();
+    t.active_at("liaison", "0001-01-01T00:00:00Z");
+    let inbox = [(
+        "liaison",
+        Some(vec![OwedTest::mail(
+            "mail-1",
+            "mayor",
+            "2026-11-11T05:46:00Z",
+        )]),
+    )];
+    success(&t.run(&inbox, &[("liaison", 1, true)]));
+    assert_eq!(t.nudged(), ["liaison"]);
+    t.now = "2026-11-11T06:01:00Z".into();
+    let output = t.run(&inbox, &[]);
+    success(&output);
+    assert!(
+        stdout(&output).contains("mailed: liaison stuck"),
+        "{output:?}"
+    );
+    success(&t.run(&inbox, &[]));
+    assert_eq!(t.nudged(), ["liaison", "mayor"]);
+    assert_eq!(t.resets(), 0);
 }
 
 #[test]

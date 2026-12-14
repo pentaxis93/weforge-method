@@ -2357,13 +2357,16 @@ impl Wake<'_> {
     /// for the oldest owed mail, unless the Mayor is attached, waits on a prompt
     /// or the prompts' case did not run to its end at this run, for a restart
     /// would end what a person or a prompt is holding open.
-    /// The liaison is never restarted by a program: its conversation is the
-    /// operator's. A busy session is left for the next run, so that nothing is
-    /// queued behind its turn. A session whose turn fails records nothing and
-    /// stops no other session's, and the case is skipped for it.
+    /// A nudge can stay queued if a fresh session never takes its first
+    /// turn. At the same limit, tell the Mayor of a still idle liaison.
+    /// Its conversation belongs to the operator, so leave it running.
+    /// Leave a busy session for the next run to avoid queuing another nudge.
+    /// A failed turn records nothing for that session and leaves the other
+    /// sessions to run.
     fn owed(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
         let sessions = sweep.sessions()?;
         let mut failed = Vec::new();
+        let mut mailed = false;
         for name in standing::NAMES {
             let Some(session) = standing::running(sessions, name) else {
                 continue;
@@ -2378,13 +2381,14 @@ impl Wake<'_> {
                 .get(name)
                 .ok_or_else(|| format!("{name}'s mail was not read"))
                 .and_then(|inbox| need(inbox, "its open mail"))
-                .and_then(|inbox| self.owed_turn(state, path, sweep.now, name, session, inbox));
-            if let Err(reason) = turn {
-                failed.push(format!("the owed turn of {name}: {reason}"));
+                .and_then(|inbox| self.owed_turn(state, path, sweep, name, session, inbox));
+            match turn {
+                Ok(sent) => mailed |= sent,
+                Err(reason) => failed.push(format!("the owed turn of {name}: {reason}")),
             }
         }
         if failed.is_empty() {
-            Ok(false)
+            Ok(mailed)
         } else {
             Err(failed.join("; "))
         }
@@ -2394,12 +2398,12 @@ impl Wake<'_> {
         &self,
         state: &mut State,
         path: &Path,
-        now: Utc,
+        sweep: &Sweep,
         name: &str,
         session: &Value,
         inbox: &Value,
-    ) -> Result<(), String> {
-        let owed = standing::owed(session, inbox, now)?;
+    ) -> Result<bool, String> {
+        let owed = standing::owed(session, inbox, sweep.now)?;
         let ids = owed.as_ref().map_or(&[][..], |owed| &owed.ids[..]);
         // A mail no longer owed is read, gone or seen, and is forgotten.
         let covered = state.owed.entry(name.to_owned()).or_default();
@@ -2407,6 +2411,10 @@ impl Wake<'_> {
         if name == MAYOR {
             state.restarted.retain(|id| ids.contains(id));
         }
+        let stalled = name == LIAISON
+            && owed
+                .as_ref()
+                .is_some_and(|mail| mail.age >= RESTART_AFTER && covered.contains(&mail.oldest_id));
         if let Some(owed) = &owed {
             let fresh = owed
                 .ids
@@ -2427,8 +2435,21 @@ impl Wake<'_> {
             state.owed.remove(name);
         }
         let result = match &owed {
-            Some(owed) if name == MAYOR => self.restart_mayor(state, session, owed),
-            _ => Ok(()),
+            Some(owed) if name == MAYOR => self.restart_mayor(state, session, owed).map(|()| false),
+            Some(owed) if stalled => self.sweep_mail(
+                &sweep.run()?,
+                state,
+                path,
+                &Mail {
+                    case: "liaison-stuck",
+                    identity: &owed.oldest_id,
+                    every: Some(SIX_HOURS),
+                    subject: "wake: the liaison has not taken its turn",
+                    body: "The liaison still owes a turn after a nudge and 15 minutes of unread mail. Check its pane and whether it took a first turn after restart.",
+                    label: "liaison stuck",
+                },
+            ),
+            _ => Ok(false),
         };
         save_state(path, state)?;
         result

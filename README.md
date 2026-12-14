@@ -167,7 +167,9 @@ A person who works in a WeForge project, or a part of a repository that no rig
 can take, needs an interactive session of its own. The pack supplies Claude
 and Codex hand templates at the city and in each rig. A hand takes its work
 from its hook and never drains. Its charge is a comment on the bead, where
-the hand finds it again after a restart. Both templates start through
+the hand finds it again after a restart. Both templates disable generic
+pool starts so an assignment to an idle hand cannot start a second worker
+without its alias. Both templates start through
 `weforge-launch`. Claude opens Remote Control as `<slug> · <rig>` or
 `<slug> · city`. Codex offers terminal attachment through
 `gc session attach <alias>`. `close hand` ends the hand's
@@ -377,7 +379,10 @@ waiting prompt; no program answers one. A hand with no readable record is report
 stops no other report. Every five minutes the
 sweep also nudges an idle standing session, the Mayor or the liaison, once for
 the mail from others it has left unread for two minutes, so that a mail that
-arrived during a turn opens a turn once the session is idle. A bead assigned
+arrived during a turn opens a turn once the session is idle. If a later
+sweep finds the liaison still idle and owing the same mail a turn after
+15 minutes, it alerts the Mayor. A fresh session can leave a nudge queued
+until its first turn. The sweep never restarts the liaison. A bead assigned
 to a hand that no session has claimed is reported once the quiet limit has
 passed, and a bead a hand claimed whose session is closed marks the hand as
 gone. A hand whose record the sweep cannot read is treated as a person's until

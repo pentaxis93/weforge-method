@@ -17,7 +17,7 @@ fn squash(text: &str) -> String {
 }
 
 #[test]
-fn the_manifest_has_exactly_five_keys() {
+fn the_hand_manifest_declares_an_interactive_session() {
     let table: toml::Table = read("agents/hand/agent.toml").parse().unwrap();
     let mut keys: Vec<&str> = table.keys().map(String::as_str).collect();
     keys.sort();
@@ -25,6 +25,8 @@ fn the_manifest_has_exactly_five_keys() {
         keys,
         [
             "description",
+            "max_active_sessions",
+            "min_active_sessions",
             "prompt_mode",
             "provider",
             "wake_mode",

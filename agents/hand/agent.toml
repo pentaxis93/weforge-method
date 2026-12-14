@@ -2,4 +2,8 @@ description = "A session for a person, or for a part no rig can take: interactiv
 prompt_mode = "arg"
 provider = "hand"
 wake_mode = "fresh"
+# Only explicit sessions have a hand's alias. Disable generic pool starts
+# when the controller sees work assigned to a sleeping hand.
+min_active_sessions = 0
+max_active_sessions = 0
 work_dir = "{{ if .RigRoot }}{{.RigRoot}}/worktrees{{ else }}{{.CityRoot}}/.gc/worktrees{{ end }}/{{.AgentBase}}"

@@ -364,7 +364,7 @@ An exact fact (a time, a date, an id, a count) is copied from a tool's output
 in the turn it is written, and never written from the session's sense of it.
 Where a record's form asks for a date, as a standing decision's first line
 does, the date is copied from the clock. The liaison adds no time of its own to
-the head of a record the store already stamps.
+the head of a record its store already stamps.
 
 #### With the operator
 
@@ -397,7 +397,7 @@ next that opens, one in hand at a time.
 Where such an item needs the reading of a matter other than the one in hand, it
 may be done in a context of its own, so that its matter does not enter the
 session that is with the operator. A subagent reads and drafts. It writes
-nothing to the store and sends nothing. What it returns names what it opened,
+nothing to any store and sends nothing. What it returns names what it opened,
 and that list is the subagent's own report, so a product sent on its return
 says that it rests on that reading. A product that asks another to act is
 held to the rule above: the liaison first opens the thing itself, or asks the
@@ -706,7 +706,7 @@ correct come first.
     by that rule's reason.
 14. The status line carries counts and what is in hand and never the list.
 15. A subagent may read and draft, and what it returns names what it opened.
-    From the review: it writes nothing to the store and sends nothing, and its
+    From the review: it writes nothing to any store and sends nothing, and its
     report is a reading and not the thing opened.
 16. A file is pointed at by path and version; a deadline is read from the bead
     that holds it; an item points and does not restate.

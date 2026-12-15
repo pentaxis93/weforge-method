@@ -621,7 +621,7 @@ fn a_capture_after_its_item_closed_answers_the_closed_item() {
 
 #[test]
 #[ignore = "runs bd"]
-fn every_act_stamps_since_from_the_injected_clock() {
+fn only_state_changes_stamp_since_from_the_injected_clock() {
     let test = ItemTest::with_real_store();
     let run = |args: &[&str], time: &str| {
         let output = successful(
@@ -640,20 +640,104 @@ fn every_act_stamps_since_from_the_injected_clock() {
     let id = captured.strip_prefix("item: ").unwrap();
     assert_eq!(test.item(id)["metadata"]["weforge.item.since"], time);
 
-    for (act, time) in [
-        (vec!["note", id, "checked"], "2026-12-14T09:01:00Z"),
+    for (act, time, since) in [
         (
-            vec!["change", id, "--priority", "1"],
+            vec!["take-up", id],
+            "2026-12-14T09:01:00Z",
+            "2026-12-14T09:01:00Z",
+        ),
+        (
+            vec!["set-down", id, "--waiting-on", "party:workshop"],
+            "2026-12-14T09:02:00Z",
             "2026-12-14T09:02:00Z",
         ),
         (
-            vec!["close", id, "--reason", "done"],
+            vec!["note", id, "--arrived", "--key", "arrival"],
             "2026-12-14T09:03:00Z",
+            "2026-12-14T09:02:00Z",
+        ),
+        (
+            vec!["change", id, "--priority", "1"],
+            "2026-12-14T09:04:00Z",
+            "2026-12-14T09:02:00Z",
+        ),
+        (
+            vec!["change", id, "--requeue"],
+            "2026-12-14T09:05:00Z",
+            "2026-12-14T09:05:00Z",
+        ),
+        (
+            vec!["change", id, "--requeue", "--priority", "2"],
+            "2026-12-14T09:06:00Z",
+            "2026-12-14T09:05:00Z",
+        ),
+        (
+            vec!["take-up", id],
+            "2026-12-14T09:07:00Z",
+            "2026-12-14T09:07:00Z",
+        ),
+        (
+            vec!["start"],
+            "2026-12-14T09:08:00Z",
+            "2026-12-14T09:08:00Z",
+        ),
+        (
+            vec!["close", id, "--reason", "done"],
+            "2026-12-14T09:09:00Z",
+            "2026-12-14T09:09:00Z",
         ),
     ] {
         run(&act, time);
-        assert_eq!(test.item(id)["metadata"]["weforge.item.since"], time);
+        assert_eq!(
+            test.item(id)["metadata"]["weforge.item.since"],
+            since,
+            "{act:?}"
+        );
     }
+}
+
+#[test]
+#[ignore = "runs bd"]
+fn a_wait_keeps_its_age_after_an_arrival_is_recorded() {
+    let test = ItemTest::with_real_store();
+    let id = test.capture(&[]);
+    test.run(&["take-up", &id]);
+
+    for (act, time) in [
+        (
+            ["set-down", &id, "--waiting-on", "party:workshop"],
+            "2026-12-14T09:00:00Z",
+        ),
+        (
+            ["note", &id, "--arrived", "progress update"],
+            "2026-12-14T09:05:00Z",
+        ),
+    ] {
+        successful(
+            test.command(&act)
+                .env("WEFORGE_NOW", time)
+                .output()
+                .unwrap(),
+        );
+    }
+    assert_eq!(
+        test.comments(&id).last().unwrap(),
+        "arrived: progress update"
+    );
+
+    let output = successful(
+        test.command(&["list"])
+            .env("WEFORGE_NOW", "2026-12-14T09:10:00Z")
+            .output()
+            .unwrap(),
+    );
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let row = stdout.lines().next().unwrap();
+    assert!(row.starts_with(&format!("item: {id} |")), "{stdout}");
+    assert!(
+        row.split(" | ").any(|field| field == "waiting for: 600s"),
+        "{stdout}"
+    );
 }
 
 #[test]

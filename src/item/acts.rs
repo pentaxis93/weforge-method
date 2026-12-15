@@ -131,7 +131,7 @@ impl<'a> Acts<'a> {
         let bead = self.bd(&args)?;
         let id = string_field(&bead, "id")?.to_owned();
         let comment = self.add_line(&id, &record)?;
-        self.update(&id, now, &comment, json!({}), &[], &[])?;
+        self.update(&id, &comment, json!({ SINCE: now.to_string() }), &[], &[])?;
         Ok(Captured {
             id,
             existing: false,
@@ -150,9 +150,8 @@ impl<'a> Acts<'a> {
             if let Some(comment) = self.record(&item, "taken up", false)? {
                 self.update(
                     id,
-                    now,
                     &comment,
-                    json!({ TAKEN_AT: now.to_string() }),
+                    json!({ SINCE: now.to_string(), TAKEN_AT: now.to_string() }),
                     &["--status", State::InHand.status()],
                     if item.waiting_on.is_some() {
                         &[WAITING_ON]
@@ -255,7 +254,7 @@ impl<'a> Acts<'a> {
         let now = self.now()?;
         let record = line(&word, text);
         if let Some(comment) = self.record(&item, &record, false)? {
-            let mut metadata = json!({});
+            let mut metadata = json!({ SINCE: now.to_string() });
             let mut unset = Vec::new();
             if let Some(waiting) = waiting {
                 metadata[WAITING_ON] = json!(waiting);
@@ -264,7 +263,6 @@ impl<'a> Acts<'a> {
             }
             self.update(
                 id,
-                now,
                 &comment,
                 metadata,
                 &["--status", state.status()],
@@ -301,9 +299,8 @@ impl<'a> Acts<'a> {
             if let Some(comment) = self.record(item, record, false)? {
                 self.update(
                     &item.id,
-                    now,
                     &comment,
-                    json!({}),
+                    json!({ SINCE: now.to_string() }),
                     &["--status", State::Queued.status()],
                     if item.waiting_on.is_some() {
                         &[WAITING_ON]
@@ -366,7 +363,6 @@ impl<'a> Acts<'a> {
         if key.as_ref().is_some_and(|key| item.applied.contains(key)) {
             return Ok(());
         }
-        let now = self.now()?;
         let record = line(if arrived { "arrived" } else { "note" }, text);
         let repeat_if_finished = key.is_none();
         let metadata = if let Some(key) = key {
@@ -376,7 +372,7 @@ impl<'a> Acts<'a> {
             json!({})
         };
         if let Some(comment) = self.record(&item, &record, repeat_if_finished)? {
-            self.update(id, now, &comment, metadata, &[], &[])?;
+            self.update(id, &comment, metadata, &[], &[])?;
         }
         Ok(())
     }
@@ -454,11 +450,11 @@ impl<'a> Acts<'a> {
         if input.requeue && item.state == State::Waiting {
             args.extend(["--status", State::Queued.status()]);
             unset.push(WAITING_ON);
+            metadata[SINCE] = json!(self.now()?.to_string());
         }
-        let now = self.now()?;
         let same_fields = args.is_empty() && unset.is_empty() && metadata == json!({});
         if let Some(comment) = self.record(&item, "changed", same_fields)? {
-            self.update(id, now, &comment, metadata, &args, &unset)?;
+            self.update(id, &comment, metadata, &args, &unset)?;
         }
         Ok(())
     }
@@ -485,7 +481,7 @@ impl<'a> Acts<'a> {
             } else {
                 &[]
             };
-            self.update(id, now, &comment, json!({}), &[], unset)?;
+            self.update(id, &comment, json!({ SINCE: now.to_string() }), &[], unset)?;
         }
         self.store
             .bd_plain(
@@ -537,7 +533,13 @@ impl<'a> Acts<'a> {
             let now = self.now()?;
             let record = if item.private { "captured" } else { record };
             if let Some(comment) = self.record(&item, record, true)? {
-                self.update(&item.id, now, &comment, json!({}), &[], &[])?;
+                self.update(
+                    &item.id,
+                    &comment,
+                    json!({ SINCE: now.to_string() }),
+                    &[],
+                    &[],
+                )?;
             }
         }
         Ok(Captured {
@@ -577,7 +579,6 @@ impl<'a> Acts<'a> {
     fn update(
         &self,
         id: &str,
-        now: Utc,
         comment: &str,
         mut metadata: Value,
         fields: &[&str],
@@ -594,7 +595,6 @@ impl<'a> Acts<'a> {
                 .bd_plain(self.env, &args, CALL_BOUND)
                 .map_err(ItemError::Failed)?;
         }
-        metadata[SINCE] = json!(now.to_string());
         metadata[LAST_COMMENT] = json!(comment);
         let metadata = metadata.to_string();
         let mut args = vec!["update", id, "--metadata", &metadata];

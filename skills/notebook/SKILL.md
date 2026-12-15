@@ -111,9 +111,9 @@ fi
   place you cannot account for may hold something you would destroy by making a
   notebook over it.
 
-On `read`, read the index whole, and do it before the leave-note. The index tells
-you whom you work with and how, and the leave-note tells you what is in motion, so
-you take up the threads already knowing the person.
+On `read`, read the index whole before you list the items. The index tells
+you whom you work with and how, so you take up an item already knowing the
+person.
 
 ## Making the notebook
 
@@ -159,7 +159,7 @@ as `*.log`, would leave a note or `triggers.log` out of every commit.
 
 ## When you read
 
-- **At every start:** the index, whole, before the leave-note, as above. You know
+- **At every start:** the index, whole, before the item list, as above. You know
   the city from the stores and nothing of the person until you read it.
 - **After a compaction.** The harness compacts a full context, and what you read
   earlier may not survive it. You know a compaction by a mail from yourself titled
@@ -230,9 +230,9 @@ liaison, so a failure is the host's and not a clash with another session.
 You do not write the conversation's history, what a bead already says, what is
 only in motion, or anything about the city's machinery. The conversation is
 neither the notebook's to keep nor a record of the city's work, what a bead says
-is already kept where every session can read it, what is in motion is the
-leave-note's, and the city's machinery is described where the pack keeps it, so a
-note about it would go stale as the machinery changes.
+is already kept where every session can read it, what is in motion goes in an
+item of your store, and the city's machinery is described where the pack keeps
+it, so a note about it would go stale as the machinery changes.
 
 The pass cannot stand in for a trigger. It sees only what your context still
 holds. After a compaction the earlier turns are a summary, and after an end nobody

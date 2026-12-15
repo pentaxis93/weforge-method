@@ -371,7 +371,6 @@ fn the_liaison_keeps_one_notebook_of_its_own() {
         &[
             "the notebook",
             "no authority",
-            "the leave-note",
             "by mail",
             "own record",
             "on its bead when it is made",
@@ -379,71 +378,6 @@ fn the_liaison_keeps_one_notebook_of_its_own() {
             "in the turn you learn it",
         ],
         "`## What you keep`",
-    );
-}
-
-#[test]
-fn the_start_reads_the_index_before_the_note() {
-    let keep = squash(&section("What you keep"));
-    let index = keep
-        .find("notebook's index")
-        .expect("`## What you keep` names the notebook's index");
-    // The table's last row says "your note" earlier, so the note read at a start
-    // is the one named after the index.
-    keep[index..]
-        .find("your note")
-        .expect("`## What you keep` names your note after the index");
-    holds(
-        &keep,
-        &["context cycle", "when the conversation begins"],
-        "`## What you keep`",
-    );
-}
-
-#[test]
-fn the_liaison_keeps_its_note_at_each_pause() {
-    holds(
-        &squash(&section("What you keep")),
-        &[
-            "natural pause",
-            "weforge-method.leave-note",
-            "Keeping the note",
-            "turn in flight",
-        ],
-        "`## What you keep`",
-    );
-}
-
-#[test]
-fn a_start_reads_its_note_and_writes_its_own() {
-    let keep = squash(&section("What you keep"));
-    let index = keep
-        .find("notebook's index")
-        .expect("`## What you keep` names the notebook's index");
-    let note = keep[index..]
-        .find("your note")
-        .map(|at| at + index)
-        .expect("a start reads your note after the index");
-    keep[note..]
-        .find("first note")
-        .expect("a start writes its first note after reading the note");
-    holds(
-        &keep,
-        &[
-            "every start is a first start",
-            "where the last session left you nothing",
-            "your first line says so",
-        ],
-        "`## What you keep`",
-    );
-}
-
-#[test]
-fn the_liaison_answers_the_mayor_once_its_note_is_current() {
-    holds(
-        &squash(&section("Your mail")),
-        &["note is current", "under way", "leave-note"],
-        "`## Your mail`",
     );
 }
 

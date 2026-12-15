@@ -1,43 +1,30 @@
 ---
 name: fresh-start
-description: Use when the operator calls /weforge-method.fresh-start, in the liaison's session, to restart the liaison so that a new one begins with its whole prompt.
+description: Use in the liaison's session when it chooses a fresh start or the operator calls /weforge-method.fresh-start, to restart at a boundary with no item in hand.
 ---
 
 # Fresh start
 
-`/weforge-method.fresh-start` is the operator's command for a quick restart of
-the liaison. It asks the controller to restart the session and does nothing
-else. The controller starts a new liaison with its whole prompt. Every start is a
-first start, this command's own included: the new liaison reads the notebook's
-index and then the note by its id, as `leave-note`'s section on keeping the note
-says, writes its first note and waits for the operator.
+Choose a fresh start from the evidence of your session's load, as your prompt
+gives it. The operator may also call `/weforge-method.fresh-start`. When a
+conversation with them is under way, tell them in one line before you go.
 
 The command is the liaison's alone, and the pack's skills reach every session.
 Read `$GC_ALIAS` first. Where it is not `liaison`, say that this command is the
 liaison's and do nothing else.
 
-Otherwise run one command:
+Close or set down the item in hand with its record current. Then run this line.
+The controller starts a new liaison only when the boundary check can read the
+store and finds nothing in hand. A restart in the middle of an item can lose it.
 
 ```bash
-gc runtime request-restart
+gc weforge-method item boundary && gc runtime request-restart
 ```
 
-The command itself places nothing and writes nothing, since the liaison's note is
-current as of its last finished turn. A fresh start is quick because it carries
-nothing: whatever the conversation held that matters was placed when it was
-said, by the three standing duties in your prompt, and what is in motion is in
-the note the liaison keeps at each natural pause. The conversation ends with the
-restart.
-
-What follows is the operator's to weigh:
-
-- A fresh start with no leave-note before it begins from the stores, the
-  operator's own record and the notebook, and from the note the liaison last
-  kept. That is right for most restarts. The leave-note is for the longer
-  goodbye, since the note at each pause already carries the threads; to make a
-  conversation ready to be left after heavy planning, the operator calls
-  `/weforge-method.leave-note` first.
-- The note the new liaison reads is current as of the last finished turn of the
-  conversation before it, and what was decided since is on its beads. When that
-  session left no note of its own, the new liaison says so in its first line.
-- An item half shaped in the operator's own record stays there as it is.
+The restart ends the conversation. The new liaison begins with its whole
+prompt, reads the notebook's index, and runs `gc weforge-method item start`
+to return any items left in hand to queued and print the list. It takes up one
+queued item by the order, or waits for the operator if none is queued. If it
+cannot read the list, it tells the operator and takes up nothing. Its first
+line says it is back and what it took up. It uses the operator's own record
+and the notebook as the prompt directs.

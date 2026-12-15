@@ -6,12 +6,10 @@ description: Use when the operator calls /weforge-method.leave-note, in the liai
 # Leave a note
 
 `/weforge-method.leave-note` is the operator's command for making the liaison's
-conversation ready to be left. The liaison keeps nothing that matters only in
-its conversation, since an end nobody called gives no warning, and it keeps its
-own note at each natural pause. This command is for the unexpected and the
-longer goodbye: after heavy planning, and before putting the phone away, the
-operator calls it, and the liaison makes a record of whatever is not yet one,
-runs the notebook's pass, and leaves one note that a later start can read.
+conversation ready to be left after heavy planning or a longer goodbye. An
+end nobody called gives no warning, so put what matters where a later
+liaison can read it. Make the records still owed, run the notebook's pass,
+and capture what is still in motion.
 
 The command is the liaison's alone, and the pack's skills reach every session.
 Read `$GC_ALIAS` first. Where it is not `liaison`, say that this command is the
@@ -59,95 +57,18 @@ what to do, since a place you cannot account for may hold something you would
 destroy. After a first start the notebook you made is one you can read, so the
 pass runs.
 
-## 3. Mark your handled mail read
+## 3. Capture what is in motion
 
-Mark read the mail you have handled. Find it with `gc mail inbox` and mark each
-with `gc mail mark-read <id>`.
+Look over the conversation for what will outlast it and has yet to become an
+item. Use `gc weforge-method item capture` as `weforge-method.items` gives it,
+so a later liaison can take the thread up from its record. Record any new
+arrival on an existing item's record when it belongs there.
 
-## 4. Write the note
+Put nothing of the notebook into an item, since the notebook's lessons are
+private.
 
-Write the note by `## Keeping the note`, as the liaison does at any pause. The
-note is a plain mail because a handoff's mail, which Gas City's own hook injects
-into the same conversation's next prompt, is marked read as soon as it arrives,
-so a note sent that way would not stand for a later start.
+## 4. Mark your handled mail read
 
-## Keeping the note
-
-The liaison reads this section at every natural pause, and at step 4. A natural
-pause is the end of a turn in which what is in motion changed: a thread with the
-operator opened, moved or closed, or something went to the Mayor or came back.
-A session that ends without warning then leaves a note that is current as of its
-last finished turn. The guard at the top of this skill holds here too: the
-section is the liaison's alone, and a session whose `$GC_ALIAS` is not
-`liaison` writes no note by it.
-
-The note holds only what is in motion and where its record is:
-
-- the threads open with the operator, each with the bead or mail that holds it;
-- what you promised to bring back to the operator;
-- mail awaiting the Mayor's answer, each by the slug of its change.
-
-It holds no history of the conversation and nothing that a bead already says.
-Public text names a change by its slug, and nothing of the operator's own record
-and nothing of the notebook goes into the note, since the note is a mail in the
-city's public scope.
-
-The note is a plain mail from the liaison to itself, with the time in UTC in its
-subject, written as `YYYY-MM-DD HH:MM UTC`, and without `--notify`. At each
-pause do three things, in this order:
-
-```bash
-gc mail send liaison -s "The liaison's note, <UTC time>" -m "<note>"
-gc mail mark-read <id>
-printf '%s\n' "<id>" > "$GC_DIR/.liaison-note"
-```
-
-`<id>` is the id the send prints (`Sent message <id> ...`). Each of the three has its reason:
-
-- **Send** the note, since an end nobody called gives no warning, and a note
-  written only when someone calls a command is a bound that fails when it is
-  most needed.
-- **Mark it read at once.** The check at each prompt shows an unread mail again
-  until it is marked read, and shows three at most. A note left unread would be
-  shown again at every prompt of the conversation that wrote it, and three of
-  them would keep newer mail out.
-- **Write the id** as the one line of `$GC_DIR/.liaison-note`, beside the
-  notebook's own `$GC_DIR/.liaison-notebook`. A start cannot find a read note by looking through
-  its mail: the start hook shows only unread mail, and a read mail leaves every
-  listing after 60 minutes. The mail itself stays, and `gc mail read <id>` reads
-  it by its id.
-
-The liaison archives no note of its own. An archived mail cannot be read by its
-id, and the controller closes a read note in its turn, which
-still reads by its id.
-
-At a start, read the line, then the note by `gc mail read <id>`, and take up
-what the note points at. Your first act after that is to write your own first
-note by the commands above, which carries forward what is still in motion and
-has a subject that marks it as written at a start: `The liaison's note, <UTC
-time>, written at a start`. Tell the operator in your first line, with the time
-where you have one, when the last session left you nothing of its own:
-
-- the note you read is the newest and its subject marks it as written at a
-  start, so the session before wrote none of its own;
-- there is no line in `$GC_DIR/.liaison-note`;
-- the line names a note that is gone, since a city that sets a retention time
-  for mail purges an older note.
-
-## When the note stands
-
-Say to the operator that the note stands, with its time. The conversation is
-open as it was. The operator may come back to it and go on, or call
-`/weforge-method.fresh-start` and let a new liaison take up the threads from the
-note.
-
-What follows is the operator's to weigh:
-
-- A conversation that went on after a leave-note has a newer note: the one the
-  liaison keeps at each pause. The note carries its time, the records it points
-  at are current, and what was decided since is on its beads. The thread since is
-  not carried beyond what the last pause's note holds.
-- A conversation that is never handed off or started afresh loses nothing that
-  the three standing duties placed. It grows, which the operator manages as they
-  manage any session, and Gas City's own hook writes a note before the provider
-  compacts a full window.
+Find handled mail with `gc mail inbox` and mark each with
+`gc mail mark-read <id>`. Do this last, since an unread mail is the record
+of its arrival until anything it leaves in motion is on an item's record.

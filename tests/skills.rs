@@ -1,7 +1,13 @@
 //! The pack's skills.
 
+mod support;
+
 use std::fs;
 use std::path::Path;
+use std::process::Command;
+
+use serde_json::{Value, json};
+use support::Harness;
 
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 
@@ -140,7 +146,10 @@ fn radicle_pushes_a_branch_by_its_full_refspec() {
     assert!(text.contains("rad \"${HEAD}:refs/patches\""));
     assert!(text.contains("rad \"${HEAD}:refs/heads/$TARGET\""));
     assert!(!text.contains("$HEAD:"), "brace refspec variables for zsh");
-    assert!(!text.contains("$TARGET:"), "brace refspec variables for zsh");
+    assert!(
+        !text.contains("$TARGET:"),
+        "brace refspec variables for zsh"
+    );
     assert!(
         text.contains(
             "Push a branch by its full refspec, never a branch that tracks the default branch."
@@ -247,20 +256,8 @@ fn section(raw: &str, heading_start: &str) -> String {
 }
 
 #[test]
-fn leave_note_writes_a_mail_to_itself_and_restarts_nothing() {
-    let raw = skill(LEAVE_NOTE);
-    let writing = squashed(&format!(
-        "{}\n{}",
-        section(&raw, "## 4."),
-        section(&raw, "## Keeping the note")
-    ));
-    for phrase in ["gc mail send liaison", "gc mail mark-read", ".liaison-note"] {
-        assert!(
-            writing.contains(phrase),
-            "leave-note's step 4 and its section on keeping the note must name {phrase}"
-        );
-    }
-    let text = squashed(&raw);
+fn leave_note_restarts_nothing() {
+    let text = squashed(&skill(LEAVE_NOTE));
     for forbidden in ["gc handoff", "request-restart"] {
         assert!(
             !text.contains(forbidden),
@@ -270,40 +267,90 @@ fn leave_note_writes_a_mail_to_itself_and_restarts_nothing() {
 }
 
 #[test]
-fn the_note_is_kept_by_its_id() {
-    let keeping = squashed(&section(&skill(LEAVE_NOTE), "## Keeping the note"));
-    for phrase in [
-        "natural pause",
-        "by its id",
-        "gc mail read",
-        "at a start",
-        "archive",
-    ] {
-        assert!(
-            keeping.contains(phrase),
-            "leave-note's section on keeping the note must say: {phrase}"
-        );
-    }
-}
-
-#[test]
-fn fresh_start_requests_a_restart_and_writes_nothing() {
+fn fresh_start_requests_a_restart() {
     let text = squashed(&skill(FRESH_START));
     assert!(
         text.contains("gc runtime request-restart"),
         "fresh-start must request a restart"
     );
-    assert!(
-        !text.contains("mail send"),
-        "fresh-start must write no note"
-    );
 }
 
 #[test]
-fn fresh_start_reads_the_note_by_its_id() {
-    let text = squashed(&skill(FRESH_START));
-    for phrase in ["by its id", "first note"] {
-        assert!(text.contains(phrase), "fresh-start must say: {phrase}");
+fn fresh_start_s_line_restarts_only_at_a_boundary() {
+    let text = skill(FRESH_START);
+    let mut blocks = text.split("\n```bash\n");
+    blocks.next();
+    let (line, _) = blocks
+        .next()
+        .expect("fresh-start has a Bash block")
+        .split_once("\n```")
+        .expect("fresh-start closes its Bash block");
+    assert!(blocks.next().is_none(), "fresh-start has one Bash block");
+
+    // Let the double log each gc call, and route the item call through the
+    // pack's dispatcher to the weforge-item double.
+    let script = format!(
+        r#"
+gc() {{
+    command gc "$@" || return "$?"
+    case "$1 $2" in
+        'weforge-method item')
+            shift 2
+            sh "$ITEM_RUNNER" "$@"
+            ;;
+    esac
+}}
+{line}
+"#
+    );
+    let boundary = json!(["weforge-method", "item", "boundary"]);
+    let item_args = json!(["boundary"]);
+    let restart = json!(["runtime", "request-restart"]);
+    let boundary_key = json!(["gc", boundary]).to_string();
+    let item_key = json!(["weforge-item", item_args]).to_string();
+    let restart_key = json!(["gc", restart]).to_string();
+
+    for (case, code, stderr) in [
+        ("clear boundary", 0, ""),
+        ("item in hand", 1, "in hand: lia-example\n"),
+        ("unreadable store", 1, "cannot read the liaison's store\n"),
+    ] {
+        let harness = Harness::new();
+        harness.link("gc");
+        harness.link("weforge-item");
+        let fixture = harness.root.path().join("answers.json");
+        fs::write(
+            &fixture,
+            json!({
+                &boundary_key: [{}],
+                &item_key: [{"code": code, "stderr": stderr}],
+                &restart_key: [{}],
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let output = Command::new("sh")
+            .args(["-c", &script])
+            .current_dir(harness.root.path())
+            .env_clear()
+            .envs(harness.env())
+            .env("GC_ALIAS", "liaison")
+            .env("ITEM_RUNNER", Path::new(ROOT).join("commands/item/run.sh"))
+            .env("STUB_FIXTURE", &fixture)
+            .env("STUB_LOG", &harness.log)
+            .output()
+            .unwrap();
+        let calls: Vec<Value> = harness
+            .calls()
+            .iter()
+            .map(|call| json!([call["tool"], call["argv"]]))
+            .collect();
+        let mut expected = vec![json!(["gc", boundary]), json!(["weforge-item", item_args])];
+        if code == 0 {
+            expected.push(json!(["gc", restart]));
+        }
+        assert_eq!(calls, expected, "{case}");
+        assert_eq!(output.status.code(), Some(code), "{case}");
     }
 }
 
@@ -353,7 +400,7 @@ fn no_two_command_names_share_a_word_or_first_letter() {
 #[test]
 fn both_commands_are_the_liaison_s_alone() {
     for (name, act) in [
-        (LEAVE_NOTE, "gc mail send liaison"),
+        (LEAVE_NOTE, "gc weforge-method item capture"),
         (FRESH_START, "gc runtime request-restart"),
     ] {
         let text = squashed(&skill(name));
@@ -383,12 +430,12 @@ fn leave_note_makes_the_pass_after_its_first_step() {
         .iter()
         .position(|line| line.starts_with("## 2.") && line.contains("notebook"))
         .expect("leave-note's second step must be the pass, and name the notebook");
-    let send = lines
+    let capture = lines
         .iter()
-        .position(|line| line.contains("gc mail send liaison"))
-        .expect("leave-note must mail the liaison itself");
+        .position(|line| line.contains("gc weforge-method item capture"))
+        .expect("leave-note must capture items");
     assert!(first < pass, "the pass must come after the first step");
-    assert!(pass < send, "the pass must come before the note is written");
+    assert!(pass < capture, "the pass must come before the capture");
 
     let text = squashed(&raw);
     for phrase in [

@@ -54,13 +54,13 @@ agy --mode plan --output-format json \
 
 ## Models
 
-`agy models` lists each model's slug and display name. A print-mode run of
-Gemini, a review among them, runs on Orchestrator (Neon), the operator's choice
-of 2026-12-03; a session the city starts on agy takes the model its provider
-names. Until Gemini has a place in the city's tiers, Orchestrator (Neon) counts
-as heavyweight, the operator's decision of 2026-12-11. It is Babbie's saved
-default, `"model": "Orchestrator (Neon)"`, so a run that names no model takes
-it; a run names it anyway, so that it does not depend on the host.
+`agy models` lists each model's slug and display name. Choose the model and
+effort for the kind of work from the city's `capacity.toml`, as the
+operator decided on 2026-12-13. For Gemini reviews, use Orchestrator (Neon).
+It counts as heavyweight until Gemini has a place in the city's tiers.
+Other print runs use the model their kind takes, including lighter models
+for indexing and cataloging. Pass the selected model explicitly, so the run
+does not take Babbie's saved default.
 
 The two ways of naming a model take different names:
 

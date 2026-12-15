@@ -79,9 +79,10 @@ git push -o no-sync rad "${HEAD}:refs/heads/$TARGET"
 After a merge pushed with `-o no-sync`, announce it with
 `rad sync --announce --replicas 1`, the form `weforge-forge propose` uses.
 Announcing tells only the peers the node is already connected to. A sync
-without `--announce` fetches first, and the fetch connects the node to the
-seeds its routing table lists for the repository, public ones among them; the
-node keeps no sessions with public peers, so no step runs a sync that fetches.
+that fetches can connect to public seeds from the node's routing table.
+On a node whose policy keeps it out of sessions with public peers, use
+announcement-only sync for these steps. Babbie's node has that policy. On
+other nodes, follow the city's peer policy for fetching.
 
 If the target has moved, rebase the patch onto it and publish a new revision
 first. Once the target contains the patch head, Radicle records the patch as
@@ -220,9 +221,10 @@ The issue stays open until the work that answers it is merged, and the merge
 resolves it with `--solved`, as "Merge a patch" describes. An issue answered
 by a decision or a comment is closed at once with `--closed`, as above.
 
-An issue that a change answers carries the change's slug, two or three words
-in kebab case that name the change in every tool, as a label, and the
-reporter's description stays as written:
+An issue that a change answers carries the change's slug as a label. The
+slug is short, usually two or three words in kebab case, and names the change
+in every tool, as weforge-commons ADR 0008 records. Keep the reporter's
+description as written:
 
 ```sh
 rad issue label "$ISSUE" --add "$SLUG" --repo "$RID"

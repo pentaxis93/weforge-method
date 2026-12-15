@@ -64,7 +64,9 @@ the tool says about waiting for its notice: the notice comes only after your
 turn has ended. A command that waits its turn, at a lock or a queue on the
 host, is running and has not failed: wait for it the same way however long it
 takes, give it no timeout of its own (such as `flock -w`), and never park
-because what it waits on is busy.
+because what it waits on is busy. A lock timeout makes queued work look like
+a failed check. The lock is released when its holder exits. The watchdog
+handles a job that hangs while holding it. See WeForge Method ADR 0041.
 
 On Babbie, protect the build host's memory by running one heavy job at a
 time. Use `flock /var/mnt/scratch/heavy-run.lock <command>` for `nix build`,

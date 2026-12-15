@@ -104,11 +104,13 @@ fn sync_commands(dir: &Path, found: &mut Vec<(String, String)>) {
 }
 
 #[test]
-fn the_pack_runs_no_sync_that_fetches() {
-    // A fetch connects the node to the repository's seeds, public ones among
-    // them; an announcement reaches only the peers already connected. The text
-    // writes no fetching sync even as an example, since an agent reading it may
-    // run what it shows. The forge program's syncs are pinned by its own tests.
+fn the_pack_examples_are_safe_on_announcement_only_nodes() {
+    // Shared commands must also serve cities like Babbie, whose policy forbids
+    // connecting to public seeds. Cities that permit fetching follow their own
+    // peer policy. The forge program's syncs are pinned by its own tests.
+    let guidance = squashed(&skill("radicle"));
+    assert!(guidance.contains("Babbie's node has that policy."));
+    assert!(guidance.contains("On other nodes, follow the city's peer policy for fetching."));
     let mut found = Vec::new();
     for dir in ["skills", "commands", "formulas", "orders", "methodologies"] {
         let dir = Path::new(ROOT).join(dir);

@@ -66,9 +66,12 @@ closes means choosing a fresh start, as for a restart.
 
 On Babbie, protect memory with `flock /var/mnt/scratch/heavy-run.lock <command>`
 around `nix build`, `nix flake check`, VM tests, `tests/run` and `bin/check` when
-it runs Nix. Lock the outer command once. Give the lock no timeout. Wait in
-bounded foreground calls and never park for contention. Cargo jobs on the
-compute pool run outside the lock unless the charge includes them.
+it runs Nix. Lock the outer command once. Give the lock no timeout: a
+timeout would turn an ordinary queue into a failed check. Wait in bounded
+foreground calls so Gas City sees the turn as active, and never park for
+contention. The lock is released when its holder exits. The watchdog handles
+a job that hangs while holding it. See ADR 0041. Cargo jobs on the compute
+pool run outside the lock unless the charge includes them.
 
 ## A command the provider refused
 

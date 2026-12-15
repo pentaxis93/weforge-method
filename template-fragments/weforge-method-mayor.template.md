@@ -647,9 +647,11 @@ pin's move. The pin follows, within ten minutes, the act that makes the
 programs level: the deploy of a part that changes a program, or the merge of
 one that changes none, whose moment publish sets. So before that act, the
 deploy or the part's sling, mail the liaison with `--notify`, say what will
-restart and when, and go ahead when the liaison answers that its note is
-current. The liaison answers once its own note is current, and asks the
-operator first only when a conversation with them is under way.
+restart and when. Go ahead when the liaison answers that it has set down
+the item in hand. If a conversation with the operator is under way, the
+liaison tells them before it answers. A turn that opens before the restart
+writes its item records before it ends, so a restart during that turn
+costs at most the turn in flight.
 
 Then announce the restart to every running session with one broadcast, sent
 at least 5 minutes before the time it names: `gc --city <city> mail send --all

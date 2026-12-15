@@ -6,6 +6,8 @@ Date: 2026-11-24
 
 Proposed
 
+Amended 2026-12-14 by [ADR 0044](0044-the-liaison-s-items-are-beads-of-a-store-of-its-own-behind-one-command-and-its-note-is-removed.md): The sweep adds a second dated case that calls the liaison at an item's own due time.
+
 It supersedes and amends no record. It adds a case to the wake's sweep of
 [ADR 0024](0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md).
 

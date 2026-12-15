@@ -6,6 +6,8 @@ Date: 2026-11-18
 
 Proposed
 
+Amended 2026-12-14 by [ADR 0044](0044-the-liaison-s-items-are-beads-of-a-store-of-its-own-behind-one-command-and-its-note-is-removed.md): The liaison uses its item store for continuity across starts.
+
 It supersedes and amends no record.
 
 ## Context

@@ -299,11 +299,16 @@ An owner turns the liaison off with a patch of the agent that sets
 the liaison off there is no session, and a proposal goes to the operator at once
 through the carrier, as in a city without a liaison.
 
-The operator drives the liaison with two commands. In the liaison's
-session, `/weforge-method.leave-note` makes the conversation ready to be left:
-the liaison mails itself a note that a later start reads first.
-`/weforge-method.fresh-start` restarts the liaison, so that a new one begins with
-its whole prompt. The skill `weforge-method.handover` is read by the session
+The liaison keeps work in motion as items in its own store. In its session,
+`gc weforge-method item` records and opens those items. A start reads the
+notebook index, then the item list, and takes up one queued item from its
+record. The operator calls `/weforge-method.leave-note` to make the
+conversation ready to be left. The liaison captures anything still in motion
+that has no item, so a later start can take it up. The liaison chooses when
+to take `/weforge-method.fresh-start`. The operator may also call it. The
+command asks for a restart after reading the store and finding no item in
+hand, so the next liaison can begin from the item's record. The skill
+`weforge-method.handover` is read by the session
 writing a change's handover, whether the liaison or the Mayor, and says what a
 handover holds. The liaison's tool `alert`, its button, rings the operator with
 a line of its own, and with an escalation bead's ID delivers that proposal once

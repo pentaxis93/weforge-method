@@ -6,6 +6,8 @@ Date: 2026-11-15
 
 Proposed
 
+Amended 2026-12-14 by [ADR 0044](0044-the-liaison-s-items-are-beads-of-a-store-of-its-own-behind-one-command-and-its-note-is-removed.md): The liaison chooses and takes its own fresh starts at a boundary, and leave-note captures work in motion as items.
+
 Amends [ADR 0021](0021-the-mayor-s-interface-is-an-mcp-server-in-the-pack-and-healthchecks-is-its-first-carrier.md):
 a proposal reaches the liaison before the carrier where a liaison is
 running. Amends

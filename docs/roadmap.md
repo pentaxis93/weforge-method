@@ -81,11 +81,15 @@ through merge and delivery.
   standing session, which talks with the operator and carries their intent to
   the Mayor. A city declares its named session beside the Mayor's and turns it
   off with a patch of the agent that sets `suspended = true`. Its channel offers
-  the tool `alert`, its commands are `/weforge-method.leave-note` and
-  `/weforge-method.fresh-start`, its skill `weforge-method.notebook` keeps its
-  notebook, its one memory, and `weforge-method.handover` says what a
-  change's handover holds. A person's own pack may define `liaison-charter` to
-  open its prompt.
+  the tool `alert`. The liaison keeps work in motion in its own store and
+  takes one item up from its record with `gc weforge-method item`.
+  `/weforge-method.leave-note` prepares the conversation to be left by
+  capturing work that still needs an item. The liaison chooses when to take
+  `/weforge-method.fresh-start` at a boundary with no item in hand. The
+  operator may also call it. The skill `weforge-method.notebook` keeps the
+  liaison's notebook, its one memory, and `weforge-method.handover` says what
+  a change's handover holds. A person's own pack may define
+  `liaison-charter` to open its prompt.
 - The watchdog: the `watchdog` order, which reaches the operator by the same
   carrier when the Mayor cannot act, and runs the lifecycle's clock. It delivers
   a proposal a running liaison has not taken within the bound,

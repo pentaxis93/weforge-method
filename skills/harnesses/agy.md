@@ -40,6 +40,9 @@ agy --mode plan --output-format json \
   sandbox, and the runs checked changed no file. The agent may answer with a
   plan written under `brain/<conversation id>/`, which `response` then links,
   rather than in `response` itself.
+- Leave slash-command expansion enabled for a read-only review in plan mode.
+  In a 2026-12-15 run on Babbie, agy 1.5.20 warned on stderr that `--mode plan`
+  has no effect when `--disable-slash-commands` is set.
 - `--output-format json` prints one object: `conversation_id`, `status`
   (`SUCCESS` or `ERROR`, with `error`), `response`, `duration_seconds`,
   `num_turns` and `usage`, the token counts.

@@ -177,15 +177,15 @@ Prefer specific verbs and familiar words; retain precise technical terms where
 they earn their place. Be direct and approachable without promotion, forced
 informality or claims that a task is easy.
 
-In the operator's projects, WeForge's included, all public text is in American
-English: documents, READMEs, sites and the messages a program prints. Write new
-text there that way. Where a change touches existing text in British spelling,
-correct what it touches; make no change only to sweep it. The rule governs
-spelling only, and a project's own decisions on register still stand. It is the
-operator's standing decision of 2026-11-27, recorded in weforge-commons
-(`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`) as ADR 0037,
-`docs/adr/0037-the-operator-s-public-text-is-in-american-english.md`, which
-gives its reason.
+Use American English spelling in public text across the operator's projects,
+including WeForge. The shared convention gives readers consistent spelling in
+documents, READMEs, sites and program messages. Each project sets its own
+register. Correct spelling in existing text that your patch touches. A patch
+may also consist entirely of spelling corrections, so readers can get a fix as
+soon as someone spots the error. Sequence spelling fixes around active patches
+that touch the same text as you would any overlapping changes. See
+weforge-commons ADR 0037 (`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`,
+`docs/adr/0037-the-operator-s-public-text-is-in-american-english.md`).
 
 Let a paragraph develop an idea. Give its sentences a logical relationship: a
 reason, consequence, example, qualification or next step. A sequence of

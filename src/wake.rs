@@ -2177,11 +2177,12 @@ impl Wake<'_> {
     /// word flickering at its band's edge mail nothing. It ends when the meter
     /// reads otherwise, and begins again when the room changes. A city with no
     /// capacity table has no case; one the sweep cannot read is a skip and
-    /// changes nothing. The design model's own meter, which has a word of its
-    /// own, is told by the same case and by no other row: the Mayor at each run
-    /// where a change waits for its brainstorm or its plan, the liaison every 6
-    /// hours where none does. It runs last, so that its reads never spend the
-    /// time an owed turn needs.
+    /// changes nothing. A design meter that reads behind can use room in the
+    /// meter it sits within when that meter has points to spare at its
+    /// recorded pace.
+    /// The Mayor is told at each run where a change waits for its brainstorm
+    /// or its plan, and the liaison every 6 hours where none does. It runs last,
+    /// so that its reads never spend the time an owed turn needs.
     fn room(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
         let behind = self.room_meters(sweep)?;
         state
@@ -2286,8 +2287,8 @@ impl Wake<'_> {
         Ok(mailed)
     }
 
-    /// The meters, by ID and the card's label, that read behind, each with
-    /// the room it is told in; none when no meter reads behind.
+    /// The meters, by ID and the card's label, that read behind and have room
+    /// to report, each with the room it is told in.
     fn room_meters(&self, sweep: &Sweep) -> Result<Vec<(String, String, Room)>, String> {
         if !self.city.join("capacity.toml").exists() {
             return Ok(vec![]);
@@ -2298,12 +2299,32 @@ impl Wake<'_> {
             .map_err(|error| error.lines().next().unwrap_or_default().to_owned())?;
         let readings = readings::load(&table.dir(self.city))
             .map_err(|_| "cannot read the capacity readings")?;
+        let rows = burn::rows(&table, &readings, now);
+        // A design meter spends from the meter it sits within. Its own pace
+        // can justify a wake only while that meter has room in its current
+        // window. A downward correction can project less than it already used.
+        let room_limit = table.target.min(100);
+        let parents_with_room: HashSet<_> = rows
+            .iter()
+            .filter(|row| row.resets_at.is_some_and(|reset| reset > now))
+            .filter(|row| row.percent.is_some_and(|percent| percent < room_limit))
+            .filter(|row| {
+                row.projection
+                    .is_some_and(|projection| projection < i64::from(room_limit))
+            })
+            .map(|row| row.meter.clone())
+            .collect();
         // A provider the table holds no model of is a meter the card shows
         // alone: no route reaches it, so its room is not the city's to fill.
-        let (design, behind): (Vec<_>, Vec<_>) = burn::rows(&table, &readings, now)
+        let (design, behind): (Vec<_>, Vec<_>) = rows
             .into_iter()
             .filter(|row| row.word.as_deref() == Some("behind"))
             .filter(|row| table.has_models(table::provider_of(&row.meter)))
+            .filter(|row| {
+                row.within
+                    .as_ref()
+                    .is_none_or(|parent| parents_with_room.contains(parent))
+            })
             .partition(|row| row.within.is_some());
         if behind.is_empty() && design.is_empty() {
             return Ok(vec![]);

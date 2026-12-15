@@ -161,11 +161,13 @@ The Mayor opens a brainstorm when its provider's meter has the table's
 brainstorm cost to spare, and looks more closely first when that meter
 projects above the behind band or the meter within it for design is near its
 cap. It starts no new work on its own provider after its target is reached
-with time left before reset. Nothing in the program acts on a threshold:
-the wake's sweep reports a meter that reads behind while the queue holds ready
-work, so that room left unused opens the Mayor's turn
-([ADR 0024](0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md)),
-and the Mayor decides what to lift.
+with time left before reset. The wake's sweep reports room left unused, and
+the Mayor decides what to lift
+([ADR 0024](0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md)).
+A meter within another can prompt a design-room wake when it reads `behind`
+and the meter it sits within has room in its current window. The enclosing
+meter's use and projection must both be below its target and cap, since
+design work spends from that meter's allowance.
 
 The `models-current` doctor check warns when a provider offers a newer model
 in a family, the resolved configuration names a model outside the table, or

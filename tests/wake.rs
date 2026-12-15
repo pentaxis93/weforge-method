@@ -7369,13 +7369,15 @@ fn a_wake_that_has_not_run_has_no_cursor_to_fail() {
 }
 
 impl SweepTest {
-    /// The city's capacity table, with the readings of Claude's week at half
-    /// its window and of the design model's meter within it, each read at `at`
-    /// and each at the pace its word names, as `meter` does for Claude's.
+    /// The city's capacity table and readings for Claude and its design meter
+    /// near the midpoint of their shared window.
     fn design_meter(&mut self, design: &str, claude: &str, at: &str) {
         let percent = |word: &str| match word {
             "behind" => 40,
             "on pace" => 46,
+            "past target" => 48, // Projects 96% against a 95% target.
+            "used past target" => 96,
+            "over" => 60,
             _ => panic!("unknown word"),
         };
         fs::write(self.t.city.join("capacity.toml"), ROOM_TABLE).unwrap();
@@ -7540,6 +7542,58 @@ fn the_design_meter_is_not_told_as_other_room() {
             ("mayor".into(), wake_key("room-ready", "claude")),
         ]
     );
+}
+
+#[test]
+fn a_design_meter_behind_needs_room_in_its_parent_to_wake() {
+    // Both recipients need room in Claude's week. The quiet limit starts
+    // when Claude again projects below its target.
+    for claude in ["over", "past target"] {
+        for waiting in [true, false] {
+            let mut t = SweepTest::new();
+            if waiting {
+                t.line("waiting-change", "brainstorm", "open", None);
+            } else {
+                t.design_to = "liaison";
+            }
+            t.design_meter("behind", claude, "2026-11-11T06:00:00Z");
+            success(&t.run(None));
+            t.now = "2026-11-11T06:16:00Z".into();
+            success(&t.run(None));
+            assert_eq!(t.mails(), 0, "{claude}, waiting {waiting}");
+            t.now = "2026-11-11T07:16:00Z".into();
+            t.design_meter("behind", "on pace", "2026-11-11T07:10:00Z");
+            success(&t.run(None));
+            assert_eq!(t.mails(), 0, "the quiet limit starts when room does");
+            t.now = "2026-11-11T07:32:00Z".into();
+            success(&t.run(Some("room-design")));
+            assert_eq!(
+                room_sends(&t),
+                [(t.design_to.into(), wake_key("room-design", "claude:Fable"))],
+                "{claude}, waiting {waiting}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_parent_past_its_target_has_no_room_even_if_its_projection_dips() {
+    let mut t = SweepTest::new();
+    t.design_to = "liaison";
+    t.design_meter("behind", "used past target", "2026-11-11T06:00:00Z");
+    // A downward correction from 98% to 96% in 100 minutes projects 94%
+    // at reset. Claude has already used more than its 95% target.
+    let previous = json!({
+        "at": "2026-11-11T04:20:00Z", "provider": "claude", "meter": "claude",
+        "percent": 98, "resets_at": "2026-11-14T18:00:00Z", "window_seconds": 604800
+    });
+    let path = t.t.city.join("capacity/readings.jsonl");
+    let current = fs::read_to_string(&path).unwrap();
+    fs::write(path, format!("{previous}\n{current}")).unwrap();
+    success(&t.run(None));
+    t.now = "2026-11-11T06:16:00Z".into();
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
 }
 
 #[test]

@@ -364,10 +364,11 @@ build's root fold into one mail, read or not, and only a root closed again is
 a new failure. A session that dies is restarted by the controller, and no order listens for
 a crash. Every five minutes, `wake-sweep` mails for a charged hand that has not started, is quiet
 or is gone, a hand with no charge's record it can read, a blocked step no lane mailed, a
-health check that is down, or a capacity meter that reads behind while the
-queue holds ready work. The sweep reads a hand from the bead assigned to its
-alias and from the charge's record on that bead; the Mayor records no other
-mark of a charge. A hand that works alone and waits on what the store records,
+health check that is down, or room in a capacity meter that reads behind. A
+design meter can prompt a room wake when the meter it sits within still has
+points to spare at its recorded pace. The sweep reads a hand from the bead
+assigned to its alias and from the charge's record on that bead. The Mayor
+records no other mark of a charge. A hand that works alone and waits on what the store records,
 an open bead that blocks its bead or its bead's blocked status, is waiting, not
 quiet, so that the Mayor answers a wait on a person once, by recording it; a
 bead whose proposal waits for its owner is reported by no case. It also tells

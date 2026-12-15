@@ -195,10 +195,14 @@ which the merge's own mail covers, and a word flickering at its band's edge
 pass unmailed. Room where work exists and every line is held or parked is
 mailed to the Mayor every six hours, and room where nothing is queued, held or
 parked to the liaison every six hours, since only the operator's new work can
-use it. The mail names the meter and its word, never a figure; the Mayor reads
-the card. The case runs after the sweep's others, and reads the running builds
-only when no queued line settles it, so its reads never spend the time an owed
-turn needs. A city with no capacity table has no such case, and a table,
+use it. A design meter must read behind and the meter it sits within must
+have room in its current window throughout the quiet interval. The sweep
+tells the Mayor when a change waits for design, or the liaison every six
+hours when none does. The mail gives only the meter's name and word as
+capacity data. The Mayor reads the card for the figures. The case runs after
+the sweep's others and reads the running builds
+only when no queued line settles it, so its reads never spend the time an
+owed turn needs. A city with no capacity table has no such case, and a table,
 readings or build the sweep cannot read is one line of the run's output that
 sends no mail and stops no other case.
 

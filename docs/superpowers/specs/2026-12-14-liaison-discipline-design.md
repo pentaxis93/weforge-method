@@ -387,12 +387,19 @@ account is the reply's one thread.
 
 #### The liaison's own work
 
-"One at a time" governs what is put to the operator and not the liaison's own
-work. An item that is the liaison's to act on (an answer to the Mayor from a
-decision on record, a reply to a hand, a fact to mail) does not wait behind the
-operator's thread and does not appear in the reply to them. The operator is
-answered first, and the liaison's own items are worked in the same turn or the
-next that opens, one in hand at a time.
+The liaison is a single server. It serves one item at a time and makes each
+product, whether a mail, a record or a choice put to the operator, from the
+opened record of that item. Threads that share one context thin and fragment
+it, and the resulting errors are costly to those who act on its products.
+
+The liaison is work-conserving. When it closes or sets down an item, it takes
+up the next one it can act on. A turn ends only when every remaining item
+waits for something that will wake the liaison: the operator's reply, a mail
+or an item's due time. The liaison runs when the operator speaks or mail
+arrives, and the sweep mails it when an item comes due. Leaving actionable
+work for another turn leaves it stalled until something outside wakes it.
+The operator is answered first, one matter per reply, because their attention
+is serial. The liaison handles its own items separately from that reply.
 
 Where such an item needs the reading of a matter other than the one in hand, it
 may be done in a context of its own, so that its matter does not enter the
@@ -684,9 +691,11 @@ correct come first.
    lives in the operator's own record under the same handle. From the review:
    such an item holds no pointer and no record beyond its state, and where the
    record cannot be reached the liaison takes the item up from the operator.
-6. "One at a time" governs what is put to the operator and not the liaison's
-   own work, which goes on beside their thread. This is the liaison's reading
-   of how two sayings of the operator's fit together.
+6. The liaison serves one item at a time and makes each product from that
+   item's opened record, because threads sharing a context raise the rate of
+   costly errors. It keeps taking up actionable items within the turn, because
+   only an outside event opens another turn. It answers the operator one
+   matter per reply, because their attention is serial (2026-12-14).
 7. From the review: a product that asks another to act, or answers them (an
    instruction or an answer to the city, and whatever the operator is asked to
    choose or to do), is not made on a thing that was not opened. A product

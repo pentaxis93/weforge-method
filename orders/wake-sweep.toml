@@ -7,9 +7,10 @@
 # WEFORGE_WAKE_CHECKS_KEY = "/run/secrets/<name>"
 # The sweep also opens an owed turn of an idle standing session (the Mayor or
 # the liaison) that has left mail from others unread past two minutes, mails
-# once when an open or blocked bead's due date (bd's --due) has come, and, in
-# a city with a capacity table, mails once when a meter reads behind while the
-# queue holds ready work.
+# once when an open or blocked bead's due date (bd's --due) has come, mails
+# the liaison once when an item of its own comes due (the Mayor where no
+# liaison runs), and, in a city with a capacity table, mails once when a
+# meter reads behind while the queue holds ready work.
 # Each case of the sweep has a budget of its own inside the run's, so that a
 # slow read skips that case and not the run; a run that skipped a case ends 0
 # and declares itself partial. The cases only judge; the run sends the mail

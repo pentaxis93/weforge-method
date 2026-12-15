@@ -519,9 +519,18 @@ impl Sweep {
     /// The run for a case that mails: its time, the mail open to the Mayor,
     /// and the list its mail joins.
     fn run(&self) -> Result<Run<'_>, String> {
+        self.run_for(MAYOR)
+    }
+
+    fn run_for(&self, to: &str) -> Result<Run<'_>, String> {
+        let open = if to == LIAISON {
+            need(&self.liaison_open, "the open mail to the liaison")?
+        } else {
+            need(&self.open, "the open mail")?
+        };
         Ok(Run {
             now: self.now,
-            open: need(&self.open, "the open mail")?,
+            open,
             due: Some((self.case.get(), &self.due)),
         })
     }
@@ -530,7 +539,7 @@ impl Sweep {
 /// What a case that mails needs of the sweep's reads.
 struct Run<'a> {
     now: Utc,
-    /// The dedup keys of the mail open to the Mayor.
+    /// The dedup keys of the mail open to the recipient.
     open: &'a HashSet<String>,
     /// Where a sweep's case files the mail it finds, under its name; `None`
     /// where a mail is sent as it is found.
@@ -547,7 +556,7 @@ type Case = fn(&Wake<'_>, &Sweep, &mut State, &Path) -> Result<bool, String>;
 /// urgent, each with the seconds its judging may take; their mail is sent
 /// after every case, in the time the run has left. Their names are the
 /// outcome's scopes and the keys of the wake's `skips`.
-const CASES: [(&str, u64, Case); 11] = [
+const CASES: [(&str, u64, Case); 12] = [
     ("prompts", 20, |wake, sweep, state, path| {
         wake.prompts(sweep, state, path)
     }),
@@ -571,6 +580,9 @@ const CASES: [(&str, u64, Case); 11] = [
     }),
     ("dated", 60, |wake, sweep, state, path| {
         wake.dated(sweep, state, path)
+    }),
+    ("item-due", 20, |wake, sweep, state, path| {
+        wake.item_due(sweep, state, path)
     }),
     ("boot", 45, |wake, sweep, state, path| {
         wake.boot(sweep, state, path)
@@ -2018,6 +2030,45 @@ impl Wake<'_> {
             return Err(format!(
                 "{unreadable} dated bead(s) have a due date or ID the sweep cannot read"
             ));
+        }
+        Ok(mailed)
+    }
+
+    /// Call the liaison when an item's own due time comes, with the Mayor as
+    /// fallback. A new due time gets its own key, as for a dated check.
+    fn item_due(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
+        let left = self.deadline.saturating_duration_since(Instant::now());
+        let Some(items) = crate::item::due(self.city, self.env, sweep.now, left)? else {
+            return Ok(false);
+        };
+        if items.is_empty() {
+            return Ok(false);
+        }
+        let to = if standing::running(sweep.sessions()?, LIAISON).is_some() {
+            LIAISON
+        } else {
+            MAYOR
+        };
+        let run = sweep.run_for(to)?;
+        let mut mailed = false;
+        for crate::item::Due { id, title, due_at } in items {
+            mailed |= self.mail_to(
+                to,
+                run.open,
+                &run,
+                state,
+                path,
+                &Mail {
+                    case: "item-due",
+                    identity: &format!("{id} {due_at}"),
+                    every: None,
+                    subject: "liaison: an item came due",
+                    body: &format!(
+                        "An item of the liaison's came due at {due_at}: {title}.\nRead gc weforge-method item list."
+                    ),
+                    label: "item-due",
+                },
+            )?;
         }
         Ok(mailed)
     }

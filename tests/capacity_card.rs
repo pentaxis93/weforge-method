@@ -315,6 +315,54 @@ impl CardCity {
 }
 
 #[test]
+fn the_liaison_store_changes_neither_the_card_nor_its_calls() {
+    let city = CardCity::new();
+    city.h.link("bd");
+    let calls = || {
+        city.h
+            .calls()
+            .iter()
+            .map(|call| json!([call["tool"], call["argv"], call["cwd"], call["gc_env"]]))
+            .collect::<Vec<_>>()
+    };
+    let mut answers: Value = serde_json::from_slice(&fs::read(&city.answers).unwrap()).unwrap();
+    let before = city.card(&[]);
+    assert!(before.status.success(), "{before:?}");
+    let before_calls = calls();
+    fs::remove_file(&city.h.log).unwrap();
+
+    fs::create_dir_all(city.city.join(".gc/weforge-liaison/.beads")).unwrap();
+    let items = [
+        ("lia-observe", "Check the instrument", "open"),
+        ("lia-frame", "Mount the frame", "in_progress"),
+        ("lia-sample", "Collect the sample", "blocked"),
+        ("lia-mark", "Mark the sample", "closed"),
+    ]
+    .map(|(id, title, status)| {
+        json!({
+            "id": id, "title": title, "status": status, "labels": ["to:liaison"],
+            "due_at": "2026-11-11T05:30:00Z", "priority": 2, "created_at": "2026-11-11T05:00:00Z"
+        })
+    });
+    let list = [
+        "list",
+        "--json",
+        "-n",
+        "0",
+        "--status",
+        "open,in_progress,blocked",
+    ];
+    answers[json!(["bd", list]).to_string()] = json!([{"stdout": json!(items).to_string()}]);
+    fs::write(&city.answers, answers.to_string()).unwrap();
+
+    let after = city.card(&[]);
+    assert_eq!(after.status, before.status);
+    assert_eq!(after.stdout, before.stdout);
+    assert_eq!(after.stderr, before.stderr);
+    assert_eq!(calls(), before_calls);
+}
+
+#[test]
 fn the_card_has_the_spec_s_blocks_in_order() {
     let city = CardCity::new();
     let output = city.card(&[]);

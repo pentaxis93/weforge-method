@@ -1927,8 +1927,10 @@ struct SweepTest {
 
 impl SweepTest {
     fn new() -> Self {
+        let t = WakeTest::new();
+        t.h.link("bd");
         Self {
-            t: WakeTest::new(),
+            t,
             beads: vec![],
             city_beads: vec![],
             sessions: vec![],
@@ -2010,6 +2012,14 @@ impl SweepTest {
     }
 
     fn command(&mut self, mail: Option<&str>) -> Command {
+        self.command_with_answers(mail, |_| {})
+    }
+
+    fn command_with_answers(
+        &mut self,
+        mail: Option<&str>,
+        extra: impl FnOnce(&mut WakeTest),
+    ) -> Command {
         self.t.answers.clear();
         rigs(&mut self.t);
         answer_json(
@@ -2369,6 +2379,7 @@ impl SweepTest {
                 .answers
                 .insert(json!(["gc", full]).to_string(), json!([answer]));
         }
+        extra(&mut self.t);
         let mut command = self.t.command();
         if self.checks.is_some() {
             command.env(
@@ -4389,8 +4400,7 @@ fn a_failed_shared_read_skips_the_cases_that_need_it() {
 #[test]
 fn every_case_skipped_is_a_skipped_run() {
     let mut t = SweepTest::new();
-    // Configure the two cases that are no-ops where unconfigured, then lose
-    // every shared read.
+    // Configure the optional cases, then lose their reads and the shared reads.
     t.meter("behind", "2026-11-11T06:00:00Z");
     t.checks("down");
     // A start the pool read at an earlier run and the boot's case has yet to
@@ -4407,15 +4417,20 @@ fn every_case_skipped_is_a_skipped_run() {
     ] {
         t.replaced.push((args, unavailable()));
     }
-    let (output, declared) = run_declaring(&mut t, None);
+    let outcome = t.t.h.root.path().join("outcome.json");
+    let output = t
+        .command_with_answers(None, |test| answer_liaison_store(test, unavailable()))
+        .env("GC_ORDER_OUTCOME_FILE", &outcome)
+        .output()
+        .unwrap();
     assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
-    let declared = declared.expect("a skipped run declares itself");
+    let declared: Value = serde_json::from_slice(&fs::read(outcome).unwrap()).unwrap();
     assert_eq!(declared["outcome"], "skipped");
     assert_eq!(
         scopes_of(&declared),
         [
-            "prompts", "owed", "sessions", "hands", "pool", "parks", "checks", "dated", "boot",
-            "meter", "room"
+            "prompts", "owed", "sessions", "hands", "pool", "parks", "checks", "dated", "item-due",
+            "boot", "meter", "room"
         ]
     );
     assert_eq!(t.mails(), 0);
@@ -6549,6 +6564,186 @@ fn an_unreadable_table_is_one_line_and_stops_no_other_case() {
     assert!(skips[0].starts_with("skipped: meter: "), "{told}");
     assert!(skips[1].starts_with("skipped: room: "), "{told}");
     assert_eq!(t.mails(), 1);
+}
+
+const ITEM_DUE: &str = "2026-11-11T05:30:00Z";
+
+fn liaison_item(id: &str, title: &str, status: &str, due: &str) -> Value {
+    json!({
+        "id": id, "title": title, "status": status, "due_at": due,
+        "labels": ["to:liaison"], "priority": 2, "created_at": "2026-11-11T05:00:00Z"
+    })
+}
+
+fn answer_liaison_store(test: &mut WakeTest, answer: Value) {
+    fs::create_dir_all(test.city.join(".gc/weforge-liaison/.beads")).unwrap();
+    let key = json!(["bd", &CITY_BEADS[1..]]).to_string();
+    test.answers.insert(key, json!([answer]));
+}
+
+fn answer_item_mail(test: &mut WakeTest, to: &str, key: &str) {
+    test.answer(
+        &[
+            "mail",
+            "send",
+            to,
+            "--from",
+            "controller",
+            "--dedup",
+            key,
+            "-s",
+            "*",
+            "-m",
+            "*",
+            "--json",
+        ],
+        json!({}),
+    );
+}
+
+fn run_item_sweep(t: &mut SweepTest, item: &Value, to: &str) -> Output {
+    let key = wake_key(
+        "item-due",
+        &format!("{} {}", item["id"].as_str().unwrap(), ITEM_DUE),
+    );
+    t.command_with_answers(None, |test| {
+        answer_liaison_store(test, json!({"stdout": json!([item]).to_string()}));
+        answer_item_mail(test, to, &key);
+    })
+    .output()
+    .unwrap()
+}
+
+fn assert_item_mail(t: &SweepTest, item: &Value, to: &str) {
+    let sends = t.sends();
+    assert_eq!(sends.len(), 1, "{sends:?}");
+    let send = &sends[0];
+    let id = item["id"].as_str().unwrap();
+    let key = wake_key("item-due", &format!("{id} {ITEM_DUE}"));
+    assert_eq!(send[2], to, "{send:?}");
+    assert_eq!(dedup_of(send), key);
+    let body = &send[send.iter().position(|arg| arg == "-m").unwrap() + 1];
+    assert!(body.contains(item["title"].as_str().unwrap()), "{body}");
+    assert!(body.contains(ITEM_DUE), "{body}");
+    assert!(!body.contains(id), "{body}");
+}
+
+#[test]
+fn a_due_queued_item_is_mailed_to_the_liaison() {
+    let mut t = SweepTest::new();
+    standing_running(&mut t, &["liaison"]);
+    let item = liaison_item("lia-observe", "Check the instrument", "open", ITEM_DUE);
+    success(&run_item_sweep(&mut t, &item, "liaison"));
+    assert_item_mail(&t, &item, "liaison");
+}
+
+#[test]
+fn a_due_waiting_item_is_mailed_to_the_liaison() {
+    let mut t = SweepTest::new();
+    standing_running(&mut t, &["liaison"]);
+    let item = liaison_item("lia-sample", "Collect the sample", "blocked", ITEM_DUE);
+    success(&run_item_sweep(&mut t, &item, "liaison"));
+    assert_item_mail(&t, &item, "liaison");
+}
+
+#[test]
+fn a_due_item_is_mailed_to_the_mayor_when_no_liaison_runs() {
+    let mut t = SweepTest::new();
+    standing_running(&mut t, &["mayor"]);
+    let item = liaison_item("lia-observe", "Check the instrument", "open", ITEM_DUE);
+    success(&run_item_sweep(&mut t, &item, "mayor"));
+    assert_item_mail(&t, &item, "mayor");
+}
+
+#[test]
+fn a_due_item_is_mailed_once_while_its_mail_is_open() {
+    let mut t = SweepTest::new();
+    standing_running(&mut t, &["liaison"]);
+    let item = liaison_item("lia-observe", "Check the instrument", "open", ITEM_DUE);
+    success(&run_item_sweep(&mut t, &item, "liaison"));
+    assert_item_mail(&t, &item, "liaison");
+    let key = dedup_of(&t.sends()[0]).to_owned();
+    t.liaison_messages
+        .push(json!({"labels": ["read"], "metadata": {"mail.dedup_key": key}}));
+    t.now = "2026-11-11T06:05:00Z".into();
+    success(&run_item_sweep(&mut t, &item, "liaison"));
+    assert_eq!(t.sends().len(), 1);
+}
+
+#[test]
+fn an_absent_liaison_store_makes_no_item_calls() {
+    let mut t = SweepTest::new();
+    standing_running(&mut t, &["liaison"]);
+    success(&t.run(None));
+    assert!(t.sends().is_empty());
+    assert!(t.t.h.calls().iter().all(|call| call["tool"] != "bd"));
+}
+
+#[test]
+fn liaison_items_leave_all_other_sweep_calls_and_mail_as_they_were() {
+    let mut t = SweepTest::new();
+    standing_running(&mut t, &["liaison", "mayor"]);
+    t.dated(true, ITEM_DUE);
+    success(&t.run(Some("check-due")));
+    let before = t.t.calls();
+    fs::remove_file(&t.t.h.log).unwrap();
+    fs::remove_file(t.t.state.join("wake-sweep.json")).unwrap();
+
+    let queued_key = wake_key("item-due", &format!("lia-observe {ITEM_DUE}"));
+    let waiting_key = wake_key("item-due", &format!("lia-sample {ITEM_DUE}"));
+    let items = json!([
+        liaison_item("lia-observe", "Check the instrument", "open", ITEM_DUE),
+        liaison_item("lia-sample", "Collect the sample", "blocked", ITEM_DUE),
+        liaison_item("lia-frame", "Mount the frame", "in_progress", ITEM_DUE),
+        liaison_item("lia-mark", "Mark the sample", "closed", ITEM_DUE),
+        liaison_item(
+            "lia-test",
+            "Check the result",
+            "open",
+            "2026-11-11T07:00:00Z"
+        )
+    ]);
+    let output = t
+        .command_with_answers(Some("check-due"), |test| {
+            answer_liaison_store(test, json!({"stdout": items.to_string()}));
+            answer_item_mail(test, "liaison", &queued_key);
+            answer_item_mail(test, "liaison", &waiting_key);
+        })
+        .output()
+        .unwrap();
+    success(&output);
+    let calls = t.t.h.calls();
+    let reads: Vec<_> = calls.iter().filter(|call| call["tool"] == "bd").collect();
+    assert_eq!(reads.len(), 1, "{reads:?}");
+    let store = t.t.city.join(".gc/weforge-liaison");
+    assert_eq!(reads[0]["cwd"], json!(store));
+    assert_eq!(reads[0]["gc_env"]["BEADS_DIR"], json!(store.join(".beads")));
+
+    let sends = t.sends();
+    assert_eq!(sends.len(), 3, "{sends:?}");
+    let dated = mail_for(&sends, "check-due", &format!("wf-check {ITEM_DUE}"));
+    assert_eq!(dated[2], "mayor");
+    for key in [&queued_key, &waiting_key] {
+        assert!(
+            sends
+                .iter()
+                .any(|send| send[2] == "liaison" && dedup_of(send) == key)
+        );
+    }
+    let other: Vec<Vec<String>> = calls
+        .iter()
+        .filter(|call| call["tool"] == "gc")
+        .map(|call| serde_json::from_value::<Vec<String>>(call["argv"].clone()).unwrap())
+        .map(|args| args[2..].to_vec())
+        .filter(|args| match args.as_slice() {
+            [mail, send, to, ..] if mail == "mail" && send == "send" && to == "liaison" => {
+                ![queued_key.as_str(), waiting_key.as_str()].contains(&dedup_of(args))
+            }
+            [session, nudge, to, ..] if session == "session" && nudge == "nudge" => to != "liaison",
+            _ => true,
+        })
+        .collect();
+    assert_eq!(other, before);
 }
 
 impl SweepTest {

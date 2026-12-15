@@ -319,11 +319,15 @@ fn the_liaison_store_changes_neither_the_card_nor_its_calls() {
     let city = CardCity::new();
     city.h.link("bd");
     let calls = || {
-        city.h
+        let mut calls: Vec<_> = city
+            .h
             .calls()
             .iter()
             .map(|call| json!([call["tool"], call["argv"], call["cwd"], call["gc_env"]]))
-            .collect::<Vec<_>>()
+            .collect();
+        // Meter reads run alongside store reads, so their log order can vary.
+        calls.sort_by_cached_key(Value::to_string);
+        calls
     };
     let mut answers: Value = serde_json::from_slice(&fs::read(&city.answers).unwrap()).unwrap();
     let before = city.card(&[]);

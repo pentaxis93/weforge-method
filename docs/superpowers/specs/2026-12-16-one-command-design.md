@@ -183,8 +183,8 @@ liaison's reading until the operator has read it.
   refused.
 - A unit, a node, a file or a registered repository left by a test or a
   check on the host it ran on, or on the live seed.
-- A change to the command accepted in the Hub's repository after the copy
-  is made.
+- A change to the command accepted in the Hub's repository after 0.2.0 is
+  tagged.
 
 ## Constraints
 
@@ -296,11 +296,13 @@ get, which is how a new path is shown to work before anyone depends on it
 
 Only the tag of 0.2.0 has to precede the command's removal from the Hub,
 since a release is built from its tag. The building and publishing of 0.2.0
-are part of the deploy and can follow.
+are acts of the deploy; they can begin as soon as the tag exists and need
+not wait for the other parts.
 
-From the commit that brings the command into the factory's repository, the
-Hub's copy takes no further change. Between that commit and part 3 the
-source is in two places, and the factory's is the one that is changed.
+From the tag of 0.2.0 the Hub's copy of the command takes no further
+change, so that the copy made from that commit is the whole of it. Between
+part 2 and part 3 the source is in two places, and the factory's is the one
+that is changed.
 
 ### The Hub's 0.2.0
 
@@ -579,9 +581,11 @@ scripts with their tests, and its macOS check, and raises the Hub's version
 to `0.2.1-dev`: the first change after a release raises the version, and
 this one breaks none of the Hub's contracts.
 
-A release of the Hub is from then on the signed tag, its release record
-with no files, and the seed's deploy from the tag. Its release guide is
-rewritten to that. Its tag check and its tagging command read the
+A release of the Hub is from then on the signed tag and the seed's deploy
+from the tag, with no archive built, signed or published. Its release guide
+is rewritten to that. Whether a release also registers a release record
+with no files, as the two seed releases made before the Hub had one
+version do, is left to the plan. Its tag check and its tagging command read the
 delegates' keys from a file of the Hub's own, where they read them from the
 install script today. The command that runs the native registry suite takes
 a checkout of the factory's repository (The tests across the boundary).
@@ -595,16 +599,18 @@ until the fold, and the guides change with the fold (The seams, 1).
 
 These are the deploy. Each is a run whose evidence is kept.
 
-1. **0.2.0 is published.** `/install.sh` serves its script and `latest`
-   names it. A clean install in each distribution the install script is
-   tested in (Debian 12, Ubuntu 22.04 and 24.04, Fedora 44 and Alpine
-   3.22) runs `weforge init` and `weforge remove` against the live seed.
+1. **0.2.0 is published,** with the qualification and the install script's
+   tests its release guide asks. `/install.sh` serves its script and
+   `latest` names it, each read back from the public address.
 2. **The candidate is released.** `0.3.0-rc.1` is built from its tag for
    the four targets, signed, published under its version and registered.
    `latest` and `/install.sh` are read back unchanged.
 3. **A clean install of the candidate,** by the candidate's own script, in
-   each of those distributions: `weforge hub add` and `weforge hub remove`
-   run against the live seed, and `weforge status` fails with its line.
+   each distribution the install script is tested in: Debian 12, Ubuntu
+   22.04 and 24.04, Fedora 44 and Alpine 3.22. In one of them, as the
+   release's qualification does today, the installed command runs
+   `weforge hub add` and `weforge hub remove` against the live seed, and
+   `weforge status` fails with its line.
 4. **An install over the present command.** A machine has 0.2.0 from
    `/install.sh` and a repository added with `weforge init`. The candidate
    is then installed by the script that person already has, 0.2.0's, asked

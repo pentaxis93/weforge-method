@@ -1,7 +1,9 @@
 # One command: implementation plan
 
 Date: 2026-12-16. Status: planned by the planning hand, alone, from the spec
-approved on 2026-12-16. Slug: `one-command`. Home: weforge-method, the
+approved on 2026-12-16; reviewed three times by a model of another family,
+whose findings are taken in (The review's round); each rig part passes
+`gc weforge-method derive --dry-run`. Slug: `one-command`. Home: weforge-method, the
 factory's repository (weforge-commons ADR 0024).
 
 > **For agentic workers:** Parts 2, 4, 5 and 6 are rig parts built by the
@@ -189,8 +191,13 @@ and the briefs build on it.
   named `cargo-vendor-dir`, the directory that `.cargo/config.toml` names
   and that nixpkgs' setup hook copies `cargoDeps` to; it keeps
   `Cargo.lock`, which that hook compares with the source's; and it copies
-  the vendored tree with links dereferenced (`cp -rL`), since
-  `importCargoLock` links each crate from a read-only store path. The
+  the vendored tree with links dereferenced and its modes not kept (`cp
+  -rL --no-preserve=mode`), since `importCargoLock` links each crate from a
+  read-only store path. The flake reads `<hub>` and the pin from
+  `weforge/Cargo.toml` (`(builtins.fromTOML (builtins.readFile
+  ./weforge/Cargo.toml)).dependencies.conventions`'s `git` and `rev`),
+  never as a literal of its own, so the pin's test needs to hold no
+  further copy of the commit. The
   rewrite is a short Python script run with `pkgs.python3.withPackages (p:
   [ p.tomli-w ])`, reading with `tomllib` and writing with `tomli_w`.
 - **The flake's version** is
@@ -1873,3 +1880,17 @@ taken. The run's transcript shows `gemini-4-neon-high`.
 | 4 | From the command's README the contract is `docs/contract.md`; its link to the `.weforge` section points at what stays in the Hub; one link into the Hub had no `/tree/main` | the targets are given from each file; that link stays a citation of the Hub's new contract; every link into the Hub is found and the Rust version follows (Task 2.6) |
 | 5 | The rehearsal ran before the scripts were committed, and the build refuses an unclean tree and builds `HEAD` | the scripts and guide are committed first, then rehearsed (Task 2.7) |
 | 6 | The root README links records inline and has no list | the record is linked inline (Task 2.8) |
+
+**A third pass, 2026-12-16**, read only the second revision. It found the
+six met, one of them but for a detail, and no blocker and no major finding;
+it gave 2 minor findings, both taken. The run's transcript shows
+`gemini-4-neon-high`. The review has passed.
+
+| # | Finding | What changed |
+| --- | --- | --- |
+| 1 | A copy out of the store keeps its read-only modes, so the rewrite could not write | the copy does not keep modes (Decisions) |
+| 2 | Where the flake takes the pin was not said, and a literal would be a copy the pin's test does not hold | the flake reads it from `weforge/Cargo.toml` (Decisions) |
+
+The changes made for the third pass were not read again from outside: the
+plan's author checked them against the files and ran the four rig parts
+through `derive --dry-run`.

@@ -1,10 +1,11 @@
 # One command: the `weforge` command moves into the factory's repository, with the Hub's verbs under `hub`
 
-Date: 2026-12-16. Status: written, awaiting its outside review and the
-liaison's approval. Designed in an envoy brainstorm: the liaison sat in the
-operator's chair and answered where the operator's decisions and principles
-answer, and each answer is recorded on the brainstorm's phase bead as the
-liaison's.
+Date: 2026-12-16. Status: approved on 2026-12-16 by the liaison as the
+operator's envoy, read whole, after an outside review by a model of another
+family, whose eleven findings are taken in. Nothing in it waits on the
+operator. Designed in an envoy brainstorm: the liaison sat in the operator's
+chair and answered where the operator's decisions and principles answer, and
+each answer is recorded on the brainstorm's phase bead as the liaison's.
 Home: weforge-method, the factory's repository (weforge-commons ADR 0024).
 Slug: `one-command`. It is the move that `light-install`'s spec names as its
 seam 8, and `light-install`'s build waits on this feature's build.
@@ -979,6 +980,8 @@ The feature is complete when:
   city's scope, and the operator's decisions of 2026-12-05 and 2026-12-16
   on the factory release's epic and this feature's.
 - The liaison's answers of 2026-12-16, on the brainstorm's phase bead.
+- The outside review of 2026-12-16, with its triage on the brainstorm's
+  phase bead.
 - weforge-commons ADRs 0024, 0036 and 0038, and its `CONTRIBUTING.md`.
 - weforge-method,
   `docs/superpowers/specs/2026-12-04-light-install-design.md`: the command,

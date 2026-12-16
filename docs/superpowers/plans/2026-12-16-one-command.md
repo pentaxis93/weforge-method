@@ -180,11 +180,19 @@ and the briefs build on it.
   `registry`'s `path = "crates/…"` dependencies would name directories the
   vendored copy does not have. `nix/hub-vendor.nix` takes the
   `importCargoLock` output and, in each vendored Hub crate's `Cargo.toml`,
-  replaces every dependency's `path` by `version = "=<the Hub's version at
-  the pin>"`, in every dependency table, as `cargo package` does when it
-  packages a crate; every build of the flake takes its `cargoDeps` from it.
-  Cargo resolves those requirements against the vendored crates, which all
-  carry that version.
+  replaces every dependency's `path` by `git = "<hub>", rev = "<pin>"`, in
+  every dependency table, so that each such dependency names the same Git
+  source the lock file records for it and that `importCargoLock`'s
+  `.cargo/config.toml` already redirects to the vendored crates (a
+  `version` alone would name crates.io, a source the lock does not have);
+  every build of the flake takes its `cargoDeps` from it. The derivation is
+  named `cargo-vendor-dir`, the directory that `.cargo/config.toml` names
+  and that nixpkgs' setup hook copies `cargoDeps` to; it keeps
+  `Cargo.lock`, which that hook compares with the source's; and it copies
+  the vendored tree with links dereferenced (`cp -rL`), since
+  `importCargoLock` links each crate from a read-only store path. The
+  rewrite is a short Python script run with `pkgs.python3.withPackages (p:
+  [ p.tomli-w ])`, reading with `tomllib` and writing with `tomli_w`.
 - **The flake's version** is
   `(builtins.fromTOML (builtins.readFile ./Cargo.toml)).workspace.package.version`.
   One `importCargoLock` call, `{ lockFile = ./Cargo.lock; outputHashes."weforge-conventions-<v>" = "<hash>"; }`,
@@ -723,10 +731,9 @@ the same output must be identical, since resolving the command changes no
 version the pack resolves. In `flake.nix`, read the version from
 `.workspace.package.version`; write `nix/hub-vendor.nix` (Decisions, "The
 Hub's crates in the flake's vendored sources"), a function of `pkgs`, the
-`importCargoLock` output and the Hub's version at the pin, which copies the
-vendored directory, its `.cargo/config.toml` included, and rewrites the
-eight Hub crates' manifests with a short Python script of
-`tools.python`'s, reading and writing TOML; and give the package
+`importCargoLock` output, `<hub>` and the pin, which copies the vendored
+directory as that decision says, `.cargo/config.toml` and `Cargo.lock`
+included, and rewrites the eight Hub crates' manifests; and give the package
 `cargoDeps` from it, with the one `outputHashes` entry (Decisions): set the
 hash to `pkgs.lib.fakeHash`, run `nix build .#weforge-method`, and take the
 real hash from the mismatch. Add to `tests/pack.rs`'s
@@ -1017,19 +1024,24 @@ repository.
 In the README and the three documents, the verbs become the new ones; the
 install section says the command is released from this repository; the
 citations of the Hub's `contracts/weforge.md` that Task 2.1 wrote become
-relative links to `contract.md`; the README's absolute links into the
-Hub's tree on weforge.build
-(`https://weforge.build/nodes/seed.weforge.build/rad:zyT4ocmuv2yx1aT2B9CQVwtVoFzr/tree/main/…`),
-which name the command's crate, its contract, the changelog and the
-license, all of which leave the Hub in Part 3, become relative links to
-the files in this repository (`contract.md`, `../CHANGELOG.md`,
-`LICENSE`), or citations of the Hub's repository for what stays there; `cargo install --locked --path crates/weforge` becomes
+relative links to the moved contract, `docs/contract.md` from
+`weforge/README.md` and `contract.md` from `weforge/docs/*.md`, except the
+one to its section on the `.weforge` directory (the README's link to
+`#the-weforge-directory`), which stays a citation of the Hub's repository,
+naming `contracts/weforge-directory.md`; the README's absolute links into
+the Hub on weforge.build (`https://weforge.build/nodes/seed.weforge.build/rad:zyT4ocmuv2yx1aT2B9CQVwtVoFzr`,
+with or without `/tree/main/…`) become relative links to the files in this
+repository (`docs/contract.md`, `docs/product-spec.md`, `docs/roadmap.md`,
+`docs/testing.md`, `../CHANGELOG.md`, `LICENSE`), and its paragraph on the
+workspace and its Rust version names this repository's workspace and Rust
+`1.98.1`; `cargo install --locked --path crates/weforge` becomes
 `--path weforge`; `testing.md` says the everyday suite is `cargo test -p
 weforge`, the native suites are run by name as before, and the macOS lint
 is the flake's `weforge-macos` check.
 
-Verify: `cargo test --test links`; `grep -rn 'weforge init\|crates/weforge\|contracts/weforge.md\|rad:zyT4ocmuv2yx1aT2B9CQVwtVoFzr/tree' weforge/ --include='*.md'`
-finds only the carried verb's description, citations and historical text.
+Verify: `cargo test --test links`; `grep -rn 'weforge init\|crates/weforge\|contracts/weforge.md\|rad:zyT4ocmuv2yx1aT2B9CQVwtVoFzr' weforge/ --include='*.md'`
+finds only the carried verb's description, the citations of the Hub's
+repository this task means, and historical text.
 
 Commit: `Make the weforge command's contract and documents this repository's, for the verbs under hub`.
 
@@ -1139,9 +1151,9 @@ Commit: `Release the weforge command from this repository: its scripts, its sign
 - [ ] **Step 1: bring the scripts over and point them here.**
 - [ ] **Step 2: write the refusal case and `qualify`.**
 - [ ] **Step 3: shellcheck and the scripts' tests**; expected: pass.
-- [ ] **Step 4: rehearse the build and qualify the rehearsal**; expected: pass, host readings unchanged.
-- [ ] **Step 5: write the guide.**
-- [ ] **Step 6: commit.**
+- [ ] **Step 4: write the guide.**
+- [ ] **Step 5: commit**, since `build` refuses a tree with uncommitted changes and builds from `HEAD`.
+- [ ] **Step 6: rehearse the build from the clean commit and check the rehearsal**; expected: pass, host readings unchanged. A fix it needs is a further commit, and the rehearsal runs again from it.
 
 #### Task 2.8: the pack's record, and the repository's documents
 
@@ -1149,7 +1161,7 @@ Commit: `Release the weforge command from this repository: its scripts, its sign
 
 **Files:**
 - Create: `docs/adr/NNNN-the-weforge-command-is-a-member-of-this-repository-s-workspace-and-takes-the-hub-s-libraries-at-one-commit.md`, `NNNN` the next free number (0045 on 2026-12-16)
-- Modify: `docs/adr/0002-release-with-semantic-versioning.md`, `README.md` (its index of records, which `tests/pack.rs` holds, and its description), `AGENTS.md`, `docs/delivery.md`, `docs/roadmap.md`
+- Modify: `docs/adr/0002-release-with-semantic-versioning.md`, `README.md`, `AGENTS.md`, `docs/delivery.md`, `docs/roadmap.md`
 
 **Brief:**
 
@@ -1162,8 +1174,9 @@ that cross it; the version is the workspace's, beginning at `0.3.0-dev`,
 and a release is one signed, annotated tag `releases/<version>`, which
 amends ADR 0002's first version and tag form. Add the amendment line under
 ADR 0002's Status, `Amended <date> by [ADR NNNN](<file>): the version is
-the workspace's and a release's tag is releases/<version>.` Index it in the
-root `README.md`'s list of records, as the others are.
+the workspace's and a release's tag is releases/<version>.` The root
+`README.md` links records inline in its prose, as `[ADR NNNN](docs/adr/<file>)`;
+the paragraph below on the command links this one so.
 
 `README.md` says that the repository also holds the `weforge` command in
 `weforge/`, released to people by its own script, and links its README;
@@ -1845,3 +1858,18 @@ minor. All were checked against the files and taken.
 | 13 | The return to `-dev` left `Cargo.lock` at the candidate's version | D6 builds and checks before it merges |
 | 14 | weforge-infra's commit subjects take an area prefix, and its `AGENTS.md` does not name the signers file | the prefix is the repository's; Task 4.2 changes the guide alone |
 | 15 | A link in the Hub's crate, the order of the flake's checks, literals in `xtask`'s tests, and where the records are indexed | named in Tasks 2.1, 2.2, 2.3 and 2.8 |
+
+**A second pass, 2026-12-16**, read only the revision, for whether each
+finding was met and whether a change had broken something else. It found
+twelve met and three met in part, and gave 6 findings, 1 blocker, 4 major,
+1 minor, all in the revision. All were checked against the files and
+taken. The run's transcript shows `gemini-4-neon-high`.
+
+| # | Finding | What changed |
+| --- | --- | --- |
+| 1 | A vendored Hub crate's dependency rewritten to a `version` alone names crates.io, a source the lock does not have | the rewrite gives `git` and `rev` at the pin, the source the lock records (Decisions) |
+| 2 | The pack's Python has no TOML writer | the rewrite runs with `tomli-w` (Decisions) |
+| 3 | nixpkgs' setup hook needs the vendored directory's name, its `Cargo.lock`, and writable copies of linked crates | the derivation is `cargo-vendor-dir`, keeps `Cargo.lock` and copies with links dereferenced (Decisions; Task 2.1) |
+| 4 | From the command's README the contract is `docs/contract.md`; its link to the `.weforge` section points at what stays in the Hub; one link into the Hub had no `/tree/main` | the targets are given from each file; that link stays a citation of the Hub's new contract; every link into the Hub is found and the Rust version follows (Task 2.6) |
+| 5 | The rehearsal ran before the scripts were committed, and the build refuses an unclean tree and builds `HEAD` | the scripts and guide are committed first, then rehearsed (Task 2.7) |
+| 6 | The root README links records inline and has no list | the record is linked inline (Task 2.8) |

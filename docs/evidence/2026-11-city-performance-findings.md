@@ -19,6 +19,10 @@ taken under `strace`: where strace was used, only call counts are taken from it.
 Last updated: 2026-11-20T23:00Z. Every reading here is from before today's
 deploy; the deploy had not run when the investigation closed.
 
+The [December 16 host and store reading](2026-12-16-city-performance-host-and-store.md)
+records the infrastructure decisions and the remaining tick costs after
+the store fixes.
+
 ## 0. In short
 
 **The city waits; it does not compute.** At normal load the guest's processes

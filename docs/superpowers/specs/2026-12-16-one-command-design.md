@@ -155,8 +155,9 @@ liaison's reading until the operator has read it.
 - **A top-level `init`**, and what `weforge hub add` does on a machine whose
   factory is on a new key: the first run's.
 - **The first final release of the moved command**, its number and its
-  signers; what `/install.sh` installs once the command is one; the public
-  pages: the factory release's and the site's follow-up's (The seams).
+  signers; what `/install.sh` installs once the command is one; the new
+  verbs on the public pages: the factory release's and the site's
+  follow-up's (The seams).
 - **The factory repository's rename**, and whether the pack's name follows
   it (Answered from silence, 2).
 - **A change to what any of the Hub's verbs does.** They are moved and
@@ -229,11 +230,25 @@ liaison's reading until the operator has read it.
   them; a top-level `status` it can replace; the suites of the Hub's verbs
   runnable by name; and a command that still builds as one self-contained
   file for x86-64 Linux.
-- **The seed gains a second product.** `light-install`'s part in
-  weforge-infra, in flight, gives the factory's own files a path,
+- **The seed gains a second product.** `light-install`'s plan has a part in
+  weforge-infra, not yet built, that gives the factory's own files a path,
   `/releases/weforge-factory/`, and teaches the release record and the
   publisher a second product. The present command's path,
-  `/releases/weforge/`, stays the command's.
+  `/releases/weforge/`, stays the command's. That part and this feature's
+  part in weforge-infra change the same record and publisher.
+- **The factory repository's check is written for one crate.** The flake
+  reads the version from the root manifest's package table, gives the build
+  its commit in a variable of the pack's own, and runs the pack's tests with
+  the ignored ones included. The command's build script reads another
+  variable and refuses a value that is not a commit ID; its conformance
+  suite expects a build to name its commit; and its ignored tests are the
+  native suites, which need Radicle's tools and a built registry. A test of
+  the pack's also requires every relative link in the repository's
+  documents to resolve.
+- **The command is released under the MIT license,** and every archive
+  carries the license's text, which the command's crate reaches by a link
+  to the Hub repository's root. The factory's repository has no license
+  file and names no license in its manifest.
 - **Work is in flight on the same repositories.** `factory-definition`'s
   parts 3 to 6 are open in the factory's repository, and its part in the
   Hub's repository edits that repository's text.
@@ -262,56 +277,68 @@ these are the code most likely to.
 
 **The libraries move with the command,** and the Hub depends on the
 factory's repository for its own wire types. Declined: it turns the
-dependency round, so that the services that keep a contract would take its
+dependency around, so that the services that keep a contract would take its
 code from a repository that only uses it.
 
 ## Design
 
 ### The order
 
-The feature is five parts and a deploy. Their order is fixed by two rules:
+The feature is six parts and a deploy. Their order is fixed by two rules:
 the command's source always has a home, and nothing served is ever
 withdrawn.
 
-1. **The Hub cuts 0.2.0.** The Hub's repository sets its version to 0.2.0,
-   merges and tags it, by its release guide as it stands.
+1. **The Hub cuts 0.2.0.** The Hub's repository rehearses the release
+   build, sets its version to 0.2.0, merges and tags it, builds the four
+   archives from the tag and qualifies them, by its release guide as it
+   stands.
 2. **The command comes into the factory's repository:** the workspace, the
    crate, its documents, its release scripts and its checks; the verbs
    under `hub`; the command's contract; the version line.
 3. **The command leaves the Hub's repository,** once part 2 is on the
-   factory repository's `main` and 0.2.0 is tagged. Its release guide is
+   factory repository's `main` and 0.2.0 is published. Its release guide is
    rewritten for a repository that releases no program to people.
 4. **weforge-infra's release record and procedure** learn that a version of
-   the command can be tagged in the factory's repository. This part follows
-   `light-install`'s part in weforge-infra, which changes the same record
-   and publisher.
+   the command can be tagged in the factory's repository. This part waits
+   on no other feature. `light-install`'s part in weforge-infra changes the
+   same record and publisher, and whichever of the two merges second is
+   built on the first.
 5. **weforge-commons** takes the record that amends ADR 0024.
+6. **weforge-explorer** corrects one sentence of the Pages guide when 0.2.0
+   is published (The delivery and its checks).
 
-Then the deploy: 0.2.0 is built, published and registered; the factory
-repository's identity gains its rule for tags; the candidate is cut, built,
-published and registered; and the delivery's checks run. The candidate
+Then the deploy: 0.2.0 is published and registered, which can begin as
+soon as it has qualified; the factory repository's identity gains its rule
+for tags; the candidate is cut, built, published and registered; and the
+delivery's checks run. The candidate
 takes the whole path a release takes and stops short of being what people
 get, which is how a new path is shown to work before anyone depends on it
 (library record, 11).
 
-Only the tag of 0.2.0 has to precede the command's removal from the Hub,
-since a release is built from its tag. The building and publishing of 0.2.0
-are acts of the deploy; they can begin as soon as the tag exists and need
-not wait for the other parts.
+Part 2's copy waits until 0.2.0 has been built from its tag and has
+qualified. A tag never moves, so a fault found in the build or the
+qualification is mended by a 0.2.1 from the Hub's repository, and the copy
+has to be made from the last release of the command that the Hub makes,
+whichever version that turns out to be. The release build is rehearsed
+before the tag for the same reason: thirteen commits lie between the Hub's
+`main` and the last build of its archives. Part 3 waits further,
+until that release is published, so that the Hub's repository can still
+mend what it has served until the moment it is served whole.
 
-From the tag of 0.2.0 the Hub's copy of the command takes no further
+From the tag of that release the Hub's copy of the command takes no further
 change, so that the copy made from that commit is the whole of it. Between
 part 2 and part 3 the source is in two places, and the factory's is the one
 that is changed.
 
 ### The Hub's 0.2.0
 
-The Hub's release guide is followed as written: the version and the
-changelog's date in a patch, the everyday checks and the native suites, the
-merge, the signed tag, the four archives built from the tag and signed on
-the build host, the qualification in a clean container against the live
-seed, the hand-off to weforge-infra, the publication, and the registration
-of the archives in the release record.
+The Hub's release guide is followed as written: a rehearsal of the release
+build, which the guide asks for when the build has changed since the last
+release; the version and the changelog's date in a patch; the everyday
+checks and the native suites; the merge; the signed tag; the four archives
+built from the tag and signed on the build host; the qualification in a
+clean container against the live seed; the hand-off to weforge-infra; the
+publication; and the registration of the archives in the release record.
 
 It is a final release, so `latest` and `/install.sh` move to it. From then
 until the fold, a person who runs the one line from the site gets 0.2.0,
@@ -349,6 +376,19 @@ up to that tag.
   registering a release of the command, rewritten as the factory
   repository's.
 
+**The license.** The command keeps the license it is released under. The
+MIT license's text becomes a file of the crate's own, `weforge/LICENSE`, in
+place of the link; the crate's manifest names the license; and the release
+build puts that file in every archive. The factory repository's own license
+is not this feature's: the check of licenses is the factory release's
+(`light-install`'s seam 3).
+
+**The documents' links.** The command's documents and its contract link
+today to files that stay in the Hub's repository. Each such link becomes a
+citation of the Hub's repository by its ID and the file's path, and each
+path inside the crate follows the crate to `weforge/`, so that the
+repository's check of its documents' links holds.
+
 **The lints.** The command keeps the lint levels it is written to, in its
 own manifest. The pack's crate is held to nothing new.
 
@@ -357,10 +397,29 @@ conventions library's stamp, as today. The paths it watches are the new
 workspace's manifest and lock file.
 
 **The repository's check.** `nix flake check` builds the command and runs
-its everyday suite, the one the Hub's everyday checks ran. The flake's
-build of the workspace names the hash of the Hub's source at the pin, so a
-build in the sandbox fetches nothing unnamed. A static build of the command
-as a flake output is `light-install`'s, and this feature adds none.
+its everyday suite, the one the Hub's everyday checks ran. Four things hold
+of how it does so:
+
+- The command's native suites stay ignored and are not run by the check,
+  which goes on running the pack's ignored tests as it does today. They
+  are run by name, with Radicle's tools, before a release.
+- The pack's package holds the pack's programs and never `weforge`: the
+  factory ships the command at a place of its own, which `light-install`
+  gives it, and no session's path has it.
+- The command's build is given its commit by the variable its build script
+  reads, wherever the flake knows the commit. `nix flake check` passes on a
+  tree with uncommitted changes too, where the flake knows none; how the
+  conformance suite's expectation of a commit is met there is the plan's.
+- The flake's build names the hash of the Hub's source at the pin, so a
+  build in the sandbox fetches nothing unnamed.
+
+The checks that need Git's history, a version against the release tags and
+a tag against its signers, cannot run in the check's sandbox, which has no
+history. They stay commands run from a checkout, named in the repository's
+instructions beside `nix flake check`, as they are in the Hub's.
+
+A static build of the command as a flake output is `light-install`'s, and
+this feature adds none.
 
 **The toolchain** is the factory repository's, which is one patch release
 ahead of the Hub's. The release build's container follows it.
@@ -406,7 +465,13 @@ client's tests unless something makes it. So the Hub's release keeps both
 suites as a requirement: before a release is merged, both run from a
 checkout of the factory's repository, with the Hub's crates taken from the
 Hub's own tree in place of the pin. The Hub's command that runs the native
-suite today takes that checkout's path and runs both.
+suite today takes that checkout's path and runs both. Three things make
+that run possible and harmless: the command's dependencies on the Hub name
+no version, so that a later version of the Hub's libraries still takes the
+pin's place; all of them, the two test crates included, are replaced
+together, so that no library is built twice from two states; and the run
+resolves its dependencies outside the factory checkout's lock file, which
+it leaves as it found it.
 
 The two repositories then hold the boundary from both sides. The consumer
 states what it expects and holds itself to the provider at its pin; the
@@ -432,7 +497,13 @@ person who used it (library record, 6 and 9). `init`, `remove` and `tools`
 each take the same arguments as before and do what the verb under `hub`
 does. Their line goes to standard error in every mode, so what they write
 to standard output, the JSON report included, is what the new verb writes.
-A script that calls one keeps working, and its log says what to change.
+That holds for the report's `resume` member too: it names `weforge hub add`
+whichever verb was typed, since that is the invocation that continues the
+run from here on. The line is written when a carried verb runs. A request
+for its help and a usage failure write what the new verb would write, and
+no line, since the program conventions keep standard error empty there. A
+script that calls a carried verb keeps working, and its log says what to
+change.
 
 `tools` is carried exactly as `remove` is. The handover left it open, and
 it follows from the reason that carries `remove` and `init`: a line naming
@@ -450,14 +521,17 @@ that keeps answering while it means something else breaks a caller without
 telling it (library record, 7). A script that asked for a repository's
 standing stops and reads why:
 
-- with no argument, or with `--json`, it writes the command's report with
-  a new error code, `no-factory`, and exits 1. The message says that no
-  factory is installed on this machine, and that a repository's standing
-  on the Hub is `weforge hub status`;
-- on macOS the message says that the factory is a Linux release, and names
-  `weforge hub status` the same way;
+- with no argument, or with `--json`, on Linux, it writes the command's
+  report with a new error code, `no-factory`, and exits 1. The message
+  says that no factory is installed on this machine, and that a
+  repository's standing on the Hub is `weforge hub status`;
+- on macOS it writes the report with the code the contract already has for
+  a platform that cannot support an operation, `unsupported-environment`,
+  and exits 1. The message says that the factory is a Linux release, and
+  names `weforge hub status` the same way;
 - given the Hub's arguments, a repository ID or `--timeout`, it is a usage
-  failure, exit 2, whose message names `weforge hub status`.
+  failure, exit 2 with the code `invalid-input`, whose message names
+  `weforge hub status`.
 
 **`node-runner`** stays at the top level, hidden, with the command line it
 has. A person's node starts from a unit that names the installed file and
@@ -472,9 +546,10 @@ person types.
 lists the four verbs with the help they have today.
 
 **The words the command prints.** Every text the command writes that names
-a verb names the new one: a report's next steps, the reasons in its
-messages, and the install script's closing line, which says to run
-`weforge hub add`.
+a verb names the new one: a report's next steps and its `resume` member,
+the reasons in its messages, the message of a usage failure, which today
+points at `weforge init --help`, and the install script's closing line,
+which says to run `weforge hub add`.
 
 ### The contract
 
@@ -564,11 +639,21 @@ weforge-infra changes in three places:
 
 - its release record says which repository a version's tag is in: the
   Hub's for 0.1.0, 0.2.0-rc.1 and 0.2.0, the factory's from 0.3.0-rc.1;
-- the signers its publisher accepts for this path follow the moved install
-  script's;
+- its publisher accepts, for each version, the keys of the delegates of
+  the repository that version's tag is in: the Hub's three for the Hub's
+  versions, 0.2.0 among them, and the factory's from 0.3.0-rc.1. The keys
+  it accepts for the Hub's versions do not narrow, and the rule that its
+  signers match the install script's is kept version by version;
 - its operations guide says that a hand-off for the command comes from the
   factory's repository, and where the script whose signers it must match
   now lives.
+
+Publishing a version is, in weforge-infra's procedure, more than one
+command: the version and its files' digests are recorded in a patch to
+weforge-infra, which is merged and deployed to the seed's host, and only
+then does the publisher run. The deploy of this feature therefore carries
+two such rounds, one for 0.2.0 and one for the candidate, and the second
+comes after part 4 has merged.
 
 The factory's own files, the factory's script and a release's statement,
 have their own path and their own signature namespace, and are
@@ -587,8 +672,20 @@ is rewritten to that. Whether a release also registers a release record
 with no files, as the two seed releases made before the Hub had one
 version do, is left to the plan. Its tag check and its tagging command read the
 delegates' keys from a file of the Hub's own, where they read them from the
-install script today. The command that runs the native registry suite takes
-a checkout of the factory's repository (The tests across the boundary).
+install script today. The tag check reads the keys as they stood at a tag's
+commit, so for the tags up to the last release that carries the command it
+goes on reading them from the install script at that commit. The command
+that runs the native registry suite takes a checkout of the factory's
+repository (The tests across the boundary).
+
+Everything in the Hub's repository that names the command's crate, its
+scripts, its macOS check or its contract is brought level in the same part.
+A search found these, and the list is what a search found, not a checklist:
+the repository's instructions, whose checks run the macOS check and whose
+delivery line has the Hub build and sign the command; the contributors'
+guide; the conventions, which link to the command's contract; the registry
+wire contract, whose table of tests names the command's contract suite; and
+the test that holds the list of programs that stamp their build.
 
 The Hub's guides that tell a person how to use the released command, its
 README, the registry's guide and the releases service's guide for
@@ -601,7 +698,10 @@ These are the deploy. Each is a run whose evidence is kept.
 
 1. **0.2.0 is published,** with the qualification and the install script's
    tests its release guide asks. `/install.sh` serves its script and
-   `latest` names it, each read back from the public address.
+   `latest` names it, each read back from the public address. With it,
+   weforge-explorer's guide to Pages, which says that `weforge status`
+   ships only in the candidate and that the release is 0.1.0, is corrected
+   to name 0.2.0, since the publication is what makes that sentence false.
 2. **The candidate is released.** `0.3.0-rc.1` is built from its tag for
    the four targets, signed, published under its version and registered.
    `latest` and `/install.sh` are read back unchanged.
@@ -692,10 +792,10 @@ This feature ends where another's work begins in five places.
    which moves `latest` and `/install.sh`. In the same act the public pages
    and the Hub's guides take the new verbs: weforge-explorer's
    `src/marketing/GetStarted.svelte` and `RepoGrid.svelte`, which show
-   `weforge init`; and the Hub's README, `docs/registry.md` and
-   `docs/releases.md`. This feature changes none of them, so
-   weforge-explorer is no repository of this feature's build. The release
-   chooses the version's number and names the signers.
+   `weforge init`, and its guide to Pages, `src/marketing/docs/pages.md`,
+   which names `weforge status`; and the Hub's README, `docs/registry.md`
+   and `docs/releases.md`. This feature changes none of the verbs they
+   name. The release chooses the version's number and names the signers.
 2. **The release after that one** drops the carried top-level `remove` and
    `tools`.
 3. **The rename of the factory's repository** is a feature of its own,
@@ -704,8 +804,11 @@ This feature ends where another's work begins in five places.
    the pack's name to the operator through the liaison.
 4. **`light-install`** receives the command's crate at `weforge/` in one
    workspace with the pack's crate; the top-level `status`, which it
-   replaces with the factory's report; the suites of the Hub's verbs,
-   which `cargo test -p weforge` runs; the line a factory verb says on
+   replaces with the factory's report, and with it the two codes that
+   `status` answers by, `no-factory` and, on macOS,
+   `unsupported-environment`, which are in the command's contract for its
+   other factory verbs to use; the suites of the Hub's verbs, which
+   `cargo test -p weforge` runs; the line a factory verb says on
    macOS, which it widens from `status` to every factory verb; and the
    release build of the four archives, beside which it adds the flake's
    static build. The first run receives the carried `init`, and owes a
@@ -725,7 +828,9 @@ This feature ends where another's work begins in five places.
   release; the command's contract moves with the command, and the Hub
   keeps the contracts of its own interfaces; and the factory's repository
   takes up the command's version line. Each entry is marked as the
-  liaison's reading until the operator has read Answered from silence.
+  liaison's reading until the operator has read Answered from silence. The
+  same part brings level the contributors' guide's example of a
+  repository's checks on the forge, which names the Hub's macOS check.
 - **weforge-method**, one record in the pack's series, for the mechanism:
   the repository is one Cargo workspace; the command takes the Hub's
   libraries by one pin, and both repositories run the suites that cross
@@ -755,30 +860,35 @@ signed files; carrying a version line across a change of source repository;
 and choosing among a Git pin, a registry and a vendored copy for a shared
 library. What this design says on those is its own.
 
-The record lists five corrections to the catalogue.
+The record lists five corrections to the catalog.
 
 ## Parts
 
-One for each repository, and the deploy. The plan settles the tasks in
-each.
+One or two for each repository, and the deploy. The plan settles the tasks
+in each.
 
-- **weforge-hub**, first part: the release of 0.2.0, as far as its tag.
+- **weforge-hub**, first part: the release of 0.2.0, as far as its
+  archives built and qualified.
 - **weforge-method**: the workspace; the command's crate, documents,
-  release scripts and checks; the pin and its check; the verbs under
-  `hub`, the carried verbs and the top-level `status`; the command's
-  contract; the version line, its checks and the changelog; and the pack's
-  record.
+  release scripts and checks, its license file and its documents' links;
+  the flake's build and check of the workspace; the pin and its check; the
+  verbs under `hub`, the carried verbs and the top-level `status`; the
+  command's contract; the version line, its checks and the changelog; and
+  the pack's record.
 - **weforge-hub**, second part: the command, its release scripts and its
   macOS check removed; the contract for the `.weforge` directory; the
   release guide rewritten; the tag check's keys in a file of the Hub's
   own; the native suite's command taking a checkout of the factory's
-  repository.
+  repository; and every document and check that names what left.
 - **weforge-infra**: the release record's repository for each version, the
-  publisher's signers for the command's path, and the operations guide.
-- **weforge-commons**: the record that amends ADR 0024.
-- **The deploy**: 0.2.0 built, published and registered; the factory
-  repository's rule for tags; the candidate cut, built, published and
-  registered; and the delivery's checks.
+  publisher's signers by that repository, and the operations guide.
+- **weforge-commons**: the record that amends ADR 0024, and the
+  contributors' guide's example.
+- **weforge-explorer**: the one sentence of the Pages guide, at 0.2.0's
+  publication.
+- **The deploy**: 0.2.0 published and registered; the factory repository's
+  rule for tags; the candidate cut, built, published and registered; and
+  the delivery's checks.
 
 ## Completion
 
@@ -790,7 +900,8 @@ The feature is complete when:
 - the Hub's repository holds no copy of the command, and its checks pass
   without it;
 - `https://weforge.build/releases/weforge/latest` names 0.2.0, and
-  `/install.sh` is 0.2.0's script;
+  `/install.sh` is 0.2.0's script, and the site's guide to Pages names
+  0.2.0 as the release that carries `weforge status`;
 - `0.3.0-rc.1` is served under its version, registered in the factory
   repository's release record, and `latest` and `/install.sh` are
   unchanged by it;
@@ -811,6 +922,12 @@ The feature is complete when:
   release after the first final one (The seams, 2).
 - **`light-install`'s build** takes the paths this spec fixes: the crate at
   `weforge/`, and `cargo test -p weforge` for the Hub's verbs.
+- **The edge between the two features.** What `light-install`'s part 3
+  waits on is this feature's part 2 merged, as its plan says, and not this
+  feature's deploy. Its part in weforge-infra waits on nothing of this
+  feature's, and this feature's part there waits on nothing of its. The
+  edge in the store is placed to say so, so that neither feature waits on
+  the whole of the other.
 - **The open finding on a development build's unit** is not closed by this
   feature. This feature's tests and checks leave nothing behind; the
   finding also asks that the command write a unit only from an installed
@@ -821,8 +938,13 @@ The feature is complete when:
 
 ## Left to the plan
 
-- **How the flake builds a workspace with Git dependencies**, and which of
-  the command's everyday tests need a tool in the check's sandbox.
+- **How the flake builds a workspace with Git dependencies**; how it reads
+  the version from the workspace's table, with the pack's test of that
+  line; how it keeps `weforge` out of the pack's package and the command's
+  ignored tests out of the check; how the command's build is given its
+  commit, and how the conformance suite's expectation of one is met on a
+  tree with uncommitted changes; and which of the command's everyday tests
+  need a tool in the check's sandbox.
 - **Whether the macOS type-check can run inside `nix flake check`**, with
   the target's standard library from the flake's own toolchain, or stays a
   check run by name.
@@ -830,7 +952,10 @@ The feature is complete when:
   version and tag checks that come over from the Hub's `xtask`.
 - **How the Hub runs the factory repository's two suites against its own
   tree**: the mechanism by which the pin is replaced by a path for that
-  run.
+  run, and by which the factory checkout's lock file is left untouched.
+- **How the release build's container reaches the pin**: its image has no
+  Git today, since every library it built was in the archive of the tag,
+  and the Hub's libraries now come from a Git repository.
 - **Where the release build's scripts sit** in the factory's repository,
   beside or under the command's crate, and how the release build's
   container follows the repository's toolchain.

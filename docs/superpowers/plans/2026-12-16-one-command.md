@@ -107,7 +107,8 @@ Every brief includes these.
   report names the feature by its slug, `one-command`, never by a store ID,
   and gives choices and technical reasons only. No attribution lines on
   any commit or patch. Commit subjects are one imperative sentence with no
-  prefix. No em-dashes. Words a person reads are plain American English
+  prefix, except in weforge-infra, whose instructions ask for `<area>:
+  <imperative summary>`. No em-dashes. Words a person reads are plain American English
   (weforge-commons ADR 0037).
 - **Records.** A record takes the next free number in its series at the
   build (`git fetch` and `rad sync --fetch` first). Historical records under
@@ -168,16 +169,33 @@ and the briefs build on it.
   likewise, `test-fixture = { git = "<hub>", rev = "<pin>" }` under
   `[dev-dependencies]` and `registry-testing` likewise under the Linux
   target's dev-dependencies. No version requirement on any of them
-  (the spec's "The tests across the boundary").
+  (the spec's "The tests across the boundary"). Five crates are taken
+  directly; through `registry-testing` the lock file carries eight from the
+  Hub's repository (`weforge-conventions`, `weforge-registry-api`,
+  `weforge-status-api`, `test-fixture`, `registry-testing`, `registry`,
+  `registry-core` and `seed-radicle`), all at the pin.
+- **The Hub's crates in the flake's vendored sources.** nixpkgs'
+  `importCargoLock` copies each Git crate's directory alone and writes its
+  inherited workspace dependencies verbatim, so `registry-testing`'s and
+  `registry`'s `path = "crates/…"` dependencies would name directories the
+  vendored copy does not have. `nix/hub-vendor.nix` takes the
+  `importCargoLock` output and, in each vendored Hub crate's `Cargo.toml`,
+  replaces every dependency's `path` by `version = "=<the Hub's version at
+  the pin>"`, in every dependency table, as `cargo package` does when it
+  packages a crate; every build of the flake takes its `cargoDeps` from it.
+  Cargo resolves those requirements against the vendored crates, which all
+  carry that version.
 - **The flake's version** is
   `(builtins.fromTOML (builtins.readFile ./Cargo.toml)).workspace.package.version`.
-  One `cargoLock` set, `{ lockFile = ./Cargo.lock; outputHashes."weforge-conventions-<v>" = "<hash>"; }`,
+  One `importCargoLock` call, `{ lockFile = ./Cargo.lock; outputHashes."weforge-conventions-<v>" = "<hash>"; }`,
   where `<v>` is the version the lock records for `weforge-conventions` at
-  the pin, serves every build: `importCargoLock` keys a Git source's hash by
-  its commit, so one entry covers the five crates.
-- **The command's check** is `checks.x86_64-linux.weforge`: the same
-  platform and `cargoLock`, `cargoBuildFlags = [ "-p" "weforge" ]`,
-  `cargoTestFlags = [ "-p" "weforge" "-p" "xtask" ]`, `doCheck = true`, no
+  the pin, feeds `nix/hub-vendor.nix`: `importCargoLock` keys a Git
+  source's hash by its commit, so one entry covers the eight crates.
+- **The command's check** is `checks.x86_64-linux.weforge`, placed after
+  `programs` in `checks.${system}` (`tests/pack.rs` reads `programs` as the
+  first entry): the same platform and vendored sources,
+  `cargoBuildFlags = [ "-p" "weforge" ]`, `cargoTestFlags = [ "-p" "weforge" ]`,
+  to which Task 2.3 adds `"-p" "xtask"`, `doCheck = true`, no
   `--include-ignored`, and no `HOME` set, so a test that reaches for a home
   fails. Its check inputs are what its tests need of the sandbox, found by
   running it: at the least `git` and `openssh`.
@@ -216,6 +234,16 @@ and the briefs build on it.
 
 ### The verbs
 
+- **How a carried verb reaches its new verb.** `main.rs` reads the
+  arguments before `clap` does: where the first argument that is not an
+  option is `init`, `remove` or `tools`, it is replaced by `hub add`, `hub
+  remove` or `hub tools`, and the old name is kept. `clap` then parses the
+  new verb, so the carried verb's help, its usage failure, its report and
+  its exit are the new verb's by construction, `Usage:` line included. The
+  top-level `Init`, `Remove` and `Tools` subcommands exist only so that
+  `weforge --help` lists them; a parse never reaches them.
+- **The top-level `status`'s arguments.** It accepts a repository ID and
+  `--timeout` only to refuse them, so both are `#[arg(hide = true)]`.
 - **The line a carried verb writes**, on standard error, in every mode:
   `weforge init is now weforge hub add; use that name from now on.`, and
   for `remove` and `tools` the same sentence with `remove` and `hub remove`,
@@ -308,12 +336,20 @@ at the first failure, and to send back the output named as expected. The
 task before each act prepares its inputs and ends when the act file is
 written; the task after it begins when the output comes back.
 
+An act that tags and builds runs in a worktree made for the release, so
+that the build's check for a clean tree holds and no checkout a session or
+a rig uses is left on a detached tag: Task 1.3 makes
+`/var/mnt/scratch/one-command/hub-release` from the Hub's `rad/main`, and
+Deploy D4 makes `/var/mnt/scratch/one-command/factory-release` from
+weforge-method's. Each stays until the release's registration (Acts B and
+D) and is removed by the task after it.
+
 **Act A, the Hub's release of 0.2.0** (Task 1.3). On Babbie, in the Hub's
-checkout, after Part 1's release patch has merged, from the Hub's guide
-"Tags", "3. Tag and push" and "4. Build":
+release worktree, after Part 1's release patch has merged, from the Hub's
+guide "Tags", "3. Tag and push" and "4. Build":
 
 ```sh
-cd ~/src/weforge
+cd /var/mnt/scratch/one-command/hub-release
 git config gpg.format ssh
 git config user.signingKey "key::$(rad self --ssh-key)"
 rad sync --fetch
@@ -333,19 +369,26 @@ the push; the `ls-remote` prints the tagged commit; `release/build` ends
 
 **Act B, 0.2.0's publication** (Deploy D3). After weforge-infra has
 deployed the record and published 0.2.0 (Deploy D2). First on Mani, in a
-weforge checkout at the seed's pinned tag, from weforge-infra's "Deploy the
-seed" step 2:
+weforge checkout, from weforge-infra's "Deploy the seed" step 2. This
+feature does not move the seed's pin, which on 2026-12-16 names no tag
+(`os/guest/seed/tools.nix`: `tag = null`, version `0.1.2-dev`, a `rev`), so
+the act runs the check without `--expect` and compares by hand, as that
+step says for a pin without a tag; Deploy D2 fills in the `rev` and the
+version from `tools.nix` as it then stands, and writes the `--expect` form
+instead if a tag has been pinned by then:
 
 ```sh
 git fetch --tags https://seed.weforge.build/zyT4ocmuv2yx1aT2B9CQVwtVoFzr.git
-git checkout <the seed's pinned tag>
-cargo xtask check-seed --expect <the seed's pinned tag>
+git checkout <the pin's rev>
+cargo xtask check-seed
+curl -fsS https://seed.weforge.build/registry
 ```
 
-then on Babbie, in the Hub's checkout, from the Hub's guide "8. Register":
+then on Babbie, in the Hub's release worktree, from the Hub's guide "8.
+Register":
 
 ```sh
-cd ~/src/weforge
+cd /var/mnt/scratch/one-command/hub-release
 git checkout releases/0.2.0
 release/register
 ```
@@ -357,18 +400,19 @@ rad sync --fetch rad:zyT4ocmuv2yx1aT2B9CQVwtVoFzr
 rad-artifact show releases/0.2.0 --repo rad:zyT4ocmuv2yx1aT2B9CQVwtVoFzr
 ```
 
-Expected, sent back: `check-seed` passes; `release/register` ends 0 and
-prints the record with four archives; `show` on Mani lists the four
-archives with their weforge.build locations.
+Expected, sent back: `check-seed` passes, and the registry's discovery
+document names the version and commit of the pin in `tools.nix`;
+`release/register` ends 0 and prints the record with four archives; `show`
+on Mani lists the four archives with their weforge.build locations.
 
-**Act C, the candidate's release** (Deploy D5). On Babbie, in a
-weforge-method checkout, after the candidate's release patch has merged
-(Deploy D4). The identity's rule for tags comes first, as the spec's "The
-rule for tags" places it; then the tag and the build, from the factory's
-release guide that Task 2.7 writes:
+**Act C, the candidate's release** (Deploy D5). On Babbie, in the
+factory's release worktree, after the candidate's release patch has
+merged (Deploy D4). The identity's rule for tags comes first, as the
+spec's "The rule for tags" places it; then the tag and the build, from the
+factory's release guide that Task 2.7 writes:
 
 ```sh
-cd ~/src/weforge-method
+cd /var/mnt/scratch/one-command/factory-release
 rad sync --fetch
 git fetch rad
 rad id update --title "Make a delegate's release tag canonical" \
@@ -395,7 +439,7 @@ with `rad inspect --identity rad:zyT4ocmuv2yx1aT2B9CQVwtVoFzr` and writes
 the act's `rad id update` line from it exactly.
 
 **Act D, the candidate's publication** (Deploy D8). As Act B, with
-`weforge/release/register` run in the weforge-method checkout at
+`weforge/release/register` run in the factory's release worktree at
 `releases/0.3.0-rc.1`, and on Mani `rad sync --fetch
 rad:z2LuffJQq988nTwt4xePkdaD8kpYE` and `rad-artifact show
 releases/0.3.0-rc.1 --repo rad:z2LuffJQq988nTwt4xePkdaD8kpYE`. Expected as
@@ -435,13 +479,15 @@ takes no change.
 **Requirements**
 
 1. The release build is rehearsed from `main`, and the rehearsal's
-   archives install and run.
+   archives verify and run.
 2. One patch sets the version to `0.2.0` and the changelog's date, passes
    the everyday checks, the native suites and the seed's check, and is
    merged.
 3. `releases/0.2.0` is tagged, pushed and canonical, and the fifteen files
    are built from it and signed.
-4. The archives are qualified in a clean container against the live seed,
+4. The Hub's `main` returns to `0.2.1-dev` at once after the tag, so that
+   the Hub's version check passes for every later change.
+5. The archives are qualified in a clean container against the live seed,
    leaving nothing behind, and weforge-infra holds a hand-off issue for
    them.
 
@@ -455,17 +501,17 @@ takes no change.
 
 From a clean checkout of the Hub's `main`, run `release/build --rehearse`
 (the guide's "4. Build"). It signs with a throwaway key and writes to
-`release/artifacts/rehearsal-0.2.0-dev/`. Then qualify the rehearsal as
-"5. Qualify" does, but against the rehearsal's files and without the live
-seed: install with `WEFORGE_DOWNLOAD_URL=file://…` in `debian:12` and run
-`weforge --version`, expecting `weforge 0.2.0-dev (<main's commit>)`. The
-throwaway key is not one the install script accepts, so set the script's
-signers block in the qualification's copy to the rehearsal's key, as
-`release/test-install` does. Never publish the rehearsal. Take the host
-readings before and after.
+`release/artifacts/rehearsal-0.2.0-dev/`. The install script refuses a
+`-dev` version, so the rehearsal is checked without it: in a `debian:12`
+container with the rehearsal's directory mounted, `sha256sum -c` each
+`.sha256`, unpack `weforge-0.2.0-dev-x86_64-unknown-linux-musl.tar.gz`, and
+run its `weforge --version`, expecting `weforge 0.2.0-dev (<main's
+commit>)`; `release/build` has already verified each signature against the
+throwaway key. Never publish the rehearsal. Take the host readings before
+and after.
 
-Verify: `release/build --rehearse` ends 0; the version line names `main`'s
-commit; the host readings match.
+Verify: `release/build --rehearse` ends 0; the checksums hold; the version
+line names `main`'s commit; the host readings match.
 
 - [ ] **Step 1: rehearse**; expected: fifteen files under `rehearsal-0.2.0-dev/`.
 - [ ] **Step 2: qualify the rehearsal**; expected: the version line.
@@ -485,7 +531,7 @@ released." under `## 0.2.0` with the merge's date, and `cargo build` so the
 lock follows. Before the merge the head passes the everyday checks (the
 five commands of `AGENTS.md`'s checks block), the native suites (`cargo
 xtask registry-native`, and `cargo test -p weforge --test native --
---ignored` with Radicle's tools as `crates/weforge/docs/testing.md`
+--ignored --test-threads=1` with Radicle's tools as `crates/weforge/docs/testing.md`
 says), `cargo xtask check-seed`, and the install script's checks of the
 guide's "Changing the install script" (`shellcheck`, `release/test-install`,
 `release/test-register` and `release/test-install --image` in its five
@@ -493,7 +539,11 @@ distributions), since the script 0.2.0 serves at `/install.sh` has changed
 since 0.1.0's. Open the patch, and merge it by the
 repository's procedure, fast-forwarding the checked head onto `main` (the
 guide's "2. Merge"). A fix found on the way is a new commit in the patch.
-The patch changes nothing under `crates/weforge/` or `release/`.
+The patch changes nothing under `crates/weforge/` or `release/`. From this
+merge until Task 1.4's merge, `main` carries a released form that `cargo
+xtask check-versions` holds to its tag, so the Mayor holds every other
+merge to the Hub's repository (`factory-definition`'s part 13 among them)
+for that window.
 
 Verify: the five everyday checks, the two native suites and `cargo xtask
 check-seed` pass at the patch's head; `main` is that head after the merge.
@@ -512,8 +562,11 @@ Commit: `Release 0.2.0`.
 
 **Brief:**
 
-Write Act A (The operator's acts) as one act file for the Mayor to send to
-the operator, with nothing to fill in but what the act names, and stop.
+Make the release worktree, `git -C ~/src/weforge worktree add --detach
+/var/mnt/scratch/one-command/hub-release rad/main` after `git -C
+~/src/weforge fetch rad`. Write Act A (The operator's acts) as one act file
+for the Mayor to send to the operator, with nothing to fill in but what the
+act names, and stop.
 When the output comes back, check it against the act's expectations:
 `git ls-remote <hub> 'refs/tags/releases/0.2.0^{}'` names the merged
 commit, and `release/artifacts/0.2.0/` holds the fifteen files, each
@@ -527,16 +580,42 @@ Verify: the tag answers on the seed at the merged commit; fifteen files.
 - [ ] **Step 2: check the output**; expected: as the act names.
 - [ ] **Step 3: record the pin on the bead.**
 
-#### Task 1.4: qualify, and hand off
+#### Task 1.4: `main` back to `-dev`
 
 **Covers:** 4
+
+**Files:**
+- Modify: `Cargo.toml` (`[workspace.package]`), `Cargo.lock`, `CHANGELOG.md`
+
+**Brief:**
+
+A tagged commit is the last at its version, and the Hub's `cargo xtask
+check-versions` fails any later change that has not raised it (the guide's
+"Versions"). At once after Act A, one patch sets the version to
+`0.2.1-dev`, `cargo build` for the lock, and opens `## 0.2.1` in the
+changelog with "Not yet released." and no entry yet; it passes `cargo xtask
+check-versions` and `cargo test`, and is merged. This ends the Mayor's
+hold on the Hub's merges. Part 3 writes the entries under that heading.
+
+Verify: `cargo xtask check-versions`; `cargo test`.
+
+Commit: `Begin 0.2.1`.
+
+- [ ] **Step 1: set the version and the heading; build.**
+- [ ] **Step 2: run the checks**; expected: pass.
+- [ ] **Step 3: open the patch, merge it, and tell the Mayor the hold can end.**
+
+#### Task 1.5: qualify, and hand off
+
+**Covers:** 5
 
 **Files:** none committed.
 
 **Brief:**
 
 Run the guide's "5. Qualify" for `version=0.2.0` in `debian:12`, as
-written, against the live seed: the installed command prints `weforge
+written but from the release worktree's `release/artifacts/0.2.0/`, against
+the live seed: the installed command prints `weforge
 0.2.0 (<pin>)`, `weforge init --alias qualify --no-startup --json`
 succeeds and `weforge remove --yes --json` succeeds. Then confirm the seed
 no longer reports the throwaway repository. Check ARM64 emulation (Global
@@ -602,8 +681,8 @@ check-versions` pass there.
 **Covers:** 1, 2
 
 **Files:**
-- Create: `weforge/` (copied), `weforge/LICENSE`
-- Modify: `Cargo.toml`, `Cargo.lock`, `flake.nix`, `.gitignore`, `weforge/Cargo.toml`, `weforge/build.rs`
+- Create: `weforge/` (copied), `weforge/LICENSE`, `nix/hub-vendor.nix`
+- Modify: `Cargo.toml`, `Cargo.lock`, `flake.nix`, `.gitignore`, `weforge/Cargo.toml`, `weforge/build.rs`, `weforge/README.md`, `weforge/docs/*.md` (their links)
 
 **Brief:**
 
@@ -611,12 +690,15 @@ The Hub's repository holds the command's crate at `crates/weforge/`. Read
 the pin from the Global Constraints. In two commits:
 
 First, the copy. `git archive <pin> crates/weforge` from a clone of
-`<hub>`, unpacked so that `crates/weforge/` becomes `weforge/`, and the
-Hub's root `LICENSE` at the pin as `weforge/LICENSE`. Nothing else is
-changed in this commit, and the root manifest does not yet name the
-directory, so the repository still builds. Commit subject: `Copy the
-weforge command from the Hub's repository at <pin>`, and the body names
-the Hub's repository's ID and the tag `releases/0.2.0`.
+`<hub>`, unpacked so that `crates/weforge/` becomes `weforge/`. In the
+Hub, `crates/weforge/LICENSE` is a link to `../../LICENSE`, so the archive
+gives a link that resolves to nothing: remove it (`rm weforge/LICENSE`)
+before writing the Hub's root `LICENSE` at the pin as the regular file
+`weforge/LICENSE`, so that nothing is written outside the directory.
+Nothing else is changed in this commit, and the root manifest does not yet
+name the directory, so the repository still builds. Commit subject: `Copy
+the weforge command from the Hub's repository at <pin>`, and the body
+names the Hub's repository's ID and the tag `releases/0.2.0`.
 
 Second, the workspace (Decisions, "The workspace and the flake"). The
 root `Cargo.toml` gains `[workspace]` with `members = [".", "weforge"]`
@@ -639,11 +721,26 @@ Before `cargo build -p weforge`, save `cargo tree -p weforge-method -e
 normal,build --prefix none` to a file under the target directory; after,
 the same output must be identical, since resolving the command changes no
 version the pack resolves. In `flake.nix`, read the version from
-`.workspace.package.version`, and give the package's `cargoLock` the one
-`outputHashes` entry (Decisions): set it to `pkgs.lib.fakeHash`, run `nix
-build .#weforge-method`, and take the real hash from the mismatch. Add to
-`tests/pack.rs`'s `the_flake_reads_the_version_from_cargo_toml` an
-assertion that the flake reads `workspace.package.version`.
+`.workspace.package.version`; write `nix/hub-vendor.nix` (Decisions, "The
+Hub's crates in the flake's vendored sources"), a function of `pkgs`, the
+`importCargoLock` output and the Hub's version at the pin, which copies the
+vendored directory, its `.cargo/config.toml` included, and rewrites the
+eight Hub crates' manifests with a short Python script of
+`tools.python`'s, reading and writing TOML; and give the package
+`cargoDeps` from it, with the one `outputHashes` entry (Decisions): set the
+hash to `pkgs.lib.fakeHash`, run `nix build .#weforge-method`, and take the
+real hash from the mismatch. Add to `tests/pack.rs`'s
+`the_flake_reads_the_version_from_cargo_toml` an assertion that the flake
+reads `workspace.package.version`.
+
+The copied documents link to files that stay in the Hub, which the pack's
+`tests/links.rs` refuses, since it walks every Markdown file. In this
+commit, each such relative link in `weforge/README.md` and
+`weforge/docs/*.md` (`../../contracts/…`, `../../../CONTRIBUTING.md`,
+`../../../contracts/…`, `../../../docs/…`, `../../../CHANGELOG.md`)
+becomes a citation, "the Hub's repository (`rad:zyT4ocmuv2yx1aT2B9CQVwtVoFzr`),
+`<path>`", with no link; Task 2.6 moves the contract and points its links
+at it.
 
 Verify: `cargo build -p weforge`; `cargo test -p weforge` (the everyday
 suite, verbs as the Hub has them); `cargo clippy -p weforge --all-targets
@@ -675,9 +772,10 @@ Commit: `Make the repository one workspace, with the weforge command taking the 
 `flake.nix` as text and TOML and fails, naming the place, when: a
 dependency in any table of `weforge/Cargo.toml` names `<hub>` with a `rev`
 other than the first one found, or with a `version`, `branch` or `tag`;
-fewer than the five Hub crates are taken from `<hub>`; a `[[package]]` in
-`Cargo.lock` whose `source` begins `git+<hub>` names a commit other than
-the manifest's `rev`; or `flake.nix` has not exactly one `outputHashes`
+fewer than the five Hub crates are taken from `<hub>` directly; a
+`[[package]]` in `Cargo.lock` whose `source` begins `git+<hub>` names a
+commit other than the manifest's `rev` (the lock carries eight such
+packages, Decisions); or `flake.nix` has not exactly one `outputHashes`
 entry, or its key is not `weforge-conventions-<the lock's version of
 it>`. Each case has a test that feeds the reader a modified copy of the
 text and expects the failure, beside the one that reads the real files.
@@ -686,9 +784,11 @@ In `flake.nix` (Decisions, "The workspace and the flake"):
 `checks.x86_64-linux.weforge`, the command's build and everyday suite,
 with its commit given as the Decisions say, by `WEFORGE_COMMIT` on a
 committed tree and by `weforge/.cargo_vcs_info.json` written in
-`postPatch` on a modified one; and `checks.x86_64-linux.weforge-macos`, the
-lint for macOS in the sandbox, with the stub compiler written from the
-Hub's `xtask/src/macos.rs` `CC_STUB` at the pin. Add to the pack's
+`postPatch` on a modified one, with `cargoTestFlags = [ "-p" "weforge" ]`;
+and `checks.x86_64-linux.weforge-macos`, the lint for macOS in the
+sandbox, with the stub compiler written from the Hub's
+`xtask/src/macos.rs` `CC_STUB` at the pin. Both go after `programs` in
+`checks.${system}`, which `tests/pack.rs` reads as its first entry. Add to the pack's
 package `postInstall` a check that fails when `$out/bin/weforge` exists.
 Run the command's check; for each test that fails for a tool the sandbox
 lacks, add that tool to the check's inputs; a test that fails for any
@@ -735,8 +835,13 @@ script there; until then the constant names a file that exists only after
 Task 2.7, so in this task copy the Hub's `release/install.sh` to that path
 unchanged, and Task 2.7 edits it). The stamp test expects the stamping
 packages to be `["weforge"]` and the command's list to be the root
-manifest and lock file. `.cargo/config.toml` holds `[alias] xtask = "run
---package xtask --"`.
+manifest and lock file. The Hub's test helpers and cases write
+`"release/install.sh"` as a literal in places (`testing.rs`,
+`check_versions.rs`, `tag.rs`); each becomes `INSTALL_SCRIPT` or the new
+path. A function left unused by the files left out, such as
+`check_versions::release_tag`, which only `check_seed.rs` called, is
+removed, since `-D warnings` refuses dead code. `.cargo/config.toml` holds
+`[alias] xtask = "run --package xtask --"`.
 
 `CHANGELOG.md` at the root: a first paragraph saying it records the
 changes of this repository's releases, newest first, and that before 1.0 a
@@ -747,8 +852,8 @@ verbs are now under `weforge hub` (`hub add` for `init`), the old `init`,
 `remove` and `tools` still answer with a line naming the new verb, and
 `weforge status` now reports this machine's factory.
 
-The command's check (`flake.nix`) already runs `-p xtask`'s tests; add
-`git` and `openssh` to its inputs if they are not there. `AGENTS.md`'s
+Add `"-p" "xtask"` to the command's check's `cargoTestFlags` in
+`flake.nix`, and `git` and `openssh` to its inputs if they are not there. `AGENTS.md`'s
 `Checks:` line becomes ``Checks: `nix flake check`, then `cargo xtask
 check-versions`.``, and the next sentence says that `cargo xtask
 check-versions` reads the release tags and `rad/main` and so runs from a
@@ -781,17 +886,20 @@ The spec's "The verbs" table is the behavior; the Decisions give the
 words. In `cli.rs`, the subcommands become `Hub { verb: HubCommand }`, with
 `HubCommand` holding `Add` (today's `Init`, same arguments and help),
 `Remove`, `Status` and `Tools`; the top-level `Init`, `Remove` and `Tools`,
-each with the same arguments as its new verb and the help line `Now weforge
-hub …`; a top-level `Status` that accepts `--json`, an optional repository
-ID and `--timeout` so that it can refuse them with its own message; and the
-hidden `NodeRunner` unchanged. `Invocation` gains a `carried: Option<&'static str>`
-(the old name) on the requests that a carried verb makes, or an equivalent
-that `main.rs` reads before it runs the verb.
+each with the help line `Now weforge hub …`, there only for the top-level
+help's list (Decisions, "How a carried verb reaches its new verb"); a
+top-level `Status` that accepts `--json`, and a repository ID and
+`--timeout`, both `#[arg(hide = true)]`, so that it can refuse them with
+its own message; and the hidden `NodeRunner` unchanged.
 
-In `main.rs`, a carried verb writes its line to standard error and then
-runs exactly the code its new verb runs, so its standard output, its report
-and its exit are the new verb's. Help and a usage failure of a carried verb
-write what the new verb's would and nothing to standard error. The
+In `main.rs`, before `clap` parses, the first argument that is not an
+option, if it is `init`, `remove` or `tools`, is replaced by `hub` and the
+new verb, and the old name is kept. After the parse, a run of the verb
+(not help, not a usage failure) writes the carried verb's line to
+standard error first, and then runs exactly the code its new verb runs, so
+its standard output, its report and its exit are the new verb's. Help and
+a usage failure are the new verb's, `Usage:` line included, with nothing on
+standard error, since the parse never saw the old name. The
 top-level `status` builds its report from a new `ErrorCode::NoFactory`
 (`no-factory`, exit 1) on Linux and from `UnsupportedEnvironment` on
 macOS, by the platform the command already detects, or `InvalidInput` when
@@ -802,19 +910,26 @@ Every text that names a verb names the new one: the usage failure's
 message (`Run weforge --help or weforge hub add --help for usage.`), every
 "run weforge init", "weforge remove", "weforge status" and "weforge tools"
 in the messages of `init.rs`, `local.rs`, `radicle.rs`, `remove.rs`,
-`status.rs`, `toolchain.rs` and `tools.rs`, and the `resume` argv in
-`init.rs` (`["weforge", "hub", "add", …]`) and `remove.rs` (`["weforge",
-"hub", "remove", …]`), whichever name was typed. Doc comments follow.
+`status.rs`, `toolchain.rs` and `tools.rs`, including those built from a
+verb's name at run time, such as the `"remove"` and `"status"` that
+`remove.rs` and `status.rs` pass to `checkout_rid`, which become `"hub
+remove"` and `"hub status"`; and the `resume` argv in `init.rs`
+(`["weforge", "hub", "add", …]`) and `remove.rs` (`["weforge", "hub",
+"remove", …]`), whichever name was typed. Doc comments follow.
 
 Every existing test that runs a verb runs it under `hub`, so that `cargo
 test -p weforge` is the suite of the Hub's verbs; `conformance.rs` checks
 help and usage failures for the `hub` verbs and for the carried ones.
 
 `tests/carried.rs` is the parallel run (library record, 1): for each
-carried verb and its new verb, the same arguments, in the same fixture, on
-paths that change nothing (help; a usage failure; `init` and `remove` in a
+carried verb and its new verb, the same arguments, each run in a fixture
+of its own made the same way, so that a run that writes cannot change what
+the other reads, with each fixture's root replaced by one placeholder in
+the outputs before they are compared. The cases: help; a usage failure;
+`init --no-install --json` in a directory that is not a Git repository
+(it runs `git init` and stops for the first commit); `remove --json` in a
 directory that is not a Git repository; `tools --json` where the fixture's
-tools are already in order), and asserts equal standard output, equal exit
+tools are already in order. It asserts equal standard output, equal exit
 status, standard error empty for help and usage failures, and otherwise
 standard error equal to the new verb's with exactly the one line added
 first. It also asserts the line's words, and that `init`'s JSON report's
@@ -900,18 +1015,21 @@ The contract goes on citing the program conventions in the Hub's
 repository.
 
 In the README and the three documents, the verbs become the new ones; the
-install section says the command is released from this repository; each
-link to a file that stays in the Hub (`CONTRIBUTING.md`,
-`contracts/*.md`, `docs/registry.md`, `docs/releases.md`, `CHANGELOG.md`)
-becomes a citation, "the Hub's repository (`rad:zyT4ocmuv2yx1aT2B9CQVwtVoFzr`),
-`<path>`", with no link; each link to `contracts/weforge.md` points at
-`contract.md`; `cargo install --locked --path crates/weforge` becomes
+install section says the command is released from this repository; the
+citations of the Hub's `contracts/weforge.md` that Task 2.1 wrote become
+relative links to `contract.md`; the README's absolute links into the
+Hub's tree on weforge.build
+(`https://weforge.build/nodes/seed.weforge.build/rad:zyT4ocmuv2yx1aT2B9CQVwtVoFzr/tree/main/…`),
+which name the command's crate, its contract, the changelog and the
+license, all of which leave the Hub in Part 3, become relative links to
+the files in this repository (`contract.md`, `../CHANGELOG.md`,
+`LICENSE`), or citations of the Hub's repository for what stays there; `cargo install --locked --path crates/weforge` becomes
 `--path weforge`; `testing.md` says the everyday suite is `cargo test -p
 weforge`, the native suites are run by name as before, and the macOS lint
 is the flake's `weforge-macos` check.
 
-Verify: `cargo test --test links`; `grep -rn 'weforge init\|crates/weforge\|contracts/weforge.md' weforge/ --include='*.md'`
-finds only the carried verb's description and historical text.
+Verify: `cargo test --test links`; `grep -rn 'weforge init\|crates/weforge\|contracts/weforge.md\|rad:zyT4ocmuv2yx1aT2B9CQVwtVoFzr/tree' weforge/ --include='*.md'`
+finds only the carried verb's description, citations and historical text.
 
 Commit: `Make the weforge command's contract and documents this repository's, for the verbs under hub`.
 
@@ -961,9 +1079,12 @@ copied by Task 2.3), `register`, `test-install`, `test-register` and
   test key put in their place in the test's copy (Review Focus 4).
 - `qualify`, new, from the Hub's guide's qualification heredoc, as a
   script: `weforge/release/qualify --version <v> (--artifacts <dir> |
-  --served) [--image <image>] [--live] [--over <present-version>]`. It
-  installs the archives from a local directory (`WEFORGE_DOWNLOAD_URL=file://…`)
-  or from weforge.build by the version's own script, in a container of the
+  --served) [--image <image>] [--live] [--over <present-version>]`, for a
+  released form only (`X.Y.Z` or `X.Y.Z-rc.N`, which the install script
+  accepts; it refuses a `-dev` version). It installs the archives from a
+  local directory (`WEFORGE_DOWNLOAD_URL=file://…`) or from weforge.build by
+  the version's own script, always with `WEFORGE_VERSION=<v>`, since the
+  script installs `latest` without it, in a container of the
   image (`debian:12` by default; the package step chosen by the image's
   `/etc/os-release` for Debian, Ubuntu, Fedora and Alpine), and checks
   `weforge --version`. With `--live`, it makes a throwaway repository,
@@ -989,7 +1110,7 @@ this repository, made by `cargo xtask tag`; the identity's rule for tags;
 the scripts' new paths; `qualify` in place of the heredoc; the hand-off
 issue in weforge-infra naming this repository; the native suites before a
 release, run by name here: `cargo test -p weforge --test native --
---ignored`, and `cargo test -p weforge --test registry_native -- --ignored
+--ignored --test-threads=1`, and `cargo test -p weforge --test registry_native -- --ignored
 --test-threads=1` with `WEFORGE_REGISTRY_BIN` naming a `registry` built
 with `cargo build -p registry --bin registry` in a checkout of the Hub's
 repository at the pin, and `WEFORGE_RAD_BIN` and `WEFORGE_RAD_ARTIFACT_BIN`
@@ -1005,11 +1126,13 @@ weforge/release/test-register weforge/release/qualify`;
 `docker.io/library/debian:12`, `docker.io/library/ubuntu:22.04`,
 `docker.io/library/ubuntu:24.04`, `registry.fedoraproject.org/fedora:44`
 and `docker.io/library/alpine:3.22`;
-`weforge/release/build --rehearse` (it fetches the pin in the container);
-`weforge/release/qualify --version 0.3.0-dev --artifacts
-weforge/release/artifacts/rehearsal-0.3.0-dev --image docker.io/library/debian:12`
-with the rehearsal's key in the qualification's copy of the script, as
-`test-install` does; `cargo test --test links`.
+`weforge/release/build --rehearse` (it fetches the pin in the container),
+then the rehearsal checked as Task 1.1 checks the Hub's, without the
+install script, which refuses its `-dev` version: in a `debian:12`
+container, `sha256sum -c` each `.sha256`, unpack the x86-64 Linux archive,
+and run `weforge --version` (`weforge 0.3.0-dev (<commit>)`) and `weforge
+hub --help`, with the host readings before and after; `cargo test --test
+links`. `qualify`'s first whole run is the candidate's, in Deploy D6.
 
 Commit: `Release the weforge command from this repository: its scripts, its signers and its guide`.
 
@@ -1026,7 +1149,7 @@ Commit: `Release the weforge command from this repository: its scripts, its sign
 
 **Files:**
 - Create: `docs/adr/NNNN-the-weforge-command-is-a-member-of-this-repository-s-workspace-and-takes-the-hub-s-libraries-at-one-commit.md`, `NNNN` the next free number (0045 on 2026-12-16)
-- Modify: `docs/adr/0002-release-with-semantic-versioning.md`, `docs/adr/README.md` if it indexes records, `README.md`, `AGENTS.md`, `docs/delivery.md`, `docs/roadmap.md`
+- Modify: `docs/adr/0002-release-with-semantic-versioning.md`, `README.md` (its index of records, which `tests/pack.rs` holds, and its description), `AGENTS.md`, `docs/delivery.md`, `docs/roadmap.md`
 
 **Brief:**
 
@@ -1039,8 +1162,8 @@ that cross it; the version is the workspace's, beginning at `0.3.0-dev`,
 and a release is one signed, annotated tag `releases/<version>`, which
 amends ADR 0002's first version and tag form. Add the amendment line under
 ADR 0002's Status, `Amended <date> by [ADR NNNN](<file>): the version is
-the workspace's and a release's tag is releases/<version>.` Index it where
-the series is indexed.
+the workspace's and a release's tag is releases/<version>.` Index it in the
+root `README.md`'s list of records, as the others are.
 
 `README.md` says that the repository also holds the `weforge` command in
 `weforge/`, released to people by its own script, and links its README;
@@ -1081,8 +1204,8 @@ pass without the command.
    checkout as it was.
 3. The command's crate, release scripts, macOS check and contract are
    gone; the Hub keeps a contract for the `.weforge` directory; every
-   document and check that named them is brought level; the version is
-   `0.2.1-dev`.
+   document and check that named them is brought level; the changelog's
+   `0.2.1` says the command left.
 4. The release guide describes a release without the command, and the
    changelog and the guide record that 0.2.0 is the last release that
    carried it.
@@ -1180,8 +1303,8 @@ suite as weforge-method's `weforge/tests/registry_contract.rs`, run by
 `cargo xtask registry-native --factory`. `AGENTS.md`'s checks lose
 `check-macos`, and its delivery line says the Hub releases no program to
 people; `CONTRIBUTING.md` and `README.md` lose the command's rows and
-sections and say where it went. Set the version to `0.2.1-dev` and open
-`## 0.2.1` in the changelog with "Not yet released." and an entry: the
+sections and say where it went. The version is already `0.2.1-dev` (Task
+1.4); under the changelog's `## 0.2.1` add an entry: the
 `weforge` command moved to weforge-method, where its releases are made
 from `0.3.0-rc.1` on, and 0.2.0 is the last release of this repository
 that carries it. The guides that tell a person how to use the released
@@ -1276,7 +1399,7 @@ signers by repository, the publisher and the guide are on `main`.
 **Files:**
 - Create: `os/guest/seed/downloads/signers/zyT4ocmuv2yx1aT2B9CQVwtVoFzr`, `os/guest/seed/downloads/signers/z2LuffJQq988nTwt4xePkdaD8kpYE`
 - Delete: `os/guest/seed/downloads/allowed-signers` (moved to the first file)
-- Modify: `os/guest/seed/downloads/releases.json`, `os/lib/releases.nix`, `tests/seed-releases.nix`, `os/checks.nix`, `os/guest/seed/publish.nix`, `tests/seed-publish.nix`, `ops/src/release.rs`, `ops/src/release/publish.rs`, `ops/src/bin/seed-publish.rs`, `ops/tests/seed_publish.rs`
+- Modify: `os/guest/seed/downloads/releases.json`, `os/lib/releases.nix`, `tests/seed-releases.nix`, `os/checks.nix`, `os/guest/seed/publish.nix`, `tests/seed-publish.nix` (its literal `latest`, line 27, read from the record instead), `ops/src/release.rs`, `ops/src/release/publish.rs`, `ops/src/bin/seed-publish.rs`, `ops/tests/seed_publish.rs`
 
 **Brief:**
 
@@ -1307,12 +1430,15 @@ signed by any of the Hub's three test keys still publishes (Review Focus
 4); a version whose repository has no file is refused. In
 `tests/seed-releases.nix`: a release without `repository`, one naming an
 unknown repository, and 0.2.0-rc.1 naming the factory's are each refused.
+`tests/seed-publish.nix` compares the installed record's `latest` with the
+record's own, not with a literal, so that moving `latest` needs no change
+to the test (Deploy D1 makes the same change if it runs first).
 
-Verify: `cd ops && cargo test --test seed_publish`; `tests/run --check
-seed-releases seed-publish`, naming the checks as `tests/run --help` lists
-them; `tests/run --quick`.
+Verify: `tests/run --check ops seed-releases seed-publish` (the `ops`
+crate's tests need the variables its Nix package gives them, so they are
+run through the check, not by `cargo test` in `ops/`); `tests/run --quick`.
 
-Commit: `Record which repository each weforge version's tag is in, and publish it against that repository's delegates`.
+Commit: `seed: record which repository each weforge version's tag is in, and publish it against that repository's delegates`.
 
 - [ ] **Step 1: write the failing tests and checks**; expected: fail.
 - [ ] **Step 2: the record's field, the two files, the rules.**
@@ -1325,7 +1451,7 @@ Commit: `Record which repository each weforge version's tag is in, and publish i
 **Covers:** 3
 
 **Files:**
-- Modify: `docs/operations.md` ("Publish a weforge release"), `AGENTS.md` (its mention of the downloads' files)
+- Modify: `docs/operations.md` ("Publish a weforge release")
 
 **Brief:**
 
@@ -1338,12 +1464,12 @@ https://seed.weforge.build/<rid without rad:>.git
 refs/tags/releases/<version>`); step 2 records `repository` with the
 version; and the signers are kept per repository in `signers/`, each file
 consistent with the script it names in its header, version by version, so
-that the keys accepted for a repository's versions never narrow. `AGENTS.md`
-names `signers/` where it named `allowed-signers`.
+that the keys accepted for a repository's versions never narrow. Any other
+place in the guide that names `allowed-signers` names `signers/`.
 
 Verify: `tests/run --quick`.
 
-Commit: `Say where a weforge version's hand-off comes from, and which signers file holds it`.
+Commit: `docs: say where a weforge version's hand-off comes from, and which signers file holds it`.
 
 - [ ] **Step 1: write the section's changes.**
 - [ ] **Step 2: run the check**; expected: pass.
@@ -1421,7 +1547,9 @@ Commit: `Record that the weforge command moves into the factory's repository ahe
 Repository weforge-explorer, rig `weforge-explorer` (prefix `wx`). Built by
 the dispatched path: one convoy over Task 6.1, slung once 0.2.0 is
 published (Deploy D2): the publication is what makes the guide's sentence
-false. The part is done when the sentence names 0.2.0 on `main`.
+false. The part is done when the sentence names 0.2.0 on `main`; the site
+serves it once weforge-infra's pin of the Explorer moves to that commit,
+which Deploy D7 does.
 
 **Requirements**
 
@@ -1446,7 +1574,8 @@ verbs on the site change with the factory release (the spec's "The seams",
 1).
 
 Verify: `rm -rf node_modules && scripts/weforge-check` (the repository's
-`Checks:` line).
+`Checks:` line); `npm run test:e2e -- --project chromium`, which the
+repository's instructions ask before a change to the site merges.
 
 Commit: `Say that weforge status ships in the release 0.2.0`.
 
@@ -1470,30 +1599,35 @@ the file is written; the act's task begins when its output comes back.
 | D4 | weforge-method | a hand | Part 2 merged; D3 |
 | D5 | city | the operator, Act C | D4 |
 | D6 | weforge-method | a hand | D5 |
-| D7 | weforge-infra | a hand | D6; Part 4 merged |
+| D7 | weforge-infra | a hand | D6; Part 4 merged; Part 6 merged |
 | D8 | city | the operator, Act D | D7 |
 | D9 | weforge-method | a hand | D8 |
 
 **D1, 0.2.0's record.** By weforge-infra's "Publish a weforge release",
-steps 1 to 4: the hand-off issue from Task 1.4 opens it; add 0.2.0 to
+steps 1 to 4: the hand-off issue from Task 1.5 opens it; add 0.2.0 to
 `releases.json` with its tag, commit and fifteen digests, `latest` moved
 to it, and, if Part 4 has merged, `"repository":
-"rad:zyT4ocmuv2yx1aT2B9CQVwtVoFzr"`; the seed's pin does not move; `tests/run`;
+"rad:zyT4ocmuv2yx1aT2B9CQVwtVoFzr"`; if Part 4 has not merged,
+`tests/seed-publish.nix`'s literal `latest` (line 27) is changed to read the
+record's own, as Task 4.1 has it; the seed's pin does not move; `tests/run`;
 merge; deploy `metal-1` as "Deploy and roll back" says; "Deploy the seed"
 step 1 in the guest. Done when the guest carries the record.
 
 **D2, 0.2.0 published.** Step 5: copy the hand-off's fifteen files from
-`~/src/weforge/release/artifacts/0.2.0/` on Babbie into a fresh staging
+`/var/mnt/scratch/one-command/hub-release/release/artifacts/0.2.0/` on Babbie into a fresh staging
 directory in the guest, and run `sudo weforge-seed-publish 0.2.0
 <staging>`; expected `{"latest":"0.2.0","release":"published","version":"0.2.0"}`.
 Step 6, from Babbie: `curl -fsS https://weforge.build/releases/weforge/latest`
 reads `0.2.0`; `curl -fsS https://weforge.build/install.sh` is byte for
-byte `release/artifacts/0.2.0/install.sh`; one archive and its `.sig`
-match the record. Then write Act B as one act file. Done when the act file
+byte the release worktree's `release/artifacts/0.2.0/install.sh`; one archive and its `.sig`
+match the record. Then write Act B as one act file, with the seed's pin
+read from `os/guest/seed/tools.nix` as it then stands. Done when the act file
 is with the Mayor. Part 6 may be slung from here.
 
-**D3, Act B.** The operator's; expected output as the act names. Part 3
-may start from here, once Part 2 has merged.
+**D3, Act B.** The operator's; expected output as the act names. When it
+comes back, remove the Hub's release worktree (`git -C ~/src/weforge
+worktree remove /var/mnt/scratch/one-command/hub-release`). Part 3 may
+start from here, once Part 2 has merged.
 
 **D4, the candidate's release patch, and Act C prepared.** In
 weforge-method, on a branch of its own: set `[workspace.package]`'s
@@ -1502,8 +1636,11 @@ build` for the lock; `nix flake check`; `cargo xtask check-versions`; the
 command's native suites by name with Radicle's tools, as
 `weforge/docs/release.md` gives them.
 Open the patch and merge it by the dispatched path's procedure or the
-Mayor's merge. **The Mayor holds every other merge to weforge-method from
-this merge until D6's merge**: between them `main` carries a released form
+Mayor's merge. Then make the factory's release worktree from the merged
+commit (`git -C ~/src/weforge-method fetch rad` and `git -C
+~/src/weforge-method worktree add --detach
+/var/mnt/scratch/one-command/factory-release rad/main`). **The Mayor holds
+every other merge to weforge-method from this merge until D6's merge**: between them `main` carries a released form
 that `cargo xtask check-versions` holds to its tag, and every other
 feature's preflight would fail. Read the Hub's identity's
 `xyz.radicle.crefs` payload (`rad inspect --identity
@@ -1514,28 +1651,37 @@ that payload exactly.
 
 **D6, the candidate qualified and handed off, and `main` back to `-dev`.**
 Immediately after Act C: a patch that sets the version back to
-`0.3.0-dev`, merged, which ends the Mayor's hold. Then `weforge/release/qualify
+`0.3.0-dev`, `cargo build` so that `Cargo.lock` follows, `nix flake check`
+and `cargo xtask check-versions`, merged, which ends the Mayor's hold. Then,
+in the factory's release worktree at the tag, `weforge/release/qualify
 --version 0.3.0-rc.1 --artifacts weforge/release/artifacts/0.3.0-rc.1
---live` in `debian:12` from the tag's checkout, ARM64 as the Global
+--live` in `debian:12`, ARM64 as the Global
 Constraints say; and the hand-off issue in weforge-infra as the factory's
 release guide says, naming weforge-method as the repository.
 
 **D7, the candidate's record and publication.** In weforge-infra, by
 "Publish a weforge release" as Part 4 left it: record `0.3.0-rc.1` with
 `"repository": "rad:z2LuffJQq988nTwt4xePkdaD8kpYE"`, `latest` unchanged;
+and, in the same patch, move the Explorer's pin in
+`os/guest/seed/explorer.nix` to Part 6's merged commit by the guide's
+procedure for it, so the site serves the corrected Pages guide;
 `tests/run`; merge; deploy `metal-1`; "Deploy the seed" step 1; publish
-from `~/src/weforge-method/weforge/release/artifacts/0.3.0-rc.1/`,
+from `/var/mnt/scratch/one-command/factory-release/weforge/release/artifacts/0.3.0-rc.1/`,
 expected `{"latest":"0.2.0","release":"published","version":"0.3.0-rc.1"}`;
-`latest` reads `0.2.0` and `/install.sh` is 0.2.0's script, byte for byte.
-Then write Act D as one act file.
+`latest` reads `0.2.0` and `/install.sh` is 0.2.0's script, byte for byte;
+`https://weforge.build/` serves the guide to Pages naming 0.2.0. Then write
+Act D as one act file.
 
-**D8, Act D.** The operator's.
+**D8, Act D.** The operator's. When it comes back, remove the factory's
+release worktree (`git -C ~/src/weforge-method worktree remove
+/var/mnt/scratch/one-command/factory-release`).
 
 **D9, the delivery's checks.** The spec's "The delivery and its checks",
 each a run whose evidence is kept in weforge-method's
 `docs/evidence/2026-12-one-command.md`, committed with a patch:
 
-1. 0.2.0 published: D2's readings, and Part 6's merge.
+1. 0.2.0 published: D2's readings, and the guide to Pages as D7 read it
+   from the site.
 2. The candidate released: D7's readings and Act D's record.
 3. A clean install of the candidate by its own script: `weforge/release/qualify
    --version 0.3.0-rc.1 --served --image <image>` for `docker.io/library/debian:12`,
@@ -1563,6 +1709,11 @@ differ fails the deploy. The deploy is done when the evidence is merged.
 | 6, weforge-explorer | D2 |
 | The deploy | as its table says |
 
+The Mayor holds the Hub's other merges from Task 1.2's merge to Task
+1.4's, and weforge-method's other merges from D4's merge to D6's: in each
+window `main` carries a released form that the repository's version check
+holds to its tag.
+
 `light-install`'s part 3 waits on this feature's Part 2 merged, by the edge
 task the store holds titled "one-command part 2 merged", which Part 2's
 merge closes. Its part in weforge-infra and this feature's Part 4 wait on
@@ -1587,7 +1738,7 @@ the Mayor slings with. Each passed `--dry-run` before this plan merged.
 | --- | --- |
 | the command builds and passes its everyday suite in the factory's repository at the commit that merges, and `nix flake check` passes there | Part 2, Tasks 2.1 to 2.4; publish's preflight at Part 2's merge |
 | the Hub's repository holds no copy of the command, and its checks pass without it | Part 3, Task 3.3 |
-| `latest` names 0.2.0, `/install.sh` is 0.2.0's script, and the site's guide to Pages names 0.2.0 | D2; Part 6 |
+| `latest` names 0.2.0, `/install.sh` is 0.2.0's script, and the site's guide to Pages names 0.2.0 | D2; Part 6, served by D7's move of the Explorer's pin |
 | `0.3.0-rc.1` is served under its version, registered in the factory repository's release record, and `latest` and `/install.sh` are unchanged by it | D7; Act D |
 | the delivery's five checks are run and their evidence is published, and each run's two readings of the host show nothing left | D9 |
 | the two records are written, and each reading in the weforge-commons record is either confirmed by the operator or still marked as a reading | Task 5.1; Task 2.8 |
@@ -1607,9 +1758,10 @@ Within the spec and the Decisions above:
 ## Left to the Mayor
 
 - **The edges**: Part 2 on Part 1 done; Part 3 on Part 2 merged and D3;
-  Part 6 on D2; the deploy's chain. The edge for `light-install`'s part 3
+  Part 6 on D2; D7 on Part 4 and Part 6 merged; the deploy's chain. The edge for `light-install`'s part 3
   is placed and is closed by Part 2's merge.
-- **The hold on weforge-method's merges** from D4's merge to D6's.
+- **The two holds on merges**: the Hub's from Task 1.2's merge to Task
+  1.4's, and weforge-method's from D4's merge to D6's.
 - **The four act files**, written by the tasks before them, sent to the
   operator, and the output brought back to the task after.
 - **The hands for Parts 1 and 3**, started in the Hub's repository with
@@ -1664,3 +1816,32 @@ pinned dependency by a provider's working tree for one run. What this plan
 says on those is its own.
 
 The record lists three corrections to the catalogue.
+
+## The review's round
+
+The plan was read by a model of another family than its author's
+(weforge-commons ADR 0040): Gemini through the Antigravity CLI, Orchestrator
+(Neon) requested, read-only in plan mode from this checkout, with the spec,
+the plan and read access to the four other repositories, and none of the
+author's context. The run's transcript shows `gemini-4-neon-high`.
+
+**The first reading, 2026-12-16**: 15 findings, 7 blockers, 6 major, 2
+minor. All were checked against the files and taken.
+
+| # | Finding | What changed |
+| --- | --- | --- |
+| 1 | nixpkgs' vendoring copies a Git crate's inherited `path` dependencies verbatim, so `registry-testing` and `registry` would not resolve; the lock carries eight Hub crates, not five | `nix/hub-vendor.nix` rewrites those paths to version requirements, as `cargo package` does; the pin's test counts five direct and eight in the lock (Decisions; Tasks 2.1 and 2.2) |
+| 2 | The install script refuses a `-dev` version, so a rehearsal cannot be qualified through it | a rehearsal is checked by its checksums and by running the unpacked command; `qualify` takes released forms only (Tasks 1.1 and 2.7) |
+| 3 | The copied documents' links to the Hub fail the pack's link test before Task 2.6, and the README's absolute links point at files the Hub drops | Task 2.1 turns them into citations; Task 2.6 rewrites the absolute links |
+| 4 | The command's check named `-p xtask` before `xtask` exists | Task 2.2 tests `-p weforge`; Task 2.3 adds `-p xtask` |
+| 5 | The Hub's `main` stays at the tagged `0.2.0`, so every later Hub change fails its version check | Task 1.4 returns it to `0.2.1-dev` at once after the tag, with the Mayor holding the Hub's merges between |
+| 6 | The seed's pin names no tag, so `check-seed --expect` cannot be filled in | Act B runs `check-seed` without `--expect` and compares the pin by hand, as weforge-infra's guide says for a pin without a tag |
+| 7 | `ops`'s tests do not build outside Nix, and `tests/run --help` lists no checks | Task 4.1 verifies with `tests/run --check ops seed-releases seed-publish` |
+| 8 | The site serves the Explorer at weforge-infra's pin, which nothing moved | D7 moves the Explorer's pin to Part 6's merge and reads the guide from the site; Task 6.1 runs the end-to-end suite |
+| 9 | Tagging and building in the rig's checkout would fail its clean-tree check and leave it on a detached tag | each release is tagged and built in a worktree made for it and removed after its registration (The operator's acts; Tasks 1.3, D3, D4, D8) |
+| 10 | weforge-infra's publish test reads `latest` as a literal `0.1.0` | it reads the record's own (Task 4.1; D1) |
+| 11 | The carried verbs' help could not equal the new verbs', a write in a shared fixture changed what the other run read, and the top-level `status` would advertise arguments it refuses | the old name is rewritten to the new verb before the parse; each run has its own fixture; the refused arguments are hidden; the verbs built at run time are named (Decisions; Task 2.4) |
+| 12 | `--served` would install `latest`, and the native suite runs one case at a time | `qualify` always passes `WEFORGE_VERSION`; `--test-threads=1` (Tasks 1.2 and 2.7) |
+| 13 | The return to `-dev` left `Cargo.lock` at the candidate's version | D6 builds and checks before it merges |
+| 14 | weforge-infra's commit subjects take an area prefix, and its `AGENTS.md` does not name the signers file | the prefix is the repository's; Task 4.2 changes the guide alone |
+| 15 | A link in the Hub's crate, the order of the flake's checks, literals in `xtask`'s tests, and where the records are indexed | named in Tasks 2.1, 2.2, 2.3 and 2.8 |

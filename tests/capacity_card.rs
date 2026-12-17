@@ -1440,9 +1440,7 @@ fn a_meter_within_one_with_no_row_names_the_whole_it_is_part_of() {
 
 #[test]
 fn a_contained_meter_shows_its_cap_and_the_allowance_shows_spare() {
-    let city = CardCity::new();
     let now = "2026-11-13T06:00:00Z";
-    fs::write(city.city.join("state/readings.jsonl"), "").unwrap();
     let body = json!({
         "limits": [
             {"kind": "weekly_all", "percent": 79, "resets_at": RESET},
@@ -1451,8 +1449,10 @@ fn a_contained_meter_shows_its_cap_and_the_allowance_shows_spare() {
         ],
         "seven_day_breakdown": {"window_started_at": "2026-11-07T12:00:00Z", "as_of": now}
     });
-    city.claude_answers(json!({"stdout": format!("{body}\n200")}));
     for (target, spare) in [(95, -1), (100, 4)] {
+        let city = CardCity::new();
+        fs::write(city.city.join("state/readings.jsonl"), "").unwrap();
+        city.claude_answers(json!({"stdout": format!("{body}\n200")}));
         fs::write(
             city.city.join("capacity.toml"),
             TABLE.replace("target = 95", &format!("target = {target}")),
@@ -1480,7 +1480,9 @@ fn a_contained_meter_warns_when_it_projects_over_its_cap() {
         burn_row(&text, "of it, Fable").trim(),
         "of it, Fable  90% of its cap · projected over cap · design only · resets Sat 12:00Z"
     );
-    let data: Value = serde_json::from_str(&successful(city.card(&["--json"]))).unwrap();
+    let json_city = CardCity::new();
+    json_city.claude_now(&[(None, 65), (Some("Fable"), 90)]);
+    let data: Value = serde_json::from_str(&successful(json_city.card(&["--json"]))).unwrap();
     let fable = &data["burn"][1];
     assert_eq!(fable["word"], "over");
     assert_eq!(fable["projection"], Value::Null);

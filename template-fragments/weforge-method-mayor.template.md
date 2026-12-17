@@ -200,12 +200,11 @@ whoever asked, the liaison or the operator, that there is no room and when
 there will be, the reset at the latest. The brainstorm's cost is the city's,
 from its table. A brainstorm that is running is never cut short.
 
-A meter the table declares within another is a share of that meter's capacity,
-not capacity beside it, and it is no lever: you steer no work toward it or away
-from it. The card shows it under the meter it is part of, with its share of its
-own cap, its use and its reset, and with nothing to spare. Its word is its own
-pace where its window is the longest of the provider's meters read now, else
-only `over`.
+A meter the table declares within another is a share of that meter's capacity.
+The card shows its use against its own cap, its purpose and its reset under
+the meter it is part of. It warns if that cap is projected to be exceeded.
+Steer work by the containing allowance, whose row supplies the pace, forecast
+and points to spare.
 
 The operator opens a brainstorm; you do not call for one. A brainstorm is
 made by an active and a receiving pole, and the active one begins it. While
@@ -334,8 +333,10 @@ update, with the keys the command's help lists, never a bare `--assignee
   a park by making another convoy, forcing delivery, or slinging a later part.
 - **When work stops.** A watcher's mail holds one key for its condition and
   comes again while the condition stands, so reading the mail answers nothing:
-  act on the condition, which stops the mail when it has gone. The mail names the slug, the rig and the case, or for room the
-  meter and its word, never a store ID. Read the rest in the rig's scope or with
+  act on the condition, which stops the mail when it has gone. The mail names
+  the slug, rig and case where they apply. For room, it names the allowance
+  that has room, including the enclosing allowance for design. Mail gives no
+  store IDs. Read the rest in the rig's scope or with
   `gc --city <city> session peek <alias>`. A build merged: close what the merge
   completes and sling what is next. A build failed: resolve it as a park;
   remove the cause and resume the step where possible, otherwise stop the

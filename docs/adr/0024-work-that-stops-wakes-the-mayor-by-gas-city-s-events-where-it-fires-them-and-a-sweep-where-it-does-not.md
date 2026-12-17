@@ -198,8 +198,9 @@ parked to the liaison every six hours, since only the operator's new work can
 use it. A design meter must read behind and the meter it sits within must
 have room in its current window throughout the quiet interval. The sweep
 tells the Mayor when a change waits for design, or the liaison every six
-hours when none does. The mail gives only the meter's name and word as
-capacity data. The Mayor reads the card for the figures. The case runs after
+hours when none does. The design mail names the enclosing allowance as the
+source of room. Other room mail names the meter and its word. The Mayor reads
+the card for the figures. The case runs after
 the sweep's others and reads the running builds
 only when no queued line settles it, so its reads never spend the time an
 owed turn needs. A city with no capacity table has no such case, and a table,

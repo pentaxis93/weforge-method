@@ -75,14 +75,14 @@ output. The program starts at `Queues` and reports facts from these sources:
   hours at least, where such a point moves the projection by a few points
   (more early in the week), and reads a fall in use as no burn. Times are UTC.
   A meter the table declares within another (`[meters."<meter>"]`, with
-  `within` and `use`) is a share of that meter's capacity, not capacity beside
-  it: it is indented under the meter it is part of, as `of it, <name> <used>%
-  of its cap · <word> · <use> only · resets <time>`, with its own pace word
-  where its window is the longest of the provider's meters read now (else
-  `over` alone), but no window gone, projection or points to spare. Where that
-  meter has no row, the line names it in place of `it`; where the table gives
-  no use, the use is left out; an old reading shows `as of <time>` in place of
-  its word and reset.
+  `within` and `use`) shares the enclosing meter's allowance. The card indents
+  the contained meter as
+  `of it, <name> <used>% of its cap · <use> only · resets <time>`.
+  It adds `projected over cap` if the meter is forecast to exceed its own cap.
+  The enclosing meter's row gives the pace, forecast and points to spare for
+  the allowance. Where the enclosing meter has no row, the line names it in
+  place of `it`. The purpose appears when the table supplies one. An old
+  reading shows `as of <time>` in place of the warning and reset.
 - `Routes`: each group's city model by its capacity class name, plus the standing
   alternate's display name on another provider and its current proof status.
   `set apart` counts role, rig and proof entries
@@ -150,10 +150,10 @@ warning says to remove it.
   `as_of`, the time its points are from (null where its gauge gives none), with
   nothing worked from them. A failure's `since` is the card's own time where
   its read is the first to fail. A meter within another names that meter in
-  `within` and its use in `use`, and its `spare` is null, while its
-  `projection` and `word` are its own pace; `within` and `use` are null for
-  any other meter. A failure has `kind` and `since`. Times use the UTC ISO
-  format.
+  `within` and its purpose in `use`. Its `projection` and `spare` are null,
+  and its `word` is `over` if it is forecast to exceed its own cap and null
+  otherwise. Other meters have null `within` and `use`. A failure has `kind`
+  and `since`. Times use the UTC ISO format.
 - `routes`: `group`, `model` (the city model's capacity class name), `alternate`
   (its display name), `proven` for the alternate, and `set_apart`. A single
   provider, and a table of kinds, give an empty array.

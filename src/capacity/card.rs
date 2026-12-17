@@ -413,15 +413,16 @@ pub fn json(card: &Card) -> Value {
                 let failure = row.failure.as_ref().map(
                     |failure| json!({"kind": failure.kind, "since": failure.since.to_string()}),
                 );
+                let has_own_allowance = row.within.is_none();
                 json!({
                     "label": row.label,
                     "meter": row.meter,
                     "state": state,
                     "percent": row.percent,
                     "gone": row.gone,
-                    "projection": row.projection,
-                    "spare": row.spare,
-                    "word": row.word,
+                    "projection": row.projection.filter(|_| has_own_allowance),
+                    "spare": row.spare.filter(|_| has_own_allowance),
+                    "word": row.word.as_deref().filter(|word| has_own_allowance || *word == "over"),
                     "within": row.within,
                     "use": row.purpose,
                     "resets_at": row.resets_at.map(|at| at.to_string()),
@@ -671,8 +672,7 @@ fn burn_text(row: &Row, now: Utc) -> String {
     result
 }
 
-/// A meter within another: its share of its own cap, its word, its use and its
-/// reset, and nothing that could be read as capacity to spare.
+/// A meter within another shows its cap usage, cap warning, purpose and reset.
 fn within_text(row: &Row, now: Utc) -> String {
     let mut result = match row.percent {
         Some(percent) => format!("{percent}% of its cap"),
@@ -684,8 +684,8 @@ fn within_text(row: &Row, now: Utc) -> String {
             None => result.push_str(" as of an unknown time"),
         }
     }
-    if let Some(word) = &row.word {
-        result.push_str(&format!(" · {word}"));
+    if row.word.as_deref() == Some("over") {
+        result.push_str(" · projected over cap");
     }
     if let Some(purpose) = &row.purpose {
         result.push_str(&format!(" · {purpose} only"));

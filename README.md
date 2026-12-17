@@ -366,7 +366,8 @@ a crash. Every five minutes, `wake-sweep` mails for a charged hand that has not 
 or is gone, a hand with no charge's record it can read, a blocked step no lane mailed, a
 health check that is down, or room in a capacity meter that reads behind. A
 design meter can prompt a room wake when the meter it sits within still has
-points to spare at its recorded pace. The sweep reads a hand from the bead
+points to spare at its recorded pace. The mail names the enclosing allowance
+as the source of room for design. The sweep reads a hand from the bead
 assigned to its alias and from the charge's record on that bead. The Mayor
 records no other mark of a charge. A hand that works alone and waits on what the store records,
 an open bead that blocks its bead or its bead's blocked status, is waiting, not

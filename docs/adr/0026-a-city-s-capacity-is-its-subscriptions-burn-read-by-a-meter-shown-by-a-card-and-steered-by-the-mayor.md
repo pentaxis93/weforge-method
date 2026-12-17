@@ -31,8 +31,9 @@ points of its own to spare, it reads as a second subscription with room to
 fill. Leaving it off the card loses what it records. The table therefore
 declares such a meter within the meter it is part of, with the one use the city
 puts it to, and the card shows it under that meter as a share of its own cap,
-with nothing to spare and a word of its own: its pace where its window is the
-longest of the provider's meters read now, else only `over`.
+with its purpose and reset. The containing meter supplies the allowance's
+forecast and points to spare. The card warns when a contained meter is
+projected to exceed its own cap, since that can stop work before reset.
 
 The card first showed each meter's newest reading in the meter's record, which
 the meter takes hourly, and marked one old only after the table's freshness
@@ -118,11 +119,10 @@ for a meter's room by the table's freshness limit. The Mayor supplies the
 heading and Room judgement. Burn projects from the window's rate and the recent
 day's rate; early, stale and missing gauges remain explicit rather than
 pretending to be projections. A meter within another shows its used share of
-its own cap and its use, indented under the meter it is part of, with its own
-word and, in the text, no window gone, projection or points to spare (the JSON
-gives its window gone and projection, and no points to spare). A provider's
-shorter window that can stop its work alone, as Gemini's five hours beside its
-week, is declared within the provider's meter in the same way.
+its own cap and its use, indented under the meter it is part of. The JSON
+also gives the elapsed fraction and carries the cap warning as `over`.
+A provider's shorter window that can stop its work alone, as Gemini's five
+hours beside its week, is declared within the provider's meter in the same way.
 
 A provider can be capacity the city reads and does not spend. Gemini's quota
 serves the operator's own work first: the city shows it so that what it runs
@@ -164,10 +164,11 @@ cap. It starts no new work on its own provider after its target is reached
 with time left before reset. The wake's sweep reports room left unused, and
 the Mayor decides what to lift
 ([ADR 0024](0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md)).
-A meter within another can prompt a design-room wake when it reads `behind`
-and the meter it sits within has room in its current window. The enclosing
-meter's use and projection must both be below its target and cap, since
-design work spends from that meter's allowance.
+The wake can report room for design when its recorded readings put a
+design meter in the `behind` band and the enclosing allowance has room in
+its current window. The enclosing meter's use and projection must both be
+below its target and cap. The mail names that allowance as the source of
+room for design.
 
 The `models-current` doctor check warns when a provider offers a newer model
 in a family, the resolved configuration names a model outside the table, or

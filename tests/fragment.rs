@@ -114,7 +114,7 @@ fn the_fragment_has_the_capacity_rule() {
         "brainstorm's cost",
         "look more closely",
         "within another is a share of that meter's capacity",
-        "no lever",
+        "steer work by the containing allowance",
         "never cut short",
         "the operator opens a brainstorm",
         "no convoy role runs on",
@@ -320,6 +320,7 @@ fn the_fragment_has_a_bullet_for_work_that_stops() {
         !wake.contains("crashed session"),
         "the line on a crashed session goes: {wake}"
     );
+    assert!(wake.contains("Mail gives no store IDs"), "{wake}");
 }
 
 #[test]

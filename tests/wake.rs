@@ -2211,7 +2211,7 @@ impl SweepTest {
             let subject = if case == "check-down" {
                 "wake: a check is down".into()
             } else if case == "room-design" {
-                "wake: Fable reads behind".into()
+                "wake: Claude has room for design through Fable".into()
             } else if case.starts_with("room-") {
                 "wake: Claude reads behind".into()
             } else if case == "meter-stopped" && self.stopped == "readings" {
@@ -2254,14 +2254,14 @@ impl SweepTest {
                         "a change waits for its brainstorm or its plan.\nOpening its design phase is yours"
                     }
                     "room-design" => {
-                        "no change waits for its brainstorm or its plan.\nOnly a new change can use the room"
+                        "no change waits for its brainstorm or its plan.\nA new change could use that room"
                     }
                     _ => "no line is queued, held or parked.\nOnly new work can use the room",
                 };
-                let meter = if case == "room-design" {
-                    "Fable"
+                let reading = if case == "room-design" {
+                    "Claude has room for design through Fable"
                 } else {
-                    "Claude"
+                    "Claude reads behind"
                 };
                 let operators = if case == "room-held" && !self.operator_held.is_empty() {
                     format!(
@@ -2272,7 +2272,7 @@ impl SweepTest {
                     String::new()
                 };
                 format!(
-                    "{meter} reads behind, and {said}.{operators}\nRead gc --city {} weforge-method capacity.",
+                    "{reading}, and {said}.{operators}\nRead gc --city {} weforge-method capacity.",
                     self.t.city.display()
                 )
             } else if case == "meter-stopped" && self.stopped == "readings" {
@@ -7380,12 +7380,16 @@ impl SweepTest {
             "over" => 60,
             _ => panic!("unknown word"),
         };
+        self.design_readings(percent(design), percent(claude), at);
+    }
+
+    fn design_readings(&self, design: u32, claude: u32, at: &str) {
         fs::write(self.t.city.join("capacity.toml"), ROOM_TABLE).unwrap();
         fs::create_dir_all(self.t.city.join("capacity")).unwrap();
         let readings: Vec<String> = [("claude", claude), ("claude:Fable", design)]
-            .iter()
-            .map(|(meter, word)| {
-                json!({"at":at, "provider":"claude", "meter":meter, "percent":percent(word),
+            .into_iter()
+            .map(|(meter, percent)| {
+                json!({"at":at, "provider":"claude", "meter":meter, "percent":percent,
                     "resets_at":"2026-11-14T18:00:00Z", "window_seconds":604800})
                 .to_string()
             })
@@ -7574,6 +7578,49 @@ fn a_design_meter_behind_needs_room_in_its_parent_to_wake() {
             );
         }
     }
+}
+
+#[test]
+fn design_room_at_the_same_pace_depends_on_the_enclosing_target() {
+    for (target, expected) in [(95, None), (100, Some("room-design"))] {
+        let mut t = SweepTest::new();
+        t.design_to = "liaison";
+        t.now = "2026-11-13T12:00:00Z".into();
+        // 82% of the week is gone: Claude projects 96%, Fable 55%.
+        t.design_readings(45, 79, &t.now);
+        fs::write(
+            t.t.city.join("capacity.toml"),
+            ROOM_TABLE.replace("target = 95", &format!("target = {target}")),
+        )
+        .unwrap();
+        success(&t.run(None));
+        t.now = "2026-11-13T12:16:00Z".into();
+        let output = t.run(expected);
+        success(&output);
+        if expected.is_some() {
+            assert!(stdout(&output).contains("mailed: room-design Fable"));
+        }
+        assert_eq!(
+            t.mails(),
+            usize::from(expected.is_some()),
+            "target {target}"
+        );
+    }
+}
+
+#[test]
+fn a_contained_meter_without_a_design_purpose_does_not_prompt_design_mail() {
+    let mut t = SweepTest::new();
+    t.design_meter("behind", "on pace", "2026-11-11T06:00:00Z");
+    fs::write(
+        t.t.city.join("capacity.toml"),
+        ROOM_TABLE.replace(", use = \"design\"", ""),
+    )
+    .unwrap();
+    success(&t.run(None));
+    t.now = "2026-11-11T06:16:00Z".into();
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
 }
 
 #[test]

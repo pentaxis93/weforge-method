@@ -431,10 +431,10 @@ fn the_card_has_the_spec_s_blocks_in_order() {
         .collect();
     assert_eq!(meters, ["Claude", "of", "Codex"]);
     // Fable is part of Claude's capacity: under it, with its share of its own
-    // cap, its own word and its use, and nothing to spare.
+    // cap and its purpose.
     assert_eq!(
         burn.lines().nth(2).unwrap(),
-        "    of it, Fable  70% of its cap · ahead · design only · resets Sat 12:00Z"
+        "    of it, Fable  70% of its cap · design only · resets Sat 12:00Z"
     );
     assert_eq!(
         city.gc_calls().len(),
@@ -520,9 +520,8 @@ fn the_json_holds_the_same_facts() {
     assert_eq!(fable["percent"], 70);
     assert_eq!(fable["within"], "claude");
     assert_eq!(fable["use"], "design");
-    // It has its own pace and word, and nothing to spare.
-    assert_eq!(fable["projection"], 98);
-    assert_eq!(fable["word"], "ahead");
+    assert_eq!(fable["projection"], Value::Null);
+    assert_eq!(fable["word"], Value::Null);
     assert_eq!(fable["spare"], Value::Null);
     assert_eq!(data["routes"][0]["model"], "heavyweight");
     assert_eq!(data["routes"][0]["alternate"], "Sonnet");
@@ -1355,7 +1354,7 @@ fn a_table_that_still_names_a_gated_meter_shows_it_within_its_provider_and_warns
     let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
     let text = successful(output);
     assert!(
-        text.contains("\n    of it, Fable  70% of its cap · ahead · resets Sat 12:00Z\n"),
+        text.contains("\n    of it, Fable  70% of its cap · resets Sat 12:00Z\n"),
         "{text}"
     );
     assert!(
@@ -1434,11 +1433,58 @@ fn a_meter_within_one_with_no_row_names_the_whole_it_is_part_of() {
     city.claude_now(&[(Some("Fable"), 70)]);
     let text = successful(city.card(&[]));
     assert!(
-        text.contains(
-            "\n    of Claude, Fable  70% of its cap · ahead · design only · resets Sat 12:00Z\n"
-        ),
+        text.contains("\n    of Claude, Fable  70% of its cap · design only · resets Sat 12:00Z\n"),
         "{text}"
     );
+}
+
+#[test]
+fn a_contained_meter_shows_its_cap_and_the_allowance_shows_spare() {
+    let city = CardCity::new();
+    let now = "2026-11-13T06:00:00Z";
+    fs::write(city.city.join("state/readings.jsonl"), "").unwrap();
+    let body = json!({
+        "limits": [
+            {"kind": "weekly_all", "percent": 79, "resets_at": RESET},
+            {"kind": "weekly_scoped", "percent": 45, "resets_at": RESET,
+             "scope": {"model": {"display_name": "Fable"}}}
+        ],
+        "seven_day_breakdown": {"window_started_at": "2026-11-07T12:00:00Z", "as_of": now}
+    });
+    city.claude_answers(json!({"stdout": format!("{body}\n200")}));
+    for (target, spare) in [(95, -1), (100, 4)] {
+        fs::write(
+            city.city.join("capacity.toml"),
+            TABLE.replace("target = 95", &format!("target = {target}")),
+        )
+        .unwrap();
+        let text = successful(city.card_with(&[], &[("WEFORGE_NOW", now)]));
+        let claude = burn_row(&text, "Claude");
+        assert!(
+            claude.contains(&format!("79% / 82% →  96% · {spare:>3}")),
+            "{claude}"
+        );
+        assert_eq!(
+            burn_row(&text, "of it, Fable").trim(),
+            "of it, Fable  45% of its cap · design only · resets Sat 12:00Z"
+        );
+    }
+}
+
+#[test]
+fn a_contained_meter_warns_when_it_projects_over_its_cap() {
+    let city = CardCity::new();
+    city.claude_now(&[(None, 65), (Some("Fable"), 90)]);
+    let text = successful(city.card(&[]));
+    assert_eq!(
+        burn_row(&text, "of it, Fable").trim(),
+        "of it, Fable  90% of its cap · projected over cap · design only · resets Sat 12:00Z"
+    );
+    let data: Value = serde_json::from_str(&successful(city.card(&["--json"]))).unwrap();
+    let fable = &data["burn"][1];
+    assert_eq!(fable["word"], "over");
+    assert_eq!(fable["projection"], Value::Null);
+    assert_eq!(fable["spare"], Value::Null);
 }
 
 #[test]

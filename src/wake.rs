@@ -359,11 +359,11 @@ enum Room {
     Held,
     /// No line is queued, idle, held or parked: the liaison's.
     None,
-    /// The design model's own meter, where a change is briefed, in its
+    /// Room for design where a change is briefed, in its
     /// brainstorm, or in its plan with the plan not merged: the Mayor's call.
     /// Told by the case `room-design`, as is `DesignNone`.
     DesignWaiting,
-    /// The design model's own meter, where no change waits for design: a new
+    /// Room for design where no change waits for design: a new
     /// change is the operator's, so the liaison's.
     DesignNone,
 }
@@ -2190,9 +2190,8 @@ impl Wake<'_> {
     /// word flickering at its band's edge mail nothing. It ends when the meter
     /// reads otherwise, and begins again when the room changes. A city with no
     /// capacity table has no case; one the sweep cannot read is a skip and
-    /// changes nothing. A design meter that reads behind can use room in the
-    /// meter it sits within when that meter has points to spare at its
-    /// recorded pace.
+    /// changes nothing. A design meter that reads behind can prompt a wake
+    /// when the enclosing allowance has points to spare.
     /// The Mayor is told at each run where a change waits for its brainstorm
     /// or its plan, and the liaison every 6 hours where none does. It runs last,
     /// so that its reads never spend the time an owed turn needs.
@@ -2200,17 +2199,20 @@ impl Wake<'_> {
         let behind = self.room_meters(sweep)?;
         state
             .room
-            .retain(|meter, _| behind.iter().any(|(id, ..)| id == meter));
+            .retain(|meter, _| behind.iter().any(|(row, _)| &row.meter == meter));
         if behind.is_empty() {
             return Ok(false);
         }
         let run = sweep.run()?;
         let mut mailed = false;
-        for (meter, label, room) in behind {
-            let reading = state.room.entry(meter.clone()).or_insert_with(|| Behind {
-                start: run.now.to_string(),
-                room: room.case().into(),
-            });
+        for (row, room) in behind {
+            let reading = state
+                .room
+                .entry(row.meter.clone())
+                .or_insert_with(|| Behind {
+                    start: run.now.to_string(),
+                    room: room.case().into(),
+                });
             if reading.room != room.case() {
                 *reading = Behind {
                     start: run.now.to_string(),
@@ -2223,13 +2225,21 @@ impl Wake<'_> {
             if !held {
                 continue;
             }
+            let label = &row.label;
+            let capacity = match &row.within {
+                Some(allowance) => format!(
+                    "{} has room for design through {label}",
+                    burn::label(allowance)
+                ),
+                None => format!("{label} reads behind"),
+            };
             let (to, open, every, body) = match room {
                 Room::Ready => (
                     MAYOR,
                     run.open,
                     None,
                     format!(
-                        "{label} reads behind, and the queue holds ready work.\nRead gc --city {} weforge-method capacity.",
+                        "{capacity}, and the queue holds ready work.\nRead gc --city {} weforge-method capacity.",
                         self.city.display()
                     ),
                 ),
@@ -2248,7 +2258,7 @@ impl Wake<'_> {
                         run.open,
                         Some(SIX_HOURS),
                         format!(
-                            "{label} reads behind, and every line is held or parked.{operators}\nRead gc --city {} weforge-method capacity.",
+                            "{capacity}, and every line is held or parked.{operators}\nRead gc --city {} weforge-method capacity.",
                             self.city.display()
                         ),
                     )
@@ -2258,7 +2268,7 @@ impl Wake<'_> {
                     need(&sweep.liaison_open, "the open mail to the liaison")?,
                     Some(SIX_HOURS),
                     format!(
-                        "{label} reads behind, and no line is queued, held or parked.\nOnly new work can use the room.\nRead gc --city {} weforge-method capacity.",
+                        "{capacity}, and no line is queued, held or parked.\nOnly new work can use the room.\nRead gc --city {} weforge-method capacity.",
                         self.city.display()
                     ),
                 ),
@@ -2267,7 +2277,7 @@ impl Wake<'_> {
                     run.open,
                     None,
                     format!(
-                        "{label} reads behind, and a change waits for its brainstorm or its plan.\nOpening its design phase is yours.\nRead gc --city {} weforge-method capacity.",
+                        "{capacity}, and a change waits for its brainstorm or its plan.\nOpening its design phase is yours.\nRead gc --city {} weforge-method capacity.",
                         self.city.display()
                     ),
                 ),
@@ -2276,7 +2286,7 @@ impl Wake<'_> {
                     need(&sweep.liaison_open, "the open mail to the liaison")?,
                     Some(SIX_HOURS),
                     format!(
-                        "{label} reads behind, and no change waits for its brainstorm or its plan.\nOnly a new change can use the room.\nRead gc --city {} weforge-method capacity.",
+                        "{capacity}, and no change waits for its brainstorm or its plan.\nA new change could use that room.\nRead gc --city {} weforge-method capacity.",
                         self.city.display()
                     ),
                 ),
@@ -2289,9 +2299,9 @@ impl Wake<'_> {
                 path,
                 &Mail {
                     case: room.case(),
-                    identity: &meter,
+                    identity: &row.meter,
                     every,
-                    subject: &format!("wake: {label} reads behind"),
+                    subject: &format!("wake: {capacity}"),
                     body: &body,
                     label: &format!("{} {label}", room.case()),
                 },
@@ -2300,9 +2310,9 @@ impl Wake<'_> {
         Ok(mailed)
     }
 
-    /// The meters, by ID and the card's label, that read behind and have room
-    /// to report, each with the room it is told in.
-    fn room_meters(&self, sweep: &Sweep) -> Result<Vec<(String, String, Room)>, String> {
+    /// The readings that qualify for a room wake, with the work that could
+    /// use their room.
+    fn room_meters(&self, sweep: &Sweep) -> Result<Vec<(burn::Row, Room)>, String> {
         if !self.city.join("capacity.toml").exists() {
             return Ok(vec![]);
         }
@@ -2334,30 +2344,29 @@ impl Wake<'_> {
             .filter(|row| row.word.as_deref() == Some("behind"))
             .filter(|row| table.has_models(table::provider_of(&row.meter)))
             .filter(|row| {
-                row.within
-                    .as_ref()
-                    .is_none_or(|parent| parents_with_room.contains(parent))
+                row.within.as_ref().is_none_or(|parent| {
+                    row.purpose.as_deref() == Some("design") && parents_with_room.contains(parent)
+                })
             })
             .partition(|row| row.within.is_some());
         if behind.is_empty() && design.is_empty() {
             return Ok(vec![]);
         }
-        // The design meter's room is told by its own case alone: a meter within
-        // another is part of that one's capacity, and is never counted as room
-        // of the other three.
+        // The design case names the enclosing allowance. Ordinary room cases
+        // describe the build queue.
         let mut result = Vec::new();
         if !behind.is_empty() {
             let room = self.room_now(sweep)?;
-            result.extend(behind.into_iter().map(|row| (row.meter, row.label, room)));
+            result.extend(behind.into_iter().map(|row| (row, room)));
         }
         if !design.is_empty() {
             let room = self.room_design(sweep)?;
-            result.extend(design.into_iter().map(|row| (row.meter, row.label, room)));
+            result.extend(design.into_iter().map(|row| (row, room)));
         }
         Ok(result)
     }
 
-    /// The room the design meter is told in: the Mayor's where a change waits
+    /// Room for design is the Mayor's where a change waits
     /// for its brainstorm or its plan and no hold or park keeps it, the
     /// liaison's where none does.
     fn room_design(&self, sweep: &Sweep) -> Result<Room, String> {

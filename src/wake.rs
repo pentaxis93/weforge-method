@@ -570,7 +570,7 @@ const CASES: [(&str, u64, Case); 13] = [
     ("hands", 45, |wake, sweep, state, path| {
         wake.hands(sweep, state, path)
     }),
-    ("wheel-entries", 75, wheel::sweep),
+    (wheel::CASE, 75, wheel::sweep),
     ("pool", 20, |wake, sweep, state, path| {
         wake.pool(sweep, state, path)
     }),
@@ -630,6 +630,13 @@ pub(crate) struct Wake<'a> {
 }
 
 impl Wake<'_> {
+    fn enabled_cases(&self) -> impl Iterator<Item = (&'static str, u64, Case)> {
+        let wheel_configured = wheel::configured(self.env);
+        CASES
+            .into_iter()
+            .filter(move |(name, ..)| *name != wheel::CASE || wheel_configured)
+    }
+
     fn sweep(&self, state: &mut State, path: &Path) -> Result<(), String> {
         let now = Utc::now(self.env).map_err(|_| "cannot read the current UTC time")?;
         let quiet = self
@@ -652,6 +659,9 @@ impl Wake<'_> {
             .and_then(|n| n.checked_mul(multiplier))
             .ok_or("WEFORGE_WAKE_QUIET must be <n>m or <n>s")?;
         let sweep = self.reads(now, quiet);
+        state
+            .skips
+            .retain(|name, _| self.enabled_cases().any(|(enabled, ..)| enabled == name));
         state.last_sent.retain(|_, at| {
             Utc::parse(at).is_ok_and(|at| (now.since(at).max(0) as u64) < SIX_HOURS)
         });
@@ -684,7 +694,7 @@ impl Wake<'_> {
             },
             ..*self
         };
-        for (name, seconds, case) in CASES {
+        for (name, seconds, case) in self.enabled_cases() {
             let cases = if CORE.contains(&name) {
                 self
             } else {
@@ -720,7 +730,7 @@ impl Wake<'_> {
         skipped.sort_by_key(|(name, _)| CASES.iter().position(|(case, ..)| case == name));
         // A case's count ends only once its mail, too, has gone out, so that
         // runs whose reads pass and whose mail fails count up to the tell.
-        for (name, ..) in CASES {
+        for (name, ..) in self.enabled_cases() {
             if !skipped.iter().any(|(skip, _)| skip == name) {
                 state.skips.remove(name);
             }
@@ -768,7 +778,8 @@ impl Wake<'_> {
             println!("quiet: nothing stopped");
         }
         if !skipped.is_empty() {
-            let (outcome, reason) = if skipped.len() == CASES.len() {
+            let total = self.enabled_cases().count();
+            let (outcome, reason) = if skipped.len() == total {
                 (
                     Outcome::Skipped,
                     "every case of the sweep was skipped".to_owned(),
@@ -779,7 +790,7 @@ impl Wake<'_> {
                     format!(
                         "{} of {} cases of the sweep were skipped",
                         skipped.len(),
-                        CASES.len()
+                        total
                     ),
                 )
             };
@@ -2814,8 +2825,8 @@ impl Wake<'_> {
                 let cases = owed
                     .cases
                     .iter()
-                    .filter_map(|case| CASES.iter().find(|(name, ..)| name == case))
-                    .map(|(name, ..)| *name)
+                    .filter_map(|case| self.enabled_cases().find(|(name, ..)| name == case))
+                    .map(|(name, ..)| name)
                     .collect::<Vec<_>>();
                 let core = cases.iter().any(|case| CORE.contains(case));
                 (owed.to.clone(), cases, core)

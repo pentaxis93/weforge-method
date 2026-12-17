@@ -2,11 +2,17 @@
 
 use super::*;
 
+pub(super) const CASE: &str = "wheel-entries";
+
 const ENTRY: &str = "wheel-entry";
 const WORKINGS: &str = "WEFORGE_WAKE_WORKINGS_REPO";
 const WHEEL: &str = "WEFORGE_WAKE_WHEEL_REPO";
 const INBOX: &str = "WEFORGE_WAKE_SEALING_INBOX";
 const DEFAULT_INBOX: &str = "/var/lib/device-tasks/sealing/in";
+
+pub(super) fn configured(env: &Env) -> bool {
+    env.contains_key(OsStr::new(WHEEL)) || env.contains_key(OsStr::new(WORKINGS))
+}
 
 pub(super) fn sweep(
     wake: &Wake<'_>,

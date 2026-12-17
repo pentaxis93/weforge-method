@@ -28,6 +28,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 mod prompt;
+mod wheel;
 
 pub use prompt::{Prompt, run as run_prompt};
 
@@ -556,7 +557,7 @@ type Case = fn(&Wake<'_>, &Sweep, &mut State, &Path) -> Result<bool, String>;
 /// urgent, each with the seconds its judging may take; their mail is sent
 /// after every case, in the time the run has left. Their names are the
 /// outcome's scopes and the keys of the wake's `skips`.
-const CASES: [(&str, u64, Case); 12] = [
+const CASES: [(&str, u64, Case); 13] = [
     ("prompts", 20, |wake, sweep, state, path| {
         wake.prompts(sweep, state, path)
     }),
@@ -569,6 +570,7 @@ const CASES: [(&str, u64, Case); 12] = [
     ("hands", 45, |wake, sweep, state, path| {
         wake.hands(sweep, state, path)
     }),
+    ("wheel-entries", 75, wheel::sweep),
     ("pool", 20, |wake, sweep, state, path| {
         wake.pool(sweep, state, path)
     }),

@@ -30,6 +30,33 @@ and the head under `src/`, `Cargo.toml`, `Cargo.lock`, `flake.nix`,
 `flake.lock`, `nix/` and `rust-toolchain.toml`, the constant `PROGRAM_PATHS` in
 `src/pin.rs`. A build that prints no commit differs.
 
+## Starting Wheel entries
+
+After the Wheel's entry routine and craft are on canonical main,
+enable the Wheel case of the city sweep by adding the following to the
+existing `wake-sweep` order's environment override. Use absolute paths.
+
+```toml
+WEFORGE_WAKE_WHEEL_REPO = "/path/to/the/Wheel/checkout"
+WEFORGE_WAKE_WORKINGS_REPO = "/path/to/the/circle/checkout"
+```
+
+Use the circle's own checkout, where its pushes update
+`refs/remotes/origin/main`. The sweep reads that committed ref. It
+runs neither a fetch nor a checkout there. Babbie's inward archive
+directory is `/var/lib/device-tasks/sealing/in`. A test city can set
+`WEFORGE_WAKE_SEALING_INBOX` to an isolated inbox.
+
+Finish any manual entry hands before enabling the case. Check the inward
+directory and confirm that each archive still there is unclaimed and due
+to start an entry. Resolve any leftover from a manual hand before
+enabling. Verify the first sealing after the pin moves. If the Field Notes are open at arrival,
+the liaison receives a reminder. After the operator's committed close
+and the wear close, look for one `wheel-entry` bead with a charge for the
+exact archive and casting, and its city hand. After a repeat sweep the
+same bead and hand hold the work. Live verification and notice remain
+the entry hand's steps.
+
 ## Readings, deploys and lane changes
 
 A reading judges one configuration. Its deploy side names `gc version`'s

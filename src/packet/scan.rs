@@ -16,11 +16,13 @@ use regex::Regex;
 use serde_json::{Value, json};
 
 use super::adr::{self, Adr};
+use super::beads;
 use super::config::{ALLOW_LISTED_FILE, Config, Dest, city_commit};
 use super::git::git;
 use super::glob::Glob;
 use super::inventory::{Pinned, Reach};
 use super::matrix::{Kind, Matrix, ReadingLists, Rules as RulesStep};
+use super::redact::{self, Redactor};
 use super::rules::{self, RulePair};
 use super::{Env, PacketError};
 use crate::clock::Utc;
@@ -342,6 +344,37 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<PathB
         }
     }
 
+    // The standing decisions and the beads context, redacted, and checked.
+    // Every read is done before anything is written.
+    let listing = redact::listing(env, city)?;
+    let redactor = Redactor::from_listing(&listing)?;
+    let targets: Vec<&Path> = members
+        .iter()
+        .filter(|member| member.target && !member.private)
+        .map(|member| member.path.as_path())
+        .collect();
+    let context = beads::render(env, city, &listing, args.slug.as_deref(), &targets)?;
+    let context = redactor.redact(&context);
+    redactor.check(&context)?;
+
+    let out = match &args.out {
+        Some(out) => out.clone(),
+        None => {
+            let now = Utc::now(env)
+                .map_err(|error| PacketError::Failed(format!("the clock: {error}")))?
+                .to_string()
+                .replace(['-', ':'], "");
+            city.join(".gc/tmp/weforge-packet")
+                .join(format!("scan-{now}.json"))
+        }
+    };
+    let stem = out
+        .file_stem()
+        .and_then(OsStr::to_str)
+        .unwrap_or("scan")
+        .to_string();
+    let decisions_name = format!("{stem}.standing-decisions.md");
+
     let clean = config.source == city.join("packets.toml")
         && git(
             env,
@@ -395,20 +428,10 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<PathB
             }))
             .collect::<Vec<_>>(),
         "history": history,
+        "decisions": decisions_name,
         "out_of_reach_readers_detected": false,
     });
 
-    let out = match &args.out {
-        Some(out) => out.clone(),
-        None => {
-            let now = Utc::now(env)
-                .map_err(|error| PacketError::Failed(format!("the clock: {error}")))?
-                .to_string()
-                .replace(['-', ':'], "");
-            city.join(".gc/tmp/weforge-packet")
-                .join(format!("scan-{now}.json"))
-        }
-    };
     let cannot = |error: std::io::Error| {
         PacketError::Failed(format!(
             "scan.json cannot be written ({})",
@@ -418,6 +441,7 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<PathB
     if let Some(parent) = out.parent().filter(|parent| !parent.as_os_str().is_empty()) {
         fs::create_dir_all(parent).map_err(cannot)?;
     }
+    fs::write(out.with_file_name(&decisions_name), context).map_err(cannot)?;
     let mut text = serde_json::to_string_pretty(&scan).expect("scan.json is serializable");
     text.push('\n');
     fs::write(&out, text).map_err(cannot)?;

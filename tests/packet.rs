@@ -13,12 +13,30 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use support::{Harness, stand_in};
 use weforge_method::packet::Env;
 use weforge_method::packet::config::{Config, sha256_hex};
 use weforge_method::packet::inventory::{Pinned, Reach};
 use weforge_method::packet::matrix::{Deps, Kind, Matrix, Method, ReadingLists, Rules};
+use weforge_method::packet::redact::Redactor;
+
+/// The arguments of `bd` that read the standing decisions, the open epics of a
+/// rig and the beads of the slug `demo`, as the plan's Decisions give them.
+const DECISIONS: [&str; 8] = [
+    "list",
+    "--label",
+    "standing-decision",
+    "--json",
+    "-n",
+    "0",
+    "--status",
+    "open",
+];
+const SITE_EPICS: [&str; 8] = [
+    "list", "--type", "epic", "--status", "open", "--json", "-n", "0",
+];
+const DEMO_BEADS: [&str; 7] = ["list", "--label", "demo", "--json", "-n", "0", "--all"];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
@@ -516,11 +534,15 @@ struct Repos {
     commons: PathBuf,
     workings: PathBuf,
     question: PathBuf,
+    /// The answers the `bd` and `gc` stand-ins give, popped per call.
+    fixture: PathBuf,
 }
 
 impl Repos {
     fn new() -> Repos {
         let harness = Harness::new();
+        harness.link("bd");
+        harness.link("gc");
         let base = harness.root.path().to_path_buf();
         let city = base.join("city");
         fs::create_dir(&city).unwrap();
@@ -644,6 +666,7 @@ impl Repos {
         .unwrap();
         let repos = Repos {
             question: base.join("question.md"),
+            fixture: base.join("answers.json"),
             harness,
             city,
             site,
@@ -656,7 +679,121 @@ impl Repos {
             "[groups.middleweight]\nmodels = [\"model-mid\"]\n",
         )
         .unwrap();
+        repos.write_stores();
         repos
+    }
+
+    /// The city's store files, which give `rigs::listing` two rows, the city's
+    /// own (prefix `hq`) and the rig `site` (prefix `ab`), and the default
+    /// answers of `bd`: the standing decisions of `DECISIONS` and the open
+    /// epics of `site`, and the beads of the slug `demo`.
+    fn write_stores(&self) {
+        let site = &self.site;
+        fs::create_dir_all(self.city.join(".gc")).unwrap();
+        fs::create_dir_all(self.city.join(".beads")).unwrap();
+        fs::write(
+            self.city.join("city.toml"),
+            "[[rigs]]\nname = \"site\"\nprefix = \"ab\"\n",
+        )
+        .unwrap();
+        fs::write(
+            self.city.join(".gc/site.toml"),
+            format!(
+                "workspace_name = \"town\"\nworkspace_prefix = \"hq\"\n\n\
+                 [[rig]]\nname = \"site\"\npath = \"{}\"\n",
+                site.display()
+            ),
+        )
+        .unwrap();
+        fs::write(&self.fixture, "{}").unwrap();
+
+        let list = |rows: Value| json!({ "stdout": rows.to_string() });
+        self.answer_bd(
+            &DECISIONS,
+            list(json!([
+                {"id": "hq-d1a2b", "title": "Name pages by kind", "status": "open"},
+                {"id": "hq-d3c4d", "title": "Keep the voice plain", "status": "open"},
+                {"id": "hq-d5e6f", "title": "A thought", "status": "open"},
+            ])),
+        );
+        let comment = |author: &str, at: &str, text: &str| json!({"author": author, "created_at": at, "text": text});
+        // Answered newest first, so that only `created_at` can put them in order.
+        self.answer_bd(
+            &["comments", "hq-d1a2b", "--json"],
+            list(json!([
+                comment(
+                    "liaison",
+                    "2026-12-11T09:30:00Z",
+                    "Addition: also see ab-x9y8z.3 and hq-wisp-q1w2e3."
+                ),
+                comment(
+                    "pentaxis93",
+                    "2026-12-10T10:00:00Z",
+                    "kind: naming-rule \u{b7} given 2026-12-10\nPages are named by kind, as in hq-12ab."
+                ),
+            ])),
+        );
+        self.answer_bd(
+            &["comments", "hq-d3c4d", "--json"],
+            list(json!([
+                comment(
+                    "liaison",
+                    "2026-12-12T08:00:00Z",
+                    "kind: voice-rule \u{b7} given 2026-12-12\nKeep lia-7h6g5 plain."
+                ),
+                comment(
+                    "pentaxis93",
+                    "2026-12-13T08:00:00Z",
+                    "Withdrawn: the rule above no longer holds."
+                ),
+            ])),
+        );
+        self.answer_bd(
+            &["comments", "hq-d5e6f", "--json"],
+            list(json!([comment(
+                "pentaxis93",
+                "2026-12-14T07:00:00Z",
+                "Just a thought, no header. hq-ok and foo-12ab stay as written."
+            )])),
+        );
+        self.answer_bd(
+            &SITE_EPICS,
+            list(json!([
+                {"id": "ab-e1f2g", "title": "Rename the pages", "status": "open"}
+            ])),
+        );
+        self.answer_bd(
+            &DEMO_BEADS,
+            list(json!([
+                {"id": "hq-s1a2b", "title": "Demo epic", "status": "open",
+                 "description": "The demo change, tracked in hq-s1a2b."},
+                {"id": "hq-s1a2b.1", "title": "Demo child", "status": "closed",
+                 "description": "One part of the demo change."}
+            ])),
+        );
+    }
+
+    /// Give `answer` to every call (six, one popped per call) of `tool` with
+    /// `args`, in place of any answer given before.
+    fn answer(&self, tool: &str, args: &[&str], answer: Value) {
+        let text = fs::read_to_string(&self.fixture).unwrap();
+        let mut fixture: serde_json::Map<String, Value> = serde_json::from_str(&text).unwrap();
+        fixture.insert(
+            json!([tool, args]).to_string(),
+            Value::Array(vec![answer; 6]),
+        );
+        fs::write(&self.fixture, Value::Object(fixture).to_string()).unwrap();
+    }
+
+    fn answer_bd(&self, args: &[&str], answer: Value) {
+        self.answer("bd", args, answer);
+    }
+
+    /// The standing decisions' file a scan named in its `scan.json`, beside it.
+    fn decisions(&self, scan: &Value) -> String {
+        let name = scan["decisions"].as_str().expect("a `decisions` field");
+        assert_eq!(name, "scan-out.standing-decisions.md");
+        fs::read_to_string(self.out().with_file_name(name)).unwrap()
     }
 
     /// `packets.toml` naming the repositories, with `site`'s `formulation`
@@ -723,6 +860,8 @@ allow = [
             .env("HOME", home)
             .env("WEFORGE_PACK_DIR", env!("CARGO_MANIFEST_DIR"))
             .env_remove("XDG_STATE_HOME")
+            .env("STUB_FIXTURE", &self.fixture)
+            .env("STUB_LOG", &self.harness.log)
             .arg("--city")
             .arg(&self.city);
         command
@@ -1325,4 +1464,162 @@ fn a_cut_reads_only_public_repositories_and_authorized_app_reachable_ones() {
         .unwrap();
     assert_eq!(workings["public"], false);
     assert_eq!(workings["files"], 5);
+}
+
+// Task 1.4: the standing decisions, the beads context and redaction.
+
+#[test]
+fn the_standing_decisions_are_carried_whole() {
+    let repos = Repos::new();
+    let scan = repos.scanned("design-change", "site", &["site"], &[]);
+    let text = repos.decisions(&scan);
+
+    // Every comment, with its date and author, in `created_at` order within its
+    // decision and in the list's order across them: the addition, the
+    // withdrawal and the one with no `kind:` line included.
+    let mut last = 0;
+    for (header, body) in [
+        (
+            "### 2026-12-10T10:00:00Z by pentaxis93",
+            "kind: naming-rule",
+        ),
+        ("### 2026-12-11T09:30:00Z by liaison", "Addition: also see"),
+        ("### 2026-12-12T08:00:00Z by liaison", "kind: voice-rule"),
+        (
+            "### 2026-12-13T08:00:00Z by pentaxis93",
+            "Withdrawn: the rule above no longer holds.",
+        ),
+        (
+            "### 2026-12-14T07:00:00Z by pentaxis93",
+            "Just a thought, no header.",
+        ),
+    ] {
+        let at = text
+            .find(header)
+            .unwrap_or_else(|| panic!("{header:?} missing from:\n{text}"));
+        assert!(at >= last, "{header:?} is out of order in:\n{text}");
+        let body_at = text
+            .find(body)
+            .unwrap_or_else(|| panic!("{body:?} missing from:\n{text}"));
+        assert!(body_at > at, "{body:?} does not follow its header:\n{text}");
+        last = body_at;
+    }
+    assert!(text.contains("Pages are named by kind, as in"), "{text}");
+    assert!(text.contains("Keep [store-id] plain."), "{text}");
+}
+
+#[test]
+fn no_store_id_survives() {
+    let repos = Repos::new();
+    let scan = repos.scanned("design-change", "site", &["site"], &["--slug", "demo"]);
+    let text = repos.decisions(&scan);
+
+    for id in ["hq-12ab", "ab-x9y8z.3", "hq-wisp-q1w2e3", "lia-7h6g5"] {
+        assert!(!text.contains(id), "{id} survives in:\n{text}");
+        // `foo-12ab` keeps the first id's word, so it is not looked for alone.
+        let stem = id.rsplit('-').next().unwrap();
+        if stem != "12ab" {
+            assert!(!text.contains(stem), "{stem} survives in:\n{text}");
+        }
+    }
+    assert!(text.matches("[store-id]").count() >= 4, "{text}");
+    // Two characters after the dash, and a prefix no store uses: left as written.
+    assert!(text.contains("hq-ok"), "{text}");
+    assert!(text.contains("foo-12ab"), "{text}");
+    // No bead's own id is rendered either.
+    for id in ["hq-d1a2b", "hq-d3c4d", "hq-d5e6f", "hq-s1a2b", "ab-e1f2g"] {
+        assert!(!text.contains(id), "{id} is rendered in:\n{text}");
+    }
+}
+
+#[test]
+fn redaction_fails_closed() {
+    let repos = Repos::new();
+    // The city's files do not give its rigs, and nothing answers for `gc`.
+    fs::remove_file(repos.city.join(".gc/site.toml")).unwrap();
+    let output = repos.scan("design-change", "site", &["site"], &[]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(!repos.out().exists());
+
+    // `gc rig list --json` is asked and exits `1`.
+    let city = repos.city.to_str().unwrap().to_string();
+    let failed = json!({"code": 1, "stderr": "no listing"});
+    repos.answer("gc", &["rig", "list", "--json"], failed.clone());
+    repos.answer("gc", &["--city", &city, "rig", "list", "--json"], failed);
+    let output = repos.scan("design-change", "site", &["site"], &[]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(!repos.out().exists());
+    assert!(
+        !repos
+            .out()
+            .with_file_name("scan-out.standing-decisions.md")
+            .exists()
+    );
+}
+
+#[test]
+fn a_remaining_id_is_refused() {
+    let redactor = Redactor::new(&["hq".to_string(), "ab".to_string(), "lia".to_string()]);
+
+    let error = redactor
+        .check("A decision from hq-12ab remains.")
+        .unwrap_err();
+    assert_eq!(error.exit_code(), 3);
+    assert!(redactor.check("Clean: hq-ok and foo-12ab.").is_ok());
+    assert_eq!(
+        redactor.redact("see hq-12ab, ab-x9y8z.3 and hq-wisp-q1w2e3."),
+        "see [store-id], [store-id] and [store-id]."
+    );
+}
+
+#[test]
+fn the_slug_brings_its_beads_and_the_rig_its_open_epics() {
+    let repos = Repos::new();
+    let calls = |repos: &Repos| -> Vec<Value> {
+        repos
+            .harness
+            .calls()
+            .into_iter()
+            .filter(|call| call["tool"] == "bd")
+            .map(|call| call["argv"].clone())
+            .collect()
+    };
+
+    // Without a slug the rig's open epics are there, and the slug's beads are not.
+    let scan = repos.scanned("design-change", "site", &["site"], &[]);
+    let text = repos.decisions(&scan);
+    assert!(text.contains("Rename the pages"), "{text}");
+    assert!(!text.contains("Demo epic"), "{text}");
+    assert!(!calls(&repos).contains(&json!(DEMO_BEADS)));
+
+    let scan = repos.scanned("design-change", "site", &["site"], &["--slug", "demo"]);
+    let text = repos.decisions(&scan);
+    // The epic and its child by label, each with title, status and description.
+    for line in [
+        "Demo epic",
+        "The demo change, tracked in",
+        "Demo child",
+        "One part of the demo change.",
+        "Rename the pages",
+    ] {
+        assert!(text.contains(line), "{line:?} missing from:\n{text}");
+    }
+    assert!(text.contains("closed"), "{text}");
+    for id in ["hq-s1a2b", "ab-e1f2g"] {
+        assert!(!text.contains(id), "{id} is rendered in:\n{text}");
+    }
+    assert!(calls(&repos).contains(&json!(DEMO_BEADS)));
+    assert!(calls(&repos).contains(&json!(SITE_EPICS)));
+}
+
+#[test]
+fn an_unreadable_store_fails_the_scan() {
+    let repos = Repos::new();
+    repos.answer_bd(
+        &DECISIONS,
+        json!({"code": 1, "stderr": "the store cannot be read"}),
+    );
+    let output = repos.scan("design-change", "site", &["site"], &[]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(!repos.out().exists());
 }

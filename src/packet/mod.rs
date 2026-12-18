@@ -8,11 +8,13 @@ use std::ffi::OsString;
 use std::fmt;
 
 pub mod adr;
+pub mod beads;
 pub mod config;
 pub mod git;
 pub mod glob;
 pub mod inventory;
 pub mod matrix;
+pub mod redact;
 pub mod rules;
 pub mod scan;
 

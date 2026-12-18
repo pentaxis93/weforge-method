@@ -87,8 +87,11 @@ through merge and delivery.
   capturing work that still needs an item. The liaison chooses when to take
   `/weforge-method.fresh-start` at a boundary with no item in hand. The
   operator may also call it. The skill `weforge-method.notebook` keeps the
-  liaison's notebook, its one memory, and `weforge-method.handover` says what
-  a change's handover holds. A person's own pack may define
+  liaison's notebook, its one memory, `weforge-method.handover` says what
+  a change's handover holds, and `weforge-method.derivation` is the method by
+  which a design whose principles are settled is derived, reviewed and
+  approved, and the one text of that method, which whatever carries a design to
+  its designer is to carry whole. A person's own pack may define
   `liaison-charter` to open its prompt.
 - The watchdog: the `watchdog` order, which reaches the operator by the same
   carrier when the Mayor cannot act, and runs the lifecycle's clock. It delivers
@@ -184,7 +187,8 @@ through merge and delivery.
   ([ADR 0031](adr/0031-the-city-s-pin-follows-the-pack-by-an-order-and-never-names-a-pack-whose-programs-are-not-installed.md)).
 - The pack's skills, found under the import name: `weforge-method.ship`,
   `weforge-method.reshape`, `weforge-method.radicle`,
-  `weforge-method.documentation` and `weforge-method.harnesses`.
+  `weforge-method.documentation`, `weforge-method.harnesses` and
+  [`weforge-method.derivation`](../skills/derivation/SKILL.md).
 - What the city has learned about running a coding harness's CLI, agy and
   codex among them: its model and effort forms, the traps that give another
   model or a run that never ends, and how to read what a run used, in the

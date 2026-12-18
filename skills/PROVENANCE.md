@@ -7,7 +7,11 @@ revision `8ab5f303a1d0500f8adaf68de2f217141de00b29` (2026-09-14), paths
 repository records their authorship, pentaxis93 <git@pentaxis93.dev>, and their
 complete history. The radicle skill is adapted from the imported Radicle
 reference. Ship was written in WeForge Method, and so was harnesses, from
-runs of the harnesses' installed CLIs on Babbie.
+runs of the harnesses' installed CLIs on Babbie. Derivation was written in
+WeForge Method from the operator's decisions on how a design is made and from
+the derivation runs that preceded it (destination-metadata-schema,
+wheel-architecture, crossing-topology, sales-page-builder and packet-builder),
+their specs, reviews and triages.
 
 ## Documentation skill
 

@@ -310,7 +310,11 @@ command asks for a restart after reading the store and finding no item in
 hand, so the next liaison can begin from the item's record. The skill
 `weforge-method.handover` is read by the session
 writing a change's handover, whether the liaison or the Mayor, and says what a
-handover holds. The liaison's tool `alert`, its button, rings the operator with
+handover holds. The skill `weforge-method.derivation` is the method by which a
+design whose principles are settled is derived, reviewed and approved
+([ADR 0046](docs/adr/0046-the-derivation-method-has-one-home-a-skill-of-the-pack-and-what-carries-a-design-to-its-designer-carries-it-whole.md)),
+and its one text: whatever carries a design to its designer is to carry the
+skill's file whole. The liaison's tool `alert`, its button, rings the operator with
 a line of its own, and with an escalation bead's ID delivers that proposal once
 or records that it was put to the operator in conversation; `weforge-channel
 serve` offers it to the liaison alone.

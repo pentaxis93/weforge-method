@@ -868,6 +868,27 @@ fn scan_pins_every_repository() {
 }
 
 #[test]
+fn a_staged_rename_leaves_the_head_path_dirty() {
+    let repos = Repos::new();
+    git(
+        &repos.site,
+        &[
+            "mv",
+            "tools/site/src/check.rs",
+            "tools/site/src/check_moved.rs",
+        ],
+    );
+    let pinned = Pinned::read(&repos.env(), "site", &repos.site, &Reach::Public).unwrap();
+    assert!(
+        pinned
+            .dirty
+            .contains(&"tools/site/src/check.rs".to_string()),
+        "the path at HEAD is no longer in the working tree: {:?}",
+        pinned.dirty
+    );
+}
+
+#[test]
 fn the_inventory_holds_tracked_files_alone() {
     let repos = Repos::new();
     let pinned = Pinned::read(&repos.env(), "site", &repos.site, &Reach::Public).unwrap();

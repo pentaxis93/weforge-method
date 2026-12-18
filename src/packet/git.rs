@@ -101,7 +101,9 @@ pub fn blobs(env: &Env, repo: &Path, ids: &[&str]) -> Result<Vec<Vec<u8>>, Packe
     let mut blobs = Vec::with_capacity(ids.len());
     let mut at = 0;
     for _ in ids {
-        let end = data[at..]
+        let end = data
+            .get(at..)
+            .ok_or_else(unusable)?
             .iter()
             .position(|&byte| byte == b'\n')
             .ok_or_else(unusable)?;
@@ -115,9 +117,10 @@ pub fn blobs(env: &Env, repo: &Path, ids: &[&str]) -> Result<Vec<Vec<u8>>, Packe
             .and_then(|size| size.parse().ok())
             .ok_or_else(unusable)?;
         let start = at + end + 1;
-        let body = data.get(start..start + size).ok_or_else(unusable)?;
+        let stop = start.checked_add(size).ok_or_else(unusable)?;
+        let body = data.get(start..stop).ok_or_else(unusable)?;
         blobs.push(body.to_vec());
-        at = start + size + 1;
+        at = stop.checked_add(1).ok_or_else(unusable)?;
     }
     Ok(blobs)
 }

@@ -141,7 +141,9 @@ fn parse_tree(raw: &[u8]) -> Vec<Entry> {
 }
 
 /// The paths `git status --porcelain=v1 -z` reports. A rename or a copy is
-/// followed by a record holding its origin, which is not a changed path.
+/// followed by a record holding its origin. A rename removes its origin from the
+/// working tree, so the origin is a changed path too; a copy leaves it as it
+/// was, so the origin is skipped.
 fn changed_paths(raw: &[u8]) -> Vec<String> {
     let mut paths = Vec::new();
     let mut records = raw.split(|&byte| byte == 0);
@@ -152,10 +154,15 @@ fn changed_paths(raw: &[u8]) -> Vec<String> {
         let Some((code, path)) = record.split_at_checked(3) else {
             continue;
         };
-        if code.contains('R') || code.contains('C') {
-            records.next();
-        }
         paths.push(path.to_string());
+        if code.contains('R') || code.contains('C') {
+            let origin = records.next();
+            if code.contains('R')
+                && let Some(origin) = origin.and_then(|origin| std::str::from_utf8(origin).ok())
+            {
+                paths.push(origin.to_string());
+            }
+        }
     }
     paths
 }
@@ -249,9 +256,11 @@ mod tests {
     }
 
     #[test]
-    fn a_rename_names_its_new_path_and_skips_its_origin() {
+    fn a_rename_names_both_paths_and_a_copy_names_only_its_new_one() {
         let raw = b" M a.txt\0R  new.txt\0old.txt\0A  c.txt\0";
-        assert_eq!(changed_paths(raw), ["a.txt", "new.txt", "c.txt"]);
+        assert_eq!(changed_paths(raw), ["a.txt", "new.txt", "old.txt", "c.txt"]);
+        let raw = b"C  copy.txt\0kept.txt\0 M a.txt\0";
+        assert_eq!(changed_paths(raw), ["copy.txt", "a.txt"]);
     }
 
     #[test]

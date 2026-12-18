@@ -2,6 +2,8 @@
 //! number, title, status, and the numbers of the records it amends or
 //! supersedes. The records themselves are rule documents (`rules.rs`).
 
+use std::sync::LazyLock;
+
 use regex::Regex;
 
 use super::inventory::{Entry, Pinned};
@@ -81,6 +83,7 @@ fn status(text: &str) -> String {
         if after_heading || inline.as_deref() == Some("") {
             return lines
                 .map(str::trim)
+                .take_while(|line| heading(line).is_none())
                 .find(|line| !line.is_empty())
                 .unwrap_or_default()
                 .to_string();
@@ -97,7 +100,9 @@ fn status(text: &str) -> String {
 /// line or heading, and its reference may wrap onto the next line, so a bare
 /// number on a line is a date and not read.
 fn links(text: &str) -> Vec<u32> {
-    let reference = Regex::new(r"ADR\s+0*(\d+)").expect("a valid pattern");
+    static REFERENCE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"ADR\s+0*(\d+)").expect("a valid pattern"));
+    let reference = &*REFERENCE;
     let mut numbers = Vec::new();
     let mut paragraph = String::new();
     let mut flush = |paragraph: &mut String| {
@@ -157,6 +162,7 @@ mod tests {
         assert_eq!(status("# T\n\nStatus: Accepted\n"), "Accepted");
         assert_eq!(status("# T\n\nStatus:\n\nDeprecated\n"), "Deprecated");
         assert_eq!(status("# T\n\nNo status here.\n"), "");
+        assert_eq!(status("# T\n\n## Status\n\n## Context\n\nBody\n"), "");
     }
 
     #[test]

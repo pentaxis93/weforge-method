@@ -16,7 +16,7 @@ use regex::Regex;
 use serde_json::{Value, json};
 
 use super::adr::{self, Adr};
-use super::config::{Config, Dest, city_commit};
+use super::config::{ALLOW_LISTED_FILE, Config, Dest, city_commit};
 use super::git::git;
 use super::glob::Glob;
 use super::inventory::{Pinned, Reach};
@@ -210,6 +210,22 @@ impl Direct {
             .or_insert_with(|| why.to_string());
     }
 
+    /// Record a hit of the cut. A hit in an app-reachable repository carries
+    /// the templated reason, `<slice>: <kind>`, never the program's own text.
+    fn hit(&mut self, config: &Config, repo: &str, path: &str, slice: &'static str, why: &str) {
+        match config.app_reachable.get(repo) {
+            Some(entry) => {
+                let kind = entry
+                    .allow
+                    .iter()
+                    .find(|allow| allow.glob.is_match(path))
+                    .map_or(ALLOW_LISTED_FILE, |allow| allow.kind.as_str());
+                self.add(repo, path, slice, &format!("{slice}: {kind}"));
+            }
+            None => self.add(repo, path, slice, why),
+        }
+    }
+
     fn to_json(&self) -> Vec<Value> {
         self.0
             .iter()
@@ -248,11 +264,11 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<PathB
         if row.rules == RulesStep::Required {
             let found = rules::find(env, repo)?;
             for document in &found.documents {
-                direct.add(&repo.name, document, "rules", "rule document");
+                direct.hit(config, &repo.name, document, "rules", "rule document");
             }
             for pair in found.pairs {
                 for (path, hop) in &pair.enforcers {
-                    direct.add(&repo.name, path, "enforcing-code", hop.why());
+                    direct.hit(config, &repo.name, path, "enforcing-code", hop.why());
                 }
                 rule_pairs.push((repo.name.clone(), pair));
             }
@@ -279,7 +295,13 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<PathB
                         repo.name
                     )));
                 }
-                direct.add(&repo.name, path, "reading-list", "reading-list entry point");
+                direct.hit(
+                    config,
+                    &repo.name,
+                    path,
+                    "reading-list",
+                    "reading-list entry point",
+                );
                 reading_lists.push(json!({"repo": repo.name, "path": path}));
             }
         }
@@ -296,7 +318,13 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<PathB
     for repo in &pinned {
         let named = named_paths(repo, &tokens);
         for path in &named {
-            direct.add(&repo.name, path, "changed-target", "named by the question");
+            direct.hit(
+                config,
+                &repo.name,
+                path,
+                "changed-target",
+                "named by the question",
+            );
         }
         if row.git_log && !named.is_empty() {
             let specs: Vec<String> = named

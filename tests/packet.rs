@@ -689,7 +689,11 @@ local_dep_scan = true
 stage_boundary = "circle-opening"
 allow = [
   {{ pattern = "research/**", kind = "research note" }},
-  {{ pattern = "workings/*/entry/**", kind = "working entry" }},
+  {{ pattern = "workings/*/working.toml", kind = "working record" }},
+  {{ pattern = "workings/*/entry/function.md", kind = "working entry" }},
+  {{ pattern = "workings/*/entry/synthesis.md", kind = "working entry" }},
+  {{ pattern = "workings/*/entry/formulation.md", kind = "working entry" }},
+  {{ pattern = "workings/*/entry/placement.toml", kind = "working entry" }},
   {{ pattern = "workings/*/intent.md", kind = "working intent" }},
   {{ pattern = "workings/*/placement-notes.md", kind = "placement notes" }},
 ]
@@ -919,7 +923,9 @@ fn the_boundary_keeps_what_circle_opening_allows() {
         BTreeSet::from([
             "research/r.md",
             "workings/draft-one/entry/function.md",
+            "workings/draft-one/working.toml",
             "workings/fresh-one/intent.md",
+            "workings/published-one/working.toml",
         ])
     );
 
@@ -933,8 +939,117 @@ fn the_boundary_keeps_what_circle_opening_allows() {
             "workings/draft-one/entry/function.md",
             "workings/draft-one/intent.md",
             "workings/draft-one/placement-notes.md",
+            "workings/draft-one/working.toml",
             "workings/fresh-one/intent.md",
+            "workings/published-one/working.toml",
         ])
+    );
+}
+
+#[test]
+fn a_private_destination_cut_applies_the_boundary_and_the_active_working() {
+    let repos = Repos::new();
+    let kept = |scan: &Value| -> BTreeSet<String> {
+        direct(scan, "workings")
+            .into_iter()
+            .map(|(path, _, _)| path)
+            .collect()
+    };
+    repos.question(
+        "Look at `research/r.md`, `workings/draft-one/entry/function.md`, \
+         `workings/published-one/entry/function.md`, `workings/draft-one/intent.md` \
+         and `workings/draft-one/placement-notes.md`, `workings/draft-one/crafting-notes.md`, \
+         `workings/draft-one/working.toml`.\n",
+    );
+
+    let scan = repos.scanned(
+        "design-change",
+        "infra",
+        &["site"],
+        &["--allow-private", "workings"],
+    );
+    assert_eq!(
+        kept(&scan),
+        BTreeSet::from([
+            "research/r.md".to_string(),
+            "workings/draft-one/entry/function.md".to_string(),
+            "workings/draft-one/working.toml".to_string(),
+        ])
+    );
+    let files = |scan: &Value| {
+        scan["repos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|repo| repo["name"] == "workings")
+            .unwrap()["files"]
+            .clone()
+    };
+    assert_eq!(files(&scan), 5);
+
+    let scan = repos.scanned(
+        "design-change",
+        "infra",
+        &["site"],
+        &[
+            "--allow-private",
+            "workings",
+            "--active-working",
+            "draft-one",
+        ],
+    );
+    assert_eq!(
+        kept(&scan),
+        BTreeSet::from([
+            "research/r.md".to_string(),
+            "workings/draft-one/entry/function.md".to_string(),
+            "workings/draft-one/intent.md".to_string(),
+            "workings/draft-one/placement-notes.md".to_string(),
+            "workings/draft-one/working.toml".to_string(),
+        ])
+    );
+    assert_eq!(files(&scan), 7);
+}
+
+#[test]
+fn a_direct_hit_in_an_app_reachable_repository_has_the_templated_reason() {
+    let repos = Repos::new();
+    repos.question(
+        "Look at `research/r.md`, `workings/draft-one/entry/function.md` and \
+         `workings/draft-one/working.toml`, and at `docs/adr/0001-a.md` of the site.\n",
+    );
+    let scan = repos.scanned(
+        "design-change",
+        "infra",
+        &["site"],
+        &["--allow-private", "workings"],
+    );
+    assert_eq!(
+        direct(&scan, "workings"),
+        BTreeSet::from([
+            (
+                "research/r.md".to_string(),
+                "changed-target".to_string(),
+                "changed-target: research note".to_string()
+            ),
+            (
+                "workings/draft-one/entry/function.md".to_string(),
+                "changed-target".to_string(),
+                "changed-target: working entry".to_string()
+            ),
+            (
+                "workings/draft-one/working.toml".to_string(),
+                "changed-target".to_string(),
+                "changed-target: working record".to_string()
+            ),
+        ])
+    );
+    // A public repository keeps the program's own short text.
+    let site = direct(&scan, "site");
+    assert!(
+        site.iter()
+            .any(|(path, _, why)| path == "docs/adr/0001-a.md" && why == "named by the question"),
+        "{site:?}"
     );
 }
 
@@ -1188,5 +1303,5 @@ fn a_cut_reads_only_public_repositories_and_authorized_app_reachable_ones() {
         .find(|repo| repo["name"] == "workings")
         .unwrap();
     assert_eq!(workings["public"], false);
-    assert_eq!(workings["files"], 3);
+    assert_eq!(workings["files"], 5);
 }

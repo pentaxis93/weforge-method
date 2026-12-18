@@ -14,6 +14,7 @@ first.
   their commits, the question's direct hits, rule documents with the code that
   enforces them, the reading-list entry points, and the decisions on record;
 - `matrix-row.toml`, the steps this kind of question takes;
+- `selection-rules.md`, these rules;
 - `README.md`, what each of these is.
 
 Every other directory is one repository's tracked files at its recorded
@@ -64,7 +65,7 @@ commit. A file that is not here is not yours to read or to select.
 }
 ```
 
-- `schema` is `1`. `dest` is the destination named in `question.md`.
+- `schema` is `1`. `dest` is the `dest` field of `scan.json`.
 - `repo` is a repository directory here, and `path` is a path in it or a glob.
   A glob that matches no file fails the cut.
 - `slice` is one of `reading-list`, `rules`, `enforcing-code`,

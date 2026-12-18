@@ -354,21 +354,47 @@ fn the_matrix_parses_and_has_every_kind() {
 
 #[test]
 fn an_unknown_matrix_key_or_value_is_a_usage_error() {
-    let valid = "[kinds.design-change]\nrules = \"required\"\nreading_lists = \"off\"\n\
-                 deps = \"off\"\ngit_log = false\nmethod = \"off\"\n";
-    for (what, text) in [
+    // Every case starts from the complete shipped matrix and changes one thing,
+    // so each rejection is the change's own and not a missing kind's.
+    let valid = fs::read_to_string(root().join("skills/packet/matrix.toml")).unwrap();
+    Matrix::parse(&valid).expect("the shipped matrix is complete and valid");
+
+    let first_row = "[kinds.design-change]\n";
+    let last_row = valid.find("[kinds.formulation]").expect("the last row");
+    for (what, text, says) in [
         (
             "an unknown value",
-            valid.replace("\"off\"\ndeps", "\"sometimes\"\ndeps"),
+            valid.replacen("\"if-configured\"", "\"sometimes\"", 1),
+            "sometimes",
         ),
-        ("an unknown key", format!("{valid}repo = \"site\"\n")),
+        (
+            "an unknown key in a row",
+            valid.replacen(first_row, &format!("{first_row}repo = \"site\"\n"), 1),
+            "repo",
+        ),
+        (
+            "an unknown top-level key",
+            format!("stray = 1\n{valid}"),
+            "stray",
+        ),
         (
             "an unknown kind",
-            valid.replace("design-change", "weekly-digest"),
+            format!(
+                "{valid}\n[kinds.weekly-digest]\n{}",
+                &valid[valid.find(first_row).unwrap() + first_row.len()
+                    ..valid.find("[kinds.schema-and-rules]").unwrap()]
+            ),
+            "weekly-digest",
+        ),
+        (
+            "a missing kind",
+            valid[..last_row].to_string(),
+            "formulation",
         ),
     ] {
         let error = Matrix::parse(&text).expect_err(what);
         assert_eq!(error.exit_code(), 2, "{what}: {error}");
+        assert!(error.to_string().contains(says), "{what}: {error}");
     }
 }
 

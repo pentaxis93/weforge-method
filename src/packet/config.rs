@@ -65,10 +65,14 @@ struct RawAppReachable {
 #[serde(untagged)]
 enum RawAllow {
     Pattern(String),
-    Described {
-        pattern: String,
-        kind: Option<String>,
-    },
+    Described(RawAllowEntry),
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawAllowEntry {
+    pattern: String,
+    kind: Option<String>,
 }
 
 /// A repository declared under `[repos.<name>]`.
@@ -211,7 +215,7 @@ impl Config {
                 .map(|allow| {
                     let (pattern, kind) = match allow {
                         RawAllow::Pattern(pattern) => (pattern, None),
-                        RawAllow::Described { pattern, kind } => (pattern, kind),
+                        RawAllow::Described(RawAllowEntry { pattern, kind }) => (pattern, kind),
                     };
                     Ok(Allow {
                         glob: Glob::new(&pattern)?,
@@ -539,6 +543,7 @@ allow = ["docs/**", { pattern = "notes/*.md", kind = "note" }]
             "dir = \"/l\"\n[repos.a]\npath = \"/a\"\npublic = true\neffort = \"high\"\n",
             "dir = \"/l\"\n[privacy]\nmodel = \"m\"\n",
             "dir = \"/l\"\n[privacy.app_reachable.a]\npath = \"/a\"\nprovider = \"p\"\n",
+            "dir = \"/l\"\n[privacy.app_reachable.a]\npath = \"/a\"\nallow = [{ pattern = \"docs/**\", kind = \"doc\", model = \"m\" }]\n",
         ] {
             let error = load_error(text);
             assert_eq!(error.exit_code(), 2, "{text}");

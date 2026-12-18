@@ -110,7 +110,7 @@ enum Act {
         #[arg(long, value_name = "SELECTION.JSON")]
         plan: PathBuf,
         #[arg(long, value_name = "SCAN.JSON")]
-        scan: Option<PathBuf>,
+        scan: PathBuf,
         #[arg(long, value_name = "FILE")]
         question: PathBuf,
         #[arg(long, value_name = "REPO")]

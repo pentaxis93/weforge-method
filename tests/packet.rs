@@ -122,6 +122,7 @@ fn packets_toml_refuses_unknown_keys_and_model_keys() {
 #[test]
 fn a_configuration_error_exits_2_whichever_subcommand_was_asked() {
     let cut = Cut::new(&format!("model = \"model-mid\"\n{SITE}"));
+    let question = cut.question.to_string_lossy().into_owned();
     for args in [
         vec![
             "scan",
@@ -131,6 +132,8 @@ fn a_configuration_error_exits_2_whichever_subcommand_was_asked() {
             "site",
             "--repo",
             "site",
+            "--question",
+            question.as_str(),
         ],
         vec!["deps", "--repo", "site", "pattern"],
         vec!["audit", "pkt-1", "--spec", "spec.md"],
@@ -147,6 +150,11 @@ fn a_configuration_error_exits_2_whichever_subcommand_was_asked() {
         assert_eq!(
             output.status.code(),
             Some(2),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+        assert!(
+            stderr(&output).contains("packets.toml"),
             "{args:?}: {}",
             stderr(&output)
         );
@@ -177,10 +185,13 @@ fn a_missing_city_or_packets_toml_is_a_usage_error() {
             "site",
             "--repo",
             "site",
+            "--question",
         ])
+        .arg(&cut.question)
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(stderr(&output).contains("GC_CITY"), "{}", stderr(&output));
     // A city without a packets.toml.
     fs::remove_file(cut.city.join("packets.toml")).unwrap();
     assert_eq!(cut.scan().status.code(), Some(2));

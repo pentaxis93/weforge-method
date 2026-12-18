@@ -18,7 +18,7 @@ stops every act with exit status `2`.
   searches for the readers of each pattern in other repositories.
 - `packet build --question <file|-> --kind <kind> --dest <repo> [--slug <slug>] [--repo <name-or-path>]... [--rename <token>]... [--symbol <token>]... [--allow-private <repo>]... [--active-working <name>] [--decisions <file>] [--provider <name>] [--no-model] [--strict-clean] [--strict-model] [--max-file-bytes <n>] [--out <dir>]`
   scans, selects and assembles a packet in one act.
-- `packet assemble --plan <selection.json> [--scan <scan.json>] --question <file|-> --dest <repo> [--decisions <file>] [--allow-private <repo>]... [--active-working <name>] [--strict-clean] [--max-file-bytes <n>] [--out <dir>]`
+- `packet assemble --plan <selection.json> --scan <scan.json> --question <file|-> --dest <repo> [--decisions <file>] [--allow-private <repo>]... [--active-working <name>] [--strict-clean] [--max-file-bytes <n>] [--out <dir>]`
   assembles a packet from a selection someone else made.
 - `packet audit <packet-id> --spec <file>`
   checks a finished spec against the packet it came from.

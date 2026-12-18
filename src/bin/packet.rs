@@ -4,7 +4,7 @@ use std::process::ExitCode;
 use clap::builder::PossibleValuesParser;
 use clap::{Parser, Subcommand, ValueEnum};
 use weforge_method::packet::config::{Config, resolve_city};
-use weforge_method::packet::{Env, PacketError};
+use weforge_method::packet::{Env, PacketError, matrix, scan};
 
 /// The question kinds a cut is made for.
 #[derive(Clone, Copy, ValueEnum)]
@@ -14,6 +14,17 @@ enum Kind {
     SchemaAndRules,
     RenameOrCutover,
     Formulation,
+}
+
+impl Kind {
+    fn matrix(self) -> matrix::Kind {
+        match self {
+            Kind::DesignChange => matrix::Kind::DesignChange,
+            Kind::SchemaAndRules => matrix::Kind::SchemaAndRules,
+            Kind::RenameOrCutover => matrix::Kind::RenameOrCutover,
+            Kind::Formulation => matrix::Kind::Formulation,
+        }
+    }
 }
 
 #[derive(Parser)]
@@ -206,9 +217,33 @@ fn run(cli: Cli, env: &Env) -> Result<(), PacketError> {
     let city = resolve_city(cli.city, env)?;
     // The configuration is read before any subcommand runs, so a bad one exits
     // 2 whichever was asked.
-    let _config = Config::load(&city, cli.config.as_deref())?;
+    let config = Config::load(&city, cli.config.as_deref())?;
     match cli.act {
-        Act::Scan { .. } => Err(not_built("scan")),
+        Act::Scan {
+            question,
+            kind,
+            dest,
+            slug,
+            repo,
+            allow_private,
+            active_working,
+            out,
+            ..
+        } => {
+            let args = scan::Args {
+                kind: kind.matrix(),
+                dest,
+                slug,
+                repos: repo,
+                allow_private,
+                active_working,
+                question,
+                out,
+            };
+            let written = scan::run(env, &city, &config, &args)?;
+            println!("{}", written.display());
+            Ok(())
+        }
         Act::Deps { .. } => Err(not_built("deps")),
         Act::Build { .. } => Err(not_built("build")),
         Act::Assemble { .. } => Err(not_built("assemble")),

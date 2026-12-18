@@ -83,6 +83,45 @@ pub fn git(
     })
 }
 
+/// The bytes of each blob in `ids`, in order, from one `git cat-file --batch`.
+/// A blob that is missing is a failure: the ids come from the repository's own
+/// tree.
+pub fn blobs(env: &Env, repo: &Path, ids: &[&str]) -> Result<Vec<Vec<u8>>, PacketError> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut request = Vec::new();
+    for id in ids {
+        request.extend_from_slice(id.as_bytes());
+        request.push(b'\n');
+    }
+    let output = git(env, repo, &["cat-file", "--batch"], Some(&request), &[])?;
+    let unusable = || PacketError::Failed("git cat-file: an unusable reply".into());
+    let data = output.stdout;
+    let mut blobs = Vec::with_capacity(ids.len());
+    let mut at = 0;
+    for _ in ids {
+        let end = data[at..]
+            .iter()
+            .position(|&byte| byte == b'\n')
+            .ok_or_else(unusable)?;
+        let header = std::str::from_utf8(&data[at..at + end]).map_err(|_| unusable())?;
+        let mut words = header.split(' ');
+        let (_, kind, size) = (words.next(), words.next(), words.next());
+        if kind != Some("blob") {
+            return Err(unusable());
+        }
+        let size: usize = size
+            .and_then(|size| size.parse().ok())
+            .ok_or_else(unusable)?;
+        let start = at + end + 1;
+        let body = data.get(start..start + size).ok_or_else(unusable)?;
+        blobs.push(body.to_vec());
+        at = start + size + 1;
+    }
+    Ok(blobs)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -145,5 +184,34 @@ mod tests {
         assert!(message.contains(&name), "{message}");
         let parent = dir.path().parent().unwrap().to_str().unwrap();
         assert!(!message.contains(&format!("{parent}/")), "{message}");
+    }
+
+    #[test]
+    fn blobs_come_back_in_the_order_asked_with_their_bytes() {
+        let dir = repository();
+        let one = git(
+            &env(),
+            dir.path(),
+            &["hash-object", "-w", "--stdin"],
+            Some(b"one\n\n"),
+            &[],
+        )
+        .unwrap();
+        let one = String::from_utf8(one.stdout).unwrap().trim().to_string();
+        let two = git(&env(), dir.path(), &["rev-parse", ":a.txt"], None, &[]).unwrap();
+        let two = String::from_utf8(two.stdout).unwrap().trim().to_string();
+        let got = blobs(&env(), dir.path(), &[&two, &one, &two]).unwrap();
+        assert_eq!(got[0], [0xff, 0x00, b'x', b'\n']);
+        assert_eq!(got[1], b"one\n\n");
+        assert_eq!(got[2], got[0]);
+        assert!(blobs(&env(), dir.path(), &[]).unwrap().is_empty());
+        assert!(
+            blobs(
+                &env(),
+                dir.path(),
+                &["0000000000000000000000000000000000000000"]
+            )
+            .is_err()
+        );
     }
 }

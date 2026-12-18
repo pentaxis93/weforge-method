@@ -5,13 +5,19 @@
 
 mod support;
 
+use std::collections::BTreeSet;
+use std::ffi::OsString;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::io::Write;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 
+use serde_json::Value;
 use support::{Harness, stand_in};
-use weforge_method::packet::config::sha256_hex;
+use weforge_method::packet::Env;
+use weforge_method::packet::config::{Config, sha256_hex};
+use weforge_method::packet::inventory::{Pinned, Reach};
 use weforge_method::packet::matrix::{Deps, Kind, Matrix, Method, ReadingLists, Rules};
 
 fn root() -> PathBuf {
@@ -214,9 +220,15 @@ fn a_missing_city_or_packets_toml_is_a_usage_error() {
 #[test]
 fn a_subcommand_not_built_yet_says_so_and_exits_1() {
     let cut = Cut::new(SITE);
-    let output = cut.scan();
+    let output = cut
+        .command()
+        .arg("--city")
+        .arg(&cut.city)
+        .arg("stats")
+        .output()
+        .unwrap();
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert!(stderr(&output).contains("scan is not built yet"));
+    assert!(stderr(&output).contains("stats is not built yet"));
 }
 
 #[test]
@@ -454,4 +466,727 @@ fn the_prompt_points_to_the_packet_skill() {
         1,
         "the liaison's prompt names weforge-method.packet once"
     );
+}
+
+// Task 1.3: the scan. `Repos::new()` is the fixture every later task reuses:
+// four git repositories under one temporary directory and a city naming them.
+
+/// Run `git` in `dir` with a configuration of its own, and give its output.
+fn git(dir: &Path, args: &[&str]) -> String {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args([
+            "-c",
+            "user.name=Tester",
+            "-c",
+            "user.email=tester@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "init.defaultBranch=main",
+        ])
+        .args(args)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "git {args:?}: {}", stderr(&output));
+    String::from_utf8(output.stdout).unwrap().trim().to_string()
+}
+
+fn put(repo: &Path, path: &str, text: &str) {
+    let file = repo.join(path);
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(file, text).unwrap();
+}
+
+fn commit_all(repo: &Path, message: &str) {
+    git(repo, &["add", "-A"]);
+    git(repo, &["commit", "-q", "-m", message]);
+}
+
+/// Four repositories and a city. `site` is public and the usual target;
+/// `commons` is public and rides every cut; `infra` is private and a
+/// destination; `workings` is app-reachable behind an allow-list.
+struct Repos {
+    harness: Harness,
+    city: PathBuf,
+    site: PathBuf,
+    commons: PathBuf,
+    workings: PathBuf,
+    question: PathBuf,
+}
+
+impl Repos {
+    fn new() -> Repos {
+        let harness = Harness::new();
+        let base = harness.root.path().to_path_buf();
+        let city = base.join("city");
+        fs::create_dir(&city).unwrap();
+        let [site, commons, infra, workings] =
+            ["site", "commons", "infra", "workings"].map(|name| {
+                let repo = base.join(name);
+                fs::create_dir(&repo).unwrap();
+                git(&repo, &["init", "-q"]);
+                repo
+            });
+
+        put(
+            &site,
+            "AGENTS.md",
+            "Read `docs/site.md` and `craft/voice/voice-passages.md`.\n\
+             History is in `docs/superpowers/old.md`.\n",
+        );
+        put(
+            &site,
+            "docs/site.md",
+            "The glossary is `site/glossary.toml`. The voice is `craft/voice/voice.md`.\n",
+        );
+        put(
+            &site,
+            "craft/glossary/glossary-pass/SKILL.md",
+            "---\nname: glossary-pass\n---\nCheck `site/glossary.toml`.\n",
+        );
+        put(
+            &site,
+            "docs/superpowers/old.md",
+            "An old plan that names `site/legacy.toml`.\n",
+        );
+        put(&site, "craft/voice/voice.md", "Plain words.\n");
+        put(&site, "craft/voice/voice-passages.md", "Passages.\n");
+        put(&site, "site/glossary.toml", "[terms]\n");
+        put(&site, "site/legacy.toml", "[terms]\n");
+        put(
+            &site,
+            "tools/site/src/check.rs",
+            "const VOICE: &str = \"craft/voice/voice.md\";\n\
+             const GLOSSARY: &str = \"site/glossary.toml\";\n",
+        );
+        put(
+            &site,
+            "tools/site/src/voice.rs",
+            "//! Reads craft/voice/voice.md.\npub fn voice() {}\n",
+        );
+        put(
+            &site,
+            "tools/site/src/glossary.rs",
+            "pub fn glossary() {}\n",
+        );
+        put(&site, "tools/site/src/other.rs", "pub fn other() {}\n");
+        put(
+            &site,
+            "docs/adr/0001-a.md",
+            "# Record a\n\n## Status\n\nAccepted\n",
+        );
+        put(
+            &site,
+            "docs/adr/0002-b.md",
+            "# Change b\n\n## Status\n\nAccepted\n\n\
+             Amended 2026-12-16 by\n[ADR 0001](0001-a.md) for its rule.\n",
+        );
+        put(&site, ".gitignore", ".beads/\n");
+        let outside = base.join("outside.md");
+        fs::write(&outside, "Not in the repository.\n").unwrap();
+        symlink(&outside, site.join("outside-link.md")).unwrap();
+        commit_all(&site, "Start the site");
+        put(&site, ".beads/state.json", "{}\n");
+        put(&site, "scratch.md", "Untracked.\n");
+
+        put(&commons, "AGENTS.md", "Shared rules.\n");
+        put(
+            &commons,
+            "docs/adr/0001-shared.md",
+            "# Share\n\n## Status\n\nAccepted\n",
+        );
+        commit_all(&commons, "Start commons");
+
+        put(&infra, "ops.md", "Operations.\n");
+        commit_all(&infra, "Start infra");
+
+        put(&workings, "AGENTS.md", "Rules of the workings.\n");
+        put(&workings, "research/r.md", "Research.\n");
+        for (name, stage) in [("published-one", "published"), ("draft-one", "built")] {
+            put(
+                &workings,
+                &format!("workings/{name}/working.toml"),
+                &format!("stage = \"{stage}\"\n"),
+            );
+            put(
+                &workings,
+                &format!("workings/{name}/entry/function.md"),
+                "Function.\n",
+            );
+        }
+        put(
+            &workings,
+            "workings/published-one/crafting-notes.md",
+            "Notes.\n",
+        );
+        put(&workings, "workings/draft-one/intent.md", "Intent.\n");
+        put(
+            &workings,
+            "workings/draft-one/placement-notes.md",
+            "Placement.\n",
+        );
+        put(
+            &workings,
+            "workings/draft-one/crafting-notes.md",
+            "Notes.\n",
+        );
+        put(&workings, "workings/fresh-one/intent.md", "Intent.\n");
+        commit_all(&workings, "Start the workings");
+
+        fs::write(
+            base.join("question.md"),
+            "How should the site's pages be named?\n",
+        )
+        .unwrap();
+        let repos = Repos {
+            question: base.join("question.md"),
+            harness,
+            city,
+            site,
+            commons,
+            workings,
+        };
+        repos.write_config("docs/site.md");
+        fs::write(
+            repos.city.join("capacity.toml"),
+            "[groups.middleweight]\nmodels = [\"model-mid\"]\n",
+        )
+        .unwrap();
+        repos
+    }
+
+    /// `packets.toml` naming the repositories, with `site`'s `formulation`
+    /// reading list holding `entry`.
+    fn write_config(&self, entry: &str) {
+        let base = self.harness.root.path();
+        let text = format!(
+            r#"dir = "{base}/ledger"
+
+[repos.site]
+path = "{base}/site"
+public = true
+
+[repos.site.reading_lists]
+formulation = ["{entry}"]
+
+[repos.commons]
+path = "{base}/commons"
+public = true
+always = true
+
+[repos.infra]
+path = "{base}/infra"
+public = false
+local_dep_scan = true
+
+[privacy.app_reachable.workings]
+path = "{base}/workings"
+local_dep_scan = true
+stage_boundary = "circle-opening"
+allow = [
+  {{ pattern = "research/**", kind = "research note" }},
+  {{ pattern = "workings/*/entry/**", kind = "working entry" }},
+  {{ pattern = "workings/*/intent.md", kind = "working intent" }},
+  {{ pattern = "workings/*/placement-notes.md", kind = "placement notes" }},
+]
+"#,
+            base = base.display()
+        );
+        fs::write(self.city.join("packets.toml"), text).unwrap();
+    }
+
+    fn env(&self) -> Env {
+        self.harness
+            .env()
+            .into_iter()
+            .map(|(key, value)| (OsString::from(key), OsString::from(value)))
+            .collect()
+    }
+
+    /// The program with the test's own `HOME` and no `XDG_STATE_HOME`.
+    fn command(&self) -> Command {
+        let home = self.harness.root.path().join("home");
+        fs::create_dir_all(&home).unwrap();
+        let mut command = Command::new(env!("CARGO_BIN_EXE_weforge-packet"));
+        command
+            .current_dir(self.harness.root.path())
+            .env_clear()
+            .envs(self.harness.env())
+            .env("HOME", home)
+            .env("WEFORGE_PACK_DIR", env!("CARGO_MANIFEST_DIR"))
+            .env_remove("XDG_STATE_HOME")
+            .arg("--city")
+            .arg(&self.city);
+        command
+    }
+
+    fn out(&self) -> PathBuf {
+        self.harness.root.path().join("scan-out.json")
+    }
+
+    /// `scan` of `kind` landing in `dest`, over `targets`, with `extra`
+    /// arguments, writing to `out()`.
+    fn scan(&self, kind: &str, dest: &str, targets: &[&str], extra: &[&str]) -> Output {
+        let mut command = self.command();
+        command.args(["scan", "--kind", kind, "--dest", dest]);
+        for target in targets {
+            command.args(["--repo", target]);
+        }
+        command
+            .arg("--question")
+            .arg(&self.question)
+            .arg("--out")
+            .arg(self.out())
+            .args(extra)
+            .output()
+            .unwrap()
+    }
+
+    /// The `scan.json` of a scan that must succeed.
+    fn scanned(&self, kind: &str, dest: &str, targets: &[&str], extra: &[&str]) -> Value {
+        let output = self.scan(kind, dest, targets, extra);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        serde_json::from_slice(&fs::read(self.out()).unwrap()).unwrap()
+    }
+
+    fn question(&self, text: &str) {
+        fs::write(&self.question, text).unwrap();
+    }
+}
+
+/// The `direct` hits of `repo` as `(path, slice, why)`.
+fn direct(scan: &Value, repo: &str) -> BTreeSet<(String, String, String)> {
+    scan["direct"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|hit| hit["repo"] == repo)
+        .map(|hit| {
+            let text = |key: &str| hit[key].as_str().unwrap().to_string();
+            (text("path"), text("slice"), text("why"))
+        })
+        .collect()
+}
+
+fn direct_paths(scan: &Value, repo: &str, slice: &str) -> BTreeSet<String> {
+    direct(scan, repo)
+        .into_iter()
+        .filter(|(_, got, _)| got == slice)
+        .map(|(path, _, _)| path)
+        .collect()
+}
+
+fn hit(path: &str, slice: &str, why: &str) -> (String, String, String) {
+    (path.to_string(), slice.to_string(), why.to_string())
+}
+
+fn paths(pinned: &Pinned) -> BTreeSet<&str> {
+    pinned
+        .files
+        .iter()
+        .map(|entry| entry.path.as_str())
+        .collect()
+}
+
+fn strings(values: &[&str]) -> BTreeSet<String> {
+    values.iter().map(|value| value.to_string()).collect()
+}
+
+#[test]
+fn scan_pins_every_repository() {
+    let repos = Repos::new();
+    fs::write(
+        repos.site.join("docs/site.md"),
+        "A tracked file, changed.\n",
+    )
+    .unwrap();
+    let output = repos
+        .command()
+        .args(["scan", "--kind", "design-change", "--dest", "site"])
+        .args(["--repo", "site", "--question"])
+        .arg(&repos.question)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+
+    // The default home of the file, named on standard output.
+    let printed = PathBuf::from(String::from_utf8(output.stdout).unwrap().trim());
+    assert_eq!(
+        printed.parent().unwrap(),
+        repos.city.join(".gc/tmp/weforge-packet")
+    );
+    let name = printed.file_name().unwrap().to_string_lossy().into_owned();
+    assert!(
+        name.starts_with("scan-") && name.ends_with(".json"),
+        "{name}"
+    );
+    let scan: Value = serde_json::from_slice(&fs::read(&printed).unwrap()).unwrap();
+
+    assert_eq!(scan["schema"], 1);
+    assert_eq!(scan["kind"], "design-change");
+    assert_eq!(scan["dest"], "site");
+    assert_eq!(scan["dest_public"], true);
+    assert_eq!(scan["city_commit"], "none", "the city is not a repository");
+    assert_eq!(
+        scan["packets_toml_sha256"],
+        sha256_hex(&fs::read(repos.city.join("packets.toml")).unwrap())
+    );
+
+    let pinned = scan["repos"].as_array().unwrap();
+    let names: BTreeSet<&str> = pinned.iter().map(|r| r["name"].as_str().unwrap()).collect();
+    assert_eq!(names, BTreeSet::from(["commons", "site"]));
+    for repo in pinned {
+        let name = repo["name"].as_str().unwrap();
+        let path = if name == "site" {
+            &repos.site
+        } else {
+            &repos.commons
+        };
+        assert_eq!(repo["commit"], git(path, &["rev-parse", "HEAD"]), "{name}");
+        assert_eq!(repo["branch"], "main", "{name}");
+        assert_eq!(repo["public"], true, "{name}");
+    }
+    let site = pinned.iter().find(|r| r["name"] == "site").unwrap();
+    assert_eq!(site["target"], true);
+    assert_eq!(site["dirty"], serde_json::json!(["docs/site.md"]));
+    let commons = pinned.iter().find(|r| r["name"] == "commons").unwrap();
+    assert_eq!(commons["dirty"], serde_json::json!([]));
+    // Tracked files that are not symbolic links or submodules.
+    let tracked = git(&repos.site, &["ls-files", "-s"])
+        .lines()
+        .filter(|line| !line.starts_with("120000") && !line.starts_with("160000"))
+        .count();
+    assert_eq!(site["files"], tracked);
+}
+
+#[test]
+fn the_inventory_holds_tracked_files_alone() {
+    let repos = Repos::new();
+    let pinned = Pinned::read(&repos.env(), "site", &repos.site, &Reach::Public).unwrap();
+    assert_eq!(pinned.commit, git(&repos.site, &["rev-parse", "HEAD"]));
+    assert_eq!(pinned.branch, "main");
+    assert!(pinned.dirty.is_empty());
+
+    let held = paths(&pinned);
+    for tracked in [
+        "AGENTS.md",
+        ".gitignore",
+        "docs/adr/0002-b.md",
+        "tools/site/src/check.rs",
+    ] {
+        assert!(held.contains(tracked), "{tracked} is tracked");
+    }
+    for absent in [".beads/state.json", "scratch.md", "outside-link.md"] {
+        assert!(
+            !held.contains(absent),
+            "{absent} is ignored, untracked or a link"
+        );
+    }
+    let agents = pinned.files.iter().find(|e| e.path == "AGENTS.md").unwrap();
+    assert_eq!(agents.mode, "100644");
+    assert_eq!(
+        agents.blob,
+        git(&repos.site, &["rev-parse", "HEAD:AGENTS.md"])
+    );
+}
+
+#[test]
+fn the_boundary_keeps_what_circle_opening_allows() {
+    let repos = Repos::new();
+    let config = Config::load(&repos.city, None).unwrap();
+    let entry = &config.app_reachable["workings"];
+    let read = |active: Option<&str>| {
+        Pinned::read(
+            &repos.env(),
+            "workings",
+            &repos.workings,
+            &Reach::AppReachable {
+                entry,
+                active_working: active,
+            },
+        )
+        .unwrap()
+    };
+
+    let pinned = read(None);
+    let held = paths(&pinned);
+    assert_eq!(
+        held,
+        BTreeSet::from([
+            "research/r.md",
+            "workings/draft-one/entry/function.md",
+            "workings/fresh-one/intent.md",
+        ])
+    );
+
+    // The active working's own notes are kept too.
+    let active = read(Some("draft-one"));
+    let held = paths(&active);
+    assert_eq!(
+        held,
+        BTreeSet::from([
+            "research/r.md",
+            "workings/draft-one/entry/function.md",
+            "workings/draft-one/intent.md",
+            "workings/draft-one/placement-notes.md",
+            "workings/fresh-one/intent.md",
+        ])
+    );
+}
+
+#[test]
+fn rules_pair_in_two_hops() {
+    let repos = Repos::new();
+    let scan = repos.scanned("design-change", "site", &["site"], &[]);
+
+    let rules = direct_paths(&scan, "site", "rules");
+    for rule in [
+        "AGENTS.md",
+        "docs/site.md",
+        "craft/voice/voice-passages.md",
+        "craft/voice/voice.md",
+        "site/glossary.toml",
+        "craft/glossary/glossary-pass/SKILL.md",
+        "docs/adr/0001-a.md",
+    ] {
+        assert!(rules.contains(rule), "{rule} is a rule document: {rules:?}");
+    }
+    let all: BTreeSet<String> = direct(&scan, "site")
+        .into_iter()
+        .map(|(p, _, _)| p)
+        .collect();
+    for left_out in [
+        "site/legacy.toml",
+        "docs/superpowers/old.md",
+        "tools/site/src/other.rs",
+    ] {
+        assert!(!all.contains(left_out), "{left_out} is not a direct hit");
+    }
+
+    let direct = direct(&scan, "site");
+    assert!(direct.contains(&hit("docs/site.md", "rules", "rule document")));
+    assert!(direct.contains(&hit(
+        "tools/site/src/check.rs",
+        "enforcing-code",
+        "enforcer (hop 1)"
+    )));
+    assert!(direct.contains(&hit(
+        "tools/site/src/voice.rs",
+        "enforcing-code",
+        "enforcer (hop 1)"
+    )));
+    assert!(direct.contains(&hit(
+        "tools/site/src/glossary.rs",
+        "enforcing-code",
+        "enforcer (hop 2)"
+    )));
+
+    let pairs = scan["rule_pairs"].as_array().unwrap();
+    let enforcers = |rule: &str| -> BTreeSet<String> {
+        pairs
+            .iter()
+            .filter(|pair| pair["repo"] == "site" && pair["rule"] == rule)
+            .flat_map(|pair| pair["enforcers"].as_array().unwrap())
+            .map(|path| path.as_str().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(
+        enforcers("craft/voice/voice.md"),
+        strings(&["tools/site/src/check.rs", "tools/site/src/voice.rs"])
+    );
+    assert_eq!(
+        enforcers("site/glossary.toml"),
+        strings(&["tools/site/src/check.rs", "tools/site/src/glossary.rs"])
+    );
+    assert!(enforcers("site/legacy.toml").is_empty());
+    assert!(
+        pairs.iter().all(|pair| !pair["enforcers"]
+            .to_string()
+            .contains("tools/site/src/other.rs")),
+        "other.rs pairs with nothing"
+    );
+}
+
+#[test]
+fn adrs_are_indexed_with_their_chains() {
+    let repos = Repos::new();
+    let scan = repos.scanned("design-change", "site", &["site"], &[]);
+    let adrs: Vec<&Value> = scan["adrs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|adr| adr["repo"] == "site")
+        .collect();
+    assert_eq!(adrs.len(), 2);
+    assert_eq!(adrs[0]["number"], 1);
+    assert_eq!(adrs[0]["path"], "docs/adr/0001-a.md");
+    assert_eq!(adrs[0]["title"], "Record a");
+    assert_eq!(adrs[0]["status"], "Accepted");
+    assert_eq!(adrs[0]["links"], serde_json::json!([]));
+    // The reference is wrapped onto the line after "Amended 2026-12-16 by",
+    // and the digits of the date are not a number.
+    assert_eq!(adrs[1]["number"], 2);
+    assert_eq!(adrs[1]["title"], "Change b");
+    assert_eq!(adrs[1]["links"], serde_json::json!([1]));
+}
+
+#[test]
+fn the_question_is_read_from_a_file_or_standard_input() {
+    let repos = Repos::new();
+    let brief = "Rename `tools/site/src/other.rs` and read site/*.toml together.\n";
+    repos.question(brief);
+    let from_file = repos.scanned("design-change", "site", &["site"], &[]);
+
+    let mut child = repos
+        .command()
+        .args(["scan", "--kind", "design-change", "--dest", "site"])
+        .args(["--repo", "site", "--question", "-", "--out"])
+        .arg(repos.out())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(brief.as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let from_stdin: Value = serde_json::from_slice(&fs::read(repos.out()).unwrap()).unwrap();
+
+    assert!(!from_file["direct"].as_array().unwrap().is_empty());
+    assert_eq!(from_file["direct"], from_stdin["direct"]);
+}
+
+#[test]
+fn the_question_names_its_paths() {
+    let repos = Repos::new();
+    repos.question(
+        "Change `tools/site/src/other.rs`, the files in site/*.toml, `scratch.md`,\n\
+         `nope/missing.rs` and, either way, and/or both.\n",
+    );
+    let scan = repos.scanned("design-change", "site", &["site"], &[]);
+    assert_eq!(
+        direct_paths(&scan, "site", "changed-target"),
+        strings(&[
+            "site/glossary.toml",
+            "site/legacy.toml",
+            "tools/site/src/other.rs"
+        ])
+    );
+    assert!(direct(&scan, "site").contains(&hit(
+        "tools/site/src/other.rs",
+        "changed-target",
+        "named by the question"
+    )));
+}
+
+#[test]
+fn reading_list_entry_points_are_attached() {
+    let repos = Repos::new();
+    let scan = repos.scanned("formulation", "site", &["site"], &[]);
+    assert_eq!(
+        scan["reading_lists"],
+        serde_json::json!([{"repo": "site", "path": "docs/site.md"}])
+    );
+    assert!(direct(&scan, "site").contains(&hit(
+        "docs/site.md",
+        "reading-list",
+        "reading-list entry point"
+    )));
+
+    // An entry point that is not tracked at HEAD is refused, and nothing is
+    // written.
+    put(&repos.site, "docs/untracked.md", "Not committed.\n");
+    repos.write_config("docs/untracked.md");
+    fs::remove_file(repos.out()).unwrap();
+    let output = repos.scan("formulation", "site", &["site"], &[]);
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("reading-list entry point not tracked"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(!repos.out().exists());
+
+    // A formulation whose targets configure none is refused.
+    let output = repos.scan("formulation", "site", &["commons"], &[]);
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    assert!(!repos.out().exists());
+}
+
+#[test]
+fn commons_rides_every_cut() {
+    let repos = Repos::new();
+    let scan = repos.scanned("design-change", "site", &["site"], &[]);
+    let commons = direct(&scan, "commons");
+    assert!(commons.contains(&hit("AGENTS.md", "rules", "rule document")));
+    assert!(commons.contains(&hit("docs/adr/0001-shared.md", "rules", "rule document")));
+    assert!(
+        scan["adrs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|adr| adr["repo"] == "commons" && adr["number"] == 1)
+    );
+}
+
+#[test]
+fn the_history_of_the_questions_paths_is_recorded_when_the_row_asks() {
+    let repos = Repos::new();
+    repos.question("Rename the function in `tools/site/src/other.rs`.\n");
+    let scan = repos.scanned("rename-or-cutover", "site", &["site"], &[]);
+    let history = scan["history"].as_array().unwrap();
+    assert_eq!(history.len(), 1);
+    assert_eq!(history[0]["repo"], "site");
+    let lines = history[0]["lines"].as_array().unwrap();
+    assert_eq!(lines.len(), 1);
+    assert!(lines[0].as_str().unwrap().ends_with(" Start the site"));
+
+    // A kind whose row does not ask for the log records none.
+    let scan = repos.scanned("design-change", "site", &["site"], &[]);
+    assert_eq!(scan["history"], serde_json::json!([]));
+}
+
+#[test]
+fn a_cut_reads_only_public_repositories_and_authorized_app_reachable_ones() {
+    let repos = Repos::new();
+    let refused = |output: Output| {
+        assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+        assert!(!repos.out().exists());
+    };
+    // A private destination is needed for --allow-private.
+    refused(repos.scan(
+        "design-change",
+        "site",
+        &["site"],
+        &["--allow-private", "workings"],
+    ));
+    // A private repository is not a target.
+    refused(repos.scan("design-change", "infra", &["infra"], &[]));
+    // An app-reachable one is a target only when it is authorized.
+    refused(repos.scan("design-change", "infra", &["workings"], &[]));
+    // An authorized one is read, within its allow-list.
+    let scan = repos.scanned(
+        "design-change",
+        "infra",
+        &["site"],
+        &["--allow-private", "workings"],
+    );
+    assert_eq!(scan["dest_public"], false);
+    let workings = scan["repos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|repo| repo["name"] == "workings")
+        .unwrap();
+    assert_eq!(workings["public"], false);
+    assert_eq!(workings["files"], 3);
 }

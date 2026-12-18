@@ -1,15 +1,20 @@
 //! `weforge-packet`: cuts the packet a design starts from. This module holds
 //! the program's error and environment types; the other modules read
-//! `packets.toml`, match globs and run `git`.
+//! `packets.toml`, match globs and run `git`, and `scan` composes the pinned
+//! inventory, the rules and their enforcers and the decision records.
 
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fmt;
 
+pub mod adr;
 pub mod config;
 pub mod git;
 pub mod glob;
+pub mod inventory;
 pub mod matrix;
+pub mod rules;
+pub mod scan;
 
 /// The environment a call runs in: the process's, or a test's own.
 pub type Env = HashMap<OsString, OsString>;

@@ -11,6 +11,12 @@ declared under the model policy (the spec
 `docs/superpowers/specs/2026-11-19-model-policy-design.md`, and Decision 9 of
 its plan).
 
+[ADR 0047](0047-a-session-starts-on-its-launch-route-apart-from-the-research-floor.md)
+amends it: the `option_defaults` a provider's section gives are the provider's
+launch default, which is the research tier only where the table gives the
+provider no launch route. What this record says of the floor's declaration
+holds for the launch default.
+
 ## Context
 
 In a city whose capacity table has the new shape, `weforge-policy apply` writes

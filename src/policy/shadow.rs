@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use crate::capacity::Env;
 
-use super::program::read_city;
+use super::program::read_city_for_apply;
 use super::resolve;
 
 /// The file in the shadow that holds the fragment's provider sections alone,
@@ -55,7 +55,7 @@ pub fn read(
     env: &Env,
 ) -> Result<(String, String), String> {
     let shadow = Shadow::make(city, fragment, bare)?;
-    read_city(&shadow.path, env).map_err(|error| {
+    read_city_for_apply(&shadow.path, env).map_err(|error| {
         format!("the city does not load with the fragment's agent entries left out either: {error}")
     })
 }

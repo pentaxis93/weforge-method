@@ -83,6 +83,9 @@ pub fn check(table: &Table, city: &Path, env: &Env) -> Findings {
         Ok((config, listed)) => {
             listing_findings(table, city, &config, &listed, &path, &mut found);
             floor_findings(city, &config, &path, &mut found);
+            for mismatch in fragment::mismatches(table, &config) {
+                found.failures.push(format!("mismatch: {mismatch}"));
+            }
             configuration_findings(table, &config, &mut found);
         }
         Err(error) if error.contains(LACKS) => found.failures.push(format!(

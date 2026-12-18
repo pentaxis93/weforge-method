@@ -29,9 +29,14 @@ pack's default, its provider tie, roles and formula, the reason it is given,
 and the model and effort each provider offers at that tier. It then prints the
 policy's `speed` and `second`, and names each agent of the city that no kind
 lists, except the hand's, which takes its kind from its charge. An unlisted
-agent runs at the research tier, on its own provider where it is Gas City's
-agent for one (see Apply), and one of a provider the table names no model on
-keeps that provider's defaults. Where gc cannot list the agents it says so
+agent starts on its launch route (see Launch routes), on its own provider where
+it is Gas City's agent for one (see Apply), and one of a provider the table
+gives no launch route and no model at the research tier keeps that provider's
+defaults. A table without `[launch]`
+starts it at the research tier. Where the table holds `[launch]`, `show` prints
+`launch provider <provider>`, then `launch <provider> <tier> <model> <effort>`
+for each provider's launch default and `launch <role> <provider> <tier> <model>
+<effort>` for each agent's route, before the unlisted agents. Where gc cannot list the agents it says so
 and prints the rest.
 
 A role that matches two or more agents of one scope, a rig or the city, is
@@ -177,11 +182,21 @@ of the city runs on a model written by hand. The owner of the city runs it
 after editing the table, after a pack update adds or removes an agent, and when
 `check` says the fragment is out of date. The pin runs it after each move of
 the pack in a city of the new shape (see `gc weforge-method pin --help`).
-It lists the city's agents, writes one entry for each at its kind's model and
-effort, and reloads softly. The fragment also holds what every session of a
-provider is given at its start: the research tier as the floor for an agent
-that names no model, the four Claude short names, and the speed and second
-model settings the table's `[policy]` makes.
+It lists the city's agents, writes one entry for each, naming its provider,
+model and effort, and reloads softly: a kind's role at its kind's model and
+effort, and any other agent at its launch route (see Launch routes). The
+fragment also holds what every session of a provider is given at its start:
+the provider's launch default as the model and effort of a session that names
+none, the research tier as the floor for the agents a session starts, the four
+Claude short names, and the speed and second model settings the table's
+`[policy]` makes. An entry whose model's id ends in an effort, as a Gemini
+slug's does, is written without an effort, since Gas City passes the effort to
+Antigravity as `--effort`, which it refuses beside such an id.
+
+`apply` waits up to five minutes for each of gc's reads of the city, `gc config
+show` and `gc agent list`, since on a loaded host they have taken close to two
+minutes and an `apply` that gave up would write nothing or put its fragment
+back.
 
 Only a reload loads the fragment into the controller: Gas City's watch on its
 files ignores everything under a `.gc` directory, where the table's directory
@@ -205,7 +220,8 @@ reload's answer. The line holds the time the reload was answered or given up;
 the time the fragment was written, as `written`, where its text changed;
 whether a reload was answered, as `loaded`; and, for each agent the city
 lists, the provider, model and effort it runs at, after the table's kinds, the
-standing assignment and any open proof. The audit holds each session to the
+standing assignment and any open proof; and each provider's research floor and
+launch default, as `floors` and `launch`. The audit holds each session to the
 newest such line before its start, and reads none that started while the
 fragment may or may not have been in force (see Audit). `route assign` and
 `route prove`, `proved` and `failed` reload the same way and write the same
@@ -216,20 +232,60 @@ the sessions after it are still held to, and the newest older one with a
 `written` whose window no older line closed, which may reach past that time.
 
 Each entry names the provider the table gives, a kind's tie or else the
-city's own, and never the provider the listing shows, which is what an earlier
-fragment left. The hand's agent is written at the research tier and names no
-provider, since a hand's kind comes from its charge. Gas City adds an agent
-named for each provider of the configuration, at the city and in every rig,
-so that `gc session new <rig>/codex` starts Codex; where no kind lists it, its
-entry keeps that provider at the research tier, and no assignment or proof
-moves it. Where the table names no model on that provider, as for a provider
-the city keeps for work started by hand, the agent has no entry and keeps the
-provider's own defaults.
+city's own for a kind's role, the launch provider for an agent no kind lists,
+and never the provider the listing shows, which is what an earlier fragment
+left. Each of a hand's templates, `weforge-method.hand` and
+`weforge-method.hand-codex`, is written at its provider's launch default, Claude's
+and Codex's, and names the pack's provider for it, `hand` or `hand-codex`, since
+a hand's kind comes from its charge and the launcher applies it. Gas City adds
+an agent named for each provider of the configuration, at the city and in every
+rig, so that `gc session new <rig>/codex` starts Codex; where no kind lists it,
+its entry keeps that provider at its launch default, and no assignment or proof
+moves it. Where the table names no model that provider's sessions could start
+on, as for a provider the city keeps for work started by hand, the agent has no
+entry and keeps the provider's own defaults.
+
+### Launch routes
+
+A table may say what a session starts on before a kind gives it a model, apart
+from the research tier (ADR 0047):
+
+```toml
+[launch]
+provider = "claude"     # where an agent no kind lists starts
+
+[launch.providers]      # each provider's launch default
+claude = { tier = "heavyweight" }
+codex = { tier = "heavyweight", effort = "medium" }
+
+[launch.agents]         # an agent no kind lists whose route differs
+"weforge-internal.field-notes" = { tier = "middleweight" }
+```
+
+A provider's launch default is its `[launch.providers]` route, the class's
+model at the class's effort or at the effort the route gives, else the research
+tier. An agent no kind lists starts on its `[launch.agents]` route, found by role
+as a kind's roles are and on its `provider` or else the launch provider, else
+on the launch provider's launch default. The launch provider is `[launch]
+provider`, else the research kind's tie, else the city's own. A hand's template
+may have a route under `[launch.agents]`, which sets its tier and effort on its
+own provider. A table
+without `[launch]` starts all of these at the research tier. The table is
+refused, at the line at fault, where `[launch]` names a provider it does not
+name, takes a tier with no model on its provider, gives an effort off the list
+or to a model whose id ends in its own, gives a provider's route a `provider`,
+gives a hand's template a `provider`, names a provider without a launch route
+or a research model as `[launch] provider`, or names in `[launch.agents]` an
+agent a kind's role or another key could also name, or Gas City's agent for a
+provider. A route on the city's own provider, which the table cannot see, and
+a route for the agent of a provider only the configuration has, are refused
+when `apply` renders them. A key of `[launch.agents]` that matches two agents of
+one scope is refused as a kind's role is.
 
 The fragment declares the Claude and Codex providers itself, each the table
 names, on Gas City's builtin of the same name. It has to: Gas City 1.5.1 merges
 an included file's provider into one that `city.toml` declares field by field
-and drops its `option_defaults`, so a floor written over a declaration in
+and drops its `option_defaults`, so a launch default written over a declaration in
 `city.toml` never reaches the provider, and an agent the fragment does not name
 starts on the harness's own defaults (Claude at effort `max` with no model,
 Codex on `gpt-5.5`). A city in the new shape therefore declares neither
@@ -247,12 +303,19 @@ A file that Gas City merges before the fragment, `city.toml` or a file its
 `include` lists ahead of the fragment, must not declare either provider, and no
 provider patch may replace one with `_replace`. Once the fragment is written,
 `apply` reads the configuration Gas City resolves from it. Where a provider
-lacks the fragment's floor there, `apply` still loads the fragment, so that
+lacks the fragment's launch default there, `apply` still loads the fragment, so that
 every agent it names runs at its entry, names the provider and the file that
 declares it ahead of the fragment, where one does, on standard error, and
 exits `1`. Where `gc` cannot show the configuration with the fragment written,
 the city may no longer load, so `apply` puts back the fragment the city last
-loaded, reloads nothing and exits `1`.
+loaded, reloads nothing and exits `1`. Where that configuration starts an agent
+on a model its provider cannot run, its provider followed through its bases to
+the builtin it rests on being another than the one the table names the model
+under, as when a patch of `city.toml` gives an agent Codex and the fragment a
+Claude model, `apply` names each such agent on standard error as `policy:
+<agent> would start provider <provider> (<builtin>) on model <model>, which the
+table names under <provider>`, puts back the fragment the city last loaded,
+reloads nothing and exits `1`. A model the table does not name is not judged.
 The fragment declares a provider only while the table names its models, so a
 table that drops one while `city.toml`, or a file it includes, still patches it
 would leave the patch with no provider, and Gas City would stop loading the
@@ -260,9 +323,9 @@ city. `apply` refuses such a table where the patch is in a file it can read,
 and writes nothing.
 
 `apply` prints `wrote: <path>` and `reloaded: soft`, and `unlisted: <agent>`
-for each agent no kind lists, which runs at the research tier, or `unlisted:
-<agent> keeps Gas City's defaults, as capacity.toml names no model on
-<provider>` for an agent of such a provider.
+for each agent no kind lists, which starts on its launch route, or `unlisted:
+<agent> keeps Gas City's defaults, as capacity.toml gives <provider> no launch
+route and no model at the research tier` for an agent of such a provider.
 
 A fragment that names an agent the configuration has since lost stops every
 command that loads the city, `gc config show` and `gc agent list` among them.
@@ -313,11 +376,13 @@ for an agent the listing lacks, which stops every command that loads the city;
 second` allows, or one the table does not name) and `force`
 (`CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is set anywhere in the configuration) and
 `floor` (the configuration gives a provider the fragment declares another model
-or effort than the fragment's floor, or none, so an agent the fragment does not
+or effort than the fragment's launch default, or none, so an agent the fragment does not
 name starts there; a declaration of that provider in `city.toml`, or in a file
 included ahead of the fragment, is the usual cause, and the finding names it)
 and `provider-patch` (`city.toml`, or a file it includes, patches a provider
-the fragment would not declare, so `apply` refuses to write it).
+the fragment would not declare, so `apply` refuses to write it) and `mismatch`
+(an agent of the configuration would start on a model its provider cannot run,
+as `apply` refuses it).
 Exit `0` is level, `1` a warning, `2` a failure.
 
 ## Audit
@@ -363,14 +428,16 @@ the line of a harness it started later. Failing that, a hand is held to what
 the `applied` line gave the agents of its recorded kind on its provider, and is
 `unread` where that line shows no agent of that kind, or its agents disagree, or
 the Mayor moved the hand, since the move cannot then be told from today's
-table. Any other session is held to its entry in the `applied` line, or to the
-research tier where nothing lists it. A subagent is held to the `agent` line
+table. Any other session is held to its entry in the `applied` line, or, where
+the line does not name it, to its provider's launch default as the line's
+`launch` holds it, or the research tier where the line holds none. A subagent is held to the `agent` line
 its call joins, by `tool_use_id` for Claude and by `task_name` and `agent_path`
 for Codex, and a workflow's agent to the research tier.
 
 The research tier is read as the `applied` line held it, never from today's
-table: it is the model and effort that line gave the agents of the research
-kind on the session's provider. A later change of the table, up or down,
+table: it is the line's `floors` for the session's provider, or, in a line
+written before it held them, the model and effort that line gave the agents of
+the research kind on the session's provider. A later change of the table, up or down,
 changes no finding of a session that started before it. Where the line shows no
 such agent, or those agents disagree, the research tier of that time is not
 known: a session that falls back to it is `unread`, and so is a session with

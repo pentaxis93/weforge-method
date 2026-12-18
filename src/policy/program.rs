@@ -288,15 +288,19 @@ fn show(table: &Table, city: &Path, env: &Env) -> i32 {
         println!("speed {}", policy.speed);
         println!("second {}", policy.second);
     }
+    // The configuration's providers say which agents are Gas City's own for a
+    // provider; where gc cannot show it, none is taken for one.
+    let providers = listing.as_ref().ok().and_then(|_| {
+        let workspace = resolve::city_provider(city).ok()?;
+        let config = gc(city, env, &["config", "show", "--json"]).ok()?;
+        Providers::from_config(&workspace, &config.stdout).ok()
+    });
+    if let Err(error) = show_launch(table, city, providers.as_ref()) {
+        eprintln!("policy: {error}");
+        return 1;
+    }
     match listing {
         Ok(names) => {
-            // The configuration's providers say which agents are Gas City's
-            // own for a provider; where gc cannot show it, none is taken for
-            // one.
-            let providers = resolve::city_provider(city).ok().and_then(|workspace| {
-                let config = gc(city, env, &["config", "show", "--json"]).ok()?;
-                Providers::from_config(&workspace, &config.stdout).ok()
-            });
             for name in names
                 .iter()
                 .map(|name| rig_removed(name))
@@ -322,14 +326,83 @@ fn unpoliced<'a>(table: &Table, providers: Option<&Providers>, name: &'a str) ->
         .filter(|provider| fragment::policed(table, provider).is_ok_and(|policed| !policed))
 }
 
-/// What an agent no kind lists runs: the research tier, on its own provider
+/// Print where a session starts before a kind gives it a model: the
+/// provider an agent no kind lists starts on, each provider's launch default
+/// and each agent's launch route, where the table writes `[launch]`.
+fn show_launch(table: &Table, city: &Path, providers: Option<&Providers>) -> Result<(), String> {
+    let launch = &table.launch;
+    if launch.provider.is_none() && launch.providers.is_empty() && launch.agents.is_empty() {
+        return Ok(());
+    }
+    // The city's own provider is read only where the table names none.
+    let tie = table
+        .kinds
+        .get("research")
+        .and_then(|entry| entry.provider.as_ref());
+    let provider = match launch.provider.as_ref().or(tie) {
+        Some(provider) => provider.clone(),
+        None => resolve::launch_provider(table, &resolve::city_provider(city)?),
+    };
+    println!("launch provider {provider}");
+    for name in table.providers.keys() {
+        if fragment::policed(table, name)? {
+            let start = resolve::launch_default(table, name)?;
+            println!(
+                "launch {name} {} {} {}",
+                tier_name(start.tier),
+                start.model,
+                start.effort
+            );
+        }
+    }
+    for role in launch.agents.keys() {
+        // Gas City's agent for a provider keeps that provider, as `apply`
+        // refuses a route for one the table does not name.
+        if providers.is_some_and(|providers| providers.names.contains(role)) {
+            return Err(format!(
+                "[launch.agents] names {role}, Gas City's agent for provider {role}, which \
+                 starts on that provider's launch default"
+            ));
+        }
+        // A hand's template keeps its own provider.
+        let on = if is_hand_template(role) {
+            super::hand_base(role)
+        } else {
+            &provider
+        };
+        if let Some(start) = resolve::launch_route(table, role, on) {
+            let start = start?;
+            println!(
+                "launch {role} {} {} {} {}",
+                start.provider,
+                tier_name(start.tier),
+                start.model,
+                start.effort
+            );
+        }
+    }
+    Ok(())
+}
+
+/// What an agent no kind lists runs: its launch route, on its own provider
 /// where it is Gas City's agent for one, else that provider's own defaults.
+/// A table without `[launch]` starts it at the research tier.
 pub(super) fn unlisted_runs(table: &Table, providers: Option<&Providers>, name: &str) -> String {
+    let launch = &table.launch;
     match unpoliced(table, providers, name) {
         Some(provider) => {
-            format!("keeps Gas City's defaults, as capacity.toml names no model on {provider}")
+            format!(
+                "keeps Gas City's defaults, as capacity.toml gives {provider} no launch route \
+                 and no model at the research tier"
+            )
         }
-        None => "runs at the research tier".to_owned(),
+        None if launch.provider.is_none()
+            && launch.providers.is_empty()
+            && launch.agents.is_empty() =>
+        {
+            "runs at the research tier".to_owned()
+        }
+        None => "starts on its launch route".to_owned(),
     }
 }
 
@@ -363,6 +436,17 @@ pub(super) fn rig_removed(qualified: &str) -> &str {
 /// Run `gc --city <city> <args>` and return what it printed.
 pub(super) fn gc(city: &Path, env: &Env, args: &[&str]) -> Result<Output, String> {
     gc_command(city, env, args).map_err(|error| error.to_string())
+}
+
+/// How long `apply` waits for gc to read the city. On a loaded host `gc
+/// config show` has taken close to two minutes, and an `apply` that gives up
+/// first writes nothing or puts its fragment back, so it waits as a reload
+/// does; `show` and `check` keep the shorter bound a pack check needs.
+const APPLY_READ: Duration = Duration::from_secs(300);
+
+/// `gc` for `apply`, bounded by [`APPLY_READ`].
+fn gc_apply(city: &Path, env: &Env, args: &[&str]) -> Result<Output, String> {
+    gc_bounded(city, env, args, APPLY_READ).map_err(|error| error.to_string())
 }
 
 /// `gc`, with its failure as the command's, so that its status and words can
@@ -404,6 +488,19 @@ pub(super) const LACKS: &str = "not found in merged config";
 /// What `apply` reads of the city: `gc config show --json` and
 /// `gc agent list --json`, as their output.
 pub(super) fn read_city(city: &Path, env: &Env) -> Result<(String, String), String> {
+    read_city_with(city, env, gc)
+}
+
+/// [`read_city`] with `apply`'s longer bound.
+pub(super) fn read_city_for_apply(city: &Path, env: &Env) -> Result<(String, String), String> {
+    read_city_with(city, env, gc_apply)
+}
+
+fn read_city_with(
+    city: &Path,
+    env: &Env,
+    gc: fn(&Path, &Env, &[&str]) -> Result<Output, String>,
+) -> Result<(String, String), String> {
     let config = gc(city, env, &["config", "show", "--json"])
         .map_err(|error| format!("gc cannot show the configuration: {error}"))?;
     let listed = gc(city, env, &["agent", "list", "--json"])
@@ -449,7 +546,7 @@ fn apply_fragment(table: &Table, city: &Path, env: &Env) -> Result<(), String> {
         ));
     }
     let mut mended = false;
-    let (config, listed) = match read_city(city, env) {
+    let (config, listed) = match read_city_for_apply(city, env) {
         Ok(read) => read,
         Err(error) if error.contains(LACKS) => {
             // Every command that loads the city fails on the stale entry,
@@ -477,6 +574,7 @@ fn apply_fragment(table: &Table, city: &Path, env: &Env) -> Result<(), String> {
     }
     let whole = fragment::render(table, &state, &listing, &providers)?;
     let held = fragment::applied(table, &state, &listing, &providers)?;
+    let starts = fragment::starts(table, &providers)?;
     // The fragment as it stood, the stale one in a mend, which goes back
     // where the whole does not load, so that the city is left as it was.
     let previous = fs::read(&path).ok();
@@ -492,7 +590,7 @@ fn apply_fragment(table: &Table, city: &Path, env: &Env) -> Result<(), String> {
     // unnamed agent starts on, whatever gave it, so it is read at once, before
     // the reload that can fail or overrun its bound, and the city's own files
     // name the likely cause of a floor it lacks.
-    let loaded = match gc(city, env, &["config", "show", "--json"]) {
+    let loaded = match gc_apply(city, env, &["config", "show", "--json"]) {
         Ok(loaded) => loaded.stdout,
         Err(error) => {
             // A city that no longer loads, from a cause the files read here
@@ -507,12 +605,32 @@ fn apply_fragment(table: &Table, city: &Path, env: &Env) -> Result<(), String> {
             ));
         }
     };
+    // An agent left on a model its provider cannot run would fail at its
+    // next start, so such a fragment is never loaded: the one the city last
+    // loaded goes back, and nothing is reloaded.
+    let mismatched = fragment::mismatches(table, &loaded);
+    if !mismatched.is_empty() {
+        for mismatch in &mismatched {
+            eprintln!("policy: {mismatch}");
+        }
+        match &previous {
+            Some(previous) => routes::atomic(&path, previous)?,
+            None => fs::remove_file(&path)
+                .map_err(|error| format!("cannot remove {}: {error}", path.display()))?,
+        }
+        return Err(format!(
+            "{} agent(s) would start on a model their provider cannot run, so the fragment \
+             the city last loaded is restored and nothing is reloaded; give each its provider \
+             and model in the table, or remove the city's patch that sets one without the other",
+            mismatched.len()
+        ));
+    }
     let lost: Vec<String> = fragment::floor_gaps(&whole, &loaded)
         .into_iter()
         .map(|gap| {
             eprintln!(
                 "policy: the configuration gives provider {} model {} and effort {}, not the \
-                 fragment's floor of model {} and effort {}, so an agent the fragment does \
+                 fragment's launch default of model {} and effort {}, so an agent the fragment does \
                  not name starts there: {}",
                 gap.provider,
                 gap.given.0,
@@ -556,7 +674,7 @@ fn apply_fragment(table: &Table, city: &Path, env: &Env) -> Result<(), String> {
     // started between the write and that answer, or after a write no answer
     // followed, to either policy. A line that cannot be written is an error,
     // never a policy written that the audit has no record of.
-    record::applied(&dir, held, written, loaded, now).map_err(|error| {
+    record::applied(&dir, held, starts, written, loaded, now).map_err(|error| {
         format!("the fragment is written and the audit's record of it cannot be: {error}")
     })?;
     println!("recorded: applied");
@@ -585,7 +703,7 @@ fn apply_fragment(table: &Table, city: &Path, env: &Env) -> Result<(), String> {
     if lost.is_empty() {
         Ok(())
     } else {
-        Err("the fragment is loaded and the providers' floor is not in force".into())
+        Err("the fragment is loaded and the providers' launch defaults are not in force".into())
     }
 }
 

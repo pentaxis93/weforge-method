@@ -1322,6 +1322,49 @@ fn apply_restores_the_fragment_the_city_last_loaded_where_the_written_one_does_n
 }
 
 #[test]
+fn apply_restores_the_fragment_and_reloads_nothing_where_an_agent_could_not_start() {
+    // A patch of the city's own gives an agent Codex and the fragment, merged
+    // after it, gives that agent a Claude model: Codex cannot run it.
+    let mut city = Apply::new();
+    fs::create_dir_all(city.routes().parent().unwrap()).unwrap();
+    fs::write(city.routes(), "# the fragment the city loads\n").unwrap();
+    city.config(&BOTH);
+    city.listing(&AGENTS.map(|agent| (agent, "claude")));
+    let mut loaded = city.loaded();
+    loaded["config"]["Workspace"] = json!({"Provider": "claude"});
+    loaded["config"]["Agents"] = json!([
+        {"Dir": "", "Name": "hand", "Provider": "codex",
+         "OptionDefaults": {"model": "claude-sonnet-5-5", "effort": "high"}},
+        {"Dir": "", "Name": "mayor", "Provider": "claude",
+         "OptionDefaults": {"model": "claude-opus-5-5", "effort": "high"}},
+    ]);
+    city.answer(
+        &["config", "show", "--json"],
+        json!({"stdout": loaded.to_string()}),
+    );
+    city.reload();
+    let output = city.run();
+    assert_eq!(output.status.code(), Some(1), "{}", text(&output));
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(
+        stderr.contains("hand would start provider codex (codex) on model claude-sonnet-5-5"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("mayor"), "{stderr}");
+    assert_eq!(
+        fs::read_to_string(city.routes()).unwrap(),
+        "# the fragment the city loads\n"
+    );
+    assert!(
+        !city
+            .calls()
+            .contains(&call(&["reload", "--soft", "--timeout", "5m"])),
+        "{:?}",
+        city.calls()
+    );
+}
+
+#[test]
 fn a_mend_whose_shadow_does_not_load_writes_nothing() {
     // A patch the program cannot read can name a provider the provider
     // sections no longer declare, so the city does not load with the
@@ -1895,7 +1938,7 @@ fn apply_says_what_an_agent_of_a_provider_the_table_names_no_model_on_runs() {
     assert!(lines.contains(&"unlisted: codex"), "{stdout}");
     assert!(
         lines.contains(
-            &"unlisted: antigravity keeps Gas City's defaults, as capacity.toml names no model on antigravity"
+            &"unlisted: antigravity keeps Gas City's defaults, as capacity.toml gives antigravity no launch route and no model at the research tier"
         ),
         "{stdout}"
     );

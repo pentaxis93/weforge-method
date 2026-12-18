@@ -445,11 +445,27 @@ fn unanimous(
 /// have raised or lowered it since, so a line with no such agent, or whose
 /// such agents disagree, is none and the audit says it could not read.
 fn research_at(table: &Table, applied: &Value, provider: &str) -> Option<Allowed> {
+    // A line that records the floors is read for them alone: a provider it
+    // gives none has none, and its agents' routes are launch routes.
+    if applied.get("floors").is_some() {
+        return recorded(applied, "floors", provider);
+    }
     let (model, effort) = unanimous(applied, provider, |name| kind_of(table, name) == "research")?;
     Some(Allowed {
         kind: "research".into(),
         model,
         effort,
+    })
+}
+
+/// What the line records for `provider` under `key`, `floors` or `launch`,
+/// as research's allowance. A line written before it held them has none.
+fn recorded(applied: &Value, key: &str, provider: &str) -> Option<Allowed> {
+    let start = applied.get(key)?.get(provider)?;
+    Some(Allowed {
+        kind: "research".into(),
+        model: text(&start["model"])?.to_owned(),
+        effort: text(&start["effort"])?.to_owned(),
     })
 }
 
@@ -508,7 +524,8 @@ fn ran_under_policy(policy: &[Value], last: Option<Utc>, cutoff: Utc) -> bool {
 
 /// What `applied` let the session run: what the launcher let it start as,
 /// else a hand's kind as the line held it, else its agent's entry in the line,
-/// else the research tier as the line held it.
+/// else its provider's launch default, or the research tier, as the line held
+/// it.
 fn allowed_for(
     table: &Table,
     city: &Path,
@@ -544,7 +561,14 @@ fn allowed_for(
             effort: text(&agent["effort"]).unwrap_or_default().to_owned(),
         }));
     }
-    Ok(match research_at(table, applied, &session.provider) {
+    // An agent the line does not name started on its provider's launch
+    // default, where the line records one, else on the research tier.
+    let started = if applied.get("launch").is_some() {
+        recorded(applied, "launch", &session.provider)
+    } else {
+        research_at(table, applied, &session.provider)
+    };
+    Ok(match started {
         Some(allowed) => Standing::Allowed(allowed),
         None => Standing::Unknown,
     })

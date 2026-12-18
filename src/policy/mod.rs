@@ -167,6 +167,26 @@ pub fn is_hand_template(template: &str) -> bool {
     matches_role("hand", name) || matches_role("hand-codex", name)
 }
 
+/// The provider a hand's template starts its harness on: Codex for the Codex
+/// hand's, Claude for the hand's.
+pub fn hand_base(template: &str) -> &'static str {
+    let name = template.rsplit('/').next().unwrap_or(template);
+    if matches_role("hand-codex", name) {
+        "codex"
+    } else {
+        "claude"
+    }
+}
+
+/// Whether a model's id names its own effort as its last part, as a Gemini
+/// slug such as `gemini-4-neon-high` does. Antigravity refuses `--effort`
+/// beside such a slug, so no effort option is written for it.
+pub fn carries_effort(model: &str) -> bool {
+    model
+        .rsplit_once('-')
+        .is_some_and(|(_, last)| EFFORTS.contains(&last))
+}
+
 /// Whether a role matches an agent. The agent is named with its rig removed,
 /// and a role matches it when it is the name or the name once its binding is
 /// removed too: `dog` matches `bd.dog`, and `hand` matches
@@ -174,6 +194,9 @@ pub fn is_hand_template(template: &str) -> bool {
 pub fn matches_role(role: &str, agent: &str) -> bool {
     role == agent || agent.split_once('.').is_some_and(|(_, rest)| rest == role)
 }
+
+/// What an ambiguity names in place of a kind for a key of `[launch.agents]`.
+pub const LAUNCH_AGENTS: &str = "[launch.agents]";
 
 /// A role that matches more than one agent of one scope, the rig or the city.
 #[derive(Debug, PartialEq, Eq)]
@@ -192,11 +215,14 @@ impl std::fmt::Display for Ambiguity {
             .scope
             .as_deref()
             .map_or_else(|| "the city".to_owned(), |rig| format!("the rig {rig}"));
+        let names = if self.kind == LAUNCH_AGENTS {
+            format!("{LAUNCH_AGENTS} names {}", self.role)
+        } else {
+            format!("kind {} lists role {}", self.kind, self.role)
+        };
         write!(
             f,
-            "kind {} lists role {} which matches more than one agent of {scope}: {}",
-            self.kind,
-            self.role,
+            "{names} which matches more than one agent of {scope}: {}",
             self.agents.join(" ")
         )
     }
@@ -207,8 +233,17 @@ impl std::fmt::Display for Ambiguity {
 /// the city's has no rig. The same name in two scopes is two agents.
 pub fn ambiguous_roles(table: &Table, agents: &[String]) -> Vec<Ambiguity> {
     let mut found = Vec::new();
-    for (kind, entry) in &table.kinds {
-        for role in &entry.roles {
+    // A key of `[launch.agents]` names agents as a role does.
+    let launch = std::iter::once((
+        LAUNCH_AGENTS,
+        table.launch.agents.keys().collect::<Vec<_>>(),
+    ));
+    let kinds = table
+        .kinds
+        .iter()
+        .map(|(kind, entry)| (kind.as_str(), entry.roles.iter().collect::<Vec<_>>()));
+    for (kind, roles) in kinds.chain(launch) {
+        for role in roles {
             let mut by_scope: BTreeMap<Option<&str>, Vec<&String>> = BTreeMap::new();
             for qualified in agents {
                 let (scope, name) = match qualified.split_once('/') {
@@ -222,7 +257,7 @@ pub fn ambiguous_roles(table: &Table, agents: &[String]) -> Vec<Ambiguity> {
             for (scope, matching) in by_scope {
                 if matching.len() > 1 {
                     found.push(Ambiguity {
-                        kind: kind.clone(),
+                        kind: kind.to_owned(),
                         role: role.clone(),
                         scope: scope.map(str::to_owned),
                         agents: matching.into_iter().cloned().collect(),

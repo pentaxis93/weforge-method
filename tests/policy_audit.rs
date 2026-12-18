@@ -1663,6 +1663,75 @@ fn a_line_that_does_not_show_the_research_tier_leaves_what_needs_it_unread() {
     );
 }
 
+/// An `applied` line of a table with `[launch]`: its research-kind agents
+/// start on their launch routes and disagree, and the line holds the research
+/// floor and the launch default apart.
+fn applied_launch() -> Value {
+    json!({"at": APPLIED, "door": "applied", "agents": [
+        {"agent": AGENT, "provider": "claude",
+         "model": "claude-sonnet-test", "effort": "high"},
+        {"agent": SCOUT, "provider": "claude",
+         "model": "claude-opus-test", "effort": "xhigh"},
+        {"agent": "weforge-method/gc.notes", "provider": "claude",
+         "model": "claude-sonnet-test", "effort": "high"}],
+        "floors": {"claude": {"model": "claude-haiku-test", "effort": "medium"}},
+        "launch": {"claude": {"model": "claude-opus-test", "effort": "xhigh"}}})
+}
+
+#[test]
+fn a_workflow_agent_is_held_to_the_floor_the_line_records_beside_its_launch_routes() {
+    let city = flow_city(&[applied_launch()], "claude-sonnet-test", "high");
+    assert_eq!(
+        city.report(),
+        above_research_report("claude-sonnet-test", "high")
+    );
+}
+
+#[test]
+fn a_line_with_floors_that_gives_a_provider_none_leaves_its_floor_unread() {
+    // The line's research-kind agents on claude agree on their launch route;
+    // it is not the floor, which the line gives claude none of.
+    let mut line = applied_launch();
+    line["agents"].as_array_mut().unwrap().pop();
+    line["floors"] = json!({"codex": {"model": "gpt-light-test", "effort": "medium"}});
+    let city = flow_city(&[line], "claude-opus-test", "xhigh");
+    assert_eq!(
+        city.report(),
+        [
+            format!("unread: {ALIAS}"),
+            "audit: 0 findings, 0 person, 1 unread".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn an_agent_the_line_does_not_name_is_held_to_its_providers_launch_default() {
+    let unnamed = |model: &str, effort: &str| {
+        let mut city = City::new();
+        city.policy(&[applied_launch()]);
+        city.lists(
+            "new",
+            "weforge-method/gc.new",
+            "weforge-method/gc.new-1",
+            "claude",
+            STARTED,
+        );
+        city.claude("new", &[assistant("2026-11-26T09:05:00Z", model, effort)]);
+        city.report()
+    };
+    assert_eq!(
+        unnamed("claude-opus-test", "xhigh"),
+        ["audit: 0 findings, 0 person, 0 unread"]
+    );
+    assert_eq!(
+        unnamed("claude-opus-test", "max"),
+        [
+            "finding: weforge-method/gc.new-1 above its effort let through as research ran claude-opus-test@max",
+            "audit: 1 findings, 0 person, 0 unread",
+        ]
+    );
+}
+
 #[test]
 fn research_agents_that_disagree_in_the_line_leave_the_research_tier_unread() {
     let mut line = applied_research(APPLIED, "claude-haiku-test", "medium");

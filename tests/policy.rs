@@ -461,6 +461,36 @@ fn show_prints_each_kind_with_its_tier_then_names_what_no_kind_lists() {
 }
 
 #[test]
+fn show_prints_the_launch_routes_a_hands_template_on_its_own_provider() {
+    let table = format!(
+        "{POLICY_TABLE}\n[launch]\nprovider = \"claude\"\n\n[launch.providers]\n\
+         codex = {{ tier = \"heavyweight\", effort = \"medium\" }}\n\n[launch.agents]\n\
+         \"weforge-method.hand-codex\" = {{ tier = \"middleweight\" }}\n"
+    );
+    let lines = PolicyCity::new(&table).lines(&["show"]);
+    let launch: Vec<&Vec<String>> = lines
+        .iter()
+        .filter(|line| line.first().is_some_and(|word| word == "launch"))
+        .collect();
+    let words = |text: &str| -> Vec<String> { text.split(' ').map(str::to_owned).collect() };
+    assert!(
+        launch.contains(&&words("launch provider claude")),
+        "{lines:?}"
+    );
+    assert!(
+        launch.contains(&&words("launch codex heavyweight gpt-6.1-sol medium")),
+        "{lines:?}"
+    );
+    // The Codex hand's template keeps Codex, whatever the launch provider.
+    assert!(
+        launch.contains(&&words(
+            "launch weforge-method.hand-codex codex middleweight gpt-6.1-terra high"
+        )),
+        "{lines:?}"
+    );
+}
+
+#[test]
 fn show_refuses_a_role_that_matches_two_agents_of_one_scope() {
     // The role `dog` matches `bd.dog` and `gc.dog` of the rig `alpha`.
     let mut city = PolicyCity::new(POLICY_TABLE);
@@ -477,6 +507,22 @@ fn show_refuses_a_role_that_matches_two_agents_of_one_scope() {
         );
     }
     assert!(output.stdout.is_empty(), "{:?}", output.stdout);
+}
+
+#[test]
+fn show_refuses_a_launch_route_that_matches_two_agents_of_one_scope() {
+    let table = format!("{POLICY_TABLE}\n[launch.agents]\nscout = {{ tier = \"heavyweight\" }}\n");
+    let mut city = PolicyCity::new(&table);
+    city.agents = listing(&["mayor", "alpha/gc.scout", "alpha/bd.scout"]);
+    let output = city.run(&["show"]);
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains(
+            "[launch.agents] names scout which matches more than one agent of the rig alpha"
+        ),
+        "{stderr}"
+    );
 }
 
 #[test]
@@ -787,6 +833,26 @@ fn check_fails_a_provider_the_configuration_gives_no_floor_the_fragment_declares
     }));
     let lines = city.found(2, 0, 1);
     assert!(lines[0].starts_with("floor: "), "{lines:?}");
+}
+
+#[test]
+fn check_fails_an_agent_whose_provider_cannot_run_its_model() {
+    let mut city = CheckCity::new();
+    let mut config = city.loaded();
+    config["config"]["Providers"]["codex"] = json!({"Base": "builtin:codex"});
+    config["config"]["Agents"] = json!([
+        {"Dir": "", "Name": "mayor", "Provider": "codex",
+         "OptionDefaults": {"model": "claude-opus-5-5", "effort": "high"}},
+    ]);
+    city.config = config;
+    let found = city.found(2, 0, 1);
+    assert_eq!(
+        found,
+        [
+            "mismatch: mayor would start provider codex (codex) on model claude-opus-5-5, \
+          which the table names under claude"
+        ]
+    );
 }
 
 #[test]

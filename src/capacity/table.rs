@@ -80,6 +80,37 @@ pub struct KindEntry {
     pub formula: Option<String>,
 }
 
+/// What a session starts on before a kind gives it a model, apart from the
+/// research tier, which stays every provider's floor for the agents a session
+/// starts. A table that leaves it out, or leaves a provider out of it, starts
+/// such a session at the research tier.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Launch {
+    /// The provider an agent starts on where the table neither lists it in a
+    /// kind nor names it below, in place of the city's own provider.
+    pub provider: Option<String>,
+    /// Each provider's launch default: what its own agent, a hand's template
+    /// and an agent no kind lists start on.
+    #[serde(default)]
+    pub providers: BTreeMap<String, LaunchRoute>,
+    /// The agents no kind lists that start somewhere other than their
+    /// provider's launch default, each by a role as a kind lists one.
+    #[serde(default)]
+    pub agents: BTreeMap<String, LaunchRoute>,
+}
+
+/// One launch route: a tier, the provider it is on where the entry names one,
+/// and an effort in place of the class's own.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LaunchRoute {
+    /// Only an agent's route names a provider; a provider's is its own.
+    pub provider: Option<String>,
+    pub tier: Class,
+    pub effort: Option<String>,
+}
+
 /// The shape a table takes: today's groups, or the policy's kinds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Shape {
@@ -129,6 +160,9 @@ pub struct Table {
     /// pack's default.
     #[serde(default)]
     pub kinds: BTreeMap<String, KindEntry>,
+    /// What a session starts on before a kind gives it a model.
+    #[serde(default)]
+    pub launch: Launch,
 }
 
 /// The table read again for the byte offsets of what a refusal names.
@@ -143,10 +177,28 @@ struct Spans {
     policy: Option<PolicySpan>,
     #[serde(default)]
     kinds: BTreeMap<Spanned<String>, KindSpan>,
+    launch: Option<LaunchSpan>,
+}
+
+#[derive(Deserialize)]
+struct LaunchSpan {
+    provider: Option<Spanned<String>>,
+    #[serde(default)]
+    providers: BTreeMap<Spanned<String>, Spanned<RouteSpan>>,
+    #[serde(default)]
+    agents: BTreeMap<Spanned<String>, Spanned<RouteSpan>>,
+}
+
+#[derive(Deserialize)]
+struct RouteSpan {
+    provider: Option<Spanned<String>>,
+    tier: Spanned<Class>,
+    effort: Option<Spanned<String>>,
 }
 
 #[derive(Deserialize)]
 struct EffortSpan {
+    id: Option<String>,
     effort: Option<Spanned<String>>,
 }
 
@@ -275,6 +327,12 @@ fn check_shape(table: &Table, text: &str, path: &Path) -> Result<(), String> {
             "[kinds.*] needs [policy], which marks the table's new shape".into(),
         );
     }
+    if spans.launch.is_some() && !has_policy {
+        return at(
+            header_line(text, "launch"),
+            "[launch] needs [policy], which marks the table's new shape".into(),
+        );
+    }
     if !has_policy && spans.groups.is_none() {
         return at(
             0,
@@ -304,7 +362,22 @@ fn check_shape(table: &Table, text: &str, path: &Path) -> Result<(), String> {
                         ),
                     );
                 }
-                Some(_) => {}
+                Some(effort) => {
+                    // A slug that names its effort is run at that effort,
+                    // whatever the class says.
+                    let id = entry.get_ref().id.as_deref().unwrap_or_default();
+                    if policy::carries_effort(id)
+                        && !id.ends_with(&format!("-{}", effort.get_ref()))
+                    {
+                        return at(
+                            effort.span().start,
+                            format!(
+                                "class {class:?} for {provider} names effort {:?}, and its model {id} names another",
+                                effort.get_ref()
+                            ),
+                        );
+                    }
+                }
             }
         }
     }
@@ -412,18 +485,178 @@ fn check_shape(table: &Table, text: &str, path: &Path) -> Result<(), String> {
             _ => {}
         }
     }
+    match &spans.launch {
+        Some(launch) => check_launch(table, launch, &seen, &at),
+        None => Ok(()),
+    }
+}
+
+/// Refuse a `[launch]` the renderer could not write whole: a provider the
+/// table does not name, a tier with no model on its provider, an effort off
+/// the list, a provider's route that names a provider, and an agent a kind
+/// lists or a hand's template given a provider of its own.
+fn check_launch(
+    table: &Table,
+    launch: &LaunchSpan,
+    listed: &BTreeMap<&str, &str>,
+    at: &dyn Fn(usize, String) -> Result<(), String>,
+) -> Result<(), String> {
+    let named = |provider: &Spanned<String>, what: &str| {
+        if table.providers.contains_key(provider.get_ref()) {
+            Ok(())
+        } else {
+            at(
+                provider.span().start,
+                format!(
+                    "{what} names {}, a provider the table does not name",
+                    provider.get_ref()
+                ),
+            )
+        }
+    };
+    let effort = |route: &RouteSpan, provider: Option<&str>| match &route.effort {
+        Some(effort) if !policy::EFFORTS.contains(&effort.get_ref().as_str()) => at(
+            effort.span().start,
+            format!(
+                "effort {:?} is not one of {}",
+                effort.get_ref(),
+                policy::EFFORTS.join(", ")
+            ),
+        ),
+        Some(effort) => {
+            let model = provider.and_then(|provider| {
+                policy::resolve::model_at(table, *route.tier.get_ref(), provider)
+            });
+            match model {
+                Some(model) if policy::carries_effort(&model.id) => at(
+                    effort.span().start,
+                    format!(
+                        "effort {:?} cannot be given to {}, whose id names its effort",
+                        effort.get_ref(),
+                        model.id
+                    ),
+                ),
+                _ => Ok(()),
+            }
+        }
+        None => Ok(()),
+    };
+    let holds = |route: &RouteSpan, provider: &str, what: &str| {
+        let class = *route.tier.get_ref();
+        if policy::resolve::model_at(table, class, provider).is_some() {
+            Ok(())
+        } else {
+            at(
+                route.tier.span().start,
+                format!("{what} takes the {class:?} tier, which has no model on {provider}"),
+            )
+        }
+    };
+    for (provider, route) in &launch.providers {
+        named(provider, "[launch.providers]")?;
+        let what = format!("the launch route of {}", provider.get_ref());
+        if let Some(own) = &route.get_ref().provider {
+            return at(
+                own.span().start,
+                format!("{what} names a provider; a provider's route is on itself"),
+            );
+        }
+        holds(route.get_ref(), provider.get_ref(), &what)?;
+        effort(route.get_ref(), Some(provider.get_ref()))?;
+    }
+    // Where an agent's route names no provider it is on the launch provider:
+    // `[launch] provider`, else the research kind's tie. The city's own
+    // provider, the last resort, is not the table's to know, so a route on it
+    // is checked when the fragment is rendered.
+    let research_tie = table
+        .kinds
+        .get("research")
+        .and_then(|entry| entry.provider.as_deref());
+    if let Some(provider) = &launch.provider {
+        named(provider, "[launch] provider")?;
+        let name = provider.get_ref().as_str();
+        let starts = launch.providers.keys().any(|key| key.get_ref() == name)
+            || policy::resolve::tier_of(table, "research")
+                .is_ok_and(|(tier, _, _)| policy::resolve::model_at(table, tier, name).is_some());
+        if !starts {
+            return at(
+                provider.span().start,
+                format!(
+                    "[launch] provider names {name}, which has neither a launch route nor a \
+                     model at the research tier"
+                ),
+            );
+        }
+    }
+    let overlap = |a: &str, b: &str| policy::matches_role(a, b) || policy::matches_role(b, a);
+    let keys: Vec<&str> = launch
+        .agents
+        .keys()
+        .map(|key| key.get_ref().as_str())
+        .collect();
+    for (role, route) in &launch.agents {
+        let name = role.get_ref().as_str();
+        let what = format!("the launch route of {name}");
+        if let Some((listed_role, kind)) = listed.iter().find(|(listed, _)| overlap(listed, name)) {
+            return at(
+                role.span().start,
+                format!("{name} matches role {listed_role} of kind {kind}, which gives its route"),
+            );
+        }
+        if let Some(other) = keys
+            .iter()
+            .find(|other| **other != name && overlap(other, name))
+        {
+            return at(
+                role.span().start,
+                format!("{name} and {other} in [launch.agents] can name one agent"),
+            );
+        }
+        if table.providers.contains_key(name) {
+            return at(
+                role.span().start,
+                format!(
+                    "{name} is Gas City's agent for a provider, which starts on its \
+                     [launch.providers] route"
+                ),
+            );
+        }
+        let on = if let Some(provider) = &route.get_ref().provider {
+            if policy::is_hand_template(name) {
+                return at(
+                    provider.span().start,
+                    format!("{what} names a provider; a hand's template keeps its own"),
+                );
+            }
+            named(provider, &what)?;
+            Some(provider.get_ref().as_str())
+        } else if policy::is_hand_template(name) {
+            Some(policy::hand_base(name))
+        } else {
+            launch
+                .provider
+                .as_ref()
+                .map(|provider| provider.get_ref().as_str())
+                .or(research_tie)
+        };
+        if let Some(provider) = on {
+            holds(route.get_ref(), provider, &what)?;
+        }
+        effort(route.get_ref(), on)?;
+    }
     Ok(())
 }
 
 /// The offset of the first line that writes `groups` or a `[groups.*]` table.
 fn groups_line(text: &str) -> usize {
+    header_line(text, "groups")
+}
+
+/// The offset of the first line that writes `key` or a `[key.*]` table.
+fn header_line(text: &str, key: &str) -> usize {
     let mut offset = 0;
     for line in text.split_inclusive('\n') {
-        if line
-            .trim_start()
-            .trim_start_matches('[')
-            .starts_with("groups")
-        {
+        if line.trim_start().trim_start_matches('[').starts_with(key) {
             return offset;
         }
         offset += line.len();

@@ -12,8 +12,9 @@ warning, and 2 a failure.
 Warnings:
 
 - `no-policy`: the table is in today's shape. This is the only finding then.
-- `unlisted`: an agent no kind lists, which runs at the research tier. The
-  hand's agent is exempt, since a hand's kind is its charge's.
+- `unlisted`: an agent no kind lists, which starts on its launch route, or at
+  the research tier where the table has no `[launch]`. The hand's agent is
+  exempt, since a hand's kind is its charge's.
 - `role`: a kind lists a role that matches no listed agent.
 - `ambiguous`: a role matches two agents of one scope; `policy apply` refuses
   it too.
@@ -37,6 +38,14 @@ Failures:
 - `force`: `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is set somewhere in the
   configuration, which would make the subagent floor outrank the hook's
   choice.
+- `floor`: the configuration gives a provider the fragment declares another
+  model or effort than the fragment's launch default for it, so an agent the
+  fragment does not name starts there.
+- `provider-patch`: the city's files patch a provider the fragment would not
+  declare, so `policy apply` refuses to write the fragment.
+- `mismatch`: an agent of the configuration would start on a model its
+  provider cannot run, as when a patch of `city.toml` gives it Codex and the
+  fragment a Claude model; `policy apply` refuses to load such a fragment.
 
 The owner of the city runs `weforge-policy apply` to put a warning right, and
 removes the setting a failure names from `city.toml`. See

@@ -9,10 +9,12 @@ use serde_json::{Value, json};
 use crate::capacity::routes::{self, State};
 use crate::capacity::table::{Shape, Table};
 
-use super::resolve::{Move, Resolved, resolve_with};
+use super::resolve::{
+    Move, Resolved, Start, launch_default, launch_provider, launch_route, resolve_with,
+};
 use super::{
-    CODEX_HAND, HAND, SHORT_NAMES, codex_policy_args, is_hand_template, matches_role, quote,
-    tier_name,
+    SHORT_NAMES, carries_effort, codex_policy_args, hand_base, is_hand_template, matches_role,
+    quote, tier_name,
 };
 
 /// The pack's provider for a hand, which Gas City lists a hand's session on.
@@ -86,6 +88,128 @@ pub fn floor_gaps(fragment: &str, config: &str) -> Vec<Gap> {
         }
     }
     gaps
+}
+
+/// An agent of the configuration whose provider cannot run its model: the
+/// table names the model under another provider than the harness the agent's
+/// provider rests on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mismatch {
+    /// The agent, as `<rig>/<name>` or, at the city, `<name>`.
+    pub agent: String,
+    pub provider: String,
+    /// The builtin the provider rests on, through its bases.
+    pub harness: String,
+    pub model: String,
+    /// The provider the table names the model under.
+    pub owner: String,
+}
+
+impl std::fmt::Display for Mismatch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{} would start provider {} ({}) on model {}, which the table names under {}",
+            self.agent, self.provider, self.harness, self.model, self.owner
+        )
+    }
+}
+
+/// Each agent of the configuration (`gc config show --json`) whose model,
+/// after its provider's defaults through every base and its own, is one the
+/// table names under another provider than the builtin its provider rests
+/// on. Such an agent cannot start, as when a city's patch leaves an agent on
+/// Codex and the fragment gives it a Claude model. A model the table does not
+/// name is not judged. A configuration that cannot be parsed has none.
+pub fn mismatches(table: &Table, config: &str) -> Vec<Mismatch> {
+    let Ok(value) = serde_json::from_str::<Value>(config) else {
+        return Vec::new();
+    };
+    let Some(config) = value.get("config") else {
+        return Vec::new();
+    };
+    let empty = serde_json::Map::new();
+    let specs = config
+        .get("Providers")
+        .and_then(Value::as_object)
+        .unwrap_or(&empty);
+    let workspace = config
+        .pointer("/Workspace/Provider")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    // The builtin a provider rests on and its defaults, its bases' first.
+    let resolve = |provider: &str| -> (String, serde_json::Map<String, Value>) {
+        let mut chain = Vec::new();
+        let mut name = provider.to_owned();
+        let harness = loop {
+            if chain.contains(&name) || chain.len() > 16 {
+                break name;
+            }
+            chain.push(name.clone());
+            let base = specs
+                .get(&name)
+                .and_then(|spec| spec.get("Base"))
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            if let Some(builtin) = base.strip_prefix("builtin:") {
+                break builtin.to_owned();
+            }
+            if base.is_empty() {
+                break name;
+            }
+            // A base the configuration does not list is a builtin named
+            // without its prefix.
+            if !specs.contains_key(base) {
+                break base.to_owned();
+            }
+            name = base.to_owned();
+        };
+        let mut defaults = serde_json::Map::new();
+        for name in chain.iter().rev() {
+            let own = specs
+                .get(name)
+                .and_then(|spec| spec.get("OptionDefaults"))
+                .and_then(Value::as_object);
+            for (key, value) in own.into_iter().flatten() {
+                defaults.insert(key.clone(), value.clone());
+            }
+        }
+        (harness, defaults)
+    };
+    let agents = config.get("Agents").and_then(Value::as_array);
+    let mut found = Vec::new();
+    for agent in agents.into_iter().flatten() {
+        let field = |key: &str| agent.get(key).and_then(Value::as_str).unwrap_or_default();
+        let provider = match field("Provider") {
+            "" => workspace,
+            named => named,
+        };
+        let (harness, mut defaults) = resolve(provider);
+        let own = agent.get("OptionDefaults").and_then(Value::as_object);
+        for (key, value) in own.into_iter().flatten() {
+            defaults.insert(key.clone(), value.clone());
+        }
+        let Some(model) = defaults.get("model").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(named) = table.model(model) else {
+            continue;
+        };
+        if named.provider != harness {
+            let name = match field("Dir") {
+                "" => field("Name").to_owned(),
+                dir => format!("{dir}/{}", field("Name")),
+            };
+            found.push(Mismatch {
+                agent: name,
+                provider: provider.to_owned(),
+                harness,
+                model: model.to_owned(),
+                owner: named.provider,
+            });
+        }
+    }
+    found
 }
 
 /// The resolved configuration, as the fragment reads it: the city's own
@@ -225,6 +349,37 @@ pub fn applied(
         .collect())
 }
 
+/// Each provider's research floor, which the agents its sessions start are
+/// held to, and its launch default, which an agent the `applied` line does
+/// not name starts on: `{"floors": {provider: {model, effort}}, "launch":
+/// {...}}`, for each provider of the configuration or the fragment that the
+/// table names a model on. A table of today's shape has neither.
+pub fn starts(table: &Table, providers: &Providers) -> Result<Value, String> {
+    if table.shape() == Shape::Groups {
+        return Ok(json!({}));
+    }
+    let providers = providers.declaring(table);
+    let mut floors = serde_json::Map::new();
+    let mut launch = serde_json::Map::new();
+    for name in &providers.names {
+        if !table.providers.contains_key(name) || !policed(table, name)? {
+            continue;
+        }
+        if let Ok(floor) = resolve(table, &providers, "research", Some(name), None) {
+            floors.insert(
+                name.clone(),
+                json!({"model": floor.model, "effort": floor.effort}),
+            );
+        }
+        let start = launch_default(table, name)?;
+        launch.insert(
+            name.clone(),
+            json!({"model": start.model, "effort": start.effort}),
+        );
+    }
+    Ok(json!({"floors": floors, "launch": launch}))
+}
+
 fn resolve(
     table: &Table,
     providers: &Providers,
@@ -248,12 +403,12 @@ fn sections(table: &Table, providers: &Providers, text: &mut String) -> Result<(
     let mut patches = String::new();
     for name in declared(table) {
         let floor = resolve(table, providers, "research", Some(name), None)?;
+        let start = super::resolve::launch_default(table, name)?;
         match name {
             "claude" => {
                 text.push_str(&format!(
-                    "\n[providers.claude]\nbase = \"builtin:claude\"\noption_defaults = {{ model = {}, effort = {} }}\n\n[providers.claude.env]\n",
-                    quote(&floor.model),
-                    quote(&floor.effort)
+                    "\n[providers.claude]\nbase = \"builtin:claude\"\n{}\n\n[providers.claude.env]\n",
+                    option_defaults(&start.model, &start.effort)
                 ));
                 let mut env = vec![
                     ("CLAUDE_CODE_SUBAGENT_MODEL".to_owned(), floor.model.clone()),
@@ -285,9 +440,8 @@ fn sections(table: &Table, providers: &Providers, text: &mut String) -> Result<(
             }
             "codex" => {
                 text.push_str(&format!(
-                    "\n[providers.codex]\nbase = \"builtin:codex\"\noption_defaults = {{ model = {}, effort = {} }}\n",
-                    quote(&floor.model),
-                    quote(&floor.effort)
+                    "\n[providers.codex]\nbase = \"builtin:codex\"\n{}\n",
+                    option_defaults(&start.model, &start.effort)
                 ));
                 let args: Vec<String> = codex_policy_args(policy, &floor)
                     .iter()
@@ -307,6 +461,8 @@ fn sections(table: &Table, providers: &Providers, text: &mut String) -> Result<(
 
 /// One entry for each agent: a city-scoped agent by its qualified name, a
 /// rig-scoped agent once, for every rig, by its name with the rig removed.
+/// Every entry names its provider beside its model, so that no file Gas City
+/// merges first can leave an agent on a model its provider cannot run.
 fn entries(
     table: &Table,
     providers: &Providers,
@@ -322,61 +478,157 @@ fn entries(
         })
         .collect();
     for (in_rig, name) in keys {
-        let hand_provider = match name {
-            HAND => Some(HAND_BASE),
-            CODEX_HAND => Some("codex"),
-            _ => None,
-        };
-        let (kind, resolved) = if let Some(provider) = hand_provider {
-            // A hand's kind is its charge's, so its agent runs at the
-            // research tier until the launcher applies its kind.
-            if name == CODEX_HAND && !policed(table, provider)? {
-                continue;
-            }
-            (
-                "research",
-                resolve(table, providers, "research", Some(provider), None)?,
-            )
-        } else if let Some(provider) = provider_agent(table, providers, name) {
-            // Gas City's agent for a provider runs that provider at the
-            // research tier; one the table names no model on keeps Gas City's
-            // own, and no entry is written for it.
-            if !policed(table, provider)? {
-                continue;
-            }
-            (
-                "research",
-                resolve(table, providers, "research", Some(provider), None)?,
-            )
-        } else {
-            let kind = kind_of(table, name);
-            (kind, resolve(table, providers, kind, None, None)?)
+        let Some(Route {
+            label,
+            start,
+            written,
+        }) = route_of(table, providers, name)?
+        else {
+            continue;
         };
         text.push_str(&format!(
-            "\n# {kind} {}\n[[patches.agent]]\n",
-            tier_name(resolved.tier)
+            "\n# {label} {}\n[[patches.agent]]\n",
+            tier_name(start.tier)
         ));
         if in_rig {
             text.push_str("rig = \"*\"\n");
         }
         text.push_str(&format!("name = {}\n", quote(name)));
-        if hand_provider.is_none() {
-            text.push_str(&format!("provider = {}\n", quote(&resolved.provider)));
+        if let Some(provider) = &written {
+            text.push_str(&format!("provider = {}\n", quote(provider)));
         }
-        text.push_str(&format!(
-            "option_defaults = {{ model = {}, effort = {} }}\n",
-            quote(&resolved.model),
-            quote(&resolved.effort)
-        ));
+        text.push_str(&option_defaults(&start.model, &start.effort));
+        text.push('\n');
         patches.push(Patch {
             rig: in_rig.then(|| "*".to_owned()),
             name: name.to_owned(),
-            provider: resolved.provider,
-            model: resolved.model,
-            effort: resolved.effort,
+            provider: start.provider,
+            model: start.model,
+            effort: start.effort,
         });
     }
     Ok(())
+}
+
+/// What the fragment gives one agent.
+struct Route {
+    /// The label of its entry: its kind, or `launch`.
+    label: &'static str,
+    start: Start,
+    /// The provider its entry names.
+    written: Option<String>,
+}
+
+/// What the fragment gives an agent, named with its rig removed: a label for
+/// its entry, where it starts, and the provider the entry names, which is a
+/// hand template's own and else the start's. None where it gets no entry.
+///
+/// A hand takes its kind from its charge, so its template starts on its
+/// provider's launch default until the launcher applies the kind. Gas City's
+/// agent for a provider keeps that provider, at its launch default, and has
+/// no entry where the table names no model it could start on. A role a kind
+/// lists runs at the kind's tier. An agent no kind lists starts on its route
+/// in `[launch.agents]`, else on the launch provider's launch default.
+fn route_of(table: &Table, providers: &Providers, name: &str) -> Result<Option<Route>, String> {
+    if is_hand_template(name) {
+        let base = hand_base(name);
+        if !policed(table, base)? {
+            return Ok(None);
+        }
+        let start = match launch_route(table, name, base) {
+            Some(start) => start?,
+            None => launch_default(table, base)?,
+        };
+        let own = if base == "codex" {
+            CODEX_HAND_PROVIDER
+        } else {
+            HAND_PROVIDER
+        };
+        // The pack declares the hand's providers; a configuration without
+        // them, as an older pack's, names none rather than one it lacks.
+        let written = providers.names.contains(own).then(|| own.to_owned());
+        return Ok(Some(Route {
+            label: "launch",
+            start,
+            written,
+        }));
+    }
+    if let Some(provider) = provider_agent(table, providers, name) {
+        // Gas City's agent for a provider keeps that provider, so a route of
+        // its own in `[launch.agents]` cannot be written; the table refuses
+        // one for a provider it names, and this one for a provider only the
+        // configuration has.
+        if launch_route(table, name, provider).is_some() {
+            return Err(format!(
+                "[launch.agents] names {name}, Gas City's agent for provider {provider}, \
+                 which starts on that provider's launch default"
+            ));
+        }
+        if !policed(table, provider)? {
+            return Ok(None);
+        }
+        let start = launch_default(table, provider)?;
+        let written = Some(start.provider.clone());
+        return Ok(Some(Route {
+            label: "launch",
+            start,
+            written,
+        }));
+    }
+    let kind = kind_of(table, name);
+    if table
+        .kinds
+        .get(kind)
+        .is_some_and(|entry| entry.roles.iter().any(|role| matches_role(role, name)))
+    {
+        let resolved = resolve(table, providers, kind, None, None)?;
+        let start = Start {
+            provider: resolved.provider,
+            tier: resolved.tier,
+            model: resolved.model,
+            effort: resolved.effort,
+        };
+        let written = Some(start.provider.clone());
+        return Ok(Some(Route {
+            label: kind_label(kind),
+            start,
+            written,
+        }));
+    }
+    let provider = launch_provider(table, &providers.workspace);
+    let start = match launch_route(table, name, &provider) {
+        Some(start) => start?,
+        None => launch_default(table, &provider)?,
+    };
+    let written = Some(start.provider.clone());
+    Ok(Some(Route {
+        label: "launch",
+        start,
+        written,
+    }))
+}
+
+/// A kind's name as the `'static` label of its entry.
+fn kind_label(kind: &str) -> &'static str {
+    super::KINDS
+        .iter()
+        .find(|known| **known == kind)
+        .copied()
+        .unwrap_or("research")
+}
+
+/// An entry's `option_defaults`: the model, and the effort unless the
+/// model's id carries its own, which Antigravity refuses `--effort` beside.
+fn option_defaults(model: &str, effort: &str) -> String {
+    if carries_effort(model) {
+        format!("option_defaults = {{ model = {} }}", quote(model))
+    } else {
+        format!(
+            "option_defaults = {{ model = {}, effort = {} }}",
+            quote(model),
+            quote(effort)
+        )
+    }
 }
 
 /// The agents the listing shows that run `kind`, by name with the rig
@@ -419,9 +671,12 @@ pub fn provider_agent<'a>(table: &Table, providers: &Providers, name: &'a str) -
     .then_some(name)
 }
 
-/// Whether the table names a model on `provider` at the research tier, which
-/// a provider's own agent runs at.
+/// Whether the table names a model `provider`'s sessions could start on: a
+/// launch route of its own, or one at the research tier.
 pub fn policed(table: &Table, provider: &str) -> Result<bool, String> {
+    if table.launch.providers.contains_key(provider) {
+        return Ok(true);
+    }
     let (tier, _, _) = super::resolve::tier_of(table, "research")?;
     Ok(super::resolve::model_at(table, tier, provider).is_some())
 }
@@ -434,11 +689,10 @@ fn entry(text: &mut String, patches: &mut Vec<Patch>, label: &str, patch: Patch)
         text.push_str(&format!("rig = {}\n", quote(rig)));
     }
     text.push_str(&format!(
-        "name = {}\nprovider = {}\noption_defaults = {{ model = {}, effort = {} }}\n",
+        "name = {}\nprovider = {}\n{}\n",
         quote(&patch.name),
         quote(&patch.provider),
-        quote(&patch.model),
-        quote(&patch.effort)
+        option_defaults(&patch.model, &patch.effort)
     ));
     patches.push(patch);
 }

@@ -240,6 +240,102 @@ pub fn resolve_with(
     })
 }
 
+/// What a session starts on before a kind gives it a model.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Start {
+    pub provider: String,
+    pub tier: Class,
+    pub model: String,
+    pub effort: String,
+}
+
+/// The start at `class` on `provider`: the class's model, at `effort` where
+/// one is given, else at the class's own.
+fn start_at(
+    table: &Table,
+    provider: &str,
+    class: Class,
+    effort: Option<&str>,
+) -> Result<Start, String> {
+    let model = model_at(table, class, provider).ok_or_else(|| {
+        format!(
+            "the launch route takes the {} tier, which has no model on {provider}",
+            tier_name(class)
+        )
+    })?;
+    if let Some(effort) = effort
+        && super::carries_effort(&model.id)
+    {
+        return Err(format!(
+            "the launch route gives {} effort {effort}, and its id names its own",
+            model.id
+        ));
+    }
+    let effort = effort
+        .map(str::to_owned)
+        .or_else(|| model.effort.clone())
+        .ok_or_else(|| {
+            format!(
+                "the {} class for {provider} names no effort",
+                tier_name(class)
+            )
+        })?;
+    Ok(Start {
+        provider: provider.to_owned(),
+        tier: class,
+        model: model.id.clone(),
+        effort,
+    })
+}
+
+/// `provider`'s launch default: what its own agent, a hand's template on it
+/// and an agent no kind lists start on. It is the table's
+/// `[launch.providers]` route for the provider, else the research tier, so
+/// that a table without `[launch]` starts them where it always did.
+pub fn launch_default(table: &Table, provider: &str) -> Result<Start, String> {
+    match table.launch.providers.get(provider) {
+        Some(route) => start_at(table, provider, route.tier, route.effort.as_deref()),
+        None => {
+            let (tier, _, _) = tier_of(table, "research")?;
+            start_at(table, provider, tier, None)
+        }
+    }
+}
+
+/// The provider an agent no kind lists starts on where the table does not
+/// name one for it: `[launch] provider`, else the research kind's tie, else
+/// the city's own.
+pub fn launch_provider(table: &Table, own: &str) -> String {
+    table
+        .launch
+        .provider
+        .clone()
+        .or_else(|| {
+            table
+                .kinds
+                .get("research")
+                .and_then(|entry| entry.provider.clone())
+        })
+        .unwrap_or_else(|| own.to_owned())
+}
+
+/// The launch route `[launch.agents]` gives an agent by one of its roles, on
+/// `provider` where the route names none.
+pub fn launch_route(table: &Table, name: &str, provider: &str) -> Option<Result<Start, String>> {
+    let (_, route) = table
+        .launch
+        .agents
+        .iter()
+        .find(|(role, _)| super::matches_role(role, name))?;
+    let provider = route.provider.as_deref().unwrap_or(provider);
+    Some(start_at(
+        table,
+        provider,
+        route.tier,
+        route.effort.as_deref(),
+    ))
+}
+
 /// The next class up or down from `tier` that holds a model on `provider`.
 /// The class a move takes `kind` to from `tier` on `provider`.
 pub fn step(

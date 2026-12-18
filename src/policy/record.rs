@@ -202,10 +202,13 @@ fn append_with(
 /// given up where `loaded` is false; `written` is when the fragment was
 /// written, where its text changed, and the audit holds no session that
 /// started between the two, or after a write no reload loaded, to either
-/// policy. `agents` is what `fragment::applied` returns.
+/// policy. `agents` is what `fragment::applied` returns, and `starts` what
+/// `fragment::starts` does: each provider's research floor and launch
+/// default, which the line holds as `floors` and `launch`.
 pub fn applied(
     dir: &Path,
     agents: Vec<Value>,
+    starts: Value,
     written: Option<Utc>,
     loaded: bool,
     now: Utc,
@@ -213,6 +216,11 @@ pub fn applied(
     let mut line = serde_json::json!({
         "at": now.to_string(), "door": "applied", "agents": agents, "loaded": loaded,
     });
+    for key in ["floors", "launch"] {
+        if let Some(value) = starts.get(key) {
+            line[key] = value.clone();
+        }
+    }
     if let Some(written) = written {
         line["written"] = written.to_string().into();
     }

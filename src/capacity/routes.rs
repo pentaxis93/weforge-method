@@ -996,11 +996,12 @@ impl Gc<'_> {
         };
         let recorded = policy_fragment::applied(table, state, &ctx.agents, &ctx.providers)
             .and_then(|held| {
+                let starts = policy_fragment::starts(table, &ctx.providers)?;
                 let now = match answered {
                     Some(answered) => answered,
                     None => Utc::now(self.env).map_err(|error| error.to_string())?,
                 };
-                crate::policy::record::applied(dir, held, written, answered.is_some(), now)
+                crate::policy::record::applied(dir, held, starts, written, answered.is_some(), now)
                     .map_err(|error| error.to_string())
             });
         if let Err(error) = recorded {

@@ -12,6 +12,7 @@ use std::process::{Command, Output};
 
 use support::{Harness, stand_in};
 use weforge_method::packet::config::sha256_hex;
+use weforge_method::packet::matrix::{Deps, Kind, Matrix, Method, ReadingLists, Rules};
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
@@ -291,4 +292,140 @@ fn the_program_reports_its_version_and_lists_its_subcommands() {
     for flag in ["--city", "--config"] {
         assert!(help.contains(flag), "--help names {flag}: {help}");
     }
+}
+
+/// The shipped matrix, read from the pack the way the program reads it.
+fn shipped_matrix() -> Matrix {
+    Matrix::load(&root()).expect("the shipped skills/packet/matrix.toml reads")
+}
+
+#[test]
+fn the_matrix_parses_and_has_every_kind() {
+    let text = fs::read_to_string(root().join("skills/packet/matrix.toml")).unwrap();
+    let raw: toml::Value = toml::from_str(&text).unwrap();
+    let mut names: Vec<&str> = raw["kinds"]
+        .as_table()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        [
+            "design-change",
+            "formulation",
+            "rename-or-cutover",
+            "schema-and-rules"
+        ],
+        "the matrix holds exactly the four kinds"
+    );
+
+    let matrix = shipped_matrix();
+    for kind in Kind::ALL {
+        // Every kind has a row, and the four kinds are the only ones.
+        let _ = matrix.row(kind);
+    }
+    assert_eq!(Kind::ALL.len(), 4);
+
+    let formulation = matrix.row(Kind::Formulation);
+    assert_eq!(formulation.rules, Rules::Required);
+    assert_eq!(formulation.reading_lists, ReadingLists::Required);
+    assert_eq!(formulation.deps, Deps::Off);
+    assert!(!formulation.git_log);
+    assert_eq!(formulation.method, Method::Off);
+
+    let rename = matrix.row(Kind::RenameOrCutover);
+    assert_eq!(rename.rules, Rules::Required);
+    assert_eq!(rename.reading_lists, ReadingLists::IfConfigured);
+    assert_eq!(rename.deps, Deps::Required);
+    assert!(rename.git_log);
+    assert_eq!(rename.method, Method::Required);
+
+    for kind in [Kind::DesignChange, Kind::SchemaAndRules] {
+        let row = matrix.row(kind);
+        assert_eq!(row.rules, Rules::Required);
+        assert_eq!(row.reading_lists, ReadingLists::IfConfigured);
+        assert_eq!(row.deps, Deps::IfNamed);
+        assert!(!row.git_log);
+        assert_eq!(row.method, Method::Required);
+    }
+}
+
+#[test]
+fn an_unknown_matrix_key_or_value_is_a_usage_error() {
+    let valid = "[kinds.design-change]\nrules = \"required\"\nreading_lists = \"off\"\n\
+                 deps = \"off\"\ngit_log = false\nmethod = \"off\"\n";
+    for (what, text) in [
+        (
+            "an unknown value",
+            valid.replace("\"off\"\ndeps", "\"sometimes\"\ndeps"),
+        ),
+        ("an unknown key", format!("{valid}repo = \"site\"\n")),
+        (
+            "an unknown kind",
+            valid.replace("design-change", "weekly-digest"),
+        ),
+    ] {
+        let error = Matrix::parse(&text).expect_err(what);
+        assert_eq!(error.exit_code(), 2, "{what}: {error}");
+    }
+}
+
+#[test]
+fn the_matrix_names_no_repository_and_no_file() {
+    // The fixture's repositories, as `packets.toml` names them.
+    let config: toml::Value = toml::from_str(&format!(
+        "{SITE}\n[repos.commons]\npath = \"/unused/commons\"\npublic = true\n\
+         [repos.infra]\npath = \"/unused/infra\"\npublic = false\n\
+         [repos.workings]\npath = \"/unused/workings\"\npublic = false\n"
+    ))
+    .unwrap();
+    let repos: Vec<String> = config["repos"]
+        .as_table()
+        .unwrap()
+        .keys()
+        .cloned()
+        .collect();
+    assert!(
+        repos.len() >= 4,
+        "the fixture names repositories: {repos:?}"
+    );
+
+    let enum_strings = ["required", "off", "if-configured", "if-named"];
+    let text = fs::read_to_string(root().join("skills/packet/matrix.toml")).unwrap();
+    let raw: toml::Value = toml::from_str(&text).unwrap();
+    for (kind, row) in raw["kinds"].as_table().unwrap() {
+        for (key, value) in row.as_table().unwrap() {
+            for word in [kind.as_str(), key.as_str()] {
+                assert!(!word.contains('/'), "{word} holds a path");
+                assert!(
+                    !repos.iter().any(|name| name == word),
+                    "{word} names a repository"
+                );
+            }
+            match value {
+                toml::Value::Boolean(_) => {}
+                toml::Value::String(text) => {
+                    assert!(
+                        enum_strings.contains(&text.as_str()),
+                        "{kind}.{key} = {text:?} is not one of the enum strings"
+                    );
+                    assert!(!text.contains('/'));
+                    assert!(!repos.iter().any(|name| name == text));
+                }
+                other => panic!("{kind}.{key} is {other:?}, neither a string nor a boolean"),
+            }
+        }
+    }
+}
+
+#[test]
+fn the_prompt_points_to_the_packet_skill() {
+    let prompt = fs::read_to_string(root().join("agents/liaison/prompt.template.md")).unwrap();
+    assert_eq!(
+        prompt.matches("weforge-method.packet").count(),
+        1,
+        "the liaison's prompt names weforge-method.packet once"
+    );
 }

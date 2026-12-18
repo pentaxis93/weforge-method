@@ -1,0 +1,29 @@
+# Which builder steps each question kind takes. Repository-agnostic: no
+# repository name and no file list belongs here. Revised as misses show.
+[kinds.design-change]
+rules = "required"
+reading_lists = "if-configured"
+deps = "if-named"
+git_log = false
+method = "required"
+
+[kinds.schema-and-rules]
+rules = "required"
+reading_lists = "if-configured"
+deps = "if-named"
+git_log = false
+method = "required"
+
+[kinds.rename-or-cutover]
+rules = "required"
+reading_lists = "if-configured"
+deps = "required"
+git_log = true
+method = "required"
+
+[kinds.formulation]
+rules = "required"
+reading_lists = "required"
+deps = "off"
+git_log = false
+method = "off"

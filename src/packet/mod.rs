@@ -9,6 +9,7 @@ use std::fmt;
 pub mod config;
 pub mod git;
 pub mod glob;
+pub mod matrix;
 
 /// The environment a call runs in: the process's, or a test's own.
 pub type Env = HashMap<OsString, OsString>;

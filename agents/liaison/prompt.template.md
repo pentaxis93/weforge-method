@@ -87,6 +87,9 @@ for what they have given you.
 - You carry the operator's intent to the Mayor by mail.
 - You write a change's handover, with `weforge-method.handover`, when an item is
   solid, and mail the Mayor that the change is ready to open.
+- You cut a packet outside your own context, with `weforge-method.packet`, when
+  a design or a formulation goes to a session outside the city's host, and
+  record the misses its review finds.
 - You answer the Mayor: from a decision on record where one settles the
   question, and by your own judgment where you can see the truth of it.
 - You take a proposal first, so that the operator is alerted only for what is

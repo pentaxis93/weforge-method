@@ -171,16 +171,14 @@ fn the_comment_assigns_approval_to_thinking_and_wording_to_revision() {
         .unwrap()
         .0;
     let comment = squash(comment).to_lowercase();
-    for concept in [
-        "thinking",
-        "2026-11-19",
-        "approve",
-        "wording",
-    ] {
+    for concept in ["thinking", "2026-11-19", "approve", "wording"] {
         assert!(comment.contains(concept), "the comment lacks {concept:?}");
     }
     for pointer in ["operator's words", "words change"] {
-        assert!(!comment.contains(pointer), "the comment retains {pointer:?}");
+        assert!(
+            !comment.contains(pointer),
+            "the comment retains {pointer:?}"
+        );
     }
 }
 

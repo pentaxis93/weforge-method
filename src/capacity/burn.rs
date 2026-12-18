@@ -95,7 +95,11 @@ pub fn current(table: &Table, history: &[Reading], live: &[Reading], now: Utc) -
 }
 
 fn rows_by(table: &Table, readings: &[Reading], live: Option<&[Reading]>, now: Utc) -> Vec<Row> {
-    let age = if live.is_some() { Age::Now } else { Age::Record };
+    let age = if live.is_some() {
+        Age::Now
+    } else {
+        Age::Record
+    };
     let mut providers: Vec<&str> = table.providers.keys().map(String::as_str).collect();
     let extra: std::collections::BTreeSet<_> = readings
         .iter()
@@ -147,7 +151,11 @@ fn rows_by(table: &Table, readings: &[Reading], live: Option<&[Reading]>, now: U
         let last_good = recorded
             .iter()
             .filter_map(|reading| match reading {
-                Reading::Meter { at, provider: owner, .. } if owner == provider => Some(*at),
+                Reading::Meter {
+                    at,
+                    provider: owner,
+                    ..
+                } if owner == provider => Some(*at),
                 _ => None,
             })
             .max();
@@ -319,9 +327,12 @@ fn live_failure(
     now: Utc,
 ) -> Option<Failure> {
     let mut owned = live.iter().filter(|reading| match reading {
-        Reading::Meter { provider: owner, .. } | Reading::Failure { provider: owner, .. } => {
-            owner == provider
+        Reading::Meter {
+            provider: owner, ..
         }
+        | Reading::Failure {
+            provider: owner, ..
+        } => owner == provider,
     });
     let Some(first) = owned.next() else {
         // The card did not read this provider: the record's failure stands.

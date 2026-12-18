@@ -686,7 +686,10 @@ fn a_meter_with_no_reading_shows_its_failure_now_or_since_it_began() {
     .unwrap();
     city.claude_answers(json!({"stdout": "{}\n500", "code": 22}));
     let row = burn_row(&successful(city.card(&[])), "Claude");
-    assert!(row.ends_with("Claude  missing: http-500 since Thu 11:00Z"), "{row}");
+    assert!(
+        row.ends_with("Claude  missing: http-500 since Thu 11:00Z"),
+        "{row}"
+    );
 }
 
 #[test]

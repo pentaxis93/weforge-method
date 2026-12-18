@@ -98,6 +98,10 @@ path = "src/bin/city_move.rs"
 name = "weforge-item"
 path = "src/bin/item.rs"
 
+[[bin]]
+name = "weforge-packet"
+path = "src/bin/packet.rs"
+
 [dependencies]
 clap = { version = "4", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }

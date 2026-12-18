@@ -3,7 +3,7 @@
 use std::process::Command;
 
 /// Each program but the test double, by the name `--version` prints.
-const PROGRAMS: [(&str, &str); 21] = [
+const PROGRAMS: [(&str, &str); 22] = [
     ("weforge-benchmark", env!("CARGO_BIN_EXE_weforge-benchmark")),
     ("weforge-bridge", env!("CARGO_BIN_EXE_weforge-bridge")),
     ("weforge-capacity", env!("CARGO_BIN_EXE_weforge-capacity")),
@@ -28,6 +28,7 @@ const PROGRAMS: [(&str, &str); 21] = [
         env!("CARGO_BIN_EXE_weforge-move-parts"),
     ),
     ("weforge-own-pack", env!("CARGO_BIN_EXE_weforge-own-pack")),
+    ("weforge-packet", env!("CARGO_BIN_EXE_weforge-packet")),
     ("weforge-pin", env!("CARGO_BIN_EXE_weforge-pin")),
     ("weforge-policy", env!("CARGO_BIN_EXE_weforge-policy")),
     ("weforge-stop", env!("CARGO_BIN_EXE_weforge-stop")),

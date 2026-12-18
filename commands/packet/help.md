@@ -1,0 +1,57 @@
+# The packet builder
+
+Run an act with `gc weforge-method packet <act>` or `weforge-packet <act>`.
+The program cuts the packet a design starts from: it scans the repositories
+the city names in `packets.toml`, selects what the design needs to read,
+checks every file against the privacy rules, and writes the packet and its
+manifest. It keeps its ledger of packets and misses under the `dir` that
+`packets.toml` names. Every act takes `--city <path>`, which defaults to
+`GC_CITY`, and `--config <path>`, which names a `packets.toml` other than the
+city's own. The program reads that file before any act runs, so a bad file
+stops every act with exit status `2`.
+
+## Acts
+
+- `packet scan --question <file|-> --kind <kind> --dest <repo> [--slug <slug>] [--repo <name-or-path>]... [--rename <token>]... [--symbol <token>]... [--allow-private <repo>]... [--active-working <name>] [--out <scan.json>]`
+  scans the repositories and writes `scan.json`.
+- `packet deps --repo <name-or-path>... [--dest <repo>] [--allow-private <repo>]... <pattern>...`
+  searches for the readers of each pattern in other repositories.
+- `packet build --question <file|-> --kind <kind> --dest <repo> [--slug <slug>] [--repo <name-or-path>]... [--rename <token>]... [--symbol <token>]... [--allow-private <repo>]... [--active-working <name>] [--decisions <file>] [--provider <name>] [--no-model] [--strict-clean] [--strict-model] [--max-file-bytes <n>] [--out <dir>]`
+  scans, selects and assembles a packet in one act.
+- `packet assemble --plan <selection.json> [--scan <scan.json>] --question <file|-> --dest <repo> [--decisions <file>] [--allow-private <repo>]... [--active-working <name>] [--strict-clean] [--max-file-bytes <n>] [--out <dir>]`
+  assembles a packet from a selection someone else made.
+- `packet audit <packet-id> --spec <file>`
+  checks a finished spec against the packet it came from.
+- `packet miss add <packet-id> --kind <recall|precision> --source <source> --material <material> --item <path-or-name> --cause <step>... [--note <text>]`
+  records something the packet left out or carried for nothing.
+- `packet miss close <miss-id> --disposition <fixed|wontfix> [--fix-commit <sha>] [--fix-repo <name>] [--verified-rerun <packet-id> | --verified-test <test-name>] [--reason <text>]`
+  closes a miss once its fix is verified.
+- `packet miss list [--open] [--packet <packet-id>]` lists the misses.
+- `packet stats [--since <duration>] [--kind <kind>] [--json]` counts the
+  packets and their misses.
+
+Use one of `design-change`, `schema-and-rules`, `rename-or-cutover` or
+`formulation` for `<kind>`. `--dest` names the repository where the design's
+output lands. A repository is named by its name in `packets.toml` or by its
+path, and a repository `packets.toml` does not classify is denied.
+
+## What build prints
+
+`build` prints a short summary and nothing of the packet's body:
+
+```text
+packet: <packet-id>
+path: <path of the packet>
+manifest: <path of the manifest>
+files: <count> (est. <tokens> tokens, <bytes> bytes)
+repos: <name>@<commit>, ...
+selector: <model> (verified: <model>, via <provider>)
+boundary: <whether readers outside the cut's reach were found>
+warnings: <none or the warnings>
+```
+
+## Exit status
+
+`0` means the act finished. `1` means the act or one of its calls failed. `2`
+means the arguments or a configuration file are invalid. `3` means a rule
+refused the act. Errors go to standard error.

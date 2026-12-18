@@ -18,6 +18,7 @@ pub mod merged;
 pub mod move_parts;
 pub mod outcome;
 pub mod own_pack;
+pub mod packet;
 pub mod pin;
 pub mod policy;
 pub mod process;

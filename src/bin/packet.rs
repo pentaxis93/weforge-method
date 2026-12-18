@@ -1,0 +1,238 @@
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use clap::builder::PossibleValuesParser;
+use clap::{Parser, Subcommand, ValueEnum};
+use weforge_method::packet::config::{Config, resolve_city};
+use weforge_method::packet::{Env, PacketError};
+
+/// The question kinds a cut is made for.
+#[derive(Clone, Copy, ValueEnum)]
+#[value(rename_all = "kebab-case")]
+enum Kind {
+    DesignChange,
+    SchemaAndRules,
+    RenameOrCutover,
+    Formulation,
+}
+
+#[derive(Parser)]
+#[command(
+    name = "weforge-packet",
+    version = weforge_method::version::commit_and_version(),
+    about = "Cut the packet a design starts from.",
+    disable_help_subcommand = true
+)]
+struct Cli {
+    /// City path, otherwise GC_CITY.
+    #[arg(long, global = true, value_name = "PATH")]
+    city: Option<PathBuf>,
+    /// The packets.toml to read, instead of the city's.
+    #[arg(long, global = true, value_name = "PATH")]
+    config: Option<PathBuf>,
+    #[command(subcommand)]
+    act: Act,
+}
+
+#[derive(Subcommand)]
+enum Act {
+    /// Scan the repositories and write scan.json.
+    Scan {
+        #[arg(long, value_name = "FILE")]
+        question: PathBuf,
+        #[arg(long, value_enum)]
+        kind: Kind,
+        #[arg(long, value_name = "REPO")]
+        dest: String,
+        #[arg(long)]
+        slug: Option<String>,
+        #[arg(long, value_name = "NAME-OR-PATH", required = true)]
+        repo: Vec<String>,
+        #[arg(long, value_name = "TOKEN")]
+        rename: Vec<String>,
+        #[arg(long, value_name = "TOKEN")]
+        symbol: Vec<String>,
+        #[arg(long, value_name = "REPO")]
+        allow_private: Vec<String>,
+        #[arg(long, value_name = "NAME")]
+        active_working: Option<String>,
+        #[arg(long, value_name = "FILE")]
+        out: Option<PathBuf>,
+    },
+    /// Search the repositories for incoming readers of a pattern.
+    Deps {
+        #[arg(long, value_name = "NAME-OR-PATH", required = true)]
+        repo: Vec<String>,
+        #[arg(long, value_name = "REPO")]
+        dest: Option<String>,
+        #[arg(long, value_name = "REPO")]
+        allow_private: Vec<String>,
+        #[arg(required = true)]
+        pattern: Vec<String>,
+    },
+    /// Scan, select and assemble a packet.
+    Build {
+        #[arg(long, value_name = "FILE")]
+        question: PathBuf,
+        #[arg(long, value_enum)]
+        kind: Kind,
+        #[arg(long, value_name = "REPO")]
+        dest: String,
+        #[arg(long)]
+        slug: Option<String>,
+        #[arg(long, value_name = "NAME-OR-PATH", required = true)]
+        repo: Vec<String>,
+        #[arg(long, value_name = "TOKEN")]
+        rename: Vec<String>,
+        #[arg(long, value_name = "TOKEN")]
+        symbol: Vec<String>,
+        #[arg(long, value_name = "REPO")]
+        allow_private: Vec<String>,
+        #[arg(long, value_name = "NAME")]
+        active_working: Option<String>,
+        #[arg(long, value_name = "FILE")]
+        decisions: Option<PathBuf>,
+        #[arg(long, value_name = "NAME")]
+        provider: Option<String>,
+        #[arg(long)]
+        no_model: bool,
+        #[arg(long)]
+        strict_clean: bool,
+        #[arg(long)]
+        strict_model: bool,
+        #[arg(long, value_name = "N")]
+        max_file_bytes: Option<u64>,
+        #[arg(long, value_name = "DIR")]
+        out: Option<PathBuf>,
+    },
+    /// Assemble a packet from a selection plan.
+    Assemble {
+        #[arg(long, value_name = "SELECTION.JSON")]
+        plan: PathBuf,
+        #[arg(long, value_name = "SCAN.JSON")]
+        scan: Option<PathBuf>,
+        #[arg(long, value_name = "FILE")]
+        question: PathBuf,
+        #[arg(long, value_name = "REPO")]
+        dest: String,
+        #[arg(long, value_name = "FILE")]
+        decisions: Option<PathBuf>,
+        #[arg(long, value_name = "REPO")]
+        allow_private: Vec<String>,
+        #[arg(long, value_name = "NAME")]
+        active_working: Option<String>,
+        #[arg(long)]
+        strict_clean: bool,
+        #[arg(long, value_name = "N")]
+        max_file_bytes: Option<u64>,
+        #[arg(long, value_name = "DIR")]
+        out: Option<PathBuf>,
+    },
+    /// Check a finished spec against the packet it came from.
+    Audit {
+        packet_id: String,
+        #[arg(long, value_name = "FILE")]
+        spec: PathBuf,
+    },
+    /// Record, close and list the packets' misses.
+    Miss {
+        #[command(subcommand)]
+        act: MissAct,
+    },
+    /// Count the packets and their misses.
+    Stats {
+        #[arg(long, value_name = "DURATION")]
+        since: Option<String>,
+        #[arg(long, value_enum)]
+        kind: Option<Kind>,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum MissAct {
+    /// Record a miss against a packet.
+    Add {
+        packet_id: String,
+        #[arg(long, value_parser = PossibleValuesParser::new(["recall", "precision"]))]
+        kind: String,
+        #[arg(long, value_parser = PossibleValuesParser::new([
+            "designer-unverified", "review-missing", "recipe-diff", "unused",
+        ]))]
+        source: String,
+        #[arg(long, value_parser = PossibleValuesParser::new([
+            "rules", "enforcing-code", "outside-readers", "decision-history",
+            "domain-concept", "reading-list", "live-state",
+        ]))]
+        material: String,
+        #[arg(long, value_name = "PATH-OR-NAME")]
+        item: String,
+        #[arg(long, value_name = "STEP", required = true)]
+        cause: Vec<String>,
+        #[arg(long)]
+        note: Option<String>,
+    },
+    /// Close a miss once its fix is verified.
+    Close {
+        miss_id: String,
+        #[arg(long, value_parser = PossibleValuesParser::new(["fixed", "wontfix"]))]
+        disposition: String,
+        #[arg(long, value_name = "SHA")]
+        fix_commit: Option<String>,
+        #[arg(long, value_name = "NAME")]
+        fix_repo: Option<String>,
+        #[arg(long, value_name = "PACKET-ID", conflicts_with = "verified_test")]
+        verified_rerun: Option<String>,
+        #[arg(long, value_name = "TEST-NAME")]
+        verified_test: Option<String>,
+        #[arg(long)]
+        reason: Option<String>,
+    },
+    /// List the misses.
+    List {
+        #[arg(long)]
+        open: bool,
+        #[arg(long, value_name = "PACKET-ID")]
+        packet: Option<String>,
+    },
+}
+
+fn not_built(name: &str) -> PacketError {
+    PacketError::Failed(format!("{name} is not built yet"))
+}
+
+fn run(cli: Cli, env: &Env) -> Result<(), PacketError> {
+    let city = resolve_city(cli.city, env)?;
+    // The configuration is read before any subcommand runs, so a bad one exits
+    // 2 whichever was asked.
+    let _config = Config::load(&city, cli.config.as_deref())?;
+    match cli.act {
+        Act::Scan { .. } => Err(not_built("scan")),
+        Act::Deps { .. } => Err(not_built("deps")),
+        Act::Build { .. } => Err(not_built("build")),
+        Act::Assemble { .. } => Err(not_built("assemble")),
+        Act::Audit { .. } => Err(not_built("audit")),
+        Act::Miss {
+            act: MissAct::Add { .. },
+        } => Err(not_built("miss add")),
+        Act::Miss {
+            act: MissAct::Close { .. },
+        } => Err(not_built("miss close")),
+        Act::Miss {
+            act: MissAct::List { .. },
+        } => Err(not_built("miss list")),
+        Act::Stats { .. } => Err(not_built("stats")),
+    }
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    match run(cli, &std::env::vars_os().collect()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::from(error.exit_code())
+        }
+    }
+}

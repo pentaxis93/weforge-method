@@ -170,6 +170,16 @@ enum Policy {
     None { reason: String },
 }
 
+/// Whether the command takes `--kind` in `city`, which it does only where a
+/// `capacity.toml` of the new shape gives it a policy. A program that starts
+/// hands in any city passes a kind only where this holds.
+pub fn takes_kind(city: &Path) -> Result<bool, String> {
+    if !city.join("capacity.toml").exists() {
+        return Ok(false);
+    }
+    table::load(city).map(|table| table.shape() == Shape::Policy)
+}
+
 /// Read the table. A city with no `capacity.toml`, or one in today's shape,
 /// has no policy; the second says so once on standard error.
 fn read_policy(city: &Path, args: &Args) -> Result<Policy, Stop> {

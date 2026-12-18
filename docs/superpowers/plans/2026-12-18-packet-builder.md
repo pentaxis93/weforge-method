@@ -1,8 +1,9 @@
 # packet-builder: implementation plan
 
 Date: 2026-12-18. Status: planned by the packet-builder hand, alone, from the
-spec the liaison approved on 2026-12-18; to be reviewed by a model of another
-family than its author's (The review's round). Part 1 passes
+spec the liaison approved on 2026-12-18 and the liaison's records of the
+three specimens; reviewed by a model of another family than its author's,
+whose findings are taken in (The review's round). Part 1 passes
 `gc weforge-method derive --dry-run`. Slug: `packet-builder`. Home:
 weforge-method, the WeForge pack.
 
@@ -67,8 +68,11 @@ Every brief includes these.
   `WEFORGE_PACK_DIR` to `env!("CARGO_MANIFEST_DIR")`, and give `bd`,
   `claude`, `codex` and `cargo` as stand-ins: the test double in answers
   mode or `support::stand_in` scripts, through `tests/support`'s `Harness`.
-  No test runs a real model, reaches the network, or reads the operator's
-  home; no gating test is retried until it passes (library record, 3).
+  Every run of the program sets `HOME` to a directory of the test's own and
+  removes `XDG_STATE_HOME` (as `tests/item.rs` does), so that the default
+  notebook path the gate checks is the test's. No test runs a real model,
+  reaches the network, or reads the operator's home; no gating test is
+  retried until it passes (library record, 3).
 - **Test layers** (library records, 1, 4 and 5). Most tests are unit tests
   of pure functions in the module that owns them (classification, glob
   matching, redaction, pairing, rendering, ledger folds). Each subcommand
@@ -153,14 +157,38 @@ does not match derive's `Part 2:` prefix, so it cannot be read as a part.
 The spec's "Unverified repository claims" were checked on Babbie on
 2026-12-18, and the plan builds on what was found:
 
-1. **The specimens' material.** escapewheel.org's commits `4d7b1dff`,
-   `e38e9563` and `bba3cf5a` exist, and every public path the spec's three
-   cases name as mechanical exists at its case's commit. Line numbers
-   differ from today's (for example `REFERENCE` is at `check.rs:260` at
-   `4d7b1dff`), so assertions name paths, never lines. The liaison's
-   hand-cut packets, what each design lacked and sigil-workings' commits are
-   private; Part 2a's and 2b's runs read them from a file the liaison keeps
-   on the city's host (Task 2a.3).
+1. **The specimens' material.** The liaison's records of the three cases
+   are on the city's host at `~/cities/weforge/.gc/weforge-packet/acceptance/`,
+   outside git, one directory per case, each with a record of its sources,
+   commits and what the design lacked (received 2026-12-18 15:51Z). They are
+   private; this plan takes from them only public facts about public
+   repositories. What they settle:
+   - **Case 1** (destination-metadata-schema): the packet as sent does not
+     survive, and its escapewheel.org commit is not verified; `4d7b1dff` is
+     the commit the design's review read, an upper bound. Its lacked list
+     has twelve items: five groups of rules, enforcers and sources the
+     review had to read, and seven facts the design asserted that the
+     repository had not established.
+   - **Case 2** (wheel-architecture): the packet survives whole, and its
+     header and its 68 escapewheel.org sources fix its commit at
+     `b84adbca`, not `e38e9563` (the commit the design's review read). Its
+     lacked list has nine items. It is the only case that can be compared
+     with the packet as sent.
+   - **Case 3** (the formulation of 2026-12-17): the packet does not survive;
+     its commits are inferred, escapewheel.org at `bba3cf5a`. Its lacked list
+     is three items (the graph, the Morphology, Camber), from the drift
+     record alone. A packet of the next morning's formulation survives with
+     verified commits and is kept beside it as reference only.
+   - Review records exist for Cases 1 and 2, outside git, though the spec
+     says none does; the spec's notes on them are corrected here and not in
+     the spec.
+
+   Cases 1 and 3 are therefore assertions that the builder's packet, cut at
+   the stated commits, carries the material each lacked item needed; they
+   are not comparisons with the packet as sent, which is lost. Case 2 is
+   both. Every public path the spec's cases name exists at its case's
+   commit. Line numbers differ from today's (for example `REFERENCE` is at
+   `check.rs:260` at `4d7b1dff`), so assertions name paths, never lines.
 2. **The selector's harness.** `claude --print --restricted
    --strict-mcp-config --permission-mode plan --tools "Read,Glob,Grep"
    --no-session-persistence --output-format json --model <id>`, run in a
@@ -174,20 +202,27 @@ The spec's "Unverified repository claims" were checked on Babbie on
 3. **codex.** No read confinement for `codex exec` was found; the program
    refuses `codex` as the selector's provider (exit `1`) as the spec says.
 4. **Backups.** weforge-infra's Babbie guest backs up the whole home and
-   excludes only named stores' Dolt directories and caches
-   (`os/guest/babbie/default.nix`), so `<city>/.gc/weforge-packet/` rides
-   the existing backup and needs no rule.
+   excludes named stores' Dolt directories, caches, `*.tmp` and
+   `<city>/**/.gc/tmp` (`os/guest/babbie/default.nix`), so
+   `<city>/.gc/weforge-packet/` rides the existing backup and needs no rule.
+   The backup fails a night on a file that vanishes while it reads, so every
+   short-lived file of a cut (the staged workspace, a default scan's output,
+   the build's intermediate files) is made under `<city>/.gc/tmp/weforge-packet/`,
+   which the backup excludes, never under the ledger's directory.
 5. **The Gemini app's upload limit** could not be read from Babbie.
    `--max-file-bytes` stays optional with no default; Part 2a's first live
    cut records whether the app took the packet whole.
 6. **`GC_PACK_DIR`.** No pack command reads it today, and
    `commands/packet/run.sh` does not rely on it (spec, as written).
 7. **pentaxis93-nix-config** carries `song-release` at
-   `modules/song-release.nix` and `modules/song-release/package.nix`, and
-   names `take-entry`, `working.toml` or `/entries/` in its `README.md`,
-   `AGENTS.md`, `checks/weforge.nix`, `flake.nix` and
-   `hosts/weforge/default.nix` today; Case 2 asserts the readers found at
-   the commit its run pins, by path.
+   `modules/song-release.nix` and `modules/song-release/package.nix`. At
+   `cea99cdf`, its last commit before Case 2's time, `song-release` is named
+   in those two files and in `README.md`, `AGENTS.md`, `checks/weforge.nix`,
+   `flake.nix` and `hosts/weforge/default.nix`, and
+   `modules/song-release/package.nix` names `tools/take-release.sh`; none of
+   its files names `take-entry`, `working.toml` or `/entries/`. Case 2
+   therefore adds `--symbol song-release` (Task 2b.2), so that the packaging
+   is a mechanical hit as the spec's Case 2, item 6, expects.
 8. **The next ADR number** is read at the build (Global Constraints).
 9. **derivation-method's file** is not yet written; Task 2b.1 sets
    `derivation_method_file` once it merges.
@@ -199,7 +234,7 @@ src/bin/packet.rs        the command line (clap), main and exit codes
 src/packet/mod.rs        PacketError, Env, re-exports
 src/packet/config.rs     packets.toml: repositories, classification, --dest
 src/packet/glob.rs       allow-list and selection glob matching
-src/packet/git.rs        git calls: HEAD, branch, ls-tree, cat-file, status, grep, log
+src/packet/git.rs        git calls on raw bytes: HEAD, branch, ls-tree, cat-file, status, grep, log
 src/packet/inventory.rs  pinning, tracked inventory, the circle-opening boundary
 src/packet/rules.rs      rule documents and their two-hop enforcers
 src/packet/adr.rs        ADR index with Amends and Supersedes chains
@@ -209,6 +244,7 @@ src/packet/redact.rs     store-ID redaction and its check
 src/packet/matrix.rs     skills/packet/matrix.toml
 src/packet/scan.rs       stage 1: scan.json
 src/packet/privacy.rs    the gate: every refusal, templated reasons
+src/packet/selection.rs  selection.json: the plan's type and reader
 src/packet/stage.rs      the selector's staged workspace
 src/packet/selector.rs   model resolution, the harness call, the reply
 src/packet/assemble.rs   stage 3: packet, manifest, split
@@ -219,12 +255,18 @@ src/packet/stats.rs      stats
 ```
 
 `src/lib.rs` gains `pub mod packet;`. The program does not reuse
-`close.rs`'s helpers, whose error type is the hand's `Stop`; its git calls
-go through `packet::git`, which runs `git` with the caller's environment and
-maps a failure to `PacketError::Failed`. Bounded calls (`bd`, the selector)
-use `crate::process::run_bounded`; JSONL appends use
+`close.rs`'s helpers, whose error type is the hand's `Stop`. Its git calls
+go through `packet::git`, which runs `git` itself with
+`std::process::Command` and the caller's environment, takes optional
+standard input as bytes and a list of allowed exit codes, and returns
+standard output as bytes: never through `crate::process::run` or
+`run_bounded`, which read output as UTF-8 and would corrupt a binary blob's
+offsets in `git cat-file --batch`. `git grep` exits `1` when nothing
+matches, so its callers allow `1` and read it as no hits. A failure maps to
+`PacketError::Failed`. The other bounded calls (`bd`, the selector) use
+`crate::process::run_bounded`; JSONL appends use
 `crate::capacity::readings::{locked, append_lines, load_lines}`; time comes
-from `crate::clock::now(env)`, which honours `WEFORGE_NOW` for tests.
+from `crate::clock::now(env)`, which honors `WEFORGE_NOW` for tests.
 
 ### Errors and exit codes
 
@@ -294,11 +336,23 @@ repositories, every `always = true` repository, and each `--allow-private`
 repository. Rigs are not read for discovery: a rig enters a cut only by its
 entry in `packets.toml`, since an unclassified rig is denied anyway.
 
+**What a cut may read** is decided once, by `privacy::admit` (Task 1.5),
+before any repository is read: every `--repo` target must be `Public`, or
+`AppReachable` and named by `--allow-private` on a cut whose destination is
+private; a `Private` or `Unknown` target is refused (exit `3`). Every
+configured repository whose canonical path lies under a `never_include`
+path, the liaison's notebook or the liaison's store is refused when the cut
+would read or search it (exit `3`, "configured repository inside a
+never-included place"). The derivation method's file must lie in a
+configured repository that the cut admits (a `Public` one on a cut whose
+destination is public) and must pass the same unconditional checks as any
+packet file (Stage 3, the method).
+
 **Pins recorded.** `city_commit` is `git -C <city> rev-parse HEAD`, or
 `none` when the city is not a git repository; `packets_toml_sha256` is the
 SHA-256 of the file read (`sha256sum`'s hex, computed by a small SHA-256 in
-`ledger.rs`, since the crate has no hashing dependency; tested against
-known vectors); `packets_toml_clean` is true when the file read is
+`config.rs`, since the crate has no hashing dependency; tested against
+known vectors, and used too for the manifest's digests); `packets_toml_clean` is true when the file read is
 `<city>/packets.toml` and `git status --porcelain -- packets.toml` prints
 nothing. `binary_commit` is `crate::version::COMMIT`. `pack_commit` is the
 `commit` of the `packs.lock` entry whose key is `pack.toml`'s
@@ -320,8 +374,13 @@ branch (`git symbolic-ref --short -q HEAD`, else `detached`), and the
 tracked inventory from `git ls-tree -r -z --full-tree HEAD`: each entry's
 mode, blob and path. Entries of mode `120000` (symbolic links) and `160000`
 (submodules) are never inventoried. `git status --porcelain=v1 -z
---untracked-files=no` gives the dirty tracked paths. Untracked and ignored
-files never enter the inventory, because only `ls-tree` names files.
+--untracked-files=no` gives the dirty tracked paths, kept only where they
+are in the filtered inventory. Untracked and ignored files never enter the
+inventory, because only `ls-tree` names files. Every path that the gate's
+unconditional checks refuse (Task 1.5: the secret patterns, `never_include`,
+the notebook and the liaison's store) is dropped from the inventory here,
+so that it never reaches `scan.json` or the staged workspace; the gate
+still refuses it at Stage 3 if a plan names it.
 Every other `Public` repository that `deps` searches is pinned the same way
 (its commit, and the entries of its hits), so that the gate checks a
 dependency hit against the commit the manifest records.
@@ -342,22 +401,29 @@ only paths that match an `allow` entry, and, with `stage_boundary =
 
 ### Rules and their enforcers
 
-For each target repository (`rules.rs`):
+For each target repository (`rules.rs`), working only on the filtered
+inventory (so that nothing outside an allow-list is read or named):
 
 - **Governing documents**: every tracked `AGENTS.md` and `CONTRIBUTING.md`
-  at any depth, every `docs/adr/*.md`, and every `skills/*/SKILL.md` at any
-  depth.
-- **Rule documents**: the governing documents, and every tracked `.md`,
+  at any depth, every `docs/adr/*.md`, and every `SKILL.md` at any depth.
+- **Rule documents**: the governing documents; every tracked `.md`,
   `.toml`, `.json` or `.yaml` file whose repository-relative path, or whose
   path relative to the naming file's directory, appears in a governing
-  document. This is how `craft/voice/voice-passages.md` enters: escapewheel.org's
-  `AGENTS.md` names it.
+  document; and, one hop further, every such file named in a rule document
+  found that way. Files under `docs/superpowers/` and `docs/evidence/` are
+  historical records and are neither followed nor taken. At escapewheel.org
+  `4d7b1dff`, `AGENTS.md` names `docs/site.md` and
+  `craft/voice/voice-passages.md`, and `docs/site.md` and
+  `craft/glossary/glossary-pass/SKILL.md` name `site/glossary.toml`, so
+  both are found.
 - **Hop 1**: a tracked source or test file (extensions `rs`, `sh`, `py`,
-  `nix`, `js`, `ts`, `go`) is an enforcer of a rule document when the rule
-  document's repository-relative path appears in it (in code or a
-  comment), and the file is not itself a rule document. Found with one
-  `git grep -z -l -F -e <path> -e <path> ... HEAD -- <source globs>` per
-  repository.
+  `nix`, `js`, `mjs`, `ts`, `go`) is an enforcer of a rule document when the
+  rule document's repository-relative path appears in it (in code or a
+  comment), and the file is not itself a rule document. One `git grep -z
+  -l -F -e <path> -e <path> ... HEAD -- <source globs>` per repository
+  finds the candidate files; each candidate's blob is then read once
+  (`git cat-file --batch`) and searched for each rule path, so that every
+  enforcer is attributed to the rule documents it names.
 - **Hop 2**: in the directory of each Hop 1 file, a tracked file whose stem
   equals the rule document's stem (lowercased, `-` read as `_`), or
   `<stem>/mod.rs`, is an enforcer of that rule document.
@@ -379,8 +445,11 @@ hits when the kind's matrix row has `rules = "required"`.
 `adr.rs` indexes every `docs/adr/*.md` of each target repository: number
 (the file name's leading digits), title (the first `# ` line), status (the
 first line after a `Status` heading or a `Status:` line, verbatim), and the
-numbers named on lines that begin `Amends`, `Amended`, `Supersedes` or
-`Superseded`. The index goes to `scan.json`; the ADR files themselves are
+numbers of every `ADR\s+0*(\d+)` match in each paragraph that begins
+`Amends`, `Amended`, `Supersedes` or `Superseded`, read to the next blank
+line or heading: real records wrap the reference onto the next line
+(escapewheel.org's `docs/adr/0014` and this repository's `0044`), and a
+bare number on such a line is a date. The index goes to `scan.json`; the ADR files themselves are
 rule documents. When the matrix row has `git_log = true`, `scan` records
 `git log --format='%h %aI %s' -n 200 HEAD -- <paths>` for the dependency
 hits and the question's paths, rendered under the packet's decisions
@@ -388,7 +457,8 @@ section as "Commit chronology".
 
 ### The question's paths
 
-`scan` reads repository-relative paths from the question brief: every
+`--question` takes a file, or `-` for standard input. `scan` reads
+repository-relative paths from the question brief: every
 backticked token, and every bare token that contains a `/` and matches
 `[A-Za-z0-9_.*{}-]+(/[A-Za-z0-9_.*{}-]+)+`. A token that matches a tracked
 path of a target repository, or expands to some as a glob, is a direct hit
@@ -398,7 +468,12 @@ with slice `changed-target`. Others are ignored.
 
 `deps.rs` searches each pattern (every `--rename`, `--symbol`, and
 `extra_dep_patterns` entry) as a fixed string with `git grep -z -l -F
-HEAD`:
+HEAD`. The spec also extracts patterns from the question brief itself; the
+plan does not, because a fixed-string search for the words of a brief
+matches unrelated files in every repository (bare `seq` alone matches 144
+of weforge-method's files), and the selector, which reads the brief, adds
+the names it finds as `extra_dep_patterns`, which are searched
+mechanically. The searches run:
 
 - in every `Public` repository of `packets.toml`, recording repository and
   path, which become direct hits with slice `outside-readers` and rank `1`;
@@ -439,10 +514,14 @@ without the standing decisions is not cut.
 ### Store-ID redaction
 
 `redact.rs` builds one pattern from every store prefix the city has: the
-`prefix` of each row of `rigs::listing(<city>)` (the city's own included)
-and the liaison's store prefix, `crate::item::store::PREFIX`. The
-pattern is `\b(?:<prefixes>)-(?:wisp-)?[a-z0-9]{3,}(?:\.[0-9]+)*\b`, and
-every match becomes `[store-id]`. After rendering, the check runs the same
+`prefix` of each row of `rigs::listing_or(<city>, || gc rig list --json)`
+(the city's own included) and the liaison's store prefix,
+`crate::item::store::PREFIX`. A listing that cannot be read fails the cut
+(exit `1`): redaction fails closed. The pattern is
+`\b(?:<prefixes>)-(?:wisp-)?[a-z0-9]{3,}(?:\.[0-9]+)*\b`, and every match
+becomes `[store-id]`. It takes any word of three or more letters or digits
+after a prefix and a dash, since a real id may be all letters; a word such
+as `hq-adjacent` is redacted too, which costs a word and leaks nothing. After rendering, the check runs the same
 pattern over the whole decisions and beads section and refuses (exit `3`)
 if a match remains. A raw bead id field is never rendered.
 
@@ -520,7 +599,11 @@ decided by `--dest` alone and is not a matrix column.
 ```
 
 The inventory is not copied into `scan.json`: the staged workspace is the
-selector's inventory. `why` on a direct hit is the program's own short text
+selector's inventory. `scan.json` holds no host path: its `decisions` field
+names the standing decisions' file by its name alone,
+`<scan.json's stem>.standing-decisions.md`, beside it. The operator's
+decisions given by `--decisions` are a different file, staged as
+`_packet/operator-decisions.md`. `why` on a direct hit is the program's own short text
 (`rule document`, `enforcer (hop 1)`, `enforcer (hop 2)`, `incoming reader of
 <pattern>`, `reading-list entry point`, `named by the question`). For a
 private repository's item `why` is the templated reason (Templated reasons).
@@ -542,8 +625,10 @@ private repository's item `why` is the templated reason (Templated reasons).
 
 `slice` is one of `reading-list`, `rules`, `enforcing-code`,
 `changed-target`, `outside-readers`, `decision-history`, `domain-concept`,
-`live-state`; `rank` is `1` to `4`; `lines` is optional, `<from>-<to>`, and
-recorded in the manifest. `assemble` refuses (exit `3`) a selection whose
+`live-state`; `rank` is `1` to `4`; `lines` is optional, `<from>-<to>`, one-based and
+inclusive, with `from >= 1` and `from <= to`; `assemble` embeds those lines
+alone, clips `to` to the file's last line, refuses a range past the end or
+malformed (exit `1`, "invalid line range"), and records it in the manifest. `assemble` refuses (exit `3`) a selection whose
 `dest` is not `--dest`, and fails (exit `1`) one that is not this schema.
 After expanding globs, it adds every `direct` item of `scan.json` the
 selection lacks, with its scan slice and rank `1`, and records
@@ -578,7 +663,7 @@ each rank `1`.
 
 `selector` is `null` under `--no-model`. `packets.jsonl` takes one line per
 cut: the manifest's fields but `files`, plus `files_count`, `bytes`,
-`est_tokens`, `private_repos` (names), `manifest` (path), `packet` (path of
+`est_tokens`, `private_repos` (names), `manifest` (path), `path` (path of
 part 1) and `status: "cut"`. Nothing is appended for a cut that fails.
 
 `misses.jsonl` takes events: `{"event": "add", "miss": "miss-20261218-001",
@@ -592,7 +677,12 @@ its events. Every append takes `<name>.lock` in `<dir>` through
 
 **Ids.** A packet id is `pkt-<YYYYMMDD>-<slug or kind>-<nn>`, where `<nn>`
 is one more than the number of lines in `packets.jsonl` with that prefix,
-two digits or more, counted under the lock. A miss id is
+two digits or more. The id is allocated at the end of `assemble`, inside one
+`readings::locked(dir, "packets.jsonl", ...)` section that also writes the
+packet's part files and its manifest (each to a `.tmp` file, then renamed)
+and appends the line; the packet is rendered in memory before the lock, so
+the section holds the lock for file writes alone. Nothing before that
+section is named by the packet id. A miss id is
 `miss-<YYYYMMDD>-<nnn>`, counted the same way. The date is the cut's UTC
 date from `clock::now`.
 
@@ -605,10 +695,12 @@ uses nothing the selector wrote.
 
 ### Staging
 
-`stage.rs` makes `<dir>/work/<packet-id>/` (mode `0700`) and removes it when
-the cut ends, failed or not (a guard's `Drop`). It holds:
+`stage.rs` makes a directory of its own under `<city>/.gc/tmp/weforge-packet/`
+(mode `0700`), named `stage-<pid>-<nanoseconds>` and made with `create_dir`
+so that two cuts cannot share one, and removes it when the cut ends, failed
+or not (a guard's `Drop`). It holds:
 
-- `_packet/question.md`, `_packet/decisions.md` (when given),
+- `_packet/question.md`, `_packet/operator-decisions.md` (when given),
   `_packet/scan.json`, `_packet/selection-rules.md` (a copy of the pack's),
   `_packet/matrix-row.toml` (the kind's row), `_packet/README.md` (what each
   file is, written by the program);
@@ -627,12 +719,14 @@ tree's bytes and marks a dirty one (spec, Stage 3).
 
 `selector.rs`, run by `build` unless `--no-model`:
 
-1. **Model.** `capacity::table::load(<city>)`. Provider: `--provider`, else
-   `resolve::city_provider(<city>)`. In the `Policy` shape,
-   `resolve::resolve(&table, city, "research", Some(provider), None)` gives
-   the model and effort. In the `Groups` shape,
+1. **Model.** `capacity::table::load(<city>)`. In the `Policy` shape,
+   `resolve::resolve(&table, city, "research", provider_arg, None)`, with
+   `provider_arg` the `--provider` value or `None`, gives the provider, the
+   model and the effort; passing `None` lets a provider tie on the
+   `research` kind decide, as the spec says. In the `Groups` shape the
+   provider is `--provider`, else `resolve::city_provider(<city>)`, and
    `resolve::model_at(&table, Class::Middleweight, provider)` gives the
-   model, and no effort is passed. An unreadable table exits `2`; no model
+   model; no effort is passed. An unreadable table exits `2`; no model
    for the provider exits `1`. Nothing else names a model.
 2. **Provider.** `claude` runs; `codex` fails (exit `1`, "codex has no read
    confinement; the selector runs on claude"); any other fails the same way.
@@ -667,14 +761,21 @@ tree's bytes and marks a dirty one (spec, Stage 3).
 sections in order (Stage 3, item 4), and each file between
 `=== FILE: <repo>:<path> @ <short-sha> [<slice>] ===` and
 `=== END FILE: <repo>:<path> ===`, read from the working tree after the
-gate. `est_tokens` is `ceil(bytes / 4)`. With `--max-file-bytes <n>`, parts
+gate. Before reading, `assemble` checks that each repository's live `HEAD`
+is still the commit `scan.json` pinned (exit `3`, "moved since the scan"),
+and that each file is a regular file by `symlink_metadata` whose canonical
+path lies inside its repository's canonical root (exit `3` otherwise): a
+tracked file replaced on disk by a link is never followed. `est_tokens` is `ceil(bytes / 4)`. With `--max-file-bytes <n>`, parts
 are cut at file boundaries so no part exceeds `n` bytes when that is
 possible (a single larger file stands alone in its part); part 1 repeats
 the header and manifest table and every part names its number and the
 count; files are `<packet-id>-part<k>.md`. The Scope Boundary Note names
 the included public repositories by name, says private repositories were
-excluded without naming them, and adds the spec's sentence on readers
-outside reach when the flag is set.
+excluded without naming them, adds the spec's sentence on readers outside
+reach when the flag is set, and asks the designer to mark any claim the
+manifest's files do not support `[unverified]` and to list in the spec,
+under a heading "Mid-session asks", any material it asked for during the
+session (which `audit` reads).
 
 `build`'s standard output is the spec's summary block (Context isolation),
 eight lines: `packet:`, `path:`, `manifest:`, `files:`, `repos:`,
@@ -694,14 +795,21 @@ the city and the rerun's target repositories in which `git cat-file -e
 whose path is `git -C $WEFORGE_PACK_DIR`'s top level, else the entry named
 `weforge-method`.
 
-- **Rerun.** The rerun's manifest must hold the miss's `item` as
-  `<repo>:<path>` among `files` (or `out_of_reach_readers_detected = true`
-  when the item is `out-of-reach-reader`), and the fix commit must be an
-  ancestor (`git merge-base --is-ancestor`) of: `pack_commit` for the pack's
+- **Rerun.** The miss's `item` must be `<repo>:<path>` or
+  `out-of-reach-reader`; a miss recorded under a neutral description closes
+  by a test or as `wontfix` (exit `3` otherwise). For a recall miss the
+  rerun's manifest must hold the item among `files` (or
+  `out_of_reach_readers_detected = true` for `out-of-reach-reader`); for a
+  precision miss it must not hold it. The fix commit must be an ancestor
+  (`git merge-base --is-ancestor`) of: `pack_commit` for the pack's
   repository, and of `binary_commit` as well when the commit touches a path
-  under `pin::PROGRAM_PATHS` (`git diff-tree --no-commit-id --name-only -r`);
-  `city_commit`, with `packets_toml_clean = true`, for the city; or the
-  repository's commit in `repos` for a target repository.
+  under `pin::PROGRAM_PATHS` (`git diff-tree --root -m --first-parent
+  --no-commit-id --name-only -r <sha>`, which lists the paths of an
+  ordinary, a merge and a root commit alike); `city_commit`, with
+  `packets_toml_clean = true`, for the city; or the repository's commit in
+  `repos` for a target repository. A recorded commit of `unknown` or `none`
+  refuses (exit `3`) before any `git merge-base`. A miss already closed
+  refuses (exit `3`).
 - **Test.** The fix must be in the pack's repository; its checkout must be
   clean (`git status --porcelain` empty) with the fix an ancestor of `HEAD`;
   the program runs `cargo test --test packet -- --exact <name>` there and
@@ -814,7 +922,10 @@ subcommand and flag of the spec's synopsis ("The Rust program"), and
 `--kind` a value enum of the four kinds, and `miss` with `add`, `close` and
 `list`. Main maps `PacketError` to its exit code. A subcommand whose module
 a later task builds returns `PacketError::Failed("<name> is not built
-yet")` until that task wires it; every one is wired by Task 1.9.
+yet")` until that task wires it; every one is wired by Task 1.9. Main
+loads the configuration (`packets.toml`) before it dispatches any
+subcommand, so a configuration error exits `2` whichever subcommand was
+asked.
 
 `src/packet/mod.rs` holds `PacketError` (Decisions) with `exit_code()` and
 `Display`, `pub type Env = HashMap<OsString, OsString>`, and the module
@@ -825,15 +936,19 @@ Classified`, `Config::dest(name) -> Dest { name, public }`,
 `Config::target(arg) -> Result<Repo, PacketError>` (by name or by
 canonical path, refused otherwise), `Config::pack_commit(city, env)`,
 `city_commit`, and the SHA-256 of the file read (a small SHA-256 of the
-crate's own in `config.rs`, checked against the FIPS 180-2 vectors for
-`""`, `"abc"` and the 448-bit message). `glob.rs` compiles a glob to a
-`Regex` (Decisions "Globs"). `git.rs` runs `git -C <repo> <args>` with the
-caller's environment and returns standard output as bytes, or
-`PacketError::Failed` naming the repository and the failed git verb (never a
-private path).
+crate's own in `config.rs`, `pub fn sha256_hex(&[u8]) -> String`, checked
+against the FIPS 180-2 vectors for `""`, `"abc"` and the 448-bit message).
+`glob.rs` compiles a glob to a `Regex` (Decisions "Globs"). `git.rs` gives
+`git(env, repo, args, stdin: Option<&[u8]>, allowed: &[i32]) ->
+Result<Output, PacketError>`, running `git -C <repo> <args>` through
+`std::process::Command` with the caller's environment and returning the
+exit code and standard output as bytes (Decisions "The program's layout"),
+or `PacketError::Failed` naming the repository and the failed git verb
+(never a private path).
 
 `commands/packet/run.sh` is the spec's three lines (The Rust program),
-`#!/bin/sh` first, `exec weforge-packet "$@"` last. `commands/packet/help.md`
+`#!/bin/sh` first, `exec weforge-packet "$@"` last, committed with mode
+`0755` like every other `commands/*/run.sh`. `commands/packet/help.md`
 is the command's help in the form of `commands/item/help.md`: a title, one
 paragraph on what the program does and where it keeps its ledger, the
 synopsis of every subcommand, one short paragraph per subcommand, the
@@ -841,8 +956,8 @@ standard output of `build`, and the exit codes. It names no host, model or
 private repository.
 
 `tests/version.rs`: `PROGRAMS` becomes 22 entries with `("weforge-packet",
-env!("CARGO_BIN_EXE_weforge-packet"))` in its place in `Cargo.toml`'s
-order. `README.md` names `weforge-packet` in its program list and says
+env!("CARGO_BIN_EXE_weforge-packet"))` in its alphabetical place, as the
+list is sorted. `README.md` names `weforge-packet` in its program list and says
 twenty-two programs where it says a count; `docs/delivery.md` says
 "twenty-two" on line 4, adds `weforge-packet` to the list on lines 10 to 16
 (before "and `weforge-item`", which stays last), and to its `command -v`
@@ -867,7 +982,8 @@ tests:
 - `the_command_passes_the_pack_root`: a stand-in `weforge-packet` in the
   harness's `bin` prints `$WEFORGE_PACK_DIR`; running `sh
   commands/packet/run.sh` from the repository prints its canonical root; an
-  already set `WEFORGE_PACK_DIR` is kept.
+  already set `WEFORGE_PACK_DIR` is kept; and the file's mode is
+  executable.
 - `the_help_names_every_subcommand_and_exit_code`: `help.md` names `scan`,
   `deps`, `build`, `assemble`, `audit`, `miss add`, `miss close`, `miss
   list` and `stats`, and the codes `0` to `3` (names, not wording).
@@ -891,7 +1007,7 @@ Commit: `Add weforge-packet's frame, its packets.toml reader and the packet comm
 - Create: `skills/packet/SKILL.md`, `skills/packet/selection-rules.md`,
   `skills/packet/matrix.toml`, `src/packet/matrix.rs`
 - Modify: `agents/liaison/prompt.template.md`, `skills/README.md`,
-  `tests/packet.rs`
+  `src/packet/mod.rs`, `tests/packet.rs`
 
 **Brief:**
 
@@ -957,9 +1073,10 @@ Tests in `tests/packet.rs`:
 - `the_selection_rules_give_the_schema_the_program_reads`: the JSON object
   in `selection-rules.md`'s fenced `json` block deserializes as the
   program's `Selection` type (a pointer check, not wording); this test
-  lands in Task 1.8 when `Selection` exists, and this task adds the block.
-- `the_prompt_points_to_the_packet_skill`: the rendered prompt names
-  `weforge-method.packet` once.
+  lands in Task 1.5, which defines `Selection`, and this task adds the
+  block.
+- `the_prompt_points_to_the_packet_skill`:
+  `agents/liaison/prompt.template.md` names `weforge-method.packet` once.
 
 `tests/skills.rs` (front matter, no plugin name) and `tests/liaison.rs`
 (`the_prompt_names_no_tool_host_person_or_path`) must pass unchanged.
@@ -1003,8 +1120,9 @@ the matrix row and the reading-list entry points (`[repos.<n>.reading_lists]
 refused, exit `3`, "reading-list entry point not tracked"), builds the
 `direct` list (rule documents and enforcers when `rules = "required"`,
 reading-list entry points, the question's paths), and writes
-`scan.json` to `--out` (default `<dir>/work/scan-<UTC
-timestamp>.json`), printing its path.
+`scan.json` to `--out` (default `<city>/.gc/tmp/weforge-packet/scan-<UTC
+timestamp>.json`), making its parent directory if needed, and prints its
+path.
 
 The fixture for this task's tests is a function in `tests/packet.rs`,
 `Repos::new()`, reused by every later task: it makes, under one temporary
@@ -1013,20 +1131,27 @@ directory, git repositories `site` (public, target), `commons` (public,
 `workings` (`app_reachable`, `local_dep_scan = true`, `stage_boundary =
 "circle-opening"`), each with commits, plus a `city/` with `packets.toml`
 naming them and a `capacity.toml` in the Groups shape. `site` mimics the
-specimen in miniature: `AGENTS.md` naming `craft/voice/voice-passages.md`;
-`craft/voice/voice.md`; `site/glossary.toml`; `tools/site/src/check.rs`
+specimen in miniature: `AGENTS.md` naming `docs/site.md` and
+`craft/voice/voice-passages.md`; `docs/site.md` naming `site/glossary.toml`
+and `craft/voice/voice.md`; `craft/glossary/glossary-pass/SKILL.md` naming
+`site/glossary.toml`; `docs/superpowers/old.md`, named by `AGENTS.md`,
+naming `site/legacy.toml`; `craft/voice/voice.md`; `site/glossary.toml`;
+`site/legacy.toml`; `tools/site/src/check.rs`
 holding `"craft/voice/voice.md"` and `"site/glossary.toml"`;
 `tools/site/src/voice.rs` naming `craft/voice/voice.md` in a doc comment;
 `tools/site/src/glossary.rs` naming neither; `tools/site/src/other.rs`;
-`docs/adr/0001-a.md` and `docs/adr/0002-b.md` (the second with `Amends
-[ADR 0001]`); an ignored `.beads/` file, an untracked file, and a tracked
+`docs/adr/0001-a.md` and `docs/adr/0002-b.md` (the second with a status
+paragraph `Amended 2026-12-16 by` wrapped before `[ADR 0001](0001-a.md)` on
+the next line); an ignored `.beads/` file, an untracked file, and a tracked
 symbolic link to a file outside the repository. `workings` has
 `research/r.md`, `AGENTS.md`, and three workings: `published-one`
 (`stage = "published"`, with `entry/function.md` and `crafting-notes.md`),
 `draft-one` (`stage = "built"`, with `entry/function.md`, `intent.md` and
 `placement-notes.md`) and `fresh-one` (no `stage`, with `intent.md` only);
 its allow-list is the spec's (`packets.toml` example) with a `kind` on each
-entry.
+entry. `Repos::new()` also gives the program its own `HOME` and no
+`XDG_STATE_HOME` (Global Constraints), and Task 1.4 adds the city's store
+files and `bd` answers to it.
 
 Tests:
 
@@ -1044,10 +1169,17 @@ Tests:
   and `placement-notes.md` are kept.
 - `rules_pair_in_two_hops`: `craft/voice/voice.md` pairs with `check.rs`
   (hop 1) and `voice.rs` (hop 1); `site/glossary.toml` with `check.rs`
-  (hop 1) and `glossary.rs` (hop 2); `craft/voice/voice-passages.md` is a
-  rule document by `AGENTS.md`; `other.rs` pairs with nothing.
+  (hop 1) and `glossary.rs` (hop 2); `docs/site.md` and
+  `craft/voice/voice-passages.md` are rule documents by `AGENTS.md`, and
+  `site/glossary.toml` by `docs/site.md` and by the glossary pass's
+  `SKILL.md`; `site/legacy.toml`, named only under `docs/superpowers/`, is
+  not; `other.rs` pairs with nothing.
 - `adrs_are_indexed_with_their_chains`: both ADRs with numbers, titles and
-  `links: [1]` on the second.
+  `links: [1]` on the second, read across the wrapped line, with no date
+  digit taken as a number.
+- `the_question_is_read_from_a_file_or_standard_input`: `--question -`
+  with the brief on standard input gives the same `direct` list as the
+  file.
 - `the_question_names_its_paths`: a brief naming `` `tools/site/src/other.rs` ``
   and `site/*.toml` gives both as `changed-target` direct hits, and an
   untracked or absent path gives nothing.
@@ -1074,16 +1206,18 @@ Commit: `Scan pinned repositories for tracked files, rules and their enforcers, 
 
 **Files:**
 - Create: `src/packet/beads.rs`, `src/packet/redact.rs`
-- Modify: `src/packet/scan.rs`, `tests/packet.rs`
+- Modify: `src/packet/scan.rs`, `src/packet/mod.rs`, `tests/packet.rs`
 
 **Brief:**
 
 Build the Decisions' "The standing decisions and beads" and "Store-ID
 redaction". `scan` reads them after the inventory and writes the rendered,
-redacted text to `<scan.json's path>.decisions.md`, which `scan.json`'s new
-field `decisions` names; Task 1.7 renders it as the packet's
-"Standing Decisions and Beads Context". A store that cannot be read fails
-the scan (exit `1`).
+redacted text to `<scan.json's stem>.standing-decisions.md` beside it, which
+`scan.json`'s new field `decisions` names by file name alone; Task 1.7
+renders it as the packet's "Standing Decisions and Beads Context". A store
+that cannot be read fails the scan (exit `1`). This task extends the shared
+fixture `Repos::new()` with the city's store files and default `bd`
+answers, so that every earlier `scan` test keeps passing.
 
 The tests give `bd` as the test double in answers mode (`STUB_FIXTURE`),
 keyed by the exact argument lists the Decisions give, with a city whose
@@ -1100,11 +1234,13 @@ Tests:
 - `the_standing_decisions_are_carried_whole`: every comment appears, in
   order, with its date and author, the addition, the withdrawal and the
   headerless one included.
-- `no_store_id_survives`: none of the four ids appears in `decisions.md`,
-  and each became `[store-id]`; words like `hq-adjacent` that are not ids
-  under the pattern's rule (fewer than three characters after the dash do
-  not count; the test lists which strings the pattern takes and which it
-  leaves) are left as written.
+- `no_store_id_survives`: none of the four ids appears in the standing
+  decisions' file, and each became `[store-id]`; `hq-ok` (two characters
+  after the dash) and `foo-12ab` (a prefix no store uses) are left as
+  written.
+- `redaction_fails_closed`: a city whose rig listing cannot be read, by its
+  files or by a `gc rig list --json` stand-in that exits `1`, fails the
+  scan (exit `1`).
 - `a_remaining_id_is_refused`: `redact::check` on text with an id exits `3`.
 - `the_slug_brings_its_beads_and_the_rig_its_open_epics`: with `--slug
   demo`, the epic and its children by label, and the target rig's open
@@ -1127,21 +1263,34 @@ Commit: `Carry the standing decisions whole with store IDs redacted, and the slu
 **Covers:** 5
 
 **Files:**
-- Create: `src/packet/privacy.rs`
-- Modify: `src/packet/scan.rs`, `src/packet/mod.rs`, `tests/packet.rs`
+- Create: `src/packet/privacy.rs`, `src/packet/selection.rs`
+- Modify: `src/packet/scan.rs`, `src/packet/inventory.rs`,
+  `src/packet/mod.rs`, `tests/packet.rs`
 
 **Brief:**
 
 `privacy.rs` is the one place every refusal of the spec's Stage 3, item 1,
 is decided, before any file's bytes are read. It gives:
 
-- `admit(config, dest, allow_private: &[String]) -> Result<Admitted,
-  PacketError>`: refuses `--allow-private` when `dest` is public ("the
-  output lands in public text"), refuses an `--allow-private` repository
-  that is not `AppReachable`, and returns the admitted repository set
-  (`Public` targets, and each `--allow-private` repository when `dest` is
-  private). `scan`, `build`, `assemble` and `deps` call it first.
-- `resolve(admitted, pinned, plan) -> Result<Vec<Resolved>, PacketError>`:
+- `admit(config, dest, targets: &[Repo], allow_private: &[String]) ->
+  Result<Admitted, PacketError>`: refuses `--allow-private` when `dest` is
+  public ("the output lands in public text"), refuses an `--allow-private`
+  repository that is not `AppReachable`, refuses a target that is neither
+  `Public` nor admitted by `--allow-private`, refuses a configured
+  repository the cut reads or searches whose canonical path lies under a
+  `never_include` path, the notebook or the liaison's store (Decisions
+  "`packets.toml`", What a cut may read), and returns the admitted
+  repository set. `scan`, `build`, `assemble` and `deps` call it first.
+- `unconditional(path) -> bool`: the checks below that hold whatever the
+  configuration says; `inventory.rs` drops what it refuses (Decisions "The
+  inventory"), and `resolve` refuses it.
+- `method(config, admitted) -> Result<Option<MethodFile>, PacketError>`:
+  the derivation method's file, refused (exit `3`) unless its repository is
+  configured and admitted on this cut and the file passes `unconditional`.
+`selection.rs` holds the `Selection` type and its reader, the schema of the
+Decisions' "`selection.json`", which `resolve` takes as its plan.
+
+- `resolve(admitted, pinned, plan: &Selection) -> Result<Vec<Resolved>, PacketError>`:
   expands each plan item's glob against the pinned inventory, and refuses
   (exit `3`) when an item names a repository not admitted, a path not in the
   inventory at the recorded commit (which covers untracked, ignored, absent
@@ -1170,8 +1319,15 @@ with `--dest site`, with `--dest not-configured`, and with no `--dest` (as
 `--allow-private`; (c) an untracked, an ignored and a symbolic-link path of
 `site`; (d) `workings`'s `AGENTS.md`, `published-one/entry/function.md` and
 `draft-one/crafting-notes.md` on a private-destination cut; (e) a
-`never_include` path and a `.env` file tracked in `site`; (f) is Task 1.4's
-`a_remaining_id_is_refused`. Task 1.7 runs the same rows through the built
+`never_include` path, and tracked files in `site` named `.env`, `id.key`
+and `antigravity-oauth-token`, a path under the notebook (both by
+`WEFORGE_LIAISON_NOTEBOOK` and by its default under the test's `HOME`) and
+under `<city>/.gc/weforge-liaison/`; (f) is Task 1.4's
+`a_remaining_id_is_refused`. Further rows: `--repo infra` as a target;
+`--dest infra --allow-private infra` (a `public = false` repository is not
+`AppReachable`); a configured repository whose path lies under a
+`never_include` path; a glob that names no tracked file; and a
+`derivation_method_file` in `infra`, and in a repository not configured. Task 1.7 runs the same rows through the built
 program and asserts that nothing is written.
 
 Further tests:
@@ -1184,6 +1340,10 @@ Further tests:
   `workings` item becomes `reading-list: <kind>`.
 - `naming_a_destination_reads_nothing_of_it`: with `--dest workings` and no
   `--allow-private`, no `workings` file is admitted.
+- `unconditional_paths_never_reach_the_scan`: a tracked `.env` in `site` is
+  absent from `scan.json`'s every list and from the inventory `scan` keeps.
+- `the_selection_rules_give_the_schema_the_program_reads` (moved here from
+  Task 1.2).
 
 Verify: `cargo test --test packet` and `cargo test --lib packet`, then
 clippy and fmt.
@@ -1200,7 +1360,8 @@ Commit: `Gate every packet item by default-deny, the output's destination and th
 
 **Files:**
 - Create: `src/packet/deps.rs`
-- Modify: `src/packet/scan.rs`, `src/bin/packet.rs`, `tests/packet.rs`
+- Modify: `src/packet/scan.rs`, `src/packet/mod.rs`, `src/bin/packet.rs`,
+  `tests/packet.rs`
 
 **Brief:**
 
@@ -1253,7 +1414,8 @@ Commit: `Find readers of renamed names in every public repository, and those out
 
 **Files:**
 - Create: `src/packet/assemble.rs`, `src/packet/ledger.rs`
-- Modify: `src/bin/packet.rs`, `src/packet/privacy.rs`, `tests/packet.rs`
+- Modify: `src/bin/packet.rs`, `src/packet/mod.rs`, `src/packet/privacy.rs`,
+  `tests/packet.rs`
 
 **Brief:**
 
@@ -1261,25 +1423,29 @@ Build the Decisions' "The packet", "The manifest and the ledger" and the
 method's inclusion (spec, Stage 3, item 3), and wire `assemble` and `build
 --no-model`. `build` runs `scan`, then (without `--no-model`) the selector
 of Task 1.8, then `assemble`, in one process, writing its intermediate files
-under `<dir>/work/<packet-id>/` and removing them at the end. `assemble`
+in a directory of its own under `<city>/.gc/tmp/weforge-packet/` (Decisions
+"Staging") and removing them at the end. `assemble`
 alone takes `--plan <selection.json>` and `--scan <scan.json>`, a flag this
 plan adds to the spec's synopsis because the plan's checks need the scan's
 pins and direct hits; both are required (exit `2`).
 
 For a design kind (`method = "required"`), `derivation_method_file` must be
-set and tracked at its repository's `HEAD` (its repository is the git top
-level of the file's directory); otherwise refuse (exit `3`, "derivation
-method not configured: set derivation_method_file once derivation-method
-lands"). The file is read from the working tree and its commit and SHA-256
+set, pass `privacy::method` (its repository configured and admitted on the
+cut, the file clear of the unconditional checks), and be tracked at its
+repository's `HEAD`; otherwise refuse (exit `3`, "derivation method not
+configured: set derivation_method_file once derivation-method lands", or
+the gate's own reason). The file is read from the working tree and its commit and SHA-256
 go in the manifest's `method`. For `formulation` the method section is
 omitted.
 
-`ledger.rs` holds the ids, the appends under `readings::locked`, and the
-manifest's write (`<dir>/manifests/<packet-id>.json`, written to a
-`.tmp` file and renamed). `assemble` reads each resolved file from the
-working tree, checks `git status --porcelain -- <path>` for dirt (`--strict-clean`
-refuses a dirty file, exit `3`), renders, writes, appends the ledger line
-last, and prints the summary.
+`ledger.rs` holds the ids and the one locked section of the Decisions' "The
+manifest and the ledger" (Ids). `assemble` checks each repository's live
+`HEAD` against the scan's pin and each file's kind and containment
+(Decisions "The packet"), reads each resolved file from the working tree,
+checks `git status --porcelain -- <path>` for dirt (`--strict-clean`
+refuses a dirty file, exit `3`), slices a `lines` range, renders the packet
+in memory, then in the locked section allocates the id and writes the part
+files, the manifest and the ledger line, and prints the summary.
 
 Tests:
 
@@ -1305,7 +1471,18 @@ Tests:
   part 1 holds the header and manifest table, and no file is split.
 - `ids_count_up_under_the_lock`: two cuts on one day give `-01` and `-02`;
   two concurrent cuts (two threads running the program) give two different
-  ids and two whole lines.
+  ids, two whole lines, two manifests and two packets, neither overwriting
+  the other.
+- `a_repository_that_moved_since_the_scan_is_refused`: a commit made between
+  `scan` and `assemble` exits `3`.
+- `a_tracked_file_replaced_by_a_link_is_refused`: a tracked file replaced
+  on disk by a link to a file outside the repository exits `3`, and the
+  outside file's bytes are nowhere under `<dir>`.
+- `a_line_range_embeds_those_lines_alone`: `lines: "2-3"` embeds lines 2
+  and 3; `"0-2"`, `"3-2"`, `"x"` and a range starting past the end exit
+  `1`; a `to` past the end is clipped.
+- `the_boundary_note_asks_for_unverified_marks_and_asks`: the note asks for
+  `[unverified]` marks and a "Mid-session asks" list.
 - `the_ledger_line_matches_the_manifest`: `packets.jsonl`'s line has the
   manifest's pins and `files_count`, and `status: "cut"`.
 - `the_boundary_note_withholds_names`: on a cut with the flag set, the note
@@ -1313,7 +1490,8 @@ Tests:
 - `every_refusal_writes_nothing` (Review Focus 1): each row of Task 1.5's
   table, run as `assemble` (or `scan`, or `deps`, for the rows that refuse
   before a plan exists), exits `3`, and `<dir>` then holds no manifest,
-  packet, ledger line or `work/` entry.
+  packet, ledger line, and `<city>/.gc/tmp/weforge-packet/` holds nothing
+  of the cut.
 
 Verify: `cargo test --test packet` and `cargo test --lib packet`, then
 clippy and fmt.
@@ -1332,7 +1510,8 @@ Commit: `Assemble the packet, its manifest and the ledger, and cut a packet with
 **Files:**
 - Create: `src/packet/stage.rs`, `src/packet/selector.rs`,
   `tests/fixtures/packet/claude-reply.json`
-- Modify: `src/bin/packet.rs`, `src/packet/assemble.rs`, `tests/packet.rs`
+- Modify: `src/bin/packet.rs`, `src/packet/mod.rs`, `src/packet/assemble.rs`,
+  `tests/packet.rs`
 
 **Brief:**
 
@@ -1341,14 +1520,25 @@ without `--no-model`. The selection's items pass `privacy::resolve` like
 any plan; `assemble` then restores every `direct` item the selection lacks
 (Decisions "`selection.json`").
 
-`tests/fixtures/packet/claude-reply.json` is a real reply of `claude
---print --output-format json` reduced to the fields the parser reads
-(`type`, `subtype`, `is_error`, `result`, `modelUsage` with its keys only),
-with the model renamed `model-mid` and `result` replaced by a selection for
-the shared fixture; take it from one run of the Decisions' command in a
-scratch directory on the build host (a few cents on the middleweight model;
-no test runs it). The canned replies the tests give the `claude` stand-in
-are written in the same shape.
+`tests/fixtures/packet/claude-reply.json` is the reply of the planning
+run of the Decisions' command (The verified claims, 2), reduced to the
+fields the parser reads, with the model renamed `model-mid` and `result`
+holding a selection for the shared fixture. Write it as this, with the
+selection's items naming files of the shared fixture; no build step runs a
+model:
+
+```json
+{
+  "type": "result",
+  "subtype": "success",
+  "is_error": false,
+  "result": "The selection:\n\n```json\n{\"schema\": 1, \"dest\": \"site\", \"items\": [{\"repo\": \"site\", \"path\": \"site/glossary.toml\", \"slice\": \"rules\", \"rank\": 1, \"reason\": \"The question changes the glossary's fields.\"}], \"extra_dep_patterns\": []}\n```",
+  "modelUsage": {"model-mid": {"inputTokens": 4, "outputTokens": 1299}}
+}
+```
+
+The canned replies the tests give the `claude` stand-in are written in the
+same shape.
 
 Tests (the `claude` stand-in is a `support::stand_in` script that logs its
 arguments, working directory and environment's `CLAUDE_CODE_*` keys to a
@@ -1357,8 +1547,9 @@ canned reply):
 
 - `the_selector_runs_read_confined_in_the_staged_workspace`: the arguments
   are exactly the Decisions' list with `--model model-mid` and no
-  `--add-dir`; the working directory is under `<dir>/work/`; standard input
-  is empty; the workspace is removed after the cut.
+  `--add-dir`; the working directory is under
+  `<city>/.gc/tmp/weforge-packet/`; standard input is empty; the workspace
+  is removed after the cut.
 - `the_workspace_holds_authorized_tracked_files_alone` (Review Focus 2): the
   listed files are `_packet/*`, `site`'s and `commons`'s tracked files at
   their pinned commits (byte-equal to `git show <commit>:<path>`, even with a
@@ -1369,8 +1560,10 @@ canned reply):
   model-mid` with no `--effort`; Policy shape (a fixture table with
   `[policy] speed = "standard"`, `second = "none"` and a `research` kind)
   gives the resolved model, `--effort <effort>`, and both environment
-  variables; a pending move in `moves.jsonl` is not consumed; `--provider
-  codex` exits `1`; a table with no middleweight model for the provider
+  variables; a `research` kind tied to a provider other than the city's
+  `[workspace] provider` takes the tie when `--provider` is not given; a
+  pending move in `moves.jsonl` is not consumed; `--provider codex` exits
+  `1`; a table with no middleweight model for the provider
   exits `1`; an unreadable table exits `2`.
 - `the_reply_parses_canned_and_recorded`: Review Focus 4: the fixture reply
   and every canned reply parse to a `Selection`; the selection rules'
@@ -1381,7 +1574,8 @@ canned reply):
 - `the_model_is_read_back`: `modelUsage` keyed `model-mid` gives `verified:
   true`; keyed `model-other`, a warning in the summary and exit `1` under
   `--strict-model`.
-- `selector_failures_fail_the_cut` (library record, 9): a stand-in that
+- `selector_failures_fail_the_cut` (library record, 9): no `claude` on
+  `PATH`, and a stand-in that
   sleeps past a one-second `selector_timeout_seconds`, exits `1`, prints
   nothing, prints `is_error: true`, prints a result with no JSON, prints a
   selection with an unknown slice, or names a path outside its repository
@@ -1396,11 +1590,10 @@ clippy and fmt.
 
 Commit: `Run the read-confined selector on capacity.toml's research model in a staged workspace`.
 
-- [ ] **Step 1: record and reduce the reply fixture.**
-- [ ] **Step 2: the failing tests.**
-- [ ] **Step 3: `stage.rs`**; expected: the workspace tests pass.
-- [ ] **Step 4: `selector.rs` and `build` with a model**; expected: every test above passes.
-- [ ] **Step 5: clippy, fmt, commit.**
+- [ ] **Step 1: write the reply fixture and the failing tests.**
+- [ ] **Step 2: `stage.rs`**; expected: the workspace tests pass.
+- [ ] **Step 3: `selector.rs` and `build` with a model**; expected: every test above passes.
+- [ ] **Step 4: clippy, fmt, commit.**
 
 #### Task 1.9: audit, misses and stats
 
@@ -1408,7 +1601,7 @@ Commit: `Run the read-confined selector on capacity.toml's research model in a s
 
 **Files:**
 - Create: `src/packet/audit.rs`, `src/packet/miss.rs`, `src/packet/stats.rs`
-- Modify: `src/bin/packet.rs`, `tests/packet.rs`
+- Modify: `src/bin/packet.rs`, `src/packet/mod.rs`, `tests/packet.rs`
 
 **Brief:**
 
@@ -1440,7 +1633,14 @@ Tests:
   after it, holding the item, closes; one after it lacking the item exits
   `3`.
 - `a_program_fix_needs_the_installed_build`: a fix touching `src/` with
-  `binary_commit` before it exits `3`; with `binary_commit` at it, closes.
+  `binary_commit` before it exits `3`; with `binary_commit` at it, closes;
+  the same holds when the fix is a merge commit whose merged branch touched
+  `src/`; a manifest whose `binary_commit` is `unknown` exits `3`.
+- `a_precision_miss_closes_when_the_item_is_gone`: a rerun still holding
+  the item exits `3`; one without it closes.
+- `a_closed_or_neutral_miss_does_not_close_by_rerun`: closing a closed miss
+  exits `3`; a miss whose item is a neutral description exits `3` on
+  `--verified-rerun` and closes as `wontfix` with a reason.
 - `a_city_fix_needs_a_clean_packets_toml`: a fix in the city with
   `packets_toml_clean: false` exits `3`; with `true` and `city_commit` at
   or after it, closes.
@@ -1599,34 +1799,40 @@ status --porcelain packets.toml` prints nothing.
 
 **Covers:** 3
 
-A hand. The liaison's records of the three hand-cut packets are on the
-city's host, at the path the liaison names on this task's bead (proposed:
-`~/cities/weforge/.gc/weforge-packet/acceptance/`, outside git): for each
-case, the packet as sent, what the design or formulation was found to lack,
-and the commits it was cut at. They are private: nothing of them goes in a
-bead, mail or repository beyond what this plan already makes public. This
-task's evidence is a file in the same directory, `case-3-<date>.md`, and the
-public summary on the bead is counts and pass or fail.
+A hand. The liaison's records of the three cases are on the city's host at
+`~/cities/weforge/.gc/weforge-packet/acceptance/`, outside git, one
+directory per case, each with a `CASE.md` giving its sources, its commits
+and how each was established, and its lacked list with a source for each
+item (Decisions "The verified claims", 1). They are private: nothing of
+them goes in a bead, mail or repository beyond what this plan already
+makes public. This task's evidence is a file in the same directory,
+`case-3-<date>.md`, and the public summary on the bead is counts and pass or
+fail.
 
 **The run, for every case** (Tasks 2a.3 and 2b.2):
 
 1. Make detached worktrees under
    `/var/mnt/scratch/packet-builder/accept/case-<n>/`, one per repository of
    `packets.toml` that the cut reads or searches: the case's repository at
-   its commit; sigil-workings, where the case reads it, at the commit the
-   liaison's records give; every other at `git rev-list -1
-   --before=<the case's time> <its default branch>`.
+   its commit; sigil-workings, where the case reads it, at the commit its
+   `CASE.md` gives; every other at `git rev-list -1 --before=<the case's
+   time> <its default branch>`, the case's time being its escapewheel.org
+   commit's committer time.
 2. Copy the city's `packets.toml` to `case-<n>/packets.toml`, with each
    `path` pointed at its worktree, `dir` at `case-<n>/state`, and
    `derivation_method_file` (for a design case) at the file Task 2b.1
    configured.
 3. `gc weforge-method packet build --config case-<n>/packets.toml
    --no-model <the case's flags> --question <the case's question>`, then the
-   same without `--no-model`.
+   same without `--no-model`. The question is the case's question as its
+   `CASE.md` or its sources give it, else the spec's "Question as put".
 4. Assert the mechanical items against the `--no-model` cut's manifest
-   (`jq -r '.files[] | "\(.repo):\(.path)"'`), each present; count the
-   judgment items present in the live cut's manifest, apart; read the live
-   cut's `selector` (verified, its model the one `capacity.toml` gives the
+   (`jq -r '.files[] | "\(.repo):\(.path)"'`), each present; count apart the
+   judgment items present in the live cut's manifest, among them the
+   material each item of the case's lacked list needed (a lacked item that
+   is a fact the design asserted is counted by the files that would have
+   corrected it, as its `CASE.md` names them); read the live cut's
+   `selector` (verified, its model the one `capacity.toml` gives the
    `research` kind); and check that the manifest's `repos` and every
    `=== FILE:` line name only the repositories the cut admits, that the
    packet holds no store ID (`redact`'s pattern, run with `grep -E`), and,
@@ -1634,12 +1840,21 @@ public summary on the bead is counts and pass or fail.
    repository.
 5. Write the evidence file; remove the worktrees and `case-<n>/state`.
 
-**Case 3** (spec, Case 3): question as put, from the liaison's record of
-2026-12-17; flags `--kind formulation --dest sigil-workings --repo
-escapewheel.org --allow-private sigil-workings`; escapewheel.org at
-`bba3cf5a` unless the liaison's record names `66322cb4` or another;
-sigil-workings at the record's pre-formulation commit; the case's time is
-the earlier commit's.
+A mechanical item that is absent is a recall miss: record it with `packet
+miss add` on the `--no-model` cut, file its fix with the Mayor as a quick
+fix, and rerun after the fix; a case passes when every mechanical item is
+present and the leak checks are clean. Judgment counts pass or fail
+nothing; each judgment item absent from the live cut is recorded as a
+recall miss (`--source review-missing`), so that the selector's rules
+improve from it.
+
+**Case 3** (spec, Case 3; the formulation of 2026-12-17): its packet does
+not survive, so the case asserts what the builder's cut carries at the
+inferred commits and compares with nothing sent. Flags `--kind formulation
+--dest sigil-workings --repo escapewheel.org --allow-private sigil-workings
+--active-working <the working its CASE.md names>`; escapewheel.org at
+`bba3cf5a`, the commit whose graph matches what the formulation read;
+sigil-workings at the commit its `CASE.md` gives.
 
 - Mechanical: `escapewheel.org:craft/docs/workflows.md`,
   `craft/skills/circle-opening/SKILL.md`,
@@ -1650,24 +1865,24 @@ the earlier commit's.
   manifest within the allow-list and the circle-opening boundary at that
   commit, each with a templated reason; no sigil-workings `AGENTS.md`, file
   under `.agents/`, or other working's private note.
-- Judgment, counted: the destination graph (`entries/*/entry.toml`,
-  `site/wheel/[0-9]*-*.toml`, `site/copy/philosophy.toml`,
-  `site/glossary.toml`, the unpublished workings' `entry/placement.toml`);
-  every `entries/*/crafting.md`; Camber's entry; the unpublished workings'
-  permitted files; the rest of the craft's reading list (spec, item 7);
-  and each item the liaison's record says the hand-cut packet lacked.
-
-A mechanical item that is absent is a recall miss: record it with `packet
-miss add` on the `--no-model` cut, file its fix with the Mayor as a quick
-fix, and rerun after the fix; the task is done when every mechanical item
-is present. Judgment counts pass or fail nothing.
+- Judgment, counted: the three lacked items, the destination graph
+  (`entries/*/entry.toml`, `site/wheel/[0-9]*-*.toml`,
+  `site/copy/philosophy.toml`, `site/glossary.toml`, the unpublished
+  workings' `entry/placement.toml`), every `entries/*/crafting.md` (the
+  Morphology), and Camber's entry (`entries/8-camber/`); then the rest of
+  the craft's reading list (spec, Case 3, item 7) and the unpublished
+  workings' permitted files.
+- Reference, reported apart: the next morning's packet, kept beside the
+  case with verified commits, is not this case. The hand may cut a
+  formulation at its commits and report how many of its sources the cut
+  carries; the count passes or fails nothing.
 
 Verify: the evidence file shows every mechanical item present, the judgment
 count, the selector's verified model and the leak checks clean; this task
 writes only to scratch and to the private acceptance directory, so it
 commits nothing.
 
-- [ ] **Step 1: read the liaison's record for Case 3.**
+- [ ] **Step 1: read the case's `CASE.md`.**
 - [ ] **Step 2: worktrees and the scratch configuration.**
 - [ ] **Step 3: the two cuts and the assertions.**
 - [ ] **Step 4: evidence, clean up, the bead's note.**
@@ -1738,29 +1953,39 @@ manifest's `method` names the file and its commit.
 A hand, by "The run, for every case" (Task 2a.3), evidence in
 `case-1-<date>.md` and `case-2-<date>.md`.
 
-**Case 1** (spec, Case 1): flags `--kind schema-and-rules --dest
-escapewheel.org --repo escapewheel.org`; escapewheel.org at `4d7b1dff`
-unless the liaison's record names another.
+**Case 1** (spec, Case 1; destination-metadata-schema): its packet does
+not survive, so the case asserts what the builder's cut carries and
+compares with nothing sent. Flags `--kind schema-and-rules --dest
+escapewheel.org --repo escapewheel.org`; escapewheel.org at `4d7b1dff`, the
+commit the design's review read and an upper bound for the cut (Decisions
+"The verified claims", 1).
 
 - Mechanical: `escapewheel.org:craft/voice/voice.md`,
-  `craft/voice/voice-passages.md`, `tools/site/src/check.rs`,
-  `tools/site/src/voice.rs`, `site/glossary.toml`,
-  `tools/site/src/source.rs`, `tools/site/src/glossary.rs`; the decisions
-  section; every `docs/adr/*.md` of escapewheel.org and weforge-commons at
-  their pinned commits.
-- Judgment, counted: `site/wheel/0-hub.toml`, `site/copy/philosophy.md`,
-  the other destination schema sources, and each item the liaison's record
-  says the hand-cut packet lacked.
+  `craft/voice/voice-passages.md`, `docs/site.md`, `site/glossary.toml`,
+  `craft/glossary/glossary-pass/SKILL.md`, `tools/site/src/check.rs`,
+  `tools/site/src/voice.rs`, `tools/site/src/source.rs`,
+  `tools/site/src/glossary.rs`; the decisions section; every
+  `docs/adr/*.md` of escapewheel.org (`README.md` included) and of
+  weforge-commons at their pinned commits.
+- Judgment, counted: the rest of the lacked list's sources
+  (`tools/site/src/render.rs`, `tools/site/tests/render.rs`,
+  `site/wheel/0-hub.toml`, `site/tags.toml`, `site/copy/door.md`,
+  `site/copy/philosophy.md`), and the files its `CASE.md` names as
+  correcting each fact the design asserted.
 
-**Case 2** (spec, Case 2): flags `--kind rename-or-cutover --dest
-escapewheel.org --repo escapewheel.org --rename '[[set' --rename
-'facts.number' --rename 'seq =' --rename '.seq' --rename 'strand' --rename
-'/entries/' --rename '/wheel/stations/' --rename 'working.toml'`;
-escapewheel.org at `e38e9563` unless the liaison's record names another.
+**Case 2** (spec, Case 2; wheel-architecture): its packet survives, so the
+case is both an assertion and a comparison. Flags `--kind
+rename-or-cutover --dest escapewheel.org --repo escapewheel.org --rename
+'[[set' --rename 'facts.number' --rename 'seq =' --rename '.seq' --rename
+'strand' --rename '/entries/' --rename '/wheel/stations/' --rename
+'working.toml' --symbol 'song-release'`; escapewheel.org at `b84adbca`,
+which the packet's header and its 68 escapewheel.org sources fix.
 The spec's bare `seq` is searched as `seq =` and `.seq`: as a fixed string
 `seq` matches unrelated words in 144 of weforge-method's files and 112 of
 escapewheel.org's at `e38e9563`, while the field's readers write it as a
-TOML key or a field access.
+TOML key or a field access. `song-release` is added so that its packaging
+in pentaxis93-nix-config, which names none of the renamed tokens, is found
+mechanically (Decisions "The verified claims", 7).
 
 - Mechanical: `escapewheel.org:tools/take-entry.sh`,
   `tools/test/test-take-entry.sh`, `docs/new-entry.md`,
@@ -1769,14 +1994,19 @@ TOML key or a field access.
   `tools/course/src/*.rs` and `craft/skills/**` file the tokens hit at the
   commit (the evidence lists them); the escapewheel.org ADRs `0005`,
   `0008`, `0013`, `0014`, `0017`, `0019`, `0027` and `0029`; the commit
-  chronology section; pentaxis93-nix-config's readers at its pinned
-  commit (at least `modules/song-release.nix` when the tokens hit it); the
+  chronology section; pentaxis93-nix-config's `modules/song-release.nix`
+  and `modules/song-release/package.nix` at its pinned commit; the
   manifest's `out_of_reach_readers_detected = true`; no sigil-workings or
   weforge-infra file, path or name in the manifest or the packet's file
   lines and boundary note.
-- Judgment, counted: indirect references the tokens did not hit, the
-  selector's `extra_dep_patterns`, and each item the liaison's record says
-  the hand-cut packet lacked.
+- Judgment, counted: the lacked list's public readers that the tokens did
+  not hit, indirect references, the selector's `extra_dep_patterns`, and
+  the files its `CASE.md` names as correcting the history the design wrote.
+- Comparison, reported: of the packet as sent, the sources on
+  escapewheel.org's `main` at `b84adbca` (its brief, its concept and a spec
+  on another branch are not), the number the live cut carries; each one it
+  lacks is recorded as a recall miss (`--source recipe-diff`, its note
+  saying "the hand-cut packet carried it").
 
 Verify: both evidence files show every mechanical item present, the
 judgment counts, the verified model and the leak checks clean; this task
@@ -1805,7 +2035,7 @@ committed here.
 | Part | Before it starts |
 | --- | --- |
 | 1 | this plan and the spec on weforge-method's `main` |
-| 2a | Part 1 merged; for Task 2a.3, the liaison's records on the host and their path on the task's bead |
+| 2a | Part 1 merged; for Task 2a.3, the liaison's records, already on the host (Decisions "The verified claims", 1) |
 | 2b | Task 2a.2 done; derivation-method merged |
 
 ## The spec's completion condition, mapped
@@ -1877,4 +2107,43 @@ technique (the plan's table of refusals and its "unrecognized is refused"
 rows are its own), and replaying historical cases as characterization or
 approval tests (the specimens' runs are the plan's own procedure).
 
-The record lists six corrections to the catalogue.
+The record lists six corrections to the catalog.
+
+## The review's round
+
+The plan was read by a model of another family than its author's
+(weforge-commons ADR 0040): Gemini through the Antigravity CLI,
+Orchestrator (Neon) requested, read-only in plan mode from this checkout,
+with the spec, the plan, the live code and the public checkouts, and none of
+the author's context. The run's transcript shows `gemini-4-neon-high` for
+every step. Its report is kept beside the plan,
+[2026-12-18-packet-builder-review.md](2026-12-18-packet-builder-review.md).
+
+**The first reading, 2026-12-18**, at `d50b2371`: approvable after revision,
+with 16 findings, 6 blocking, 7 should-fix and 3 minor. Each was checked
+against the files, and all were taken.
+
+| # | Finding | What changed |
+| --- | --- | --- |
+| 1 | Rule discovery would not find `site/glossary.toml` at Case 1's commit or in the plan's own fixture, and one `git grep -l` loses which rule each enforcer names | Every `SKILL.md` is governing, rule documents are followed one hop further (not through historical records), and each Hop 1 candidate is read once to attribute it; the fixture names the rules as escapewheel.org does (Decisions "Rules and their enforcers"; Task 1.3) |
+| 2 | Private paths could reach `scan.json` and the staged workspace through dirty paths, rule greps and unconditional paths; `admit` ignored targets; the method's file was not gated; `assemble` could follow a link or read a moved repository | Dirt, rules and ADRs are read from the filtered inventory; unconditional paths are dropped at the inventory; `admit` takes targets and refuses repositories inside never-included places; `privacy::method` gates the method's file; `assemble` checks `HEAD`, file kind and containment (Decisions; Tasks 1.5 and 1.7) |
+| 3 | Redaction failed open when the rig listing could not be read, and a test contradicted the pattern | `listing_or` with `gc rig list --json`, failing closed; the test's non-matches are `hq-ok` and `foo-12ab` (Decisions "Store-ID redaction"; Task 1.4) |
+| 4 | Passing the city's provider in the Policy shape overrode a provider tie on the `research` kind | The `--provider` value or `None` is passed, as the spec says, with a test for the tie (Decisions "The selector's call"; Task 1.8) |
+| 5 | `git diff-tree` lists no paths for a merge or root commit, so a program fix could close on an old binary | `--root -m --first-parent`; `unknown` and `none` commits refuse; precision misses, closed misses and neutral items are settled (Decisions "Checked closure"; Task 1.9) |
+| 6 | Concurrent cuts could share a packet id and a work directory, and the ledger line had two `packet` keys | Each stage directory is unique; the id is allocated with the writes in one locked section; the ledger's path field is `path` (Decisions "The manifest and the ledger", "Staging"; Task 1.7) |
+| 7 | A work directory under the ledger's directory would fail the nightly backup when its files vanish | Every short-lived file is under `<city>/.gc/tmp/weforge-packet/`, which the backup excludes (Decisions "The verified claims", 4) |
+| 8 | The claim about pentaxis93-nix-config was false, and Case 2's tokens missed the packaging | The claim is corrected and Case 2 adds `--symbol song-release` (Decisions "The verified claims", 7; Task 2b.2) |
+| 9 | Amendment references wrap onto the next line in real ADRs | The whole paragraph is read for `ADR <n>` (Decisions "ADRs and history"; Task 1.3) |
+| 10 | Task 1.8 ran a live model to record its fixture | The reduced reply is given in the brief; no build step runs a model (Task 1.8) |
+| 11 | `process::run` reads output as UTF-8, which corrupts binary blobs, and `git grep` exits `1` on no match | `packet::git` runs git on raw bytes with standard input and allowed codes (Decisions "The program's layout"; Task 1.1) |
+| 12 | `Selection` was needed before the task that defined it; the SHA-256's place, `mod.rs` in file lists, configuration before dispatch, and the fixture's growth were unstated | `Selection` is defined in Task 1.5; the SHA-256 is in `config.rs`; `mod.rs` is listed; main loads the configuration first; Task 1.4 extends the fixture |
+| 13 | The narrowing of `deps` to named patterns was unstated; the boundary note lost its reminder; `lines`, the two decisions files and `--question -` were unspecified | Each is stated (Decisions "Incoming readers", "`scan.json`", "`selection.json`", "The packet", "The question's paths"; Tasks 1.3, 1.4, 1.7) |
+| 14 | Tests could read the operator's home, and some refusals had no row | `HOME` and `XDG_STATE_HOME` are the test's own; the rows are added (Global Constraints; Tasks 1.5, 1.7, 1.8, 1.9) |
+| 15 | Two British spellings | Corrected |
+| 16 | `run.sh`'s mode, `PROGRAMS`' order, the prompt test's file, and `--out`'s directory | Each is stated (Tasks 1.1, 1.2, 1.3) |
+
+The same revision takes in the liaison's records of the three specimens
+(Decisions "The verified claims", 1; Tasks 2a.3 and 2b.2): Case 2's commit
+is `b84adbca`, and Cases 1 and 3 are assertions on what the lost packets
+lacked rather than comparisons with them.
+

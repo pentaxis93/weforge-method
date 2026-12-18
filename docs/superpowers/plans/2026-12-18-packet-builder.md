@@ -442,7 +442,9 @@ hits when the kind's matrix row has `rules = "required"`.
 
 ### ADRs and history
 
-`adr.rs` indexes every `docs/adr/*.md` of each target repository: number
+`adr.rs` indexes every numbered `docs/adr/[0-9]*.md` in each target
+repository's filtered inventory (an unnumbered file there, such as a
+`README.md`, is a rule document and is not indexed): number
 (the file name's leading digits), title (the first `# ` line), status (the
 first line after a `Status` heading or a `Status:` line, verbatim), and the
 numbers of every `ADR\s+0*(\d+)` match in each paragraph that begins
@@ -503,8 +505,8 @@ flag is set, `out-of-reach: readers detected`.
   included);
 - with `--slug`: `bd list --label <slug> --json -n 0 --all` in the city's
   store, each bead rendered as its title, status and description;
-- for each target repository that is a rig (by `rigs::listing(<city>)`,
-  matched on path), its open epics: `bd list --type epic --status open
+- for each target repository that is a rig (by the listing `redact.rs`
+  reads, `rigs::listing_or`, matched on path), its open epics: `bd list --type epic --status open
   --json -n 0` in the rig's store, titles and status alone, so that
   colliding changes are seen.
 
@@ -695,9 +697,12 @@ uses nothing the selector wrote.
 
 ### Staging
 
-`stage.rs` makes a directory of its own under `<city>/.gc/tmp/weforge-packet/`
-(mode `0700`), named `stage-<pid>-<nanoseconds>` and made with `create_dir`
-so that two cuts cannot share one, and removes it when the cut ends, failed
+`stage.rs` makes `<city>/.gc/tmp/weforge-packet/` if needed
+(`create_dir_all`), then a directory of its own in it (mode `0700`), named
+`stage-<pid>-<nanoseconds>` with the nanoseconds from `SystemTime::now()`
+(never `WEFORGE_NOW`, which tests freeze) and made with `create_dir`,
+retrying with a new name on `AlreadyExists`, so that two cuts cannot share
+one, and removes it when the cut ends, failed
 or not (a guard's `Drop`). It holds:
 
 - `_packet/question.md`, `_packet/operator-decisions.md` (when given),
@@ -1280,7 +1285,14 @@ is decided, before any file's bytes are read. It gives:
   repository the cut reads or searches whose canonical path lies under a
   `never_include` path, the notebook or the liaison's store (Decisions
   "`packets.toml`", What a cut may read), and returns the admitted
-  repository set. `scan`, `build`, `assemble` and `deps` call it first.
+  repository set: every `Public` repository of `packets.toml` (targets or
+  not, since dependency hits and the method's file may lie outside the
+  targets) and each `AppReachable` repository `--allow-private` authorizes.
+  `scan`, `build`, `assemble` and `deps` call it first. The places it
+  compares against (`never_include`, the notebook, the liaison's store) may
+  not exist on disk: each is canonicalized by its deepest existing
+  ancestor with the remaining components joined on, and so is a path
+  checked against it.
 - `unconditional(path) -> bool`: the checks below that hold whatever the
   configuration says; `inventory.rs` drops what it refuses (Decisions "The
   inventory"), and `resolve` refuses it.
@@ -1445,7 +1457,9 @@ manifest and the ledger" (Ids). `assemble` checks each repository's live
 checks `git status --porcelain -- <path>` for dirt (`--strict-clean`
 refuses a dirty file, exit `3`), slices a `lines` range, renders the packet
 in memory, then in the locked section allocates the id and writes the part
-files, the manifest and the ledger line, and prints the summary.
+files, the manifest and the ledger line, and prints the summary It makes the
+output directory (`--out`, else `out_dir`) and `<dir>/manifests/` if they
+are missing.
 
 Tests:
 
@@ -1456,8 +1470,8 @@ Tests:
 - `the_packet_has_its_sections_in_order`: the seven section headings appear
   once each, in the spec's order; files are grouped in slice order and
   delimited as the Decisions say; the decisions section is the scan's
-  `decisions.md`.
-- `the_summary_is_eight_lines`: standard output is the eight labelled lines
+  `<stem>.standing-decisions.md`.
+- `the_summary_is_eight_lines`: standard output is the eight labeled lines
   and nothing else; `selector: none (--no-model)`.
 - `design_kinds_refuse_without_the_method`: each of the three design kinds
   exits `3` with `derivation_method_file` unset, and with it naming an
@@ -1566,8 +1580,7 @@ canned reply):
   `1`; a table with no middleweight model for the provider
   exits `1`; an unreadable table exits `2`.
 - `the_reply_parses_canned_and_recorded`: Review Focus 4: the fixture reply
-  and every canned reply parse to a `Selection`; the selection rules'
-  schema block parses too (the test moved from Task 1.2).
+  and every canned reply parse to a `Selection`.
 - `direct_hits_survive_the_selection` (Review Focus 3): a selection naming
   only `site/glossary.toml` yields a manifest holding every `direct` item,
   the restored ones marked `restored: true`.
@@ -1786,8 +1799,8 @@ other configuration changes are committed.
 
 Verify: `gc weforge-method packet scan --kind formulation --dest
 sigil-workings --repo escapewheel.org --allow-private sigil-workings
---question /dev/null --out /var/mnt/scratch/packet-builder/scan-check`
-exits `0` and its `scan.json` names `escapewheel.org`'s four entry points;
+--question /dev/null --out /var/mnt/scratch/packet-builder/scan-check.json`
+exits `0` and that file names `escapewheel.org`'s four entry points;
 the same with `--dest escapewheel.org` exits `3`; `git -C ~/cities/weforge
 status --porcelain packets.toml` prints nothing.
 
@@ -1814,16 +1827,23 @@ fail.
 1. Make detached worktrees under
    `/var/mnt/scratch/packet-builder/accept/case-<n>/`, one per repository of
    `packets.toml` that the cut reads or searches: the case's repository at
-   its commit; sigil-workings, where the case reads it, at the commit its
-   `CASE.md` gives; every other at `git rev-list -1 --before=<the case's
+   its commit; sigil-workings, where its `CASE.md` gives a commit, at that
+   commit; every other at `git rev-list -1 --before=<the case's
    time> <its default branch>`, the case's time being its escapewheel.org
    commit's committer time.
 2. Copy the city's `packets.toml` to `case-<n>/packets.toml`, with each
-   `path` pointed at its worktree, `dir` at `case-<n>/state`, and
-   `derivation_method_file` (for a design case) at the file Task 2b.1
-   configured.
+   `path` pointed at its worktree, `dir` left at the city's ledger (so that
+   the cuts' manifests and the misses recorded on them stay, and a fix can
+   close them by a checked rerun), and `out_dir` at `case-<n>/packets`. For
+   a design case the method's file did not exist at the case's commits, so
+   make a one-commit scratch repository `case-<n>/method/` holding the file
+   Task 2b.1 configured, declare it as `[repos.method]` with `public =
+   true`, and set `derivation_method_file` to its copy there; the live
+   checkout of the method's home is not added, since `deps` would then
+   search files later than the case.
 3. `gc weforge-method packet build --config case-<n>/packets.toml
-   --no-model <the case's flags> --question <the case's question>`, then the
+   --no-model --slug acceptance-case-<n> <the case's flags> --question <the
+   case's question file>`, then the
    same without `--no-model`. The question is the case's question as its
    `CASE.md` or its sources give it, else the spec's "Question as put".
 4. Assert the mechanical items against the `--no-model` cut's manifest
@@ -1838,7 +1858,8 @@ fail.
    packet holds no store ID (`redact`'s pattern, run with `grep -E`), and,
    for a public destination, that the boundary note names no private
    repository.
-5. Write the evidence file; remove the worktrees and `case-<n>/state`.
+5. Write the evidence file; remove the worktrees, `case-<n>/method/` and
+   `case-<n>/packets`. The ledger's lines and manifests stay.
 
 A mechanical item that is absent is a recall miss: record it with `packet
 miss add` on the `--no-model` cut, file its fix with the Mayor as a quick
@@ -1939,8 +1960,9 @@ and, for the file to be read by a public design cut, public. Commit in the
 city: `Name the derivation method's file for design packets`.
 
 Verify: `gc weforge-method packet build --no-model --kind design-change
---dest weforge-method --repo weforge-method --question <a one-line brief>
---out /var/mnt/scratch/packet-builder/method-check` exits `0` and its
+--dest weforge-method --repo weforge-method --question <a file holding a
+one-line brief> --out /var/mnt/scratch/packet-builder/method-check` exits
+`0` and its
 manifest's `method` names the file and its commit.
 
 - [ ] **Step 1: set and commit the key.**
@@ -1964,9 +1986,10 @@ commit the design's review read and an upper bound for the cut (Decisions
   `craft/voice/voice-passages.md`, `docs/site.md`, `site/glossary.toml`,
   `craft/glossary/glossary-pass/SKILL.md`, `tools/site/src/check.rs`,
   `tools/site/src/voice.rs`, `tools/site/src/source.rs`,
-  `tools/site/src/glossary.rs`; the decisions section; every
-  `docs/adr/*.md` of escapewheel.org (`README.md` included) and of
-  weforge-commons at their pinned commits.
+  `tools/site/src/glossary.rs`; the decisions section; escapewheel.org's
+  root `README.md`, which holds its ADR index and which its `AGENTS.md`
+  names; every `docs/adr/*.md` of escapewheel.org and of weforge-commons at
+  their pinned commits.
 - Judgment, counted: the rest of the lacked list's sources
   (`tools/site/src/render.rs`, `tools/site/tests/render.rs`,
   `site/wheel/0-hub.toml`, `site/tags.toml`, `site/copy/door.md`,
@@ -2146,4 +2169,27 @@ The same revision takes in the liaison's records of the three specimens
 (Decisions "The verified claims", 1; Tasks 2a.3 and 2b.2): Case 2's commit
 is `b84adbca`, and Cases 1 and 3 are assertions on what the lost packets
 lacked rather than comparisons with them.
+
+**A second pass, 2026-12-18**, at `11588100`, read the revision for
+whether each finding was met and whether a change had broken something
+else. Its transcript shows `gemini-4-neon-high` for every step. It found
+thirteen findings met and three met in part, and gave 8 new findings, 1
+blocking, 3 should-fix and 4 minor, all taken. Its report is kept beside
+the first,
+[2026-12-18-packet-builder-review-2.md](2026-12-18-packet-builder-review-2.md).
+
+| # | Finding | What changed |
+| --- | --- | --- |
+| 1 | A design case replayed at its historical commits could not reach the method's file, which did not exist then | The replay makes a one-commit scratch repository holding the method's file and declares it public (Task 2a.3, step 2) |
+| 2 | Case 1 asserted a `docs/adr/README.md` that does not exist; `adr.rs` did not say it skips unnumbered files | Case 1 asserts escapewheel.org's root `README.md`, which holds its ADR index; `adr.rs` indexes numbered files alone (Decisions "ADRs and history"; Task 2b.2) |
+| 3 | The replay deleted the state where its misses were recorded | The replay keeps the city's ledger as `dir` and removes only its packets and scratch (Task 2a.3) |
+| 4 | Deny places that do not exist cannot be canonicalized; what `admit` admits was unstated; `adr.rs` did not say it reads the filtered inventory | Canonicalized by the deepest existing ancestor; every `Public` repository and each authorized one are admitted; the inventory is named (Task 1.5; Decisions) |
+| 5 | Two stale references | Corrected (Tasks 1.7 and 1.8) |
+| 6 | `beads.rs` read the listing without the fallback; the stage directory's parent and its time source were unstated | The listing is `listing_or`'s; `create_dir_all`, `SystemTime::now()` and a retry (Decisions) |
+| 7 | `--out` of `scan` is a file; `--question` takes a file; `--out` directories are made; sigil-workings' commit applies where a record gives one | Corrected (Tasks 1.7, 2a.2, 2a.3 and 2b.1) |
+| 8 | One British spelling | Corrected |
+
+The changes made for the second pass were not read again from outside: the
+plan's author checked them against the files and ran Part 1 through
+`derive --dry-run`.
 

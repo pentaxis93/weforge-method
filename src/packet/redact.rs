@@ -54,14 +54,20 @@ impl Redactor {
     /// The redactor for every store `listing` (the city's `gc rig list --json`)
     /// names, and the liaison's own store.
     pub fn from_listing(listing: &Value) -> Result<Redactor, PacketError> {
-        let rows = listing["rigs"].as_array().ok_or_else(|| {
-            PacketError::Failed(
-                "the rig listing has no rigs, so no store ID can be redacted".into(),
-            )
-        })?;
+        let rows = listing["rigs"]
+            .as_array()
+            .filter(|rows| !rows.is_empty())
+            .ok_or_else(|| {
+                PacketError::Failed(
+                    "the rig listing has no rigs, so no store ID can be redacted".into(),
+                )
+            })?;
         let mut prefixes = vec![crate::item::store::PREFIX.to_string()];
         for row in rows {
-            match row["prefix"].as_str().filter(|prefix| !prefix.is_empty()) {
+            match row["prefix"]
+                .as_str()
+                .filter(|prefix| !prefix.trim().is_empty())
+            {
                 Some(prefix) => prefixes.push(prefix.to_string()),
                 None => {
                     return Err(PacketError::Failed(
@@ -172,7 +178,9 @@ mod tests {
         for listing in [
             json!({}),
             json!({"rigs": [{"name": "site"}]}),
+            json!({"rigs": []}),
             json!({"rigs": [{"name": "site", "prefix": ""}]}),
+            json!({"rigs": [{"name": "site", "prefix": "   "}]}),
         ] {
             let error = Redactor::from_listing(&listing).err().expect("an error");
             assert_eq!(error.exit_code(), 1);

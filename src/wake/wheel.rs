@@ -484,20 +484,22 @@ fn commission(
         wake.gc(&["bd", "update", id, "--assignee", &alias])?;
     }
     if hand_session(sweep.sessions()?, &alias).is_none() {
-        wake.gc_within(
-            &[
-                "weforge-method",
-                "hand",
-                "city",
-                &slug,
-                "--repo",
-                wheel.to_str().expect("checked path"),
-                "--kind",
-                "implement",
-                "--no-attach",
-            ],
-            MAIL_BOUND,
-        )?;
+        let mut hand = vec![
+            "weforge-method",
+            "hand",
+            "city",
+            &slug,
+            "--repo",
+            wheel.to_str().expect("checked path"),
+        ];
+        // The entry bead carries no phase, so a city with a model policy needs
+        // the kind named; a city without one refuses it and starts the hand as
+        // it always did.
+        if crate::hand::takes_kind(wake.city)? {
+            hand.extend(["--kind", "implement"]);
+        }
+        hand.push("--no-attach");
+        wake.gc_within(&hand, MAIL_BOUND)?;
     }
     Ok(replacement.then_some("A different sealing is on the existing entry charge."))
 }

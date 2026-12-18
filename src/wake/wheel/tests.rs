@@ -39,11 +39,87 @@ fn ignore_unfinished_uploads_and_unrecognized_names() {
 
 #[test]
 fn sweep_reminds_then_resumes_one_charge_from_the_pushed_close() {
+    reminds_then_resumes(None, false);
+}
+
+/// The tables are cut to what `takes_kind` reads: one of the new shape, and
+/// one of today's, which Babbie's city held when the wake first named a kind.
+const POLICY_TABLE: &str = r#"dir = "state"
+target = 95
+ahead = 97
+behind = 90
+stale_hours = 2
+mayor_provider = "claude"
+brainstorm_cost = 2
+
+[providers.claude]
+reader = "claude-oauth-usage"
+
+[classes.middleweight]
+claude = { id = "claude-sonnet-5-5", name = "Sonnet", effort = "medium" }
+
+[policy]
+speed = "standard"
+second = "none"
+
+[kinds.implement]
+tier = "middleweight"
+why = "After a detailed plan, a middleweight model is plenty."
+"#;
+
+const TODAY_TABLE: &str = r#"dir = "state"
+target = 95
+ahead = 97
+behind = 90
+stale_hours = 2
+mayor_provider = "claude"
+brainstorm_cost = 2
+
+[providers.claude]
+reader = "claude-oauth-usage"
+
+[classes.middleweight]
+claude = { id = "claude-sonnet-5-5", name = "Sonnet" }
+[classes.heavyweight]
+claude = { id = "claude-opus-5-5", name = "Opus" }
+
+[groups.implement]
+roles = ["superpowers.implementer"]
+min = "middleweight"
+max = "heavyweight"
+formula = "superpowers-build-from-convoy"
+default = "claude-sonnet-5-5"
+standing = ["claude-sonnet-5-5"]
+effort = { claude = "high" }
+"#;
+
+#[test]
+fn sweep_names_the_kind_only_in_a_city_with_a_policy() {
+    reminds_then_resumes(Some(POLICY_TABLE), true);
+}
+
+#[test]
+fn sweep_names_no_kind_in_a_city_of_todays_shape() {
+    reminds_then_resumes(Some(TODAY_TABLE), false);
+}
+
+/// Run the sweep from a reminder to a started hand in a city whose
+/// `capacity.toml` is `table`, or which has none; `policy` is whether that
+/// gives the hand command a policy, and so whether it needs `--kind`.
+fn reminds_then_resumes(table: Option<&str>, policy: bool) {
     use std::os::unix::fs::PermissionsExt;
     use std::process::Command;
 
     let temp = tempfile::tempdir().unwrap();
     let city = temp.path();
+    if let Some(table) = table {
+        fs::write(city.join("capacity.toml"), table).unwrap();
+    }
+    assert_eq!(crate::hand::takes_kind(city).unwrap(), policy);
+    // The stub hand command answers as the real one does in such a city.
+    if policy {
+        fs::write(city.join("policy"), "").unwrap();
+    }
     let repo = city.join("record");
     let working = repo.join("workings/5-trial");
     fs::create_dir_all(&working).unwrap();
@@ -134,6 +210,13 @@ case "$1 $2" in
     ;;
 'weforge-method hand')
     test -f assigned
+    # The hand command refuses --kind without a policy, and the entry bead
+    # carries no phase, so with one it needs the kind.
+    case "$*" in
+    *' --kind implement '*) test -f policy || { echo 'hand: --kind and --move need a policy' >&2; exit 2; } ;;
+    *--kind*) exit 8 ;;
+    *) test ! -f policy || { echo 'hand: pass --kind' >&2; exit 2; } ;;
+    esac
     printf '%s\n' launch >> attempts
     if ! test -f first_attempt; then
         touch first_attempt

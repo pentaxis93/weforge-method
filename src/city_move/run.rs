@@ -775,10 +775,10 @@ fn readback_files(j: &Journal, inverse: bool) -> io::Result<()> {
     let current = |p: &Path| {
         if inverse {
             for step in &j.steps {
-                if let Some(Operation::Rename { from, to, .. }) = &step.operation {
-                    if let Ok(rest) = p.strip_prefix(to) {
-                        return from.join(rest);
-                    }
+                if let Some(Operation::Rename { from, to, .. }) = &step.operation
+                    && let Ok(rest) = p.strip_prefix(to)
+                {
+                    return from.join(rest);
                 }
             }
         }
@@ -842,10 +842,9 @@ fn readback_files(j: &Journal, inverse: bool) -> io::Result<()> {
                         .discovery
                         .iter()
                         .find(|(step, _)| *step == index)
+                        && !super::harness::discovery(path, *kind, mappings)?.retains(expected)
                     {
-                        if !super::harness::discovery(path, *kind, mappings)?.retains(expected) {
-                            return Err(error("harness discovery selectors differ"));
-                        }
+                        return Err(error("harness discovery selectors differ"));
                     }
                 }
                 Some(Operation::Notebook { path, .. }) => {
@@ -858,16 +857,14 @@ fn readback_files(j: &Journal, inverse: bool) -> io::Result<()> {
                     path,
                     before,
                     after,
-                }) => {
-                    if if inverse { before } else { after }.is_some() {
-                        let at = if inverse && after.is_none() { path.to_owned() } else { current(path) };
-                        let target = fs::read_link(at)?;
-                        if Some(&target) != if inverse { before.as_ref() } else { after.as_ref() } {
-                            return Err(error("link discovery readback differs"));
-                        }
-                        if !inverse && has_earlier_root(target.as_os_str().as_encoded_bytes(), j) {
-                            return Err(error("rewritten link retains an earlier root"));
-                        }
+                }) if if inverse { before } else { after }.is_some() => {
+                    let at = if inverse && after.is_none() { path.to_owned() } else { current(path) };
+                    let target = fs::read_link(at)?;
+                    if Some(&target) != if inverse { before.as_ref() } else { after.as_ref() } {
+                        return Err(error("link discovery readback differs"));
+                    }
+                    if !inverse && has_earlier_root(target.as_os_str().as_encoded_bytes(), j) {
+                        return Err(error("rewritten link retains an earlier root"));
                     }
                 }
                 _ => {}
@@ -1187,27 +1184,28 @@ fn restore(
                 )));
             }
             for hook in &run.hooks {
-                if hook.state == StepState::Complete && !hook.unchanged() {
-                    if let Some(after) = &hook.after {
-                        if hook_directory_gone(&hook.path)? {
-                            continue;
-                        }
-                        let bytes = fs::read(&hook.path).map_err(|e| {
-                            error(format!("rollback hook drift: {}: {e}", hook.path.display()))
-                        })?;
-                        let current: Value = serde_json::from_slice(&bytes).map_err(|_| {
-                            error(format!(
-                                "rollback hook drift: {}: invalid hook JSON",
-                                hook.path.display()
-                            ))
-                        })?;
-                        let expected: Value = serde_json::from_slice(after)?;
-                        if current != expected {
-                            return Err(error(format!(
-                                "rollback hook drift: {}",
-                                hook.path.display()
-                            )));
-                        }
+                if hook.state == StepState::Complete
+                    && !hook.unchanged()
+                    && let Some(after) = &hook.after
+                {
+                    if hook_directory_gone(&hook.path)? {
+                        continue;
+                    }
+                    let bytes = fs::read(&hook.path).map_err(|e| {
+                        error(format!("rollback hook drift: {}: {e}", hook.path.display()))
+                    })?;
+                    let current: Value = serde_json::from_slice(&bytes).map_err(|_| {
+                        error(format!(
+                            "rollback hook drift: {}: invalid hook JSON",
+                            hook.path.display()
+                        ))
+                    })?;
+                    let expected: Value = serde_json::from_slice(after)?;
+                    if current != expected {
+                        return Err(error(format!(
+                            "rollback hook drift: {}",
+                            hook.path.display()
+                        )));
                     }
                 }
             }

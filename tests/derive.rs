@@ -532,7 +532,11 @@ fn a_dry_run_writes_nothing_in_the_store() {
 fn a_dry_run_leaves_existing_artifacts_byte_for_byte_unchanged() {
     let mut f = CommandFixture::new();
     f.existing(&[("8.1", "task-one"), ("8.2", "task-two")]);
-    fs::write(f.work.join("requirements.md"), b"existing requirements\0\xff").unwrap();
+    fs::write(
+        f.work.join("requirements.md"),
+        b"existing requirements\0\xff",
+    )
+    .unwrap();
     fs::write(f.work.join("implementation-plan.md"), b"existing plan\r\n").unwrap();
     fs::write(f.work.join("keep.txt"), b"unrelated artifact").unwrap();
     let snapshot = || {

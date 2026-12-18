@@ -85,6 +85,31 @@
         postInstall = "rm $out/bin/weforge-test-double";
         meta.mainProgram = "weforge-forge";
       };
+      # The repository's check holds main to rustfmt and strict Clippy, so a
+      # change that needs them clean meets no debt from the base.
+      lintToolchain = toolchain.override {
+        extensions = [
+          "clippy"
+          "rustfmt"
+        ];
+      };
+      lint = (pkgs.makeRustPlatform {
+        cargo = lintToolchain;
+        rustc = lintToolchain;
+      }).buildRustPackage {
+        pname = "weforge-method-lint";
+        inherit version;
+        src = ./.;
+        cargoLock.lockFile = ./Cargo.lock;
+        buildPhase = ''
+          runHook preBuild
+          cargo fmt --check
+          cargo clippy --all-targets --offline -- -D warnings
+          runHook postBuild
+        '';
+        doCheck = false;
+        installPhase = "touch $out";
+      };
     in
     {
       packages.${system} =
@@ -105,6 +130,7 @@
           doCheck = true;
           GASCITY_PACKS_SRC = gascity-packs;
         });
+        inherit lint;
         python-bound = pkgs.runCommand "weforge-python-bound" { } ''
           packs=${self.packages.${system}.packs}
           ${tools.python}/bin/python3 - "$packs" <<'PY'

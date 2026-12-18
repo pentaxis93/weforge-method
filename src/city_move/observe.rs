@@ -529,9 +529,11 @@ fn json_paths(
                     }
                 }
             }
-            items.iter().fold(false, |changed, item| {
-                json_paths(item, facts, name, file, values) || changed
-            })
+            let mut changed = false;
+            for item in items {
+                changed |= json_paths(item, facts, name, file, values);
+            }
+            changed
         }
         serde_json::Value::String(s) => values && changed_key(s, facts, name).is_some(),
         _ => false,
@@ -555,9 +557,13 @@ fn toml_paths(value: &toml::Value, facts: &mut CityFacts, name: &str, file: &Pat
             }
             changed
         }
-        toml::Value::Array(items) => items.iter().fold(false, |changed, v| {
-            toml_paths(v, facts, name, file) || changed
-        }),
+        toml::Value::Array(items) => {
+            let mut changed = false;
+            for item in items {
+                changed |= toml_paths(item, facts, name, file);
+            }
+            changed
+        }
         toml::Value::String(s) => changed_key(s, facts, name).is_some(),
         _ => false,
     }
@@ -621,70 +627,70 @@ fn observe_surfaces(facts: &mut CityFacts, locations: &Inspection, name: &str) {
         ),
     ] {
         let file = locations.home.join(relative);
-        if let Some(v) = json_file(&file, facts) {
-            if json_paths(&v, facts, name, &file, false) {
-                rewrite_paths(facts, &file, name, RewriteKind::Harness(kind), what);
-            }
+        if let Some(v) = json_file(&file, facts)
+            && json_paths(&v, facts, name, &file, false)
+        {
+            rewrite_paths(facts, &file, name, RewriteKind::Harness(kind), what);
         }
     }
     let codex = locations.home.join(".codex/config.toml");
-    if let Some(v) = toml_file(&codex, facts) {
-        if toml_paths(&v, facts, name, &codex) {
-            rewrite_paths(
-                facts,
-                &codex,
-                name,
-                RewriteKind::Harness(HarnessKind::CodexConfig),
-                "projects and hooks.state path keys",
-            );
-        }
+    if let Some(v) = toml_file(&codex, facts)
+        && toml_paths(&v, facts, name, &codex)
+    {
+        rewrite_paths(
+            facts,
+            &codex,
+            name,
+            RewriteKind::Harness(HarnessKind::CodexConfig),
+            "projects and hooks.state path keys",
+        );
     }
     let supervisor = locations.gc_home.join("supervisor.toml");
-    if let Some(v) = toml_file(&supervisor, facts) {
-        if let Some(export) = v.get("events").and_then(|e| e.get("export")) {
-            let enabled = export
-                .get("endpoint")
-                .and_then(|e| e.as_str())
-                .is_some_and(|s| !s.trim().is_empty());
-            let old = facts
-                .city
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .to_string();
-            if enabled {
-                if export
-                    .get("cities")
-                    .and_then(|v| v.as_array())
-                    .is_some_and(|items| items.iter().any(|v| v.as_str() == Some(&old)))
+    if let Some(v) = toml_file(&supervisor, facts)
+        && let Some(export) = v.get("events").and_then(|e| e.get("export"))
+    {
+        let enabled = export
+            .get("endpoint")
+            .and_then(|e| e.as_str())
+            .is_some_and(|s| !s.trim().is_empty());
+        let old = facts
+            .city
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_string();
+        if enabled {
+            if export
+                .get("cities")
+                .and_then(|v| v.as_array())
+                .is_some_and(|items| items.iter().any(|v| v.as_str() == Some(&old)))
+            {
+                facts.rewrites.push((
+                    supervisor,
+                    RewriteKind::Harness(HarnessKind::ExportConfig),
+                    format!("events.export.cities {old} -> {name}"),
+                ));
+            }
+            let cursor = locations.gc_home.join("events-export-cursor.json");
+            if let Some(v) = json_file(&cursor, facts) {
+                if !v.is_object()
+                    || v.as_object()
+                        .unwrap()
+                        .values()
+                        .any(|v| v.as_u64().is_none())
                 {
-                    facts.rewrites.push((
-                        supervisor,
-                        RewriteKind::Harness(HarnessKind::ExportConfig),
-                        format!("events.export.cities {old} -> {name}"),
-                    ));
-                }
-                let cursor = locations.gc_home.join("events-export-cursor.json");
-                if let Some(v) = json_file(&cursor, facts) {
-                    if !v.is_object()
-                        || v.as_object()
-                            .unwrap()
-                            .values()
-                            .any(|v| v.as_u64().is_none())
-                    {
-                        facts
-                            .observation_errors
-                            .push("export cursor must map city names to sequence numbers".into());
-                    } else if v.get(&old).is_some() && old != name {
-                        if v.get(name).is_some() {
-                            facts.occupied_keys.push(cursor.clone());
-                        }
-                        facts.rewrites.push((
-                            cursor,
-                            RewriteKind::Harness(HarnessKind::ExportCursor),
-                            format!("city cursor key {old} -> {name}; preserve sequence"),
-                        ));
+                    facts
+                        .observation_errors
+                        .push("export cursor must map city names to sequence numbers".into());
+                } else if v.get(&old).is_some() && old != name {
+                    if v.get(name).is_some() {
+                        facts.occupied_keys.push(cursor.clone());
                     }
+                    facts.rewrites.push((
+                        cursor,
+                        RewriteKind::Harness(HarnessKind::ExportCursor),
+                        format!("city cursor key {old} -> {name}; preserve sequence"),
+                    ));
                 }
             }
         }
@@ -692,27 +698,27 @@ fn observe_surfaces(facts: &mut CityFacts, locations: &Inspection, name: &str) {
     let city = facts.city.clone();
     let mut scopes = vec![city.clone()];
     let mut backup_scopes = std::collections::BTreeSet::from([city.clone()]);
-    if let Some(v) = toml_file(&city.join("city.toml"), facts) {
-        if let Some(rigs) = v.get("rigs").and_then(|r| r.as_array()) {
-            for rig in rigs {
-                if let Some(path) = rig.get("path").and_then(|p| p.as_str()) {
-                    scopes.push(city.join(path));
-                    backup_scopes.insert(city.join(path));
-                }
+    if let Some(v) = toml_file(&city.join("city.toml"), facts)
+        && let Some(rigs) = v.get("rigs").and_then(|r| r.as_array())
+    {
+        for rig in rigs {
+            if let Some(path) = rig.get("path").and_then(|p| p.as_str()) {
+                scopes.push(city.join(path));
+                backup_scopes.insert(city.join(path));
             }
         }
     }
     // The durable journal also names scopes supplied by includes/packs, which
     // do not have a rig row in the root city.toml. Reading it avoids invoking
     // GC's composing loader, whose builtin-pack refresh can write files.
-    if let Some(journal) = json_file(&city.join(".gc/scope-ownership.json"), facts) {
-        if let Some(entries) = journal.get("scopes").and_then(|v| v.as_object()) {
-            for (key, entry) in entries {
-                if let Some(path) = entry.get("scope_path").and_then(|v| v.as_str()) {
-                    scopes.push(city.join(path));
-                    if key.starts_with("rig:") {
-                        backup_scopes.insert(city.join(path));
-                    }
+    if let Some(journal) = json_file(&city.join(".gc/scope-ownership.json"), facts)
+        && let Some(entries) = journal.get("scopes").and_then(|v| v.as_object())
+    {
+        for (key, entry) in entries {
+            if let Some(path) = entry.get("scope_path").and_then(|v| v.as_str()) {
+                scopes.push(city.join(path));
+                if key.starts_with("rig:") {
+                    backup_scopes.insert(city.join(path));
                 }
             }
         }

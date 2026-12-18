@@ -252,7 +252,10 @@ fn claude(
         let resets_at = timestamp(&row["resets_at"])?;
         let start = match start {
             Some(start) => start,
-            None => Utc(resets_at.0.checked_sub(7 * 24 * 60 * 60).ok_or(Failure::Shape)?),
+            None => Utc(resets_at
+                .0
+                .checked_sub(7 * 24 * 60 * 60)
+                .ok_or(Failure::Shape)?),
         };
         let window_seconds = resets_at
             .0
@@ -471,11 +474,15 @@ fn gemini(
     // agy has shown the five-hour window disabled while the weekly is spent,
     // in a shape not yet recorded: the weekly is the meter that matters then,
     // so a five-hour window that cannot be read is left out, not a failure.
-    if let Some(Ok(reading)) =
-        bucket("gemini-5h").map(|five| {
-            quota(five, format!("{provider}:Five-hour"), provider, now, answered)
-        })
-    {
+    if let Some(Ok(reading)) = bucket("gemini-5h").map(|five| {
+        quota(
+            five,
+            format!("{provider}:Five-hour"),
+            provider,
+            now,
+            answered,
+        )
+    }) {
         readings.push(reading);
     }
     Ok(readings)
@@ -585,7 +592,8 @@ mod tests {
         )
         .unwrap();
         fs::write(
-            home.path().join(".gemini/antigravity-cli/antigravity-oauth-token"),
+            home.path()
+                .join(".gemini/antigravity-cli/antigravity-oauth-token"),
             "",
         )
         .unwrap();

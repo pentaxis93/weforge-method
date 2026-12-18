@@ -156,15 +156,14 @@ pub fn build_plan(facts: &CityFacts, name: &str, commit: Option<&str>) -> Plan {
         plan.refusals
             .push("checkout is not on its default branch".into());
     }
-    if let Some(commit) = commit {
-        if facts
+    if let Some(commit) = commit
+        && facts
             .commit_ancestry
             .as_ref()
             .is_none_or(|(checked, ancestor)| checked != commit || !ancestor)
-        {
-            plan.refusals
-                .push("requested commit is not a verified descendant of HEAD".into());
-        }
+    {
+        plan.refusals
+            .push("requested commit is not a verified descendant of HEAD".into());
     }
     if !valid_name || facts.city.file_name().and_then(|s| s.to_str()) == Some(name) {
         return plan;
@@ -338,14 +337,14 @@ pub(crate) fn rebase(path: &Path, facts: &CityFacts, name: &str) -> PathBuf {
             };
         }
     }
-    if let Some(state) = &facts.state {
-        if let Ok(rest) = path.strip_prefix(state) {
-            return if rest.as_os_str().is_empty() {
-                destination(state, name)
-            } else {
-                destination(state, name).join(rest)
-            };
-        }
+    if let Some(state) = &facts.state
+        && let Ok(rest) = path.strip_prefix(state)
+    {
+        return if rest.as_os_str().is_empty() {
+            destination(state, name)
+        } else {
+            destination(state, name).join(rest)
+        };
     }
     path.to_owned()
 }

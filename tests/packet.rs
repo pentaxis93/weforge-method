@@ -6,7 +6,7 @@
 mod support;
 
 use std::collections::BTreeSet;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::Write;
 use std::os::unix::fs::{PermissionsExt, symlink};
@@ -15,11 +15,13 @@ use std::process::{Command, Output, Stdio};
 
 use serde_json::{Value, json};
 use support::{Harness, stand_in};
-use weforge_method::packet::Env;
-use weforge_method::packet::config::{Config, sha256_hex};
+use weforge_method::packet::config::{Config, Repo, sha256_hex};
 use weforge_method::packet::inventory::{Pinned, Reach};
 use weforge_method::packet::matrix::{Deps, Kind, Matrix, Method, ReadingLists, Rules};
+use weforge_method::packet::privacy::{self, Admitted, Resolved};
 use weforge_method::packet::redact::Redactor;
+use weforge_method::packet::selection::Selection;
+use weforge_method::packet::{Env, PacketError};
 
 /// The arguments of `bd` that read the standing decisions, the open epics of a
 /// rig and the beads of the slug `demo`, as the plan's Decisions give them.
@@ -1622,4 +1624,678 @@ fn an_unreadable_store_fails_the_scan() {
     let output = repos.scan("design-change", "site", &["site"], &[]);
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
     assert!(!repos.out().exists());
+}
+
+// Task 1.5: the privacy gate.
+
+fn site_files(scan: &Value) -> u64 {
+    scan["repos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|repo| repo["name"] == "site")
+        .unwrap()["files"]
+        .as_u64()
+        .unwrap()
+}
+
+#[test]
+fn unconditional_paths_never_reach_the_scan() {
+    let repos = Repos::new();
+    let before = site_files(&repos.scanned("design-change", "site", &["site"], &[]));
+
+    // Tracked files the secret patterns refuse, whatever the configuration
+    // says, and one ordinary file beside them.
+    let secrets = [
+        ".env",
+        "config/.env.local",
+        "keys/id.key",
+        "keys/server.pem",
+        "keys/deploy_rsa",
+        "state/antigravity-oauth-token",
+    ];
+    for path in secrets {
+        put(&repos.site, path, "secret\n");
+    }
+    put(&repos.site, "docs/extra.md", "Ordinary.\n");
+    // The fixture leaves an untracked file, which `commit_all` would track.
+    fs::remove_file(repos.site.join("scratch.md")).unwrap();
+    commit_all(&repos.site, "Track secrets and an ordinary file");
+
+    // The question names two of them, so that a path the gate did not refuse
+    // would become a direct hit.
+    repos.question("Rename the pages. Touch `.env` and `keys/id.key` too.\n");
+    let scan = repos.scanned("design-change", "site", &["site"], &[]);
+
+    // Only the ordinary file entered the inventory.
+    assert_eq!(site_files(&scan), before + 1);
+    let text = scan.to_string();
+    for path in secrets {
+        assert!(!text.contains(path), "{path} is in scan.json:\n{text}");
+    }
+    assert!(!text.contains("antigravity-oauth-token"), "{text}");
+
+    // The inventory `scan` keeps does not hold them either.
+    let pinned = Pinned::read(&repos.env(), "site", &repos.site, &Reach::Public).unwrap();
+    let held = paths(&pinned);
+    for path in secrets {
+        assert!(!held.contains(path), "{path} is inventoried");
+    }
+    assert!(held.contains("docs/extra.md"));
+}
+
+/// The program's environment for a gate call: the test's own `HOME`, no
+/// `XDG_STATE_HOME`, and the notebook where `notebook` says, if it does.
+fn gate_env(repos: &Repos, notebook: Option<&Path>) -> Env {
+    let mut env = repos.env();
+    env.insert("HOME".into(), repos.harness.root.path().join("home").into());
+    env.remove(OsStr::new("XDG_STATE_HOME"));
+    env.remove(OsStr::new("WEFORGE_LIAISON_NOTEBOOK"));
+    if let Some(notebook) = notebook {
+        env.insert("WEFORGE_LIAISON_NOTEBOOK".into(), notebook.into());
+    }
+    env
+}
+
+/// The plan a selector would give for `dest`, one item per `(repo, path)`.
+fn plan(dest: &str, items: &[(&str, &str)]) -> Selection {
+    let items: Vec<Value> = items
+        .iter()
+        .map(|(repo, path)| {
+            json!({"repo": repo, "path": path, "slice": "domain-concept",
+                   "rank": 2, "reason": "Why the question needs it."})
+        })
+        .collect();
+    let text = json!({"schema": 1, "dest": dest, "items": items}).to_string();
+    Selection::parse(text.as_bytes()).unwrap()
+}
+
+/// `privacy::admit` for the arguments of a cut; `dest` is `None` as `deps` gives it.
+fn admit(
+    repos: &Repos,
+    config: &Config,
+    env: &Env,
+    dest: Option<&str>,
+    targets: &[&str],
+    allow_private: &[&str],
+) -> Result<Admitted, PacketError> {
+    let dest = dest.map(|name| config.dest(name));
+    let targets: Vec<Repo> = targets
+        .iter()
+        .map(|target| config.target(target))
+        .collect::<Result<_, _>>()?;
+    let allow: Vec<String> = allow_private.iter().map(|name| name.to_string()).collect();
+    privacy::admit(env, &repos.city, config, dest.as_ref(), &targets, &allow)
+}
+
+/// `admit`, pin and `resolve`: the whole gate, for one plan.
+fn gate(
+    repos: &Repos,
+    config: &Config,
+    env: &Env,
+    dest: &str,
+    targets: &[&str],
+    allow_private: &[&str],
+    plan: &Selection,
+) -> Result<Vec<Resolved>, PacketError> {
+    let admitted = admit(repos, config, env, Some(dest), targets, allow_private)?;
+    let pinned = admitted.pin(env, config, None)?;
+    privacy::resolve(config, &admitted, &pinned, plan)
+}
+
+/// `packets.toml` as `write_config` gives it, with `top` after its first line
+/// (top-level keys) and `tail` at its end (more tables).
+fn reconfigure(repos: &Repos, top: &str, tail: &str) -> Config {
+    repos.write_config("docs/site.md");
+    let path = repos.city.join("packets.toml");
+    let text = fs::read_to_string(&path).unwrap();
+    let (first, rest) = text.split_once('\n').unwrap();
+    fs::write(&path, format!("{first}\n{top}\n{rest}\n{tail}\n")).unwrap();
+    Config::load(&repos.city, None).unwrap()
+}
+
+/// The fixture with what the gate refuses tracked in it: the secret patterns
+/// and a never-included place in `site`, the notebook's default place in
+/// `home`, and the liaison's store in `cityrepo`. Returns the configuration
+/// that names them, and its `never_include` is `site`'s `vault/`.
+fn gate_fixture() -> (Repos, Config) {
+    let repos = Repos::new();
+    for path in [
+        ".env",
+        "keys/id.key",
+        "state/antigravity-oauth-token",
+        "notebook/n.md",
+        "vault/v.md",
+    ] {
+        put(&repos.site, path, "kept\n");
+    }
+    fs::remove_file(repos.site.join("scratch.md")).unwrap();
+    commit_all(&repos.site, "Track what the gate refuses");
+    put(&repos.site, "scratch.md", "Untracked.\n");
+
+    let home = repos.harness.root.path().join("home");
+    fs::create_dir_all(&home).unwrap();
+    git(&home, &["init", "-q"]);
+    put(
+        &home,
+        ".local/state/weforge-method/city/liaison-notebook/n.md",
+        "kept\n",
+    );
+    commit_all(&home, "Start home");
+    git(&repos.city, &["init", "-q"]);
+    put(&repos.city, ".gc/weforge-liaison/x.md", "kept\n");
+    commit_all(&repos.city, "Start the city");
+
+    let tail = format!(
+        "[repos.home]\npath = \"{home}\"\npublic = true\n\n\
+         [repos.cityrepo]\npath = \"{city}\"\npublic = true\n\n\
+         [privacy]\nnever_include = [\"{vault}\"]\n",
+        home = home.display(),
+        city = repos.city.display(),
+        vault = repos.site.join("vault").display(),
+    );
+    let config = reconfigure(&repos, "", &tail);
+    (repos, config)
+}
+
+/// The refusal in `result`, which must be one, and say nothing a private path
+/// or a private repository's file name would give away.
+fn refusal(
+    repos: &Repos,
+    label: &str,
+    result: Result<impl std::fmt::Debug, PacketError>,
+) -> String {
+    match result {
+        Err(PacketError::Refused(message)) => {
+            let base = repos.harness.root.path().to_string_lossy().into_owned();
+            for private in [
+                base.as_str(),
+                "crafting-notes",
+                "function.md",
+                "placement-notes",
+            ] {
+                assert!(
+                    !message.contains(private),
+                    "{label}: the refusal names {private}: {message}"
+                );
+            }
+            message
+        }
+        other => panic!("{label}: expected a refusal, got {other:?}"),
+    }
+}
+
+#[test]
+fn every_refusal_is_decided_by_the_gate() {
+    let (repos, config) = gate_fixture();
+    let env = gate_env(&repos, None);
+    let by_variable = gate_env(&repos, Some(&repos.site.join("notebook")));
+    let everywhere = ["site", "home", "cityrepo"];
+    let site_plan = |items: &[(&str, &str)]| plan("site", items);
+    let on_site = |env: &Env, items: &[(&str, &str)]| {
+        gate(
+            &repos,
+            &config,
+            env,
+            "site",
+            &everywhere,
+            &[],
+            &site_plan(items),
+        )
+    };
+    let on_infra = |items: &[(&str, &str)]| {
+        gate(
+            &repos,
+            &config,
+            &env,
+            "infra",
+            &["site"],
+            &["workings"],
+            &plan("infra", items),
+        )
+    };
+
+    let mut rows: Vec<(&str, &str, String)> = Vec::new();
+    let mut row = |label: &'static str, expect: &'static str, message: String| {
+        assert!(message.contains(expect), "{label}: {message}");
+        rows.push((label, expect, message));
+    };
+
+    // (a) The destination decides whether a private repository may be read.
+    for (label, dest) in [
+        ("allow-private with a public destination", Some("site")),
+        (
+            "allow-private with an unconfigured destination",
+            Some("not-configured"),
+        ),
+        ("allow-private with no destination", None),
+    ] {
+        let result = admit(&repos, &config, &env, dest, &["site"], &["workings"]);
+        row(
+            label,
+            "--allow-private is refused",
+            refusal(&repos, label, result),
+        );
+    }
+    let mismatch = gate(
+        &repos,
+        &config,
+        &env,
+        "site",
+        &["site"],
+        &[],
+        &plan("infra", &[]),
+    );
+    row(
+        "a plan for another destination",
+        "plan's dest",
+        refusal(&repos, "dest", mismatch),
+    );
+
+    // (b) Only the repositories packets.toml names and the cut authorizes.
+    for (label, expect, repo, path) in [
+        ("a private repository", "not admitted", "infra", "ops.md"),
+        ("an unlisted repository", "not admitted", "unlisted", "a.md"),
+        (
+            "an app-reachable one not authorized",
+            "not admitted",
+            "workings",
+            "research/r.md",
+        ),
+    ] {
+        row(
+            label,
+            expect,
+            refusal(&repos, label, on_site(&env, &[(repo, path)])),
+        );
+    }
+
+    // (c) Only tracked files at the commit read.
+    for (label, path) in [
+        ("an untracked file", "scratch.md"),
+        ("an ignored file", ".beads/state.json"),
+        ("a symbolic link", "outside-link.md"),
+    ] {
+        row(
+            label,
+            "no tracked file",
+            refusal(&repos, label, on_site(&env, &[("site", path)])),
+        );
+    }
+
+    // (d) An app-reachable repository's files outside its allow-list and boundary.
+    for (label, path) in [
+        ("the repository's rules", "AGENTS.md"),
+        (
+            "a published working's entry",
+            "workings/published-one/entry/function.md",
+        ),
+        (
+            "a working's crafting notes",
+            "workings/draft-one/crafting-notes.md",
+        ),
+    ] {
+        row(
+            label,
+            "no tracked file",
+            refusal(&repos, label, on_infra(&[("workings", path)])),
+        );
+    }
+
+    // (e) What is never read, whatever the configuration says.
+    for (label, env, repo, path, expect) in [
+        (
+            "a never_include path",
+            &env,
+            "site",
+            "vault/v.md",
+            "never-included place",
+        ),
+        ("an .env file", &env, "site", ".env", "secret pattern"),
+        ("a .key file", &env, "site", "keys/id.key", "secret pattern"),
+        (
+            "a token file",
+            &env,
+            "site",
+            "state/antigravity-oauth-token",
+            "secret pattern",
+        ),
+        (
+            "the notebook by its variable",
+            &by_variable,
+            "site",
+            "notebook/n.md",
+            "never-included place",
+        ),
+        (
+            "the notebook by its default",
+            &env,
+            "home",
+            ".local/state/weforge-method/city/liaison-notebook/n.md",
+            "never-included place",
+        ),
+        (
+            "the liaison's store",
+            &env,
+            "cityrepo",
+            ".gc/weforge-liaison/x.md",
+            "never-included place",
+        ),
+    ] {
+        row(
+            label,
+            expect,
+            refusal(&repos, label, on_site(env, &[(repo, path)])),
+        );
+    }
+
+    // Further rows.
+    let result = admit(&repos, &config, &env, Some("site"), &["infra"], &[]);
+    row(
+        "a private repository as a target",
+        "not a public repository",
+        refusal(&repos, "infra", result),
+    );
+    let result = admit(&repos, &config, &env, Some("infra"), &["site"], &["infra"]);
+    row(
+        "allow-private of a repository that is not app-reachable",
+        "not an app-reachable repository",
+        refusal(&repos, "infra allow", result),
+    );
+    row(
+        "a glob that names no tracked file",
+        "no tracked file",
+        refusal(
+            &repos,
+            "glob",
+            on_site(&env, &[("site", "docs/nothing-*.md")]),
+        ),
+    );
+
+    // A configured repository inside a never-included place.
+    let inside = reconfigure(
+        &repos,
+        "",
+        &format!(
+            "[privacy]\nnever_include = [\"{}\"]\n",
+            repos.commons.display()
+        ),
+    );
+    let result = admit(&repos, &inside, &env, Some("site"), &["site"], &[]);
+    row(
+        "a repository under never_include",
+        "never-included place",
+        refusal(&repos, "inside", result),
+    );
+
+    // The derivation method's file.
+    let methods = [
+        (
+            "a method file in a private repository",
+            repos.harness.root.path().join("infra/ops.md"),
+        ),
+        (
+            "a method file in no configured repository",
+            repos.harness.root.path().join("elsewhere/m.md"),
+        ),
+        ("a method file that is a secret", repos.site.join(".env")),
+    ];
+    for (label, file) in methods {
+        let config = reconfigure(
+            &repos,
+            &format!("derivation_method_file = \"{}\"", file.display()),
+            "",
+        );
+        let admitted = admit(&repos, &config, &env, Some("site"), &["site"], &[]).unwrap();
+        let message = refusal(&repos, label, privacy::method(&config, &admitted));
+        row(label, "derivation method not configured", message);
+    }
+
+    assert_eq!(rows.len(), 27, "every row of the table ran: {rows:#?}");
+}
+
+#[test]
+fn a_plan_resolves_what_the_gate_admits() {
+    let (repos, config) = gate_fixture();
+    let env = gate_env(&repos, None);
+    let resolved = gate(
+        &repos,
+        &config,
+        &env,
+        "site",
+        &["site"],
+        &[],
+        &plan(
+            "site",
+            &[
+                ("site", "docs/adr/*.md"),
+                ("commons", "AGENTS.md"),
+                ("site", "notebook/n.md"),
+            ],
+        ),
+    )
+    .unwrap();
+    let got: Vec<(&str, &str)> = resolved
+        .iter()
+        .map(|item| (item.repo.as_str(), item.path.as_str()))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("site", "docs/adr/0001-a.md"),
+            ("site", "docs/adr/0002-b.md"),
+            ("commons", "AGENTS.md"),
+            // Not a never-included place unless the notebook is put there.
+            ("site", "notebook/n.md"),
+        ]
+    );
+    // A public repository keeps the selector's reason.
+    assert_eq!(resolved[0].reason, "Why the question needs it.");
+    assert_eq!(resolved[0].rank, 2);
+
+    // The method's file, in an admitted repository.
+    let with_method = reconfigure(
+        &repos,
+        &format!(
+            "derivation_method_file = \"{}\"",
+            repos.site.join("docs/site.md").display()
+        ),
+        "",
+    );
+    let admitted = admit(&repos, &with_method, &env, Some("site"), &["site"], &[]).unwrap();
+    let method = privacy::method(&with_method, &admitted).unwrap().unwrap();
+    assert_eq!(
+        (method.repo.as_str(), method.path.as_str()),
+        ("site", "docs/site.md")
+    );
+    let admitted = admit(&repos, &config, &env, Some("site"), &["site"], &[]).unwrap();
+    assert!(privacy::method(&config, &admitted).unwrap().is_none());
+}
+
+#[test]
+fn a_private_destination_admits_the_allow_list() {
+    let repos = Repos::new();
+    let config = Config::load(&repos.city, None).unwrap();
+    let env = gate_env(&repos, None);
+    let boundary = [
+        "research/r.md",
+        "workings/draft-one/entry/function.md",
+        "workings/draft-one/working.toml",
+        "workings/fresh-one/intent.md",
+        "workings/published-one/working.toml",
+    ];
+    for dest in ["workings", "infra"] {
+        let resolved = gate(
+            &repos,
+            &config,
+            &env,
+            dest,
+            &["site"],
+            &["workings"],
+            &plan(dest, &[("workings", "**")]),
+        )
+        .unwrap_or_else(|error| panic!("{dest}: {error}"));
+        let got: Vec<&str> = resolved.iter().map(|item| item.path.as_str()).collect();
+        assert_eq!(got, boundary, "{dest}");
+    }
+    // The destination's own files stay refused.
+    let result = gate(
+        &repos,
+        &config,
+        &env,
+        "infra",
+        &["site"],
+        &["workings"],
+        &plan("infra", &[("infra", "ops.md")]),
+    );
+    refusal(&repos, "infra's own files", result);
+}
+
+#[test]
+fn private_reasons_are_templates() {
+    let repos = Repos::new();
+    let config = Config::load(&repos.city, None).unwrap();
+    let env = gate_env(&repos, None);
+    let mut quoted = plan(
+        "infra",
+        &[("workings", "research/r.md"), ("site", "docs/site.md")],
+    );
+    quoted.items[0].slice = weforge_method::packet::selection::Slice::ReadingList;
+    quoted.items[0].reason = "quotes the draft".into();
+    quoted.items[1].reason = "Names the site's voice.".into();
+    let resolved = gate(
+        &repos,
+        &config,
+        &env,
+        "infra",
+        &["site"],
+        &["workings"],
+        &quoted,
+    )
+    .unwrap();
+    assert_eq!(resolved[0].reason, "reading-list: research note");
+    assert_eq!(resolved[1].reason, "Names the site's voice.");
+}
+
+#[test]
+fn naming_a_destination_reads_nothing_of_it() {
+    let repos = Repos::new();
+    let config = Config::load(&repos.city, None).unwrap();
+    let env = gate_env(&repos, None);
+    let admitted = admit(&repos, &config, &env, Some("workings"), &["site"], &[]).unwrap();
+    assert!(admitted.member("workings").is_none());
+    assert!(admitted.member("infra").is_none());
+    let pinned = admitted.pin(&env, &config, None).unwrap();
+    assert!(pinned.iter().all(|repo| repo.name != "workings"));
+
+    let scan = repos.scanned("design-change", "workings", &["site"], &[]);
+    let names: Vec<&str> = scan["repos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|repo| repo["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["commons", "site"]);
+    assert_eq!(scan["dest_public"], false);
+}
+
+#[test]
+fn the_selection_rules_give_the_schema_the_program_reads() {
+    let rules = fs::read_to_string(root().join("skills/packet/selection-rules.md")).unwrap();
+    let block = rules
+        .split("```json\n")
+        .nth(1)
+        .and_then(|rest| rest.split("```").next())
+        .expect("a fenced json block");
+    let selection = Selection::parse(block.as_bytes()).unwrap();
+    assert_eq!(selection.schema, 1);
+    assert_eq!(selection.items.len(), 1);
+    assert!(selection.items[0].lines.is_some());
+}
+
+#[test]
+fn a_malformed_glob_fails_without_naming_its_path() {
+    let repos = Repos::new();
+    let config = Config::load(&repos.city, None).unwrap();
+    let env = gate_env(&repos, None);
+    let secret = "workings/secret-name/{unclosed";
+
+    // The reply is unusable at its parse: exit 1, and the path is not echoed.
+    let text = json!({"schema": 1, "dest": "infra", "items": [
+        {"repo": "workings", "path": secret, "slice": "domain-concept",
+         "rank": 2, "reason": "Why the question needs it."}]})
+    .to_string();
+    match Selection::parse(text.as_bytes()) {
+        Err(error @ PacketError::Failed(_)) => {
+            assert_eq!(error.exit_code(), 1);
+            assert!(!error.to_string().contains("secret-name"), "{error}");
+        }
+        other => panic!("expected a failure, got {other:?}"),
+    }
+
+    // A plan built past the parse is still never answered with the path or
+    // with a usage error.
+    let mut built = plan("infra", &[("workings", "research/r.md")]);
+    built.items[0].path = secret.into();
+    match gate(
+        &repos,
+        &config,
+        &env,
+        "infra",
+        &["site"],
+        &["workings"],
+        &built,
+    ) {
+        Err(error @ PacketError::Failed(_)) => {
+            assert!(!error.to_string().contains("secret-name"), "{error}");
+        }
+        other => panic!("expected a failure, got {other:?}"),
+    }
+}
+
+#[test]
+fn the_methods_file_keeps_to_the_allow_list_and_the_deepest_repository() {
+    let repos = Repos::new();
+    let env = gate_env(&repos, None);
+    let base = repos.harness.root.path().to_path_buf();
+    // `aaa` sorts before `workings` and its directory holds it.
+    let enclosing = format!(
+        "[repos.aaa]\npath = \"{}\"\npublic = true\n",
+        base.display()
+    );
+    for (label, file, outcome) in [
+        ("a file the allow-list names", "research/r.md", true),
+        (
+            "a file it does not name",
+            "workings/draft-one/crafting-notes.md",
+            false,
+        ),
+    ] {
+        let file = repos.workings.join(file);
+        let config = reconfigure(
+            &repos,
+            &format!("derivation_method_file = \"{}\"", file.display()),
+            &enclosing,
+        );
+        let admitted = admit(
+            &repos,
+            &config,
+            &env,
+            Some("infra"),
+            &["site"],
+            &["workings"],
+        )
+        .unwrap();
+        let result = privacy::method(&config, &admitted);
+        if outcome {
+            let method = result.unwrap().unwrap();
+            assert_eq!(method.repo, "workings", "{label}");
+        } else {
+            let message = refusal(&repos, label, result);
+            assert!(
+                message.contains("outside its allow-list"),
+                "{label}: {message}"
+            );
+        }
+    }
 }

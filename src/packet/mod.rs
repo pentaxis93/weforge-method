@@ -14,9 +14,11 @@ pub mod git;
 pub mod glob;
 pub mod inventory;
 pub mod matrix;
+pub mod privacy;
 pub mod redact;
 pub mod rules;
 pub mod scan;
+pub mod selection;
 
 /// The environment a call runs in: the process's, or a test's own.
 pub type Env = HashMap<OsString, OsString>;

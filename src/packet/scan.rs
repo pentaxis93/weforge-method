@@ -2,9 +2,8 @@
 //! its rule documents, enforcers and decision records, attach the reading-list
 //! entry points and the paths the question names, and write `scan.json`.
 //!
-//! Which repositories a cut may read is decided here by `admit`, a small gate
-//! of the plan's rules: a public repository, or an app-reachable one named by
-//! `--allow-private` on a private destination; anything else is refused.
+//! Which repositories a cut may read, and which of their files, is decided by
+//! the privacy gate (`privacy::admit`), which `scan` calls first.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
@@ -17,11 +16,12 @@ use serde_json::{Value, json};
 
 use super::adr::{self, Adr};
 use super::beads;
-use super::config::{ALLOW_LISTED_FILE, Config, Dest, city_commit};
+use super::config::{Config, city_commit};
 use super::git::git;
 use super::glob::Glob;
-use super::inventory::{Pinned, Reach};
+use super::inventory::Pinned;
 use super::matrix::{Kind, Matrix, ReadingLists, Rules as RulesStep};
+use super::privacy::{self, Member};
 use super::redact::{self, Redactor};
 use super::rules::{self, RulePair};
 use super::{Env, PacketError};
@@ -38,95 +38,6 @@ pub struct Args {
     /// The question brief's file, or `-` for standard input.
     pub question: PathBuf,
     pub out: Option<PathBuf>,
-}
-
-/// A repository the cut reads.
-struct Member {
-    name: String,
-    path: PathBuf,
-    private: bool,
-    /// Named by `--repo` or `--allow-private`, not only carried by `always`.
-    target: bool,
-}
-
-/// The repositories a cut may read, in name order.
-fn admit(
-    config: &Config,
-    dest: &Dest,
-    repos: &[String],
-    allow_private: &[String],
-) -> Result<Vec<Member>, PacketError> {
-    use super::config::Classified;
-
-    if !allow_private.is_empty() && dest.public {
-        return Err(PacketError::Refused(
-            "--allow-private is refused when --dest is public: the output lands in public text"
-                .into(),
-        ));
-    }
-    let mut members: BTreeMap<String, Member> = BTreeMap::new();
-    for arg in repos {
-        let repo = config.target(arg)?;
-        let private = match repo.classified {
-            Classified::Public => false,
-            Classified::AppReachable if allow_private.contains(&repo.name) => true,
-            Classified::AppReachable => {
-                return Err(PacketError::Refused(format!(
-                    "{} is app-reachable: name it with --allow-private on a private --dest",
-                    repo.name
-                )));
-            }
-            Classified::Private | Classified::Unknown => {
-                return Err(PacketError::Refused(format!(
-                    "{} is not a public repository",
-                    repo.name
-                )));
-            }
-        };
-        members.insert(
-            repo.name.clone(),
-            Member {
-                name: repo.name,
-                path: repo.path,
-                private,
-                target: true,
-            },
-        );
-    }
-    for name in allow_private {
-        match config.app_reachable.get(name) {
-            Some(entry) => {
-                members.insert(
-                    name.clone(),
-                    Member {
-                        name: name.clone(),
-                        path: entry.path.clone(),
-                        private: true,
-                        target: true,
-                    },
-                );
-            }
-            None => {
-                return Err(PacketError::Refused(format!(
-                    "{name} is not an app-reachable repository in packets.toml"
-                )));
-            }
-        }
-    }
-    for (name, entry) in &config.repos {
-        if entry.always && entry.public && !members.contains_key(name) {
-            members.insert(
-                name.clone(),
-                Member {
-                    name: name.clone(),
-                    path: entry.path.clone(),
-                    private: false,
-                    target: false,
-                },
-            );
-        }
-    }
-    Ok(members.into_values().collect())
 }
 
 fn pack_dir(env: &Env) -> Result<PathBuf, PacketError> {
@@ -215,17 +126,8 @@ impl Direct {
     /// Record a hit of the cut. A hit in an app-reachable repository carries
     /// the templated reason, `<slice>: <kind>`, never the program's own text.
     fn hit(&mut self, config: &Config, repo: &str, path: &str, slice: &'static str, why: &str) {
-        match config.app_reachable.get(repo) {
-            Some(entry) => {
-                let kind = entry
-                    .allow
-                    .iter()
-                    .find(|allow| allow.glob.is_match(path))
-                    .map_or(ALLOW_LISTED_FILE, |allow| allow.kind.as_str());
-                self.add(repo, path, slice, &format!("{slice}: {kind}"));
-            }
-            None => self.add(repo, path, slice, why),
-        }
+        let why = privacy::reason(config, repo, slice, path, why);
+        self.add(repo, path, slice, &why);
     }
 
     fn to_json(&self) -> Vec<Value> {
@@ -244,20 +146,14 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<PathB
     let row = *matrix.row(args.kind);
     let question = read_question(&args.question)?;
     let dest = config.dest(&args.dest);
-    let members = admit(config, &dest, &args.repos, &args.allow_private)?;
-
-    let mut pinned = Vec::new();
-    for member in &members {
-        let reach = if member.private {
-            Reach::AppReachable {
-                entry: &config.app_reachable[&member.name],
-                active_working: args.active_working.as_deref(),
-            }
-        } else {
-            Reach::Public
-        };
-        pinned.push(Pinned::read(env, &member.name, &member.path, &reach)?);
-    }
+    let named = args
+        .repos
+        .iter()
+        .map(|arg| config.target(arg))
+        .collect::<Result<Vec<_>, _>>()?;
+    let admitted = privacy::admit(env, city, config, Some(&dest), &named, &args.allow_private)?;
+    let members: Vec<&Member> = admitted.cut().collect();
+    let pinned = admitted.pin(env, config, args.active_working.as_deref())?;
 
     let mut direct = Direct::default();
     let mut rule_pairs: Vec<(String, RulePair)> = Vec::new();

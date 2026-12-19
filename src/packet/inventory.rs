@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use super::config::AppReachable;
 use super::git::{blobs, git};
+use super::privacy::unconditional;
 use super::{Env, PacketError};
 
 /// How much of a repository a cut may take.
@@ -69,7 +70,10 @@ impl Pinned {
             None,
             &[],
         )?;
-        let tracked = parse_tree(&tree.stdout);
+        // What the secret patterns name never enters an inventory, so it never
+        // reaches `scan.json` or a staged workspace.
+        let mut tracked = parse_tree(&tree.stdout);
+        tracked.retain(|entry| !unconditional(&entry.path));
         let files = match reach {
             Reach::Public => tracked,
             Reach::AppReachable {
@@ -101,6 +105,18 @@ impl Pinned {
             dirty,
             files,
         })
+    }
+
+    /// Drop the files under any of `places`, given relative to the repository:
+    /// the notebook, the store and the never-included paths that lie inside it.
+    pub fn drop_under(&mut self, places: &[String]) {
+        let inside = |path: &str| {
+            places
+                .iter()
+                .any(|place| Path::new(path).starts_with(place))
+        };
+        self.files.retain(|entry| !inside(&entry.path));
+        self.dirty.retain(|path| !inside(path));
     }
 
     pub fn has(&self, path: &str) -> bool {

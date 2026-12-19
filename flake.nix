@@ -84,6 +84,7 @@
         preCheck = "export HOME=$TMPDIR";
         postInstall = "rm $out/bin/weforge-test-double";
         meta.mainProgram = "weforge-forge";
+        meta.license = pkgs.lib.licenses.mit;
       };
       # The repository's check holds main to rustfmt and strict Clippy, so a
       # change that needs them clean meets no debt from the base.

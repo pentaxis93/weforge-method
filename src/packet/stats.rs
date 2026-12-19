@@ -15,6 +15,14 @@ use crate::clock::Utc;
 
 const SECONDS_PER_DAY: i64 = 86_400;
 
+/// `days` days in seconds, saturating where the count is too large to hold.
+fn window(days: u64) -> i64 {
+    i64::try_from(days)
+        .ok()
+        .and_then(|days| days.checked_mul(SECONDS_PER_DAY))
+        .unwrap_or(i64::MAX)
+}
+
 /// The filters of `stats`.
 pub struct Args<'a> {
     /// Only the packets cut in the last `n` days.
@@ -86,7 +94,7 @@ pub fn run(env: &Env, config: &Config, args: &Args) -> Result<Report, PacketErro
                 line["cut_at"]
                     .as_str()
                     .and_then(|at| Utc::parse(at).ok())
-                    .is_some_and(|at| now.since(at) <= days as i64 * SECONDS_PER_DAY)
+                    .is_some_and(|at| now.since(at) <= window(days))
             })
     };
     let cuts: Vec<Value> = packet_lines(&config.dir)?

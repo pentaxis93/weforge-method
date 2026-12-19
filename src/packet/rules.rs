@@ -198,7 +198,7 @@ fn hop_one(
             args.push("-e");
             args.push(document);
         }
-        args.extend(["HEAD", "--"]);
+        args.extend([pinned.commit.as_str(), "--"]);
         let pathspecs: Vec<String> = SOURCE_EXTENSIONS
             .iter()
             .map(|extension| format!("*.{extension}"))
@@ -209,7 +209,10 @@ fn hop_one(
             let Ok(record) = std::str::from_utf8(record) else {
                 continue;
             };
-            if let Some(path) = record.strip_prefix("HEAD:") {
+            if let Some(path) = record
+                .strip_prefix(pinned.commit.as_str())
+                .and_then(|rest| rest.strip_prefix(':'))
+            {
                 candidates.insert(path.to_string());
             }
         }

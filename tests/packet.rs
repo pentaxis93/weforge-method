@@ -3270,6 +3270,159 @@ fn a_tracked_file_replaced_by_a_link_is_refused() {
     );
 }
 
+#[test]
+fn a_tracked_file_under_a_linked_directory_is_refused_though_the_link_stays_inside() {
+    let repos = Repos::new();
+    let scan = repos.scanned("formulation", "site", &["site"], &[]);
+    let path = "docs/site.md";
+    assert!(direct_paths(&scan, "site", "reading-list").contains(path));
+    // `docs` becomes a link to another directory of the same repository, which
+    // holds a regular file at the same name.
+    fs::rename(repos.site.join("docs"), repos.site.join("docs-moved")).unwrap();
+    symlink("docs-moved", repos.site.join("docs")).unwrap();
+    assert!(repos.site.join(path).is_file());
+
+    let output = repos.assemble(
+        &repos.out(),
+        &json!({"schema": 1, "dest": "site", "items": []}),
+        "site",
+        &[],
+    );
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    repos.assert_nothing_written("a linked directory");
+    let output = repos.build("formulation", "site", &["site"], &[]);
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    repos.assert_nothing_written("a linked directory, built");
+}
+
+#[test]
+fn a_relative_method_file_is_a_usage_error() {
+    let repos = Repos::new();
+    repos.write_config("docs/site.md");
+    let path = repos.city.join("packets.toml");
+    let text = fs::read_to_string(&path).unwrap();
+    let (first, rest) = text.split_once('\n').unwrap();
+    fs::write(
+        &path,
+        format!("{first}\nderivation_method_file = \"method/derivation.md\"\n{rest}"),
+    )
+    .unwrap();
+    let output = repos.scan("formulation", "site", &["site"], &[]);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("derivation_method_file is not an absolute path"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn a_store_id_in_a_commit_subject_is_redacted_in_the_history() {
+    let repos = Repos::new();
+    repos.question("Rename the function in `tools/site/src/other.rs`.\n");
+    repos.write_stores();
+    put(&repos.site, "tools/site/src/other.rs", "// changed\n");
+    commit_all(&repos.site, "Fix the thing hq-12ab left");
+    let scan = repos.scanned(
+        "rename-or-cutover",
+        "site",
+        &["site"],
+        &["--rename", "read_by_nobody"],
+    );
+    let text = scan["history"].to_string();
+    assert!(text.contains("Fix the thing [store-id] left"), "{text}");
+    assert!(!text.contains("hq-12ab"), "{text}");
+}
+
+#[test]
+fn a_dirty_method_file_is_marked_or_refused() {
+    let repos = Repos::new();
+    repos.with_method();
+    let file = repos.harness_pkgs().join("method/derivation.md");
+    let changed = format!("{METHOD_TEXT}An uncommitted line.\n");
+    fs::write(&file, &changed).unwrap();
+
+    // Under --strict-clean the cut is refused, and nothing is written.
+    let output = repos.build("schema-and-rules", "site", &["site"], &["--strict-clean"]);
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("--strict-clean"),
+        "{}",
+        stderr(&output)
+    );
+    repos.assert_nothing_written("strict-clean, method");
+
+    // Without it the method is carried and marked.
+    let output = repos.build("schema-and-rules", "site", &["site"], &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = parts_of(&output).concat();
+    assert!(text.contains("An uncommitted line."));
+    assert!(text.contains("[dirty working tree] ==="), "{text}");
+    let method = &manifest_of(&output)["method"];
+    assert_eq!(method["dirty"], true);
+    assert_eq!(method["sha256"], sha256_hex(changed.as_bytes()).as_str());
+    assert!(labeled(&output, "warnings:").contains("dirty working tree"));
+
+    // A method as committed is not marked, and passes --strict-clean.
+    fs::write(&file, METHOD_TEXT).unwrap();
+    let output = repos.build("schema-and-rules", "site", &["site"], &["--strict-clean"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(manifest_of(&output)["method"]["dirty"], false);
+}
+
+#[test]
+fn the_commit_chronology_is_in_the_decisions_section_when_the_row_asks() {
+    let repos = Repos::new();
+    repos.with_method();
+    repos.write_stores();
+    let rename = ["--rename", READ_BY_MANY];
+    let output = repos.build("rename-or-cutover", "site", &["site"], &rename);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = parts_of(&output).concat();
+    let section = text
+        .split("## 5. Standing Decisions and Beads Context")
+        .nth(1)
+        .and_then(|rest| rest.split("## 6. Repository Files").next())
+        .unwrap();
+    assert_eq!(text.matches("### Commit chronology").count(), 1, "{text}");
+    assert!(section.contains("### Commit chronology"), "{section}");
+    assert!(section.contains("#### site\n"), "{section}");
+    assert!(section.contains("#### pkgs\n"), "{section}");
+    assert!(section.contains(" Start the site\n"), "{section}");
+    assert!(section.contains(" Start pkgs\n"), "{section}");
+
+    // A kind whose row does not ask for the log has no chronology.
+    let output = repos.build("schema-and-rules", "site", &["site"], &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(!parts_of(&output).concat().contains("Commit chronology"));
+}
+
+#[test]
+fn a_store_id_in_the_commit_chronology_is_refused() {
+    let repos = Repos::new();
+    repos.with_method();
+    repos.write_stores();
+    let rename = ["--rename", READ_BY_MANY];
+    let scan = repos.scanned("rename-or-cutover", "site", &["site"], &rename);
+    let mut tampered = scan.clone();
+    tampered["history"][0]["lines"][0] = json!("abc1234 2026-12-18T00:00:00Z Fix hq-12ab");
+    fs::write(repos.out(), tampered.to_string()).unwrap();
+    let output = repos.assemble(
+        &repos.out(),
+        &json!({"schema": 1, "dest": "site", "items": []}),
+        "site",
+        &[],
+    );
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("a store ID remains"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(!stderr(&output).contains("hq-12ab"), "{}", stderr(&output));
+    repos.assert_nothing_written("a store ID in the history");
+}
+
 /// What the packet embeds of `repo:path` under `slice`.
 fn block_of<'a>(text: &'a str, repo: &str, path: &str, slice: &str) -> &'a str {
     let start = format!("=== FILE: {repo}:{path} @ ");
@@ -5698,4 +5851,12 @@ fn stats_keep_recall_and_precision_apart() {
     assert!(recent.contains("cause scan:deps packets=2 misses=2"));
     let output = stats(&["--since", "30"]);
     assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    // A window too long to hold in seconds reaches back past every cut.
+    let output = stats(&["--since", "999999999999999999d"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        lines(&output)
+            .iter()
+            .any(|line| line.starts_with("packet pkt-20261201-a-01 "))
+    );
 }

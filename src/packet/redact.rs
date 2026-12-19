@@ -89,7 +89,8 @@ impl Redactor {
     pub fn check(&self, text: &str) -> Result<(), PacketError> {
         if self.pattern.is_match(text) {
             return Err(PacketError::Refused(
-                "a store ID remains in the standing decisions and beads context".into(),
+                "a store ID remains in the standing decisions, the beads context or the history"
+                    .into(),
             ));
         }
         Ok(())

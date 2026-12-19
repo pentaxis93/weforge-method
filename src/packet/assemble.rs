@@ -172,6 +172,15 @@ struct Hit {
     why: String,
 }
 
+/// The commits `scan` recorded of one repository's paths, when the kind's row
+/// asks for the history.
+#[derive(Deserialize)]
+struct ScanHistory {
+    repo: String,
+    #[serde(default)]
+    lines: Vec<String>,
+}
+
 /// The parts of `scan.json` that `assemble` reads.
 #[derive(Deserialize)]
 struct ScanFile {
@@ -186,6 +195,8 @@ struct ScanFile {
     repos: Vec<ScanRepo>,
     direct: Vec<Hit>,
     decisions: String,
+    #[serde(default)]
+    history: Vec<ScanHistory>,
     #[serde(default)]
     out_of_reach_readers_detected: bool,
 }
@@ -255,7 +266,8 @@ fn refuse(message: impl Into<String>) -> PacketError {
 }
 
 /// The file of `member` at `path`, read from the working tree: a regular file,
-/// never a link, whose canonical path lies inside the repository.
+/// never a link and under no linked directory, whose canonical path is the
+/// repository's root joined with `path`.
 fn read_checked(member: &Member, path: &str) -> Result<Vec<u8>, PacketError> {
     let file = member.path.join(path);
     let regular = fs::symlink_metadata(&file).is_ok_and(|meta| meta.is_file());
@@ -265,13 +277,16 @@ fn read_checked(member: &Member, path: &str) -> Result<Vec<u8>, PacketError> {
             member.name
         )));
     }
+    // A tracked path is normalized, so a file that is no link and has no
+    // linked directory above it canonicalizes to the root joined with the path.
+    // A link on the way, even one that stays inside the repository, changes it.
     let inside = match (fs::canonicalize(&file), fs::canonicalize(&member.path)) {
-        (Ok(file), Ok(root)) => file.starts_with(root),
+        (Ok(file), Ok(root)) => file == root.join(path),
         _ => false,
     };
     if !inside {
         return Err(refuse(format!(
-            "a tracked file of {} lies outside the repository",
+            "a tracked file of {} is not at its own path in the repository",
             member.name
         )));
     }
@@ -362,6 +377,7 @@ struct MethodText {
     commit: String,
     sha256: String,
     text: String,
+    dirty: bool,
 }
 
 fn short(commit: &str) -> &str {
@@ -465,10 +481,15 @@ impl Packet<'_> {
         };
         let mut text = String::from("## 3. Method\n\n");
         text += &format!(
-            "=== METHOD: {}:{} @ {} ===\n",
+            "=== METHOD: {}:{} @ {}{} ===\n",
             method.repo,
             method.path,
-            short(&method.commit)
+            short(&method.commit),
+            if method.dirty {
+                " [dirty working tree]"
+            } else {
+                ""
+            }
         );
         text += &with_newline(&method.text);
         text += &format!("=== END METHOD: {}:{} ===\n\n", method.repo, method.path);
@@ -506,6 +527,21 @@ impl Packet<'_> {
         let mut text = String::from("## 5. Standing Decisions and Beads Context\n\n");
         text += &with_newline(self.standing);
         text.push('\n');
+        if self
+            .scan
+            .history
+            .iter()
+            .any(|entry| !entry.lines.is_empty())
+        {
+            text += "### Commit chronology\n\n";
+            for entry in self.scan.history.iter().filter(|e| !e.lines.is_empty()) {
+                text += &format!("#### {}\n\n", entry.repo);
+                for line in &entry.lines {
+                    text += &format!("- {}\n", one_line(line));
+                }
+                text.push('\n');
+            }
+        }
         text
     }
 
@@ -695,6 +731,7 @@ fn load_method(
     pinned: &[Pinned],
     method: Method,
     active_working: Option<&str>,
+    strict_clean: bool,
 ) -> Result<Option<MethodText>, PacketError> {
     let configured = match method {
         Method::Off => return Ok(None),
@@ -718,8 +755,16 @@ fn load_method(
             file.repo
         )));
     }
+    let dirty = held.dirty.iter().any(|path| path == &file.path);
+    if dirty && strict_clean {
+        return Err(refuse(format!(
+            "the derivation method file of {} has uncommitted changes and --strict-clean is set",
+            file.repo
+        )));
+    }
     let bytes = read_checked(member, &file.path)?;
     Ok(Some(MethodText {
+        dirty,
         repo: file.repo.clone(),
         path: file.path.clone(),
         commit: held.commit.clone(),
@@ -808,7 +853,8 @@ impl Packet<'_> {
             .collect();
         let method = self.method.map(|method| {
             json!({"repo": method.repo, "path": method.path,
-                   "commit": method.commit, "sha256": method.sha256})
+                   "commit": method.commit, "sha256": method.sha256,
+                   "dirty": method.dirty})
         });
         json!({
             "schema": 1, "packet": id, "cut_at": self.cut_at, "kind": self.kind.name(),
@@ -905,7 +951,15 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
     // The standing decisions are read from a file, which may not be the one
     // `scan` wrote: no store ID may reach the packet through it.
     let listing = redact::listing(env, city)?;
-    Redactor::from_listing(&listing)?.check(&standing)?;
+    let redactor = Redactor::from_listing(&listing)?;
+    redactor.check(&standing)?;
+    // The commit chronology is read from `scan.json`, which no more has to be
+    // the one `scan` wrote.
+    for entry in &scan.history {
+        for line in &entry.lines {
+            redactor.check(line)?;
+        }
+    }
 
     // What the cut may read, admitted again.
     let dest = config.dest(&args.dest);
@@ -919,7 +973,15 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
     let active = args.active_working.as_deref();
     let pinned = repin(env, config, &admitted, &scan, active)?;
     let (resolved, restored) = resolve_items(config, &admitted, &pinned, &scan, &plan)?;
-    let method = load_method(env, config, &admitted, &pinned, row.method, active)?;
+    let method = load_method(
+        env,
+        config,
+        &admitted,
+        &pinned,
+        row.method,
+        active,
+        args.strict_clean,
+    )?;
 
     let members: Vec<(&Member, &Pinned)> = pinned
         .iter()
@@ -959,7 +1021,9 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
         files: &files,
         max_file_bytes: args.max_file_bytes,
     };
-    let mut warnings: Vec<String> = match files.iter().filter(|file| file.dirty).count() {
+    let dirty = files.iter().filter(|file| file.dirty).count()
+        + usize::from(method.as_ref().is_some_and(|method| method.dirty));
+    let mut warnings: Vec<String> = match dirty {
         0 => Vec::new(),
         count => vec![format!("{count} file(s) marked [dirty working tree]")],
     };

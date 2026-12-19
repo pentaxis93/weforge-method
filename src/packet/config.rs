@@ -199,6 +199,9 @@ impl Config {
         for path in &raw.privacy.never_include {
             absolute(path, "a never_include path")?;
         }
+        if let Some(path) = &raw.derivation_method_file {
+            absolute(path, "derivation_method_file")?;
+        }
         let mut app_reachable = BTreeMap::new();
         for (name, entry) in raw.privacy.app_reachable {
             absolute(&entry.path, &format!("the path of {name}"))?;

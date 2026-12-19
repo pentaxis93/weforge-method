@@ -264,7 +264,7 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<PathB
         }
         logged.entry(repo.name.clone()).or_default().extend(named);
     }
-    let mut history = Vec::new();
+    let mut history: Vec<(String, Vec<String>)> = Vec::new();
     if row.git_log {
         for (name, paths) in &logged {
             let (Some(member), false) = (admitted.member(name), paths.is_empty()) else {
@@ -274,14 +274,29 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<PathB
                 .iter()
                 .map(|path| format!(":(literal){path}"))
                 .collect();
-            let mut log = vec!["log", "--format=%h %aI %s", "-n", "200", "HEAD", "--"];
+            // The commit the repository was pinned at, as every other read is.
+            let commit = pinned
+                .iter()
+                .find(|repo| repo.name == *name)
+                .or_else(|| {
+                    readers
+                        .pinned
+                        .iter()
+                        .find(|(member, _)| member.name == *name)
+                        .map(|(_, repo)| repo)
+                })
+                .map(|repo| repo.commit.as_str())
+                .ok_or_else(|| {
+                    PacketError::Failed(format!("{name} has no pinned commit to log"))
+                })?;
+            let mut log = vec!["log", "--format=%h %aI %s", "-n", "200", commit, "--"];
             log.extend(specs.iter().map(String::as_str));
             let output = git(env, &member.path, &log, None, &[])?;
             let lines: Vec<String> = String::from_utf8_lossy(&output.stdout)
                 .lines()
                 .map(str::to_string)
                 .collect();
-            history.push(json!({"repo": name, "lines": lines}));
+            history.push((name.clone(), lines));
         }
     }
 
@@ -297,6 +312,15 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<PathB
     let context = beads::render(env, city, &listing, args.slug.as_deref(), &targets)?;
     let context = redactor.redact(&context);
     redactor.check(&context)?;
+    // A commit subject may carry a store ID as well.
+    let history: Vec<Value> = history
+        .into_iter()
+        .map(|(repo, lines)| {
+            let lines: Vec<String> = lines.iter().map(|line| redactor.redact(line)).collect();
+            lines.iter().try_for_each(|line| redactor.check(line))?;
+            Ok(json!({"repo": repo, "lines": lines}))
+        })
+        .collect::<Result<_, PacketError>>()?;
 
     let out = match &args.out {
         Some(out) => out.clone(),

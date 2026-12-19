@@ -320,6 +320,22 @@ a line of its own, and with an escalation bead's ID delivers that proposal once
 or records that it was put to the operator in conversation; `weforge-channel
 serve` offers it to the liaison alone.
 
+The liaison cuts the packet a design or a morning formulation starts from
+with `weforge-packet`, run as `gc weforge-method packet`
+([ADR 0048](docs/adr/0048-the-liaison-cuts-a-packet-by-a-program-and-one-confined-selector.md)). Its mechanics, which pin each repository's commit, inventory its tracked files, pair
+a rule with its enforcer, find the readers of a renamed name, carry the standing
+decisions whole with store IDs redacted, gate every file by default-deny and
+write the packet, its manifest and a ledger line, run without a model. One
+read-only selector, on the model the city's `capacity.toml` gives the `research`
+kind and run in a staged workspace on a read-confined harness, does the judgment.
+`packet audit`, `packet miss` and `packet stats` count what a packet left out
+apart from what it carried for nothing, and `packet miss close` closes a miss as
+fixed only on a checked rerun or a passing test. The skill `weforge-method.packet`
+says how the liaison cuts a packet and counts its misses, and the
+[command's help](commands/packet/help.md) holds the acts and exit codes. The
+city's `packets.toml` holds its repositories, their privacy and the file the
+derivation method is read from.
+
 The liaison keeps a notebook of its own: a git repository of markdown notes on
 the city's host, with no remote, outside every checkout so that no push or patch
 can carry it. It holds the liaison's working relationship with the operator and
@@ -638,7 +654,7 @@ A city configures the pack in `city.toml` and uses its migration command:
 
 | Package | Contents |
 |---|---|
-| [WeForge skills](skills/README.md) | `weforge-method.ship`, `weforge-method.reshape`, `weforge-method.radicle`, `weforge-method.documentation` |
+| [WeForge skills](skills/README.md) | `weforge-method.ship`, `weforge-method.reshape`, `weforge-method.radicle`, `weforge-method.documentation`, `weforge-method.packet` |
 | [Superpowers integration](methodologies/superpowers/README.md) | The pack `weforge-superpowers`: the continuation formula `superpowers-build-from-convoy` and the check-path shadow, each staged as a contribution to upstream, the task review's context-path shadow, the root-record shadow of three prompts that must write the workflow root, and the worker-role shadow that lets a step write the beads its contract names |
 
 ## Install

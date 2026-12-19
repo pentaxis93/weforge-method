@@ -568,6 +568,11 @@ Run `gc weforge-method capacity --help` from the city: it must print the
 [capacity command's help](../commands/capacity/help.md), exposing the card
 through the installed pack.
 
+Run `gc weforge-method packet --help` from the city: it must print the
+[packet command's help](../commands/packet/help.md), and `weforge-packet
+--version` must print the merged commit like the other programs. This checks
+that the installed build answers and that the pack exposes the command.
+
 Check the city's orders with `gc --city <city> order list`: `wake-closed`,
 `wake-sweep`, `wake-doctor` and `capacity-meter` must each appear once. The
 capacity order records provider gauges hourly, with no work gate. The first

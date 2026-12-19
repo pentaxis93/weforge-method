@@ -749,6 +749,78 @@ fn the_clean_close_decisions_are_recorded_and_amend_what_they_change() {
 }
 
 #[test]
+fn the_packet_record_and_the_documents_describe_the_builder() {
+    let document = |name: &str| {
+        fs::read_to_string(Path::new(ROOT).join(name))
+            .unwrap()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let title = "The liaison cuts a packet by a program and one confined selector";
+    let (filename, status) = record_section(title, "Status");
+    assert!(
+        status.starts_with("Proposed"),
+        "the packet's record stays Proposed until a release contains it"
+    );
+    let (_, text) = record_file(title);
+    for section in ["Context", "Decision", "Consequences"] {
+        assert!(
+            text.contains(&format!("\n## {section}\n")),
+            "the packet's record has no {section} section"
+        );
+    }
+    for entry in [
+        "weforge-packet",
+        "weforge-method.packet",
+        "capacity.toml",
+        "default-deny",
+        "standing decisions",
+        "recall",
+        "precision",
+    ] {
+        assert!(text.contains(entry), "the packet's record omits {entry}");
+    }
+    // The record is public: it names no host, home path, model or private repository.
+    for entry in [
+        "Babbie",
+        "/home/",
+        "Opus",
+        "Sonnet",
+        "Haiku",
+        "sigil-workings",
+    ] {
+        assert!(
+            !text.contains(entry),
+            "the packet's record names {entry}, which it must not"
+        );
+    }
+    for rejected in ["private home", "interim", "reading lists", "newest"] {
+        assert!(
+            text.contains(rejected),
+            "the packet's record omits the declined alternative about {rejected}"
+        );
+    }
+
+    let readme = document("README.md");
+    for entry in [
+        "gc weforge-method packet",
+        "weforge-method.packet",
+        &format!("docs/adr/{filename}"),
+    ] {
+        assert!(readme.contains(entry), "README.md omits {entry}");
+    }
+    let delivery = document("docs/delivery.md");
+    for entry in ["gc weforge-method packet --help", "commands/packet/help.md"] {
+        assert!(delivery.contains(entry), "docs/delivery.md omits {entry}");
+    }
+    let roadmap = document("docs/roadmap.md");
+    for entry in ["gc weforge-method packet", "miss"] {
+        assert!(roadmap.contains(entry), "docs/roadmap.md omits {entry}");
+    }
+}
+
+#[test]
 fn the_flake_hands_the_build_its_commit() {
     assert!(
         flake_text().contains("WEFORGE_BUILD_COMMIT = self.rev or \"unknown\""),

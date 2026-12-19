@@ -40,6 +40,16 @@ through merge and delivery.
   `weforge-derive`, `weforge-evidence-check`, `weforge-capacity`, `weforge-pin`,
   `weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait` and `weforge-benchmark`, installed by the flake's package
   `weforge-method` and tested by `nix flake check`. The pack calls them by name on `PATH`.
+- Packets: `gc weforge-method packet` (`weforge-packet`) cuts the packet a design
+  or a morning formulation starts from, outside the liaison's own context. It
+  scans the repositories a city's `packets.toml` names, pairs rules with their
+  enforcers, finds the readers of renamed names, gates every file by default-deny
+  and the output's destination, and has one read-only selector, on the model
+  `capacity.toml` gives the `research` kind, widen the selection from a staged
+  workspace. Every cut is logged with its manifest. `packet audit`, `packet miss`
+  and `packet stats` count recall misses apart from precision waste, sliced by
+  material and traced to the steps that caused them, and `packet miss close`
+  closes a miss as fixed only on a checked rerun or a passing test.
 - The benchmark (`weforge-benchmark`): counts of a command's config loads and of
   the bd processes a hook and a tick start, a process ledger, a timed reading of
   the city under normal load that is judged against the figures and kept as one

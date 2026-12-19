@@ -10,6 +10,7 @@ use std::fmt;
 pub mod adr;
 pub mod beads;
 pub mod config;
+pub mod deps;
 pub mod git;
 pub mod glob;
 pub mod inventory;

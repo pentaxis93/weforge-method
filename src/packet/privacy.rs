@@ -177,25 +177,39 @@ impl Admitted {
         config: &Config,
         active_working: Option<&str>,
     ) -> Result<Vec<Pinned>, PacketError> {
-        let mut pinned = Vec::new();
-        for member in self.cut() {
-            let reach = if member.private {
-                Reach::AppReachable {
-                    entry: &config.app_reachable[&member.name],
-                    active_working,
-                }
-            } else {
-                Reach::Public
-            };
-            let mut repo = Pinned::read(env, &member.name, &member.path, &reach)?;
-            repo.drop_under(&self.places.inside(&member.path));
-            pinned.push(repo);
-        }
-        Ok(pinned)
+        self.cut()
+            .map(|member| self.pin_member(env, config, member, active_working))
+            .collect()
+    }
+
+    /// Pin one admitted repository, as `pin` does for each of the cut's.
+    pub fn pin_member(
+        &self,
+        env: &Env,
+        config: &Config,
+        member: &Member,
+        active_working: Option<&str>,
+    ) -> Result<Pinned, PacketError> {
+        let reach = if member.private {
+            Reach::AppReachable {
+                entry: &config.app_reachable[&member.name],
+                active_working,
+            }
+        } else {
+            Reach::Public
+        };
+        let mut repo = Pinned::read(env, &member.name, &member.path, &reach)?;
+        repo.drop_under(&self.places.inside(&member.path));
+        Ok(repo)
+    }
+
+    /// Whether `path` is one of the places a cut must never read, or inside one.
+    pub fn covers(&self, path: &Path) -> bool {
+        self.places.covers(path)
     }
 
     /// The rule that refuses `path` of `member`, if one does.
-    fn forbidden(&self, member: &Member, path: &str) -> Option<&'static str> {
+    pub(super) fn forbidden(&self, member: &Member, path: &str) -> Option<&'static str> {
         if unconditional(path) {
             return Some("a built-in secret pattern");
         }

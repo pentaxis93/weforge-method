@@ -40,6 +40,14 @@ const SITE_EPICS: [&str; 8] = [
 ];
 const DEMO_BEADS: [&str; 7] = ["list", "--label", "demo", "--json", "-n", "0", "--all"];
 
+/// The names the incoming-reader tests search for. The first is read by
+/// `site`, `pkgs` and `infra`; the second by `workings`'s allow-listed
+/// `working.toml` and its `AGENTS.md`; the third by `workings`'s `AGENTS.md`
+/// alone.
+const READ_BY_MANY: &str = "oldname_alpha";
+const READ_IN_WORKINGS: &str = "oldname_beta";
+const READ_OUTSIDE_THE_ALLOW_LIST: &str = "oldname_gamma";
+
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
 }
@@ -548,8 +556,8 @@ impl Repos {
         let base = harness.root.path().to_path_buf();
         let city = base.join("city");
         fs::create_dir(&city).unwrap();
-        let [site, commons, infra, workings] =
-            ["site", "commons", "infra", "workings"].map(|name| {
+        let [site, commons, infra, pkgs, workings] =
+            ["site", "commons", "infra", "pkgs", "workings"].map(|name| {
                 let repo = base.join(name);
                 fs::create_dir(&repo).unwrap();
                 git(&repo, &["init", "-q"]);
@@ -609,6 +617,11 @@ impl Repos {
             "# Change b\n\n## Status\n\nAccepted\n\n\
              Amended 2026-12-16 by\n[ADR 0001](0001-a.md) for its rule.\n",
         );
+        put(
+            &site,
+            "tools/take.sh",
+            &format!("#!/bin/sh\nexec take {READ_BY_MANY}\n"),
+        );
         put(&site, ".gitignore", ".beads/\n");
         let outside = base.join("outside.md");
         fs::write(&outside, "Not in the repository.\n").unwrap();
@@ -626,9 +639,25 @@ impl Repos {
         commit_all(&commons, "Start commons");
 
         put(&infra, "ops.md", "Operations.\n");
+        put(
+            &infra,
+            "deploy.nix",
+            &format!("{{ name = \"{READ_BY_MANY}\"; }}\n"),
+        );
         commit_all(&infra, "Start infra");
 
-        put(&workings, "AGENTS.md", "Rules of the workings.\n");
+        put(
+            &pkgs,
+            "module.nix",
+            &format!("{{ import = \"{READ_BY_MANY}\"; }}\n"),
+        );
+        commit_all(&pkgs, "Start pkgs");
+
+        put(
+            &workings,
+            "AGENTS.md",
+            &format!("Rules of the workings: {READ_IN_WORKINGS}, {READ_OUTSIDE_THE_ALLOW_LIST}.\n"),
+        );
         put(&workings, "research/r.md", "Research.\n");
         for (name, stage) in [("published-one", "published"), ("draft-one", "built")] {
             put(
@@ -636,6 +665,13 @@ impl Repos {
                 &format!("workings/{name}/working.toml"),
                 &format!("stage = \"{stage}\"\n"),
             );
+            if name == "draft-one" {
+                put(
+                    &workings,
+                    "workings/draft-one/working.toml",
+                    &format!("stage = \"{stage}\"\nreads = \"{READ_IN_WORKINGS}\"\n"),
+                );
+            }
             put(
                 &workings,
                 &format!("workings/{name}/entry/function.md"),
@@ -817,6 +853,10 @@ path = "{base}/commons"
 public = true
 always = true
 
+[repos.pkgs]
+path = "{base}/pkgs"
+public = true
+
 [repos.infra]
 path = "{base}/infra"
 public = false
@@ -896,6 +936,16 @@ allow = [
         let output = self.scan(kind, dest, targets, extra);
         assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
         serde_json::from_slice(&fs::read(self.out()).unwrap()).unwrap()
+    }
+
+    /// `deps` over `targets` with `extra` arguments, searching for `patterns`.
+    fn deps(&self, targets: &[&str], extra: &[&str], patterns: &[&str]) -> Output {
+        let mut command = self.command();
+        command.arg("deps");
+        for target in targets {
+            command.args(["--repo", target]);
+        }
+        command.args(extra).args(patterns).output().unwrap()
     }
 
     fn question(&self, text: &str) {
@@ -1415,11 +1465,398 @@ fn commons_rides_every_cut() {
     );
 }
 
+/// The lines of standard output, as a set.
+fn lines(output: &Output) -> BTreeSet<String> {
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(str::to_string)
+        .collect()
+}
+
+/// What `deps` prints when some repository out of reach holds a reader.
+const OUT_OF_REACH: &str = "out-of-reach: readers detected";
+
+#[test]
+fn deps_finds_every_public_reader() {
+    let repos = Repos::new();
+    let output = repos.deps(&["site"], &[], &[READ_BY_MANY]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    // The readers in `site` and `pkgs`, one `<repo>:<path>` line each, and
+    // nothing of `infra`, which is not public: its reader is only said to exist.
+    let mut printed = lines(&output);
+    assert!(printed.remove(OUT_OF_REACH));
+    assert_eq!(printed, strings(&["pkgs:module.nix", "site:tools/take.sh"]));
+}
+
+/// Every file under `dir`, with its text.
+fn texts_under(dir: &Path) -> Vec<(PathBuf, String)> {
+    let mut found = Vec::new();
+    let mut pending = vec![dir.to_path_buf()];
+    while let Some(next) = pending.pop() {
+        for entry in fs::read_dir(&next).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                pending.push(path);
+            } else {
+                found.push((
+                    path.clone(),
+                    String::from_utf8_lossy(&fs::read(&path).unwrap()).into_owned(),
+                ));
+            }
+        }
+    }
+    found
+}
+
+#[test]
+fn readers_out_of_reach_are_only_said_to_exist() {
+    let repos = Repos::new();
+    let out = repos.harness.root.path().join("scan-dir/scan.json");
+    let mut command = repos.command();
+    command
+        .args([
+            "scan",
+            "--kind",
+            "rename-or-cutover",
+            "--dest",
+            "site",
+            "--repo",
+            "site",
+            "--rename",
+            READ_BY_MANY,
+        ])
+        .arg("--question")
+        .arg(&repos.question)
+        .arg("--out")
+        .arg(&out);
+    let scan_output = command.output().unwrap();
+    assert_eq!(
+        scan_output.status.code(),
+        Some(0),
+        "{}",
+        stderr(&scan_output)
+    );
+    let deps_output = repos.deps(&["site"], &[], &[READ_BY_MANY]);
+    assert_eq!(
+        deps_output.status.code(),
+        Some(0),
+        "{}",
+        stderr(&deps_output)
+    );
+
+    // The run says only that readers exist.
+    assert!(lines(&deps_output).contains(OUT_OF_REACH));
+    let scan: Value = serde_json::from_slice(&fs::read(&out).unwrap()).unwrap();
+    assert_eq!(scan["out_of_reach_readers_detected"], true);
+
+    // Nothing of `infra` is in what either run printed or wrote.
+    let mut everything: Vec<(String, String)> = vec![
+        (
+            "scan standard output".into(),
+            String::from_utf8_lossy(&scan_output.stdout).into_owned(),
+        ),
+        ("scan standard error".into(), stderr(&scan_output)),
+        (
+            "deps standard output".into(),
+            String::from_utf8_lossy(&deps_output.stdout).into_owned(),
+        ),
+        ("deps standard error".into(), stderr(&deps_output)),
+    ];
+    for (path, text) in texts_under(out.parent().unwrap()) {
+        everything.push((path.display().to_string(), text));
+    }
+    assert!(
+        everything.len() > 4,
+        "scan.json and the decisions were written"
+    );
+    for (place, text) in &everything {
+        let line = format!("{{ name = \"{READ_BY_MANY}\"; }}");
+        for secret in ["infra", "deploy.nix", "Start infra", line.as_str()] {
+            assert!(!text.contains(secret), "{place} names {secret}");
+        }
+    }
+}
+
+#[test]
+fn an_unauthorized_app_reachable_repository_is_scanned_whole() {
+    let repos = Repos::new();
+    // A public cut: the hit in the allow-listed `working.toml` sets the flag
+    // and names nothing.
+    let output = repos.deps(&["site"], &[], &[READ_IN_WORKINGS]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(lines(&output), strings(&[OUT_OF_REACH]));
+
+    // A private cut with `workings` authorized: the allow-listed hit is
+    // recorded, with its templated reason in `scan.json`.
+    let output = repos.deps(
+        &["site"],
+        &["--dest", "workings", "--allow-private", "workings"],
+        &[READ_IN_WORKINGS],
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(lines(&output).contains("workings:workings/draft-one/working.toml"));
+    let scan = repos.scanned(
+        "rename-or-cutover",
+        "workings",
+        &["site"],
+        &["--allow-private", "workings", "--rename", READ_IN_WORKINGS],
+    );
+    assert!(direct(&scan, "workings").contains(&hit(
+        "workings/draft-one/working.toml",
+        "outside-readers",
+        "outside-readers: working record"
+    )));
+
+    // The third name is read only outside the allow-list: the flag alone.
+    let output = repos.deps(
+        &["site"],
+        &["--dest", "workings", "--allow-private", "workings"],
+        &[READ_OUTSIDE_THE_ALLOW_LIST],
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(lines(&output), strings(&[OUT_OF_REACH]));
+    let scan = repos.scanned(
+        "rename-or-cutover",
+        "workings",
+        &["site"],
+        &[
+            "--allow-private",
+            "workings",
+            "--rename",
+            READ_OUTSIDE_THE_ALLOW_LIST,
+        ],
+    );
+    assert_eq!(scan["out_of_reach_readers_detected"], true);
+    assert!(
+        scan["direct"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|item| item["slice"] != "outside-readers")
+    );
+}
+
+#[test]
+fn without_local_dep_scan_nothing_out_of_reach_is_read() {
+    let repos = Repos::new();
+    let config = repos.city.join("packets.toml");
+    let text = fs::read_to_string(&config).unwrap();
+    let on = "public = false\nlocal_dep_scan = true\n";
+    assert!(text.contains(on));
+    fs::write(
+        &config,
+        text.replace(on, "public = false\nlocal_dep_scan = false\n"),
+    )
+    .unwrap();
+
+    let output = repos.deps(&["site"], &[], &[READ_BY_MANY]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        lines(&output),
+        strings(&["pkgs:module.nix", "site:tools/take.sh"])
+    );
+}
+
+#[test]
+fn an_authorized_repository_without_local_dep_scan_sets_no_flag() {
+    let repos = Repos::new();
+    let config = repos.city.join("packets.toml");
+    let text = fs::read_to_string(&config).unwrap();
+    let on = "\nlocal_dep_scan = true\nstage_boundary";
+    assert!(text.contains(on));
+    let private_cut = ["--dest", "workings", "--allow-private", "workings"];
+
+    // With the search set, a reader outside the allow-list is only said to exist.
+    let output = repos.deps(&["site"], &private_cut, &[READ_OUTSIDE_THE_ALLOW_LIST]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(lines(&output), strings(&[OUT_OF_REACH]));
+
+    // With it unset, the authorized repository is read for its inventory alone.
+    fs::write(
+        &config,
+        text.replace(on, "\nlocal_dep_scan = false\nstage_boundary"),
+    )
+    .unwrap();
+    let output = repos.deps(&["site"], &private_cut, &[READ_OUTSIDE_THE_ALLOW_LIST]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(lines(&output), strings(&[]));
+    let scan = repos.scanned(
+        "rename-or-cutover",
+        "workings",
+        &["site"],
+        &[
+            "--allow-private",
+            "workings",
+            "--rename",
+            READ_OUTSIDE_THE_ALLOW_LIST,
+        ],
+    );
+    assert_eq!(scan["out_of_reach_readers_detected"], false);
+
+    // The allow-listed reader is still recorded.
+    let output = repos.deps(&["site"], &private_cut, &[READ_IN_WORKINGS]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(lines(&output).contains("workings:workings/draft-one/working.toml"));
+}
+
+#[test]
+fn a_path_the_gate_refuses_is_no_reader_out_of_reach() {
+    let repos = Repos::new();
+    let secret = "oldname_delta";
+    put(
+        &repos.workings,
+        "workings/draft-one/.env",
+        &format!("{secret}=1\n"),
+    );
+    commit_all(&repos.workings, "Add a secret");
+    let private_cut = ["--dest", "workings", "--allow-private", "workings"];
+
+    // A path no cut may read, in an authorized repository whose search is set,
+    // is neither recorded nor counted, as in a public repository.
+    let output = repos.deps(&["site"], &private_cut, &[secret]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(lines(&output), strings(&[]));
+}
+
+#[test]
+fn a_searched_repository_inside_a_never_included_place_is_refused() {
+    let repos = Repos::new();
+    let config = repos.city.join("packets.toml");
+    let text = fs::read_to_string(&config).unwrap();
+    let infra = repos.harness.root.path().join("infra");
+    fs::write(
+        &config,
+        text.replace(
+            "[privacy.app_reachable.workings]",
+            &format!(
+                "[privacy]\nnever_include = [\"{}\"]\n\n[privacy.app_reachable.workings]",
+                infra.display()
+            ),
+        ),
+    )
+    .unwrap();
+
+    // `infra` is searched beyond reach (`local_dep_scan`), so the cut that would
+    // search it is refused, whatever it finds and whether or not an earlier
+    // repository already found a reader. Nothing of `infra` is said.
+    for patterns in [&[READ_BY_MANY][..], &[READ_IN_WORKINGS][..]] {
+        let output = repos.deps(&["site"], &[], patterns);
+        assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+        assert!(!stderr(&output).contains("infra"), "{}", stderr(&output));
+        assert!(lines(&output).is_empty());
+    }
+    let output = repos.scan(
+        "rename-or-cutover",
+        "site",
+        &["site"],
+        &["--rename", READ_BY_MANY],
+    );
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    assert!(!stderr(&output).contains("infra"), "{}", stderr(&output));
+    assert!(!repos.out().exists(), "nothing was written");
+}
+
+#[test]
+fn a_rename_cut_requires_a_name() {
+    let repos = Repos::new();
+    let output = repos.scan("rename-or-cutover", "site", &["site"], &[]);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(!repos.out().exists(), "nothing was written");
+
+    // A symbol is a name too, and a kind that only looks for names if given
+    // any runs without them.
+    repos.scanned(
+        "rename-or-cutover",
+        "site",
+        &["site"],
+        &["--symbol", "take"],
+    );
+    repos.scanned("design-change", "site", &["site"], &[]);
+
+    // A pattern that would match everything is refused.
+    let output = repos.scan("rename-or-cutover", "site", &["site"], &["--rename", ""]);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+}
+
+#[test]
+fn history_is_recorded_for_a_rename() {
+    let repos = Repos::new();
+    let scan = repos.scanned(
+        "rename-or-cutover",
+        "site",
+        &["site"],
+        &["--rename", READ_BY_MANY],
+    );
+    let history = scan["history"].as_array().unwrap();
+    let commits = |repo: &str| -> Vec<String> {
+        history
+            .iter()
+            .filter(|entry| entry["repo"] == repo)
+            .flat_map(|entry| entry["lines"].as_array().unwrap())
+            .map(|line| line.as_str().unwrap().to_string())
+            .collect()
+    };
+    // The hits' paths, in the repository that is no target as well.
+    assert!(commits("pkgs")[0].ends_with(" Start pkgs"), "{history:?}");
+    assert!(
+        commits("site")[0].ends_with(" Start the site"),
+        "{history:?}"
+    );
+    assert_eq!(history.len(), 2);
+
+    // `pkgs` is no target but holds a hit, so it is pinned at the commit the
+    // hit was read at; the cut's own repositories keep their entries.
+    let pinned: Vec<(&str, bool, bool)> = scan["repos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|repo| {
+            (
+                repo["name"].as_str().unwrap(),
+                repo["public"].as_bool().unwrap(),
+                repo["target"].as_bool().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        pinned,
+        [
+            ("commons", true, false),
+            ("pkgs", true, false),
+            ("site", true, true)
+        ]
+    );
+    let pkgs = scan["repos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|repo| repo["name"] == "pkgs")
+        .unwrap();
+    let pkgs_path = repos.harness.root.path().join("pkgs");
+    assert_eq!(
+        pkgs["commit"].as_str().unwrap(),
+        git(&pkgs_path, &["rev-parse", "HEAD"]).trim()
+    );
+    assert_eq!(pkgs["files"], 1);
+
+    // The hits are also direct hits, with the program's own reason.
+    assert!(direct(&scan, "pkgs").contains(&hit(
+        "module.nix",
+        "outside-readers",
+        &format!("incoming reader of {READ_BY_MANY}")
+    )));
+}
+
 #[test]
 fn the_history_of_the_questions_paths_is_recorded_when_the_row_asks() {
     let repos = Repos::new();
     repos.question("Rename the function in `tools/site/src/other.rs`.\n");
-    let scan = repos.scanned("rename-or-cutover", "site", &["site"], &[]);
+    let scan = repos.scanned(
+        "rename-or-cutover",
+        "site",
+        &["site"],
+        &["--rename", "read_by_nobody"],
+    );
     let history = scan["history"].as_array().unwrap();
     assert_eq!(history.len(), 1);
     assert_eq!(history[0]["repo"], "site");

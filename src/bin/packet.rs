@@ -4,7 +4,7 @@ use std::process::ExitCode;
 use clap::builder::PossibleValuesParser;
 use clap::{Parser, Subcommand, ValueEnum};
 use weforge_method::packet::config::{Config, resolve_city};
-use weforge_method::packet::{Env, PacketError, matrix, scan};
+use weforge_method::packet::{Env, PacketError, deps, matrix, privacy, scan};
 
 /// The question kinds a cut is made for.
 #[derive(Clone, Copy, ValueEnum)]
@@ -225,10 +225,11 @@ fn run(cli: Cli, env: &Env) -> Result<(), PacketError> {
             dest,
             slug,
             repo,
+            rename,
+            symbol,
             allow_private,
             active_working,
             out,
-            ..
         } => {
             let args = scan::Args {
                 kind: kind.matrix(),
@@ -237,6 +238,7 @@ fn run(cli: Cli, env: &Env) -> Result<(), PacketError> {
                 repos: repo,
                 allow_private,
                 active_working,
+                patterns: rename.into_iter().chain(symbol).collect(),
                 question,
                 out,
             };
@@ -244,7 +246,29 @@ fn run(cli: Cli, env: &Env) -> Result<(), PacketError> {
             println!("{}", written.display());
             Ok(())
         }
-        Act::Deps { .. } => Err(not_built("deps")),
+        Act::Deps {
+            repo,
+            dest,
+            allow_private,
+            pattern,
+        } => {
+            let dest = dest.map(|name| config.dest(&name));
+            let named = repo
+                .iter()
+                .map(|arg| config.target(arg))
+                .collect::<Result<Vec<_>, _>>()?;
+            deps::check(&pattern)?;
+            let admitted =
+                privacy::admit(env, &city, &config, dest.as_ref(), &named, &allow_private)?;
+            let readers = deps::search(env, &config, &admitted, None, &pattern)?;
+            for line in readers.lines() {
+                println!("{line}");
+            }
+            if readers.out_of_reach {
+                println!("out-of-reach: readers detected");
+            }
+            Ok(())
+        }
         Act::Build { .. } => Err(not_built("build")),
         Act::Assemble { .. } => Err(not_built("assemble")),
         Act::Audit { .. } => Err(not_built("audit")),

@@ -17,10 +17,11 @@ use serde_json::{Value, json};
 use super::adr::{self, Adr};
 use super::beads;
 use super::config::{Config, city_commit};
+use super::deps;
 use super::git::git;
 use super::glob::Glob;
 use super::inventory::Pinned;
-use super::matrix::{Kind, Matrix, ReadingLists, Rules as RulesStep};
+use super::matrix::{Deps, Kind, Matrix, ReadingLists, Rules as RulesStep};
 use super::privacy::{self, Member};
 use super::redact::{self, Redactor};
 use super::rules::{self, RulePair};
@@ -35,6 +36,8 @@ pub struct Args {
     pub repos: Vec<String>,
     pub allow_private: Vec<String>,
     pub active_working: Option<String>,
+    /// The names whose readers `scan` looks for: every `--rename` and `--symbol`.
+    pub patterns: Vec<String>,
     /// The question brief's file, or `-` for standard input.
     pub question: PathBuf,
     pub out: Option<PathBuf>,
@@ -144,6 +147,18 @@ impl Direct {
 pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<PathBuf, PacketError> {
     let matrix = Matrix::load(&pack_dir(env)?)?;
     let row = *matrix.row(args.kind);
+    let patterns = if row.deps == Deps::Off {
+        Vec::new()
+    } else {
+        args.patterns.clone()
+    };
+    if row.deps == Deps::Required && patterns.is_empty() {
+        return Err(PacketError::Usage(format!(
+            "a {} cut needs the names it changes: give --rename or --symbol",
+            args.kind.name()
+        )));
+    }
+    deps::check(&patterns)?;
     let question = read_question(&args.question)?;
     let dest = config.dest(&args.dest);
     let named = args
@@ -211,8 +226,31 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<PathB
         }
     }
 
+    // The paths whose history a `git_log` row records, by repository.
+    let mut logged: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+
+    let readers = deps::search(
+        env,
+        config,
+        &admitted,
+        args.active_working.as_deref(),
+        &patterns,
+    )?;
+    for reader in &readers.hits {
+        direct.hit(
+            config,
+            &reader.repo,
+            &reader.path,
+            "outside-readers",
+            &format!("incoming reader of {}", reader.pattern),
+        );
+        logged
+            .entry(reader.repo.clone())
+            .or_default()
+            .insert(reader.path.clone());
+    }
+
     let tokens = question_tokens(&question);
-    let mut history = Vec::new();
     for repo in &pinned {
         let named = named_paths(repo, &tokens);
         for path in &named {
@@ -224,19 +262,26 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<PathB
                 "named by the question",
             );
         }
-        if row.git_log && !named.is_empty() {
-            let specs: Vec<String> = named
+        logged.entry(repo.name.clone()).or_default().extend(named);
+    }
+    let mut history = Vec::new();
+    if row.git_log {
+        for (name, paths) in &logged {
+            let (Some(member), false) = (admitted.member(name), paths.is_empty()) else {
+                continue;
+            };
+            let specs: Vec<String> = paths
                 .iter()
                 .map(|path| format!(":(literal){path}"))
                 .collect();
             let mut log = vec!["log", "--format=%h %aI %s", "-n", "200", "HEAD", "--"];
             log.extend(specs.iter().map(String::as_str));
-            let output = git(env, &repo.path, &log, None, &[])?;
+            let output = git(env, &member.path, &log, None, &[])?;
             let lines: Vec<String> = String::from_utf8_lossy(&output.stdout)
                 .lines()
                 .map(str::to_string)
                 .collect();
-            history.push(json!({"repo": repo.name, "lines": lines}));
+            history.push(json!({"repo": name, "lines": lines}));
         }
     }
 
@@ -280,6 +325,29 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<PathB
             &[128],
         )
         .is_ok_and(|status| status.code == 0 && status.stdout.is_empty());
+    // The cut's repositories, and each other one that holds a dependency hit,
+    // pinned at the commit the hit was read at; by name.
+    let mut repos: Vec<(&str, Value)> = pinned
+        .iter()
+        .zip(members.iter().copied())
+        .chain(readers.pinned.iter().map(|(member, repo)| (repo, member)))
+        .map(|(repo, member)| {
+            (
+                repo.name.as_str(),
+                json!({
+                    "name": repo.name,
+                    "commit": repo.commit,
+                    "branch": repo.branch,
+                    "public": !member.private,
+                    "target": member.target,
+                    "dirty": repo.dirty,
+                    "files": repo.files.len(),
+                }),
+            )
+        })
+        .collect();
+    repos.sort_by_key(|(name, _)| *name);
+    let repos: Vec<Value> = repos.into_iter().map(|(_, repo)| repo).collect();
     let scan = json!({
         "schema": 1,
         "kind": args.kind.name(),
@@ -289,19 +357,7 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<PathB
         "city_commit": city_commit(city, env),
         "packets_toml_sha256": config.sha256,
         "packets_toml_clean": clean,
-        "repos": pinned
-            .iter()
-            .zip(&members)
-            .map(|(repo, member)| json!({
-                "name": repo.name,
-                "commit": repo.commit,
-                "branch": repo.branch,
-                "public": !member.private,
-                "target": member.target,
-                "dirty": repo.dirty,
-                "files": repo.files.len(),
-            }))
-            .collect::<Vec<_>>(),
+        "repos": repos,
         "direct": direct.to_json(),
         "rule_pairs": rule_pairs
             .iter()
@@ -325,7 +381,7 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<PathB
             .collect::<Vec<_>>(),
         "history": history,
         "decisions": decisions_name,
-        "out_of_reach_readers_detected": false,
+        "out_of_reach_readers_detected": readers.out_of_reach,
     });
 
     let cannot = |error: std::io::Error| {

@@ -4,7 +4,7 @@ use std::process::ExitCode;
 use clap::builder::PossibleValuesParser;
 use clap::{Parser, Subcommand, ValueEnum};
 use weforge_method::packet::config::{Config, resolve_city};
-use weforge_method::packet::{Env, PacketError, deps, matrix, privacy, scan};
+use weforge_method::packet::{Env, PacketError, assemble, deps, matrix, privacy, scan};
 
 /// The question kinds a cut is made for.
 #[derive(Clone, Copy, ValueEnum)]
@@ -269,8 +269,103 @@ fn run(cli: Cli, env: &Env) -> Result<(), PacketError> {
             }
             Ok(())
         }
-        Act::Build { .. } => Err(not_built("build")),
-        Act::Assemble { .. } => Err(not_built("assemble")),
+        Act::Build {
+            question,
+            kind,
+            dest,
+            slug,
+            repo,
+            rename,
+            symbol,
+            allow_private,
+            active_working,
+            decisions,
+            provider: _,
+            no_model,
+            strict_clean,
+            strict_model: _,
+            max_file_bytes,
+            out,
+        } => {
+            if !no_model {
+                return Err(PacketError::Failed(
+                    "the selector is not built yet; rerun with --no-model".into(),
+                ));
+            }
+            // The scan's files live in a directory of the cut's own, which is
+            // removed when the cut ends, failed or not.
+            let work = assemble::Workdir::new(&city, "build")?;
+            let scan_path = work.path().join("scan.json");
+            // Standard input is read once, for every stage of the cut.
+            let question = work.question(&question)?;
+            let args = scan::Args {
+                kind: kind.matrix(),
+                dest: dest.clone(),
+                slug,
+                repos: repo,
+                allow_private: allow_private.clone(),
+                active_working: active_working.clone(),
+                patterns: rename.into_iter().chain(symbol).collect(),
+                question: question.clone(),
+                out: Some(scan_path.clone()),
+            };
+            scan::run(env, &city, &config, &args)?;
+            let summary = assemble::run(
+                env,
+                &city,
+                &config,
+                &assemble::Args {
+                    scan: scan_path,
+                    plan: None,
+                    question,
+                    dest,
+                    decisions,
+                    allow_private,
+                    active_working,
+                    strict_clean,
+                    max_file_bytes,
+                    out,
+                },
+            )?;
+            for line in summary.lines() {
+                println!("{line}");
+            }
+            Ok(())
+        }
+        Act::Assemble {
+            plan,
+            scan,
+            question,
+            dest,
+            decisions,
+            allow_private,
+            active_working,
+            strict_clean,
+            max_file_bytes,
+            out,
+        } => {
+            let summary = assemble::run(
+                env,
+                &city,
+                &config,
+                &assemble::Args {
+                    scan,
+                    plan: Some(plan),
+                    question,
+                    dest,
+                    decisions,
+                    allow_private,
+                    active_working,
+                    strict_clean,
+                    max_file_bytes,
+                    out,
+                },
+            )?;
+            for line in summary.lines() {
+                println!("{line}");
+            }
+            Ok(())
+        }
         Act::Audit { .. } => Err(not_built("audit")),
         Act::Miss {
             act: MissAct::Add { .. },

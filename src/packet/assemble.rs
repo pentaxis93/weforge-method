@@ -1,0 +1,1081 @@
+//! `assemble`: the third stage. It reads `scan.json` and a plan (`selection.json`,
+//! or the scan's direct hits alone), admits and pins the cut again, checks every
+//! file before reading a byte, renders the packet in memory and then, in the
+//! ledger's one locked section, writes the packet's parts, its manifest and its
+//! ledger line.
+//!
+//! Every refusal happens before anything is written.
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use super::config::{Config, pack_commit, sha256_hex};
+use super::inventory::Pinned;
+use super::ledger;
+use super::matrix::{Kind, Matrix, Method};
+use super::privacy::{self, Admitted, Member, Resolved};
+use super::redact::{self, Redactor};
+use super::scan::{pack_dir, read_question};
+use super::selection::{Item, SCHEMA, Selection, Slice};
+use super::{Env, PacketError};
+
+/// The text of the Scope Boundary Note's sentence on readers out of reach.
+const OUT_OF_REACH_NOTE: &str = "Incoming readers of the changed names exist in repositories or paths outside this packet's reach; paths and contents are withheld, and the cross-family review against the live repositories covers them.";
+
+/// The words the summary's `selector:` and `boundary:` lines use.
+const NO_SELECTOR: &str = "none (--no-model)";
+const BOUNDARY_FLAG: &str = "out-of-reach incoming readers detected (details withheld)";
+
+/// What the part label `Part <k> of <n>` and its blank line may take, reserved
+/// in every part's size.
+const LABEL_RESERVE: usize = 24;
+
+/// What a cut asks `assemble` for.
+pub struct Args {
+    pub scan: PathBuf,
+    /// The selection plan, or `None` for the scan's direct hits alone.
+    pub plan: Option<PathBuf>,
+    pub question: PathBuf,
+    pub dest: String,
+    pub decisions: Option<PathBuf>,
+    pub allow_private: Vec<String>,
+    pub active_working: Option<String>,
+    pub strict_clean: bool,
+    pub max_file_bytes: Option<u64>,
+    pub out: Option<PathBuf>,
+}
+
+/// The cut, as the summary tells it.
+#[derive(Debug)]
+pub struct Summary {
+    pub id: String,
+    pub path: PathBuf,
+    pub manifest: PathBuf,
+    pub files: usize,
+    pub est_tokens: u64,
+    pub bytes: u64,
+    /// `<name>@<short sha>` for each repository of the cut.
+    pub repos: Vec<String>,
+    pub selector: String,
+    pub boundary: bool,
+    pub warnings: Vec<String>,
+}
+
+impl Summary {
+    /// The eight labeled lines `build` and `assemble` print.
+    pub fn lines(&self) -> Vec<String> {
+        vec![
+            format!("packet: {}", self.id),
+            format!("path: {}", self.path.display()),
+            format!("manifest: {}", self.manifest.display()),
+            format!(
+                "files: {} (est. {} tokens, {} bytes)",
+                self.files, self.est_tokens, self.bytes
+            ),
+            format!("repos: {}", self.repos.join(", ")),
+            format!("selector: {}", self.selector),
+            format!(
+                "boundary: {}",
+                if self.boundary { BOUNDARY_FLAG } else { "none" }
+            ),
+            format!(
+                "warnings: {}",
+                if self.warnings.is_empty() {
+                    "none".to_string()
+                } else {
+                    self.warnings.join("; ")
+                }
+            ),
+        ]
+    }
+}
+
+/// A directory of the cut's own under `<city>/.gc/tmp/weforge-packet/`, removed
+/// when it is dropped, whether the cut ended or failed.
+pub struct Workdir(PathBuf);
+
+impl Workdir {
+    pub fn new(city: &Path, prefix: &str) -> Result<Workdir, PacketError> {
+        use std::os::unix::fs::DirBuilderExt;
+        let cannot = |error: std::io::Error| {
+            PacketError::Failed(format!(
+                "the cut's directory cannot be made ({})",
+                error.kind().to_string().to_lowercase()
+            ))
+        };
+        let parent = city.join(".gc/tmp/weforge-packet");
+        fs::create_dir_all(&parent).map_err(cannot)?;
+        loop {
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |elapsed| elapsed.as_nanos());
+            let path = parent.join(format!("{prefix}-{}-{nanos}", std::process::id()));
+            match fs::DirBuilder::new().mode(0o700).create(&path) {
+                Ok(()) => return Ok(Workdir(path)),
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(error) => return Err(cannot(error)),
+            }
+        }
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+
+    /// The file the cut's later stages read the question brief from. A brief
+    /// given as `-` is standard input, which can be read once: it is read here
+    /// into the directory and the file's path is given in its place.
+    pub fn question(&self, question: &Path) -> Result<PathBuf, PacketError> {
+        if question != Path::new("-") {
+            return Ok(question.to_path_buf());
+        }
+        let text = read_question(question)?;
+        let staged = self.0.join("question.md");
+        fs::write(&staged, text).map_err(|error| {
+            PacketError::Failed(format!(
+                "the question brief cannot be staged ({})",
+                error.kind().to_string().to_lowercase()
+            ))
+        })?;
+        Ok(staged)
+    }
+}
+
+impl Drop for Workdir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+#[derive(Deserialize)]
+struct ScanRepo {
+    name: String,
+    commit: String,
+    public: bool,
+    #[serde(default)]
+    target: bool,
+}
+
+#[derive(Deserialize)]
+struct Hit {
+    repo: String,
+    path: String,
+    slice: Slice,
+    #[serde(default)]
+    why: String,
+}
+
+/// The parts of `scan.json` that `assemble` reads.
+#[derive(Deserialize)]
+struct ScanFile {
+    schema: u32,
+    kind: String,
+    #[serde(default)]
+    slug: Option<String>,
+    dest: String,
+    city_commit: String,
+    packets_toml_sha256: String,
+    packets_toml_clean: bool,
+    repos: Vec<ScanRepo>,
+    direct: Vec<Hit>,
+    decisions: String,
+    #[serde(default)]
+    out_of_reach_readers_detected: bool,
+}
+
+fn read_scan(path: &Path) -> Result<ScanFile, PacketError> {
+    let bad = |why: String| PacketError::Failed(format!("scan.json is not valid: {why}"));
+    let bytes = fs::read(path).map_err(|error| {
+        PacketError::Failed(format!(
+            "scan.json cannot be read ({})",
+            error.kind().to_string().to_lowercase()
+        ))
+    })?;
+    let scan: ScanFile = serde_json::from_slice(&bytes).map_err(|error| bad(error.to_string()))?;
+    if scan.schema != 1 {
+        return Err(bad(format!("schema {} is not the schema 1", scan.schema)));
+    }
+    Ok(scan)
+}
+
+/// The plan of a cut without a model: the scan's direct hits, each at rank `1`.
+fn direct_plan(scan: &ScanFile, dest: &str) -> Selection {
+    Selection {
+        schema: SCHEMA,
+        dest: dest.to_string(),
+        items: scan.direct.iter().map(hit_item).collect(),
+        extra_dep_patterns: Vec::new(),
+        notes: None,
+    }
+}
+
+fn hit_item(hit: &Hit) -> Item {
+    Item {
+        repo: hit.repo.clone(),
+        path: hit.path.clone(),
+        slice: hit.slice,
+        rank: 1,
+        reason: hit.why.clone(),
+        lines: None,
+    }
+}
+
+/// An item of the packet and what is read of it.
+struct Taken {
+    repo: String,
+    path: String,
+    slice: Slice,
+    rank: u8,
+    reason: String,
+    lines: Option<String>,
+    restored: bool,
+    commit: String,
+    dirty: bool,
+    /// What the packet embeds.
+    text: String,
+    bytes: u64,
+    sha256: String,
+}
+
+impl Taken {
+    fn est_tokens(&self) -> u64 {
+        self.bytes.div_ceil(4)
+    }
+}
+
+fn refuse(message: impl Into<String>) -> PacketError {
+    PacketError::Refused(message.into())
+}
+
+/// The file of `member` at `path`, read from the working tree: a regular file,
+/// never a link, whose canonical path lies inside the repository.
+fn read_checked(member: &Member, path: &str) -> Result<Vec<u8>, PacketError> {
+    let file = member.path.join(path);
+    let regular = fs::symlink_metadata(&file).is_ok_and(|meta| meta.is_file());
+    if !regular {
+        return Err(refuse(format!(
+            "a tracked file of {} is not a regular file in the working tree",
+            member.name
+        )));
+    }
+    let inside = match (fs::canonicalize(&file), fs::canonicalize(&member.path)) {
+        (Ok(file), Ok(root)) => file.starts_with(root),
+        _ => false,
+    };
+    if !inside {
+        return Err(refuse(format!(
+            "a tracked file of {} lies outside the repository",
+            member.name
+        )));
+    }
+    fs::read(&file).map_err(|_| {
+        PacketError::Failed(format!(
+            "a tracked file of {} cannot be read from the working tree",
+            member.name
+        ))
+    })
+}
+
+/// `<from>-<to>`, one-based and inclusive.
+fn parse_range(spec: &str, repo: &str) -> Result<(usize, usize), PacketError> {
+    let invalid = || PacketError::Failed(format!("invalid line range for an item of {repo}"));
+    let (from, to) = spec.split_once('-').ok_or_else(invalid)?;
+    let number = |text: &str| -> Result<usize, PacketError> {
+        if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+            return Err(invalid());
+        }
+        text.parse().map_err(|_| invalid())
+    };
+    let (from, to) = (number(from)?, number(to)?);
+    if from < 1 || from > to {
+        return Err(invalid());
+    }
+    Ok((from, to))
+}
+
+/// Lines `from` to `to` of `bytes`, `to` clipped to the last line.
+fn lines_of(bytes: &[u8], from: usize, to: usize, repo: &str) -> Result<Vec<u8>, PacketError> {
+    let lines: Vec<&[u8]> = bytes.split_inclusive(|byte| *byte == b'\n').collect();
+    if from > lines.len() {
+        return Err(PacketError::Failed(format!(
+            "invalid line range for an item of {repo}"
+        )));
+    }
+    Ok(lines[from - 1..to.min(lines.len())].concat())
+}
+
+/// Everything the packet needs of one resolved item, read after the gate.
+fn take(
+    resolved: &Resolved,
+    restored: bool,
+    members: &[(&Member, &Pinned)],
+    strict_clean: bool,
+) -> Result<Taken, PacketError> {
+    let (member, pinned) = members
+        .iter()
+        .find(|(member, _)| member.name == resolved.repo)
+        .ok_or_else(|| refuse(format!("{} was not read on this cut", resolved.repo)))?;
+    let range = resolved
+        .lines
+        .as_deref()
+        .map(|spec| parse_range(spec, &resolved.repo))
+        .transpose()?;
+    let dirty = pinned.dirty.iter().any(|path| path == &resolved.path);
+    if dirty && strict_clean {
+        return Err(refuse(format!(
+            "a file of {} has uncommitted changes and --strict-clean is set",
+            resolved.repo
+        )));
+    }
+    let whole = read_checked(member, &resolved.path)?;
+    let embedded = match range {
+        Some((from, to)) => lines_of(&whole, from, to, &resolved.repo)?,
+        None => whole,
+    };
+    Ok(Taken {
+        repo: resolved.repo.clone(),
+        path: resolved.path.clone(),
+        slice: resolved.slice,
+        rank: resolved.rank,
+        reason: resolved.reason.clone(),
+        lines: resolved.lines.clone(),
+        restored,
+        commit: pinned.commit.clone(),
+        dirty,
+        bytes: embedded.len() as u64,
+        sha256: sha256_hex(&embedded),
+        text: String::from_utf8_lossy(&embedded).into_owned(),
+    })
+}
+
+/// The derivation method's text, carried verbatim.
+struct MethodText {
+    repo: String,
+    path: String,
+    commit: String,
+    sha256: String,
+    text: String,
+}
+
+fn short(commit: &str) -> &str {
+    &commit[..commit.len().min(7)]
+}
+
+fn one_line(text: &str) -> String {
+    text.replace(['\r', '\n'], " ").replace('|', "\\|")
+}
+
+fn with_newline(text: &str) -> String {
+    if text.ends_with('\n') || text.is_empty() {
+        text.to_string()
+    } else {
+        format!("{text}\n")
+    }
+}
+
+/// What the render needs to give the packet its text once the id is known.
+struct Packet<'a> {
+    cut_at: &'a str,
+    kind: Kind,
+    dest: &'a str,
+    dest_public: bool,
+    pack_commit: &'a str,
+    binary_commit: &'a str,
+    scan: &'a ScanFile,
+    question: &'a str,
+    decisions_given: Option<&'a str>,
+    standing: &'a str,
+    method: Option<&'a MethodText>,
+    files: &'a [Taken],
+    max_file_bytes: Option<u64>,
+}
+
+impl Packet<'_> {
+    fn bytes(&self) -> u64 {
+        self.files.iter().map(|file| file.bytes).sum()
+    }
+
+    fn est_tokens(&self) -> u64 {
+        self.files.iter().map(Taken::est_tokens).sum()
+    }
+
+    fn header(&self, id: &str) -> String {
+        let mut text = String::from("## 1. Packet Header\n\n");
+        text += &format!("- Packet: {id}\n");
+        text += &format!("- Cut at: {}\n", self.cut_at);
+        text += &format!("- Kind: {}\n", self.kind.name());
+        text += &format!(
+            "- Destination: {} ({})\n",
+            self.dest,
+            if self.dest_public {
+                "public"
+            } else {
+                "private"
+            }
+        );
+        text += &format!("- Pack commit: {}\n", self.pack_commit);
+        text += &format!("- Binary commit: {}\n", self.binary_commit);
+        text += &format!("- City commit: {}\n", self.scan.city_commit);
+        text += &format!(
+            "- packets.toml SHA-256: {}\n",
+            self.scan.packets_toml_sha256
+        );
+        text += "- Repositories:\n";
+        for repo in &self.scan.repos {
+            text += &format!("  - {} @ {}\n", repo.name, repo.commit);
+        }
+        text += &format!(
+            "- Files: {} ({} bytes, est. {} tokens)\n",
+            self.files.len(),
+            self.bytes(),
+            self.est_tokens()
+        );
+        text += "- Selector: none\n\n";
+        text
+    }
+
+    fn question_section(&self) -> String {
+        let mut text = String::from("## 2. Question and Operator Decisions\n\n");
+        text += "=== QUESTION ===\n";
+        text += &with_newline(self.question);
+        text += "=== END QUESTION ===\n\n";
+        if let Some(decisions) = self.decisions_given {
+            text += "=== OPERATOR DECISIONS ===\n";
+            text += &with_newline(decisions);
+            text += "=== END OPERATOR DECISIONS ===\n\n";
+        }
+        text
+    }
+
+    fn method_section(&self) -> String {
+        let Some(method) = self.method else {
+            return String::new();
+        };
+        let mut text = String::from("## 3. Method\n\n");
+        text += &format!(
+            "=== METHOD: {}:{} @ {} ===\n",
+            method.repo,
+            method.path,
+            short(&method.commit)
+        );
+        text += &with_newline(&method.text);
+        text += &format!("=== END METHOD: {}:{} ===\n\n", method.repo, method.path);
+        text
+    }
+
+    fn manifest_section(&self) -> String {
+        let mut text = String::from("## 4. Manifest\n\n");
+        text += "| # | Repo | Path | Commit | Slice | Est. tokens | Why it is here |\n";
+        text += "|---|------|------|--------|-------|-------------|----------------|\n";
+        for (number, file) in self.files.iter().enumerate() {
+            let mut path = one_line(&file.path);
+            if let Some(lines) = &file.lines {
+                path += &format!(" (lines {lines})");
+            }
+            if file.dirty {
+                path += " [dirty working tree]";
+            }
+            text += &format!(
+                "| {} | {} | {} | {} | {} | {} | {} |\n",
+                number + 1,
+                file.repo,
+                path,
+                short(&file.commit),
+                file.slice.name(),
+                file.est_tokens(),
+                one_line(&file.reason)
+            );
+        }
+        text.push('\n');
+        text
+    }
+
+    fn standing_section(&self) -> String {
+        let mut text = String::from("## 5. Standing Decisions and Beads Context\n\n");
+        text += &with_newline(self.standing);
+        text.push('\n');
+        text
+    }
+
+    fn file_blocks(&self) -> Vec<String> {
+        let mut blocks: Vec<String> = self
+            .files
+            .iter()
+            .map(|file| {
+                format!(
+                    "=== FILE: {repo}:{path} @ {sha} [{slice}] ===\n{text}=== END FILE: {repo}:{path} ===\n\n",
+                    repo = file.repo,
+                    path = file.path,
+                    sha = short(&file.commit),
+                    slice = file.slice.name(),
+                    text = with_newline(&file.text),
+                )
+            })
+            .collect();
+        let heading = "## 6. Repository Files\n\n";
+        match blocks.first_mut() {
+            Some(first) => first.insert_str(0, heading),
+            None => blocks.push(format!("{heading}(no files)\n\n")),
+        }
+        blocks
+    }
+
+    fn boundary_note(&self) -> String {
+        let public: Vec<&str> = self
+            .scan
+            .repos
+            .iter()
+            .filter(|repo| repo.public)
+            .map(|repo| repo.name.as_str())
+            .collect();
+        let private = self.scan.repos.iter().filter(|repo| !repo.public).count();
+        let mut text = String::from("## 7. Scope Boundary Note\n\n");
+        text += &format!("Public repositories included: {}.\n", public.join(", "));
+        if private > 0 {
+            text += &format!(
+                "Allow-listed files of {private} authorized private repositories are included; the manifest lists them.\n"
+            );
+        }
+        text +=
+            "Private repositories not authorized for this cut were excluded and are not named.\n";
+        if self.scan.out_of_reach_readers_detected {
+            text += OUT_OF_REACH_NOTE;
+            text.push('\n');
+        }
+        text += "Mark any claim the files of the manifest do not support `[unverified]`.\n";
+        text += "List any material you ask for during the session, in the spec, under a heading \"Mid-session asks\".\n";
+        text
+    }
+
+    /// The packet's text, in parts: part 1 holds the header and the manifest
+    /// table, and every block goes whole into a part.
+    fn parts(&self, id: &str) -> Vec<String> {
+        let front = [
+            self.header(id),
+            self.question_section(),
+            self.method_section(),
+            self.manifest_section(),
+            self.standing_section(),
+        ]
+        .concat();
+        let mut blocks = self.file_blocks();
+        blocks.push(self.boundary_note());
+        let limit = self
+            .max_file_bytes
+            .map(|bytes| usize::try_from(bytes).unwrap_or(usize::MAX));
+
+        let mut len = LABEL_RESERVE + front.len();
+        let mut parts: Vec<Vec<String>> = vec![vec![front]];
+        for block in blocks {
+            let fits = limit.is_none_or(|limit| len + block.len() <= limit);
+            if !fits {
+                parts.push(Vec::new());
+                len = LABEL_RESERVE;
+            }
+            len += block.len();
+            parts.last_mut().expect("a part").push(block);
+        }
+        let count = parts.len();
+        parts
+            .into_iter()
+            .enumerate()
+            .map(|(index, blocks)| format!("Part {} of {count}\n\n{}", index + 1, blocks.concat()))
+            .collect()
+    }
+}
+
+/// The `scan`'s decisions file, beside `scan.json`, by its name alone.
+fn read_standing(scan_path: &Path, name: &str) -> Result<String, PacketError> {
+    if name.is_empty() || name.contains(['/', '\\']) || name == ".." || name == "." {
+        return Err(PacketError::Failed(
+            "scan.json is not valid: its decisions field is not a file name".into(),
+        ));
+    }
+    fs::read(scan_path.with_file_name(name))
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .map_err(|error| {
+            PacketError::Failed(format!(
+                "the standing decisions beside scan.json cannot be read ({})",
+                error.kind().to_string().to_lowercase()
+            ))
+        })
+}
+
+fn read_text(path: &Path, what: &str) -> Result<String, PacketError> {
+    fs::read(path)
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .map_err(|error| {
+            PacketError::Usage(format!(
+                "{what} cannot be read ({})",
+                error.kind().to_string().to_lowercase()
+            ))
+        })
+}
+
+/// Each repository of the scan, admitted again and pinned at the commit the
+/// scan pinned.
+fn repin(
+    env: &Env,
+    config: &Config,
+    admitted: &Admitted,
+    scan: &ScanFile,
+    active_working: Option<&str>,
+) -> Result<Vec<Pinned>, PacketError> {
+    let mut pinned = Vec::new();
+    for repo in &scan.repos {
+        let member = admitted
+            .member(&repo.name)
+            .ok_or_else(|| refuse(format!("{} is not admitted on this cut", repo.name)))?;
+        // The gate's classification decides what the packet says of a
+        // repository, so a scan that differs from it is stale.
+        if repo.public == member.private {
+            return Err(refuse(format!(
+                "the scan's classification of {} no longer holds",
+                repo.name
+            )));
+        }
+        let read = admitted.pin_member(env, config, member, active_working)?;
+        if read.commit != repo.commit {
+            return Err(refuse(format!("{} moved since the scan", repo.name)));
+        }
+        pinned.push(read);
+    }
+    Ok(pinned)
+}
+
+/// The plan, through the gate, and every direct hit it lacks, restored.
+fn resolve_items(
+    config: &Config,
+    admitted: &Admitted,
+    pinned: &[Pinned],
+    scan: &ScanFile,
+    plan: &Selection,
+) -> Result<(Vec<Resolved>, Vec<Resolved>), PacketError> {
+    let resolved = privacy::resolve(config, admitted, pinned, plan)?;
+    let have: BTreeSet<(&str, &str, Slice)> = resolved
+        .iter()
+        .map(|item| (item.repo.as_str(), item.path.as_str(), item.slice))
+        .collect();
+    let lacking: Vec<Item> = scan
+        .direct
+        .iter()
+        .filter(|hit| !have.contains(&(hit.repo.as_str(), hit.path.as_str(), hit.slice)))
+        .map(hit_item)
+        .collect();
+    let restored = privacy::resolve(
+        config,
+        admitted,
+        pinned,
+        &Selection {
+            items: lacking,
+            ..plan.clone()
+        },
+    )?;
+    Ok((resolved, restored))
+}
+
+/// The method of a design kind, before any file is read. A formulation has no
+/// method and does not look at the configured file.
+fn load_method(
+    env: &Env,
+    config: &Config,
+    admitted: &Admitted,
+    pinned: &[Pinned],
+    method: Method,
+    active_working: Option<&str>,
+) -> Result<Option<MethodText>, PacketError> {
+    let configured = match method {
+        Method::Off => return Ok(None),
+        Method::Required => privacy::method(config, admitted)?,
+    };
+    let Some(file) = configured else {
+        return Err(refuse(
+            "derivation method not configured: set derivation_method_file once derivation-method lands",
+        ));
+    };
+    let member = admitted.member(&file.repo).ok_or_else(|| {
+        refuse("derivation method not configured: its repository is not admitted on this cut")
+    })?;
+    let held = match pinned.iter().find(|repo| repo.name == file.repo) {
+        Some(repo) => repo.clone(),
+        None => admitted.pin_member(env, config, member, active_working)?,
+    };
+    if !held.has(&file.path) {
+        return Err(refuse(format!(
+            "derivation method not configured: its file is not tracked at the HEAD of {}",
+            file.repo
+        )));
+    }
+    let bytes = read_checked(member, &file.path)?;
+    Ok(Some(MethodText {
+        repo: file.repo.clone(),
+        path: file.path.clone(),
+        commit: held.commit.clone(),
+        sha256: sha256_hex(&bytes),
+        text: String::from_utf8_lossy(&bytes).into_owned(),
+    }))
+}
+
+/// One file to a `(repo, path, slice)`, the lowest rank and the selected before
+/// the restored, then in the packet's order: by slice, then rank, then path.
+fn order(files: &mut Vec<Taken>) {
+    files.sort_by(|a, b| {
+        (a.slice, &a.repo, &a.path, a.rank, a.restored)
+            .cmp(&(b.slice, &b.repo, &b.path, b.rank, b.restored))
+    });
+    files.dedup_by(|b, a| a.repo == b.repo && a.path == b.path && a.slice == b.slice);
+    files.sort_by(|a, b| {
+        (a.slice, a.rank, &a.repo, &a.path).cmp(&(b.slice, b.rank, &b.repo, &b.path))
+    });
+}
+
+/// The names of the packet's parts: one packet file, or a numbered file each.
+fn part_names(id: &str, count: usize) -> Vec<String> {
+    if count == 1 {
+        vec![format!("{id}-packet.md")]
+    } else {
+        (1..=count)
+            .map(|number| format!("{id}-part{number}.md"))
+            .collect()
+    }
+}
+
+/// Write the cut's parts and its manifest, and give the manifest's path.
+fn write_cut(
+    out_dir: &Path,
+    manifests: &Path,
+    id: &str,
+    parts: &[String],
+    names: &[String],
+    manifest: &Value,
+) -> Result<PathBuf, PacketError> {
+    fs::create_dir_all(out_dir)
+        .and_then(|()| fs::create_dir_all(manifests))
+        .map_err(|error| {
+            PacketError::Failed(format!(
+                "the output directory cannot be made ({})",
+                error.kind().to_string().to_lowercase()
+            ))
+        })?;
+    for (text, part) in parts.iter().zip(names) {
+        ledger::write_whole(&out_dir.join(part), text.as_bytes())?;
+    }
+    let path = manifests.join(format!("{id}.json"));
+    let mut rendered = serde_json::to_string_pretty(manifest).expect("a manifest serializes");
+    rendered.push('\n');
+    ledger::write_whole(&path, rendered.as_bytes())?;
+    Ok(path)
+}
+
+impl Packet<'_> {
+    /// The cut's manifest, once its id and its parts' names are known.
+    fn manifest(&self, id: &str, names: &[String], notes: Option<&str>) -> Value {
+        let files: Vec<Value> = self
+            .files
+            .iter()
+            .map(|file| {
+                json!({
+                    "repo": file.repo, "path": file.path, "commit": file.commit,
+                    "sha256": file.sha256, "bytes": file.bytes,
+                    "est_tokens": file.est_tokens(), "slice": file.slice.name(),
+                    "rank": file.rank, "reason": file.reason, "lines": file.lines,
+                    "dirty": file.dirty, "restored": file.restored,
+                })
+            })
+            .collect();
+        let repos: serde_json::Map<String, Value> = self
+            .scan
+            .repos
+            .iter()
+            .map(|repo| {
+                (
+                    repo.name.clone(),
+                    json!({"commit": repo.commit, "public": repo.public}),
+                )
+            })
+            .collect();
+        let method = self.method.map(|method| {
+            json!({"repo": method.repo, "path": method.path,
+                   "commit": method.commit, "sha256": method.sha256})
+        });
+        json!({
+            "schema": 1, "packet": id, "cut_at": self.cut_at, "kind": self.kind.name(),
+            "slug": self.scan.slug, "dest": self.dest, "dest_public": self.dest_public,
+            "pack_commit": self.pack_commit, "binary_commit": self.binary_commit,
+            "city_commit": self.scan.city_commit,
+            "packets_toml_sha256": self.scan.packets_toml_sha256,
+            "packets_toml_clean": self.scan.packets_toml_clean,
+            "out_of_reach_readers_detected": self.scan.out_of_reach_readers_detected,
+            "repos": repos, "method": method, "selector": Value::Null,
+            "files": files, "parts": names, "notes": notes,
+        })
+    }
+
+    /// The ledger's line: the manifest without its files, and the totals.
+    fn ledger_line(&self, manifest: &Value, manifest_path: &Path, first: &Path) -> Value {
+        let mut line = manifest.clone();
+        let object = line.as_object_mut().expect("a manifest is an object");
+        object.remove("files");
+        object.insert("files_count".into(), json!(self.files.len()));
+        object.insert("bytes".into(), json!(self.bytes()));
+        object.insert("est_tokens".into(), json!(self.est_tokens()));
+        object.insert(
+            "private_repos".into(),
+            json!(
+                self.scan
+                    .repos
+                    .iter()
+                    .filter(|repo| !repo.public)
+                    .map(|repo| repo.name.as_str())
+                    .collect::<Vec<_>>()
+            ),
+        );
+        object.insert("manifest".into(), json!(manifest_path.to_string_lossy()));
+        object.insert("path".into(), json!(first.to_string_lossy()));
+        object.insert("status".into(), json!("cut"));
+        line
+    }
+
+    fn summary(
+        &self,
+        id: &str,
+        path: PathBuf,
+        manifest: PathBuf,
+        selector: &str,
+        warnings: Vec<String>,
+    ) -> Summary {
+        Summary {
+            id: id.to_string(),
+            path,
+            manifest,
+            files: self.files.len(),
+            est_tokens: self.est_tokens(),
+            bytes: self.bytes(),
+            repos: self
+                .scan
+                .repos
+                .iter()
+                .map(|repo| format!("{}@{}", repo.name, short(&repo.commit)))
+                .collect(),
+            selector: selector.to_string(),
+            boundary: self.scan.out_of_reach_readers_detected,
+            warnings,
+        }
+    }
+}
+
+/// Run `assemble` and give the cut's summary.
+pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summary, PacketError> {
+    let scan = read_scan(&args.scan)?;
+    let kind = Kind::ALL
+        .into_iter()
+        .find(|kind| kind.name() == scan.kind)
+        .ok_or_else(|| {
+            PacketError::Failed("scan.json is not valid: its kind is not one of the four".into())
+        })?;
+    let row = *Matrix::load(&pack_dir(env)?)?.row(kind);
+    if scan.dest != args.dest {
+        return Err(refuse("the scan's dest is not this cut's --dest"));
+    }
+    let plan_given = args.plan.is_some();
+    let plan = match &args.plan {
+        Some(path) => Selection::read(path)?,
+        None => direct_plan(&scan, &args.dest),
+    };
+    let question = read_question(&args.question)?;
+    let decisions_given = args
+        .decisions
+        .as_deref()
+        .map(|path| read_text(path, "the operator's decisions"))
+        .transpose()?;
+    let standing = read_standing(&args.scan, &scan.decisions)?;
+    // The standing decisions are read from a file, which may not be the one
+    // `scan` wrote: no store ID may reach the packet through it.
+    let listing = redact::listing(env, city)?;
+    Redactor::from_listing(&listing)?.check(&standing)?;
+
+    // What the cut may read, admitted again.
+    let dest = config.dest(&args.dest);
+    let named = scan
+        .repos
+        .iter()
+        .filter(|repo| repo.target)
+        .map(|repo| config.target(&repo.name))
+        .collect::<Result<Vec<_>, _>>()?;
+    let admitted = privacy::admit(env, city, config, Some(&dest), &named, &args.allow_private)?;
+    let active = args.active_working.as_deref();
+    let pinned = repin(env, config, &admitted, &scan, active)?;
+    let (resolved, restored) = resolve_items(config, &admitted, &pinned, &scan, &plan)?;
+    let method = load_method(env, config, &admitted, &pinned, row.method, active)?;
+
+    let members: Vec<(&Member, &Pinned)> = pinned
+        .iter()
+        .filter_map(|repo| admitted.member(&repo.name).map(|member| (member, repo)))
+        .collect();
+    let mut files = Vec::new();
+    for (items, was_restored) in [(&resolved, false), (&restored, true)] {
+        for item in items {
+            files.push(take(item, was_restored, &members, args.strict_clean)?);
+        }
+    }
+    order(&mut files);
+
+    let now = crate::clock::now(env)
+        .map_err(|error| PacketError::Failed(format!("the clock: {error}")))?;
+    let cut_at = now.to_string();
+    let date = cut_at[..10].replace('-', "");
+    let pack = pack_commit(city, env);
+    let name = scan
+        .slug
+        .as_deref()
+        .filter(|slug| !slug.is_empty())
+        .map_or_else(|| kind.name().to_string(), ledger::id_name);
+    let packet = Packet {
+        cut_at: &cut_at,
+        kind,
+        dest: &args.dest,
+        dest_public: dest.public,
+        pack_commit: &pack,
+        binary_commit: crate::version::COMMIT,
+        scan: &scan,
+        question: &question,
+        decisions_given: decisions_given.as_deref(),
+        standing: &standing,
+        method: method.as_ref(),
+        files: &files,
+        max_file_bytes: args.max_file_bytes,
+    };
+    let warnings: Vec<String> = match files.iter().filter(|file| file.dirty).count() {
+        0 => Vec::new(),
+        count => vec![format!("{count} file(s) marked [dirty working tree]")],
+    };
+    let selector = if plan_given {
+        "a plan was given (its model is not checked here)"
+    } else {
+        NO_SELECTOR
+    };
+    let out_dir = args.out.clone().unwrap_or_else(|| config.out_dir.clone());
+    let manifests = config.dir.join("manifests");
+
+    ledger::record(&config.dir, &date, &name, |id| {
+        let parts = packet.parts(id);
+        let names = part_names(id, parts.len());
+        let manifest = packet.manifest(id, &names, plan.notes.as_deref());
+        let manifest_path = write_cut(&out_dir, &manifests, id, &parts, &names, &manifest)?;
+        let first = out_dir.join(&names[0]);
+        let line = packet.ledger_line(&manifest, &manifest_path, &first);
+        let summary = packet.summary(id, first, manifest_path, selector, warnings);
+        Ok((summary, line))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn taken(repo: &str, path: &str, slice: Slice, rank: u8, restored: bool) -> Taken {
+        Taken {
+            repo: repo.into(),
+            path: path.into(),
+            slice,
+            rank,
+            reason: String::new(),
+            lines: None,
+            restored,
+            commit: "c".into(),
+            dirty: false,
+            text: String::new(),
+            bytes: 0,
+            sha256: String::new(),
+        }
+    }
+
+    #[test]
+    fn a_file_named_twice_in_a_slice_is_kept_once_at_its_lowest_rank() {
+        let mut files = vec![
+            taken("r", "a.md", Slice::Rules, 2, false),
+            taken("r", "b.md", Slice::Rules, 2, false),
+            taken("r", "c.md", Slice::Rules, 1, false),
+            taken("r", "b.md", Slice::Rules, 1, true),
+            taken("r", "a.md", Slice::ReadingList, 3, false),
+            taken("r", "b.md", Slice::Rules, 1, false),
+        ];
+        order(&mut files);
+        let got: Vec<(&str, Slice, u8, bool)> = files
+            .iter()
+            .map(|file| (file.path.as_str(), file.slice, file.rank, file.restored))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                ("a.md", Slice::ReadingList, 3, false),
+                ("b.md", Slice::Rules, 1, false),
+                ("c.md", Slice::Rules, 1, false),
+                ("a.md", Slice::Rules, 2, false),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_range_is_one_based_and_inclusive() {
+        assert_eq!(parse_range("2-3", "r").unwrap(), (2, 3));
+        assert_eq!(parse_range("1-1", "r").unwrap(), (1, 1));
+        for bad in ["0-2", "3-2", "x", "1-", "-2", "1-x", "1 -2", "1-2-3", ""] {
+            assert_eq!(parse_range(bad, "r").unwrap_err().exit_code(), 1, "{bad}");
+        }
+    }
+
+    #[test]
+    fn lines_are_cut_whole_and_clipped_at_the_end() {
+        let text = b"one\ntwo\nthree\nfour";
+        assert_eq!(lines_of(text, 2, 3, "r").unwrap(), b"two\nthree\n");
+        assert_eq!(lines_of(text, 3, 99, "r").unwrap(), b"three\nfour");
+        assert_eq!(lines_of(text, 5, 6, "r").unwrap_err().exit_code(), 1);
+    }
+
+    #[test]
+    fn the_summary_is_eight_labeled_lines() {
+        let summary = Summary {
+            id: "pkt-1".into(),
+            path: "/p".into(),
+            manifest: "/m".into(),
+            files: 2,
+            est_tokens: 5,
+            bytes: 20,
+            repos: vec!["a@1234567".into(), "b@7654321".into()],
+            selector: NO_SELECTOR.into(),
+            boundary: true,
+            warnings: Vec::new(),
+        };
+        let lines = summary.lines();
+        let labels: Vec<&str> = lines
+            .iter()
+            .map(|line| line.split(':').next().unwrap())
+            .collect();
+        assert_eq!(
+            labels,
+            [
+                "packet", "path", "manifest", "files", "repos", "selector", "boundary", "warnings"
+            ]
+        );
+        assert_eq!(lines[3], "files: 2 (est. 5 tokens, 20 bytes)");
+        assert_eq!(lines[4], "repos: a@1234567, b@7654321");
+        assert!(lines[6].contains("details withheld"));
+        assert_eq!(lines[7], "warnings: none");
+    }
+
+    #[test]
+    fn a_work_directory_removes_itself() {
+        let city = tempfile::tempdir().unwrap();
+        let path = {
+            let work = Workdir::new(city.path(), "build").unwrap();
+            assert!(work.path().is_dir());
+            work.path().to_path_buf()
+        };
+        assert!(!path.exists());
+    }
+}

@@ -43,7 +43,7 @@ pub struct Args {
     pub out: Option<PathBuf>,
 }
 
-fn pack_dir(env: &Env) -> Result<PathBuf, PacketError> {
+pub(super) fn pack_dir(env: &Env) -> Result<PathBuf, PacketError> {
     env.get(OsStr::new("WEFORGE_PACK_DIR"))
         .filter(|dir| !dir.is_empty())
         .map(PathBuf::from)
@@ -52,7 +52,7 @@ fn pack_dir(env: &Env) -> Result<PathBuf, PacketError> {
         })
 }
 
-fn read_question(question: &Path) -> Result<String, PacketError> {
+pub(super) fn read_question(question: &Path) -> Result<String, PacketError> {
     let cannot = |error: std::io::Error| {
         PacketError::Usage(format!(
             "the question brief cannot be read ({})",

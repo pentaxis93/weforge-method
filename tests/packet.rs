@@ -2736,3 +2736,1036 @@ fn the_methods_file_keeps_to_the_allow_list_and_the_deepest_repository() {
         }
     }
 }
+
+/// The text the fixture's derivation method holds.
+const METHOD_TEXT: &str = "The derivation method, in plain words.\n";
+
+impl Repos {
+    /// Track a derivation method file in `pkgs` (public, so admitted on every
+    /// cut) and name it in `packets.toml`.
+    fn with_method(&self) {
+        let base = self.harness.root.path();
+        put(&self.harness_pkgs(), "method/derivation.md", METHOD_TEXT);
+        commit_all(&self.harness_pkgs(), "Add the method");
+        reconfigure(
+            self,
+            &format!(
+                "derivation_method_file = \"{}\"",
+                base.join("pkgs/method/derivation.md").display()
+            ),
+            "",
+        );
+    }
+
+    fn harness_pkgs(&self) -> PathBuf {
+        self.harness.root.path().join("pkgs")
+    }
+
+    /// `build --no-model` of `kind` landing in `dest`, over `targets`, with
+    /// `extra` arguments.
+    fn build(&self, kind: &str, dest: &str, targets: &[&str], extra: &[&str]) -> Output {
+        let mut command = self.command();
+        command.args(["build", "--no-model", "--kind", kind, "--dest", dest]);
+        for target in targets {
+            command.args(["--repo", target]);
+        }
+        command
+            .env("WEFORGE_NOW", CUT_AT)
+            .arg("--question")
+            .arg(&self.question)
+            .args(extra)
+            .output()
+            .unwrap()
+    }
+
+    /// `assemble` of the plan `plan` (written to a file) over the scan `scan`,
+    /// landing in `dest`, with `extra` arguments.
+    fn assemble(&self, scan: &Path, plan: &Value, dest: &str, extra: &[&str]) -> Output {
+        self.assemble_with(scan, plan, dest, extra, None)
+    }
+
+    /// `assemble`, with the liaison's notebook where `notebook` says, if it does.
+    fn assemble_with(
+        &self,
+        scan: &Path,
+        plan: &Value,
+        dest: &str,
+        extra: &[&str],
+        notebook: Option<&Path>,
+    ) -> Output {
+        let plan_file = self.harness.root.path().join("plan.json");
+        fs::write(&plan_file, plan.to_string()).unwrap();
+        let mut command = self.command();
+        if let Some(notebook) = notebook {
+            command.env("WEFORGE_LIAISON_NOTEBOOK", notebook);
+        }
+        command
+            .env("WEFORGE_NOW", CUT_AT)
+            .args(["assemble", "--plan"])
+            .arg(&plan_file)
+            .arg("--scan")
+            .arg(scan)
+            .args(["--dest", dest, "--question"])
+            .arg(&self.question)
+            .args(extra)
+            .output()
+            .unwrap()
+    }
+
+    fn ledger(&self) -> PathBuf {
+        self.harness.root.path().join("ledger")
+    }
+
+    /// A refused cut left no ledger, no manifest, no packet and nothing of
+    /// its own in the city's temporary directory.
+    fn assert_nothing_written(&self, label: &str) {
+        assert!(!self.ledger().exists(), "{label}: the ledger directory");
+        let temporary = self.city.join(".gc/tmp/weforge-packet");
+        let left = fs::read_dir(&temporary).map_or(0, |entries| entries.count());
+        assert_eq!(left, 0, "{label}: {} was left", temporary.display());
+    }
+}
+
+/// The instant every cut of these tests is made at.
+const CUT_AT: &str = "2026-12-18T15:00:00Z";
+
+/// The text after `label` on the line of `output` that starts with it.
+fn labeled(output: &Output, label: &str) -> String {
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .find_map(|line| line.strip_prefix(label))
+        .unwrap_or_else(|| {
+            panic!(
+                "no {label} line in {}",
+                String::from_utf8_lossy(&output.stdout)
+            )
+        })
+        .trim()
+        .to_string()
+}
+
+#[test]
+fn build_without_a_model_carries_every_direct_hit() {
+    let repos = Repos::new();
+    repos.with_method();
+    let scan = repos.scanned("schema-and-rules", "site", &["site"], &[]);
+
+    let output = repos.build("schema-and-rules", "site", &["site"], &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let manifest: Value =
+        serde_json::from_slice(&fs::read(labeled(&output, "manifest:")).unwrap()).unwrap();
+
+    // Every direct item of the scan is a file of the manifest, at rank 1,
+    // with what the packet embedded of it.
+    let commit_of = |repo: &str| -> String {
+        scan["repos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry["name"] == repo)
+            .unwrap()["commit"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let files = manifest["files"].as_array().unwrap();
+    let hits = scan["direct"].as_array().unwrap();
+    assert!(!hits.is_empty());
+    for hit in hits {
+        let (repo, path, slice) = (
+            hit["repo"].as_str().unwrap(),
+            hit["path"].as_str().unwrap(),
+            hit["slice"].as_str().unwrap(),
+        );
+        let file = files
+            .iter()
+            .find(|file| file["repo"] == repo && file["path"] == path && file["slice"] == slice)
+            .unwrap_or_else(|| panic!("{repo}:{path} [{slice}] is not in the manifest"));
+        let bytes = fs::read(repos.harness.root.path().join(repo).join(path)).unwrap();
+        assert_eq!(file["commit"], commit_of(repo).as_str());
+        assert_eq!(file["sha256"], sha256_hex(&bytes).as_str());
+        assert_eq!(file["bytes"], bytes.len());
+        assert_eq!(file["est_tokens"], bytes.len().div_ceil(4));
+        assert_eq!(file["rank"], 1);
+    }
+}
+
+/// The packet's parts, in order, of the cut `output` summarized.
+fn parts_of(output: &Output) -> Vec<String> {
+    let manifest: Value =
+        serde_json::from_slice(&fs::read(labeled(output, "manifest:")).unwrap()).unwrap();
+    let dir = Path::new(&labeled(output, "path:"))
+        .parent()
+        .unwrap()
+        .to_path_buf();
+    manifest["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|name| fs::read_to_string(dir.join(name.as_str().unwrap())).unwrap())
+        .collect()
+}
+
+fn manifest_of(output: &Output) -> Value {
+    serde_json::from_slice(&fs::read(labeled(output, "manifest:")).unwrap()).unwrap()
+}
+
+const SLICES: [&str; 8] = [
+    "reading-list",
+    "rules",
+    "enforcing-code",
+    "changed-target",
+    "outside-readers",
+    "decision-history",
+    "domain-concept",
+    "live-state",
+];
+
+#[test]
+fn the_packet_has_its_sections_in_order() {
+    let repos = Repos::new();
+    repos.with_method();
+    let scan = repos.scanned("schema-and-rules", "site", &["site"], &[]);
+    let standing = repos.decisions(&scan);
+    let output = repos.build("schema-and-rules", "site", &["site"], &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = parts_of(&output).concat();
+
+    let headings = [
+        "## 1. Packet Header",
+        "## 2. Question and Operator Decisions",
+        "## 3. Method",
+        "## 4. Manifest",
+        "## 5. Standing Decisions and Beads Context",
+        "## 6. Repository Files",
+        "## 7. Scope Boundary Note",
+    ];
+    let mut at = 0;
+    for heading in headings {
+        assert_eq!(text.matches(heading).count(), 1, "{heading}");
+        let found = text.find(heading).unwrap();
+        assert!(found >= at, "{heading} is out of order");
+        at = found;
+    }
+    // The decisions section is the scan's file, carried whole.
+    let section = text
+        .split("## 5. Standing Decisions and Beads Context")
+        .nth(1)
+        .and_then(|rest| rest.split("## 6. Repository Files").next())
+        .unwrap();
+    assert!(section.contains(standing.trim()), "{section}");
+
+    // Files are grouped in slice order, each between its delimiters.
+    let manifest = manifest_of(&output);
+    let mut last_slice = 0;
+    let mut seen = 0;
+    let lines: Vec<&str> = text.lines().collect();
+    for (number, line) in lines.iter().enumerate() {
+        let Some(rest) = line.strip_prefix("=== FILE: ") else {
+            continue;
+        };
+        let (name, tail) = rest.split_once(" @ ").unwrap();
+        let slice = tail.split_once('[').unwrap().1.split_once(']').unwrap().0;
+        let index = SLICES.iter().position(|known| *known == slice).unwrap();
+        assert!(index >= last_slice, "{slice} follows a later slice");
+        last_slice = index;
+        let end = format!("=== END FILE: {name} ===");
+        assert!(
+            lines[number + 1..].iter().any(|line| *line == end),
+            "{name} has no end"
+        );
+        seen += 1;
+    }
+    assert_eq!(seen, manifest["files"].as_array().unwrap().len());
+    assert!(seen > 0);
+}
+
+#[test]
+fn the_summary_is_eight_lines() {
+    let repos = Repos::new();
+    repos.with_method();
+    let output = repos.build("schema-and-rules", "site", &["site"], &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+    let lines: Vec<&str> = stdout.lines().collect();
+    let labels: Vec<&str> = lines
+        .iter()
+        .map(|line| line.split_once(':').unwrap().0)
+        .collect();
+    assert_eq!(
+        labels,
+        [
+            "packet", "path", "manifest", "files", "repos", "selector", "boundary", "warnings"
+        ]
+    );
+    assert_eq!(labeled(&output, "selector:"), "none (--no-model)");
+    assert_eq!(labeled(&output, "boundary:"), "none");
+    assert_eq!(labeled(&output, "warnings:"), "none");
+    assert!(labeled(&output, "packet:").starts_with("pkt-20261218-schema-and-rules-"));
+}
+
+#[test]
+fn design_kinds_refuse_without_the_method() {
+    let repos = Repos::new();
+    let kinds = [
+        ("design-change", vec![]),
+        ("schema-and-rules", vec![]),
+        ("rename-or-cutover", vec!["--rename", READ_BY_MANY]),
+    ];
+    // With no derivation_method_file, and with one naming an untracked file.
+    put(
+        &repos.harness_pkgs(),
+        "method/untracked.md",
+        "Not committed.\n",
+    );
+    for configured in [false, true] {
+        if configured {
+            reconfigure(
+                &repos,
+                &format!(
+                    "derivation_method_file = \"{}\"",
+                    repos.harness_pkgs().join("method/untracked.md").display()
+                ),
+                "",
+            );
+        }
+        for (kind, extra) in &kinds {
+            repos.write_stores();
+            let output = repos.build(kind, "site", &["site"], extra);
+            assert_eq!(output.status.code(), Some(3), "{kind}: {}", stderr(&output));
+            assert!(
+                stderr(&output).contains("derivation method not configured"),
+                "{kind}: {}",
+                stderr(&output)
+            );
+            repos.assert_nothing_written(kind);
+        }
+    }
+
+    // A formulation has no method, and succeeds without one.
+    repos.write_stores();
+    let output = repos.build("formulation", "site", &["site"], &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = parts_of(&output).concat();
+    assert!(!text.contains("## 3. Method"));
+    assert!(manifest_of(&output)["method"].is_null());
+
+    // A formulation does not look at the configured file at all: it succeeds
+    // with one the gate refuses for a design kind, and with none.
+    for file in [
+        Some(repos.harness.root.path().join("infra/ops.md")),
+        Some(repos.harness.root.path().join("elsewhere/m.md")),
+        Some(repos.site.join(".env")),
+        None,
+    ] {
+        let top = file.map_or(String::new(), |file| {
+            format!("derivation_method_file = \"{}\"", file.display())
+        });
+        reconfigure(&repos, &top, "");
+        repos.write_stores();
+        let output = repos.build("formulation", "site", &["site"], &[]);
+        assert_eq!(output.status.code(), Some(0), "{top}: {}", stderr(&output));
+        assert!(manifest_of(&output)["method"].is_null(), "{top}");
+    }
+
+    // With a tracked method file, a design packet carries it verbatim and its
+    // manifest names the commit.
+    repos.write_stores();
+    repos.with_method();
+    let output = repos.build("design-change", "site", &["site"], &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = parts_of(&output).concat();
+    assert!(text.contains(METHOD_TEXT));
+    let method = &manifest_of(&output)["method"];
+    assert_eq!(method["repo"], "pkgs");
+    assert_eq!(method["path"], "method/derivation.md");
+    assert_eq!(
+        method["commit"],
+        git(&repos.harness_pkgs(), &["rev-parse", "HEAD"])
+    );
+    assert_eq!(method["sha256"], sha256_hex(METHOD_TEXT.as_bytes()));
+}
+
+#[test]
+fn a_dirty_file_is_marked_or_refused() {
+    let repos = Repos::new();
+    let scan = repos.scanned("formulation", "site", &["site"], &[]);
+    let path = "docs/site.md";
+    assert!(direct_paths(&scan, "site", "reading-list").contains(path));
+    let mut changed = fs::read_to_string(repos.site.join(path)).unwrap();
+    changed += "An uncommitted line.\n";
+    fs::write(repos.site.join(path), &changed).unwrap();
+
+    let output = repos.build("formulation", "site", &["site"], &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let manifest = manifest_of(&output);
+    let file = manifest["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|file| file["path"] == path)
+        .unwrap();
+    assert_eq!(file["dirty"], true);
+    assert_eq!(file["sha256"], sha256_hex(changed.as_bytes()).as_str());
+    let text = parts_of(&output).concat();
+    assert!(text.contains("An uncommitted line."));
+    assert!(text.contains(&format!("{path} [dirty working tree]")));
+    assert!(labeled(&output, "warnings:").contains("dirty working tree"));
+
+    // Under --strict-clean the cut is refused, and nothing is written.
+    let other = Repos::new();
+    other.scanned("formulation", "site", &["site"], &[]);
+    fs::write(other.site.join(path), &changed).unwrap();
+    let output = other.build("formulation", "site", &["site"], &["--strict-clean"]);
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    other.assert_nothing_written("strict-clean");
+}
+
+#[test]
+fn parts_split_at_file_boundaries() {
+    let repos = Repos::new();
+    repos.with_method();
+    let whole = parts_of(&repos.build("schema-and-rules", "site", &["site"], &[]));
+    assert_eq!(whole.len(), 1);
+    let front = whole[0].find("## 6. Repository Files").unwrap();
+    let limit = front + 400;
+    assert!(
+        whole[0].len() > limit + 200,
+        "the fixture packet is too small"
+    );
+
+    let output = repos.build(
+        "schema-and-rules",
+        "site",
+        &["site"],
+        &["--max-file-bytes", &limit.to_string()],
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let parts = parts_of(&output);
+    assert!(parts.len() > 1);
+    assert!(parts[0].contains("## 1. Packet Header") && parts[0].contains("## 4. Manifest"));
+    let files = manifest_of(&output)["files"].as_array().unwrap().len();
+    let mut starts = 0;
+    for (number, part) in parts.iter().enumerate() {
+        assert!(part.starts_with(&format!("Part {} of {}", number + 1, parts.len())));
+        let opened = part.matches("=== FILE: ").count();
+        assert_eq!(
+            opened,
+            part.matches("=== END FILE: ").count(),
+            "a file is split"
+        );
+        assert!(part.len() <= limit || opened <= 1, "part {}", number + 1);
+        starts += opened;
+    }
+    assert_eq!(starts, files);
+}
+
+#[test]
+fn ids_count_up_under_the_lock() {
+    let repos = Repos::new();
+    repos.with_method();
+    let slug = ["--slug", "demo"];
+    let first = repos.build("schema-and-rules", "site", &["site"], &slug);
+    let second = repos.build("schema-and-rules", "site", &["site"], &slug);
+    assert_eq!(labeled(&first, "packet:"), "pkt-20261218-demo-01");
+    assert_eq!(labeled(&second, "packet:"), "pkt-20261218-demo-02");
+
+    // Two cuts at once, as two runs of the program.
+    let both: Vec<Output> = std::thread::scope(|scope| {
+        let runs: Vec<_> = (0..2)
+            .map(|_| scope.spawn(|| repos.build("schema-and-rules", "site", &["site"], &slug)))
+            .collect();
+        runs.into_iter().map(|run| run.join().unwrap()).collect()
+    });
+    for output in &both {
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(output));
+    }
+    let ids: BTreeSet<String> = both
+        .iter()
+        .map(|output| labeled(output, "packet:"))
+        .collect();
+    assert_eq!(
+        ids,
+        strings(&["pkt-20261218-demo-03", "pkt-20261218-demo-04"])
+    );
+    let ledger = fs::read_to_string(repos.ledger().join("packets.jsonl")).unwrap();
+    let lines: Vec<Value> = ledger
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(lines.len(), 4);
+    for output in both.iter().chain([&first, &second]) {
+        assert!(Path::new(&labeled(output, "manifest:")).is_file());
+        assert!(Path::new(&labeled(output, "path:")).is_file());
+    }
+}
+
+#[test]
+fn a_repository_that_moved_since_the_scan_is_refused() {
+    let repos = Repos::new();
+    repos.scanned("formulation", "site", &["site"], &[]);
+    put(&repos.site, "docs/later.md", "Made after the scan.\n");
+    commit_all(&repos.site, "Move on");
+    let output = repos.assemble(
+        &repos.out(),
+        &json!({"schema": 1, "dest": "site", "items": []}),
+        "site",
+        &[],
+    );
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    assert!(stderr(&output).contains("moved since the scan"));
+    repos.assert_nothing_written("moved");
+}
+
+#[test]
+fn a_tracked_file_replaced_by_a_link_is_refused() {
+    let repos = Repos::new();
+    let scan = repos.scanned("formulation", "site", &["site"], &[]);
+    let path = "docs/site.md";
+    assert!(direct_paths(&scan, "site", "reading-list").contains(path));
+    fs::remove_file(repos.site.join(path)).unwrap();
+    let outside = repos.harness.root.path().join("outside.md");
+    symlink(&outside, repos.site.join(path)).unwrap();
+
+    let output = repos.assemble(
+        &repos.out(),
+        &json!({"schema": 1, "dest": "site", "items": []}),
+        "site",
+        &[],
+    );
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    repos.assert_nothing_written("link");
+    let output = repos.build("formulation", "site", &["site"], &[]);
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    repos.assert_nothing_written("link, built");
+    assert!(
+        texts_under(repos.harness.root.path())
+            .iter()
+            .filter(|(file, _)| file.starts_with(repos.ledger()))
+            .all(|(_, text)| !text.contains("Not in the repository"))
+    );
+}
+
+/// What the packet embeds of `repo:path` under `slice`.
+fn block_of<'a>(text: &'a str, repo: &str, path: &str, slice: &str) -> &'a str {
+    let start = format!("=== FILE: {repo}:{path} @ ");
+    text.split(&start)
+        .skip(1)
+        .find(|rest| {
+            rest.split_once('\n')
+                .is_some_and(|(head, _)| head.contains(&format!("[{slice}]")))
+        })
+        .and_then(|rest| rest.split_once('\n').map(|(_, rest)| rest))
+        .and_then(|rest| {
+            rest.split(&format!("=== END FILE: {repo}:{path} ==="))
+                .next()
+        })
+        .unwrap()
+}
+
+#[test]
+fn a_line_range_embeds_those_lines_alone() {
+    let repos = Repos::new();
+    repos.scanned("formulation", "site", &["site"], &[]);
+    let path = "docs/adr/0002-b.md";
+    let plan = |lines: &str| {
+        json!({"schema": 1, "dest": "site", "items": [
+            {"repo": "site", "path": path, "slice": "decision-history", "rank": 2,
+             "reason": "Why.", "lines": lines}
+        ]})
+    };
+
+    let output = repos.assemble(&repos.out(), &plan("3-5"), "site", &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = parts_of(&output).concat();
+    let block = block_of(&text, "site", path, "decision-history");
+    assert_eq!(block, "## Status\n\nAccepted\n");
+    let manifest = manifest_of(&output);
+    let file = manifest["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|file| file["path"] == path && file["slice"] == "decision-history")
+        .unwrap();
+    assert_eq!(file["lines"], "3-5");
+    assert_eq!(file["bytes"], "## Status\n\nAccepted\n".len());
+
+    // A `to` past the end is clipped.
+    let output = repos.assemble(&repos.out(), &plan("7-999"), "site", &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = parts_of(&output).concat();
+    assert_eq!(
+        block_of(&text, "site", path, "decision-history"),
+        "Amended 2026-12-16 by\n[ADR 0001](0001-a.md) for its rule.\n"
+    );
+
+    // The rest are failures, and write nothing more.
+    let before = fs::read_to_string(repos.ledger().join("packets.jsonl")).unwrap();
+    for bad in ["0-2", "3-2", "x", "99-100"] {
+        let output = repos.assemble(&repos.out(), &plan(bad), "site", &[]);
+        assert_eq!(output.status.code(), Some(1), "{bad}: {}", stderr(&output));
+    }
+    assert_eq!(
+        fs::read_to_string(repos.ledger().join("packets.jsonl")).unwrap(),
+        before
+    );
+}
+
+#[test]
+fn a_file_named_by_a_path_and_by_a_glob_is_in_the_packet_once() {
+    let repos = Repos::new();
+    let scan = repos.scanned("formulation", "site", &["site"], &[]);
+    let path = "docs/adr/0002-b.md";
+    let output = repos.assemble(
+        &repos.out(),
+        &json!({"schema": 1, "dest": "site", "items": [
+            {"repo": "site", "path": path, "slice": "decision-history", "rank": 1,
+             "reason": "Named."},
+            {"repo": "site", "path": "docs/adr/*.md", "slice": "decision-history", "rank": 2,
+             "reason": "Globbed."}
+        ]}),
+        "site",
+        &[],
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let manifest = manifest_of(&output);
+    let files = manifest["files"].as_array().unwrap();
+    let in_history = |wanted: &str| {
+        files
+            .iter()
+            .filter(|file| file["path"] == wanted && file["slice"] == "decision-history")
+            .collect::<Vec<_>>()
+    };
+    // The other file of the glob sorts between the two ranks of the named one.
+    assert_eq!(in_history("docs/adr/0001-a.md").len(), 1);
+    let named = in_history(path);
+    assert_eq!(named.len(), 1, "{named:?}");
+    assert_eq!(named[0]["rank"], 1);
+    assert_eq!(named[0]["restored"], false);
+    let text = parts_of(&output).concat();
+    let blocks = text
+        .lines()
+        .filter(|line| {
+            line.starts_with(&format!("=== FILE: site:{path} @ "))
+                && line.ends_with("[decision-history] ===")
+        })
+        .count();
+    assert_eq!(blocks, 1);
+
+    // A direct hit the plan lacks is restored, and says so.
+    let hit = direct_paths(&scan, "site", "reading-list")
+        .into_iter()
+        .next()
+        .unwrap();
+    let restored = files
+        .iter()
+        .find(|file| file["path"] == hit.as_str() && file["slice"] == "reading-list")
+        .unwrap();
+    assert_eq!(restored["restored"], true);
+}
+
+#[test]
+fn a_scan_that_misstates_a_repository_class_is_refused() {
+    let repos = Repos::new();
+    repos.scanned("formulation", "site", &["site"], &[]);
+    let mut scan: Value = serde_json::from_slice(&fs::read(repos.out()).unwrap()).unwrap();
+    for repo in scan["repos"].as_array_mut().unwrap() {
+        let public = repo["public"].as_bool().unwrap();
+        repo["public"] = json!(!public);
+    }
+    fs::write(repos.out(), scan.to_string()).unwrap();
+    let output = repos.assemble(
+        &repos.out(),
+        &json!({"schema": 1, "dest": "site", "items": []}),
+        "site",
+        &[],
+    );
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("classification"),
+        "{}",
+        stderr(&output)
+    );
+    repos.assert_nothing_written("stale class");
+}
+
+#[test]
+fn the_boundary_note_asks_for_unverified_marks_and_asks() {
+    let repos = Repos::new();
+    let output = repos.build("formulation", "site", &["site"], &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = parts_of(&output).concat();
+    let note = text.split("## 7. Scope Boundary Note").nth(1).unwrap();
+    assert!(note.contains("[unverified]"));
+    assert!(note.contains("\"Mid-session asks\""));
+    assert!(!note.contains("Incoming readers of the changed names exist"));
+}
+
+#[test]
+fn the_ledger_line_matches_the_manifest() {
+    let repos = Repos::new();
+    repos.with_method();
+    let output = repos.build("schema-and-rules", "site", &["site"], &["--slug", "demo"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let manifest = manifest_of(&output);
+    let ledger = fs::read_to_string(repos.ledger().join("packets.jsonl")).unwrap();
+    assert_eq!(ledger.lines().count(), 1);
+    let line: Value = serde_json::from_str(ledger.lines().next().unwrap()).unwrap();
+    for key in [
+        "packet",
+        "cut_at",
+        "kind",
+        "slug",
+        "dest",
+        "pack_commit",
+        "binary_commit",
+        "city_commit",
+        "packets_toml_sha256",
+        "repos",
+        "parts",
+    ] {
+        assert_eq!(line[key], manifest[key], "{key}");
+    }
+    assert_eq!(
+        line["files_count"],
+        manifest["files"].as_array().unwrap().len()
+    );
+    assert_eq!(line["status"], "cut");
+    assert!(line.get("files").is_none());
+    assert_eq!(line["manifest"], labeled(&output, "manifest:").as_str());
+    assert_eq!(line["path"], labeled(&output, "path:").as_str());
+    assert_eq!(line["private_repos"], json!([]));
+}
+
+#[test]
+fn the_boundary_note_withholds_names() {
+    let repos = Repos::new();
+    repos.with_method();
+    let output = repos.build(
+        "rename-or-cutover",
+        "site",
+        &["site"],
+        &["--rename", READ_BY_MANY],
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(labeled(&output, "boundary:").contains("details withheld"));
+    assert_eq!(manifest_of(&output)["out_of_reach_readers_detected"], true);
+    let text = parts_of(&output).concat();
+    let note = text.split("## 7. Scope Boundary Note").nth(1).unwrap();
+    assert!(note.contains(
+        "Incoming readers of the changed names exist in repositories or paths outside this packet's reach; paths and contents are withheld, and the cross-family review against the live repositories covers them"
+    ));
+    for private in ["infra", "workings", "deploy.nix"] {
+        assert!(!note.contains(private), "{private}");
+    }
+}
+
+#[test]
+fn every_refusal_writes_nothing() {
+    let (repos, _config) = gate_fixture();
+    let scan = repos.scanned("formulation", "site", &["site"], &[]);
+    let plan_of = |dest: &str, items: &[(&str, &str)]| {
+        let items: Vec<Value> = items
+            .iter()
+            .map(|(repo, path)| {
+                json!({"repo": repo, "path": path, "slice": "domain-concept",
+                       "rank": 2, "reason": "Why."})
+            })
+            .collect();
+        json!({"schema": 1, "dest": dest, "items": items})
+    };
+    assert_eq!(scan["dest"], "site");
+
+    // The rows of the gate that need a plan, run through `assemble`.
+    let rows = [
+        ("a private repository", "infra", "ops.md"),
+        ("an unlisted repository", "unlisted", "a.md"),
+        (
+            "an app-reachable one not authorized",
+            "workings",
+            "research/r.md",
+        ),
+        ("an untracked file", "site", "scratch.md"),
+        ("an ignored file", "site", ".beads/state.json"),
+        ("a symbolic link", "site", "outside-link.md"),
+        ("a never_include path", "site", "vault/v.md"),
+        ("an .env file", "site", ".env"),
+        ("a .key file", "site", "keys/id.key"),
+        ("a token file", "site", "state/antigravity-oauth-token"),
+        (
+            "a glob that names no tracked file",
+            "site",
+            "docs/nothing-*.md",
+        ),
+    ];
+    for (label, repo, path) in rows {
+        let output = repos.assemble(&repos.out(), &plan_of("site", &[(repo, path)]), "site", &[]);
+        assert_eq!(
+            output.status.code(),
+            Some(3),
+            "{label}: {}",
+            stderr(&output)
+        );
+        repos.assert_nothing_written(label);
+    }
+    let output = repos.assemble(&repos.out(), &plan_of("infra", &[]), "site", &[]);
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    repos.assert_nothing_written("a plan for another destination");
+
+    // (d) An app-reachable repository's files outside its allow-list and
+    // boundary, on a private destination that authorizes it.
+    repos.scanned(
+        "formulation",
+        "infra",
+        &["site"],
+        &["--allow-private", "workings"],
+    );
+    for (label, path) in [
+        ("the repository's rules", "AGENTS.md"),
+        (
+            "a published working's entry",
+            "workings/published-one/entry/function.md",
+        ),
+        (
+            "a working's crafting notes",
+            "workings/draft-one/crafting-notes.md",
+        ),
+    ] {
+        let output = repos.assemble(
+            &repos.out(),
+            &plan_of("infra", &[("workings", path)]),
+            "infra",
+            &["--allow-private", "workings"],
+        );
+        assert_eq!(
+            output.status.code(),
+            Some(3),
+            "{label}: {}",
+            stderr(&output)
+        );
+        repos.assert_nothing_written(label);
+    }
+
+    // (e) What is never read: the liaison's notebook and store.
+    repos.scanned("formulation", "site", &["site", "home", "cityrepo"], &[]);
+    let notebook = repos.site.join("notebook");
+    for (label, notebook, repo, path) in [
+        (
+            "the notebook by its variable",
+            Some(notebook.as_path()),
+            "site",
+            "notebook/n.md",
+        ),
+        (
+            "the notebook by its default",
+            None,
+            "home",
+            ".local/state/weforge-method/city/liaison-notebook/n.md",
+        ),
+        (
+            "the liaison's store",
+            None,
+            "cityrepo",
+            ".gc/weforge-liaison/x.md",
+        ),
+    ] {
+        let output = repos.assemble_with(
+            &repos.out(),
+            &plan_of("site", &[(repo, path)]),
+            "site",
+            &[],
+            notebook,
+        );
+        assert_eq!(
+            output.status.code(),
+            Some(3),
+            "{label}: {}",
+            stderr(&output)
+        );
+        repos.assert_nothing_written(label);
+    }
+
+    // (f) A store ID in the standing decisions, which `assemble` reads from a
+    // file beside the scan.
+    let scan = repos.scanned("formulation", "site", &["site"], &[]);
+    let standing = repos
+        .out()
+        .with_file_name(scan["decisions"].as_str().unwrap());
+    let mut text = fs::read_to_string(&standing).unwrap();
+    text += "\nA decision from hq-12ab remains.\n";
+    fs::write(&standing, text).unwrap();
+    let output = repos.assemble(&repos.out(), &plan_of("site", &[]), "site", &[]);
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("a store ID remains"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(!stderr(&output).contains("hq-12ab"), "{}", stderr(&output));
+    repos.assert_nothing_written("a store ID in the standing decisions");
+
+    // The rows that refuse before a plan exists, through `scan`, `deps` and
+    // `build`.
+    let runs: Vec<(&str, Output)> = vec![
+        (
+            "allow-private with a public destination",
+            repos.scan(
+                "formulation",
+                "site",
+                &["site"],
+                &["--allow-private", "workings"],
+            ),
+        ),
+        (
+            "allow-private with an unconfigured destination",
+            repos.scan(
+                "formulation",
+                "not-configured",
+                &["site"],
+                &["--allow-private", "workings"],
+            ),
+        ),
+        (
+            "a private repository as a target",
+            repos.scan("formulation", "site", &["infra"], &[]),
+        ),
+        (
+            "an unlisted repository as a target",
+            repos.scan("formulation", "site", &["unlisted"], &[]),
+        ),
+        (
+            "allow-private of a repository that is not app-reachable",
+            repos.scan(
+                "formulation",
+                "infra",
+                &["site"],
+                &["--allow-private", "infra"],
+            ),
+        ),
+        (
+            "allow-private of a built cut",
+            repos.build(
+                "formulation",
+                "site",
+                &["site"],
+                &["--allow-private", "workings"],
+            ),
+        ),
+        (
+            "deps with allow-private and no destination",
+            repos.deps(&["site"], &["--allow-private", "workings"], &[READ_BY_MANY]),
+        ),
+    ];
+    for (label, output) in runs {
+        assert_eq!(
+            output.status.code(),
+            Some(3),
+            "{label}: {}",
+            stderr(&output)
+        );
+        repos.assert_nothing_written(label);
+    }
+
+    // A configured repository inside a never-included place, through `scan`
+    // and `build`.
+    reconfigure(
+        &repos,
+        "",
+        &format!(
+            "[privacy]\nnever_include = [\"{}\"]\n",
+            repos.commons.display()
+        ),
+    );
+    for (label, output) in [
+        (
+            "a repository under never_include, by scan",
+            repos.scan("formulation", "site", &["site"], &[]),
+        ),
+        (
+            "a repository under never_include, by build",
+            repos.build("formulation", "site", &["site"], &[]),
+        ),
+    ] {
+        assert_eq!(
+            output.status.code(),
+            Some(3),
+            "{label}: {}",
+            stderr(&output)
+        );
+        assert!(stderr(&output).contains("never-included place"));
+        repos.assert_nothing_written(label);
+    }
+
+    // The derivation method's file, through `build`.
+    for (label, file) in [
+        (
+            "a method file in a private repository",
+            repos.harness.root.path().join("infra/ops.md"),
+        ),
+        (
+            "a method file in no configured repository",
+            repos.harness.root.path().join("elsewhere/m.md"),
+        ),
+        ("a method file that is a secret", repos.site.join(".env")),
+    ] {
+        reconfigure(
+            &repos,
+            &format!("derivation_method_file = \"{}\"", file.display()),
+            "",
+        );
+        repos.write_stores();
+        let output = repos.build("design-change", "site", &["site"], &[]);
+        assert_eq!(
+            output.status.code(),
+            Some(3),
+            "{label}: {}",
+            stderr(&output)
+        );
+        assert!(stderr(&output).contains("derivation method not configured"));
+        repos.assert_nothing_written(label);
+    }
+}
+
+#[test]
+fn build_reads_a_question_from_standard_input_once() {
+    let repos = Repos::new();
+    repos.with_method();
+    let brief = "Does the packet carry this very brief, read from standard input?\n";
+    let mut child = repos
+        .command()
+        .env("WEFORGE_NOW", CUT_AT)
+        .args(["build", "--no-model", "--kind", "schema-and-rules"])
+        .args(["--dest", "site", "--repo", "site", "--question", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(brief.as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+
+    let text = parts_of(&output).concat();
+    let section = text
+        .split("## 2. Question and Operator Decisions")
+        .nth(1)
+        .unwrap()
+        .split("## 3.")
+        .next()
+        .unwrap();
+    assert!(
+        section.contains(&format!("=== QUESTION ===\n{brief}=== END QUESTION ===")),
+        "{section}"
+    );
+    // The staged copy of the brief is gone with the rest of the cut's files.
+    let temporary = repos.city.join(".gc/tmp/weforge-packet");
+    assert_eq!(
+        fs::read_dir(&temporary).map_or(0, |entries| entries.count()),
+        0
+    );
+}

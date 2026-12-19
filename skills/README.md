@@ -7,17 +7,17 @@ projects, and one that any documentation work can use
 
 | Skill | Invocation | Purpose |
 |---|---|---|
-| `weforge-method.ship` | `/weforge-method.ship <patch or release>` | Carry an open patch through reshape, review, merge and delivery |
+| `weforge-method.ship` | `/weforge-method.ship <patch or release>` | Carry an open patch through reshape, review, merge, and delivery |
 | `weforge-method.reshape` | `/weforge-method.reshape [selected work]` | Bring selected work to coherent history and maintained explanation |
-| `weforge-method.radicle` | found by its description | Open, update, read back and merge Radicle patches, delete those that will not be merged, and request and resolve changes through issues |
-| `weforge-method.documentation` | `/weforge-method.documentation [assess\|improve] [target]` | Write, improve or assess documentation |
+| `weforge-method.radicle` | found by its description | Open, update, read back, and merge Radicle patches, delete those that will not be merged, and request and resolve changes through issues |
+| `weforge-method.documentation` | `/weforge-method.documentation [assess\|improve] [target]` | Write, improve, or assess documentation |
 | `weforge-method.notebook` | found by its description | The liaison's: its own notebook, when to read and write it, and how what it learns climbs into its instructions |
 | `weforge-method.items` | found by its description | Keep the liaison's items and take each up from its record |
 | `weforge-method.leave-note` | `/weforge-method.leave-note` | Make the liaison's conversation ready to be left by recording what matters and capturing what is still in motion |
 | `weforge-method.fresh-start` | `/weforge-method.fresh-start` | Restart the liaison at an item boundary, by its choice or the operator's call |
 | `weforge-method.handover` | found by its description | Write a change's handover, whether as the liaison or the Mayor |
 | `weforge-method.harnesses` | found by its description | Run a coding harness's CLI, agy or codex, with the model and effort meant, and keep what is learned about it |
-| `weforge-method.derivation` | found by its description | Derive a design whose principles are settled in one pass, review its spec by another family and approve it; the method's one text, which whatever carries a design to its designer is to carry whole |
+| `weforge-method.derivation` | found by its description | Derive a design whose principles are settled in one pass, review its spec by another family, and approve it; the method's one text, which whatever carries a design to its designer is to carry whole |
 
 Ship reviews with whatever practice the project's instructions name. In a city
 that imports Superpowers, that practice is Superpowers' `requesting-code-review`
@@ -31,13 +31,13 @@ sessions `weforge-method.ship`, `weforge-method.reshape`,
 `weforge-method.radicle`, `weforge-method.documentation`,
 `weforge-method.notebook`, `weforge-method.items`, `weforge-method.leave-note`,
 `weforge-method.fresh-start`, `weforge-method.handover`,
-`weforge-method.harnesses` and `weforge-method.derivation`.
+`weforge-method.harnesses`, and `weforge-method.derivation`.
 
 ## Documentation on its own
 
 [Documentation](documentation/SKILL.md) stands alone: installed by itself,
 it works in any repository. By default it improves documentation, judging
-explanation, organization and prose against what the reader needs and checking
+explanation, organization, and prose against what the reader needs and checking
 consequential claims against technical sources, and returns a verified,
 reviewable diff with any unresolved findings. Asked for an assessment, it leaves
 the material unchanged and returns findings. Writing new documentation and
@@ -90,7 +90,7 @@ is named `documentation`, without the pack's prefix, in either harness:
 
 Leave out the brackets. Without a target, the skill works on the material already
 in context, or else on the repository's authored documentation. Describe the
-audience, scope, constraints and desired outcome in ordinary language, for
+audience, scope, constraints, and desired outcome in ordinary language, for
 example:
 
 - `$documentation README.md for newcomers deciding whether to use this project`
@@ -100,8 +100,8 @@ example:
 
 A request that asks only for findings, in words or with `assess`, gets an
 assessment. Improvement edits documentation within the requested scope; changes
-to code or to normative meaning, commits and publication belong to the work that
-surrounds it. Reshape passes its selected material, constraints and what it needs
+to code or to normative meaning, commits, and publication belong to the work that
+surrounds it. Reshape passes its selected material, constraints, and what it needs
 back, and asks for improvement or assessment accordingly.
 
 ## Checks

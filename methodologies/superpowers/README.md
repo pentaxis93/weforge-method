@@ -1,13 +1,13 @@
 # Superpowers integration
 
 Gas City's build methodology contract leaves each methodology pack to fill the
-slots a convoy-driven build needs: the item formula, the review and the fix
+slots a convoy-driven build needs: the item formula, the review, and the fix
 loop. Superpowers fills them inside `superpowers-build`, upstream's factory, but
 no pack builds the entry that runs them from a convoy the Mayor has made, and
 Superpowers' check steps point at a directory a rig has only when an agent has
 installed the checks there.
 This pack supplies both, so that a WeForge city runs Superpowers' implement,
-review and repair on a part's convoy and ends at the WeForge pack's `publish`.
+review, and repair on a part's convoy and ends at the WeForge pack's `publish`.
 
 The pack is the Superpowers integration, bound as `weforge-superpowers` beside
 the WeForge pack, `weforge-method`. [ADR 0022](../../docs/adr/0022-the-weforge-pack-names-no-methodology-and-a-methodology-s-integration-is-a-pack-beside-it.md)
@@ -36,7 +36,7 @@ pack ships.
 ## What it carries
 
 - **`superpowers-build-from-convoy`,** the continuation from a convoy. It runs
-  Superpowers' implement, review and repair stages on the tasks of a convoy the
+  Superpowers' implement, review, and repair stages on the tasks of a convoy the
   Mayor made, and ends at the WeForge pack's `publish`. The city's prompt names
   it, and the Mayor's sling passes the name to `--on`.
 - **The check-path shadow.** Superpowers' formulas gate their steps on
@@ -48,7 +48,7 @@ pack ships.
   which resolves through a rig's layers to gascity's script. The pack copies the
   four formulas the continuation reaches that carry such a path,
   `superpowers-development`, `superpowers-development-item`,
-  `superpowers-code-review` and `superpowers-task-review`, with that path as
+  `superpowers-code-review`, and `superpowers-task-review`, with that path as
   the only change.
 - **The context-path shadow.** Superpowers' task review stores its review
   context path on the workflow root, as `gc.superpowers.task_review_context_path`,
@@ -80,7 +80,7 @@ pack ships.
   `repair-review` records the repair status that `finalize` and publish read
   there. An implementer that records its summary path on its own step fails
   its gate until its attempts are spent. The pack copies the three prompts,
-  `superpowers-development/implement.md`, `build-from-review-base/finalize.md`
+  `superpowers-development/implement.md`, `build-from-review-base/finalize.md`,
   and `build-from-review-base/repair-review.md` under `assets/workflows/`, each
   naming the workflow root, in upstream's words for such a record, as the only
   change besides `implement.md`'s validator below.
@@ -110,7 +110,7 @@ pack ships.
   worker, at the end of its Claim section, to keep its turn while a command
   runs: Gas City's execution backstop reads a claimed pool session whose
   terminal has been quiet for 90 seconds as one that stopped, reports the step
-  stalled and drains the session, which ends the command. A worker that runs
+  stalled, and drains the session, which ends the command. A worker that runs
   its command in the background and ends its turn to wait for it is that quiet
   session. The copy has it run each command in the foreground, and wait in the
   foreground, by bounded commands, for one that outlasts its tool's limit
@@ -162,8 +162,8 @@ pack ships.
   parking paragraph.
 - **The attempt copy.** Each attempt of the convoy review's loop writes its
   three lanes' reports, `implementation-review-report.md`,
-  `gap-analysis-report.md` and `review-fix-summary.md`, to the same paths,
-  while a fix summary, a later review and the final report cite an earlier
+  `gap-analysis-report.md`, and `review-fix-summary.md`, to the same paths,
+  while a fix summary, a later review, and the final report cite an earlier
   attempt's hash, and publish's preflight refuses a hash whose bytes it cannot
   read. Each of the three copies adds a paragraph, in the reviewers' retry
   section and before the fix lane's two outcomes, telling its lane to write the
@@ -172,10 +172,10 @@ pack ships.
   verifies a cited hash against those copies when the file at its path has
   since been rewritten.
 - **The parking paragraph.** The ten prompts that run commands—the item
-  lane's three, the task review's four and the convoy review's three—append
+  lane's three, the task review's four, and the convoy review's three—append
   the same paragraph. A failure outside the code parks the step in bd's
   `blocked` status, records `gc.work_outcome=blocked` and `gc.failure_reason`,
-  clears its assignee and sends the Mayor one mail. The lane ends without
+  clears its assignee, and sends the Mayor one mail. The lane ends without
   closing the step or recording `gc.outcome`; its dependants wait. The Mayor
   removes the cause and resumes the step in place, keeping the worktree and
   the stages that passed. A reviewer parks a verification failure outside

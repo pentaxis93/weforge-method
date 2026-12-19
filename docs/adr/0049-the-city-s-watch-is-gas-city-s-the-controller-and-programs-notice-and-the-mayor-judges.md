@@ -1,6 +1,9 @@
-# 38. The city's watch is Gas City's: the controller and programs notice, and the Mayor judges
+# 49. The city's watch is Gas City's: the controller and programs notice, and the Mayor judges
 
 Date: 2026-11-30
+
+Numbered 0038 until 2026-12-19, when it took the next free number, since an
+earlier record already held 0038.
 
 ## Status
 

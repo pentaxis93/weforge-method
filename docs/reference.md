@@ -366,7 +366,7 @@ stacked worktree joins nothing. The bridge publishes scopes and touches no
 claim; gc's orphan sweep and lease recovery release claims.
 
 The city's watch is Gas City's: the controller and programs notice, and the
-Mayor judges ([ADR 0038](adr/0038-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md)). The city runs no patrol agent.
+Mayor judges ([ADR 0049](adr/0049-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md)). The city runs no patrol agent.
 Work that stops reaches the Mayor through `weforge-wake` and three city-scoped
 orders. `wake-closed` reads `bead.closed` and mails when a build merges,
 including a resumed publish that merges after its park closed the build
@@ -421,7 +421,7 @@ as long as it likes. The order is
 a departure the city keeps, with its reason and what would retire it in
 [the ledger](upstream/departures.md)
 ([ADR 0024](adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md), amended by
-[ADR 0038](adr/0038-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md)).
+[ADR 0049](adr/0049-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md)).
 
 The Mayor reads the city's work and subscriptions' burn with `gc weforge-method
 capacity`, the capacity card, which reads each provider's meter as it runs and

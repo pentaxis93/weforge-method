@@ -6,7 +6,7 @@ Date: 2026-12-11
 
 Proposed
 
-Amends [ADR 0038](0038-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md)
+Amends [ADR 0049](0049-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md)
 on when the sweep tells of a stalled step and a stranded worker.
 
 ## Context

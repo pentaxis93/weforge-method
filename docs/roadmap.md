@@ -114,7 +114,7 @@ through merge and delivery.
   hour) and the orders.
 - The wake: `weforge-wake` and three city-scoped orders. The city's watch is
   Gas City's: the controller and programs notice, the Mayor judges, and the city
-  runs no patrol agent ([ADR 0038](adr/0038-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md)). `wake-closed` mails
+  runs no patrol agent ([ADR 0049](adr/0049-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md)). `wake-closed` mails
   for a build that merges or fails outside a retry attempt. A session that
   dies is restarted by the controller, and no order listens for a crash. The
   five-minute `wake-sweep` covers a
@@ -135,7 +135,7 @@ through merge and delivery.
   the watch, every 30 minutes. `gc weforge-method prompt` reads and answers a
   waiting prompt. The Mayor's fragment describes the response and the charge's
   record ([ADR 0024](adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md), amended by
-  [ADR 0038](adr/0038-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md)).
+  [ADR 0049](adr/0049-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md)).
 - The capacity card: `gc weforge-method capacity` reads queues, pipeline,
   progress, routes and what is running from the city's and rigs' stores and
   local state, each provider's meter as it is now, or as of a stated time or

@@ -8,7 +8,7 @@ Proposed
 
 Amended 2026-11-13 by [ADR 0027](0027-a-route-s-proof-belongs-to-a-pair-and-is-kept-standing.md): a proof belongs to a pair and the standing set is kept proven, and a pin move leaves a proven pair proven.
 
-Amended 2026-11-30 by [ADR 0038](0038-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md): the crash wake's order retires, the sweep reads a hand from its bead's assignment and the charge's record in place of the Mayor's metadata, the wake for a finished build keeps its condition order and its cursor with the reason now in the ledger, and one key for a condition replaces a key for each episode.
+Amended 2026-11-30 by [ADR 0049](0049-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md): the crash wake's order retires, the sweep reads a hand from its bead's assignment and the charge's record in place of the Mayor's metadata, the wake for a finished build keeps its condition order and its cursor with the reason now in the ledger, and one key for a condition replaces a key for each episode.
 
 ## Context
 
@@ -42,7 +42,7 @@ The pack supplies one program, `weforge-wake`, beside the watchdog, and two
 city-scoped orders with no work gate. `wake-closed` reads `bead.closed`. A
 third, `wake-crashed`, read `session.crashed`, which upstream raises only for a
 pane that outlives its agent process, and retired with
-[ADR 0038](0038-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md):
+[ADR 0049](0049-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md):
 the sweep reads what a crash event does not. `wake-closed` keeps the sequence number it
 last handled in the pack's own directory for the city,
 `<city>/.gc/runtime/packs/weforge-method`. Gas City's `GC_PACK_STATE_DIR` is
@@ -145,7 +145,7 @@ the detail in the rig's scope or with `gc session peek`.
 The sweep reports a charged hand that has not started, is quiet or is gone;
 a workflow step in bd's `blocked` status whose current episode no lane mailed;
 and a health check that goes down. Each condition mails under one key, which holds
-no time ([ADR 0038](0038-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md)), so that a standing condition is not mailed again
+no time ([ADR 0049](0049-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md)), so that a standing condition is not mailed again
 while its mail is open and comes back once it has been read and closed. A hand's work is the bead assigned to its alias. The
 Mayor writes the charge's record before it assigns the bead: a comment on the
 bead whose first line is `Charge for <alias>`, which says whether the hand works
@@ -167,7 +167,7 @@ file `WEFORGE_WAKE_CHECKS_KEY` names. With no key, that case is absent. The
 sweep skips `city-healthy` and `mayor-escalation`, the checks the channel drives,
 and mails each other check that is down under one key for the check. A check
 that stays down is mailed again every six hours, the sweep keeping the time it
-last sent, since the hourly return of ADR 0038's key would spend more of the
+last sent, since the hourly return of ADR 0049's key would spend more of the
 Mayor's turns than a down check is worth. The carrier remains the only code
 that knows Healthchecks.
 

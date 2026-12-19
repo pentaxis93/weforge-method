@@ -22,9 +22,10 @@ records that it names no methodology.
 
 This repository's source is on Radicle, at `rad:z2LuffJQq988nTwt4xePkdaD8kpYE`;
 read it at
-<https://weforge.build/nodes/seed.weforge.build/rad:z2LuffJQq988nTwt4xePkdaD8kpYE>.
-GitHub holds a read-only mirror of its main branch and tags at
-<https://github.com/pentaxis93/weforge-method>. GitHub is not the forge this
+<https://weforge.build/nodes/seed.weforge.build/rad:z2LuffJQq988nTwt4xePkdaD8kpYE>,
+or clone it without credentials from
+<https://seed.weforge.build/z2LuffJQq988nTwt4xePkdaD8kpYE.git>. GitHub holds a
+read-only mirror of its main branch and tags. GitHub is not the forge this
 repository is developed with: it takes no issues or pull requests. Propose a
 change, or report a problem, with a patch or an issue on Radicle.
 

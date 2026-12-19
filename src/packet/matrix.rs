@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::PacketError;
 
@@ -44,7 +44,7 @@ impl Kind {
 }
 
 /// Whether the cut pairs rule documents with their enforcers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Rules {
     Required,
@@ -53,7 +53,7 @@ pub enum Rules {
 
 /// Whether the cut attaches the repositories' own reading lists. `Required`
 /// refuses the cut when no target repository configures a list for the kind.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ReadingLists {
     Required,
@@ -63,7 +63,7 @@ pub enum ReadingLists {
 
 /// Whether the cut searches for readers of renamed names. `Required` refuses
 /// the cut without a `--rename` or `--symbol`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Deps {
     Required,
@@ -73,7 +73,7 @@ pub enum Deps {
 
 /// Whether the cut carries the derivation method. `Required` refuses the cut
 /// without the method's file at its repository's `HEAD`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Method {
     Required,
@@ -81,7 +81,7 @@ pub enum Method {
 }
 
 /// One kind's row.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Row {
     pub rules: Rules,

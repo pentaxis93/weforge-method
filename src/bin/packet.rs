@@ -1,10 +1,11 @@
+use std::fs;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::builder::PossibleValuesParser;
 use clap::{Parser, Subcommand, ValueEnum};
 use weforge_method::packet::config::{Config, resolve_city};
-use weforge_method::packet::{Env, PacketError, assemble, deps, matrix, privacy, scan};
+use weforge_method::packet::{Env, PacketError, assemble, deps, matrix, privacy, scan, selector};
 
 /// The question kinds a cut is made for.
 #[derive(Clone, Copy, ValueEnum)]
@@ -280,18 +281,13 @@ fn run(cli: Cli, env: &Env) -> Result<(), PacketError> {
             allow_private,
             active_working,
             decisions,
-            provider: _,
+            provider,
             no_model,
             strict_clean,
-            strict_model: _,
+            strict_model,
             max_file_bytes,
             out,
         } => {
-            if !no_model {
-                return Err(PacketError::Failed(
-                    "the selector is not built yet; rerun with --no-model".into(),
-                ));
-            }
             // The scan's files live in a directory of the cut's own, which is
             // removed when the cut ends, failed or not.
             let work = assemble::Workdir::new(&city, "build")?;
@@ -310,13 +306,51 @@ fn run(cli: Cli, env: &Env) -> Result<(), PacketError> {
                 out: Some(scan_path.clone()),
             };
             scan::run(env, &city, &config, &args)?;
+            // The selector reads the scan and answers with a plan, which it
+            // may widen with readers of its own; the plan joins the cut's other
+            // intermediate files.
+            let (plan, readback) = if no_model {
+                (None, None)
+            } else {
+                let chosen = selector::run(
+                    env,
+                    &city,
+                    &config,
+                    &selector::Args {
+                        scan: &scan_path,
+                        question: &question,
+                        decisions: decisions.as_deref(),
+                        dest: &dest,
+                        allow_private: &allow_private,
+                        active_working: active_working.as_deref(),
+                        provider: provider.as_deref(),
+                    },
+                )?;
+                if strict_model && !chosen.readback.verified {
+                    return Err(PacketError::Failed(format!(
+                        "the selector's model was not verified: {}; --strict-model is set",
+                        chosen.readback.line()
+                    )));
+                }
+                let plan = work.path().join("selection.json");
+                let text =
+                    serde_json::to_vec_pretty(&chosen.selection).expect("a selection serializes");
+                fs::write(&plan, text).map_err(|error| {
+                    PacketError::Failed(format!(
+                        "selection.json cannot be written ({})",
+                        error.kind().to_string().to_lowercase()
+                    ))
+                })?;
+                (Some(plan), Some(chosen.readback))
+            };
             let summary = assemble::run(
                 env,
                 &city,
                 &config,
                 &assemble::Args {
                     scan: scan_path,
-                    plan: None,
+                    plan,
+                    readback,
                     question,
                     dest,
                     decisions,
@@ -351,6 +385,7 @@ fn run(cli: Cli, env: &Env) -> Result<(), PacketError> {
                 &assemble::Args {
                     scan,
                     plan: Some(plan),
+                    readback: None,
                     question,
                     dest,
                     decisions,

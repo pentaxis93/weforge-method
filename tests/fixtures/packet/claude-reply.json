@@ -1,0 +1,7 @@
+{
+  "type": "result",
+  "subtype": "success",
+  "is_error": false,
+  "result": "The selection:\n\n```json\n{\"schema\": 1, \"dest\": \"site\", \"items\": [{\"repo\": \"site\", \"path\": \"site/glossary.toml\", \"slice\": \"rules\", \"rank\": 1, \"reason\": \"The question changes the glossary's fields.\"}], \"extra_dep_patterns\": []}\n```",
+  "modelUsage": {"model-mid": {"inputTokens": 4, "outputTokens": 1299}}
+}

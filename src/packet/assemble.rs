@@ -21,6 +21,7 @@ use super::privacy::{self, Admitted, Member, Resolved};
 use super::redact::{self, Redactor};
 use super::scan::{pack_dir, read_question};
 use super::selection::{Item, SCHEMA, Selection, Slice};
+use super::selector::Readback;
 use super::{Env, PacketError};
 
 /// The text of the Scope Boundary Note's sentence on readers out of reach.
@@ -39,6 +40,8 @@ pub struct Args {
     pub scan: PathBuf,
     /// The selection plan, or `None` for the scan's direct hits alone.
     pub plan: Option<PathBuf>,
+    /// The selector's model and what ran, when the plan is its selection.
+    pub readback: Option<Readback>,
     pub question: PathBuf,
     pub dest: String,
     pub decisions: Option<PathBuf>,
@@ -390,6 +393,7 @@ struct Packet<'a> {
     decisions_given: Option<&'a str>,
     standing: &'a str,
     method: Option<&'a MethodText>,
+    selector: Option<&'a Readback>,
     files: &'a [Taken],
     max_file_bytes: Option<u64>,
 }
@@ -434,7 +438,11 @@ impl Packet<'_> {
             self.bytes(),
             self.est_tokens()
         );
-        text += "- Selector: none\n\n";
+        text += &format!(
+            "- Selector: {}\n\n",
+            self.selector
+                .map_or_else(|| "none".to_string(), Readback::line)
+        );
         text
     }
 
@@ -810,7 +818,8 @@ impl Packet<'_> {
             "packets_toml_sha256": self.scan.packets_toml_sha256,
             "packets_toml_clean": self.scan.packets_toml_clean,
             "out_of_reach_readers_detected": self.scan.out_of_reach_readers_detected,
-            "repos": repos, "method": method, "selector": Value::Null,
+            "repos": repos, "method": method,
+            "selector": self.selector.map_or(Value::Null, Readback::to_json),
             "files": files, "parts": names, "notes": notes,
         })
     }
@@ -946,17 +955,19 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
         decisions_given: decisions_given.as_deref(),
         standing: &standing,
         method: method.as_ref(),
+        selector: args.readback.as_ref(),
         files: &files,
         max_file_bytes: args.max_file_bytes,
     };
-    let warnings: Vec<String> = match files.iter().filter(|file| file.dirty).count() {
+    let mut warnings: Vec<String> = match files.iter().filter(|file| file.dirty).count() {
         0 => Vec::new(),
         count => vec![format!("{count} file(s) marked [dirty working tree]")],
     };
-    let selector = if plan_given {
-        "a plan was given (its model is not checked here)"
-    } else {
-        NO_SELECTOR
+    warnings.extend(args.readback.as_ref().and_then(Readback::warning));
+    let selector = match &args.readback {
+        Some(readback) => readback.line(),
+        None if plan_given => "a plan was given (its model is not checked here)".to_string(),
+        None => NO_SELECTOR.to_string(),
     };
     let out_dir = args.out.clone().unwrap_or_else(|| config.out_dir.clone());
     let manifests = config.dir.join("manifests");
@@ -968,7 +979,7 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
         let manifest_path = write_cut(&out_dir, &manifests, id, &parts, &names, &manifest)?;
         let first = out_dir.join(&names[0]);
         let line = packet.ledger_line(&manifest, &manifest_path, &first);
-        let summary = packet.summary(id, first, manifest_path, selector, warnings);
+        let summary = packet.summary(id, first, manifest_path, &selector, warnings);
         Ok((summary, line))
     })
 }

@@ -22,6 +22,8 @@ pub mod redact;
 pub mod rules;
 pub mod scan;
 pub mod selection;
+pub mod selector;
+pub mod stage;
 
 /// The environment a call runs in: the process's, or a test's own.
 pub type Env = HashMap<OsString, OsString>;

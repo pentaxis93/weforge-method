@@ -48,6 +48,27 @@ const READ_BY_MANY: &str = "oldname_alpha";
 const READ_IN_WORKINGS: &str = "oldname_beta";
 const READ_OUTSIDE_THE_ALLOW_LIST: &str = "oldname_gamma";
 
+/// The city's `capacity.toml` in today's shape, with the middleweight models
+/// the selector's tests name.
+const GROUPS_TABLE: &str = r#"dir = "state"
+target = 95
+ahead = 97
+behind = 90
+stale_hours = 2
+mayor_provider = "claude"
+brainstorm_cost = 2
+groups = {}
+
+[providers.claude]
+reader = "none"
+[providers.codex]
+reader = "none"
+
+[classes.middleweight]
+claude = { id = "model-mid", name = "Mid" }
+codex = { id = "codex-mid", name = "CodexMid" }
+"#;
+
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
 }
@@ -712,11 +733,7 @@ impl Repos {
             workings,
         };
         repos.write_config("docs/site.md");
-        fs::write(
-            repos.city.join("capacity.toml"),
-            "[groups.middleweight]\nmodels = [\"model-mid\"]\n",
-        )
-        .unwrap();
+        fs::write(repos.city.join("capacity.toml"), GROUPS_TABLE).unwrap();
         repos.write_stores();
         repos
     }
@@ -731,7 +748,7 @@ impl Repos {
         fs::create_dir_all(self.city.join(".beads")).unwrap();
         fs::write(
             self.city.join("city.toml"),
-            "[[rigs]]\nname = \"site\"\nprefix = \"ab\"\n",
+            "[workspace]\nprovider = \"claude\"\n\n[[rigs]]\nname = \"site\"\nprefix = \"ab\"\n",
         )
         .unwrap();
         fs::write(
@@ -3768,4 +3785,826 @@ fn build_reads_a_question_from_standard_input_once() {
         fs::read_dir(&temporary).map_or(0, |entries| entries.count()),
         0
     );
+}
+
+/// The reply of the planning run the Decisions' command was verified by, as
+/// the `claude` stand-in prints it.
+fn claude_reply() -> PathBuf {
+    root().join("tests/fixtures/packet/claude-reply.json")
+}
+
+impl Repos {
+    /// `build` of `kind` landing in `dest`, over `targets`, with the selector
+    /// on, and `extra` arguments.
+    fn selected_command(
+        &self,
+        kind: &str,
+        dest: &str,
+        targets: &[&str],
+        extra: &[&str],
+    ) -> Command {
+        let mut command = self.command();
+        command.args(["build", "--kind", kind, "--dest", dest]);
+        for target in targets {
+            command.args(["--repo", target]);
+        }
+        command
+            .env("WEFORGE_NOW", CUT_AT)
+            .arg("--question")
+            .arg(&self.question)
+            .args(extra);
+        command
+    }
+
+    fn build_selected(&self, kind: &str, dest: &str, targets: &[&str], extra: &[&str]) -> Output {
+        self.selected_command(kind, dest, targets, extra)
+            .output()
+            .unwrap()
+    }
+
+    /// Make `claude` a stand-in that records its arguments (one per line, to
+    /// `claude.args`), its working directory, the `CLAUDE_CODE_*` keys of its
+    /// environment and its standard input, lists every file under its working
+    /// directory (to `claude.files`), and prints the fixture reply.
+    fn claude_prints_the_fixture_reply(&self) {
+        self.claude_runs(&format!("cat '{}'\n", claude_reply().display()));
+    }
+
+    /// `claude` as a stand-in that logs as above and then runs `ending`.
+    fn claude_runs(&self, ending: &str) {
+        let log = self.harness.root.path().join("claude");
+        let script = format!(
+            "printf '%s\\n' \"$@\" > '{log}.args'\n\
+             pwd > '{log}.cwd'\n\
+             env | sed -n 's/^\\(CLAUDE_CODE_[A-Z_]*\\)=.*/\\1/p' | sort > '{log}.env'\n\
+             cat > '{log}.stdin'\n\
+             find . -type f -o -type l | sort > '{log}.files'\n\
+             rm -rf '{log}.tree'\n\
+             cp -R . '{log}.tree'\n\
+             {ending}",
+            log = log.display()
+        );
+        stand_in(&self.harness.bin.join("claude"), &script);
+    }
+
+    /// What the `claude` stand-in recorded under `suffix`.
+    fn claude_log(&self, suffix: &str) -> String {
+        fs::read_to_string(self.harness.root.path().join(format!("claude.{suffix}")))
+            .unwrap_or_else(|error| panic!("claude.{suffix}: {error}"))
+    }
+}
+
+#[test]
+fn the_selector_runs_read_confined_in_the_staged_workspace() {
+    let repos = Repos::new();
+    repos.with_method();
+    repos.claude_prints_the_fixture_reply();
+
+    let output = repos.build_selected("schema-and-rules", "site", &["site"], &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+
+    // The arguments are the Decisions' list with the table's model, and the
+    // prompt last; no directory is added to what the harness may read.
+    let arguments: Vec<String> = repos
+        .claude_log("args")
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    let (prompt, flags) = arguments
+        .split_last()
+        .expect("the harness was given arguments");
+    assert_eq!(
+        flags,
+        [
+            "--print",
+            "--restricted",
+            "--strict-mcp-config",
+            "--permission-mode",
+            "plan",
+            "--tools",
+            "Read,Glob,Grep",
+            "--no-session-persistence",
+            "--output-format",
+            "json",
+            "--model",
+            "model-mid",
+        ]
+    );
+    assert!(!arguments.iter().any(|argument| argument == "--add-dir"));
+    assert!(prompt.contains("_packet/README.md"), "{prompt}");
+    assert!(prompt.contains("_packet/selection-rules.md"), "{prompt}");
+
+    // It runs in a directory of the cut's own under the city's temporary one,
+    // with nothing on its standard input and neither policy variable set (the
+    // Groups shape names no policy).
+    let cwd = repos.claude_log("cwd");
+    let staging = repos.city.join(".gc/tmp/weforge-packet");
+    assert!(
+        Path::new(cwd.trim()).starts_with(staging.canonicalize().unwrap()),
+        "{cwd}"
+    );
+    assert_eq!(repos.claude_log("stdin"), "");
+    let keys = repos.claude_log("env");
+    for key in [
+        "CLAUDE_CODE_DISABLE_FAST_MODE",
+        "CLAUDE_CODE_DISABLE_ADVISOR_TOOL",
+    ] {
+        assert!(!keys.contains(key), "{key} was set: {keys}");
+    }
+
+    // The workspace is gone once the cut ends.
+    assert!(!Path::new(cwd.trim()).exists(), "{cwd} was left");
+    assert_eq!(
+        fs::read_dir(&staging).map_or(0, |entries| entries.count()),
+        0,
+        "the cut's staging was left"
+    );
+}
+
+/// The harness's reply for `selection`, as the stand-in prints it: the models
+/// that ran are the keys of `modelUsage`.
+fn canned(selection: &Value, ran: &[&str]) -> String {
+    let usage: serde_json::Map<String, Value> = ran
+        .iter()
+        .map(|model| {
+            (
+                model.to_string(),
+                json!({"inputTokens": 4, "outputTokens": 1}),
+            )
+        })
+        .collect();
+    json!({
+        "type": "result", "subtype": "success", "is_error": false,
+        "result": format!("The selection:\n\n```json\n{selection}\n```"),
+        "modelUsage": usage,
+    })
+    .to_string()
+}
+
+/// A selection for `site` over `items`, each `(repo, path, slice)` at rank 1.
+fn selecting(items: &[(&str, &str, &str)]) -> Value {
+    json!({
+        "schema": 1, "dest": "site", "extra_dep_patterns": [],
+        "items": items.iter().map(|(repo, path, slice)| json!({
+            "repo": repo, "path": path, "slice": slice, "rank": 1,
+            "reason": "The question needs it.",
+        })).collect::<Vec<_>>(),
+    })
+}
+
+impl Repos {
+    /// `claude` as a stand-in that logs as `claude_runs` does and prints `reply`.
+    fn claude_prints(&self, reply: &str) {
+        let file = self.harness.root.path().join("claude.reply");
+        fs::write(&file, reply).unwrap();
+        self.claude_runs(&format!("cat '{}'\n", file.display()));
+    }
+
+    /// The tree the `claude` stand-in saw as its working directory.
+    fn staged(&self) -> Vec<(String, bool)> {
+        fn walk(dir: &Path, base: &Path, found: &mut Vec<(String, bool)>) {
+            for entry in fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                let name = path
+                    .strip_prefix(base)
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned();
+                let kind = fs::symlink_metadata(&path).unwrap().file_type();
+                if kind.is_dir() {
+                    walk(&path, base, found);
+                } else {
+                    found.push((name, kind.is_file()));
+                }
+            }
+        }
+        let root = self.harness.root.path().join("claude.tree");
+        let mut found = Vec::new();
+        walk(&root, &root, &mut found);
+        found.sort();
+        found
+    }
+
+    /// The tracked files of `repo` that are not links.
+    fn tracked(&self, repo: &Path) -> BTreeSet<String> {
+        git(repo, &["ls-files", "-s"])
+            .lines()
+            .filter_map(|line| line.split_once('\t'))
+            .filter(|(meta, _)| !meta.starts_with("120000"))
+            .map(|(_, path)| path.to_string())
+            .collect()
+    }
+}
+
+#[test]
+fn the_workspace_holds_authorized_tracked_files_alone() {
+    let repos = Repos::new();
+    repos.with_method();
+    // A tracked file with a change not committed: the workspace holds the
+    // committed bytes. `scratch.md` and `.beads/` are untracked, and
+    // `outside-link.md` is a tracked link.
+    fs::write(repos.site.join("docs/site.md"), "A dirty line.\n").unwrap();
+    repos.claude_prints_the_fixture_reply();
+
+    let output = repos.build_selected("schema-and-rules", "site", &["site"], &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let staged = repos.staged();
+    assert!(
+        staged.iter().all(|(_, regular)| *regular),
+        "a link was staged: {staged:?}"
+    );
+    let paths: BTreeSet<String> = staged.into_iter().map(|(path, _)| path).collect();
+    // What the stand-in listed is what it held.
+    let listed: BTreeSet<String> = repos
+        .claude_log("files")
+        .lines()
+        .map(|line| line.trim_start_matches("./").to_string())
+        .collect();
+    assert_eq!(listed, paths);
+
+    // `_packet/` holds the program's inputs, and every other file is one of
+    // `site`'s and `commons`'s tracked files at its pinned commit.
+    let inputs: BTreeSet<String> = [
+        "README.md",
+        "matrix-row.toml",
+        "question.md",
+        "scan.json",
+        "selection-rules.md",
+    ]
+    .iter()
+    .map(|name| format!("_packet/{name}"))
+    .collect();
+    let mut expected = inputs;
+    for (name, repo) in [("site", &repos.site), ("commons", &repos.commons)] {
+        for path in repos.tracked(repo) {
+            let staged = fs::read(
+                repos
+                    .harness
+                    .root
+                    .path()
+                    .join("claude.tree")
+                    .join(name)
+                    .join(&path),
+            )
+            .unwrap();
+            let committed = Command::new("git")
+                .arg("-C")
+                .arg(repo)
+                .args(["show", &format!("HEAD:{path}")])
+                .output()
+                .unwrap()
+                .stdout;
+            assert_eq!(staged, committed, "{name}:{path}");
+            expected.insert(format!("{name}/{path}"));
+        }
+    }
+    assert_eq!(paths, expected);
+    for absent in [
+        "site/scratch.md",
+        "site/.beads/state.json",
+        "site/outside-link.md",
+    ] {
+        assert!(!paths.contains(absent), "{absent}");
+    }
+    assert!(
+        paths.iter().all(|path| !path.starts_with("infra/")
+            && !path.starts_with("pkgs/")
+            && !path.starts_with("workings/")),
+        "{paths:?}"
+    );
+
+    // On a private-destination cut, the app-reachable repository gives the
+    // files its allow-list and its boundary keep, and nothing else.
+    repos.claude_prints(&canned(
+        &json!({"schema": 1, "dest": "infra", "items": []}),
+        &["model-mid"],
+    ));
+    let output = repos.build_selected(
+        "design-change",
+        "infra",
+        &["site"],
+        &[
+            "--allow-private",
+            "workings",
+            "--active-working",
+            "draft-one",
+        ],
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let held: BTreeSet<String> = repos
+        .staged()
+        .into_iter()
+        .map(|(path, _)| path)
+        .filter_map(|path| path.strip_prefix("workings/").map(str::to_string))
+        .collect();
+    assert_eq!(
+        held,
+        strings(&[
+            "research/r.md",
+            "workings/draft-one/working.toml",
+            "workings/draft-one/entry/function.md",
+            "workings/draft-one/intent.md",
+            "workings/draft-one/placement-notes.md",
+            "workings/published-one/working.toml",
+            "workings/fresh-one/intent.md",
+        ])
+    );
+}
+
+/// A table in the new shape. `research` is tied to `tie` when it is given.
+fn policy_table(tie: Option<&str>) -> String {
+    let tie = tie.map_or(String::new(), |provider| {
+        format!("provider = \"{provider}\"\n")
+    });
+    format!(
+        r#"dir = "state"
+target = 95
+ahead = 97
+behind = 90
+stale_hours = 2
+mayor_provider = "claude"
+brainstorm_cost = 2
+
+[providers.claude]
+reader = "none"
+[providers.codex]
+reader = "none"
+
+[classes.premium]
+claude = {{ id = "claude-premium", name = "Premium", effort = "high" }}
+codex = {{ id = "codex-premium", name = "CodexPremium", effort = "high" }}
+[classes.heavyweight]
+claude = {{ id = "claude-heavy", name = "Heavy", effort = "high" }}
+codex = {{ id = "codex-heavy", name = "CodexHeavy", effort = "high" }}
+[classes.middleweight]
+claude = {{ id = "claude-mid", name = "Mid", effort = "medium" }}
+codex = {{ id = "codex-mid", name = "CodexMid", effort = "low" }}
+[classes.lightweight]
+claude = {{ id = "claude-light", name = "Light", effort = "low" }}
+codex = {{ id = "codex-light", name = "CodexLight", effort = "low" }}
+
+[policy]
+speed = "standard"
+second = "none"
+
+[kinds.research]
+tier = "middleweight"
+why = "Reading and reporting."
+{tie}"#
+    )
+}
+
+impl Repos {
+    /// Write `text` as the city's `capacity.toml`.
+    fn capacity(&self, text: &str) {
+        fs::write(self.city.join("capacity.toml"), text).unwrap();
+    }
+
+    /// Set the city's own provider.
+    fn city_provider(&self, provider: &str) {
+        let path = self.city.join("city.toml");
+        let text = fs::read_to_string(&path).unwrap();
+        fs::write(
+            &path,
+            text.replace(
+                "provider = \"claude\"",
+                &format!("provider = \"{provider}\""),
+            ),
+        )
+        .unwrap();
+    }
+
+    /// Answer the stores again, as the city's provider `provider` with `table`
+    /// as its `capacity.toml`: each cut uses up the answers of the last.
+    fn restart(&self, provider: &str, table: &str) {
+        self.write_stores();
+        self.city_provider(provider);
+        self.capacity(table);
+    }
+
+    /// The arguments the `claude` stand-in was run with.
+    fn claude_args(&self) -> Vec<String> {
+        self.claude_log("args").lines().map(str::to_owned).collect()
+    }
+
+    /// A cut with the selector on and the fixture's selection printed.
+    fn selected_cut(&self) -> Output {
+        self.claude_prints_the_fixture_reply();
+        self.build_selected("schema-and-rules", "site", &["site"], &[])
+    }
+}
+
+#[test]
+fn the_model_comes_from_capacity_toml_alone() {
+    let repos = Repos::new();
+    repos.with_method();
+    let model_of = |repos: &Repos| {
+        let arguments = repos.claude_args();
+        let at = arguments.iter().position(|a| a == "--model").unwrap();
+        arguments[at + 1].clone()
+    };
+
+    // Groups shape: the middleweight model of the city's provider, no effort.
+    let output = repos.selected_cut();
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(model_of(&repos), "model-mid");
+    assert!(
+        !repos
+            .claude_args()
+            .iter()
+            .any(|argument| argument == "--effort")
+    );
+
+    // Policy shape: the model and effort the `research` kind resolves to, and
+    // both settings in the harness's environment. A move waiting in
+    // `moves.jsonl` is neither applied nor consumed.
+    repos.restart("claude", &policy_table(None));
+    let moves = repos.city.join("state/moves.jsonl");
+    fs::create_dir_all(moves.parent().unwrap()).unwrap();
+    let pending = format!(
+        "{}\n",
+        json!({"event": "made", "id": 1, "at": CUT_AT, "kind": "research",
+               "direction": "up", "reason": "a test", "provider": "claude"})
+    );
+    fs::write(&moves, &pending).unwrap();
+    let output = repos.selected_cut();
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(model_of(&repos), "claude-mid");
+    let arguments = repos.claude_args();
+    let at = arguments.iter().position(|a| a == "--effort").unwrap();
+    assert_eq!(arguments[at + 1], "medium");
+    let keys = repos.claude_log("env");
+    for key in [
+        "CLAUDE_CODE_DISABLE_FAST_MODE",
+        "CLAUDE_CODE_DISABLE_ADVISOR_TOOL",
+    ] {
+        assert!(keys.contains(key), "{key} is not set: {keys}");
+    }
+    assert_eq!(fs::read_to_string(&moves).unwrap(), pending);
+
+    // A kind tied to a provider other than the city's takes the tie when
+    // `--provider` is not given; without a tie the city's provider decides.
+    repos.restart("codex", &policy_table(Some("claude")));
+    let output = repos.selected_cut();
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(model_of(&repos), "claude-mid");
+    repos.restart("codex", &policy_table(None));
+    let output = repos.selected_cut();
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("codex has no read confinement"),
+        "{}",
+        stderr(&output)
+    );
+
+    // `--provider codex` is refused on either shape.
+    for table in [policy_table(Some("claude")), GROUPS_TABLE.to_string()] {
+        repos.restart("claude", &table);
+        repos.claude_prints_the_fixture_reply();
+        let output = repos.build_selected(
+            "schema-and-rules",
+            "site",
+            &["site"],
+            &["--provider", "codex"],
+        );
+        assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+        assert!(stderr(&output).contains("codex has no read confinement"));
+    }
+
+    // A provider with no middleweight model fails the cut.
+    repos.restart(
+        "claude",
+        &GROUPS_TABLE.replace("claude = { id = \"model-mid\", name = \"Mid\" }\n", ""),
+    );
+    let output = repos.selected_cut();
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("no middleweight model for claude"),
+        "{}",
+        stderr(&output)
+    );
+
+    // A table that cannot be read is a configuration error.
+    repos.restart("claude", GROUPS_TABLE);
+    fs::remove_file(repos.city.join("capacity.toml")).unwrap();
+    let output = repos.selected_cut();
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+}
+
+#[test]
+fn the_reply_parses_canned_and_recorded() {
+    use weforge_method::packet::selector::parse_reply;
+
+    // The recorded reply, reduced to the fields the parser reads.
+    let recorded = fs::read_to_string(claude_reply()).unwrap();
+    let (selection, ran) = parse_reply(&recorded).unwrap();
+    assert_eq!(selection.dest, "site");
+    assert_eq!(selection.items.len(), 1);
+    assert_eq!(selection.items[0].path, "site/glossary.toml");
+    assert_eq!(ran, ["model-mid"]);
+
+    // The replies the other tests give the stand-in are of the same shape.
+    for (items, models) in [
+        (selecting(&[]), vec!["model-mid"]),
+        (
+            selecting(&[("site", "docs/site.md", "domain-concept")]),
+            vec!["model-other"],
+        ),
+        (
+            selecting(&[
+                ("site", "docs/*.md", "rules"),
+                ("commons", "AGENTS.md", "rules"),
+            ]),
+            vec!["model-mid", "model-other"],
+        ),
+    ] {
+        let (parsed, ran) = parse_reply(&canned(&items, &models)).unwrap();
+        assert_eq!(
+            parsed,
+            Selection::parse(items.to_string().as_bytes()).unwrap()
+        );
+        assert_eq!(ran, models);
+    }
+}
+
+#[test]
+fn direct_hits_survive_the_selection() {
+    let repos = Repos::new();
+    repos.with_method();
+    // A kind that reads the reading list and the dependency search, so the scan
+    // holds a rule, an enforcer, a dependency hit and a reading-list document.
+    let path = repos.city.join("packets.toml");
+    let text = fs::read_to_string(&path).unwrap();
+    let marker = "formulation = [\"docs/site.md\"]";
+    assert!(text.contains(marker), "{text}");
+    fs::write(
+        &path,
+        text.replace(
+            marker,
+            &format!("{marker}\nrename-or-cutover = [\"docs/site.md\"]"),
+        ),
+    )
+    .unwrap();
+    let rename = ["--rename", READ_BY_MANY];
+    let scan = repos.scanned("rename-or-cutover", "site", &["site"], &rename);
+    let hits: Vec<(String, String, String)> = scan["direct"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|hit| {
+            let text = |key: &str| hit[key].as_str().unwrap().to_string();
+            (text("repo"), text("path"), text("slice"))
+        })
+        .collect();
+    // The scan has more to keep than the one file the selection names, and it
+    // holds all four kinds of direct hit.
+    for slice in ["rules", "enforcing-code", "outside-readers", "reading-list"] {
+        assert!(
+            hits.iter().any(|(_, _, got)| got == slice),
+            "no {slice} hit in {hits:?}"
+        );
+    }
+    repos.claude_prints(&canned(
+        &selecting(&[("site", "site/glossary.toml", "rules")]),
+        &["model-mid"],
+    ));
+
+    let output = repos.build_selected("rename-or-cutover", "site", &["site"], &rename);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let manifest: Value =
+        serde_json::from_slice(&fs::read(labeled(&output, "manifest:")).unwrap()).unwrap();
+    let files = manifest["files"].as_array().unwrap();
+    // Every direct hit of every repository is in the manifest.
+    for (repo, path, slice) in &hits {
+        let file = files
+            .iter()
+            .find(|file| {
+                file["repo"] == repo.as_str()
+                    && file["path"] == path.as_str()
+                    && file["slice"] == slice.as_str()
+            })
+            .unwrap_or_else(|| panic!("{repo}:{path} [{slice}] was lost to the selection"));
+        // What the selector named is its own; every other hit was restored.
+        let named = repo == "site" && path == "site/glossary.toml" && slice == "rules";
+        assert_eq!(file["restored"], !named, "{repo}:{path} [{slice}]");
+    }
+}
+
+#[test]
+fn the_model_is_read_back() {
+    let repos = Repos::new();
+    repos.with_method();
+    let output = repos.selected_cut();
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        labeled(&output, "selector:"),
+        "model-mid (verified: model-mid, via claude)"
+    );
+    assert_eq!(labeled(&output, "warnings:"), "none");
+    let manifest: Value =
+        serde_json::from_slice(&fs::read(labeled(&output, "manifest:")).unwrap()).unwrap();
+    assert_eq!(
+        manifest["selector"],
+        json!({"provider": "claude", "requested": "model-mid",
+               "actual": ["model-mid"], "verified": true})
+    );
+
+    // Another model ran: the summary warns and the manifest says so.
+    let wrong = canned(
+        &selecting(&[("site", "site/glossary.toml", "rules")]),
+        &["model-other"],
+    );
+    repos.claude_prints(&wrong);
+    let output = repos.build_selected("schema-and-rules", "site", &["site"], &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        labeled(&output, "selector:"),
+        "model-mid (unverified: model-other, via claude)"
+    );
+    let warnings = labeled(&output, "warnings:");
+    assert!(
+        warnings.contains("model-mid was requested and model-other ran"),
+        "{warnings}"
+    );
+    let manifest: Value =
+        serde_json::from_slice(&fs::read(labeled(&output, "manifest:")).unwrap()).unwrap();
+    assert_eq!(manifest["selector"]["verified"], false);
+    assert_eq!(manifest["selector"]["actual"], json!(["model-other"]));
+
+    // `--strict-model` fails the cut, and nothing is written for it.
+    let before = fs::read_to_string(repos.ledger().join("packets.jsonl")).unwrap();
+    let output = repos.build_selected("schema-and-rules", "site", &["site"], &["--strict-model"]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(stderr(&output).contains("--strict-model"));
+    assert_eq!(
+        fs::read_to_string(repos.ledger().join("packets.jsonl")).unwrap(),
+        before
+    );
+    assert_eq!(
+        fs::read_dir(repos.city.join(".gc/tmp/weforge-packet"))
+            .unwrap()
+            .count(),
+        0
+    );
+}
+
+#[test]
+fn selector_failures_fail_the_cut() {
+    let repos = Repos::new();
+    reconfigure(&repos, "selector_timeout_seconds = 1", "");
+    let fails = |repos: &Repos, label: &str, code: i32, why: &str, output: Output| {
+        assert_eq!(
+            output.status.code(),
+            Some(code),
+            "{label}: {}",
+            stderr(&output)
+        );
+        assert!(
+            stderr(&output).contains(why),
+            "{label}: {}",
+            stderr(&output)
+        );
+        // A failure of the selector says how to cut without it.
+        if code == 1 {
+            assert!(
+                stderr(&output).contains("--no-model"),
+                "{label}: {}",
+                stderr(&output)
+            );
+        }
+        repos.assert_nothing_written(label);
+    };
+
+    // No `claude` on `PATH`: only `git`, `bd` and `gc` are.
+    repos.restart("claude", GROUPS_TABLE);
+    let only = repos.harness.root.path().join("only");
+    fs::create_dir(&only).unwrap();
+    for tool in ["bd", "gc"] {
+        symlink(env!("CARGO_BIN_EXE_weforge-test-double"), only.join(tool)).unwrap();
+    }
+    let git_path = std::env::split_paths(&std::env::var_os("PATH").unwrap())
+        .map(|dir| dir.join("git"))
+        .find(|path| path.is_file())
+        .expect("git on PATH");
+    symlink(git_path, only.join("git")).unwrap();
+    let output = repos
+        .selected_command("formulation", "site", &["site"], &[])
+        .env("PATH", &only)
+        .output()
+        .unwrap();
+    fails(&repos, "no claude", 1, "the selector did not run", output);
+
+    let selected = |items: &[(&str, &str, &str)]| canned(&selecting(items), &["model-mid"]);
+    let cases: Vec<(&str, i32, &str, Reply)> = vec![
+        (
+            "a harness that sleeps past the timeout",
+            1,
+            "timed out after 1s",
+            Reply::Script("sleep 30\n"),
+        ),
+        (
+            "a harness that exits 1",
+            1,
+            "it exited 1",
+            Reply::Script("exit 1\n"),
+        ),
+        (
+            "a harness that prints nothing",
+            1,
+            "it is not JSON",
+            Reply::Script("true\n"),
+        ),
+        (
+            "an error reply",
+            1,
+            "the harness reported an error",
+            Reply::Text(r#"{"type": "result", "is_error": true, "result": "overloaded"}"#.into()),
+        ),
+        (
+            "a result with no JSON",
+            1,
+            "selection.json is not valid",
+            Reply::Text(
+                r#"{"is_error": false, "result": "I could not decide.", "modelUsage": {}}"#.into(),
+            ),
+        ),
+        (
+            "an unknown slice",
+            1,
+            "selection.json is not valid",
+            Reply::Text(selected(&[("site", "docs/site.md", "elsewhere")])),
+        ),
+        (
+            "a path outside its repository",
+            3,
+            "names no tracked file",
+            Reply::Text(selected(&[("site", "../infra/deploy.nix", "rules")])),
+        ),
+    ];
+    for (label, code, why, reply) in cases {
+        repos.restart("claude", GROUPS_TABLE);
+        match reply {
+            Reply::Script(script) => repos.claude_runs(script),
+            Reply::Text(text) => repos.claude_prints(&text),
+        }
+        let started = std::time::Instant::now();
+        let output = repos.build_selected("formulation", "site", &["site"], &[]);
+        assert!(started.elapsed().as_secs() < 20, "{label} was not bounded");
+        fails(&repos, label, code, why, output);
+    }
+}
+
+/// What a `claude` stand-in does in a failure case.
+enum Reply {
+    Script(&'static str),
+    Text(String),
+}
+
+#[test]
+fn extra_patterns_are_searched_mechanically() {
+    let repos = Repos::new();
+    repos.with_method();
+    let mut selection = selecting(&[("site", "site/glossary.toml", "rules")]);
+    selection["extra_dep_patterns"] = json!([READ_BY_MANY]);
+    repos.claude_prints(&canned(&selection, &["model-mid"]));
+
+    let output = repos.build_selected("schema-and-rules", "site", &["site"], &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let manifest: Value =
+        serde_json::from_slice(&fs::read(labeled(&output, "manifest:")).unwrap()).unwrap();
+    // `pkgs` is no target, and its reader is carried as a restored direct item.
+    let files = manifest["files"].as_array().unwrap();
+    let reader = files
+        .iter()
+        .find(|file| file["repo"] == "pkgs" && file["path"] == "module.nix")
+        .expect("the reader in pkgs");
+    assert_eq!(reader["slice"], "outside-readers");
+    assert_eq!(reader["restored"], true);
+    assert_eq!(reader["rank"], 1);
+    assert!(manifest["repos"]["pkgs"]["commit"].is_string());
+    assert!(
+        files
+            .iter()
+            .any(|file| file["repo"] == "site" && file["path"] == "tools/take.sh")
+    );
+    // `infra` holds a reader too, but out of reach: only the flag says so.
+    assert_eq!(manifest["out_of_reach_readers_detected"], true);
+    assert_eq!(
+        labeled(&output, "boundary:"),
+        "out-of-reach incoming readers detected (details withheld)"
+    );
+    let packet = parts_of(&output).concat();
+    assert!(!packet.contains("deploy.nix"));
+
+    // A name nobody reads adds nothing and sets no flag.
+    repos.restart("claude", GROUPS_TABLE);
+    selection["extra_dep_patterns"] = json!(["a_name_nobody_reads"]);
+    repos.claude_prints(&canned(&selection, &["model-mid"]));
+    let output = repos.build_selected("schema-and-rules", "site", &["site"], &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let manifest: Value =
+        serde_json::from_slice(&fs::read(labeled(&output, "manifest:")).unwrap()).unwrap();
+    assert_eq!(manifest["out_of_reach_readers_detected"], false);
+    assert!(manifest["repos"].get("pkgs").is_none());
+    assert_eq!(labeled(&output, "boundary:"), "none");
 }

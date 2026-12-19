@@ -1,444 +1,1273 @@
 # design-desk: design
-Date: 2026-12-19 Slug: design-desk Home: weforge-method Status: derived on 2026-12-19 with the operator in the chair, from the liaison's brief of 2026-12-19 (brief.md in design-desk-packet.txt), on Gemini 4 Carbon in the Gemini app. Reviewed the same day by a model of another family (Claude Opus 5.5 at high effort, run as a subagent of the liaison's session, its model verified from the run's own transcript) against the live repositories: sixteen findings (3 blocking, 6 should-fix, 7 minor), all taken, three of them another way; the review is beside this spec. Approved by the liaison on 2026-12-19 on the triage in "The outside review", which governs wherever this document's body differs from it. The body is revised only where its record of a decision was inexact or where it carried what public text must not.
-Sources read from design-desk-packet.txt at commits 6e074ff7 (weforge-method, carrying skills/derivation/SKILL.md at 6e074ff7), f494d4c7 (weforge-commons), 21434796 (weforge-city), 0526b06f (escapewheel.org, concept source entries/6-interval/), the operator's standing decisions record read at 2026-12-19T17:10:49Z (with store IDs omitted from public text), and Gas City CLI help on 1.5.1+7497.load-once.hook.antigravity-skills.antigravity-session.ready-blockers. Claims not established by the sources are marked [unverified].
+
+Date: 2026-12-19
+
+Slug: design-desk
+
+Home: weforge-method
+
+Status: derived on 2026-12-19 with the operator in the chair, from the liaison's
+brief of 2026-12-19 (the second derivation), in the Gemini app on Gemini 4
+Neon. Reviewed on 2026-12-19 by Claude Opus 5.5 (the run's record shows
+`claude-opus-5-5` on every turn) against the live repositories. Triaged by the
+liaison, who took all twenty findings; the triage's changes are written into
+this text. Approved by the liaison on 2026-12-19.
+
+Sources read at commits 8c38f373 (weforge-method, including
+`skills/derivation/SKILL.md`), f494d4c7 (weforge-commons), 21434796
+(weforge-city), the Gas City CLI help (1.5.1+7497), and the city's standing
+decisions (read 2026-12-19T21:28:11Z); the review read the same commits and the
+city's capacity state. Claims about the repositories, tools or host that these
+sources do not establish are marked [unverified] and gathered under Unverified
+repository claims (for the plan), so that the plan checks each against the
+live system before building.
+
 ## Intent
-Until now, deriving a design in the Gemini app has passed through the liaison's conversation: the liaison tests readiness, cuts the packet, hands it to the operator, takes the exported spec back, runs the cross-family review, triages the findings, revises the spec, and approves it. Because the liaison's discipline serves one item at a time, design work routed through that conversation waits behind every urgent item, proposal, or handover on a busy day, and heavy review and triage turns crowd the foreground conversation kept for the operator's intent.
-This change establishes the design desk: a dedicated, standing background place of its own (weforge-method.design-desk) where the city's change designs proceed without waiting on the liaison's conversation. The desk holds the queue of changes awaiting derived design, tests readiness under part 1 of weforge-method.derivation, cuts packets through weforge-packet (gc weforge-method packet), works directly with the operator from their phone or machines whenever they have a window (and holds quietly with zero unasked gates when they do not), receives returned specs, runs cross-family reviews verified from the harness's run record, triages and revises specs under part 5, and hands finished, triaged specs to the liaison solely for final approval before passing approved specs to the Mayor and closing the brainstorm phase. Each design runs as its own isolated thread in its own directory and state record so attention moves cleanly among designs without blurring context across them, and the desk keeps an outliving, queryable telemetry record of every design session's model, automated input/output volume, review findings, and opportunistic operator limit observations.
-## 2. Decided and proposed
+
+The liaison serves one item at a time so that its conversation stays clear for
+the operator's intent. Until now every change's design has passed through that
+conversation: the liaison judged readiness, cut the packet, handed it to the
+operator, received the returned spec, ran the review by another family, triaged
+the findings and approved the spec. On busy days design waited behind unrelated
+items, and heavy review and triage crowded the conversation kept for intent.
+
+This change moves the operational work of a change's design onto the
+brainstorm hand the Mayor already starts for each change, without building a
+standing desk session, a new daemon or a new store. Each change's brainstorm
+hand judges readiness, cuts and delivers the packet for the Gemini app, waits
+across days without tripping the city's watch, takes back the exported spec,
+runs a review by another family in the background under the city's model
+policy, triages the findings, writes a durable session record as a structured
+comment on the brainstorm phase bead, and sends the finished spec to the
+liaison for approval. The liaison keeps only the approval of the finished spec,
+because a spec binds the city, and the operator works directly with any
+design's hand when they have a window.
+
+## Decided and proposed
+
 ### Decided by the operator before this session
-1. How a design is made, and background execution at a desk of its own (standing decision, kind "how a design is made", given 2026-12-16 and amended 2026-12-19). A design whose principles are settled is made as a derivation-based design session on Gemini in the Gemini app, with the operator; a model of another family reviews the spec against the live repository; and the liaison approves the finished spec. In a pinch, when the operator's window will not open before the design holds up work that waits on it, the same session runs on Babbie as a city hand on Neon through the Antigravity CLI. By the 2026-12-19 amendment, design runs as background work at a desk of its own: a hand that holds the design queue, cuts the packets for the Gemini app, receives what the app returns, runs the review by another family and triages it, and keeps a record of each session's model (Gemini 4 Carbon is tried beside Neon), its cost against the app's limits as the operator sees it, and the review's findings as the measure of quality. The operator works with the desk directly when they have a window. The liaison keeps the approval of a finished spec, since a spec binds the city; a question in a design that no decision of the operator's settles goes to the operator, never answered by the desk's guess. The form of the desk (its model, its brief) is the liaison's to set up. Reason: Neon handles heavy design as well as Fable at no practical cost in the app; derivation from settled principles is done better in one pass; the Anthropic allowance is kept for the Mayor and the liaison; and because the liaison's discipline serves one item at a time, design passing through the liaison's context waits on every busy day, whereas a place of its own lets design proceed in the background without confusing the foreground while the operator and the liaison steer and Gemini does the heavy lifting.
-2. Decisions made in a derivation session (standing decision, kind "the operator's decisions made in a derivation session", given 2026-12-16). A decision the operator makes in a derivation session stands as theirs as the session's spec records it, with the reasons the spec records, without asking the operator afterwards to confirm it or restate its reasons, backed by the derivation instructions and cross-family review checking that the record says no more than the option chosen. Reason: reasons are discussed in detail and articulated in the flow of the session and cannot be reconstructed afterwards, so asking to restate them adds a wait and no knowledge; trust is built into the process.
-3. Derivation method's single home (weforge-method ADR 0046, 2026-12-18, recording the operator's decision of 2026-12-18). No brainstorming skill is built inside the designer's app; the derivation method has one home at weforge-method skills/derivation/SKILL.md (weforge-method.derivation), and whatever carries a design's context to its designer carries that file whole as committed and records its commit. Reason: the method lasts, while the packet is a stopgap transport that read-only repository mirrors will replace, so a skill inside the app would tie the method to the transport being replaced.
-4. Open packet-builder (2026-12-18, recorded in 2026-12-18-packet-builder-design.md). Cut manifested plain-text packets for the Gemini app outside the liaison's context via weforge-packet (gc weforge-method packet). Reason: the Gemini app is a premium allowance the city does not otherwise draw on, derivation in the app uses the operator's time well, and every drift its designs needed correcting for came from context hand-cut packets left out.
-5. Operator's preference on inference-intense work in their loop (standing decision, kind "which model the operator works with on inference-intense work when they are in the loop", given 2026-12-15). When the operator is in the loop on inference-intense work such as drafting a design, they prefer Gemini through the Gemini app's packet workflow; it is a preference for their own loop and chooses no model for work the city does without them. Reason: Gemini runs on its own allowance and spares Claude, the city's tightest pool, and the packet workflow is usable.
-6. Cross-family review verified by run record (standing decision, kind "who reviews a piece of work", given 2026-12-11, and relaxation for routine work only, 2026-12-13; weforge-commons ADR 0040). Every review of a spec, plan, code, or handover is done by a model of another family than its author's, at the tier its kind of work takes, counted as another family's only where the run's own record shows the model that ran rather than the model requested, and routed by capacity like any other work (relaxed for ordinary, routine implementation work on Sol only; complex or critical work—and every spec—gets cross-family review). Reason: a mind of another family checks blind spots of the author's family, and dropping hardcoded provider names gives capacity flexibility.
-7. capacity.toml as single model authority, model tiers, and Antigravity model rules (standing decisions: 2026-12-13 on capacity.toml single authority, premium models for design/brainstorm only, and effort levels; kind "which version of a model", 2026-12-11; kind "the model of the city's runs in Antigravity", 2026-12-08, 2026-12-09, and 2026-12-10; kind "the city's use of the operator's Antigravity subscription (Gemini)", 2026-12-10; kind "whether real design work spends Fable while Claude's meter runs ahead of its pace", 2026-12-05). capacity.toml is the one place that sets which model every kind of work runs on, every provider and every tier, with no override outside it. Premium models (Fable, Astra) are for brainstorm and design work (standard design at high effort; extra-high reserved for meta-level, recursive work such as crafting a skill), while implementation, deliveries, and chores run on heavyweight or smaller models. Every model the city uses is the latest version of its line. Every Antigravity run names its model explicitly (Gemini runs on Neon, never Hydrogen; Claude in Antigravity only if its quota group is separate from Gemini's), and Antigravity usage respects the daily circle's measured reserve and hold window (capacity.toml). Real design work gets Fable when needed even while Claude runs ahead if the week can still level out, judged by the Mayor. Reason: prevents randomized model drift, avoids wasting premium tiers on non-design execution, keeps latest versions automatically, and paces flat-rate subscriptions cleanly.
-8. How the city treats the operator's time, and the operator is not a gate (standing decisions: kind "a deploy, including one that restarts Babbie", 2026-11-16; kind "a question the liaison or the Mayor can settle with confidence", 2026-11-16 and scope 2026-11-17; kind "what the liaison renders as envoy, and what comes to the operator", 2026-11-20; kind "how the city treats the operator's time", 2026-12-09; kind "the operator's answer to an open question in an envoy brainstorm", 2026-12-12; weforge-commons ADR 0015 and ADR 0016). The operator is not a gate on the work: nothing waits on them unless they asked for it or only they hold the answer/hand act; nothing asks for an answer sooner than 24 hours; the city never tracks when they sleep or wake; and engineering "how" questions are settled without putting them to the operator, while real trade-offs of value, project identity, money, public commitments, or acts only their hand can do go to them. Reason: humans and agents work on asynchronous clocks, and the operator's perishable attention goes only to what they alone can give.
-9. Work in motion, no holds, and subscription pacing (standing decisions: kind "work in motion: the fewest arcs at once", 2026-11-18; kind "pacing a subscription's burn", 2026-11-22; kind "what may stop work", 2026-11-28). Capacity is never idled for fewer arcs; within available capacity, finish arcs already in motion before starting new ones, steer burn by order and provider using unwatched work while keeping watched work moving, and stop work only on a real, checkable dependency. Reason: converts flat-rate subscriptions into progress while minimizing fragmented attention and stale holds.
-10. Named sessions in Remote Control on phone, upstream Gas City mechanisms, Rust for programs, and quick fixes (standing decisions: 2026-11-12 in city.toml on --name and --remote-control for phone reachability; kind "a mechanism upstream Gas City already has", 2026-11-17; weforge-commons ADR 0014 on Rust for programs; kind "a quick fix to something that has just landed, found in using it", 2026-11-16; kind "when the liaison starts afresh", 2026-12-14). Named sessions that the operator reaches from their phone start under Gas City with explicit --name and --remote-control arguments; upstream Gas City mechanisms (gc mail send --notify, gc session, agent templates) are used natively rather than rebuilt; programs are written in Rust; and small post-landing refinements dispatch as quick fixes without gating on the operator.
-11. Device security and one-line hand acts (standing decisions: 2026-11-18 / 2026-11-27 / 2026-12-01 key-off restoring that Babbie holds no general SSH key to the operator's devices; 2026-11-29 and 2026-11-30 on single-command file-backed hand acts when a host act needs the operator's device). Babbie never logs into the operator's computers with a general SSH key; where an act needs the operator's hand across devices, it takes the lowest-friction single-step form.
-12. Public text, spelling, serial comma, links, store IDs, no attribution lines, and no frozen-prose tests (standing decisions: kind "the spelling of the operator's public text", 2026-11-27, weforge-commons ADR 0037; kind "the serial comma in WeForge's public text", 2026-12-19; kind "what public text says of the operator", 2026-12-12; kind "what of the craft enters public text", 2026-12-09; kind "where a repository link the city shares points", 2026-12-19; kind "attribution lines in commits and patches", 2026-12-06; 2026-11-19 on no tests freezing prose; kind "a rule in the city's records that binds how work is done", 2026-12-14; weforge-commons ADR 0008 and ADR 0012). Public text uses American English and the serial comma, names changes by slug and never by store ID, states choices in engineering terms without personal details or private material, names no private library books, carries no commit attribution lines, points shared repo links to WeForge rather than GitHub mirrors, and writes no tests that freeze approved prose wording.
+
+1. **A hand per design** (2026-12-19, recorded in the brief and reflected in
+   the 2026-12-19 amendment to how a design is made). Each change's brainstorm
+   hand is that design's desk; no standing desk session is built. Reason: less
+   is better than building more internal machinery; the city already runs each
+   brainstorm in a hand.
+2. **Change designs only** (2026-12-19, in the first derivation). The desk's
+   work is the designs of changes. The daily circle's packet for the Gemini
+   app, and the landing of what comes back, stay where packet-builder designs
+   them. Reason: separation of concerns and of privacy (design never needs to
+   reach into a private repository for the circle's sake), a daily time-tied
+   job kept apart from asynchronous design, and packet-builder's loop left
+   untouched.
+3. **Option D for the cost record** (2026-12-19, in the first derivation). The
+   core workflow asks the operator for no cost input. Returning a spec is only
+   handing back the spec; an absent note on the app's limits is the normal
+   state, not a gap. The record takes what it can gather automatically, and the
+   operator may add a note on the app's limits whenever one catches their eye.
+   Reason: the city cannot act on the app's limit data automatically; it is
+   advisory for the operator's own choice of model, and manual input on every
+   session costs attention and never reaches full compliance.
+4. **The principle of less internal machinery** (2026-12-19, standing
+   decision, kind building internal machinery). Less is better than building
+   more internal machinery. Where the work can be carried on what the city
+   already has (its hands, beads, mail, existing programs and upstream
+   mechanisms), it is carried there; new machinery (a program, a standing
+   session, a store or a state machine) is built only where what exists cannot
+   carry the work, and the design says why. It holds in general and is weighed
+   by its reason, not applied as an absolute rule. Reason: internal machinery
+   is expensive to maintain; everything the city builds must be kept working by
+   its own sessions for its whole life, so a design is weighed by what it
+   serves, how it connects, what it will cost and how long it lives, not by its
+   build alone.
+5. **How a design is made** (standing decision, 2026-12-16, amended
+   2026-12-19). The decision of 2026-12-16, as the record words it: "A design
+   whose principles are settled is made as a derivation-based design session
+   on Gemini 4 Neon in the Gemini app, with the operator. The liaison sends a
+   packet: the background, the operator's decisions with their reasons, the
+   rules the design must obey and the code that enforces them, and the
+   instruction to derive what can be derived and to list every answer that
+   rests on no decision. A model of another family reviews the spec against
+   the live repository; the liaison triages the review and approves the spec.
+   In a pinch, when the operator's window will not open before the design
+   holds up work that waits on it, the same session runs on Babbie as a city
+   hand on Neon through the Antigravity CLI. This replaces the envoy brainstorm
+   on Claude or Fable. Reason: Neon handles heavy design as well as Fable, at
+   no practical cost in the app; derivation from settled principles is the
+   envoy's real work and is done better in one pass; the operator is usually
+   present for the few questions that are theirs; and the Anthropic allowance
+   is kept for the Mayor and the liaison."
+
+   The amendment of 2026-12-19, which leaves the rest standing, moves the work
+   to a desk of its own that cuts the packets, receives what the app returns,
+   runs and triages the review by another family, and records each session's
+   model, its cost against the app's limits as the operator sees it, and the
+   review's findings as the measure of quality; the operator works with the
+   desk directly when they have a window; the liaison keeps the approval of a
+   finished spec, since a spec binds the city; and a question in a design that
+   no decision of the operator's settles goes to the operator, never answered
+   by the desk's guess. Reason: the liaison's discipline serves one item at a
+   time, so design passing through the liaison's context waits on every busy
+   day; given a place of its own, design proceeds in the background without
+   confusing the foreground while Gemini does the heavy lifting.
+6. **The operator's decisions made in a derivation session** (standing
+   decision, 2026-12-16). A decision the operator makes in a derivation session
+   stands as theirs as the spec records it, with its recorded reasons, without
+   later confirmation or restatement; the review by another family checks that
+   the record says no more than the option chosen. Reason: reasons are
+   articulated in the flow of the session and cannot be reconstructed
+   afterwards; trust is built into the process.
+7. **Who reviews a piece of work** (standing decision, 2026-12-11;
+   weforge-commons ADR 0040). Every review of code, a plan, a spec or a
+   handover is done by a model of another family than its author's, at the
+   tier its kind of work takes, routed by capacity, and counts as another
+   family's only where the run's own record shows the model that ran rather
+   than the model requested. Reason: a mind of another family catches blind
+   spots; dropping a single named provider gives flexibility in managing
+   capacity and removes a special rule.
+8. **How the city treats the operator's time** (standing decision,
+   2026-12-09). Nothing the city asks of the operator needs an answer sooner
+   than 24 hours, and the city never tracks when they are awake or asleep.
+   Reason: humans and agents work on different time frames, and that
+   asynchrony is fundamental.
+9. **The operator's answer to an open question in an envoy brainstorm**
+   (standing decision, 2026-12-12, narrowed by the 2026-12-19 amendment). The
+   24-hour hold on spec approval is waived: the liaison approves once the
+   review by another family has come back and been triaged. For design-desk,
+   the 2026-12-19 amendment narrows open questions so that a question in a
+   design that no decision of the operator's settles reaches the operator and
+   is never answered by a guess. Reason: waiting on approval loses work time;
+   for design questions, a desk's guess must not stand in for the operator's
+   intent.
+10. **A mechanism upstream Gas City already has** (standing decision,
+    2026-11-17). Upstream Gas City is WeForge's anchor. Native is the default,
+    and a deviation needs a good reason, recorded; existing rebuilds revert
+    consciously after review. Reason: native mechanisms need no maintenance by
+    WeForge, match what upstream users expect, and avoid unjustified
+    divergence.
+11. **Work in motion: the fewest arcs at once** (standing decision,
+    2026-11-17, replaced 2026-11-18) **and what may stop work** (standing
+    decision, 2026-11-28). Capacity is never left idle; within that, finish
+    active arcs before starting new ones. The city has no holds: only a real
+    dependency stops work, recorded so that every wait names something
+    checkable. Reason: convert subscriptions into progress while keeping
+    attention whole and avoiding stalls from holds that outlive their reasons.
+12. **Single model authority, public text and test style** (standing
+    decisions: 2026-11-19 no frozen-prose tests; 2026-11-27 American English and
+    weforge-commons ADR 0037; 2026-12-11 latest model version; 2026-12-12
+    public text carries engineering reasons only, never personal details;
+    2026-12-13 `capacity.toml` is the one place that sets models; 2026-12-19
+    serial comma; weforge-commons ADRs 0006, 0008 and 0012). Public text uses
+    American English and the serial comma, names changes by slug and never by
+    store ID, carries no private material or personal details, puts no model
+    override outside `capacity.toml`, and adds no test that freezes prose
+    wording.
+
+Two decisions given after the derivation session and before this spec was
+filed bear on it, and the spec follows them:
+
+13. **A question in a design that only the operator can answer** (standing
+    decision, 2026-12-19 23:15Z). Such a question waits for the operator's word
+    with no deadline: it is made ready in the queue with the hand's
+    recommendation, and the operator takes it when they come. It does not pass
+    on the operator's silence under weforge-commons ADR 0016. Only that design
+    holds. Where it holds up waiting work, the pinch route of how a design is
+    made (2026-12-16) releases it: the design is derived in the city, its
+    answers are labeled as answered from silence, and they come to the operator
+    afterwards to correct. Reason: nothing is decided in the operator's name by
+    their silence, and no clock runs on them (the queue is the buffer); with a
+    hand per design the cost of waiting is contained to the one design, and the
+    pinch route releases the one case that would hurt.
+14. **The model of a design in the Gemini app** (standing decision, 2026-12-19
+    23:20Z). The trial of Gemini 4 Carbon beside Neon is concluded: designs in
+    the Gemini app run on Gemini 4 Neon, as the decision of 2026-12-16 says, and
+    Carbon is used only where specific evidence justifies it. Reason: Neon is
+    the more refined, post-trained version of Carbon, which is bigger, rougher
+    and more expensive; on the paired trial of 2026-12-19 the two reached the
+    same design, with Neon's tighter, more robust where things fail, and more
+    honest about what it could not see.
+
 ### Decided by the operator in this session
-#### Decision 1: Scope of the design desk
-* Question put:Does the design desk handle only change designs, or does it also handle the Gemini-app packet cut and landing for the daily crafting circle?
-What makes this the operator's is that it trades operational consolidation against keeping a daily, time-tied job apart from an asynchronous queue, two things that differ in what is wanted rather than in technical fact.
-* Options, as put:
-   * Option A (Recommended): Change designs only. The desk holds and runs only the city's design derivations. The daily crafting circle's morning formulation packet (weforge-packet build --kind formulation --dest sigil-workings) and the landing of what returns stay with the circle and the liaison as packet-builder designs them.
-   * Gains: Preserves clean separation of concerns and privacy boundaries—a public-facing engineering queue desk never needs --allow-private reach into a private repository, and an asynchronous background queue never mixes with a daily, time-tied job. It also keeps packet-builder Part 2a's recipe-retirement loop untouched.
-   * Costs: You still touch two places across your week for Gemini-app transport—the circle/liaison in the morning for formulation, and the design desk during windows for engineering specs.
-   * Option B: All Gemini-app packet work (change designs + daily circle formulation packets and landings). The desk cuts the morning formulation packet and lands what comes back from the app, in addition to running change designs.
-   * Gains: Every Taildrop packet to your phone and every Docs plain-text return from the Gemini app goes through one desk and one habit, and all Gemini-app model/limit tracking sits in a single ledger.
-   * Costs: Couples a time-tied daily practice to an asynchronous background engineering desk, requires granting the design desk reach into allow-listed private sigil-workings paths and active-working state, and splits the morning circle across an extra session crossing before crafting begins.
-   * Choice: Option A (A.).
-   * Reason: The operator chose the recommendation without giving a separate reason of their own; the reason recorded is the recommendation's, its gains as put: separation of concerns and the privacy boundary (the desk never needs private reach), a daily, time-tied job kept apart from an asynchronous queue, and packet-builder's recipe-retirement loop left untouched.
-   * Since the session: Nothing changed.
-#### Decision 2: Operator input to the Gemini app cost record
-   * Question put: Initially put with three options (Option A: one optional short line on return, never gating review, recording "unreported" when omitted; Option B: one required check and short reading on every return, non-blocking if skipped; Option C: structured categorical tag on every return). After the operator observed that manual human input on every session should not be part of the core workflow because cost data for the app is advisory telemetry that the city cannot use automatically and manual per-session reporting will never reach full compliance, a fourth option capturing that distinction was put:
-Option D was put as follows.
-   * Options, as put:
-   * Option A (Recommended in first prompt): One optional short line on return, never gating review. The spec's Status: line already records the model it ran on. When you hand the exported spec back to the desk, you add one short free-text note only when you notice or check something in the app (for example, clean, slow, warning banner, throttled, capped, or any counter/percentage the app UI shows, plus any mid-session asks not already in the spec); if you give only the spec, the desk records cost_note: "unreported" (meaning no limit friction noticed or checked) and proceeds immediately into cross-family review without prompting you or waiting.
-   * Option B: One required check and short reading on every return, still non-blocking if skipped. On every return, you check the app's usage/limit display and pass one short line with the spec (whatever reading or status the app shows, or no meter shown if the app exposes none until a warning). If a spec arrives without that line, the desk starts the review immediately anyway and asks once in its reply so you can supply it asynchronously if you still have it.
-   * Option C: Structured categorical tag on every return. You pass one tag from a small fixed scale with each returned spec (for example none / notice / near-cap / capped, plus optional text), defaulting to unreported if omitted so review never waits.
-   * Option D (Put after operator's framing): Automatic telemetry + purely opportunistic limit notes, outside the core workflow. Core workflow requires zero cost input from the operator: returning a spec is strictly handing back the spec; the desk never asks for a cost reading, never reminds the operator, and treats an absent limit note as the normal state (limit_note: null), not an "unreported" gap; alongside automatic telemetry, an opportunistic note hook lets the operator log a limit event with a timestamp against a session or day whenever one catches their eye.
-   * Choice: Option D (Yes to option D.), and the operator recorded that this session ran on Gemini 4 Carbon (For this session, I chose Carbon.).
-   * Reason: As the operator stated (restated strictly in engineering and operational terms): manual human reporting on every session does not belong in the core workflow because the city cannot act on Gemini-app limit data automatically; the data is advisory telemetry to inform the operator's discretionary choice of model, so automatic telemetry should be collected wherever cheap while manual human input—which is costly in attention and never achieves 100% compliance—stays optional and opportunistic outside the core return path.
-   * Since the session: Nothing changed.
+
+1. **App-first route even with no open operator questions**
+   - Question put: none put as a formal choice. After the initial grounding,
+     the operator corrected the routing assumption carried from
+     `skills/derivation/SKILL.md` part 1, which routed designs with no open
+     operator question to run alone in the city.
+   - Options, as put: none put formally.
+   - Choice: a design goes to the Gemini app whenever the operator can carry
+     it, even when no open question is the operator's. A design is derived
+     alone in the city only in a pinch, when it holds up waiting work and the
+     operator's window will not open in time.
+   - Reason: the Gemini app costs the city nothing and the operator's part is
+     mostly passive, while a derivation in the city burns the city's tokens
+     (Antigravity is over its quota).
+   - Since the session: nothing changed.
+2. **Background execution of reviews by another family**
+   - Question put: none put as a formal choice. After the initial grounding
+     proposed running the review's command in a foreground call inside the
+     hand's turn, the operator corrected that mechanism.
+   - Options, as put: none put formally.
+   - Choice: run the review in the background and let its exit wake the hand.
+   - Reason: reviews take longer than a foreground command allows.
+   - Since the session: nothing changed.
+3. **The reviewer taken from the review's route**
+   - Question put: none put as a formal choice. The operator set the rule for
+     choosing the reviewer during the grounding's confirmation.
+   - Options, as put: none put formally.
+   - Choice: take the reviewer from the review group's current route, skipping
+     the author's family. If the hand revises a spec beyond the findings, the
+     second review excludes the hand's family as well.
+   - Reason: the meters are the Mayor's to judge.
+   - Since the session: the triage binds the rule to the city's model policy,
+     which replaces the review group's route as the place a reviewer is routed
+     from (Design, section 5). The rule's substance (route first, the author's
+     family skipped, the meters the Mayor's) is unchanged.
+4. **A structured bead comment weighed before a new file store; the
+   publicity of notes on the app's limits**
+   - Question put: none put as a formal choice. The initial grounding
+     contrasted keeping the session record on the brainstorm bead with a new
+     city-local file under `<city>/.gc/`, on the assumption that raw notes on
+     the app's limits might be private.
+   - Options, as put: none put formally; the grounding contrasted bead and spec
+     storage with a new city-local append-only file.
+   - Choice: weigh a structured comment on the brainstorm bead for the session
+     record before any new file store, by the smallest-change test; notes on
+     the app's limits are not private.
+   - Reason: less internal machinery (the smallest-change test), and notes on
+     the app's limits carry no privacy restriction that would force them out of
+     the city's store.
+   - Since the session: nothing changed.
+
 ### Proposed by this design
-   1. Home in weforge-method, with city wiring in the city repository. Deliver the desk's agent definition (agents/design-desk/), Rust state/telemetry CLI (weforge-desk, exposed as gc weforge-method desk), pack skill (skills/design-desk/SKILL.md), tests, documentation updates, and ADR in weforge-method, plus the named-session patch and routes entry in <city>/city.toml and <city>/capacity.toml (and any host Taildrop helper rule in pentaxis93-nix-config / weforge-infra if rootless packet staging to Taildrop is needed [unverified]).
-   2. A Gas City–managed named session in Remote Control (design-desk). Declare weforge-method.design-desk at scope = "city" with wake_mode = "fresh" in weforge-method, and configure it in <city>/city.toml like mayor and liaison with args = ["--name", "design-desk", "--remote-control", "design-desk"]. This is the sole session form on Babbie that is both woken automatically by gc mail send --notify from the Mayor, liaison, or watchdog/orders and directly reachable by the operator from their phone and machines via Remote Control.
-   3. Model and effort from capacity.toml (heavyweight orchestration, never spending premium Fable on queue mechanics). The desk does not invent designs itself (Gemini in the app, or a pinch-route city hand, does the derivation); the desk performs readiness checks, weforge-packet invocation, review dispatch, finding verification against live files, and spec revision to triage. Under the 2026-12-13 standing decisions (capacity.toml single authority; premium models reserved for brainstorm/design; orchestration and review at heavyweight), the desk runs on Claude Code (required for --remote-control phone reachability) at capacity.toml's heavyweight tier (claude-opus-5-5, effort high, subagents on claude-sonnet-5-5), resolved from capacity.toml with zero hardcoded model IDs in weforge-method. Cross-family reviews of Gemini-derived specs run in print mode via weforge-method.harnesses on a non-Google family (codex heavyweight gpt-6.2-sol when Claude's meter is ahead of pace, or claude heavyweight claude-opus-5-5 when Claude has room, routed by capacity.toml and the live capacity card).
-   4. Interval architecture (EACH NOTE DISTINCT): per-slug thread directories and single-thread take-up. A Rust tool weforge-desk (gc weforge-method desk) manages <city>/.gc/weforge-desk/:
-   * threads/<slug>/thread.toml (state machine, phase bead pointer, home repo, route, active packet ID, branch/worktree path, timestamps) and threads/<slug>/ artifacts (brief.md, returned-spec.md, review.md, triage.md);
-   * sessions.jsonl (append-only session telemetry ledger: packet ID, input bytes/est. tokens, app model from Status:, output bytes/est. tokens, [unverified] count, Mid-session asks count, review model verified from run record, review verdict and finding counts by severity and triage disposition, cycle timestamps);
-   * limit-notes.jsonl (append-only opportunistic operator limit observations, linked to <slug> or standalone by timestamp, completely outside the core return path). The desk holds at most one design thread in_hand in its active context at a time (desk take-up <slug> / desk set-down <slug>), taking fresh starts (wake_mode = "fresh") between heavy review/triage turns so one design's repository readings and findings never smear into another's.
-   5. Clean crossings with Mayor, liaison, and operator.
-   * Opening & queue intake: Dispatch stays the Mayor's. When the Mayor opens a change whose brainstorm is a design to derive, the Mayor creates the epic and phase:brainstorm bead as CONTRIBUTING.md specifies, assigns or charges phase:brainstorm to design-desk, and sends gc mail send design-desk --notify naming the slug. (For the three changes currently waiting at briefed—operator-state, evocative-channels, and change-path—the Mayor re-points their brainstorm charges to design-desk at cutover.)
-   * Readiness & packet cutting: The desk tests part 1 of weforge-method.derivation. If principles are unsettled, it mails liaison --notify returning the shaping question and sets the thread waiting_principles (no packet cut). Once packet-builder Part 2b is live, the desk cuts packets exclusively via gc weforge-method packet build (with --dest <home-repo>, never --allow-private for public homes, and zero --allow-private sigil-workings since scope is change designs only). Before Part 2b lands, no manual ad-hoc packet format is invented: design-desk lands after or alongside packet-builder Part 2b, making packet-builder Part 2b a dependency of live packet cutting at the desk.
-   * Transport to and from the operator: Ready packets are staged in <city>/.gc/weforge-desk/outbox/<slug>/ (and pushed to Taildrop if a non-interactive host drop rule is configured, or fetched/dropped on demand when the operator opens a window—never paging or gating the operator when they have no window). Returned specs arrive either by the operator dropping/pasting or naming a path/Drive-exported plain-text file in the design-desk Remote Control chat, or via an inbox directory <city>/.gc/weforge-desk/inbox/ watched by the city's wake/patrol order which mails design-desk --notify on file arrival.
-   * Triage, liaison approval, and close: After cross-family review, the desk checks every finding against the live repository (part 5), writes the triage table and revises the spec on <slug>'s branch in <home>, logs misses via gc weforge-method packet audit / miss add, and mails liaison --notify with the slug, branch/commit, triage summary, and Answered from silence / For the operator pointers. Where a triage finding requires an operator decision that no record settles, the desk puts it directly to the operator (never guessing). Once the liaison verifies/approves and replies gc mail send design-desk --notify recording approval of that commit, the desk writes the approval on phase:brainstorm, updates the epic's brief to match, closes phase:brainstorm with the spec's commit in the reason, and mails mayor --notify so planning starts immediately.
-## 3. Design
-### 3.1 Home and boundary
-The change's home is weforge-method.
-Reason: By weforge-commons ADR 0003 (one home per change, where most of the change lands) and weforge-method's role holding agents/liaison/, agents/hand/, skills/derivation/, weforge-item, and weforge-packet, the desk's agent template, prompt, skill, and Rust state/telemetry CLI are general methodology mechanics reusable by any WeForge city. City-specific wiring—patching weforge-method.design-desk into Remote Control, adding its capacity routing entry, and any Babbie host file/inbox path—lives in <city>/city.toml and <city>/capacity.toml (and pentaxis93-nix-config / weforge-infra only if a host service or sudoers rule for Taildrop is added). Nothing in weforge-method names Babbie, private repositories, store IDs, or hardcoded model IDs.
-### 3.2 Session kind, lifecycle, wake, and operator reachability
-design-desk is a Gas City–managed named city-scope agent session, declared in weforge-method at agents/design-desk/agent.toml and agents/design-desk/prompt.template.md (registered in pack.toml [unverified] exact pack.toml agent-registration syntax, matching agents/liaison/agent.toml), and patched in <city>/city.toml:
-```toml
-# agents/design-desk/agent.toml (in weforge-method)
-description = "The city's standing design desk: holds the design queue, cuts packets, works with the operator in windows, runs cross-family spec reviews, and triages findings"
-scope = "city"
-work_dir = ".gc/agents/design-desk"
-wake_mode = "fresh"
 
-[env]
-CLAUDE_CODE_DISABLE_AUTO_MEMORY = "1"
-```
+1. **No new program, standing session or store.** Carry the whole design
+   workflow on what the city has: the Mayor's brainstorm hand
+   (`weforge-method.hand`), a new pack skill (`weforge-method.design-desk`),
+   the existing packet builder and Taildrop, the existing Google Drive
+   connector, a detached background run of the existing harnesses under the
+   city's model policy with `gc mail send --notify` on exit, `gc mail send
+   --notify` for approval, and a structured `Design session record` comment on
+   the `phase:brainstorm` bead.
+2. **One wait the existing wait record carries, and the sweep's existing
+   pass-over honoring it.** A brainstorm hand's wait on its owner or on the
+   liaison is one key in the `weforge.wait.*` record that `src/wait.rs` owns,
+   written by `gc weforge-method wait` and passed over by the sweep where it
+   already passes over a proposal that waits for its owner. A wait on a
+   background run is the bead `blocked` with a due time. The plan tries
+   upstream's `gc session pin` and `gc session wait --on-beads` first.
+3. **A `Works: alone` charge that the operator can still enter.** Charge a
+   design's brainstorm hand `Works: alone` so it cuts and delivers the packet
+   at once, without waiting for the operator to open it in Remote Control, and
+   amend the hand's prompt so the operator can still speak to it there and give
+   it decisions or a returned spec, and so a hand restarted while its bead
+   waits finds the bead it holds.
+4. **The hand and the reviewer on the city's model policy.** The hand runs at
+   what the policy gives its kind; the reviewer's model and effort come from
+   the policy, and the hand chooses only the reviewer's provider, by family.
+   The design proposes, for the operator's table, a lighter tier for a hand
+   that coordinates while the app designs (For the operator).
+5. **A clear contract for derivation-desk.** Specify what derivation-desk must
+   change in `skills/derivation/SKILL.md` without editing that skill here.
 
-And in <city>/city.toml:
-```toml
-[[patches.agent]]
-name = "weforge-method.design-desk"
-# Model and effort come from capacity.toml's routes.toml include once wired,
-# matching mayor and liaison at heavyweight high effort.
-option_defaults = { model = "claude-opus-5-5", effort = "high" }
-args = ["--name", "design-desk", "--remote-control", "design-desk"]
-```
+## Design
 
-Why this form is uniquely determined by the constraints:
-   1. Woken automatically (Requirement 4): The brief establishes that Gas City–managed named sessions are woken by gc mail send <alias> --notify, whereas a hand-started tmux claude --remote-control session is not woken by mail. A desk that cannot be woken goes dark when a review finishes, a new change opens, or an approval returns.
-   2. Phone and machine reachability (Requirement 3): Like mayor and liaison in city.toml, passing args = ["--name", "design-desk", "--remote-control", "design-desk"] registers every fresh incarnation in Claude Code Remote Control under the stable name design-desk, so the operator opens design-desk directly from their phone or workstation whenever they have a window without running /rc or /rename.
-   3. Who starts and restarts it (Principle: Dispatch is the Mayor's): Gas City's controller starts and supervises the named session under the city configuration the Mayor operates; the liaison never starts or closes sessions. Like the liaison (standing decision of 2026-12-14), design-desk runs with wake_mode = "fresh" and requests its own fresh restart at clean thread boundaries (when no thread is in_hand) so context never degrades across designs.
-### 3.3 Model and effort (desk and reviewers)
-   1. The desk's own session model:
-   * Provider: claude (required because --remote-control phone access is a Claude Code capability on Babbie, matching mayor and liaison in city.toml).
-   * Class and effort: heavyweight at high effort (claude-opus-5-5, with CLAUDE_CODE_SUBAGENT_MODEL = "claude-sonnet-5-5" inherited from [providers.claude] in city.toml), governed by <city>/capacity.toml.
-   * Reason: Under the operator's standing decisions of 2026-12-13, capacity.toml is the single authority for every session's model, and premium (Fable / Astra) is reserved strictly for brainstorm/design authorship, never orchestration or chores. At the design desk, Gemini in the app (or a pinch-route hand) authors the spec; the desk performs readiness checks, packet-tool invocation, cross-family review dispatch, live-repository verification of review findings, and spec revision to triage. heavyweight (Opus 5.5 at high) gives strong engineering judgment for part 1 readiness and part 5 finding verification without burning Fable's scarce sub-cap ([meters."claude:Fable"]), and delegates mechanical file scans to Sonnet subagents or weforge-packet.
-   2. The cross-family spec reviewer's model:
-   * When a spec is derived in the Gemini app (on Gemini 4 Carbon or Gemini 4 Neon, Google family), its review under weforge-commons ADR 0040 and skills/derivation/SKILL.md part 4 must run on a non-Google family (codex OpenAI family or claude Anthropic family) at the heavyweight tier ([groups.review] in capacity.toml: min = "heavyweight", max = "heavyweight").
-   * Capacity-aware routing: Before launching a review, the desk reads gc weforge-method capacity (or resolves through weforge-policy once model-policy lands [unverified] exact CLI subcommand). When Claude's meter is projected ahead of pace (as at 104% in the brief's snapshot while Codex is at 74%), the desk runs the review on Codex heavyweight (gpt-6.2-sol at [groups.review]'s configured effort in capacity.toml) in read-only print mode via weforge-method.harnesses (codex exec -s read-only ... </dev/null). When Codex is near its wall and Claude has room, it runs on Claude heavyweight (claude-opus-5-5) in print mode (claude --print ... </dev/null) in a fresh subprocess context separate from the desk's own session (satisfying the 2026-12-04 review-independence decision: separate session and context, different family from the Gemini author).
-   * If a pinch-route hand ever authored a spec on a non-Gemini family, the desk picks a reviewer of a family other than that author's by the same table. Every review verifies the actual model from the harness's run output before counting it (ADR 0040).
-### 3.4 Interval architecture: queue, isolated threads, and state (weforge-desk)
-Taking Interval's figure (separatio: each element standing intact and legible in its own space, neither smeared together nor forced away, nine bars lit one by one), the desk never holds two designs in active working memory at once and never relies on conversation history to remember where a queue item stands.
-A new Rust binary weforge-desk (src/bin/desk.rs, module src/desk/, exposed as gc weforge-method desk) owns the desk's persistent store at <city>/.gc/weforge-desk/ (outside git and outside /var/mnt/scratch/ so weforge-close sweep never deletes it):
+### 1. Home and scope
+
+The change's home is weforge-method, because most of the change lands there:
+the new design-desk skill; changes to `agents/hand/prompt.template.md`,
+`agents/liaison/prompt.template.md`,
+`template-fragments/weforge-method-mayor.template.md`,
+`skills/handover/SKILL.md` and `skills/packet/SKILL.md`; and the wait record's
+one new key in `src/wait.rs` and `gc weforge-method wait`, honored by the
+sweep in `src/wake.rs` (weforge-commons ADR 0003). Companion changes land in
+weforge-city (`AGENTS.md`, and host or city configuration only if the plan
+finds the Drive connector or the Taildrop target needs it) and in
+weforge-commons (`CONTRIBUTING.md`).
+
+Scope and the public-only boundary (requirement 8): design-desk handles change
+designs only; the daily circle's formulations stay with the liaison and
+packet-builder. Every packet sent to the Gemini app carries public tracked
+source only, and every spec derived through the app is public. A change whose
+design needs private source (such as weforge-infra or weforge-internal, whose
+specs stay private under weforge-commons ADR 0006) sends no private source to
+the Gemini app: it runs inside the city on Babbie, reading live checkouts, or
+uses the app only where public source alone suffices. This keeps requirement
+8, weforge-commons ADR 0006 and weforge-method ADR 0048 without widening
+private reach.
+
+### 2. Opening, the hand's charge and model, readiness and route
+
+**Opening the change (the liaison to the Mayor).**
+
+- When a change's principles are settled in the operator's conversation, the
+  liaison writes the handover (`weforge-method.handover`) and mails `mayor`
+  with `--notify`, carrying the change's public brief, the operator's
+  decisions with dates and reasons, and a note only if the design is already
+  in a pinch.
+- The Mayor opens the epic and the phase beads (`phase:brainstorm`,
+  `phase:plan`, `phase:build`, and `phase:deploy` where needed) in the city's
+  scope.
+- The Mayor sends the liaison no routine mail that the brainstorm hand is
+  ready. The packet reaches the operator by Taildrop and the hand's Remote
+  Control name is fixed by its slug, so such a mail would only wake the liaison
+  for progress news. The Mayor mails the liaison at opening only where there is
+  no room to open the brainstorm or the handover conflicts with the city's
+  state.
+
+**The brainstorm's gate and the hand's model.** The hand runs at what the
+city's model policy gives its kind; this spec sets no tier for it. In a table
+that holds `[policy]`, `gc weforge-method hand` takes a brainstorm hand's kind
+from its bead's phase (`brainstorm` is `design`). Until the policy takes
+effect, rig hands run on the city's default model. The Mayor's brainstorm gate
+follows the model the hand actually runs on: it reads the meter of that
+provider and tier, whatever it is.
+
+A hand that coordinates while the app does the heavy design may not need the
+design kind's tier. The design proposes a lighter tier (heavyweight) for such
+a hand, for the operator's table, with its reason: the heavy work runs in the
+app, and the Anthropic allowance is kept for the Mayor and the liaison
+(2026-12-16). Until the table says so, it is reached only by the Mayor's
+one-tier move at the start (`gc weforge-method hand … --move down --reason
+<text>`) where the Mayor judges it right. `capacity.toml`'s `brainstorm_cost`
+and its schema are unchanged.
+
+**Charging the brainstorm hand.** The Mayor writes the charge record on the
+`phase:brainstorm` bead in the city's scope:
+
 ```text
-<city>/.gc/weforge-desk/
-├── desk.lock
-├── active.json                  # null or { slug, taken_up_at, session_id }
-├── sessions.jsonl               # append-only per-derivation-run quality & volume telemetry
-├── limit-notes.jsonl            # append-only opportunistic operator app-limit notes
-├── inbox/                       # drop folder for plain-text exported specs (<slug>.md or raw export)
-├── outbox/                      # staged packets ready for operator window (<slug>/<packet-id>-packet.md)
-└── threads/
-   └── <slug>/
-       ├── thread.toml          # authoritative per-design state & pointers
-       ├── brief.md             # public brief extracted from epic / handover
-       ├── decisions.md         # any pre-session operator decisions gathered from beads
-       ├── returned-spec.md     # raw plain-text spec as returned from the Gemini app
-       ├── review-report.md     # raw cross-family review output with verified model header
-       └── triage.md            # finding-by-finding verification against live files
+Charge for <alias>
+Works: alone
+Charge: below
+Design-desk brainstorm for <slug> (home: <repo>). Follow `weforge-method.design-desk`.
+The change's public brief and the operator's decisions are on the change's epic in the city's scope.
 ```
 
-#### Per-thread state machine (threads/<slug>/thread.toml)
-Each design thread stands in exactly one explicit state:
-   1. queued: Brainstorm phase bead assigned/mailed to design-desk; waiting readiness check.
-   2. waiting_principles: Part 1 test found unsettled principles; returned to liaison by mail; holds until liaison mails updated brief/decisions.
-   3. ready_to_cut: Principles settled and route determined (operator_chair, alone_change, or alone_pinch), waiting packet cut (or waiting packet-builder Part 2b if not yet configured).
-   4. packet_ready: Packet cut via weforge-packet and staged in outbox/<slug>/; waiting asynchronously for an operator window (zero alert/gate unless operator asked for notification). If route is alone_change or alone_pinch, skips packet_ready and requests Mayor hand dispatch or runs pinch derivation as Section 3.6 specifies.
-   5. in_app: Operator has taken the packet into a Gemini app session; waiting spec return (or mid-session source ask).
-   6. spec_returned: Returned spec captured in threads/<slug>/returned-spec.md; ready for automatic telemetry extraction and cross-family review.
-   7. in_review: Cross-family review subprocess running or completed; ready for part 5 verification against live repositories.
-   8. waiting_operator_triage: Review or spec (For the operator) surfaced a genuine operator question that no standing or prior decision settles; waiting the operator's next window (never guessed).
-   9. waiting_liaison_approval: Spec revised to verified triage and committed on <slug>'s branch in <home>; mail sent to liaison --notify; waiting liaison approval mail.
-   10. approved: Liaison approved commit <sha>; epic brief updated, phase:brainstorm closed with <sha>, Mayor notified; thread archived/closed.
-#### Single-note focus rule (desk take-up / desk set-down)
-Matching weforge-item's discipline (item take-up refuses a second item in hand, exit 3), gc weforge-method desk take-up <slug> sets active.json to <slug> and prints only <slug>'s thread.toml and pointers. It refuses with exit 3 if another <other-slug> is currently in hand until desk set-down <other-slug> --state <state> [--note <text>] releases it.
-When the desk finishes a heavy turn on <slug> (such as verifying an eighteen-finding review against live checkouts and revising a spec) and another slug in the queue needs review or triage next, the desk sets <slug> down, checks desk boundary (confirming active.json is empty), and triggers a fresh start before taking up the next slug. Attention lights one bar at a time; zero context bleeds from one design into the next.
-#### Subcommands of weforge-desk (gc weforge-method desk)
-```text
-weforge-desk --version
+- **Why `Works: alone` and not `Works: with a person`.** A `Works: with a
+  person` hand stops at its prompt's step 2 and waits for the person to speak
+  before reading what the charge names, and the Mayor answers no permission
+  prompt in it. A design's hand must read the handover, check readiness, cut
+  the packet and deliver it as soon as it starts, so that the packet already
+  waits when the operator's window opens. `Works: alone` gives that start and
+  lets the Mayor answer routine prompts in unattended steps, while the hand
+  stays an interactive session the operator can open by name (`<slug> · <rig>`
+  or `<slug> · city`) in Remote Control.
+- **The operator's entry into a hand that works alone.** The hand's prompt
+  today says a hand that works alone records no decision as the operator's and
+  tells the operator nothing. The change amends it: where the operator enters
+  a hand's session directly (a design's hand in Remote Control, say), the rule
+  on what crosses applies to what they give there. The hand works with them,
+  takes a returned spec or an answer to an open question, and records on the
+  phase bead, with its reason, each decision they give in that session.
+- **A restarted hand finds the bead it holds.** The hand's first step is
+  `gc hook --claim --json`, and a hand's hook takes ready work only; a bead
+  whose status is `blocked` is not ready. A hand restarted while its design
+  waits would therefore find nothing and say it waits for its charge. The
+  change amends the prompt's step 3: when the claim returns no bead, the hand
+  checks the city's scope, and its rig's where it runs in a rig, for a bead
+  assigned to its alias that is in progress or blocked. Finding one, it reads
+  it whole with its comments, states in one line which charge it holds and
+  which wait, and idles without repeating finished steps, such as cutting the
+  packet again.
+- **The Mayor assigns and starts.** The Mayor assigns the `phase:brainstorm`
+  bead to `<alias>` and starts the hand with `gc weforge-method hand <rig|city>
+  <slug> [--repo <path>] --no-attach`.
 
-gc weforge-method desk init [--city <path>]
-gc weforge-method desk list [--all] [--json] [--city <path>]
-gc weforge-method desk start [--city <path>]
-gc weforge-method desk boundary [--city <path>]
+**Rig hands and city hands.** Claude opens Remote Control under `<slug> ·
+<rig>` or `<slug> · city`; the phone handover uses Claude until access to a
+city-launched Codex thread is verified (`commands/hand/help.md`). Today rig
+hands run on Claude, and `city.toml` patches every city hand onto Codex, so a
+change homed in a repository no rig holds cannot be reached from the phone.
+Until the model policy takes effect, the brainstorm for such a change runs in
+a rig hand: the Mayor chooses the rig, and the design is staged on a branch
+there. No new mechanism is built for it. This is temporary: once the policy
+lands, a hand's provider comes from the table (a `Works: alone` charge takes
+the kind's provider, and a `Works: with a person` charge takes Claude), and
+the staging is no longer needed. Whether a Codex hand has the Drive connector
+stays [unverified].
 
-gc weforge-method desk enqueue --slug <slug> --home <repo> [--bead <phase-bead-id>] \
- [--route <operator-chair|alone-change|alone-pinch>] [--priority <0-4>] [--brief <file>] [--city <path>]
-gc weforge-method desk take-up <slug> [--city <path>]
-gc weforge-method desk set-down <slug> --state <state> [--note <text>] [--city <path>]
+**Readiness and route** (in the hand, by `skills/design-desk/SKILL.md`):
 
-gc weforge-method desk record-packet <slug> --packet-id <id> --packet-path <path> \
- --manifest <path> [--city <path>]
-gc weforge-method desk ingest-spec <slug> --file <path> [--app-model <name>] [--city <path>]
-gc weforge-method desk record-review <slug> --report <path> --reviewer-model <verified-id> \
- --verdict <approvable|approvable-after-revision|not-approvable> \
- --blocking <n> --should-fix <n> --minor <n> [--city <path>]
-gc weforge-method desk record-triage <slug> --triage <path> --spec-commit <sha> \
- --taken <n> --taken-other-way <n> --declined <n> [--city <path>]
-gc weforge-method desk close <slug> --approved-commit <sha> --approver <alias> [--city <path>]
+1. Claim the `phase:brainstorm` bead (`gc hook --claim --json`), read the bead
+   and its comments, read mail with `gc mail read`, and read the change's epic
+   and `skills/derivation/SKILL.md`.
+2. Test that the principles are settled: every principle the design rests on
+   has a cited source (an operator's decision with its date and reason, a
+   standing decision, an ADR or a repository rule). A principle still
+   unsettled is a question only the operator can answer: the hand does not
+   guess and cuts no packet, and the question goes to the operator as section
+   6 says.
+3. Choose the route (the operator's decision 1 in this session):
+   - **The app route** (the default): the design goes to the Gemini app
+     whenever the operator can carry it, even when no open question is the
+     operator's.
+   - **The pinch route** (the exception): where the design holds up waiting
+     work and the operator's window will not open in time, the derivation runs
+     in the city, as the decision of 2026-12-16 words it: on Neon through the
+     Antigravity CLI. The hand starts it in the background under the same
+     bounded wrapper as the review (section 5), with the bead `blocked` and a
+     due time, and the hand follows `skills/derivation/SKILL.md` "With no one
+     in the chair". Its answers to questions that were the operator's are
+     labeled as answered from silence and come to the operator afterwards to
+     correct (2026-12-19 23:15Z). Its spec enters the same review, triage,
+     session record and approval below. The Mayor calls the pinch, at opening
+     or later by mail with `--notify` to a hand that waits on the operator,
+     where waiting work is held behind the design.
 
-gc weforge-method desk limit-note [--slug <slug>] [--model <name>] <text> [--city <path>]
-gc weforge-method desk ledger [--slug <slug>] [--model <name>] [--since <duration>] [--json] [--city <path>]
-```
+### 3. The packet out and the spec back
 
-Exit codes match weforge-item and weforge-packet: 0 success, 1 runtime/IO/store error, 2 invalid CLI arguments, 3 rule refusal (second thread in hand, closing without verified cross-family review or approved commit, boundary check with thread still in hand, or public-text check failure).
-### 3.5 Waking the desk: zero silent waits
-Every arrival that concerns the desk wakes it by an existing Gas City mechanism plus one small inbox check in the city's wake/patrol sweep:
-Arrival
-	How it reaches and wakes design-desk
-	A change newly ready for design (epic opened by Mayor, or dependency cleared)
-	When the Mayor opens a change (or lifts a change whose blocking epic closed), the Mayor assigns phase:brainstorm to design-desk, writes Charge for design-desk on the phase bead, and runs gc mail send design-desk --notify -s "design-ready: <slug>".
-	Principles settled after liaison shaping
-	Liaison mails gc mail send design-desk --notify -s "principles-settled: <slug>" (after updating the epic/handover through the Mayor or bead).
-	Operator opens a window
-	Operator opens design-desk directly in Claude Code Remote Control on phone or machine and types (for example, "window", "what's ready?", or drops/pastes a spec). Typing in Remote Control opens a turn immediately.
-	A spec returned via file drop rather than chat paste
-	If the operator drops a plain-text spec exported from Google Docs into <city>/.gc/weforge-desk/inbox/ (for instance via Taildrop/scp from a workstation or phone [unverified] exact Taildrop receive directory on Babbie), an order check (desk-inbox, or an extension of wake-sweep [unverified] exact wake-sweep source file path) detects new files in inbox/, sends gc mail send design-desk --notify --dedup "desk-inbox:<filename>", and wakes the desk to ingest it.
-	A cross-family review finishes
-	The desk runs print-mode reviews (codex exec or claude --print) synchronously in bounded foreground calls (or if backgrounded for a long run, via a wrapper ending in gc mail send design-desk --notify), so the result immediately continues or re-opens the desk's turn.
-	Liaison approves (or returns) a triaged spec
-	Liaison sends gc mail send design-desk --notify -s "approved: <slug> @ <sha>" (or triage feedback), waking the desk immediately to close phase:brainstorm and notify the Mayor.
-	Session crash / host restart while a thread was in_hand
-	On fresh start, gc weforge-method desk start resets any in_hand thread back to its prior actionable state with a timestamped note and lists ready work, and wake-sweep nudges/mails design-desk if an actionable non-operator-waiting state sits quiet past WEFORGE_WAKE_QUIET (15m).
-	Crucially, when every thread in threads/ is in packet_ready, in_app, or waiting_operator_triage, nothing wakes or alerts the operator unless the operator explicitly asked for a ping on a specific slug. The queue simply holds until the operator opens a window.
-### 3.6 Step-by-step workflow across a design's life
-#### Step 1: Intake and Part 1 Readiness Test
-When woken by design-ready: <slug> (or during initial cutover of operator-state, evocative-channels, and change-path), the desk runs desk take-up <slug>, reads the epic and phase:brainstorm bead via gc bd --city <city-root>, and applies part 1 of skills/derivation/SKILL.md:
-   1. Are its principles settled? Can every principle the design rests on be stated with its source (standing decision, bead decision with date and reason, ADR, or repository rule)?
-   * If no: The desk does not cut a packet and does not guess. It records what principle is unsettled on phase:brainstorm, sets the thread down as waiting_principles, and sends gc mail send liaison --notify naming <slug> and the unsettled principle so the liaison shapes it with the operator when appropriate.
-   2. Which route applies?
-   * At least one open question is the operator's (two competent engineers could disagree, genuine trade-off, or project identity): route is operator-chair (Gemini app packet workflow).
-   * Every open question is an engineering how: route is alone-change ("Alone, as the change's own work" in skills/derivation/SKILL.md part 1—no operator session is called, guarding against the third historical failure mode where operator time is spent with nothing that is theirs to decide). Because dispatch belongs to the Mayor, the desk notes on phase:brainstorm that readiness passed with zero operator questions (route: alone-change), sets the thread to waiting_alone_hand (or mails mayor --notify asking the Mayor to dispatch the change's derivation hand on Babbie, or runs the derivation packet/hand per the Mayor's dispatch, receiving the resulting draft spec back into spec_returned for cross-family review and triage). Refinement: Even simpler and avoiding an extra session spawn when no repository write outside the spec branch is needed, if the Mayor's rule reserves city-hand starts to the Mayor, mailing mayor --notify to run the alone derivation hand (or having the Mayor route alone derivations back to design-desk for review and triage once drafted) preserves "Dispatch is the Mayor's" strictly.
-   * Operator question exists, but the Mayor marks the change pinch because it blocks waiting work and no operator window will open in time: route is alone-pinch, dispatched by the Mayor as a city hand on Neon in Antigravity (how a design is made, 2026-12-16), with its resulting spec returning to design-desk for cross-family review, triage, and liaison approval.
-#### Step 2: Cutting the packet (before and after packet-builder Part 2b)
-   * Sequencing with packet-builder: The brief notes packet-builder is already in build, skills/derivation/SKILL.md is already committed at 6e074ff7 (ADR 0046), and packet-builder Part 2b sets derivation_method_file in ~/cities/weforge/packets.toml to cut live design packets. Rather than inventing a throwaway hand-cut packet script inside design-desk (which ADR 0046 and packet-builder explicitly retire), live packet cutting at design-desk uses gc weforge-method packet build exclusively. If design-desk deploys before packet-builder Part 2b closes, design-desk can enqueue changes and run Part 1 readiness checks immediately, holding ready_to_cut threads on their real dependency (packet-builder Part 2b) until derivation_method_file is active.
-   * Cutting via weforge-packet: The desk writes <slug>'s brief (stating the charge, what must be true, slug and home, settled principles with sources, bearing decisions, open surface, candidate operator questions, output path, route, and non-goals) to threads/<slug>/brief.md and runs:
-```sh
-gc weforge-method packet build \
- --question threads/<slug>/brief.md \
- --kind <design-change|schema-and-rules|rename-or-cutover> \
- --dest <home-repo> \
- --slug <slug> \
- --repo <home-repo> [--repo <other-repo>...] \
- --out <city>/.gc/weforge-desk/outbox/<slug>
-```
-Because Decision 1 restricts the desk to change designs, --dest <home-repo> for every public repository automatically enforces weforge-packet's default-deny public privacy gate (refusing --allow-private with exit 3, staging only tracked files at pinned HEAD, redacting store IDs from wf-7ckc and epic beads, and embedding skills/derivation/SKILL.md whole with its commit SHA). If a future change design ever has a private home repository (such as weforge-infra), --dest weforge-infra still never passes --allow-private sigil-workings.
-   * The desk records the cut with gc weforge-method desk record-packet <slug> ... and sets the thread down in packet_ready.
-#### Step 3: Working with the operator in a window (transport out and back)
-When the operator opens design-desk in Remote Control from their phone or machine:
-      1. Menu of ready packets: If the operator asks what is ready, desk list shows queued/ready packets in priority order (P0..P4, finishing arcs in motion first), naming each slug, its estimated packet tokens, and the candidate operator questions so the operator can pick a design fitting their window (for instance, a 1-question spec for a 10-minute phone window).
-      2. Getting the packet to the phone/machine:
-      * The assembled plain-text packet sits at <city>/.gc/weforge-desk/outbox/<slug>/<packet-id>-packet.md (split into -partN.md only if --max-file-bytes applies).
-      * Because the brief notes tailscale file cp on Babbie requires root, Part 2's host configuration in pentaxis93-nix-config / weforge-infra provides a narrow, non-interactive wrapper (for example, a systemd path unit on <city>/.gc/weforge-desk/taildrop-out/ or a narrow root helper /run/wrappers/bin/weforge-taildrop-send restricted solely to files inside <city>/.gc/weforge-desk/outbox/ [unverified] exact NixOS Tailscale module setup on Babbie) so the desk can push <packet-id>-packet.md to the operator's Tailnet phone on request with one command—or, if the operator is on Oreb/Mani, give a single one-line scp/ssh babbie cat fetch command (matching the 2026-11-30 one-line fetch rule). If the provider refuses a privileged command, the desk follows hand's rule: never work around it, state what was refused, and let the host wrapper or operator act.
-      3. Mid-session asks: If the Gemini app designer asks for a missing public file mid-session and the operator relays that ask in design-desk's Remote Control chat, the desk checks that the file is tracked in a public = true repository (git ls-files), sends that file headered with <repo>:<path> @ <commit>, and notes the mid-session ask on threads/<slug>/ so packet miss add --source designer-unverified logs it even if the exported spec forgets ## Mid-session asks.
-      4. Returning the exported spec:
-      * In the Gemini app, the operator uses "Export to Docs" and downloads the Doc as plain text (.txt / .md), which yields clean unescaped Markdown (as noted in the brief).
-      * The operator returns the spec to Babbie in whichever way has lowest friction on the device in hand:
-      * From phone or machine via Taildrop / file drop: Taildrop to Babbie (if a Taildrop receive service lands files into <city>/.gc/weforge-desk/inbox/ [unverified]) or one-line upload into inbox/<slug>.md, which triggers --notify mail to design-desk;
-      * Directly in Remote Control chat: pasting or attaching/pointing to the file path.
-      * Zero cost gate (Decision 2 / Option D): Returning the spec requires nothing else from the operator. The desk does not ask what the app's usage meter showed and does not hold review for any note. If the operator happens to include a remark (e.g., "Carbon hit a rate warning near the end"), the desk logs it via gc weforge-method desk limit-note --slug <slug> ... and immediately starts ingestion and review.
-#### Step 4: Ingestion, automatic telemetry, and cross-family review
-Upon receiving a returned spec for <slug>:
-      1. Ingest and parse (desk ingest-spec):
-      * Copies the raw returned text to threads/<slug>/returned-spec.md.
-      * Extracts automatic telemetry: spec_bytes, spec_est_tokens (bytes / 4 rounded up, matching weforge-packet), app_model parsed from the Status: header (recording e.g. Gemini 4 Carbon or Gemini 4 Neon; flagging if missing), count of [unverified] markers, and items listed under ## Mid-session asks (via gc weforge-method packet audit <packet-id> --spec threads/<slug>/returned-spec.md).
-      * Checks public-text invariants mechanically on public-home specs: zero raw store IDs (<prefix>-<id> matching city/rig prefixes [unverified] exact regex shared with weforge-packet), zero private repository names/paths from packets.toml, and presence of required sections 2, 8, 12, 13, and 14 (skills/derivation/SKILL.md part 3).
-      2. Stage on the change's branch worktree:
-      * Creates or updates a dedicated git worktree for <slug> in <home> on branch <slug> (docs/superpowers/specs/<date>-<slug>-design.md), keeping <home>'s main checkout untouched and isolated from every other design thread.
-      3. Run cross-family review (part 4 of skills/derivation/SKILL.md):
-      * Selects a heavyweight model of a family other than the spec's author from capacity.toml (for Gemini specs: Codex gpt-6.2-sol or Claude claude-opus-5-5, steered by live capacity meters).
-      * Follows skills/harnesses/SKILL.md strictly: runs in read-only print mode from <home>'s worktree with </dev/null, explicit model and effort flags on the CLI, zero changes to host user settings, passing the reviewer the spec, threads/<slug>/brief.md, the standing decisions and bead decisions, the live repository paths and commits to check against, and the public-text boundary rule (private repos if readable on host may be checked for reader misses in general terms only, never quoted or named by private path in the report).
-      * Reads back the actual model that ran from the harness's own record/stderr/JSON output (weforge-commons ADR 0040). If the harness ran a same-family model or failed readback, the review does not count and is re-run properly.
-      * Saves the report to threads/<slug>/review-report.md and records counts via desk record-review.
-#### Step 5: Triage, revision, and operator questions (part 5)
-The desk performs technical triage before contacting the liaison, sparing the liaison's context from eighteen-finding repository checks while preserving the liaison's authority as approver:
-      1. Verify every finding against live files: For each numbered finding in review-report.md, the desk opens the cited live file and line (or runs the cited read-only search) itself, because a review is an account and nothing checks itself.
-      2. Never guess an operator question (Requirement 7): If a review finding—or an item left open in ## For the operator—exposes a genuine trade-off, scope question, or project-identity choice that no standing decision or session decision of the operator's settles:
-      * The desk stops short of guessing, records the exact question and viable options in threads/<slug>/triage.md, sets the thread down as waiting_operator_triage, and leaves the single plain question ready in design-desk (sending no night-breaking page; if an urgent route change is blocked on it, asking the liaison to surface one line at the next natural exchange).
-      * Decisions the operator already made in the derivation session stand as recorded in section 2 of the spec and are never put back to the operator for confirmation unless the reviewer proved the spec's record contradicted itself or widened the option put (part 4 check 3).
-      3. Revise the spec and log packet misses:
-      * Applies each verified taken or taken-another-way fix to docs/superpowers/specs/<date>-<slug>-design.md on branch <slug>.
-      * Adds ## The outside review before ## Answered from silence recording the verified reviewer model, the commits read, and a table of every finding and its proposed resolution (taken, taken another way with reason, or declined with reason).
-      * Keeps ## Answered from silence complete with any new choice introduced during triage revision, attributed to design-desk (triage) (or liaison if changed at approval).
-      * Runs gc weforge-method packet miss add <packet-id> ... for every confirmed designer-unverified recall miss, review-missing recall miss, and reviewed precision-waste summary, and mails the Mayor any quick-fix needed in weforge-method / packets.toml under the 2026-11-16 quick-fix standing decision.
-      * If the revision altered the design beyond what the review findings asked, the desk runs a second cross-family review pass (skills/derivation/SKILL.md part 5) before seeking approval.
-      * Commits the revised spec on branch <slug> (with zero attribution lines, 2026-12-06 standing decision) and records desk record-triage.
-#### Step 6: Liaison approval and handover to the Mayor
-      1. Requesting approval (Requirement 1 & 6):
-      * The desk sets <slug> down in waiting_liaison_approval and sends one concise mail: gc mail send liaison --notify -s "spec-for-approval: <slug> @ <short-sha>".
-      * The mail gives the liaison everything needed for one clean item take-up without bloated context:
-      * slug, home repository, branch <slug>, spec path, and commit SHA;
-      * packet ID, app model used, and verified cross-family reviewer model + verdict;
-      * path to threads/<slug>/review-report.md and threads/<slug>/triage.md (with counts: e.g. 12 findings: 11 taken, 1 declined with evidence);
-      * direct pointer to ## Answered from silence and ## For the operator in the committed spec.
-      2. Liaison's act:
-      * The liaison takes up the approval as a single bounded item, reads the spec's Decided and proposed, The outside review, Answered from silence, and For the operator (spot-checking any declined or reshaped finding against the live repository as part 5 requires), and either:
-      * Approves: writes the approval check on phase:brainstorm naming commit <sha> (as the standing decisions of 2026-11-19 / 2026-12-03 / 2026-12-12 and skills/derivation/SKILL.md part 5 specify; approval does not wait on a 24-hour hold, per 2026-12-12 and SKILL.md part 5: the operator reads Answered from silence and For the operator asynchronously when they can and any later correction lands in the spec or downstream work), and mails gc mail send design-desk --notify -s "spec-approved: <slug> @ <sha>"; or
-      * Requests a triage adjustment: mails gc mail send design-desk --notify -s "spec-revise: <slug>" stating which finding or Answered from silence item to change and why; the desk revises, updates Answered from silence attributing the choice to liaison, commits, and re-submits (re-reviewing if the design changed beyond the findings).
-      3. Closing the brainstorm phase and waking the Mayor:
-      * On receiving spec-approved: <slug> @ <sha>, the desk takes up <slug>, verifies <sha> is the branch head on <slug> in <home>, updates the epic's brief in the city store (gc bd --city <city-root>) so the request, home, parts and order, completion condition, and spec path on branch <slug> match the approved spec (CONTRIBUTING.md, moment 1 & 2), closes phase:brainstorm (Owned by design-desk) with "Approved spec at <sha> on branch <slug> in <home>", runs bd sync, records desk close <slug> --approved-commit <sha> --approver liaison (finalizing the sessions.jsonl record), removes <slug>'s temporary desk worktree cleanly if planning uses its own fresh worktree [unverified] whether planning reuses branch <slug> from origin/local repo after worktree removal (the branch <slug> itself stays in <home>'s git refs), and sends gc mail send mayor --notify -s "design-complete: <slug> @ <sha>" so the Mayor dispatches phase:plan immediately.
-### 3.7 The session and quality record (Requirement 5 & Decision 2)
-<city>/.gc/weforge-desk/sessions.jsonl and limit-notes.jsonl outlive every design-desk session restart and are readable by both the liaison and the operator via gc weforge-method desk ledger (human-readable table by default, --json for scripts).
-Each row in sessions.jsonl captures:
-```json
-{
- "schema_version": 1,
- "session_id": "dd-20261219-design-desk-01",
- "slug": "design-desk",
- "home": "weforge-method",
- "route": "operator-chair",
- "packet_id": "pkt-20261219-design-desk-01",
- "app_model": "Gemini 4 Carbon",
- "packet_files": 14,
- "packet_bytes": 198400,
- "packet_est_tokens": 49600,
- "spec_bytes": 52400,
- "spec_est_tokens": 13100,
- "unverified_claims_count": 9,
- "mid_session_asks_count": 0,
- "operator_decisions_in_session": 2,
- "answered_from_silence_count": 15,
- "reviews": [
-   {
-     "round": 1,
-     "reviewer_model_verified": "gpt-6.2-sol",
-     "harness": "codex",
-     "verdict": "approvable-after-revision",
-     "findings": { "blocking": 0, "should_fix": 3, "minor": 4 },
-     "triage": { "taken": 6, "taken_other_way": 1, "declined": 0 }
-   }
- ],
- "limit_note": null,
- "approved_commit": "a1b2c3d4",
- "approver": "liaison",
- "packet_cut_at": "2026-12-19T17:15:00Z",
- "spec_returned_at": "2026-12-19T19:40:00Z",
- "approved_at": "2026-12-19T20:15:00Z"
-}
-```
+**Cutting the packet.**
 
-And limit-notes.jsonl stores opportunistic notes recorded via gc weforge-method desk limit-note [--slug <slug>] [--model <name>] "<text>":
-```json
-{
- "schema_version": 1,
- "recorded_at": "2026-12-20T14:22:00Z",
- "slug": "operator-state",
- "app_model": "Gemini 4 Carbon",
- "note": "App showed usage warning banner after second Carbon session in 3 hours; switched next run to Neon."
-}
-```
+- The hand writes the derivation brief (by `skills/derivation/SKILL.md` part
+  1) to a file in the scratch directory under the change's slug, as `gc
+  weforge-method close --help` describes it (`/var/mnt/scratch/<slug>/`
+  [unverified] as the exact layout).
+- Once packet-builder's part 2b lands, the hand runs `gc weforge-method packet
+  build --kind <kind> --dest <home> --slug <slug> --question <brief-file> …`.
+  Because `<home>` is declared `public = true` in `<city>/packets.toml`, the
+  packet builder enforces public-only files by default, redacts store IDs from
+  beads and standing decisions, embeds `skills/derivation/SKILL.md` whole with
+  its commit, and refuses `--allow-private` with exit 3.
+- Until part 2b lands (the pinned pack has no `packet` command, and the city
+  has no `packets.toml`), the hand assembles the plain-text packet by hand by
+  the same rules: public tracked files only, at pinned commits, each headed
+  with its repository, path and commit; the whole `skills/derivation/SKILL.md`
+  with its commit; the whole standing-decisions record with store IDs
+  redacted; no private material or personal details.
 
-When --slug <slug> matches an open or recent sessions.jsonl record, desk ledger joins and displays any matching limit-notes.jsonl entries beside that session's automatic volume and review-quality figures, and also prints standalone day/model limit notes when comparing Carbon vs Neon (gc weforge-method desk ledger --model "Gemini 4 Carbon").
-### 3.8 Changes to existing prompts and roles
-      1. agents/liaison/prompt.template.md:
-      * Update the packet bullet added by packet-builder (or ## What you do / ## What is not yours) so it reflects the 2026-12-19 standing decision: change design derivations run at weforge-method.design-desk, not in the liaison's conversation; the liaison mails the Mayor when a change's intent/handover is solid (or answers unsettled-principle escalations from the desk), approves finished specs once design-desk delivers their verified cross-family review triage, and keeps the morning crafting-circle formulation packet cut (weforge-packet --kind formulation) as its own act (Decision 1).
-      * Keep the prompt completely free of host names, provider/model names, person names, and file paths so tests/liaison.rs::the_prompt_names_no_tool_host_person_or_path continues to pass.
-      2. Mayor routing fragment / handover routing (weforge-method):
-      * Where the Mayor's prompt/skills open a change's phase:brainstorm bead (CONTRIBUTING.md moment 1 & 2) [unverified] exact Mayor template file path in weforge-method (e.g., agents/mayor/ or shared fragments), update brainstorm dispatch so a change whose design is to be derived charges design-desk and sends gc mail send design-desk --notify rather than starting a separate interactive brainstorm hand on Fable or routing through the liaison.
-## 4. Tests
-Following the operator's standing decision of 2026-11-19, no test freezes the prose wording of agents/design-desk/prompt.template.md, agents/liaison/prompt.template.md, or skills/design-desk/SKILL.md. Tests verify deterministic machinery, state invariants, thread isolation, public-text guards, and pack integrity:
-      1. Deterministic Rust unit and integration tests for weforge-desk (tests/desk.rs, running inside nix flake check):
-      * Single-thread focus (Interval invariant): verifies desk take-up <slug-b> fails with exit 3 while <slug-a> is in_hand; verifies desk boundary exits 1 while a thread is in_hand and exits 0 once desk set-down releases it; verifies desk start returns an orphaned in_hand thread to its prior actionable state with an audit stamp.
-      * Per-slug filesystem isolation: verifies each enqueued slug gets its own threads/<slug>/ directory and outbox/<slug>/, and operations on <slug-a> never read or mutate threads/<slug-b>/.
-      * Spec ingestion and automatic telemetry extraction (desk ingest-spec): feeds synthetic returned specs (including Google Docs plain-text exports with Carbon and Neon Status: lines, [unverified] claims, and ## Mid-session asks lists); verifies exact extraction of app_model, spec_bytes, spec_est_tokens, unverified_claims_count, mid_session_asks_count, and answered_from_silence_count, with limit_note defaulting cleanly to null (never requiring or prompting for a cost field).
-      * Opportunistic limit notes (desk limit-note & desk ledger): verifies logging both slug-attached and standalone limit notes under desk.lock, and verifies desk ledger aggregates volume, [unverified] counts, and review finding severities per model (Gemini 4 Carbon vs Gemini 4 Neon) alongside any opportunistic notes.
-      * Public-text and part-5 gate enforcement: verifies desk ingest-spec and desk record-triage flag or refuse (exit 3 for public homes) specs containing raw store IDs, missing mandatory derivation sections (2, 8, 12, 13, 14), or lacking a verified cross-family reviewer_model different in family from app_model; verifies desk close exits 3 unless an approved commit SHA and approver are recorded.
-      * Concurrent ledger locking: verifies concurrent appends to sessions.jsonl and limit-notes.jsonl serialize cleanly via lock files without torn JSON lines.
-      2. Pack, prompt, skill, and version tests (tests/version.rs, tests/pack.rs, tests/skills.rs, tests/liaison.rs, tests/links.rs):
-      * tests/version.rs: increment PROGRAMS count (from 22 after packet-builder to 23, or from current main count [unverified] depending on merge order) and verify weforge-desk --version prints weforge-desk <commit> <version>\n.
-      * tests/pack.rs: the_documents_name_every_program_the_package_installs passes with weforge-desk documented in README.md, docs/delivery.md (including program count word and command -v), and Cargo.toml; no-em-dash check on new ADRs/docs passes.
-      * tests/skills.rs: front-matter and plugin-name checks pass for skills/design-desk/SKILL.md.
-      * tests/liaison.rs (and an analogous structural test for agents/design-desk/prompt.template.md): verifies neither prompt hardcodes host names, person names, paths, or model IDs, and required template fragments render cleanly.
-      3. Live end-to-end acceptance on Babbie (first queued change):
-      * With weforge-desk deployed and design-desk running in Remote Control, move the first waiting briefed change from the queue (operator-state, evocative-channels, or change-path, by priority) onto design-desk via --notify mail, verify automatic wake, Part 1 readiness check, weforge-packet cut into outbox/<slug>/, operator Remote Control reachability from phone, returned-spec ingestion, cross-family review with verified model readback, part 5 triage, liaison approval mail round-trip, phase:brainstorm close, and desk ledger output.
-## 5. The records
-      1. One new ADR in weforge-method/docs/adr/ (next free 4-digit number after 0046 and packet-builder's ADR [unverified]): Proposed, recording:
-      * why design derivation runs in a standing Gas City–managed named session (weforge-method.design-desk) at city scope rather than inside the liaison's single-item conversation or in an unmanaged tmux session;
-      * the Interval thread-isolation model (weforge-desk, one directory per slug, at most one slug in_hand at a time, wake_mode = "fresh" boundaries between designs);
-      * keeping change designs only at the desk while leaving the daily crafting circle's formulation packets with the circle/liaison;
-      * collecting automatic session volume and review-quality telemetry while keeping manual app-limit observations optional and opportunistic outside the core return loop;
-      * preserving sovereignty boundaries (Mayor owns dispatch/opening; desk owns readiness, packet cutting via weforge-packet, review, and triage verification; liaison owns final spec approval).
-      * Names tiers, never specific model versions (per weforge-method ADR 0001 / ADR 0007), uses American English and the serial comma, and avoids em-dashes.
-      2. Pack documentation updates in weforge-method:
-      * README.md, docs/roadmap.md, docs/delivery.md (program count word, list, and command -v check), and skills/README.md updated to include weforge-desk, gc weforge-method desk, weforge-method.design-desk (agent), and weforge-method.design-desk (skill).
-      3. No changes to weforge-commons ADRs or CONTRIBUTING.md required: CONTRIBUTING.md moment 2 already states that the brainstorm runs in a fresh session that can reach every member, is reviewed by a model of another family (ADR 0040), is approved by the liaison as envoy (or operator directly), and closes its phase bead with the spec's commit in the reason.
-## 6. The parts, in order
-      1. Part 1 (weforge-method): weforge-desk Rust binary, commands/desk/, agents/design-desk/, skills/design-desk/, liaison and Mayor prompt/fragment updates, tests, docs, and ADR.
-      * Coordinate rebase with packet-builder on Cargo.toml, tests/version.rs, docs/delivery.md, README.md, skills/README.md, and agents/liaison/prompt.template.md (note that touching src/ requires a host deploy and touching agents/ under ROUTE_DIRS opens a route-audit task).
-      * Does not need to wait on packet-builder Part 2b to build and pass nix flake check (uses weforge-test-double and synthetic packet/manifest fixtures).
-      * Completes when cargo test and nix flake check (under flock /var/mnt/scratch/heavy-run.lock) pass and cross-family patch review merges to weforge-method main.
-      2. Part 2 (pentaxis93-nix-config, weforge-infra, and <city> ~/cities/weforge): Host delivery, optional rootless Taildrop/inbox wiring, city session configuration, and queue cutover.
-      * Waits on Part 1's merge and (for live design packet cutting) packet-builder Part 2b's activation of derivation_method_file in ~/cities/weforge/packets.toml.
-      * Advance weforge-method flake input in pentaxis93-nix-config and weforge-infra, deploy to Babbie so /run/current-system/sw/bin/weforge-desk is installed, and verify gc weforge-method pin --check reports level:.
-      * If configured on Babbie, install the narrow outbox Taildrop helper / inbox watcher order so packets stage to Taildrop without interactive root and dropped plain-text specs wake design-desk via --notify [unverified].
-      * Update ~/cities/weforge/city.toml (adding [[patches.agent]] for weforge-method.design-desk with --name design-desk --remote-control design-desk and heavyweight defaults from capacity.toml) and ~/cities/weforge/capacity.toml if a desk role entry is tracked there, run gc weforge-method desk init, verify design-desk appears in Remote Control and wakes on --notify mail, and re-point the waiting briefed changes (operator-state, evocative-channels, change-path) to design-desk.
-## 7. Completion
-The change is done when:
-      1. weforge-desk, commands/desk/, agents/design-desk/, skills/design-desk/SKILL.md, prompt updates, tests, docs, and the ADR are merged to weforge-method main and pass nix flake check.
-      2. weforge-desk is deployed on Babbie (gc weforge-method pin --check reports level:), <city>/.gc/weforge-desk/ is initialized, and design-desk is running as a Gas City–managed named session reachable by the operator in Remote Control from their phone and machines and woken by gc mail send design-desk --notify.
-      3. The waiting design queue (operator-state, evocative-channels, change-path, and any newly opened change) resides in design-desk (gc weforge-method desk list), each in its own threads/<slug>/ state without passing through the liaison's conversation prior to approval.
-      4. At least one live queued change has completed a full pass through design-desk—Part 1 readiness check, weforge-packet cut, operator return (or alone route where applicable), cross-family review with verified model readback, part 5 triage, liaison approval by mail, phase:brainstorm close, and sessions.jsonl telemetry visible via gc weforge-method desk ledger (alongside this session's own backfilled inaugural record on Gemini 4 Carbon).
-## The outside review
-Reviewed on 2026-12-19 by a model of another family (Claude Opus 5.5 at high effort, run as a subagent of the liaison's session; its transcript shows claude-opus-5-5 for every step, so it counts as another family's review of a Gemini-derived spec) against weforge-method main at 8c38f373, weforge-commons main at f494d4c, the city at 2143479, the standing decisions record as printed that day, the packet, the brief, and gc 1.5.1+7497 help. It returned sixteen findings (3 blocking, 6 should-fix, 7 minor) and the verdict "approvable after revision". The liaison checked the decisive findings against the live sources (the city's pack.toml declares its named sessions; the 2026-12-19 amendment reads "a hand"; skills/derivation/SKILL.md, ADR 0048 and CONTRIBUTING moment 2 still give the old flow) and triaged all sixteen as taken, three of them another way. This triage governs wherever the body of this spec differs from it. The plan reads the body through it.
+**Delivering the packet to the operator.**
 
-| # | Finding | Triage |
+- The hand copies the packet's plain-text files to the operator's phone with a
+  non-interactive `tailscale file cp <packet-file…> <phone-target>:`, where
+  `<phone-target>` comes from the city's or host's configuration [unverified],
+  never written into weforge-method. The account is not made Tailscale's
+  operator; `tailscale file cp` already runs non-interactively.
+- The hand notes the packet's name, its pinned commits and its path on Babbie
+  in a comment on the `phase:brainstorm` bead (so the operator can also open it
+  from a workstation), records the wait on its owner (section 4), and ends its
+  turn. No alert is sent: Taildrop delivers the file passively, and nothing
+  the operator did not ask for waits on them.
+
+**Receiving the spec back.**
+
+- After the derivation in the Gemini app and "Export to Docs", the operator
+  opens the design's hand in Remote Control (from the phone or a workstation)
+  and sends one short message naming or linking the Google Doc, with a note on
+  the app's limits if one caught their eye; no cost note is asked for. From a
+  workstation they may equally paste the spec or give a local file's path.
+- **Why no Drive polling order.** A polling order would add internal
+  machinery (unattended Drive access outside the existing connector, polling
+  state, fragile title-to-slug matching and its failure watch) for a stopgap
+  transport that repository mirrors will replace (ADR 0046). One line sent to
+  the hand meets requirement 3 (the operator works with a design's hand
+  directly), requirement 5 (the message opens the hand's turn), Option D and
+  the principle of less internal machinery.
+- **Reading from Drive.** The hand reads the Google Doc as plain text through
+  the account's existing Google Drive connector. Whether a hand the Mayor
+  starts has that connector is [unverified]; the plan checks it first and, if
+  hands lack it through their launch or MCP configuration, exposes the existing
+  connector to them rather than building a Drive client. A hand that lacks the
+  connector says so in one line and takes the text pasted or Taildropped, or
+  asks the liaison to fetch it.
+- **The intake pass.** The hand first keeps the untouched text as received as
+  `returned-spec-raw.txt` in the change's scratch directory, for the reviewer
+  to check the session's decision records against. "Export to Docs" strips the
+  Markdown heading marks and can drop the `$`-expansions and words of a code
+  span, so the hand restores the heading levels of `skills/derivation/SKILL.md`
+  part 3 and checks every code span and command against the raw export and the
+  live tools, restoring what was lost, without changing any decision record or
+  technical content. It then runs the privacy and style check (requirement 8):
+  no personal details or motivations of the operator, no store IDs, no private
+  repository paths or contents, no named library books, American English
+  spelling and serial commas.
+- **The app's model.** Only where neither the spec's `Status:` nor the
+  operator's message names the model that ran in the app does the hand ask, in
+  one line, which model it was, since the session record needs it
+  (requirement 6). Otherwise it asks the operator nothing at drop-off.
+- The hand commits the draft spec to
+  `docs/superpowers/specs/<date>-<slug>-design.md` on the change's branch in
+  `<home>`, replacing any superseded spec there, and goes on to the review.
+
+### 4. Multi-day waits, the city's watch and turns opened on arrival
+
+Every asynchronous wait in a design hand's life is recorded on its
+`phase:brainstorm` bead, so that the city's watch tells a real wait from a
+stuck or crashed hand and nothing waits silently.
+
+**What the watch does today** (`src/wake.rs` at 8c38f373). The sweep reads a
+live idle hand that works alone as quiet past the limit unless its bead waits
+on what the store records (`waits_on_store`: a `blocked` status or an open
+blocking edge). It reads a hand that holds a claimed bead and has no session,
+or a stopped one, as gone, whatever its wait, and the boot report lists such a
+hand as a failed check. A bead whose proposal waits for its owner
+(`weforge.wait.proposal`, read by `wait::Record`) is passed over by every case:
+the hand that holds only such beads is neither quiet nor gone, and the boot
+report's list of hands with no session leaves it out.
+
+**The waits:**
+
+| Wait | Bead status | The wait's record | Due time | What wakes the hand | How the sweep reads it |
+| --- | --- | --- | --- | --- | --- |
+| On the operator's window or answer | `blocked` | the new key, value `owner` | none | the operator's message in Remote Control, or mail with `--notify` (the liaison with an answer, the Mayor calling the pinch) | passed over, live or not; the boot report gives it an informational line where the hand has no session |
+| On a background run (the review, or a pinch derivation) | `blocked` | none | the run's bound plus 15 minutes | the wrapper's exit mail with `--notify` | waiting while live (`blocked`); past the due time the dated check mails the Mayor |
+| On the liaison's approval | `blocked` | the new key, value `liaison` | none | the liaison's mail with `--notify` on approval or a request for revision | passed over, live or not |
+
+**The wait record's new key.** One key in the `weforge.wait.*` record that
+`src/wait.rs` owns and alone reads and writes (named here
+`weforge.wait.on` [unverified] as the final name, which the plan settles),
+with the value `owner` or `liaison`. `wait::Record` reads it, and the sweep
+honors it at the point where it already passes over a proposal that waits for
+its owner, so a hand that holds such a bead is neither quiet nor gone, live or
+not. The hand writes and clears it through `gc weforge-method wait`, extended
+with a form for a hand's wait (the plan settles its flags). No bare
+`weforge.wait` key is added beside the namespace, since two vocabularies of
+"wait" in one namespace would be misread. A background run's wait needs no key:
+`blocked` already reads as waiting for a live hand, and the due time catches a
+run that never returns.
+
+**The boot report.** Because a passed-over bead leaves the boot report's list
+of hands with no session, the boot report gains one informational line, kept
+apart from its failed checks, for an owner wait whose hand has no session, so
+the Mayor can start the hand again with `--no-attach` and restore its Remote
+Control presence.
+
+**Upstream first** (2026-11-17). Before building the key and the line, the
+plan tries what Gas City 1.5.1 already has: `gc session pin <alias>` on a
+waiting hand, which may bring it back after a controller start with no Mayor
+step, and `gc session wait --on-beads … --note`, which wakes a session when a
+bead closes. bd's human gate is not used: its stale-gate order would re-mail
+at every interval through a wait of days.
+
+**The room case.** The sweep's design room case (`room_design`) reads a
+change in its brainstorm stage as a change that waits for its brainstorm and,
+while the design meter reads behind, mails the Mayor that opening its design
+phase is theirs. With designs waiting days on the operator, that mail would
+tell the Mayor to open a phase already open. The room case passes over a
+brainstorm whose bead waits on its owner.
+
+**A guaranteed wake on mail** (requirement 5). `gc mail send --notify`
+requests a recipient's turn and can request a wake for a non-running
+recipient. Whether it wakes a live idle or non-running `weforge-method.hand`
+(whose `agents/hand/agent.toml` sets `max_active_sessions = 0`) is
+[unverified]; the plan verifies both states. If `--notify` alone does not wake
+a hand reliably, the sweep's existing owed-turn rule (which opens the turn of
+an idle Mayor or liaison with mail from others unread past two minutes)
+extends by one rule to a charged hand.
+
+**The departure ledger.** Any new rule in the sweep is recorded in
+`docs/upstream/departures.md` with its reason and the upstream capability that
+would retire it (ADRs 0033 and 0049).
+
+**Waking from a wait.** When any wait ends, the hand clears the wait's key
+(through `gc weforge-method wait`) or the due time (`bd update --due ""`),
+sets the `phase:brainstorm` bead back to `in_progress`, and marks the waking
+mail read once handled.
+
+### 5. The review by another family: the reviewer and the background run
+
+**Choosing the reviewer** (the operator's decision 3 in this session, under
+the city's model policy). The hand chooses only the reviewer's provider, by
+family (who made the model, weforge-commons ADR 0040). Model and effort are
+never the hand's to choose.
+
+1. The excluded families: for a first review, the author's family (Google for
+   a derivation in the Gemini app or on the pinch route); for a second review,
+   required by `skills/derivation/SKILL.md` part 5 when the hand revised the
+   spec beyond what the findings asked, the author's family and the hand's.
+2. The provider: the review's route provider, or the provider the kind is tied
+   to, unless it is in an excluded family. Where it is excluded and exactly one
+   provider remains, the hand takes that one. Where more than one remains, or
+   none, the hand asks the Mayor by mail with `--notify`, naming the excluded
+   families, since the Mayor holds the meters; the bead waits `blocked` with a
+   due time, as for a background run. The hand never reads the meters itself.
+3. Model and effort come from the policy: `gc weforge-method policy run <kind>
+   --provider <provider> -- <read-only arguments>`, which refuses model and
+   effort overrides. Which kind a spec's review takes (`review` or `critique`)
+   the plan settles with the policy's owner, the Mayor.
+4. While `capacity.toml` is in today's shape, the review group's current
+   model is read from `gc weforge-method route show`, which reads the saved
+   routes, and model and effort are passed as `skills/harnesses` says. A
+   fallback to another model of the group checks first that `route show`
+   reports the pair it picks as proven. No model ID is written into
+   weforge-method (the decision of 2026-12-13).
+
+**Running the review in the background** (the operator's decision 2 in this
+session).
+
+- By `skills/harnesses/SKILL.md` and the chosen harness's file: stdin from
+  `/dev/null`, read-only against the live repository checkouts (never the
+  packet), and no saved host harness setting changed.
+- The hand writes the review's brief (the spec's path, the derivation brief,
+  the standing decisions, the live repositories with their paths and commits,
+  `returned-spec-raw.txt` as the session's own record, and what in a private
+  repository may be read but only named in general terms) to the change's
+  scratch directory, as `review-<n>-prompt.md`.
+- The hand starts the review detached, without `GC_SESSION_ID`,
+  `GC_SESSION_NAME`, `GC_ALIAS`, `GC_AGENT` and `GC_DIR` in its environment, as
+  `close hand` starts its own child: Gas City's sweep of the process table
+  ends a process that carries a closed session's `GC_SESSION_ID` as that
+  session's orphan, so a review started with the hand's identity would die
+  with the hand's session, and its exit mail with it. The wrapper holds:
+  - a bounded timeout, so that a hung harness exits;
+  - the capture of the review's final answer and its run record (including
+    the output that shows the model that ran) to `review-<n>-out.md` and
+    `review-<n>-meta.log` in the change's scratch directory;
+  - an `EXIT` trap that runs whatever the exit code, or the timeout:
+
+    ```sh
+    gc --city "$CITY" mail send "$HAND" --from "review:$SLUG" --notify \
+      -s "review $N finished for $SLUG (exit $rc)" \
+      -m "exit=$rc out=$OUT meta=$META"
+    ```
+
+    `--from "review:$SLUG"` keeps the sender apart from the hand's own alias,
+    so an unread-mail sweep reads it as mail from another sender.
+- Before ending its turn, the hand writes a note on the `phase:brainstorm`
+  bead naming review `<n>`, the provider and kind, and the scratch paths, and
+  sets the bead `blocked` with its due time at the wrapper's bound plus 15
+  minutes.
+- When the exit mail opens the hand's turn, the hand reads the run's own
+  record first for the model that ran (weforge-commons ADR 0040). A review
+  whose model is of an excluded family, or cannot be shown from the record,
+  does not count; the hand runs it again, or mails the Mayor where the harness
+  misroutes.
+
+### 6. Triage, the operator's questions, approval and the brainstorm's close
+
+**Triage** (`skills/derivation/SKILL.md` part 5).
+
+- The hand checks every finding against the live repositories before deciding
+  it: taken, taken another way (with the reason), or declined (with the
+  reason).
+- The hand never reopens, or asks the operator to confirm, a decision recorded
+  in the derivation session (2026-12-16).
+- The hand revises the spec to the triage, writing each change into its body
+  so that no section of exceptions governs it; adds `## The outside review`
+  (the reviewer's model as the run's record shows it, the commits read, each
+  finding and its resolution); updates `## Answered from silence` for each
+  choice the triage introduced; updates `Status:`; and commits on the change's
+  branch in `<home>`.
+- If the revision changed the design beyond what the findings asked, the hand
+  starts a second review in the background, excluding the author's family and
+  its own.
+- Once packet-builder's part 2b is active and the packet was cut by the packet
+  builder, the hand runs `gc weforge-method packet audit <packet> --spec
+  <spec-path>` and logs confirmed recall or precision misses with `gc
+  weforge-method packet miss add`.
+
+**A question only the operator can answer** (requirement 7; the decision of
+2026-12-19 23:15Z). A question that arises outside the app session (at the
+readiness check or in triage), that is the operator's, and that no decision on
+record settles, is never answered by the hand's guess.
+
+- If the operator is speaking in the hand's session, the hand puts the
+  question there (the question, why it is theirs, the options with their
+  trade-offs, its recommendation first), records the answer and its reason on
+  the `phase:brainstorm` bead, and goes on.
+- If the hand works alone, it writes the question in that form, with its
+  recommendation, on the `phase:brainstorm` bead, records the wait on its
+  owner (section 4), and mails `liaison` with `--notify` a pointer
+  (`operator question: <slug>`). The liaison checks whether a decision on
+  record settles it; if not, it takes the pointer as an item in its store and
+  brings the question, with the hand's recommendation, at the operator's next
+  exchange. No alert is sent unless the operator asked for one. The question
+  does not pass on silence and is never put through escalate, since silence
+  must not decide a design's question. The liaison records the operator's
+  answer and reason on the `phase:brainstorm` bead and mails the hand with
+  `--notify`. If the operator answers in the hand's Remote Control session
+  first, the hand records the decision on the bead and mails the liaison so it
+  closes its item.
+- Only that design holds. Where it holds up waiting work, the Mayor releases
+  it by the pinch route (section 2).
+
+**Approval** (requirement 1). The approval is stamped in two commits, so that
+no commit has to name its own hash.
+
+1. When triage and revision are done, the hand commits the revised spec
+   (`<approved-sha>`), writes the session record (section 7), and mails
+   `liaison` with `--notify`:
+   - subject: `approve spec: <slug>`;
+   - body: the slug, the home repository, the branch, the spec's path,
+     `<approved-sha>`, the review's paths in scratch, the reviewer's verified
+     model, the finding counts and a triage summary (naming any finding
+     declined or taken another way), and pointers to `## Answered from silence`
+     and `## For the operator`.
+   It records the wait on the liaison (section 4) and ends its turn.
+2. The liaison takes the approval as one item in its store, checks the spec at
+   `<approved-sha>` and the triage record for discernment and public text, and
+   either:
+   - approves: writes its approval comment on the `phase:brainstorm` bead
+     naming `<approved-sha>`, and mails the hand with `--notify` (`spec
+     approved: <slug> <approved-sha>`). By `skills/derivation/SKILL.md` part 5
+     and the decision of 2026-12-12, approval does not wait for the operator to
+     read `Answered from silence`; the liaison brings `Answered from silence`
+     and `For the operator` to them at a natural point later; or
+   - asks for revision: writes the corrections on the `phase:brainstorm` bead
+     and mails the hand with `--notify` (`spec revision needed: <slug>`).
+3. On approval the hand clears the wait, appends `Approved by the liaison on
+   <date> at <approved-sha>` to the spec's `Status:` line and commits that one
+   change (`<final-sha>`), rewrites the change's epic brief in the city's scope
+   from the approved spec (home, ordered parts, completion condition, the
+   spec's path on its branch), closes the `phase:brainstorm` bead with `<final-sha>`
+   and `<approved-sha>` in its reason, runs `bd sync`, and sends its outcome
+   mail to `mayor` with `--notify`, which opens planning.
+
+### 7. The session record
+
+**A structured comment on the brainstorm bead, weighed against a new file
+store** (the operator's decision 4 in this session):
+
+| Dimension | Structured comment on the `phase:brainstorm` bead | New city-local file store (`<city>/.gc/…/sessions.jsonl`) |
 | --- | --- | --- |
-| 1 | Blocking: the desk is never declared as a named session, so mail has no recipient and Remote Control shows nothing | Taken. The city declares the session in its own pack.toml: [[named_session]] name = "design-desk", template = "weforge-method.design-desk", mode = "always", beside the liaison's. The city.toml patch carries only the template's arguments. A packet miss (recall, found by the review): the packet, cut by hand before packet-builder's ledger exists, carried city.toml and not the city's pack.toml. |
-| 2 | Blocking: the amendment says "a hand", the spec said "a session", and the named session is argued as "uniquely determined" by a false premise | Taken. The record's word is restored in Decided before #1. "Sole" and "uniquely determined" are withdrawn. The desk's form is set by the liaison, as the amendment leaves it: a standing named session, because the queue spans changes and outlives any one of them, while a hand is per change and is closed at its merge; a session kept alive by the controller is configuration the city's deploy applies, not a dispatch. The named session is Proposed, not decided. |
-| 3 | Should-fix: the waking table presents a wake-sweep case that does not exist and two new mechanisms unmarked | Taken. Crash recovery is the controller's restart of an "always" session plus the desk's own start act; no sweep case is added. The inbox and its watcher are dropped (finding 14). A review runs in the background and wakes the desk on its exit, never as a bounded foreground call. |
-| 4 | Should-fix: a new program where the existing item store and beads would do | Taken another way. No new program by default, under the standing decision on mechanisms the city already has (2026-11-17): the plan first carries the desk on existing ones and adds a program only for what it finds they cannot hold, with the reason recorded. Each design's thread and state live on its phase:brainstorm bead; the one-in-hand discipline comes from the item store, generalized beyond the liaison's alias; the record of each design session (Decision 2's automatic telemetry, the verified reviewer model, the findings and their triage) is a structured comment on the phase bead at close; an opportunistic limit note is a comment too, on the design's bead or on one standing bead for the app. Sections 3.4, 3.7 and the weforge-desk tests in 4 are therefore the plan's to redo; the outcomes they serve (one thread in hand, each design distinct, a record that outlives the session and that the liaison and the operator can read) stand. |
-| 5 | Blocking: "No changes to CONTRIBUTING.md required" is false, and readers of the changed flow are missing | Taken. The records grow: weforge-method ADR 0048 is amended for who cuts a design's packet; weforge-commons CONTRIBUTING moment 2 changes in its own part; the readers changed include template-fragments/weforge-method-mayor.template.md (not agents/mayor/) and the city's AGENTS.md. The derivation skill's parts 1 and 5 contradict the desk and need their own change, which this design names and does not make; the Mayor files it. The brainstorm gate in the Mayor's fragment applies to a hand the Mayor dispatches (the pinch and alone routes), not to the desk's standing session. The next free ADR number is 0050. |
-| 6 | Should-fix: Decided before #10 presents wake_mode "fresh" as the operator's | Taken. The clause is removed from #10. The fresh mode moves to Proposed, with its reason: a restart between threads keeps one design's readings from smearing into the next. |
-| 7 | Should-fix: Decided before #7 adds "orchestration", and the desk's model leans on it | Taken. The record's wording is restored. The desk runs at heavyweight as the city's model policy routes it, as Answered from silence #2, for its own reason: queue mechanics, readiness and triage need strong engineering judgment, and authorship stays with Gemini. |
-| 8 | Should-fix: operator questions at triage wait silently on the operator, and the 2026-12-12 decision is omitted | Taken another way. Decided before #8 states the 2026-12-12 decision (the liaison answers an envoy brainstorm's open questions without waiting) and the 2026-12-19 amendment's narrowing for the desk (such a question goes to the operator, never answered by the desk's guess). A question that reaches the operator does so through the city's door for the operator's decisions, a proposal under weforge-commons ADR 0016, which the liaison delivers: a pointer through the standing door, not the design passing through the liaison's conversation. Its deadline and its passing are ADR 0016's. Where the design holds up waiting work, the pinch route of 2026-12-16 holds. Whether the proposal is filed by the Mayor's escalate or by the desk is the plan's. |
-| 9 | Should-fix: the desk picks the review's provider by reading the meters, which is the Mayor's call | Taken. The reviewer is taken from the review group's current route in the city's model policy, skipping any model of the author's family, falling back to the group's other standing model. The meters are the Mayor's to judge. A re-review after the desk has revised a spec beyond its findings excludes Anthropic as well as Google. The 17:00Z meter readings quoted in 3.3 and Answered from silence #3 are a snapshot and carry no rule. |
-| 10 | Should-fix: the in-session decisions record more than the options as put | Taken. Decision 1's reason keeps the gains as put, without Interval. The list of automatic telemetry fields is the designer's, and moves to Proposed. The rule that the desk never uses --allow-private is limited to what Decision 1 covers (the circle's work stays out of the desk); a change design whose spec lands in a private repository takes packet-builder's destination gate. |
-| 11 | Should-fix: public text carries personal detail, and a constraint is invented | Taken. Decision 1's question and options are restated in engineering terms (a daily, time-tied job against an asynchronous queue, and private reach). The constraint against naming hosts or private repositories in ADRs is withdrawn; what holds is the liaison prompt's own test, no store IDs, and nothing private. |
-| 12 | Should-fix: the fresh-restart discipline collides with the operator's live window | Taken. Listing what is ready, handing out a packet and receiving a return need no take-up. The desk never restarts while the operator is in a conversation with it, and restarts by gc runtime request-restart behind its own boundary check. |
-| 13 | Minor: ambiguities and stale details | Taken. The alone-change route is the Mayor dispatching a hand, and nothing else (Answered from silence #5); the draft "Refinement" and the state waiting_alone_hand are void. The city.toml model default copies the liaison's present patch, the city's practice until its model policy gives the desk a kind; the "zero hardcoding" claim is withdrawn. Part 2 is split into one part per repository. The rebase coordination with packet-builder Part 1 is void (it is merged; PROGRAMS is 22). ADR 0007, not 0001. Option A's "already wired" reads "designs". |
-| 14 | Minor: an invented root helper for Taildrop, and a simpler return path missed | Taken another way. No host change: no root helper, no inbox, no watcher, and not the Tailscale operator setting the review suggests, which would give every session of the account the whole Tailscale client. The account's sessions already send by tailscale file cp non-interactively, as packets go to the operator's phone today. The spec returns by Drive: the liaison, a named session the controller starts, read this spec's export from Drive on 2026-12-19 with the account's Drive connector, so the desk reads the exported Doc as plain text when the operator names it; a paste in the chat is the fallback. Part 2's host work is removed. |
-| 15 | Minor: completion leans on the operator's window, and the sample record reads as fact | Taken. Either route closes the change: an operator-chair design returned from the app, or an alone or pinch derivation the Mayor dispatches. The sample record in 3.7 is illustrative only. This session's own record is written at close from the packet and this review, as finding 4 places it. |
-| 16 | Minor: chat residue in the record | Taken. The designer's conversational turn is removed from Decision 2; the question, the options and the choice stay. |
+| Durability past the hand's close | kept in the city's store after the hand closes at merge | kept in `<city>/.gc/`, outside git and scratch |
+| Readable by the liaison and the operator | directly, with `bd show` and `bd list --label phase:brainstorm` | needs the file's path and a JSONL parse |
+| Privacy | notes on the app's limits are not private (decision 4); public-text rules already apply to beads | a privacy boundary the data does not need |
+| Maintenance | no new file, lock, subcommand, schema migration or backup rule | a new format, a lock, backup coverage and an append writer |
+| Comparison across sessions | filter comments opening `Design session record` across brainstorm beads (bd and jq) | a single-file scan |
 
-The record of this design session, for the desk's comparison of Carbon beside Neon: derived on Gemini 4 Carbon; packet 434,224 bytes; spec 82,905 bytes as exported; two decisions of the operator's in the session; reviewed by Claude Opus 5.5 at high effort; sixteen findings (3 blocking, 6 should-fix, 7 minor), all taken, three another way. The review's reading of Carbon: accurate wherever it had read the source, down to small details of packet-builder, the tests and capacity.toml; at the edges of what it read, it asserted mechanisms it had not seen, drifted from the record in ways that served its design, over-built, and left draft reasoning in the spec.
+**Decision:** the session record is a structured comment on the
+`phase:brainstorm` bead in the city's scope, with a fixed opening line, as the
+city's `Charge for <alias>` record has. Since notes on the app's limits are not
+private, no privacy wall forces a separate file, and no storage machinery is
+needed. If a query across many closed brainstorm beads ever becomes real
+friction, a read-only report can read these comments without moving any data.
 
-**Correction, 2026-12-19.** The operator decided at 20:49Z, in the liaison's conversation, that the design desk is a hand per design and not a standing session; the liaison recorded the decision on this change's brainstorm phase bead at 20:50Z, correcting its own choice of form in the approval of 19:54Z (finding 2), which stays on record. Each change's brainstorm hand, which the Mayor starts as it does today, is that design's desk: it cuts the packet, holds while the operator's window comes (the operator opens it by its name in Remote Control), reads the returned spec, has it reviewed by a model of another family, triages, and mails the liaison for approval. Nothing new is declared in the city's pack. The operator's reason: less is better than building more internal machinery; the city already runs each brainstorm in a hand, and the amendment of 2026-12-19 already says "a hand". The triage now carries this correction, and it governs wherever the triage above or the body differs from it:
+The comment's fixed form:
 
-- Findings 1, 6 and 12 fall away: no named session is declared, no fresh mode is set for one, and there are no restarts between designs, since one hand holds one design.
-- Finding 4 stands without the item store's generalization, which falls away for the same reason. A design's thread and state live on its phase bead, and its session's record is a comment there; no new program, unless the plan proves one is needed.
-- Finding 3: an arrival wakes the hand by mail to the hand's own name, sent with `--notify`.
-- Finding 7: the hand runs on whatever model the Mayor routes for its kind of work.
-- The rest stands: an operator question as a proposal under weforge-commons ADR 0016; the reviewer from the review group's route; transport by Drive and the existing `tailscale file cp`; and the records the change amends, where the change to weforge-commons' CONTRIBUTING shrinks to who prepares a design, who has it reviewed and who triages it.
-- A hand that waits days on the operator's window waits on its owner, and must not read to the city as a quiet hand gone wrong. The form of that wait is the plan's.
+```text
+Design session record
+Slug: <slug>
+Date: <YYYY-MM-DD>
+Route: app | pinch
+Designer model: <the model run in the app, or the verified pinch model>
+Packet: <packet name (files, estimated tokens) | hand-cut>
+App limit note (Option D): <none | the operator's note>
+Review #<n>: <verified reviewer model> (<family>) | <verdict> | blocking=<N> should-fix=<N> minor=<N> | taken=<N> other=<N> declined=<N>
+Spec: <home>:<path> @ <commit>
+```
 
-## 8. Answered from silence
-Every choice made where no prior decision, standing decision, ADR, or operator answer in this session uniquely determined it:
-      1. Implementing a dedicated Rust CLI weforge-desk (gc weforge-method desk) rather than reusing weforge-item or raw markdown notes — made by designer (Gemini 4 Carbon). Reason: skills/items/SKILL.md hard-restricts weforge-item to $GC_ALIAS == "liaison", and the design desk needs a domain-specific 10-state derivation lifecycle plus structured Carbon-vs-Neon telemetry (sessions.jsonl and limit-notes.jsonl) that general liaison items do not model, while weforge-commons ADR 0014 mandates Rust for city programs.
-      2. Running design-desk itself on Claude heavyweight (claude-opus-5-5, high effort) rather than premium (Fable), Codex, or Antigravity — made by designer (Gemini 4 Carbon). Reason: Phone reachability via --remote-control requires the claude provider (city.toml); standing decisions of 2026-12-13 reserve premium (Fable) for design authorship rather than orchestration/review, and heavyweight gives strong judgment for Part 1 readiness and Part 5 finding verification against live code without spending Fable's sub-cap.
-      3. Capacity-aware routing of cross-family reviews of Gemini-app specs between Codex heavyweight (gpt-6.2-sol) and Claude heavyweight (claude-opus-5-5) — made by designer (Gemini 4 Carbon). Reason: Both OpenAI and Anthropic are non-Google families under weforge-commons ADR 0040 for a Gemini-authored spec, both sit in [groups.review] at heavyweight in capacity.toml, and preferring Codex when Claude's meter runs ahead of pace (104% vs 74% in the brief's snapshot) obeys the 2026-11-22 and 2026-11-28 pacing decisions.
-      4. Refusing to invent a pre-packet-builder interim packet cutter in design-desk and sequencing live packet cuts on packet-builder Part 2b — made by designer (Gemini 4 Carbon). Reason: skills/derivation/SKILL.md (ADR 0046) is already merged at 6e074ff7 and packet-builder is already in build; building a second temporary packet cutter in design-desk would duplicate packet-builder and risk the exact context omissions packet-builder was opened to eliminate, while Part 1 of design-desk builds in parallel without waiting.
-      5. Routing alone-change and alone-pinch derivations through Mayor hand dispatch while keeping their readiness check, cross-family review, and triage at design-desk — made by designer (Gemini 4 Carbon). Reason: Respects "Dispatch is the Mayor's" (starting city hands requires the Mayor's meter view) while keeping the entire design queue, review verification, and quality ledger unified at design-desk.
-      6. Filesystem layout <city>/.gc/weforge-desk/ (threads/<slug>/, inbox/, outbox/, sessions.jsonl, limit-notes.jsonl, active.json) — made by designer (Gemini 4 Carbon). Reason: Mirrors <city>/.gc/weforge-packet/ and <city>/.gc/weforge-capacity/, surviving Babbie /tmp reboots and weforge-close scratch sweeps while giving Interval's per-note separation a physical directory boundary per slug.
-      7. Enforcing a hard single-thread-in-hand lock (active.json, exit 3 on second take-up) and fresh restarts (wake_mode = "fresh") between heavy thread turns — made by designer (Gemini 4 Carbon). Reason: Translates the concept source Interval (EACH NOTE DISTINCT, nine bars lit one by one) and weforge-item's single-item rule into mechanical state so repository files and findings from one design never contaminate another.
-      8. Dedicated git worktree per active <slug> during review and triage revision rather than sharing one checkout — made by designer (Gemini 4 Carbon). Reason: Allows a spec on branch <slug-a> to wait in waiting_liaison_approval while <slug-b> in the same home repository undergoes review and revision without branch switching or dirty-tree collisions.
-      9. Dual spec-return paths (Remote Control chat drop/paste AND <city>/.gc/weforge-desk/inbox/ watched for --notify wake) — made by designer (Gemini 4 Carbon). Reason: Lets the operator return a Google Docs plain-text export either interactively during a phone/machine chat window or asynchronously via file drop, with zero silent waiting in either case.
-      10. Narrow non-interactive host wrapper / outbox staging for Taildrop (pentaxis93-nix-config / weforge-infra) plus one-line fetch fallback — made by designer (Gemini 4 Carbon). Reason: The brief notes tailscale file cp needs root on Babbie while hand rules forbid working around provider-refused privileged commands; a narrow NixOS wrapper scoped strictly to <city>/.gc/weforge-desk/outbox/ lets the desk push packets to the operator's phone cleanly, with one-line ssh babbie cat fetch from workstations as fallback.
-      11. Zero unsolicited operator alerts when packets become ready (packet_ready holds quietly until the operator opens a window, unless they asked for a ping) — made by designer (Gemini 4 Carbon). Reason: Directly implements Requirement 3 ("When they have no window, nothing they have not asked for waits on them, and the queue simply holds") and "The operator is not a gate."
-      12. Desk performs live-repository verification of review findings and drafts the triage revision before mailing the liaison for approval — made by designer (Gemini 4 Carbon). Reason: Requirement 1 & 2 place running and triaging the review at the desk and limit the liaison's involvement to final approval; checking findings against live files at the desk spares the liaison's context while the liaison still receives review-report.md, triage.md, and the committed diff to verify and approve with full authority (Requirement 6).
-      13. Liaison requests any triage override by mail back to design-desk (or records approval directly on phase:brainstorm and mails design-desk to close and notify Mayor) — made by designer (Gemini 4 Carbon). Reason: Keeps phase:brainstorm owned and closed by design-desk (obeying the liaison prompt rule: "A bead is closed by the session whose it is; you close none that is the Mayor's or another session's").
-      14. Backfilling this session (design-desk on Gemini 4 Carbon) as entry 1 in sessions.jsonl upon desk init — made by designer (Gemini 4 Carbon). Reason: The brief states "It is also the desk's first piece of work" and "This session is a natural first trial of Carbon beside Neon, and the spec records the model it ran on," so seeding its packet, model, and review telemetry gives the Carbon-vs-Neon comparison its first datapoint immediately.
-      15. American English with the serial comma throughout new weforge-method texts and CLI messages, and no em-dashes in new docs/ADRs — made by designer (Gemini 4 Carbon). Reason: Follows the standing decisions of 2026-11-27 (American English) and 2026-12-19 (serial comma in WeForge public text), plus tests/pack.rs's no-em-dash constraint noted in packet-builder's spec.
+- Further reviews add `Review #<n>:` lines, or a further `Design session
+  record` comment where a second derivation runs.
+- Under Option D, `App limit note (Option D): none` is the normal state, never
+  a gap. A note the operator adds later, even after the brainstorm's close, is
+  appended by the hand or the liaison as a short `Design session cost note`
+  comment on the same bead (whether bd comments on a closed bead is
+  [unverified] and checked by the plan).
+- The comment keeps the rules of public text: the slug only, no store IDs, no
+  personal details, American English and serial commas.
+
+### 8. Readers of the changed flow, and what derivation-desk must make true
+
+Every document or skill that describes the liaison-driven design flow must
+reflect the new flow so no session follows stale instructions. The list below
+is a floor for the plan, not a ceiling (an exhaustive list of readers across
+the repositories is [unverified]).
+
+- weforge-method:
+  - `skills/design-desk/SKILL.md` (new): the brainstorm hand's whole
+    design-desk procedure: the readiness test, the app-first route and the
+    pinch, cutting and delivering the packet, the waits, the return through
+    Drive and the intake pass, the reviewer's choice under the policy and the
+    background wrapper, triage, the operator's questions, the session record,
+    the approval's two commits and the brainstorm's close.
+  - `agents/hand/prompt.template.md`: a hand that works alone works with the
+    operator and records the decisions they give where they enter its session;
+    step 3's search for a held bead when the claim is empty. The prompt stays
+    provider-agnostic and general.
+  - `agents/liaison/prompt.template.md`: `## What you do` moves the cutting of
+    change-design packets to the brainstorm hand (`weforge-method.packet` stays
+    the liaison's for the daily circle's formulations and other packets outside
+    change designs), and says the liaison approves finished specs sent by
+    brainstorm hands and brings a hand's question for the operator as an item
+    at their next exchange.
+  - `template-fragments/weforge-method-mayor.template.md`: the brainstorm gate
+    following the model the hand runs on; the charge (`Works: alone`, the
+    skill); no routine mail to the liaison that a brainstorm hand is ready; the
+    pinch trigger (the Mayor releases a held design by the pinch route where
+    waiting work is held behind it); the waits (starting an owner-waiting hand
+    again after a city start); and answering a hand that asks which reviewer
+    provider to use.
+  - `skills/handover/SKILL.md`: a design's brainstorm uses `Works: alone` and
+    `Charge: below`, keeping `Works: with a person` for an interactive shaping
+    hand whose principles are not yet settled.
+  - `skills/packet/SKILL.md`: the caller widens from the liaison alone to
+    brainstorm hands cutting change-design packets and auditing and logging
+    their misses; the daily circle's formulations stay the liaison's.
+  - `src/wait.rs`, `commands/wait/help.md`, `src/wake.rs` (the hands case,
+    the boot report and `room_design`), their tests, and
+    `docs/upstream/departures.md`.
+- weforge-city:
+  - `AGENTS.md`, `## Sessions`: a design's hand works alone from the handover
+    to the packet's delivery, waits for the operator's window, runs the review
+    in the background and the triage, and closes its phase after the liaison's
+    approval; the text no longer assumes every brainstorm runs interactively
+    on Fable.
+  - Host or city configuration, only where the plan finds it needed: the
+    account's Drive connector for hands the Mayor starts, and the Taildrop
+    target, declared in the city or host environment and not in
+    weforge-method.
+- weforge-commons:
+  - `CONTRIBUTING.md`, moment 2 (the brainstorm): a derivation-based design
+    runs in the change's brainstorm hand, which cuts its packet, runs the
+    review and the triage, records the session on the brainstorm bead, and
+    closes the phase bead once the liaison approves the finished spec.
+
+**What derivation-desk must make true** in `skills/derivation/SKILL.md` (a
+change of its own; this design does not edit that skill):
+
+1. **Preparation and triage** (parts 1 and 5): name the change's brainstorm
+   hand, not the liaison, as the session that runs the readiness check,
+   prepares the brief and the packet, starts and verifies the review, triages
+   the findings, revises the spec and records the session; keep the approval
+   of the finished spec with the liaison.
+2. **The route** (part 1): replace the rule that sends a design with no open
+   operator question to run alone in the city. A design whose principles are
+   settled goes to the external app whenever the operator can carry it, even
+   when no open question is the operator's, and runs in the city only in a
+   pinch, as the decision of 2026-12-16 words it: on Neon through the
+   Antigravity CLI, when it holds up waiting work and the operator's window
+   will not open in time.
+3. **The reviewer** (parts 4 and 5): the reviewer's provider is chosen by
+   family from the review's route or the kind's tie, skipping the author's
+   family, and model and effort come from the city's model policy; the hand
+   never judges the meters; and when a hand revises a spec beyond the
+   findings, the second review excludes the hand's family as well as the
+   author's.
+4. **The operator's questions**: outside a pinch, any question no decision of
+   the operator's settles reaches the operator, through the hand's session or
+   the liaison's queue, and is never answered by a guess.
+
+## Tests
+
+By the decision of 2026-11-19, tests verify machinery, state transitions,
+invariants and pointers, and never freeze the prose of
+`skills/design-desk/SKILL.md`, `agents/hand/prompt.template.md`,
+`agents/liaison/prompt.template.md`,
+`template-fragments/weforge-method-mayor.template.md`,
+`skills/handover/SKILL.md` or `skills/packet/SKILL.md`.
+
+1. **The wait record** (`src/wait.rs`): the new key parses as `owner` or
+   `liaison`, an ill-formed value reads as absent and is reported once, and
+   `gc weforge-method wait`'s hand form writes it and clears it, writing
+   nothing when run again.
+2. **The watch** (`src/wake.rs`):
+   - A live idle hand holding a `blocked` bead whose record waits on `owner`
+     or `liaison`, or a `blocked` bead with a due time not yet passed, gets
+     neither a quiet mail nor a gone mail.
+   - A hand with no session holding a bead whose record waits on `owner` or
+     `liaison` gets no gone mail; at a city start, an owner-waiting hand with
+     no session appears in the boot report's informational line, not among its
+     failed checks.
+   - A `blocked` bead whose due time has passed draws the existing dated mail
+     to the Mayor, so a lost background run never waits silently.
+   - A claimed bead with no wait record and no session still draws the gone
+     mail, keeping today's crash detection.
+   - The room case does not tell the Mayor to open a design phase whose
+     brainstorm bead waits on its owner.
+   - If the owed-turn rule is extended to hands: a charged hand with mail from
+     another sender unread past two minutes has its turn opened, and its own
+     mail is ignored.
+3. **The pack's invariants** (`tests/skills.rs`, `tests/liaison.rs`,
+   `tests/pack.rs`, `tests/links.rs`, `nix flake check`):
+   - `skills/design-desk/SKILL.md` passes the front matter, plugin reference
+     and link checks.
+   - `agents/liaison/prompt.template.md` still passes
+     `tests/liaison.rs::the_prompt_names_no_tool_host_person_or_path`.
+4. **The live end-to-end check on Babbie** (in Part 2, after the deploy):
+   - Start a test brainstorm hand, cut a public-only packet, see Taildrop
+     reach the phone, record the owner wait, and see across two sweeps (the
+     hand live and idle, then its session stopped) that no quiet or gone mail
+     is sent.
+   - Confirm the Drive connector from a hand the Mayor started, restore the
+     headings and code spans of an exported Doc, start a background review and
+     see the wrapper's exit mail open the hand's turn, verify the run's model
+     family from its record, write the session record on the
+     `phase:brainstorm` bead, and see the `approve spec` mail open the
+     liaison's turn and the `spec approved` mail open the hand's.
+
+## The records
+
+1. **One new ADR in weforge-method** (the next free number, 0050 at
+   8c38f373), recording why design-desk runs on each change's existing
+   brainstorm hand (`Works: alone`, enterable in Remote Control) with a pack
+   skill and one key in the existing wait record, rather than a standing desk
+   session, a Drive poller, a review daemon or a file store; the app-first
+   route and the pinch as the decision of 2026-12-16 words it; the background
+   review with its exit mail, the reviewer's provider chosen by family under
+   the model policy (the hand's family excluded too on a second review after a
+   revision beyond the findings); and the session record as a structured
+   comment on the `phase:brainstorm` bead under Option D. It lists the
+   alternatives declined (a standing desk session, a foreground review, a
+   Drive polling order, a separate session store, a separate wait bead, a bare
+   `weforge.wait` key, and meter judgment by the hand). It names no model ID or
+   version.
+2. **The pack's documents in weforge-method:**
+   - `skills/README.md`: add `weforge-method.design-desk`.
+   - `docs/upstream/departures.md`: the sweep's reading of the hand's wait (and
+     the owed-turn rule for hands, if added), with its reason and the upstream
+     capability that would retire it.
+3. **The city's and the ecosystem's documents:**
+   - weforge-city `AGENTS.md`: the brainstorm's description in `## Sessions`.
+   - weforge-commons `CONTRIBUTING.md`: moment 2, the brainstorm.
+4. **No change to weforge-commons ADRs or standing decisions.** Its ADRs
+   (0003, 0006, 0008, 0012, 0016, 0037 and 0040) and the standing decisions of
+   2026-12-19 already carry this design.
+
+## The parts, in order
+
+1. **Part 1 (weforge-method):** the skill, the prompt and document changes,
+   the wait record's key with the sweep's reading of it, the tests and the
+   ADR.
+   - Adds `skills/design-desk/SKILL.md`; changes
+     `agents/hand/prompt.template.md`, `agents/liaison/prompt.template.md`,
+     `template-fragments/weforge-method-mayor.template.md`,
+     `skills/handover/SKILL.md`, `skills/packet/SKILL.md`, `skills/README.md`
+     and `docs/upstream/departures.md`; adds the ADR.
+   - Adds the wait record's key to `src/wait.rs` and `gc weforge-method wait`,
+     its reading at the sweep's pass-over point, the boot report's
+     informational line and the room case's pass-over, with their tests
+     (unless the plan finds upstream's `gc session pin` or `gc session wait`
+     carries the case natively), and the owed-turn rule for hands if
+     `--notify` does not wake hands on its own.
+   - Waits on nothing: independent of packet-builder's part 2b and of
+     derivation-desk; until part 2b lands, the skill's hand-cut packet serves.
+     Changing `src/` needs a deploy on the host, and changing `agents/` opens a
+     route audit.
+   - Closes on `cargo test`, `nix flake check` (under `flock
+     /var/mnt/scratch/heavy-run.lock`) and a review of the patch by another
+     family.
+2. **Part 2 (weforge-city and the deploy on Babbie):** the deploy, the city's
+   documents, the connector and Taildrop wiring, and the live check.
+   - Waits on Part 1's merge.
+   - Deploys the updated weforge-method on Babbie by `docs/delivery.md` (`gc
+     weforge-method pin --check` prints `level:`).
+   - Changes weforge-city `AGENTS.md` (`gc lint .` passes).
+   - Exposes the Drive connector to hands the Mayor starts and declares the
+     Taildrop target, where the plan's checks find either missing.
+   - Runs the live end-to-end check on Babbie.
+3. **Part 3 (weforge-commons):** `CONTRIBUTING.md` moment 2.
+   - Waits on Part 2's live check confirming the flow works as specified.
+   - Changes `CONTRIBUTING.md` (the brainstorm) to match the live flow.
+4. **derivation-desk, a sibling change in weforge-method:** already filed by
+   the Mayor; it makes section 8's four requirements true in
+   `skills/derivation/SKILL.md`. Neither Part 1 nor derivation-desk blocks the
+   other, and both land before the whole derivation flow is called steady.
+
+## Completion
+
+Done when:
+
+1. Part 1 is merged to weforge-method `main`, passes `nix flake check`, and is
+   deployed on Babbie with `gc weforge-method pin --check` printing `level:`.
+2. Part 2 (weforge-city `AGENTS.md` and any Drive or Taildrop wiring it needs)
+   and Part 3 (weforge-commons `CONTRIBUTING.md`) are merged.
+3. A real change's design has gone end to end on its own brainstorm hand
+   without passing through the liaison's conversation except for the finished
+   spec's approval: the packet cut and Taildropped; an owner wait across days
+   or sweeps read as waiting, never quiet or gone; the spec returned from
+   Google Docs and its intake pass done; the review run in the background on a
+   provider of another family under the policy, its exit waking the hand, and
+   the model that ran verified from the run's record; the findings triaged;
+   the session record written on the `phase:brainstorm` bead under Option D;
+   approval asked and given by mail with `--notify` and stamped in two
+   commits; the epic's brief rewritten; and the `phase:brainstorm` bead closed
+   with the spec's commits.
+4. Every claim in Unverified repository claims (for the plan) has been checked
+   against the live system and resolved in the plan.
+
+## The outside review
+
+Reviewed by Claude Opus 5.5, as the run's own record shows (`claude-opus-5-5`
+on every turn), on 2026-12-19, against weforge-method `main` at 8c38f373
+(the city's pin of the pack at c7eb8788 differs only in
+`commands/policy/help.md`, in parts the review did not rely on),
+weforge-commons `main` at f494d4c7, and the city at 21434796 with its capacity
+state, the Gas City 1.5.1 and bd 1.3.2 help, and the city's standing decisions
+and this change's beads. The review read two specs derived the same evening
+from the same brief with the same corrections: this one, on Gemini 4 Neon, and
+one on Gemini 4 Carbon. Its verdict took this spec as the base, because only it
+makes the watch read a hand that waits days for the operator as waiting across
+a controller start, and named what to graft from the other.
+
+The liaison triaged the review and took all twenty findings. Four (3, 12, 13
+and 14) concerned the other spec alone and fell away with this one as the
+base. Each of the rest is written into this text:
+
+1. **Blocking: the reviewer routed from today's table, which the model policy
+   replaces.** Taken: the hand chooses only the reviewer's provider, by
+   family, and asks the Mayor where more than one remains; model and effort
+   come from `policy run`; the kind is settled by the plan with the Mayor;
+   `route show` serves while the table is in today's shape (Design, 5).
+2. **Should-fix: the hand's own model chosen outside the table.** Taken: the
+   hand runs at what the policy gives its kind; the lighter tier is the
+   design's proposal for the operator's table, reached meanwhile by the Mayor's
+   move; the brainstorm gate follows the model the hand runs on (Design, 2;
+   For the operator).
+3. **The other spec's wait bead.** Fell away.
+4. **Should-fix: a bare `weforge.wait` key beside the existing wait record.**
+   Taken: one key in the `weforge.wait.*` record, honored at the sweep's
+   pass-over point; the due time stays for a background run; the boot report's
+   informational line stays; the plan tries `gc session pin` and `gc session
+   wait --on-beads` first (Design, 4).
+5. **Should-fix: a hand restarted while its bead is blocked finds no
+   charge.** Taken: the prompt's step 3 searches for a held bead (Design, 2).
+6. **Should-fix: the pinch route restated away from the record.** Taken: the
+   decision of 2026-12-16 is quoted whole; the pinch derives on Neon through
+   the Antigravity CLI (Decided, 5; Design, 2).
+7. **Should-fix: the pinch as a long foreground run.** Taken: the pinch runs
+   in the background under the review's wrapper (Design, 2).
+8. **Minor here: the detached job carries the hand's session identity.**
+   Taken: the job starts without the five session variables (Design, 5).
+9. **Should-fix: the exit mail's command damaged by the export.** Taken: the
+   command is restored, and the intake pass checks every code span against the
+   raw export (Design, 3 and 5).
+10. **Minor: an operator's question reaching them by alert.** Taken: the
+    liaison brings it as an item at the next exchange, by the decision of
+    2026-12-19 23:15Z; no alert unless asked (Design, 6).
+11. **Minor: today's route is `route show`.** Taken, with the check that a
+    fallback's pair is proven (Design, 5).
+12. **The other spec's public-text constraint.** Fell away.
+13. **The other spec's brainstorm-close steps.** Fell away.
+14. **The other spec's Gemini review model.** Fell away.
+15. **Minor: the room case is a reader.** Taken: it passes over a brainstorm
+    whose bead waits on its owner (Design, 4; Tests, 2).
+16. **Minor: the Mayor's fragment lacks the pinch.** Taken (Design, 8).
+17. **Minor: no step obtains the app's model.** Taken: the one-line ask, only
+    where neither `Status:` nor the operator's message names it; `Status:`
+    names Gemini 4 Neon (Design, 3).
+18. **Minor: what is on record about Codex hands and the phone.** Taken:
+    stated as fact; until the policy lands, a design homed in a repository no
+    rig holds is staged in a rig hand the Mayor chooses, the liaison's word on
+    a conflict the integration found, since the Mayor has no means today to
+    start a Claude hand in the city's scope (Design, 2); the Drive connector on
+    a Codex hand stays unverified.
+19. **Minor: the Mayor's routine mail that a hand is ready.** Taken: the Mayor
+    mails the liaison at opening only for no room or a conflict (Design, 2).
+20. **Minor: upstream mechanisms to weigh first.** Taken among the plan's
+    checks (Design, 4).
+
+Also grafted from the other spec, by the review's verdict: the two-commit
+approval stamp (Design, 6) and the untouched export kept as
+`returned-spec-raw.txt` for the reviewer (Design, 3).
+
+## Answered from silence
+
+1. **A pack skill, `weforge-method.design-desk`, rather than design-only text
+   in `agents/hand/prompt.template.md`.** Reason: hands that plan, build or
+   deploy should not carry the design desk's instructions in every prompt, and
+   a skill lets later quick fixes move by `weforge-pin` without touching
+   `ROUTE_DIRS` or `PROGRAM_PATHS`. Made by: the designer.
+2. **A design's brainstorm hand charged `Works: alone`, with the operator still
+   able to enter it in Remote Control.** Reason: a `Works: with a person` hand
+   waits for the person before reading its charge, which would hold back the
+   packet; `Works: alone` starts at once and lets the Mayor answer routine
+   prompts, and the prompt's change lets the operator enter at any time and
+   give decisions directly. Made by: the designer.
+3. **The brainstorm gate follows the model the hand runs on, and a lighter
+   tier for a coordinating hand is proposed for the operator's table rather
+   than set by the spec.** Reason: the hand's model is the policy's, and the
+   gate must read the meter the hand draws on. Made by: the designer, revised
+   in triage by the liaison (finding 2).
+4. **A hand's waits recorded on its `phase:brainstorm` bead: `blocked` with one
+   key of the existing wait record for a wait on the owner or the liaison, and
+   `blocked` with a due time for a background run.** Reason: the wait record
+   already tells the sweep that work waits for its owner and not that it
+   failed, and its pass-over already keeps such a hand from reading quiet or
+   gone; a due time catches a run lost to a restart, while owner waits stay
+   unpressured. Made by: the designer, revised in triage by the liaison
+   (finding 4).
+5. **An informational line in the boot report for an owner-waiting hand with
+   no session.** Reason: the Mayor can restart it for Remote Control without a
+   false alarm. Made by: the designer.
+6. **The spec returned by one short message in the hand's Remote Control
+   session, read through the existing Drive connector, rather than a Drive
+   polling order.** Reason: it keeps the operator's interaction with the hand
+   direct, opens the hand's turn at once, keeps Option D, and builds no
+   stopgap polling machinery. Made by: the designer.
+7. **The background review as a detached shell run, with stdin from
+   `/dev/null`, a bound, scratch files under the slug, no session identity,
+   and an `EXIT` trap that mails the hand from a distinct sender, rather than
+   a review daemon or a Gas City order.** Reason: no long-lived machinery;
+   both completion and failure open the hand's turn; the run outlives the
+   hand's session; an unread-mail sweep does not filter it as the hand's own
+   mail. Made by: the designer, revised in triage by the liaison (findings 8
+   and 9).
+8. **The reviewer's provider chosen by family from the route or the kind's
+   tie, the Mayor asked where more than one provider remains or none, and
+   today's fallback checked as proven.** Reason: follows the Mayor's route
+   without reading meters, handles a two-family exclusion on a second review,
+   and writes no model into weforge-method. Made by: the designer, revised in
+   triage by the liaison (findings 1 and 11).
+9. **An operator's question that arises outside the app session put to them
+   in the hand's session where they are there, and otherwise brought by the
+   liaison as an item at their next exchange, never through escalate; the
+   derivation skill's "With no one in the chair" kept for the pinch alone.**
+   Reason: no guess decides a design's question, and the liaison's existing
+   item store carries it. Made by: the designer, revised in triage by the
+   liaison under the decision of 2026-12-19 23:15Z (finding 10).
+10. **The session record as a `Design session record` comment on the
+    `phase:brainstorm` bead, and a late Option D note as a `Design session
+    cost note`, rather than a JSONL store.** Reason: weighed by the
+    smallest-change test; notes on the app's limits are not private, bead
+    comments outlive the hand and are readable by the liaison and the
+    operator, and no storage or backup machinery is added. Made by: the
+    designer.
+11. **The app route kept for designs that need public source only, and a
+    design that needs private source (weforge-infra, weforge-internal) kept on
+    Babbie.** Reason: reconciles requirement 8 with weforge-commons ADR 0006 and
+    weforge-method ADR 0048 without exposing private repositories to the
+    external app. Made by: the designer.
+12. **The brainstorm hand runs `packet audit` and `packet miss add` for
+    change-design packets once packet-builder's part 2b lands.** Reason: keeps
+    the packet's audit beside the session that cut it and triaged the review,
+    off the liaison's conversation. Made by: the designer.
+13. **Delivery in three ordered parts (weforge-method, weforge-city with the
+    deploy, weforge-commons), independent of packet-builder's part 2b and of
+    derivation-desk.** Reason: only a real dependency stops work; hand-cut
+    packets serve until part 2b lands. Made by: the designer.
+14. **The approval stamped in two commits (`<approved-sha>`, then
+    `<final-sha>` carrying the approval line), with the hand writing the
+    line.** Reason: no commit has to name its own hash, and the spec says who
+    writes the line. Made by: the liaison in triage, grafted from the Carbon
+    derivation.
+15. **The untouched export kept as `returned-spec-raw.txt` for the
+    reviewer.** Reason: the reviewer checks the session's decision records
+    against the text as it came back, before the intake pass touched it. Made
+    by: the liaison in triage, grafted from the Carbon derivation.
+16. **No routine mail from the Mayor to the liaison that a brainstorm hand is
+    ready.** Reason: the packet reaches the operator by Taildrop and the
+    hand's name is fixed, so the mail would only wake the liaison for progress
+    news (requirement 1). Made by: the liaison in triage, grafted from the
+    Carbon derivation (finding 19).
+17. **The pinch derivation run in the background under the review's
+    wrapper.** Reason: a whole derivation over live repositories runs longer
+    than a review, which already outruns a foreground command. Made by: the
+    liaison in triage (finding 7).
+18. **The room case passes over a brainstorm whose bead waits on its owner.**
+    Reason: otherwise it tells the Mayor to open a design phase already open.
+    Made by: the liaison in triage (finding 15).
+19. **A design homed in a repository no rig holds is staged in a rig hand the
+    Mayor chooses, until the model policy takes effect.** Reason: it carries
+    the case on what exists and lasts only until the policy's step 6.4;
+    leaving such a design unreachable from the phone would break requirement
+    3, and a means to start a Claude hand in the city's scope would be
+    machinery the policy is about to make unnecessary. Made by: the liaison,
+    on a conflict with the live system found while the triage was written in
+    (finding 18).
+
 ## Non-goals
-      * Redesigning weforge-packet (packet-builder) or shipping an alternative packet builder inside design-desk.
-      * Changing skills/derivation/SKILL.md (the derivation method itself changes only by its own change).
-      * Handling the daily crafting circle's morning formulation packet or landing its return from the Gemini app (excluded by Decision 1).
-      * Automating the Gemini web or mobile app, automating Google Docs export, or scraping app usage meters (prohibited by Google's terms and account safety).
-      * Requiring manual per-session cost or limit input from the operator when returning a spec (excluded by Decision 2).
-      * Moving final spec approval away from the liaison, or moving session/change dispatch away from the Mayor.
-## 10. Constraints
-      * Public pack boundary: weforge-method remains strictly public and general: zero host names (Babbie, Oreb, Mani), zero private repository names (sigil-workings, weforge-infra, private library names), zero raw store IDs, zero personal details of the operator, and zero hardcoded model IDs in weforge-method prompts, skills, or ADRs.
-      * No private working reach: Because Decision 1 scopes design-desk strictly to change designs, design-desk never invokes weforge-packet with --allow-private sigil-workings and never reads the liaison's private notebook or the operator's private strategy/own record.
-      * Single model authority: Neither weforge-desk nor agents/design-desk/ hardcodes model names or overrides <city>/capacity.toml.
-      * Operator decisions stand without re-confirmation, and unsettled operator questions are never guessed: Decisions recorded in section 2 of a derived spec are never put back to the operator to confirm; conversely, any new question arising in readiness or triage that no operator decision settles goes to the operator and is never answered by a guess of the desk's.
-      * Verified cross-family review (Nothing checks itself): No spec moves to waiting_liaison_approval without a review whose run record proves a model of another family than the spec author's ran, and every review finding is checked against live repository files before triage is taken or declined.
-      * Sovereignty and bead ownership: Only the Mayor opens changes and dispatches hands; only the liaison (or operator) approves a finished spec; only design-desk closes a phase:brainstorm bead assigned to design-desk.
-      * No frozen-prose tests, no commit attribution lines, American English with serial comma, and no em-dashes in docs/ADRs.
-## 12. For the operator
-None. Both open questions that belonged to the operator (Scope, and Operator input to the cost record, along with the model chosen for this session) were answered in the session and recorded in Section 2.
-## 13. Unverified repository claims (for the plan)
-      1. Exact pack.toml syntax in weforge-method for registering a new city-scope agent (agents/design-desk/) and command (commands/desk/). agents/liaison/agent.toml and commands/packet/run.sh were in the packet, while pack.toml itself was not; the plan checks pack.toml directly.
-      2. Exact Mayor prompt/skill files in weforge-method (agents/mayor/ or shared templates) that route phase:brainstorm when opening a change. Not included in the packet; the plan inspects agents/ and skills/ in weforge-method so the Mayor charges design-desk for derivable designs cleanly.
-      3. Exact wake-sweep source (src/wake/ or orders/) in weforge-method. Referenced in city.toml ([[orders.overrides]] name = "wake-sweep"), not included in full; the plan checks whether watching <city>/.gc/weforge-desk/inbox/ and nudging an idle design-desk belongs inside wake-sweep or in a small dedicated desk-inbox order.
-      4. Exact CLI interface of weforge-capacity / weforge-policy on weforge-method main after model-policy and harness-adapter. packet-builder noted both changes were in flight on 2026-12-18; the plan checks live src/capacity/ and src/policy/ at planning time so design-desk resolves its cross-family review harness (codex vs claude) through the live policy interface.
-      5. Exact program count in tests/version.rs and docs/delivery.md at Part 1 branch time. packet-builder moves PROGRAMS from 21 to 22; the plan checks live tests/version.rs depending on whether packet-builder Part 1 has merged to main.
-      6. Exact Taildrop send and receive configuration on Babbie (pentaxis93-nix-config / weforge-infra). The brief states tailscale file cp requires root on Babbie; the plan inspects pentaxis93-nix-config and weforge-infra to see whether a Taildrop receive service already exists and what narrow wrapper/rule best exposes <city>/.gc/weforge-desk/outbox/ to tailscale file cp without granting broad privileges.
-      7. Host backup coverage of <city>/.gc/weforge-desk/ (weforge-infra). As in packet-builder claim 3, verify whether Babbie backs up <city>/.gc/ whole or enumerates subdirectories so sessions.jsonl, limit-notes.jsonl, and threads/ are covered by nightly backups.
-      8. Next free ADR number in weforge-method/docs/adr/. 0046 is present in the packet (6e074ff7), and packet-builder claims one ADR number; the plan assigns the next unused number on main.
-      9. Whether phase:plan sessions expect a pre-existing worktree or create a fresh worktree from branch <slug> in <home>. Determines whether design-desk removes its temporary <slug> worktree (keeping the git branch <slug>) before mailing mayor --notify at phase:brainstorm close.
-## 14. Mid-session asks
+
+- Redesigning packet-builder, which the brainstorm hand calls as designed once
+  its part 2b lands.
+- Writing or editing `skills/derivation/SKILL.md`, which the sibling change
+  derivation-desk owns.
+- Moving the daily crafting circle's formulation packets or landings away from
+  the liaison and packet-builder (the operator's decision: change designs
+  only).
+- Building a standing desk session, a Drive polling daemon, a review service,
+  a session-record store, or a wait bead beside the phase bead.
+- Making the host account Tailscale's operator, or automating the Gemini app
+  or the Google Docs interface.
+- Changing `capacity.toml`'s schema, setting a model or tier outside the
+  city's model policy and its table, or giving brainstorm hands the reading or
+  judging of subscription meters.
+
+## Constraints
+
+- **The liaison's boundary.** No change's design passes through the liaison's
+  conversation except the approval of its finished spec and, where a hand
+  works alone, a question only the operator can answer, which the liaison
+  brings as an item.
+- **Less internal machinery.** Prefer existing hands, beads, mail, programs
+  and upstream Gas City mechanisms over new machinery, and record any
+  departure in `docs/upstream/departures.md`.
+- **No silent waits and no false alarms.** An owner wait of days reads as
+  waiting, never quiet or gone; every arrival (a returned spec, a finished
+  review, an approval) opens the hand's turn; a background run carries a due
+  time.
+- **Review by another family.** The reviewer's provider is chosen by family
+  (skipping the author's family, and the hand's too on a second review after a
+  revision beyond the findings), its model and effort come from the city's
+  model policy, and the model that ran is verified from the run's own record
+  (weforge-commons ADR 0040).
+- **Option D and the operator's time.** Never ask the operator for cost input,
+  never treat an absent note on the app's limits as a gap, never model the
+  operator's waking hours, and never put on them what they did not ask for.
+- **Public text and privacy.** Packets carry public tracked source only;
+  specs filed in public repositories are public and permanent; no private
+  repository material, no personal details or motivations, no store IDs, no
+  named library books, American English spelling, serial commas, and no em
+  dashes in newly written prose.
+- **No frozen-prose tests.** Tests verify machinery, invariants and pointers,
+  never wording.
+
+## For the operator
+
+1. **The tier of a design's coordinating hand.** Under the model policy a
+   brainstorm hand takes the design kind's tier, the premium one. A design's
+   hand coordinates while the app does the heavy design, so the design
+   proposes the heavyweight tier for it in the table, with this reason: the
+   heavy work runs in the app, and the Anthropic allowance is kept for the
+   Mayor and the liaison (2026-12-16). The table is the operator's; until it
+   says so, the Mayor may move a hand one tier down at its start where it
+   judges that right.
+
+## Unverified repository claims (for the plan)
+
+1. Whether upstream Gas City 1.5.1's `gc session pin` brings a waiting hand
+   back after a controller start, and whether `gc session wait --on-beads`
+   carries any of the hand's waits without a change to the sweep.
+2. Whether `gc mail send <hand-alias> --notify` wakes a live idle or a
+   non-running `weforge-method.hand` session, given `max_active_sessions = 0`
+   in `agents/hand/agent.toml`, and whether the sweep's owed-turn rule skips
+   hands or self-sent mail today.
+3. Whether a hand the Mayor starts (`gc weforge-method hand … --no-attach`)
+   has the account's Google Drive connector, and how a Codex hand behaves with
+   Drive.
+4. The scratch directory's layout under a change's slug, as `gc
+   weforge-method close --help` documents it.
+5. The Taildrop target for the operator's phone, and where the city or host
+   configuration declares it for a non-interactive `tailscale file cp`.
+6. The read-only flags and run-record fields of each harness under `policy
+   run` (`skills/harnesses/`), and which detachment (`nohup`, `setsid` or
+   `systemd-run --user`) cleanly outlives a hand's turn on Babbie.
+7. Whether bd comments on a closed bead (for a late Option D note).
+8. Which provider the design kind resolves to under the policy's final table
+   for a `Works: alone` hand, and so whether a design's hand stays reachable
+   from the phone under it.
+9. The final name of the wait record's new key and the flags of `gc
+   weforge-method wait`'s form for a hand's wait.
+10. The complete list of readers across weforge-method, weforge-city,
+    weforge-commons and any private repository (weforge-infra,
+    weforge-internal) that describe brainstorm hands, `Works: with a person`
+    or the liaison's design duties.
+
+## Mid-session asks
+
 None.
-## 15. Left to the plan
-      * Checking all nine items in Unverified repository claims (for the plan) against the live repositories on Babbie before writing tasks.
-      * Exact Rust module layout under src/desk/ (cli.rs, state.rs, ingest.rs, ledger.rs, lock.rs) and shared store-ID redaction/detection helpers with src/packet/.
-      * Exact CLI flags and commands/desk/help.md wording.
-      * Exact NixOS expression in pentaxis93-nix-config / weforge-infra if a narrow outbox Taildrop wrapper or inbox receive path is added in Part 2.
-      * Coordinating rebase order with packet-builder on shared pack files (Cargo.toml, tests/version.rs, docs/delivery.md, README.md, skills/README.md, and agents/liaison/prompt.template.md), and backfilling this design-desk Carbon run into sessions.jsonl when Part 2 initializes the desk on Babbie.
+
+## Left to the plan
+
+- Check every item in Unverified repository claims (for the plan) against the
+  live repositories and Babbie before writing code.
+- Decide from live trials whether upstream's `gc session pin` or `gc session
+  wait` replaces or complements the wait record's key and the boot report's
+  line, and whether the owed-turn rule needs a rule for charged hands beside
+  `--notify`.
+- Settle with the Mayor, the model policy's owner, which kind a spec's review
+  takes (`review` or `critique`).
+- Verify the Drive connector on hands the Mayor starts (and Codex and Claude
+  hands' Remote Control), and decide any minimal host or city configuration
+  Part 2 needs.
+- Fix the detached wrapper's command, its bound and the scratch layout, and
+  verify reading the model that ran from each harness's run record.
+- Fix the wait key's name and the `wait` command's form, the sweep's test
+  cases, the ADR's number, and the exact changes to
+  `skills/design-desk/SKILL.md`, `agents/hand/prompt.template.md`,
+  `agents/liaison/prompt.template.md`,
+  `template-fragments/weforge-method-mayor.template.md`,
+  `skills/handover/SKILL.md`, `skills/packet/SKILL.md`, weforge-city
+  `AGENTS.md` and weforge-commons `CONTRIBUTING.md`.
+- Sequence Part 1's changes to `agents/` with any change in flight that
+  touches `agents/liaison/prompt.template.md` or
+  `agents/hand/prompt.template.md`, and hand section 8's four requirements to
+  derivation-desk.

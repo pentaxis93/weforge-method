@@ -781,18 +781,21 @@ fn the_packet_record_and_the_documents_describe_the_builder() {
     ] {
         assert!(text.contains(entry), "the packet's record omits {entry}");
     }
-    // The record is public: it names no host, home path, model or private repository.
-    for entry in [
-        "Babbie",
-        "/home/",
-        "Opus",
-        "Sonnet",
-        "Haiku",
-        "sigil-workings",
+    // The record is public: it holds no home path, store ID or em-dash.
+    let store_id = regex::Regex::new(r"\b(?:wm|wf)-[a-z0-9]{6}\b")
+        .unwrap()
+        .is_match(&text);
+    for (entry, present) in [
+        (
+            "a home path",
+            text.contains("/home/") || text.contains("~/"),
+        ),
+        ("an em-dash", text.contains('\u{2014}')),
+        ("a store ID", store_id),
     ] {
         assert!(
-            !text.contains(entry),
-            "the packet's record names {entry}, which it must not"
+            !present,
+            "the packet's record holds {entry}, which it must not"
         );
     }
     for rejected in ["private home", "interim", "reading lists", "newest"] {

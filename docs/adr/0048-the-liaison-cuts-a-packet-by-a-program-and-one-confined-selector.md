@@ -34,6 +34,38 @@ the question's vocabulary from the repositories' documents, and spotting a
 reference in prose that no tool can see. The packet also touches private
 material, and the packet's output may land in a public place.
 
+These alternatives were weighed and declined:
+
+- **A private home for the builder.** Cutting packets is craft any WeForge
+  city can use. A private repository would split the liaison's command and
+  skills across two homes and hide reusable selection rules behind a boundary
+  that protects nothing.
+- **Cutting inside the liaison's context.** It is what the city did, and it
+  spends the liaison's pool and its conversation on source text for no
+  better a cut.
+- **Selection by a model alone, without the mechanical search.** A model
+  reading a repository does not reliably find every reader of a renamed name
+  or the second-hop companion of a rule's enforcer, which are the misses that
+  mattered. The mechanics find those and the selector may not drop them.
+- **An interim copy of the derivation method in the pack.** A second text
+  drifts from the first. The method has one home
+  ([ADR 0046](0046-the-derivation-method-has-one-home-a-skill-of-the-pack-and-what-carries-a-design-to-its-designer-carries-it-whole.md)),
+  and a design kind waits for it.
+- **A model or provider override in `packets.toml`.** It sets a model in a
+  second place and breaks the rule that one table does.
+- **Gating private material by the kind of packet.** Whether private text may
+  enter depends on where the output lands, not on what the packet is for. A
+  kind decides nothing about who reads the output.
+- **Copying the repositories' reading lists into the pack or the city's
+  configuration.** The copy diverges from the list it copies. The selector
+  reads the list where it lives.
+- **Parsing the newest standing decision of each kind.** It drops decisions
+  that add to an earlier one, decisions withdrawn, and decisions with no
+  header. The whole record, redacted, loses none of them.
+- **One count of misses.** A missing item and a surplus one have different
+  causes and different fixes, and a sum hides which to fix. They are counted
+  apart and never added.
+
 ## Decision
 
 The builder is a Rust program, `weforge-packet`, run as
@@ -76,8 +108,9 @@ the destination admits them, and it is removed at the end. No live checkout is
 reachable from it. A harness whose read confinement is not shown is refused.
 
 A repository the cut may not read can still hold readers of a renamed name.
-The program searches its whole tracked tree on the host and says in the
-packet only that such readers exist, with no path and no content.
+For a repository that `packets.toml` opts in, the program searches its whole
+tracked tree on the host and says in the packet only that such readers exist,
+with no path and no content.
 
 The reading lists and the derivation method stay in their own homes, and the
 pack holds no copy of either. The selector reads a repository's reading list
@@ -93,10 +126,11 @@ recall miss is material the design needed and the packet lacked, and a
 precision miss is material the packet carried and the design never used. Each
 is sliced by the kind of material and traced to every builder step that
 caused it, and no figure sums the two. A miss closes as fixed only on a check
-the program makes itself: a rerun whose manifest holds the item and whose
-pinned commits, for the repository the fix belongs to, include the fix, with the
-installed program included when the fix touches it, or a named test that
-passes on a clean checkout at or after the fix.
+the program makes itself: a rerun whose pinned commits, for the repository the
+fix belongs to, include the fix, with the installed program included when the
+fix touches it, and whose manifest holds the item for a recall miss and omits
+it for a precision miss; or, for a fix in the pack's own repository, a named
+test that passes on a clean checkout at or after the fix.
 
 ## Consequences
 
@@ -117,41 +151,11 @@ city names its file. That is a dependency of the design kinds alone; a
 formulation does not need it. Because the pack carries no copy, a change to
 the method or a reading list reaches the next cut without a change here.
 
-When a harness is added to the city's `capacity.toml`, the selector follows
-the table with no change to this program.
+When the model, tier or effort `capacity.toml` gives the `research` kind
+changes, the selector follows the table with no change to this program, on
+the harness the program already runs confined. A new harness is refused until
+the program is changed to show its read confinement.
 
 A fix is a hypothesis until a rerun or a test shows it, so a miss stays open
 while its fix is unshown, and recurring causes are visible across packets
 before they are fixed one packet at a time.
-
-## Declined alternatives
-
-- **A private home for the builder.** Cutting packets is craft any WeForge
-  city can use. A private repository would split the liaison's command and
-  skills across two homes and hide reusable selection rules behind a boundary
-  that protects nothing.
-- **Cutting inside the liaison's context.** It is what the city did, and it
-  spends the liaison's pool and its conversation on source text for no
-  better a cut.
-- **Selection by a model alone, without the mechanical search.** A model
-  reading a repository does not reliably find every reader of a renamed name
-  or the second-hop companion of a rule's enforcer, which are the misses that
-  mattered. The mechanics find those and the selector may not drop them.
-- **An interim copy of the derivation method in the pack.** A second text
-  drifts from the first. The method has one home
-  ([ADR 0046](0046-the-derivation-method-has-one-home-a-skill-of-the-pack-and-what-carries-a-design-to-its-designer-carries-it-whole.md)),
-  and a design kind waits for it.
-- **A model or provider override in `packets.toml`.** It sets a model in a
-  second place and breaks the rule that one table does.
-- **Gating private material by the kind of packet.** Whether private text may
-  enter depends on where the output lands, not on what the packet is for. A
-  kind decides nothing about who reads the output.
-- **Copying the repositories' reading lists into the pack or the city's
-  configuration.** The copy diverges from the list it copies. The selector
-  reads the list where it lives.
-- **Parsing the newest standing decision of each kind.** It drops decisions
-  that add to an earlier one, decisions withdrawn, and decisions with no
-  header. The whole record, redacted, loses none of them.
-- **One count of misses.** A missing item and a surplus one have different
-  causes and different fixes, and a sum hides which to fix. They are counted
-  apart and never added.

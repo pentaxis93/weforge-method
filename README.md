@@ -322,7 +322,8 @@ serve` offers it to the liaison alone.
 
 The liaison cuts the packet a design or a morning formulation starts from
 with `weforge-packet`, run as `gc weforge-method packet`
-([ADR 0048](docs/adr/0048-the-liaison-cuts-a-packet-by-a-program-and-one-confined-selector.md)). Its mechanics, which pin each repository's commit, inventory its tracked files, pair
+([ADR 0048](docs/adr/0048-the-liaison-cuts-a-packet-by-a-program-and-one-confined-selector.md)).
+Its mechanics, which pin each repository's commit, inventory its tracked files, pair
 a rule with its enforcer, find the readers of a renamed name, carry the standing
 decisions whole with store IDs redacted, gate every file by default-deny and
 write the packet, its manifest and a ledger line, run without a model. One

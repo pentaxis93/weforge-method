@@ -5,7 +5,9 @@ use std::process::ExitCode;
 use clap::builder::PossibleValuesParser;
 use clap::{Parser, Subcommand, ValueEnum};
 use weforge_method::packet::config::{Config, resolve_city};
-use weforge_method::packet::{Env, PacketError, assemble, deps, matrix, privacy, scan, selector};
+use weforge_method::packet::{
+    Env, PacketError, assemble, audit, deps, matrix, miss, privacy, scan, selector, stats,
+};
 
 /// The question kinds a cut is made for.
 #[derive(Clone, Copy, ValueEnum)]
@@ -210,10 +212,6 @@ enum MissAct {
     },
 }
 
-fn not_built(name: &str) -> PacketError {
-    PacketError::Failed(format!("{name} is not built yet"))
-}
-
 fn run(cli: Cli, env: &Env) -> Result<(), PacketError> {
     let city = resolve_city(cli.city, env)?;
     // The configuration is read before any subcommand runs, so a bad one exits
@@ -401,17 +399,96 @@ fn run(cli: Cli, env: &Env) -> Result<(), PacketError> {
             }
             Ok(())
         }
-        Act::Audit { .. } => Err(not_built("audit")),
+        Act::Audit { packet_id, spec } => {
+            for line in audit::run(&config, &packet_id, &spec)? {
+                println!("{line}");
+            }
+            Ok(())
+        }
         Act::Miss {
-            act: MissAct::Add { .. },
-        } => Err(not_built("miss add")),
+            act:
+                MissAct::Add {
+                    packet_id,
+                    kind,
+                    source,
+                    material,
+                    item,
+                    cause,
+                    note,
+                },
+        } => {
+            let id = miss::add(
+                env,
+                &config,
+                &miss::Add {
+                    packet: &packet_id,
+                    kind: &kind,
+                    source: &source,
+                    material: &material,
+                    item: &item,
+                    causes: &cause,
+                    note: note.as_deref(),
+                },
+            )?;
+            println!("miss: {id}");
+            Ok(())
+        }
         Act::Miss {
-            act: MissAct::Close { .. },
-        } => Err(not_built("miss close")),
+            act:
+                MissAct::Close {
+                    miss_id,
+                    disposition,
+                    fix_commit,
+                    fix_repo,
+                    verified_rerun,
+                    verified_test,
+                    reason,
+                },
+        } => {
+            let closed = miss::close(
+                env,
+                &city,
+                &config,
+                &miss::Close {
+                    miss: &miss_id,
+                    disposition: &disposition,
+                    fix_commit: fix_commit.as_deref(),
+                    fix_repo: fix_repo.as_deref(),
+                    verified_rerun: verified_rerun.as_deref(),
+                    verified_test: verified_test.as_deref(),
+                    reason: reason.as_deref(),
+                },
+            )?;
+            println!("{closed}");
+            Ok(())
+        }
         Act::Miss {
-            act: MissAct::List { .. },
-        } => Err(not_built("miss list")),
-        Act::Stats { .. } => Err(not_built("stats")),
+            act: MissAct::List { open, packet },
+        } => {
+            for line in miss::list(&config, open, packet.as_deref())? {
+                println!("{line}");
+            }
+            Ok(())
+        }
+        Act::Stats { since, kind, json } => {
+            let since_days = since.as_deref().map(stats::parse_since).transpose()?;
+            let report = stats::run(
+                env,
+                &config,
+                &stats::Args {
+                    since_days,
+                    kind: kind.map(|kind| kind.matrix().name()),
+                },
+            )?;
+            if json {
+                println!("{}", report.to_json());
+            } else {
+                for line in report.lines() {
+                    println!("{line}");
+                }
+            }
+            Ok(())
+        }
     }
 }
 

@@ -9,6 +9,7 @@ use std::fmt;
 
 pub mod adr;
 pub mod assemble;
+pub mod audit;
 pub mod beads;
 pub mod config;
 pub mod deps;
@@ -17,6 +18,7 @@ pub mod glob;
 pub mod inventory;
 pub mod ledger;
 pub mod matrix;
+pub mod miss;
 pub mod privacy;
 pub mod redact;
 pub mod rules;
@@ -24,6 +26,7 @@ pub mod scan;
 pub mod selection;
 pub mod selector;
 pub mod stage;
+pub mod stats;
 
 /// The environment a call runs in: the process's, or a test's own.
 pub type Env = HashMap<OsString, OsString>;

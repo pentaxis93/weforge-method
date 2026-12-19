@@ -267,17 +267,24 @@ fn a_missing_city_or_packets_toml_is_a_usage_error() {
 }
 
 #[test]
-fn a_subcommand_not_built_yet_says_so_and_exits_1() {
+fn every_subcommand_is_built() {
     let cut = Cut::new(SITE);
-    let output = cut
-        .command()
-        .arg("--city")
-        .arg(&cut.city)
-        .arg("stats")
-        .output()
-        .unwrap();
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert!(stderr(&output).contains("stats is not built yet"));
+    for args in [&["stats"][..], &["miss", "list"]] {
+        let output = cut
+            .command()
+            .arg("--city")
+            .arg(&cut.city)
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+        assert!(!stderr(&output).contains("not built yet"), "{args:?}");
+    }
 }
 
 #[test]
@@ -4607,4 +4614,1088 @@ fn extra_patterns_are_searched_mechanically() {
     assert_eq!(manifest["out_of_reach_readers_detected"], false);
     assert!(manifest["repos"].get("pkgs").is_none());
     assert_eq!(labeled(&output, "boundary:"), "none");
+}
+
+impl Repos {
+    /// `miss add` against `packet`, a recall miss on `site/glossary.toml` from
+    /// the designer's `[unverified]` line, with `extra` arguments after the
+    /// ones every miss takes (its causes, its kind and its source).
+    fn miss_add(&self, packet: &str, extra: &[&str]) -> Output {
+        self.miss_add_item(packet, "site:site/glossary.toml", extra)
+    }
+
+    /// `miss_add`, for a miss on `item` of `rules`.
+    fn miss_add_item(&self, packet: &str, item: &str, extra: &[&str]) -> Output {
+        self.command()
+            .env("WEFORGE_NOW", CUT_AT)
+            .args(["miss", "add", packet])
+            .args(["--material", "rules", "--item", item])
+            .args(extra)
+            .output()
+            .unwrap()
+    }
+
+    /// The events `misses.jsonl` holds, in order, or none when it is absent.
+    fn miss_events(&self) -> Vec<Value> {
+        fs::read_to_string(self.ledger().join("misses.jsonl"))
+            .map(|text| {
+                text.lines()
+                    .map(|line| serde_json::from_str(line).unwrap())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+}
+
+#[test]
+fn misses_record_every_cause() {
+    let repos = Repos::new();
+    repos.with_method();
+    let cut = repos.build("schema-and-rules", "site", &["site"], &[]);
+    assert_eq!(cut.status.code(), Some(0), "{}", stderr(&cut));
+    let packet = labeled(&cut, "packet:");
+
+    // A miss with two causes keeps both, and prints its id.
+    let output = repos.miss_add(
+        &packet,
+        &[
+            "--kind",
+            "recall",
+            "--source",
+            "designer-unverified",
+            "--cause",
+            "scan:deps",
+            "--cause",
+            "config:packets",
+            "--note",
+            "the designer had to ask",
+        ],
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(labeled(&output, "miss:"), "miss-20261218-001");
+    let events = repos.miss_events();
+    assert_eq!(events.len(), 1, "{events:?}");
+    let event = &events[0];
+    assert_eq!(event["event"], "add");
+    assert_eq!(event["miss"], "miss-20261218-001");
+    assert_eq!(event["packet"], packet.as_str());
+    assert_eq!(event["kind"], "recall");
+    assert_eq!(event["source"], "designer-unverified");
+    assert_eq!(event["material"], "rules");
+    assert_eq!(event["item"], "site:site/glossary.toml");
+    assert_eq!(event["causes"], json!(["scan:deps", "config:packets"]));
+    assert_eq!(event["note"], "the designer had to ask");
+
+    // Each of these is a usage error and appends nothing.
+    let refused: [(&str, &str, Vec<&str>); 5] = [
+        (
+            "an unknown cause",
+            &packet,
+            vec![
+                "--kind",
+                "recall",
+                "--source",
+                "review-missing",
+                "--cause",
+                "scan:nothing",
+            ],
+        ),
+        (
+            "a precision source on a recall miss",
+            &packet,
+            vec![
+                "--kind",
+                "recall",
+                "--source",
+                "unused",
+                "--cause",
+                "scan:deps",
+            ],
+        ),
+        (
+            "a recall source on a precision miss",
+            &packet,
+            vec![
+                "--kind",
+                "precision",
+                "--source",
+                "review-missing",
+                "--cause",
+                "scan:deps",
+            ],
+        ),
+        (
+            "an unknown packet",
+            "pkt-20261218-nothing-01",
+            vec![
+                "--kind",
+                "recall",
+                "--source",
+                "review-missing",
+                "--cause",
+                "scan:deps",
+            ],
+        ),
+        (
+            "a cause among good ones",
+            &packet,
+            vec![
+                "--kind",
+                "recall",
+                "--source",
+                "recipe-diff",
+                "--cause",
+                "scan:deps",
+                "--cause",
+                "select:nothing",
+            ],
+        ),
+    ];
+    for (label, id, args) in refused {
+        let output = repos.miss_add(id, &args);
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "{label}: {}",
+            stderr(&output)
+        );
+        assert_eq!(repos.miss_events().len(), 1, "{label} appended an event");
+    }
+}
+
+/// A repository standing for the pack, with the fix history the closure tests
+/// check against: `root`, a documentation fix, a program fix under `src/`,
+/// a later change, and a merge whose merged branch touched `src/`.
+struct Pack {
+    dir: PathBuf,
+    root: String,
+    docs: String,
+    program: String,
+    later: String,
+    merge: String,
+    side: String,
+}
+
+impl Repos {
+    /// Make the repository `pack` and name it in `packets.toml`.
+    fn with_pack(&self) -> Pack {
+        let base = self.harness.root.path();
+        let dir = base.join("pack");
+        fs::create_dir(&dir).unwrap();
+        git(&dir, &["init", "-q"]);
+        let head = |dir: &Path| git(dir, &["rev-parse", "HEAD"]);
+        put(&dir, "README.md", "the pack\n");
+        commit_all(&dir, "root");
+        let root = head(&dir);
+        put(&dir, "docs/note.md", "a note\n");
+        commit_all(&dir, "docs fix");
+        let docs = head(&dir);
+        put(&dir, "src/main.rs", "fn main() {}\n");
+        commit_all(&dir, "program fix");
+        let program = head(&dir);
+        put(&dir, "README.md", "the pack, later\n");
+        commit_all(&dir, "later");
+        let later = head(&dir);
+        git(&dir, &["checkout", "-q", "-b", "side", &root]);
+        put(&dir, "src/side.rs", "pub fn side() {}\n");
+        commit_all(&dir, "side program change");
+        let side = head(&dir);
+        git(&dir, &["checkout", "-q", "main"]);
+        git(
+            &dir,
+            &["merge", "-q", "--no-ff", "side", "-m", "merge side"],
+        );
+        let merge = head(&dir);
+
+        let config = self.city.join("packets.toml");
+        let mut text = fs::read_to_string(&config).unwrap();
+        text.push_str(&format!(
+            "\n[repos.pack]\npath = \"{}\"\npublic = true\n",
+            dir.display()
+        ));
+        fs::write(config, text).unwrap();
+        Pack {
+            dir,
+            root,
+            docs,
+            program,
+            later,
+            merge,
+            side,
+        }
+    }
+
+    /// Write the manifest of packet `id`, as a cut would have.
+    fn manifest(&self, id: &str, manifest: &Value) {
+        let dir = self.ledger().join("manifests");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(format!("{id}.json")), manifest.to_string()).unwrap();
+    }
+
+    /// Record a miss of `kind` with `source` (a recall miss of `rules`, put
+    /// down to `scan:deps`) on `item` of the packet `packet`, and return its id.
+    fn add_miss(&self, packet: &str, kind: &str, source: &str, item: &str) -> String {
+        let output = self.miss_add_item(
+            packet,
+            item,
+            &["--kind", kind, "--source", source, "--cause", "scan:deps"],
+        );
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        labeled(&output, "miss:")
+    }
+
+    /// `miss close` of `miss` with `args`, with `pack` as the pack.
+    fn miss_close(&self, pack: &Pack, miss: &str, args: &[&str]) -> Output {
+        self.command()
+            .env("WEFORGE_NOW", CUT_AT)
+            .env("WEFORGE_PACK_DIR", &pack.dir)
+            .args(["miss", "close", miss])
+            .args(args)
+            .output()
+            .unwrap()
+    }
+
+    /// The disposition `miss` was closed with in the ledger, if it was.
+    fn closed_as(&self, miss: &str) -> Option<String> {
+        self.miss_events()
+            .iter()
+            .find(|event| event["event"] == "close" && event["miss"] == miss)
+            .map(|event| event["disposition"].as_str().unwrap().to_string())
+    }
+}
+
+/// The manifest of a rerun that cut `pack_commit` of the pack and held `files`.
+fn rerun(pack_commit: &str, binary_commit: &str, files: &[(&str, &str)]) -> Value {
+    json!({
+        "schema": 1, "packet": "rerun", "kind": "schema-and-rules",
+        "pack_commit": pack_commit, "binary_commit": binary_commit,
+        "city_commit": "none", "packets_toml_clean": true,
+        "out_of_reach_readers_detected": false, "repos": {},
+        "files": files.iter().map(|(repo, path)| json!({
+            "repo": repo, "path": path, "slice": "rules",
+        })).collect::<Vec<_>>(),
+    })
+}
+
+const FIRST: &str = "pkt-20261218-first-01";
+const RERUN: &str = "pkt-20261218-rerun-01";
+
+/// A closing of `miss` as fixed at `fix` by the rerun `RERUN`.
+fn fixed_by_rerun(fix: &str) -> [&str; 6] {
+    [
+        "--disposition",
+        "fixed",
+        "--fix-commit",
+        fix,
+        "--verified-rerun",
+        RERUN,
+    ]
+}
+
+#[test]
+fn audit_lists_candidates_without_writing() {
+    let repos = Repos::new();
+    repos.with_method();
+    let cut = repos.build("schema-and-rules", "site", &["site"], &[]);
+    assert_eq!(cut.status.code(), Some(0), "{}", stderr(&cut));
+    let packet = labeled(&cut, "packet:");
+    let manifest = manifest_of(&cut);
+    let files: Vec<(String, String)> = manifest["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|file| {
+            (
+                file["repo"].as_str().unwrap().to_string(),
+                file["path"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect();
+    assert!(files.len() >= 2, "{files:?}");
+    let (cited_repo, cited_path) = &files[0];
+
+    let spec = repos.harness.root.path().join("spec.md");
+    fs::write(
+        &spec,
+        format!(
+            "# The design\n\nThe rule lives in `{cited_path}`.\n\
+             The voice is plain [unverified].\n\
+             The glossary has eight fields [unverified] and no more.\n\n\
+             ## Mid-session asks\n\n- the voice passages\n- the old plan\n\n## Next\n\n- not an ask\n"
+        ),
+    )
+    .unwrap();
+    let before = snapshot(&repos.ledger());
+
+    let output = repos
+        .command()
+        .args(["audit", &packet, "--spec"])
+        .arg(&spec)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let found = lines(&output);
+    assert!(
+        found.contains("unverified: The voice is plain [unverified]."),
+        "{found:?}"
+    );
+    assert!(
+        found.contains("unverified: The glossary has eight fields [unverified] and no more."),
+        "{found:?}"
+    );
+    assert!(found.contains("ask: the voice passages"), "{found:?}");
+    assert!(found.contains("ask: the old plan"), "{found:?}");
+    assert!(!found.contains("ask: not an ask"));
+    assert!(
+        found.contains(&format!("cited: {cited_repo}:{cited_path}")),
+        "{found:?}"
+    );
+    for (repo, path) in files.iter().filter(|(_, path)| !spec_names(&spec, path)) {
+        assert!(
+            found.contains(&format!("uncited: {repo}:{path}")),
+            "{found:?}"
+        );
+    }
+    assert_eq!(
+        found
+            .iter()
+            .filter(|line| line.starts_with("unverified:"))
+            .count(),
+        2
+    );
+    assert_eq!(
+        found.iter().filter(|line| line.starts_with("ask:")).count(),
+        2
+    );
+    // It writes nothing: no file under the ledger directory changed.
+    assert_eq!(snapshot(&repos.ledger()), before);
+    // A packet with no manifest, and a spec that is not there, are usage errors.
+    let missing = repos
+        .command()
+        .args(["audit", "pkt-20261218-nothing-01", "--spec"])
+        .arg(&spec)
+        .output()
+        .unwrap();
+    assert_eq!(missing.status.code(), Some(2), "{}", stderr(&missing));
+    let unread = repos
+        .command()
+        .args(["audit", &packet, "--spec", "/no/such/spec.md"])
+        .output()
+        .unwrap();
+    assert_eq!(unread.status.code(), Some(2), "{}", stderr(&unread));
+}
+
+/// Whether the spec's text names `path`.
+fn spec_names(spec: &Path, path: &str) -> bool {
+    fs::read_to_string(spec).unwrap().contains(path)
+}
+
+/// Every file under `dir` with its bytes, to tell whether anything changed.
+fn snapshot(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    fn walk(dir: &Path, found: &mut Vec<(PathBuf, Vec<u8>)>) {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                walk(&path, found);
+            } else {
+                found.push((path.clone(), fs::read(&path).unwrap()));
+            }
+        }
+    }
+    let mut found = Vec::new();
+    walk(dir, &mut found);
+    found.sort();
+    found
+}
+
+#[test]
+fn a_rerun_cut_before_the_fix_cannot_close() {
+    let repos = Repos::new();
+    let pack = repos.with_pack();
+    repos.manifest(FIRST, &rerun(&pack.root, "unknown", &[]));
+    let item = "site:site/glossary.toml";
+    let miss = repos.add_miss(FIRST, "recall", "review-missing", item);
+    let events = repos.miss_events().len();
+
+    // Cut before the fix (the documentation fix follows the root): refused.
+    repos.manifest(
+        RERUN,
+        &rerun(&pack.root, "unknown", &[("site", "site/glossary.toml")]),
+    );
+    let output = repos.miss_close(&pack, &miss, &fixed_by_rerun(&pack.docs));
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    assert_eq!(repos.miss_events().len(), events);
+
+    // Cut after the fix, but without the item: refused.
+    repos.manifest(
+        RERUN,
+        &rerun(&pack.later, "unknown", &[("site", "site/other.toml")]),
+    );
+    let output = repos.miss_close(&pack, &miss, &fixed_by_rerun(&pack.docs));
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    assert_eq!(repos.miss_events().len(), events);
+
+    // Cut at the fix and holding the item: closes. A fix outside `src/` asks
+    // nothing of the installed build, whatever it records.
+    repos.manifest(
+        RERUN,
+        &rerun(&pack.docs, "unknown", &[("site", "site/glossary.toml")]),
+    );
+    let output = repos.miss_close(&pack, &miss, &fixed_by_rerun(&pack.docs));
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(labeled(&output, "closed:"), format!("{miss} fixed"));
+    assert_eq!(repos.closed_as(&miss).as_deref(), Some("fixed"));
+    let event = repos.miss_events().pop().unwrap();
+    assert_eq!(event["fix_commit"], pack.docs.as_str());
+    assert_eq!(event["fix_repo"], "pack");
+    assert_eq!(event["verified_rerun"], RERUN);
+
+    // A rerun at a later commit that holds the item closes another miss.
+    let other = repos.add_miss(FIRST, "recall", "recipe-diff", item);
+    repos.manifest(
+        RERUN,
+        &rerun(&pack.later, "unknown", &[("site", "site/glossary.toml")]),
+    );
+    let output = repos.miss_close(&pack, &other, &fixed_by_rerun(&pack.docs));
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+
+    // `fixed` needs a fix commit and exactly one verification.
+    let third = repos.add_miss(FIRST, "recall", "recipe-diff", item);
+    for args in [
+        vec!["--disposition", "fixed", "--verified-rerun", RERUN],
+        vec!["--disposition", "fixed", "--fix-commit", pack.docs.as_str()],
+        vec![
+            "--disposition",
+            "fixed",
+            "--fix-commit",
+            pack.docs.as_str(),
+            "--verified-rerun",
+            RERUN,
+            "--verified-test",
+            "a_test",
+        ],
+        vec![
+            "--disposition",
+            "fixed",
+            "--fix-commit",
+            "--oops",
+            "--verified-rerun",
+            RERUN,
+        ],
+    ] {
+        let output = repos.miss_close(&pack, &third, &args);
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+    }
+}
+
+#[test]
+fn a_program_fix_needs_the_installed_build() {
+    let repos = Repos::new();
+    let pack = repos.with_pack();
+    repos.manifest(FIRST, &rerun(&pack.root, "unknown", &[]));
+    let held = [("site", "site/glossary.toml")];
+    let item = "site:site/glossary.toml";
+
+    // The program fix touches `src/`: the build must be at it or after it.
+    let miss = repos.add_miss(FIRST, "recall", "review-missing", item);
+    for (label, binary) in [
+        ("an installed build before the fix", pack.docs.as_str()),
+        ("an installed build that is unknown", "unknown"),
+        ("an installed build that is none", "none"),
+    ] {
+        repos.manifest(RERUN, &rerun(&pack.later, binary, &held));
+        let output = repos.miss_close(&pack, &miss, &fixed_by_rerun(&pack.program));
+        assert_eq!(
+            output.status.code(),
+            Some(3),
+            "{label}: {}",
+            stderr(&output)
+        );
+    }
+    repos.manifest(RERUN, &rerun(&pack.later, &pack.program, &held));
+    let output = repos.miss_close(&pack, &miss, &fixed_by_rerun(&pack.program));
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+
+    // A merge commit has no changed paths of its own: the merged branch's
+    // `src/` change counts.
+    let merged = repos.add_miss(FIRST, "recall", "review-missing", item);
+    repos.manifest(RERUN, &rerun(&pack.merge, &pack.later, &held));
+    let output = repos.miss_close(&pack, &merged, &fixed_by_rerun(&pack.merge));
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    repos.manifest(RERUN, &rerun(&pack.merge, &pack.merge, &held));
+    let output = repos.miss_close(&pack, &merged, &fixed_by_rerun(&pack.merge));
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(!pack.side.is_empty());
+}
+
+#[test]
+fn a_precision_miss_closes_when_the_item_is_gone() {
+    let repos = Repos::new();
+    let pack = repos.with_pack();
+    repos.manifest(FIRST, &rerun(&pack.root, "unknown", &[]));
+    let miss = repos.add_miss(FIRST, "precision", "unused", "site:docs/site.md");
+
+    repos.manifest(
+        RERUN,
+        &rerun(&pack.later, "unknown", &[("site", "docs/site.md")]),
+    );
+    let output = repos.miss_close(&pack, &miss, &fixed_by_rerun(&pack.docs));
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    assert_eq!(repos.closed_as(&miss), None);
+
+    repos.manifest(
+        RERUN,
+        &rerun(&pack.later, "unknown", &[("site", "site/other.toml")]),
+    );
+    let output = repos.miss_close(&pack, &miss, &fixed_by_rerun(&pack.docs));
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(repos.closed_as(&miss).as_deref(), Some("fixed"));
+}
+
+#[test]
+fn a_closed_or_neutral_miss_does_not_close_by_rerun() {
+    let repos = Repos::new();
+    let pack = repos.with_pack();
+    repos.manifest(FIRST, &rerun(&pack.root, "unknown", &[]));
+    repos.manifest(
+        RERUN,
+        &rerun(&pack.later, "unknown", &[("site", "site/glossary.toml")]),
+    );
+
+    // A closed miss closes no more, by any disposition.
+    let miss = repos.add_miss(FIRST, "recall", "review-missing", "site:site/glossary.toml");
+    let output = repos.miss_close(&pack, &miss, &fixed_by_rerun(&pack.docs));
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let output = repos.miss_close(&pack, &miss, &fixed_by_rerun(&pack.docs));
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    let output = repos.miss_close(
+        &pack,
+        &miss,
+        &["--disposition", "wontfix", "--reason", "late"],
+    );
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    assert_eq!(
+        repos
+            .miss_events()
+            .iter()
+            .filter(|event| event["event"] == "close")
+            .count(),
+        1
+    );
+
+    // A miss under a neutral description closes by a test or as `wontfix`.
+    let neutral = repos.add_miss(
+        FIRST,
+        "recall",
+        "designer-unverified",
+        "the glossary's rule",
+    );
+    let output = repos.miss_close(&pack, &neutral, &fixed_by_rerun(&pack.docs));
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    assert_eq!(repos.closed_as(&neutral), None);
+    let output = repos.miss_close(&pack, &neutral, &["--disposition", "wontfix"]);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    let output = repos.miss_close(
+        &pack,
+        &neutral,
+        &[
+            "--disposition",
+            "wontfix",
+            "--reason",
+            "the designer had it already",
+        ],
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(labeled(&output, "closed:"), format!("{neutral} wontfix"));
+    let event = repos.miss_events().pop().unwrap();
+    assert_eq!(event["reason"], "the designer had it already");
+    assert!(event.get("verified_rerun").is_none());
+
+    // The ledger lists them as closed, and an unknown miss is a usage error.
+    let listed = repos.command().args(["miss", "list"]).output().unwrap();
+    assert_eq!(listed.status.code(), Some(0), "{}", stderr(&listed));
+    let found = lines(&listed);
+    assert!(
+        found.contains(&format!(
+            "{miss} closed {FIRST} recall rules site:site/glossary.toml"
+        )),
+        "{found:?}"
+    );
+    let open = repos
+        .command()
+        .args(["miss", "list", "--open"])
+        .output()
+        .unwrap();
+    assert!(lines(&open).is_empty());
+    let unknown = repos.miss_close(
+        &pack,
+        "miss-20261218-999",
+        &["--disposition", "wontfix", "--reason", "x"],
+    );
+    assert_eq!(unknown.status.code(), Some(2), "{}", stderr(&unknown));
+}
+
+#[test]
+fn a_city_fix_needs_a_clean_packets_toml() {
+    let repos = Repos::new();
+    let pack = repos.with_pack();
+    // The city is a repository of its own, with the fix in its history.
+    git(&repos.city, &["init", "-q"]);
+    commit_all(&repos.city, "the city");
+    put(&repos.city, "orders/a.toml", "a = 1\n");
+    commit_all(&repos.city, "an order, the fix");
+    let fix = git(&repos.city, &["rev-parse", "HEAD"]);
+    put(&repos.city, "orders/b.toml", "b = 1\n");
+    commit_all(&repos.city, "a later order");
+    let later = git(&repos.city, &["rev-parse", "HEAD"]);
+    let before = git(&repos.city, &["rev-parse", "HEAD~2"]);
+
+    repos.manifest(FIRST, &rerun(&pack.root, "unknown", &[]));
+    let miss = repos.add_miss(FIRST, "recall", "review-missing", "site:site/glossary.toml");
+    let city_rerun = |city_commit: &str, clean: bool| {
+        let mut manifest = rerun(&pack.root, "unknown", &[("site", "site/glossary.toml")]);
+        manifest["city_commit"] = json!(city_commit);
+        manifest["packets_toml_clean"] = json!(clean);
+        manifest
+    };
+
+    // A dirty `packets.toml` makes the recorded commit mean nothing.
+    repos.manifest(RERUN, &city_rerun(&later, false));
+    let output = repos.miss_close(&pack, &miss, &fixed_by_rerun(&fix));
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    // A clean one cut before the fix, or with no commit, does not either.
+    for commit in [before.as_str(), "none"] {
+        repos.manifest(RERUN, &city_rerun(commit, true));
+        let output = repos.miss_close(&pack, &miss, &fixed_by_rerun(&fix));
+        assert_eq!(
+            output.status.code(),
+            Some(3),
+            "{commit}: {}",
+            stderr(&output)
+        );
+    }
+    assert_eq!(repos.closed_as(&miss), None);
+    // Clean, and at or after the fix: closes.
+    repos.manifest(RERUN, &city_rerun(&later, true));
+    let output = repos.miss_close(&pack, &miss, &fixed_by_rerun(&fix));
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(repos.miss_events().pop().unwrap()["fix_repo"], "city");
+    // Named, the city is the same.
+    let named = repos.add_miss(FIRST, "recall", "recipe-diff", "site:site/glossary.toml");
+    repos.manifest(RERUN, &city_rerun(&fix, true));
+    let mut args = fixed_by_rerun(&fix).to_vec();
+    args.extend(["--fix-repo", "city"]);
+    let output = repos.miss_close(&pack, &named, &args);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+}
+
+#[test]
+fn a_target_fix_checks_that_repository() {
+    let repos = Repos::new();
+    let pack = repos.with_pack();
+    let site = repos.site.clone();
+    let before = git(&site, &["rev-parse", "HEAD"]);
+    put(&site, "site/fixed.toml", "[fixed]\n");
+    commit_all(&site, "the fix");
+    let fix = git(&site, &["rev-parse", "HEAD"]);
+
+    repos.manifest(FIRST, &rerun(&pack.root, "unknown", &[]));
+    let miss = repos.add_miss(FIRST, "recall", "review-missing", "site:site/glossary.toml");
+    let site_rerun = |commit: Option<&str>| {
+        let mut manifest = rerun(&pack.root, "unknown", &[("site", "site/glossary.toml")]);
+        if let Some(commit) = commit {
+            manifest["repos"] = json!({"site": {"commit": commit, "public": true}});
+        }
+        manifest
+    };
+    // The cut read `site` before the fix, or did not read it at all: refused.
+    for commit in [Some(before.as_str()), None] {
+        repos.manifest(RERUN, &site_rerun(commit));
+        let output = repos.miss_close(&pack, &miss, &fixed_by_rerun(&fix));
+        assert_eq!(
+            output.status.code(),
+            Some(3),
+            "{commit:?}: {}",
+            stderr(&output)
+        );
+    }
+    // Named as another repository, `site` does not hold the fix's commit.
+    repos.manifest(RERUN, &site_rerun(Some(&fix)));
+    let mut args = fixed_by_rerun(&fix).to_vec();
+    args.extend(["--fix-repo", "commons"]);
+    let output = repos.miss_close(&pack, &miss, &args);
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    assert_eq!(repos.closed_as(&miss), None);
+    // The cut read `site` at the fix: closes, and records the repository.
+    let output = repos.miss_close(&pack, &miss, &fixed_by_rerun(&fix));
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(repos.miss_events().pop().unwrap()["fix_repo"], "site");
+}
+
+#[test]
+fn a_test_closes_only_on_a_clean_checkout_with_the_fix() {
+    let repos = Repos::new();
+    let pack = repos.with_pack();
+    repos.manifest(FIRST, &rerun(&pack.root, "unknown", &[]));
+    let item = "site:site/glossary.toml";
+    let cargo_log = repos.harness.root.path().join("cargo");
+    let cargo = |result: &str| {
+        stand_in(
+            &repos.harness.bin.join("cargo"),
+            &format!(
+                "printf '%s\\n' \"$@\" > '{log}.args'\npwd > '{log}.cwd'\necho '{result}'\n",
+                log = cargo_log.display()
+            ),
+        );
+    };
+    let passes = "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 90 filtered out";
+    let by_test = |fix: &str| {
+        [
+            "--disposition",
+            "fixed",
+            "--fix-commit",
+            fix,
+            "--verified-test",
+            "a_fixed_behavior",
+        ]
+        .map(str::to_string)
+    };
+    let close = |miss: &str, fix: &str, more: &[&str]| {
+        let mut args = by_test(fix).to_vec();
+        args.extend(more.iter().map(|arg| arg.to_string()));
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        repos.miss_close(&pack, miss, &args)
+    };
+    let miss = repos.add_miss(FIRST, "recall", "review-missing", item);
+
+    // Each of these refuses, and the test does not run where it says so.
+    cargo(passes);
+    fs::write(pack.dir.join("untracked.txt"), "x\n").unwrap();
+    let output = close(&miss, &pack.docs, &[]);
+    assert_eq!(
+        output.status.code(),
+        Some(3),
+        "a dirty checkout: {}",
+        stderr(&output)
+    );
+    assert!(!repos.harness.root.path().join("cargo.args").exists());
+    fs::remove_file(pack.dir.join("untracked.txt")).unwrap();
+
+    git(&pack.dir, &["checkout", "-q", "--detach", &pack.root]);
+    let output = close(&miss, &pack.docs, &[]);
+    assert_eq!(
+        output.status.code(),
+        Some(3),
+        "a HEAD before the fix: {}",
+        stderr(&output)
+    );
+    git(&pack.dir, &["checkout", "-q", "main"]);
+
+    // A real fix, in a repository that is not the pack's: refused because the
+    // test closes the pack's own fixes only, not because the commit is missing.
+    put(&repos.site, "site/fixed.toml", "[fixed]\n");
+    commit_all(&repos.site, "the fix");
+    let site_fix = git(&repos.site, &["rev-parse", "HEAD"]);
+    let output = close(&miss, &site_fix, &["--fix-repo", "site"]);
+    assert_eq!(
+        output.status.code(),
+        Some(3),
+        "a fix in another repository: {}",
+        stderr(&output)
+    );
+    assert!(
+        stderr(&output).contains("pack's repository"),
+        "a fix in another repository: {}",
+        stderr(&output)
+    );
+    assert!(!repos.harness.root.path().join("cargo.args").exists());
+
+    for (label, result) in [
+        (
+            "no test ran",
+            "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 91 filtered out",
+        ),
+        (
+            "a test failed",
+            "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 90 filtered out",
+        ),
+    ] {
+        cargo(result);
+        let output = close(&miss, &pack.docs, &[]);
+        assert_eq!(
+            output.status.code(),
+            Some(3),
+            "{label}: {}",
+            stderr(&output)
+        );
+    }
+    assert_eq!(repos.closed_as(&miss), None);
+
+    // A clean checkout holding the fix, and one passing test: closes.
+    cargo(passes);
+    let output = close(&miss, &pack.docs, &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(repos.closed_as(&miss).as_deref(), Some("fixed"));
+    let event = repos.miss_events().pop().unwrap();
+    assert_eq!(event["verified_test"], "a_fixed_behavior");
+    assert_eq!(event["fix_repo"], "pack");
+    let args = fs::read_to_string(repos.harness.root.path().join("cargo.args")).unwrap();
+    assert_eq!(
+        args.lines().collect::<Vec<_>>(),
+        [
+            "test",
+            "--test",
+            "packet",
+            "--",
+            "--exact",
+            "a_fixed_behavior"
+        ]
+    );
+    let cwd = fs::read_to_string(repos.harness.root.path().join("cargo.cwd")).unwrap();
+    assert_eq!(
+        fs::canonicalize(cwd.trim()).unwrap(),
+        fs::canonicalize(&pack.dir).unwrap()
+    );
+    assert!(!pack.later.is_empty());
+}
+
+#[test]
+fn stats_keep_recall_and_precision_apart() {
+    let repos = Repos::new();
+    let line = |id: &str, kind: &str, files: u64, cut_at: &str| json!({"packet": id, "kind": kind, "files_count": files, "cut_at": cut_at});
+    let packets = [
+        line(
+            "pkt-20261201-a-01",
+            "schema-and-rules",
+            4,
+            "2026-12-01T10:00:00Z",
+        ),
+        line(
+            "pkt-20261217-b-01",
+            "formulation",
+            10,
+            "2026-12-17T10:00:00Z",
+        ),
+        line(
+            "pkt-20261218-c-01",
+            "schema-and-rules",
+            5,
+            "2026-12-18T10:00:00Z",
+        ),
+    ];
+    fs::create_dir_all(repos.ledger()).unwrap();
+    fs::write(
+        repos.ledger().join("packets.jsonl"),
+        packets
+            .iter()
+            .map(|line| format!("{line}\n"))
+            .collect::<String>(),
+    )
+    .unwrap();
+    for packet in &packets {
+        repos.manifest(
+            packet["packet"].as_str().unwrap(),
+            &rerun("none", "none", &[]),
+        );
+    }
+    let add = |packet: &str, kind: &str, source: &str, material: &str, causes: &[&str]| {
+        let mut args = vec!["--kind", kind, "--source", source, "--item", "site:x.toml"];
+        for cause in causes {
+            args.extend(["--cause", cause]);
+        }
+        let output = repos
+            .command()
+            .env("WEFORGE_NOW", CUT_AT)
+            .args(["miss", "add", packet, "--material", material])
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        labeled(&output, "miss:")
+    };
+    add(
+        "pkt-20261201-a-01",
+        "recall",
+        "review-missing",
+        "rules",
+        &["scan:deps", "config:packets"],
+    );
+    add(
+        "pkt-20261217-b-01",
+        "recall",
+        "recipe-diff",
+        "rules",
+        &["scan:deps"],
+    );
+    add(
+        "pkt-20261217-b-01",
+        "recall",
+        "recipe-diff",
+        "reading-list",
+        &["scan:reading-list"],
+    );
+    add(
+        "pkt-20261217-b-01",
+        "precision",
+        "unused",
+        "enforcing-code",
+        &["select:matrix"],
+    );
+    let fixed = add(
+        "pkt-20261218-c-01",
+        "precision",
+        "unused",
+        "rules",
+        &["select:matrix", "scan:deps"],
+    );
+    // Close one, so that it is no longer open.
+    let closed = repos
+        .command()
+        .env("WEFORGE_NOW", CUT_AT)
+        .args([
+            "miss",
+            "close",
+            &fixed,
+            "--disposition",
+            "wontfix",
+            "--reason",
+            "kept on purpose",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(closed.status.code(), Some(0), "{}", stderr(&closed));
+
+    let stats = |args: &[&str]| {
+        repos
+            .command()
+            .env("WEFORGE_NOW", "2026-12-19T10:00:00Z")
+            .arg("stats")
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let output = stats(&[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let found = lines(&output);
+    for expected in [
+        "packet pkt-20261201-a-01 schema-and-rules files=4 recall_misses=1 precision_misses=0 precision_ratio=0.00",
+        "packet pkt-20261217-b-01 formulation files=10 recall_misses=2 precision_misses=1 precision_ratio=0.10",
+        "packet pkt-20261218-c-01 schema-and-rules files=5 recall_misses=0 precision_misses=1 precision_ratio=0.20",
+        "recall rules 2",
+        "recall reading-list 1",
+        "cause scan:deps packets=3 misses=3",
+    ] {
+        assert!(found.contains(expected), "{expected}\n{found:?}");
+    }
+    // Precision's material is not recall's: `enforcing-code` was never lacked.
+    assert!(
+        !found
+            .iter()
+            .any(|line| line.starts_with("recall enforcing-code"))
+    );
+    // Causes come in order of the packets they recur in, then by name.
+    let ordered = |output: &Output, prefix: &str| -> Vec<String> {
+        String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .filter(|line| line.starts_with(prefix))
+            .map(str::to_string)
+            .collect()
+    };
+    assert_eq!(
+        ordered(&output, "cause "),
+        [
+            "cause scan:deps packets=3 misses=3",
+            "cause select:matrix packets=2 misses=2",
+            "cause config:packets packets=1 misses=1",
+            "cause scan:reading-list packets=1 misses=1",
+        ]
+    );
+    // The open misses are the ones not closed.
+    assert_eq!(ordered(&output, "open ").len(), 4);
+    assert!(
+        !ordered(&output, "open ")
+            .iter()
+            .any(|line| line.contains(&fixed))
+    );
+    // Nothing sums the two.
+    assert!(!found.iter().any(|line| line.contains("total")));
+
+    // `--json` gives the same as one object.
+    let output = stats(&["--json"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let keys: BTreeSet<&str> = report
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        keys,
+        BTreeSet::from(["packets", "recall_by_material", "causes", "open_misses"])
+    );
+    let second = &report["packets"][1];
+    assert_eq!(second["packet"], "pkt-20261217-b-01");
+    assert_eq!(second["recall_misses"], 2);
+    assert_eq!(second["precision_misses"], 1);
+    assert_eq!(second["precision_ratio"], 0.1);
+    let packet_keys: BTreeSet<&str> = second
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        packet_keys,
+        BTreeSet::from([
+            "packet",
+            "kind",
+            "files",
+            "recall_misses",
+            "precision_misses",
+            "precision_ratio"
+        ])
+    );
+    assert_eq!(
+        report["recall_by_material"],
+        json!({"rules": 2, "reading-list": 1})
+    );
+    assert_eq!(
+        report["causes"][0],
+        json!({"cause": "scan:deps", "packets": 3, "misses": 3})
+    );
+    assert_eq!(report["open_misses"].as_array().unwrap().len(), 4);
+
+    // `--kind` keeps one kind's packets and their misses; `--since` the recent.
+    let output = stats(&["--kind", "formulation"]);
+    let only = lines(&output);
+    assert!(
+        only.iter()
+            .any(|line| line.starts_with("packet pkt-20261217-b-01 "))
+    );
+    assert!(
+        !only
+            .iter()
+            .any(|line| line.contains("pkt-20261201-a-01") || line.contains("pkt-20261218-c-01"))
+    );
+    assert!(only.contains("cause scan:deps packets=1 misses=1"));
+    let output = stats(&["--since", "3d"]);
+    let recent = lines(&output);
+    assert!(!recent.iter().any(|line| line.contains("pkt-20261201-a-01")));
+    assert!(
+        recent
+            .iter()
+            .any(|line| line.starts_with("packet pkt-20261218-c-01 "))
+    );
+    assert!(recent.contains("cause scan:deps packets=2 misses=2"));
+    let output = stats(&["--since", "30"]);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
 }

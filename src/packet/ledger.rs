@@ -46,7 +46,8 @@ pub fn id_name(name: &str) -> String {
         .collect()
 }
 
-fn io_failure(what: &str, error: &io::Error) -> PacketError {
+/// A failed read or write of one of the program's own files.
+pub fn io_failure(what: &str, error: &io::Error) -> PacketError {
     PacketError::Failed(format!(
         "{what} ({})",
         error.kind().to_string().to_lowercase()
@@ -62,6 +63,41 @@ pub fn write_whole(path: &Path, bytes: &[u8]) -> Result<(), PacketError> {
         let _ = fs::remove_file(&staged);
     }
     written.map_err(|error| io_failure("a packet file cannot be written", &error))
+}
+
+/// Whether `id` can name a packet: letters, digits, `.`, `_` and `-`, not
+/// starting with `.`. Nothing else reaches a path under the state directory.
+pub fn is_packet_id(id: &str) -> bool {
+    !id.is_empty()
+        && !id.starts_with('.')
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
+}
+
+/// The manifest of packet `packet` in the state directory `dir`. A packet
+/// with no manifest is an argument that names nothing: a usage error.
+pub fn read_manifest(dir: &Path, packet: &str) -> Result<Value, PacketError> {
+    if !is_packet_id(packet) {
+        return Err(PacketError::Usage(format!("{packet:?} is not a packet id")));
+    }
+    let path = dir.join("manifests").join(format!("{packet}.json"));
+    let bytes = match fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            return Err(PacketError::Usage(format!(
+                "no packet {packet} has a manifest"
+            )));
+        }
+        Err(error) => return Err(io_failure("a manifest cannot be read", &error)),
+    };
+    serde_json::from_slice(&bytes)
+        .map_err(|_| PacketError::Failed(format!("the manifest of {packet} is not valid JSON")))
+}
+
+/// The lines of the packet ledger in `dir`, in order; none when it is absent.
+pub fn packet_lines(dir: &Path) -> Result<Vec<Value>, PacketError> {
+    load_lines(&dir.join(LEDGER)).map_err(|error| io_failure("the ledger cannot be read", &error))
 }
 
 /// Allocate the id of a cut on `date` under the ledger's lock in `dir`, run

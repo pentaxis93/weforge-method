@@ -18,8 +18,9 @@ The pack's orders, commands and gate call them by name on `PATH`, so a pack
 commit and an installed build must agree on the programs' contracts. Babbie also
 writes the environment's `~/.config/weforge/workspace.toml` ([ADR
 0012](adr/0012-an-environment-configures-where-scratch-and-worktrees-go.md));
-delivery does not place it, and this repository does not read it ([ADR
-0019](adr/0019-the-weforge-pack-is-the-method-in-the-city.md)).
+delivery does not place it. Its `scratch` is read by the close's sweep and
+the wake's doctor run
+([ADR 0039](adr/0039-a-closed-change-s-scratch-is-removed-and-a-filling-share-is-told.md)).
 
 `weforge-pin`, which the `pin` order runs, moves the city's pin to the head of
 the default branch once the installed programs are the head's. It reads the

@@ -41,8 +41,8 @@ Work resumes there without repeating the checks that passed.
 
 An agent runs `weforge-evidence-check` to catch internal issue IDs and
 broken relative links in the build report. It commits the report alongside
-the change, opens a patch on Radicle, and merges it once the project's
-checks pass.
+the change and opens a patch on Radicle. In our city, where merging is
+turned on, the agent merges the patch once the project's checks pass.
 
 After the merge, a person or agent follows the project's delivery procedure.
 This repository's [delivery procedure](docs/delivery.md) starts with
@@ -67,9 +67,9 @@ what the reader needs to do, checks the text against technical sources, and
 returns a diff or a read-only assessment. It leaves code alone and does
 not commit or publish changes.
 
-This repository does not yet carry a license. The MIT notice in the skill
-covers only [three checks adapted from Matthew Blode's work](skills/PROVENANCE.md#documentation-skill).
-We have yet to license our own contributions to the skill.
+The repository's MIT License covers the skill. The
+[three checks adapted from Matthew Blode's work](skills/PROVENANCE.md#documentation-skill)
+keep their own MIT notice in the skill.
 
 To inspect the skill and the rest of the repository, you can get a checkout
 with Git alone, without installing Radicle.
@@ -123,9 +123,10 @@ separate change, rename the repository to `weforge`.
 
 - Explore the approach in our [architecture decisions](docs/adr/).
 - See what works independently in the [documentation skill](#documentation-skill).
-- Configure a Gas City installation with the [full reference](docs/reference.md).
+- See how our city is configured in the [full reference](docs/reference.md).
 - Start work in this repository with [AGENTS.md](AGENTS.md).
-- Report a problem or propose a change with [Radicle's guide to issues and patches](https://radicle.dev/guides/user#2-collaborating-the-radicle-way).
+- [Report a problem or propose a change](CONTRIBUTING.md).
+- Without a Radicle identity, reach us at <a href="mailto:contact@weforge.build">contact@weforge.build</a>.
 
 The [roadmap](docs/roadmap.md) covers current capabilities and open work.
 For work across repositories, see `CONTRIBUTING.md` in
@@ -145,4 +146,4 @@ change, or report a problem, with a patch or an issue on Radicle.
 
 ## License
 
-This repository does not yet carry a license.
+This repository is licensed under the MIT License. See [LICENSE](LICENSE).

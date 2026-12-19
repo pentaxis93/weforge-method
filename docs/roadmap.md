@@ -14,9 +14,10 @@ through merge and delivery.
 - **First release:** `v0.1.0`, versioned as [ADR 0002](adr/0002-release-with-semantic-versioning.md)
   describes, with its public API declared: the pack's import name, commands,
   programs' contracts and skills' names.
-- **The workspace configuration:** deciding whether the pack reads
-  `~/.config/weforge/workspace.toml`'s `worktrees`, which has no reader here;
-  its `scratch` is read by the close's sweep and the wake's doctor run
+- **The workspace configuration:** deciding whether the pack should use the
+  `worktrees` setting in `~/.config/weforge/workspace.toml`. The pack accepts
+  that setting but leaves it unused. The close's sweep and the wake's doctor
+  run both read `scratch` when the file supplies it
   ([ADR 0039](adr/0039-a-closed-change-s-scratch-is-removed-and-a-filling-share-is-told.md)).
 - **The remote work app:** the operator's phone and watch app, through which they
   see the city's state at a glance and act. It replaces the channel's carrier,
@@ -38,8 +39,10 @@ through merge and delivery.
   `weforge-merged-check`, `weforge-move-parts`, `weforge-hand`, `weforge-stop`,
   `weforge-close`, `weforge-channel`, `weforge-watchdog`, `weforge-wake`,
   `weforge-derive`, `weforge-evidence-check`, `weforge-capacity`, `weforge-pin`,
-  `weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait` and `weforge-benchmark`, installed by the flake's package
-  `weforge-method` and tested by `nix flake check`. The pack calls them by name on `PATH`.
+  `weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
+  `weforge-benchmark`, `weforge-city-move`, `weforge-packet`, and `weforge-item`.
+  The flake's `weforge-method` package installs all twenty-two programs, and
+  `nix flake check` tests them. The pack calls them by name on `PATH`.
 - Packets: `gc weforge-method packet` (`weforge-packet`) cuts the packet a design
   or a morning formulation starts from, outside the liaison's own context. It
   scans the repositories a city's `packets.toml` names, pairs rules with their
@@ -197,8 +200,12 @@ through merge and delivery.
   ([ADR 0031](adr/0031-the-city-s-pin-follows-the-pack-by-an-order-and-never-names-a-pack-whose-programs-are-not-installed.md)).
 - The pack's skills, found under the import name: `weforge-method.ship`,
   `weforge-method.reshape`, `weforge-method.radicle`,
-  `weforge-method.documentation`, `weforge-method.harnesses` and
-  [`weforge-method.derivation`](../skills/derivation/SKILL.md).
+  `weforge-method.documentation`, `weforge-method.notebook`,
+  `weforge-method.items`, `weforge-method.leave-note`,
+  `weforge-method.fresh-start`, `weforge-method.handover`,
+  `weforge-method.harnesses`,
+  [`weforge-method.derivation`](../skills/derivation/SKILL.md), and
+  `weforge-method.packet`.
 - What the city has learned about running a coding harness's CLI, agy and
   codex among them: its model and effort forms, the traps that give another
   model or a run that never ends, and how to read what a run used, in the

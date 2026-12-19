@@ -238,14 +238,17 @@ fn the_documents_name_every_program_the_package_installs() {
         .collect();
     assert!(programs.contains(&"weforge-stop"));
 
-    let readme = fs::read_to_string(Path::new(ROOT).join("README.md")).unwrap();
+    let readme = fs::read_to_string(Path::new(ROOT).join("docs/reference.md")).unwrap();
     let delivery = fs::read_to_string(Path::new(ROOT).join("docs/delivery.md")).unwrap();
     let verification = delivery
         .lines()
         .find(|line| line.trim_start().starts_with("command -v "))
         .expect("docs/delivery.md has no `command -v` line");
     for program in programs {
-        assert!(readme.contains(program), "README.md omits {program}");
+        assert!(
+            readme.contains(program),
+            "docs/reference.md omits {program}"
+        );
         assert!(
             delivery.contains(program),
             "docs/delivery.md omits {program}"
@@ -259,7 +262,7 @@ fn the_documents_name_every_program_the_package_installs() {
 
 #[test]
 fn the_readme_describes_the_liaison_and_its_switch() {
-    let readme = fs::read_to_string(Path::new(ROOT).join("README.md"))
+    let readme = fs::read_to_string(Path::new(ROOT).join("docs/reference.md"))
         .unwrap()
         .split_whitespace()
         .collect::<Vec<_>>()
@@ -275,7 +278,7 @@ fn the_readme_describes_the_liaison_and_its_switch() {
         "WEFORGE_LIAISON_NOTEBOOK",
         "WEFORGE_WATCHDOG_LIAISON_BOUND",
     ] {
-        assert!(readme.contains(entry), "README.md omits {entry}");
+        assert!(readme.contains(entry), "docs/reference.md omits {entry}");
     }
 }
 
@@ -362,7 +365,7 @@ fn the_liaison_record_states_what_was_built_and_the_records_it_amends_say_so() {
 
 #[test]
 fn the_readme_describes_the_hand_s_template() {
-    let readme = fs::read_to_string(Path::new(ROOT).join("README.md"))
+    let readme = fs::read_to_string(Path::new(ROOT).join("docs/reference.md"))
         .unwrap()
         .split_whitespace()
         .collect::<Vec<_>>()
@@ -372,7 +375,7 @@ fn the_readme_describes_the_hand_s_template() {
         "at the end of its charge",
         "Otherwise the prompt renders nothing there",
     ] {
-        assert!(readme.contains(entry), "README.md omits {entry}");
+        assert!(readme.contains(entry), "docs/reference.md omits {entry}");
     }
 }
 
@@ -547,7 +550,7 @@ fn capacity_tools_and_their_decisions_are_discoverable() {
             .collect::<Vec<_>>()
             .join(" ")
     };
-    let readme = document("README.md");
+    let readme = document("docs/reference.md");
     for entry in [
         "weforge-capacity meter",
         "capacity-meter",
@@ -557,7 +560,7 @@ fn capacity_tools_and_their_decisions_are_discoverable() {
         "routes.toml",
         "models-current",
     ] {
-        assert!(readme.contains(entry), "README.md omits {entry}");
+        assert!(readme.contains(entry), "docs/reference.md omits {entry}");
     }
 
     let delivery = document("docs/delivery.md");
@@ -598,8 +601,8 @@ fn capacity_tools_and_their_decisions_are_discoverable() {
             .unwrap_or_else(|| panic!("missing architecture record: {title}"));
         let filename = record.file_name().unwrap().to_str().unwrap();
         assert!(
-            readme.contains(&format!("docs/adr/{filename}")),
-            "README.md does not link to {filename}"
+            readme.contains(&format!("](adr/{filename})")),
+            "docs/reference.md does not link to {filename}"
         );
         if title.starts_with("A route's proof") {
             let wake_record = records
@@ -660,22 +663,22 @@ fn the_watch_record_stands_and_amends_the_wake_s() {
         );
     }
 
-    // The record it amends says so, and a reader of the README finds both.
+    // The record it amends says so, and a reader of the reference finds both.
     let (_, wake_status) = record_section(wake, "Status");
     assert!(
         wake_status.contains("Amended ") && wake_status.contains(&format!("]({filename})")),
         "ADR 0024's status must link the watch's record as an amendment"
     );
-    let readme = fs::read_to_string(Path::new(ROOT).join("README.md")).unwrap();
+    let readme = fs::read_to_string(Path::new(ROOT).join("docs/reference.md")).unwrap();
     assert!(
-        readme.contains(&format!("docs/adr/{filename}")),
-        "README.md does not link to {filename}"
+        readme.contains(&format!("](adr/{filename})")),
+        "docs/reference.md does not link to {filename}"
     );
 }
 
 #[test]
 fn the_clean_close_decisions_are_recorded_and_amend_what_they_change() {
-    let readme = fs::read_to_string(Path::new(ROOT).join("README.md")).unwrap();
+    let readme = fs::read_to_string(Path::new(ROOT).join("docs/reference.md")).unwrap();
     let records: Vec<_> = fs::read_dir(Path::new(ROOT).join("docs/adr"))
         .unwrap()
         .map(|entry| entry.unwrap().path())
@@ -715,8 +718,8 @@ fn the_clean_close_decisions_are_recorded_and_amend_what_they_change() {
         let filename = record.file_name().unwrap().to_str().unwrap();
         let text = fs::read_to_string(record).unwrap();
         assert!(
-            readme.contains(&format!("docs/adr/{filename}")),
-            "README.md does not link to {filename}"
+            readme.contains(&format!("](adr/{filename})")),
+            "docs/reference.md does not link to {filename}"
         );
         assert!(
             status(&text).trim().starts_with("Proposed"),
@@ -805,13 +808,13 @@ fn the_packet_record_and_the_documents_describe_the_builder() {
         );
     }
 
-    let readme = document("README.md");
+    let reference = document("docs/reference.md");
     for entry in [
         "gc weforge-method packet",
         "weforge-method.packet",
-        &format!("docs/adr/{filename}"),
+        &format!("](adr/{filename})"),
     ] {
-        assert!(readme.contains(entry), "README.md omits {entry}");
+        assert!(reference.contains(entry), "docs/reference.md omits {entry}");
     }
     let delivery = document("docs/delivery.md");
     for entry in ["gc weforge-method packet --help", "commands/packet/help.md"] {

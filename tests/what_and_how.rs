@@ -19,6 +19,7 @@ const CALL: &str = "{{ template \"weforge-method-what-and-how\" . }}";
 const PACK_TEXT: &[&str] = &[
     "AGENTS.md",
     "README.md",
+    "docs/reference.md",
     "pack.toml",
     "agents",
     "assets",

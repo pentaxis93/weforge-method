@@ -1,0 +1,660 @@
+# WeForge Method reference
+
+WeForge Method is the WeForge pack: the Gas City pack by which a city works the
+WeForge way. It connects upstream methodologies to WeForge's forge and
+delivery, and supplies the practices that carry work from an open patch to
+delivery. Each methodology comes from its own maintainers; the pack supplies
+what connects it to WeForge. The pack names no methodology: a city imports its
+methodology beside the pack, as upstream's quick starts do.
+
+The one methodology this repository supplies an integration for is
+[Superpowers](../methodologies/superpowers/README.md). The integration is a second
+Gas City pack, `weforge-superpowers`, at `methodologies/superpowers/`. It holds
+the glue between Superpowers and a convoy the Mayor made, which upstream has not
+built, so that a city can run Superpowers' implement, review and repair from the
+Mayor's sling. The [architecture decisions](adr/) explain how the packs are
+put together. [ADR 0019](adr/0019-the-weforge-pack-is-the-method-in-the-city.md)
+records that the pack is the Method, and
+[ADR 0022](adr/0022-the-weforge-pack-names-no-methodology-and-a-methodology-s-integration-is-a-pack-beside-it.md)
+records that it names no methodology.
+
+## Working with a methodology
+
+A city imports its methodology at city scope and in every rig. In a city that
+imports `superpowers`, a session has Superpowers' skills as
+`superpowers.<skill>` and this pack's as `weforge-method.<skill>`, because Gas
+City exposes each pack's skills under its import name. Work then follows one
+path:
+
+1. A hand session brainstorms with `superpowers.brainstorming` and plans with
+   `superpowers.writing-plans`. Each stage ends at a checkpoint.
+2. The Mayor derives the part's tasks and convoy from the approved plan with
+   `gc weforge-method derive <plan> --part <n>`, then slings the convoy through
+   the methodology's continuation formula, which the city's prompt names. For
+   Superpowers that formula is `superpowers-build-from-convoy`, which the
+   integration pack supplies. It runs Superpowers' implement, review and
+   repair, and ends at the pack's `publish`, which proposes and merges the
+   part through the forge.
+
+Derive reads the plan's selected part and the spec named by its `**Spec:**`
+line. It writes upstream's `requirements.md`, `implementation-plan.md` and
+`tasks.md` outside the checkout, under the rig's worktrees directory at
+`weforge-build.<slug>.<part number>/`, and runs upstream's bead creation script
+unmodified. It prints the part, convoy, task results and sling variables;
+the Mayor uses the upstream Mayor skill's sling with those values. A hand
+uses the same derivation without a sling. The part must belong to a rig;
+the [command's help](../commands/derive/help.md) describes the form, reruns and
+refusals. Plans approved before this change keep their committed inputs.
+
+The build's working files stay outside the checkout. Publish rewrites its final
+report as the change's evidence, naming the change by slug, and
+`weforge-evidence-check` rejects any remaining store ID before a proposal is
+made. Publish commits the checked report last at
+`docs/evidence/<YYYY-MM>-<slug>.md`, with a numbered suffix when the name is
+already taken on the delivery base, after the check, given the delivery tree,
+finds that every relative link resolves from there.
+[ADR 0025](adr/0025-the-mayor-reads-three-layers-and-a-part-s-beads-and-build-inputs-are-derived-from-the-approved-plan.md)
+records the instruction layers, derivation, evidence and the Mayor's handoff
+at a seam.
+[ADR 0030](adr/0030-what-merged-work-leaves-is-removed-by-the-step-that-confirms-the-merge.md)
+records that the step that confirms a merge removes what the work left, by
+`weforge-close`, and
+[ADR 0031](adr/0031-the-city-s-pin-follows-the-pack-by-an-order-and-never-names-a-pack-whose-programs-are-not-installed.md)
+that the city's pin follows the pack by an order and never names a pack whose
+programs are not installed.
+
+`weforge-method.ship` carries a patch that a hand opens the rest of the way: it
+tidies the patch's history, has the change reviewed where needed, merges it on
+the forge and delivers it.
+
+## The WeForge pack
+
+The pack's root holds `pack.toml`, which imports nothing, `agents/`,
+`formulas/`, `orders/`, `commands/` and `assets/`, and its skills are in
+`skills/`. A city imports a committed checkout through its `pack.toml`:
+
+```toml
+[imports.weforge-method]
+source = "file://<absolute path of the weforge-method checkout>"
+version = "sha:<40-hex commit>"
+```
+
+Replace the placeholders with the checkout's absolute path and full commit ID.
+The version is required even for a local source. From the city directory,
+`gc import add <checkout> --name weforge-method` writes the same import, and
+`gc import install` records the pin in `packs.lock` and loads a cache copy at
+that commit; checkout edits need a new commit and pin to take effect.
+
+The pack's programs are written in Rust, as weforge-commons' ADR 0014
+(`docs/adr/0014-weforge-writes-its-programs-in-rust.md` in
+`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`) decides: `weforge-forge`, `weforge-bridge`,
+`weforge-merged-check`, `weforge-move-parts`, `weforge-hand`, `weforge-stop`,
+`weforge-close`, `weforge-channel`, `weforge-watchdog`, `weforge-wake`,
+`weforge-derive`, `weforge-evidence-check`, `weforge-capacity`, `weforge-pin`,
+`weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
+`weforge-benchmark`, `weforge-city-move`, `weforge-packet` and `weforge-item`,
+twenty-two programs built from the crate at the repository root. The flake's
+package `weforge-method` installs all twenty-two. Its `postInstall` removes
+only the test double, so a program the crate declares needs no change to the
+flake. `nix flake check` builds the crate and runs all
+its tests. A plain `cargo test` skips those that need `bd` and Dolt as ignored,
+and they run only where the flake puts both on `PATH`: under `nix flake check`,
+or as `cargo test -- --include-ignored` inside `nix develop`. On Babbie a
+`cargo` outside the dev shell hands the build to a compute host that has neither
+program, so they fail there. The pack's orders, commands and gate call the
+programs by name, found on `PATH`; `WEFORGE_FORGE_CMD` still overrides the
+forge. `weforge-city-move` checks and performs a city rename, with a journal
+that lets it return a failed or finished move; [Renaming a city](delivery.md#renaming-a-city)
+gives the procedure. Every forge operation goes through `weforge-forge`. Besides opening,
+reading, merging and deleting a patch, its contract has two verbs for removal:
+`delete-ref` deletes one ref of the node's namespace, only while the forge still
+holds the commit the caller leases, and `branches` lists the node's branches but
+the default branch and the patches' heads.
+
+The pack's `do-work` formula is the gascity pack's with its `prepare-worktree`
+step's prompt replaced. A task blocked on another task of its convoy starts its
+worktree at its blocker's commit, so a part's dependent tasks build one on
+another; any other task starts at the forge's default branch. The copy is
+brought into step with upstream's at each pin update
+([ADR 0018](adr/0018-the-weforge-pack-is-founded-at-the-repository-s-root.md)).
+`upstream.toml`, at the pack's root, records the gascity-packs commit the copy
+is taken from and the digest of the upstream file, so that a test can undo the
+copy's one change and require the rest to match.
+
+A rig's own imports are a higher formula layer than the city's packs, and a
+rig's `gc` import carries the gascity pack's formulas with it, so a city
+imports the pack into each rig beside `gc`. A city that works with Superpowers
+gives each rig four imports: `gc`, `superpowers`, `weforge-method` and
+`weforge-superpowers`. The last two come from one checkout at one commit, and
+the integration's source is the checkout's `methodologies/superpowers`
+directory:
+
+```toml
+[[rigs]]
+name = "<rig>"
+[rigs.imports.gc]
+source = "https://github.com/gastownhall/gascity-packs/tree/main/gascity/roles"
+version = "sha:<commit>"
+[rigs.imports.superpowers]
+source = "https://github.com/gastownhall/gascity-packs/tree/main/superpowers"
+version = "sha:<commit>"
+[rigs.imports.weforge-method]
+source = "file://<absolute path of the weforge-method checkout>"
+version = "sha:<40-hex commit>"
+[rigs.imports.weforge-superpowers]
+source = "file://<absolute path of the weforge-method checkout>//methodologies/superpowers"
+version = "sha:<40-hex commit>"
+```
+
+with the same entries under `[defaults.rig.imports]` for rigs added later. The
+city imports `superpowers` and `weforge-superpowers` at city scope as it does
+`weforge-method`. `gc doctor` then runs two checks.
+`weforge-method:formulas-win` fails while a rig still resolves the gascity
+pack's publish helper ([delivery](delivery.md)), and
+`weforge-superpowers:formulas-win` fails while a rig's Superpowers formulas
+lack the check paths the integration pack shadows.
+
+A person who works in a WeForge project, or a part of a repository that no rig
+can take, needs an interactive session of its own. The pack supplies Claude
+and Codex hand templates at the city and in each rig. A hand takes its work
+from its hook and never drains. Its charge is a comment on the bead, where
+the hand finds it again after a restart. Both templates disable generic
+pool starts so an assignment to an idle hand cannot start a second worker
+without its alias. Both templates start through
+`weforge-launch`. Claude opens Remote Control as `<slug> · <rig>` or
+`<slug> · city`. Codex offers terminal attachment through
+`gc session attach <alias>`. `close hand` ends the hand's
+work and releases every unclosed bead assigned to its alias, open, unassigned
+and routed nowhere. Its `work_dir` is the change's worktree, named
+`weforge-method.<slug>`, under the rig's
+`worktrees` link or the city's `.gc/worktrees` link. The posture these sessions work under
+is weforge-commons' ADR 0015 (`docs/adr/0015-weforge-s-sessions-are-autonomous-and-the-mayor-is-their-executive.md`
+in `rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`).
+
+A person's own pack may define a template named `hand-design-research`. When a
+pack the city imports defines it, every hand's prompt renders it at the end of
+its charge, in the city and in every rig, so that the pack can say in its own
+words what a hand consults when it designs, before it settles a brainstorm's
+approach or a plan's techniques. Otherwise the prompt renders nothing there
+([ADR 0040](adr/0040-the-hand-s-prompt-renders-a-template-of-a-person-s-own-pack-at-the-end-of-its-charge.md)).
+
+The command starts one for you:
+
+    gc weforge-method hand <rig|city> <slug> [--repo <path>] [--no-attach]
+
+It makes the change's worktree on a branch named for the slug, from the forge's
+head when the branch is new, and reuses a worktree or branch that already
+exists. It then starts the hand session in that worktree with the slug as its
+alias, or attaches to an open session that has the alias, and prints the
+session's mail address, `<rig>/weforge-method.<slug>` or
+`weforge-method.<slug>`. `city` is for a part no rig can take and needs
+`--repo <path>`; a rig names its own repository. You can run the command from
+inside your own tmux: it starts the session without `TMUX`, so tmux does not
+refuse the nested client. The [command's help](../commands/hand/help.md) holds the
+details and exit codes.
+
+Nothing is left behind when work merges ([ADR
+0030](adr/0030-what-merged-work-leaves-is-removed-by-the-step-that-confirms-the-merge.md)).
+`weforge-close`, run as `gc weforge-method close`, removes what a change's
+merged work left, and removes only what it can prove is merged or empty. It
+lists what it leaves and why, and removes work that will never merge only with
+`--discard`, after a decision someone has recorded on the change's bead; no
+timer, name or age decides that work is finished.
+
+    gc weforge-method close hand <rig|city> <slug> [--repo <path>] [--proposal <id>] [--discard]
+    gc weforge-method close build <build root> [--rig <rig>] [--discard]
+    gc weforge-method close sweep [--dry-run]
+
+`close hand` ends a hand's work: it closes the session, removes the worktree,
+deletes the local branch and the forge's branch of the slug with
+`weforge-forge delete-ref`, and brings the repository's checkout level with the
+default branch. `close build` ends a part's build once the merge is confirmed:
+it removes the delivery and item worktrees and the build's working directory,
+closes the convoy, and closes the part, or records the merge on it while a task
+of it is open. publish's pointers run it as their last act, and `ship` ends a
+hand's work with `close hand`. `close sweep` removes what merged work already
+left on the machine, found through the forge's `branches`, and what a closed
+change keeps under the environment's scratch directory, and the sweep's
+`--dry-run` changes nothing. When a rig is removed, run `gc rig remove <rig>`
+and then `gc weforge-method close sweep`, which removes what the rig's scope
+left running. The [command's help](../commands/close/help.md) holds the details,
+the lines it prints and its exit codes.
+
+A proposal that waits for its owner is a state of the work and not a failure.
+`weforge-wait`, run as `gc weforge-method wait`, writes the wait's record on the
+bead the work belongs to, for a hand's or the Mayor's proposal:
+
+    gc weforge-method wait <bead> --proposal <id> --head <commit> [--repo <path>] [--city <path>]
+
+It writes the proposal, the repository and the time where the bead holds no
+record, adds the head, and changes nothing else, so a second run writes nothing.
+The [command's help](../commands/wait/help.md) holds the details and exit codes.
+
+The city's pin follows the pack by itself ([ADR
+0031](adr/0031-the-city-s-pin-follows-the-pack-by-an-order-and-never-names-a-pack-whose-programs-are-not-installed.md)).
+The `pin` order runs `weforge-pin` every ten minutes: when the programs
+installed on Babbie are the head of the default branch's, it moves the pin in
+`packs.lock` to the head, in a scratch copy of the city that installs, lints and
+checks the new pin before the move is proposed and merged through
+`weforge-forge`. When the programs differ, it waits and keeps one task labelled
+`weforge-pin` in the city's scope; when a check fails, the pin stays where it
+was and a task records that. A move that changes a formula, a prompt, a check or
+the worker role opens a `route-audit` task first. `gc weforge-method pin
+[--check]` shows why the pin is where it is ([help](../commands/pin/help.md)).
+`gc doctor` runs two checks of the city's state: `weforge-method:pin-level`
+warns when the pin, the head or the installed programs are behind, and
+`weforge-method:left-behind` reports what merged work left, by the sweep's dry
+run. The [delivery procedure](delivery.md) says what the Mayor does when the
+pin waits.
+
+The operator's conversation with the city runs through the liaison, a standing
+session that talks with the operator and carries their intent to the Mayor, so
+that the Mayor works without conversation and the operator speaks at their own
+pace. It serves the operator, not the work: it dispatches nothing and files no
+work. A proposal the Mayor sends reaches the liaison first. The liaison answers
+one that a decision on record settles, from that decision, and one that turns on
+what the system shows, by its own judgment. It carries to the operator, with a
+line of its own, what is theirs and no decision of theirs yet settles: a
+trade-off of values, what the project is, their money, a public commitment in
+their name, or an act only their hand can do. The pack declares the agent
+`weforge-method.liaison` for the city alone, and the agent starts nothing by
+itself. A city declares the session beside the Mayor's:
+
+```toml
+[[named_session]]
+name = "liaison"
+template = "weforge-method.liaison"
+mode = "always"
+```
+
+The liaison works in `.gc/agents/liaison`, and the pack projects its channel,
+`weforge-channel serve`, to that directory and to no other session. The channel
+needs the file that holds the escalation check's ping URL; a city gives it by a
+patch of the agent that sets `WEFORGE_CHANNEL_ESCALATION_PING` in its `env`:
+
+```toml
+[[patches.agent]]
+name = "weforge-method.liaison"
+[patches.agent.env]
+WEFORGE_CHANNEL_ESCALATION_PING = "/run/secrets/pings/mayor-escalation"
+```
+
+A person's own pack may define a template named `liaison-charter`. When a pack
+the city imports defines it, the liaison's prompt opens with it, so that the
+charter holds what is the operator's own; otherwise the prompt renders without
+one.
+
+An owner turns the liaison off with a patch of the agent that sets
+`suspended = true`. No upgrade rewrites a patch in the city's own files. With
+the liaison off there is no session, and a proposal goes to the operator at once
+through the carrier, as in a city without a liaison.
+
+The liaison keeps work in motion as items in its own store. In its session,
+`gc weforge-method item` records and opens those items. A start reads the
+notebook index, then the item list, and takes up one queued item from its
+record. The operator calls `/weforge-method.leave-note` to make the
+conversation ready to be left. The liaison captures anything still in motion
+that has no item, so a later start can take it up. The liaison chooses when
+to take `/weforge-method.fresh-start`. The operator may also call it. The
+command asks for a restart after reading the store and finding no item in
+hand, so the next liaison can begin from the item's record. The skill
+`weforge-method.handover` is read by the session
+writing a change's handover, whether the liaison or the Mayor, and says what a
+handover holds. The skill `weforge-method.derivation` is the method by which a
+design whose principles are settled is derived, reviewed and approved
+([ADR 0046](adr/0046-the-derivation-method-has-one-home-a-skill-of-the-pack-and-what-carries-a-design-to-its-designer-carries-it-whole.md)),
+and its one text: whatever carries a design to its designer is to carry the
+skill's file whole. The liaison's tool `alert`, its button, rings the operator with
+a line of its own, and with an escalation bead's ID delivers that proposal once
+or records that it was put to the operator in conversation; `weforge-channel
+serve` offers it to the liaison alone.
+
+The liaison cuts the packet a design or a morning formulation starts from
+with `weforge-packet`, run as `gc weforge-method packet`
+([ADR 0048](adr/0048-the-liaison-cuts-a-packet-by-a-program-and-one-confined-selector.md)).
+Its mechanics, which pin each repository's commit, inventory its tracked files, pair
+a rule with its enforcer, find the readers of a renamed name, carry the standing
+decisions whole with store IDs redacted, gate every file by default-deny and
+write the packet, its manifest and a ledger line, run without a model. One
+read-only selector, on the model the city's `capacity.toml` gives the `research`
+kind and run in a staged workspace on a read-confined harness, does the judgment.
+`packet audit`, `packet miss` and `packet stats` count what a packet left out
+apart from what it carried for nothing, and `packet miss close` closes a miss as
+fixed only on a checked rerun or a passing test. The skill `weforge-method.packet`
+says how the liaison cuts a packet and counts its misses, and the
+[command's help](../commands/packet/help.md) holds the acts and exit codes. The
+city's `packets.toml` holds its repositories, their privacy and the file the
+derivation method is read from.
+
+The liaison keeps a notebook of its own: a git repository of markdown notes on
+the city's host, with no remote, outside every checkout so that no push or patch
+can carry it. It holds the liaison's working relationship with the operator and
+its craft, so that each liaison begins from what the earlier ones learned. It
+carries no authority: a note is never a decision, and an
+instruction in the liaison's prompt or skills outranks any note.
+`weforge-method.notebook` says when the liaison reads and writes it. The
+notebook is the liaison's one memory, so the pack turns the harness's memory off
+for the liaison in its declaration (`CLAUDE_CODE_DISABLE_AUTO_MEMORY`), and no
+second record competes with it.
+
+The notebook's place is `WEFORGE_LIAISON_NOTEBOOK` in the liaison's environment,
+which a city sets by a patch of the agent, as it sets the channel's ping.
+Without the setting the place is
+`${XDG_STATE_HOME:-$HOME/.local/state}/weforge-method/<the city's name>/liaison-notebook`,
+where the city's name is the last part of the city's path:
+
+```toml
+[[patches.agent]]
+name = "weforge-method.liaison"
+[patches.agent.env]
+WEFORGE_LIAISON_NOTEBOOK = "/srv/notes/weforge/liaison-notebook"
+```
+
+The notebook lives on one host, so a host with no backup loses the notebook with
+the host.
+
+A lane that meets a failure outside the code, such as a missing tool, no space
+or an unreachable host, parks: its step is held in bd's `blocked` status, the
+Mayor is mailed once, and the Mayor resumes it in place by setting the step open
+again, so that nothing that passed runs again
+([ADR 0023](adr/0023-a-failure-outside-the-code-parks-the-work-and-a-park-resumes-in-place.md)).
+`gc weforge-method stop <build root>` stops a build whole, its item workflows
+and publish helper included, and leaves the tasks and the convoy for a re-sling
+of the same convoy; it retires when the city's gc carries upstream's #7944. A
+part's tasks form one chain, each blocked by the one before it alone, since the
+stacked worktree joins nothing. The bridge publishes scopes and touches no
+claim; gc's orphan sweep and lease recovery release claims.
+
+The city's watch is Gas City's: the controller and programs notice, and the
+Mayor judges ([ADR 0038](adr/0038-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md)). The city runs no patrol agent.
+Work that stops reaches the Mayor through `weforge-wake` and three city-scoped
+orders. `wake-closed` reads `bead.closed` and mails when a build merges,
+including a resumed publish that merges after its park closed the build
+failed, or a workflow fails outside a retry attempt; the failed closes of one close of a
+build's root fold into one mail, read or not, and only a root closed again is
+a new failure. A session that dies is restarted by the controller, and no order listens for
+a crash. Every five minutes, `wake-sweep` mails for a charged hand that has not started, is quiet
+or is gone, a hand with no charge's record it can read, a blocked step no lane mailed, a
+health check that is down, or room in a capacity meter that reads behind. A
+design meter can prompt a room wake when the meter it sits within still has
+points to spare at its recorded pace. The mail names the enclosing allowance
+as the source of room for design. The sweep reads a hand from the bead
+assigned to its alias and from the charge's record on that bead. The Mayor
+records no other mark of a charge. A hand that works alone and waits on what the store records,
+an open bead that blocks its bead or its bead's blocked status, is waiting, not
+quiet, so that the Mayor answers a wait on a person once, by recording it; a
+bead whose proposal waits for its owner is reported by no case. It also tells
+a waiting prompt to its owner, the Mayor's for a session that works alone and the liaison's otherwise, and reports a session
+that does not come back, and a stalled step or a stranded worker whose work is
+unattended, no running worker holding it and its lease run out, at two runs in
+a row ([ADR 0041](adr/0041-a-pool-worker-keeps-its-turn-while-a-command-runs-and-the-wake-tells-only-of-unattended-work.md)).
+A mail holds one key for its condition, with no time in it: it is not sent
+again while its mail is open, and comes again after it has been read and closed
+while the condition stands. The sweep also tells the Mayor, once for each
+start of the controller, whether the city came back whole, and `wake-doctor`,
+every 30 minutes, tells it each failing check of `gc doctor` that bears on the
+watch. `gc weforge-method prompt list` and `prompt answer` read and answer a
+waiting prompt; no program answers one. A hand with no readable record is reported once, as uncharged, and
+stops no other report. Every five minutes the
+sweep also nudges an idle standing session, the Mayor or the liaison, once for
+the mail from others it has left unread for two minutes, so that a mail that
+arrived during a turn opens a turn once the session is idle. If a later
+sweep finds the liaison still idle and owing the same mail a turn after
+15 minutes, it alerts the Mayor. A fresh session can leave a nudge queued
+until its first turn. The sweep never restarts the liaison. A bead assigned
+to a hand that no session has claimed is reported once the quiet limit has
+passed, and a bead a hand claimed whose session is closed marks the hand as
+gone. A hand whose record the sweep cannot read is treated as a person's until
+the Mayor writes the record. The health checks are read through the channel's carrier
+with a read-only key, when configured. Each wake names the slug, rig and case
+and points to where the Mayor reads the details. `wake-closed`
+runs on a condition, `weforge-wake closed --due`, which passes
+when an event after the wake's cursor is one to report and moves the cursor
+past those that are not: Gas City dispatches clock-driven orders, its event
+orders among them, four a tick in rotation, and a passing condition is outside
+that budget, so the mail follows within a tick or two. Gas City's own rotation
+of the events log keeps the wake's place; a log replaced by hand, numbered
+again from below the cursor, is read from after its first event, passing by
+what was recorded before the last event the wake handled. The city may take Gas City's
+rotation at any `[events.rotation] max_size_bytes` and keep its archives for
+as long as it likes. The order is
+a departure the city keeps, with its reason and what would retire it in
+[the ledger](upstream/departures.md)
+([ADR 0024](adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md), amended by
+[ADR 0038](adr/0038-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md)).
+
+The Mayor reads the city's work and subscriptions' burn with `gc weforge-method
+capacity`, the capacity card, which reads each provider's meter as it runs and
+shows any meter it cannot read now as of its last reading's time, or as
+missing where it has none. The
+`capacity-meter` order runs `weforge-capacity meter` hourly, recording provider
+gauges outside git and the store as the record of the city's burn. The city's
+`capacity.toml` names its providers, capacity classes and role groups with their
+ranges. `gc weforge-method route` moves a group or role to a proven model and
+runs proofs. A proven model stays proven across pin moves until its harness,
+the harness's version or its effort changes. The command writes `routes.toml`,
+the complete routes fragment the city includes, and reloads softly. The table
+has a second shape, marked by `[policy]`, in which the classes carry each
+provider's effort and the kinds of work, from a fixed vocabulary, carry their
+tier, reason, tie, roles and formula. The `weforge-policy` program runs as
+`gc weforge-method policy`: `policy show` prints
+what each kind runs on and `policy resolve <kind>` turns one into a provider,
+model and effort. A city's policy takes effect when its table holds `[policy]`;
+in a table of today's shape `policy` says the city has no policy yet. In the
+new shape `route show` lists each convoy kind's tier, each provider's model at
+it with its proof, and each rig's assignment; `route set` is refused, because
+moving a group between providers retires as the Mayor's lever; and `route
+assign <part|city>` chooses the providers a part's build runs on, by the
+meters' room, and records the choice on the part. The card's Routes line shows
+the same tiers, proofs and assignments, each assignment at the model and tier it
+runs at, after any move and under any open proof. In the new shape `policy apply`
+writes `routes.toml` with an entry for every agent the city lists at its kind's tier, and what every
+session of a provider is given at its start, reloads softly, and records what each agent runs at for the audit. The owner runs
+it after editing the table, and the pin runs it after each move of the pack.
+`gc weforge-method hand` takes the kind from the bead's phase or `--kind`.
+A hand working alone starts on the kind's provider. A hand working with
+a person uses the kind's tier on Claude for Remote Control. The hand keeps
+its provider across restarts. The launcher applies the kind's model and effort
+with any recorded tier move and writes the result to the policy audit log.
+`close hand` removes the hand's kind record. The pack's
+`policy` check warns of a city with no policy, an agent no kind lists and a
+fragment out of date, and fails a second model above its tier, the subagent
+model's force variable, a provider the configuration gives no launch default
+and an agent whose provider cannot run its model.
+
+Every Claude session the city starts receives the pack's overlay: hooks for
+session starts, agent calls, shell commands, workflows and model switches,
+and an agent type `weforge-method-<kind>` for each of the nine kinds. Each type
+leaves its model and effort to the city's policy. In the new shape, the routes
+fragment declares the Claude and Codex providers itself and gives each its
+launch default from the table's `[launch]`, else the research tier; the
+research tier as the floor for the agents a session starts; the policy's speed
+settings; and Claude's short names and second-model switch. Gas City 1.5.1
+drops a fragment's launch default for a provider that `city.toml` also
+declares, so a city in
+the new shape gives its own settings for those two providers as
+`[[patches.providers]]` entries.
+It also gives Codex its agent types and session, agent and shell hooks through
+its arguments. Codex takes `--dangerously-bypass-hook-trust` because its pack
+hooks otherwise cannot run without a project's trust hash. The flag also lets
+other project hooks in the session's directory run without that hash; the
+city's sessions already bypass approvals and the sandbox. Codex receives
+these hooks, types and trust flag together only in the new shape.
+
+An agent call names its kind and keeps the session's provider. The hook sets
+its model and effort, keeps a lower choice and refuses a higher or unknown
+one. Every session may give research, implement, review or critique work; the
+Mayor or a person at a terminal may give any kind. A shell command that directly
+starts another harness is refused with the route through
+`gc weforge-method policy run <kind> --provider <provider> -- <arguments>`.
+An ordinary session's workflow cannot name a model or effort above research.
+Session starts, the model that ran and model switches are recorded. A hook
+that cannot answer lets the call through and reports the failure; in a city
+with no policy the hooks are silent. The [policy help](../commands/policy/help.md)
+describes these doors and the Mayor's recorded one-tier move.
+
+`gc weforge-method policy audit` reports everything that ran. It reads the
+sessions Gas City lists and each harness's own record of the model and effort
+that ran in them and in the agents they started, and compares them with what
+the policy let through; a finding is work that nothing let through, or that ran
+above what did. A person's change of model is reported as theirs, and a session
+whose record is not found is `unread`, not a finding. The pack's city-scoped
+`policy-audit` order runs it hourly with `--mail`, which tells the Mayor, by
+mail, once for each finding not mailed before, and the `policy-audit` check
+shows the last day's findings in `gc doctor`. `policy moves` lists the moves the
+Mayor and the hands have made and how the work of each ended.
+
+The `models-current` check warns of newer models, unknown configured models and a
+stale model list. The program reports facts;
+the Mayor decides what to lift, hold or swap
+([ADR 0026](adr/0026-a-city-s-capacity-is-its-subscriptions-burn-read-by-a-meter-shown-by-a-card-and-steered-by-the-mayor.md)).
+A route's proof belongs to a group on a model at its effort and is kept ready
+through the city's standing set
+([ADR 0027](adr/0027-a-route-s-proof-belongs-to-a-pair-and-is-kept-standing.md)).
+
+Agents, orders and builds in a WeForge city write to the Mayor, never to
+`human`, and the Mayor resolves nearly everything. When a decision does need the
+operator, the Mayor sends one escalation: a proposal that says what it intends,
+the options with their trade-offs and why the first is its default, and that
+passes by lazy consensus unless the operator objects by its deadline. The pack
+supplies the channel that carries it. `weforge-channel serve` is the Mayor's MCP
+server, and offers the tool `escalate` to the Mayor's session alone (the
+liaison's session is offered `alert` instead). `escalate` records the proposal
+as a bead labelled `escalation` in the city's store, then delivers it through
+the carrier, which is currently a Healthchecks check, `mayor-escalation`: the
+check is pinged up and then down with the proposal as the body, so the
+operator's phone alerts. Where a liaison runs, the proposal reaches it first:
+`escalate` mails the liaison the proposal and delivers nothing itself, and the
+liaison answers it or rings the operator with `alert`. Where none
+runs, or the mail fails, `escalate` delivers through the carrier as above. `gc
+weforge-method escalate` sends the same proposal from a caller that is not a
+session, for the lifecycle's drill; a hand sends nothing to the operator. A ping
+URL is a secret, read from the file that `WEFORGE_CHANNEL_ESCALATION_PING` names
+and never printed. The Mayor's fragment says when to escalate and how the
+lifecycle runs, and [ADR
+0021](adr/0021-the-mayor-s-interface-is-an-mcp-server-in-the-pack-and-healthchecks-is-its-first-carrier.md)
+records the design.
+
+The `watchdog` order runs `weforge-watchdog` every five minutes, and reaches the
+operator when the Mayor cannot act. Each run checks, in order, that the Mayor's
+session is active, with no mail to it unread past an hour, no turn owed to it
+for more than 30 minutes (a mail that came after its last activity, which the
+wake has nudged at 2 minutes and restarted it for at 15) and no passed proposal
+left open past an hour; that the city's store answers within a minute; that
+every escalation bead is attended; that the wake's sweep has completed a run of
+its core cases within an hour (`WEFORGE_WATCHDOG_SWEEP_LIMIT` sets the limit in
+minutes), since a sweep that has stopped leaves every other condition of the
+wake unwatched; and that every order failing run after run has been reported to
+the Mayor. Attending the escalations is the lifecycle's
+clock: it delivers a proposal whose ping failed and one that a running liaison
+has not taken within the bound, reminds the operator, mails the Mayor what the
+operator commented or closed, mails the Mayor when a proposal passed, and keeps
+the escalation check up while none is open. The run pings the dead-man's check `city-healthy` up when
+every condition holds, and down with the reasons when one does not. Each
+session, mail or order read is allowed 45 seconds; a store too slow to answer
+that read within the bound fails its condition. The run has a 210-second budget
+within the order's four-minute timeout. Before pinging, it keeps the condition
+lines as printed and the run's time in `watchdog.json`'s `last_lines` field
+(`at` and `lines`) in the pack's own directory for the city,
+`<city>/.gc/runtime/packs/weforge-method`, so that the operator can read
+a down's reason there. The watchdog, the wake and the pin keep their state
+there rather than in `GC_PACK_STATE_DIR`, which Gas City names by a pinned
+pack's cache and so changes at every move of the pin; the watchdog and the
+wake take up the newest copy an earlier pin's directory holds, once. If the city itself is down, nothing pings and
+Healthchecks alerts after its grace.
+
+When an order's run fails, Gas City records an `order.failed` event in the
+city's event log, `<city>/.gc/events.jsonl`, and tells no one. From 21 to 22
+November the wake failed this way for more than 35 hours, and the operator
+found it only by seeing that no hand was running. The watchdog's fifth
+condition reads each run's outcome from the log's tail, by the rule of `gc
+doctor`'s `order-outcome-healthy` check: an `order.completed` ends the order's
+streak of failures, and an `order.failed` adds to it, unless it comes within
+ten minutes after a controller start, when an order can fail only because its
+pack is still being staged.
+
+When an order's streak reaches three, the Mayor is mailed once for that
+streak. The mail names the order, how long it has failed, where to read its
+runs (`gc order history <name>`) and what its last failure said, with Gas
+City's configuration warnings and the IDs of store beads removed. An order
+that goes on failing is not mailed again; after a completed run, a new streak
+is mailed anew. A streak that ends before the watchdog's next run is not
+mailed, because the order works again. The watchdog's own order is left to
+the dead-man's check. The condition fails the ping only when the log cannot
+be read, a mail cannot be sent (the next run sends it) or the watchdog cannot
+keep its count, which it keeps in `watchdog.json` under `orders`. A streak
+with no failure for 30 days is dropped, since an order renamed or removed
+while it failed records no outcome again.
+[ADR 0035](adr/0035-an-order-that-keeps-failing-reaches-the-mayor-by-the-watchdog-s-read-of-the-event-log.md)
+records the design.
+
+The bound on a liaison's first refusal is `WEFORGE_WATCHDOG_LIAISON_BOUND`, a
+duration of the watchdog order's environment in `<n>s`, `<n>m` or `<n>h`, `15m`
+when unset. It applies only while a liaison runs: the watchdog delivers a
+proposal that no one has delivered or answered once it is as old as the bound,
+and at once when no liaison runs. A proposal the liaison answered, delivered or
+put to the operator in conversation is never delivered again. A bound under ten
+minutes, the longest the wake's sweep takes to open an idle liaison's turn,
+alerts the operator before the liaison could act, and a value the watchdog
+cannot read fails its third condition by naming the variable, with the bound
+then `15m`.
+
+A city configures the pack in `city.toml` and uses its migration command:
+
+- Set the comma-separated scopes allowed to publish with `WEFORGE_BRIDGE_PUSH`
+  through `[[orders.overrides]]` with `name = "bridge"` and
+  `[orders.overrides.env]`. Only the scopes it names publish to the forge;
+  every scope still publishes to its hub.
+- Keep every scope on Gas City's default proxied transport. The bridge
+  publishes a proxied scope alone, through `bd sql` and Dolt's `DOLT_PUSH`,
+  and refuses any other. When Dolt cuts a hub's history, the bridge mirrors a
+  pushed scope to its forge under a lease, and mails the Mayor once when it
+  cannot ([ADR 0020](adr/0020-the-bridge-mirrors-a-scope-s-hub-to-its-forge.md)).
+  A scope that fails another way is declared in the order's outcome, and the
+  same failure on three runs in a row mails the Mayor once. The bridge exits 0
+  once it has run every scope, so that gc reads the outcome, and a run that
+  cannot start fails. Each hub runs no maintenance of its own; the bridge is
+  its only writer, holds one stable lock for its run and repacks the hub
+  between pushes when loose objects or multiple packs call for it.
+- Put an `.mcp.json` at the city's root so that the Mayor's session loads the
+  channel. It names the program by name, since the Mayor's `PATH` resolves it,
+  and the file that holds the escalation check's ping URL:
+
+      {"mcpServers": {"weforge-channel": {
+        "type": "stdio", "command": "weforge-channel", "args": ["serve"],
+        "env": {"WEFORGE_CHANNEL_ESCALATION_PING": "/run/secrets/pings/mayor-escalation"}}}}
+
+  The file's path is not a secret; its contents are. Gas City lists the city's
+  `.mcp.json` as its own projection target for the Mayor, and leaves a
+  hand-written file as it is.
+- Give the `watchdog` order its two ping files through `[[orders.overrides]]`
+  with `name = "watchdog"` and `[orders.overrides.env]`:
+  `WEFORGE_WATCHDOG_CITY_PING`, the file for the `city-healthy` check, and
+  `WEFORGE_CHANNEL_ESCALATION_PING`, the file for `mayor-escalation`.
+- Set the recipient of every Gas City order that escalates to the Mayor, in the
+  same way: `GC_ESCALATION_RECIPIENT = "mayor"` for the orders that read it, and
+  `GC_ESCALATION_TARGET = "mayor"` for those that read that name. Left alone,
+  they write to `human`.
+- In `[orders]`, set `skip = ["dolt-remotes-patrol"]`,
+  so the bridge owns the scopes' remotes.
+- Run `gc weforge-method move-parts --from <city/.beads> --to <rig/.beads>
+  --member <repository>` when moving a repository's open parts into its rig.
+
+## Packages
+
+| Package | Contents |
+|---|---|
+| [WeForge skills](../skills/README.md) | `weforge-method.ship`, `weforge-method.reshape`, `weforge-method.radicle`, `weforge-method.documentation`, `weforge-method.packet` |
+| [Superpowers integration](../methodologies/superpowers/README.md) | The pack `weforge-superpowers`: the continuation formula `superpowers-build-from-convoy` and the check-path shadow, each staged as a contribution to upstream, the task review's context-path shadow, the root-record shadow of three prompts that must write the workflow root, and the worker-role shadow that lets a step write the beads its contract names |
+
+## Install
+
+The environment installs the programs, and the city imports the pack.
+pentaxis93-nix-config takes this repository's flake as its `weforge-method`
+input and installs the package `weforge-method`, which puts all twenty-two programs
+on Babbie's system `PATH`. The city pins the pack in `pack.toml` and
+`packs.lock` as above. weforge-method is public and registered with
+seed.weforge.build.
+
+The [delivery procedure](delivery.md) covers how a merge reaches Babbie and
+the city. The [roadmap](roadmap.md) describes where the project is heading.

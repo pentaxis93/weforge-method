@@ -19,7 +19,7 @@ WeForge pack.
 A city imports the pack, `weforge-method`, and Superpowers' own pack, the
 `superpowers` pack in gascity-packs, together with the `gc` roles import. It
 does so at city scope and in every rig. The pack comes from the same checkout
-and commit as `weforge-method`; the [README](../../README.md) shows the imports.
+and commit as `weforge-method`; the [reference](../../docs/reference.md#the-weforge-pack) shows the imports.
 
 The binding name matters. A rig's formula layers are the city's, then the rig's
 own imports in the sorted order of their binding names, and a later layer wins.

@@ -141,7 +141,7 @@ the plan"). Each was checked against the live system on 2026-12-19 and
 | 2. Does `--notify` wake a hand | Probed on 2026-12-20 before the build, each time by a detached job with the session variables removed. A live idle Claude rig hand (this change's own): its turn opened within two seconds, with the default sender and with `--from` the hand's own alias. A probe hand suspended by `gc session suspend`: the session resumed and its turn opened 34 seconds after the send, then slept again under its hold. The same hand after `gc session close`: the send was refused, `unknown recipient … session not found`, so the mail was never written. `gc mail send` also refuses a `--from` that names no session. The owed-turn rule in `src/wake.rs` covers only running standing sessions (`standing::NAMES`), so it could not reach a closed hand either. | `--notify` wakes a live idle or suspended hand, and the owed-turn rule is not extended. The exit mail is sent `--from` the hand's alias, since the spec's `--from "review:$SLUG"` is refused (an implementation correction that keeps the wake, as the probes show), and the default sender reads as `human`. Where the send to the hand is refused, the wrapper mails the Mayor instead (Decisions, "The review's run"), and an owner or liaison wait whose hand has no session is the boot report's line. A waiting hand's session is suspended, never closed, by anyone who must stop it. |
 | 3. The Drive connector on a hand | This change's hand, a Claude rig hand the Mayor started with `gc weforge-method hand`, has the account's Google Drive connector. | Used as it is; no configuration. A Codex hand is not used for a design (see "The hand"). |
 | 4. The scratch layout | `gc weforge-method close --help`: a change's scratch is `<scratch>/<slug>/` under the `scratch` key of the environment's workspace file; `/var/mnt/scratch` on Babbie. | The skill writes under `<scratch>/<slug>/`, naming the workspace file's key as where `<scratch>` comes from. |
-| 5. The Taildrop target | `tailscale file cp --targets` runs non-interactively and lists the operator's devices; no repository or configuration names a target. The workspace file is read with unknown fields denied (`src/workspace.rs`), so a key there would need a program change. | The target is named in one line of the city's `AGENTS.md` (Task 2.2), which the skill points to; no configuration key and no program. Whether a device's name may stand in the city's public text is the Mayor's to confirm before Task 2.2 (Left to the Mayor). |
+| 5. The Taildrop target | `tailscale file cp --targets` runs non-interactively and lists the operator's devices; no repository or configuration names a target. The workspace file is read with unknown fields denied (`src/workspace.rs`), so a key there would need a program change. | No device name stands in public text (the Mayor, 2026-12-20): the target is named in weforge-internal's `operations/`, and the city's `AGENTS.md` (Task 2.2) and the skill point there, naming no device; no configuration key and no program. |
 | 6. The harnesses' read-only flags and the detachment | `skills/harnesses/` gives the read-only form and the run's model record for Codex and the Antigravity CLI, and has no file for Claude, which reviews a spec derived in the Gemini app wherever the review route gives it. agy's model of record is in the transcript named by the run's `conversation_id`, not in its streams. `close hand` detaches its child with `setsid` and without `GC_SESSION_ID`, `GC_SESSION_NAME`, `GC_ALIAS`, `GC_AGENT` and `GC_DIR` (`src/close/hand.rs`). | The wrapper uses `setsid -f` with those five removed (Decisions, "The review's run"). Task 1.3 adds `skills/harnesses/claude.md`, established on the installed CLI. |
 | 7. bd comments on a closed bead | Probed on 2026-12-20 (bd 1.3.2): a comment on a closed bead is taken. | A late Option D note goes on the closed `phase:brainstorm` bead, as the spec says. |
 | 8. The design kind's provider under the policy's final table | The table was withdrawn on 2026-12-18 for correction. Under a policy, `gc weforge-method hand` gives a `Works: alone` charge the kind's provider and only a `Works: with a person` charge Claude (`src/hand.rs`); Claude alone opens Remote Control. | A condition on the policy's taking effect (Left to the Mayor): no design's hand is started under the policy unless `policy resolve design` gives Claude, so the phone reaches it. |
@@ -485,7 +485,8 @@ Decisions as instructions:
 3. **The packet.** The brief to `<scratch>/<slug>/`; the cut by
    `weforge-method.packet` once its design kinds work, with a public `--dest`
    and never `--allow-private`, and by hand by the spec's rules until then;
-   Taildrop to the target the city's `AGENTS.md` names; the note on the bead;
+   Taildrop to the target named in weforge-internal's `operations/`, which
+   the skill points to and does not name; the note on the bead;
    the wait on the owner.
 4. **The spec back.** The operator's one message; the Doc read through the
    Drive connector, or text pasted or given by path; `returned-spec-raw.txt`;
@@ -736,9 +737,9 @@ handover to the packet's delivery, waits for the operator's window, runs the
 review in the background and the triage, and closes its phase after the
 liaison's approval; the brainstorm no longer assumed to run interactively on
 Fable; a design homed where no rig is, staged in a rig hand until the model
-policy takes effect, its spec written in the home; and one line naming the
-Taildrop target the city's sessions send packets to, once the Mayor has
-confirmed it may stand there. The paragraph that has the Mayor give the
+policy takes effect, its spec written in the home; and one line saying that
+the Taildrop target the city's sessions send packets to is named in
+weforge-internal's `operations/`, naming no device. The paragraph that has the Mayor give the
 operator the hand's name through the liaison, and every restart find its
 work on the hook, says instead that a design's hand needs no word to the
 operator until it holds the packet, and that a waiting hand finds its
@@ -842,7 +843,7 @@ Commit: `Say that a derived design's brainstorm hand prepares and triages it`.
 | Part | Before it starts |
 | --- | --- |
 | 1 | this plan and the spec on weforge-method's `main`; after the real `derive`, the Mayor reads each task bead's description and `tasks.md` before the sling, since `--dry-run` renders neither |
-| 2 | Part 1 merged; for Task 2.2, the Mayor's word on the Taildrop target's line; for Task 2.4, derivation-desk merged |
+| 2 | Part 1 merged; for Task 2.2, the Taildrop target named in weforge-internal's `operations/`; for Task 2.4, derivation-desk merged |
 | 3 | Task 2.3 closed with every case passing; the derived bead read as for Part 1 |
 
 ## The spec's completion condition, mapped
@@ -864,31 +865,31 @@ code in Tasks 1.1, 1.2 and 1.4.
 
 ## Left to the Mayor
 
+The Mayor approved this plan on 2026-12-20 and recorded its answers on the
+city's design-desk epic; they are written in below as decided.
+
 - **Parts 1 and 3's convoys**, made with `gc weforge-method derive
   docs/superpowers/plans/2026-12-19-design-desk.md --part 1` and `--part 3`,
   and slung with the variables each prints, Part 3's after Task 2.3 closes.
 - **Part 2's tasks**, filed in the city's scope in the order given, each
   blocked by the one before; Task 2.1 labeled `deploy`.
-- **The review's kind.** This plan takes `critique` for a spec's review under
-  the policy; the Mayor, the policy's owner, confirms or names `review` at
-  the plan's approval, and the skill follows.
-- **The Taildrop target's line** in the city's `AGENTS.md`: whether a
-  device's name may stand in the city's public text, as the public host
-  configuration already names the operator's other machines; if not, the
-  Mayor names the private place the skill reads it from.
+- **The review's kind.** Decided: a spec's review is of the kind `critique`.
+- **The Taildrop target.** Decided: no device name stands in public text.
+  The target is named in weforge-internal's `operations/`, and Task 2.2's
+  `AGENTS.md` line and the skill point there, naming no device.
 - **The design kind's provider**, a condition on the model policy's taking
-  effect: no design's hand is started under the policy unless `gc
-  weforge-method policy resolve design` gives Claude, the provider whose
-  hands the phone reaches (claim 8).
-- **Designs before derivation-desk merges.** Until it does, the Mayor runs
-  no ordinary design through its hand beyond Task 2.3's trial; Task 2.4 is
-  the first, after it.
+  effect, which stands as written: no design's hand is started under the
+  policy unless `gc weforge-method policy resolve design` gives Claude, the
+  provider whose hands the phone reaches (claim 8).
+- **Designs before derivation-desk merges**, a condition that stands as
+  written: until it does, the Mayor runs no ordinary design through its hand
+  beyond Task 2.3's trial; Task 2.4 is the first, after it.
 - **The route audit** Part 1's merge opens for `agents/`.
-- **The order against derivation-desk**, which edits
+- **The order against derivation-desk.** Decided: whichever merges second
+  applies its change to the text it finds; derivation-desk edits
   `skills/derivation/SKILL.md` and may touch the liaison's prompt or the
-  Mayor's fragment: whichever merges second applies its change to the text
-  it finds.
-- **The record's number**, where another change takes 0050 first.
+  Mayor's fragment.
+- **The record's number.** Decided: the ADR is 0050.
 
 ## Library
 

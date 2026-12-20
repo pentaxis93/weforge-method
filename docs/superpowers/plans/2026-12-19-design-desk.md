@@ -2,16 +2,18 @@
 
 Date: 2026-12-20. Status: planned by the design-desk hand, alone, from the
 spec the liaison approved on 2026-12-19 and filed at ed1c17fe, which replaces
-the earlier spec and the plan written from it. To be reviewed by a model of
-another family than its author's before the Mayor approves it (The review's
-round). Parts 1 and 3 pass `gc weforge-method derive --dry-run` against the
-spec. Slug: `design-desk`. Home: weforge-method, the WeForge pack.
+the earlier spec and the plan written from it. Reviewed by a model of another
+family than its author's, a critique by Codex, and revised by its triage (The
+review's round). Parts 1 and 3 pass `gc weforge-method derive --dry-run`
+against the spec. Slug: `design-desk`. Home: weforge-method, the WeForge pack.
 
 > **For agentic workers:** Parts 1 and 3 are rig parts built by the
 > dispatched path (`superpowers-build-from-convoy` over one convoy each,
-> slung by the Mayor). A task's bead carries its brief, and the brief is read
-> with this plan's Global Constraints and Decisions; nothing else of the plan
-> is needed. Part 2 is the city's, worked by a deploy hand, a hand and the
+> slung by the Mayor). A task's bead carries only the text under its heading,
+> since that is what `derive` puts in it, so each brief opens with a **Read
+> first** line naming this plan's sections and the spec's that it rests on:
+> read them, at the plan's and spec's paths in weforge-method, before
+> starting. Part 2 is the city's, worked by a deploy hand, a hand and the
 > Mayor, each task filed and charged by the Mayor (Parts, in order). Steps use
 > checkbox (`- [ ]`) syntax.
 
@@ -45,7 +47,8 @@ n".
 
 ## Global Constraints
 
-Every brief includes these.
+Every brief's **Read first** line names these, since `derive` carries into a
+task's bead only the text under its heading (`src/derive.rs`).
 
 - **Building and checking.** The pack's crate is the repository's root. On
   Babbie `cargo` is the compute-pool client; set
@@ -58,7 +61,7 @@ Every brief includes these.
   read from the log's end. weforge-method's `Checks:` line is `nix flake
   check`. A task's own verification runs the tests it names, then `cargo
   clippy --all-targets -- -D warnings` and `cargo fmt --check`.
-- **Programs change.** Tasks 1.1 and 1.2 change `src/`, which is in
+- **Programs change.** Tasks 1.1, 1.2 and 1.4 change `src/`, which is in
   `PROGRAM_PATHS`, so the pin holds the pack until Part 2's deploy installs
   the programs; Part 1's prose tasks reach the city with it. Task 1.4 changes
   `agents/`, so the part's merge opens a `route-audit` task.
@@ -106,11 +109,15 @@ Inputs the spec implies that no single task's tests exercise by themselves.
 2. **The restarted hand finds its bead.** A hand's hook takes ready work
    only, and a `blocked` bead is not ready. Check that the prompt's step 3
    (Task 1.4) finds a held bead in progress or blocked, in the city's scope
-   and the rig's, and that the skill (Task 1.3) sets the bead back to
-   `in_progress` when a wait ends and before a handoff.
+   and the rig's; that `gc weforge-method hand` under a policy finds a
+   `blocked` charge and keeps its kind and `Works: alone` (Task 1.4); and
+   that the skill (Task 1.3) sets the bead back to `in_progress` when a wait
+   ends and before a handoff.
 3. **The review outlives the hand and wakes it.** Check the wrapper in the
    skill (Decisions, "The review's run") against `commands/close/help.md`'s
-   orphan sweep and against `gc mail send`'s refusal of an unknown `--from`.
+   orphan sweep, against `gc mail send`'s refusal of an unknown `--from`, and
+   against its refusal of a closed hand's alias, where the exit mail goes to
+   the Mayor instead.
 4. **The operator can reach the hand.** Remote Control is Claude's. Check
    that nothing in the plan starts a design's hand the operator could not open
    by its name (Decisions, "The hand").
@@ -131,15 +138,15 @@ the plan"). Each was checked against the live system on 2026-12-19 and
 | Spec claim | Found | Decision |
 | --- | --- | --- |
 | 1. `gc session pin`, `gc session wait --on-beads` | `pin` sets a durable override that keeps a session awake; it clears no suspend hold. `wait --on-beads` registers a wait that wakes a session when watched beads close. | `wait --on-beads` does not fit: every design wait ends on mail, not on a bead's close. `pin` may keep an owner-waiting hand's session across a controller start; it is tried in Part 2's live check (Task 2.3), and the key and the pass-over are built regardless, since without them a hand with no session reads gone. |
-| 2. Does `--notify` wake a hand | Probed on this change's own hand, a live idle Claude rig hand: mail sent with `--notify` by a detached job with the session variables removed opened the hand's turn within two seconds, both with the default sender and with `--from` the hand's own alias. `gc mail send` refuses a `--from` that names no session (`session not found`). The owed-turn rule in `src/wake.rs` covers only the standing sessions (`standing::NAMES`). | `--notify` wakes a live idle hand. The owed-turn rule is not extended. The exit mail is sent `--from` the hand's alias, since the spec's `--from "review:$SLUG"` is refused, and the default sender reads as `human`. Waking a hand with no session is checked in Task 2.3. |
+| 2. Does `--notify` wake a hand | Probed on 2026-12-20 before the build, each time by a detached job with the session variables removed. A live idle Claude rig hand (this change's own): its turn opened within two seconds, with the default sender and with `--from` the hand's own alias. A probe hand suspended by `gc session suspend`: the session resumed and its turn opened 34 seconds after the send, then slept again under its hold. The same hand after `gc session close`: the send was refused, `unknown recipient … session not found`, so the mail was never written. `gc mail send` also refuses a `--from` that names no session. The owed-turn rule in `src/wake.rs` covers only running standing sessions (`standing::NAMES`), so it could not reach a closed hand either. | `--notify` wakes a live idle or suspended hand, and the owed-turn rule is not extended. The exit mail is sent `--from` the hand's alias, since the spec's `--from "review:$SLUG"` is refused (an implementation correction that keeps the wake, as the probes show), and the default sender reads as `human`. Where the send to the hand is refused, the wrapper mails the Mayor instead (Decisions, "The review's run"), and an owner or liaison wait whose hand has no session is the boot report's line. A waiting hand's session is suspended, never closed, by anyone who must stop it. |
 | 3. The Drive connector on a hand | This change's hand, a Claude rig hand the Mayor started with `gc weforge-method hand`, has the account's Google Drive connector. | Used as it is; no configuration. A Codex hand is not used for a design (see "The hand"). |
 | 4. The scratch layout | `gc weforge-method close --help`: a change's scratch is `<scratch>/<slug>/` under the `scratch` key of the environment's workspace file; `/var/mnt/scratch` on Babbie. | The skill writes under `<scratch>/<slug>/`, naming the workspace file's key as where `<scratch>` comes from. |
 | 5. The Taildrop target | `tailscale file cp --targets` runs non-interactively and lists the operator's devices; no repository or configuration names a target. The workspace file is read with unknown fields denied (`src/workspace.rs`), so a key there would need a program change. | The target is named in one line of the city's `AGENTS.md` (Task 2.2), which the skill points to; no configuration key and no program. Whether a device's name may stand in the city's public text is the Mayor's to confirm before Task 2.2 (Left to the Mayor). |
-| 6. The harnesses' read-only flags and the detachment | `skills/harnesses/` gives each harness's read-only form and where its run shows the model that ran. `close hand` detaches its child with `setsid` and without `GC_SESSION_ID`, `GC_SESSION_NAME`, `GC_ALIAS`, `GC_AGENT` and `GC_DIR` (`src/close/hand.rs`). | The wrapper uses `setsid -f` with those five removed (Decisions, "The review's run"). |
-| 7. bd comments on a closed bead | not found on record. | Tried in Task 2.3; if bd refuses, a late Option D note goes on the change's epic instead, and the skill is corrected by a quick fix. |
-| 8. The design kind's provider under the policy's final table | The table was withdrawn on 2026-12-18 for correction; `gc weforge-method hand` gives a `Works: alone` charge the kind's provider. | Left to the Mayor: when the table returns, `design` keeps a provider whose hands the phone can reach, or the Mayor starts a design's hand so it can be reached. |
+| 6. The harnesses' read-only flags and the detachment | `skills/harnesses/` gives the read-only form and the run's model record for Codex and the Antigravity CLI, and has no file for Claude, which reviews a spec derived in the Gemini app wherever the review route gives it. agy's model of record is in the transcript named by the run's `conversation_id`, not in its streams. `close hand` detaches its child with `setsid` and without `GC_SESSION_ID`, `GC_SESSION_NAME`, `GC_ALIAS`, `GC_AGENT` and `GC_DIR` (`src/close/hand.rs`). | The wrapper uses `setsid -f` with those five removed (Decisions, "The review's run"). Task 1.3 adds `skills/harnesses/claude.md`, established on the installed CLI. |
+| 7. bd comments on a closed bead | Probed on 2026-12-20 (bd 1.3.2): a comment on a closed bead is taken. | A late Option D note goes on the closed `phase:brainstorm` bead, as the spec says. |
+| 8. The design kind's provider under the policy's final table | The table was withdrawn on 2026-12-18 for correction. Under a policy, `gc weforge-method hand` gives a `Works: alone` charge the kind's provider and only a `Works: with a person` charge Claude (`src/hand.rs`); Claude alone opens Remote Control. | A condition on the policy's taking effect (Left to the Mayor): no design's hand is started under the policy unless `policy resolve design` gives Claude, so the phone reaches it. |
 | 9. The wait key and the command | `src/wait.rs` owns `weforge.wait.*`; `gc weforge-method wait` writes the proposal's record. | The key is `weforge.wait.on`, its values `owner` and `liaison`. The command gains `gc weforge-method wait <bead> --on <owner\|liaison>` and `gc weforge-method wait <bead> --off` (Task 1.1). |
-| 10. The readers | Searched the pack, the city and weforge-commons for the liaison's design duties, `Works: with a person` for a brainstorm and the brainstorm's flow. | The spec's list, plus `skills/README.md`, `docs/roadmap.md` (the desk among the pack's capabilities) and ADR 0048's amendment note. weforge-infra and weforge-internal were not searched by this plan; the review is asked to. |
+| 10. The readers | Searched the pack, the city and weforge-commons for the liaison's design duties, `Works: with a person` for a brainstorm and the brainstorm's flow; the review searched the private checkouts. Found beside the spec's list: the city's `city.toml` comment that every brainstorm runs on Fable by the operator's hand; the city's `AGENTS.md` paragraph that the Mayor gives the hand's name through the liaison for the operator to open; the liaison's prompt, which answers a hand's permission prompt in an envoy brainstorm; and a private fragment for hands that sends a brainstorm hand to a reading step before it settles an approach. | The spec's list, plus `skills/README.md`, `docs/roadmap.md` (the desk among the pack's capabilities), ADR 0048's amendment note, the two city texts (Task 2.2) and the liaison's envoy rule (Task 1.5). The private fragment stands: a design's hand settles an approach only where it derives the design itself (the pinch, or private source), and there the step applies as written. |
 
 ### The hand
 
@@ -148,11 +155,29 @@ the home rig's worktree on the change's branch, charged `Works: alone` with
 the spec's charge text (Design, 2), and closed by whoever merges the change's
 last part, as any hand. Today rig hands run on Claude and the city's patch
 puts every city hand on Codex, so a design homed in a repository no rig holds
-is staged in a rig hand the Mayor chooses, on a branch there, until the model
-policy takes effect (the liaison's word of 2026-12-19). The hand runs at what
-the policy gives its kind; until the policy, the city's default model. The
-Mayor's one-tier move down (`gc weforge-method hand … --move down --reason
-<text>`) is the Mayor's call for a coordinating hand.
+is staged in a rig hand the Mayor chooses until the model policy takes effect
+(the liaison's word of 2026-12-19). Staging is about the phone reaching the
+hand, never about where the spec lives (the liaison's word of 2026-12-20,
+10:26Z, which brings the spec's Design 3 and 6 into line): the session runs
+in the rig's worktree, and the hand writes the spec's commits in a worktree
+of the home that it makes under `<scratch>/<slug>/home/` from the home's
+checkout, on the change's branch, pushes them to the home's forge, and
+removes that worktree at the brainstorm's close. The spec keeps its one home. The hand runs at what
+the policy gives its kind; until the policy, the city's default model. Under
+the policy alone, the Mayor's one-tier move down (`gc weforge-method hand …
+--move down --reason <text>`) is the Mayor's call for a coordinating hand;
+today's table refuses `--move`.
+
+A waiting hand is restarted by `gc weforge-method hand <rig> <slug>
+--no-attach` with its bead still `blocked`: Task 1.4 lets the command find a
+`blocked` charge, so that under the policy it keeps the bead's kind and its
+`Works: alone`, and the prompt's step 3 finds the bead where the hook does
+not.
+
+A design that needs private source sends none of it to the Gemini app (the
+spec's scope and public-only boundary): the hand derives it in the city by
+the derivation skill's method, reading the live checkouts, and the packet
+skill's `--allow-private` is never used for a change design's packet.
 
 ### The wait
 
@@ -187,20 +212,33 @@ run in this form, with the harness's read-only arguments from
 setsid -f env -u GC_SESSION_ID -u GC_SESSION_NAME -u GC_ALIAS -u GC_AGENT -u GC_DIR \
   CITY="$CITY" HAND="$HAND" SLUG="$SLUG" N="$N" OUT="$OUT" META="$META" BOUND=90m \
   sh -c '
-    trap '\''rc=$?; gc --city "$CITY" mail send "$HAND" --from "$HAND" --notify \
-      -s "review $N finished for $SLUG (exit $rc)" \
-      -m "exit=$rc out=$OUT meta=$META"'\'' EXIT
+    trap '\''rc=$?
+      s="review $N finished for $SLUG (exit $rc)"; m="exit=$rc out=$OUT meta=$META"
+      gc --city "$CITY" mail send "$HAND" --from "$HAND" --notify -s "$s" -m "$m" \
+        >>"$META" 2>&1 ||
+      gc --city "$CITY" mail send mayor --notify -s "$s; $HAND has no session" \
+        -m "$m" >>"$META" 2>&1'\'' EXIT
     timeout --kill-after=60 "$BOUND" <the harness command> </dev/null >"$OUT" 2>"$META"
   ' </dev/null >/dev/null 2>&1
 ```
 
 `<the harness command>` is `gc weforge-method policy run critique --provider
-<provider> -- <read-only arguments>` under the policy, and the harness's own
-command with its model and effort from `route show` before it. The bound is
-90 minutes for a review and 180 for a pinch derivation (`agy` on Neon, with
-`--print-timeout` set to the same bound); the bead's due time is the bound
-plus 15 minutes. `$OUT` and `$META` are `review-<n>-out.md` and
+<provider> --city "$CITY" -- <read-only arguments>` under the policy, and the
+harness's own command with its model and effort from `route show` before it.
+The mail's diagnostics are kept in `$META`. Where the hand has no session the
+send to it is refused (claim 2), and the Mayor, told instead, restarts the
+hand as "The hand" says, which reads the run from its scratch paths. The
+bound is 90 minutes for a review and 180 for a pinch derivation (`agy` on
+Neon, with `--print-timeout` set to the same bound); the bead's due time is
+the bound plus 15 minutes. `$OUT` and `$META` are `review-<n>-out.md` and
 `review-<n>-meta.log` under `<scratch>/<slug>/`.
+
+The model that ran is read where the harness's file in
+`weforge-method.harnesses` says: Codex's header in `$META`; agy's transcript
+under the `conversation_id` its JSON answer in `$OUT` names; Claude's as
+`skills/harnesses/claude.md` (Task 1.3) gives it. A run whose record does not
+show a model of an admitted family is not counted as the review, and the
+hand runs it again or asks the Mayor.
 
 ### The operator's question
 
@@ -211,6 +249,36 @@ naming the hand's Remote Control name and the bead's note, and carrying no
 spec or review). The liaison's prompt (Task 1.5) takes it as an item and
 brings it at the operator's next exchange, never by an alert the operator did
 not ask for and never through escalate.
+
+Every transition back to the hand is a mail with `--notify` that opens its
+turn, and the hand acts on it as the spec's Design 4 and 6 say:
+
+- **The operator's answer through the liaison:** the liaison records the
+  answer and its reason on the `phase:brainstorm` bead and mails the hand;
+  the hand clears the wait, sets `in_progress`, and goes on from the answer.
+- **The operator's answer in the hand's session first:** the hand records the
+  decision and its reason on the bead, clears the wait, and mails the liaison
+  (`operator question answered: <slug>`) so that it closes its item.
+- **Approval:** `spec approved: <slug> <approved-sha>`; the hand checks the
+  SHA against the commit it sent before it stamps, and a mismatch is put back
+  to the liaison, not stamped.
+- **Revision:** `spec revision needed: <slug>`; the hand clears the wait,
+  reads the corrections on the bead, revises, has the revision reviewed again
+  where it went beyond the corrections, and asks for approval again.
+- **Mail already present at a restart** is read before anything else, by the
+  prompt's mail step, and acted on as above.
+
+### The brainstorm's close
+
+On approval the hand stamps the spec (`<final-sha>`), rewrites the change's
+epic brief, and then, in this order: sends its outcome mail to `mayor` with
+`--notify`, saying that the `phase:brainstorm` bead closes next and naming
+`<approved-sha>` and `<final-sha>`; closes the bead with both commits in its
+reason; runs `bd sync`; and, for a no-rig home, removes the home's worktree
+under the scratch. The hand's prompt sends the outcome mail before the last
+bead closes because that close can start the hand fresh, and a fresh start
+must not eat the mail (the liaison's word of 2026-12-20, 10:26Z, which brings
+the spec's Design 6, step 3 into line).
 
 ### The records
 
@@ -247,7 +315,8 @@ dispatched path: one convoy over Tasks 1.1 to 1.6 in that order, slung once
 this plan is merged. It does not wait on packet-builder's part 2b or on
 derivation-desk: the skill cuts a packet by hand until part 2b lands. The
 part adds the wait record's key for a hand's wait and the sweep's reading of
-it, the skill a design's brainstorm hand works by, the changes to the hand's,
+it, the hand command's finding of a `blocked` charge, the skill a design's
+brainstorm hand works by and the Claude harness's file, the changes to the hand's,
 the Mayor's and the liaison's texts and the handover and packet skills, and
 the pack's record. It changes `src/`, so its programs reach Babbie by Part 2's
 deploy, and `agents/`, so its merge opens a `route-audit` task. The part is
@@ -282,6 +351,9 @@ done when the six tasks are on `main` and `nix flake check` passes there.
   `tests/wait.rs`
 
 **Brief:**
+
+**Read first:** this plan's Global Constraints, and its Decisions "The
+verified claims" (claim 9) and "The wait"; the spec's Design 4.
 
 Add `pub const ON: &str = "weforge.wait.on"` beside the record's other keys
 and `pub on: Option<On>` to `Record`, with `enum On { Owner, Liaison }`
@@ -323,6 +395,10 @@ Commit: `Let a bead's wait record say that its hand waits on its owner or the li
 
 **Brief:**
 
+**Read first:** this plan's Global Constraints, and its Decisions "The
+verified claims" (claims 1, 2 and 9) and "The wait"; the spec's Design 4 and
+its Testing Strategy's "The watch".
+
 In `hands()`, where a bead whose `wait::Record` holds a proposal is passed
 over, pass over too a bead whose record holds `on`, keeping what the sweep
 read of the bead as that point does. Collect the aliases of hands that hold a
@@ -330,7 +406,10 @@ bead whose record says `owner` and have no session, beside `unsessioned`, and
 give them to the boot report, which adds one informational line for them,
 `Hand <alias> waits on its owner and has no session; start it again with
 --no-attach to restore Remote Control.`, outside its failed checks, so a
-start whose only such hands are these still reads clean.
+start whose only such hands are these still reads clean. The clean report's
+summary, which says every hand's bead has a session, is worded so that it
+stays true beside that line (every hand's bead has a session or waits on its
+owner).
 
 In `room_design`, a change whose `phase:brainstorm` bead's record says
 `owner` does not count as a change that waits for its brainstorm, so the
@@ -346,9 +425,11 @@ Tests in `tests/wake.rs`, by the existing fixtures: a live idle hand that
 works alone, past the quiet limit, whose `blocked` bead's record says `owner`
 or `liaison`, gets no mail; the same hand with no session gets no gone mail;
 a claimed bead with no record and no session still gets the gone mail; a
-`blocked` bead with a due time passed draws the existing dated mail; a boot
-report with one owner-waiting hand and no session prints the informational
-line and reads clean; the room case with the design meter behind and the one
+live idle hand whose `blocked` bead has a due time not yet passed gets
+neither the quiet mail nor the dated mail; a `blocked` bead with a due time
+passed draws the existing dated mail; a boot report with one owner-waiting
+hand and no session prints the informational line, reads clean, and its
+summary does not say that every hand's bead has a session; the room case with the design meter behind and the one
 change's brainstorm bead waiting on its owner sends no room mail.
 
 Verify: `cargo test --test wake` and the unit tests in `src/wake.rs`, then
@@ -366,53 +447,78 @@ Commit: `Read a hand that waits on its owner or the liaison as waiting, across a
 **Covers:** 3
 
 **Files:**
-- Create: `skills/design-desk/SKILL.md`
-- Modify: `skills/README.md`, `tests/skills.rs`
+- Create: `skills/design-desk/SKILL.md`, `skills/harnesses/claude.md`
+- Modify: `skills/README.md`, `skills/harnesses/SKILL.md`, `tests/skills.rs`
 
 **Brief:**
+
+**Read first:** this plan's Global Constraints and every section of its
+Decisions; the spec's Design 1 to 7.
 
 `skills/design-desk/SKILL.md`, with front matter `name: design-desk` and a
 description that begins "Use in a change's brainstorm hand charged to derive
 its design", says how that hand does its work. It defers to
-`weforge-method.derivation` for the method (readiness, the brief, the
-spec's form, the review's brief and checks, the triage), to
+`weforge-method.derivation` for the method (the brief, the spec's form, the
+review's brief and checks, how a finding is checked), to
 `weforge-method.packet` for the packet's cut and audit, and to
 `weforge-method.harnesses` for each harness's read-only form and run record,
-and says only what is the hand's. Its sections render the spec's Design 2 to
-7 and this plan's Decisions as instructions:
+and says only what is the hand's. Where the derivation skill, until
+derivation-desk lands, says otherwise on three points, the skill says that it
+governs a design's brainstorm hand and names them: the route (the app by
+default, even where every open question is a how; the pinch on the Mayor's
+call alone), who prepares and triages (the hand; the liaison approves), and
+the triage (every change written into the spec's body, with no section that
+governs it). Its sections render the spec's Design 2 to 7 and this plan's
+Decisions as instructions:
 
 1. **The hand and its charge.** The hand is the design's desk for its whole
    brainstorm; `Works: alone`; the operator may enter in Remote Control, and
-   what they give crosses as the hand's prompt says; change designs only.
-2. **Readiness and the route.** The readiness test; the app route by
+   what they give crosses as the hand's prompt says; change designs only. For
+   a home no rig holds, the home's worktree under the scratch (Decisions,
+   "The hand").
+2. **Readiness and the route.** The readiness test; the public-source gate
+   before any packet is cut: a design that needs private source is derived by
+   the hand in the city from the live checkouts, by the derivation skill's
+   method, and nothing of it goes to the app; otherwise the app route by
    default; the pinch only on the Mayor's call, run as "The review's run"
    with `agy` on Neon, its answers labeled answered from silence.
 3. **The packet.** The brief to `<scratch>/<slug>/`; the cut by
-   `weforge-method.packet` once its design kinds work, and by hand by the
-   spec's rules until then; Taildrop to the target the city's `AGENTS.md`
-   names; the note on the bead; the wait on the owner.
+   `weforge-method.packet` once its design kinds work, with a public `--dest`
+   and never `--allow-private`, and by hand by the spec's rules until then;
+   Taildrop to the target the city's `AGENTS.md` names; the note on the bead;
+   the wait on the owner.
 4. **The spec back.** The operator's one message; the Doc read through the
    Drive connector, or text pasted or given by path; `returned-spec-raw.txt`;
    the headings and every code span restored against the raw export; the
    public-text pass; the one-line ask for the app's model only where nothing
-   names it; the commit.
-5. **The waits.** This plan's Decisions "The wait", whole.
+   names it; the commit, in the home (section 1).
+5. **The waits.** This plan's Decisions "The wait", whole, and that a waiting
+   hand's session is suspended, never closed (claim 2).
 6. **The review.** The reviewer's provider by family (Design, 5); the Mayor
-   asked where more than one or none remains; "The review's run"; the model
-   that ran read from the run's record first, and a run that does not show
-   another family's model run again.
+   asked where more than one or none remains; "The review's run", whole,
+   with the Mayor as the exit mail's fallback; the model that ran read from
+   the run's record where the harness's file says, and a run that does not
+   show an admitted family's model run again.
 7. **The triage.** Each finding checked against the live files; the spec
    revised with every change in its body; "The outside review";
    `Answered from silence`; a second review where the revision went beyond
    the findings, excluding the hand's family too; `packet audit` and
    `packet miss add` once the packet builder cut the packet.
 8. **The operator's question.** This plan's Decisions "The operator's
-   question".
+   question", whole, with each transition back to the hand.
 9. **Approval and the close.** The two commits, the mail to the liaison, the
-   wait on the liaison, and on approval the stamp, the epic's brief, the
-   phase bead's close with both commits, and the outcome mail to the Mayor.
+   wait on the liaison, the approval and revision transitions, and on
+   approval this plan's Decisions "The brainstorm's close", in its order.
 10. **The session record.** The spec's fixed form (Design, 7); a late
-    Option D note as a `Design session cost note`.
+    Option D note as a `Design session cost note` on the closed
+    `phase:brainstorm` bead (claim 7).
+
+`skills/harnesses/claude.md` gives Claude Code's print-mode review as the
+other harness files give theirs: the read-only form, stdin from `/dev/null`,
+how a run names its model and effort, and where its record shows the model
+that ran, each fact established on the installed CLI by its help and one
+run, with the version it was checked on. `skills/harnesses/SKILL.md` lists
+it.
 
 `skills/README.md` lists `weforge-method.design-desk` in its table and its
 list of the pack's skills. `tests/skills.rs` gains
@@ -420,8 +526,9 @@ list of the pack's skills. `tests/skills.rs` gains
 names `design-desk`, and the skill names `weforge-method.derivation`,
 `weforge-method.packet`, `weforge-method.harnesses`, `gc weforge-method wait`,
 `--on owner`, `--on liaison`, `--status blocked`, `--status in_progress`,
-`--notify`, `GC_SESSION_ID`, `returned-spec-raw.txt` and `Design session
-record`, and names no model ID (no `claude-`, `gpt-` or `gemini-` token).
+`--notify`, `GC_SESSION_ID`, `returned-spec-raw.txt`, `--allow-private` and
+`Design session record`, and names no model ID (no `claude-`, `gpt-` or
+`gemini-` token); and the harnesses skill names `claude.md`.
 
 Verify: `cargo test --test skills --test links --test pack`, then clippy and
 fmt.
@@ -430,18 +537,33 @@ Commit: `Give a change's brainstorm hand the design desk's skill`.
 
 - [ ] **Step 1: the failing test.**
 - [ ] **Step 2: the skill.**
-- [ ] **Step 3: the README**; expected: the tests pass.
-- [ ] **Step 4: clippy, fmt, commit.**
+- [ ] **Step 3: the Claude harness file, from its help and one run.**
+- [ ] **Step 4: the READMEs**; expected: the tests pass.
+- [ ] **Step 5: clippy, fmt, commit.**
 
 #### Task 1.4: the hand's prompt, the handover and the packet skill
 
 **Covers:** 4
 
 **Files:**
-- Modify: `agents/hand/prompt.template.md`, `skills/handover/SKILL.md`,
+- Modify: `src/hand.rs`, `commands/hand/help.md`, `tests/hand_command.rs`,
+  `agents/hand/prompt.template.md`, `skills/handover/SKILL.md`,
   `skills/packet/SKILL.md`, `tests/prompt.rs`
 
 **Brief:**
+
+**Read first:** this plan's Global Constraints, and its Decisions "The
+verified claims" (claims 2 and 8), "The hand", "The wait" and "The
+brainstorm's close"; the spec's Design 2 and 4.
+
+`src/hand.rs`: `alias_beads` lists the beads assigned to the alias that are
+open, in progress or `blocked`, so that under a policy a hand restarted while
+its bead waits keeps the bead's kind and its charge's `Works:` instead of
+being refused for want of `--kind`. `commands/hand/help.md` says so where it
+describes the charge's lookup. `tests/hand_command.rs`, by its existing
+policy fixtures: a `blocked` `phase:brainstorm` bead whose charge says `Works:
+alone` resolves kind `design` and the kind's provider with no `--kind`, and
+two assigned beads, one `blocked`, are refused as today's two are.
 
 `agents/hand/prompt.template.md`:
 
@@ -465,21 +587,28 @@ settled.
 
 `skills/packet/SKILL.md`: its caller is the liaison or a change's brainstorm
 hand; the brainstorm hand cuts change-design packets, audits them and logs
-their misses; the daily circle's formulations stay the liaison's.
+their misses; the daily circle's formulations stay the liaison's. A change
+design's packet goes to the Gemini app, so it is cut to a public `--dest`
+and never with `--allow-private`; a design that needs private source is not
+cut at all (Decisions, "The hand").
+
+The prompt's rule that the outcome mail goes before the last bead's close
+stands: it is the order "The brainstorm's close" takes.
 
 `tests/prompt.rs` gains a test that the hand's rendered prompt names
 `weforge-method.design-desk` and names both `in_progress` and `blocked` in
 step 3's search. No test asserts wording.
 
-Verify: `cargo test --test prompt --test skills --test links --test pack`,
-then clippy and fmt.
+Verify: `cargo test --test hand_command --test prompt --test skills --test
+links --test pack`, then clippy and fmt.
 
 Commit: `Let a hand that works alone take the operator's word, and find its held bead after a restart`.
 
-- [ ] **Step 1: the failing test.**
-- [ ] **Step 2: the prompt.**
-- [ ] **Step 3: the handover and packet skills**; expected: the tests pass.
-- [ ] **Step 4: clippy, fmt, commit.**
+- [ ] **Step 1: the failing tests.**
+- [ ] **Step 2: the charge's lookup and its help.**
+- [ ] **Step 3: the prompt.**
+- [ ] **Step 4: the handover and packet skills**; expected: the tests pass.
+- [ ] **Step 5: clippy, fmt, commit.**
 
 #### Task 1.5: the Mayor's fragment and the liaison's prompt
 
@@ -490,6 +619,10 @@ Commit: `Let a hand that works alone take the operator's word, and find its held
   `agents/liaison/prompt.template.md`, `tests/fragment.rs`
 
 **Brief:**
+
+**Read first:** this plan's Global Constraints, and its Decisions "The
+hand", "The wait", "The review's run", "The operator's question" and "The
+brainstorm's close"; the spec's Design 2, 4 and 6.
 
 The Mayor's fragment:
 
@@ -505,19 +638,32 @@ The Mayor's fragment:
   pinch.
 - **The waits**: a brainstorm bead `blocked` with `weforge.wait.on` is a
   hand's wait on its owner or the liaison, not a fault; the boot report's
-  informational line names a hand to start again with `--no-attach`.
+  informational line names a hand to start again with `--no-attach`, its
+  bead left `blocked`; a waiting hand's session is suspended, never closed,
+  since mail to a closed hand's alias is refused.
+- **A review's exit for a hand with no session**: mail `review <n> finished
+  for <slug> … has no session` is the Mayor's cue to start that hand again.
 - **A reviewer's provider**: a hand that asks which provider reviews its
   spec is answered from the meters, by mail with `--notify`.
 
-The liaison's prompt (`## What you do` and what it says of approvals):
+The liaison's prompt (`## What you do`, what it says of approvals, and `## A
+prompt you are told of`):
 
 - packets for change designs are cut by the change's brainstorm hand; the
   liaison cuts packets for the daily circle's formulations;
 - the liaison approves a finished spec a brainstorm hand sends, checking the
-  spec at its commit and the triage, and mails the hand with `--notify`;
+  spec at the commit the mail names and the triage, and mails the hand with
+  `--notify` either `spec approved: <slug> <approved-sha>` or `spec revision
+  needed: <slug>` with the corrections on the bead;
 - a hand's question for the operator is taken as an item and brought at the
   operator's next exchange with the hand's recommendation; no alert unless
-  the operator asked for one; never through escalate.
+  the operator asked for one; never through escalate; the operator's answer
+  and reason are recorded on the bead and the hand mailed; a hand's mail that
+  the operator answered in its session closes the item;
+- the rule that the liaison answers a permission prompt in an envoy
+  brainstorm is kept for a hand it works in with the operator's word, and a
+  design's brainstorm hand, which works alone, is not one: its prompts are
+  the Mayor's.
 
 The prompt still names no harness, provider, model, host or path.
 `tests/fragment.rs` gains a test that the rendered fragment names
@@ -545,6 +691,9 @@ Commit: `Teach the Mayor and the liaison a design run by its brainstorm hand`.
   `docs/roadmap.md`
 
 **Brief:**
+
+**Read first:** this plan's Global Constraints and its Decisions "The
+records"; the spec's Context, Design 1 and "The records".
 
 The ADR, Proposed, records the spec's "The records" item 1: the decision, its
 context (the liaison's one item at a time; the operator's decisions of
@@ -587,9 +736,16 @@ handover to the packet's delivery, waits for the operator's window, runs the
 review in the background and the triage, and closes its phase after the
 liaison's approval; the brainstorm no longer assumed to run interactively on
 Fable; a design homed where no rig is, staged in a rig hand until the model
-policy takes effect; and one line naming the Taildrop target the city's
-sessions send packets to, once the Mayor has confirmed it may stand there.
-Done when `gc lint .` passes and the commit is pushed.
+policy takes effect, its spec written in the home; and one line naming the
+Taildrop target the city's sessions send packets to, once the Mayor has
+confirmed it may stand there. The paragraph that has the Mayor give the
+operator the hand's name through the liaison, and every restart find its
+work on the hook, says instead that a design's hand needs no word to the
+operator until it holds the packet, and that a waiting hand finds its
+`blocked` bead by its prompt. `city.toml`'s comment on the Mayor's patch, that
+every brainstorm runs on Fable by the operator's hand, says that a derived
+design's brainstorm runs in its hand at what the city gives that hand. Done
+when `gc lint .` passes and the commit is pushed.
 
 #### Task 2.3: the live check
 
@@ -597,27 +753,37 @@ Worked by a hand on a test change (slug `design-desk-trial`, its epic and
 `phase:brainstorm` bead filed by the Mayor and closed after), in the
 `weforge-method` rig. It changes no repository file; its record is a note on
 its bead and an empty commit on the city's `main` naming what was verified.
-Each of these is seen, or its failure noted with its output:
+Each case is seen to pass, with its output noted. A case that fails is noted
+with its output, the Mayor files its fix, and the task stays open until the
+case passes, since Part 3 waits on this task:
 
 1. A public-only packet cut by hand and sent by Taildrop reaches the phone.
 2. With the bead's record `--on owner` and the bead `blocked`, two sweeps with
-   the hand live and idle, and two with its session closed, send no quiet or
-   gone mail; the next controller start's boot report shows the
-   informational line and reads clean.
-3. `gc session pin` on the waiting hand across that start: whether it brings
-   the session back with no Mayor step. Where it does, the Mayor files a quick
-   fix to the fragment's restart line.
-4. Mail sent with `--notify` to the hand while its session is closed: whether
-   it starts the session and opens a turn. Where it does not, the Mayor files
-   the finding; the boot report's line stays the path back.
-5. A short exported Doc read through the Drive connector, its headings
-   restored.
-6. A background review by "The review's run", the hand's session closed and
-   restarted mid-run: the run survives, its exit mail opens the restarted
-   hand's turn, and the run's record shows the model that ran.
-7. `bd comment` on the closed test bead (Decisions, claim 7).
-8. The session record written; `approve spec` mail opens the liaison's turn
-   and `spec approved` mail the hand's.
+   the hand live and idle, two with its session suspended, and two with no
+   session, send no quiet or gone mail; the next controller start's boot
+   report shows the informational line and reads clean.
+3. The hand restarted by `gc weforge-method hand … --no-attach` with its bead
+   still `blocked`: it finds the bead by its prompt's step 3 and idles in its
+   wait. `gc session pin` on the waiting hand across the controller start:
+   whether it brings the session back with no Mayor step; where it does, the
+   Mayor files a quick fix to the fragment's restart line.
+4. A short exported Doc with headings and code spans damaged as the Docs
+   export damages them, read through the Drive connector: headings and every
+   code span restored against `returned-spec-raw.txt`.
+5. A background review by "The review's run" through the review route's
+   harness, the hand's session suspended and woken mid-run: the run survives,
+   its exit mail opens the hand's turn, and the run's record shows the model
+   that ran. A second run whose record shows no model is not counted.
+6. A review that exits while the hand has no session, and one bounded to a
+   minute so that it fails: each exit mail reaches the hand, or, with no
+   session, the Mayor, and `$META` holds the mail's diagnostics.
+7. An operator question by the skill: answered once through the liaison and
+   once directly in the hand's session, each clearing the wait and closing
+   the liaison's item.
+8. The session record written; `approve spec` mail opens the liaison's turn;
+   a `spec revision needed` round, then `spec approved` mail opens the
+   hand's; the close in "The brainstorm's close"'s order, the outcome mail
+   seen before the bead's close; a late Option D note on the closed bead.
 
 #### Task 2.4: the first design through its hand
 
@@ -651,12 +817,18 @@ flow the live check confirmed. The part is done when Task 3.1 is on `main`.
 
 **Brief:**
 
+**Read first:** in weforge-method, this plan's Decisions "The hand" and "The
+brainstorm's close", and the spec's Design 1 and "The records" (its
+weforge-commons item); the plan and spec are on weforge-method's `main`, at
+the paths the epic's requirements name.
+
 In moment 2, the brainstorm, the sentences on who prepares, reviews and
 approves a design say that a derived design's brainstorm hand prepares it,
-has it reviewed by another family and triages the review, and the liaison
-approves the finished spec on that record; the operator approves directly a
-spec they shape in a hand themselves. No other moment changes, and no ADR of
-weforge-commons is amended.
+cuts its packet, has it reviewed by another family and triages the review,
+records the design's session on the brainstorm bead, and closes the phase
+bead once the liaison approves the finished spec on that record; the
+operator approves directly a spec they shape in a hand themselves. No other
+moment changes, and no ADR of weforge-commons is amended.
 
 Verify: the repository's checks as its `Checks:` line gives them.
 
@@ -669,9 +841,9 @@ Commit: `Say that a derived design's brainstorm hand prepares and triages it`.
 
 | Part | Before it starts |
 | --- | --- |
-| 1 | this plan and the spec on weforge-method's `main` |
+| 1 | this plan and the spec on weforge-method's `main`; after the real `derive`, the Mayor reads each task bead's description and `tasks.md` before the sling, since `--dry-run` renders neither |
 | 2 | Part 1 merged; for Task 2.2, the Mayor's word on the Taildrop target's line; for Task 2.4, derivation-desk merged |
-| 3 | Task 2.3 closed |
+| 3 | Task 2.3 closed with every case passing; the derived bead read as for Part 1 |
 
 ## The spec's completion condition, mapped
 
@@ -680,7 +852,7 @@ Commit: `Say that a derived design's brainstorm hand prepares and triages it`.
 | 1. Part 1 merged, `nix flake check` passing, deployed with `pin --check` printing `level:` | Part 1; Task 2.1 |
 | 2. The city's `AGENTS.md` and any wiring, and CONTRIBUTING, merged | Task 2.2; Part 3 |
 | 3. A real design end to end on its own hand | Task 2.4, with Task 2.3 as its rehearsal |
-| 4. Every unverified claim resolved in the plan | Decisions, "The verified claims"; claims 1, 2 (a closed session), 7 and 8 closed by Task 2.3 and the Mayor |
+| 4. Every unverified claim resolved in the plan | Decisions, "The verified claims"; claims 2 and 7 settled by probes before the build; claim 1's `pin` closed by Task 2.3; claim 8 a condition on the policy (Left to the Mayor) |
 
 ## Left to the builder
 
@@ -688,7 +860,7 @@ Within the spec and the Decisions above: the wording of the skill, the
 prompts, the fragment, the handover and packet skills, the ADR, the roadmap's
 line, the departures entry, the city's paragraph and CONTRIBUTING's
 sentences, within what each brief says they carry; the internal shape of the
-code in Tasks 1.1 and 1.2.
+code in Tasks 1.1, 1.2 and 1.4.
 
 ## Left to the Mayor
 
@@ -704,8 +876,13 @@ code in Tasks 1.1 and 1.2.
   device's name may stand in the city's public text, as the public host
   configuration already names the operator's other machines; if not, the
   Mayor names the private place the skill reads it from.
-- **The design kind's provider** when the model policy's table returns:
-  that a design's hand stays reachable from the phone (claim 8).
+- **The design kind's provider**, a condition on the model policy's taking
+  effect: no design's hand is started under the policy unless `gc
+  weforge-method policy resolve design` gives Claude, the provider whose
+  hands the phone reaches (claim 8).
+- **Designs before derivation-desk merges.** Until it does, the Mayor runs
+  no ordinary design through its hand beyond Task 2.3's trial; Task 2.4 is
+  the first, after it.
 - **The route audit** Part 1's merge opens for `agents/`.
 - **The order against derivation-desk**, which edits
   `skills/derivation/SKILL.md` and may touch the liaison's prompt or the
@@ -739,5 +916,61 @@ catalogue.
 
 ## The review's round
 
-To be written when the plan's review by a model of another family has come
-back and been triaged.
+The plan at 4397fa84 was reviewed on 2026-12-20 as a critique by Codex, read
+only, with the review route's Codex model; its record shows gpt-6.2-sol at
+reasoning effort medium. The report is kept beside this plan as
+`2026-12-19-design-desk-review.md`. Verdict: approvable after revision; four
+blocking findings, four should-fix and one minor. Each was checked against
+the live files before it was decided, and two were settled by probes on
+Babbie the same morning (claims 2 and 7). Two met the approved spec against
+the live system and went to the liaison, whose word of 10:26Z, its own
+judgment, is written in. No finding changes the spec's intent.
+
+1. **Blocking: a blocked hand's restart under the policy, and its provider.**
+   Taken. `alias_beads` in `src/hand.rs` lists only open and in-progress
+   beads, so under a policy the restart of a waiting hand was refused for
+   want of `--kind`. Task 1.4 adds `blocked` to the lookup, with its test;
+   `--move` is qualified to the policy; claim 8 becomes a condition on the
+   policy's taking effect (Left to the Mayor).
+2. **Blocking: the wake of a hand with no session.** Taken, with the trials
+   moved before the build as the spec asks. Probes: `--notify` wakes a
+   suspended hand, and mail to a closed hand's alias is refused. The wrapper
+   keeps the mail's diagnostics and falls back to the Mayor; a waiting
+   hand's session is suspended, never closed; Task 2.3's cases must pass
+   before Part 3. The owed-turn rule is not extended, since it reaches only
+   running sessions and could not wake a closed one.
+3. **Blocking: the derived briefs carry no Global Constraints or Decisions.**
+   Taken. `derive` puts only the text under a task's heading in its bead;
+   each brief now opens with a Read first line, and the Mayor reads the
+   derived beads before a sling. The reviewer's dry runs failed on the
+   placement of `--city`, not on the plan; this plan's own dry runs pass.
+4. **Blocking: private source and a home with no rig.** Taken. The skill
+   gains a public-source gate, and a change design's packet is never cut with
+   `--allow-private`. The no-rig home went to the liaison: the spec's commits
+   go to a worktree of the home under the scratch, the session staying in the
+   rig's worktree (Decisions, "The hand").
+5. **Should-fix: the derivation skill's old flow during the overlap.** Taken
+   another way. The skill names the three points where it governs a design's
+   hand until derivation-desk lands, and the Mayor runs no ordinary design
+   through a hand before it merges; no further gate is built.
+6. **Should-fix: each admissible reviewer's run and record.** Taken. Task 1.3
+   adds `skills/harnesses/claude.md`; "The review's run" says where each
+   harness's model of record is read, passes `--city` to `policy run`, and
+   Task 2.3 checks a failed run and a run with no model shown.
+7. **Should-fix: the question and approval transitions.** Taken. Decisions
+   "The operator's question" gives every transition back to the hand; the
+   close's order went to the liaison, who kept the hand prompt's order, the
+   outcome mail before the close (Decisions, "The brainstorm's close"); the
+   liaison's envoy permission rule is scoped in Task 1.5.
+8. **Should-fix: readers and the late note.** Taken. Task 2.2 carries the
+   city's `city.toml` comment and its `AGENTS.md` restart paragraph; Task 3.1
+   carries packet ownership and the session record; Task 2.3 checks code
+   spans; the private fragment's disposition is in claim 10. The late note's
+   fallback to the epic is dropped, since bd takes a comment on a closed
+   bead (claim 7).
+9. **Minor: the boot report's clean summary and the future-due case.**
+   Taken in Task 1.2.
+
+No book, author or title of the library is named in the plan, the spec or
+the report, and the reviewer found the Library section's reasons specific to
+this design.

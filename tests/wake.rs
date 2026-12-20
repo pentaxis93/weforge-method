@@ -1919,6 +1919,9 @@ struct SweepTest {
     // Whom the mail of case `prompt` goes to, and what its key concerns.
     prompt_to: &'static str,
     prompt_identity: String,
+    // The turning of a credit condition the next credit mails are for: the
+    // first turning on is 0, and a later one's identity carries it.
+    credit_turn: u32,
     // What `gc doctor` answers the boot's report, and the start the report is
     // for, as the log's event recorded it.
     doctor: Value,
@@ -1959,6 +1962,7 @@ impl SweepTest {
             liaison_messages: vec![],
             prompt_to: "mayor",
             prompt_identity: PROMPT_IDENTITY.into(),
+            credit_turn: 0,
             doctor: doctor_answer(&[]),
             boot_start: BOOT_START.into(),
         }
@@ -2191,9 +2195,22 @@ impl SweepTest {
                 "boot" => "was started",
                 "room-ready" | "room-held" | "room-none" | "room-design" => "reads behind",
                 "meter-stopped" => "has stopped",
+                "credit-exhausted" | "credit-spike" | "credit-drift" => "is told",
                 "case-unwatched" => "is not being watched",
                 _ => panic!("unknown case"),
             };
+            let credit_identity = format!(
+                "gemini-api:{}{}",
+                match case {
+                    "credit-exhausted" => "exhausted-402",
+                    "credit-spike" => "spike",
+                    _ => "drift",
+                },
+                match self.credit_turn {
+                    0 => String::new(),
+                    turn => format!("#{turn}"),
+                }
+            );
             let identity = match case {
                 "step-blocked" | "step-stalled" => "wm-step",
                 "worker-stranded" => "wm-sess",
@@ -2201,13 +2218,23 @@ impl SweepTest {
                 "room-ready" | "room-held" | "room-none" => "claude",
                 "room-design" => "claude:Fable",
                 "meter-stopped" => self.stopped,
+                "credit-exhausted" | "credit-spike" | "credit-drift" => &credit_identity,
                 "prompt" => &self.prompt_identity,
                 "boot" => &self.boot_start,
                 "check-down" => "machine",
                 "case-unwatched" => "checks",
                 _ => "weforge-method.loop-in-city-hand",
             };
-            let key = wake_key(case, identity);
+            // The credit case's three mails are told by one case and each by
+            // its condition.
+            let key = wake_key(
+                if case.starts_with("credit-") {
+                    "credit"
+                } else {
+                    case
+                },
+                identity,
+            );
             let subject = if case == "check-down" {
                 "wake: a check is down".into()
             } else if case == "room-design" {
@@ -2218,6 +2245,8 @@ impl SweepTest {
                 "wake: the capacity readings cannot be read".into()
             } else if case == "meter-stopped" && self.stopped == "claude:Fable" {
                 "wake: Fable has stopped".into()
+            } else if case == "meter-stopped" && self.stopped == "gemini-api" {
+                "wake: Gemini API has stopped".into()
             } else if case == "meter-stopped" {
                 "wake: Claude has stopped".into()
             } else if case == "case-unwatched" {
@@ -2225,6 +2254,7 @@ impl SweepTest {
             } else if case == "hand-uncharged"
                 || case == "prompt"
                 || case == "boot"
+                || case.starts_with("credit-")
                 || case.starts_with("session-")
                 || matches!(case, "step-stalled" | "worker-stranded")
             {
@@ -2281,10 +2311,10 @@ impl SweepTest {
                     self.t.city.display()
                 )
             } else if case == "meter-stopped" {
-                let label = if self.stopped == "claude:Fable" {
-                    "Fable"
-                } else {
-                    "Claude"
+                let label = match self.stopped {
+                    "claude:Fable" => "Fable",
+                    "gemini-api" => "Gemini API",
+                    _ => "Claude",
                 };
                 format!(
                     "{label} has stopped: {}.\nRead gc --city {} weforge-method capacity.",
@@ -2299,6 +2329,7 @@ impl SweepTest {
             } else if case == "hand-uncharged"
                 || case == "prompt"
                 || case == "boot"
+                || case.starts_with("credit-")
                 || case.starts_with("session-")
                 || matches!(case, "step-stalled" | "worker-stranded")
             {
@@ -4430,7 +4461,7 @@ fn every_case_skipped_is_a_skipped_run() {
         scopes_of(&declared),
         [
             "prompts", "owed", "sessions", "hands", "pool", "parks", "checks", "dated", "item-due",
-            "boot", "meter", "room"
+            "boot", "meter", "credit", "room"
         ]
     );
     assert_eq!(t.mails(), 0);
@@ -6319,6 +6350,592 @@ fn room_sends(t: &SweepTest) -> Vec<(String, String)> {
         .collect()
 }
 
+impl SweepTest {
+    /// The city's capacity table with a `credit-ledger` provider,
+    /// `gemini-api`, beside Claude's, and the readings of both at `at`: Claude's
+    /// week on pace, and the pool's credit reading with `basis`, a spike if
+    /// `anomaly`, and the drifted models `drift`.
+    fn credit(&mut self, basis: &str, anomaly: bool, drift: &[&str], at: &str) {
+        self.meter("on pace", at);
+        let table = self.t.city.join("capacity.toml");
+        let mut text = fs::read_to_string(&table).unwrap();
+        text.push_str(
+            "\n[providers.gemini-api]\nreader = \"credit-ledger\"\nsocket = \"/nonexistent/gate.sock\"\nlabel = \"Gemini API\"\n",
+        );
+        fs::write(&table, text).unwrap();
+        let credit = json!({"at":at, "provider":"gemini-api", "meter":"gemini-api",
+            "remaining_micros":0u64, "burn_24h_micros":1_200_000u64,
+            "burn_7d_micros":8_400_000u64, "daily_rate_micros":1_200_000u64,
+            "anchored_at":"2026-11-10T00:00:00Z", "basis":basis, "assumed_grants":0,
+            "burn_anomaly":anomaly, "model_drift":drift, "gauge_at":at});
+        let path = self.t.city.join("capacity/readings.jsonl");
+        let mut readings = fs::read_to_string(&path).unwrap();
+        readings.push_str(&format!("{credit}\n"));
+        fs::write(path, readings).unwrap();
+    }
+}
+
+#[test]
+fn an_exhausted_credit_pool_is_told_once_while_its_gate_stays_latched() {
+    // The gate's latch is the operator's to lift, and the Mayor is told of it
+    // once: a mail that is closed does not make the next sweep send it again.
+    let mut t = SweepTest::new();
+    t.credit("exhausted-402", false, &[], "2026-11-11T06:00:00Z");
+    let output = t.run(Some("credit-exhausted"));
+    success(&output);
+    assert_eq!(
+        room_sends(&t),
+        [(
+            "mayor".into(),
+            wake_key("credit", "gemini-api:exhausted-402")
+        )]
+    );
+    let sent = &t.sends()[0];
+    let subject = &sent[sent.iter().position(|arg| arg == "-s").unwrap() + 1];
+    let body = &sent[sent.iter().position(|arg| arg == "-m").unwrap() + 1];
+    assert_eq!(subject, "wake: Gemini API is exhausted (http 402)");
+    assert!(body.contains("~/acts/gemini-api-resume.sh"), "{body}");
+    // The mail is closed and the latch is held: nothing more is sent.
+    t.now = "2026-11-11T06:10:00Z".into();
+    t.credit("exhausted-402", false, &[], "2026-11-11T06:10:00Z");
+    success(&t.run(None));
+    assert_eq!(room_sends(&t).len(), 1, "{:?}", room_sends(&t));
+}
+
+impl SweepTest {
+    /// A failure of the credit pool's reader, recorded at `at` after the readings.
+    fn credit_reader_fails(&mut self, at: &str) {
+        let failure = json!({"at":at, "provider":"gemini-api", "failure":"unreachable"});
+        let path = self.t.city.join("capacity/readings.jsonl");
+        let mut readings = fs::read_to_string(&path).unwrap();
+        readings.push_str(&format!("{failure}\n"));
+        fs::write(path, readings).unwrap();
+    }
+}
+
+/// One condition of the credit pool, as `SweepTest::credit` takes it:
+/// the basis, the spike and the drifted models.
+type Condition<'a> = (&'a str, bool, &'a [&'a str]);
+
+/// A condition that turns on is told once; it is not told again while it
+/// holds, though its mail is closed; and it is told again once it has cleared
+/// and turned on again.
+fn assert_told_on_each_turning_on(case: &str, identity: &str, on: Condition, off: Condition) {
+    let mut t = SweepTest::new();
+    // Each run's time, the condition then, and the mails sent in all by it.
+    for (at, condition, sent) in [
+        ("2026-11-11T06:00:00Z", on, 1),
+        ("2026-11-11T06:10:00Z", on, 1),
+        ("2026-11-11T06:20:00Z", off, 1),
+        ("2026-11-11T06:30:00Z", on, 2),
+        ("2026-11-11T06:40:00Z", on, 2),
+    ] {
+        // The turning on again is the condition's first turning cleared.
+        t.credit_turn = u32::from(at > "2026-11-11T06:20:00Z");
+        t.now = at.into();
+        t.credit(condition.0, condition.1, condition.2, at);
+        // A run is declared the mail it may send: the double fails a send it
+        // was not told of.
+        let told = room_sends(&t).len() < sent;
+        success(&t.run(told.then_some(case)));
+        assert_eq!(room_sends(&t).len(), sent, "at {at}: {:?}", room_sends(&t));
+    }
+    // The first turning on is mailed under the condition's identity, and the
+    // next under it with the turning, so that the mail of the first, were it
+    // open still, would not stand for the second.
+    assert_eq!(
+        room_sends(&t),
+        [
+            ("mayor".into(), wake_key("credit", identity)),
+            ("mayor".into(), wake_key("credit", &format!("{identity}#1"))),
+        ]
+    );
+}
+
+#[test]
+fn an_exhausted_credit_pool_is_told_again_once_it_clears_and_latches_again() {
+    assert_told_on_each_turning_on(
+        "credit-exhausted",
+        "gemini-api:exhausted-402",
+        ("exhausted-402", false, &[]),
+        ("ledger-est", false, &[]),
+    );
+}
+
+#[test]
+fn a_spike_in_a_credit_pools_spend_is_told_on_each_turning_on() {
+    assert_told_on_each_turning_on(
+        "credit-spike",
+        "gemini-api:spike",
+        ("ledger-est", true, &[]),
+        ("ledger-est", false, &[]),
+    );
+}
+
+#[test]
+fn drifted_models_of_a_credit_pool_are_told_on_each_turning_on() {
+    assert_told_on_each_turning_on(
+        "credit-drift",
+        "gemini-api:drift",
+        ("ledger-est", false, &["gemini-3-pro"]),
+        ("ledger-est", false, &[]),
+    );
+}
+
+#[test]
+fn a_drift_list_that_changes_while_it_stands_is_not_told_again() {
+    let mut t = SweepTest::new();
+    t.credit(
+        "ledger-est",
+        false,
+        &["gemini-3-pro"],
+        "2026-11-11T06:00:00Z",
+    );
+    success(&t.run(Some("credit-drift")));
+    let sent = &t.sends()[0];
+    let subject = &sent[sent.iter().position(|arg| arg == "-s").unwrap() + 1];
+    let body = &sent[sent.iter().position(|arg| arg == "-m").unwrap() + 1];
+    assert_eq!(subject, "wake: Gemini API's models drifted");
+    assert!(body.contains("gemini-3-pro"), "{body}");
+    t.now = "2026-11-11T06:10:00Z".into();
+    t.credit(
+        "ledger-est",
+        false,
+        &["gemini-3-pro", "gemini-3-flash"],
+        "2026-11-11T06:10:00Z",
+    );
+    success(&t.run(None));
+    assert_eq!(room_sends(&t).len(), 1, "{:?}", room_sends(&t));
+}
+
+#[test]
+fn a_condition_that_turns_on_again_is_told_while_the_mail_of_its_last_turning_is_open() {
+    // Drift of one model is told; the list clears; drift of another appears
+    // while the first mail is still open. The new turning is the Mayor's to
+    // read, and its mail names the new model.
+    let mut t = SweepTest::new();
+    t.credit(
+        "ledger-est",
+        false,
+        &["gemini-3-pro"],
+        "2026-11-11T06:00:00Z",
+    );
+    success(&t.run(Some("credit-drift")));
+    let first = wake_key("credit", "gemini-api:drift");
+    assert_eq!(room_sends(&t), [("mayor".into(), first.clone())]);
+    t.messages
+        .push(json!({"metadata":{"mail.dedup_key": first}}));
+    t.now = "2026-11-11T06:10:00Z".into();
+    t.credit("ledger-est", false, &[], "2026-11-11T06:10:00Z");
+    success(&t.run(None));
+    t.now = "2026-11-11T06:20:00Z".into();
+    t.credit(
+        "ledger-est",
+        false,
+        &["gemini-3-flash"],
+        "2026-11-11T06:20:00Z",
+    );
+    t.credit_turn = 1;
+    let output = t.run(Some("credit-drift"));
+    success(&output);
+    assert_eq!(room_sends(&t).len(), 2, "{:?}", room_sends(&t));
+    assert_eq!(
+        room_sends(&t)[1],
+        ("mayor".into(), wake_key("credit", "gemini-api:drift#1"))
+    );
+    let sent = &t.sends()[1];
+    let body = &sent[sent.iter().position(|arg| arg == "-m").unwrap() + 1];
+    assert!(body.contains("gemini-3-flash"), "{body}");
+    // The new mail is open too, and the condition standing sends nothing more.
+    t.messages
+        .push(json!({"metadata":{"mail.dedup_key": wake_key("credit", "gemini-api:drift#1")}}));
+    t.now = "2026-11-11T06:30:00Z".into();
+    t.credit(
+        "ledger-est",
+        false,
+        &["gemini-3-flash"],
+        "2026-11-11T06:30:00Z",
+    );
+    success(&t.run(None));
+    assert_eq!(room_sends(&t).len(), 2, "{:?}", room_sends(&t));
+}
+
+#[test]
+fn a_condition_turns_on_again_past_a_mail_written_before_its_send_failed() {
+    // gc may write a mail before its send fails: the condition is not told,
+    // and the mail is open at the next run. If the condition clears and turns
+    // on again with that mail still open, the new turning is the Mayor's to
+    // read, and its mail names the new model.
+    let mut t = SweepTest::new();
+    t.credit(
+        "ledger-est",
+        false,
+        &["gemini-3-pro"],
+        "2026-11-11T06:00:00Z",
+    );
+    t.mail_failure = true;
+    let output = t.run(Some("credit-drift"));
+    assert!(
+        stdout(&output).contains("skipped: credit: "),
+        "{}",
+        stdout(&output)
+    );
+    assert!(sweep_state(&t).get("credit_told").is_none());
+    // The mail the failed send wrote is open, and the condition clears.
+    let first = wake_key("credit", "gemini-api:drift");
+    t.messages
+        .push(json!({"metadata":{"mail.dedup_key": first}}));
+    t.mail_failure = false;
+    t.now = "2026-11-11T06:10:00Z".into();
+    t.credit("ledger-est", false, &[], "2026-11-11T06:10:00Z");
+    success(&t.run(None));
+    let sends = room_sends(&t).len();
+    // Drift of another model appears with the first mail still open.
+    t.now = "2026-11-11T06:20:00Z".into();
+    t.credit(
+        "ledger-est",
+        false,
+        &["gemini-3-flash"],
+        "2026-11-11T06:20:00Z",
+    );
+    t.credit_turn = 1;
+    success(&t.run(Some("credit-drift")));
+    assert_eq!(room_sends(&t).len(), sends + 1, "{:?}", room_sends(&t));
+    assert_eq!(
+        room_sends(&t)[sends],
+        ("mayor".into(), wake_key("credit", "gemini-api:drift#1"))
+    );
+    let sent = t.sends().pop().unwrap();
+    let body = &sent[sent.iter().position(|arg| arg == "-m").unwrap() + 1];
+    assert!(body.contains("gemini-3-flash"), "{body}");
+}
+
+#[test]
+fn a_condition_whose_send_failed_is_sent_again_under_the_same_key_while_it_stands() {
+    // The same-key retry stays: with no mail written, the condition standing
+    // is sent at the next run under its first identity.
+    let mut t = SweepTest::new();
+    t.credit(
+        "ledger-est",
+        false,
+        &["gemini-3-pro"],
+        "2026-11-11T06:00:00Z",
+    );
+    t.mail_failure = true;
+    let output = t.run(Some("credit-drift"));
+    assert!(
+        stdout(&output).contains("skipped: credit: "),
+        "{}",
+        stdout(&output)
+    );
+    t.mail_failure = false;
+    t.now = "2026-11-11T06:10:00Z".into();
+    t.credit(
+        "ledger-est",
+        false,
+        &["gemini-3-pro"],
+        "2026-11-11T06:10:00Z",
+    );
+    success(&t.run(Some("credit-drift")));
+    assert_eq!(
+        room_sends(&t).last().unwrap(),
+        &("mayor".to_string(), wake_key("credit", "gemini-api:drift"))
+    );
+    assert!(sweep_state(&t).get("credit_turns").is_none());
+}
+
+#[test]
+fn a_cleared_condition_seen_by_a_reading_with_no_key_is_told_again_when_it_returns() {
+    // Drift is told; the key is revoked and the pool reads `unconfigured` with
+    // an empty list, which is told to no one and shows the drift cleared; the
+    // pool is configured again with drift of another model, and the mail of
+    // the first, closed by then, does not hold it back.
+    let mut t = SweepTest::new();
+    t.credit(
+        "ledger-est",
+        false,
+        &["gemini-3-pro"],
+        "2026-11-11T06:00:00Z",
+    );
+    success(&t.run(Some("credit-drift")));
+    t.now = "2026-11-11T06:10:00Z".into();
+    t.credit("unconfigured", false, &[], "2026-11-11T06:10:00Z");
+    success(&t.run(None));
+    assert_eq!(room_sends(&t).len(), 1, "{:?}", room_sends(&t));
+    assert_eq!(
+        sweep_state(&t)["credit_told"],
+        json!({"gemini-api:drift": false})
+    );
+    t.now = "2026-11-11T06:20:00Z".into();
+    t.credit(
+        "ledger-est",
+        false,
+        &["gemini-3-flash"],
+        "2026-11-11T06:20:00Z",
+    );
+    t.credit_turn = 1;
+    success(&t.run(Some("credit-drift")));
+    assert_eq!(
+        room_sends(&t)[1],
+        ("mayor".into(), wake_key("credit", "gemini-api:drift#1"))
+    );
+}
+
+#[test]
+fn a_drift_that_stands_through_a_reading_with_no_key_is_not_told_again_on_its_return() {
+    // Drift of a model is told; the pool reads `unconfigured` with it still held, which
+    // is told to no one and clears nothing; the pool is configured again with
+    // it held, and the mail, still open, stands for it.
+    let mut t = SweepTest::new();
+    t.credit(
+        "ledger-est",
+        false,
+        &["gemini-3-pro"],
+        "2026-11-11T06:00:00Z",
+    );
+    success(&t.run(Some("credit-drift")));
+    assert_eq!(room_sends(&t).len(), 1, "{:?}", room_sends(&t));
+    let told = sweep_state(&t)["credit_told"].clone();
+    t.now = "2026-11-11T06:10:00Z".into();
+    t.credit(
+        "unconfigured",
+        false,
+        &["gemini-3-pro"],
+        "2026-11-11T06:10:00Z",
+    );
+    success(&t.run(None));
+    assert_eq!(room_sends(&t).len(), 1, "{:?}", room_sends(&t));
+    assert_eq!(sweep_state(&t)["credit_told"], told);
+    assert!(sweep_state(&t).get("credit_turns").is_none());
+    t.now = "2026-11-11T06:20:00Z".into();
+    t.credit(
+        "ledger-est",
+        false,
+        &["gemini-3-pro"],
+        "2026-11-11T06:20:00Z",
+    );
+    success(&t.run(Some("credit-drift")));
+    assert_eq!(room_sends(&t).len(), 1, "{:?}", room_sends(&t));
+    assert_eq!(sweep_state(&t)["credit_told"], told);
+}
+
+#[test]
+fn a_spike_that_stands_through_a_reading_with_no_key_is_not_told_again_on_its_return() {
+    // A spike is told; the pool reads `unconfigured` with it still held, which
+    // is told to no one and clears nothing; the pool is configured again with
+    // it held, and the mail, still open, stands for it.
+    let mut t = SweepTest::new();
+    t.credit("ledger-est", true, &[], "2026-11-11T06:00:00Z");
+    success(&t.run(Some("credit-spike")));
+    assert_eq!(room_sends(&t).len(), 1, "{:?}", room_sends(&t));
+    let told = sweep_state(&t)["credit_told"].clone();
+    t.now = "2026-11-11T06:10:00Z".into();
+    t.credit("unconfigured", true, &[], "2026-11-11T06:10:00Z");
+    success(&t.run(None));
+    assert_eq!(room_sends(&t).len(), 1, "{:?}", room_sends(&t));
+    assert_eq!(sweep_state(&t)["credit_told"], told);
+    assert!(sweep_state(&t).get("credit_turns").is_none());
+    t.now = "2026-11-11T06:20:00Z".into();
+    t.credit("ledger-est", true, &[], "2026-11-11T06:20:00Z");
+    success(&t.run(Some("credit-spike")));
+    assert_eq!(room_sends(&t).len(), 1, "{:?}", room_sends(&t));
+    assert_eq!(sweep_state(&t)["credit_told"], told);
+}
+
+#[test]
+fn a_credit_pool_with_no_key_is_told_of_nothing_whatever_its_reading_holds() {
+    // An unconfigured reading that still carries a spike or drift, or a
+    // latch, is waiting on the operator and tells no one.
+    let mut t = SweepTest::new();
+    t.credit(
+        "unconfigured",
+        true,
+        &["gemini-3-pro"],
+        "2026-11-11T06:00:00Z",
+    );
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
+    assert!(sweep_state(&t).get("credit_told").is_none());
+}
+
+#[test]
+fn a_spike_is_told_with_its_burn_and_its_rate() {
+    let mut t = SweepTest::new();
+    t.credit("ledger-est", true, &[], "2026-11-11T06:00:00Z");
+    success(&t.run(Some("credit-spike")));
+    let sent = &t.sends()[0];
+    let subject = &sent[sent.iter().position(|arg| arg == "-s").unwrap() + 1];
+    let body = &sent[sent.iter().position(|arg| arg == "-m").unwrap() + 1];
+    assert_eq!(subject, "wake: Gemini API spend spiked");
+    assert!(body.contains("$1.20 in the last 24 hours"), "{body}");
+    assert!(body.contains("$1.20/d"), "{body}");
+}
+
+#[test]
+fn a_credit_pool_with_no_key_yet_is_told_to_no_one() {
+    let mut t = SweepTest::new();
+    t.credit("unconfigured", false, &[], "2026-11-11T06:00:00Z");
+    success(&t.run(None));
+    t.now = "2026-11-11T06:10:00Z".into();
+    t.credit("unconfigured", false, &[], "2026-11-11T06:10:00Z");
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
+}
+
+#[test]
+fn a_credit_pool_whose_reader_fails_is_told_as_a_stopped_meter_and_no_more() {
+    // Even a latched gate is not told by the credit case while the reader
+    // that tells of it fails: `meter-stopped` tells the pool.
+    let mut t = SweepTest::new();
+    t.now = "2026-11-11T06:30:00Z".into();
+    t.credit("exhausted-402", false, &[], "2026-11-11T06:00:00Z");
+    t.credit_reader_fails("2026-11-11T06:20:00Z");
+    t.stopped = "gemini-api";
+    t.stopped_why = "its reader fails (unreachable) since 2026-11-11T06:20:00Z".into();
+    success(&t.run(Some("meter-stopped")));
+    assert_eq!(
+        room_sends(&t),
+        [("mayor".into(), wake_key("meter-stopped", "gemini-api"))]
+    );
+}
+
+#[test]
+fn an_old_credit_reading_is_told_as_a_stopped_meter_and_no_more() {
+    let mut t = SweepTest::new();
+    // The pool was read three hours ago; Claude's week, appended below, is
+    // current.
+    t.credit(
+        "exhausted-402",
+        true,
+        &["gemini-3-pro"],
+        "2026-11-11T03:00:00Z",
+    );
+    let path = t.t.city.join("capacity/readings.jsonl");
+    let fresh = json!({"at":"2026-11-11T05:55:00Z", "provider":"claude", "meter":"claude",
+        "percent":46, "resets_at":"2026-11-14T18:00:00Z", "window_seconds":604800});
+    let readings = fs::read_to_string(&path).unwrap();
+    fs::write(&path, format!("{readings}{fresh}\n")).unwrap();
+    t.stopped = "gemini-api";
+    t.stopped_why = "its newest reading is from 2026-11-11T03:00:00Z, more than 2 hours old".into();
+    success(&t.run(Some("meter-stopped")));
+    assert_eq!(
+        room_sends(&t),
+        [("mayor".into(), wake_key("meter-stopped", "gemini-api"))]
+    );
+}
+
+#[test]
+fn a_told_credit_condition_stays_told_across_an_old_reading() {
+    // The pool is told once; its reading then goes old (`meter-stopped` tells
+    // that) and comes back with the gate still latched: the credit case has
+    // not seen the condition clear, so it sends nothing more.
+    let mut t = SweepTest::new();
+    t.credit("exhausted-402", false, &[], "2026-11-11T06:00:00Z");
+    success(&t.run(Some("credit-exhausted")));
+    assert_eq!(room_sends(&t).len(), 1, "{:?}", room_sends(&t));
+    t.now = "2026-11-11T09:00:00Z".into();
+    let path = t.t.city.join("capacity/readings.jsonl");
+    let fresh = json!({"at":"2026-11-11T08:55:00Z", "provider":"claude", "meter":"claude",
+        "percent":46, "resets_at":"2026-11-14T18:00:00Z", "window_seconds":604800});
+    let readings = fs::read_to_string(&path).unwrap();
+    fs::write(&path, format!("{readings}{fresh}\n")).unwrap();
+    t.stopped = "gemini-api";
+    t.stopped_why = "its newest reading is from 2026-11-11T06:00:00Z, more than 2 hours old".into();
+    success(&t.run(Some("meter-stopped")));
+    assert_eq!(
+        sweep_state(&t)["credit_told"],
+        json!({"gemini-api:exhausted-402": true})
+    );
+    t.now = "2026-11-11T09:10:00Z".into();
+    t.credit("exhausted-402", false, &[], "2026-11-11T09:10:00Z");
+    success(&t.run(None));
+    assert_eq!(
+        room_sends(&t),
+        [
+            (
+                "mayor".into(),
+                wake_key("credit", "gemini-api:exhausted-402")
+            ),
+            ("mayor".into(), wake_key("meter-stopped", "gemini-api")),
+        ]
+    );
+}
+
+#[test]
+fn a_told_credit_condition_stays_told_across_a_failed_reader() {
+    // All three conditions hold at once and each mail is scripted, so the
+    // state before the outage records all three as told.
+    let mut t = SweepTest::new();
+    t.credit(
+        "exhausted-402",
+        true,
+        &["gemini-3-pro"],
+        "2026-11-11T06:00:00Z",
+    );
+    t.also
+        .extend(["credit-spike".into(), "credit-drift".into()]);
+    success(&t.run(Some("credit-exhausted")));
+    assert_eq!(t.sends().len(), 3, "{:?}", t.sends());
+    let told = sweep_state(&t)["credit_told"].clone();
+    assert_eq!(
+        told,
+        json!({
+            "gemini-api:exhausted-402": true,
+            "gemini-api:spike": true,
+            "gemini-api:drift": true,
+        })
+    );
+    t.also.clear();
+    t.now = "2026-11-11T06:30:00Z".into();
+    t.credit_reader_fails("2026-11-11T06:20:00Z");
+    t.stopped = "gemini-api";
+    t.stopped_why = "its reader fails (unreachable) since 2026-11-11T06:20:00Z".into();
+    success(&t.run(Some("meter-stopped")));
+    assert_eq!(sweep_state(&t)["credit_told"], told);
+}
+
+#[test]
+fn a_cleared_credit_condition_is_kept_as_false() {
+    let mut t = SweepTest::new();
+    t.credit("exhausted-402", false, &[], "2026-11-11T06:00:00Z");
+    success(&t.run(Some("credit-exhausted")));
+    t.now = "2026-11-11T06:10:00Z".into();
+    t.credit("ledger-est", false, &[], "2026-11-11T06:10:00Z");
+    success(&t.run(None));
+    assert_eq!(
+        sweep_state(&t)["credit_told"],
+        json!({"gemini-api:exhausted-402": false})
+    );
+}
+
+#[test]
+fn a_credit_mail_that_fails_to_send_is_sent_at_the_next_run() {
+    let mut t = SweepTest::new();
+    t.credit("exhausted-402", false, &[], "2026-11-11T06:00:00Z");
+    t.mail_failure = true;
+    let output = t.run(Some("credit-exhausted"));
+    assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
+    assert!(
+        stdout(&output).contains("skipped: credit: "),
+        "{}",
+        stdout(&output)
+    );
+    assert!(sweep_state(&t).get("credit_told").is_none());
+    t.mail_failure = false;
+    t.now = "2026-11-11T06:10:00Z".into();
+    t.credit("exhausted-402", false, &[], "2026-11-11T06:10:00Z");
+    let output = t.run(Some("credit-exhausted"));
+    success(&output);
+    assert!(stdout(&output).contains("mailed: credit Gemini API exhausted-402"));
+    let sends = t.sends();
+    assert_eq!(sends.len(), 2);
+    assert_eq!(dedup_of(&sends[0]), dedup_of(&sends[1]));
+    assert_eq!(
+        sweep_state(&t)["credit_told"],
+        json!({"gemini-api:exhausted-402": true})
+    );
+}
+
 #[test]
 fn a_ready_room_is_told_to_the_mayor_at_each_run() {
     // Row 1: a queued line, neither held nor parked, is work the Mayor may
@@ -6560,9 +7177,10 @@ fn an_unreadable_table_is_one_line_and_stops_no_other_case() {
     assert_eq!(output.status.code(), Some(0));
     let told = stdout(&output);
     let skips: Vec<_> = told.lines().filter(|l| l.starts_with("skipped:")).collect();
-    assert_eq!(skips.len(), 2, "{told}");
+    assert_eq!(skips.len(), 3, "{told}");
     assert!(skips[0].starts_with("skipped: meter: "), "{told}");
-    assert!(skips[1].starts_with("skipped: room: "), "{told}");
+    assert!(skips[1].starts_with("skipped: credit: "), "{told}");
+    assert!(skips[2].starts_with("skipped: room: "), "{told}");
     assert_eq!(t.mails(), 1);
 }
 

@@ -15,7 +15,7 @@
 //! `--notify` and nudges each recipient once after it (`Wake::send_due`).
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, OpenOptions};
 use std::ops::ControlFlow;
@@ -34,7 +34,7 @@ pub use prompt::{Prompt, run as run_prompt};
 
 use crate::ORDER_MAIL_SENDER;
 use crate::capacity::pipeline::{self, Owner, Reason, Stage, Stores};
-use crate::capacity::{burn, readings, table};
+use crate::capacity::{burn, card, readings, table};
 use crate::channel::carrier;
 use crate::charge::{self, Works, is_hand_alias};
 use crate::clock::Utc;
@@ -215,6 +215,19 @@ struct State {
     /// event recorded it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reported_start: Option<String>,
+    /// The credit conditions the Mayor has been told, by the meter's ID and
+    /// the condition: the gate latched on a 402, a spike in the spend, and a
+    /// drift in the models. An entry is `true` once the condition's mail is
+    /// sent, and `false` once a reading shows the condition cleared; a reading
+    /// that is old or failed leaves it as it was.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    credit_told: BTreeMap<String, bool>,
+    /// How many times each credit condition in `credit_told` has been told and
+    /// then cleared, by the same key. A mail's identity carries it after the
+    /// first, so that a condition that turns on again while the mail of its
+    /// earlier turning on is still open is mailed under a key of its own.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    credit_turns: BTreeMap<String, u32>,
     /// The steps upstream reported stalled and the workers it reported
     /// stranded, by the event's subject, which each run after the one that
     /// read the event reports for as long as upstream has not cleared them:
@@ -487,9 +500,27 @@ struct Due {
     subject: String,
     body: String,
     label: String,
-    /// The controller start a boot report is for, recorded as reported once
-    /// the mail is sent or found already there.
-    start: Option<String>,
+    /// What to record once the mail is sent or found already there.
+    told: Option<Told>,
+}
+
+/// What a mail's send records once it is sent or found already there.
+enum Told {
+    /// The controller start a boot report is for.
+    Start(String),
+    /// A credit condition, by `credit_told`'s key.
+    Credit(String),
+}
+
+impl Told {
+    fn record(self, state: &mut State) {
+        match self {
+            Self::Start(start) => state.reported_start = Some(start),
+            Self::Credit(key) => {
+                state.credit_told.insert(key, true);
+            }
+        }
+    }
 }
 
 /// The open, in-progress and blocked beads of every scope.
@@ -557,7 +588,7 @@ type Case = fn(&Wake<'_>, &Sweep, &mut State, &Path) -> Result<bool, String>;
 /// urgent, each with the seconds its judging may take; their mail is sent
 /// after every case, in the time the run has left. Their names are the
 /// outcome's scopes and the keys of the wake's `skips`.
-const CASES: [(&str, u64, Case); 13] = [
+const CASES: [(&str, u64, Case); 14] = [
     ("prompts", 20, |wake, sweep, state, path| {
         wake.prompts(sweep, state, path)
     }),
@@ -591,6 +622,9 @@ const CASES: [(&str, u64, Case); 13] = [
     }),
     ("meter", 20, |wake, sweep, state, path| {
         wake.meter(sweep, state, path)
+    }),
+    ("credit", 20, |wake, sweep, state, path| {
+        wake.credit(sweep, state, path)
     }),
     ("room", 30, |wake, sweep, state, path| {
         wake.room(sweep, state, path)
@@ -1434,7 +1468,7 @@ impl Wake<'_> {
                 body: &body,
                 label: "boot",
             },
-            Some(started.clone()),
+            Some(Told::Start(started.clone())),
         )?;
         if !filed {
             state.reported_start = Some(started);
@@ -2172,6 +2206,156 @@ impl Wake<'_> {
         Ok(mailed)
     }
 
+    /// Tell the Mayor, once for each turning on, of a credit pool's gate
+    /// latched on a 402, of a spike in its spend, and of drift in its models.
+    /// A condition is remembered as told (`credit_told`) once its mail is sent
+    /// and marked cleared once a valid reading lacks it, so that a mail the
+    /// Mayor has closed is not sent again while the condition holds, and a mail
+    /// that could not be sent is sent at the next run. A condition that clears
+    /// after being told, or whose send failed after gc wrote its mail, counts
+    /// a turning (`credit_turns`) that the next mail's identity carries, so
+    /// that a mail still open from the earlier turning on does not stand for
+    /// the new one. A pool whose reading is old or whose
+    /// reader fails is `meter`'s to tell, and its conditions stay as they were
+    /// until a valid reading shows them cleared. One with no key yet, which is
+    /// waiting on the operator and spends nothing, is told by neither, though
+    /// its reading is a valid one and clears what it lacks. A city with no
+    /// capacity table has no case.
+    fn credit(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
+        if !self.city.join("capacity.toml").exists() {
+            return Ok(false);
+        }
+        let table = table::load(self.city)
+            .map_err(|error| error.lines().next().unwrap_or_default().to_owned())?;
+        // Readings that cannot be read are `meter`'s to tell.
+        let Ok(readings) = readings::load(&table.dir(self.city)) else {
+            return Ok(false);
+        };
+        let run = sweep.run()?;
+        let mut mailed = false;
+        for row in burn::rows(&table, &readings, sweep.now) {
+            let Some(credit) = &row.credit else {
+                continue;
+            };
+            // A fresh reading and one that reads `unconfigured` are valid
+            // readings; the second has no conditions to tell.
+            let fresh = row.state == burn::State::Fresh;
+            if !(fresh || row.state == burn::State::Unconfigured) || row.failure.is_some() {
+                continue;
+            }
+            let label = &row.label;
+            let mut conditions: Vec<(&str, String, String)> = Vec::new();
+            // What the reading holds, whether or not it may be told: a reading
+            // with no key mails nothing, but it still shows which conditions
+            // stand, and only a condition it lacks is cleared.
+            let standing = [
+                ("exhausted-402", credit.basis == "exhausted-402"),
+                ("spike", credit.burn_anomaly),
+                ("drift", !credit.model_drift.is_empty()),
+            ];
+            if fresh && credit.basis == "exhausted-402" {
+                conditions.push((
+                    "exhausted-402",
+                    format!("wake: {label} is exhausted (http 402)"),
+                    format!(
+                        "{label}'s gate is latched on a 402 and calls are refused. Resuming is the operator's decision; the prepared act is ~/acts/gemini-api-resume.sh.\nRead gc --city {} weforge-method capacity.",
+                        self.city.display()
+                    ),
+                ));
+            }
+            if fresh && credit.burn_anomaly {
+                let rate = credit.daily_rate_micros.map_or_else(
+                    || "not yet estimated".to_owned(),
+                    |rate| format!("${}/d", card::dollars(rate, true)),
+                );
+                conditions.push((
+                    "spike",
+                    format!("wake: {label} spend spiked"),
+                    format!(
+                        "{label} spent ${} in the last 24 hours, against a daily rate of {rate}.\nRead gc --city {} weforge-method capacity.",
+                        card::dollars(credit.burn_24h_micros, true),
+                        self.city.display()
+                    ),
+                ));
+            }
+            if fresh && !credit.model_drift.is_empty() {
+                conditions.push((
+                    "drift",
+                    format!("wake: {label}'s models drifted"),
+                    format!(
+                        "{label}'s models drifted: {}.\nRead gc --city {} weforge-method capacity.",
+                        credit.model_drift.join(", "),
+                        self.city.display()
+                    ),
+                ));
+            }
+            // A valid reading that lacks a condition clears it, whether the
+            // reading may be told or not. A condition that
+            // was told and clears is a turning, and so is one whose send
+            // failed after gc wrote the mail: that mail is open under the
+            // identity the condition would be mailed under again.
+            for condition in ["exhausted-402", "spike", "drift"] {
+                if standing
+                    .iter()
+                    .all(|(held, holding)| *held != condition || !*holding)
+                {
+                    let told = format!("{}:{condition}", row.meter);
+                    let was_told = state
+                        .credit_told
+                        .get_mut(&told)
+                        .is_some_and(|entry| std::mem::replace(entry, false));
+                    let turning = was_told
+                        || run.open.contains(
+                            &self.sweep_key("credit", &Self::credit_identity(state, &told))?,
+                        );
+                    if turning {
+                        *state.credit_turns.entry(told).or_default() += 1;
+                    }
+                }
+            }
+            for (condition, subject, body) in conditions {
+                let told = format!("{}:{condition}", row.meter);
+                if state.credit_told.get(&told) == Some(&true) {
+                    continue;
+                }
+                let identity = Self::credit_identity(state, &told);
+                let filed = self.mail_for_start(
+                    MAYOR,
+                    run.open,
+                    &run,
+                    state,
+                    path,
+                    &Mail {
+                        case: "credit",
+                        identity: &identity,
+                        every: None,
+                        subject: &subject,
+                        body: &body,
+                        label: &format!("credit {label} {condition}"),
+                    },
+                    Some(Told::Credit(told.clone())),
+                )?;
+                if filed {
+                    mailed = true;
+                } else {
+                    // Its mail is open already: it was told.
+                    state.credit_told.insert(told, true);
+                }
+            }
+        }
+        Ok(mailed)
+    }
+
+    /// The identity of the mail for the credit condition `told`: the
+    /// condition's own for its first turning on, and it with the turning for
+    /// each later one.
+    fn credit_identity(state: &State, told: &str) -> String {
+        match state.credit_turns.get(told) {
+            Some(turns) if *turns > 0 => format!("{told}#{turns}"),
+            _ => told.to_owned(),
+        }
+    }
+
     /// Tell a meter that reads behind, for longer than the quiet limit, to
     /// whoever can use the room, by the spec's table: the Mayor at each run
     /// while a line is queued or idle or an accepted fix batch waits, the
@@ -2657,7 +2841,7 @@ impl Wake<'_> {
         state: &mut State,
         path: &Path,
         mail: &Mail,
-        start: Option<String>,
+        told: Option<Told>,
     ) -> Result<bool, String> {
         let key = self.sweep_key(mail.case, mail.identity)?;
         if open.contains(&key) {
@@ -2683,13 +2867,13 @@ impl Wake<'_> {
                 subject: mail.subject.to_owned(),
                 body: mail.body.to_owned(),
                 label: mail.label.to_owned(),
-                start,
+                told,
             });
             return Ok(true);
         }
         let sent = self.send(to, &key, mail.subject, mail.body)?;
-        if let Some(start) = start {
-            state.reported_start = Some(start);
+        if let Some(told) = told {
+            told.record(state);
         }
         if sent["already_done"] == true {
             return Ok(false);
@@ -2804,8 +2988,8 @@ impl Wake<'_> {
                     continue;
                 }
             };
-            if let Some(start) = mail.start {
-                state.reported_start = Some(start);
+            if let Some(told) = mail.told {
+                told.record(state);
             }
             if sent["already_done"] != true {
                 if mail.every.is_some() {

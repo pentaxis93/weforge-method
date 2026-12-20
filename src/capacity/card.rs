@@ -648,7 +648,7 @@ fn credit_json(credit: &burn::CreditBurn) -> Value {
 
 /// Money on the card: dollars and cents, the cents rounded down for a
 /// balance and up for a spend.
-fn dollars(micros: u64, round_up: bool) -> String {
+pub(crate) fn dollars(micros: u64, round_up: bool) -> String {
     let cents = if round_up {
         micros.div_ceil(10_000)
     } else {

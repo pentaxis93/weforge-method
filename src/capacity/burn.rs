@@ -107,7 +107,6 @@ fn rows_by(table: &Table, readings: &[Reading], live: Option<&[Reading]>, now: U
             let provider = match reading {
                 Reading::Meter { provider, .. }
                 | Reading::Failure { provider, .. }
-                // Task 2.3 gives a credit reading its row.
                 | Reading::Credit { provider, .. } => provider,
             };
             (!table.providers.contains_key(provider)).then_some(provider.as_str())

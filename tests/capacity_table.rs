@@ -751,7 +751,7 @@ fn a_table_with_empty_groups_is_still_today_s_shape() {
     assert!(table.groups.is_empty());
 }
 
-// ---- The credit reading and its reader (gemini-api-credits, Task 2.1) ----
+// ---- Credit readings and the credit-ledger reader ----
 
 fn credit(at: Utc) -> Reading {
     Reading::Credit {

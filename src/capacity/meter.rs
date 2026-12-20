@@ -19,7 +19,9 @@ pub fn meter(table: &Table, city: &Path, env: &Env) -> i32 {
     let readings: Vec<_> = table
         .providers
         .iter()
-        .flat_map(|(provider, config)| readers::read(&config.reader, provider, env, now))
+        .flat_map(|(provider, config)| {
+            readers::read(&config.reader, config.socket.as_deref(), provider, env, now)
+        })
         .collect();
     if readings::append(&table.dir(city), &readings, now).is_err() {
         eprintln!("capacity: could not write readings");

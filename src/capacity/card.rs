@@ -978,15 +978,17 @@ fn read_meters(table: &Table, env: &Env, now: Utc) -> impl FnOnce() -> Vec<Readi
     let mut pending = BTreeSet::new();
     let mut failed = Vec::new();
     for (provider, config) in &table.providers {
-        let (sender, reader, name, env) = (
+        let (sender, reader, socket, name, env) = (
             sender.clone(),
             config.reader.clone(),
+            config.socket.clone(),
             provider.clone(),
             env.clone(),
         );
         let spawned = std::thread::Builder::new().spawn(move || {
             let until = Some(started + READ_BOUND);
-            let readings = readers::read_within(&reader, &name, &env, now, until);
+            let readings =
+                readers::read_within(&reader, socket.as_deref(), &name, &env, now, until);
             let _ = sender.send((name, readings, Instant::now()));
         });
         match spawned {

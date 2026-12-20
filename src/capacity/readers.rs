@@ -3,9 +3,12 @@
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs;
+use std::io::{self, Read, Write};
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use serde::Deserialize;
 use serde_json::Value;
 
 use super::Env;
@@ -41,8 +44,15 @@ impl fmt::Display for Failure {
 }
 
 /// Read all the meters of one provider, or record one safe failure for it.
-pub fn read(reader: &str, provider: &str, env: &Env, now: Utc) -> Vec<Reading> {
-    read_within(reader, provider, env, now, None)
+/// `socket` is the gate's, for a `credit-ledger` reader.
+pub fn read(
+    reader: &str,
+    socket: Option<&Path>,
+    provider: &str,
+    env: &Env,
+    now: Utc,
+) -> Vec<Reading> {
+    read_within(reader, socket, provider, env, now, None)
 }
 
 /// As [`read`], for the card, which someone waits for: the reader checks
@@ -53,6 +63,7 @@ pub fn read(reader: &str, provider: &str, env: &Env, now: Utc) -> Vec<Reading> {
 /// second longer.
 pub fn read_within(
     reader: &str,
+    socket: Option<&Path>,
     provider: &str,
     env: &Env,
     now: Utc,
@@ -63,6 +74,7 @@ pub fn read_within(
         "claude-oauth-usage" => claude(env, provider, now, until),
         "codex-session-files" => codex(env, provider, now),
         "agy-usage" => gemini(env, provider, now, until),
+        "credit-ledger" => credit(socket, env, provider, now, until),
         _ => Err(Failure::Shape),
     };
     result.unwrap_or_else(|failure| {
@@ -72,6 +84,116 @@ pub fn read_within(
             failure: failure.to_string(),
         }]
     })
+}
+
+/// The longest the reader waits for a credit gate's answer.
+const CREDIT_BOUND: Duration = Duration::from_secs(2);
+/// A `status` answer is one short line; a longer one is not a gate's.
+const CREDIT_ANSWER_LIMIT: usize = 64 * 1024;
+
+/// What a credit gate's `status` answer carries for the reading: the fields
+/// of `Reading::Credit` other than the ones the reader fills itself. Any other
+/// field of the answer is ignored.
+#[derive(Deserialize)]
+struct CreditStatus {
+    remaining_micros: u64,
+    burn_24h_micros: u64,
+    burn_7d_micros: u64,
+    daily_rate_micros: Option<u64>,
+    days_remaining_est: Option<u32>,
+    anchored_at: Option<String>,
+    basis: String,
+    #[serde(default)]
+    assumed_grants: u32,
+    #[serde(default)]
+    burn_anomaly: bool,
+    #[serde(default)]
+    model_drift: Vec<String>,
+}
+
+/// Ask a credit pool's gate for its `status` over its Unix socket. The gate
+/// never touches Google or its key to answer, so the answer is a reading of
+/// the gate itself: `gauge_at` is the time it answered.
+fn credit(
+    socket: Option<&Path>,
+    env: &Env,
+    provider: &str,
+    now: Utc,
+    until: Option<Instant>,
+) -> Result<Vec<Reading>, Failure> {
+    in_time(until)?;
+    let socket = socket.ok_or(Failure::Unreachable)?;
+    // One bound covers the connection's whole exchange; a socket timeout of
+    // zero is invalid, so none is set with no time left.
+    let deadline = Instant::now() + CREDIT_BOUND.min(left(until));
+    let mut stream = UnixStream::connect(socket).map_err(|_| Failure::Unreachable)?;
+    stream
+        .set_write_timeout(Some(time_to(deadline)?))
+        .map_err(|_| Failure::Unreachable)?;
+    stream
+        .write_all(b"{\"op\":\"status\"}\n")
+        .map_err(socket_failure)?;
+    let mut answer = Vec::new();
+    let mut chunk = [0u8; 4096];
+    while !answer.contains(&b'\n') && answer.len() < CREDIT_ANSWER_LIMIT {
+        stream
+            .set_read_timeout(Some(time_to(deadline)?))
+            .map_err(|_| Failure::Unreachable)?;
+        match stream.read(&mut chunk).map_err(socket_failure)? {
+            0 => break,
+            n => answer.extend_from_slice(&chunk[..n]),
+        }
+    }
+    let line = answer
+        .split(|byte| *byte == b'\n')
+        .next()
+        .unwrap_or_default();
+    let reply: Value = serde_json::from_slice(line).map_err(|_| Failure::Shape)?;
+    if reply["ok"] != Value::Bool(true) {
+        return Err(Failure::Shape);
+    }
+    let status: CreditStatus =
+        serde_json::from_value(reply["data"].clone()).map_err(|_| Failure::Shape)?;
+    let anchored_at = status
+        .anchored_at
+        .map(|at| Utc::parse(&at).map_err(|_| Failure::Shape))
+        .transpose()?;
+    Ok(vec![Reading::Credit {
+        at: now,
+        provider: provider.to_owned(),
+        meter: provider.to_owned(),
+        remaining_micros: status.remaining_micros,
+        burn_24h_micros: status.burn_24h_micros,
+        burn_7d_micros: status.burn_7d_micros,
+        daily_rate_micros: status.daily_rate_micros,
+        days_remaining_est: status.days_remaining_est,
+        anchored_at,
+        basis: status.basis,
+        assumed_grants: status.assumed_grants,
+        burn_anomaly: status.burn_anomaly,
+        model_drift: status.model_drift,
+        gauge_at: Some(answered(env, now)),
+    }])
+}
+
+/// The time to `deadline`, for a socket timeout, which cannot be zero: where
+/// none is left the exchange has timed out.
+fn time_to(deadline: Instant) -> Result<Duration, Failure> {
+    let left = deadline.saturating_duration_since(Instant::now());
+    if left.is_zero() {
+        Err(Failure::Timeout)
+    } else {
+        Ok(left)
+    }
+}
+
+/// A socket that did not answer in time is a timeout; any other failure of it
+/// leaves its gate unreachable.
+fn socket_failure(error: io::Error) -> Failure {
+    match error.kind() {
+        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut => Failure::Timeout,
+        _ => Failure::Unreachable,
+    }
 }
 
 /// Make one authenticated GET. This is the sole reader of Claude's token.
@@ -616,7 +738,7 @@ mod tests {
         .collect();
         let now = Utc::parse("2026-11-12T12:00:00Z").unwrap();
         for (reader, provider) in [("claude-oauth-usage", "claude"), ("agy-usage", "gemini")] {
-            let readings = read_within(reader, provider, &env, now, Some(passed));
+            let readings = read_within(reader, None, provider, &env, now, Some(passed));
             assert_eq!(
                 readings,
                 vec![Reading::Failure {
@@ -629,7 +751,7 @@ mod tests {
         assert_eq!(fs::read_dir(&marks).unwrap().count(), 0);
         // Given time, each does start its program.
         for (reader, provider) in [("claude-oauth-usage", "claude"), ("agy-usage", "gemini")] {
-            read_within(reader, provider, &env, now, None);
+            read_within(reader, None, provider, &env, now, None);
         }
         assert_eq!(fs::read_dir(&marks).unwrap().count(), 2);
     }

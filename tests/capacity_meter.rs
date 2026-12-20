@@ -4,9 +4,12 @@ mod support;
 
 use std::collections::HashMap;
 use std::fs::{self, File, FileTimes};
+use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::symlink;
-use std::path::PathBuf;
+use std::os::unix::net::UnixListener;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::sync::mpsc;
 use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::{Map, Value, json};
@@ -160,6 +163,20 @@ reader = "{gemini}"
         t
     }
 
+    /// A `credit-ledger` provider, `gemini-api`, whose gate listens on the
+    /// socket this returns; nothing listens until a [`gate`] is started.
+    fn credit(&mut self) -> PathBuf {
+        let socket = self.h.root.path().join("gate.sock");
+        let path = self.city.join("capacity.toml");
+        let mut table = fs::read_to_string(&path).unwrap();
+        table.push_str(&format!(
+            "[providers.gemini-api]\nreader = \"credit-ledger\"\nsocket = \"{}\"\n",
+            socket.display()
+        ));
+        fs::write(path, table).unwrap();
+        socket
+    }
+
     /// `agy` answers the usage reading with `answer`.
     fn agy(&mut self, answer: Value) {
         self.answers
@@ -257,6 +274,89 @@ reader = "{gemini}"
         );
         self.no_secret(output);
     }
+}
+
+/// A credit pool's gate on `socket`: it takes one connection, reports the
+/// line it is sent, and then answers `reply` and a newline, or, with none,
+/// holds the connection open and says nothing until the `Gate` is dropped.
+struct Gate {
+    request: mpsc::Receiver<String>,
+    _hold: mpsc::Sender<()>,
+}
+
+fn gate(socket: &Path, reply: Option<String>) -> Gate {
+    let listener = UnixListener::bind(socket).unwrap();
+    let (sender, request) = mpsc::channel();
+    let (_hold, held) = mpsc::channel::<()>();
+    std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut line = String::new();
+        BufReader::new(stream.try_clone().unwrap())
+            .read_line(&mut line)
+            .unwrap();
+        sender.send(line).unwrap();
+        match reply {
+            Some(reply) => writeln!(stream, "{reply}").unwrap(),
+            None => {
+                let _ = held.recv();
+            }
+        }
+    });
+    Gate { request, _hold }
+}
+
+/// The gate's `status` answer for `basis`, with fields the reader does not
+/// take, which it ignores.
+fn credit_status(basis: &str) -> Value {
+    let data = match basis {
+        "ledger-est" => json!({
+            "remaining_micros": 41_250_000u64,
+            "burn_24h_micros": 1_500_000u64,
+            "burn_7d_micros": 9_000_000u64,
+            "daily_rate_micros": 2_500_000u64,
+            "days_remaining_est": 30,
+            "anchored_at": "2026-11-01T00:00:00Z",
+            "basis": "ledger-est",
+            "assumed_grants": 1,
+            "burn_anomaly": false,
+            "model_drift": ["gemini-4-carbon"],
+            "catalog_version": "2026-12-18",
+            "spend_10m_micros": 0,
+            "latched_402": false,
+        }),
+        "unconfigured" => json!({
+            "remaining_micros": 0,
+            "burn_24h_micros": 0,
+            "burn_7d_micros": 0,
+            "daily_rate_micros": 0,
+            "basis": "unconfigured",
+            "assumed_grants": 0,
+            "burn_anomaly": false,
+            "model_drift": [],
+        }),
+        _ => json!({
+            "remaining_micros": 0,
+            "burn_24h_micros": 3_000_000u64,
+            "burn_7d_micros": 20_000_000u64,
+            "daily_rate_micros": 3_000_000u64,
+            "anchored_at": "2026-11-01T00:00:00Z",
+            "basis": "exhausted-402",
+            "assumed_grants": 1,
+            "burn_anomaly": false,
+            "model_drift": [],
+            "latched_402": true,
+        }),
+    };
+    json!({"ok": true, "data": data})
+}
+
+/// The meter run against a gate that answers `reply`.
+fn credit_run(reply: Value) -> (MeterTest, Output, Gate) {
+    let mut t = MeterTest::new("none", "none");
+    let socket = t.credit();
+    let gate = gate(&socket, Some(reply.to_string()));
+    let output = t.run();
+    (t, output, gate)
 }
 
 fn claude_body() -> Value {
@@ -737,17 +837,155 @@ fn a_failed_reader_does_not_stop_the_other() {
     let mut t = MeterTest::new("claude-oauth-usage", "codex-session-files");
     t.answer(json!({"stdout": "refused\n401", "code": 22}));
     t.session("current", &[codex_event(40.0)], 100);
+    // The credit pool's gate is not running, which fails it too.
+    t.credit();
     let output = t.run();
     assert_eq!(output.status.code(), Some(0));
     let readings = t.readings();
-    assert_eq!(readings.len(), 3);
+    assert_eq!(readings.len(), 4);
     assert_eq!(readings[0]["failure"], "unauthorized");
     assert_eq!(readings[1]["meter"], "codex");
+    assert_eq!(readings[3]["failure"], "unreachable");
     assert!(readings.iter().all(|r| r["at"] == NOW));
     assert_eq!(
         output.stdout,
-        b"failed: claude unauthorized\nrecorded: codex\nrecorded: codex:secondary\n"
+        b"failed: claude unauthorized\nrecorded: codex\nrecorded: codex:secondary\nfailed: gemini-api unreachable\n"
     );
+}
+
+#[test]
+fn a_credit_gate_s_estimate_is_recorded_as_a_credit_reading() {
+    let (t, output, _gate) = credit_run(credit_status("ledger-est"));
+    assert_eq!(output.status.code(), Some(0));
+    assert!(output.stderr.is_empty());
+    assert_eq!(output.stdout, b"recorded: gemini-api\n");
+    assert_eq!(
+        t.readings(),
+        vec![json!({
+            "at": NOW,
+            "provider": "gemini-api",
+            "meter": "gemini-api",
+            "remaining_micros": 41_250_000u64,
+            "burn_24h_micros": 1_500_000u64,
+            "burn_7d_micros": 9_000_000u64,
+            "daily_rate_micros": 2_500_000u64,
+            "days_remaining_est": 30,
+            "anchored_at": "2026-11-01T00:00:00Z",
+            "basis": "ledger-est",
+            "assumed_grants": 1,
+            "burn_anomaly": false,
+            "model_drift": ["gemini-4-carbon"],
+            "gauge_at": NOW,
+        })]
+    );
+}
+
+#[test]
+fn an_unconfigured_credit_gate_is_recorded_with_no_anchor() {
+    let (t, output, _gate) = credit_run(credit_status("unconfigured"));
+    assert_eq!(output.stdout, b"recorded: gemini-api\n");
+    assert_eq!(
+        t.readings(),
+        vec![json!({
+            "at": NOW,
+            "provider": "gemini-api",
+            "meter": "gemini-api",
+            "remaining_micros": 0,
+            "burn_24h_micros": 0,
+            "burn_7d_micros": 0,
+            "daily_rate_micros": 0,
+            "basis": "unconfigured",
+            "assumed_grants": 0,
+            "burn_anomaly": false,
+            "model_drift": [],
+            "gauge_at": NOW,
+        })]
+    );
+}
+
+#[test]
+fn an_exhausted_credit_gate_is_recorded_as_exhausted_402() {
+    let (t, output, _gate) = credit_run(credit_status("exhausted-402"));
+    assert_eq!(output.stdout, b"recorded: gemini-api\n");
+    let readings = t.readings();
+    assert_eq!(readings.len(), 1);
+    assert_eq!(readings[0]["basis"], "exhausted-402");
+    assert_eq!(readings[0]["remaining_micros"], 0);
+    assert_eq!(readings[0]["burn_24h_micros"], 3_000_000u64);
+    assert_eq!(readings[0]["gauge_at"], NOW);
+}
+
+#[test]
+fn the_credit_request_is_the_status_line_alone() {
+    let (_t, output, gate) = credit_run(credit_status("ledger-est"));
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(gate.request.try_recv().unwrap(), "{\"op\":\"status\"}\n");
+}
+
+#[test]
+fn no_credit_socket_is_unreachable() {
+    let mut t = MeterTest::new("none", "none");
+    t.credit();
+    let output = t.run();
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(output.stdout, b"failed: gemini-api unreachable\n");
+    assert_eq!(
+        t.readings(),
+        vec![json!({"at": NOW, "provider": "gemini-api", "failure": "unreachable"})]
+    );
+}
+
+#[test]
+fn a_credit_gate_that_never_answers_is_a_timeout_within_the_bound() {
+    let mut t = MeterTest::new("none", "none");
+    let socket = t.credit();
+    let _gate = gate(&socket, None);
+    let started = std::time::Instant::now();
+    let output = t.run();
+    let took = started.elapsed();
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(output.stdout, b"failed: gemini-api timeout\n");
+    assert_eq!(
+        t.readings(),
+        vec![json!({"at": NOW, "provider": "gemini-api", "failure": "timeout"})]
+    );
+    assert!(took >= Duration::from_secs(2), "{took:?}");
+    assert!(took < Duration::from_secs(6), "{took:?}");
+}
+
+#[test]
+fn a_credit_answer_that_is_not_a_status_is_shape() {
+    let status = credit_status("ledger-est");
+    let mut wrong_type = status.clone();
+    wrong_type["data"]["remaining_micros"] = json!("41.25");
+    let mut no_basis = status.clone();
+    no_basis["data"].as_object_mut().unwrap().remove("basis");
+    let mut no_ok = status.clone();
+    no_ok.as_object_mut().unwrap().remove("ok");
+    for reply in [
+        json!("this is not json"),
+        json!({"ok": false, "error": {"code": "no-key"}}),
+        no_ok,
+        wrong_type,
+        no_basis,
+        json!({"ok": true}),
+    ] {
+        let text = match &reply {
+            Value::String(text) => text.clone(),
+            other => other.to_string(),
+        };
+        let mut t = MeterTest::new("none", "none");
+        let socket = t.credit();
+        let _gate = gate(&socket, Some(text.clone()));
+        let output = t.run();
+        assert_eq!(output.status.code(), Some(0), "{text}");
+        assert_eq!(output.stdout, b"failed: gemini-api shape\n", "{text}");
+        assert_eq!(
+            t.readings(),
+            vec![json!({"at": NOW, "provider": "gemini-api", "failure": "shape"})],
+            "{text}"
+        );
+    }
 }
 
 #[test]

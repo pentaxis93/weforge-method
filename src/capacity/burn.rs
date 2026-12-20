@@ -40,6 +40,8 @@ pub enum State {
     Old,
     Missing,
     NoGauge,
+    /// A credit pool whose gate answers but holds no key yet.
+    Unconfigured,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,6 +49,21 @@ pub enum State {
 pub struct Failure {
     pub kind: String,
     pub since: Utc,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+/// A credit pool's figures from its newest reading, in millionths of a dollar.
+pub struct CreditBurn {
+    pub remaining_micros: u64,
+    pub burn_24h_micros: u64,
+    pub burn_7d_micros: u64,
+    pub daily_rate_micros: Option<u64>,
+    pub days_remaining_est: Option<u32>,
+    pub anchored_at: Option<Utc>,
+    pub basis: String,
+    pub assumed_grants: u32,
+    pub burn_anomaly: bool,
+    pub model_drift: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -71,6 +88,8 @@ pub struct Row {
     /// and none where the gauge gives none.
     pub as_of: Option<Utc>,
     pub failure: Option<Failure>,
+    /// The figures of a credit pool's row, which has no percent or window.
+    pub credit: Option<CreditBurn>,
 }
 
 /// Return each observed meter and a fallback for a provider with no readings.
@@ -157,6 +176,11 @@ fn rows_by(table: &Table, readings: &[Reading], live: Option<&[Reading]>, now: U
                     at,
                     provider: owner,
                     ..
+                }
+                | Reading::Credit {
+                    at,
+                    provider: owner,
+                    ..
                 } if owner == provider => Some(*at),
                 _ => None,
             })
@@ -165,6 +189,19 @@ fn rows_by(table: &Table, readings: &[Reading], live: Option<&[Reading]>, now: U
             None => provider_failure(provider, readings, last_good),
             Some(live) => live_failure(provider, recorded, live, last_good, now),
         };
+        if let Some(config) = table
+            .providers
+            .get(provider)
+            .filter(|config| config.reader == "credit-ledger")
+        {
+            let mut row = credit_row(table, provider, readings, history, age, now);
+            if let Some(label) = &config.label {
+                row.label.clone_from(label);
+            }
+            row.failure = failure;
+            result.push(row);
+            continue;
+        }
         // Under the card's rule the longest window is among the meters read
         // now, so an old reading of a meter a read left out takes no word
         // from one it gave.
@@ -288,7 +325,82 @@ fn empty_row(meter: &str) -> Row {
         resets_at: None,
         as_of: None,
         failure: None,
+        credit: None,
     }
+}
+
+/// A credit pool's one row, from its newest credit reading, a live one
+/// before any the record holds. It is old when that reading is not current
+/// by the rule: under the card's, one it took now whose gauge is within
+/// [`NOW_SECONDS`] of now; under the record's, one whose run is within the
+/// table's `stale_hours`. A current reading that says `unconfigured` is
+/// [`State::Unconfigured`]. A pool never read is the missing row.
+fn credit_row(
+    table: &Table,
+    provider: &str,
+    readings: &[Reading],
+    history: usize,
+    age: Age,
+    now: Utc,
+) -> Row {
+    let mut row = empty_row(provider);
+    let newest = readings
+        .iter()
+        .enumerate()
+        .filter(|(_, reading)| {
+            matches!(reading, Reading::Credit { provider: owner, .. } if owner == provider)
+        })
+        .max_by_key(|(index, reading)| (*index >= history, reading.at()));
+    let Some((
+        index,
+        Reading::Credit {
+            at,
+            remaining_micros,
+            burn_24h_micros,
+            burn_7d_micros,
+            daily_rate_micros,
+            days_remaining_est,
+            anchored_at,
+            basis,
+            assumed_grants,
+            burn_anomaly,
+            model_drift,
+            gauge_at,
+            ..
+        },
+    )) = newest
+    else {
+        return row;
+    };
+    let when = age.time(*at, *gauge_at);
+    row.as_of = when;
+    let current = match age {
+        Age::Record => now.0.saturating_sub(at.0) <= age.limit(table),
+        Age::Now => {
+            index >= history
+                && gauge_at.is_some_and(|gauge| now.0.abs_diff(gauge.0) <= age.limit(table))
+        }
+    };
+    row.state = if !current {
+        State::Old
+    } else if basis == "unconfigured" {
+        State::Unconfigured
+    } else {
+        State::Fresh
+    };
+    row.credit = Some(CreditBurn {
+        remaining_micros: *remaining_micros,
+        burn_24h_micros: *burn_24h_micros,
+        burn_7d_micros: *burn_7d_micros,
+        daily_rate_micros: *daily_rate_micros,
+        days_remaining_est: *days_remaining_est,
+        anchored_at: *anchored_at,
+        basis: basis.clone(),
+        assumed_grants: *assumed_grants,
+        burn_anomaly: *burn_anomaly,
+        model_drift: model_drift.clone(),
+    });
+    row
 }
 
 fn provider_failure(

@@ -669,9 +669,11 @@ fn month_day(at: Utc) -> String {
 }
 
 /// A credit pool's line: what the ledger estimates is left and the pace it
-/// is spent at, or the word for a pool before its key or after its 402.
+/// is spent at, or the word for a pool before its key or after its 402. The
+/// word for a missing key follows the reading's basis, not its age, so an old
+/// no-key reading still says so, and not a balance of zero.
 fn credit_text(row: &Row, credit: &burn::CreditBurn, now: Utc) -> String {
-    let mut result = if row.state == burn::State::Unconfigured {
+    let mut result = if credit.basis == "unconfigured" {
         "unconfigured (no key)".to_owned()
     } else {
         let mut result = if credit.basis == "exhausted-402" {

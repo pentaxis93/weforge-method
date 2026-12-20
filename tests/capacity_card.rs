@@ -1582,18 +1582,19 @@ fn credit(city: &CardCity, label: Option<&str>) -> PathBuf {
     socket
 }
 
-/// A gate on `socket` that answers each status request with `data`, in the
-/// ledger's `{"ok":true,"data":…}` line, for as long as the test runs.
+/// A gate on `socket` that answers the one connection a card makes with
+/// `data`, in the ledger's `{"ok":true,"data":…}` line, and then ends, so
+/// that no listener or thread outlives its test's card.
 fn gate(socket: &Path, data: &Value) {
     let listener = UnixListener::bind(socket).unwrap();
     let reply = json!({"ok": true, "data": data}).to_string();
     std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(mut stream) = stream else { return };
-            let mut line = String::new();
-            let _ = BufReader::new(stream.try_clone().unwrap()).read_line(&mut line);
-            let _ = writeln!(stream, "{reply}");
-        }
+        let Ok((mut stream, _)) = listener.accept() else {
+            return;
+        };
+        let mut line = String::new();
+        let _ = BufReader::new(stream.try_clone().unwrap()).read_line(&mut line);
+        let _ = writeln!(stream, "{reply}");
     });
 }
 
@@ -1846,6 +1847,36 @@ fn an_hour_old_credit_reading_is_old_on_the_card_when_the_gate_does_not_answer()
     );
     assert!(line.contains("as of Thu 11:00Z"), "{line}");
     assert!(line.ends_with(" · unreachable now"), "{line}");
+}
+
+#[test]
+fn an_old_no_key_reading_is_still_a_missing_key_and_not_a_balance_of_zero() {
+    // The meter recorded the gate's `unconfigured` reply; the gate is down
+    // when the card runs, so the reading is old and the pool still has no key.
+    let city = CardCity::new();
+    credit(&city, None);
+    let path = city.city.join("state/readings.jsonl");
+    let mut readings = fs::read_to_string(&path).unwrap();
+    readings.push_str(
+        &json!({
+            "at": "2026-11-12T11:00:00Z", "provider": "gemini-api", "meter": "gemini-api",
+            "remaining_micros": 0, "burn_24h_micros": 0, "burn_7d_micros": 0,
+            "daily_rate_micros": 0, "basis": "unconfigured",
+            "assumed_grants": 0, "burn_anomaly": false, "model_drift": [],
+            "gauge_at": "2026-11-12T11:00:00Z",
+        })
+        .to_string(),
+    );
+    readings.push('\n');
+    fs::write(&path, readings).unwrap();
+    let text = successful(city.card(&[]));
+    let line = pool_line(&text, "Gemini API");
+    assert!(
+        line.starts_with("  Gemini API  unconfigured (no key) · as of "),
+        "{line}"
+    );
+    assert!(line.ends_with(" · unreachable now"), "{line}");
+    assert!(!line.contains("left"), "{line}");
 }
 
 #[test]

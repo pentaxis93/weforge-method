@@ -1149,7 +1149,9 @@ mod tests {
             .into();
         let mut live = collect(&receiver, pending, deadline, failure);
         live.sort_by_key(|reading| match reading {
-            Reading::Meter { provider, .. } | Reading::Failure { provider, .. } => provider.clone(),
+            Reading::Meter { provider, .. }
+            | Reading::Failure { provider, .. }
+            | Reading::Credit { provider, .. } => provider.clone(),
         });
         assert_eq!(
             live,

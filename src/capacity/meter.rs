@@ -31,6 +31,7 @@ pub fn meter(table: &Table, city: &Path, env: &Env) -> i32 {
             Reading::Failure {
                 provider, failure, ..
             } => println!("failed: {provider} {failure}"),
+            Reading::Credit { provider, .. } => println!("recorded: {provider}"),
         }
     }
     0

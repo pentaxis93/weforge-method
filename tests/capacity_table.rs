@@ -750,3 +750,114 @@ fn a_table_with_empty_groups_is_still_today_s_shape() {
     assert_eq!(table.shape(), Shape::Groups);
     assert!(table.groups.is_empty());
 }
+
+// ---- The credit reading and its reader (gemini-api-credits, Task 2.1) ----
+
+fn credit(at: Utc) -> Reading {
+    Reading::Credit {
+        at,
+        provider: "gemini-api".into(),
+        meter: "gemini-api".into(),
+        remaining_micros: 40_200_000,
+        burn_24h_micros: 1_200_000,
+        burn_7d_micros: 8_400_000,
+        daily_rate_micros: Some(1_200_000),
+        days_remaining_est: None,
+        anchored_at: Some(Utc(at.0 - 86_400)),
+        basis: "ledger-est".into(),
+        assumed_grants: 0,
+        burn_anomaly: false,
+        model_drift: Vec::new(),
+        gauge_at: Some(at),
+    }
+}
+
+const GEMINI_API: &str = "[providers.gemini-api]\nreader = \"credit-ledger\"\nsocket = \"/run/weforge-gemini/gate.sock\"\nlabel = \"Gemini API\"\n";
+
+/// `table` with the credit provider listed after its last provider.
+fn with_credit_provider(table: &str) -> String {
+    let text = table.replacen(
+        "\n[classes.premium]",
+        &format!("\n{GEMINI_API}\n[classes.premium]"),
+        1,
+    );
+    assert_ne!(text, table);
+    text
+}
+
+#[test]
+fn a_credit_reading_appends_and_loads_equal() {
+    let dir = tempfile::tempdir().unwrap();
+    let now = at("2026-12-18T12:00:00Z");
+    let reading = credit(now);
+    readings::append(dir.path(), std::slice::from_ref(&reading), now).unwrap();
+    assert_eq!(
+        readings::load(dir.path()).unwrap(),
+        std::slice::from_ref(&reading)
+    );
+    assert_eq!(reading.at(), now);
+}
+
+#[test]
+fn a_credit_line_has_remaining_micros_and_basis() {
+    let now = at("2026-12-18T12:00:00Z");
+    let value = serde_json::to_value(credit(now)).unwrap();
+    assert_eq!(value["remaining_micros"], 40_200_000);
+    assert_eq!(value["basis"], "ledger-est");
+    assert!(value.get("percent").is_none() && value.get("failure").is_none());
+    assert_eq!(value["at"], "2026-12-18T12:00:00Z");
+    assert_eq!(value["gauge_at"], "2026-12-18T12:00:00Z");
+    assert_eq!(
+        serde_json::from_value::<Reading>(value).unwrap(),
+        credit(now)
+    );
+}
+
+#[test]
+fn credit_lines_do_not_disturb_meter_and_failure_lines() {
+    let dir = tempfile::tempdir().unwrap();
+    let now = at("2026-12-18T12:00:00Z");
+    let only_old = [meter(now), failure(now.plus(1))];
+    readings::append(dir.path(), &only_old, now.plus(1)).unwrap();
+    assert_eq!(readings::load(dir.path()).unwrap(), only_old);
+
+    let mixed = [meter(now), credit(now.plus(2)), failure(now.plus(3))];
+    let other = tempfile::tempdir().unwrap();
+    readings::append(other.path(), &mixed, now.plus(3)).unwrap();
+    assert_eq!(readings::load(other.path()).unwrap(), mixed);
+}
+
+#[test]
+fn a_credit_provider_loads_in_a_groups_table_and_in_a_policy_table() {
+    for (text, shape) in [(TABLE, Shape::Groups), (POLICY_TABLE, Shape::Policy)] {
+        let table = load_text(&with_credit_provider(text)).unwrap();
+        assert_eq!(table.shape(), shape);
+        let provider = &table.providers["gemini-api"];
+        assert_eq!(provider.reader, "credit-ledger");
+        assert_eq!(
+            provider.socket.as_deref(),
+            Some(Path::new("/run/weforge-gemini/gate.sock"))
+        );
+        assert_eq!(provider.label.as_deref(), Some("Gemini API"));
+        assert!(table.providers["claude"].socket.is_none());
+        assert!(table.providers["claude"].label.is_none());
+    }
+}
+
+#[test]
+fn the_label_of_a_credit_provider_is_optional() {
+    let text = with_credit_provider(TABLE).replace("label = \"Gemini API\"\n", "");
+    let table = load_text(&text).unwrap();
+    assert!(table.providers["gemini-api"].label.is_none());
+}
+
+#[test]
+fn a_credit_ledger_without_a_socket_is_refused() {
+    let text =
+        with_credit_provider(TABLE).replace("socket = \"/run/weforge-gemini/gate.sock\"\n", "");
+    let error = load_text(&text).expect_err("a credit-ledger needs a socket");
+    assert!(
+        error.contains("provider gemini-api: the credit-ledger reader needs a socket"),
+        "{error}"
+    );
+}

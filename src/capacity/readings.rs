@@ -46,12 +46,48 @@ pub enum Reading {
         provider: String,
         failure: String,
     },
+    /// A prepaid credit pool read from a ledger, in millionths of a dollar.
+    /// Last, so that `Meter` and `Failure` are tried first; its own required
+    /// fields, `remaining_micros` and `basis`, keep the three apart.
+    Credit {
+        #[serde(with = "utc")]
+        at: Utc,
+        provider: String,
+        meter: String,
+        remaining_micros: u64,
+        burn_24h_micros: u64,
+        burn_7d_micros: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        daily_rate_micros: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        days_remaining_est: Option<u32>,
+        #[serde(
+            default,
+            with = "optional_utc",
+            skip_serializing_if = "Option::is_none"
+        )]
+        anchored_at: Option<Utc>,
+        /// `"ledger-est"`, `"unconfigured"` or `"exhausted-402"`.
+        basis: String,
+        #[serde(default)]
+        assumed_grants: u32,
+        #[serde(default)]
+        burn_anomaly: bool,
+        #[serde(default)]
+        model_drift: Vec<String>,
+        #[serde(
+            default,
+            with = "optional_utc",
+            skip_serializing_if = "Option::is_none"
+        )]
+        gauge_at: Option<Utc>,
+    },
 }
 
 impl Reading {
     pub fn at(&self) -> Utc {
         match self {
-            Self::Meter { at, .. } | Self::Failure { at, .. } => *at,
+            Self::Meter { at, .. } | Self::Failure { at, .. } | Self::Credit { at, .. } => *at,
         }
     }
 }

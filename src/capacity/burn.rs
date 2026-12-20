@@ -105,7 +105,10 @@ fn rows_by(table: &Table, readings: &[Reading], live: Option<&[Reading]>, now: U
         .iter()
         .filter_map(|reading| {
             let provider = match reading {
-                Reading::Meter { provider, .. } | Reading::Failure { provider, .. } => provider,
+                Reading::Meter { provider, .. }
+                | Reading::Failure { provider, .. }
+                // Task 2.3 gives a credit reading its row.
+                | Reading::Credit { provider, .. } => provider,
             };
             (!table.providers.contains_key(provider)).then_some(provider.as_str())
         })
@@ -331,6 +334,9 @@ fn live_failure(
             provider: owner, ..
         }
         | Reading::Failure {
+            provider: owner, ..
+        }
+        | Reading::Credit {
             provider: owner, ..
         } => owner == provider,
     });
@@ -1248,6 +1254,8 @@ use = "design"
             "codex".into(),
             super::super::table::Provider {
                 reader: "codex-session-files".into(),
+                socket: None,
+                label: None,
             },
         );
         let now = START.plus(5 * DAY);

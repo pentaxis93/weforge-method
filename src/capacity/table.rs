@@ -22,6 +22,12 @@ pub enum Class {
 #[derive(Debug, Deserialize)]
 pub struct Provider {
     pub reader: String,
+    /// The Unix socket of a `credit-ledger` reader's gate.
+    #[serde(default)]
+    pub socket: Option<PathBuf>,
+    /// What the card calls the provider where its name is not enough.
+    #[serde(default)]
+    pub label: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -270,11 +276,16 @@ pub fn load(city: &Path) -> Result<Table, String> {
     for (name, provider) in &table.providers {
         if !matches!(
             provider.reader.as_str(),
-            "claude-oauth-usage" | "codex-session-files" | "agy-usage" | "none"
+            "claude-oauth-usage" | "codex-session-files" | "agy-usage" | "credit-ledger" | "none"
         ) {
             return Err(format!(
                 "unknown reader for provider {name}: {}",
                 provider.reader
+            ));
+        }
+        if provider.reader == "credit-ledger" && provider.socket.is_none() {
+            return Err(format!(
+                "provider {name}: the credit-ledger reader needs a socket"
             ));
         }
     }

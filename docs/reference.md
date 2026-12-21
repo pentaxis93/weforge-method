@@ -359,8 +359,9 @@ with the host.
 
 Where the liaison keeps a card for the operator's own assistant, it is
 `STATUS.md` at the notebook's root, and the `liaison-card` order mails the
-liaison each morning at 04:30 UTC to rewrite it. The order sends nothing until
-the city turns it on, and the city may move its hour:
+liaison each morning at 04:30 UTC to rewrite it and to check the notebook's
+limits, consolidating where they are passed. The order sends nothing until the
+city turns it on, and the city may move its hour:
 
 ```toml
 [[orders.overrides]]

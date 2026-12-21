@@ -89,6 +89,22 @@ disabled before a city's override could enable it, so the order is turned on by
 its environment, as `benchmark` is. A city may move the hour by overriding the
 order's schedule.
 
+**The same mail asks for the check of the notebook's limits.** The operator
+decided on 2026-12-21 that the morning wake also checks the limits the skill
+states, an index of at most 150 lines and at most fifty notes, and that the
+liaison consolidates when they are passed, since a limit works only where
+something checks it without anyone remembering, and the morning wake always
+happens. The check is a read-only block of the skill, with no machinery of its
+own. It also names a link to a note that is not there and a note that no link
+reaches, which consolidation mends, and gives the date of the last
+consolidation.
+
+**The liaison's prompt says what wakes it.** It takes a turn when the operator
+speaks, when mail arrives, or when a wake it set for itself comes due, as the
+operator decided on 2026-12-21; the prompt no longer says that it does nothing on
+a timer. The city's watching, of builds, deadlines and stuck sessions, stays the
+Mayor's and the watchdog's, and the liaison keeps no clock over the city's work.
+
 ## Consequences
 
 The notebook skill says where the home is, how a save reaches it, what a

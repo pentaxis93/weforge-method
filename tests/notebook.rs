@@ -1190,3 +1190,69 @@ fn the_card_is_no_note_and_its_order_asks_for_it() {
         "the forgetting says what it no longer reaches"
     );
 }
+
+/// The skill's block that checks the notebook's limits.
+fn limits_block() -> String {
+    sh_blocks(&section(&skill(), "Consolidation"))
+        .into_iter()
+        .find(|block| block.contains("within limits"))
+        .expect("consolidation must hold the block that checks the limits")
+}
+
+#[test]
+fn the_limits_check_is_quiet_within_its_limits_and_names_what_passed_them() {
+    let case = Case::new();
+    case.make();
+    let index = fs::read_to_string(case.place().join("index.md")).unwrap();
+    fs::write(
+        case.place().join("index.md"),
+        format!("{index}\n- [Habits](operator/habits.md)\n"),
+    )
+    .unwrap();
+    case.write(
+        "operator/habits.md",
+        "---\nkind: operator\n---\n\nSee [the rhythm](../craft/rhythm.md#now).\n",
+    );
+    case.write("craft/rhythm.md", "A rhythm.\n");
+    case.write("STATUS.md", "# The card\n\n[A missing note](gone.md)\n");
+    case.commit("consolidation: a tidy notebook", PATTERNED);
+
+    let quiet = case.run(&limits_block(), PATTERNED, &[]);
+    assert!(quiet.status.success(), "{}", text(&quiet));
+    let said = String::from_utf8_lossy(&quiet.stdout);
+    assert!(
+        said.contains("within limits: ") && said.contains(" 2 notes"),
+        "the card is no note and its links are not read: {said}"
+    );
+    assert!(said.contains("last consolidation: 2026-11-06"), "{said}");
+    assert_eq!(
+        case.git(&["status", "--porcelain"]),
+        "",
+        "the check writes nothing"
+    );
+
+    let long: String = (0..150).map(|n| format!("line {n}\n")).collect();
+    fs::write(
+        case.place().join("index.md"),
+        format!("{index}{long}- [Habits](operator/habits.md)\n- [Gone](craft/gone.md)\n"),
+    )
+    .unwrap();
+    for n in 0..50 {
+        case.write(&format!("craft/note-{n}.md"), "A note.\n");
+    }
+    let loud = case.run(&limits_block(), PATTERNED, &[]);
+    assert!(loud.status.success(), "{}", text(&loud));
+    let said = String::from_utf8_lossy(&loud.stdout);
+    assert!(said.contains("limit: index.md holds"), "{said}");
+    assert!(
+        said.contains("limit: the notebook holds 52 notes, over fifty"),
+        "{said}"
+    );
+    assert!(
+        said.contains("link: ./index.md links craft/gone.md"),
+        "{said}"
+    );
+    assert!(said.contains("unlinked: ./craft/note-0.md"), "{said}");
+    assert!(!said.contains("unlinked: ./craft/rhythm.md"), "{said}");
+    assert!(!said.contains("within limits"), "{said}");
+}

@@ -405,8 +405,9 @@ lingers in it. What it holds, and when you rewrite it beyond the morning's mail,
 are your charter's.
 
 A city whose liaison keeps a card turns on the pack's `liaison-card` order, which
-mails you each morning to rewrite it, and the mail is that turn's work. Rewrite
-the card and save it under the name `card`. A save that carries a note and the
+mails you each morning to rewrite it and to check the notebook's limits, and the
+mail is that turn's work. Rewrite the card and save it under the name `card`, then
+run the check that [consolidation](#consolidation) gives. A save that carries a note and the
 card together takes the note's name.
 
 ## The ladder
@@ -492,6 +493,47 @@ an earlier version. Commit it as `consolidation`.
 Where consolidation cannot bring the index under its size, say so to the operator:
 either practices are due to become instructions, or the size is wrong. The sizes are
 first values, and the follow-up may change them.
+
+A limit holds only where something checks it without anyone remembering, so the
+morning's mail asks for this check, and you run it then, after the card, and at
+`leave-note`'s pass. It reads the notebook and changes nothing. It counts the
+index's lines and the notes, every Markdown file but the index and the card; it
+names each relative link to a note that is not there and each note no link
+reaches; and it gives the date of the last consolidation:
+
+```sh
+notebook="${WEFORGE_LIAISON_NOTEBOOK:-${XDG_STATE_HOME:-$HOME/.local/state}/weforge-method/$(basename "$GC_CITY_PATH")/liaison-notebook}"
+cd "$notebook" || exit 1
+found=0
+lines=$(wc -l < index.md)
+if [ "$lines" -gt 150 ]; then echo "limit: index.md holds $lines lines, over 150"; found=1; fi
+notes=$(find . -path ./.git -prune -o -type f -name '*.md' ! -path ./index.md ! -path ./STATUS.md -print | sort)
+count=$(printf '%s' "$notes" | grep -c .) || count=0
+if [ "$count" -gt 50 ]; then echo "limit: the notebook holds $count notes, over fifty"; found=1; fi
+linked=''
+for file in ./index.md $notes; do
+  for target in $(grep -o '](\([^)#[:space:]]*\.md\)' "$file" | sed 's/^](//'); do
+    case "$target" in /*|*://*) continue ;; esac
+    path="./$(realpath -m --relative-to=. "$(dirname "$file")/$target")"
+    if [ ! -f "$path" ]; then
+      echo "link: $file links $target, which is not there"; found=1
+    elif [ "$path" != "$file" ]; then
+      linked="$linked $path"
+    fi
+  done
+done
+for note in $notes; do
+  case " $linked " in *" $note "*) ;; *) echo "unlinked: $note"; found=1 ;; esac
+done
+last=$({ if [ -f triggers.log ]; then grep ' consolidation$' triggers.log | cut -c1-10; fi
+  git log --format=%cs --grep='^consolidation:'; } | sort | tail -n 1)
+echo "last consolidation: ${last:-never}"
+if [ "$found" = 0 ]; then echo "within limits: $lines index lines, $count notes"; fi
+```
+
+Where it names a limit passed, consolidate in that turn. Where it names a link to
+nothing or an unlinked note, mend it in that turn or at the consolidation, since a
+note no link reaches is one the index's map has lost.
 
 ## Showing and correcting
 

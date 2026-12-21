@@ -374,7 +374,7 @@ fn the_liaison_card_order_mails_the_liaison_each_morning_once_the_city_turns_it_
             "-s",
             "liaison: rewrite the card",
             "-m",
-            "Rewrite STATUS.md, the card at your notebook's root, for the operator's morning, and save it by weforge-method.notebook under the name card.",
+            "Rewrite STATUS.md, the card at your notebook's root, for the operator's morning, and save it by weforge-method.notebook under the name card. Then check the notebook's limits by the same skill, and consolidate where they are passed.",
         ]
     );
 }

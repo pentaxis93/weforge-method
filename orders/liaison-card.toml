@@ -1,6 +1,7 @@
 # The liaison's card: once a day, mail the liaison to rewrite STATUS.md at its
-# notebook's root and save it by weforge-method.notebook, so that the card is
-# new by the operator's morning without the liaison having to remember. The mail
+# notebook's root and save it by weforge-method.notebook, and to check the
+# notebook's limits, so that the card is new by the operator's morning and a
+# limit is checked without the liaison having to remember. The mail
 # asks for the liaison's turn, and the wake's sweep opens it where the nudge
 # does not. The order does nothing until the city turns it on in city.toml, and
 # the city may move its hour, which is read in UTC:
@@ -19,4 +20,4 @@ trigger = "cron"
 schedule = "30 4 * * *"
 tz = "UTC"
 timeout = "1m"
-exec = '''[ "${WEFORGE_LIAISON_CARD:-}" = on ] || exit 0; gc --city "$GC_CITY_PATH" mail send liaison --from controller --notify --dedup "liaison-card:$(date -u +%F)" -s "liaison: rewrite the card" -m "Rewrite STATUS.md, the card at your notebook's root, for the operator's morning, and save it by weforge-method.notebook under the name card."'''
+exec = '''[ "${WEFORGE_LIAISON_CARD:-}" = on ] || exit 0; gc --city "$GC_CITY_PATH" mail send liaison --from controller --notify --dedup "liaison-card:$(date -u +%F)" -s "liaison: rewrite the card" -m "Rewrite STATUS.md, the card at your notebook's root, for the operator's morning, and save it by weforge-method.notebook under the name card. Then check the notebook's limits by the same skill, and consolidate where they are passed."'''

@@ -1,6 +1,6 @@
 ---
 name: harnesses
-description: Use when about to run a coding harness's own CLI, agy (the Antigravity CLI, the city's Gemini harness), codex or claude, from a session or a script, such as a print-mode review by a model of another family or a run that writes code; when choosing such a run's model or effort; when a run of one did not do what was expected; and when a session learns something about one of them that the next session to run it needs.
+description: Use when about to run a coding harness's own CLI, agy (the Antigravity CLI, the city's Gemini harness), codex or claude, or a call to the paid Gemini API through weforge-gemini, from a session or a script, such as a print-mode review by a model of another family or a run that writes code; when choosing such a run's model or effort; when a run of one did not do what was expected; and when a session learns something about one of them that the next session to run it needs.
 ---
 
 # Harnesses
@@ -13,13 +13,17 @@ review in print mode, unattended and read-only, and sometimes a run that writes
 code. Each harness has its own ways, and some of them fail quietly: a run takes
 another model than the one named, refuses a flag and prints nothing a script
 would notice, or waits for input that never comes. This skill keeps what the
-city has learned about running them, one file to a harness:
+city has learned about running them, one file to a harness, and one for the
+paid Gemini API's gate, which is not a harness Gas City starts but is reached
+by a command a session runs:
 
 - [agy](agy.md), the Antigravity CLI.
 - [codex](codex.md), the Codex CLI.
 - [claude](claude.md), the Claude Code CLI.
+- [gemini-api](gemini-api.md), the paid Gemini API's gate on Babbie.
 
-Before a run, read the file of the harness it uses, whole.
+Before a run, read the file of the harness it uses, whole, and before a call
+through the paid Gemini API, `gemini-api.md`.
 
 ## Every run
 

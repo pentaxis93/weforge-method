@@ -803,3 +803,40 @@ fn agy_runs_protect_the_sign_in_and_verify_the_model() {
         assert!(agy.contains(rule), "agy.md lacks {rule}");
     }
 }
+
+#[test]
+fn the_gemini_api_note_is_listed_and_gives_the_route_for_scripts_and_hands() {
+    let skill = squashed(&skill("harnesses"));
+    assert!(
+        skill.contains("- [gemini-api](gemini-api.md), the paid Gemini API's gate on Babbie."),
+        "harnesses must list gemini-api.md"
+    );
+    let path = Path::new(ROOT).join("skills/harnesses/gemini-api.md");
+    let note = squashed(&fs::read_to_string(&path).expect("skills/harnesses/gemini-api.md"));
+    for fact in [
+        "not a harness Gas City starts",
+        "weforge-gemini generate",
+        "--receipt",
+        "model_version",
+        "exit status 3",
+        "~/acts/gemini-api-resume.sh",
+        "text only",
+        "2026-12-05",
+        "latest version",
+    ] {
+        assert!(note.contains(fact), "gemini-api.md must say: {fact}");
+    }
+    // Its commands run weforge-gemini, not a harness, so the harness-run rule
+    // reads none of them as a run, and the note gives at least one command.
+    let blocks = fenced_blocks(&fs::read_to_string(&path).unwrap());
+    assert!(
+        blocks.iter().any(|b| b.contains("weforge-gemini generate")),
+        "gemini-api.md gives a fenced weforge-gemini command"
+    );
+    assert!(
+        harness_runs()
+            .iter()
+            .all(|(file, _)| !file.ends_with("gemini-api.md")),
+        "the harness-run rule must not read a weforge-gemini command as a run"
+    );
+}

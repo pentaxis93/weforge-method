@@ -95,8 +95,12 @@ change of the answer can never pass as a quiet one. A consumer of the card's
 JSON that selects rows by `kind` gets a credit row for a pool from its first
 run.
 
-Which repository decides the answer's fields is not yet recorded in
-weforge-commons, which holds the decisions that bind more than one WeForge
-repository. A record there, proposed from this one, is the work that brings
-the repository into line; until it is merged this record is the pack's side
-alone.
+The status exchange and the answer's fields bind the gate's repository and this
+one, so they are recorded in weforge-commons, which holds the decisions that
+bind more than one WeForge repository: ADR 0043, "A credit gate's status answer
+carries its estimate under one of three bases, as the capacity meter reads it"
+(`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`,
+`docs/adr/0043-a-credit-gate-s-status-answer-carries-its-estimate-under-one-of-three-bases-as-the-capacity-meter-reads-it.md`,
+accepted in commit `7f668a3ec15d040f41ab52b67a5bc1bc356b199b`). This record
+decides the meter's side, and a change to the answer's fields is made there
+first.

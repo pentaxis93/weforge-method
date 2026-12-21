@@ -141,22 +141,8 @@ fn credit(
     stream
         .write_all(b"{\"op\":\"status\"}\n")
         .map_err(socket_failure)?;
-    let mut answer = Vec::new();
-    let mut chunk = [0u8; 4096];
-    while !answer.contains(&b'\n') && answer.len() < CREDIT_ANSWER_LIMIT {
-        stream
-            .set_read_timeout(Some(time_to(deadline)?))
-            .map_err(|_| Failure::Unreachable)?;
-        match stream.read(&mut chunk).map_err(socket_failure)? {
-            0 => break,
-            n => answer.extend_from_slice(&chunk[..n]),
-        }
-    }
-    let line = answer
-        .split(|byte| *byte == b'\n')
-        .next()
-        .unwrap_or_default();
-    let reply: Value = serde_json::from_slice(line).map_err(|_| Failure::Shape)?;
+    let line = read_answer(&mut stream, deadline)?;
+    let reply: Value = serde_json::from_slice(&line).map_err(|_| Failure::Shape)?;
     if reply["ok"] != Value::Bool(true) {
         return Err(Failure::Shape);
     }
@@ -187,6 +173,37 @@ fn credit(
         model_drift: status.model_drift,
         gauge_at: Some(answered(env, now)),
     }])
+}
+
+/// Read a gate's answer line from `stream` by `deadline`: up to the first
+/// newline, or to the end of the stream if it closes first. The answer,
+/// newline included, may hold `CREDIT_ANSWER_LIMIT` bytes and no more: each
+/// read is cut to what is left of that, and a gate that fills it without
+/// ending its line is not answering with a status, so that is `shape`.
+fn read_answer(stream: &mut UnixStream, deadline: Instant) -> Result<Vec<u8>, Failure> {
+    let mut answer = Vec::new();
+    let mut chunk = [0u8; 4096];
+    while !answer.contains(&b'\n') {
+        let room = CREDIT_ANSWER_LIMIT - answer.len();
+        if room == 0 {
+            return Err(Failure::Shape);
+        }
+        stream
+            .set_read_timeout(Some(time_to(deadline)?))
+            .map_err(|_| Failure::Unreachable)?;
+        let take = room.min(chunk.len());
+        match stream.read(&mut chunk[..take]).map_err(socket_failure)? {
+            0 => break,
+            n => answer.extend_from_slice(&chunk[..n]),
+        }
+    }
+    answer.truncate(
+        answer
+            .iter()
+            .position(|b| *b == b'\n')
+            .unwrap_or(answer.len()),
+    );
+    Ok(answer)
 }
 
 /// Connect to `socket` by `deadline`. The standard library has no connect
@@ -835,6 +852,55 @@ mod tests {
         assert!(
             listener.accept().is_err(),
             "the abandoned attempt connected after its deadline"
+        );
+    }
+
+    /// A gate that answers with `bytes` and holds the connection open, and
+    /// the reader's end of it. The first byte goes alone, so that the reader's
+    /// reads are not aligned to the bound.
+    fn answering(bytes: Vec<u8>) -> (UnixStream, thread::JoinHandle<UnixStream>) {
+        let (reader, mut gate) = UnixStream::pair().unwrap();
+        let writer = thread::spawn(move || {
+            gate.write_all(&bytes[..1]).unwrap();
+            thread::sleep(Duration::from_millis(50));
+            gate.write_all(&bytes[1..]).unwrap();
+            gate
+        });
+        (reader, writer)
+    }
+
+    #[test]
+    fn an_answer_line_may_fill_the_bound_and_no_more() {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        // The longest answer the bound allows: the line and its newline hold
+        // exactly the bound.
+        let mut longest = vec![b' '; CREDIT_ANSWER_LIMIT - 1];
+        longest.push(b'\n');
+        let (mut reader, gate) = answering(longest);
+        let line = read_answer(&mut reader, deadline).unwrap();
+        assert_eq!(line.len(), CREDIT_ANSWER_LIMIT - 1);
+        drop(gate.join().unwrap());
+        // One byte more, and the reader has the bound's worth with no end of
+        // line: it takes no more than the bound and calls the answer no status.
+        let mut over = vec![b' '; CREDIT_ANSWER_LIMIT];
+        over.push(b'\n');
+        let (mut reader, gate) = answering(over);
+        assert_eq!(read_answer(&mut reader, deadline), Err(Failure::Shape));
+        let gate = gate.join().unwrap();
+        gate.shutdown(std::net::Shutdown::Write).unwrap();
+        let mut rest = Vec::new();
+        reader.read_to_end(&mut rest).unwrap();
+        assert_eq!(rest, b"\n", "the reader took bytes past the bound");
+    }
+
+    #[test]
+    fn an_answer_that_ends_with_the_stream_is_read_to_its_end() {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let (mut reader, gate) = answering(b"{\"ok\":true}".to_vec());
+        drop(gate.join().unwrap());
+        assert_eq!(
+            read_answer(&mut reader, deadline).unwrap(),
+            b"{\"ok\":true}"
         );
     }
 

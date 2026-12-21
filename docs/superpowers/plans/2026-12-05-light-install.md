@@ -56,12 +56,25 @@ What the cut did to this plan:
   hosting work. The feature has no deploy of its own: standing a city up on
   the hosting is the milestone's act.
 
-Two questions are open with the operator, through the liaison, and the plan
-builds nothing that either answer would undo: (a) whether the operator's
-main city on the hosting keeps Babbie's Radicle node or gets a node unit of
-its own, which would bring back the node's unit the old Task 3.2 wrote; and
-(b) whether a client's city that leaves the hosting is owed a handover,
-which would reuse the old Part 5's design.
+The cut's two questions were answered by the liaison on its own judgment
+on 2026-12-21 at 21:08Z, with reasons on the change's epic; the operator
+may still correct either, and the plan builds nothing that a correction
+would undo:
+
+- **(a) The main city's Radicle node** is an engineering choice, Babbie's
+  node for the one city that builds to Radicle against a node held in the
+  city's own account, made by whoever builds the main city's move, from the
+  live system, when that work is planned. The node unit the old Task 3.2
+  wrote is not kept on this question's account; if the move's design wants
+  it, it is built then.
+- **(b) A client's city that leaves the hosting is owed a handover** of what
+  lives only on the hosting: the city's state, its configuration and its
+  pack. Its code is already on the client's own GitHub. The old Part 5's
+  handover design, in this file's history at the commit before the cut, is
+  reused for it when the first client's leaving is near, and is not built
+  before then. Task 3.1's mark of what a city's account keeps is what that
+  handover will read. The hosting's legal session may shape what the service
+  promises.
 
 **Goal:** a city is stood up for a named person in an account of its own on
 WeForge's hosting, a NixOS machine that WeForge runs, by declaring it in the
@@ -210,8 +223,9 @@ every brief can carry them.
   rebuild never replaces one the city's owner changed.
 - **Radicle is not in a hosted city's account for now.** A client's city
   builds to GitHub (weforge-commons ADR 0046). Whether the operator's own
-  city keeps Babbie's node or gets a node unit of its own is question (a)
-  of the cut, and nothing here forecloses either.
+  city keeps Babbie's node or gets a node unit of its own is decided by
+  whoever builds that city's move, as question (a) of the cut was answered,
+  and nothing here forecloses either.
 
 ### Gas City (trial and source, 2026-12-05)
 
@@ -1267,10 +1281,11 @@ Within the cut and the Decisions above:
   heavy job under the host's lock.
 - **Standing the first city up**, the milestone's act, and naming its record
   in Task 5.2's charge.
-- **The two open questions of the cut**, (a) Babbie's node or a node unit of
-  the operator's city's own, and (b) a handover for a client's city that
-  leaves the hosting, which reach this plan only as an amendment if the
-  operator's answer brings either back.
+- **The cut's two answered questions**, which reach this plan again only as
+  an amendment if the operator corrects the liaison's answers: (a) the main
+  city's Radicle node is left to the work that builds its move; and (b) the
+  handover owed to a client's city that leaves is charged, from the old
+  Part 5's design, when the first client's leaving is near.
 - **The record numbers** in weforge-method's series, where another feature
   takes the next free one first.
 - **The plan's rig**, `/var/mnt/scratch/light-install/trial/`, and the

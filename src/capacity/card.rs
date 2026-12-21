@@ -417,7 +417,7 @@ pub fn json(card: &Card) -> Value {
                 let has_own_allowance = row.within.is_none();
                 let mut burn = json!({
                     "label": row.label,
-                    "kind": if row.credit.is_some() { "credit" } else { "window" },
+                    "kind": if row.is_credit { "credit" } else { "window" },
                     "meter": row.meter,
                     "state": state,
                     "percent": row.percent,

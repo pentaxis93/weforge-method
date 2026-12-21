@@ -6,6 +6,8 @@ use std::fs;
 use std::io::{self, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+use std::thread;
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
@@ -92,8 +94,10 @@ const CREDIT_BOUND: Duration = Duration::from_secs(2);
 const CREDIT_ANSWER_LIMIT: usize = 64 * 1024;
 
 /// What a credit gate's `status` answer carries for the reading: the fields
-/// of `Reading::Credit` other than the ones the reader fills itself. Any other
-/// field of the answer is ignored.
+/// of `Reading::Credit` other than the ones the reader fills itself. The rate,
+/// the days left and the anchor may be absent, as a gate with no history gives
+/// them; the others drive the wake's transitions, so an answer without one is
+/// not a status. Any other field of the answer is ignored.
 #[derive(Deserialize)]
 struct CreditStatus {
     remaining_micros: u64,
@@ -103,11 +107,8 @@ struct CreditStatus {
     days_remaining_est: Option<u32>,
     anchored_at: Option<String>,
     basis: String,
-    #[serde(default)]
     assumed_grants: u32,
-    #[serde(default)]
     burn_anomaly: bool,
-    #[serde(default)]
     model_drift: Vec<String>,
 }
 
@@ -123,10 +124,10 @@ fn credit(
 ) -> Result<Vec<Reading>, Failure> {
     in_time(until)?;
     let socket = socket.ok_or(Failure::Unreachable)?;
-    // One bound covers the connection's whole exchange; a socket timeout of
-    // zero is invalid, so none is set with no time left.
+    // One bound covers the connection and its whole exchange; a socket
+    // timeout of zero is invalid, so none is set with no time left.
     let deadline = Instant::now() + CREDIT_BOUND.min(left(until));
-    let mut stream = UnixStream::connect(socket).map_err(|_| Failure::Unreachable)?;
+    let mut stream = connect_by(socket, deadline)?;
     stream
         .set_write_timeout(Some(time_to(deadline)?))
         .map_err(|_| Failure::Unreachable)?;
@@ -174,6 +175,24 @@ fn credit(
         model_drift: status.model_drift,
         gauge_at: Some(answered(env, now)),
     }])
+}
+
+/// Connect to `socket` by `deadline`. The standard library has no connect
+/// with a bound, and a gate whose queue of waiting connections is full blocks
+/// the call until it takes one, so the call is made on a thread this waits
+/// for: a connection that does not come in time is a timeout, an absent or
+/// refused socket is unreachable. The thread ends when its call does, and
+/// closes any connection it then holds.
+fn connect_by(socket: &Path, deadline: Instant) -> Result<UnixStream, Failure> {
+    let (sender, receiver) = mpsc::channel();
+    let socket = socket.to_owned();
+    thread::spawn(move || {
+        let _ = sender.send(UnixStream::connect(socket));
+    });
+    match receiver.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+        Ok(connected) => connected.map_err(|_| Failure::Unreachable),
+        Err(_) => Err(Failure::Timeout),
+    }
 }
 
 /// The time to `deadline`, for a socket timeout, which cannot be zero: where

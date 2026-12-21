@@ -90,6 +90,9 @@ pub struct Row {
     pub failure: Option<Failure>,
     /// The figures of a credit pool's row, which has no percent or window.
     pub credit: Option<CreditBurn>,
+    /// The row is a credit pool's, whether or not a reading gave it figures:
+    /// a pool the gate has not yet answered is still a pool.
+    pub is_credit: bool,
 }
 
 /// Return each observed meter and a fallback for a provider with no readings.
@@ -326,6 +329,7 @@ fn empty_row(meter: &str) -> Row {
         as_of: None,
         failure: None,
         credit: None,
+        is_credit: false,
     }
 }
 
@@ -344,6 +348,7 @@ fn credit_row(
     now: Utc,
 ) -> Row {
     let mut row = empty_row(provider);
+    row.is_credit = true;
     let newest = readings
         .iter()
         .enumerate()

@@ -1766,6 +1766,18 @@ fn a_gate_that_is_down_with_no_reading_in_the_record_is_missing() {
 }
 
 #[test]
+fn a_credit_pool_the_gate_has_never_answered_is_a_credit_row_in_the_json() {
+    let city = CardCity::new();
+    credit(&city, None);
+    let data = card_json(&city);
+    let row = json_burn_row(&data, "gemini-api");
+    assert_eq!(row["kind"], "credit");
+    assert_eq!(row["state"], "missing");
+    assert_eq!(row["failure"]["kind"], "unreachable");
+    assert!(row["credit"].is_null(), "{row}");
+}
+
+#[test]
 fn the_tables_label_names_the_credit_row_and_pads_the_others_to_it() {
     let city = CardCity::new();
     let socket = credit(&city, Some("Gemini credit"));

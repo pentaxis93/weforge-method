@@ -953,6 +953,63 @@ fn a_credit_gate_that_never_answers_is_a_timeout_within_the_bound() {
     assert!(took < Duration::from_secs(6), "{took:?}");
 }
 
+/// A gate whose queue of waiting connections is full and which never takes
+/// one: the connections held in the queue come back with the listener. The
+/// listener's backlog is lowered to zero so that one connection fills it.
+fn full_gate(socket: &Path) -> (UnixListener, Vec<std::os::fd::OwnedFd>) {
+    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+    let listener = UnixListener::bind(socket).unwrap();
+    // SAFETY: the descriptor is the listener's own, which stays open.
+    assert_eq!(unsafe { libc::listen(listener.as_raw_fd(), 0) }, 0);
+    let mut address: libc::sockaddr_un = unsafe { std::mem::zeroed() };
+    address.sun_family = libc::AF_UNIX as libc::sa_family_t;
+    for (slot, byte) in address
+        .sun_path
+        .iter_mut()
+        .zip(socket.as_os_str().as_encoded_bytes())
+    {
+        *slot = *byte as libc::c_char;
+    }
+    let mut fillers = Vec::new();
+    loop {
+        // SAFETY: plain socket calls; the descriptor is owned at once.
+        let fd = unsafe { libc::socket(libc::AF_UNIX, libc::SOCK_STREAM | libc::SOCK_NONBLOCK, 0) };
+        assert!(fd >= 0);
+        let fd = unsafe { OwnedFd::from_raw_fd(fd) };
+        let connected = unsafe {
+            libc::connect(
+                fd.as_raw_fd(),
+                (&raw const address).cast(),
+                std::mem::size_of::<libc::sockaddr_un>() as libc::socklen_t,
+            )
+        };
+        if connected != 0 {
+            // The queue is full: this connection would have to wait.
+            return (listener, fillers);
+        }
+        fillers.push(fd);
+        assert!(fillers.len() < 1024, "the queue never filled");
+    }
+}
+
+#[test]
+fn a_credit_gate_that_cannot_take_a_connection_is_a_timeout_within_the_bound() {
+    let mut t = MeterTest::new("none", "none");
+    let socket = t.credit();
+    let _full = full_gate(&socket);
+    let started = Instant::now();
+    let output = t.run();
+    let took = started.elapsed();
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(output.stdout, b"failed: gemini-api timeout\n");
+    assert_eq!(
+        t.readings(),
+        vec![json!({"at": NOW, "provider": "gemini-api", "failure": "timeout"})]
+    );
+    assert!(took >= Duration::from_secs(2), "{took:?}");
+    assert!(took < Duration::from_secs(6), "{took:?}");
+}
+
 #[test]
 fn a_credit_answer_that_is_not_a_status_is_shape() {
     let status = credit_status("ledger-est");
@@ -962,12 +1019,22 @@ fn a_credit_answer_that_is_not_a_status_is_shape() {
     no_basis["data"].as_object_mut().unwrap().remove("basis");
     let mut no_ok = status.clone();
     no_ok.as_object_mut().unwrap().remove("ok");
+    // The fields that drive the wake's transitions are the gate's to give: a
+    // reply without one is not a status, and no default stands in for it.
+    let without = |field: &str| {
+        let mut reply = status.clone();
+        reply["data"].as_object_mut().unwrap().remove(field);
+        reply
+    };
     for reply in [
         json!("this is not json"),
         json!({"ok": false, "error": {"code": "no-key"}}),
         no_ok,
         wrong_type,
         no_basis,
+        without("assumed_grants"),
+        without("burn_anomaly"),
+        without("model_drift"),
         json!({"ok": true}),
     ] {
         let text = match &reply {

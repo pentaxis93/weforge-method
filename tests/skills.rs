@@ -603,8 +603,8 @@ fn fenced_blocks(text: &str) -> Vec<String> {
 
 /// The shell commands of a block that run a harness: a line is cut at `;`,
 /// `&` and `|` outside quotes, and a comment is dropped; a command runs a
-/// harness wherever `agy` or `codex exec` stands in it, behind `timeout` or
-/// `env` too.
+/// harness wherever `agy`, `codex exec`, `claude` with `-p` or `--print`, or
+/// the policy's `policy run` stands in it, behind `timeout` or `env` too.
 fn harness_commands(path: &Path, block: &str, runs: &mut Vec<(String, String)>) {
     for line in block.replace("\\\n", " ").lines() {
         let mut commands = vec![String::new()];
@@ -635,7 +635,10 @@ fn harness_commands(path: &Path, block: &str, runs: &mut Vec<(String, String)>) 
             let command = squashed(&command);
             let words: Vec<&str> = command.split_whitespace().collect();
             let runs_harness = words.iter().enumerate().any(|(at, word)| {
-                *word == "agy" || (*word == "codex" && words.get(at + 1) == Some(&"exec"))
+                *word == "agy"
+                    || (*word == "codex" && words.get(at + 1) == Some(&"exec"))
+                    || (*word == "claude" && (words.contains(&"-p") || words.contains(&"--print")))
+                    || (*word == "policy" && words.get(at + 1) == Some(&"run"))
             });
             if runs_harness {
                 runs.push((path.display().to_string(), command));
@@ -684,8 +687,9 @@ fn every_harness_run_the_skill_gives_ends_its_stdin_and_its_prompt_last() {
     let runs = harness_runs();
     assert!(
         runs.iter().any(|(_, c)| c.starts_with("agy "))
-            && runs.iter().any(|(_, c)| c.starts_with("codex exec")),
-        "the harnesses skill gives a run of agy and of codex"
+            && runs.iter().any(|(_, c)| c.starts_with("codex exec"))
+            && runs.iter().any(|(_, c)| c.starts_with("claude ")),
+        "the harnesses skill gives a run of agy, of codex and of claude"
     );
     for (file, command) in runs {
         assert!(
@@ -700,13 +704,42 @@ fn every_harness_run_the_skill_gives_ends_its_stdin_and_its_prompt_last() {
                 "{file}: agy's -p must come last, with its prompt: {command}"
             );
         }
+        if words.contains(&"claude") {
+            // claude's tool lists take every word up to the next flag.
+            for list in [
+                "--disallowedTools",
+                "--disallowed-tools",
+                "--allowedTools",
+                "--allowed-tools",
+                "--tools",
+            ] {
+                assert!(
+                    !words.contains(&list),
+                    "{file}: join {list} to its list with '=': {command}"
+                );
+            }
+        }
+        if !words.contains(&"agy") {
+            // The prompt stands alone, last, where no flag can take it: the
+            // word before it is no flag, the end of the flags (`--`), or a
+            // flag with its value attached.
+            let before = words.len().checked_sub(3).map(|at| words[at]);
+            assert!(
+                words.len() >= 3
+                    && words[words.len() - 2] == "\"$PROMPT\""
+                    && before.is_some_and(|word| {
+                        !word.starts_with('-') || word == "--" || word.contains('=')
+                    }),
+                "{file}: the prompt must be the last argument: {command}"
+            );
+        }
     }
 }
 
 #[test]
 fn harnesses_says_an_orchestrators_settings_take_display_names() {
     let skill = squashed(&skill("harnesses"));
-    for file in ["agy.md", "codex.md"] {
+    for file in ["agy.md", "codex.md", "claude.md"] {
         assert!(
             skill.contains(&format!("]({file})")),
             "harnesses must list {file}"
@@ -717,9 +750,41 @@ fn harnesses_says_an_orchestrators_settings_take_display_names() {
     for required in [
         "The values are display names as `agy models` prints them",
         "`--effort` is refused for an orchestrator",
-        "Given a slug there, a run took Gemini 4 Neon (High) without complaint.",
+        "Given a slug there, a run took Gemini 4 Neon (High) without complaint",
+        "Copy a display name from `agy models` on the day of the run.",
     ] {
         assert!(agy.contains(required), "agy.md must say: {required}");
+    }
+}
+
+#[test]
+fn harnesses_keeps_the_traps_sessions_kept_refiling() {
+    let read = |file: &str| {
+        squashed(&fs::read_to_string(Path::new(ROOT).join("skills/harnesses").join(file)).unwrap())
+    };
+    let (skill, agy, codex, claude) = (
+        read("SKILL.md"),
+        read("agy.md"),
+        read("codex.md"),
+        read("claude.md"),
+    );
+    for (text, file, rule) in [
+        (&skill, "SKILL.md", "Never wait with `while pgrep -f"),
+        (
+            &agy,
+            "agy.md",
+            "`--print-timeout` takes a duration with its unit",
+        ),
+        (&agy, "agy.md", "missing unit in duration"),
+        (&codex, "codex.md", "`-s workspace-write`"),
+        (&codex, "codex.md", "Name both on every run"),
+        (
+            &claude,
+            "claude.md",
+            "--disallowedTools=Edit,Write,NotebookEdit",
+        ),
+    ] {
+        assert!(text.contains(rule), "{file} lacks {rule}");
     }
 }
 

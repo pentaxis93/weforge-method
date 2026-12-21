@@ -16,7 +16,7 @@ projects, and one that any documentation work can use
 | `weforge-method.leave-note` | `/weforge-method.leave-note` | Make the liaison's conversation ready to be left by recording what matters and capturing what is still in motion |
 | `weforge-method.fresh-start` | `/weforge-method.fresh-start` | Restart the liaison at an item boundary, by its choice or the operator's call |
 | `weforge-method.handover` | found by its description | Write a change's handover, whether as the liaison or the Mayor |
-| `weforge-method.harnesses` | found by its description | Run a coding harness's CLI, agy or codex, with the model and effort meant, and keep what is learned about it |
+| `weforge-method.harnesses` | found by its description | Run a coding harness's CLI, agy, codex or claude, with the model and effort meant, and keep what is learned about it |
 | `weforge-method.derivation` | found by its description | Derive a design whose principles are settled in one pass, review its spec by another family, and approve it; the method's one text, which whatever carries a design to its designer is to carry whole |
 | `weforge-method.packet` | found by its description | Cut a packet for a design or formulation outside the city's host, and count its misses |
 

@@ -1,29 +1,58 @@
 # agy, the Antigravity CLI
 
-Checked on agy 1.5.20 on Babbie, 2026-12-03, unless a fact says otherwise. The
-pack's build turns off agy's own updates (`AGY_CLI_DISABLE_AUTO_UPDATE`), so
-the version moves only with the pack. agy keeps its state under
-`~/.gemini/antigravity-cli/`: `settings.json` holds the saved settings,
-`brain/<conversation id>/` each conversation's artifacts and transcript, and
-`cli.log` links to the latest run's log.
+The facts here were checked on agy 1.5.20 on Babbie, each on the date it
+gives; a fact marked as reported rests on the session named and has not been
+checked again. The pack's build turns off agy's own updates
+(`AGY_CLI_DISABLE_AUTO_UPDATE`), so the version moves only with the pack. agy
+keeps its state under `~/.gemini/antigravity-cli/`: `settings.json` holds the
+saved settings, `brain/<conversation id>/` each conversation's artifacts and
+transcript, and `cli.log` links to the latest run's log.
 
-## Before a city run on Babbie
+## Before a run on Babbie
 
-Use the host's `agy` wrapper. It sets `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true`
-for every run, including a review. Keep that setting if invoking the binary
-directly. A session can lack a keyring service. On 1.5.20 a token refresh
-in such a session on 2026-12-07 failed to save to the keyring and emptied
-the shared sign-in file. File storage lets the session save its refresh.
+Use the host's `agy` wrapper, which the nix-config builds. It sets
+`AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true` for every run, a review included; keep
+that setting when invoking the binary directly or on another host. Babbie has
+no keyring service, and on 2026-12-07 a print run that refreshed the hourly
+access token failed to save it to the keyring and emptied the shared sign-in
+file to `{"token":null}`. Every agy process was then signed out
+("not authenticated, trying silent auth") until the operator signed in again,
+which only a person can do. File storage lets the run save its refresh; the
+log says "Using file-based token storage because
+AGY_CLI_FORCE_FILE_TOKEN_STORAGE is set". Before a long run, check that the
+sign-in is there:
 
-Never start a second Remote Control server. Even `serve --help` starts one
-on 1.5.20. Use `agy help remote-control` for help.
+```sh
+wc -c ~/.gemini/antigravity-cli/antigravity-oauth-token
+```
+
+Fourteen bytes, the emptied file, is the signed-out state seen on 2026-12-07;
+a run still reads its answer's `status` rather than trust the size alone.
+
+A plugin's sign-in is shared the same way, and its refresh token rotates, as
+circle-model reported on 2026-12-07: when two agy processes hold one plugin
+connection, as a circle and a print run might, the one that refreshes second
+gets `invalid_grant`, and agy drops the shared entry from `plugin-secrets.json`,
+which signs every process out of that plugin. Never start a second agy that
+holds a connection an open circle uses.
+
+Never start a second Remote Control server. The daemon already serves the
+operator's instance, and a second server beside it flaps the connection. Even
+`agy remote-control serve --help` starts one, since `serve` takes no flags; use
+`agy help remote-control` for help. A global flag goes before the subcommand,
+as the daemon's own unit runs `agy --model <slug> remote-control serve`.
 
 ## A print-mode run
 
+The example names the model by the display names `agy models` printed on
+2026-12-21; those names have not yet been checked in the planner and executor
+keys, as [the planner and executor](#an-orchestrators-planner-and-executor)
+says, so read the first such run's transcript before relying on its effort.
+
 ```sh
-agy --mode plan --output-format json \
+agy --mode plan --output-format json --print-timeout 40m \
   --model gemini-pro-orchestrator-neon \
-  --settings '{"orchestrator":{"planner":"Gemini 4 Neon (High)","executor":"Gemini 4 Hydrogen (High)"}}' \
+  --settings '{"orchestrator":{"planner":"Gemini Neon (High)","executor":"Gemini Hydrogen (High)"}}' \
   -p "$PROMPT" </dev/null
 ```
 
@@ -35,19 +64,28 @@ agy --mode plan --output-format json \
 - `-p` takes the word after it as its prompt, so give it last, with the prompt.
   `agy -p --mode plan "$PROMPT"` is refused with exit status 2, since `-p` took
   `--mode` for its prompt.
+- `--print-timeout` takes a duration with its unit, as `40m`, `20m` or
+  `1400s`; its default, `0s`, waits until the turn completes. A bare number is
+  refused before any turn: on 2026-12-21, `--print-timeout 1200` exited 2 with
+  `invalid value "1200" for flag -print-timeout: time: missing unit in
+  duration "1200"` and the usage on standard error, and nothing on standard
+  output. One report of 2026-12-18 saw a bare number exit 0 without running.
+  A script therefore takes a run's `response` only from a JSON object on
+  standard output whose `status` is `SUCCESS`, and treats an empty output or
+  `ERROR` as a failed run, whatever the exit status.
 - `--mode plan` tells the agent to plan and to change nothing without the
   user's approval, which never comes in print mode; it is an instruction, not a
   sandbox, and the runs checked changed no file. The agent may answer with a
   plan written under `brain/<conversation id>/`, which `response` then links,
   rather than in `response` itself.
 - Leave slash-command expansion enabled for a read-only review in plan mode.
-  In a 2026-12-15 run on Babbie, agy 1.5.20 warned on stderr that `--mode plan`
-  has no effect when `--disable-slash-commands` is set.
+  On 2026-12-15, agy warned on stderr that `--mode plan` has no effect when
+  `--disable-slash-commands` is set.
 - `--output-format json` prints one object: `conversation_id`, `status`
   (`SUCCESS` or `ERROR`, with `error`), `response`, `duration_seconds`,
-  `num_turns` and `usage`, the token counts.
-- `--print-timeout` bounds the run; its default, `0`, waits until the turn
-  completes.
+  `num_turns` and `usage`, the token counts. A run refused for quota answers
+  `ERROR` with "Individual quota reached ... Resets in 16h10m7s." and exits 3
+  (2026-12-21).
 - agy did not wait on an open stdin in print mode; give it `</dev/null` all the
   same, as every harness run.
 - A print-mode run in a folder agy does not trust neither asks nor records
@@ -58,30 +96,57 @@ agy --mode plan --output-format json \
 ## Models
 
 `agy models` lists each model's slug and display name. Choose the model and
-effort for the kind of work from the city's `capacity.toml`, as the
-operator decided on 2026-12-13. For Gemini reviews, use Orchestrator (Neon).
-It counts as heavyweight until Gemini has a place in the city's tiers.
-Other print runs use the model their kind takes, including lighter models
-for indexing and cataloging. Pass the selected model explicitly, so the run
-does not take Babbie's saved default.
+effort for the kind of work from the city's `capacity.toml`, as the operator
+decided on 2026-12-13. For Gemini reviews, use Orchestrator (Neon); it counts
+as heavyweight until Gemini has a place in the city's tiers. Other print runs
+use the model their kind takes, including lighter models for indexing and
+cataloging.
+
+Name the model on every run. The saved default in `settings.json` is the
+operator's, set for their own work, and moves without the city's knowledge: it
+was Gemini 4 Hydrogen (Medium) on 2026-12-07 and Claude Opus 5.5 (High) on
+2026-12-21, when a run that named no model would have reviewed on Claude. A
+named model held, and left `settings.json` byte-identical (2026-12-07).
 
 The two ways of naming a model take different names:
 
 - `--model` takes the slug, as in `--model gemini-pro-orchestrator-neon`.
 - The `model` key of `settings.json`, and so of `--settings`, takes the display
-  name, as in `"Orchestrator (Neon)"` or `"Gemini 4 Neon (Low)"`. Given a slug
-  there, a run took Gemini 4 Neon (High) without complaint.
+  name, as in `"Orchestrator (Neon)"` or `"Gemini Neon (Low)"`. Given a slug
+  there, a run took Gemini 4 Neon (High) without complaint (2026-12-03).
 
-A single model's effort is part of its slug: `gemini-4-neon-low` is Gemini 4
-Neon at low effort. `--effort` sets it for a run given the model's base, as in
+The display names changed between 2026-12-03 and 2026-12-21, while the slugs
+stayed: `agy models` printed `Gemini 4 Neon (High)` then and prints
+`Gemini Neon (High)` now. An old name is still taken, without complaint and
+not always as meant: on 2026-12-21 `--settings '{"model":"Gemini 4 Neon
+(XHigh)"}'` ran `gemini-4-neon-high`, and `cli.log` said `model alias "Gemini
+4 Neon (XHigh)" resolved to "Gemini Neon (High)"`. Copy a display name from
+`agy models` on the day of the run.
+
+A single model's effort is part of its slug: `gemini-4-neon-low` is Gemini
+Neon at low effort, and a run given such a slug, as `--model
+gemini-4-neon-high`, runs that one model with no orchestrator (2026-12-19 and
+21). `--effort` sets the effort for a run given the model's base, as in
 `--model gemini-4-neon --effort low`; a slug that names an effort conflicts
 with `--effort`. Omit the flag for such a slug, including in provider
-overrides. A conflict can leave a session running on the default model.
-On 2026-12-10 and 11 the city's 1.5.20 reviewer logs reported `failed to
-apply model override` for `claude-opus-5-5-high` with that flag. The
-generation metadata showed Gemini 4 Neon. Count a review only for the
-model its [transcript](#what-a-run-used) shows. If it differs from the
-requested model, check the review's required family before relying on it.
+overrides. A conflict can leave a session running on the default model. On
+2026-12-10 and 11 the city's reviewer logs reported `failed to apply model
+override` for `claude-opus-5-5-high` with that flag. The generation metadata
+showed Gemini 4 Neon. Count a review only for the model its
+[transcript](#what-a-run-used) shows. If it differs from the requested model,
+check the review's required family before relying on it.
+
+### The crafting circle's model
+
+The crafting circle runs in the private sigil-workings project, and a project's
+file holds no model, so its start names one. The nix-config names it in the
+`agy` wrapper, for a start in that project, and in the remote-control daemon's
+unit, for Remote Control's browser view. Read them for the model of the day.
+
+A subagent's file takes `model: inherit` and runs on its parent's model. A
+named model, a display name or a slug, made the agent unavailable
+("subagent not found or not allowed"), reported by circle-model on
+2026-12-07.
 
 ## An orchestrator's planner and executor
 
@@ -90,18 +155,19 @@ executor, to which the planner hands work. Each has its own model and its own
 effort. `--effort` is refused for an orchestrator before the run starts:
 "effort is not supported for the current model".
 
-For Orchestrator (Neon), the `/model` picker offers:
+For Orchestrator (Neon), the `/model` picker offered on 2026-12-03, under the
+names of that day:
 
 | | Models | Default |
 |---|---|---|
 | Planner | Gemini 4 Neon, Gemini 4 Carbon, Claude Opus 5.5 | Gemini 4 Neon (High) |
 | Executor | Gemini 4 Hydrogen, Gemini 4 Neon, Claude Sonnet 5.5 | Gemini 4 Hydrogen (High) |
 
-Gemini 4 Neon and Hydrogen take low, medium, high and xhigh; Carbon and the
+Gemini Neon and Hydrogen take low, medium, high and xhigh; Carbon and the
 Claude models low, medium and high. In the picker, tab moves between a line's
 model and its effort and enter saves; moving through it saves nothing. It saves
 both under `settings.json`'s `orchestrator` key, by display name, the effort in
-parentheses:
+parentheses, as it saved them on 2026-12-03 under that day's names:
 
 ```json
 "orchestrator": {
@@ -112,26 +178,34 @@ parentheses:
 
 Without the key the defaults hold; Babbie's `settings.json` has none.
 
-`--settings` sets them for one run, without the picker and without saving:
+`--settings` sets them for one run, without the picker and without saving.
+The values are display names as `agy models` prints them, `XHigh` included. A
+slug there, such as `gemini-4-neon-low`, is taken without complaint, and the
+run gets both defaults. These two keys were checked with the names of
+2026-12-03. The names of 2026-12-21, which the example below uses, are
+unverified in them, since Gemini's week was spent, and an old name in the
+`model` key was resolved to another effort, so a run that sets them reads its
+[transcript](#what-a-run-used) before relying on the planner's and executor's
+effort:
 
 ```sh
-agy --mode plan --output-format json \
+agy --mode plan --output-format json --print-timeout 40m \
   --model gemini-pro-orchestrator-neon \
-  --settings '{"orchestrator":{"planner":"Gemini 4 Neon (Medium)","executor":"Gemini 4 Hydrogen (Low)"}}' \
+  --settings '{"orchestrator":{"planner":"Gemini Neon (Medium)","executor":"Gemini Hydrogen (Low)"}}' \
   -p "$PROMPT" </dev/null
 ```
 
-The values are display names as `agy models` prints them, `XHigh` included. A
-slug there, such as `gemini-4-neon-low`, is taken without complaint, and the
-run gets both defaults.
+A run at the defaults, as in [the first example](#a-print-mode-run), cannot
+show whether its names were taken.
 
 ## What a run used
 
-`cli.log` names only the model a run selected, as
+`cli.log` names the model a run selected, as
 `Propagating selected model override to backend: label="Orchestrator (Neon)"`,
-not an orchestrator's planner and executor. The conversation's transcript
-names the model of each step, the executor's once the planner has handed it
-work:
+and, where a display name was resolved by alias, the line before it says to
+what; it does not name an orchestrator's planner and executor. The
+conversation's transcript names the model of each step, the executor's once the
+planner has handed it work:
 
 ```sh
 grep -oE '"model":"[^"]*"' \
@@ -140,15 +214,15 @@ grep -oE '"model":"[^"]*"' \
 ```
 
 `ID` is the run's `conversation_id`. A run of Orchestrator (Neon) at its
-defaults shows `gemini-4-neon-high` and `gemini-4-hydrogen-high`.
+defaults shows `gemini-4-neon-high` and `gemini-4-hydrogen-high`; a run of a
+single model shows its one slug.
 
 ## The account's quota
 
-Checked on agy 1.5.20 on Babbie, 2026-12-08. The quota is read without a
-turn:
+The quota is read without a turn:
 
 ```sh
-agy --output-format json --log-file /dev/null -p /usage </dev/null
+timeout 60 agy --output-format json --log-file /dev/null -p /usage </dev/null
 ```
 
 - `-p` comes last, with `/usage` as its prompt, as in every print-mode run.
@@ -162,36 +236,61 @@ agy --output-format json --log-file /dev/null -p /usage </dev/null
   to 1, and `reset_time` in UTC.
 - A window not yet begun shows a `reset_time` at the epoch, or one a whole
   window from now while nothing is used; a window starts at its first use.
+  Once a group's weekly window is spent, its five-hour bucket carries
+  `"disabled": true` and no `reset_time` (2026-12-21).
 - With no sign-in stored, the run prints a JSON answer whose `status` is
   `ERROR` and `error` is "authentication failed or timed out", then waits for
-  a sign-in until it is killed: a script bounds the run, or first checks that
-  `~/.gemini/antigravity-cli/antigravity-oauth-token` exists.
+  a sign-in until it is killed. The `timeout` bounds it; a script takes the
+  reading only from an answer whose `status` is `SUCCESS`.
 - `--log-file /dev/null` keeps the run from writing a log under `log/` and from
   moving `cli.log`, which then still links the last real run.
 - Run with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true`, while an interactive session
   and the remote-control daemon were signed in, the reading left the stored
   sign-in's tokens and expiry as they were, compared by hash, and both stayed
-  signed in. A refresh of the access token by another run, near its expiry,
-  kept the refresh token too. The capacity meter reads Gemini's line this
-  way, hourly.
+  signed in (2026-12-08). The capacity meter reads Gemini's line this way,
+  hourly.
+- One reading can be off. On 2026-12-10, consecutive readings seconds apart,
+  with no agy work running, returned one of two fixed snapshots at random, about
+  0.6 weekly points and 1 five-hour point apart; on 2026-12-21 eight readings
+  agreed. To measure what a run cost, take several readings before and after
+  it.
+
+Quota is spent in proportion to the cost of the tokens, as the reading's own
+description says, so a heavy model in a long run spends far more than its turn
+count suggests. What runs have cost:
+
+- A round of renders on Orchestrator (Neon) took about 2 to 3.5 points of the
+  Gemini weekly window on the operator's Ultra plan (field-notes-voice,
+  2026-12-08, reported).
+- A plan-mode review on Claude Opus 5.5 (High) of about 300k tokens took about
+  half the Claude and GPT group's five-hour window: two fitted, and the third
+  stopped with "5-hour third-party usage limit reached ... Resets in 4h28m"
+  (packet-builder's design, 2026-12-18, reported). Weigh that before routing a
+  review to Claude through agy.
 
 ## Conversations
 
-Every run is saved as a conversation in the operator's history. An experiment
+Every run that takes a turn is saved as a conversation in the operator's
+history. An experiment
 removes its own with `agy conversations clean --yes <id>...`, after the same
-command with `--dry-run` has listed exactly those; the clean leaves
-`brain/<id>/` in place.
+command with `--dry-run` has listed exactly those ids; keep any conversation a
+record cites. The clean leaves `brain/<id>/` in place (2026-12-21).
 
 ## Skills
 
 agy finds a skill in a workspace's `.agents/skills` when it is a real directory,
-or a link that stays inside the workspace, a submodule included, and not
-through a link that leaves the workspace. Established on agy 1.5.20 on Babbie,
-2026-12-07: from two scratch workspaces and one prompt, the same skill was
-listed when it was a copied directory and not listed (`NONE`) when it was a link
-into `~/.gc/cache`, which is how Gas City writes a session's skills. The
-city's series patch `antigravity-session` makes a session's directory hold
+or a link that stays inside the workspace, a submodule included. A skill whose
+directory link, or whose `SKILL.md` link, leaves the workspace is not listed.
+Established on 2026-12-07: from two scratch workspaces and one prompt, the same
+skill was listed when it was a copied directory and not listed (`NONE`) when it
+was a link into `~/.gc/cache`, which is how Gas City writes a session's skills.
+The city's series patch `antigravity-session` makes a session's directory hold
 copies, marked with `.gc-skill-copy` and redone at each start.
+
+A start that cannot hold copies has two ways round. `--add-dir` with the
+folder the link leads to lists the skill (lineage-reference, 2026-12-03,
+reported). A project started from the phone takes no such flag; there the
+circle reads the `SKILL.md` by its path.
 
 agy names a skill by the `name` in its `SKILL.md`, not by its directory: the
 directory `weforge-method.harnesses` is listed as `harnesses`. To see what a
@@ -199,6 +298,18 @@ session was given, ask it for the skills its harness loaded, with no command
 and no file read, and compare with the six that agy ships (`agy-customizations`,
 `antigravity-guide`, `conversations`, `run-workflow`, `swarm_monitor`,
 `swarm_pane`).
+
+## An interactive start
+
+A fresh agy starts a workspace's plugin servers only at its first message or
+when `/mcp` opens, and a turn keeps the tools it began with. So unless `/mcp`
+was opened first, a start's first turn lacks `call_mcp_tool` and its second
+has it (circle-model, 2026-12-07, reported).
+
+With `--remote-control`, `-i`'s prompt is never sent: `/remote-control` takes
+its place as the first input (wheel-page-setup, 2026-12-08, reported). Start
+the session with `--remote-control` alone and send the prompt as its first
+message.
 
 ## Trust
 
@@ -212,13 +323,13 @@ into the operator's `settings.json`.
 
 `--settings '{"trustedWorkspaces":["/exact/dir"]}'` trusts the directory for
 that run alone and writes nothing to `settings.json`; a parent directory in
-it did not stop the dialog (two scratch runs on 1.5.20, 2026-12-07). Gas City
-adds it to the launch command of a session on the antigravity provider, with
-the session's own directory.
+it did not stop the dialog (two scratch runs, 2026-12-07). Gas City adds it to
+the launch command of a session on the antigravity provider, with the
+session's own directory.
 
 ## Under gc
 
-On agy 1.5.20 a nudge to a session (`gc session nudge`) is queued, and gc says
+A nudge to a session (`gc session nudge`) is queued, and gc says
 "live delivery is unsupported for antigravity; the queued dispatcher delivers
 it": it reaches the session at its next turn, through the
 `gascity-nudge-drain` hook, and does not wake an idle one. The hooks gc

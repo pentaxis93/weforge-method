@@ -132,7 +132,8 @@ fn credit(
     let socket = socket.ok_or(Failure::Unreachable)?;
     // One bound covers the connection and its whole exchange; a socket
     // timeout of zero is invalid, so none is set with no time left.
-    let deadline = Instant::now() + CREDIT_BOUND.min(left(until));
+    let bound = Instant::now() + CREDIT_BOUND;
+    let deadline = until.map_or(bound, |until| until.min(bound));
     let mut stream = connect_by(socket, deadline)?;
     stream
         .set_write_timeout(Some(time_to(deadline)?))
@@ -193,8 +194,10 @@ fn credit(
 /// a blocking connect until it takes one. The connect is made nonblocking
 /// instead: where the queue is full it answers `EAGAIN` and is made again
 /// until the deadline, so no attempt outlives the call, and one that does not
-/// succeed in time is a timeout. An absent or refused socket, or a path no
-/// socket address holds, is unreachable.
+/// succeed in time is a timeout. The deadline is checked before each attempt,
+/// the first included, so no connection is begun once it has passed, and a
+/// connection made after it is dropped, not returned. An absent or refused
+/// socket, or a path no socket address holds, is unreachable.
 fn connect_by(socket: &Path, deadline: Instant) -> Result<UnixStream, Failure> {
     let mut address: libc::sockaddr_un = unsafe { std::mem::zeroed() };
     address.sun_family = libc::AF_UNIX as libc::sa_family_t;
@@ -207,6 +210,9 @@ fn connect_by(socket: &Path, deadline: Instant) -> Result<UnixStream, Failure> {
         *slot = *byte as libc::c_char;
     }
     loop {
+        if Instant::now() >= deadline {
+            return Err(Failure::Timeout);
+        }
         // SAFETY: a plain socket call; the descriptor is owned at once.
         let fd = unsafe {
             libc::socket(
@@ -229,6 +235,9 @@ fn connect_by(socket: &Path, deadline: Instant) -> Result<UnixStream, Failure> {
             )
         };
         if connected == 0 {
+            if Instant::now() >= deadline {
+                return Err(Failure::Timeout);
+            }
             stream
                 .set_nonblocking(false)
                 .map_err(|_| Failure::Unreachable)?;
@@ -242,9 +251,6 @@ fn connect_by(socket: &Path, deadline: Instant) -> Result<UnixStream, Failure> {
         }
         drop(stream);
         let left = deadline.saturating_duration_since(Instant::now());
-        if left.is_zero() {
-            return Err(Failure::Timeout);
-        }
         thread::sleep(left.min(CONNECT_RETRY));
     }
 }
@@ -769,8 +775,8 @@ mod tests {
 
     /// A listener whose backlog is zero and whose queue of waiting
     /// connections is full, as a gate that never takes one: the fillers are
-    /// the connections held in the queue.
-    fn full_gate(socket: &Path) -> (std::os::unix::net::UnixListener, usize) {
+    /// the connections held in the queue, which the test holds to its end.
+    fn full_gate(socket: &Path) -> (std::os::unix::net::UnixListener, Vec<std::os::fd::OwnedFd>) {
         use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
         let listener = std::os::unix::net::UnixListener::bind(socket).unwrap();
         // SAFETY: the descriptor is the listener's own, which stays open.
@@ -804,17 +810,15 @@ mod tests {
             fillers.push(fd);
             assert!(fillers.len() < 1024, "the queue never filled");
         }
-        // The fillers stay connected for the test's whole run.
-        let held = fillers.len();
-        std::mem::forget(fillers);
-        (listener, held)
+        (listener, fillers)
     }
 
     #[test]
     fn a_connection_not_made_by_the_deadline_is_abandoned_and_never_completes() {
         let dir = tempfile::tempdir().unwrap();
         let socket = dir.path().join("gate.sock");
-        let (listener, held) = full_gate(&socket);
+        let (listener, fillers) = full_gate(&socket);
+        let held = fillers.len();
         let deadline = Instant::now() + Duration::from_millis(300);
         let tried = connect_by(&socket, deadline);
         assert_eq!(tried.err(), Some(Failure::Timeout));
@@ -832,6 +836,24 @@ mod tests {
             listener.accept().is_err(),
             "the abandoned attempt connected after its deadline"
         );
+    }
+
+    #[test]
+    fn no_connection_is_begun_once_the_deadline_has_passed() {
+        let dir = tempfile::tempdir().unwrap();
+        let socket = dir.path().join("gate.sock");
+        // A gate that takes connections, with room in its queue.
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let expired = Instant::now();
+        assert_eq!(connect_by(&socket, expired).err(), Some(Failure::Timeout));
+        assert!(
+            listener.accept().is_err(),
+            "a connection was made after the deadline"
+        );
+        // A listener that has gone is still a timeout, not unreachable.
+        drop(listener);
+        assert_eq!(connect_by(&socket, expired).err(), Some(Failure::Timeout));
     }
 
     #[test]

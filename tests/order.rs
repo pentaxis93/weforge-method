@@ -300,3 +300,81 @@ fn the_policy_audit_order_runs_the_audit_hourly_and_mails_the_mayor() {
     // The order takes no override.
     assert!(text.contains("takes no override"));
 }
+
+#[test]
+fn the_liaison_card_order_mails_the_liaison_each_morning_once_the_city_turns_it_on() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("orders/liaison-card.toml");
+    let text = fs::read_to_string(path).expect("liaison-card order is missing");
+    let data: Table = text.parse().unwrap();
+    let order = data["order"].as_table().unwrap();
+    assert_eq!(order.len(), 7, "{order:?}");
+    assert_eq!(order["scope"].as_str(), Some("city"));
+    assert_eq!(order["no_work_gate"].as_bool(), Some(true));
+    assert_eq!(order["trigger"].as_str(), Some("cron"));
+    assert_eq!(order["schedule"].as_str(), Some("30 4 * * *"));
+    assert_eq!(order["tz"].as_str(), Some("UTC"));
+    assert_eq!(order["timeout"].as_str(), Some("1m"));
+    // The city turns the order on and may move its hour by an override.
+    assert!(text.contains("WEFORGE_LIAISON_CARD = \"on\""));
+    assert!(text.contains("schedule = "));
+
+    let exec = order["exec"].as_str().unwrap();
+    let harness = Harness::new();
+    let calls = harness.root.path().join("gc-calls");
+    support::stand_in(
+        &harness.bin.join("gc"),
+        &format!("printf '%s\\n' \"$@\" >> '{}'", calls.display()),
+    );
+    let run = |card: Option<&str>| {
+        let mut command = Command::new("sh");
+        command
+            .args(["-c", exec])
+            .current_dir(harness.root.path())
+            .env_clear()
+            .envs(harness.env())
+            .env("GC_CITY_PATH", "/cities/weforge");
+        if let Some(card) = card {
+            command.env("WEFORGE_LIAISON_CARD", card);
+        }
+        let output = command.output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+    };
+
+    run(None);
+    run(Some("off"));
+    assert!(
+        !calls.exists(),
+        "an order the city has not turned on sends nothing"
+    );
+
+    run(Some("on"));
+    let today = String::from_utf8(
+        Command::new("date")
+            .args(["-u", "+%F"])
+            .output()
+            .unwrap()
+            .stdout,
+    )
+    .unwrap();
+    let args = fs::read_to_string(&calls).unwrap();
+    let args: Vec<&str> = args.lines().collect();
+    assert_eq!(
+        args,
+        vec![
+            "--city",
+            "/cities/weforge",
+            "mail",
+            "send",
+            "liaison",
+            "--from",
+            "controller",
+            "--notify",
+            "--dedup",
+            &format!("liaison-card:{}", today.trim()),
+            "-s",
+            "liaison: rewrite the card",
+            "-m",
+            "Rewrite STATUS.md, the card at your notebook's root, for the operator's morning, and save it by weforge-method.notebook under the name card.",
+        ]
+    );
+}

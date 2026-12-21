@@ -817,11 +817,11 @@ fn forgetting_fails_while_a_phrase_is_wrapped_or_named_in_a_file() {
     assert_eq!(case.beside_the_notebook(), vec!["liaison-notebook"]);
 }
 
-/// The skill's commit block, with the name and the line of what the note holds.
+/// The skill's save block, with the name and the line of what the note holds.
 fn commit_block(name: &str, holds: &str) -> String {
     let block = first_block("When you write")
         .replace(
-            "name='<call, correction, acceptance, disclosure, pattern, craft, repair, pass, consolidation or asked>'",
+            "name='<call, correction, acceptance, disclosure, pattern, craft, repair, pass, consolidation, asked or card>'",
             &format!("name={}", quoted(name)),
         )
         .replace(
@@ -875,4 +875,318 @@ fn a_write_is_refused_when_the_index_has_lost_its_city_line() {
     assert!(!output.status.success(), "the commit must be refused");
     assert!(text(&output).contains("city line"), "{}", text(&output));
     assert_eq!(case.git(&["rev-list", "--all", "--count"]), "1");
+}
+
+/// The address the cases give a home: a Radicle address, which the case's git
+/// config rewrites to a bare repository beside the notebook.
+const HOME_URL: &str = "rad://z3TestHomeRid";
+
+impl Case {
+    /// The bare repository standing in for the home's storage.
+    fn storage(&self) -> PathBuf {
+        self.path("storage.git")
+    }
+
+    /// Give the notebook a home under a remote named `name`, `main` tracking
+    /// it, at `url`, which the notebook's config rewrites to the storage.
+    /// The storage is made unless `made` is false.
+    fn home_at(&self, name: &str, url: &str, made: bool) {
+        if made {
+            let init = Command::new("git")
+                .args(["init", "-q", "--bare", "-b", "main"])
+                .arg(self.storage())
+                .output()
+                .expect("run git");
+            assert!(init.status.success(), "{}", text(&init));
+        }
+        let rewrite = format!("url.{}.insteadOf", self.storage().display());
+        for args in [
+            vec!["remote", "add", name, url],
+            vec!["config", rewrite.as_str(), url],
+            vec!["config", "branch.main.remote", name],
+            vec!["config", "branch.main.merge", "refs/heads/main"],
+        ] {
+            self.git(&args);
+        }
+    }
+
+    /// The commit the storage's `main` names, or `None` where it has none.
+    fn stored(&self) -> Option<String> {
+        let output = Command::new("git")
+            .arg("--git-dir")
+            .arg(self.storage())
+            .args(["rev-parse", "--verify", "-q", "main"])
+            .output()
+            .expect("run git");
+        output
+            .status
+            .success()
+            .then(|| String::from_utf8_lossy(&output.stdout).trim().to_string())
+    }
+
+    /// The commits the storage's `main` reaches.
+    fn stored_count(&self) -> String {
+        let output = Command::new("git")
+            .arg("--git-dir")
+            .arg(self.storage())
+            .args(["rev-list", "--count", "main"])
+            .output()
+            .expect("run git");
+        assert!(output.status.success(), "{}", text(&output));
+        String::from_utf8_lossy(&output.stdout).trim().to_string()
+    }
+}
+
+/// A `PATH` whose `rad` reads every repository as `visibility`, and records
+/// what it was asked.
+fn rad_reads(case: &Case, visibility: &str) -> String {
+    let asked = case.path("rad-asked");
+    shim(
+        case,
+        "rad",
+        &format!(
+            "printf '%s\\n' \"$*\" >> '{}'\necho {visibility}",
+            asked.display()
+        ),
+    )
+}
+
+/// The skill's block for step 5 of a forgetting.
+fn step_five() -> String {
+    let blocks = sh_blocks(&section(&skill(), "Forgetting"));
+    blocks
+        .into_iter()
+        .find(|block| block.contains("push -q --force"))
+        .expect("the forgetting must hold the block of step 5")
+}
+
+#[test]
+fn a_save_reaches_the_home_whatever_its_name() {
+    let case = Case::new();
+    case.make();
+    case.home_at("keep", HOME_URL, true);
+    let path = rad_reads(&case, "private");
+    case.write(
+        "operator/habits.md",
+        "---\nkind: operator\n---\n\nThey keep mornings free.\n",
+    );
+    let output = case.run(
+        &commit_block("call", "they keep mornings free"),
+        CALLED,
+        &[("PATH", &path)],
+    );
+    assert!(output.status.success(), "the save: {}", text(&output));
+    assert_eq!(case.stored(), Some(case.git(&["rev-parse", "HEAD"])));
+    let asked = fs::read_to_string(case.path("rad-asked")).unwrap();
+    assert_eq!(asked, "inspect --visibility rad:z3TestHomeRid\n");
+}
+
+#[test]
+fn a_card_is_saved_under_its_own_name() {
+    let case = Case::new();
+    case.make();
+    case.home_at("rad", HOME_URL, true);
+    let path = rad_reads(&case, "private");
+    case.write("STATUS.md", "# Where the work stands\n");
+    let output = case.run(
+        &commit_block("card", "the morning's card"),
+        CALLED,
+        &[("PATH", &path)],
+    );
+    assert!(output.status.success(), "the save: {}", text(&output));
+    assert_eq!(
+        case.git(&["log", "-1", "--format=%s"]),
+        "card: the morning's card"
+    );
+    assert_eq!(case.stored(), Some(case.git(&["rev-parse", "HEAD"])));
+}
+
+#[test]
+fn a_save_refuses_a_home_that_is_not_a_private_radicle_repository() {
+    for (url, visibility, says) in [
+        (HOME_URL, "public", "not private"),
+        (HOME_URL, "", "not private"),
+        (
+            "https://example.invalid/notes.git",
+            "private",
+            "not a Radicle repository",
+        ),
+    ] {
+        let case = Case::new();
+        case.make();
+        case.home_at("rad", url, true);
+        let path = if visibility.is_empty() {
+            shim(&case, "rad", "exit 1")
+        } else {
+            rad_reads(&case, visibility)
+        };
+        case.write("operator/habits.md", "They keep mornings free.\n");
+        let output = case.run(&commit_block("call", "a habit"), CALLED, &[("PATH", &path)]);
+        assert!(
+            !output.status.success(),
+            "{url} {visibility}: the push must be refused"
+        );
+        assert!(
+            text(&output).contains("saved here only") && text(&output).contains(says),
+            "{url} {visibility}: {}",
+            text(&output)
+        );
+        assert_eq!(
+            case.git(&["rev-list", "--count", "HEAD"]),
+            "2",
+            "the note is committed"
+        );
+        assert_eq!(case.stored(), None, "{url} {visibility}: nothing is pushed");
+    }
+}
+
+#[test]
+fn a_save_says_a_remote_that_main_does_not_track() {
+    let case = Case::new();
+    case.make();
+    case.git(&["remote", "add", "rad", HOME_URL]);
+    case.write("operator/habits.md", "They keep mornings free.\n");
+    let output = case.run(&commit_block("call", "a habit"), CALLED, &[]);
+    assert!(!output.status.success(), "the save must say it");
+    assert!(
+        text(&output).contains("saved here only") && text(&output).contains("main tracks none"),
+        "{}",
+        text(&output)
+    );
+    assert_eq!(case.git(&["rev-list", "--count", "HEAD"]), "2");
+}
+
+#[test]
+fn a_failed_push_is_said_and_the_next_save_carries_its_commit() {
+    let case = Case::new();
+    case.make();
+    case.home_at("rad", HOME_URL, false);
+    let path = rad_reads(&case, "private");
+    case.write("operator/habits.md", "They keep mornings free.\n");
+    let first = case.run(&commit_block("call", "a habit"), CALLED, &[("PATH", &path)]);
+    assert!(!first.status.success(), "the push must fail");
+    assert!(
+        text(&first).contains("saved here only")
+            && text(&first).contains("push to the home rad failed"),
+        "{}",
+        text(&first)
+    );
+    let init = Command::new("git")
+        .args(["init", "-q", "--bare", "-b", "main"])
+        .arg(case.storage())
+        .output()
+        .unwrap();
+    assert!(init.status.success());
+    case.write("craft/rhythm.md", "A rhythm.\n");
+    let second = case.run(
+        &commit_block("craft", "a rhythm"),
+        PATTERNED,
+        &[("PATH", &path)],
+    );
+    assert!(second.status.success(), "the save: {}", text(&second));
+    assert_eq!(case.stored(), Some(case.git(&["rev-parse", "HEAD"])));
+    assert_eq!(case.stored_count(), "3", "the home holds both saves");
+}
+
+#[test]
+fn a_forgetting_keeps_the_home_and_step_five_carries_it_there() {
+    let case = Case::new();
+    case.four_commits();
+    case.home_at("keep", HOME_URL, true);
+    let path = rad_reads(&case, "private");
+    case.write("craft/rhythm.md", "A rhythm.\n");
+    let saved = case.run(
+        &commit_block("craft", "a rhythm"),
+        PATTERNED,
+        &[("PATH", &path)],
+    );
+    assert!(saved.status.success(), "the save: {}", text(&saved));
+    assert_eq!(case.stored_count(), "5");
+
+    case.rewrite_the_habit();
+    let forgot = case.forget(&[APOSTROPHE, PATTERN], FORGOTTEN);
+    assert!(forgot.status.success(), "the forgetting: {}", text(&forgot));
+    assert_eq!(case.git(&["config", "branch.main.remote"]), "keep");
+    assert_eq!(case.git(&["config", "user.name"]), "liaison");
+
+    case.write("craft/rhythm.md", "A rhythm, kept.\n");
+    let refused = case.run(
+        &commit_block("repair", "the rhythm"),
+        FORGOTTEN_AGAIN,
+        &[("PATH", &path)],
+    );
+    assert!(
+        !refused.status.success() && text(&refused).contains("saved here only"),
+        "a save before step 5 does not reach the home: {}",
+        text(&refused)
+    );
+
+    let carried = case.run(&step_five(), FORGOTTEN_AGAIN, &[("PATH", &path)]);
+    assert!(carried.status.success(), "step 5: {}", text(&carried));
+    assert!(
+        text(&carried).contains("the home keep holds the one commit"),
+        "{}",
+        text(&carried)
+    );
+    assert_eq!(case.stored(), Some(case.git(&["rev-parse", "HEAD"])));
+    assert_eq!(
+        case.stored_count(),
+        "2",
+        "the forgetting and the repair after it"
+    );
+}
+
+#[test]
+fn step_five_refuses_a_public_home_and_passes_without_one() {
+    let case = Case::new();
+    case.make();
+    let none = case.run(&step_five(), FORGOTTEN, &[]);
+    assert!(none.status.success(), "{}", text(&none));
+    assert!(text(&none).contains("no home"), "{}", text(&none));
+
+    case.home_at("rad", HOME_URL, true);
+    let path = rad_reads(&case, "public");
+    let public = case.run(&step_five(), FORGOTTEN, &[("PATH", &path)]);
+    assert!(!public.status.success(), "a public home is refused");
+    assert!(
+        text(&public).contains("forgotten here only"),
+        "{}",
+        text(&public)
+    );
+    assert_eq!(case.stored(), None);
+}
+
+#[test]
+fn the_card_is_no_note_and_its_order_asks_for_it() {
+    let card = squashed(&section(&skill(), "The card"));
+    for phrase in [
+        "`STATUS.md` at the notebook's root",
+        "It is not a note",
+        "the index gives it no line",
+        "`liaison-card` order",
+        "your charter's",
+        "under the name `card`",
+    ] {
+        assert!(
+            card.contains(phrase),
+            "the card's section must say: {phrase}"
+        );
+    }
+    let place = squashed(&section(&skill(), "Where the notebook is"));
+    for phrase in [
+        "a private Radicle repository received only by the operator's own nodes",
+        "Never a public one",
+        "you add, change and remove no remote",
+        "the remote the notebook's `main` tracks, whatever its name",
+    ] {
+        assert!(
+            place.contains(phrase),
+            "the place's section must say: {phrase}"
+        );
+    }
+    let forgetting = squashed(&section(&skill(), "Forgetting"));
+    assert!(
+        forgetting.contains("until they are purged there"),
+        "the forgetting says what it no longer reaches"
+    );
 }

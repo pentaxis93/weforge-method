@@ -43,14 +43,16 @@ note.
 
 **Nothing of it goes public.** No text of the notebook goes into a mail, a bead,
 a patch or any public document, since the city's scope is public and the notebook
-holds what the operator told you in private. A proposal that a practice become an
+holds what the operator told you in private. Its home, where it has one, is
+private too, as the next section says. A proposal that a practice become an
 instruction states the practice anew, with its reason, in public terms. Where the
 reason is something you know of the operator, the proposal says that the practice
 has served in your work with them, and nothing of what the notebook holds.
 
 **It copies nothing.** Where a bead or the operator's own record holds something,
 a note points at it. A copy goes stale and becomes a second record of the city's
-work, which the notebook is not.
+work, which the notebook is not. The card is the one exception, as its section
+says.
 
 ## Where the notebook is
 
@@ -64,11 +66,29 @@ place, and every other block of this skill begins with it:
 notebook="${WEFORGE_LIAISON_NOTEBOOK:-${XDG_STATE_HOME:-$HOME/.local/state}/weforge-method/$(basename "$GC_CITY_PATH")/liaison-notebook}"
 ```
 
-The notebook is a git repository with no remote, outside the city's checkout and
-every other repository, so that no push, patch or publication carries it. It
-survives your restarts because it is on disk, and the host's loss only where the
-host is backed up. On a host with no backup it is lost with the host, and you say
-so where the operator asks.
+The notebook is a git repository outside the city's checkout and every other
+repository, so that no patch or publication carries it. It may have a home, and
+only one kind: a private Radicle repository received only by the operator's own
+nodes, which a private, read-only mirror on GitHub may copy for the operator's own
+assistant to read. Never a public one: not the forge's seed, and no public
+repository anywhere. A home is the operator's choice, made with its costs, and
+whoever keeps the city's host sets it up; you add, change and remove no remote.
+
+The home is the remote the notebook's `main` tracks, whatever its name. Read it
+from the notebook when you need it, as the blocks below do:
+
+```text
+git -C "$notebook" config branch.main.remote
+```
+
+The mirror copies the home, and you never push to it. Every save reaches the
+home, and the blocks that push refuse a remote that is not a private Radicle
+repository and say so.
+
+The notebook survives your restarts because it is on disk. Where it has a home, it
+survives the host's loss on the operator's other nodes. Where it has none, it
+survives the host's loss only where the host is backed up; on a host with no
+backup it is lost with the host, and you say so where the operator asks.
 
 Two things keep you from taking another city's notebook for your own, or an empty
 place for a first start. The notebook's index names its city by the city's path,
@@ -153,6 +173,9 @@ git -C "$notebook" commit -q -m "begin: a notebook for $GC_CITY_PATH"
 printf '%s\n' "$notebook" > "$GC_DIR/.liaison-notebook"
 ```
 
+The making gives the notebook no home. Where the operator chooses one, whoever
+keeps the city's host sets it up afterwards.
+
 The repository has its own config, so that a commit needs nothing of the host's: the
 committer `liaison`, and no global ignore file, since a pattern in the host's, such
 as `*.log`, would leave a note or `triggers.log` out of every commit.
@@ -184,8 +207,9 @@ write. It is in your context for the writes between.
 Write in the turn a trigger happens. A conversation can end without warning, by a
 restart of the host, a crash or a cleared conversation, and a note you meant to
 write later is then lost. Answer the operator first and write after, in the same
-turn, so that a write never delays an answer. A write is the note and its commit,
-made in one step.
+turn, so that a write never delays an answer. A write is the note and its save,
+made in one step. A save is the commit and, where the notebook has a home, the
+push that carries it there.
 
 | Trigger | When | What is written | Commit's name |
 | --- | --- | --- | --- |
@@ -200,25 +224,51 @@ made in one step.
 A lesson or a practice is written when you draw one, which is often at a trigger
 and sometimes at consolidation, and it is committed under that trigger. The other
 names a commit takes are `pass` for what the pass writes, `consolidation`, `begin`
-for the making, `asked` for a write the operator asks for outside the triggers, and
-`forgetting`, alone, for the one commit a forgetting leaves. A write is `asked`
-wherever its matter comes from: a note corrected at the operator's request, or
-notes taken at their request from any place, an earlier conversation's transcript
-included.
+for the making, `asked` for a write the operator asks for outside the triggers,
+`card` for a rewrite of the card alone, and `forgetting`, alone, for the one
+commit a forgetting leaves. A write is `asked` wherever its matter comes from: a
+note corrected at the operator's request, or notes taken at their request from
+any place, an earlier conversation's transcript included.
 
 Write one commit per write, with the message `<name>: <one line of what the note
 now holds>`. The name is what lets the log show which triggers fire and which
-never do. This block commits a write. It checks the index's `city:` line first,
-since a start reads a notebook without it as another city's:
+never do. This block saves a write. It checks the index's `city:` line first,
+since a start reads a notebook without it as another city's. Then, where the
+notebook has a home, it checks that every address of the home is a Radicle
+repository's and that Radicle reads that repository as private, and pushes:
 
 ```sh
 notebook="${WEFORGE_LIAISON_NOTEBOOK:-${XDG_STATE_HOME:-$HOME/.local/state}/weforge-method/$(basename "$GC_CITY_PATH")/liaison-notebook}"
-name='<call, correction, acceptance, disclosure, pattern, craft, repair, pass, consolidation or asked>'
+name='<call, correction, acceptance, disclosure, pattern, craft, repair, pass, consolidation, asked or card>'
 holds='<one line of what the note now holds>'
-if sed '1d;/^---$/,$d' "$notebook/index.md" | grep -qxF "city: $GC_CITY_PATH"; then
-  git -C "$notebook" add -A && git -C "$notebook" commit -q -m "$name: $holds"
-else
-  echo "index.md has lost its city line; restore its front matter, then commit" >&2
+if ! sed '1d;/^---$/,$d' "$notebook/index.md" | grep -qxF "city: $GC_CITY_PATH"; then
+  echo "index.md has lost its city line; restore its front matter, then save" >&2
+  exit 1
+fi
+git -C "$notebook" add -A && git -C "$notebook" commit -q -m "$name: $holds" || exit 1
+home=$(git -C "$notebook" config branch.main.remote) || home=''
+if [ -z "$home" ]; then
+  if [ -n "$(git -C "$notebook" remote)" ]; then
+    echo "saved here only: the notebook has a remote and main tracks none, so it has no home to push to" >&2
+    exit 1
+  fi
+  exit 0
+fi
+urls=$(git -C "$notebook" config --get-all "remote.$home.url"; git -C "$notebook" config --get-all "remote.$home.pushurl") || true
+[ -n "$urls" ] || { echo "saved here only: the home $home has no address" >&2; exit 1; }
+for url in $urls; do
+  case "$url" in
+    rad://z*) rid="rad:$(printf '%s' "${url#rad://}" | cut -d/ -f1)" ;;
+    *) echo "saved here only: the home $home is at $url, which is not a Radicle repository; push nothing to it" >&2; exit 1 ;;
+  esac
+  seen=$(rad inspect --visibility "$rid" 2>/dev/null) || seen=''
+  if [ "$seen" != private ]; then
+    echo "saved here only: Radicle reads $rid as '${seen:-nothing}', not private; push nothing to it" >&2
+    exit 1
+  fi
+done
+if ! timeout 120 git -C "$notebook" push -q "$home" main; then
+  echo "saved here only: the push to the home $home failed; the next save carries this commit with its own" >&2
   exit 1
 fi
 ```
@@ -226,6 +276,13 @@ fi
 A commit that fails, for a lock or any other reason, is told to the operator and
 tried again at the next write. The notebook has one writer, since a city has one
 liaison, so a failure is the host's and not a clash with another session.
+
+A save that prints `saved here only` has committed the note and not reached the
+home. Tell the operator in that turn what it printed. A push carries every commit
+the home lacks, so the next save that reaches the home carries this one too. A
+refusal of the home is not tried again: the operator or whoever keeps the host
+mends the home first, since a push to a home that is not private would put the
+notes where they must not be.
 
 You do not write the conversation's history, what a bead already says, what is
 only in motion, or anything about the city's machinery. The conversation is
@@ -289,11 +346,12 @@ Two rules bind what is written, and no subject is off limits:
   backed up, so a secret written there outlives its use.
 - You write about the operator only what you would say to them directly. They may
   ask you to show the notes whole, and a note should hold up under their reading.
+  Where the notebook has a mirror, their own assistant reads it too.
 
 What bears on how the operator works is what you are expected to remember,
 whatever its subject, so a list of forbidden subjects would keep out the things
-you most need. The two rules, and a repository with no remote, bind what is
-written. Write what the operator meant, as your prompt's section on the operator's
+you most need. The two rules, and a home that only the operator's own nodes and
+their mirror hold, bind what is written. Write what the operator meant, as your prompt's section on the operator's
 intent and decisions sets out, so that a later liaison can understand it.
 
 Each thing a note states about the operator ends with a mark and a date, so that a
@@ -332,8 +390,24 @@ liaison finds it there.
 
 Every rewrite of the index keeps its front matter and its `city:` line. A start
 reads a notebook without that line as another city's and leaves it alone, so an
-index that lost it would shut you out of your own notebook. The commit step checks
-the line before it commits.
+index that lost it would shut you out of your own notebook. The save checks the
+line before it commits.
+
+## The card
+
+Where the operator keeps a card of the work for their own assistant, the card is
+`STATUS.md` at the notebook's root. It is not a note: it has no front matter and
+no marks, the index gives it no line, and it counts toward none of the sizes that
+consolidation keeps. It is the one file of the notebook that says where the work
+stands, and so the one exception to the rule that the notebook copies nothing. It
+is rewritten whole, as of its date, so that no earlier reading of the stores
+lingers in it. What it holds, and when you rewrite it beyond the morning's mail,
+are your charter's.
+
+A city whose liaison keeps a card turns on the pack's `liaison-card` order, which
+mails you each morning to rewrite it, and the mail is that turn's work. Rewrite
+the card and save it under the name `card`. A save that carries a note and the
+card together takes the note's name.
 
 ## The ladder
 
@@ -430,16 +504,16 @@ stays in the history.
 
 ## Forgetting
 
-When the operator asks you to forget something, you do four things, in this order.
+When the operator asks you to forget something, you do five things, in this order.
 
-Step 1 is yours, in prose: remove the matter from every note and from the index, by
-rewriting each as it should read now, with no trace of the matter. The block below
+Step 1 is yours, in prose: remove the matter from every note, the index and the
+card, by rewriting each as it should read now, with no trace of the matter. The block below
 refuses to go on while any file outside `.git`, by its name or its contents, still
 holds a phrase the operator named, with a line break or any run of white space
 standing for one space, so a forgetting that skipped this step changes nothing.
 
-Steps 2 to 4 are one block, step 4 ending with the swap. Run it with the phrases the operator named as its
-arguments, each in single quotes, an apostrophe within one written `'\''`. The phrases
+Steps 2 to 4 are one block, step 4 ending with the swap, and step 5 is a block of
+its own. Run the first with the phrases the operator named as its arguments, each in single quotes, an apostrophe within one written `'\''`. The phrases
 are what the block searches for, in every file and every object, so name the words as
 the operator said them:
 
@@ -510,9 +584,10 @@ TZ=UTC git -C "$notebook" log --reverse --date=format-local:%Y-%m-%dT%H:%M:%SZ -
   sed 's/^\([^ ]*\) \([^: ]*\).*$/\1 \2/' "$work/commits"
 } > "$work/triggers.log"
 
-# Step 3. A new repository beside the old, with the notebook as its work tree, and
-# one commit of every file.
+# Step 3. A new repository beside the old, with the notebook as its work tree, its
+# config, which names the home, and one commit of every file.
 git init -q -b main "$work/new"
+cp "$notebook/.git/config" "$work/new/.git/config"
 git -C "$work/new" config user.name liaison
 git -C "$work/new" config user.email liaison@localhost
 git -C "$work/new" config core.excludesFile /dev/null
@@ -556,11 +631,55 @@ directory aside until the new one is in place. On a failure before the swap is d
 it puts the old git directory and `triggers.log` back, removes its temporary
 directory, prints the check that failed and exits non-zero, with the notebook as it
 was. It uses no command that rewrites history, since such commands leave earlier
-objects behind for a time.
+objects behind for a time. The new repository takes the old one's config, so the
+notebook keeps its home.
 
-Then tell the operator that it is done, and what a forgetting does not reach: the
-host's backups, which hold the earlier state until they are pruned, and the harness's
-transcript of the conversation in which the matter was said. Tell them also that a
-forgetting costs the notebook its earlier history, so that a rewrite made before it
-can no longer be undone. That is the price of a forgetting that leaves no trace in the
-notebook, and they chose it.
+Step 5 carries the forgetting to the home. Where the notebook has one, the block
+makes the same check of the home a save makes, and then replaces the home's `main`
+with the one commit by a forced push. Run it after the swap, and again until it
+succeeds: until then the home's `main` holds the earlier history, and every save's
+push is refused, since the notebook's history no longer follows from it.
+
+```sh
+notebook="${WEFORGE_LIAISON_NOTEBOOK:-${XDG_STATE_HOME:-$HOME/.local/state}/weforge-method/$(basename "$GC_CITY_PATH")/liaison-notebook}"
+home=$(git -C "$notebook" config branch.main.remote) || home=''
+if [ -z "$home" ]; then
+  if [ -n "$(git -C "$notebook" remote)" ]; then
+    echo "forgotten here only: the notebook has a remote and main tracks none" >&2
+    exit 1
+  fi
+  echo "forgotten: the notebook has no home"
+  exit 0
+fi
+urls=$(git -C "$notebook" config --get-all "remote.$home.url"; git -C "$notebook" config --get-all "remote.$home.pushurl") || true
+[ -n "$urls" ] || { echo "forgotten here only: the home $home has no address" >&2; exit 1; }
+for url in $urls; do
+  case "$url" in
+    rad://z*) rid="rad:$(printf '%s' "${url#rad://}" | cut -d/ -f1)" ;;
+    *) echo "forgotten here only: the home $home is at $url, which is not a Radicle repository; push nothing to it" >&2; exit 1 ;;
+  esac
+  seen=$(rad inspect --visibility "$rid" 2>/dev/null) || seen=''
+  if [ "$seen" != private ]; then
+    echo "forgotten here only: Radicle reads $rid as '${seen:-nothing}', not private; push nothing to it" >&2
+    exit 1
+  fi
+done
+if ! timeout 120 git -C "$notebook" push -q --force "$home" main; then
+  echo "forgotten here only: the forced push to the home $home failed; run step 5 again" >&2
+  exit 1
+fi
+echo "forgotten: the home $home holds the one commit at main"
+```
+
+Then tell the operator that it is done, and what a forgetting reaches and what it
+no longer reaches. It reaches every file of the notebook and its whole history
+here. Where the notebook has a home, it reaches the home's `main`, and the
+mirror's at the mirror's next run, but not the earlier history those copies hold:
+the earlier commits stay in the Radicle storage of each of the operator's nodes
+that received them, and on GitHub, until they are purged there. The operator chose
+the home with that cost. A forgetting never reaches the host's backups, which hold
+the earlier state until they are pruned, or the harness's transcript of the
+conversation in which the matter was said. Tell them also that a forgetting costs
+the notebook its earlier history, so that a rewrite made before it can no longer
+be undone. That is the price of a forgetting that leaves no trace in the notebook,
+and they chose it.

@@ -327,8 +327,12 @@ city's `packets.toml` holds its repositories, their privacy and the file the
 derivation method is read from.
 
 The liaison keeps a notebook of its own: a git repository of markdown notes on
-the city's host, with no remote, outside every checkout so that no push or patch
-can carry it. It holds the liaison's working relationship with the operator and
+the city's host, outside every checkout so that no patch can carry it. It may
+have one home, a private Radicle repository received only by the operator's own
+nodes, which a private, read-only GitHub mirror may copy, and every save reaches
+it ([ADR 0051](adr/0051-the-liaison-s-notebook-may-have-a-private-home-that-every-save-reaches-and-holds-the-operator-s-card.md)).
+Its home is the remote its `main` tracks; the host's keeper sets it up, and the
+liaison adds none. It holds the liaison's working relationship with the operator and
 its craft, so that each liaison begins from what the earlier ones learned. It
 carries no authority: a note is never a decision, and an
 instruction in the liaison's prompt or skills outranks any note.
@@ -350,8 +354,21 @@ name = "weforge-method.liaison"
 WEFORGE_LIAISON_NOTEBOOK = "/srv/notes/weforge/liaison-notebook"
 ```
 
-The notebook lives on one host, so a host with no backup loses the notebook with
-the host.
+A notebook with no home lives on one host, so a host with no backup loses it
+with the host.
+
+Where the liaison keeps a card for the operator's own assistant, it is
+`STATUS.md` at the notebook's root, and the `liaison-card` order mails the
+liaison each morning at 04:30 UTC to rewrite it. The order sends nothing until
+the city turns it on, and the city may move its hour:
+
+```toml
+[[orders.overrides]]
+name = "liaison-card"
+schedule = "30 4 * * *"
+[orders.overrides.env]
+WEFORGE_LIAISON_CARD = "on"
+```
 
 A lane that meets a failure outside the code, such as a missing tool, no space
 or an unreachable host, parks: its step is held in bd's `blocked` status, the

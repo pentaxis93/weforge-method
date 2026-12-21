@@ -6,6 +6,8 @@ Date: 2026-11-16
 
 Proposed
 
+Amended 2026-12-21 by [ADR 0051](0051-the-liaison-s-notebook-may-have-a-private-home-that-every-save-reaches-and-holds-the-operator-s-card.md): the notebook may have one remote, a private Radicle home received only by the operator's own nodes and mirrored privately to GitHub, which every save reaches; a forgetting no longer reaches the earlier history those copies hold; and `STATUS.md` at its root is the operator's card, not a note.
+
 Stands beside
 [ADR 0029](0029-the-operator-talks-with-a-liaison-which-brings-the-mayor-the-what-and-takes-a-proposal-first.md),
 which gave the operator a liaison. It amends no record.

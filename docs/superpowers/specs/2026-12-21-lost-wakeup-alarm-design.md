@@ -111,6 +111,15 @@ or gone hands, stalled steps and parks. Three things are not covered:
   and programs notice, the Mayor judges, and a person hears only what the
   Mayor cannot act on. A condition is mailed under one key that holds no time.
 
+### Set by the liaison, the approver, before this session
+
+- **One wait record** (the liaison's condition on keeping this design, carried
+  by the Mayor's mail of 2026-12-21 23:40Z; the liaison's, not the
+  operator's). A wait is recorded in one place, the method's
+  (`weforge.wait.*`, which `src/wait.rs` owns), and the design adds no other
+  wait record beside it. The mail gave no reason. This design adds no record:
+  it reads the records the stores already keep.
+
 ### Decided by the operator in this session
 
 None: the operator was not in the chair.
@@ -633,7 +642,26 @@ Need: which published patterns detect a message never consumed and a wait that
 never ends, and who should hear of each without the alarm becoming noise, to
 decide what the sweep tells, to whom, and how often.
 
-LIBRARY-PENDING
+Form: citations. The library was read, and the record holds the passages
+cited: pentaxis93-library:
+`citations/weforge-method/2026-12-21-lost-wakeup-alarm-design.md`. The
+wait and alarm side is covered. The message side (who should be told of a
+message never consumed) is not covered by any book read, and the design's
+answers there are its own.
+
+The design's judgments rest on these passages:
+
+- one tell per condition, with a body that says where to look and a slow
+  repeat for conditions that clear only by the Mayor's act (library record,
+  2, 6);
+- the sweep reads the state that should have progressed, not the failed
+  nudge (library record, 3);
+- reporting rather than acting, since a limit alone cannot tell slow from
+  gone (library record, 4);
+- counts in the tells, with each item judged on its own in the listing
+  (library record, 5).
+
+The record lists four corrections to the catalogue.
 
 ## For the operator
 

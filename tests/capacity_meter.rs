@@ -209,6 +209,33 @@ reader = "{gemini}"
             .unwrap()
     }
 
+    /// As [`run`](Self::run), but a meter that has not ended within `limit`
+    /// is killed and reaped and the test fails, so a meter that never
+    /// returns fails an ordinary run and does not hang it.
+    fn run_within(&self, limit: Duration) -> Output {
+        let fixture = self.h.root.path().join("answers.json");
+        fs::write(&fixture, Value::Object(self.answers.clone()).to_string()).unwrap();
+        let mut child = Command::new(env!("CARGO_BIN_EXE_weforge-capacity"))
+            .arg("meter")
+            .env_clear()
+            .envs(&self.env)
+            .env("STUB_FIXTURE", fixture)
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let expires = Instant::now() + limit;
+        while child.try_wait().unwrap().is_none() {
+            if Instant::now() >= expires {
+                child.kill().unwrap();
+                child.wait().unwrap();
+                panic!("the meter had not returned within {limit:?}");
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        child.wait_with_output().unwrap()
+    }
+
     fn readings(&self) -> Vec<Value> {
         fs::read_to_string(self.city.join("state/readings.jsonl"))
             .unwrap()
@@ -998,7 +1025,7 @@ fn a_credit_gate_that_cannot_take_a_connection_is_a_timeout_within_the_bound() {
     let socket = t.credit();
     let _full = full_gate(&socket);
     let started = Instant::now();
-    let output = t.run();
+    let output = t.run_within(Duration::from_secs(10));
     let took = started.elapsed();
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(output.stdout, b"failed: gemini-api timeout\n");
@@ -1026,6 +1053,11 @@ fn a_credit_answer_that_is_not_a_status_is_shape() {
         reply["data"].as_object_mut().unwrap().remove(field);
         reply
     };
+    let with_basis = |basis: &str| {
+        let mut reply = status.clone();
+        reply["data"]["basis"] = json!(basis);
+        reply
+    };
     for reply in [
         json!("this is not json"),
         json!({"ok": false, "error": {"code": "no-key"}}),
@@ -1035,6 +1067,11 @@ fn a_credit_answer_that_is_not_a_status_is_shape() {
         without("assumed_grants"),
         without("burn_anomaly"),
         without("model_drift"),
+        // A basis the gate's contract does not name is not a status: the card
+        // and the wake would take it for an ordinary balance.
+        with_basis("exhausted-420"),
+        with_basis("Ledger-Est"),
+        with_basis(""),
         json!({"ok": true}),
     ] {
         let text = match &reply {

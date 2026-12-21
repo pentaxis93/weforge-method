@@ -4,9 +4,10 @@ use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs;
 use std::io::{self, Read, Write};
+use std::os::fd::FromRawFd;
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -90,6 +91,11 @@ pub fn read_within(
 
 /// The longest the reader waits for a credit gate's answer.
 const CREDIT_BOUND: Duration = Duration::from_secs(2);
+/// The bases a credit gate's `status` names: an estimate from its ledger, no
+/// key configured, and the key's pool exhausted (a `402`).
+const CREDIT_BASES: [&str; 3] = ["ledger-est", "unconfigured", "exhausted-402"];
+/// How long the reader waits before it asks a gate with a full queue again.
+const CONNECT_RETRY: Duration = Duration::from_millis(10);
 /// A `status` answer is one short line; a longer one is not a gate's.
 const CREDIT_ANSWER_LIMIT: usize = 64 * 1024;
 
@@ -155,6 +161,11 @@ fn credit(
     }
     let status: CreditStatus =
         serde_json::from_value(reply["data"].clone()).map_err(|_| Failure::Shape)?;
+    // The card and the wake read the basis; a value the gate's contract does
+    // not name would be taken for an ordinary balance.
+    if !CREDIT_BASES.contains(&status.basis.as_str()) {
+        return Err(Failure::Shape);
+    }
     let anchored_at = status
         .anchored_at
         .map(|at| Utc::parse(&at).map_err(|_| Failure::Shape))
@@ -178,20 +189,63 @@ fn credit(
 }
 
 /// Connect to `socket` by `deadline`. The standard library has no connect
-/// with a bound, and a gate whose queue of waiting connections is full blocks
-/// the call until it takes one, so the call is made on a thread this waits
-/// for: a connection that does not come in time is a timeout, an absent or
-/// refused socket is unreachable. The thread ends when its call does, and
-/// closes any connection it then holds.
+/// with a bound, and a gate whose queue of waiting connections is full holds
+/// a blocking connect until it takes one. The connect is made nonblocking
+/// instead: where the queue is full it answers `EAGAIN` and is made again
+/// until the deadline, so no attempt outlives the call, and one that does not
+/// succeed in time is a timeout. An absent or refused socket, or a path no
+/// socket address holds, is unreachable.
 fn connect_by(socket: &Path, deadline: Instant) -> Result<UnixStream, Failure> {
-    let (sender, receiver) = mpsc::channel();
-    let socket = socket.to_owned();
-    thread::spawn(move || {
-        let _ = sender.send(UnixStream::connect(socket));
-    });
-    match receiver.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-        Ok(connected) => connected.map_err(|_| Failure::Unreachable),
-        Err(_) => Err(Failure::Timeout),
+    let mut address: libc::sockaddr_un = unsafe { std::mem::zeroed() };
+    address.sun_family = libc::AF_UNIX as libc::sa_family_t;
+    let path = socket.as_os_str().as_bytes();
+    // The address holds the path and its closing nul.
+    if path.is_empty() || path.len() >= address.sun_path.len() || path.contains(&0) {
+        return Err(Failure::Unreachable);
+    }
+    for (slot, byte) in address.sun_path.iter_mut().zip(path) {
+        *slot = *byte as libc::c_char;
+    }
+    loop {
+        // SAFETY: a plain socket call; the descriptor is owned at once.
+        let fd = unsafe {
+            libc::socket(
+                libc::AF_UNIX,
+                libc::SOCK_STREAM | libc::SOCK_NONBLOCK | libc::SOCK_CLOEXEC,
+                0,
+            )
+        };
+        if fd < 0 {
+            return Err(Failure::Unreachable);
+        }
+        // SAFETY: `fd` is a socket this call owns and nothing else holds.
+        let stream = unsafe { UnixStream::from_raw_fd(fd) };
+        // SAFETY: the address is a complete `sockaddr_un` of this size.
+        let connected = unsafe {
+            libc::connect(
+                fd,
+                (&raw const address).cast(),
+                std::mem::size_of::<libc::sockaddr_un>() as libc::socklen_t,
+            )
+        };
+        if connected == 0 {
+            stream
+                .set_nonblocking(false)
+                .map_err(|_| Failure::Unreachable)?;
+            return Ok(stream);
+        }
+        match io::Error::last_os_error().raw_os_error() {
+            // The queue is full: this connection would have to wait. A
+            // refused attempt leaves nothing behind, so it is made again.
+            Some(libc::EAGAIN) | Some(libc::EINTR) => {}
+            _ => return Err(Failure::Unreachable),
+        }
+        drop(stream);
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(Failure::Timeout);
+        }
+        thread::sleep(left.min(CONNECT_RETRY));
     }
 }
 
@@ -711,6 +765,96 @@ mod tests {
         assert_eq!(percent, 99);
         assert_eq!(resets_at, Utc::parse("2026-11-12T12:00:00Z").ok());
         assert_eq!(gauge_at, Some(answered));
+    }
+
+    /// A listener whose backlog is zero and whose queue of waiting
+    /// connections is full, as a gate that never takes one: the fillers are
+    /// the connections held in the queue.
+    fn full_gate(socket: &Path) -> (std::os::unix::net::UnixListener, usize) {
+        use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+        let listener = std::os::unix::net::UnixListener::bind(socket).unwrap();
+        // SAFETY: the descriptor is the listener's own, which stays open.
+        assert_eq!(unsafe { libc::listen(listener.as_raw_fd(), 0) }, 0);
+        let mut address: libc::sockaddr_un = unsafe { std::mem::zeroed() };
+        address.sun_family = libc::AF_UNIX as libc::sa_family_t;
+        for (slot, byte) in address
+            .sun_path
+            .iter_mut()
+            .zip(socket.as_os_str().as_encoded_bytes())
+        {
+            *slot = *byte as libc::c_char;
+        }
+        let mut fillers = Vec::new();
+        loop {
+            // SAFETY: plain socket calls; the descriptor is owned at once.
+            let fd =
+                unsafe { libc::socket(libc::AF_UNIX, libc::SOCK_STREAM | libc::SOCK_NONBLOCK, 0) };
+            assert!(fd >= 0);
+            let fd = unsafe { OwnedFd::from_raw_fd(fd) };
+            let connected = unsafe {
+                libc::connect(
+                    fd.as_raw_fd(),
+                    (&raw const address).cast(),
+                    std::mem::size_of::<libc::sockaddr_un>() as libc::socklen_t,
+                )
+            };
+            if connected != 0 {
+                break;
+            }
+            fillers.push(fd);
+            assert!(fillers.len() < 1024, "the queue never filled");
+        }
+        // The fillers stay connected for the test's whole run.
+        let held = fillers.len();
+        std::mem::forget(fillers);
+        (listener, held)
+    }
+
+    #[test]
+    fn a_connection_not_made_by_the_deadline_is_abandoned_and_never_completes() {
+        let dir = tempfile::tempdir().unwrap();
+        let socket = dir.path().join("gate.sock");
+        let (listener, held) = full_gate(&socket);
+        let deadline = Instant::now() + Duration::from_millis(300);
+        let tried = connect_by(&socket, deadline);
+        assert_eq!(tried.err(), Some(Failure::Timeout));
+        assert!(Instant::now() >= deadline);
+        // The gate takes the queued connections now. An attempt still pending
+        // would complete into the room this makes and be taken as one more.
+        listener.set_nonblocking(true).unwrap();
+        let mut taken = 0;
+        while listener.accept().is_ok() {
+            taken += 1;
+        }
+        assert_eq!(taken, held);
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(
+            listener.accept().is_err(),
+            "the abandoned attempt connected after its deadline"
+        );
+    }
+
+    #[test]
+    fn a_socket_that_is_absent_or_refuses_is_unreachable_not_a_timeout() {
+        let dir = tempfile::tempdir().unwrap();
+        let socket = dir.path().join("gate.sock");
+        let deadline = Instant::now() + Duration::from_secs(2);
+        assert_eq!(
+            connect_by(&socket, deadline).err(),
+            Some(Failure::Unreachable)
+        );
+        // A socket file with no listener refuses.
+        drop(std::os::unix::net::UnixListener::bind(&socket).unwrap());
+        assert_eq!(
+            connect_by(&socket, deadline).err(),
+            Some(Failure::Unreachable)
+        );
+        // A path too long for a socket address is no gate's.
+        let long = dir.path().join("x".repeat(200));
+        assert_eq!(
+            connect_by(&long, deadline).err(),
+            Some(Failure::Unreachable)
+        );
     }
 
     #[test]

@@ -54,7 +54,10 @@ and `model_drift`. It may carry `daily_rate_micros`, `days_remaining_est` and
 `anchored_at`, which a gate with no history has none of. Any other field is
 ignored. The three conditions the wake tells (`burn_anomaly`, `model_drift` and
 an exhausted `basis`) are the gate's to give: an answer without one is a
-`shape` failure, never a reading with that condition taken to be clear.
+`shape` failure, never a reading with that condition taken to be clear. The
+`basis` is `ledger-est`, `unconfigured` or `exhausted-402`; an answer with any
+other value is a `shape` failure too, since the card and the wake would take
+it for an ordinary balance.
 
 A successful read is one more kind of line in `readings.jsonl`, a credit
 reading, which carries the answer's figures in millionths of a dollar and the

@@ -1,0 +1,15 @@
+{
+  "total_count": 1,
+  "workflow_runs": [
+    {
+      "id": 43128577629,
+      "event": "pull_request",
+      "workflow_id": 415315086,
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "failure",
+      "head_sha": "574244008d2879520983e3b31ed74f08069c0c47",
+      "created_at": "2026-11-12T00:37:01Z"
+    }
+  ]
+}

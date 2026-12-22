@@ -1,0 +1,14 @@
+{
+  "number": 2,
+  "title": "trial: an issue",
+  "state": "closed",
+  "state_reason": "completed",
+  "body": "The scratch repository's issue write.",
+  "updated_at": "2026-11-12T00:43:06Z",
+  "user": {
+    "login": "pentaxis93",
+    "id": 13393192,
+    "type": "User"
+  },
+  "labels": []
+}

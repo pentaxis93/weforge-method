@@ -1,0 +1,3 @@
+[{"event":"pull_request","status":"queued","conclusion":null}]
+[{"event":"pull_request","status":"in_progress","conclusion":null}]
+[{"event":"pull_request","status":"completed","conclusion":"failure"}]

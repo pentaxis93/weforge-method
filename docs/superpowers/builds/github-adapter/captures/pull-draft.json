@@ -1,0 +1,23 @@
+{
+  "number": 4,
+  "state": "open",
+  "merged": false,
+  "draft": true,
+  "title": "trial: a failing check",
+  "body": "Its test fails.",
+  "updated_at": "2026-11-12T00:36:58Z",
+  "merge_commit_sha": null,
+  "user": {
+    "login": "pentaxis93",
+    "id": 13393192,
+    "type": "User"
+  },
+  "head": {
+    "sha": "574244008d2879520983e3b31ed74f08069c0c47",
+    "ref": "trial-fail"
+  },
+  "base": {
+    "ref": "main",
+    "sha": "d378a8e0baefd33da96ae8169a6d87ff468d32af"
+  }
+}

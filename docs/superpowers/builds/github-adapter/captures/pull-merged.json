@@ -1,0 +1,23 @@
+{
+  "number": 1,
+  "state": "closed",
+  "merged": true,
+  "draft": false,
+  "title": "trial: the first change",
+  "body": "A first pull request of the trial.\n\nIt has two paragraphs, in **Markdown**.",
+  "updated_at": "2026-11-12T00:36:00Z",
+  "merge_commit_sha": "d378a8e0baefd33da96ae8169a6d87ff468d32af",
+  "user": {
+    "login": "pentaxis93",
+    "id": 13393192,
+    "type": "User"
+  },
+  "head": {
+    "sha": "8234d18005df5e96cc52971d8c2ba1f8eb593589",
+    "ref": "trial-one"
+  },
+  "base": {
+    "ref": "main",
+    "sha": "35663d80278cd2963e4e067ccd05ee909e5ccbc2"
+  }
+}

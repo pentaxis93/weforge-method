@@ -1275,12 +1275,20 @@ impl Adapter for GitHub {
             } if message.to_lowercase().contains("merge conflicts") => {
                 return Err(ForgeError::Refused("target-moved".into()));
             }
-            Answer::Http { message, .. } => {
+            // These say GitHub will not merge: what the repository's rules
+            // withhold, a draft among them. An outage, a rejected token, a
+            // missing pull request or a rate limit says nothing of them.
+            Answer::Http {
+                code: code @ (403 | 405 | 422),
+                message,
+                ..
+            } if !(code == 403 && message.to_lowercase().contains("rate limit")) => {
                 return Err(ForgeError::RefusedWith {
                     reason: "blocked".into(),
                     message,
                 });
             }
+            Answer::Http { code, message, .. } => return Err(http(code, &message)),
         };
         self.fetch_default(&repository)?;
         if self.tree(&pull.head_sha)? != self.tree(&merged)? {

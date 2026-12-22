@@ -2445,6 +2445,45 @@ fn a_draft_or_a_rule_is_blocked_with_githubs_message() {
 }
 
 #[test]
+fn a_rule_that_answers_unprocessable_is_blocked() {
+    let mut m = Merging::new();
+    m.passed();
+    m.refuses(422, "Required status check is expected.");
+    let (result, payload) = m.merge();
+    assert_eq!(result.status, 3, "{payload}");
+    assert_eq!(
+        payload,
+        json!({"refused": "blocked", "message": "Required status check is expected."})
+    );
+}
+
+/// An outage, a rejected token, a missing pull request and a rate limit say
+/// nothing of the repository's rules.
+#[test]
+fn an_answer_that_is_no_refusal_of_the_merge_is_an_error() {
+    for (code, message) in [
+        (500, "Server Error"),
+        (502, "Server Error"),
+        (401, "Bad credentials"),
+        (404, "Not Found"),
+        (429, "Too Many Requests"),
+        (403, "API rate limit exceeded for installation ID 880001."),
+        (403, "You have exceeded a secondary rate limit."),
+    ] {
+        let mut m = Merging::new();
+        m.passed();
+        m.refuses(code, message);
+        m.world.f.installation(&["octo-owner/scratch"]);
+        let (result, payload) = m.merge();
+        assert_eq!(result.status, 1, "{code} {payload}");
+        assert_eq!(
+            payload,
+            json!({"error": format!("GitHub refused the call: {message} (HTTP {code})")})
+        );
+    }
+}
+
+#[test]
 fn the_tree_is_compared_with_the_returned_commit_not_the_tip() {
     let mut m = Merging::new();
     m.passed();

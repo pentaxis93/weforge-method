@@ -238,7 +238,16 @@ fn a_hand_is_shown_by_its_charge_s_record() {
         &["rig", "list", "--json"],
         &json!({"rigs": [{"name": "weforge-method", "prefix": "wm", "hq": false}]}).to_string(),
     );
-    let open = ["--json", "-n", "0", "--status", "open,in_progress,blocked"];
+    let open = [
+        "--json",
+        "-n",
+        "0",
+        "--include-ephemeral",
+        "--exclude-type",
+        "session,message",
+        "--status",
+        "open,in_progress,blocked",
+    ];
     let mut city = vec!["bd", "list"];
     city.extend(open);
     t.answer(&city, "[]");

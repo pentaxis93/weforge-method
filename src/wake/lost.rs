@@ -8,7 +8,10 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
-use super::{is_unread, text};
+use super::{
+    GRACE, Phase, RESTART_AFTER, assigned_to, is_hand_alias, is_unread, last_active, session_phase,
+    standing_name, text,
+};
 use crate::clock::Utc;
 
 /// The person's address, whose mail is read at the person's pace and is never
@@ -115,6 +118,93 @@ pub(super) fn letters<'a>(
     found
 }
 
+/// A session that holds work and has left its mail.
+#[derive(Debug)]
+pub(super) struct Holder<'a> {
+    pub(super) session: &'a Value,
+    /// The first bead assigned to it; none for a hand that holds none.
+    pub(super) bead: Option<&'a Value>,
+    /// Its oldest unread mail, and that mail's age in seconds.
+    pub(super) oldest: &'a str,
+    pub(super) age: u64,
+}
+
+/// Each open session that is a hand, or is assigned one of `beads`, is not in
+/// a turn, and holds unread mail at least `RESTART_AFTER` seconds old. The
+/// Mayor and the liaison, whose turns the owed case opens, are left out. A
+/// mail counts by its own age, whatever the session has done since: its
+/// activity does not show that it saw the mail. Every sender counts, the
+/// session itself among them.
+pub(super) fn holders<'a>(
+    sessions: &'a [Value],
+    beads: &'a [Value],
+    mail: &'a [Value],
+    mailboxes: &Mailboxes,
+    now: Utc,
+) -> Found<Holder<'a>> {
+    let mut found = Found::new();
+    for session in sessions.iter().filter(|row| row["closed"] == false) {
+        if standing_name(session).is_some() {
+            continue;
+        }
+        // A mail addressed to a session is no work it holds.
+        let bead = beads
+            .iter()
+            .find(|bead| bead["issue_type"] != "message" && assigned_to(session, bead));
+        if bead.is_none() && !text(session, "alias").is_some_and(is_hand_alias) {
+            continue;
+        }
+        match between_turns(session, now) {
+            Some(true) => {}
+            Some(false) => continue,
+            None => {
+                found.unreadable += 1;
+                continue;
+            }
+        }
+        let Some(addresses) = text(session, "id").and_then(|id| mailboxes.get(id)) else {
+            continue;
+        };
+        let mut oldest: Option<(&str, u64)> = None;
+        for row in mail.iter().filter(|row| is_unread(row)) {
+            if !text(row, "assignee").is_some_and(|to| addresses.iter().any(|held| held == to)) {
+                continue;
+            }
+            let (Some(id), Some(age)) = (text(row, "id"), age_of(row, "created_at", now)) else {
+                found.unreadable += 1;
+                continue;
+            };
+            if oldest.is_none_or(|(_, held)| age > held) {
+                oldest = Some((id, age));
+            }
+        }
+        if let Some((oldest, age)) = oldest.filter(|(_, age)| *age >= RESTART_AFTER) {
+            found.items.push(Holder {
+                session,
+                bead,
+                oldest,
+                age,
+            });
+        }
+    }
+    found
+}
+
+/// Whether a session is in no turn: asleep or suspended, or live with no
+/// activity for the owed turn's grace. Gas City's `last_active` covers a
+/// command the session runs, and is its zero time for one that has done
+/// nothing. `None` for a live session whose activity cannot be read.
+fn between_turns(session: &Value, now: Utc) -> Option<bool> {
+    let state = text(session, "state");
+    if matches!(state, Some("asleep" | "suspended")) {
+        return Some(true);
+    }
+    if session_phase(state) != Phase::Live {
+        return Some(false);
+    }
+    last_active(session).map(|at| now.since(at).max(0) as u64 > GRACE)
+}
+
 /// The seconds from the time at `key` to `now`, none where it is no time.
 fn age_of(row: &Value, key: &str, now: Utc) -> Option<u64> {
     let at = Utc::parse(text(row, key)?).ok()?;
@@ -212,5 +302,85 @@ mod tests {
         // judged, and says so.
         assert_eq!(found.items.len(), 2);
         assert!(found.whole().is_err());
+    }
+
+    /// Whether a session is told of for a mail to its alias made at `at`.
+    fn owing(session: &Value, beads: &[Value], at: &str) -> bool {
+        let id = session["id"].as_str().unwrap();
+        let alias = session["alias"].as_str().unwrap_or(id);
+        let boxes = mailboxes(&[record(id, json!({"alias": session["alias"]}))]);
+        let sessions = [session.clone()];
+        let mail = [mail(alias, at)];
+        !holders(&sessions, beads, &mail, &boxes, now())
+            .items
+            .is_empty()
+    }
+
+    fn session(alias: &str, state: &str, active: &str) -> Value {
+        json!({"id": "wf-s1", "alias": alias, "state": state, "last_active": active,
+            "closed": false})
+    }
+
+    const HAND: &str = "rig/weforge-method.change";
+    const IDLE: &str = "2026-11-11T05:57:59Z";
+    const LEFT: &str = "2026-11-11T05:45:00Z";
+
+    #[test]
+    fn a_holder_is_told_of_between_turns_for_mail_of_fifteen_minutes() {
+        assert!(owing(&session(HAND, "active", IDLE), &[], LEFT));
+        // Its own activity since does not show that it saw the mail.
+        assert!(owing(
+            &session(HAND, "awake", IDLE),
+            &[],
+            "2026-11-11T05:00:00Z"
+        ));
+        for state in ["asleep", "suspended"] {
+            assert!(
+                owing(&session(HAND, state, NOW), &[], LEFT),
+                "{state} is no turn"
+            );
+        }
+        assert!(!owing(
+            &session(HAND, "active", IDLE),
+            &[],
+            "2026-11-11T05:45:01Z"
+        ));
+        assert!(!owing(
+            &session(HAND, "active", "2026-11-11T05:58:00Z"),
+            &[],
+            LEFT
+        ));
+        for state in ["creating", "drained"] {
+            assert!(!owing(&session(HAND, state, IDLE), &[], LEFT), "{state}");
+        }
+    }
+
+    #[test]
+    fn a_session_that_holds_no_work_is_no_holder_and_neither_is_a_standing_one() {
+        let step = [json!({"id": "wm-1", "status": "open", "assignee": "wf-s1"})];
+        let worker = session("rig/implementer-1", "active", IDLE);
+        assert!(!owing(&worker, &[], LEFT));
+        assert!(owing(&worker, &step, LEFT));
+        let letter = [json!({"id": "wm-2", "status": "open", "assignee": "wf-s1",
+            "issue_type": "message"})];
+        assert!(!owing(&worker, &letter, LEFT));
+        for name in ["mayor", "liaison"] {
+            assert!(!owing(&session(name, "active", IDLE), &step, LEFT));
+        }
+    }
+
+    #[test]
+    fn a_live_session_whose_activity_cannot_be_read_is_not_judged() {
+        let hand = [session(HAND, "active", "not a time")];
+        let left = [mail(HAND, LEFT)];
+        let boxes = mailboxes(&[record("wf-s1", json!({"alias": HAND}))]);
+        let found = holders(&hand, &[], &left, &boxes, now());
+        assert!(found.items.is_empty() && found.whole().is_err());
+        // Gas City's zero time is no activity yet, and no turn.
+        assert!(owing(
+            &session(HAND, "active", "0001-01-01T00:00:00Z"),
+            &[],
+            LEFT
+        ));
     }
 }

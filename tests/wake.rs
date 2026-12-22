@@ -668,7 +668,9 @@ fn the_sweep_lists_each_scope_once() {
         if let Some(rig) = rig {
             scope.extend(["--rig", rig]);
         }
-        scope.extend(["list", "--json", "-n", "0", "--status"]);
+        scope.extend(["list", "--json", "-n", "0"]);
+        scope.extend(["--include-ephemeral", "--exclude-type", "session,message"]);
+        scope.push("--status");
         // Permit both forms so the old sweep fails on its extra reads.
         for status in ["open", "in_progress", "blocked", "open,in_progress,blocked"] {
             let mut args = scope.clone();
@@ -731,6 +733,9 @@ fn a_charge_with_no_session_has_not_started() {
             "--json",
             "-n",
             "0",
+            "--include-ephemeral",
+            "--exclude-type",
+            "session,message",
             "--status",
             "open,in_progress,blocked",
         ],
@@ -746,6 +751,9 @@ fn a_charge_with_no_session_has_not_started() {
             "--json",
             "-n",
             "0",
+            "--include-ephemeral",
+            "--exclude-type",
+            "session,message",
             "--status",
             "open,in_progress,blocked",
         ],
@@ -2070,6 +2078,9 @@ impl SweepTest {
                 "--json",
                 "-n",
                 "0",
+                "--include-ephemeral",
+                "--exclude-type",
+                "session,message",
                 "--status",
                 "open,in_progress,blocked",
             ],
@@ -2085,6 +2096,9 @@ impl SweepTest {
                 "--json",
                 "-n",
                 "0",
+                "--include-ephemeral",
+                "--exclude-type",
+                "session,message",
                 "--status",
                 "open,in_progress,blocked",
             ],
@@ -3388,6 +3402,9 @@ fn a_skipped_pool_case_reads_its_events_again() {
             "--json",
             "-n",
             "0",
+            "--include-ephemeral",
+            "--exclude-type",
+            "session,message",
             "--status",
             "open,in_progress,blocked",
         ],
@@ -4390,22 +4407,26 @@ fn a_failed_shared_read_skips_the_cases_that_need_it() {
     t.replaced.push((SESSION_LIST.to_vec(), unavailable()));
     let (output, declared) = run_declaring(&mut t, Some("check-down"));
     assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
-    // The session list is read by prompts, owed and hands alone; the checks
-    // case needs the open mail and mails.
+    // The session list is read by prompts, owed, hands and the mail holders
+    // leave; the checks case needs the open mail and mails.
     let told = stdout(&output);
     assert!(told.contains("skipped: prompts: "), "{told}");
     assert!(told.contains("skipped: owed: "), "{told}");
     assert!(told.contains("skipped: hands: "), "{told}");
+    assert!(told.contains("skipped: holder-owed: "), "{told}");
     assert_eq!(
         told.lines().filter(|l| l.starts_with("skipped:")).count(),
-        3
+        4
     );
     let sends = t.sends();
     assert_eq!(sends.len(), 1, "{sends:?}");
     assert_eq!(dedup_of(&sends[0]), wake_key("check-down", "machine"));
     let declared = declared.expect("a skipped case declares the partial outcome");
     assert_eq!(declared["outcome"], "partial");
-    assert_eq!(scopes_of(&declared), ["prompts", "owed", "hands"]);
+    assert_eq!(
+        scopes_of(&declared),
+        ["prompts", "owed", "hands", "holder-owed"]
+    );
 }
 
 #[test]
@@ -4440,8 +4461,21 @@ fn every_case_skipped_is_a_skipped_run() {
     assert_eq!(
         scopes_of(&declared),
         [
-            "prompts", "owed", "sessions", "hands", "pool", "parks", "checks", "dated", "item-due",
-            "boot", "meter", "credit", "room", "letters"
+            "prompts",
+            "owed",
+            "sessions",
+            "hands",
+            "pool",
+            "parks",
+            "checks",
+            "dated",
+            "item-due",
+            "boot",
+            "meter",
+            "credit",
+            "room",
+            "holder-owed",
+            "letters"
         ]
     );
     assert_eq!(t.mails(), 0);
@@ -4513,7 +4547,10 @@ fn a_case_past_the_run_s_time_is_skipped() {
     assert_eq!(declared["outcome"], "partial");
     // The cases of what is lost, which judge after every other case's mail,
     // are the ones that find no time left.
-    assert_eq!(scopes_of(&declared), ["parks", "checks", "letters"]);
+    assert_eq!(
+        scopes_of(&declared),
+        ["parks", "checks", "holder-owed", "letters"]
+    );
 }
 
 #[test]
@@ -4626,16 +4663,19 @@ fn a_case_skipped_for_the_run_s_time_is_told_all_the_same() {
 }
 
 /// The scopes' open beads, as the sweep reads them.
-const CITY_BEADS: [&str; 7] = [
+const CITY_BEADS: [&str; 10] = [
     "bd",
     "list",
     "--json",
     "-n",
     "0",
+    "--include-ephemeral",
+    "--exclude-type",
+    "session,message",
     "--status",
     "open,in_progress,blocked",
 ];
-const RIG_BEADS: [&str; 9] = [
+const RIG_BEADS: [&str; 12] = [
     "bd",
     "--rig",
     "weforge-method",
@@ -4643,6 +4683,9 @@ const RIG_BEADS: [&str; 9] = [
     "--json",
     "-n",
     "0",
+    "--include-ephemeral",
+    "--exclude-type",
+    "session,message",
     "--status",
     "open,in_progress,blocked",
 ];
@@ -5338,6 +5381,9 @@ impl OwedTest {
                 "--json",
                 "-n",
                 "0",
+                "--include-ephemeral",
+                "--exclude-type",
+                "session,message",
                 "--status",
                 "open,in_progress,blocked",
             ]);
@@ -7160,8 +7206,15 @@ fn liaison_item(id: &str, title: &str, status: &str, due: &str) -> Value {
 
 fn answer_liaison_store(test: &mut WakeTest, answer: Value) {
     fs::create_dir_all(test.city.join(".gc/weforge-liaison/.beads")).unwrap();
-    let mut args = CITY_BEADS[1..].to_vec();
-    *args.last_mut().unwrap() = "open,in_progress,blocked";
+    // The liaison's store is read by another program, for three statuses alone.
+    let args = [
+        "list",
+        "--json",
+        "-n",
+        "0",
+        "--status",
+        "open,in_progress,blocked",
+    ];
     let key = json!(["bd", args]).to_string();
     test.answers.insert(key, json!([answer]));
 }
@@ -8472,6 +8525,13 @@ impl SweepTest {
             "metadata":{"from":"mayor"}, "labels":["thread:t-1"]}));
     }
 
+    /// The hand of `charge`, idle for ten minutes, with a mail left for twenty.
+    fn hand_with_mail(&mut self, works: &str) {
+        self.charge_with("in_progress", works, "2026-11-11T05:00:00Z");
+        self.session("active", "2026-11-11T05:50:00Z");
+        self.mail_for("wf-mail-1", HAND, "2026-11-11T05:40:00Z");
+    }
+
     /// The keys of the mail the runs sent.
     fn told(&self) -> Vec<String> {
         self.sends()
@@ -8479,6 +8539,138 @@ impl SweepTest {
             .map(|send| dedup_of(send).to_owned())
             .collect()
     }
+}
+
+const HAND: &str = "weforge-method.loop-in-city-hand";
+
+#[test]
+fn a_hand_that_leaves_its_mail_is_told_to_the_mayor_and_never_nudged() {
+    let mut t = SweepTest::new();
+    t.hand_with_mail("alone");
+    let identity = format!("{HAND} wf-mail-1");
+    t.answer_tell("holder-owed", &identity);
+    success(&t.run(None));
+    assert_eq!(t.told(), [wake_key("holder-owed", &identity)]);
+    let send = &t.sends()[0];
+    assert!(send.iter().any(|arg| arg.contains(HAND)), "{send:?}");
+    assert!(
+        !send.iter().any(|arg| arg.contains("wf-mail-1")),
+        "{send:?}"
+    );
+    // The one nudge is the Mayor's, and nothing wakes or restarts the hand.
+    assert_eq!(t.t.nudges(), [json!({"to":"mayor", "by":"session"})]);
+    assert!(
+        !t.t.calls().iter().any(|call| call[0] == "session"
+            && matches!(call[1].as_str(), "reset" | "wake")
+            || call[0] == "session" && call[1] == "nudge" && call[2] != "mayor"),
+        "{:?}",
+        t.t.calls()
+    );
+    // Closed or not, the same mail is not told again within six hours; a
+    // later one, once the first is read, is.
+    success(&t.run(None));
+    assert_eq!(t.told().len(), 1);
+    t.messages.clear();
+    t.mail_for("wf-mail-2", HAND, "2026-11-11T05:41:00Z");
+    t.answer_tell("holder-owed", &format!("{HAND} wf-mail-2"));
+    success(&t.run(None));
+    assert_eq!(t.told().len(), 2);
+}
+
+#[test]
+fn a_hand_a_person_works_in_keeps_its_mail_for_them() {
+    let mut t = SweepTest::new();
+    t.hand_with_mail("with a person");
+    success(&t.run(None));
+    assert!(t.sends().is_empty(), "{:?}", t.sends());
+}
+
+#[test]
+fn a_hand_with_no_readable_record_is_told_of_beside_its_charge() {
+    let mut t = SweepTest::new();
+    t.hand_with_mail("alone");
+    t.comments.clear();
+    t.beads[0]["comment_count"] = json!(0);
+    t.uncharged = HAND;
+    t.answer_tell("holder-owed", &format!("{HAND} wf-mail-1"));
+    success(&t.run(Some("hand-uncharged")));
+    assert_eq!(t.told().len(), 2, "{:?}", t.told());
+}
+
+#[test]
+fn a_hand_the_hands_case_told_of_is_not_told_again_for_its_mail() {
+    // Quiet past the limit, with mail left as long.
+    let mut t = SweepTest::new();
+    t.hand_with_mail("alone");
+    t.session("active", "2026-11-11T05:30:00Z");
+    success(&t.run(Some("hand-quiet")));
+    assert_eq!(t.told(), [wake_key("hand-quiet", HAND)]);
+}
+
+#[test]
+fn a_hands_case_that_fails_after_it_filed_a_mail_still_keeps_the_hand_from_a_second() {
+    // The hand is quiet and its mail is filed; then another hand's session has
+    // no time the case can read, and the case is skipped.
+    let mut t = SweepTest::new();
+    t.hand_with_mail("alone");
+    t.session("active", "2026-11-11T05:30:00Z");
+    t.sessions
+        .push(json!({"id":"s-late", "alias":"weforge-method.late-hand",
+        "closed":false, "state":"asleep", "last_active":"not a time",
+        "created_at":"2026-11-11T05:00:00Z"}));
+    t.late_charge(Some((LATE_RECORD, "2026-11-11T05:00:00Z")));
+    let output = t.run(Some("hand-quiet"));
+    assert!(
+        stdout(&output).contains("skipped: hands"),
+        "{}",
+        stdout(&output)
+    );
+    assert_eq!(t.told(), [wake_key("hand-quiet", HAND)]);
+}
+
+#[test]
+fn a_session_told_of_as_not_coming_back_is_not_told_again_for_its_mail() {
+    let mut t = SweepTest::new();
+    t.hand_with_mail("alone");
+    t.records = vec![session_record(HAND, json!({"sleep_reason":"rate_limit"}))];
+    success(&t.run(Some("session-held")));
+    assert_eq!(t.told(), [wake_key("session-held", HAND)]);
+}
+
+#[test]
+fn a_hand_waiting_on_a_prompt_is_told_of_for_its_mail_too() {
+    let mut t = SweepTest::new();
+    t.hand_with_mail("alone");
+    t.t.supervisor
+        .pending("city", &[("s-hand", "req-1")], PROMPT_MARKER);
+    t.answer_tell("holder-owed", &format!("{HAND} wf-mail-1"));
+    success(&t.run(Some("prompt")));
+    assert_eq!(t.told().len(), 2, "{:?}", t.told());
+}
+
+#[test]
+fn a_pool_worker_that_leaves_its_mail_is_named_by_its_rig_and_no_id() {
+    let mut t = SweepTest::new();
+    t.sessions = vec![
+        json!({"id":"wf-wisp-w1", "session_name":"implementer-wf-wisp-w1",
+        "template":"weforge-method/superpowers.implementer", "rig":"weforge-method",
+        "closed":false, "state":"active", "last_active":"2026-11-11T05:50:00Z",
+        "created_at":"2026-11-11T05:00:00Z"}),
+    ];
+    t.beads = vec![
+        json!({"id":"wm-step", "status":"in_progress", "assignee":"wf-wisp-w1",
+        "issue_type":"task", "labels":["loop-in-city"], "metadata":{}}),
+    ];
+    t.mail_for("wf-mail-1", "wf-wisp-w1", "2026-11-11T05:40:00Z");
+    t.answer_tell("holder-owed", "wf-wisp-w1 wf-mail-1");
+    success(&t.run(None));
+    let sends = t.sends();
+    assert_eq!(sends.len(), 1, "{sends:?}");
+    assert!(
+        sends[0].iter().any(|arg| arg.contains("weforge-method")),
+        "{sends:?}"
+    );
+    assert!(!sends[0].iter().any(|arg| arg.contains("wf-")), "{sends:?}");
 }
 
 #[test]
@@ -8566,7 +8758,10 @@ fn mail_that_cannot_be_read_skips_the_cases_of_the_mail() {
     assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
     let declared = declared.unwrap();
     let scopes = scopes_of(&declared);
-    assert!(scopes.contains(&"letters"), "{scopes:?}");
+    assert!(
+        scopes.contains(&"letters") && scopes.contains(&"holder-owed"),
+        "{scopes:?}"
+    );
 }
 
 /// Whether a sent mail or nudge is at `call`, by its dedup key or recipient.
@@ -8574,6 +8769,86 @@ fn call_is(call: &[String], key_or_nudge: &str) -> bool {
     let sent = call.iter().any(|arg| arg == key_or_nudge);
     let nudge = key_or_nudge == "nudge" && call[0] == "session" && call[1] == "nudge";
     sent || nudge
+}
+
+#[test]
+fn a_worker_that_holds_only_a_wisp_is_told_of_and_no_other_case_sees_the_wisp() {
+    let mut t = SweepTest::new();
+    t.sessions = vec![
+        json!({"id":"wf-wisp-w1", "session_name":"implementer-wf-wisp-w1",
+        "template":"weforge-method/superpowers.implementer", "rig":"weforge-method",
+        "closed":false, "state":"active", "last_active":"2026-11-11T05:50:00Z",
+        "created_at":"2026-11-11T05:00:00Z"}),
+    ];
+    // One wisp the worker holds, and one that any other case would tell of
+    // were it a bead: past its due date and blocked on nothing.
+    t.beads = vec![
+        json!({"id":"wm-wisp-step", "status":"in_progress", "assignee":"wf-wisp-w1",
+            "issue_type":"task", "no_history":true, "labels":[], "metadata":{}}),
+        json!({"id":"wm-wisp-due", "status":"blocked", "issue_type":"task",
+            "ephemeral":true, "updated_at":"2026-11-10T05:00:00Z",
+            "due_at":"2026-11-11T05:30:00Z"}),
+    ];
+    t.mail_for("wf-mail-1", "wf-wisp-w1", "2026-11-11T05:40:00Z");
+    t.answer_tell("holder-owed", "wf-wisp-w1 wf-mail-1");
+    success(&t.run(None));
+    assert_eq!(t.told(), [wake_key("holder-owed", "wf-wisp-w1 wf-mail-1")]);
+}
+
+#[test]
+fn a_person_s_record_on_any_bead_keeps_the_hand_s_mail_for_them() {
+    // The first bead the hand holds has no record of a charge.
+    let mut t = SweepTest::new();
+    t.beads
+        .push(json!({"id":"wm-bare", "status":"open", "assignee":HAND,
+        "labels":["loop-in-city"], "comment_count":0, "metadata":{}}));
+    t.hand_with_mail("with a person");
+    t.uncharged = HAND;
+    success(&t.run(Some("hand-uncharged")));
+    let holder = wake_key("holder-owed", &format!("{HAND} wf-mail-1"));
+    assert!(!t.told().contains(&holder), "{:?}", t.told());
+}
+
+#[test]
+fn a_charge_read_for_mail_left_is_not_made_again_because_a_later_one_failed() {
+    // Both hands wait on a proposal, so the hands' case reads neither record.
+    // The second's cannot be read.
+    let mut t = SweepTest::new();
+    t.charge("in_progress");
+    t.beads[0]["metadata"]["weforge.wait.proposal"] = json!("p-1");
+    t.beads
+        .push(json!({"id":"wm-late", "status":"in_progress", "labels":[],
+        "assignee":"weforge-method.late-hand", "comment_count":1,
+        "metadata":{"weforge.wait.proposal":"p-2"}}));
+    t.session("active", "2026-11-11T05:50:00Z");
+    t.sessions
+        .push(json!({"id":"s-late", "alias":"weforge-method.late-hand",
+        "closed":false, "state":"asleep", "created_at":"2026-11-11T05:00:00Z"}));
+    t.mail_for("wf-mail-1", HAND, "2026-11-11T05:40:00Z");
+    t.mail_for(
+        "wf-mail-2",
+        "weforge-method.late-hand",
+        "2026-11-11T05:40:00Z",
+    );
+    t.answer_tell("holder-owed", &format!("{HAND} wf-mail-1"));
+    for _ in 0..2 {
+        let output = t.run(None);
+        assert!(
+            stdout(&output).contains("skipped: holder-owed: "),
+            "{}",
+            stdout(&output)
+        );
+    }
+    let reads = |id: &str| {
+        t.t.calls()
+            .iter()
+            .filter(|call| {
+                call.iter().any(|arg| arg == "comments") && call.iter().any(|arg| arg == id)
+            })
+            .count()
+    };
+    assert_eq!(reads("wm-charge"), 1);
+    assert_eq!(reads("wm-late"), 2);
 }
 
 #[test]

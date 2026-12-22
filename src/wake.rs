@@ -39,6 +39,7 @@ use crate::capacity::{burn, card, readings, table};
 use crate::channel::carrier;
 use crate::charge::{self, Works, is_hand_alias};
 use crate::clock::Utc;
+use crate::close::HAND_PREFIX;
 use crate::events;
 use crate::outcome::{self, Outcome};
 use crate::policy;
@@ -266,6 +267,18 @@ struct State {
     /// It is no state across runs.
     #[serde(skip)]
     not_coming_back: Option<Vec<(String, &'static str)>>,
+    /// The sessions told of in this run, by the sessions' case as not coming
+    /// back and by the hands' as gone, not started or quiet, each by the ID or
+    /// the alias its case has, so that the case of mail left passes them by. It
+    /// outlasts a case that then fails, as its mail does, and is no state
+    /// across runs.
+    #[serde(skip)]
+    told_here: HashSet<String>,
+    /// The comments the case of mail left read in this run, which outlast its
+    /// failure, so that a read that succeeded is not made again because a
+    /// later one failed. It is no state across runs.
+    #[serde(skip)]
+    charges_read: HashMap<String, Recorded>,
     /// Every address each open session can receive mail at, from the records
     /// the sessions' case read in this run; `None` where it read none, which
     /// the mail's cases read as no answer. It is no state across runs.
@@ -543,6 +556,9 @@ impl Told {
 struct Beads {
     all: Vec<Value>,
     stores: Stores,
+    /// The open, in-progress and blocked beads of every scope that the store
+    /// keeps as wisps, which only the case of mail left counts as work held.
+    wisps: Vec<Value>,
 }
 
 /// A shared read a case needs, or the skip's reason where it failed.
@@ -608,7 +624,7 @@ type Case = fn(&Wake<'_>, &Sweep, &mut State, &Path) -> Result<bool, String>;
 /// urgent, each with the seconds its judging may take; their mail is sent
 /// after every case, in the time the run has left. Their names are the
 /// outcome's scopes and the keys of the wake's `skips`.
-const CASES: [(&str, u64, Case); 15] = [
+const CASES: [(&str, u64, Case); 16] = [
     ("prompts", 20, |wake, sweep, state, path| {
         wake.prompts(sweep, state, path)
     }),
@@ -649,6 +665,9 @@ const CASES: [(&str, u64, Case); 15] = [
     ("room", 30, |wake, sweep, state, path| {
         wake.room(sweep, state, path)
     }),
+    ("holder-owed", 20, |wake, sweep, state, path| {
+        wake.holder_owed(sweep, state, path)
+    }),
     ("letters", 10, |wake, sweep, state, path| {
         wake.letters(sweep, state, path)
     }),
@@ -660,7 +679,11 @@ const CORE: [&str; 4] = ["prompts", "owed", "sessions", "hands"];
 /// The cases of what is lost. They run after every other case, and their mail,
 /// their nudges and the notices of their skips go out after the others', so
 /// that no other case waits on them or loses its time to them.
-const LATE: [&str; 1] = ["letters"];
+const LATE: [&str; 2] = ["holder-owed", "letters"];
+
+/// The bound of one read of a hand's comments by the case of mail left, so
+/// that one slow read leaves the case time for the other hands.
+const CHARGE_BOUND: Duration = Duration::from_secs(8);
 
 /// From this many runs in a row a skipped case is told to the Mayor.
 const UNWATCHED_AFTER: u32 = 3;
@@ -863,8 +886,9 @@ impl Wake<'_> {
     /// has no time left when its turn comes, or whose read fails, is skipped
     /// and leaves the state as it was, except for the records of the mails and
     /// nudges it had already sent, which are facts that a rollback would only
-    /// make the next run repeat, and for the mailboxes it read, which are a fact of
-    /// this run that its later cases need.
+    /// make the next run repeat, for the mailboxes it read and the sessions it
+    /// told of, which are facts of this run that its later cases need, and for
+    /// the comments the case of mail left read, which stand at their count.
     /// A case that judged and whose mail then fails
     /// keeps what it read (`send_due`). A save inside a case can reach the disk
     /// before the rollback; the run's final save is what writes the restored
@@ -892,11 +916,15 @@ impl Wake<'_> {
             let owed = std::mem::take(&mut state.owed);
             let restarted = std::mem::take(&mut state.restarted);
             let mailboxes = state.mailboxes.take();
+            let told_here = std::mem::take(&mut state.told_here);
+            let charges_read = std::mem::take(&mut state.charges_read);
             *state = before;
+            state.charges.extend(charges_read);
             state.last_sent = sent;
             state.owed = owed;
             state.restarted = restarted;
             state.mailboxes = mailboxes;
+            state.told_here = told_here;
         }
         result
     }
@@ -999,6 +1027,7 @@ impl Wake<'_> {
             .as_array()
             .ok_or("gc rig list did not return rigs")?;
         let mut all = Vec::new();
+        let mut wisps = Vec::new();
         let mut stores = Stores {
             city: vec![],
             rigs: vec![],
@@ -1020,19 +1049,30 @@ impl Wake<'_> {
                 "--json",
                 "-n",
                 "0",
+                "--include-ephemeral",
+                "--exclude-type",
+                "session,message",
                 "--status",
                 "open,in_progress,blocked",
             ]);
             let Value::Array(rows) = self.json(&args)? else {
                 return Err("gc bd list did not return beads".into());
             };
+            // The wisps come with the rest, so that a worker that holds only
+            // one is seen at the cost of no call, and leave them here. Sessions
+            // and mail are not asked for: no case judges one as work, and they
+            // would be most of the wisps.
+            let (held, rows): (Vec<_>, Vec<_>) = rows
+                .into_iter()
+                .partition(|bead| bead["ephemeral"] == true || bead["no_history"] == true);
+            wisps.extend(held.into_iter().filter(|bead| bead["status"] != "deferred"));
             all.extend(rows.iter().cloned());
             match name {
                 Some(name) => stores.rigs.push((name.to_owned(), rows)),
                 None => stores.city = rows,
             }
         }
-        Ok(Beads { all, stores })
+        Ok(Beads { all, stores, wisps })
     }
 
     /// Tell the owner of each session that waits on a prompt, by Gas City's
@@ -1245,6 +1285,7 @@ impl Wake<'_> {
                     label: &format!("{} {alias}", case.key()),
                 },
             )?;
+            state.told_here.insert(alias.to_owned());
         }
         state.not_coming_back = Some(not_coming_back);
         Ok(mailed)
@@ -1770,6 +1811,13 @@ impl Wake<'_> {
                         mailed |=
                             self.hand_mail(&run, state, path, case, Who { alias, slug, rig })?;
                     }
+                    // An uncharged hand is a fault of its charging, and its
+                    // mail is another.
+                    if !matches!(case, HandCase::Uncharged)
+                        && let Some(id) = session.and_then(|session| text(session, "id"))
+                    {
+                        state.told_here.insert(id.to_owned());
+                    }
                 }
             }
         }
@@ -1829,6 +1877,17 @@ impl Wake<'_> {
                 rig: label,
             };
             mailed |= self.hand_mail(&run, state, path, HandCase::Uncharged, who)?;
+        }
+        // What the case of mail left read of a wisp stands too.
+        for id in sweep
+            .beads()?
+            .wisps
+            .iter()
+            .filter_map(|bead| text(bead, "id"))
+        {
+            if let Some(read) = state.charges.get(id) {
+                cache.insert(id.to_owned(), read.clone());
+            }
         }
         state.charges = cache;
         state.unsessioned = Some(unsessioned);
@@ -2145,6 +2204,144 @@ impl Wake<'_> {
             )?;
         }
         Ok(mailed)
+    }
+
+    /// Tell the Mayor of each session that holds work, is in no turn and has
+    /// left mail unread for fifteen minutes (`lost::holders`): nothing else
+    /// tells of a wake that did not come. A hand a person works in is left
+    /// out, since its mail waits for the person; a session the sessions' or the
+    /// hands' case told of in this run is passed by, but for a hand with no
+    /// readable charge, which is another fault. The case nudges and wakes no
+    /// one.
+    fn holder_owed(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
+        let (rigs, sessions, beads) = (sweep.rigs()?, sweep.sessions()?, sweep.beads()?);
+        let work: Vec<Value> = beads.all.iter().chain(&beads.wisps).cloned().collect();
+        let (run, mail) = (sweep.run()?, sweep.mail()?);
+        let mailboxes = state
+            .mailboxes
+            .clone()
+            .ok_or("the sessions' case did not complete, so the mailboxes were not read")?;
+        let mut mailed = false;
+        let mut unread_charges = 0;
+        let holders = lost::holders(sessions, &work, mail, &mailboxes, sweep.now);
+        for holder in &holders.items {
+            let session = holder.session;
+            let id = text(session, "id").ok_or("a session has no ID")?;
+            let alias = text(session, "alias");
+            let told = [alias, text(session, "session_name")]
+                .into_iter()
+                .flatten()
+                .chain([id])
+                .any(|name| state.told_here.contains(name));
+            if told {
+                continue;
+            }
+            if alias.is_some_and(is_hand_alias) {
+                match self.persons_hand(session, sessions, &work, rigs, state) {
+                    Ok(true) => continue,
+                    Ok(false) => {}
+                    Err(_) => {
+                        unread_charges += 1;
+                        continue;
+                    }
+                }
+            }
+            // The change, where the row itself says it: a hand's alias ends in
+            // its slug, and a build's bead may name it. No store is asked for a
+            // name that only heads the mail, at every run while it stands.
+            let slug = alias
+                .filter(|alias| is_hand_alias(alias))
+                .map(|alias| alias.split_once('/').map_or(alias, |(_, name)| name))
+                .and_then(|name| name.strip_prefix(HAND_PREFIX))
+                .or_else(|| text(&holder.bead?["metadata"], "weforge.publish.slug"));
+            let rig = text(session, "rig").unwrap_or("the city");
+            // A session with no alias is named by its rig and its role: its
+            // other names hold its ID.
+            let (who, look) = match alias {
+                Some(alias) => (
+                    format!("Session {alias}"),
+                    format!(
+                        "gc --city {city} mail inbox {alias} and gc --city {city} session peek {alias}",
+                        city = self.city.display()
+                    ),
+                ),
+                None => (
+                    format!(
+                        "A pool worker in {rig} ({})",
+                        text(session, "template").unwrap_or("no template")
+                    ),
+                    format!("gc --city {} session list", self.city.display()),
+                ),
+            };
+            mailed |= self.sweep_mail(
+                &run,
+                state,
+                path,
+                &Mail {
+                    case: "holder-owed",
+                    identity: &format!("{} {}", alias.unwrap_or(id), holder.oldest),
+                    every: Some(SIX_HOURS),
+                    subject: &format!(
+                        "{}: a session in {rig} has left its mail",
+                        slug.unwrap_or("wake")
+                    ),
+                    body: &format!(
+                        "{who} holds work, is in no turn, and has left mail unread for {}.\nRead {look}.",
+                        lost::age_words(holder.age)
+                    ),
+                    label: &format!("holder-owed {rig}"),
+                },
+            )?;
+        }
+        holders.whole()?;
+        if unread_charges > 0 {
+            return Err(format!(
+                "the charge of {unread_charges} hand(s) that left mail could not be read"
+            ));
+        }
+        Ok(mailed)
+    }
+
+    /// Whether a person works in the hand `session`: the record of its charge
+    /// on any of its beads among `work` says so, whatever another bead lacks.
+    /// The hands' case has read most records, so this asks the store only for
+    /// those it passed by, each read under `CHARGE_BOUND`. A read that fails is
+    /// the answer only where no other bead names a person.
+    fn persons_hand(
+        &self,
+        session: &Value,
+        sessions: &[Value],
+        work: &[Value],
+        rigs: &Value,
+        state: &mut State,
+    ) -> Result<bool, String> {
+        let mut unread = None;
+        for bead in work {
+            let Some(assignee) = text(bead, "assignee").filter(|alias| is_hand_alias(alias)) else {
+                continue;
+            };
+            let held = hand_session(sessions, assignee).and_then(|row| text(row, "id"));
+            if held.is_none() || held != text(session, "id") {
+                continue;
+            }
+            let id = text(bead, "id").ok_or("a hand's bead has no ID")?;
+            let reader = Wake {
+                deadline: self.deadline.min(Instant::now() + CHARGE_BOUND),
+                ..*self
+            };
+            match reader.recorded(bead, id, rigs, &state.charges) {
+                Ok(read) => {
+                    let person = matches!(read.record_for(assignee), Some((false, _)));
+                    state.charges_read.insert(id.to_owned(), read.clone());
+                    state.charges.insert(id.to_owned(), read);
+                    if person {
+                        return Ok(true);
+                    }
+                }
+                Err(reason) => unread = Some(reason),
+            }
+        }
+        unread.map_or(Ok(false), Err)
     }
 
     /// Tell the Mayor that mail stands which no session will take, as one

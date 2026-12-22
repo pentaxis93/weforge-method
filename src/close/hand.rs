@@ -208,7 +208,9 @@ fn report(args: &Args, city: Option<PathBuf>, env: &Env, how: &str) {
     if args.discard {
         command += " --discard";
     } else if let Some(proposal) = &args.proposal {
-        command += &format!(" --proposal {}", quoted(proposal));
+        // A word of its own that begins with a hyphen would be read as a flag.
+        let joint = if proposal.starts_with('-') { "=" } else { " " };
+        command += &format!(" --proposal{joint}{}", quoted(proposal));
     }
     let subject = format!("close hand {target} {slug} did not finish");
     let body = format!(
@@ -807,7 +809,8 @@ impl Plan<'_> {
         if let Some(proposal) = &args.proposal
             && !args.discard
         {
-            again.extend(argv!["--proposal", proposal]);
+            // Joined, so that one beginning with a hyphen is still its value.
+            again.push(format!("--proposal={proposal}").into());
         }
         if args.discard {
             again.push("--discard".into());

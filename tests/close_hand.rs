@@ -2441,3 +2441,35 @@ fn a_run_that_cannot_start_mails_without_the_start_lock() {
     assert!(log.contains("close hand: "), "{log}");
     assert!(f.worktree.exists());
 }
+
+#[test]
+fn a_proposal_that_begins_with_a_hyphen_reaches_the_detached_run_and_the_mail() {
+    let mut f = Fixture::merged();
+    f.rigs();
+    f.default_branch();
+    f.open_session();
+    f.rigs();
+    f.default_branch();
+    f.open_session();
+    f.gc(&["session", "close", ALIAS], "the city is down", 1);
+    f.quiet_watch();
+    f.forge_tail();
+    f.mail_mayor(0);
+    as_the_session(&mut f);
+
+    let output = f.run_in(
+        &f.worktree.clone(),
+        &["hand", "rig", SLUG, "--proposal=-p1"],
+    );
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    wait_for_end(lines.last().unwrap().strip_prefix("detached: ").unwrap());
+    assert_eq!(
+        f.mails(),
+        [report_with(
+            "had a step fail and left the beads",
+            " --proposal=-p1"
+        )]
+    );
+}

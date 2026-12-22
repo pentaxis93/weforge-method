@@ -67,9 +67,9 @@ printed while the later steps still run:
    worktree's directory, its branch or its forge branch in place; and when the
    child could not start it. The mail names the hand, which of these it was,
    the log and the command that finishes the close, with its `--repo` (which
-   the close resolves at its start where it has a `..`), `--proposal` or
-   `--discard`, quoted for a shell, and none of the run's lines. A mail that
-   cannot be sent is said in the log. A run that is killed
+   the close makes absolute at its start, resolving it where it has a `..`),
+   `--proposal` or `--discard`, quoted for a shell, and none of the run's
+   lines. A mail that cannot be sent is said in the log. A run that is killed
    mails nothing: what it leaves is for the sweep, which the `left-behind`
    doctor check reads.
 3. Release the hand's beads, once the session is closed or gone. When the
@@ -346,11 +346,13 @@ leaves one that a session or a bead now names; one that a process works in
 during this sweep`); a directory with no `.git` changed since then, and a
 closed hand's worktree, another worktree or a directory that no longer holds
 what it was judged by (`it changed during this sweep`). What it cannot read
-again it leaves, and that step fails. One another removed meanwhile is `gone:`.
+again it leaves, and that step fails. One another removed meanwhile is `gone:`;
+in a confirmed build's own steps it is `left:` as `it is gone`, and the next
+sweep finishes the build.
 
-Before a worktree or directory named as a hand's it also takes, in a city whose
-`capacity.toml` holds `[policy]`, the locks `gc weforge-method hand` holds
-while it makes the worktree and starts the session, the city's hand of that
+Before a worktree or directory named as a hand's, outside a confirmed build's
+own steps, it also takes, in a city whose `capacity.toml` holds `[policy]`, the
+locks `gc weforge-method hand` holds while it makes the worktree and starts the session, the city's hand of that
 name and the rig's, and holds them through the removal. A lock still held after
 30 seconds, as by a close watching its hand, leaves the worktree or directory
 (`its hand is starting or closing`); one that cannot be taken at all leaves it

@@ -3888,16 +3888,32 @@ fn todays_callers_are_served_unchanged() {
 fn propose_ignores_a_branch_on_radicle() {
     let calls = |extra: &[&str]| {
         let mut f = Forge::new();
-        let mut args = f.propose_args(&["--id", "x", "--lease", "abc"]);
-        args.extend(extra.iter().map(|s| s.to_string()));
+        f.answer(
+            "git",
+            &v!["rev-parse", "--verify", format!("{BASE}^{{commit}}")],
+            &format!("{BASE}\n"),
+        );
+        let push = [
+            vv!["push", "-o", "no-sync", "-o", format!("patch.base={BASE}")],
+            message_options(),
+            vv!["rad", format!("{HEAD}:refs/patches")],
+        ]
+        .concat();
+        f.answer_full("git", &push, "", &format!("Patch {PATCH} opened\n"), 0);
+        f.answer("rad", &v!["patch", "set", PATCH], "");
+        f.announce_answer(0);
+        let args = f.propose_args(extra);
         let (result, payload) = go(&mut f, &args, &[], Repo::Default);
-        (result.status, payload, f.calls().len())
+        assert_eq!(result.status, 0, "{payload} {}", result.stderr);
+        let calls: Vec<(Value, Value)> = f
+            .calls()
+            .iter()
+            .map(|call| (call["tool"].clone(), call["argv"].clone()))
+            .collect();
+        (payload, calls)
     };
     let without = calls(&[]);
-    assert_eq!(
-        without.1,
-        json!({"error": "a lease must be a full commit SHA"})
-    );
+    assert!(without.1.iter().any(|(_, argv)| argv[0] == "push"));
     assert_eq!(calls(&["--branch", "topic"]), without);
 }
 

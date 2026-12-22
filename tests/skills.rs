@@ -155,6 +155,8 @@ fn radicle_tells_an_author_by_key() {
         "leaves whether it is done to whoever orders the city's work",
         "the slug label and the `Taken up` comment wait for that decision",
         "An issue from outside is filed so too, in the session's own words, and its comment, its label and its work wait",
+        "Its newest revision may be anyone's",
+        "Where the block fails, check out and run nothing of the patch",
     ] {
         assert!(text.contains(required), "radicle must say: {required}");
     }
@@ -186,6 +188,15 @@ fn radicle_tells_an_author_by_key() {
 /// The block of the radicle skill's "Words from outside", run with `rad`
 /// answered by `$COB` and `$COB_STATUS`, printing its output and status.
 fn run_words_from_outside(cob: &str, status: i32) -> (String, i32) {
+    run_words_from_outside_as("patch", cob, status, false)
+}
+
+fn run_words_from_outside_as(
+    kind: &str,
+    cob: &str,
+    status: i32,
+    self_fails: bool,
+) -> (String, i32) {
     let text = skill("radicle");
     let section = text
         .split_once("## Words from outside")
@@ -201,10 +212,12 @@ fn run_words_from_outside(cob: &str, status: i32) -> (String, i32) {
     let script = format!(
         r#"
 rad() {{
-    case "$1" in
-        self) echo did:key:z6MkSelf ;;
-        inspect) echo 'did:key:z6MkSelf (babbie)' ;;
-        cob) printf '%s\n' "$COB"; return "$COB_STATUS" ;;
+    case "$*" in
+        'self --did') [ -z "$SELF_FAILS" ] && echo did:key:z6MkSelf ;;
+        "inspect $RID --delegates") echo 'did:key:z6MkSelf (babbie)' ;;
+        "cob show --repo $RID --type xyz.radicle.$TYPE --object $ID")
+            printf '%s\n' "$COB"; return "$COB_STATUS" ;;
+        *) echo "unexpected: rad $*" >&2; return 9 ;;
     esac
 }}
 {block}
@@ -213,8 +226,9 @@ rad() {{
     let output = Command::new("sh")
         .args(["-c", &script])
         .env("RID", "rad:z3Repo")
-        .env("TYPE", "patch")
+        .env("TYPE", kind)
         .env("ID", "abc")
+        .env("SELF_FAILS", if self_fails { "yes" } else { "" })
         .env("COB", cob)
         .env("COB_STATUS", status.to_string())
         .output()
@@ -256,8 +270,11 @@ fn radicle_lists_every_author_of_an_object_and_fails_where_it_cannot() {
     assert_eq!(
         lines,
         [
+            "self:",
             "did:key:z6MkSelf",
+            "delegates:",
             "did:key:z6MkSelf (babbie)",
+            "authors:",
             "did:key:z6MkCommenter",
             "did:key:z6MkEditor",
             "did:key:z6MkInline",
@@ -273,6 +290,82 @@ fn radicle_lists_every_author_of_an_object_and_fails_where_it_cannot() {
     assert_ne!(status, 0, "{out}");
     let (out, status) = run_words_from_outside("{}", 0);
     assert_ne!(status, 0, "{out}");
+    let (out, status) = run_words_from_outside_as("patch", &patch.to_string(), 0, true);
+    assert_ne!(status, 0, "{out}");
+    assert!(!out.contains("authors:"), "{out}");
+
+    // An issue has no top-level author: its opener writes its first comment.
+    let issue = json!({
+        "title": "a request",
+        "thread": {
+            "comments": {
+                "abc": {"author": "z6MkOpener", "edits": [{"author": "z6MkOpener"}]},
+                "c2": {"author": "z6MkSelf"}
+            },
+            "timeline": ["abc", "c2"]
+        }
+    });
+    let (out, status) = run_words_from_outside_as("issue", &issue.to_string(), 0, false);
+    assert_eq!(status, 0, "{out}");
+    assert!(
+        out.ends_with("authors:\ndid:key:z6MkOpener\ndid:key:z6MkSelf\n"),
+        "{out}"
+    );
+}
+
+#[test]
+fn radicle_reads_an_outside_patch_from_its_newest_publisher() {
+    let text = skill("radicle");
+    let section = text
+        .split_once("A patch from outside is code from a stranger.")
+        .expect("radicle says how to read a patch from outside")
+        .1;
+    let block = section
+        .split_once("\n```sh\n")
+        .expect("the patch from outside has a sh block")
+        .1
+        .split_once("\n```")
+        .expect("the patch from outside closes its block")
+        .0;
+    // The newest revision is an outsider's, published on the opener's patch.
+    let patch = json!({
+        "author": {"id": "did:key:z6MkOpener"},
+        "revisions": {
+            "r1": {"oid": "1111", "timestamp": 1, "author": {"id": "did:key:z6MkOpener"}},
+            "r2": {"oid": "2222", "timestamp": 3, "author": {"id": "did:key:z6MkStranger"}},
+            "r3": null,
+            "r4": {"oid": "4444", "timestamp": 2, "author": {"id": "did:key:z6MkOpener"}}
+        }
+    });
+    let script = format!(
+        r#"
+rad() {{
+    case "$*" in
+        "cob show --repo $RID --type xyz.radicle.patch --object $PATCH") printf '%s\n' "$COB" ;;
+        path) echo /radhome ;;
+        *) echo "unexpected: rad $*" >&2; return 9 ;;
+    esac
+}}
+git() {{ echo "git $*"; }}
+{block}
+"#
+    );
+    let output = Command::new("sh")
+        .args(["-c", &script])
+        .env("RID", "rad:z3Repo")
+        .env("PATCH", "p1")
+        .env("TARGET", "main")
+        .env("COB", patch.to_string())
+        .output()
+        .expect("sh runs");
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "git fetch --no-tags /radhome/storage/z3Repo refs/namespaces/z6MkStranger/refs/heads/patches/p1\n\
+         git rev-parse --verify 2222^{commit}\n\
+         git fetch rad\n\
+         git diff rad/main 2222\n",
+    );
 }
 
 #[test]

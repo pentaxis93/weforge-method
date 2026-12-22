@@ -40,33 +40,42 @@ struct Cli {
     replace_key: bool,
 }
 
-/// The terminal's echo, off while this lives.
-struct Unechoed(Option<libc::termios>);
+/// The terminal's echo, off while this lives: what it was, to put back.
+struct Unechoed(libc::c_int, libc::termios);
 
 impl Unechoed {
-    fn new() -> Unechoed {
+    /// Turn off the echo of the terminal `fd`. What is read next is a secret,
+    /// so a failure stops the asking.
+    fn of(fd: libc::c_int) -> Result<Unechoed, String> {
+        let failed = || {
+            format!(
+                "The terminal's echo cannot be turned off, so nothing secret is asked for: {}. \
+                 Run this again.",
+                io::Error::last_os_error()
+            )
+        };
         // SAFETY: tcgetattr fills the structure it is given, and tcsetattr
-        // reads it; standard input is the terminal.
+        // reads it.
         unsafe {
             let mut settings: libc::termios = std::mem::zeroed();
-            if libc::tcgetattr(0, &mut settings) != 0 {
-                return Unechoed(None);
+            if libc::tcgetattr(fd, &mut settings) != 0 {
+                return Err(failed());
             }
             let before = settings;
             settings.c_lflag &= !libc::ECHO;
-            libc::tcsetattr(0, libc::TCSANOW, &settings);
-            Unechoed(Some(before))
+            if libc::tcsetattr(fd, libc::TCSANOW, &settings) != 0 {
+                return Err(failed());
+            }
+            Ok(Unechoed(fd, before))
         }
     }
 }
 
 impl Drop for Unechoed {
     fn drop(&mut self) {
-        if let Some(before) = self.0 {
-            // SAFETY: the settings are the ones read before.
-            unsafe {
-                libc::tcsetattr(0, libc::TCSANOW, &before);
-            }
+        // SAFETY: the settings are the ones read before.
+        unsafe {
+            libc::tcsetattr(self.0, libc::TCSANOW, &self.1);
         }
     }
 }
@@ -92,8 +101,9 @@ fn line() -> Result<String, String> {
     }
 }
 
-/// The target of the request on `stream` when it is GitHub's redirect.
-fn redirected(mut stream: TcpStream) -> Option<String> {
+/// The target of the request on `stream` when it is GitHub's redirect to the
+/// run that sent `state`.
+fn redirected(mut stream: TcpStream, state: &str) -> Option<String> {
     stream.set_nonblocking(false).ok()?;
     stream.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
     let mut request = Vec::new();
@@ -106,7 +116,9 @@ fn redirected(mut stream: TcpStream) -> Option<String> {
     }
     let text = String::from_utf8_lossy(&request);
     let target = text.split_whitespace().nth(1)?;
-    let found = target.contains("code=");
+    // Any process of the machine can ask, so nothing else ends the wait.
+    let found = github_register::query(target, "code").is_some()
+        && github_register::query(target, "state").as_deref() == Some(state);
     let body = if found {
         "GitHub's answer is received. Go back to the terminal."
     } else {
@@ -124,6 +136,26 @@ fn redirected(mut stream: TcpStream) -> Option<String> {
 struct Real {
     home: PathBuf,
     env: HashMap<OsString, OsString>,
+    /// The loopback port the redirect is awaited on, while it is.
+    listener: Option<TcpListener>,
+    /// The page that holds the link, once written.
+    page: Option<PathBuf>,
+}
+
+impl Drop for Real {
+    fn drop(&mut self) {
+        if let Some(page) = &self.page {
+            let _ = fs::remove_file(page);
+        }
+    }
+}
+
+/// A loopback listener on `port`, or on any free one for 0, which is asked
+/// without waiting.
+fn listen(port: u16) -> io::Result<TcpListener> {
+    let listener = TcpListener::bind(("127.0.0.1", port))?;
+    listener.set_nonblocking(true)?;
+    Ok(listener)
 }
 
 impl Real {
@@ -173,10 +205,11 @@ impl World for Real {
     }
 
     fn free_port(&mut self) -> Result<u16, String> {
-        TcpListener::bind("127.0.0.1:0")
-            .and_then(|listener| listener.local_addr())
-            .map(|address| address.port())
-            .map_err(|error| format!("no free port: {error}"))
+        let failed = |error: io::Error| format!("no free port: {error}");
+        let listener = listen(0).map_err(failed)?;
+        let port = listener.local_addr().map_err(failed)?.port();
+        self.listener = Some(listener);
+        Ok(port)
     }
 
     fn now(&mut self) -> Utc {
@@ -194,9 +227,22 @@ impl World for Real {
     }
 
     fn open_link(&mut self, link: &str) {
+        // Every user can read a process's command line, and the link holds the
+        // state, so `xdg-open` is given a page of the minter's own instead.
         // Where no browser is, the printed link is all there is.
+        let page = self.home.join("key/registration.html");
+        let link = link.replace('&', "&amp;").replace('"', "&quot;");
+        let text = format!(
+            "<!doctype html>\n\
+             <meta http-equiv=\"refresh\" content=\"0;url={link}\">\n\
+             <a href=\"{link}\">Continue to GitHub</a>\n"
+        );
+        if self.write(&page, &text, 0o600).is_err() {
+            return;
+        }
+        self.page = Some(page.clone());
         let _ = Command::new("xdg-open")
-            .arg(link)
+            .arg(page)
             .env_clear()
             .envs(std::env::vars_os())
             .stdin(Stdio::null())
@@ -205,17 +251,23 @@ impl World for Real {
             .spawn();
     }
 
-    fn redirect(&mut self, port: u16) -> Result<String, String> {
-        // A port that cannot be listened on leaves the pasted address.
-        let listener = TcpListener::bind(("127.0.0.1", port))
-            .ok()
-            .filter(|listener| listener.set_nonblocking(true).is_ok());
-        let _unechoed = Unechoed::new();
+    fn hold_port(&mut self, port: u16) -> bool {
+        self.listener = listen(port).ok();
+        self.listener.is_some()
+    }
+
+    fn redirect(&mut self, port: u16, state: &str) -> Result<String, String> {
+        // A port not listened on leaves the pasted address.
+        let listener = self
+            .listener
+            .take()
+            .filter(|listener| listener.local_addr().is_ok_and(|a| a.port() == port));
+        let _unechoed = Unechoed::of(0)?;
         self.print("Address:");
         loop {
             if let Some(listener) = &listener
                 && let Ok((stream, _)) = listener.accept()
-                && let Some(address) = redirected(stream)
+                && let Some(address) = redirected(stream, state)
             {
                 return Ok(address);
             }
@@ -229,7 +281,7 @@ impl World for Real {
     }
 
     fn secret(&mut self, end: &str) -> Result<String, String> {
-        let _unechoed = Unechoed::new();
+        let _unechoed = Unechoed::of(0)?;
         self.print("Key:");
         let mut text = String::new();
         loop {
@@ -331,6 +383,49 @@ fn main() -> ExitCode {
         name: cli.name,
         replace_key: cli.replace_key,
     };
-    let mut world = Real { home, env };
+    let mut world = Real {
+        home,
+        env,
+        listener: None,
+        page: None,
+    };
     ExitCode::from(github_register::run(&mut world, &places, &args) as u8)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::fd::AsRawFd;
+
+    use super::*;
+
+    fn real() -> Real {
+        Real {
+            home: PathBuf::new(),
+            env: HashMap::new(),
+            listener: None,
+            page: None,
+        }
+    }
+
+    /// The link names the port, so nothing else may listen there from the time
+    /// it is chosen or taken up again.
+    #[test]
+    fn a_port_is_listened_on_from_the_time_it_is_chosen() {
+        let mut first = real();
+        let port = first.free_port().unwrap();
+        assert!(TcpListener::bind(("127.0.0.1", port)).is_err());
+        assert!(!real().hold_port(port), "another holds it");
+        drop(first);
+        let mut again = real();
+        assert!(again.hold_port(port));
+        assert!(TcpListener::bind(("127.0.0.1", port)).is_err());
+    }
+
+    /// What is typed there is a secret, so it is not asked for where its echo
+    /// cannot be turned off.
+    #[test]
+    fn a_terminal_whose_echo_cannot_be_turned_off_is_an_error() {
+        let not_a_terminal = fs::File::open("/dev/null").unwrap();
+        assert!(Unechoed::of(not_a_terminal.as_raw_fd()).is_err());
+    }
 }

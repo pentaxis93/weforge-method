@@ -108,6 +108,19 @@ struct Github {
     installs_after: usize,
     asked_installation: usize,
     clock: u64,
+    /// The login the command is given and the App is created under, `Octo`
+    /// where none is set.
+    login: Option<String>,
+    /// The loopback port listened on.
+    held: Option<u16>,
+    /// Another program holds the saved port.
+    port_taken: bool,
+    /// Whether the port was held as each link was opened.
+    held_at_open: Vec<bool>,
+    /// The exchange fails as `curl` itself does, saying the address.
+    exchange_breaks: bool,
+    /// The status the minting is refused with.
+    mint_fails: Option<u16>,
 }
 
 impl Github {
@@ -155,12 +168,18 @@ impl Github {
         self.run_with(false, None)
     }
 
+    fn login(&self) -> String {
+        self.login.clone().unwrap_or_else(|| "Octo".into())
+    }
+
     fn run_with(&mut self, replace_key: bool, name: Option<&str>) -> i32 {
         let args = Args {
-            owner: "Octo".into(),
+            owner: self.login(),
             name: name.map(String::from),
             replace_key,
         };
+        // A run is a process of its own, which holds nothing yet.
+        self.held = None;
         run(self, &places(), &args)
     }
 
@@ -191,7 +210,13 @@ impl World for Github {
     }
 
     fn free_port(&mut self) -> Result<u16, String> {
+        self.held = Some(40_000);
         Ok(40_000)
+    }
+
+    fn hold_port(&mut self, port: u16) -> bool {
+        self.held = (!self.port_taken).then_some(port);
+        !self.port_taken
     }
 
     fn now(&mut self) -> Utc {
@@ -207,11 +232,13 @@ impl World for Github {
     }
 
     fn open_link(&mut self, link: &str) {
+        self.held_at_open.push(self.held.is_some());
         self.opened.push(link.into());
     }
 
-    fn redirect(&mut self, port: u16) -> Result<String, String> {
+    fn redirect(&mut self, port: u16, expected: &str) -> Result<String, String> {
         self.after()?;
+        assert_eq!(expected, self.saved()["state"].as_str().unwrap());
         let state = self.saved()["state"].as_str().unwrap().to_string();
         match self.owner.pop_front().ok_or("no one at the terminal")? {
             Owner::Redirect => Ok(format!(
@@ -246,19 +273,26 @@ impl World for Github {
         match call.path.as_str() {
             path if path.starts_with("app-manifests/") => {
                 assert!(call.auth == Auth::None);
+                if self.exchange_breaks {
+                    return Err(format!("curl could not reach GitHub: no route to {path}"));
+                }
                 if let Some(status) = self.exchange_fails.pop_front() {
-                    return reply(status, json!({"message": "Not Found"}));
+                    return reply(status, json!({"message": format!("Not Found: {path}")}));
                 }
                 self.exchanges += 1;
                 self.apps += 1;
                 let mut answer = app(&self.saved()["manifest"]);
+                answer["owner"]["login"] = json!(self.login());
                 if let Some((field, value)) = &self.differs {
                     answer[*field] = value.clone();
                 }
                 reply(201, answer)
             }
             "app" => match self.app_fails.pop_front() {
-                Some(status) => reply(status, json!({"message": "Server Error"})),
+                Some(status) => reply(
+                    status,
+                    json!({"message": format!("Server Error for Bearer {JWT}")}),
+                ),
                 None if signed => reply(200, json!({"client_id": "Iv23liSCRATCH"})),
                 None => reply(401, json!({"message": "Bad credentials"})),
             },
@@ -266,7 +300,8 @@ impl World for Github {
                 assert!(call.auth == Auth::None);
                 reply(200, json!({"id": 990001}))
             }
-            "users/Octo/installation" => {
+            // GitHub reads a login's case either way.
+            path if path.eq_ignore_ascii_case(&format!("users/{}/installation", self.login())) => {
                 assert!(signed);
                 self.asked_installation += 1;
                 if self.asked_installation > self.installs_after {
@@ -277,6 +312,9 @@ impl World for Github {
             }
             "app/installations/880001/access_tokens" => {
                 assert!(signed);
+                if let Some(status) = self.mint_fails {
+                    return reply(status, json!({"message": format!("Refused {JWT}")}));
+                }
                 let body: Value = serde_json::from_str(call.body.as_deref().unwrap()).unwrap();
                 assert_eq!(
                     body["permissions"].as_object().unwrap().len(),
@@ -575,6 +613,98 @@ fn a_failure_of_github_s_own_changes_no_key() {
     assert_eq!(github.file(&places().key), Some(KEY));
     assert!(github.changes.is_empty());
     assert!(github.said.join("\n").contains("Nothing was changed"));
+    github.assert_no_secret_said();
+}
+
+#[test]
+fn no_failure_says_the_code_or_the_jwt() {
+    // The exchange refused, and `curl` itself failing on it.
+    let mut refused = Github::new();
+    refused.exchange_fails = VecDeque::from([500]);
+    let mut broken = Github::new();
+    broken.exchange_breaks = true;
+    // The minting refused.
+    let mut unminted = Github::new();
+    unminted.mint_fails = Some(401);
+    for mut github in [refused, broken, unminted] {
+        assert_eq!(github.run(), 1);
+        let said = github.said.join("\n");
+        assert!(said.contains("<secret>"), "{said}");
+        github.assert_no_secret_said();
+    }
+}
+
+/// The port is taken before the link that names it is shown, so that no other
+/// program can take it and receive the code.
+#[test]
+fn the_port_is_held_before_the_link_is_shown() {
+    let github = registered_from_the_start();
+    assert_eq!(github.held_at_open, [true]);
+    let mut github = Github::new();
+    github.stop_after = Some(1);
+    github.run();
+    github.stop_after = None;
+    assert_eq!(github.run(), 0, "{:?}", github.said);
+    assert_eq!(github.held_at_open.last(), Some(&true));
+}
+
+#[test]
+fn a_saved_port_another_program_holds_shows_no_link() {
+    let stopped = || {
+        let mut github = Github::new();
+        github.stop_after = Some(1);
+        github.run();
+        github.stop_after = None;
+        github.port_taken = true;
+        github.said.clear();
+        github.opened.clear();
+        github
+    };
+    let link = |github: &Github| {
+        link(
+            &github.saved()["manifest"].to_string(),
+            github.saved()["state"].as_str().unwrap(),
+        )
+    };
+
+    // The address of an App already created is still taken.
+    let mut github = stopped();
+    let unshown = link(&github);
+    github.owner = VecDeque::from([Owner::Types(
+        "http://127.0.0.1:40000/?code=not-a-real-code&state=00ff",
+    )]);
+    assert_eq!(github.run(), 0, "{:?}", github.said);
+    assert!(github.opened.is_empty());
+    assert!(!github.said.contains(&unshown), "{:?}", github.said);
+    assert!(github.said.join("\n").contains("Another program"));
+    assert_whole(&github);
+
+    // `new` begins again on a free port, whose link is shown.
+    let mut github = stopped();
+    github.owner = VecDeque::from([Owner::Types("new"), Owner::Redirect]);
+    assert_eq!(github.run(), 0, "{:?}", github.said);
+    assert_eq!(github.opened.len(), 1);
+    assert_eq!(github.held_at_open.last(), Some(&true));
+}
+
+/// Whoever can send this run an address could send one for an App of their
+/// own, whose keys they can make.
+#[test]
+fn an_app_of_another_account_writes_nothing() {
+    let mut github = Github::new();
+    github.differs = Some(("owner", json!({"id": 660002, "login": "Mallory"})));
+    assert_eq!(github.run(), 1);
+    let said = github.said.join("\n");
+    assert!(said.contains("Mallory, not Octo"), "{said}");
+    assert!(github.file(&places().settings).is_none());
+    assert!(github.file(&places().key).is_none());
+    github.assert_no_secret_said();
+
+    // A login's case is GitHub's to say.
+    let mut github = Github::new();
+    github.login = Some("octo".into());
+    github.differs = Some(("owner", json!({"id": 770001, "login": "Octo"})));
+    assert_eq!(github.run(), 0, "{:?}", github.said);
 }
 
 #[test]
@@ -743,6 +873,21 @@ fn the_program_takes_the_redirect_over_the_loopback_and_holds_its_secrets() {
     let port = saved["port"].as_u64().unwrap() as u16;
     let state = saved["state"].as_str().unwrap();
     assert_eq!(state.len(), 64);
+    // Every user can read a process's command line, so the browser is given a
+    // page of the minter's own, which holds the link.
+    let page_of_link = home.join("key/registration.html");
+    let forward = fs::read_to_string(&page_of_link).expect("the page of the link");
+    assert!(forward.contains(state), "{forward}");
+    let meta = fs::metadata(&page_of_link).unwrap();
+    assert_eq!(meta.permissions().mode() & 0o777, 0o600);
+    // A request that does not carry this run's state is no redirect of it.
+    for query in ["code=x", "code=x&state=beef"] {
+        let mut probe = TcpStream::connect(("127.0.0.1", port)).expect("the listener");
+        write!(probe, "GET /?{query} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").unwrap();
+        let mut page = String::new();
+        probe.read_to_string(&mut page).unwrap();
+        assert!(page.starts_with("HTTP/1.1 404"), "{query}: {page}");
+    }
     let mut browser = TcpStream::connect(("127.0.0.1", port)).expect("the listener");
     write!(
         browser,
@@ -768,6 +913,25 @@ fn the_program_takes_the_redirect_over_the_loopback_and_holds_its_secrets() {
         }
     }
     assert!(!log.contains(CODE), "the double logged the code");
+    // `xdg-open` is started without being waited for.
+    let opened = loop {
+        let calls = h.calls();
+        if let Some(call) = calls.into_iter().find(|call| call["tool"] == "xdg-open") {
+            break call;
+        }
+        assert!(Instant::now() < deadline, "no xdg-open");
+        thread::sleep(Duration::from_millis(20));
+    };
+    assert_eq!(opened["argv"], json!([page_of_link.display().to_string()]));
+    for call in h.calls() {
+        assert!(!call["argv"].to_string().contains(state), "{call}");
+    }
+    assert!(!page_of_link.exists(), "the page of the link stayed");
+    // The binary signs real JWTs, whose header begins `eyJ`.
+    assert!(!said.contains("eyJ"), "a JWT in {said}");
+    for call in h.calls() {
+        assert!(!call["argv"].to_string().contains("eyJ"), "{call}");
+    }
     // Every call with the JWT is curl's, its header on standard input, and
     // gh's one call is the installation token's.
     let bearing: Vec<bool> = h

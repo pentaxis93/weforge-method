@@ -95,15 +95,21 @@ pub struct Reply {
 pub trait World {
     /// 32 random bytes in hex.
     fn random_state(&mut self) -> Result<String, String>;
+    /// A free loopback port, listened on from now until [`World::redirect`]
+    /// answers, so that no other program can take it in between.
     fn free_port(&mut self) -> Result<u16, String>;
+    /// Listen on the saved `port` in the same way; false where another program
+    /// has it.
+    fn hold_port(&mut self, port: u16) -> bool;
     fn now(&mut self) -> Utc;
     fn wait(&mut self, duration: Duration);
     fn print(&mut self, line: &str);
     fn open_link(&mut self, link: &str);
     /// The address GitHub sent the browser to, from one request on the
-    /// loopback `port` or typed unechoed at the terminal, whichever comes
-    /// first. The word typed is given as it is.
-    fn redirect(&mut self, port: u16) -> Result<String, String>;
+    /// loopback `port`, where it is listened on, or typed unechoed at the
+    /// terminal, whichever comes first. A request is taken only where it
+    /// carries `state` and a code. The word typed is given as it is.
+    fn redirect(&mut self, port: u16, state: &str) -> Result<String, String>;
     /// Text typed unechoed, up to the line that ends with `end`.
     fn secret(&mut self, end: &str) -> Result<String, String>;
     /// A JWT of the App signed with the key at `key`.
@@ -265,7 +271,7 @@ impl Saved {
 }
 
 /// The value of `name` in `address`'s query.
-fn query(address: &str, name: &str) -> Option<String> {
+pub fn query(address: &str, name: &str) -> Option<String> {
     let (_, query) = address.split_once('?')?;
     query
         .split('#')
@@ -303,19 +309,28 @@ fn create(
                 }
             }
         };
-        let link = link(&current.manifest.to_string(), &current.state);
-        world.print("Open this link in a browser, on a phone or here:");
-        world.print(&link);
-        world.open_link(&link);
-        if resumed {
-            world.print("If you already created the App, paste the address your");
-            world.print("browser ended on. If that address is lost, type new.");
+        // The link names the port the code comes back to, so it is shown only
+        // while this run listens there.
+        if !resumed || world.hold_port(current.port) {
+            let link = link(&current.manifest.to_string(), &current.state);
+            world.print("Open this link in a browser, on a phone or here:");
+            world.print(&link);
+            world.open_link(&link);
+            if resumed {
+                world.print("If you already created the App, paste the address your");
+                world.print("browser ended on. If that address is lost, type new.");
+            } else {
+                world.print("Create the App. If your browser then shows a page that");
+                world.print("does not load, paste its address here.");
+            }
         } else {
-            world.print("Create the App. If your browser then shows a page that");
-            world.print("does not load, paste its address here.");
+            world.print("Another program on this machine holds the port of your");
+            world.print("saved link. Do not create the App from that link.");
+            world.print("If you already created the App, paste the address your");
+            world.print("browser ended on. If you did not, type new.");
         }
         world.print("Paste it only here, and send it nowhere else.");
-        let address = world.redirect(current.port)?;
+        let address = world.redirect(current.port, &current.state)?;
         let address = address.trim();
         if resumed && address == "new" {
             discard(world, places)?;
@@ -334,13 +349,17 @@ fn create(
                         .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
             })
             .ok_or("That address carries no code. Run this again.")?;
-        let reply = world.call(&Call {
-            method: "POST",
-            path: format!("app-manifests/{code}/conversions"),
-            auth: Auth::None,
-            body: None,
-            paginate: false,
-        })?;
+        // Whoever exchanges the code gets the App's key, so no failure says it.
+        let unsaid = |text: &str| text.replace(&code, "<secret>");
+        let reply = world
+            .call(&Call {
+                method: "POST",
+                path: format!("app-manifests/{code}/conversions"),
+                auth: Auth::None,
+                body: None,
+                paginate: false,
+            })
+            .map_err(|error| unsaid(&error))?;
         if reply.status / 100 != 2 {
             if resumed && (400..500).contains(&reply.status) {
                 world.print("GitHub refused that address.");
@@ -349,11 +368,11 @@ fn create(
             }
             return Err(format!(
                 "GitHub did not give the App: {} (HTTP {}). Run this again.",
-                reply.body["message"].as_str().unwrap_or("no message"),
+                unsaid(reply.body["message"].as_str().unwrap_or("no message")),
                 reply.status
             ));
         }
-        return keep(world, places, &current.manifest, &reply.body);
+        return keep(world, places, args, &current.manifest, &reply.body);
     }
 }
 
@@ -389,6 +408,7 @@ fn differences(manifest: &Value, app: &Value) -> Vec<&'static str> {
 fn keep(
     world: &mut dyn World,
     places: &Places,
+    args: &Args,
     manifest: &Value,
     app: &Value,
 ) -> Result<Settings, Stop> {
@@ -426,6 +446,17 @@ fn keep(
         token_file: places.token_file.clone(),
     };
     let key = text(&app["pem"])?;
+    // The App of another account is one whose owner can make its keys: a
+    // browser signed in as someone else, or an address this run did not ask
+    // for.
+    if !settings.owner_login.eq_ignore_ascii_case(&args.owner) {
+        return Err(format!(
+            "GitHub made the App for {}, not {}. Nothing was written. If it is yours, \
+             delete it at https://github.com/settings/apps/{}, sign in as {}, then run \
+             this again and type new.",
+            settings.owner_login, args.owner, settings.slug, args.owner
+        ));
+    }
     write_settings(world, places, &settings)?;
     replace(world, &places.key, &key, 0o400)?;
     world.remove(&places.state)?;
@@ -440,10 +471,15 @@ enum Key {
 
 fn check_key(world: &mut dyn World, settings: &Settings, key: &Path) -> Result<Key, Stop> {
     let jwt = world.jwt(&settings.client_id, key)?;
+    ask_app(world, settings, jwt)
+}
+
+/// What `GET app` says of the key that signed `jwt`.
+fn ask_app(world: &mut dyn World, settings: &Settings, jwt: String) -> Result<Key, Stop> {
     let reply = world.call(&Call {
         method: "GET",
         path: "app".into(),
-        auth: Auth::Jwt(jwt),
+        auth: Auth::Jwt(jwt.clone()),
         body: None,
         paginate: false,
     })?;
@@ -452,7 +488,10 @@ fn check_key(world: &mut dyn World, settings: &Settings, key: &Path) -> Result<K
         200 | 401 => Ok(Key::Wrong),
         status => Err(format!(
             "GitHub did not answer for the App: {} (HTTP {status}). Nothing was changed.",
-            reply.body["message"].as_str().unwrap_or("no message")
+            reply.body["message"]
+                .as_str()
+                .unwrap_or("no message")
+                .replace(&jwt, "<secret>")
         )),
     }
 }
@@ -558,7 +597,7 @@ fn install(world: &mut dyn World, places: &Places, mut settings: Settings) -> Re
     let reply = world.call(&Call {
         method: "POST",
         path: format!("app/installations/{installation}/access_tokens"),
-        auth: Auth::Jwt(jwt),
+        auth: Auth::Jwt(jwt.clone()),
         body: Some(mint_body()),
         paginate: false,
     })?;
@@ -567,7 +606,10 @@ fn install(world: &mut dyn World, places: &Places, mut settings: Settings) -> Re
         .ok_or_else(|| {
             format!(
                 "GitHub gave no token: {} (HTTP {}). Run this again.",
-                reply.body["message"].as_str().unwrap_or("no message"),
+                reply.body["message"]
+                    .as_str()
+                    .unwrap_or("no message")
+                    .replace(&jwt, "<secret>"),
                 reply.status
             )
         })?;

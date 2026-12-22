@@ -145,8 +145,9 @@ machine:
 
 1. Run `weforge-github-register <your GitHub login>` at a terminal there. It
    talks you through the rest, one step at a time.
-2. Open the link it prints, in any browser, a phone's included, and create the
-   App. If the browser then shows a page that does not load, paste its address
+2. Open the link it prints, in any browser, a phone's included, signed in to
+   GitHub as the login you gave, and create the App; another account's App is
+   refused. If the browser then shows a page that does not load, paste its address
    into the terminal.
 3. Install the App on the repositories you choose, with Only select
    repositories. The command waits for the installation and prints what the

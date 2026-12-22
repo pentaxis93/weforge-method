@@ -55,6 +55,8 @@ struct Watch {
     answers: Map<String, Value>,
     /// When the Mayor's session was last active, where a test says so.
     mayor_active: Option<String>,
+    /// When gc last delivered a nudge to the Mayor, where a test says so.
+    nudge_delivered: Option<String>,
     /// Variables the run's environment holds beyond the harness's.
     env: Vec<(String, String)>,
 }
@@ -94,6 +96,7 @@ impl Watch {
             outcome_file,
             answers: Map::new(),
             mayor_active: None,
+            nudge_delivered: None,
             env: Vec::new(),
         }
     }
@@ -125,6 +128,7 @@ impl Watch {
                 "state": state,
                 "closed": closed,
                 "last_active": self.mayor_active.as_deref().unwrap_or(MAYOR_ACTIVE),
+                "last_nudge_delivered_at": self.nudge_delivered,
             }));
         }
         let listing = json!({"ok": true, "schema_version": "1", "sessions": sessions});
@@ -169,6 +173,14 @@ impl Watch {
         // Where a test has made the state's directory unwritable the sweep's
         // file is not there, as a sweep that has not yet run leaves it.
         fs::write(self.state.join("wake-sweep.json"), state.to_string()).ok();
+    }
+
+    /// What the sweep's state holds of the activity of the session `name`.
+    fn sweep_saw(&mut self, name: &str, activity: Value) {
+        let path = self.state.join("wake-sweep.json");
+        let mut state: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        state["activity"][name] = activity;
+        fs::write(path, state.to_string()).unwrap();
     }
 
     /// The Mayor's session was last active at `at`.
@@ -959,6 +971,33 @@ fn a_mail_shown_at_a_later_turn_is_not_owed() {
     watch.sweep(Some("2026-11-07T11:55:00Z"));
     let outcome = watch.run();
     assert_held(outcome.lines()[0]);
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn a_turn_owed_past_the_echo_of_a_nudge_fails_the_mayor() {
+    // The Mayor's last activity is a nudge's keystrokes, which the sweep
+    // recorded sending, or gc delivering: the mail before it is still owed.
+    let sweeps = json!({"own": "2026-11-07T11:00:00Z",
+        "nudges": [["2026-11-07T11:50:00Z", "2026-11-07T11:50:12Z"]]});
+    let gcs = json!({"own": "2026-11-07T11:00:00Z"});
+    for (activity, delivered) in [(sweeps, None), (gcs, Some("2026-11-07T11:50:06Z"))] {
+        let mut watch = Watch::new();
+        watch.mayor_active("2026-11-07T11:50:05Z");
+        watch.nudge_delivered = delivered.map(str::to_owned);
+        watch.sessions(Some(("active", false)));
+        watch.inbox(&[("human", "2026-11-07T11:20:00Z")]);
+        watch.store("", 0);
+        watch.sweep(Some("2026-11-07T11:55:00Z"));
+        watch.sweep_saw("mayor", activity);
+        let outcome = watch.run();
+        assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+        let line = outcome.lines()[0];
+        assert!(
+            line.contains("failed: a mail to the Mayor has been owed a turn for 40 minutes"),
+            "{line}"
+        );
+    }
 }
 
 #[test]

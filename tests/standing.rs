@@ -4,7 +4,12 @@
 
 use serde_json::{Value, json};
 use weforge_method::clock::Utc;
-use weforge_method::standing::{NAMES, owed, running};
+use weforge_method::standing::{Activity, NAMES, Owed, running};
+
+/// `standing::owed` for a session with no nudge on record.
+fn owed(session: &Value, inbox: &Value, now: Utc) -> Result<Option<Owed>, String> {
+    weforge_method::standing::owed(session, inbox, &Activity::default(), now)
+}
 
 fn row(alias: &str, template: &str, closed: bool, state: &str) -> Value {
     json!({"alias": alias, "template": template, "closed": closed, "state": state})
@@ -155,4 +160,105 @@ fn an_inbox_or_mail_that_cannot_be_read_is_an_error() {
     assert!(owed(&session, &json!({"messages": "none"}), now).is_err());
     let undated = json!({"messages": [{"id": "m1", "from": "wake", "read": false}]});
     assert!(owed(&session, &undated, now).is_err());
+}
+
+/// The Mayor's row last active at `last_active`, a nudge last delivered at
+/// `delivered`.
+fn nudged_mayor(last_active: &str, delivered: Option<&str>) -> Value {
+    let mut row = mayor_active(last_active);
+    row["last_nudge_delivered_at"] = json!(delivered);
+    row
+}
+
+/// Whether a mail of 11:20 is owed at 12:00 by a Mayor seen active at 11:00 and
+/// then, as its row says, at `session`'s time.
+fn owed_after(activity: &Activity, session: &Value) -> bool {
+    let inbox = json!({"messages": [mail("m1", "wake", "2026-11-07T11:20:00Z", false)]});
+    weforge_method::standing::owed(session, &inbox, activity, at("2026-11-07T12:00:00Z"))
+        .unwrap()
+        .is_some()
+}
+
+fn seen_at_eleven() -> Activity {
+    let mut activity = Activity::default();
+    activity.see(&mayor_active("2026-11-07T11:00:00Z"));
+    activity
+}
+
+#[test]
+fn activity_is_an_echo_up_to_ten_seconds_past_the_sweeps_nudge() {
+    let mut activity = seen_at_eleven();
+    activity.nudging(at("2026-11-07T11:30:00Z"), at("2026-11-07T11:31:00Z"));
+    activity.nudged(at("2026-11-07T11:30:12Z"));
+    for (last_active, echo) in [
+        ("2026-11-07T11:29:59Z", false),
+        ("2026-11-07T11:30:00Z", true),
+        ("2026-11-07T11:30:22Z", true),
+        ("2026-11-07T11:30:23Z", false),
+    ] {
+        let session = mayor_active(last_active);
+        assert_eq!(owed_after(&activity, &session), echo, "{last_active}");
+    }
+}
+
+#[test]
+fn activity_is_an_echo_from_a_minute_before_a_delivery_gc_records() {
+    let activity = seen_at_eleven();
+    for (last_active, echo) in [
+        ("2026-11-07T11:28:59Z", false),
+        ("2026-11-07T11:29:00Z", true),
+        ("2026-11-07T11:30:10Z", true),
+        ("2026-11-07T11:30:11Z", false),
+    ] {
+        let session = nudged_mayor(last_active, Some("2026-11-07T11:30:00Z"));
+        assert_eq!(owed_after(&activity, &session), echo, "{last_active}");
+    }
+}
+
+#[test]
+fn an_echo_no_older_than_half_a_minute_may_be_a_turn() {
+    for (time, echo) in [
+        ("2026-11-07T11:59:30Z", false),
+        ("2026-11-07T11:59:29Z", true),
+    ] {
+        let mut activity = seen_at_eleven();
+        activity.nudging(at(time), at(time));
+        assert_eq!(owed_after(&activity, &mayor_active(time)), echo, "{time}");
+    }
+}
+
+#[test]
+fn a_row_with_no_activity_is_not_kept_as_the_sessions_own() {
+    // Gas City lists its zero time where it could not read the pane.
+    let mut activity = seen_at_eleven();
+    for last_active in [json!("0001-01-01T00:00:00Z"), Value::Null] {
+        activity.see(&json!({"alias": "mayor", "last_active": last_active}));
+    }
+    assert_eq!(activity, seen_at_eleven());
+}
+
+#[test]
+fn an_echo_is_not_seen_as_activity_of_the_sessions_own() {
+    let mut activity = seen_at_eleven();
+    activity.nudging(at("2026-11-07T11:30:00Z"), at("2026-11-07T11:30:00Z"));
+    activity.see(&mayor_active("2026-11-07T11:30:02Z"));
+    assert_eq!(activity, {
+        let mut kept = seen_at_eleven();
+        kept.nudging(at("2026-11-07T11:30:00Z"), at("2026-11-07T11:30:00Z"));
+        kept
+    });
+}
+
+#[test]
+fn the_latest_eight_nudges_are_kept() {
+    let mut activity = seen_at_eleven();
+    for minute in 30..39 {
+        let time = at(&format!("2026-11-07T11:{minute}:00Z"));
+        activity.nudging(time, time);
+    }
+    assert!(!owed_after(
+        &activity,
+        &mayor_active("2026-11-07T11:30:00Z")
+    ));
+    assert!(owed_after(&activity, &mayor_active("2026-11-07T11:31:00Z")));
 }

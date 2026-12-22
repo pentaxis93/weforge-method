@@ -369,6 +369,17 @@ pub fn run(env: &Env) -> i32 {
     ping(env, file, &failures, started + BUDGET)
 }
 
+/// What the sweep's state says of the activity of the standing session `name`
+/// apart from nudges, which is nothing where it says nothing.
+fn activity(watch: &Watch, name: &str) -> crate::standing::Activity {
+    let path = crate::state::city_dir(watch.city).join(SWEEP_STATE_FILE);
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|mut state| serde_json::from_value(state["activity"][name].take()).ok())
+        .unwrap_or_default()
+}
+
 /// Condition 1 when the Mayor's session was found down for the first time and
 /// the state could not be kept: it cannot wait a run for a second sighting, so
 /// it fails at once, the Mayor's state first.
@@ -460,7 +471,7 @@ fn mayor(
                 .ok()
                 .and_then(|rows| crate::standing::running(rows, "mayor"));
             if let Some(row) = row.filter(|_| readable) {
-                match crate::standing::owed(row, &inbox, watch.now) {
+                match crate::standing::owed(row, &inbox, &activity(watch, "mayor"), watch.now) {
                     Ok(Some(owed)) if owed.age as i64 > OWED_LIMIT_SECS => reasons.push(format!(
                         "a mail to the Mayor has been owed a turn for {} minutes",
                         owed.age / 60

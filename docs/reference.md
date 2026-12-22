@@ -438,7 +438,15 @@ waiting prompt; no program answers one. A hand with no readable record is report
 stops no other report. Every five minutes the
 sweep also nudges an idle standing session, the Mayor or the liaison, once for
 the mail from others it has left unread for two minutes, so that a mail that
-arrived during a turn opens a turn once the session is idle. If a later
+arrived during a turn opens a turn once the session is idle. A session's last
+activity is its pane's, which the keys of a nudge set too, so the wake reads it
+apart from nudges: an activity that falls at one of the sweep's own nudges,
+which it records, or at the latest nudge that gc records as delivered
+(`last_nudge_delivered_at`), and that is more than 30 seconds old, is passed
+over for the last activity seen before it. A nudge of the sweep's that gc typed
+without seeing the session turn busy counts as made. A nudge of another
+program's that gc typed and never saw delivered is recorded nowhere, and reads
+as the session's own activity. If a later
 sweep finds the liaison still idle and owing the same mail a turn after
 15 minutes, it alerts the Mayor. A fresh session can leave a nudge queued
 until its first turn. The sweep never restarts the liaison. Three cases tell the
@@ -592,8 +600,9 @@ records the design.
 The `watchdog` order runs `weforge-watchdog` every five minutes, and reaches the
 operator when the Mayor cannot act. Each run checks, in order, that the Mayor's
 session is active, with no mail to it unread past an hour, no turn owed to it
-for more than 30 minutes (a mail that came after its last activity, which the
-wake has nudged at 2 minutes and restarted it for at 15) and no passed proposal
+for more than 30 minutes (a mail that came after its last activity apart from
+nudges, as the sweep reads it, which the wake has nudged at 2 minutes and
+restarted it for at 15) and no passed proposal
 left open past an hour; that the city's store answers within a minute; that
 every escalation bead is attended; that the wake's sweep has completed a run of
 its core cases within an hour (`WEFORGE_WATCHDOG_SWEEP_LIMIT` sets the limit in

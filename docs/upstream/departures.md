@@ -42,7 +42,7 @@ with what would retire it.
 | Addition | What would retire it |
 | --- | --- |
 | The watchers' mail to the Mayor for what upstream records and announces to no one: a session in quarantine or failing to start, a prompt that waits, a finished build, a city's start. | Upstream emitting the quarantine event it has registered, an event for a waiting prompt, and a notice of its own. |
-| The program that nudges and then restarts a stuck Mayor. | A stall timeout upstream that can be set for one agent. |
+| The program that nudges and then restarts a stuck Mayor, with a record of its own nudges so that the keys they type are not read as the Mayor's activity. | A stall timeout upstream that can be set for one agent, and a discount of a nudge's echo that holds in every process that reads a session's activity. |
 | The doctor on a schedule. | Upstream scheduling its own doctor. |
 | The command that lists the sessions waiting on a prompt and answers one, over upstream's API. | Upstream's own command for a waiting prompt. |
 | The check from outside that the city, its store and its Mayor are alive. | Nothing foreseen: a city cannot report its own death. |

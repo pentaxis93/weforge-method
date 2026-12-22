@@ -5262,6 +5262,24 @@ fn a_failed_nudge_after_the_mail_skips_the_cases_it_followed() {
 }
 
 #[test]
+fn an_unconfirmed_nudge_after_the_mail_skips_no_case() {
+    let mut t = SweepTest::new();
+    t.charge("open");
+    t.session("active", "2026-11-11T05:00:00Z");
+    // The keys reached the pane: a Mayor that never turns busy is nudged, and
+    // the ladder, not a retry at every run, takes it from there.
+    t.nudge = json!({"code":1, "stderr":"gc session nudge: nudge: submit Enter delivered to tmux but not confirmed (busy state never observed): session \"mayor\""});
+    let output = t.run(Some("hand-quiet"));
+    success(&output);
+    assert!(
+        !stdout(&output).contains("skipped: "),
+        "{}",
+        stdout(&output)
+    );
+    assert!(sweep_state(&t).get("unnudged").is_none());
+}
+
+#[test]
 fn a_send_that_fails_owes_its_nudge() {
     let mut t = SweepTest::new();
     t.charge("open");
@@ -5332,7 +5350,13 @@ struct OwedTest {
     now: String,
     // What the double answers a restart of the Mayor.
     reset: Value,
+    // What gc says of a nudge that does not work.
+    nudge_error: &'static str,
 }
+
+// gc's words for a nudge whose keys reached the pane while the session was
+// never seen to turn busy.
+const UNCONFIRMED: &str = "gc session nudge: nudge: submit Enter delivered to tmux but not confirmed (busy state never observed): session \"mayor\"";
 
 impl OwedTest {
     fn new() -> Self {
@@ -5342,7 +5366,18 @@ impl OwedTest {
             beads: vec![],
             now: "2026-11-11T06:00:00Z".into(),
             reset: json!({}),
+            nudge_error: "nudge unavailable",
         }
+    }
+
+    // The session `name` was last active at `at`, as its row lists it.
+    fn touched(&mut self, name: &str, at: &str) {
+        let row = self
+            .sessions
+            .iter_mut()
+            .find(|row| row["alias"] == name)
+            .unwrap();
+        row["last_active"] = json!(at);
     }
 
     // A standing session's row, last active at `at`.
@@ -5449,7 +5484,7 @@ impl OwedTest {
                 if *works {
                     json!({})
                 } else {
-                    json!({"code":1, "stderr":"nudge unavailable"})
+                    json!({"code":1, "stderr":self.nudge_error})
                 },
             );
         }
@@ -5467,6 +5502,16 @@ impl OwedTest {
             .iter()
             .map(|n| n["to"].as_str().unwrap().to_owned())
             .collect()
+    }
+
+    // How many nudges the sweep asked gc for, made or not: `nudged` lists only
+    // those that worked.
+    fn nudge_tries(&self) -> usize {
+        self.t
+            .calls()
+            .iter()
+            .filter(|call| call[..2] == ["session", "nudge"])
+            .count()
     }
 
     // How many times the Mayor was restarted.
@@ -5746,6 +5791,276 @@ fn a_busy_session_is_not_nudged_until_it_is_idle() {
     let mails = vec![OwedTest::mail("mail-1", "human", "2026-11-11T05:58:30Z")];
     success(&t.run(&[("mayor", Some(mails))], &[("mayor", 1, true)]));
     assert_eq!(t.nudged(), ["mayor"]);
+}
+
+// The echo of a nudge: the keys a nudge types set the session's last activity,
+// which is no turn of its own.
+
+/// A run at `now` over one unread mail to the Mayor, created at `created`, that
+/// may nudge `nudges` times over it.
+fn mayor_run(t: &mut OwedTest, now: &str, created: &str, nudges: &[(&str, usize, bool)]) -> Output {
+    t.now = now.into();
+    let mails = vec![OwedTest::mail("mail-1", "human", created)];
+    let output = t.run(&[("mayor", Some(mails))], nudges);
+    success(&output);
+    output
+}
+
+const ONE: [(&str, usize, bool); 1] = [("mayor", 1, true)];
+
+/// The Mayor, last active at 05:30, nudged at 05:50 for a mail of 05:47.
+fn stuck_mayor_nudged() -> OwedTest {
+    let mut t = OwedTest::new();
+    t.active_at("mayor", "2026-11-11T05:30:00Z");
+    mayor_run(&mut t, "2026-11-11T05:50:00Z", "2026-11-11T05:47:00Z", &ONE);
+    assert_eq!(t.nudged(), ["mayor"]);
+    t
+}
+
+#[test]
+fn the_echo_of_the_sweeps_own_nudge_leaves_the_mail_owed_and_the_mayor_is_reset() {
+    let mut t = stuck_mayor_nudged();
+    // The nudge's keystrokes are now the Mayor's last activity.
+    t.touched("mayor", "2026-11-11T05:50:02Z");
+    mayor_run(&mut t, "2026-11-11T05:55:00Z", "2026-11-11T05:47:00Z", &[]);
+    assert_eq!(t.resets(), 0);
+    // Fifteen minutes after the mail, with no activity but the echo.
+    let output = mayor_run(&mut t, "2026-11-11T06:03:00Z", "2026-11-11T05:47:00Z", &[]);
+    assert_eq!(t.resets(), 1, "{}", stdout(&output));
+    assert!(stdout(&output).contains("restarted: mayor: a turn owed 16 minutes\n"));
+    assert_eq!(t.nudged(), ["mayor"]);
+}
+
+#[test]
+fn a_mail_that_came_before_a_nudge_for_another_is_owed_past_its_echo() {
+    let mut t = OwedTest::new();
+    t.active_at("mayor", "2026-11-11T05:30:00Z");
+    // The second mail is too young for the nudge the first brings.
+    let first = OwedTest::mail("mail-1", "human", "2026-11-11T05:47:00Z");
+    let second = OwedTest::mail("mail-2", "human", "2026-11-11T05:49:00Z");
+    t.now = "2026-11-11T05:50:00Z".into();
+    let mails = vec![first, second.clone()];
+    success(&t.run(&[("mayor", Some(mails))], &ONE));
+    t.touched("mayor", "2026-11-11T05:50:02Z");
+    // The first is read; the second came before the echo and is still owed.
+    t.now = "2026-11-11T05:55:00Z".into();
+    success(&t.run(&[("mayor", Some(vec![second]))], &ONE));
+    assert_eq!(t.nudged(), ["mayor", "mayor"]);
+}
+
+#[test]
+fn a_mail_the_sweep_sends_is_owed_past_the_echo_of_the_nudge_after_it() {
+    let mut t = OwedTest::new();
+    t.active_at("mayor", "2026-11-11T05:30:00Z");
+    t.active_at("liaison", "2026-11-11T05:00:00Z");
+    let to_liaison = OwedTest::mail("mail-1", "mayor", "2026-11-11T05:40:00Z");
+    let inbox = [("liaison", Some(vec![to_liaison.clone()]))];
+    t.now = "2026-11-11T05:46:00Z".into();
+    success(&t.run(&inbox, &[("liaison", 1, true)]));
+    // The liaison has not taken its turn: the sweep mails the Mayor of it and
+    // nudges, and the nudge's keystrokes come after the mail.
+    t.now = "2026-11-11T06:00:00Z".into();
+    success(&t.run(&inbox, &[]));
+    assert_eq!(t.nudged(), ["liaison", "mayor"]);
+    t.touched("mayor", "2026-11-11T06:00:01Z");
+    let told = OwedTest::mail("alert", "controller", "2026-11-11T06:00:00Z");
+    let inboxes = [
+        ("liaison", Some(vec![to_liaison])),
+        ("mayor", Some(vec![told])),
+    ];
+    t.now = "2026-11-11T06:05:00Z".into();
+    success(&t.run(&inboxes, &ONE));
+    assert_eq!(t.nudged(), ["liaison", "mayor", "mayor"]);
+    t.touched("mayor", "2026-11-11T06:05:01Z");
+    t.now = "2026-11-11T06:16:00Z".into();
+    success(&t.run(&inboxes, &[]));
+    assert_eq!(t.resets(), 1);
+}
+
+#[test]
+fn a_nudge_delivered_but_not_confirmed_is_made() {
+    let mut t = OwedTest::new();
+    t.active_at("mayor", "2026-11-11T05:30:00Z");
+    t.nudge_error = UNCONFIRMED;
+    let output = mayor_run(
+        &mut t,
+        "2026-11-11T05:50:00Z",
+        "2026-11-11T05:47:00Z",
+        &[("mayor", 1, false)],
+    );
+    assert!(
+        !stdout(&output).contains("skipped: owed"),
+        "{}",
+        stdout(&output)
+    );
+    t.touched("mayor", "2026-11-11T05:50:02Z");
+    // Nudged once for the mail, and reset at fifteen minutes.
+    mayor_run(&mut t, "2026-11-11T05:55:00Z", "2026-11-11T05:47:00Z", &[]);
+    mayor_run(&mut t, "2026-11-11T06:03:00Z", "2026-11-11T05:47:00Z", &[]);
+    assert_eq!(t.nudge_tries(), 1);
+    assert_eq!(t.resets(), 1);
+}
+
+#[test]
+fn the_echo_of_a_nudge_that_failed_leaves_the_mail_owed() {
+    // gc may have typed before it failed or was stopped at its bound.
+    let mut t = OwedTest::new();
+    t.active_at("mayor", "2026-11-11T05:30:00Z");
+    t.now = "2026-11-11T05:50:00Z".into();
+    let mails = vec![OwedTest::mail("mail-1", "human", "2026-11-11T05:47:00Z")];
+    let output = t.run(&[("mayor", Some(mails))], &[("mayor", 1, false)]);
+    assert!(stdout(&output).contains("skipped: owed: the owed turn of mayor: "));
+    t.touched("mayor", "2026-11-11T05:50:02Z");
+    mayor_run(&mut t, "2026-11-11T05:55:00Z", "2026-11-11T05:47:00Z", &ONE);
+    assert_eq!(t.nudge_tries(), 2);
+}
+
+#[test]
+fn an_echo_does_not_keep_the_session_busy_for_the_grace() {
+    let mut t = stuck_mayor_nudged();
+    t.touched("mayor", "2026-11-11T05:50:02Z");
+    let inbox = [(
+        "mayor",
+        Some(vec![
+            OwedTest::mail("mail-1", "human", "2026-11-11T05:47:00Z"),
+            OwedTest::mail("mail-2", "human", "2026-11-11T05:48:00Z"),
+        ]),
+    )];
+    // Keys typed under half a minute ago may be a turn's first output.
+    t.now = "2026-11-11T05:50:30Z".into();
+    success(&t.run(&inbox, &[]));
+    assert_eq!(t.nudged(), ["mayor"]);
+    // A pane silent since is not in a turn, though its keys are not yet two
+    // minutes old.
+    t.now = "2026-11-11T05:51:30Z".into();
+    success(&t.run(&inbox, &ONE));
+    assert_eq!(t.nudged(), ["mayor", "mayor"]);
+}
+
+#[test]
+fn a_mayor_that_answers_the_nudge_is_not_reset() {
+    let mut t = stuck_mayor_nudged();
+    // Its turn went on past the nudge's keystrokes, and left the mail unread.
+    t.touched("mayor", "2026-11-11T05:50:40Z");
+    mayor_run(&mut t, "2026-11-11T06:03:00Z", "2026-11-11T05:47:00Z", &[]);
+    mayor_run(&mut t, "2026-11-11T06:30:00Z", "2026-11-11T05:47:00Z", &[]);
+    assert_eq!(t.resets(), 0);
+    assert_eq!(t.nudged(), ["mayor"]);
+}
+
+#[test]
+fn a_mayor_in_a_long_turn_is_not_reset() {
+    let mut t = stuck_mayor_nudged();
+    // In a turn at fifteen minutes, and idle some minutes after it ended.
+    t.touched("mayor", "2026-11-11T06:02:50Z");
+    mayor_run(&mut t, "2026-11-11T06:03:00Z", "2026-11-11T05:47:00Z", &[]);
+    t.touched("mayor", "2026-11-11T06:04:00Z");
+    mayor_run(&mut t, "2026-11-11T06:10:00Z", "2026-11-11T05:47:00Z", &[]);
+    assert_eq!(t.resets(), 0);
+    assert_eq!(t.nudged(), ["mayor"]);
+}
+
+#[test]
+fn a_mayor_that_read_the_mail_is_not_reset() {
+    let mut t = stuck_mayor_nudged();
+    t.touched("mayor", "2026-11-11T05:50:02Z");
+    let mut mail = OwedTest::mail("mail-1", "human", "2026-11-11T05:47:00Z");
+    mail["read"] = json!(true);
+    t.now = "2026-11-11T06:03:00Z".into();
+    success(&t.run(&[("mayor", Some(vec![mail]))], &[]));
+    assert_eq!(t.resets(), 0);
+}
+
+#[test]
+fn a_mail_shown_at_a_turn_the_sweep_saw_stays_shown_past_a_later_echo() {
+    let mut t = OwedTest::new();
+    // In a turn when the sweep looks, after the first mail came.
+    t.active_at("mayor", "2026-11-11T05:39:30Z");
+    t.now = "2026-11-11T05:40:00Z".into();
+    success(&t.run(&[("mayor", None)], &[]));
+    let shown = OwedTest::mail("shown", "human", "2026-11-11T05:35:00Z");
+    let new = OwedTest::mail("new", "human", "2026-11-11T05:47:00Z");
+    let inbox = [("mayor", Some(vec![shown, new]))];
+    t.now = "2026-11-11T05:50:00Z".into();
+    success(&t.run(&inbox, &ONE));
+    t.touched("mayor", "2026-11-11T05:50:02Z");
+    // The shown mail is twenty-five minutes old and the new one thirteen.
+    t.now = "2026-11-11T06:00:00Z".into();
+    success(&t.run(&inbox, &[]));
+    assert_eq!(t.resets(), 0);
+    t.now = "2026-11-11T06:03:00Z".into();
+    success(&t.run(&inbox, &[]));
+    assert_eq!(t.resets(), 1);
+    assert!(
+        t.state().contains(r#""restarted":["new"]"#),
+        "{}",
+        t.state()
+    );
+}
+
+#[test]
+fn the_echo_of_a_delivered_nudge_gc_records_leaves_the_mail_owed() {
+    let mut t = OwedTest::new();
+    t.active_at("mayor", "2026-11-11T05:30:00Z");
+    t.now = "2026-11-11T05:40:00Z".into();
+    success(&t.run(&[("mayor", Some(vec![]))], &[]));
+    // Another process sends the mail and nudges, and gc records the delivery.
+    t.touched("mayor", "2026-11-11T05:47:03Z");
+    t.sessions[0]["last_nudge_delivered_at"] = json!("2026-11-11T05:47:05Z");
+    mayor_run(&mut t, "2026-11-11T05:50:00Z", "2026-11-11T05:47:00Z", &ONE);
+    t.touched("mayor", "2026-11-11T05:50:01Z");
+    mayor_run(&mut t, "2026-11-11T06:03:00Z", "2026-11-11T05:47:00Z", &[]);
+    assert_eq!(t.resets(), 1);
+}
+
+#[test]
+fn a_turn_after_a_nudge_gc_records_is_the_sessions_own() {
+    let mut t = OwedTest::new();
+    t.active_at("mayor", "2026-11-11T05:30:00Z");
+    t.now = "2026-11-11T05:40:00Z".into();
+    success(&t.run(&[("mayor", Some(vec![]))], &[]));
+    t.touched("mayor", "2026-11-11T05:48:00Z");
+    t.sessions[0]["last_nudge_delivered_at"] = json!("2026-11-11T05:47:05Z");
+    mayor_run(&mut t, "2026-11-11T06:03:00Z", "2026-11-11T05:47:00Z", &[]);
+    assert!(t.nudged().is_empty());
+    assert_eq!(t.resets(), 0);
+}
+
+#[test]
+fn an_echo_with_no_activity_seen_before_it_owes_nothing_older() {
+    // A sweep with no record of the Mayor's own activity reads its last.
+    let mut t = OwedTest::new();
+    t.active_at("mayor", "2026-11-11T05:47:03Z");
+    t.sessions[0]["last_nudge_delivered_at"] = json!("2026-11-11T05:47:05Z");
+    mayor_run(&mut t, "2026-11-11T06:03:00Z", "2026-11-11T05:47:00Z", &[]);
+    assert!(t.nudged().is_empty());
+    assert_eq!(t.resets(), 0);
+}
+
+#[test]
+fn the_liaison_is_told_of_past_the_echo_of_its_nudge() {
+    let mut t = OwedTest::new();
+    t.active_at("liaison", "2026-11-11T05:30:00Z");
+    let inbox = [(
+        "liaison",
+        Some(vec![OwedTest::mail(
+            "mail-1",
+            "mayor",
+            "2026-11-11T05:46:00Z",
+        )]),
+    )];
+    t.now = "2026-11-11T05:50:00Z".into();
+    success(&t.run(&inbox, &[("liaison", 1, true)]));
+    t.touched("liaison", "2026-11-11T05:50:01Z");
+    t.now = "2026-11-11T06:01:00Z".into();
+    let output = t.run(&inbox, &[]);
+    success(&output);
+    assert!(
+        stdout(&output).contains("mailed: liaison stuck"),
+        "{}",
+        stdout(&output)
+    );
+    assert_eq!(t.resets(), 0);
 }
 
 #[test]

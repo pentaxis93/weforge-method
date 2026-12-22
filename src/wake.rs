@@ -45,7 +45,7 @@ use crate::events;
 use crate::outcome::{self, Outcome};
 use crate::policy;
 use crate::process::{self, Ended};
-use crate::standing;
+use crate::standing::{self, GRACE};
 use crate::state;
 use crate::supervisor_api::{Api, Readiness, city_ready, skip_for_start};
 use crate::wait;
@@ -81,9 +81,9 @@ const READ_BOUND: Duration = Duration::from_secs(20);
 // a short wait for a run's lock, and the time to save.
 const CHECK_BUDGET: Duration = Duration::from_secs(25);
 const CHECK_LOCK_WAIT: Duration = Duration::from_secs(5);
-/// How long a standing session must have been idle, and a mail unread, before
-/// the sweep opens the turn the mail is owed.
-const GRACE: u64 = 120;
+/// gc's words for a nudge whose keys reached the pane of a session that was
+/// never then seen to turn busy, which is what a stuck session does.
+const UNCONFIRMED: &str = "delivered to tmux but not confirmed";
 /// The least seconds between two mails of a case repeated every six hours.
 const SIX_HOURS: u64 = 6 * 60 * 60;
 /// How long a turn is owed before the sweep restarts the Mayor.
@@ -195,6 +195,10 @@ struct State {
     /// The IDs of the unread mail a nudge covered, by standing session's alias.
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     owed: HashMap<String, Vec<String>>,
+    /// Each standing session's activity apart from nudges, by its alias, which
+    /// the watchdog reads too.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    activity: HashMap<String, standing::Activity>,
     /// The IDs of the mail the Mayor was restarted for, so that one mail costs
     /// the Mayor one restart; a mail no longer owed is forgotten.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -922,6 +926,7 @@ impl Wake<'_> {
         if result.is_err() {
             let sent = std::mem::take(&mut state.last_sent);
             let owed = std::mem::take(&mut state.owed);
+            let activity = std::mem::take(&mut state.activity);
             let restarted = std::mem::take(&mut state.restarted);
             let mailboxes = state.mailboxes.take();
             let told_here = std::mem::take(&mut state.told_here);
@@ -930,6 +935,7 @@ impl Wake<'_> {
             state.charges.extend(charges_read);
             state.last_sent = sent;
             state.owed = owed;
+            state.activity = activity;
             state.restarted = restarted;
             state.mailboxes = mailboxes;
             state.told_here = told_here;
@@ -2971,8 +2977,11 @@ impl Wake<'_> {
             let Some(session) = standing::running(sessions, name) else {
                 continue;
             };
-            let idle =
-                last_active(session).is_some_and(|at| sweep.now.since(at).max(0) as u64 > GRACE);
+            let activity = state.activity.entry(name.to_owned()).or_default();
+            activity.see(session);
+            let idle = last_active(session)
+                .map(|at| activity.since(session, at, sweep.now))
+                .is_some_and(|at| sweep.now.since(at).max(0) as u64 > GRACE);
             if !idle {
                 continue;
             }
@@ -3003,7 +3012,8 @@ impl Wake<'_> {
         session: &Value,
         inbox: &Value,
     ) -> Result<bool, String> {
-        let owed = standing::owed(session, inbox, sweep.now)?;
+        let activity = state.activity.entry(name.to_owned()).or_default();
+        let owed = standing::owed(session, inbox, activity, sweep.now)?;
         let ids = owed.as_ref().map_or(&[][..], |owed| &owed.ids[..]);
         // A mail no longer owed is read, gone or seen, and is forgotten.
         let covered = state.owed.entry(name.to_owned()).or_default();
@@ -3026,7 +3036,7 @@ impl Wake<'_> {
             if !fresh.is_empty() {
                 let count = fresh.len();
                 let words = format!("You have {count} unread mail. Read it with gc mail inbox.");
-                self.mail_gc(&["session", "nudge", name, &words])?;
+                self.sweep_nudge(state, path, name, &words)?;
                 state.owed.entry(name.to_owned()).or_default().extend(fresh);
                 println!("nudged: {name}: {count} unread mail");
             }
@@ -3203,9 +3213,46 @@ impl Wake<'_> {
         }
         println!("mailed: {}", mail.label);
         if sent["notified"] != true {
-            self.nudge(to, mail.label)?;
+            self.sweep_nudge(state, path, to, &mail_nudge())?;
+            println!("nudged: {}", mail.label);
         }
         Ok(true)
+    }
+
+    /// Nudge the standing session `to`, recording in the state when, so that the
+    /// echo of the keys is not read as a turn of its own
+    /// ([`standing::Activity`]). A nudge gc typed and never saw the session
+    /// take is made: nudging again at every run would help no session, and the
+    /// ladder goes on from it.
+    fn sweep_nudge(
+        &self,
+        state: &mut State,
+        path: &Path,
+        to: &str,
+        words: &str,
+    ) -> Result<(), String> {
+        let now = || Utc::now(self.env).map_err(|_| "cannot read the current UTC time");
+        let from = now()?;
+        state
+            .activity
+            .entry(to.to_owned())
+            .or_default()
+            .nudging(from, Utc(from.0 + MAIL_BOUND.as_secs()));
+        // A record that cannot be saved keeps no nudge back.
+        if let Err(reason) = save_state(path, state) {
+            eprintln!("wake: cannot save the sweep's state before its nudge: {reason}");
+        }
+        let made = self.mail_gc(&["session", "nudge", to, words]);
+        let ended = now()?;
+        state
+            .activity
+            .entry(to.to_owned())
+            .or_default()
+            .nudged(ended);
+        match made {
+            Err(reason) if !reason.contains(UNCONFIRMED) => Err(reason),
+            _ => Ok(()),
+        }
     }
 
     /// Send the mail the sweep's cases found, and nudge each recipient once
@@ -3366,8 +3413,11 @@ impl Wake<'_> {
                     .unwrap_or_else(Instant::now),
                 ..*wake
             };
-            match nudger.nudge(&to, &to) {
-                Ok(()) => state.unnudged.retain(|held| held.to != to),
+            match nudger.sweep_nudge(state, path, &to, &mail_nudge()) {
+                Ok(()) => {
+                    println!("nudged: {to}");
+                    state.unnudged.retain(|held| held.to != to);
+                }
                 Err(reason) => {
                     for case in cases {
                         if !failed.iter().any(|(failed, _)| *failed == case) {
@@ -3449,8 +3499,7 @@ impl Wake<'_> {
     }
 
     pub(crate) fn nudge(&self, to: &str, label: &str) -> Result<(), String> {
-        let text = format!("You have mail from {ORDER_MAIL_SENDER}");
-        self.mail_gc(&["session", "nudge", to, &text])?;
+        self.mail_gc(&["session", "nudge", to, &mail_nudge()])?;
         println!("nudged: {label}");
         Ok(())
     }
@@ -4352,6 +4401,11 @@ fn wake(args: Args, env: &Env) -> Result<(), Fault> {
         return Err(Fault::Failed(message));
     }
     result.map_err(Fault::Failed)
+}
+
+/// The words of a nudge that follows a mail of the pack's.
+fn mail_nudge() -> String {
+    format!("You have mail from {ORDER_MAIL_SENDER}")
 }
 
 /// Atomically replace state under the caller's lock, including pending episodes.

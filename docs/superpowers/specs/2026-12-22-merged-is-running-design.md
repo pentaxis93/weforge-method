@@ -169,8 +169,8 @@ program goes on restarting Babbie until the move.
 for it, the `pin` order and its program, and the steps in weforge-method's
 `docs/delivery.md` for a deploy of it. What of the restart deploy the new home
 needs is that home's design, and the design of the place that will hold the
-deploying key. weforge-infra's own input for hosted machines and the compute
-pool stays.
+deploying key. Hosted machines take the definition by an input of their own in
+weforge-infra, and the compute pool changes over to it when Babbie ends.
 
 **What meeting change-path changed in factory-definition's plan.** Part 1 here
 amended it in five points on 2026-12-22. Two of them stand, the second and what

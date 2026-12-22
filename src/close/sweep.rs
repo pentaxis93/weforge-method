@@ -24,8 +24,11 @@
 //! 12. what a closed change keeps under the environment's scratch directory.
 //!
 //! It never removes a worktree or a change's scratch that an open session or
-//! an open bead names, a change's scratch a process works in, or anything
-//! holding a commit the default branch does not hold, and says what it left.
+//! an open bead names or that a process works in, or anything holding a commit
+//! the default branch does not hold, and says what it left. A sweep runs for
+//! minutes, so just before each removal of a worktree or directory it reads
+//! the sessions and the processes again, and asks again what it judged of the
+//! tree; it leaves a worktree made since it began.
 //! No step deletes a ref under `refs/weforge/replaced/`: such a ref keeps
 //! history an owner's merge replaced, and is the Mayor's to delete.
 //!
@@ -43,7 +46,7 @@ use std::ffi::OsStr;
 use std::fmt::Display;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::Value;
 
@@ -54,8 +57,10 @@ use super::{
     list_worktrees, listed_worktrees, meta, real, remove_linked_worktree, remove_parked_refs, say,
     short, text,
 };
+use crate::capacity::table::{self, Shape};
 use crate::hand::Stop;
 use crate::litter::{LITTER, only_litter};
+use crate::policy::hands;
 use crate::wait;
 use crate::workspace;
 
@@ -119,6 +124,11 @@ struct Sweep<'a> {
     scopes: Vec<PathBuf>,
     /// Where open sessions and open beads work.
     busy: Busy,
+    /// When the sweep began: a worktree made since is not its to remove.
+    began: SystemTime,
+    /// The directory of the hand command's start locks, where the city has a
+    /// table that names one.
+    records: Option<PathBuf>,
     open_parts: Vec<OpenPart>,
     /// The working directories the builds' helper roots record, by real path.
     artifact_roots: RefCell<Vec<PathBuf>>,
@@ -137,6 +147,11 @@ struct Sweep<'a> {
 fn sweep(dry: bool, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
     let here = std::env::current_dir().map_err(|error| Stop::Failed(error.to_string()))?;
     let city = find_city(city, env)?;
+    // Only under a policy does the hand command take the lock.
+    let records = table::load(&city)
+        .ok()
+        .filter(|table| table.shape() == Shape::Policy)
+        .map(|table| table.dir(&city));
     let mut s = Sweep {
         env,
         city,
@@ -148,6 +163,8 @@ fn sweep(dry: bool, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
         roots: Vec::new(),
         scopes: Vec::new(),
         busy: Busy::default(),
+        began: SystemTime::now(),
+        records,
         open_parts: Vec::new(),
         artifact_roots: RefCell::new(Vec::new()),
         scratch: None,
@@ -296,6 +313,7 @@ impl Sweep<'_> {
                 Busy::OPEN_TASKS,
             ])?;
             self.busy.add_tasks(&beads, |_| false);
+            self.add_claims(&beads);
             self.add_live(&beads);
             if self.scratch.is_some() {
                 let epics = self.store(rig.as_deref()).bd_json(&[
@@ -346,6 +364,16 @@ impl Sweep<'_> {
             self.repos[index].branches = branches;
         }
         Ok(())
+    }
+
+    /// Add where the open beads of `list` were claimed: a claim records its
+    /// session's directory as `gc.work_dir`.
+    fn add_claims(&mut self, list: &Value) {
+        for bead in list.as_array().into_iter().flatten() {
+            if let Some(dir) = meta(bead, "gc.work_dir") {
+                self.busy.tasks.insert(real(Path::new(dir)));
+            }
+        }
     }
 
     /// Record the slugs that the epics of `list` (`bd list --json`) carry, and
@@ -481,6 +509,98 @@ impl Sweep<'_> {
         self.busy.why(path)
     }
 
+    /// Why `path`, which a rule would remove, must stay for what is true of
+    /// it now: a session opened since the sweep began names it, `still` finds
+    /// that what the rule judged no longer holds, a process works in it, or it
+    /// was made since the sweep began. Asked just before each removal, since a
+    /// sweep runs for minutes and a hand may start meanwhile.
+    fn lately(&self, path: &Path, still: &dyn Fn() -> Result<bool, Stop>) -> Option<&'static str> {
+        // The slow looks come first, so that what enters the path during them
+        // is seen by the fast ones. A dry run removes nothing, so its
+        // sessions and its judgement are its first.
+        if !self.dry {
+            match self.store(None).json(&["session", "list", "--json"]) {
+                Ok(sessions) => {
+                    let mut now = Busy::default();
+                    now.add_sessions(&sessions, |_| false);
+                    if let Some(why) = now.why(path) {
+                        return Some(why);
+                    }
+                }
+                Err(error) => {
+                    self.fail("sessions", error);
+                    return Some("the open sessions could not be read again");
+                }
+            }
+            match still() {
+                Ok(true) => {}
+                Ok(false) => return Some("it changed during this sweep"),
+                Err(error) => {
+                    self.fail(&format!("{}", path.display()), error);
+                    return Some("it could not be read again");
+                }
+            }
+        }
+        if held(&self.paths_in_use(), path) {
+            return Some("a process works in it");
+        }
+        // Git writes a worktree's `.git` file once, as it makes the worktree.
+        if fs::symlink_metadata(path.join(".git"))
+            .and_then(|metadata| metadata.modified())
+            .is_ok_and(|made| made > self.began)
+        {
+            return Some("it was made during this sweep");
+        }
+        None
+    }
+
+    /// The locks `gc weforge-method hand` holds from before it makes a hand's
+    /// worktree until its session is made, where `path` is a hand's: the
+    /// city's hand of that name, and `rig`'s.
+    fn start_locks(&self, rig: Option<&str>, path: &Path) -> Result<Vec<fs::File>, String> {
+        let name = path.file_name().and_then(OsStr::to_str);
+        let (false, Some(records), Some(name)) = (self.dry, &self.records, name) else {
+            return Ok(Vec::new());
+        };
+        if !name.starts_with(HAND_PREFIX) {
+            return Ok(Vec::new());
+        }
+        std::iter::once(name.to_string())
+            .chain(rig.map(|rig| format!("{rig}/{name}")))
+            .map(|alias| hands::session_lock(records, &alias))
+            .collect()
+    }
+
+    /// Clear `path` for removal: the locks to hold while it is removed, or
+    /// `None` when it stays, which is said here unless it was said already.
+    /// `still` asks again what the rule judged of it.
+    fn clear(
+        &self,
+        kind: &str,
+        rig: Option<&str>,
+        path: &Path,
+        still: &dyn Fn() -> Result<bool, Stop>,
+    ) -> Option<Vec<fs::File>> {
+        if self.handled.has_left(path) {
+            return None;
+        }
+        // The locks come first, so that a hand whose start they waited for is
+        // among the sessions read after.
+        let why = match self.start_locks(rig, path) {
+            Ok(locks) => match self.lately(path, still) {
+                None => return Some(locks),
+                Some(why) => why,
+            },
+            Err(error) => {
+                self.fail("start lock", error);
+                "its start lock could not be taken"
+            }
+        };
+        say(&format!("left: {kind} {}: {why}", path.display()));
+        self.handled.leave(path);
+        None
+    }
+
     /// Whether a build's records tie the untracked `file` of a checkout to it:
     /// it lies under a working directory a helper root records, or a close of
     /// this run removes it.
@@ -587,7 +707,8 @@ impl Sweep<'_> {
                     default_branch,
                     dry: self.dry,
                     handled: &self.handled,
-                    guard: &|path| self.guard(path),
+                    // A build asks just before each removal.
+                    guard: &|path| self.guard(path).or_else(|| self.lately(path, &|| Ok(true))),
                 });
                 if failed {
                     self.failed.set(true);
@@ -608,12 +729,21 @@ impl Sweep<'_> {
                 }
             };
             for worktree in worktrees {
-                if self.handled.has_worktree(&worktree.path) || self.guard(&worktree.path).is_some()
+                if self.handled.has_worktree(&worktree.path)
+                    || self.handled.has_left(&worktree.path)
+                    || self.guard(&worktree.path).is_some()
                 {
                     continue;
                 }
                 match self.merged_task_of(rig, &worktree.path) {
                     Ok(Some(task)) => {
+                        // It goes whatever its tree holds, so nothing of
+                        // the tree is asked again.
+                        let Some(_held) =
+                            self.clear("worktree", Some(rig), &worktree.path, &|| Ok(true))
+                        else {
+                            continue;
+                        };
                         if let Err(error) = self.remove_item(repo, &worktree, &task) {
                             self.fail(&format!("worktree {}", worktree.path.display()), error);
                         }
@@ -762,6 +892,17 @@ impl Sweep<'_> {
                 if !merged || !matches!(self.unchanged(&worktree.path), Ok(true)) {
                     continue;
                 }
+                let still = || {
+                    Ok(
+                        self.branch_tip(&repo.path, branch).as_deref() == Some(&worktree.head)
+                            && self.as_listed(&worktree)?,
+                    )
+                };
+                let Some(_held) =
+                    self.clear("worktree", repo.rig.as_deref(), &worktree.path, &still)
+                else {
+                    continue;
+                };
                 let result = remove_linked_worktree(
                     self.env,
                     &repo.path,
@@ -778,7 +919,11 @@ impl Sweep<'_> {
     }
 
     fn branch_tip(&self, repo: &Path, branch: &str) -> Option<String> {
-        let name = format!("refs/heads/{branch}");
+        self.commit_at(repo, &format!("refs/heads/{branch}"))
+    }
+
+    /// The commit `name` resolves to in `repo`, if it resolves.
+    fn commit_at(&self, repo: &Path, name: &str) -> Option<String> {
         git(
             self.env,
             repo,
@@ -786,7 +931,7 @@ impl Sweep<'_> {
                 OsStr::new("rev-parse"),
                 OsStr::new("--verify"),
                 OsStr::new("--quiet"),
-                OsStr::new(&name),
+                OsStr::new(name),
             ],
             &[1],
         )
@@ -818,6 +963,15 @@ impl Sweep<'_> {
         Ok(self.changes(worktree)?.is_none())
     }
 
+    /// Whether `worktree` still holds the head it was listed with and no
+    /// change.
+    fn as_listed(&self, worktree: &ListedWorktree) -> Result<bool, Stop> {
+        Ok(
+            self.commit_at(&worktree.path, "HEAD").as_deref() == Some(&worktree.head)
+                && self.unchanged(&worktree.path)?,
+        )
+    }
+
     // 5. Any other worktree under a worktrees root.
 
     fn other_worktrees(&self) {
@@ -830,14 +984,14 @@ impl Sweep<'_> {
                 }
             };
             for worktree in worktrees {
-                if self.handled.has_worktree(&worktree.path) {
+                if self.handled.has_worktree(&worktree.path)
+                    || self.handled.has_left(&worktree.path)
+                {
                     continue;
                 }
                 let path = worktree.path.display();
                 if let Some(why) = self.guard(&worktree.path) {
-                    if !self.handled.has_left(&worktree.path) {
-                        say(&format!("left: worktree {path}: {why}"));
-                    }
+                    say(&format!("left: worktree {path}: {why}"));
                     continue;
                 }
                 let Ok((_, head)) = &repo.forge else {
@@ -864,6 +1018,12 @@ impl Sweep<'_> {
                     ));
                     continue;
                 }
+                let still = || self.as_listed(&worktree);
+                let Some(_held) =
+                    self.clear("worktree", repo.rig.as_deref(), &worktree.path, &still)
+                else {
+                    continue;
+                };
                 if let Err(error) = remove_linked_worktree(
                     self.env,
                     &repo.path,
@@ -1044,6 +1204,13 @@ impl Sweep<'_> {
                         continue;
                     }
                 }
+                let still = || {
+                    only_litter(&path)
+                        .map_err(|error| Stop::Failed(format!("{}: {error}", path.display())))
+                };
+                let Some(_held) = self.clear("directory", None, &dir, &still) else {
+                    continue;
+                };
                 if self.dry {
                     say(&format!("would-remove: directory {}", dir.display()));
                     continue;
@@ -1329,12 +1496,7 @@ impl Sweep<'_> {
                 say(&format!("left: scratch {}: {why}", entry.display()));
                 continue;
             }
-            let used = used.get_or_insert_with(|| self.paths_in_use());
-            let path = real(&entry);
-            if used
-                .iter()
-                .any(|held| held.starts_with(&path) || held.starts_with(&entry))
-            {
+            if held(used.get_or_insert_with(|| self.paths_in_use()), &entry) {
                 say(&format!(
                     "left: scratch {}: a process works in it",
                     entry.display()
@@ -1357,10 +1519,11 @@ impl Sweep<'_> {
         }
     }
 
-    /// The paths the running processes work in or name: each one's working
-    /// directory and each absolute path among its arguments, an argument's
-    /// value after `=` among them, from the process table. A process whose
-    /// directory cannot be read is not this account's, and is not counted.
+    /// The paths the running processes work in, hold open or name: each one's
+    /// working directory, program and open files, and each absolute path among
+    /// its arguments, an argument's value after `=` among them, also as it
+    /// resolves, from the process table. A process whose links cannot be read
+    /// is not this account's, and is not counted.
     fn paths_in_use(&self) -> Vec<PathBuf> {
         let proc = self
             .env
@@ -1377,9 +1540,13 @@ impl Sweep<'_> {
             {
                 continue;
             }
-            if let Ok(cwd) = fs::read_link(entry.join("cwd")) {
-                paths.push(cwd);
-            }
+            let links = ["cwd", "exe"].map(|name| entry.join(name));
+            paths.extend(
+                links
+                    .into_iter()
+                    .chain(children(&entry.join("fd")))
+                    .filter_map(|link| fs::read_link(link).ok()),
+            );
             if let Ok(bytes) = fs::read(entry.join("cmdline")) {
                 paths.extend(
                     bytes
@@ -1391,7 +1558,8 @@ impl Sweep<'_> {
                         })
                         .flatten()
                         .map(PathBuf::from)
-                        .filter(|arg| arg.is_absolute()),
+                        .filter(|arg| arg.is_absolute())
+                        .flat_map(|arg| [real(&arg), arg]),
                 );
             }
         }
@@ -1409,6 +1577,13 @@ impl Repo {
             branches: Ok(Vec::new()),
         }
     }
+}
+
+/// Whether one of the paths `used` is `path` or lies below it.
+fn held(used: &[PathBuf], path: &Path) -> bool {
+    let resolved = real(path);
+    used.iter()
+        .any(|held| held.starts_with(&resolved) || held.starts_with(path))
 }
 
 /// The slug among `changes` that owns the scratch entry `name`: the longest

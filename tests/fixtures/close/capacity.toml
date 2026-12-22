@@ -1,0 +1,23 @@
+dir = "state"
+target = 95
+ahead = 97
+behind = 90
+stale_hours = 2
+mayor_provider = "claude"
+brainstorm_cost = 2
+
+[providers.claude]
+reader = "claude-oauth-usage"
+
+[classes.premium]
+claude = { id = "claude-fable-5-2", name = "Fable", effort = "high" }
+[classes.heavyweight]
+claude = { id = "claude-opus-5-5", name = "Opus", effort = "high" }
+[classes.middleweight]
+claude = { id = "claude-sonnet-5-5", name = "Sonnet", effort = "high" }
+[classes.lightweight]
+claude = { id = "claude-haiku-5-5", name = "Haiku", effort = "high" }
+
+[policy]
+speed = "standard"
+second = "none"

@@ -318,10 +318,28 @@ wake's doctor run mails the Mayor when it is 70 percent full.
 
 It never removes a worktree or a change's scratch that an open session names
 (`gc session list`: its `work_dir` or its `worker_dir`, the directory its
-process works in) or an open bead names by `work_dir`, a change's scratch that
-a running process works in or names among its arguments, or anything holding a
-commit the default branch lacks, and says so with `left:`. A session or bead names a
-worktree when its directory is the worktree or lies inside it. It lists as `left:` a local
+process works in) or an open bead names by `work_dir` or, where a session
+claimed it, `gc.work_dir`, or that a running process works in, or anything
+holding a commit the default branch lacks, and says so with `left:`. A session
+or bead names a worktree when its directory is the worktree or lies inside it.
+A process works in a path when its working directory, its program, a file it
+holds open or an absolute path among its arguments is that path or lies inside
+it (the process table is `/proc`, or the directory `WEFORGE_CLOSE_PROC` names).
+
+A sweep runs for minutes, and a hand may start meanwhile. So just before it
+removes a worktree or a directory under a worktrees directory it looks again,
+and leaves one that a session now open names, reading the sessions again each
+time; one that a process works in (`a process works in it`); and a worktree
+made since the sweep began (`it was made during this sweep`). A closed hand's
+worktree, another worktree and a directory that no longer hold what they were
+judged by are left too (`it changed during this sweep`). Before a hand's
+worktree it also takes, in a city whose `capacity.toml` holds `[policy]`, the
+lock `gc weforge-method hand` holds while it makes the worktree and starts the
+session, and holds it through the removal; where it cannot have the lock, in 30
+seconds or at all, it leaves the worktree (`its start lock could not be taken`)
+and that step fails. A dry run takes no lock and reads once.
+
+It lists as `left:` a local
 branch, a forge branch and a worktree holding unmerged work, a checkout it
 cannot bring level, a directory under a worktrees directory that holds more
 than litter, and each untracked file in a rig's checkout that no build names,

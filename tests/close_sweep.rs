@@ -15,9 +15,12 @@ mod support;
 
 use std::collections::HashMap;
 use std::fs;
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Child, Command, Output, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value, json};
 use support::Harness;
@@ -90,6 +93,8 @@ struct Fixture {
     builds: Vec<Value>,
     open: Vec<Value>,
     sessions: Vec<Value>,
+    /// The sessions a later read gives, where they are not the first's.
+    later_sessions: Option<Vec<Value>>,
     forge_branches: Vec<Value>,
     answers: Map<String, Value>,
     env: HashMap<String, String>,
@@ -140,6 +145,7 @@ impl Fixture {
             builds: Vec::new(),
             open: Vec::new(),
             sessions: Vec::new(),
+            later_sessions: None,
             forge_branches: Vec::new(),
             answers: Map::new(),
             env: HashMap::new(),
@@ -322,8 +328,15 @@ impl Fixture {
             "summary": {"total": 2, "suspended": 0, "running": 1},
         });
         self.gc(&["rig", "list", "--json"], &rigs.to_string(), 0);
+        // The sessions are read once with the rest, and again just before
+        // each removal: an answer the sweep does not ask for is harmless.
         let sessions = json!({"sessions": self.sessions});
         self.gc(&["session", "list", "--json"], &sessions.to_string(), 0);
+        let later = self.later_sessions.as_ref().unwrap_or(&self.sessions);
+        let later = json!({"sessions": later}).to_string();
+        for _ in 0..16 {
+            self.gc(&["session", "list", "--json"], &later, 0);
+        }
         let builds = Value::Array(self.builds.clone()).to_string();
         self.gc(
             &[
@@ -593,6 +606,65 @@ impl Fixture {
         lines
     }
 
+    /// A hand's worktree on a new branch `slug` at the default branch's head.
+    fn hand(&self, slug: &str) -> PathBuf {
+        let path = self.worktrees.join(format!("weforge-method.{slug}"));
+        git(
+            &self.repo,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "-b",
+                slug,
+                path.to_str().unwrap(),
+                &self.first,
+            ],
+        );
+        path
+    }
+
+    fn session_list_key(&self) -> String {
+        serde_json::to_string(&json!([
+            "gc",
+            [
+                "--city",
+                self.city.display().to_string(),
+                "session",
+                "list",
+                "--json"
+            ]
+        ]))
+        .unwrap()
+    }
+
+    fn session_lists(&self) -> usize {
+        self.calls()
+            .iter()
+            .filter(|(tool, args)| {
+                tool == "gc" && args.ends_with(&["session", "list", "--json"].map(String::from))
+            })
+            .count()
+    }
+
+    /// The sweep, with `act` run while the look just before its first removal
+    /// reads the sessions, which takes three seconds here.
+    fn sweep_with_the_late_look_slow(&mut self, act: impl FnOnce(&Fixture)) -> Output {
+        let key = self.session_list_key();
+        self.answers.get_mut(&key).unwrap()[1]["sleep_secs"] = json!(3);
+        let f = &*self;
+        thread::scope(|scope| {
+            let sweep = scope.spawn(|| f.run(&["sweep"]));
+            let start = Instant::now();
+            while f.session_lists() < 2 {
+                assert!(start.elapsed() < Duration::from_secs(20), "no late look");
+                thread::sleep(Duration::from_millis(20));
+            }
+            act(f);
+            sweep.join().unwrap()
+        })
+    }
+
     fn branches(&self) -> Vec<String> {
         git(&self.repo, &["branch", "--format=%(refname:short)"])
             .lines()
@@ -610,6 +682,19 @@ fn stdout(output: &Output) -> Vec<String> {
 
 fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
+}
+
+/// The lines that say the worktree or directory `path` is left.
+fn left_lines(lines: &[String], path: &Path) -> Vec<String> {
+    let mine = [
+        format!("left: worktree {}: ", path.display()),
+        format!("left: directory {}: ", path.display()),
+    ];
+    lines
+        .iter()
+        .filter(|line| mine.iter().any(|start| line.starts_with(start)))
+        .cloned()
+        .collect()
 }
 
 /// The index of the line `wanted` in `lines`, failing the test when it is absent.
@@ -2204,4 +2289,435 @@ fn an_owner_s_branch_on_the_default_line_is_left() {
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     line_at(&stdout(&output), "gone: forge-branch clean-close");
     assert!(deletions(&f).is_empty());
+}
+
+/// A live process, killed when the test ends.
+struct Live(Child);
+
+impl Live {
+    /// A process working in `dir`, holding `open` as its standard input.
+    fn new(dir: &Path, open: Option<&Path>) -> Live {
+        let stdin = open.map_or_else(Stdio::null, |file| fs::File::open(file).unwrap().into());
+        Live(
+            Command::new("sleep")
+                .arg("120")
+                .current_dir(dir)
+                .stdin(stdin)
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap(),
+        )
+    }
+}
+
+impl Drop for Live {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[test]
+fn a_worktree_a_live_process_works_in_or_holds_open_is_left() {
+    let mut f = Fixture::base();
+    // Each is clean and its head is on the default branch, so that only the
+    // process keeps it.
+    let worked = f.worktree("worked-wt", None);
+    fs::create_dir(worked.join("sub")).unwrap();
+    let opened = f.worktree("opened-wt", None);
+    let hand = f.hand("hand-slug");
+    let litter = f.worktrees.join("litter");
+    fs::create_dir_all(litter.join(".gc")).unwrap();
+    let free = f.worktree("free-wt", None);
+    let elsewhere = f.h.root.path().to_path_buf();
+    let _working = Live::new(&worked.join("sub"), None);
+    let _holding = Live::new(&elsewhere, Some(&opened.join("README.md")));
+    let _in_hand = Live::new(&hand, None);
+    let _in_litter = Live::new(&litter.join(".gc"), None);
+    for path in [&worked, &opened, &hand, &free] {
+        f.no_task_in(path);
+    }
+    let left = [
+        format!("left: worktree {}: a process works in it", worked.display()),
+        format!("left: worktree {}: a process works in it", opened.display()),
+        format!("left: worktree {}: a process works in it", hand.display()),
+        format!(
+            "left: directory {}: a process works in it",
+            litter.display()
+        ),
+    ];
+
+    f.reads();
+    let lines = f.dry_run();
+    for line in &left {
+        assert_eq!(
+            lines.iter().filter(|said| *said == line).count(),
+            1,
+            "{line:?} in {lines:#?}"
+        );
+    }
+    let would: Vec<&String> = lines
+        .iter()
+        .filter(|line| line.starts_with("would-remove: "))
+        .collect();
+    assert_eq!(
+        would,
+        [&format!("would-remove: worktree {}", free.display())],
+        "{lines:#?}"
+    );
+
+    for path in [&worked, &opened, &hand, &free] {
+        f.no_task_in(path);
+    }
+    f.reads();
+    f.closing_calls();
+    let output = f.run(&["sweep"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    for line in &left {
+        assert_eq!(
+            lines.iter().filter(|said| *said == line).count(),
+            1,
+            "{line:?} in {lines:#?}"
+        );
+    }
+    line_at(&lines, &format!("removed: worktree {}", free.display()));
+    assert!(worked.join("sub").exists());
+    assert!(opened.join("README.md").exists());
+    assert!(hand.join("README.md").exists());
+    assert!(litter.exists());
+    assert!(!free.exists());
+    // The hand's branch stays with its worktree.
+    assert!(f.branches().contains(&"hand-slug".to_string()));
+}
+
+#[test]
+fn an_item_worktree_a_process_works_in_is_left_with_its_parked_refs() {
+    let mut f = Fixture::base();
+    let item = f.worktree("item-z", None);
+    f.commit_off_the_default(&item);
+    git(
+        &f.repo,
+        &["update-ref", "refs/weforge/parked/task-z/stash", &f.first],
+    );
+    let _live = Live::new(&item, None);
+    f.reads();
+    f.task_in(
+        &item,
+        r#"[{"id": "task-z", "status": "closed", "parent": "part-z"}]"#,
+    );
+    f.show("part-z", json!({"weforge.close.merged_commit": f.head}));
+    f.closing_calls();
+
+    let output = f.run(&["sweep"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    assert_eq!(
+        left_lines(&lines, &item),
+        [format!(
+            "left: worktree {}: a process works in it",
+            item.display()
+        )],
+        "{lines:#?}"
+    );
+    assert!(item.exists());
+    assert_ne!(git(&f.repo, &["for-each-ref", "refs/weforge/parked"]), "");
+}
+
+#[test]
+fn a_confirmed_build_s_worktree_a_process_works_in_is_left() {
+    let mut f = Fixture::merged_build();
+    let delivery = f.build().delivery.clone();
+    let _live = Live::new(&delivery, None);
+    f.reads();
+    f.helper();
+    f.build_steps(false);
+    f.closing_calls();
+
+    let output = f.run(&["sweep"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    assert_eq!(
+        left_lines(&lines, &delivery),
+        [format!(
+            "left: worktree {}: a process works in it",
+            delivery.display()
+        )],
+        "{lines:#?}"
+    );
+    assert!(delivery.join("work.txt").exists());
+    assert!(f.branches().contains(&BRANCH.to_string()));
+}
+
+#[test]
+fn a_worktree_made_while_the_sweep_runs_is_left() {
+    let mut f = Fixture::base();
+    f.reads();
+    f.closing_calls();
+    // The hand command makes the worktree while the sweep is reading, and no
+    // session names it yet.
+    let hand = f.worktrees.join("weforge-method.fresh-hand");
+    f.no_task_in(&hand);
+    let key = serde_json::to_string(&json!([
+        "gc",
+        [
+            "--city",
+            f.city.display().to_string(),
+            "session",
+            "list",
+            "--json"
+        ]
+    ]))
+    .unwrap();
+    f.answers.get_mut(&key).unwrap()[0]["sleep_secs"] = json!(3);
+
+    let output = thread::scope(|scope| {
+        let sweep = scope.spawn(|| f.run(&["sweep"]));
+        let start = Instant::now();
+        while !f.calls().iter().any(|(_, args)| {
+            args.iter().any(|arg| arg == "session") && args.iter().any(|arg| arg == "list")
+        }) {
+            assert!(start.elapsed() < Duration::from_secs(20), "no session list");
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(f.hand("fresh-hand"), hand);
+        sweep.join().unwrap()
+    });
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    line_at(
+        &lines,
+        &format!(
+            "left: worktree {}: it was made during this sweep",
+            hand.display()
+        ),
+    );
+    assert!(hand.join("README.md").exists());
+    assert!(f.branches().contains(&"fresh-hand".to_string()));
+}
+
+#[test]
+fn a_session_opened_after_the_first_read_keeps_its_worktree() {
+    let mut f = Fixture::base();
+    let hand = f.hand("late-hand");
+    let item = f.worktree("plain-wt", None);
+    f.later_sessions = Some(vec![
+        json!({"id": "s1", "closed": false, "work_dir": hand.display().to_string()}),
+        json!({"id": "s2", "closed": false, "work_dir": item.display().to_string()}),
+    ]);
+    f.no_task_in(&hand);
+    f.no_task_in(&item);
+    f.reads();
+    f.closing_calls();
+
+    let output = f.run(&["sweep"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    for path in [&hand, &item] {
+        line_at(
+            &lines,
+            &format!(
+                "left: worktree {}: an open session names it",
+                path.display()
+            ),
+        );
+        assert!(path.exists(), "{}", path.display());
+    }
+    assert!(f.branches().contains(&"late-hand".to_string()));
+}
+
+#[test]
+fn a_worktree_an_open_bead_claims_by_its_gc_work_dir_is_left() {
+    let mut f = Fixture::base();
+    let hand = f.hand("claimed-hand");
+    f.open = vec![json!({"id": "t1", "status": "in_progress",
+        "metadata": {"gc.work_dir": hand.display().to_string()}})];
+    f.no_task_in(&hand);
+    f.reads();
+    f.closing_calls();
+
+    let output = f.run(&["sweep"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    line_at(
+        &stdout(&output),
+        &format!("left: worktree {}: an open task names it", hand.display()),
+    );
+    assert!(hand.exists());
+}
+
+#[test]
+fn a_hand_s_worktree_waits_for_the_hand_command_s_start() {
+    let mut f = Fixture::base();
+    let hand = f.hand("starting-hand");
+    f.no_task_in(&hand);
+    fs::write(
+        f.city.join("capacity.toml"),
+        include_str!("fixtures/close/capacity.toml"),
+    )
+    .unwrap();
+    // The lock `gc weforge-method hand` holds from before it makes the
+    // worktree until its session is made.
+    let dir = f
+        .city
+        .join("state/hand-sessions/rig/weforge-method.starting-hand");
+    fs::create_dir_all(&dir).unwrap();
+    let lock = fs::File::create(dir.join("session.lock")).unwrap();
+    // SAFETY: the file owns the descriptor for both calls.
+    assert_eq!(unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX) }, 0);
+    f.reads();
+    f.closing_calls();
+
+    let output = thread::scope(|scope| {
+        let sweep = scope.spawn(|| f.run(&["sweep"]));
+        thread::sleep(Duration::from_secs(3));
+        assert!(hand.exists(), "removed while its hand was starting");
+        assert!(!sweep.is_finished(), "the sweep did not wait");
+        // Only the first read: a session made while the sweep waited is among
+        // those the late look reads.
+        assert_eq!(f.session_lists(), 1);
+        // SAFETY: as above.
+        assert_eq!(unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_UN) }, 0);
+        sweep.join().unwrap()
+    });
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    line_at(
+        &stdout(&output),
+        &format!("removed: worktree {}", hand.display()),
+    );
+}
+
+#[test]
+fn a_process_that_enters_while_the_sessions_are_read_keeps_the_worktree() {
+    let mut f = Fixture::base();
+    let entered = f.worktree("entered-wt", None);
+    f.no_task_in(&entered);
+    f.reads();
+    f.closing_calls();
+    let mut live = None;
+
+    let output = f.sweep_with_the_late_look_slow(|_| live = Some(Live::new(&entered, None)));
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    line_at(
+        &stdout(&output),
+        &format!(
+            "left: worktree {}: a process works in it",
+            entered.display()
+        ),
+    );
+    assert!(entered.exists());
+}
+
+#[test]
+fn a_hand_s_worktree_edited_before_its_removal_is_left() {
+    let mut f = Fixture::base();
+    let hand = f.hand("edited-hand");
+    f.no_task_in(&hand);
+    f.reads();
+    f.closing_calls();
+
+    let output = f.sweep_with_the_late_look_slow(|_| {
+        fs::write(hand.join("README.md"), "edited meanwhile\n").unwrap();
+    });
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    assert_eq!(
+        left_lines(&lines, &hand),
+        [format!(
+            "left: worktree {}: it changed during this sweep",
+            hand.display()
+        )],
+        "{lines:#?}"
+    );
+    assert!(hand.join("README.md").exists());
+    assert!(f.branches().contains(&"edited-hand".to_string()));
+}
+
+#[test]
+fn a_worktree_committed_to_before_its_removal_is_left() {
+    let mut f = Fixture::base();
+    let plain = f.worktree("committed-wt", None);
+    f.no_task_in(&plain);
+    f.reads();
+    f.closing_calls();
+
+    let output = f.sweep_with_the_late_look_slow(|f| {
+        f.commit_off_the_default(&plain);
+    });
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    line_at(
+        &stdout(&output),
+        &format!(
+            "left: worktree {}: it changed during this sweep",
+            plain.display()
+        ),
+    );
+    assert!(plain.exists());
+}
+
+#[test]
+fn a_directory_written_to_before_its_removal_is_left() {
+    let mut f = Fixture::base();
+    let litter = f.worktrees.join("litter");
+    fs::create_dir_all(litter.join(".gc")).unwrap();
+    f.reads();
+    f.closing_calls();
+
+    let output = f.sweep_with_the_late_look_slow(|_| {
+        fs::write(litter.join("notes.txt"), "written meanwhile\n").unwrap();
+    });
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    line_at(
+        &stdout(&output),
+        &format!(
+            "left: directory {}: it changed during this sweep",
+            litter.display()
+        ),
+    );
+    assert!(litter.join("notes.txt").exists());
+}
+
+#[test]
+fn a_start_lock_that_cannot_be_taken_fails_the_sweep() {
+    let mut f = Fixture::base();
+    let hand = f.hand("unlockable-hand");
+    f.no_task_in(&hand);
+    fs::write(
+        f.city.join("capacity.toml"),
+        include_str!("fixtures/close/capacity.toml"),
+    )
+    .unwrap();
+    // A file where the locks' directory goes.
+    fs::create_dir_all(f.city.join("state")).unwrap();
+    fs::write(f.city.join("state/hand-sessions"), "").unwrap();
+    f.reads();
+    f.closing_calls();
+
+    let output = f.run(&["sweep"]);
+
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    line_at(
+        &stdout(&output),
+        &format!(
+            "left: worktree {}: its start lock could not be taken",
+            hand.display()
+        ),
+    );
+    assert!(
+        stderr(&output).contains("close sweep: start lock: cannot create session directory"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(hand.exists());
 }

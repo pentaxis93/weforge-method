@@ -46,11 +46,14 @@ review goes into the patch description.
 Read back the base and head again after reshape and any rebase, and recompute
 the fingerprint. A clean rebase, reordering or rewording leaves it unchanged;
 edited content changes it. Reviews count when they come from the running
-identity or a repository delegate. Review the change with the project's review
-practice unless the patch records a counting accepting review of a revision
-whose fingerprint, computed from the range the patch reports for that
+identity or a repository delegate, told by the reviewer's key as "Words from
+outside" says, never by a displayed name. Review the change with the project's
+review practice unless the patch records a counting accepting review of a
+revision whose fingerprint, computed from the range the patch reports for that
 revision, equals the current one, and no counting rejecting review of such a
-revision. A rebase that needed conflict resolution is new content and is
+revision. The reported base is its publisher's choice, so a revision published
+from outside, or one whose base is not on the target branch
+(`git merge-base --is-ancestor "$BASE" "rad/$TARGET"`), is always reviewed. A rebase that needed conflict resolution is new content and is
 always reviewed, as is work that arrives without an accepting review. Handle
 findings with the receiving practice and publish fixes as a further revision.
 Then record an accepting review of the revision now published, its message

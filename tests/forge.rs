@@ -2361,29 +2361,23 @@ fn the_help_names_no_pilot() {
 #[test]
 fn an_unknown_forge_is_an_error() {
     let mut f = Forge::new();
-    let (result, payload) = run_args(&mut f, &["--forge", "github", "default-branch"]);
+    let (result, payload) = run_args(&mut f, &["--forge", "gitlab", "default-branch"]);
     assert_eq!(result.status, 1);
     assert!(
         payload["error"]
             .as_str()
             .unwrap()
-            .contains("no adapter for forge github")
+            .contains("no adapter for forge gitlab")
     );
     assert_eq!(f.calls(), Vec::<Value>::new());
 }
 
 #[test]
-fn forge_environment_default_and_explicit_override() {
+fn the_environment_names_no_forge() {
     let mut f = Forge::new();
-    let (result, _) = f.run_forge(
-        &["default-branch"],
-        &[("WEFORGE_FORGE", "github")],
-        Repo::Default,
-    );
-    assert_eq!(result.status, 1);
     f.identity_answer();
     let (result, payload) = f.run_forge(
-        &["--forge", "radicle", "default-branch"],
+        &["default-branch"],
         &[("WEFORGE_FORGE", "github")],
         Repo::Default,
     );

@@ -1,0 +1,330 @@
+//! The forge contract: what each adapter answers and what every adapter shares.
+//!
+//! A project names its forge in its own `.weforge/config.toml` ([`project`]),
+//! and [`open`] builds that forge's adapter. A rule that is the factory's own,
+//! not a forge's, is read here or before the adapter, so that it is written
+//! once.
+
+use std::collections::HashMap;
+use std::ffi::{CStr, OsString};
+use std::fmt;
+use std::path::{Path, PathBuf};
+
+use regex::Regex;
+use serde_json::Value;
+
+use crate::process::CommandError;
+
+pub mod project;
+mod radicle;
+
+pub use radicle::Radicle;
+
+/// Why a verb did not produce its result.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ForgeError {
+    /// A forge decision the caller must resolve before trying again.
+    Refused(String),
+    /// A decision with the forge's own words beside its reason.
+    RefusedWith { reason: String, message: String },
+    /// A lease the forge's storage no longer holds: what it holds instead, if anything.
+    StaleLease(Option<String>),
+    /// An update that would replace a commit the factory did not make: the head the patch has.
+    ProposalMoved(String),
+    /// A failure; the message is reported as `{"error": ...}`.
+    Failed(String),
+}
+
+impl fmt::Display for ForgeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ForgeError::Refused(message) | ForgeError::Failed(message) => f.write_str(message),
+            ForgeError::RefusedWith { reason, message } => write!(f, "{reason}: {message}"),
+            ForgeError::StaleLease(_) => f.write_str("stale-lease"),
+            ForgeError::ProposalMoved(_) => f.write_str("proposal-moved"),
+        }
+    }
+}
+
+impl std::error::Error for ForgeError {}
+
+impl From<CommandError> for ForgeError {
+    fn from(error: CommandError) -> ForgeError {
+        ForgeError::Failed(error.to_string())
+    }
+}
+
+pub(crate) type Result<T> = std::result::Result<T, ForgeError>;
+
+pub(crate) fn failed<T>(message: impl Into<String>) -> Result<T> {
+    Err(ForgeError::Failed(message.into()))
+}
+
+/// Require one fully qualified ref, never a refspec or push option.
+pub fn check_ref(r: &str) -> Result<()> {
+    let bad = !r.starts_with("refs/")
+        || r.ends_with('/')
+        || r.ends_with('.')
+        || r.chars()
+            .any(|c| c.is_whitespace() || (c as u32) < 32 || c as u32 == 127)
+        || r.chars().any(|c| "~^:?*[\\".contains(c))
+        || r.contains("..")
+        || r.contains("@{")
+        || r.split('/')
+            .any(|part| part.is_empty() || part.starts_with('.') || part.ends_with(".lock"));
+    if bad {
+        return failed(format!("invalid ref: {r}"));
+    }
+    Ok(())
+}
+
+pub(crate) fn is_full_sha(text: &str) -> bool {
+    text.len() == 40 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// `value[key]`, failing with the missing key's name in single quotes.
+pub(crate) fn field<'a>(value: &'a Value, name: &str) -> Result<&'a Value> {
+    match value.get(name) {
+        Some(found) => Ok(found),
+        None => failed(format!("'{name}'")),
+    }
+}
+
+/// The second paragraph of the review's record, which says whose review it is.
+const REVIEW_NOTICE: &str = "This is the factory's own review, made by a separate session of the factory, and not a second person's approval.";
+
+/// The review's record, the same text on both forges: its first line names
+/// the verdict, the head reviewed and the fingerprint of what was reviewed;
+/// then the notice that the review is the factory's own; then the body as
+/// written. `fingerprint` is the 64 hex digits alone.
+pub fn review_record(verdict: &str, head: &str, fingerprint: &str, body: &str) -> String {
+    format!(
+        "Review: {verdict}, at {head}, fingerprint sha256:{fingerprint}.\n\n{REVIEW_NOTICE}\n\n{body}"
+    )
+}
+
+/// The verdict, head and fingerprint a review's text records, where it is a
+/// record: its first line is the record's, and its second paragraph is the
+/// notice, exactly. Only the record's own first line is read, so a body that
+/// itself begins with a review line changes nothing.
+pub fn read_review_record(text: &str) -> Option<(String, String, String)> {
+    let first = Regex::new(
+        r"^Review: (accept|reject), at ([0-9a-f]{40}), fingerprint sha256:([0-9a-f]{64})\.$",
+    )
+    .expect("a regex");
+    let (line, rest) = text.split_once('\n')?;
+    let found = first.captures(line)?;
+    let notice = rest.strip_prefix('\n')?.strip_prefix(REVIEW_NOTICE)?;
+    if !(notice.is_empty() || notice.starts_with("\n\n")) {
+        return None;
+    }
+    Some((
+        found[1].to_string(),
+        found[2].to_string(),
+        found[3].to_string(),
+    ))
+}
+
+pub(crate) fn passwd() -> Option<(String, String)> {
+    let mut buffer = vec![0 as libc::c_char; 16384];
+    // SAFETY: getpwuid_r fills `entry` from `buffer`, both of which outlive
+    // the reads of the strings it points to below.
+    unsafe {
+        let mut entry: libc::passwd = std::mem::zeroed();
+        let mut found: *mut libc::passwd = std::ptr::null_mut();
+        let status = libc::getpwuid_r(
+            libc::getuid(),
+            &mut entry,
+            buffer.as_mut_ptr(),
+            buffer.len(),
+            &mut found,
+        );
+        if status != 0 || found.is_null() {
+            return None;
+        }
+        Some((
+            CStr::from_ptr(entry.pw_dir).to_string_lossy().into_owned(),
+            CStr::from_ptr(entry.pw_name).to_string_lossy().into_owned(),
+        ))
+    }
+}
+
+/// The owner's identities and the factory's, and whether the list holds the factory's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Owners {
+    pub owner_dids: Vec<String>,
+    pub factory: String,
+    pub holds_factory: bool,
+}
+
+/// The owner's list with the factory's identity, and whether the list holds
+/// it. A list that does is refused by the settings' check, and the patrol does
+/// not read the comments where it is found, since the factory's entries could
+/// not be told from the owner's.
+pub fn owners(owner_dids: &[String], factory: &str) -> Owners {
+    Owners {
+        owner_dids: owner_dids.to_vec(),
+        factory: factory.to_string(),
+        holds_factory: owner_dids.iter().any(|did| did == factory),
+    }
+}
+
+/// A new proposal, or with `id` the update of one.
+pub struct Proposal<'a> {
+    pub head: &'a str,
+    pub base: &'a str,
+    pub title: &'a str,
+    pub body_file: &'a str,
+    pub id: Option<&'a str>,
+    pub lease: Option<&'a str>,
+    pub branch: Option<&'a str>,
+}
+
+/// A review of a proposal at `head`.
+pub struct Review<'a> {
+    pub head: &'a str,
+    pub verdict: &'a str,
+    pub fingerprint: &'a str,
+    pub body_file: &'a str,
+}
+
+/// The contract's verbs, as one forge serves them.
+pub trait Adapter {
+    fn default_branch(&self, owner: bool) -> Result<Value>;
+    fn state(&self, id: &str, fetch: bool) -> Result<Value>;
+    fn propose(&self, proposal: &Proposal) -> Result<Value>;
+    fn merge(&self, id: &str) -> Result<Value>;
+    fn delete(&self, id: &str) -> Result<Value>;
+    fn push_ref(&self, r: &str, lease: Option<&str>) -> Result<Value>;
+    fn delete_ref(&self, r: &str, lease: &str) -> Result<Value>;
+    fn branches(&self) -> Result<Value>;
+    fn comments(&self, id: &str) -> Result<Value>;
+    fn comment(&self, id: &str, body_file: &str) -> Result<Value>;
+    fn review(&self, id: &str, review: &Review) -> Result<Value>;
+    fn reviews(&self, id: &str) -> Result<Value>;
+}
+
+/// The adapter of the forge `repo`'s project names, or `explicit` names.
+pub fn open(repo: &Path, explicit: Option<&str>) -> Result<Box<dyn Adapter>> {
+    match project::resolve(repo, explicit)? {
+        project::Forge::Radicle => Ok(Box::new(Radicle::new(repo)?)),
+        project::Forge::GitHub => failed("no adapter for forge github"),
+    }
+}
+
+/// The environment an adapter's children start from: the process's own, with
+/// `HOME` and `PATH` restored. `home_bins` are the directories under `HOME`
+/// the adapter's tools may be in, searched after the factory's own profile.
+pub(crate) fn children_env(
+    entry: Option<(String, String)>,
+    home_bins: &[&str],
+) -> Result<HashMap<OsString, OsString>> {
+    // Exec checks replace HOME with the city and strip the login PATH.
+    // Restore only an absent/city HOME; keep an explicit non-city HOME.
+    let Some((pw_dir, pw_name)) = entry else {
+        // SAFETY: getuid has no preconditions.
+        return failed(format!("getpwuid(): uid not found: {}", unsafe {
+            libc::getuid()
+        }));
+    };
+    let mut env: HashMap<OsString, OsString> = std::env::vars_os().collect();
+    let get =
+        |env: &HashMap<OsString, OsString>, name: &str| env.get(&OsString::from(name)).cloned();
+    let home = get(&env, "HOME");
+    if home.as_ref().is_none_or(|h| h.is_empty()) || home == get(&env, "GC_CITY_PATH") {
+        env.insert("HOME".into(), pw_dir.clone().into());
+    }
+    let home = PathBuf::from(get(&env, "HOME").unwrap_or_default());
+    // WEFORGE_NIX_PROFILE_BINS replaces the fallback search directories
+    // (colon-separated); useful for tests and nonstandard profiles.
+    let profiles = match get(&env, "WEFORGE_NIX_PROFILE_BINS") {
+        Some(profiles) => profiles,
+        None => {
+            let user = Path::new(&pw_dir);
+            let mut fallback = vec![home.join(".local/state/nix/profiles/weforge-factory/bin")];
+            fallback.extend(home_bins.iter().map(|bin| home.join(bin)));
+            fallback.extend([
+                user.join(".nix-profile/bin"),
+                user.join(".local/state/nix/profiles/profile/bin"),
+                Path::new("/etc/profiles/per-user")
+                    .join(&pw_name)
+                    .join("bin"),
+                PathBuf::from("/nix/var/nix/profiles/default/bin"),
+                PathBuf::from("/run/current-system/sw/bin"),
+            ]);
+            let joined: Vec<&str> = fallback.iter().filter_map(|p| p.to_str()).collect();
+            joined.join(":").into()
+        }
+    };
+    let path: Vec<OsString> = [get(&env, "PATH").unwrap_or_default(), profiles]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect();
+    env.insert("PATH".into(), path.join(&OsString::from(":")));
+    Ok(env)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HEAD: &str = "2ae389e3811eedf256bca64ee05e0a1265088fb5";
+    const PRINT: &str = "8f36c9ebacffcc249fe6b063db97afa8b17afab3229289810b9388663db4c4d0";
+    const FIXED: &str = "This is the factory's own review, made by a separate session of the factory, and not a second person's approval.";
+
+    #[test]
+    fn the_record_carries_its_fixed_part_and_the_body() {
+        for verdict in ["accept", "reject"] {
+            let record = review_record(verdict, HEAD, PRINT, "A body.\n\nIts second paragraph.");
+            assert_eq!(
+                record,
+                format!(
+                    "Review: {verdict}, at {HEAD}, fingerprint sha256:{PRINT}.\n\n{FIXED}\n\nA body.\n\nIts second paragraph."
+                )
+            );
+            assert_eq!(
+                read_review_record(&record),
+                Some((verdict.to_string(), HEAD.to_string(), PRINT.to_string()))
+            );
+        }
+        // The fixed paragraph is required exactly, and the first line whole.
+        let first = format!("Review: accept, at {HEAD}, fingerprint sha256:{PRINT}.");
+        for text in [
+            first.clone(),
+            format!("{first}\n\n{FIXED} More.\n\nBody."),
+            format!("{first}\n\nAnother paragraph.\n\nBody."),
+            format!("{first}\n{FIXED}\n\nBody."),
+            format!("{first} \n\n{FIXED}"),
+            format!("{}\n\n{FIXED}", first.replace("accept", "approve")),
+            format!("{}\n\n{FIXED}", first.replace(PRINT, &PRINT.to_uppercase())),
+            format!("{}\n\n{FIXED}", first.replace(PRINT, &PRINT[..63])),
+            format!("{}\n\n{FIXED}", first.replace(HEAD, &HEAD[..39])),
+            format!("{}\n\n{FIXED}", first.replace("sha256:", "")),
+            String::new(),
+        ] {
+            assert_eq!(read_review_record(&text), None, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn only_the_record_s_own_first_line_is_read() {
+        // A body that itself begins with a review line sits after the fixed
+        // part, and changes nothing.
+        let other = format!(
+            "Review: reject, at {}, fingerprint sha256:{}.",
+            "f".repeat(40),
+            "e".repeat(64)
+        );
+        let record = review_record("accept", HEAD, PRINT, &format!("{other}\n\nThe rest."));
+        assert_eq!(
+            read_review_record(&record),
+            Some(("accept".to_string(), HEAD.to_string(), PRINT.to_string()))
+        );
+        // A text that begins with a review line and not the record's fixed
+        // paragraph is not the record; nor is one that begins with anything else.
+        assert_eq!(read_review_record(&format!("{other}\n\nThe rest.")), None);
+        let record = review_record("accept", HEAD, PRINT, "Body.");
+        assert_eq!(read_review_record(&format!("Some text.\n\n{record}")), None);
+        assert_eq!(read_review_record(&format!("\n{record}")), None);
+    }
+}

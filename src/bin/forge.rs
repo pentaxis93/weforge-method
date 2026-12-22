@@ -1,4 +1,4 @@
-//! The WeForge pack's forge contract, with its Radicle adapter.
+//! The WeForge pack's forge contract: parse, open the project's forge, print.
 //!
 //! Prints one JSON line and exits 0 (a result), 1 (`{"error"}`) or 3
 //! (`{"refused"}`).
@@ -8,29 +8,27 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use serde_json::Value;
 use serde_json::ser::{Formatter, Serializer};
-use weforge_method::forge::{ForgeError, Radicle};
+use serde_json::{Value, json};
+use weforge_method::forge::{self, ForgeError, Proposal, Review};
 use weforge_method::settings;
 
 #[derive(Parser)]
 #[command(
     name = "weforge-forge",
     version = weforge_method::version::commit_and_version(),
-    about = "The WeForge pack's forge contract, with its Radicle adapter.",
+    about = "The WeForge pack's forge contract.",
     disable_help_subcommand = true
 )]
 struct Cli {
-    #[arg(long, default_value_t = default_forge())]
-    forge: String,
+    /// The forge to use in place of the one the project's
+    /// `.weforge/config.toml` names.
+    #[arg(long)]
+    forge: Option<String>,
     #[arg(long, default_value = ".")]
     repo: String,
     #[command(subcommand)]
     verb: Verb,
-}
-
-fn default_forge() -> String {
-    std::env::var("WEFORGE_FORGE").unwrap_or_else(|_| "radicle".into())
 }
 
 #[derive(Subcommand)]
@@ -169,13 +167,7 @@ fn dumps(value: &Value) -> String {
 }
 
 fn execute(cli: &Cli) -> Result<Value, ForgeError> {
-    if cli.forge != "radicle" {
-        return Err(ForgeError::Failed(format!(
-            "no adapter for forge {}",
-            cli.forge
-        )));
-    }
-    let adapter = Radicle::new(Path::new(&cli.repo))?;
+    let adapter = forge::open(Path::new(&cli.repo), cli.forge.as_deref())?;
     match &cli.verb {
         Verb::Propose {
             head,
@@ -184,21 +176,20 @@ fn execute(cli: &Cli) -> Result<Value, ForgeError> {
             body_file,
             id,
             lease,
-        } => adapter.propose(
+        } => adapter.propose(&Proposal {
             head,
             base,
             title,
             body_file,
-            id.as_deref(),
-            lease.as_deref(),
-        ),
+            id: id.as_deref(),
+            lease: lease.as_deref(),
+            branch: None,
+        }),
         Verb::PushRef { r#ref, lease } => adapter.push_ref(r#ref, lease.as_deref()),
         Verb::DeleteRef { r#ref, lease } => adapter.delete_ref(r#ref, lease),
         Verb::Branches => adapter.branches(),
-        Verb::DefaultBranch { owner: false } => adapter.default_branch(),
-        Verb::DefaultBranch { owner: true } => adapter.default_branch_owned(),
-        Verb::State { id, fetch: false } => adapter.state(id),
-        Verb::State { id, fetch: true } => adapter.state_fetched(id),
+        Verb::DefaultBranch { owner } => adapter.default_branch(*owner),
+        Verb::State { id, fetch } => adapter.state(id, *fetch),
         Verb::Comments { id } => adapter.comments(id),
         Verb::Comment { id, body_file } => adapter.comment(id, body_file),
         Verb::Review {
@@ -207,7 +198,15 @@ fn execute(cli: &Cli) -> Result<Value, ForgeError> {
             verdict,
             fingerprint,
             body_file,
-        } => adapter.review(id, head, verdict, fingerprint, body_file),
+        } => adapter.review(
+            id,
+            &Review {
+                head,
+                verdict,
+                fingerprint,
+                body_file,
+            },
+        ),
         Verb::Reviews { id } => adapter.reviews(id),
         Verb::Merge { id, .. } => adapter.merge(id),
         Verb::Delete { id } => adapter.delete(id),
@@ -235,6 +234,22 @@ fn merge_held(city: Option<&Path>) -> Option<String> {
     ))
 }
 
+/// The line to print for `result`, and the status to exit with.
+fn answer(result: Result<Value, ForgeError>) -> (Value, u8) {
+    match result {
+        Ok(result) => (result, 0),
+        Err(ForgeError::Refused(reason)) => (json!({"refused": reason}), 3),
+        Err(ForgeError::RefusedWith { reason, message }) => {
+            (json!({"refused": reason, "message": message}), 3)
+        }
+        Err(ForgeError::StaleLease(held)) => (json!({"refused": "stale-lease", "held": held}), 3),
+        Err(ForgeError::ProposalMoved(head)) => {
+            (json!({"refused": "proposal-moved", "head": head}), 3)
+        }
+        Err(ForgeError::Failed(message)) => (json!({"error": message}), 1),
+    }
+}
+
 fn main() -> ExitCode {
     let cli = match Cli::try_parse() {
         Ok(cli) => cli,
@@ -243,10 +258,7 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         Err(error) => {
-            println!(
-                "{}",
-                dumps(&serde_json::json!({"error": error.to_string().trim()}))
-            );
+            println!("{}", dumps(&json!({"error": error.to_string().trim()})));
             return ExitCode::from(1);
         }
     };
@@ -255,36 +267,29 @@ fn main() -> ExitCode {
     {
         println!(
             "{}",
-            dumps(&serde_json::json!({"refused": "operator-merge", "detail": detail}))
+            dumps(&json!({"refused": "operator-merge", "detail": detail}))
         );
         return ExitCode::from(3);
     }
-    match execute(&cli) {
-        Ok(result) => {
-            println!("{}", dumps(&result));
-            ExitCode::SUCCESS
-        }
-        Err(ForgeError::Refused(reason)) => {
-            println!("{}", dumps(&serde_json::json!({"refused": reason})));
-            ExitCode::from(3)
-        }
-        Err(ForgeError::StaleLease(held)) => {
-            println!(
-                "{}",
-                dumps(&serde_json::json!({"refused": "stale-lease", "held": held}))
-            );
-            ExitCode::from(3)
-        }
-        Err(ForgeError::ProposalMoved(head)) => {
-            println!(
-                "{}",
-                dumps(&serde_json::json!({"refused": "proposal-moved", "head": head}))
-            );
-            ExitCode::from(3)
-        }
-        Err(ForgeError::Failed(message)) => {
-            println!("{}", dumps(&serde_json::json!({"error": message})));
-            ExitCode::from(1)
-        }
+    let (line, status) = answer(execute(&cli));
+    println!("{}", dumps(&line));
+    ExitCode::from(status)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_refusal_with_a_message_prints_both_and_exits_3() {
+        let (line, status) = answer(Err(ForgeError::RefusedWith {
+            reason: "blocked".into(),
+            message: "Repository rule violations found".into(),
+        }));
+        assert_eq!(
+            dumps(&line),
+            r#"{"refused": "blocked", "message": "Repository rule violations found"}"#
+        );
+        assert_eq!(status, 3);
     }
 }

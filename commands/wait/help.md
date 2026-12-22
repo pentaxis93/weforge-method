@@ -1,4 +1,9 @@
-# Record that a proposal waits for its owner
+# Record what a bead waits for
+
+One run takes one form: `--proposal` with `--head`, for a proposal its owner
+has to answer; or `--for` or `--for-none`, for [other beads](#what-a-bead-waits-for).
+
+## A proposal that waits for its owner
 
 Write the wait's record on the bead a proposal belongs to, so that the city
 knows the work waits for its owner and not that it has failed. Run it for a
@@ -22,7 +27,7 @@ gc weforge-method wait <bead> --proposal <id> --head <commit> [--repo <path>] [-
 - `--city <path>` names the city whose store holds the bead, when the working
   directory's `gc bd` does not reach it.
 
-## What it writes
+### What it writes
 
 Where the bead holds no `weforge.wait.proposal`, the proposal, the repository
 (`weforge.wait.repository`) and the time (`weforge.wait.since`, UTC). Where the
@@ -31,12 +36,12 @@ those held. Nothing else changes, so running it again writes nothing. A
 bead whose record names another proposal is refused and nothing is written. The
 bead is not set `blocked`.
 
-## Who runs it
+### Who runs it
 
 `ship` and the Mayor's form for a hand's branch, at the refusal to merge. A
 round's hand, before each `propose` on the part's proposal.
 
-## Output
+### Output
 
 On standard output, one line each:
 
@@ -49,6 +54,67 @@ level: <bead>
 nothing. A stored value that does not fit its layout is read as absent, with
 one line on standard error.
 
-## Exit status
+### Exit status
 
 `0` done or level; `1` a command failed; `2` a refusal, before any write.
+
+## What a bead waits for
+
+```sh
+gc weforge-method wait <bead> --for <bead>:<merged|closed> [--for ...] [--city <path>]
+gc weforge-method wait <bead> --for-none [--city <path>]
+```
+
+The order between beads that no one store can hold: between a plan's parts in
+different scopes, and a wait that ends at a merge while its bead stays open.
+The run states the whole order. It replaces `weforge.wait.for` and adds
+nothing to it, so a wrong entry is mended by saying the order again. `--city`
+defaults to `GC_CITY`, and each bead's scope is read from its ID's prefix.
+
+`--for-none` records that the bead waits for no other. That is not the same as
+a bead with no record, whose order is unknown.
+
+### What satisfies an entry
+
+- `<bead>:merged`: the named bead records `weforge.close.merged_commit`,
+  whatever its status, or is closed with a reason that opens with `Merged as `
+  and a commit of 7 to 64 hexadecimal digits. A bead closed any other way does
+  not satisfy it.
+- `<bead>:closed`: the named bead is closed.
+
+For `:closed` within the bead's own scope the run also adds the store's
+blocking edge, where there is none. It removes no edge, since nothing shows who
+made one. Where a replaced entry has such an edge the run says
+`still linked: <bead>`, and if only the old order asked for it, remove it with
+`gc bd dep remove <this bead> <that bead>`. Until then the bead waits.
+
+### What is refused
+
+An entry that is not `<bead>:merged` or `<bead>:closed`, or is given twice; a
+bead that names itself; a prefix no scope has; a bead the store does not
+return; and an entry that closes a circle, which is sought along each named
+bead's entries and unmet blocking edges. A refusal names what is wrong and
+writes nothing. A bead further along such a chain that cannot be read fails
+the run, and nothing is written.
+
+### Output and exit status
+
+```text
+linked: <bead>
+still linked: <bead>
+recorded: weforge.wait.for
+level: <bead>
+```
+
+`linked:` names an edge the run added, `still linked:` one a replaced entry
+leaves, `recorded:` the key it wrote, and `level:` is printed when nothing
+changed. The edges are written before the key, so a run cut short leaves the
+old record, and the same command run again finishes it.
+
+`0` done or level; `1` a command failed; `2` a refusal, before any write.
+
+### Who runs it
+
+`gc weforge-method derive`, from a plan's **Waits on:** line; the Mayor, for a
+part whose plan does not say; and a hand that sets its bead aside for another
+bead.

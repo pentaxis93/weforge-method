@@ -371,3 +371,422 @@ fn a_short_head_or_a_blank_proposal_is_refused_before_any_write() {
     }
     assert_eq!(f.calls(), []);
 }
+
+// What a bead waits for: `--for` and `--for-none`. The city is one town with two
+// rigs, and each bead is answered as `bd show --json` prints it.
+
+const FOR: &str = "weforge.wait.for";
+
+impl Fixture {
+    fn city(&self) -> String {
+        self.h.root.path().join("city").display().to_string()
+    }
+
+    /// The city's rigs: `ct` is the city's own prefix, `al` and `be` rigs'.
+    fn rigs(&mut self) {
+        let city = self.city();
+        let rigs = json!({"rigs": [
+            {"name": "town", "prefix": "ct", "hq": true},
+            {"name": "alpha", "prefix": "al", "hq": false},
+            {"name": "beta", "prefix": "be", "hq": false},
+        ]});
+        self.gc(
+            &["--city", &city, "rig", "list", "--json"],
+            &rigs.to_string(),
+            0,
+        );
+    }
+
+    /// `gc --city <city> bd [--rig <rig>] <rest...>` for the store of `bead`.
+    fn scoped(&self, bead: &str, rest: &[&str]) -> Vec<String> {
+        let mut args = vec!["--city".to_string(), self.city(), "bd".to_string()];
+        match &bead[..2] {
+            "al" => args.extend(["--rig".into(), "alpha".into()]),
+            "be" => args.extend(["--rig".into(), "beta".into()]),
+            _ => {}
+        }
+        args.extend(rest.iter().map(|arg| arg.to_string()));
+        args
+    }
+
+    fn store(&mut self, bead: &str, rest: &[&str], stdout: &str, code: i64) {
+        let args = self.scoped(bead, rest);
+        self.expect("gc", &args, stdout, code);
+    }
+
+    /// An open bead with `order` as its recorded wait and an edge to each of
+    /// `edges`, given with the status of the bead at the other end.
+    fn bead(&mut self, id: &str, order: Option<&str>, edges: &[(&str, &str)]) {
+        let metadata = order.map_or_else(|| json!({}), |order| json!({FOR: order}));
+        let dependencies: Vec<Value> = edges
+            .iter()
+            .map(|(id, status)| json!({"id": id, "status": status, "dependency_type": "blocks"}))
+            .collect();
+        let shown = json!([{
+            "id": id,
+            "status": "open",
+            "metadata": metadata,
+            "dependencies": dependencies,
+        }]);
+        self.store(id, &["show", id, "--json"], &shown.to_string(), 0);
+    }
+
+    fn key(&mut self, bead: &str, value: &str, code: i64) {
+        let set = format!("{FOR}={value}");
+        self.store(bead, &["update", bead, "--set-metadata", &set], "", code);
+    }
+
+    fn link_to(&mut self, bead: &str, on: &str, code: i64) {
+        self.store(bead, &["dep", "add", bead, on], "", code);
+    }
+
+    fn order(&self, bead: &str, rest: &[&str]) -> Output {
+        let city = self.city();
+        let mut args = vec![bead];
+        args.extend(rest);
+        args.extend(["--city", &city]);
+        self.run(&args)
+    }
+
+    /// The store's writes among the calls so far, without the leading
+    /// `--city <city> bd [--rig <rig>]`.
+    fn writes(&self) -> Vec<Vec<String>> {
+        self.calls()
+            .into_iter()
+            .filter_map(|(_, argv)| {
+                let at = argv
+                    .iter()
+                    .position(|arg| arg == "update" || arg == "dep")?;
+                Some(argv[at..].to_vec())
+            })
+            .collect()
+    }
+}
+
+fn words(line: &str) -> Vec<String> {
+    line.split(' ').map(String::from).collect()
+}
+
+#[test]
+fn entries_across_scopes_are_written_as_one_value_in_the_order_given() {
+    let mut f = Fixture::new();
+    f.rigs();
+    f.bead("al-1", None, &[]);
+    f.bead("be-2", None, &[]);
+    f.bead("ct-3", None, &[]);
+    f.key("al-1", "be-2:merged ct-3:closed", 0);
+
+    let output = f.order("al-1", &["--for", "be-2:merged", "--for", "ct-3:closed"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(stdout(&output), [format!("recorded: {FOR}")]);
+    assert_eq!(
+        f.writes(),
+        [vec![
+            "update".to_string(),
+            "al-1".into(),
+            "--set-metadata".into(),
+            format!("{FOR}=be-2:merged ct-3:closed"),
+        ]]
+    );
+}
+
+#[test]
+fn a_close_in_the_same_scope_adds_the_edge_and_then_writes_the_entry() {
+    let mut f = Fixture::new();
+    f.rigs();
+    f.bead("al-1", None, &[]);
+    f.bead("al-2", None, &[]);
+    f.link_to("al-1", "al-2", 0);
+    f.key("al-1", "al-2:closed", 0);
+
+    let output = f.order("al-1", &["--for", "al-2:closed"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        stdout(&output),
+        ["linked: al-2".to_string(), format!("recorded: {FOR}")]
+    );
+    assert_eq!(f.writes()[0], words("dep add al-1 al-2"));
+    assert_eq!(f.writes()[1][0], "update");
+}
+
+#[test]
+fn an_edge_that_is_there_is_not_added_again() {
+    let mut f = Fixture::new();
+    f.rigs();
+    f.bead("al-1", None, &[("al-2", "open")]);
+    f.bead("al-2", None, &[]);
+    f.key("al-1", "al-2:closed", 0);
+
+    let output = f.order("al-1", &["--for", "al-2:closed"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(stdout(&output), [format!("recorded: {FOR}")]);
+    assert_eq!(f.writes().len(), 1);
+}
+
+#[test]
+fn for_none_writes_none() {
+    let mut f = Fixture::new();
+    f.rigs();
+    f.bead("al-1", None, &[]);
+    f.key("al-1", "none", 0);
+
+    let output = f.order("al-1", &["--for-none"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(stdout(&output), [format!("recorded: {FOR}")]);
+}
+
+#[test]
+fn a_run_over_what_is_already_recorded_is_level() {
+    for (order, edges, rest) in [
+        ("none", vec![], vec!["--for-none"]),
+        ("be-2:merged", vec![], vec!["--for", "be-2:merged"]),
+        (
+            "al-3:closed",
+            vec![("al-3", "open")],
+            vec!["--for", "al-3:closed"],
+        ),
+    ] {
+        let mut f = Fixture::new();
+        f.rigs();
+        f.bead("al-1", Some(order), &edges);
+        f.bead("be-2", None, &[]);
+        f.bead("al-3", None, &[]);
+
+        let output = f.order("al-1", &rest);
+
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        assert_eq!(stdout(&output), ["level: al-1"]);
+        assert!(f.writes().is_empty(), "{:?}", f.writes());
+    }
+}
+
+#[test]
+fn a_second_order_replaces_the_first_and_says_which_edge_stays() {
+    let mut f = Fixture::new();
+    f.rigs();
+    f.bead("al-1", Some("al-2:closed be-3:merged"), &[("al-2", "open")]);
+    f.bead("be-4", None, &[]);
+    f.key("al-1", "be-4:merged", 0);
+
+    let output = f.order("al-1", &["--for", "be-4:merged"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        stdout(&output),
+        ["still linked: al-2".to_string(), format!("recorded: {FOR}")]
+    );
+    assert_eq!(f.writes().len(), 1, "no edge is removed: {:?}", f.writes());
+}
+
+#[test]
+fn a_run_cut_short_at_an_edge_keeps_the_old_key_and_the_next_run_ends_level() {
+    let rest = ["--for", "al-2:closed", "--for", "al-3:closed"];
+    let mut f = Fixture::new();
+    f.rigs();
+    f.bead("al-1", Some("none"), &[]);
+    f.bead("al-2", None, &[]);
+    f.bead("al-3", None, &[]);
+    f.link_to("al-1", "al-2", 0);
+    f.link_to("al-1", "al-3", 1);
+
+    let output = f.order("al-1", &rest);
+
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert_eq!(stdout(&output), ["linked: al-2"]);
+    assert_eq!(
+        f.writes(),
+        [words("dep add al-1 al-2"), words("dep add al-1 al-3")]
+    );
+
+    // The store as that run left it.
+    let mut g = Fixture::new();
+    g.rigs();
+    g.bead("al-1", Some("none"), &[("al-2", "open")]);
+    g.bead("al-2", None, &[]);
+    g.bead("al-3", None, &[]);
+    g.link_to("al-1", "al-3", 0);
+    g.key("al-1", "al-2:closed al-3:closed", 0);
+
+    let output = g.order("al-1", &rest);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        stdout(&output),
+        ["linked: al-3".to_string(), format!("recorded: {FOR}")]
+    );
+}
+
+#[test]
+fn a_run_cut_short_at_the_key_keeps_the_old_key_and_the_next_run_ends_level() {
+    let mut f = Fixture::new();
+    f.rigs();
+    f.bead("al-1", None, &[]);
+    f.bead("al-2", None, &[]);
+    f.link_to("al-1", "al-2", 0);
+    f.key("al-1", "al-2:closed", 1);
+
+    let output = f.order("al-1", &["--for", "al-2:closed"]);
+
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert_eq!(stdout(&output), ["linked: al-2"]);
+
+    let mut g = Fixture::new();
+    g.rigs();
+    g.bead("al-1", None, &[("al-2", "open")]);
+    g.bead("al-2", None, &[]);
+    g.key("al-1", "al-2:closed", 0);
+
+    let output = g.order("al-1", &["--for", "al-2:closed"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(stdout(&output), [format!("recorded: {FOR}")]);
+}
+
+fn refused(f: &Fixture, output: &Output, names: &str) {
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(output));
+    assert_eq!(stdout(output), Vec::<String>::new());
+    assert!(stderr(output).contains(names), "{}", stderr(output));
+    assert!(f.writes().is_empty(), "{:?}", f.writes());
+}
+
+#[test]
+fn a_malformed_entry_or_the_bead_itself_is_refused_before_any_read() {
+    let f = Fixture::new();
+    for (entry, names) in [
+        ("al-2", "al-2"),
+        ("al-2:done", "done"),
+        (":merged", ":merged"),
+        ("al 2:merged", "al 2"),
+        ("al-1:merged", "al-1"),
+    ] {
+        let output = f.order("al-1", &["--for", entry]);
+
+        refused(&f, &output, names);
+    }
+    let output = f.order("al-1", &["--for", "al-2:merged", "--for", "al-2:merged"]);
+    refused(&f, &output, "al-2");
+    assert_eq!(f.calls(), []);
+}
+
+#[test]
+fn a_bead_the_store_does_not_return_is_refused() {
+    let mut f = Fixture::new();
+    f.rigs();
+    f.bead("al-1", None, &[]);
+    f.store("be-9", &["show", "be-9", "--json"], "", 1);
+
+    let output = f.order("al-1", &["--for", "be-9:merged"]);
+
+    refused(&f, &output, "be-9");
+}
+
+#[test]
+fn a_prefix_no_scope_has_is_refused() {
+    let mut f = Fixture::new();
+    f.rigs();
+    f.bead("al-1", None, &[]);
+
+    let output = f.order("al-1", &["--for", "zz-9:merged"]);
+
+    refused(&f, &output, "zz-9");
+}
+
+#[test]
+fn a_circle_of_two_is_refused() {
+    let mut f = Fixture::new();
+    f.rigs();
+    f.bead("al-1", None, &[]);
+    f.bead("be-2", Some("al-1:merged"), &[]);
+
+    let output = f.order("al-1", &["--for", "be-2:merged"]);
+
+    refused(&f, &output, "be-2");
+}
+
+#[test]
+fn a_circle_of_three_across_scopes_is_refused() {
+    let mut f = Fixture::new();
+    f.rigs();
+    f.bead("al-1", None, &[]);
+    f.bead("be-2", Some("ct-3:merged"), &[]);
+    f.bead("ct-3", Some("al-1:closed"), &[]);
+
+    let output = f.order("al-1", &["--for", "be-2:merged"]);
+
+    refused(&f, &output, "ct-3");
+}
+
+#[test]
+fn a_circle_through_a_blocking_edge_is_refused() {
+    let mut f = Fixture::new();
+    f.rigs();
+    f.bead("al-1", None, &[]);
+    f.bead("be-2", Some("al-3:closed"), &[]);
+    f.bead("al-3", None, &[("al-1", "open")]);
+
+    let output = f.order("al-1", &["--for", "be-2:merged"]);
+
+    refused(&f, &output, "al-3");
+}
+
+#[test]
+fn an_edge_to_a_closed_bead_makes_no_circle() {
+    let mut f = Fixture::new();
+    f.rigs();
+    f.bead("al-1", None, &[]);
+    f.bead("al-3", None, &[("al-1", "closed")]);
+    f.key("al-1", "al-3:merged", 0);
+
+    let output = f.order("al-1", &["--for", "al-3:merged"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+}
+
+#[test]
+fn a_bead_further_along_the_chain_that_cannot_be_read_fails_and_writes_nothing() {
+    let mut f = Fixture::new();
+    f.rigs();
+    f.bead("al-1", None, &[]);
+    f.bead("be-2", Some("ct-9:merged"), &[]);
+    f.store("ct-9", &["show", "ct-9", "--json"], "", 1);
+
+    let output = f.order("al-1", &["--for", "be-2:merged"]);
+
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(f.writes().is_empty(), "{:?}", f.writes());
+}
+
+#[test]
+fn a_mix_of_the_forms_is_refused() {
+    let f = Fixture::new();
+    for rest in [
+        vec!["--for", "be-2:merged", "--for-none"],
+        vec![
+            "--for",
+            "be-2:merged",
+            "--proposal",
+            PROPOSAL,
+            "--head",
+            HEAD,
+        ],
+        vec!["--for-none", "--proposal", PROPOSAL, "--head", HEAD],
+        vec!["--for-none", "--head", HEAD],
+        vec!["--proposal", PROPOSAL],
+        vec![],
+    ] {
+        let output = f.order("al-1", &rest);
+
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "{rest:?}: {}",
+            stderr(&output)
+        );
+        assert_eq!(stdout(&output), Vec::<String>::new());
+    }
+    assert_eq!(f.calls(), []);
+}

@@ -1,17 +1,18 @@
-//! Record that a proposal waits for its owner.
+//! Record what a bead waits for: a proposal its owner has to answer, or other
+//! beads.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand};
-use weforge_method::wait::{Args, run};
+use clap::{ArgGroup, Parser, Subcommand};
+use weforge_method::wait::{Args, OrderArgs, run, run_order};
 
 #[derive(Parser)]
 #[command(
     name = "weforge-wait",
     version = weforge_method::version::commit_and_version(),
-    about = "Record on a bead that a proposal waits for its owner."
+    about = "Record on a bead what it waits for."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -20,19 +21,28 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Verb {
-    /// Write the wait's record for a proposal, and add a head to it.
+    /// Write one form of the wait's record: a proposal and a head, or what
+    /// the bead waits for.
+    #[command(group = ArgGroup::new("form").required(true).args(["proposal", "waits", "for_none"]))]
     Record {
         /// The bead the work belongs to: a part, or the phase bead of a plan.
         bead: String,
         /// The proposal's identifier, as the forge contract gives it.
-        #[arg(long, value_name = "ID")]
-        proposal: String,
+        #[arg(long, value_name = "ID", requires = "head")]
+        proposal: Option<String>,
         /// A full commit the factory has put on the proposal.
-        #[arg(long, value_name = "COMMIT")]
-        head: String,
+        #[arg(long, value_name = "COMMIT", requires = "proposal", conflicts_with_all = ["waits", "for_none"])]
+        head: Option<String>,
+        /// A bead this one waits for, by its merge or its close. Every `--for`
+        /// of a run is the whole order.
+        #[arg(long = "for", value_name = "BEAD:merged|closed")]
+        waits: Vec<String>,
+        /// Record that the bead waits for no other.
+        #[arg(long)]
+        for_none: bool,
         /// A checkout of the repository that stays; the main checkout of the
         /// repository the working directory is in, by default.
-        #[arg(long, value_name = "PATH")]
+        #[arg(long, value_name = "PATH", conflicts_with_all = ["waits", "for_none"])]
         repo: Option<PathBuf>,
         /// The city whose store holds the bead, when the working directory's
         /// `gc bd` does not reach it.
@@ -49,18 +59,24 @@ fn main() -> ExitCode {
             bead,
             proposal,
             head,
+            waits,
+            for_none: _,
             repo,
             city,
-        } => run(
-            Args {
-                bead,
-                proposal,
-                head,
-                repo,
-                city,
-            },
-            &env,
-        ),
+        } => match (proposal, head) {
+            (Some(proposal), Some(head)) => run(
+                Args {
+                    bead,
+                    proposal,
+                    head,
+                    repo,
+                    city,
+                },
+                &env,
+            ),
+            // The group and `requires` leave the order's forms alone here.
+            _ => run_order(OrderArgs { bead, waits, city }, &env),
+        },
     };
     ExitCode::from(status as u8)
 }

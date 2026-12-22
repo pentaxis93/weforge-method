@@ -9,6 +9,21 @@
 //! as absent and reported once on standard error, so that a hand-edited key
 //! costs a mail and never hides an entry.
 //!
+//! One key is not such a set. `weforge.wait.for`, which says what of other
+//! beads a bead waits for, is replaced whole by each writer: it states the
+//! whole order, so that a wrong entry is mended by saying the order again.
+//! Its value is `none`, or entries `<bead>:merged` and `<bead>:closed`.
+//! A value that does not fit is an error to [`waits_for`], since a reader
+//! must not take a malformed order for no order.
+//!
+//! `--for` and `--for-none` write it, and refuse, before any write, a bead
+//! that no scope holds and an order that closes a circle. For a close within
+//! the bead's own scope they add the store's blocking edge as well, and they
+//! never remove one, since nothing shows who made it. The edges are written
+//! first and the key last, so that a run cut short leaves the old key and the
+//! same command ends in the same place. Their lines: `linked: <bead>`,
+//! `still linked: <bead>`, `recorded: weforge.wait.for`, and `level: <bead>`.
+//!
 //! `record` writes the proposal, the repository and the time where the bead
 //! holds no record, adds the head to `heads`, and changes nothing else, so
 //! that running it again writes nothing. Its lines, one each on standard
@@ -17,14 +32,17 @@
 //!
 //! Exit 0 done or level; 1 a command failed; 2 refused, before any write.
 
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::{OsStr, OsString};
+use std::fmt;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
 use crate::clock::Utc;
-use crate::close::{Env, argv, call, git, meta, say};
+use crate::close::{Env, argv, call, find_city, git, meta, say, text};
 use crate::hand::Stop;
+use crate::workflow::{self, rig_of};
 
 pub const PROPOSAL: &str = "weforge.wait.proposal";
 pub const REPOSITORY: &str = "weforge.wait.repository";
@@ -36,6 +54,109 @@ pub const READ: &str = "weforge.wait.read";
 pub const MERGED: &str = "weforge.wait.merged";
 pub const REPORTED: &str = "weforge.wait.reported";
 pub const UNANSWERED: &str = "weforge.wait.unanswered";
+pub const FOR: &str = "weforge.wait.for";
+
+/// The key a close writes on a bead whose work it merged.
+const MERGED_COMMIT: &str = "weforge.close.merged_commit";
+
+/// What of another bead ends a wait.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Until {
+    Merged,
+    Closed,
+}
+
+/// One bead a bead waits for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    pub bead: String,
+    pub until: Until,
+}
+
+impl Entry {
+    /// `<bead>:merged` or `<bead>:closed`.
+    pub fn parse(text: &str) -> Result<Entry, String> {
+        let wrong = || format!("{text:?} is not <bead>:merged or <bead>:closed");
+        let (bead, until) = text.rsplit_once(':').ok_or_else(wrong)?;
+        let until = match until {
+            "merged" => Until::Merged,
+            "closed" => Until::Closed,
+            _ => return Err(wrong()),
+        };
+        if bead.is_empty() || bead.contains(|c: char| c.is_whitespace() || c == ':') {
+            return Err(wrong());
+        }
+        Ok(Entry {
+            bead: bead.to_string(),
+            until,
+        })
+    }
+}
+
+impl fmt::Display for Entry {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let until = match self.until {
+            Until::Merged => "merged",
+            Until::Closed => "closed",
+        };
+        write!(f, "{}:{until}", self.bead)
+    }
+}
+
+/// Each entry once, in the order given.
+fn entries_of<'a>(members: impl Iterator<Item = &'a str>) -> Result<Vec<Entry>, String> {
+    let mut entries = Vec::new();
+    for member in members {
+        let entry = Entry::parse(member)?;
+        if entries.contains(&entry) {
+            return Err(format!("{entry} is repeated"));
+        }
+        entries.push(entry);
+    }
+    Ok(entries)
+}
+
+/// The value of [`FOR`] that states `entries`.
+pub fn order_value(entries: &[Entry]) -> String {
+    if entries.is_empty() {
+        return "none".into();
+    }
+    let members: Vec<String> = entries.iter().map(Entry::to_string).collect();
+    members.join(" ")
+}
+
+/// `None` where no order is recorded. `Some` of no entries is `none`.
+pub fn waits_for(bead: &Value) -> Result<Option<Vec<Entry>>, String> {
+    let Some(value) = bead["metadata"].get(FOR) else {
+        return Ok(None);
+    };
+    let value = value.as_str().ok_or("it is not text")?;
+    if value == "none" {
+        return Ok(Some(Vec::new()));
+    }
+    entries_of(value.split(' ')).map(Some)
+}
+
+/// Whether a bead's work is merged: the key a close writes, or a close whose
+/// reason opens with `Merged as ` and a commit of 7 to 64 hexadecimal digits.
+pub fn is_merged(bead: &Value) -> bool {
+    if meta(bead, MERGED_COMMIT).is_some() {
+        return true;
+    }
+    if bead["status"] != "closed" {
+        return false;
+    }
+    let Some(rest) =
+        text(bead, "close_reason").and_then(|reason| reason.strip_prefix("Merged as "))
+    else {
+        return false;
+    };
+    let commit = rest
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .next()
+        .unwrap_or_default();
+    (7..=64).contains(&commit.len()) && commit.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
 
 /// What an owner's entry on a proposal can be.
 const KINDS: [&str; 3] = ["comment", "review", "code"];
@@ -64,6 +185,7 @@ pub struct Record {
     pub merged: Option<String>,
     pub reported: Vec<String>,
     pub unanswered: Option<String>,
+    pub waits_for: Option<Vec<Entry>>,
 }
 
 impl Record {
@@ -83,7 +205,7 @@ impl Record {
                 }
             }
         };
-        let record = Record {
+        let mut record = Record {
             proposal: take(PROPOSAL, line).text(),
             repository: take(REPOSITORY, absolute_path).text().map(PathBuf::from),
             since: take(SINCE, instant).text(),
@@ -94,7 +216,12 @@ impl Record {
             merged: take(MERGED, commit).text(),
             reported: take(REPORTED, cases).members(),
             unanswered: take(UNANSWERED, reason).text(),
+            waits_for: None,
         };
+        match waits_for(bead) {
+            Ok(order) => record.waits_for = order,
+            Err(why) => problems.push(format!("{FOR} is read as absent: {why}")),
+        }
         (record, problems)
     }
 
@@ -324,9 +451,26 @@ pub struct Args {
     pub city: Option<PathBuf>,
 }
 
+/// What `--for` and `--for-none` were asked for.
+pub struct OrderArgs {
+    pub bead: String,
+    /// The `--for` values as given; none of them is `--for-none`.
+    pub waits: Vec<String>,
+    pub city: Option<PathBuf>,
+}
+
 /// Run `record`; the status is its exit code.
 pub fn run(args: Args, env: &Env) -> i32 {
-    match record(&args, env) {
+    status(record(&args, env))
+}
+
+/// Write what a bead waits for; the status is its exit code.
+pub fn run_order(args: OrderArgs, env: &Env) -> i32 {
+    status(order(&args, env))
+}
+
+fn status(run: Result<(), Stop>) -> i32 {
+    match run {
         Ok(()) => 0,
         Err(Stop::Refused(message)) => {
             eprintln!("wait: {message}");
@@ -392,6 +536,224 @@ fn record(args: &Args, env: &Env) -> Result<(), Stop> {
         say(&format!("recorded: {key}"));
     }
     Ok(())
+}
+
+fn order(args: &OrderArgs, env: &Env) -> Result<(), Stop> {
+    // Every refusal that needs no read comes before the first call.
+    let entries = entries_of(args.waits.iter().map(String::as_str)).map_err(Stop::Refused)?;
+    if args.bead.trim().is_empty() {
+        return Err(Stop::Refused("the bead is blank".into()));
+    }
+    if entries.iter().any(|entry| entry.bead == args.bead) {
+        return Err(Stop::Refused(format!(
+            "{} cannot wait for itself",
+            args.bead
+        )));
+    }
+    let here = std::env::current_dir()
+        .map_err(|error| Stop::Failed(format!("the working directory: {error}")))?;
+    let city = here.join(find_city(args.city.clone(), env)?);
+    let mut scopes = Scopes::open(env, &here, city)?;
+    let change = scopes.check(&args.bead, &entries)?;
+    scopes.write(&args.bead, &change, &mut |line| say(line))
+}
+
+/// What it takes to record an order that has passed its checks.
+pub struct Change {
+    /// The beads to add a blocking edge to.
+    add: Vec<String>,
+    /// The beads whose edge a replaced entry leaves.
+    left: Vec<String>,
+    /// The key's new value, where it differs from the one held.
+    value: Option<String>,
+}
+
+/// The city's planning stores, one for each scope, each bead read once.
+pub struct Scopes<'a> {
+    env: &'a Env,
+    here: &'a Path,
+    city: PathBuf,
+    rigs: Value,
+    read: HashMap<String, Value>,
+}
+
+impl<'a> Scopes<'a> {
+    pub fn open(env: &'a Env, here: &'a Path, city: PathBuf) -> Result<Self, Stop> {
+        let rigs = crate::rigs::listing_or(&city, || {
+            let listed = gc(env, here, Some(&city), &argv!["rig", "list", "--json"])?;
+            serde_json::from_str(&listed)
+                .map_err(|error| Stop::Failed(format!("gc rig list: {error}")))
+        })?;
+        Ok(Scopes {
+            env,
+            here,
+            city,
+            rigs,
+            read: HashMap::new(),
+        })
+    }
+
+    /// The rig whose store holds `bead`, `None` for the city's.
+    fn scope(&self, bead: &str) -> Result<Option<String>, Stop> {
+        rig_of(bead, &self.rigs)
+            .map(|(store, _)| store.map(String::from))
+            .map_err(|_| Stop::Refused(format!("no scope has the prefix of {bead}")))
+    }
+
+    fn bd(&self, bead: &str, rest: &[&str]) -> Result<String, Stop> {
+        let store = self.scope(bead)?;
+        let mut args = workflow::bd(store.as_deref());
+        args.extend(rest);
+        let args: Vec<OsString> = args.into_iter().map(OsString::from).collect();
+        gc(self.env, self.here, Some(&self.city), &args)
+    }
+
+    /// The bead `id`, as `bd show` gives it.
+    fn show(&mut self, id: &str) -> Result<Value, Stop> {
+        if let Some(bead) = self.read.get(id) {
+            return Ok(bead.clone());
+        }
+        let shown = self.bd(id, &["show", id, "--json"])?;
+        let bead = match serde_json::from_str::<Value>(&shown) {
+            Ok(Value::Array(mut beads)) if !beads.is_empty() => beads.remove(0),
+            Ok(bead @ Value::Object(_)) => bead,
+            Ok(_) => return Err(Stop::Failed(format!("the store returned no bead {id}"))),
+            Err(error) => return Err(Stop::Failed(format!("gc bd show {id}: {error}"))),
+        };
+        // bd also answers for a part of an ID, which no record may hold.
+        if text(&bead, "id") != Some(id) {
+            return Err(Stop::Failed(format!("the store returned no bead {id}")));
+        }
+        self.read.insert(id.to_string(), bead.clone());
+        Ok(bead)
+    }
+
+    /// A bead the caller names: one the store does not return is refused.
+    fn named(&mut self, id: &str) -> Result<Value, Stop> {
+        self.scope(id)?;
+        self.show(id)
+            .map_err(|error| Stop::Refused(format!("the store does not return {id}: {error}")))
+    }
+
+    /// Check that `bead` may wait for `entries`, and say what recording it
+    /// takes. Nothing is written.
+    pub fn check(&mut self, bead: &str, entries: &[Entry]) -> Result<Change, Stop> {
+        let scope = self.scope(bead)?;
+        for entry in entries {
+            self.scope(&entry.bead)?;
+        }
+        let held = self.named(bead)?;
+        for entry in entries {
+            self.named(&entry.bead)?;
+        }
+        self.refuse_circle(bead, entries)?;
+
+        let edges = edges(&held);
+        let linked = |id: &str| edges.iter().any(|(on, _)| on == id);
+        let mut add = Vec::new();
+        for entry in entries {
+            if entry.until == Until::Closed
+                && !linked(&entry.bead)
+                && !add.contains(&entry.bead)
+                && self.scope(&entry.bead)? == scope
+            {
+                add.push(entry.bead.clone());
+            }
+        }
+        // A malformed order is replaced, and leaves nothing to say.
+        let replaced = waits_for(&held).ok().flatten().unwrap_or_default();
+        let left = replaced
+            .into_iter()
+            .filter(|old| old.until == Until::Closed && !entries.contains(old))
+            .filter(|old| linked(&old.bead))
+            .map(|old| old.bead)
+            .collect();
+        let value = order_value(entries);
+        let value = (held["metadata"][FOR].as_str() != Some(&value)).then_some(value);
+        Ok(Change { add, left, value })
+    }
+
+    /// Follow each named bead's entries and unmet edges, and refuse a way back
+    /// to `bead`. A chain that cannot be read to its end is a failure.
+    fn refuse_circle(&mut self, bead: &str, entries: &[Entry]) -> Result<(), Stop> {
+        let mut seen = HashSet::new();
+        let mut next: VecDeque<Vec<String>> = entries
+            .iter()
+            .filter(|entry| seen.insert(entry.bead.clone()))
+            .map(|entry| vec![entry.bead.clone()])
+            .collect();
+        while let Some(chain) = next.pop_front() {
+            let id = chain.last().expect("a chain holds a bead").clone();
+            let unread = |why: String| {
+                Stop::Failed(format!(
+                    "the chain from {bead} cannot be read at {id}: {why}"
+                ))
+            };
+            let held = self.show(&id).map_err(|error| unread(error.to_string()))?;
+            let order = waits_for(&held).map_err(|why| unread(format!("{FOR}: {why}")))?;
+            let waited = order.into_iter().flatten().map(|entry| entry.bead).chain(
+                edges(&held)
+                    .into_iter()
+                    .filter(|(_, open)| *open)
+                    .map(|(on, _)| on),
+            );
+            for on in waited {
+                if on == bead {
+                    return Err(Stop::Refused(format!(
+                        "{bead} would wait for itself, by way of {}",
+                        chain.join(", ")
+                    )));
+                }
+                if seen.insert(on.clone()) {
+                    let mut chain = chain.clone();
+                    chain.push(on);
+                    next.push_back(chain);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Record a checked order: the edges, then the key. Each line is said as
+    /// its write is made.
+    pub fn write(
+        &self,
+        bead: &str,
+        change: &Change,
+        say: &mut dyn FnMut(&str),
+    ) -> Result<(), Stop> {
+        for on in &change.add {
+            self.bd(bead, &["dep", "add", bead, on])?;
+            say(&format!("linked: {on}"));
+        }
+        for on in &change.left {
+            say(&format!("still linked: {on}"));
+        }
+        match &change.value {
+            Some(value) => {
+                self.bd(
+                    bead,
+                    &["update", bead, "--set-metadata", &format!("{FOR}={value}")],
+                )?;
+                say(&format!("recorded: {FOR}"));
+            }
+            None if change.add.is_empty() => say(&format!("level: {bead}")),
+            None => {}
+        }
+        Ok(())
+    }
+}
+
+/// A shown bead's blocking edges: the bead at the other end, and whether it is
+/// not closed.
+fn edges(bead: &Value) -> Vec<(String, bool)> {
+    bead["dependencies"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|edge| edge["dependency_type"] == "blocks")
+        .filter_map(|edge| Some((text(edge, "id")?.to_string(), edge["status"] != "closed")))
+        .collect()
 }
 
 /// `gc [--city <city>] <rest...>`, standard output.
@@ -503,6 +865,83 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+    }
+
+    fn ordered(value: &str) -> Result<Option<Vec<Entry>>, String> {
+        waits_for(&json!({"metadata": {FOR: value}}))
+    }
+
+    fn entry_of(bead: &str, until: Until) -> Entry {
+        Entry {
+            bead: bead.into(),
+            until,
+        }
+    }
+
+    #[test]
+    fn an_order_is_read_from_its_key() {
+        assert_eq!(waits_for(&json!({"metadata": {}})), Ok(None));
+        assert_eq!(ordered("none"), Ok(Some(Vec::new())));
+        assert_eq!(
+            ordered("a-1:merged"),
+            Ok(Some(vec![entry_of("a-1", Until::Merged)]))
+        );
+        assert_eq!(
+            ordered("a-1:merged b-2.3:closed"),
+            Ok(Some(vec![
+                entry_of("a-1", Until::Merged),
+                entry_of("b-2.3", Until::Closed),
+            ]))
+        );
+    }
+
+    #[test]
+    fn a_value_that_does_not_fit_is_an_error_and_not_an_absent_order() {
+        for value in [
+            "",
+            "a-1",
+            "a-1:done",
+            ":merged",
+            "a-1:merged a-1:merged",
+            "a-1:merged  b-2:closed",
+            "none a-1:merged",
+        ] {
+            assert!(ordered(value).is_err(), "{value:?}");
+        }
+        assert!(waits_for(&json!({"metadata": {FOR: 3}})).is_err());
+
+        let (record, problems) = Record::parse(&json!({"metadata": {FOR: "a-1"}}));
+        assert_eq!(record.waits_for, None);
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].starts_with(FOR), "{problems:?}");
+    }
+
+    #[test]
+    fn a_bead_is_merged_by_its_key_or_by_how_it_was_closed() {
+        let closed = |reason: &str| json!({"status": "closed", "close_reason": reason});
+
+        assert!(is_merged(&json!({
+            "status": "open",
+            "metadata": {"weforge.close.merged_commit": A},
+        })));
+        assert!(is_merged(&closed(&format!("Merged as {A}"))));
+        assert!(is_merged(&closed(
+            "Merged as 0123abc (the second proposal)"
+        )));
+        for reason in [
+            "Merged as",
+            "Merged as soon as it could be",
+            "Merged as abc123",
+            "Merged as 0123abcz",
+            "Done; merged as 0123abc",
+        ] {
+            assert!(!is_merged(&closed(reason)), "{reason}");
+        }
+        assert!(!is_merged(&closed(&format!("Merged as {A}{A}"))));
+        assert!(!is_merged(
+            &json!({"status": "open", "close_reason": format!("Merged as {A}")})
+        ));
+        assert!(!is_merged(&json!({"status": "open"})));
     }
 
     #[test]

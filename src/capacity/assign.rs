@@ -591,7 +591,7 @@ pub fn run(table: &Table, city: &Path, env: &Env, request: Request) -> Result<bo
         at: now_text.clone(),
         moves: moves.clone(),
     };
-    let changed = routes::save(table, &state, &dir, Some(&ctx))?;
+    let changed = routes::save(table, &state, city, Some(&ctx))?;
     let written = changed
         .then(|| Utc::now(env))
         .transpose()

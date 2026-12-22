@@ -417,6 +417,40 @@ fn of_two_providers_the_one_with_more_room_implements_and_the_other_reviews() {
     );
 }
 
+/// A city made from the template includes `routes.toml` at its root, so an
+/// assignment writes that file and keeps its state in the table's directory.
+#[test]
+fn an_assignment_writes_the_file_city_toml_includes() {
+    let mut a = Assign::new();
+    a.meter("claude", 20);
+    a.meter("codex", 60);
+    a.proofs(&["implement=claude-sonnet-5-5@high review=gpt-6.1-terra@high"]);
+    a.answer(
+        &[
+            "bd",
+            "--rig",
+            "workshop",
+            "comments",
+            "add",
+            "wk-abc",
+            "Assigned: implement claude-sonnet-5-5@high on claude, review gpt-6.1-terra@high on codex (2026-11-12T12:00:00Z)",
+        ],
+        json!({}),
+    );
+    fs::write(
+        a.city.join("city.toml"),
+        "include = [\"routes.toml\"]\n\n[workspace]\nprovider = \"claude\"\n",
+    )
+    .unwrap();
+
+    a.run(&["wk-abc"], 0);
+
+    let rooted = fs::read_to_string(a.city.join("routes.toml")).unwrap();
+    assert!(rooted.contains("superpowers.implementer"), "{rooted}");
+    assert!(!a.city.join("state/routes.toml").exists());
+    assert_eq!(a.saved()["assignments"]["workshop"]["part"], "wk-abc");
+}
+
 const SOLE: &str =
     "implement claude-sonnet-5-5@high on claude, review claude-sonnet-5-5@high on claude";
 const BOTH: &str = "implement claude-sonnet-5-5@high on claude, review gpt-6.1-terra@high on codex";

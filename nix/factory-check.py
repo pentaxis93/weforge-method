@@ -108,7 +108,17 @@ def release():
     facts = tomllib.loads((FACTORY / "share/weforge-factory/release.toml").read_text())
     expect(
         sorted(facts),
-        ["gascity", "gascity_packs", "gc", "revision", "starter", "unit", "version"],
+        [
+            "gascity",
+            "gascity_packs",
+            "gc",
+            "python",
+            "revision",
+            "starter",
+            "unit",
+            "version",
+            "wrapper",
+        ],
         "release.toml's fields",
     )
     expect(facts["version"], VERSION, "release.toml's version")
@@ -120,6 +130,11 @@ def release():
         fail(f"release.toml's gc holds no bin/gc: {facts['gc']}")
     unit = (FACTORY / "share/systemd/user/weforge-factory.service").read_bytes()
     expect(facts["unit"], hashlib.sha256(unit).hexdigest(), "release.toml's unit")
+    python = pathlib.Path(facts["python"]) / "bin/python3"
+    if not os.access(python, os.X_OK):
+        fail(f"release.toml's python holds no bin/python3: {facts['python']}")
+    if not re.fullmatch(r"[0-9a-f]{64}", facts["wrapper"]):
+        fail(f"release.toml's wrapper is {facts['wrapper']!r}")
     expect(
         facts["starter"],
         hashlib.sha256(STARTER_SOURCE.read_bytes()).hexdigest(),

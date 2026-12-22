@@ -289,7 +289,9 @@ impl Fixture {
                 "--label",
                 "weforge-upgrade",
                 "--status",
-                "open",
+                "open,in_progress,blocked,deferred",
+                "-n",
+                "0",
                 "--json",
             ],
             &tasks.to_string(),
@@ -1400,7 +1402,10 @@ fn a_build_stopped_at_its_proposal_for_the_operator_does_not_hold_the_seam() {
             ),
         ])
     };
-    let parked = json!([{"id": "s1", "metadata": {"gc.step_id": "open-pr"}}]);
+    let step = |id: &str, step: &str, status: &str| json!({"id": id, "status": status, "metadata": {"gc.step_id": step}});
+    let merge = step("s1", "open-pr", "blocked");
+    let after = step("s9", "publish.workflow-finalize", "open");
+    let parked = json!([merge, after]);
 
     // Both the helper root and the build root it names are excepted.
     let mut f = Fixture::new();
@@ -1409,7 +1414,12 @@ fn a_build_stopped_at_its_proposal_for_the_operator_does_not_hold_the_seam() {
     f.builds(&reference());
     f.checks_pass();
     f.flights(&alpha, stopped("operator-merge"));
-    f.beads(&alpha, "gc.root_bead_id=h1", "blocked", parked.clone());
+    f.beads(
+        &alpha,
+        "gc.root_bead_id=h1",
+        "open,in_progress,blocked",
+        parked.clone(),
+    );
     f.flights(&beta, json!([]));
     f.switches();
 
@@ -1418,13 +1428,29 @@ fn a_build_stopped_at_its_proposal_for_the_operator_does_not_hold_the_seam() {
     exits(&output, 0);
     assert_eq!(stdout(&output).trim(), switched());
 
-    // Refused for another reason, or the step taken up again: both hold it.
+    // Refused for another reason, the step taken up again, or a resume for a
+    // moved target that reopened `push` under a merge still blocked: all hold.
     for (refused, blocked) in [
         ("ci-failed", None),
         ("operator-merge", Some(json!([]))),
         (
             "operator-merge",
-            Some(json!([{"id": "s1", "metadata": {"gc.step_id": "push"}}])),
+            Some(json!([step("s1", "publish.push", "blocked")])),
+        ),
+        (
+            "operator-merge",
+            Some(json!([merge, step("s2", "publish.push", "open")])),
+        ),
+        (
+            "operator-merge",
+            Some(json!([merge, step("s3", "write-evidence", "open")])),
+        ),
+        (
+            "operator-merge",
+            Some(json!([
+                merge,
+                step("s4", "publish.workflow-finalize", "in_progress")
+            ])),
         ),
     ] {
         let mut f = Fixture::new();
@@ -1434,7 +1460,12 @@ fn a_build_stopped_at_its_proposal_for_the_operator_does_not_hold_the_seam() {
         f.checks_pass();
         f.flights(&alpha, stopped(refused));
         if let Some(blocked) = blocked {
-            f.beads(&alpha, "gc.root_bead_id=h1", "blocked", blocked);
+            f.beads(
+                &alpha,
+                "gc.root_bead_id=h1",
+                "open,in_progress,blocked",
+                blocked,
+            );
         }
         f.flights(&beta, json!([]));
         let description = seam_description(
@@ -1569,7 +1600,7 @@ fn differs(f: &Fixture, key: &str) {
 
 #[test]
 fn a_changed_gc_or_unit_restarts_the_unit_last_and_an_unchanged_one_does_not() {
-    for key in ["gc", "unit", "starter"] {
+    for key in ["gc", "unit", "starter", "python", "wrapper"] {
         let mut f = Fixture::new();
         differs(&f, key);
         let alpha = f.alpha.clone();
@@ -2052,13 +2083,13 @@ fn rollback_waits_for_the_seam_then_rolls_back_and_reloads() {
         names[names.len() - 8..],
         [
             "nix-env --set",
+            "alpha bd create",
+            "alpha mail send",
             "nix-store",
             "nix-env --delete-generations",
             "alpha reload",
             "beta reload",
             "alpha bd close",
-            "alpha bd create",
-            "alpha mail send",
         ],
         "{names:?}"
     );
@@ -2307,4 +2338,154 @@ fn check_names_each_waiting_task_and_changes_nothing() {
         1,
     );
     exits(&f.run(&["--check"]), 2);
+}
+
+#[test]
+fn a_rollback_that_waits_is_not_closed_by_an_upgrade_that_moves_nothing() {
+    let asked = || json!([task("t1", "seam", "--rollback", OTHER)]);
+
+    // Level: the owner's timer still names the installed revision.
+    let mut f = Fixture::new();
+    let (alpha, beta) = (f.alpha.clone(), f.beta.clone());
+    f.flock();
+    f.tasks(&alpha, asked());
+    f.tasks(&beta, json!([]));
+
+    let output = f.run(&[&format!("github:owner/factory/{INSTALLED}")]);
+
+    exits(&output, 0);
+    assert_eq!(f.names(), ["flock", "alpha bd list", "beta bd list"]);
+
+    // A failed build is recorded beside it, not over it.
+    let mut f = Fixture::new();
+    let (alpha, beta) = (f.alpha.clone(), f.beta.clone());
+    f.flock();
+    f.tasks(&alpha, asked());
+    f.tasks(&beta, json!([]));
+    f.nix_build(&reference(), "it broke", 1);
+    let description = build_failed_description(INSTALLED, TARGET, "it broke");
+    f.creates(&alpha, Case::Build, &reference(), &description);
+
+    exits(&f.run(&[&reference()]), 0);
+
+    assert_eq!(
+        f.names(),
+        [
+            "flock",
+            "alpha bd list",
+            "beta bd list",
+            "nix build",
+            "alpha bd create",
+            "alpha mail send",
+        ]
+    );
+}
+
+#[test]
+fn a_restart_that_failed_is_tried_again_by_the_next_run() {
+    let mut f = Fixture::new();
+    differs(&f, "gc");
+    f.begins();
+    f.builds(&reference());
+    f.passes();
+    f.expect("systemctl", &["--user", "daemon-reload"], "", 0);
+    f.expect(
+        "systemctl",
+        &["--user", "restart", "weforge-factory.service"],
+        "",
+        1,
+    );
+    exits(&f.run(&[&reference()]), 1);
+
+    // The profile has moved, as the double does not move it.
+    write(
+        &f.installed.join("share/weforge-factory/release.toml"),
+        &format!("revision = \"{TARGET}\"\ngc = \"b\"\n"),
+    );
+    f.forget_calls();
+    let (alpha, beta) = (f.alpha.clone(), f.beta.clone());
+    f.begins();
+    f.reloads(&alpha, 0);
+    f.reloads(&beta, 0);
+    f.expect("systemctl", &["--user", "daemon-reload"], "", 0);
+    f.expect(
+        "systemctl",
+        &["--user", "restart", "weforge-factory.service"],
+        "",
+        0,
+    );
+    f.expect("gc", &["supervisor", "status"], "", 0);
+
+    let output = f.run(&[&reference()]);
+
+    exits(&output, 0);
+    assert_eq!(
+        stdout(&output),
+        format!(
+            "level: {}\nrestarted: weforge-factory.service\n",
+            short(TARGET)
+        )
+    );
+
+    // Finished: the run after says level and does no more.
+    f.forget_calls();
+    f.begins();
+    let output = f.run(&[&reference()]);
+    exits(&output, 0);
+    assert_eq!(
+        f.names(),
+        ["flock", "alpha bd list", "beta bd list"],
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn a_copy_a_killed_run_left_is_removed_before_the_next_check() {
+    let mut f = Fixture::new();
+    let left = f.alpha.join(".gc/worktrees/weforge-upgrade.deadbeef0000");
+    write(&left.join("city.toml"), "");
+    f.begins();
+    f.builds(&reference());
+    f.passes();
+
+    exits(&f.run(&[&reference()]), 0);
+
+    assert!(!left.exists());
+}
+
+#[test]
+fn a_generation_built_from_no_commit_can_be_rolled_back_to() {
+    let mut f = Fixture::new();
+    let previous = f.previous(true);
+    write(
+        &previous.join("share/weforge-factory/release.toml"),
+        "revision = \"unknown\"\n",
+    );
+    let (alpha, beta) = (f.alpha.clone(), f.beta.clone());
+    f.begins();
+    for city in [&alpha, &beta] {
+        let copy = city
+            .join(".gc/worktrees/weforge-upgrade.unknown")
+            .display()
+            .to_string();
+        f.expect("candidate-settings", &["check", "--city", &copy], "", 0);
+    }
+    f.seam_clear();
+    f.switches_back(&previous);
+    f.creates_for(
+        &alpha,
+        Case::RolledBack,
+        "--rollback",
+        INSTALLED,
+        &rolled_back_description(INSTALLED, "unknown"),
+    );
+
+    let output = f.run(&["--rollback"]);
+
+    exits(&output, 0);
+    assert_eq!(
+        stdout(&output).trim(),
+        format!("rolled-back: {}..unknown", short(INSTALLED))
+    );
 }

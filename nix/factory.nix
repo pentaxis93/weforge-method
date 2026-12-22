@@ -57,7 +57,8 @@ let
   unit = builtins.readFile (source + "/factory/weforge-factory.service.in");
 
   # What the upgrade reads of a generation: which revision it is, and whether
-  # the running supervisor differs from it in Gas City or in its unit.
+  # the running supervisor differs from it in Gas City, in its unit, or in what
+  # its sessions were handed by the program that started it.
   release = writeText "release.toml" (
     lib.concatStrings (
       lib.mapAttrsToList (key: value: "${key} = ${builtins.toJSON value}\n") {
@@ -66,6 +67,10 @@ let
         gascity_packs = gascityPacks.rev;
         gc = "${gascity}";
         unit = builtins.hashString "sha256" unit;
+        # The wrapper of gc hands the supervisor this Python and its own text,
+        # and a session keeps them until the supervisor starts again.
+        python = "${tools.python}";
+        wrapper = builtins.hashString "sha256" (builtins.readFile (source + "/nix/gc-wrapper.sh"));
         # The starter is in the running supervisor's line as the unit is.
         starter = builtins.hashString "sha256" (
           builtins.readFile (source + "/factory/weforge-supervisor.in")

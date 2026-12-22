@@ -35,8 +35,8 @@ A reference that names no revision is refused.
 1. It takes the account's one lock. A run that cannot take it says `busy:`.
 2. A revision held by an open task, after a failed check or a rollback, is not
    tried: `held:`.
-3. A revision that is installed already is `level:`, and a task that waited is
-   closed.
+3. A revision that is installed already is `level:`, and a task that waited for
+   an upgrade is closed; a rollback that waits for a seam stays.
 4. The target is built. A build that fails is recorded in one task with one mail
    to a Mayor, and the run says `waiting:`.
 5. The target is checked in a scratch copy of each city, with the target's own
@@ -50,8 +50,11 @@ A reference that names no revision is refused.
 7. The factory is switched only at a seam, when no dispatched build is in flight
    in any city. Otherwise a task records that the upgrade waits, and running the
    command again tries again.
-8. The profile moves to the target and each city reloads softly. Where Gas City
-   or the supervisor's unit changed, the unit is restarted, keeping its sessions.
+8. The profile moves to the target and each city reloads softly. Where Gas City,
+   the supervisor's unit, or what the starter and `gc` hand the supervisor
+   changed, the unit is restarted, keeping its sessions. A reload or restart
+   that did not happen is made by the next run that names the installed
+   revision.
 
 The tasks are labelled `weforge-upgrade`. Close the task of a failed check for
 the revision to be tried again.

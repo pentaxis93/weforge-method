@@ -13,7 +13,7 @@
 }:
 let
   # A second build of the factory that differs in a step's prompt, for the
-  # account to be upgraded to: its own revision, and its starter naming itself.
+  # account to be upgraded to, with its own revision.
   second = runCommand "weforge-factory-second" { } ''
     cp -a ${factory} $out
     chmod -R u+w $out
@@ -22,7 +22,6 @@ let
     echo 'A line the second build adds.' >> "$prompt"
     sed -i 's|^revision = .*|revision = "2222222222222222222222222222222222222222"|' \
       $out/share/weforge-factory/release.toml
-    sed -i "s|${factory}|$out|g" $out/libexec/weforge-supervisor
   '';
 in
 testers.runNixOSTest {

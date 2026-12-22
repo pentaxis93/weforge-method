@@ -490,7 +490,7 @@ fn entries(
             "\n# {label} {}\n[[patches.agent]]\n",
             tier_name(start.tier)
         ));
-        if in_rig {
+        if in_rig || shared(agents, name) {
             text.push_str("rig = \"*\"\n");
         }
         text.push_str(&format!("name = {}\n", quote(name)));
@@ -508,6 +508,17 @@ fn entries(
         });
     }
     Ok(())
+}
+
+/// Whether a city agent `name` shares its name with an agent a pack binds, as
+/// a city's own Mayor does with the pack's. Gas City applies a city patch of a
+/// bare name to the first agent so named, and a pack's agents come first, so
+/// only a patch of every rig reaches the city's own.
+fn shared(agents: &[String], name: &str) -> bool {
+    !name.contains('.')
+        && agents.iter().any(|other| {
+            !other.contains('/') && other.rsplit_once('.').is_some_and(|(_, bare)| bare == name)
+        })
 }
 
 /// What the fragment gives one agent.

@@ -235,6 +235,37 @@ fn model_and_effort(entry: &Value) -> (&str, &str) {
     )
 }
 
+/// Gas City applies a patch of `mayor` to the pack's `weforge-method.mayor`
+/// alone, so a city that keeps a Mayor of its own is reached by every rig's
+/// form, and the pack's by its own later entry.
+#[test]
+fn a_city_agent_that_shares_a_pack_agent_s_name_is_patched_in_every_rig() {
+    let fragment = render(
+        POLICY_TABLE,
+        &["mayor", "weforge-method.mayor", "bd.dog"],
+        &BOTH,
+    );
+    let entries = fragment["patches"]["agent"].as_array().unwrap();
+    let rows: Vec<(&str, Option<&str>)> = entries
+        .iter()
+        .map(|row| (row["name"].as_str().unwrap(), row["rig"].as_str()))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("bd.dog", None),
+            ("mayor", Some("*")),
+            ("weforge-method.mayor", None),
+        ]
+    );
+    let alone = render(POLICY_TABLE, &["weforge-method.mayor", "mayor.dog"], &BOTH);
+    let entries = alone["patches"]["agent"].as_array().unwrap();
+    assert!(
+        entries.iter().all(|row| row.get("rig").is_none()),
+        "{alone}"
+    );
+}
+
 #[test]
 fn each_listed_agent_has_an_entry_and_an_unlisted_agent_has_none() {
     let fragment = render(POLICY_TABLE, &AGENTS, &BOTH);

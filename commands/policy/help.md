@@ -186,7 +186,11 @@ the city's root where `city.toml` includes that file, as a city made from the
 factory's template does, and `routes.toml` in `capacity.toml`'s `dir`
 otherwise. Gas City watches the city's root, so a controller may load a
 fragment there before `apply`'s soft reload reaches it, and a session whose
-model changed may then restart. The owner of the city runs `apply`
+model changed may then restart. Where a city keeps an agent of its own beside
+a pack's agent of the same name, as it may its Mayor, the entry for its own
+says `rig = "*"`: Gas City applies a city patch of a bare name to the pack's
+agent alone. A patch of that agent in `city.toml` needs the same line. The
+owner of the city runs `apply`
 after editing the table, after a pack update adds or removes an agent, and when
 `check` says the fragment is out of date. The pin runs it after each move of
 the pack in a city of the new shape (see `gc weforge-method pin --help`).

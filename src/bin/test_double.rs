@@ -217,6 +217,52 @@ fn curl_to_the_stand_in(tool: &str, args: &[String]) {
     exit(status.code().unwrap_or(1));
 }
 
+/// The variables the GitHub adapter gives its children. Their values are a
+/// credential or are checked one by one.
+const GITHUB_CHILD: [&str; 18] = [
+    "HOME",
+    "PATH",
+    "LANG",
+    "LC_ALL",
+    "TMPDIR",
+    "SSL_CERT_FILE",
+    "NIX_SSL_CERT_FILE",
+    "GIT_SSL_CAINFO",
+    "GIT_TERMINAL_PROMPT",
+    "GIT_CONFIG_GLOBAL",
+    "GIT_CONFIG_NOSYSTEM",
+    "GCM_INTERACTIVE",
+    "GH_HOST",
+    "GH_PROMPT_DISABLED",
+    "GH_NO_UPDATE_NOTIFIER",
+    "GH_NO_EXTENSION_UPDATE_NOTIFIER",
+    "GH_TOKEN",
+    "GH_CONFIG_DIR",
+];
+
+/// What a tool that can act under a credential was given, without logging one:
+/// whether `GH_TOKEN` is `STUB_TOKEN`, the names (never the values) of the
+/// variables no child of the GitHub adapter is given, and the settings that
+/// keep a person's configuration out.
+fn auth(tool: &str) -> Value {
+    if !["gh", "git", "curl", "openssl"].contains(&tool) {
+        return Value::Null;
+    }
+    let mut others: Vec<String> = env::vars_os()
+        .map(|(name, _)| name.to_string_lossy().into_owned())
+        .filter(|name| !GITHUB_CHILD.contains(&name.as_str()) && !name.starts_with("STUB_"))
+        .collect();
+    others.sort();
+    json!({
+        "token_matches": var("GH_TOKEN").is_some() && var("GH_TOKEN") == var("STUB_TOKEN"),
+        "others": others,
+        "gh_config_dir": var("GH_CONFIG_DIR"),
+        "gh_host": var("GH_HOST"),
+        "git_config_global": var("GIT_CONFIG_GLOBAL"),
+        "git_config_nosystem": var("GIT_CONFIG_NOSYSTEM"),
+    })
+}
+
 fn answers(tool: &str, args: &[String]) {
     curl_to_the_stand_in(tool, args);
     let path = PathBuf::from(var("STUB_FIXTURE").unwrap_or_default());
@@ -234,6 +280,13 @@ fn answers(tool: &str, args: &[String]) {
         std::io::stdin()
             .read_to_string(&mut input)
             .expect("curl config input");
+        if var("STUB_SECRET_STDIN").is_some() {
+            for secret in var("STUB_SECRETS").unwrap_or_default().lines() {
+                if !secret.is_empty() {
+                    input = input.replace(secret, "<secret>");
+                }
+            }
+        }
     }
     append_line(
         &log,
@@ -255,6 +308,7 @@ fn answers(tool: &str, args: &[String]) {
                 .filter(|(name, _)| name.starts_with("AGY_"))
                 .collect::<std::collections::BTreeMap<_, _>>(),
             "caller": caller(),
+            "auth": auth(tool),
             "read": var("STUB_READ").and_then(|path| fs::read_to_string(path).ok()),
         }),
     );

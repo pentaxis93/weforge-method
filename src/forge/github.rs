@@ -1,0 +1,797 @@
+//! The GitHub adapter of the forge contract.
+//!
+//! It reaches GitHub two ways only: `gh api` for GitHub's REST calls, and git
+//! over HTTPS with `gh` as the one credential helper. It acts as the App of the
+//! running account's settings, with the token the minter leaves, and by no
+//! other credential: its children start from a list of what they get, so no
+//! token, askpass or git setting of a session's reaches one.
+
+use std::cell::Cell;
+use std::collections::HashMap;
+use std::ffi::{OsStr, OsString};
+use std::fs;
+use std::io;
+use std::os::unix::fs::DirBuilderExt;
+use std::path::{Path, PathBuf};
+
+use regex::Regex;
+use serde_json::{Value, json};
+
+use super::{
+    Adapter, ForgeError, Proposal, Result, Review, check_ref, children_env, classify_push, failed,
+    is_full_sha, passwd,
+};
+use crate::clock::Utc;
+use crate::github_settings::{self, Active, Settings};
+use crate::process::{self, CommandError, Output};
+
+/// The program that renews the token, which each error of the token file's names.
+const MINTER: &str = "weforge-github-token";
+
+/// A token that expires within this many seconds counts as expired.
+const LAST_MINUTE: i64 = 60;
+
+/// The variables of the caller's environment a child gets, where it has them.
+const PASSED: [&str; 8] = [
+    "HOME",
+    "PATH",
+    "LANG",
+    "LC_ALL",
+    "TMPDIR",
+    "SSL_CERT_FILE",
+    "NIX_SSL_CERT_FILE",
+    "GIT_SSL_CAINFO",
+];
+
+/// The variables every child is given, whatever the caller has.
+const GIVEN: [(&str, &str); 8] = [
+    ("GIT_TERMINAL_PROMPT", "0"),
+    ("GIT_CONFIG_GLOBAL", "/dev/null"),
+    ("GIT_CONFIG_NOSYSTEM", "1"),
+    ("GCM_INTERACTIVE", "never"),
+    ("GH_HOST", "github.com"),
+    ("GH_PROMPT_DISABLED", "1"),
+    ("GH_NO_UPDATE_NOTIFIER", "1"),
+    ("GH_NO_EXTENSION_UPDATE_NOTIFIER", "1"),
+];
+
+/// What precedes the verb of every git command that reaches GitHub.
+const REMOTE_OPTIONS: [&str; 14] = [
+    "-c",
+    "credential.helper=",
+    "-c",
+    "credential.helper=!gh auth git-credential",
+    "-c",
+    "core.askPass=",
+    "-c",
+    "protocol.allow=never",
+    "-c",
+    "protocol.https.allow=always",
+    "-c",
+    "http.extraHeader=",
+    "-c",
+    "core.hooksPath=/dev/null",
+];
+
+/// One field of a REST call: a string, or a boolean or number.
+#[derive(Debug, Clone, PartialEq, Eq)]
+// No verb writes yet.
+#[allow(dead_code)]
+pub(crate) enum Field {
+    Str(String, String),
+    Raw(String, String),
+}
+
+/// One REST call.
+#[derive(Debug, Clone)]
+pub(crate) struct Request<'a> {
+    pub method: &'a str,
+    pub path: String,
+    pub fields: Vec<Field>,
+    /// Keep the answer's headers.
+    pub include: bool,
+    /// Read every page of a list; the body is then the array of pages.
+    pub paginate: bool,
+}
+
+impl<'a> Request<'a> {
+    pub fn new(method: &'a str, path: impl Into<String>) -> Request<'a> {
+        Request {
+            method,
+            path: path.into(),
+            fields: Vec::new(),
+            include: false,
+            paginate: false,
+        }
+    }
+
+    fn args(&self) -> Vec<String> {
+        let mut args: Vec<String> = ["api", "-X", self.method, &self.path]
+            .map(String::from)
+            .to_vec();
+        for field in &self.fields {
+            let (flag, name, value) = match field {
+                Field::Str(name, value) => ("-f", name, value),
+                Field::Raw(name, value) => ("-F", name, value),
+            };
+            args.push(flag.into());
+            args.push(format!("{name}={value}"));
+        }
+        if self.include {
+            args.push("--include".into());
+        }
+        if self.paginate {
+            args.extend(["--paginate".into(), "--slurp".into()]);
+        }
+        args
+    }
+}
+
+/// What GitHub answered a call.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Answer {
+    Ok {
+        body: Value,
+        headers: Vec<(String, String)>,
+    },
+    Http {
+        code: u16,
+        message: String,
+        body: Value,
+    },
+}
+
+/// A response with its status line and headers, apart from its body.
+fn split_headers(text: &str) -> (Vec<(String, String)>, &str) {
+    let mut headers = Vec::new();
+    let mut rest = text;
+    if !text.starts_with("HTTP/") {
+        return (headers, rest);
+    }
+    while let Some((line, after)) = rest.split_once('\n') {
+        rest = after;
+        let line = line.trim_end_matches('\r');
+        if line.is_empty() {
+            break;
+        }
+        if let Some((name, value)) = line.split_once(':') {
+            headers.push((name.trim().to_string(), value.trim().to_string()));
+        }
+    }
+    (headers, rest)
+}
+
+/// Read what `gh api` gave.
+fn read_answer(output: &Output, include: bool) -> Result<Answer> {
+    let (headers, body) = if include {
+        split_headers(&output.stdout)
+    } else {
+        (Vec::new(), output.stdout.as_str())
+    };
+    let parsed = || -> Result<Value> {
+        if body.trim().is_empty() {
+            return Ok(Value::Null);
+        }
+        serde_json::from_str(body).or_else(|error| failed(format!("gh api: {error}")))
+    };
+    if output.status == 0 {
+        return Ok(Answer::Ok {
+            body: parsed()?,
+            headers,
+        });
+    }
+    let code = Regex::new(r"\(HTTP (\d{3})\)")
+        .expect("a regex")
+        .captures(&output.stderr)
+        .and_then(|found| found[1].parse().ok());
+    match code {
+        Some(code) if output.status == 1 => {
+            let body = parsed().unwrap_or(Value::Null);
+            let message = body["message"].as_str().unwrap_or_default().to_string();
+            Ok(Answer::Http {
+                code,
+                message,
+                body,
+            })
+        }
+        _ => failed(first_line(&output.stderr, output.status)),
+    }
+}
+
+fn first_line(stderr: &str, status: i32) -> String {
+    match stderr.lines().find(|line| !line.trim().is_empty()) {
+        Some(line) => line.trim().to_string(),
+        None => format!("gh exited {status}"),
+    }
+}
+
+/// The owner and name of the repository `url` names on github.com.
+fn repository_of(url: &str) -> Result<(String, String)> {
+    const NAME: &str = r"([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+?)(?:\.git)?";
+    let forms = [
+        format!(r"^https://github\.com/{NAME}/?$"),
+        format!(r"^git@github\.com:{NAME}$"),
+        format!(r"^ssh://git@github\.com/{NAME}$"),
+    ];
+    for form in &forms {
+        if let Some(found) = Regex::new(form).expect("a regex").captures(url) {
+            let (owner, name) = (found[1].to_string(), found[2].to_string());
+            if [&owner, &name]
+                .iter()
+                .all(|part| *part != "." && *part != "..")
+            {
+                return Ok((owner, name));
+            }
+        }
+    }
+    // A URL that names a user other than git's own, or a password, is never
+    // printed.
+    let user = match url.split_once("://") {
+        Some((scheme, rest)) => {
+            let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+            authority
+                .rsplit_once('@')
+                .filter(|(user, _)| !(scheme == "ssh" && *user == "git"))
+        }
+        None => url
+            .split(['/', ':'])
+            .next()
+            .unwrap_or_default()
+            .rsplit_once('@')
+            .filter(|(user, _)| *user != "git"),
+    };
+    // `user:password@host:path` has its password before the first colon.
+    let password = !url.contains("://")
+        && url
+            .split('/')
+            .next()
+            .unwrap_or_default()
+            .split_once('@')
+            .is_some_and(|(before, _)| before.contains(':'));
+    if user.is_some() || password {
+        return failed("the origin remote carries credentials");
+    }
+    failed(format!(
+        "the origin remote does not point at github.com: {url}"
+    ))
+}
+
+/// The token in `file`, which must hold it and a time of expiry more than a
+/// minute after `now`.
+fn read_token(file: &Path, now: Utc) -> Result<String> {
+    let error = |why: String| {
+        ForgeError::Failed(format!(
+            "the token file {}: {why}; {MINTER} writes it",
+            file.display()
+        ))
+    };
+    let text = fs::read_to_string(file).map_err(|e| error(e.to_string()))?;
+    let mut lines = text.lines();
+    let token = lines.next().unwrap_or_default().trim();
+    if token.is_empty() || token.contains(char::is_whitespace) {
+        return Err(error("it holds no token".into()));
+    }
+    let expiry = lines
+        .next()
+        .and_then(|line| Utc::parse(line.trim()).ok())
+        .ok_or_else(|| error("it gives no time of expiry".into()))?;
+    if expiry.since(now) <= LAST_MINUTE {
+        return Err(error(format!(
+            "the token expired at {expiry} or expires within a minute"
+        )));
+    }
+    Ok(token.to_string())
+}
+
+/// The environment of the adapter's children: what of `env`, the caller's with
+/// `HOME` and `PATH` restored, passes to them, and what they are always given.
+pub(crate) fn github_env(
+    env: &HashMap<OsString, OsString>,
+    token: &str,
+    config_dir: &Path,
+) -> HashMap<OsString, OsString> {
+    let mut given: HashMap<OsString, OsString> = env
+        .iter()
+        .filter(|(name, _)| {
+            name.to_str()
+                .is_some_and(|name| PASSED.contains(&name) || name.starts_with("STUB_"))
+        })
+        .map(|(name, value)| (name.clone(), value.clone()))
+        .collect();
+    for (name, value) in GIVEN {
+        given.insert(name.into(), value.into());
+    }
+    given.insert("GH_TOKEN".into(), token.into());
+    given.insert("GH_CONFIG_DIR".into(), config_dir.into());
+    given
+}
+
+/// `gh`'s directory of the factory's own, under the home `passwd` names, made
+/// empty where it is absent.
+pub(crate) fn config_dir(passwd_home: &str) -> Result<PathBuf> {
+    let dir = Path::new(passwd_home).join(".local/state/weforge/gh");
+    match fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&dir)
+    {
+        Ok(()) => Ok(dir),
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(dir),
+        Err(error) => failed(format!("{}: {error}", dir.display())),
+    }
+}
+
+/// `text` with the token's own text taken out.
+fn redact(text: &str, token: &str) -> String {
+    text.replace(token, "<token>")
+}
+
+pub struct GitHub {
+    repo: PathBuf,
+    env: HashMap<OsString, OsString>,
+    token: String,
+    // Read by the verbs that ask whose a branch or a pull request is.
+    #[allow(dead_code)]
+    settings: Active,
+    owner: String,
+    name: String,
+    /// The HTTPS address every git call that reaches GitHub names.
+    address: String,
+    /// The API path of the repository, `repos/<owner>/<name>`.
+    api_path: String,
+    /// Whether the checkout's own configuration has been checked.
+    checked: Cell<bool>,
+}
+
+impl GitHub {
+    pub fn new(repo: &Path) -> Result<GitHub> {
+        let failed_settings = |error: github_settings::SettingsError| ForgeError::Failed(error.0);
+        let entry = passwd();
+        let env = children_env(entry.clone(), &[".local/bin"])?;
+        let file = github_settings::own_settings_file().map_err(failed_settings)?;
+        let settings = Settings::active(&file).map_err(failed_settings)?;
+        let now = Utc::now(&std::env::vars_os().collect())
+            .map_err(|error| ForgeError::Failed(error.to_string()))?;
+        let token = read_token(&settings.settings.token_file, now)?;
+        let home = entry.map(|(home, _)| home).unwrap_or_default();
+        let env = github_env(&env, &token, &config_dir(&home)?);
+        let mut adapter = GitHub {
+            repo: repo.to_path_buf(),
+            env,
+            token,
+            settings,
+            owner: String::new(),
+            name: String::new(),
+            address: String::new(),
+            api_path: String::new(),
+            checked: Cell::new(false),
+        };
+        let origin = adapter.run(
+            "git",
+            &["config", "--get", "remote.origin.url"].map(String::from),
+            &[1],
+        )?;
+        if origin.status == 1 {
+            return failed("the checkout has no origin remote");
+        }
+        let (owner, name) = repository_of(origin.stdout.trim())?;
+        adapter.address = format!("https://github.com/{owner}/{name}.git");
+        adapter.api_path = format!("repos/{owner}/{name}");
+        adapter.owner = owner;
+        adapter.name = name;
+        Ok(adapter)
+    }
+
+    /// Run `program` in the checkout under the adapter's environment, with the
+    /// token taken out of whatever it says.
+    fn run(
+        &self,
+        program: &str,
+        args: &[String],
+        allowed: &[i32],
+    ) -> std::result::Result<Output, CommandError> {
+        let args: Vec<OsString> = args.iter().map(OsString::from).collect();
+        match process::run(OsStr::new(program), &args, &self.repo, &self.env, allowed) {
+            Ok(output) => Ok(Output {
+                status: output.status,
+                stdout: redact(&output.stdout, &self.token),
+                stderr: redact(&output.stderr, &self.token),
+            }),
+            Err(error) => Err(CommandError {
+                output: redact(&error.output, &self.token),
+                ..error
+            }),
+        }
+    }
+
+    /// Make one REST call. A 404 or 403 on the repository's own path is
+    /// refused `not-installed` where the installation does not hold it.
+    fn api(&self, request: &Request) -> Result<Answer> {
+        // `gh` is asked for 1 so that an HTTP refusal is read, not raised.
+        let output = self.run("gh", &request.args(), &(1..=255).collect::<Vec<_>>())?;
+        let answer = read_answer(&output, request.include)?;
+        if let Answer::Http {
+            code: 403 | 404, ..
+        } = &answer
+            && (request.path == self.api_path
+                || request.path.starts_with(&format!("{}/", self.api_path))
+                || request.path.starts_with(&format!("{}?", self.api_path)))
+        {
+            self.require_installed()?;
+        }
+        Ok(answer)
+    }
+
+    /// The body of a call that must succeed.
+    fn read(&self, request: &Request) -> Result<Value> {
+        match self.api(request)? {
+            Answer::Ok { body, .. } => Ok(body),
+            Answer::Http { code, message, .. } => Err(http(code, &message)),
+        }
+    }
+
+    /// Refuse `not-installed` where the App's installation does not hold the
+    /// repository.
+    fn require_installed(&self) -> Result<()> {
+        let mut request = Request::new("GET", "installation/repositories");
+        request.paginate = true;
+        let pages = self.read(&request)?;
+        let full = format!("{}/{}", self.owner, self.name);
+        let held = pages
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|page| page["repositories"].as_array())
+            .flatten()
+            .filter_map(|repository| repository["full_name"].as_str())
+            .any(|name| name.eq_ignore_ascii_case(&full));
+        if held {
+            return Ok(());
+        }
+        Err(ForgeError::RefusedWith {
+            reason: "not-installed".into(),
+            message: format!(
+                "{full} is not in the App's installation; add it in the App's settings"
+            ),
+        })
+    }
+
+    /// Run a git command that reaches GitHub. The outer error is the
+    /// adapter's refusal to run it; the inner is git's own, kept whole for the
+    /// caller to classify.
+    fn git_remote(&self, args: &[String]) -> Result<std::result::Result<Output, CommandError>> {
+        self.check_configuration()?;
+        let mut all: Vec<String> = REMOTE_OPTIONS.map(String::from).to_vec();
+        all.extend_from_slice(args);
+        Ok(self.run("git", &all, &[]))
+    }
+
+    /// Once a run, stop where the checkout's own configuration could carry a
+    /// call to another address or credential.
+    fn check_configuration(&self) -> Result<()> {
+        if self.checked.get() {
+            return Ok(());
+        }
+        let args = [
+            "config",
+            "--show-scope",
+            "--name-only",
+            "--get-regexp",
+            r"^(url|http|credential)\.|^core\.askpass$",
+        ]
+        .map(String::from);
+        let found = self.run("git", &args, &[1])?;
+        for line in found.stdout.lines() {
+            if let Some((scope, key)) = line.split_once('\t')
+                && (scope == "local" || scope == "worktree")
+            {
+                return failed(format!(
+                    "the checkout's own git configuration sets {key}, which changes how git reaches GitHub"
+                ));
+            }
+        }
+        self.checked.set(true);
+        Ok(())
+    }
+
+    /// The error of a git call that reached for GitHub: `not-installed` where
+    /// GitHub refused it and the installation does not hold the repository.
+    fn refused_reach(&self, error: &CommandError) -> Result<()> {
+        let refused = Regex::new(r"(?i)\b403\b|not found").expect("a regex");
+        if refused.is_match(&error.output) {
+            self.require_installed()?;
+        }
+        Ok(())
+    }
+
+    /// A git call that must succeed.
+    fn reach(&self, args: &[String]) -> Result<Output> {
+        match self.git_remote(args)? {
+            Ok(output) => Ok(output),
+            Err(error) => {
+                self.refused_reach(&error)?;
+                Err(error.into())
+            }
+        }
+    }
+
+    /// Push, classifying a rejection.
+    fn push(&self, args: &[String]) -> Result<Output> {
+        match self.git_remote(args)? {
+            Ok(output) => Ok(output),
+            Err(error) => {
+                self.refused_reach(&error)?;
+                Err(classify_push(error))
+            }
+        }
+    }
+
+    /// A local git call that must succeed, its output trimmed.
+    fn git(&self, args: &[&str]) -> Result<String> {
+        let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+        Ok(self.run("git", &args, &[])?.stdout.trim().to_string())
+    }
+
+    /// The commit `name` names in the checkout.
+    fn commit(&self, name: &str) -> Result<String> {
+        let commit = self.git(&["rev-parse", "--verify", &format!("{name}^{{commit}}")])?;
+        if !is_full_sha(&commit) {
+            return failed(format!("{name} names no full commit SHA"));
+        }
+        Ok(commit)
+    }
+
+    /// The default branch's name and head, fetched apart from the caller's
+    /// branches.
+    fn default_head(&self) -> Result<(String, String)> {
+        let repository = self.read(&Request::new("GET", self.api_path.clone()))?;
+        let Some(branch) = repository["default_branch"].as_str() else {
+            return failed("GitHub names no default branch");
+        };
+        check_ref(&format!("refs/heads/{branch}"))?;
+        let r = format!("refs/weforge/default-branch/{branch}");
+        self.reach(&[
+            "fetch".into(),
+            "--no-tags".into(),
+            self.address.clone(),
+            format!("refs/heads/{branch}:{r}"),
+        ])?;
+        Ok((branch.to_string(), self.commit(&r)?))
+    }
+
+    /// What GitHub holds at `r`, or `None` where it holds nothing there.
+    fn held(&self, r: &str) -> Result<Option<String>> {
+        let listing = self.reach(&["ls-remote".into(), self.address.clone(), r.into()])?;
+        Ok(listing
+            .stdout
+            .lines()
+            .filter_map(|line| line.split_once('\t'))
+            .find(|(_, name)| *name == r)
+            .map(|(sha, _)| sha.to_string()))
+    }
+
+    fn push_ref_leased(&self, r: &str, lease: &str) -> Result<Value> {
+        if !is_full_sha(lease) {
+            return failed("a lease must be a full commit SHA");
+        }
+        if r.starts_with("refs/heads/") {
+            return failed("a lease is refused for a branch, which only a merge moves");
+        }
+        let held = self.held(r)?;
+        if held.as_deref() != Some(lease) {
+            return Err(ForgeError::StaleLease(held));
+        }
+        let local = self.commit(r)?;
+        let args = [
+            "push".into(),
+            format!("--force-with-lease={r}:{lease}"),
+            self.address.clone(),
+            format!("{r}:{r}"),
+        ];
+        if let Err(error) = self.git_remote(&args)? {
+            if error.output.contains("stale info") {
+                return Err(ForgeError::StaleLease(self.held(r)?));
+            }
+            self.refused_reach(&error)?;
+            return Err(classify_push(error));
+        }
+        if self.held(r)?.as_deref() != Some(local.as_str()) {
+            return failed("push succeeded but the forge did not confirm the replaced ref");
+        }
+        Ok(json!({"announced": true, "replaced": lease}))
+    }
+}
+
+/// An HTTP refusal that no verb gives a reason of its own.
+fn http(code: u16, message: &str) -> ForgeError {
+    ForgeError::Failed(format!("GitHub refused the call: {message} (HTTP {code})"))
+}
+
+fn unbuilt<T>(verb: &str) -> Result<T> {
+    failed(format!("{verb} is not built yet for GitHub"))
+}
+
+impl Adapter for GitHub {
+    fn default_branch(&self, owner: bool) -> Result<Value> {
+        if owner {
+            return unbuilt("default-branch --owner");
+        }
+        let (branch, head) = self.default_head()?;
+        Ok(json!({"branch": branch, "head": head}))
+    }
+
+    fn state(&self, _id: &str, _fetch: bool) -> Result<Value> {
+        unbuilt("state")
+    }
+
+    fn propose(&self, _proposal: &Proposal) -> Result<Value> {
+        unbuilt("propose")
+    }
+
+    fn merge(&self, _id: &str) -> Result<Value> {
+        unbuilt("merge")
+    }
+
+    fn delete(&self, _id: &str) -> Result<Value> {
+        unbuilt("delete")
+    }
+
+    fn push_ref(&self, r: &str, lease: Option<&str>) -> Result<Value> {
+        check_ref(r)?;
+        match lease {
+            Some(lease) => self.push_ref_leased(r, lease),
+            None => {
+                // The default branch moves by `merge` alone, which the city's
+                // line holds.
+                if let Some(branch) = r.strip_prefix("refs/heads/") {
+                    let repository = self.read(&Request::new("GET", self.api_path.clone()))?;
+                    let Some(default) = repository["default_branch"].as_str() else {
+                        return failed("GitHub names no default branch");
+                    };
+                    if branch == default {
+                        return Err(ForgeError::Refused(
+                            "default-branch: only `merge` moves it".into(),
+                        ));
+                    }
+                }
+                self.push(&["push".into(), self.address.clone(), format!("{r}:{r}")])?;
+                Ok(json!({"announced": true}))
+            }
+        }
+    }
+
+    fn delete_ref(&self, _r: &str, _lease: &str) -> Result<Value> {
+        unbuilt("delete-ref")
+    }
+
+    fn branches(&self) -> Result<Value> {
+        unbuilt("branches")
+    }
+
+    fn comments(&self, _id: &str) -> Result<Value> {
+        unbuilt("comments")
+    }
+
+    fn comment(&self, _id: &str, _body_file: &str) -> Result<Value> {
+        unbuilt("comment")
+    }
+
+    fn review(&self, _id: &str, _review: &Review) -> Result<Value> {
+        unbuilt("review")
+    }
+
+    fn reviews(&self, _id: &str) -> Result<Value> {
+        unbuilt("reviews")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn output(status: i32, stdout: &str, stderr: &str) -> Output {
+        Output {
+            status,
+            stdout: stdout.into(),
+            stderr: stderr.into(),
+        }
+    }
+
+    const HEADERS: &str = include_str!("../../tests/fixtures/github/include-headers.txt");
+    const MOVED: &str = include_str!("../../tests/fixtures/github/merge-head-modified.json");
+    const MOVED_ERR: &str = include_str!("../../tests/fixtures/github/merge-head-modified.err");
+
+    #[test]
+    fn an_answer_with_headers_gives_the_date_and_the_body() {
+        let text = format!("{}\n\n{{\"number\": 1}}", HEADERS.trim_end());
+        let Answer::Ok { body, headers } = read_answer(&output(0, &text, ""), true).unwrap() else {
+            panic!("an answer");
+        };
+        assert_eq!(body, json!({"number": 1}));
+        assert!(headers.contains(&(
+            "Date".to_string(),
+            "Thu, 12 Nov 2026 00:52:41 GMT".to_string()
+        )));
+        // Carriage returns end the lines of a real response.
+        let text = text.replace('\n', "\r\n");
+        let Answer::Ok { body, headers } = read_answer(&output(0, &text, ""), true).unwrap() else {
+            panic!("an answer");
+        };
+        assert_eq!(body, json!({"number": 1}));
+        assert_eq!(headers.len(), 2);
+    }
+
+    #[test]
+    fn a_slurped_answer_gives_the_pages() {
+        let answer = read_answer(&output(0, "[[1, 2], [3]]", ""), false).unwrap();
+        assert_eq!(
+            answer,
+            Answer::Ok {
+                body: json!([[1, 2], [3]]),
+                headers: Vec::new()
+            }
+        );
+    }
+
+    #[test]
+    fn an_http_error_gives_its_code_and_message() {
+        let answer = read_answer(&output(1, MOVED, MOVED_ERR), false).unwrap();
+        let Answer::Http {
+            code,
+            message,
+            body,
+        } = answer
+        else {
+            panic!("an HTTP error");
+        };
+        assert_eq!(code, 409);
+        assert_eq!(
+            message,
+            "Head branch was modified. Review and try the merge again."
+        );
+        assert_eq!(body["status"], "409");
+    }
+
+    #[test]
+    fn an_empty_answer_is_null_and_any_other_failure_is_an_error() {
+        let answer = read_answer(&output(0, "", ""), false).unwrap();
+        assert_eq!(
+            answer,
+            Answer::Ok {
+                body: Value::Null,
+                headers: Vec::new()
+            }
+        );
+        assert_eq!(
+            read_answer(&output(4, "", "\nnot logged in\nmore\n"), false),
+            Err(ForgeError::Failed("not logged in".into()))
+        );
+    }
+
+    #[test]
+    fn a_request_writes_strings_and_numbers_apart() {
+        let mut request = Request::new("PUT", "repos/o/r/pulls/1/merge");
+        request.fields = vec![
+            Field::Str("sha".into(), "abc".into()),
+            Field::Raw("force".into(), "true".into()),
+        ];
+        request.include = true;
+        request.paginate = true;
+        assert_eq!(
+            request.args(),
+            [
+                "api",
+                "-X",
+                "PUT",
+                "repos/o/r/pulls/1/merge",
+                "-f",
+                "sha=abc",
+                "-F",
+                "force=true",
+                "--include",
+                "--paginate",
+                "--slurp"
+            ]
+        );
+    }
+}

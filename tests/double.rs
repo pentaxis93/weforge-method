@@ -63,6 +63,45 @@ fn answers_mode_pops_one_answer_per_call_and_logs_the_call() {
 }
 
 #[test]
+fn a_credential_is_shown_without_being_logged() {
+    let h = Harness::new();
+    h.link("curl");
+    let fixture = h.root.path().join("fixture.json");
+    let key = json!(["curl", ["--config", "-"]]).to_string();
+    fs::write(&fixture, json!({ &key: [{}] }).to_string()).unwrap();
+    let mut env = h.env();
+    env.insert("STUB_FIXTURE".into(), fixture.display().to_string());
+    env.insert("STUB_LOG".into(), h.log.display().to_string());
+    env.insert("STUB_TOKEN".into(), "ghs_not-a-real-token".into());
+    env.insert("GH_TOKEN".into(), "ghs_not-a-real-token".into());
+    env.insert("STUB_SECRET_STDIN".into(), "1".into());
+    env.insert("STUB_SECRETS".into(), "not-a-real-code".into());
+    env.insert("GIT_TRACE".into(), "1".into());
+    let env: HashMap<OsString, OsString> = env.iter().map(|(k, v)| (k.into(), v.into())).collect();
+    let args: Vec<OsString> = ["--config", "-"].map(OsString::from).to_vec();
+    weforge_method::process::run_bounded(
+        h.bin.join("curl").as_os_str(),
+        &args,
+        h.root.path(),
+        &env,
+        &[],
+        Some(b"url = \"https://example.invalid/not-a-real-code\"\n"),
+        std::time::Duration::from_secs(30),
+    )
+    .expect("the double ran");
+    let calls = h.calls();
+    assert_eq!(calls[0]["auth"]["token_matches"], true);
+    let others = calls[0]["auth"]["others"].as_array().unwrap();
+    assert!(others.contains(&json!("GIT_TRACE")));
+    assert_eq!(
+        calls[0]["stdin"],
+        "url = \"https://example.invalid/<secret>\"\n"
+    );
+    let log = fs::read_to_string(&h.log).unwrap();
+    assert!(!log.contains("not-a-real-token") && !log.contains("not-a-real-code"));
+}
+
+#[test]
 fn concurrent_calls_keep_each_log_record_whole() {
     let h = Harness::new();
     h.link("rad");

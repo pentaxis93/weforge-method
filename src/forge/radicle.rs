@@ -17,8 +17,8 @@ use regex::Regex;
 use serde_json::{Value, json};
 
 use super::{
-    Adapter, ForgeError, Proposal, Result, Review, check_ref, children_env, failed, field,
-    is_full_sha, passwd, read_review_record, review_record,
+    Adapter, ForgeError, Proposal, Result, Review, check_ref, children_env, classify_push, failed,
+    field, is_full_sha, passwd, read_review_record, review_record,
 };
 use crate::clock::Utc;
 use crate::process::{self, CommandError, Output};
@@ -307,23 +307,7 @@ impl Radicle {
     fn push(&self, args: &[String]) -> Result<Output> {
         let mut all = vec!["push".to_string()];
         all.extend_from_slice(args);
-        match self.run("git", &all, &[]) {
-            Ok(output) => Ok(output),
-            Err(error) => {
-                let rejected = Regex::new(r"(?i)\[(?:remote )?rejected\]").expect("a regex");
-                if rejected.is_match(&error.output) {
-                    let moved =
-                        Regex::new(r"(?i)non-fast-forward|\(fetch first\)").expect("a regex");
-                    let reason = if moved.is_match(&error.output) {
-                        "target-moved"
-                    } else {
-                        "rejected"
-                    };
-                    return Err(ForgeError::Refused(reason.into()));
-                }
-                Err(error.into())
-            }
-        }
+        self.run("git", &all, &[]).map_err(classify_push)
     }
 
     /// Ask the seeds to fetch this repository; true when they did.

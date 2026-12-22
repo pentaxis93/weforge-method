@@ -15,6 +15,7 @@ use serde_json::Value;
 
 use crate::process::CommandError;
 
+mod github;
 pub mod project;
 mod radicle;
 
@@ -80,6 +81,22 @@ pub fn check_ref(r: &str) -> Result<()> {
 
 pub(crate) fn is_full_sha(text: &str) -> bool {
     text.len() == 40 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// Classify a push git rejected, alike on both forges: a target that moved, or
+/// another rejection. Anything else is an error.
+pub(crate) fn classify_push(error: CommandError) -> ForgeError {
+    let rejected = Regex::new(r"(?i)\[(?:remote )?rejected\]").expect("a regex");
+    if rejected.is_match(&error.output) {
+        let moved = Regex::new(r"(?i)non-fast-forward|\(fetch first\)").expect("a regex");
+        let reason = if moved.is_match(&error.output) {
+            "target-moved"
+        } else {
+            "rejected"
+        };
+        return ForgeError::Refused(reason.into());
+    }
+    error.into()
 }
 
 /// `value[key]`, failing with the missing key's name in single quotes.
@@ -208,7 +225,7 @@ pub trait Adapter {
 pub fn open(repo: &Path, explicit: Option<&str>) -> Result<Box<dyn Adapter>> {
     match project::resolve(repo, explicit)? {
         project::Forge::Radicle => Ok(Box::new(Radicle::new(repo)?)),
-        project::Forge::GitHub => failed("no adapter for forge github"),
+        project::Forge::GitHub => Ok(Box::new(github::GitHub::new(repo)?)),
     }
 }
 

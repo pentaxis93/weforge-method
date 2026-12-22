@@ -10,6 +10,7 @@ pub mod derive;
 pub mod events;
 pub mod evidence;
 pub mod forge;
+pub mod github_settings;
 pub mod hand;
 pub mod item;
 pub mod launch;

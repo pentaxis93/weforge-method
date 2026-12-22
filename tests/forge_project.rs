@@ -170,7 +170,47 @@ fn the_file_naming_radicle_is_radicle() {
 fn the_file_naming_github_reaches_the_github_adapter() {
     let mut p = Project::new();
     p.file("[forge]\nname = \"github\"\n");
-    assert_eq!(p.error(), "no adapter for forge github");
+    p.h.link("gh");
+    let root = p.h.root.path().canonicalize().unwrap();
+    fs::write(
+        root.join("token"),
+        "ghs_not-a-real-token\n2026-11-12T01:00:00Z\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("github.toml"),
+        format!(
+            "client_id = \"Iv23liSCRATCH\"\ninstallation_id = 880001\nslug = \"a-weforge\"\n\
+             bot_login = \"a-weforge[bot]\"\nbot_id = 990001\nowner_id = 770001\n\
+             owner_login = \"a\"\nkey_path = \"/k\"\ntoken_file = \"{}\"\n",
+            root.join("token").display()
+        ),
+    )
+    .unwrap();
+    p.env.insert(
+        "WEFORGE_GITHUB_SETTINGS".into(),
+        root.join("github.toml").display().to_string(),
+    );
+    p.env
+        .insert("WEFORGE_NOW".into(), "2026-11-12T00:00:00Z".into());
+    p.answer(
+        "git",
+        &v!["config", "--get", "remote.origin.url"],
+        "git@github.com:a/b.git\n",
+    );
+    p.answer(
+        "gh",
+        &v!["api", "-X", "GET", "repos/a/b"],
+        "{\"default_branch\": \"main\"}",
+    );
+    // The fetch's own call is answered by no fixture, which is enough to show
+    // that the GitHub adapter was reached.
+    let (result, payload) = p.run();
+    assert_eq!(result.status, 1, "{}", result.stdout);
+    assert!(payload["error"].is_string());
+    let calls = p.h.calls();
+    assert_eq!(calls[1]["tool"], "gh");
+    assert!(calls.iter().all(|call| call["tool"] != "rad"));
 }
 
 #[test]

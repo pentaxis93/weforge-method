@@ -1,6 +1,6 @@
 ---
 name: notebook
-description: Use at every start and after a compaction, when the conversation reaches the subject of a note, before writing a handover, putting a proposal or a choice to the operator, or answering the Mayor by your own judgment, in the turn a trigger happens, and when the operator asks what the notebook holds or asks you to correct or forget something. The liaison's alone.
+description: Use at every start and after a compaction, when the conversation reaches the subject of a note, before writing a handover, putting a proposal or a choice to the operator, or answering the Mayor by your own judgment, in the turn a trigger happens, when the morning's mail asks you to rewrite the card and check the notebook's limits, and when the operator asks what the notebook holds or asks you to correct or forget something. The liaison's alone.
 ---
 
 # The liaison's notebook
@@ -222,7 +222,7 @@ push that carries it there.
 | A repair | You use a note and find it wrong or stale | The note, rewritten | `repair` |
 
 A lesson or a practice is written when you draw one, which is often at a trigger
-and sometimes at consolidation, and it is committed under that trigger. The other
+and sometimes at consolidation, and it is saved under that trigger. The other
 names a commit takes are `pass` for what the pass writes, `consolidation`, `begin`
 for the making, `asked` for a write the operator asks for outside the triggers,
 `card` for a rewrite of the card alone, and `forgetting`, alone, for the one
@@ -235,7 +235,9 @@ now holds>`. The name is what lets the log show which triggers fire and which
 never do. This block saves a write. It checks the index's `city:` line first,
 since a start reads a notebook without it as another city's. Then, where the
 notebook has a home, it checks that every address of the home is a Radicle
-repository's and that Radicle reads that repository as private, and pushes:
+repository's and that Radicle reads that repository as private, and pushes. It
+reads the addresses as git will use them, after any rewrite of a URL that a git
+config sets, so that no rewrite can carry a push past the check:
 
 ```sh
 notebook="${WEFORGE_LIAISON_NOTEBOOK:-${XDG_STATE_HOME:-$HOME/.local/state}/weforge-method/$(basename "$GC_CITY_PATH")/liaison-notebook}"
@@ -247,15 +249,19 @@ if ! sed '1d;/^---$/,$d' "$notebook/index.md" | grep -qxF "city: $GC_CITY_PATH";
 fi
 git -C "$notebook" add -A && git -C "$notebook" commit -q -m "$name: $holds" || exit 1
 home=$(git -C "$notebook" config branch.main.remote) || home=''
+remotes=$(git -C "$notebook" remote) || { echo "saved here only: the notebook's remotes cannot be read" >&2; exit 1; }
 if [ -z "$home" ]; then
-  if [ -n "$(git -C "$notebook" remote)" ]; then
+  if [ -n "$remotes" ]; then
     echo "saved here only: the notebook has a remote and main tracks none, so it has no home to push to" >&2
     exit 1
   fi
   exit 0
 fi
-urls=$(git -C "$notebook" config --get-all "remote.$home.url"; git -C "$notebook" config --get-all "remote.$home.pushurl") || true
-[ -n "$urls" ] || { echo "saved here only: the home $home has no address" >&2; exit 1; }
+urls=$(git -C "$notebook" remote get-url --all "$home" && git -C "$notebook" remote get-url --push --all "$home") || urls=''
+[ -n "$urls" ] || { echo "saved here only: the addresses of the home $home cannot be read" >&2; exit 1; }
+set -f
+IFS='
+'
 for url in $urls; do
   case "$url" in
     rad://z*) rid="rad:$(printf '%s' "${url#rad://}" | cut -d/ -f1)" ;;
@@ -267,6 +273,8 @@ for url in $urls; do
     exit 1
   fi
 done
+unset IFS
+set +f
 if ! timeout 120 git -C "$notebook" push -q "$home" main; then
   echo "saved here only: the push to the home $home failed; the next save carries this commit with its own" >&2
   exit 1
@@ -342,8 +350,8 @@ Dates are absolute and in UTC.
 
 Two rules bind what is written, and no subject is off limits:
 
-- No secret or credential is written. The notebook is plain files on disk, and
-  backed up, so a secret written there outlives its use.
+- No secret or credential is written. The notebook is plain files on disk, backed
+  up and copied to its home and mirror, so a secret written there outlives its use.
 - You write about the operator only what you would say to them directly. They may
   ask you to show the notes whole, and a note should hold up under their reading.
   Where the notebook has a mirror, their own assistant reads it too.
@@ -488,7 +496,7 @@ Consolidate when the index passes 150 lines or the notebook passes fifty notes, 
 drop lessons that have not recurred, and check with the operator, or drop, an inference
 long unconfirmed. Read cold each note rewritten since the last consolidation, as a
 reader who knows nothing of its earlier text would, and take out what still argues with
-an earlier version. Commit it as `consolidation`.
+an earlier version. Save it as `consolidation`.
 
 Where consolidation cannot bring the index under its size, say so to the operator:
 either practices are due to become instructions, or the size is wrong. The sizes are
@@ -504,29 +512,36 @@ reaches; and it gives the date of the last consolidation:
 ```sh
 notebook="${WEFORGE_LIAISON_NOTEBOOK:-${XDG_STATE_HOME:-$HOME/.local/state}/weforge-method/$(basename "$GC_CITY_PATH")/liaison-notebook}"
 cd "$notebook" || exit 1
+set -f
+IFS='
+'
 found=0
-lines=$(wc -l < index.md)
+lines=$(wc -l < index.md) || exit 1
 if [ "$lines" -gt 150 ]; then echo "limit: index.md holds $lines lines, over 150"; found=1; fi
 notes=$(find . -path ./.git -prune -o -type f -name '*.md' ! -path ./index.md ! -path ./STATUS.md -print | sort)
 count=$(printf '%s' "$notes" | grep -c .) || count=0
 if [ "$count" -gt 50 ]; then echo "limit: the notebook holds $count notes, over fifty"; found=1; fi
 linked=''
 for file in ./index.md $notes; do
-  for target in $(grep -o '](\([^)#[:space:]]*\.md\)' "$file" | sed 's/^](//'); do
+  for target in $(grep -o '](\([^)#[:space:]]*\)[)#]' "$file" | sed 's/^](//; s/.$//' | grep '\.md$'); do
     case "$target" in /*|*://*) continue ;; esac
     path="./$(realpath -m --relative-to=. "$(dirname "$file")/$target")"
-    if [ ! -f "$path" ]; then
-      echo "link: $file links $target, which is not there"; found=1
-    elif [ "$path" != "$file" ]; then
-      linked="$linked $path"
-    fi
+    case "$path" in
+      ./../*) echo "link: $file links $target, which is outside the notebook"; found=1 ;;
+      *) if [ ! -f "$path" ]; then
+           echo "link: $file links $target, which is not there"; found=1
+         elif [ "$path" != "$file" ]; then
+           linked="$linked
+$path"
+         fi ;;
+    esac
   done
 done
 for note in $notes; do
-  case " $linked " in *" $note "*) ;; *) echo "unlinked: $note"; found=1 ;; esac
+  printf '%s\n' "$linked" | grep -qxF "$note" || { echo "unlinked: $note"; found=1; }
 done
 last=$({ if [ -f triggers.log ]; then grep ' consolidation$' triggers.log | cut -c1-10; fi
-  git log --format=%cs --grep='^consolidation:'; } | sort | tail -n 1)
+  TZ=UTC git log --date=format-local:%Y-%m-%d --format=%ad --grep='^consolidation:'; } | sort | tail -n 1)
 echo "last consolidation: ${last:-never}"
 if [ "$found" = 0 ]; then echo "within limits: $lines index lines, $count notes"; fi
 ```
@@ -541,7 +556,7 @@ Asked what the notebook holds, about the operator or about anything, show the no
 themselves, whole, and no summary of them. A summary is your reading of the notes, and
 the operator asked what the notes say.
 
-A correction by the operator rewrites the note. Commit it as `asked`. The earlier text
+A correction by the operator rewrites the note. Save it as `asked`. The earlier text
 stays in the history.
 
 ## Forgetting
@@ -684,17 +699,22 @@ push is refused, since the notebook's history no longer follows from it.
 
 ```sh
 notebook="${WEFORGE_LIAISON_NOTEBOOK:-${XDG_STATE_HOME:-$HOME/.local/state}/weforge-method/$(basename "$GC_CITY_PATH")/liaison-notebook}"
+git -C "$notebook" rev-parse --git-dir >/dev/null || { echo "step 5 stopped: $notebook is no repository git can read" >&2; exit 1; }
 home=$(git -C "$notebook" config branch.main.remote) || home=''
+remotes=$(git -C "$notebook" remote) || { echo "forgotten here only: the notebook's remotes cannot be read" >&2; exit 1; }
 if [ -z "$home" ]; then
-  if [ -n "$(git -C "$notebook" remote)" ]; then
+  if [ -n "$remotes" ]; then
     echo "forgotten here only: the notebook has a remote and main tracks none" >&2
     exit 1
   fi
   echo "forgotten: the notebook has no home"
   exit 0
 fi
-urls=$(git -C "$notebook" config --get-all "remote.$home.url"; git -C "$notebook" config --get-all "remote.$home.pushurl") || true
-[ -n "$urls" ] || { echo "forgotten here only: the home $home has no address" >&2; exit 1; }
+urls=$(git -C "$notebook" remote get-url --all "$home" && git -C "$notebook" remote get-url --push --all "$home") || urls=''
+[ -n "$urls" ] || { echo "forgotten here only: the addresses of the home $home cannot be read" >&2; exit 1; }
+set -f
+IFS='
+'
 for url in $urls; do
   case "$url" in
     rad://z*) rid="rad:$(printf '%s' "${url#rad://}" | cut -d/ -f1)" ;;
@@ -706,6 +726,8 @@ for url in $urls; do
     exit 1
   fi
 done
+unset IFS
+set +f
 if ! timeout 120 git -C "$notebook" push -q --force "$home" main; then
   echo "forgotten here only: the forced push to the home $home failed; run step 5 again" >&2
   exit 1

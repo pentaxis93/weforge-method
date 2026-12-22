@@ -489,3 +489,15 @@ fn the_prompt_has_a_section_on_a_prompt_it_is_told_of() {
     let text = section("A prompt you are told of");
     assert!(!text.trim().is_empty());
 }
+
+#[test]
+fn the_prompt_says_what_gives_the_liaison_a_turn_and_keeps_no_clock() {
+    let text = prompt().split_whitespace().collect::<Vec<_>>().join(" ");
+    for phrase in [
+        "You take a turn when the operator speaks, when mail arrives, or when a wake you set for yourself comes due",
+        "The city's watching, of its builds, its deadlines and its stuck sessions, is the Mayor's and the watchdog's, and you keep no clock over the city's work.",
+    ] {
+        assert!(text.contains(phrase), "the prompt must say: {phrase}");
+    }
+    assert!(!text.contains("nothing on a timer"));
+}

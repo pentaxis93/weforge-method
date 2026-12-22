@@ -7,8 +7,10 @@ Date: 2026-12-21
 Proposed
 
 It amends [ADR 0032](0032-the-liaison-keeps-a-notebook-of-its-own-private-and-without-authority-and-its-instructions-change-only-with-the-operator-s-consent.md):
-the notebook may have one remote, a private home of one kind, and a forgetting
-no longer reaches every copy of its history.
+the notebook may have one remote, a private home of one kind, which every save
+reaches; a forgetting no longer reaches every copy of its history; and
+`STATUS.md` at its root is the operator's card, not a note, which the
+`liaison-card` order asks the liaison each morning to rewrite.
 
 ## Context
 
@@ -36,8 +38,8 @@ their own assistant reads, and a forgetting no longer reaches every copy.
 Three ways to have the card rewritten each morning were weighed:
 
 - *The liaison remembers.* The liaison takes a turn only when the operator
-  speaks or mail arrives, so a card that waits on its memory goes stale on any
-  day the operator is quiet.
+  speaks, mail arrives or a wake it set comes due, so a card that waits on its
+  memory goes stale on any day the operator is quiet.
 - *An item of the liaison's with a due time.* The wake's sweep already mails
   the liaison when one comes due, but a due time fires once. The liaison would
   have to set the next one every morning, and one missed morning would end the
@@ -61,8 +63,9 @@ the host's keeper has not chosen.
 
 **A save reaches the home.** A write's save is its commit and a push to the home,
 made in one step, so that the card and the notes are saved by the same act.
-Before it pushes, the save checks that every address of the home is a Radicle
-repository's and that Radicle reads it as private. A save that does not reach
+Before it pushes, the save checks that every address of the home, read as git
+will use it after any rewrite a git config sets, is a Radicle repository's, and
+that Radicle reads that repository as private. A save that does not reach
 the home says `saved here only`, and the liaison tells the operator. A push
 carries every commit that the home lacks, so the next save that reaches it
 carries the earlier commits too.
@@ -104,6 +107,10 @@ speaks, when mail arrives, or when a wake it set for itself comes due, as the
 operator decided on 2026-12-21; the prompt no longer says that it does nothing on
 a timer. The city's watching, of builds, deadlines and stuck sessions, stays the
 Mayor's and the watchdog's, and the liaison keeps no clock over the city's work.
+
+The order's name, `liaison-card`, and its setting, `WEFORGE_LIAISON_CARD`, are
+public interface under [ADR 0002](0002-release-with-semantic-versioning.md), as
+the skill's name and `WEFORGE_LIAISON_NOTEBOOK` are under ADR 0032.
 
 ## Consequences
 

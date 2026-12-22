@@ -707,10 +707,15 @@ fn forgetting_fails_while_the_phrases_remain() {
 fn a_failed_copy_leaves_the_notebook_as_it_was() {
     let (case, log, head) = after_one_forgetting();
     let marker = case.path("cp-was-called");
+    let real = find_in_path("cp");
     let path = shim(
         &case,
         "cp",
-        &format!("touch '{}'\nexit 1", marker.display()),
+        &format!(
+            "case \"$1\" in */triggers.log) touch '{}'; exit 1;; esac\nexec {} \"$@\"",
+            marker.display(),
+            real.display()
+        ),
     );
     let output = case.run(
         &format!(
@@ -877,8 +882,9 @@ fn a_write_is_refused_when_the_index_has_lost_its_city_line() {
     assert_eq!(case.git(&["rev-list", "--all", "--count"]), "1");
 }
 
-/// The address the cases give a home: a Radicle address, which the case's git
-/// config rewrites to a bare repository beside the notebook.
+/// The address the cases give a home: a Radicle address, which the case's
+/// stand-in for `git-remote-rad` carries to a bare repository beside the
+/// notebook.
 const HOME_URL: &str = "rad://z3TestHomeRid";
 
 impl Case {
@@ -888,8 +894,22 @@ impl Case {
     }
 
     /// Give the notebook a home under a remote named `name`, `main` tracking
-    /// it, at `url`, which the notebook's config rewrites to the storage.
-    /// The storage is made unless `made` is false.
+    /// it, at `url`, with a stand-in for `git-remote-rad` on the shims' `PATH`
+    /// that pushes to the storage through git's `ext` transport. The storage
+    /// is made unless `made` is false.
+    /// Put the stand-in for `git-remote-rad` on the shims' `PATH`, carrying a
+    /// push to the storage through git's `ext` transport.
+    fn carry(&self) {
+        shim(
+            self,
+            "git-remote-rad",
+            &format!(
+                "exec git -c protocol.ext.allow=always remote-ext \"$1\" 'git-%s {}'",
+                self.storage().display()
+            ),
+        );
+    }
+
     fn home_at(&self, name: &str, url: &str, made: bool) {
         if made {
             let init = Command::new("git")
@@ -899,10 +919,9 @@ impl Case {
                 .expect("run git");
             assert!(init.status.success(), "{}", text(&init));
         }
-        let rewrite = format!("url.{}.insteadOf", self.storage().display());
+        self.carry();
         for args in [
             vec!["remote", "add", name, url],
-            vec!["config", rewrite.as_str(), url],
             vec!["config", "branch.main.remote", name],
             vec!["config", "branch.main.merge", "refs/heads/main"],
         ] {
@@ -978,7 +997,10 @@ fn a_save_reaches_the_home_whatever_its_name() {
     assert!(output.status.success(), "the save: {}", text(&output));
     assert_eq!(case.stored(), Some(case.git(&["rev-parse", "HEAD"])));
     let asked = fs::read_to_string(case.path("rad-asked")).unwrap();
-    assert_eq!(asked, "inspect --visibility rad:z3TestHomeRid\n");
+    assert_eq!(
+        asked, "inspect --visibility rad:z3TestHomeRid\ninspect --visibility rad:z3TestHomeRid\n",
+        "the address and the push address are each checked"
+    );
 }
 
 #[test]
@@ -1061,6 +1083,12 @@ fn a_failed_push_is_said_and_the_next_save_carries_its_commit() {
     let case = Case::new();
     case.make();
     case.home_at("rad", HOME_URL, false);
+    // The home cannot be reached: its transport fails at once.
+    shim(
+        &case,
+        "git-remote-rad",
+        "echo 'the home cannot be reached' >&2\nexit 1",
+    );
     let path = rad_reads(&case, "private");
     case.write("operator/habits.md", "They keep mornings free.\n");
     let first = case.run(&commit_block("call", "a habit"), CALLED, &[("PATH", &path)]);
@@ -1077,6 +1105,7 @@ fn a_failed_push_is_said_and_the_next_save_carries_its_commit() {
         .output()
         .unwrap();
     assert!(init.status.success());
+    case.carry();
     case.write("craft/rhythm.md", "A rhythm.\n");
     let second = case.run(
         &commit_block("craft", "a rhythm"),
@@ -1255,4 +1284,130 @@ fn the_limits_check_is_quiet_within_its_limits_and_names_what_passed_them() {
     assert!(said.contains("unlinked: ./craft/note-0.md"), "{said}");
     assert!(!said.contains("unlinked: ./craft/rhythm.md"), "{said}");
     assert!(!said.contains("within limits"), "{said}");
+}
+
+#[test]
+fn a_save_reads_the_push_address_as_git_will_use_it() {
+    // A push address that names the node is checked by its repository.
+    let case = Case::new();
+    case.make();
+    case.home_at("rad", HOME_URL, true);
+    case.git(&[
+        "config",
+        "remote.rad.pushurl",
+        "rad://z3TestHomeRid/z6MkTestNode",
+    ]);
+    let path = rad_reads(&case, "private");
+    case.write("craft/rhythm.md", "A rhythm.\n");
+    let output = case.run(
+        &commit_block("craft", "a rhythm"),
+        CALLED,
+        &[("PATH", &path)],
+    );
+    assert!(output.status.success(), "the save: {}", text(&output));
+    assert_eq!(case.stored(), Some(case.git(&["rev-parse", "HEAD"])));
+
+    // A push address elsewhere, set beside a Radicle address or by a rewrite
+    // of the Radicle address, is refused before any push.
+    for (key, value) in [
+        ("remote.rad.pushurl", "https://example.invalid/public.git"),
+        (
+            "url.https://example.invalid/public.git.pushInsteadOf",
+            "rad://z3TestHomeRid",
+        ),
+        (
+            "url.https://example.invalid/public.git.insteadOf",
+            "rad://z3TestHomeRid",
+        ),
+    ] {
+        let case = Case::new();
+        case.make();
+        case.home_at("rad", HOME_URL, true);
+        case.git(&["config", key, value]);
+        let path = rad_reads(&case, "private");
+        case.write("craft/rhythm.md", "A rhythm.\n");
+        let output = case.run(
+            &commit_block("craft", "a rhythm"),
+            CALLED,
+            &[("PATH", &path)],
+        );
+        assert!(!output.status.success(), "{key}: the push must be refused");
+        assert!(
+            text(&output).contains("not a Radicle repository"),
+            "{key}: {}",
+            text(&output)
+        );
+        assert_eq!(case.stored(), None, "{key}: nothing is pushed");
+    }
+}
+
+#[test]
+fn step_five_stops_where_the_notebook_cannot_be_read() {
+    let case = Case::new();
+    let gone = case.path("nowhere/liaison-notebook");
+    let output = case.run(
+        &step_five(),
+        FORGOTTEN,
+        &[("WEFORGE_LIAISON_NOTEBOOK", gone.to_str().unwrap())],
+    );
+    assert!(
+        !output.status.success(),
+        "step 5 must fail: {}",
+        text(&output)
+    );
+    assert!(
+        text(&output).contains("step 5 stopped"),
+        "{}",
+        text(&output)
+    );
+}
+
+#[test]
+fn the_limits_check_reads_links_as_written() {
+    let case = Case::new();
+    case.make();
+    let index = fs::read_to_string(case.place().join("index.md")).unwrap();
+    fs::write(
+        case.place().join("index.md"),
+        format!(
+            "{index}\n- [Old](craft/rhythm.md.bak)\n- [All](craft/*.md)\n- [Out](../outside.md)\n"
+        ),
+    )
+    .unwrap();
+    case.write("craft/rhythm.md", "A rhythm.\n");
+    fs::write(
+        case.place().parent().unwrap().join("outside.md"),
+        "Outside.\n",
+    )
+    .unwrap();
+    let output = case.run(&limits_block(), PATTERNED, &[]);
+    assert!(output.status.success(), "{}", text(&output));
+    let said = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        said.contains("unlinked: ./craft/rhythm.md"),
+        "a .md.bak link is no link to the note: {said}"
+    );
+    assert!(
+        said.contains("links craft/*.md, which is not there"),
+        "a pattern is not expanded: {said}"
+    );
+    assert!(
+        said.contains("links ../outside.md, which is outside the notebook"),
+        "{said}"
+    );
+    assert!(said.contains("last consolidation: never"), "{said}");
+}
+
+#[test]
+fn the_limits_check_fails_without_an_index() {
+    let case = Case::new();
+    case.make();
+    fs::remove_file(case.place().join("index.md")).unwrap();
+    let output = case.run(&limits_block(), PATTERNED, &[]);
+    assert!(!output.status.success(), "{}", text(&output));
+    assert!(
+        !text(&output).contains("within limits"),
+        "{}",
+        text(&output)
+    );
 }

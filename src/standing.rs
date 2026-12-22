@@ -27,7 +27,7 @@ pub const GRACE: u64 = 120;
 
 /// The most seconds past a nudge's end that its keys' echo is read at: the
 /// pane's redraw after the last of them.
-const ECHO: u64 = 10;
+const ECHO: u64 = 5;
 
 /// The seconds an echo must be old before it is discounted: a younger one may
 /// be the first output of a turn the nudge has just opened, and a running turn
@@ -73,9 +73,11 @@ impl Activity {
 
     /// Keep the activity of `session`'s row where no nudge explains it.
     pub fn see(&mut self, session: &Value) {
-        // Zero is no reading, as where Gas City could not read the pane.
+        // Zero is what a session that has not run lists, and also what one
+        // whose pane Gas City could not read does: it never replaces an
+        // activity, and is kept where there is none.
         if let Ok(at) = last_active(session)
-            && at > Utc(0)
+            && (at > Utc(0) || self.own.is_none())
             && !self.echo(session, at)
         {
             self.own = Some(at.to_string());
@@ -84,8 +86,9 @@ impl Activity {
 
     /// Whether activity at `at` is a nudge's keys: within one of the sweep's
     /// own, or at the latest nudge of any sender's that the row says gc
-    /// delivered. A nudge of another sender's that gc typed and did not see
-    /// delivered is recorded nowhere, and reads as the session's own.
+    /// delivered. A nudge gc typed and did not see delivered is recorded
+    /// nowhere where another sender made it, or where gc queued the sweep's and
+    /// typed it later, and reads as the session's own.
     fn echo(&self, session: &Value, at: Utc) -> bool {
         let within = |from: u64, to: u64| (from..=to.saturating_add(ECHO)).contains(&at.0);
         let time = |text: &str| Utc::parse(text).ok();

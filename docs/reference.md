@@ -444,9 +444,10 @@ apart from nudges: an activity that falls at one of the sweep's own nudges,
 which it records, or at the latest nudge that gc records as delivered
 (`last_nudge_delivered_at`), and that is more than 30 seconds old, is passed
 over for the last activity seen before it. A nudge of the sweep's that gc typed
-without seeing the session turn busy counts as made. A nudge of another
-program's that gc typed and never saw delivered is recorded nowhere, and reads
-as the session's own activity. If a later
+without seeing the session turn busy counts as made. A nudge gc typed and never
+saw delivered is recorded nowhere where another program made it, or where gc
+queued the sweep's and typed it later, and reads as the session's own
+activity. If a later
 sweep finds the liaison still idle and owing the same mail a turn after
 15 minutes, it alerts the Mayor. A fresh session can leave a nudge queued
 until its first turn. The sweep never restarts the liaison. Three cases tell the

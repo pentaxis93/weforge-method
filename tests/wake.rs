@@ -2360,12 +2360,9 @@ impl SweepTest {
             } else {
                 "mayor"
             };
-            // The cases' mail goes without gc's nudge, which the run makes
-            // once after it; the tell that a case is unwatched is sent with it.
+            // The sweep's mail goes without gc's nudge, which the run makes
+            // itself after it, so that it can record when.
             let mut send = vec!["mail", "send", to];
-            if case == "case-unwatched" {
-                send.push("--notify");
-            }
             send.extend([
                 "--from",
                 "controller",
@@ -4608,6 +4605,11 @@ fn a_case_skipped_three_runs_in_a_row_is_told() {
     let sends = t.sends();
     assert_eq!(sends.len(), 1, "{sends:?}");
     assert_eq!(dedup_of(&sends[0]), wake_key("case-unwatched", "checks"));
+    // The sweep nudges for the tell itself and records it: gc's own nudge would
+    // leave no record where the Mayor takes no turn.
+    assert_eq!(t.t.nudges(), [json!({"to":"mayor", "by":"session"})]);
+    let nudges = &sweep_state(&t)["activity"]["mayor"]["nudges"];
+    assert_eq!(nudges.as_array().map(Vec::len), Some(1), "{nudges}");
     // The fourth does not, while that mail is open.
     t.messages
         .push(json!({"metadata":{"mail.dedup_key": wake_key("case-unwatched", "checks")}}));
@@ -5935,6 +5937,17 @@ fn an_echo_does_not_keep_the_session_busy_for_the_grace() {
     t.now = "2026-11-11T05:51:30Z".into();
     success(&t.run(&inbox, &ONE));
     assert_eq!(t.nudged(), ["mayor", "mayor"]);
+}
+
+#[test]
+fn a_fresh_mayor_that_never_takes_a_turn_is_reset() {
+    let mut t = OwedTest::new();
+    t.active_at("mayor", "0001-01-01T00:00:00Z");
+    mayor_run(&mut t, "2026-11-11T05:50:00Z", "2026-11-11T05:47:00Z", &ONE);
+    // The nudge's keystrokes are the first activity its row ever lists.
+    t.touched("mayor", "2026-11-11T05:50:02Z");
+    mayor_run(&mut t, "2026-11-11T06:03:00Z", "2026-11-11T05:47:00Z", &[]);
+    assert_eq!(t.resets(), 1);
 }
 
 #[test]

@@ -186,15 +186,15 @@ fn seen_at_eleven() -> Activity {
 }
 
 #[test]
-fn activity_is_an_echo_up_to_ten_seconds_past_the_sweeps_nudge() {
+fn activity_is_an_echo_up_to_five_seconds_past_the_sweeps_nudge() {
     let mut activity = seen_at_eleven();
     activity.nudging(at("2026-11-07T11:30:00Z"), at("2026-11-07T11:31:00Z"));
     activity.nudged(at("2026-11-07T11:30:12Z"));
     for (last_active, echo) in [
         ("2026-11-07T11:29:59Z", false),
         ("2026-11-07T11:30:00Z", true),
-        ("2026-11-07T11:30:22Z", true),
-        ("2026-11-07T11:30:23Z", false),
+        ("2026-11-07T11:30:17Z", true),
+        ("2026-11-07T11:30:18Z", false),
     ] {
         let session = mayor_active(last_active);
         assert_eq!(owed_after(&activity, &session), echo, "{last_active}");
@@ -207,8 +207,8 @@ fn activity_is_an_echo_from_a_minute_before_a_delivery_gc_records() {
     for (last_active, echo) in [
         ("2026-11-07T11:28:59Z", false),
         ("2026-11-07T11:29:00Z", true),
-        ("2026-11-07T11:30:10Z", true),
-        ("2026-11-07T11:30:11Z", false),
+        ("2026-11-07T11:30:05Z", true),
+        ("2026-11-07T11:30:06Z", false),
     ] {
         let session = nudged_mayor(last_active, Some("2026-11-07T11:30:00Z"));
         assert_eq!(owed_after(&activity, &session), echo, "{last_active}");
@@ -228,7 +228,7 @@ fn an_echo_no_older_than_half_a_minute_may_be_a_turn() {
 }
 
 #[test]
-fn a_row_with_no_activity_is_not_kept_as_the_sessions_own() {
+fn a_row_with_no_activity_does_not_replace_the_sessions_own() {
     // Gas City lists its zero time where it could not read the pane.
     let mut activity = seen_at_eleven();
     for last_active in [json!("0001-01-01T00:00:00Z"), Value::Null] {
@@ -247,6 +247,14 @@ fn an_echo_is_not_seen_as_activity_of_the_sessions_own() {
         kept.nudging(at("2026-11-07T11:30:00Z"), at("2026-11-07T11:30:00Z"));
         kept
     });
+}
+
+#[test]
+fn a_session_that_never_had_activity_keeps_that_as_its_own() {
+    let mut activity = Activity::default();
+    activity.see(&mayor_active("0001-01-01T00:00:00Z"));
+    activity.nudging(at("2026-11-07T11:30:00Z"), at("2026-11-07T11:30:00Z"));
+    assert!(owed_after(&activity, &mayor_active("2026-11-07T11:30:02Z")));
 }
 
 #[test]

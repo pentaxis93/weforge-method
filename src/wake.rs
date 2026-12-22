@@ -609,6 +609,7 @@ impl Sweep {
             now: self.now,
             open,
             due: Some((self.case.get(), &self.due)),
+            gc_nudges: false,
         })
     }
 }
@@ -621,6 +622,9 @@ struct Run<'a> {
     /// Where a sweep's case files the mail it finds, under its name; `None`
     /// where a mail is sent as it is found.
     due: Option<(&'static str, &'a RefCell<Vec<Due>>)>,
+    /// Whether a mail sent as it is found goes with gc's nudge. The sweep's
+    /// goes without it and the sweep nudges, so that it can record when.
+    gc_nudges: bool,
 }
 
 /// A case of the sweep: given the shared reads, the state and a `Wake` whose
@@ -831,6 +835,7 @@ impl Wake<'_> {
                 now,
                 open: sweep.open.as_ref().unwrap_or(&empty),
                 due: None,
+                gc_nudges: false,
             };
             for (name, _) in skipped.iter().filter(|(name, _)| this_round(name)) {
                 let count = state.skips.get(name).copied().unwrap_or(0);
@@ -1621,6 +1626,7 @@ impl Wake<'_> {
             now,
             open: &open,
             due: None,
+            gc_nudges: true,
         };
         let mut faults = Vec::new();
         let mut failing = Vec::new();
@@ -3200,7 +3206,11 @@ impl Wake<'_> {
             });
             return Ok(true);
         }
-        let sent = self.send(to, &key, mail.subject, mail.body)?;
+        let sent = if run.gc_nudges {
+            self.send(to, &key, mail.subject, mail.body)?
+        } else {
+            self.send_quietly(to, &key, mail.subject, mail.body)?
+        };
         if let Some(told) = told {
             told.record(state);
         }
@@ -3213,8 +3223,12 @@ impl Wake<'_> {
         }
         println!("mailed: {}", mail.label);
         if sent["notified"] != true {
-            self.sweep_nudge(state, path, to, &mail_nudge())?;
-            println!("nudged: {}", mail.label);
+            if run.gc_nudges {
+                self.nudge(to, mail.label)?;
+            } else {
+                self.sweep_nudge(state, path, to, &mail_nudge())?;
+                println!("nudged: {}", mail.label);
+            }
         }
         Ok(true)
     }

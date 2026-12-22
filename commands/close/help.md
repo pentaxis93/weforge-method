@@ -133,7 +133,8 @@ is recorded only by the old publish. The work is merged when
 merged at, whatever its checks did. The fetch brings the merged head into the
 repository before the proof; `--discard` proves nothing and reads `state`
 without it. At a merge no branch of the proposal is deleted on Radicle, since a
-patch's branch is the patch's. An owner who pushed a commit to the proposal, or
+patch's branch is the patch's; on a forge whose `state` names a proposal's
+branch, as GitHub's does, step 3 removes it. An owner who pushed a commit to the proposal, or
 merged over a check, closes the build as the factory's merge does. The command
 refuses, with exit 2 and nothing changed, when a record is missing or the
 proposal is not merged.
@@ -182,7 +183,14 @@ printed while the later steps still run:
    from the oldest commit on the default branch's first-parent line that holds
    the merged commit. A key already there is not written again.
 3. Remove the delivery worktree, and the delivery branch while its tip is the
-   tested commit (any tip under `--discard`). Any other tip is left.
+   tested commit (any tip under `--discard`). Any other tip is left. At a merge,
+   where `state` names the proposal's `branch`, read `weforge-forge branches`:
+   where it lists the branch at the merged head, delete it with `delete-ref`
+   leased to that head, printing `removed: forge-branch <branch>`
+   (`would-remove:` in a dry run); not listed is `gone:`, and another head, or a
+   refused lease, is `left:` with the reason. `close sweep` takes the same step
+   for a build it closes, reading `state` of the proposal the helper root
+   records.
 4. For each member of the convoy, remove the worktree its record's `work_dir`
    names, whatever its tree holds, and delete the refs under
    `refs/weforge/parked/<member>/`. A path that git does not list as a worktree
@@ -258,7 +266,8 @@ what an earlier step handled:
    sense and whose head is on the default branch.
 6. A local branch no worktree holds whose tip is on the default branch.
 7. A branch on the forge whose head is on the default branch, removed with
-   `weforge-forge delete-ref` leased to its head.
+   `weforge-forge delete-ref` leased to its head. A branch that a build's close
+   has dealt with in this run is not taken up again.
 8. A directory under a worktrees directory that holds nothing but litter, or
    nothing at all and is the target of no repository's `worktrees` link. Any
    other directory git does not list is `left:` with its reason.

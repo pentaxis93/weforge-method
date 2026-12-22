@@ -2019,3 +2019,43 @@ fn a_close_with_no_record_prints_no_release_line() {
         stdout(&output)
     );
 }
+
+#[test]
+fn a_rebased_or_squashed_branch_is_proven_by_its_proposal() {
+    // The default branch holds the change's tree in a commit of the forge's
+    // own, which the tip is no ancestor of; the merged proposal's head is the
+    // tip, and the branch the merge left is deleted at it.
+    let mut f = Fixture::merged();
+    f.unmerge();
+    let tree = format!("{}^{{tree}}", f.tip);
+    let squash = git(
+        &f.repo,
+        &["commit-tree", &tree, "-p", &f.first, "-m", "Squashed"],
+    );
+    let refspec = format!("{squash}:refs/heads/main");
+    git(&f.repo, &["push", "-q", "origin", &refspec]);
+    f.head = squash.clone();
+    f.rigs();
+    f.default_branch();
+    let state = json!({
+        "status": "merged",
+        "head": f.tip,
+        "merged_commit": squash,
+        "ci": "pass",
+        "branch": SLUG,
+    });
+    f.forge(&["state", "7", "--fetch"], &state.to_string(), 0);
+    f.open_session();
+    f.gc(&["session", "close", ALIAS], "", 0);
+    f.no_beads();
+    f.quiet_watch();
+    f.forge_tail();
+
+    let output = f.run(&["hand", "rig", SLUG, "--proposal", "7"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    line_at(&lines, &format!("removed: branch {SLUG}"));
+    line_at(&lines, &format!("removed: forge-branch {SLUG}"));
+    assert_eq!(f.branches(), ["main"]);
+}

@@ -961,6 +961,10 @@ impl Sweep<'_> {
                 continue;
             };
             for (name, tip) in branches {
+                // A build's close has said what became of it.
+                if self.handled.has_forge_branch(&repo.path, name) {
+                    continue;
+                }
                 if !is_ancestor(self.env, &repo.path, tip, head) {
                     say(&format!(
                         "left: forge-branch {name}: its head {} is not on the default branch",

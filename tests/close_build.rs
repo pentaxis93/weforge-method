@@ -2140,3 +2140,94 @@ fn another_build_s_worktrees_and_its_base_are_untouched() {
     let listed = git(&f.repo, &["worktree", "list", "--porcelain"]);
     assert_eq!(listed.matches("worktree ").count(), 4, "{listed}");
 }
+
+/// A close of a merged build whose forge names the proposal's branch: the
+/// forge lists `listing` and, where `delete` is given, answers the deletion at
+/// the tested commit with it.
+fn close_naming_a_branch(
+    f: &mut Fixture,
+    listing: Value,
+    delete: Option<(Value, i64)>,
+) -> Vec<String> {
+    f.env.insert("WEFORGE_NOW".into(), NOW.into());
+    f.read_records();
+    let mut state: Value = serde_json::from_str(&f.state_answer("merged")).unwrap();
+    state["branch"] = json!("clean-close");
+    f.forge(&["state", PROPOSAL, "--fetch"], &state.to_string(), 0);
+    f.default_branch();
+    f.show_part("open");
+    f.convoy("open");
+    f.nobody_works();
+    let record = f.merge_record();
+    f.expect_record(&record);
+    f.gc(&["convoy", "--rig", RIG, "close", CONVOY], "", 0);
+    f.list_part(&["closed", "closed"]);
+    let reason = format!("Merged as {}", f.merged);
+    f.gc(
+        &["bd", "--rig", RIG, "close", PART, "--reason", &reason],
+        "",
+        0,
+    );
+    f.forge(&["branches"], &json!({"branches": listing}).to_string(), 0);
+    if let Some((answer, code)) = delete {
+        let tested = f.tested.clone();
+        f.forge(
+            &["delete-ref", "refs/heads/clean-close", "--lease", &tested],
+            &answer.to_string(),
+            code,
+        );
+    }
+
+    let output = f.run(&["build", ROOT, "--rig", RIG]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    // The later steps run whatever became of the branch.
+    line_at(&lines, &format!("closed: part {PART}"));
+    lines
+}
+
+fn deletions(f: &Fixture) -> usize {
+    f.calls()
+        .iter()
+        .filter(|(_, args)| args.iter().any(|arg| arg == "delete-ref"))
+        .count()
+}
+
+#[test]
+fn the_branch_a_merge_left_is_deleted_under_the_merged_head() {
+    let mut f = Fixture::merged();
+    let listing = json!([{"name": "clean-close", "head": f.tested}]);
+    let deleted = json!({"deleted": true, "announced": true});
+    let lines = close_naming_a_branch(&mut f, listing, Some((deleted, 0)));
+    line_at(&lines, "removed: forge-branch clean-close");
+    assert_eq!(deletions(&f), 1);
+}
+
+#[test]
+fn a_branch_already_gone_is_said_gone() {
+    let mut f = Fixture::merged();
+    let lines = close_naming_a_branch(&mut f, json!([]), None);
+    line_at(&lines, "gone: forge-branch clean-close");
+    assert_eq!(deletions(&f), 0);
+}
+
+#[test]
+fn a_branch_that_moved_is_left() {
+    let mut f = Fixture::merged();
+    let other = "3".repeat(40);
+    let listing = json!([{"name": "clean-close", "head": other}]);
+    let lines = close_naming_a_branch(&mut f, listing, None);
+    line_at(
+        &lines,
+        "left: forge-branch clean-close: its head 333333333333 is not merged",
+    );
+    assert_eq!(deletions(&f), 0);
+
+    // Moved between the listing and the deletion: the lease is refused.
+    let mut f = Fixture::merged();
+    let listing = json!([{"name": "clean-close", "head": f.tested}]);
+    let refused = json!({"refused": "stale-lease", "held": other});
+    let lines = close_naming_a_branch(&mut f, listing, Some((refused, 3)));
+    line_at(&lines, "left: forge-branch clean-close: stale-lease");
+}

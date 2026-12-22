@@ -20,13 +20,14 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::clock;
+use crate::forge::project::{self, Forge};
 use crate::hand::Stop;
 use crate::merged;
 use crate::stop::rig_for_root;
 use crate::wait::{self, Record};
 
 use super::{
-    Busy, Env, Gc, Guard, Handled, Level, argv, bring_level_mode, call_json, delete_branch,
+    Busy, Env, Gc, Guard, Handled, Level, argv, bring_level_mode, call, call_json, delete_branch,
     find_city, forge, git, list_worktrees, meta, remove_linked_worktree, remove_parked_refs, say,
     short, text,
 };
@@ -99,9 +100,21 @@ struct Plan<'a> {
     proof: Option<Proof>,
     /// The part as `bd show` printed it, when `close build` has read it.
     part_bead: Option<Value>,
+    /// Where the branch a merge leaves on the forge is read from.
+    forge_branch: ForgeBranch,
     /// The convoy's status and members, when `close build` has read them.
     convoy_read: Option<Result<(bool, Vec<Member>), String>>,
     env: &'a Env,
+}
+
+/// What names the branch a merge left on the forge.
+enum ForgeBranch {
+    /// No merge, or nothing to ask.
+    None,
+    /// `state`'s answer, which the close has read.
+    Read(Value),
+    /// The proposal to read the state of.
+    Ask(String),
 }
 
 /// What `close build` read of a merge the forge recorded.
@@ -221,6 +234,7 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
 
     // The proof, and the withdrawal of an open proposal under --discard.
     let mut merge = None;
+    let mut forge_branch = ForgeBranch::None;
     let mut part_bead = None;
     let mut held_heads = None;
     if proposal.is_none() {
@@ -265,6 +279,7 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
                     "proposal {proposal} is not merged (the tested commit is {tested})"
                 ))
             })?);
+            forge_branch = ForgeBranch::Read(state);
         }
     }
 
@@ -342,6 +357,7 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
         merged: merged_commit,
         proof,
         part_bead,
+        forge_branch,
         convoy_read,
         env,
     };
@@ -519,6 +535,11 @@ pub struct Confirmed<'a> {
 /// do. The status is whether any step failed.
 pub fn close_confirmed(build: &Confirmed) -> bool {
     let helper = |key: &str| meta(build.helper, key).map(String::from);
+    // Only a forge that names a proposal's branch leaves one for the close.
+    let names_branches = matches!(project::resolve(build.repo, None), Ok(Forge::GitHub));
+    let forge_branch = helper("weforge.forge.propose.id")
+        .filter(|_| names_branches)
+        .map_or(ForgeBranch::None, ForgeBranch::Ask);
     let plan = Plan {
         discard: false,
         dry: build.dry,
@@ -544,6 +565,7 @@ pub fn close_confirmed(build: &Confirmed) -> bool {
         merged: Some(build.merged.to_string()),
         proof: None,
         part_bead: None,
+        forge_branch,
         convoy_read: None,
         env: build.env,
     };
@@ -652,6 +674,19 @@ impl Plan<'_> {
                 }
             }
             None => say("gone: branch (none recorded)"),
+        }
+        let forge_branch = match &self.forge_branch {
+            ForgeBranch::None => Ok(()),
+            ForgeBranch::Read(state) => self.remove_forge_branch(state),
+            ForgeBranch::Ask(proposal) => forge(
+                self.env,
+                &self.repo,
+                &[OsStr::new("state"), OsStr::new(proposal)],
+            )
+            .and_then(|state| self.remove_forge_branch(&state)),
+        };
+        if let Err(error) = forge_branch {
+            fail("forge-branch", error);
         }
         if let Some(helper) = &self.copies_of
             && let Err(error) = self.remove_copies(helper)
@@ -770,6 +805,62 @@ impl Plan<'_> {
             return Ok(());
         }
         self.delete_branch(branch)
+    }
+
+    /// The branch the merge `state` reports left on the forge, deleted under a
+    /// lease on the merged head, where `state` names one. A forge that names
+    /// none, as Radicle does, has nothing here: a patch's branch is the patch's.
+    fn remove_forge_branch(&self, state: &Value) -> Result<(), Stop> {
+        let (Some(branch), Some(merge)) = (state["branch"].as_str(), merged::merged(state)) else {
+            return Ok(());
+        };
+        if merge.head.is_empty() {
+            return Ok(());
+        }
+        if let Some(handled) = self.handled {
+            handled.forge_branch(&self.repo, branch);
+        }
+        let listing = forge(self.env, &self.repo, &[OsStr::new("branches")])?;
+        let listed = listing["branches"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|entry| entry["name"].as_str() == Some(branch))
+            .and_then(|entry| entry["head"].as_str());
+        let Some(tip) = listed else {
+            say(&format!("gone: forge-branch {branch}"));
+            return Ok(());
+        };
+        if tip != merge.head {
+            say(&format!(
+                "left: forge-branch {branch}: its head {} is not merged",
+                short(tip)
+            ));
+            return Ok(());
+        }
+        if self.dry {
+            say(&format!("would-remove: forge-branch {branch}"));
+            return Ok(());
+        }
+        let args = argv![
+            "--repo",
+            &self.repo,
+            "delete-ref",
+            format!("refs/heads/{branch}"),
+            "--lease",
+            tip
+        ];
+        // Exit 3 is a refusal, such as a lease the forge no longer holds.
+        let output = call(self.env, &self.repo, "weforge-forge", &args, &[3])?;
+        if output.status == 3 {
+            let answer: Value = serde_json::from_str(&output.stdout)
+                .map_err(|error| Stop::Failed(format!("weforge-forge: {error}")))?;
+            let reason = answer["refused"].as_str().unwrap_or("refused");
+            say(&format!("left: forge-branch {branch}: {reason}"));
+            return Ok(());
+        }
+        say(&format!("removed: forge-branch {branch}"));
+        Ok(())
     }
 
     fn delete_branch(&self, branch: &str) -> Result<(), Stop> {

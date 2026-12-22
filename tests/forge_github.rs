@@ -2659,3 +2659,220 @@ impl Real {
         fs::write(self.f.root().join("land"), "").unwrap();
     }
 }
+
+// `branches` and `delete-ref`.
+
+const FIRST: &str = "0907914a527439327cf47e1d30228c448af83ebb";
+const SECOND: &str = "574244008d2879520983e3b31ed74f08069c0c47";
+
+/// One page of branches, as GitHub lists them.
+fn branch_page(branches: &[(&str, &str)]) -> Value {
+    branches
+        .iter()
+        .map(|(name, head)| json!({"name": name, "commit": {"sha": head}}))
+        .collect()
+}
+
+/// One entry of the activity of branch creations.
+fn creation(id: u64, name: &str, actor: u64) -> Value {
+    json!({"id": id, "ref": format!("refs/heads/{name}"),
+        "timestamp": format!("2026-11-12T00:00:{:02}Z", id), "activity_type": "branch_creation",
+        "actor": {"login": "someone", "id": actor}})
+}
+
+impl Forge {
+    fn lists(&mut self, pages: &[Value]) {
+        self.answer(
+            "gh",
+            &v![
+                "api",
+                "-X",
+                "GET",
+                format!("{REPO}/branches?per_page=100"),
+                "--paginate",
+                "--slurp"
+            ],
+            &json!(pages).to_string(),
+        );
+    }
+
+    fn creations(&mut self, pages: &[Value]) {
+        self.answer(
+            "gh",
+            &v![
+                "api",
+                "-X",
+                "GET",
+                format!("{REPO}/activity?activity_type=branch_creation&per_page=100"),
+                "--paginate",
+                "--slurp"
+            ],
+            &json!(pages).to_string(),
+        );
+    }
+}
+
+fn listed(pages: &[Value], creations: &[Value]) -> Value {
+    let mut f = Forge::new();
+    f.api(REPO, &fixture("repo.json"));
+    f.lists(pages);
+    f.creations(creations);
+    f.ok(&["branches"])
+}
+
+#[test]
+fn branches_lists_only_what_the_app_created() {
+    let branches = listed(
+        &[branch_page(&[
+            ("main", BASE),
+            ("ours", FIRST),
+            ("theirs", SECOND),
+        ])],
+        &[json!([
+            creation(3, "theirs", 13393192),
+            creation(2, "ours", BOT_ID),
+            // The default branch is not listed, whoever made it.
+            creation(1, "main", BOT_ID),
+        ])],
+    );
+    assert_eq!(
+        branches,
+        json!({"branches": [{"name": "ours", "head": FIRST}]})
+    );
+}
+
+#[test]
+fn a_name_the_owner_made_again_is_not_listed() {
+    let branches = listed(
+        &[branch_page(&[("ours", FIRST)])],
+        &[json!([
+            creation(2, "ours", 13393192),
+            creation(1, "ours", BOT_ID)
+        ])],
+    );
+    assert_eq!(branches, json!({"branches": []}));
+}
+
+#[test]
+fn a_branch_whose_creation_is_not_recorded_is_not_listed() {
+    let branches = listed(&[branch_page(&[("old", FIRST)])], &[json!([])]);
+    assert_eq!(branches, json!({"branches": []}));
+}
+
+#[test]
+fn branches_reads_every_page() {
+    let branches = listed(
+        &[
+            branch_page(&[("one", FIRST)]),
+            branch_page(&[("two", SECOND)]),
+        ],
+        &[
+            json!([creation(2, "one", BOT_ID)]),
+            json!([creation(1, "two", BOT_ID)]),
+        ],
+    );
+    assert_eq!(
+        branches,
+        json!({"branches": [{"name": "one", "head": FIRST}, {"name": "two", "head": SECOND}]})
+    );
+}
+
+fn delete_push(f: &mut Forge, r: &str, lease: &str, stderr: &str, code: i64) {
+    f.reply(
+        "git",
+        &remote(&[
+            "push",
+            &format!("--force-with-lease={r}:{lease}"),
+            ADDRESS,
+            &format!(":{r}"),
+        ]),
+        "",
+        stderr,
+        code,
+    );
+}
+
+fn owned(f: &mut Forge) {
+    f.api(REPO, &fixture("repo.json"));
+    f.creations(&[json!([creation(1, "topic", BOT_ID)])]);
+}
+
+fn reads(f: &mut Forge, r: &str, held: Option<&str>) {
+    f.answer(
+        "git",
+        &remote(&["ls-remote", ADDRESS, r]),
+        &held.map(|sha| format!("{sha}\t{r}\n")).unwrap_or_default(),
+    );
+}
+
+#[test]
+fn delete_ref_deletes_under_its_lease() {
+    let r = "refs/heads/topic";
+    let mut f = Forge::new();
+    owned(&mut f);
+    f.guard();
+    delete_push(&mut f, r, FIRST, "", 0);
+    assert_eq!(
+        f.ok(&["delete-ref", r, "--lease", FIRST]),
+        json!({"deleted": true, "announced": true})
+    );
+
+    // Already absent.
+    let mut f = Forge::new();
+    owned(&mut f);
+    f.guard();
+    delete_push(&mut f, r, FIRST, &fixture("push-branch-stale-lease.err"), 1);
+    reads(&mut f, r, None);
+    assert_eq!(
+        f.ok(&["delete-ref", r, "--lease", FIRST]),
+        json!({"deleted": false, "announced": true})
+    );
+
+    // A ref outside the branches is deleted the same way, with no ownership
+    // to ask about.
+    let mut f = Forge::new();
+    f.guard();
+    delete_push(&mut f, "refs/dolt/data", FIRST, "", 0);
+    f.ok(&["delete-ref", "refs/dolt/data", "--lease", FIRST]);
+    assert!(f.argv("gh").is_empty());
+}
+
+#[test]
+fn a_stale_lease_is_refused_with_what_it_holds() {
+    let r = "refs/heads/topic";
+    let mut f = Forge::new();
+    owned(&mut f);
+    f.guard();
+    delete_push(&mut f, r, FIRST, &fixture("push-branch-stale-lease.err"), 1);
+    reads(&mut f, r, Some(SECOND));
+    assert_eq!(
+        f.refused(&["delete-ref", r, "--lease", FIRST]),
+        json!({"refused": "stale-lease", "held": SECOND})
+    );
+}
+
+#[test]
+fn a_branch_the_factory_did_not_make_is_not_deleted() {
+    let r = "refs/heads/theirs";
+    let mut f = Forge::new();
+    f.api(REPO, &fixture("repo.json"));
+    f.creations(&[json!([creation(1, "theirs", 13393192)])]);
+    f.guard();
+    reads(&mut f, r, Some(FIRST));
+    assert_eq!(
+        f.error(&["delete-ref", r, "--lease", FIRST]),
+        "refs/heads/theirs is not a branch the factory made"
+    );
+    assert!(f.remote_calls().iter().all(|call| call[0] != "push"));
+}
+
+#[test]
+fn the_default_branch_is_not_deleted() {
+    let mut f = Forge::new();
+    f.api(REPO, &fixture("repo.json"));
+    assert_eq!(
+        f.error(&["delete-ref", "refs/heads/main", "--lease", FIRST]),
+        "the default branch is not deleted"
+    );
+    assert!(f.remote_calls().is_empty());
+}

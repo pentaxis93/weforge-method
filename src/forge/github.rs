@@ -1335,12 +1335,45 @@ impl Adapter for GitHub {
         }
     }
 
-    fn delete_ref(&self, _r: &str, _lease: &str) -> Result<Value> {
-        unbuilt("delete-ref")
+    fn delete_ref(&self, r: &str, lease: &str) -> Result<Value> {
+        check_ref(r)?;
+        if !is_full_sha(lease) {
+            return failed("a lease must be a full commit SHA");
+        }
+        if let Some(name) = r.strip_prefix("refs/heads/") {
+            let repository = self.repository()?;
+            if repository["default_branch"].as_str() == Some(name) {
+                return failed("the default branch is not deleted");
+            }
+            if !self.owns_branch(name)? {
+                return match self.held(r)? {
+                    None => Ok(json!({"deleted": false, "announced": true})),
+                    Some(_) => failed(format!("{r} is not a branch the factory made")),
+                };
+            }
+        }
+        let deleted = self.delete_leased(r, lease)?;
+        Ok(json!({"deleted": deleted, "announced": true}))
     }
 
     fn branches(&self) -> Result<Value> {
-        unbuilt("branches")
+        let repository = self.repository()?;
+        let default = repository["default_branch"].as_str().unwrap_or_default();
+        let mut request = Request::new("GET", format!("{}/branches?per_page=100", self.api_path));
+        request.paginate = true;
+        let pages = self.read(&request)?;
+        let creators = self.creators()?;
+        let branches: Vec<Value> = entries(&pages, None)
+            .filter_map(|branch| {
+                Some((branch["name"].as_str()?, branch["commit"]["sha"].as_str()?))
+            })
+            .filter(|(name, _)| {
+                *name != default
+                    && creators.get(&format!("refs/heads/{name}")) == Some(&self.settings.bot_id)
+            })
+            .map(|(name, head)| json!({"name": name, "head": head}))
+            .collect();
+        Ok(json!({"branches": branches}))
     }
 
     fn comments(&self, _id: &str) -> Result<Value> {

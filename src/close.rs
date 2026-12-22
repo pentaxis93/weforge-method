@@ -80,6 +80,7 @@ pub fn run(args: Args, env: &Env) -> i32 {
 pub struct Handled {
     worktrees: RefCell<HashSet<PathBuf>>,
     branches: RefCell<HashSet<(PathBuf, String)>>,
+    forge_branches: RefCell<HashSet<(PathBuf, String)>>,
     moved: RefCell<HashSet<PathBuf>>,
     parts: RefCell<HashSet<String>>,
     /// Untracked files, or directories of them, a build's close removed.
@@ -110,6 +111,19 @@ impl Handled {
 
     pub fn has_branch(&self, repo: &Path, name: &str) -> bool {
         self.branches
+            .borrow()
+            .contains(&(real(repo), name.to_string()))
+    }
+
+    /// A branch on the forge a build's close has dealt with.
+    pub fn forge_branch(&self, repo: &Path, name: &str) {
+        self.forge_branches
+            .borrow_mut()
+            .insert((real(repo), name.to_string()));
+    }
+
+    pub fn has_forge_branch(&self, repo: &Path, name: &str) -> bool {
+        self.forge_branches
             .borrow()
             .contains(&(real(repo), name.to_string()))
     }

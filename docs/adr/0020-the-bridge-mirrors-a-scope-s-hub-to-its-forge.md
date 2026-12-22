@@ -10,6 +10,8 @@ Amended 2026-11-09 by [ADR 0023](0023-a-failure-outside-the-code-parks-the-work-
 
 Amended 2026-11-12: the bridge owns its hubs' maintenance, one run at a time.
 
+Amended 2026-12-22 by [ADR 0054](0054-every-forge-operation-goes-through-the-forge-contract-to-the-forge-a-project-names.md): the forge the bridge publishes to is the one the scope's repository names, and a hub on GitHub is leased there by git.
+
 ## Context
 
 The bridge publishes each scope's Dolt history to a hub of its own and, for the

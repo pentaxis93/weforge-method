@@ -9,6 +9,9 @@ through merge and delivery.
 
 ## Open direction
 
+- **GitHub, the next part:** reviews and issues through the forge contract, the
+  skills made one text for both forges, and a test that there is one path to a
+  forge. The adapter below is proven on a real repository before support ships.
 - **Decision framing:** a WeForge skill for presenting a decision: the decision,
   each option with its trade-offs, and the recommended option with its reason.
 - **First release:** `v0.1.0`, versioned as [ADR 0002](adr/0002-release-with-semantic-versioning.md)
@@ -30,6 +33,10 @@ through merge and delivery.
 
 ## Current capabilities
 
+- A GitHub adapter of the forge contract, built and not yet proven against
+  GitHub: a project that names GitHub is proposed, checked, waited for and
+  merged as a pull request by the factory's own App, registered with
+  `weforge-github-register` and given its tokens by `weforge-github-token`.
 - The WeForge pack, which imports nothing and which a city imports as
   `weforge-method` and pins in `packs.lock`: a `publish` formula, a `bridge` order, a `move-parts` command,
   a merge gate and the `formulas-win` doctor check, which carry work through

@@ -102,14 +102,32 @@ and they run only where the flake puts both on `PATH`: under `nix flake check`,
 or as `cargo test -- --include-ignored` inside `nix develop`. On Babbie a
 `cargo` outside the dev shell hands the build to a compute host that has neither
 program, so they fail there. The pack's orders, commands and gate call the
-programs by name, found on `PATH`; `WEFORGE_FORGE_CMD` still overrides the
-forge. `weforge-city-move` checks and performs a city rename, with a journal
+programs by name, found on `PATH`; `WEFORGE_FORGE_CMD` names the program the
+bridge and the merged check run in place of `weforge-forge`, and is for tests.
+`weforge-city-move` checks and performs a city rename, with a journal
 that lets it return a failed or finished move; [Renaming a city](delivery.md#renaming-a-city)
-gives the procedure. Every forge operation goes through `weforge-forge`. Besides opening,
-reading, merging and deleting a patch, its contract has two verbs for removal:
-`delete-ref` deletes one ref of the node's namespace, only while the forge still
-holds the commit the caller leases, and `branches` lists the node's branches but
-the default branch and the patches' heads.
+gives the procedure.
+
+Every forge operation of the loop goes through `weforge-forge`
+([ADR 0054](adr/0054-every-forge-operation-goes-through-the-forge-contract-to-the-forge-a-project-names.md)). The forge is the one the project's
+`.weforge/config.toml` names under `[forge]`, `radicle` or `github`, and Radicle
+where it names none; `--forge <name>` overrides the file for a test. The one
+exception is that the skills for a hand's own delivery and for issues still
+reach Radicle directly.
+
+The contract's verbs are `default-branch`, `state`, `propose`, `merge`,
+`delete`, `push-ref`, `delete-ref`, `branches`, `comments`, `comment`, `review`
+and `reviews`. `state` reports the proposal's `base`, `title` and `description`,
+and on GitHub its branch and its checks in `ci`, which `--wait` waits for;
+`merge --head` holds the merge to the tested head and refuses unfinished or
+failed checks. `delete-ref` deletes one ref, only while the forge still holds
+the commit the caller leases, and `branches` lists the factory's branches but
+the default branch: on Radicle the node's, without the patches' heads, and on
+GitHub those the App made. There are two adapters. Radicle's serves every verb.
+GitHub's acts as the factory's App, from the settings
+`.config/weforge/github.toml` under the running account's home and the token
+`weforge-github-token` leaves, and does not yet serve `comments`, `comment`,
+`review`, `reviews` or `default-branch --owner`.
 
 The pack's `do-work` formula is the gascity pack's with its `prepare-worktree`
 step's prompt replaced. A task blocked on another task of its convoy starts its

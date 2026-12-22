@@ -59,6 +59,14 @@ exact archive and casting, and its city hand. After a repeat sweep the
 same bead and hand hold the work. Live verification and notice remain
 the entry hand's steps.
 
+## A machine that works on GitHub
+
+A machine on which a factory works on GitHub needs `gh` and `openssl`, the
+minter `weforge-github-token` run by a timer as an account of its own, and the
+factory's settings for GitHub in the workers' account. weforge-infra's module
+declares them. `weforge-github-register` writes the settings and the key, once,
+as the minter's account.
+
 ## Readings, deploys and lane changes
 
 A reading judges one configuration. Its deploy side names `gc version`'s

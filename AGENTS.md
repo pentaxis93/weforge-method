@@ -2,7 +2,8 @@
 
 WeForge Method is the WeForge pack: the Gas City pack by which a city works
 the WeForge way, from an idea, through design and implementation, to a change
-merged on the Radicle forge and delivered. It connects upstream methodologies
+merged on the forge the project names, Radicle for this repository, and
+delivered. It connects upstream methodologies
 to the forge and the project's delivery target, and supplies the practices that
 carry an open patch to delivery. Its skills and
 documents are read at the moment someone acts on them, so they are plain, exact

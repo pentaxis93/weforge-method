@@ -264,11 +264,16 @@ every brief can carry them.
   already left programs running, the stop starts the unit, waits until it
   answers, and interrupts it. What still runs is found by the paths of the
   registered cities and their rigs and by each city's tmux socket, read
-  before anything is stopped: each city's `path` and `name` from the
-  registry, `~/.gc/cities.toml` (`[[cities]]`, which holds nothing else);
-  its rigs' paths from the city's `.gc/site.toml` (`[[rig]]` with `name` and
-  `path`); and its tmux socket, the city's `name` unless the city's
-  `city.toml` names another as `socket` under `[session]`.
+  before anything is stopped: each city's `path` from the registry's
+  `[[cities]]` in `~/.gc/cities.toml`, which may also hold other tables,
+  such as `[[rigs]]`, that the program does not read; its rigs' paths from
+  the city's `.gc/site.toml` (`[[rig]]` with `name` and `path`, a relative
+  path being the city's, and a city with no rigs having no `[[rig]]`, as
+  `src/rigs.rs` reads them); and its tmux socket, named as Gas City names it and as
+  `src/benchmark/ledger.rs`'s `socket_of` reads it: `socket` under
+  `[session]` in the city's `city.toml`, else `workspace_name` in its
+  `.gc/site.toml`, else `name` under `[workspace]` in `city.toml`, else the
+  name of the city's directory.
 - **`start` brings everything back by itself**: the supervisor starts
   every registered city.
 - **What Gas City leaves outside the home**: its directory under the
@@ -886,7 +891,7 @@ apart from the pack's `weforge-stop` (`src/bin/stop.rs`, tested by
 `tests/stop.rs`), which stops a build.
 
 Every tool the program runs is named by a placeholder in the template,
-`@sh@` on its first line, `@systemctl@`, `@gc@`, `@tmux@` and `@python@`,
+`@sh@` on its first line, `@systemctl@`, `@gc@`, `@tmux@`, and `@python@`,
 which `nix/factory.nix` replaces with store paths by `substitute
 --replace-fail`, as `nix/tools.nix` makes the `gc` wrapper; the program
 never reads the caller's `PATH`. Two more placeholders are the test's seam:
@@ -894,15 +899,15 @@ never reads the caller's `PATH`. Two more placeholders are the test's seam:
 `@wait@`, the most seconds each wait lasts, 120 in the build. The program
 reads TOML with `@python@` and its `tomllib`, a few lines of Python given
 on its command line that print the values it asks for, and never parses
-TOML in `sh`.
+TOML in `sh`. The same `@python@` does what `sh` has no builtin for: the
+waits' pauses and step 3's reading of `@proc@`, so that no command falls
+back to a `PATH`.
 
 What it does, in order:
 
-1. Reads, before anything is stopped, each registered city's path and
-   name from `~/.gc/cities.toml`, its rigs' paths from the city's
-   `.gc/site.toml`, and its tmux socket, the city's name unless the city's
-   `city.toml` names another as `socket` under `[session]` (Decisions, Gas
-   City). A registry that cannot be read is named, and the program exits 1
+1. Reads, before anything is stopped, each registered city's path from
+   `~/.gc/cities.toml`, its rigs' paths from the city's `.gc/site.toml`,
+   and its tmux socket, as Decisions, Gas City gives them. A registry that cannot be read is named, and the program exits 1
    having stopped nothing.
 2. Where `weforge-factory.service` is active, sends its main process one
    interrupt, `systemctl --user kill --signal=SIGINT --kill-whom=main
@@ -914,7 +919,8 @@ What it does, in order:
    waited for, and the program exits 1.
 3. Checks that nothing of the cities runs: no tmux server on any of the
    sockets read in step 1, and no process of the account's own, other than
-   the program itself and the processes it descends from, whose working
+   the program itself and the processes it descends from, found by
+   following each parent's pid from `@proc@/<pid>/stat`, whose working
    directory, or any argument of whose command line, is a city's or a rig's
    path or lies below it. A path lies below another when it begins with that
    path followed by `/`, so `/srv/alpha` never matches `/srv/alpha-other`.
@@ -933,10 +939,13 @@ city by itself.
 `bin/`. The `factory` check gains: the file exists, is executable, holds no
 placeholder, and passes `shellcheck`.
 
-Tests in `tests/factory_stop.rs` substitute the template themselves: the
-tools with stand-ins that record their arguments, `@proc@` with a scratch
-directory in which the test writes each process as `<pid>/cwd`, a link,
-and `<pid>/cmdline`, its arguments joined by NUL bytes, and `@wait@` with 2;
+Tests in `tests/factory_stop.rs` substitute the template themselves:
+`@systemctl@`, `@gc@`, and `@tmux@` with stand-ins that record their
+arguments; `@sh@` and `@python@` with the test environment's own `sh` and
+`python3`; `@proc@` with a scratch directory in which the test writes each
+process as `<pid>/cwd`, a link, `<pid>/cmdline`, its arguments joined by
+NUL bytes, and `<pid>/stat`, which carries its parent's pid; and `@wait@`
+with 2;
 and they run the program with a scratch home holding a `cities.toml`, each
 city's `.gc/site.toml` and `city.toml`:
 `an_active_supervisor_is_interrupted_once_and_the_program_waits`;
@@ -947,6 +956,7 @@ city's `.gc/site.toml` and `city.toml`:
 city `/srv/alpha`);
 `the_program_and_its_parents_are_not_counted`;
 `a_named_socket_is_read_from_the_city_s_settings`;
+`the_socket_falls_back_to_the_workspace_name_and_then_the_directory`;
 `a_wait_that_runs_out_exits_1`;
 `gc_stop_is_never_called`;
 `the_cities_are_read_before_anything_is_stopped`.
@@ -1028,7 +1038,10 @@ For the city the module:
   disk before the account's manager starts the unit, at boot or when a
   switch restarts it. Each value is written only where it is absent, and is
   asked for and written by key, never by replacing a file: the port in
-  `supervisor.toml`, `git config --file ~/.gitconfig --get` and `--add` for
+  `supervisor.toml`, read with `tomllib` through the store's `python3` and,
+  only where absent, written as `port = <port>` under an existing
+  `[supervisor]` header, or as a new `[supervisor]` table where the file has
+  none or does not exist, `git config --file ~/.gitconfig --get` and `--add` for
   `user.name` and `user.email`, and `dolt config --global --get` and
   `--add` for `user.name` and `user.email`, so that what else a file holds,
   such as Dolt's server id in `~/.dolt/config_global.json`, stays. A rebuild
@@ -1335,8 +1348,8 @@ Within the cut and the Decisions above:
 
 - The wording of everything a person reads, given what each message must
   say.
-- The module's internals below the option the briefs give, and how the
-  activation steps are ordered after factory-definition's.
+- The module's internals below the option the briefs give, within the
+  dependency on `users` that Task 4.1 sets.
 - The stop program's exact waits and its output's layout.
 
 ## Left to the Mayor

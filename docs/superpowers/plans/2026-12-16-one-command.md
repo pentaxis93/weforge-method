@@ -1164,7 +1164,10 @@ the workspace's and a release's tag is releases/<version>.` The root
 the paragraph below on the command links this one so.
 
 `README.md` says that the repository also holds the `weforge` command in
-`weforge/`, released by its own install script, and links its README;
+`weforge/`, the Hub's command for the operator and the ecosystem's invited
+members (weforge-commons ADR 0047), whose source and release scripts live
+there ahead of its first release from this repository, and links its
+README;
 `AGENTS.md` says where the command's documents and release guide are and
 that the command's native suites are run by name before a release;
 `docs/delivery.md` says that the command is not part of Babbie's delivery

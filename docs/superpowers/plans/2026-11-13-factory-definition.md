@@ -2626,7 +2626,8 @@ lists the five. Run the repository's checks.
 `CONTRIBUTING.md` keeps WeForge's own arrangements (its homes and members,
 the designing of a feature from the commons, issues, continuous integration
 and where decisions are recorded) and points to the pack's skill
-`weforge-method.loop` for the reusable loop. Keep WeForge's contribution and
+`weforge-method.loop` as the home of the reusable loop. Remove the loop text
+from `CONTRIBUTING.md`. Keep WeForge's contribution and
 forge arrangements here. City and rig checkouts carry their machine-specific
 instructions. Remove the deploy phase from the WeForge arrangements. "Feature" for the unit of work in
 `CONTRIBUTING.md`, `AGENTS.md` and the README. The sentence that a

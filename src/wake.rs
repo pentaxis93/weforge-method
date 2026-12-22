@@ -38,7 +38,7 @@ use crate::ORDER_MAIL_SENDER;
 use crate::capacity::pipeline::{self, Owner, Reason, Stage, Stores};
 use crate::capacity::{burn, card, readings, table};
 use crate::channel::carrier;
-use crate::charge::{self, Works, is_hand_alias};
+use crate::charge::{self, Phase, Works, hand_session, is_hand_alias, session_phase};
 use crate::clock::Utc;
 use crate::close::HAND_PREFIX;
 use crate::events;
@@ -4125,19 +4125,6 @@ fn last_active(session: &Value) -> Option<Utc> {
     }
 }
 
-/// Where a hand's session is in its life, by the state Gas City lists.
-#[derive(Clone, Copy, PartialEq)]
-enum Phase {
-    /// Reserved or being created: not started yet, and so not gone. A state
-    /// the wake does not know is read so too, for a hand is never called gone
-    /// on a state that may mean it lives.
-    Starting,
-    /// Running, or dormant with its conversation kept.
-    Live,
-    /// Stopped: suspended, drained, archived, quarantined or failed.
-    Stopped,
-}
-
 /// What a session that waits on a prompt is, which says whom the prompt is
 /// told to (Decision 18's table) and what `prompt list` calls it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4211,17 +4198,6 @@ fn blocked_by(bead: &Value, open: &HashSet<&str>) -> bool {
         })
 }
 
-fn session_phase(state: Option<&str>) -> Phase {
-    match state {
-        Some("active" | "awake" | "asleep") => Phase::Live,
-        Some(
-            "suspended" | "draining" | "drained" | "archived" | "quarantined" | "failed-create"
-            | "closed",
-        ) => Phase::Stopped,
-        _ => Phase::Starting,
-    }
-}
-
 /// Whether a session runs now: Gas City lists it active or awake, or in a
 /// state the wake does not know, which may mean it lives. One asleep or
 /// stopped does not run.
@@ -4260,28 +4236,6 @@ fn attended(bead: &Value, sessions: &[Value], now: Utc) -> bool {
         || sessions.iter().any(|session| {
             session["closed"] == false && assigned_to(session, bead) && runs(session)
         })
-}
-
-/// The open session a charge names. A rig's hand is listed under its rig's
-/// prefix, `<rig>/<name>`; a charge recorded without it names the one open
-/// session so listed, when no session has the charge's alias exactly.
-fn hand_session<'a>(sessions: &'a [Value], alias: &str) -> Option<&'a Value> {
-    let open = || sessions.iter().filter(|s| s["closed"] == false);
-    if let Some(exact) = open().find(|s| text(s, "alias") == Some(alias)) {
-        return Some(exact);
-    }
-    if alias.contains('/') {
-        return None;
-    }
-    let mut prefixed = open().filter(|s| {
-        text(s, "alias")
-            .and_then(|listed| listed.split_once('/'))
-            .is_some_and(|(_, name)| name == alias)
-    });
-    match (prefixed.next(), prefixed.next()) {
-        (Some(only), None) => Some(only),
-        _ => None,
-    }
 }
 
 /// Run a wake: 0 handled or busy, 1 operational failure, 2 invalid arguments.

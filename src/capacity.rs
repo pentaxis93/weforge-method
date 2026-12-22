@@ -14,6 +14,7 @@ pub mod machine;
 pub mod meter;
 pub mod models;
 pub mod pipeline;
+pub mod queue;
 pub mod readers;
 pub mod readings;
 pub mod routes;

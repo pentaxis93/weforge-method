@@ -105,3 +105,50 @@ pub fn is_hand_alias(alias: &str) -> bool {
     name.strip_prefix(HAND_PREFIX)
         .is_some_and(|slug| !slug.is_empty() && slug != "liaison")
 }
+
+/// Where a hand's session is in its life, by the state Gas City lists.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Phase {
+    /// Reserved or being created: not started yet, and so not gone. A state
+    /// the wake does not know is read so too, for a hand is never called gone
+    /// on a state that may mean it lives.
+    Starting,
+    /// Running, or dormant with its conversation kept.
+    Live,
+    /// Stopped: suspended, drained, archived, quarantined or failed.
+    Stopped,
+}
+
+pub(crate) fn session_phase(state: Option<&str>) -> Phase {
+    match state {
+        Some("active" | "awake" | "asleep") => Phase::Live,
+        Some(
+            "suspended" | "draining" | "drained" | "archived" | "quarantined" | "failed-create"
+            | "closed",
+        ) => Phase::Stopped,
+        _ => Phase::Starting,
+    }
+}
+
+/// The open session a charge names. A rig's hand is listed under its rig's
+/// prefix, `<rig>/<name>`; a charge recorded without it names the one open
+/// session so listed, when no session has the charge's alias exactly.
+pub(crate) fn hand_session<'a>(sessions: &'a [Value], alias: &str) -> Option<&'a Value> {
+    let open = || sessions.iter().filter(|s| s["closed"] == false);
+    if let Some(exact) = open().find(|s| s["alias"].as_str() == Some(alias)) {
+        return Some(exact);
+    }
+    if alias.contains('/') {
+        return None;
+    }
+    let mut prefixed = open().filter(|s| {
+        s["alias"]
+            .as_str()
+            .and_then(|listed| listed.split_once('/'))
+            .is_some_and(|(_, name)| name == alias)
+    });
+    match (prefixed.next(), prefixed.next()) {
+        (Some(only), None) => Some(only),
+        _ => None,
+    }
+}

@@ -538,16 +538,16 @@ fn combine_waits(waits: Vec<(Wait, bool)>, stage: Stage) -> Option<Wait> {
 }
 
 /// Relationships stay within one store, indexed once for progress and what is running.
-struct Scope<'a> {
-    name: &'a str,
-    city: bool,
-    rows: &'a [Value],
+pub(super) struct Scope<'a> {
+    pub(super) name: &'a str,
+    pub(super) city: bool,
+    pub(super) rows: &'a [Value],
     children: HashMap<&'a str, Vec<&'a Value>>,
     parts: Vec<&'a Value>,
 }
 
 impl<'a> Scope<'a> {
-    fn new(name: &'a str, rows: &'a [Value], city: bool) -> Self {
+    pub(super) fn new(name: &'a str, rows: &'a [Value], city: bool) -> Self {
         let mut children: HashMap<&str, Vec<&Value>> = HashMap::new();
         for row in rows {
             if let Some(parent) = parent(row) {
@@ -588,7 +588,7 @@ impl<'a> Scope<'a> {
         scope
     }
 
-    fn children(&self, bead: &Value) -> &[&'a Value] {
+    pub(super) fn children(&self, bead: &Value) -> &[&'a Value] {
         text(bead, "id")
             .and_then(|id| self.children.get(id))
             .map(Vec::as_slice)
@@ -616,7 +616,7 @@ fn counts(beads: &[&Value]) -> (usize, usize) {
     )
 }
 
-fn labels(bead: &Value) -> impl Iterator<Item = &str> {
+pub(super) fn labels(bead: &Value) -> impl Iterator<Item = &str> {
     bead["labels"]
         .as_array()
         .into_iter()
@@ -650,15 +650,15 @@ fn change_slug(bead: &Value) -> Option<&str> {
     }
 }
 
-fn has_label(bead: &Value, label: &str) -> bool {
+pub(super) fn has_label(bead: &Value, label: &str) -> bool {
     labels(bead).any(|l| l == label)
 }
 
-fn member(bead: &Value) -> bool {
+pub(super) fn member(bead: &Value) -> bool {
     labels(bead).any(|label| label.starts_with("member:"))
 }
 
-fn parent(bead: &Value) -> Option<&str> {
+pub(super) fn parent(bead: &Value) -> Option<&str> {
     text(bead, "parent").or_else(|| {
         bead["dependencies"].as_array()?.iter().find_map(|dep| {
             if dep["type"] == "parent-child"
@@ -672,7 +672,7 @@ fn parent(bead: &Value) -> Option<&str> {
     })
 }
 
-fn text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
+pub(super) fn text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
     value
         .get(key)
         .and_then(Value::as_str)

@@ -1,15 +1,19 @@
 # The definition: WeForge's factory as one flake, a city made from its template, and the line between Gas City, the product and its owner
 
-Date: 2026-11-13, amended 2026-11-16. Status: approved by the operator on
+Date: 2026-11-13, amended 2026-11-16 and 2026-12-22. Status: approved by the operator on
 2026-11-16 as amended in a second brainstorm, before its build, after two
 outside reviews and a round of changes for each. It was first approved on
 2026-11-13 and revised that day from the plan's spike. Home: weforge-method,
 which this feature makes the factory's repository. Slug:
 `factory-definition`. The first work beneath the capability
-`one-command-install`, on the route to the factory release. This spec is kept
+`one-command-install`, on the route to the factory release. The amendment of
+2026-12-22 is `merged-is-running`'s, whose design was approved that day and
+gives the reasons in its section 1: this city's pin follows by itself until
+the cutover, the timer waits for the host's lock, and the last restart may be
+Babbie's own restart deploy (The upgrade and a release; Babbie's move). This spec was kept
 in weforge-commons, on the branch `factory-definition`, beside the records it
-proposes; the planning session carries it into the home, where it replaces
-the copy of 2026-11-13.
+proposed, until the planning session carried it into the home, where it
+replaced the copy of 2026-11-13.
 
 ## Intent
 
@@ -940,11 +944,22 @@ once, from whichever city it was run. Babbie has one city today; the rule is
 stated so that a second city is never switched under by a command run in the
 first.
 
-**One program does it, for Babbie and for an adopter.** It is clean close's
-`weforge-pin`, re-aimed at the installed revision of the factory and named
-for what it now does, `weforge-upgrade`. "Pin" named the city's entry in
-`packs.lock`, which this feature removes, so the check and the task label
-that carry the word are renamed with the program.
+**One program does it, for Babbie and for an adopter.** It is
+`weforge-upgrade`, written from clean close's `weforge-pin` and aimed at the
+installed revision of the factory. "Pin" names the city's entry in
+`packs.lock`, which a city of the factory's does not have, so the program, its
+check and its task label have names of their own.
+
+**The pin follows until the cutover.** WeForge's city still imports the pack
+pinned while the factory is built, and that lasts for many merges. An act by
+hand at each of them, in a set order, would sooner or later be forgotten. So
+`weforge-pin` and its order go on doing it, as the bridge of that one city.
+The pack no longer ships the order, its command or its check, so a city made
+from the template gets none of them; the city keeps the order, the check and
+the Mayor's passage in its own files; and the program stays in the package of
+the pack's programs, left out of the installed factory. The two programs share
+the making of a scratch copy. The cutover ends the order and the check, and
+the program's source goes once the way back no longer needs it.
 
 | Step | What happens |
 | --- | --- |
@@ -955,14 +970,15 @@ that carry the word are renamed with the program.
 | Switch | The profile moves to the new generation and each city reloads softly. Where Gas City or the unit changed, the supervisor's unit is reloaded and restarted, keeping its sessions |
 | A failed check | Nothing of a running city was touched. One task in the scope of the city that failed, one mail to its Mayor, and that revision is not tried again while the task is open |
 
-What retires from clean close's version: the comparison of the pin, the head
-and the installed build; the fast-forward of the checkout the city imported
+What an upgrade does not have of clean close's version: the comparison of the
+pin, the head and the installed build; the fast-forward of the checkout the city imported
 from; the rewrite of versions in `pack.toml` and `city.toml`; the commit to
 the city's `main`, which was the one place the city wrote to its own `main`
-without review; and the `pin` order. A run now ends waiting for one of two
+without review; and an order. A run ends waiting for one of two
 things, a revision that will not build or a build in flight, and records
-either as clean close's waiting task does. The check that was `pin-level`
-reports an upgrade that waits.
+either as clean close's waiting task does. A check, in the place of
+`pin-level`, reports an upgrade that waits, and reports nothing in a city that
+has no `factory` link.
 
 The command restarts the supervisor itself. Gas City ends an order's
 processes when its supervisor stops, which is why an order could not; a
@@ -1021,10 +1037,13 @@ every ten minutes. It syncs Babbie's Radicle node, reads the factory's
 signatures, and runs the upgrade to that revision, fetched from the same
 storage. Babbie never follows the seed's HTTPS address, which proves which
 server answered and not who signed the commit. The timer is the whole of
-Babbie's following, and the product holds none of it. It stands outside the
+Babbie's following, and the product holds none of it. An upgrade builds, and
+on Babbie a build runs under the host's one lock for heavy work, so the
+timer's service holds that lock around the upgrade and waits for it with no
+timeout. It stands outside the
 supervisor, so it also brings a fix to a supervisor that does not start.
 Between the cutover and the timer's delivery the Mayor runs the command by
-hand.
+hand, under the same lock.
 
 **The programs' state.** Gas City names a pack's state directory after the
 pack's cached copy, so what a program kept there was lost when the pin
@@ -1209,7 +1228,8 @@ fragment's example of a deploy task left open beneath a part goes with the
 deploy phase. The factory's delivery document is rewritten to describe the
 install and the upgrade command, and holds nothing of Babbie. How Babbie is
 delivered to is described where Babbie is the subject: in the city's README
-and in pentaxis93-nix-config's.
+and in pentaxis93-nix-config's. Until the cutover the delivery document keeps
+the procedure of the day in a dated section, the city's pin order among it.
 
 ### The records
 
@@ -1229,7 +1249,8 @@ so they are written whole as this spec now stands. In weforge-method's own
 series the builder records that the pack is installed with the factory it
 runs on, that a city's integrations and its autonomy are set in its settings
 file, and that the factory is upgraded by a command; the last supersedes
-that series' record of the pin's order.
+that series' record of the pin's order, and says that WeForge's city keeps
+that rule in its own files until its cutover.
 
 ### The names other features rely on
 
@@ -1326,8 +1347,11 @@ in minutes.
    started after the cutover the old unit's environment, so its global
    environment is set to the new unit's at the cutover. The old unit is
    masked in the account, so that a restart of Babbie before the clean-up
-   starts the definition's unit alone. The old unit and the old files remain,
-   so the way back is one command and one revert.
+   starts the definition's unit alone. The city's pin comes to rest first: a
+   move in progress is finished, its waiting task is closed, and the new files
+   leave its order and its check out. The old unit and the old files remain,
+   so the way back is one command, one revert and the removal of the `factory`
+   link, and the revert brings the pin's order back.
 6. **Clean up.** pentaxis93-nix-config drops `beads.nix`, `gascity.nix`,
    `weforge-method.nix`, the harness pins and the two pin checks, and its
    README and `AGENTS.md` say what the repository now is. It gains the timer
@@ -1335,7 +1359,10 @@ in minutes.
    Dolt for the compute pool from the definition, and its guest check reads
    the new arrangement. Delivering both restarts Babbie, the last restart the
    factory causes: it is a deploy the Mayor files and runs as any other, and
-   it may carry other features' work.
+   it may carry other features' work. It may be weforge-infra's restart deploy
+   from Babbie, once that deploy's confirmation knows the factory's unit and
+   where it carries nothing that repository protects; otherwise a workstation
+   makes it. The pin program leaves the factory's repository after it.
 
 ## Findings this feature takes
 
@@ -1370,7 +1397,8 @@ Superpowers plugin comes before part 1.
    `weforge-forge merge`, by `escalate` and the watchdog and by the bridge,
    the skills' merge through the forge program, and the `autonomy` command;
    the `upgrade` command in place of `pin`, with no order, its check, and the
-   fragment's passage on making a seam for it; the deploy phase out of the
+   fragment's passage on making a seam for it, the pin program kept beside it
+   as the bridge of WeForge's city; the deploy phase out of the
    fragment and the card; the skill `weforge-method.loop` and the prompts
    that cite it; the word in the pack's text and the programs' output, and
    the doctor checks of the store's `feature` type and of a template name
@@ -1379,7 +1407,10 @@ Superpowers plugin comes before part 1.
    with the account's install steps and the autonomy settings,
    `docs/delivery.md` rewritten, and the records in that repository's series.
    Dispatched. The pack keeps serving today's city until the cutover: an
-   override in `[orders]` still sets an integration. An autonomy setting is
+   override in `[orders]` still sets an integration, and the city's pin follows
+   by an order in the city's own files, which stands, with the operator's
+   configuration naming the programs' package, before a commit without the
+   pack's order is first delivered. An autonomy setting is
    read from the settings file alone, which is why the city holds its lines
    first (part 3).
 2. *Babbie, the install beside and the scratch cities.* The Mayor, with a

@@ -124,6 +124,17 @@ step is publish's. The form for merging a hand's branch ends with
 decision, recorded on the bead in your words, and then with `--discard`. No
 timer, name or age decides that work is finished.
 
+The form for merging a hand's branch, on either forge, with the hand's worktree
+as `--repo`: `weforge-forge --repo <worktree> default-branch` for the base;
+`weforge-forge --repo <worktree> propose --head <head> --base <base> --title
+"<slug>: <summary>" --body-file <file> --branch <slug>`; `weforge-forge --repo
+<worktree> state <id> --wait`, given at least 360 seconds as a command;
+`weforge-forge --repo <worktree> merge <id> --head <head> --city <city>`; then
+`gc weforge-method close hand <rig|city> <slug> [--repo <path>] --proposal
+<id>`.
+A hand publishes its branch with `weforge-forge push-ref refs/heads/<slug>`,
+and your briefs tell it so.
+
 The pin follows the pack by itself. The `pin` order brings it level with the
 pack's head. Its calls on you are the city's tasks labelled `weforge-pin` and
 the route audit under Standing proofs: a `weforge-pin` waiting task means the

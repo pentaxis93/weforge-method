@@ -29,9 +29,8 @@ current file.
    is already recorded, reconcile `weforge-forge state <id>` from that
    repository before building. Preserve the existing proposal id, base,
    revision, tested commit and source head for the comparison below.
-   A state error or an archived proposal is a park. The state supplies neither
-   `revision` nor `base`: it returns `status`, `head`, `merged_commit` and `ci`.
-   The propose result's `revision` is the submitted head SHA, so use
+   A state error or an archived proposal is a park. The state supplies no
+   `revision`. The propose result's `revision` is the submitted head SHA, so use
    `state.head` as the proposal revision head. For an open proposal:
    - If `state.head` equals the saved `weforge.forge.propose.revision`, the
      known proposal may be reused or updated after the comparisons below.
@@ -50,7 +49,7 @@ current file.
      approval.
    For local-base decisions, compare the saved `weforge.publish.base` with the
    default-branch `head`; use the recorded delivery worktree, base and check
-   records, not an unavailable forge-state base. Continue through the chain
+   records, not the state's `base`. Continue through the chain
    check and the checks below even after reconciling an unrecorded update
    result.
    A confirmed merged proposal at the tested head needs no new delivery
@@ -154,15 +153,21 @@ current file.
    its part's slug label from `weforge.publish.slug`, with tests, remaining
    risk, and rollback notes where relevant. Include that slug in the title
    (for example, `<slug>: <summary>`); keep planning-store identifiers out of
-   public text. Write both in ASCII, with no double quote or backslash:
+   public text. Give the body a paragraph that says who reviewed the build and
+   with what result, from the report's review. Write both in ASCII, with no
+   double quote or backslash:
    `weforge-forge propose` folds a double quote to `'`, a backslash to `/`,
-   and any other character git would quote to its ASCII form or `?`. With no
+   and any other character git would quote to its ASCII form or `?`. Every
+   proposal, new or updated, passes `--branch <slug>`, the slug from
+   `weforge.publish.slug`, and this step waits for no check. With no
    recorded proposal, run
    `weforge-forge propose --head <full-head> --base <base-head> --title <title>
-   --body-file <body-file>` with the delivery worktree as `--repo`. With an
-   existing proposal that needs updating after a rebuilt delivery worktree, use
-   `weforge-forge propose --id <id>` with the same head, base, title and
-   body-file arguments, updating that same proposal, never a second proposal.
+   --body-file <body-file> --branch <slug>` with the delivery worktree as
+   `--repo`. With an existing proposal that needs updating after a rebuilt
+   delivery worktree, use
+   `weforge-forge propose --id <id> --head <full-head> --base <base-head>
+   --title <title> --body-file <body-file> --branch <slug>`,
+   updating that same proposal, never a second proposal.
    Where the rebuilt delivery worktree rewrote the history of the saved head,
    add `--lease <the saved weforge.forge.propose.revision>`; a head that
    descends from the proposal's head passes no lease. A refusal

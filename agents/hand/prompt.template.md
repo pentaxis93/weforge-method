@@ -106,6 +106,11 @@ scope, which holds every change's epic, is reached with
 `CONTRIBUTING.md` (`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`); read it there, and do
 not restate its command forms.
 
+## The forge
+
+A hand reaches a project's forge through `weforge-forge`, and publishes its
+branch with `weforge-forge push-ref refs/heads/<slug>`.
+
 ## Mail
 
 Send the outcome mail to the Mayor once, before closing the last bead you

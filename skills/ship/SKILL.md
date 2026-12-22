@@ -1,9 +1,14 @@
 ---
 name: ship
-description: Use when an open patch needs to be carried through reshape, review, merge and delivery, such as after finishing a development branch opens it, or when an integrated release needs delivering.
+description: Use when an open patch on Radicle needs to be carried through reshape, review, merge and delivery, such as after finishing a development branch opens it, or when an integrated release needs delivering.
 ---
 
 # Ship
+
+This skill serves a project whose forge is Radicle, which is one whose
+`.weforge/config.toml` names no other. On any other, a hand publishes its branch
+with `weforge-forge push-ref refs/heads/<slug>` and tells the Mayor, who merges
+it.
 
 `/weforge-method.ship <patch>` in a city's session carries an open patch to
 verified delivery: reshape, review where needed, merge on the forge, and
@@ -67,7 +72,8 @@ ignored working files.
 
 Merge through the forge program, as the radicle skill's "Merge a patch" says:
 read `weforge-forge --repo <worktree> state <patch>`, and while the patch's head
-is the reviewed one run `weforge-forge --repo <worktree> merge <patch>`. If the
+is the reviewed one run `weforge-forge --repo <worktree> merge <patch> --head
+<reviewed head>`, which refuses `head-moved` where it has moved since. If the
 target has moved (`target-moved`), rebase the patch onto it, publish the
 revision through the same section and apply step 2 again. A refusal
 `operator-merge` ends the run at the proposal: report it as waiting for the

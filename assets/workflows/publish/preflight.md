@@ -41,7 +41,7 @@ delivered change by its part's slug label, carried as `weforge.publish.slug`;
 store identifiers stay in internal metadata. Never substitute a fixed change
 name, the pack name, or a bead ID for that slug.
 Never publish implementation work directly to the default branch. Only the
-later `weforge-forge merge` may advance that target, by fast-forwarding a proposal.
+later `weforge-forge merge` may advance that target, by merging a proposal.
 A refused forge operation is a blocker, never permission to bypass the contract.
 
 The final tree must pass the project's checks from its `AGENTS.md`

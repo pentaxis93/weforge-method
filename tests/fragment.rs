@@ -304,7 +304,9 @@ fn the_fragment_keeps_forge_operations_behind_the_contract() {
     let text = read_fragment();
     assert!(!text.contains("assets/scripts/forge"));
     let forbidden = Regex::new(r"\b(?:rad|gh)\s|refs/|git push").unwrap();
-    assert!(!forbidden.is_match(&text));
+    // The contract's own verb names the ref it pushes.
+    let contract = text.replace("push-ref refs/heads/<slug>", "push-ref");
+    assert!(!forbidden.is_match(&contract));
     assert!(!text.contains("gascity-pilot"));
     let ids = Regex::new(r"\b(?:wf|wc)-[a-z0-9]+\b").unwrap();
     assert!(!ids.is_match(&text));

@@ -5,6 +5,11 @@ description: Use when opening, updating, reviewing, reading back, merging or del
 
 # Radicle
 
+This skill serves a project whose forge is Radicle, which is one whose
+`.weforge/config.toml` names no other. On any other, a hand publishes its branch
+with `weforge-forge push-ref refs/heads/<slug>` and tells the Mayor, who merges
+it.
+
 Resolve `rad` and `git-remote-rad` from the project's toolchain and check
 `rad --version` and the relevant `--help`; the installed help is
 authoritative, and the examples here match Radicle 1.10.2. The
@@ -143,12 +148,13 @@ the update means to change them. The message is written as when opening.
 ## Merge a patch
 
 Merge through the forge program, which fast-forwards the canonical default
-branch to the patch head and confirms that the patch is recorded as merged. It
-merges the head the patch holds, so read `weforge-forge --repo <worktree> state
-<patch>` first and go on only while that is the head you checked and reviewed:
+branch to the patch head and confirms that the patch is recorded as merged.
+`HEAD` is the head you checked and reviewed: read `weforge-forge --repo
+<worktree> state <patch>` first, and pass it as `--head`, so that a head that
+moved meanwhile is refused `head-moved` and not merged:
 
 ```sh
-weforge-forge --repo <worktree> merge "$PATCH"
+weforge-forge --repo <worktree> merge "$PATCH" --head "$HEAD"
 ```
 
 It merges only where the city's `weforge.toml` sets `[autonomy]`

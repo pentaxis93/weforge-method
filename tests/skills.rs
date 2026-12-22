@@ -1127,3 +1127,74 @@ fn ship_and_radicle_merge_through_the_forge_program() {
     }
     assert!(!squashed(&skill("ship")).contains("Merge by fast-forwarding the target branch"));
 }
+
+/// Every command a Markdown text gives: each line of its fenced blocks, with
+/// continuations joined, and each inline code span, on one line.
+fn commands_of(text: &str) -> Vec<String> {
+    let text = text.replace("\\\n", " ");
+    let mut commands = Vec::new();
+    let mut prose = String::new();
+    let mut fenced = false;
+    for line in text.lines() {
+        if line.trim_start().starts_with("```") {
+            fenced = !fenced;
+        } else if fenced {
+            commands.push(squashed(line));
+        } else {
+            prose.push_str(line);
+            prose.push('\n');
+        }
+    }
+    commands.extend(prose.split('`').skip(1).step_by(2).map(squashed));
+    commands
+}
+
+#[test]
+fn every_forge_command_the_pack_gives_is_the_program_s() {
+    let mut files = Vec::new();
+    for dir in ["skills", "agents", "template-fragments", "assets/workflows"] {
+        markdown_files(&Path::new(ROOT).join(dir), &mut files);
+    }
+    let command =
+        regex::Regex::new(r"weforge-forge(?: --(?:repo|forge) \S+)* ([a-z][a-z-]*)(.*)$").unwrap();
+    let flag = regex::Regex::new(r"(?:^|\s|\[)(--[a-z][a-z-]*)").unwrap();
+    let mut found = 0;
+    for path in files {
+        for given in commands_of(&fs::read_to_string(&path).unwrap()) {
+            // A command after this one is another program's.
+            for part in given.split([';', '|', '&']) {
+                let Some(taken) = command.captures(part) else {
+                    continue;
+                };
+                found += 1;
+                let help = forge_help(&[&taken[1]]);
+                for name in flag.captures_iter(&taken[2]) {
+                    assert!(
+                        help.contains(&name[1]) || ["--repo", "--forge"].contains(&&name[1]),
+                        "{}: {} has no {}: {given}",
+                        path.display(),
+                        &taken[1],
+                        &name[1]
+                    );
+                }
+            }
+        }
+    }
+    assert!(found > 10, "the pack gives the forge program's commands");
+}
+
+#[test]
+fn every_merge_a_skill_gives_names_the_head_it_tested() {
+    for name in ["radicle", "ship"] {
+        let mut merges = 0;
+        for command in commands_of(&skill(name)) {
+            let words: Vec<&str> = command.split_whitespace().collect();
+            let given = words.first() == Some(&"weforge-forge") && words.contains(&"merge");
+            if given {
+                merges += 1;
+                assert!(words.contains(&"--head"), "{name}: {command}");
+            }
+        }
+        assert!(merges > 0, "{name} merges through the forge program");
+    }
+}

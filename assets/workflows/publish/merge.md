@@ -22,10 +22,12 @@ delivery worktree, which holds the exact final tree.
 Read `weforge.forge.merge.attempted` on the helper root before doing any merge
 work. Once recorded, this marker is never cleared or reset. Its presence
 means a merge may already have run, including when no result was recorded.
-Read `weforge-forge state <id>` before deciding whether another attempt is eligible:
+Read `weforge-forge state <id> --wait`, given at least 360 seconds as a
+command, before deciding whether another attempt is eligible:
 
-- If it confirms `merged`, a nonempty `merged_commit`, the tested proposal head,
-  and CI `pass` or `none`, use that confirmed merge in the success path below.
+- If it confirms `merged`, a nonempty `merged_commit` and the tested proposal
+  head, use that confirmed merge in the success path below. A merged
+  proposal's `ci` is not read.
 - An open proposal whose current revision's head is
   `weforge.publish.tested_commit` may be merged once more only when the helper
   root's `weforge.publish.resumed_at` is newer than
@@ -39,8 +41,9 @@ Read `weforge-forge state <id>` before deciding whether another attempt is eligi
   and attempt record. Do not retry within the same resume, even when the
   earlier session might have died before executing the merge.
 
-If no attempt marker is present, confirm with `weforge-forge state <id>` that the
-proposal still names the tested head and CI is `pass` or `none`. A matching
+If no attempt marker is present, confirm with `weforge-forge state <id> --wait`,
+given at least 360 seconds as a command, that the proposal still names the
+tested head and CI is `pass` or `none`. A matching
 already merged proposal goes directly to the success path without another
 merge. Missing proposal evidence, changed content, a mismatched head, pending
 or failed CI, or a state error goes to the park handler.
@@ -58,17 +61,20 @@ with it. A failed check or missing approval also uses the park handler.
 For an eligible proposal, initially or after a newer explicit resume, persist
 `weforge.forge.merge.attempted=true` and
 `weforge.forge.merge.attempted_at=<UTC>` on the helper workflow root before
-running `weforge-forge merge <id>`. Use the current UTC time, at least as new
+running `weforge-forge merge <id> --head <tested commit>`. Use the current UTC time, at least as new
 as the resume timestamp, so the same resume cannot authorize another attempt.
 Read the root back to confirm both records were saved; if the write or
 readback fails, do not run the merge and use the park handler. The marker and
 all later merge records belong on the helper root, not just this iteration.
 Never clear the marker on an error or refusal.
 
-Run `weforge-forge merge <id>` once and inspect its exit status:
+Run `weforge-forge merge <id> --head <tested commit>` once and inspect its
+exit status:
 
 - On exit 3, read the JSON `refused` reason, record
   `weforge.forge.merge.refused=<reason>`, and use the park handler.
+  `ci-pending`, `ci-failed`, `head-moved` and `blocked` are refusals as any
+  other; record the `message` that comes with `blocked` beside it.
 - A refusal `operator-merge` says that the city does not let the factory merge:
   the build stops at its reviewed proposal. It takes the park handler as every
   refusal does, and keeps `weforge.forge.merge.refused=operator-merge` on the
@@ -78,10 +84,10 @@ Run `weforge-forge merge <id>` once and inspect its exit status:
   for any merge.
 - On exit 1, any other nonzero exit, invalid output, or a missing
   `merged_commit`, record the error and use the park handler.
-  This includes a successful push whose merge the forge could not confirm.
+  This includes a merge the forge could not confirm.
 - On exit 0 with a merged commit, confirm with `weforge-forge state <id>` that status
-  is `merged`, its commit agrees, its head is the tested head, and CI is `pass`
-  or `none`. A state error or any unconfirmed result uses the park handler.
+  is `merged`, its commit agrees and its head is the tested head; `ci` is no
+  longer read. A state error or any unconfirmed result uses the park handler.
   Do not run the merge again to obtain confirmation. Record the result's
   `announced` as `weforge.forge.merge.announced`.
 
@@ -110,8 +116,10 @@ the waiting build pointer keeps waiting for the helper's terminal outcome.
 Send one
 `gc mail send mayor --notify --dedup weforge.publish.parked:<helper root id>:<resumed_at, or none>`
 with the slug in the subject and the rig, task title, step, proposal (or that
-none was recorded), reason and resume route in the body. Substitute the helper
-root's `weforge.publish.resumed_at` or `none` and quote the entire dedup key.
+none was recorded), reason and resume route in the body. For `blocked`, say
+that the repository's rules hold the merge, and that once its owner has merged,
+a resume of this step finds the merge and finishes the part. Substitute the
+helper root's `weforge.publish.resumed_at` or `none` and quote the entire dedup key.
 After successful mail, retain `weforge.forge.merge.refusal_mail_sent=true` on
 the helper root as notification evidence for the waiting pointer. Do not use
 that older marker to suppress another resume's deduplicated mail. Keep bead IDs
@@ -137,9 +145,10 @@ After a confirmed merge, including one found during recovery, record
 `gc.build.publish_reason=merged` on the helper root and iteration. Write the
 publish result under the workflow artifact root, including proposal, merged
 commit, check evidence, and remote status, for the waiting build pointer.
-`weforge-forge merge` announces the merge to the forge's seeds. When
+A merge advances the target, and its `announced` says whether the forge took
+the write. When
 `weforge.forge.merge.announced` is `false`, or absent because the merge was
-found during recovery, the merge still stands: record that the seeds may not
+found during recovery, the merge still stands: record that the forge may not
 yet carry it for the briefing, and treat it as no failure.
 
 This step confirms and records the merge and does nothing more with it: the
@@ -148,7 +157,7 @@ input convoy here.
 
 Close this iteration with success only after recording the evidence. The exec
 check `assets/scripts/checks/merged.sh` independently reads the helper root and
-requires a merged proposal whose head equals the recorded tested commit, a
-nonempty merged commit, and `pass` or `none` CI. Its
+requires a recorded proposal and tested commit, and reads the proposal merged
+with a nonempty merged commit, whatever head it merged at. Its
 `max_attempts = 1` makes a failed gate terminal; an agent's claimed success alone
 cannot close the step as passing.

@@ -473,7 +473,6 @@ fn a_resume_merges_once_more() {
         "check and review evidence names that base and tested commit",
         "record `state.head` as `weforge.forge.propose.revision`",
         "without another propose call",
-        "state supplies neither `revision` nor `base`",
         "compare the saved `weforge.publish.base` with the default-branch `head`",
         "Any other head is a park",
     ] {
@@ -922,5 +921,34 @@ fn no_step_says_delivery_runs_without_the_operator() {
             assert!(!text.contains(retired), "{step}: {retired}");
         }
         assert!(text.contains("`merge = \"factory\"`"), "{step}");
+    }
+}
+
+/// Each `weforge-forge <verb>` command with arguments that the step's code
+/// spans and blocks give.
+fn forge_commands(text: &str, verb: &str) -> Vec<String> {
+    let pattern = Regex::new(&format!(
+        r"`(weforge-forge(?:\s+--repo\s+\S+)?\s+{verb}\s+(?:<|--)[^`]*)`"
+    ))
+    .unwrap();
+    pattern
+        .captures_iter(text)
+        .map(|found| found[1].to_string())
+        .collect()
+}
+
+#[test]
+fn every_propose_names_the_branch_and_every_merge_the_tested_head() {
+    let propose = prompt("publish/propose.md");
+    let proposed = forge_commands(&propose, "propose");
+    assert!(proposed.len() >= 2, "a new proposal and an update");
+    for command in proposed {
+        assert!(command.contains("--branch"), "{command}");
+    }
+    let merge = prompt("publish/merge.md");
+    let merged = forge_commands(&merge, "merge");
+    assert!(!merged.is_empty());
+    for command in merged {
+        assert!(command.contains("--head"), "{command}");
     }
 }

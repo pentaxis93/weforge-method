@@ -208,6 +208,9 @@ checkout it names.
    (`gc import install`, `gc lint` or the two `formulas-win` checks, run in a
    scratch copy of the city) leaves the pin where it was and records a task
    labelled `weforge-pin`; fix what the check found in the pack and merge it.
+   A merge of the move that the forge refuses, and that the order cannot make
+   again by itself, records such a task too; the pin's
+   [help](../commands/pin/help.md) says what to look at.
    A move that changes a formula, step prompt, check or worker role also opens
    the route audit described below. The pin is moved when
    `gc weforge-method pin --check` prints `level:`. An order's override in

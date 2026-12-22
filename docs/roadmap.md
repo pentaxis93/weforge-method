@@ -227,8 +227,9 @@ through merge and delivery.
   moves the city's pin to the head of the default branch once the installed
   programs are the head's, after installing and checking it in a scratch copy
   of the city. It waits, with a task and one mail, while the programs differ,
-  keeps the pin where it was when a check fails, and opens the route audit for a
-  move that changes the route. `weforge-forge --version` prints the commit a
+  keeps the pin where it was when a check fails, makes its proposal again when
+  the default branch has moved past it, and opens the route audit for a move
+  that changes the route. `weforge-forge --version` prints the commit a
   build was made from, and the `pin-level` check warns while the pin or the
   programs are behind
   ([ADR 0031](adr/0031-the-city-s-pin-follows-the-pack-by-an-order-and-never-names-a-pack-whose-programs-are-not-installed.md)).

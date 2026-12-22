@@ -73,8 +73,19 @@ It then commits the three files, proposes and merges the commit on the city's fo
 `weforge-forge`, brings the running checkout to it and runs `gc import install`
 there. The copy is removed on every path out. The move's progress is kept in a
 state file written whole by rename, and a run that finds an unfinished move
-resumes it before reading anything else, so a proposal is never made twice and
-the pin never reads level with an install undone.
+resumes it before reading anything else, so the pin never reads level with an
+install undone.
+
+**A proposal that cannot merge** is not merged again and again. Resuming is for
+a merge that can still succeed. Where the default branch has moved so that the
+recorded proposal cannot fast-forward it, and the proposal still ends in the
+commit the factory made, the run deletes it and makes the move again from the
+branch as it now is; a rebase of the old commit was rejected, since the move is
+cheap to make afresh and its checks then run on what will be merged. Any other
+refusal, but those that only say not yet (the operator's merge, checks still
+running), and a proposal closed without a merge, is recorded in a task, mailed
+once and holds the head, and the proposal is left untouched, so the factory
+never replaces a commit it did not make.
 
 **Waiting and failure.** A run that waits records it in one task in the city's
 scope, which names the head, the installed commit and what differs, and mails

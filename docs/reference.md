@@ -259,7 +259,9 @@ installed on Babbie are the head of the default branch's, it moves the pin in
 checks the new pin before the move is proposed and merged through
 `weforge-forge`. When the programs differ, it waits and keeps one task labelled
 `weforge-pin` in the city's scope; when a check fails, the pin stays where it
-was and a task records that. A move that changes a formula, a prompt, a check or
+was and a task records that. A proposal of the move that the default branch has
+moved past is made again, and one the forge refuses for another reason, but the
+operator's merge, is recorded in a task and not merged again. A move that changes a formula, a prompt, a check or
 the worker role opens a `route-audit` task first. `gc weforge-method pin
 [--check]` shows why the pin is where it is ([help](../commands/pin/help.md)).
 `gc doctor` runs two checks of the city's state: `weforge-method:pin-level`

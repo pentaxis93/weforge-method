@@ -139,7 +139,8 @@ The pin follows the pack by itself. The `pin` order brings it level with the
 pack's head. Its calls on you are the city's tasks labelled `weforge-pin` and
 the route audit under Standing proofs: a `weforge-pin` waiting task means the
 programs are behind, and your part is the delivery procedure; a check-failed
-task means the pin is where it was.
+task means the pin is where it was; and a merge-refused task means the forge
+would not merge the move's proposal, which you read before closing the task.
 
 After `gc rig remove`, run `gc weforge-method close sweep`. It stops the rig's
 leftover store processes and removes what its work left under its worktrees

@@ -14,8 +14,9 @@ use std::process::{Child, Command, Output, Stdio};
 use serde_json::{Map, Value, json};
 use support::{Harness, Supervisor};
 use weforge_method::pin::{
-    check_failed_description, check_failed_title, mail_body, on_route, route_audit_description,
-    route_audit_title, waiting_description, waiting_title,
+    check_failed_description, check_failed_title, mail_body, merge_refused_description,
+    merge_refused_title, on_route, route_audit_description, route_audit_title, waiting_description,
+    waiting_title,
 };
 
 const DATE: &str = "2026-11-14T12:00:00+0000";
@@ -1818,4 +1819,438 @@ fn a_resumed_move_names_its_city_to_the_merge() {
     let merges = merges(&f);
     assert_eq!(merges.len(), 1, "{merges:?}");
     names_the_city(&f, &merges[0]);
+}
+
+// A proposal that cannot merge as it stands.
+
+/// A commit on the city forge's default branch that the running checkout does
+/// not hold, from a clone's side branch: `file` holding `text`.
+fn main_moves(f: &mut Fixture, file: &str, text: &str) -> String {
+    git(&f.city, &["checkout", "-q", "-b", "forge-main", "main"]);
+    fs::write(f.city.join(file), text).unwrap();
+    git(&f.city, &["add", file]);
+    git(&f.city, &["commit", "-q", "-m", "Main moves"]);
+    let commit = git(&f.city, &["rev-parse", "HEAD"]);
+    git(&f.city, &["checkout", "-q", "main"]);
+    commit
+}
+
+fn city_default(f: &mut Fixture, head: &str) {
+    let city = f.city.clone();
+    let answer = json!({"branch": "main", "head": head}).to_string();
+    f.forge_at(&city, &["default-branch"], &answer, 0);
+}
+
+/// `merge p1` in the city refused as `reason`.
+fn refuses_merge(f: &mut Fixture, reason: &str) {
+    let city = f.city.clone();
+    let city_arg = city.display().to_string();
+    f.forge_at(
+        &city,
+        &["merge", "p1", "--city", &city_arg],
+        &json!({"refused": reason}).to_string(),
+        3,
+    );
+}
+
+fn proposal_state(f: &mut Fixture, status: &str, head: &str, merged: Option<&str>) {
+    let city = f.city.clone();
+    let mut state = json!({"status": status, "head": head});
+    if let Some(merged) = merged {
+        state["merged_commit"] = json!(merged);
+    }
+    f.forge_at(&city, &["state", "p1"], &state.to_string(), 0);
+}
+
+fn deletes(f: &mut Fixture, stdout: &str, code: i64) {
+    let city = f.city.clone();
+    f.forge_at(&city, &["delete", "p1"], stdout, code);
+}
+
+/// The move's commit on `base`, made as the copy makes it.
+fn move_commit_on(f: &Fixture, base: &str) -> String {
+    let clone = f.root.join("remade");
+    git(
+        &f.root,
+        &["clone", "-q", f.city.to_str().unwrap(), "remade"],
+    );
+    git(&clone, &["checkout", "-q", "--detach", base]);
+    fs::write(clone.join("pack.toml"), f.pack_toml(&f.head)).unwrap();
+    fs::write(clone.join("city.toml"), f.city_toml(&f.head)).unwrap();
+    git(&clone, &["add", "pack.toml", "city.toml"]);
+    git(&clone, &["commit", "-q", "-m", &f.subject()]);
+    git(&clone, &["rev-parse", "HEAD"])
+}
+
+/// A recorded proposal `p1` made on the city's head, and main moved since.
+fn stale_proposal() -> (Fixture, String, String) {
+    let mut f = Fixture::with(BASE, DOCS, DOCS);
+    f.site();
+    f.tasks(json!([]));
+    let proposed = merged_move(&f);
+    write_progress(&f, "proposed", "", &proposed);
+    let moved = main_moves(&mut f, "other.txt", "another change");
+    (f, proposed, moved)
+}
+
+/// The answers of a move made again on `base`, proposed as `p2`.
+fn remakes(f: &mut Fixture, base: &str) -> String {
+    let commit = move_commit_on(f, base);
+    f.city_head = base.to_string();
+    f.move_calls(&commit, "p2");
+    commit
+}
+
+#[test]
+fn a_proposal_whose_target_moved_is_made_again_on_the_new_target() {
+    let (mut f, proposed, moved) = stale_proposal();
+    refuses_merge(&mut f, "target-moved");
+    proposal_state(&mut f, "open", &proposed, None);
+    city_default(&mut f, &moved);
+    deletes(&mut f, r#"{"announced": true}"#, 0);
+    let commit = remakes(&mut f, &moved);
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stdout(&output).contains("dropped: proposal p1, which the target moved past"),
+        "{}",
+        stdout(&output)
+    );
+    assert!(
+        stdout(&output).contains("moved: pin"),
+        "{}",
+        stdout(&output)
+    );
+    assert!(f.names().contains(&"forge city delete".to_string()));
+    assert_eq!(git(&f.city, &["rev-parse", "HEAD"]), commit);
+    assert_eq!(git(&f.city, &["rev-parse", "HEAD^"]), moved);
+    assert!(!f.progress_file().exists());
+}
+
+#[test]
+fn a_move_made_again_survives_a_proposal_that_cannot_be_deleted() {
+    let (mut f, proposed, moved) = stale_proposal();
+    refuses_merge(&mut f, "target-moved");
+    proposal_state(&mut f, "open", &proposed, None);
+    city_default(&mut f, &moved);
+    deletes(&mut f, r#"{"error": "no"}"#, 1);
+    let commit = remakes(&mut f, &moved);
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stdout(&output).contains("left: proposal p1 stays open"),
+        "{}",
+        stdout(&output)
+    );
+    assert_eq!(git(&f.city, &["rev-parse", "HEAD"]), commit);
+}
+
+/// The task and mail of a proposal the forge will not merge.
+fn holds(f: &mut Fixture, why: &str) {
+    let title = merge_refused_title(&f.head);
+    let description = merge_refused_description("p1", &f.head, why);
+    let metadata = json!({"weforge.pin.case": "merge-refused", "weforge.pin.head": f.head});
+    f.mails("merge-refused", &title);
+    f.gc(
+        &[
+            "bd",
+            "create",
+            "--title",
+            &title,
+            "--labels",
+            "weforge-pin",
+            "--description",
+            &description,
+            "--metadata",
+            &metadata.to_string(),
+            "--json",
+        ],
+        "{}",
+        0,
+    );
+}
+
+#[test]
+fn a_refused_proposal_whose_target_reads_unmoved_fails_once() {
+    let mut f = Fixture::with(BASE, DOCS, DOCS);
+    let proposed = merged_move(&f);
+    write_progress(&f, "proposed", "", &proposed);
+    refuses_merge(&mut f, "target-moved");
+    proposal_state(&mut f, "open", &proposed, None);
+    // The reading is stale: it still shows the proposal's own base.
+    let base = f.city_head.clone();
+    city_default(&mut f, &base);
+    holds(&mut f, "target-moved");
+    // The first run lists no task yet; after it, and at the second run, the
+    // task is there.
+    let task = f.task("t1", "merge-refused", &f.head.clone());
+    f.tasks(json!([task]));
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let said = stdout(&output);
+    assert!(
+        said.contains(&format!("failed: merge of p1 at {}", short(&f.head))),
+        "{said}"
+    );
+    assert!(
+        said.contains(&format!(
+            "held: the merge was refused at {}",
+            short(&f.head)
+        )),
+        "{said}"
+    );
+    assert!(!f.progress_file().exists());
+    assert_eq!(merges(&f).len(), 1);
+    assert!(!f.names().contains(&"forge city delete".to_string()));
+
+    let before = f.names().len();
+    let output = f.run(&[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(f.names()[before..], READS, "nothing is retried");
+}
+
+#[test]
+fn a_proposal_revised_by_another_is_left_as_it_is() {
+    let (mut f, _, moved) = stale_proposal();
+    let task = f.task("t1", "merge-refused", &f.head.clone());
+    f.answers.clear();
+    let head = f.head.clone();
+    f.forge_head(&head);
+    f.tasks(json!([task]));
+    refuses_merge(&mut f, "target-moved");
+    // The head is not the commit the factory made.
+    let theirs = "a".repeat(40);
+    proposal_state(&mut f, "open", &theirs, None);
+    city_default(&mut f, &moved);
+    holds(&mut f, "target-moved");
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let names = f.names();
+    assert!(
+        !names.contains(&"forge city delete".to_string()),
+        "{names:?}"
+    );
+    assert!(
+        !names.contains(&"forge copy propose".to_string()),
+        "{names:?}"
+    );
+    assert!(
+        names.contains(&"gc city mail send".to_string()),
+        "{names:?}"
+    );
+    assert!(!f.progress_file().exists());
+}
+
+#[test]
+fn another_s_revision_that_cannot_be_merged_on_a_moved_target_is_left() {
+    let mut f = Fixture::with(BASE, DOCS, DOCS);
+    let proposed = merged_move(&f);
+    write_progress(&f, "proposed", "", &proposed);
+    let moved = main_moves(&mut f, "other.txt", "another change");
+    // The checkout lacks their commit, so git fails the push with no refusal.
+    let city = f.city.clone();
+    let city_arg = city.display().to_string();
+    f.forge_at(
+        &city,
+        &["merge", "p1", "--city", &city_arg],
+        r#"{"error": "src refspec does not match any"}"#,
+        1,
+    );
+    proposal_state(&mut f, "open", &"a".repeat(40), None);
+    city_default(&mut f, &moved);
+    holds(&mut f, "target-moved");
+    let task = f.task("t1", "merge-refused", &f.head.clone());
+    f.tasks(json!([task]));
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(!f.names().contains(&"forge city delete".to_string()));
+    assert!(!f.progress_file().exists());
+}
+
+#[test]
+fn a_proposal_closed_by_another_is_not_retried() {
+    // Without the city's merge line the refusal says nothing of the status.
+    for refusal in ["archived", "operator-merge"] {
+        let mut f = Fixture::with(BASE, DOCS, DOCS);
+        let proposed = merged_move(&f);
+        write_progress(&f, "proposed", "", &proposed);
+        refuses_merge(&mut f, refusal);
+        proposal_state(&mut f, "archived", &proposed, None);
+        let base = f.city_head.clone();
+        city_default(&mut f, &base);
+        holds(&mut f, "archived");
+        let task = f.task("t1", "merge-refused", &f.head.clone());
+        f.tasks(json!([task]));
+
+        let output = f.run(&[]);
+
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        assert!(!f.progress_file().exists(), "{refusal}");
+    }
+}
+
+#[test]
+fn a_default_branch_that_cannot_be_read_decides_nothing() {
+    let mut f = Fixture::with(BASE, DOCS, DOCS);
+    let proposed = merged_move(&f);
+    write_progress(&f, "proposed", "", &proposed);
+    refuses_merge(&mut f, "target-moved");
+    proposal_state(&mut f, "open", &proposed, None);
+    let city = f.city.clone();
+    f.forge_at(&city, &["default-branch"], r#"{"error": "no node"}"#, 1);
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(f.progress_file().exists());
+    assert!(!f.names().contains(&"gc city mail send".to_string()));
+}
+
+#[test]
+fn a_proposal_merged_by_the_operator_is_finished() {
+    let mut f = Fixture::with(BASE, DOCS, DOCS);
+    let commit = merged_move(&f);
+    write_progress(&f, "proposed", "", &commit);
+    // Without the city's merge line the forge refuses whatever the status.
+    refuses_merge(&mut f, "operator-merge");
+    proposal_state(&mut f, "merged", &commit, Some(&commit));
+    city_default(&mut f, &commit);
+    f.gc(&["import", "install"], "", 0);
+    f.tasks(json!([]));
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(git(&f.city, &["rev-parse", "HEAD"]), commit);
+    assert!(!f.progress_file().exists());
+    // The operator's commit may be on the forge alone: the read fetches it
+    // before the checkout is brought to it.
+    assert_eq!(
+        f.names()[..4],
+        [
+            "forge city merge",
+            "forge city state",
+            "forge city default-branch",
+            "gc city import install",
+        ]
+    );
+}
+
+#[test]
+fn a_running_checkout_pulled_past_the_merged_commit_finishes_the_move() {
+    let mut f = Fixture::with(BASE, DOCS, DOCS);
+    let commit = merged_move(&f);
+    write_progress(&f, "merged", &commit, &commit);
+    // Main went on after the merge, and someone brought the checkout to it.
+    git(&f.city, &["merge", "-q", "--ff-only", &commit]);
+    fs::write(f.city.join("other.txt"), "later").unwrap();
+    git(&f.city, &["add", "other.txt"]);
+    git(&f.city, &["commit", "-q", "-m", "Main goes on"]);
+    let ahead = git(&f.city, &["rev-parse", "HEAD"]);
+    f.gc(&["import", "install"], "", 0);
+    f.tasks(json!([]));
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(git(&f.city, &["rev-parse", "HEAD"]), ahead);
+    assert!(!f.progress_file().exists());
+}
+
+#[test]
+fn a_proposal_that_waits_for_the_operator_or_failed_to_merge_is_kept() {
+    for (reason, code, answer) in [
+        ("operator-merge", 3, json!({"refused": "operator-merge"})),
+        ("ci-pending", 3, json!({"refused": "ci-pending"})),
+        ("an error", 1, json!({"error": "no network"})),
+    ] {
+        let mut f = Fixture::with(BASE, DOCS, DOCS);
+        let proposed = merged_move(&f);
+        write_progress(&f, "proposed", "", &proposed);
+        let city = f.city.clone();
+        let city_arg = city.display().to_string();
+        f.forge_at(
+            &city,
+            &["merge", "p1", "--city", &city_arg],
+            &answer.to_string(),
+            code,
+        );
+        proposal_state(&mut f, "open", &proposed, None);
+        let base = f.city_head.clone();
+        city_default(&mut f, &base);
+
+        let output = f.run(&[]);
+
+        assert_eq!(
+            output.status.code(),
+            Some(1),
+            "{reason}: {}",
+            stderr(&output)
+        );
+        assert!(f.progress_file().exists(), "{reason}");
+        for call in ["forge city delete", "gc city mail send"] {
+            assert!(!f.names().contains(&call.to_string()), "{reason}: {call}");
+        }
+    }
+}
+
+#[test]
+fn an_install_that_fails_on_a_move_already_made_is_finished_later() {
+    let (f, _) = moved_by_hand(1);
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(
+        f.progress_file().exists(),
+        "the install is still to be made"
+    );
+}
+
+/// The city's `moved_by_hand` target holds the move already; `install` is how
+/// the running city's install ends.
+fn moved_by_hand(install: i64) -> (Fixture, String) {
+    let mut f = Fixture::with(BASE, DOCS, DOCS);
+    f.site();
+    f.tasks(json!([]));
+    let proposed = merged_move(&f);
+    write_progress(&f, "proposed", "", &proposed);
+    // Someone else moved the pin on main.
+    git(&f.city, &["checkout", "-q", "-b", "forge-main", "main"]);
+    f.write_city(&f.head);
+    git(&f.city, &["add", "pack.toml", "city.toml", "packs.lock"]);
+    git(&f.city, &["commit", "-q", "-m", "Move the pin by hand"]);
+    let moved = git(&f.city, &["rev-parse", "HEAD"]);
+    git(&f.city, &["checkout", "-q", "main"]);
+    refuses_merge(&mut f, "target-moved");
+    proposal_state(&mut f, "open", &proposed, None);
+    city_default(&mut f, &moved);
+    deletes(&mut f, r#"{"announced": true}"#, 0);
+    city_default(&mut f, &moved);
+    let copy = f.copy();
+    f.checks(&copy, None);
+    f.gc(&["import", "install"], "", install);
+    (f, moved)
+}
+
+#[test]
+fn a_new_target_that_already_holds_the_move_is_brought_in_unproposed() {
+    let (f, moved) = moved_by_hand(0);
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(!f.names().contains(&"forge copy propose".to_string()));
+    assert_eq!(git(&f.city, &["rev-parse", "HEAD"]), moved);
+    assert!(!f.progress_file().exists());
 }

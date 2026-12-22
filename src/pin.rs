@@ -9,9 +9,14 @@
 //! the pin through a scratch copy of the city. The programs differ: the run
 //! waits, with one task and one mail. A build that prints no commit differs.
 //!
+//! A move left at its proposal is merged by the next run. A proposal that does
+//! not merge because the target moved past it is made again on the new target;
+//! one the forge refuses for good, which is any reason but the operator's merge
+//! and checks still running, is told once and held, never merged again.
+//!
 //! Its lines, one each on standard output: `level:`, `waiting:`, `moved:`,
-//! `failed:`, `held:`, `opened:`, `blocked:` and `left:`; with `--check`,
-//! `behind:` and `recorded:` or `unrecorded:`.
+//! `dropped:`, `failed:`, `held:`, `opened:`, `blocked:` and `left:`; with
+//! `--check`, `behind:` and `recorded:` or `unrecorded:`.
 //!
 //! Exit 0 done or level; 1 a command failed (with `--check`, the pin is not
 //! level); 2 refused (with `--check`, the commits could not be read).
@@ -183,8 +188,9 @@ fn pin(args: &Args, env: &Env) -> Result<i32, Stop> {
     if args.check {
         return check(&ctx, unfinished.as_ref());
     }
-    if let Some(progress) = unfinished {
-        resume(&ctx, progress)?;
+    if let Some(progress) = unfinished
+        && resume(&ctx, progress)?
+    {
         apply_policy(&ctx);
     }
 
@@ -202,9 +208,14 @@ fn pin(args: &Args, env: &Env) -> Result<i32, Stop> {
         close_waiting(&ctx, &tasks, &head12, "already the head", &overrides)?;
         return Ok(0);
     }
-    if find(&tasks, "check-failed", &commits.head).is_some() {
-        say(&format!("held: the check failed at {head12}"));
-        return Ok(0);
+    for (case, why) in [
+        ("check-failed", "the check failed"),
+        ("merge-refused", "the merge was refused"),
+    ] {
+        if find(&tasks, case, &commits.head).is_some() {
+            say(&format!("held: {why} at {head12}"));
+            return Ok(0);
+        }
     }
     match move_pin(&ctx, &commits, &tasks, &overrides)? {
         Move::Moved => {
@@ -443,6 +454,25 @@ pub fn check_failed_description(check: &str, head: &str, output: &str) -> String
     format!(
         "The check `{check}` failed in the scratch copy for weforge-method {}. \
          The pin did not move. Its last lines:\n\n{tail}",
+        short(head)
+    )
+}
+
+/// The title of the task that records a proposal the forge will not merge.
+pub fn merge_refused_title(head: &str) -> String {
+    format!(
+        "weforge: the pin's proposal was refused at weforge-method {}",
+        short(head)
+    )
+}
+
+/// What the merge-refused task says: the proposal and the forge's reason.
+pub fn merge_refused_description(proposal: &str, head: &str, reason: &str) -> String {
+    format!(
+        "The forge refused to merge the pin's proposal {proposal} for weforge-method {} \
+         as {reason}, and the move cannot be made again by itself. The pin did not move and \
+         the proposal was left as it is. Look at it; close this task for the pin to try this \
+         head again.",
         short(head)
     )
 }
@@ -700,8 +730,9 @@ fn clear_progress(ctx: &Ctx) -> Result<(), Stop> {
 
 /// Finish a move an earlier run left: merge an open proposal, bring the
 /// running checkout to the merged commit, install in the running city, and
-/// only then clear the record.
-fn resume(ctx: &Ctx, mut progress: Progress) -> Result<(), Stop> {
+/// only then clear the record. `false` when the proposal cannot merge and its
+/// record was dropped instead, so that the run goes on.
+fn resume(ctx: &Ctx, mut progress: Progress) -> Result<bool, Stop> {
     let file = ctx.state_file();
     let refuse = |why: &str| Stop::Refused(format!("{}: {why}; look at it", file.display()));
     match progress.step.as_str() {
@@ -716,20 +747,14 @@ fn resume(ctx: &Ctx, mut progress: Progress) -> Result<(), Stop> {
         }
     }
     if progress.step == "proposed" {
-        // A run by hand may have no `GC_CITY`, so the merge is told its city.
-        let merged = forge(
-            ctx.env,
-            &ctx.city,
-            &[
-                OsStr::new("merge"),
-                OsStr::new(&progress.proposal),
-                OsStr::new("--city"),
-                ctx.city.as_os_str(),
-            ],
-        )?;
-        progress.merged_commit = text(&merged, "merged_commit")
-            .ok_or_else(|| Stop::Failed("the forge named no merged commit".into()))?
-            .to_string();
+        progress.merged_commit = match merge(ctx, &progress.proposal) {
+            Ok(commit) => commit,
+            Err(unmerged) => match settle(ctx, &progress, unmerged.refused.as_deref())? {
+                Settled::Merged(commit) => commit,
+                Settled::Dropped => return Ok(false),
+                Settled::Kept => return Err(unmerged.error),
+            },
+        };
         progress.step = "merged".into();
         write_progress(ctx, &progress)?;
     }
@@ -744,6 +769,151 @@ fn resume(ctx: &Ctx, mut progress: Progress) -> Result<(), Stop> {
     clear_progress(ctx)?;
     say(&format!(
         "moved: resumed the move to {}",
+        short(&progress.head)
+    ));
+    Ok(true)
+}
+
+/// Why `weforge-forge merge` gave no merged commit.
+struct Unmerged {
+    /// The forge's refusal, when it was one.
+    refused: Option<String>,
+    error: Stop,
+}
+
+/// Merge the recorded proposal and read the merged commit.
+fn merge(ctx: &Ctx, proposal: &str) -> Result<String, Unmerged> {
+    let failed = |error| Unmerged {
+        refused: None,
+        error,
+    };
+    // A run by hand may have no `GC_CITY`, so the merge is told its city.
+    let args = argv!["--repo", &ctx.city, "merge", proposal, "--city", &ctx.city];
+    // Exit 3 is the forge's refusal, with its reason.
+    let output = call(ctx.env, &ctx.city, "weforge-forge", &args, &[3]).map_err(failed)?;
+    let answer: Value = serde_json::from_str(&output.stdout)
+        .map_err(|error| failed(Stop::Failed(format!("weforge-forge: {error}"))))?;
+    if output.status == 3 {
+        return Err(Unmerged {
+            refused: text(&answer, "refused").map(str::to_string),
+            error: Stop::Failed(format!("weforge-forge exited 3: {}", output.stdout.trim())),
+        });
+    }
+    text(&answer, "merged_commit")
+        .map(str::to_string)
+        .ok_or_else(|| failed(Stop::Failed("the forge named no merged commit".into())))
+}
+
+/// What a recorded proposal that did not merge calls for.
+enum Settled {
+    /// The forge holds it merged: finish the move.
+    Merged(String),
+    /// Its record is dropped: the run goes on.
+    Dropped,
+    /// Nothing is decided: the next run tries the merge again.
+    Kept,
+}
+
+/// Read why the recorded proposal did not merge. One the forge holds merged is
+/// finished, and one closed without a merge is held. An open one the default
+/// branch has moved past, still ending in the factory's own commit, is deleted,
+/// and the run makes the move again. Any other that cannot merge is told once
+/// and holds the head; the proposal is left as it is, since it may hold a
+/// commit the factory did not make. A reading that fails decides nothing.
+fn settle(ctx: &Ctx, progress: &Progress, refused: Option<&str>) -> Result<Settled, Stop> {
+    let proposal = OsStr::new(&progress.proposal);
+    let Ok(state) = forge(ctx.env, &ctx.city, &[OsStr::new("state"), proposal]) else {
+        return Ok(Settled::Kept);
+    };
+    let held = |reason: &str| hold(ctx, progress, reason).map(|()| Settled::Dropped);
+    match text(&state, "status").unwrap_or_default() {
+        "open" => {}
+        // The operator's merge: the forge's `merge` refuses it all the same.
+        // Reading the default branch brings the merged commit into the city.
+        "merged" => {
+            let fetched = default_head(ctx).is_ok();
+            return Ok(match text(&state, "merged_commit") {
+                Some(commit) if fetched => Settled::Merged(commit.to_string()),
+                _ => Settled::Kept,
+            });
+        }
+        "" => return Ok(Settled::Kept),
+        closed => return held(closed),
+    }
+    let Ok(moved) = target_moved(ctx, &progress.city_commit) else {
+        return Ok(Settled::Kept);
+    };
+    let ours = text(&state, "head") == Some(progress.city_commit.as_str());
+    if moved && ours {
+        // The record goes first: a deleted proposal it still named would be
+        // merged, and fail, in every later run.
+        clear_progress(ctx)?;
+        say(&format!(
+            "dropped: proposal {}, which the target moved past",
+            progress.proposal
+        ));
+        if let Err(error) = forge(ctx.env, &ctx.city, &[OsStr::new("delete"), proposal]) {
+            say(&format!(
+                "left: proposal {} stays open: {error}",
+                progress.proposal
+            ));
+        }
+        return Ok(Settled::Dropped);
+    }
+    match refused {
+        // Refusals that say not yet: the operator's merge, checks still running.
+        Some("operator-merge" | "ci-pending") => Ok(Settled::Kept),
+        Some(reason) => held(reason),
+        // Another's head that the checkout lacks fails in git, unrefused.
+        None if moved => held("target-moved"),
+        None => Ok(Settled::Kept),
+    }
+}
+
+/// The head of the city's default branch on the forge, fetched into the city.
+fn default_head(ctx: &Ctx) -> Result<String, Stop> {
+    let answer = forge(ctx.env, &ctx.city, &[OsStr::new("default-branch")])?;
+    text(&answer, "head")
+        .map(str::to_string)
+        .ok_or_else(|| Stop::Failed("the city's default branch has no head".into()))
+}
+
+/// Whether the default branch holds a commit `proposed` lacks and lacks
+/// `proposed` itself, so that it cannot be fast-forwarded to it.
+fn target_moved(ctx: &Ctx, proposed: &str) -> Result<bool, Stop> {
+    let head = default_head(ctx)?;
+    let holds = |ancestor: &str, descendant: &str| {
+        let rest = [
+            OsStr::new("merge-base"),
+            OsStr::new("--is-ancestor"),
+            OsStr::new(ancestor),
+            OsStr::new(descendant),
+        ];
+        // Exit 1 says no; a commit the checkout lacks is an error.
+        git(ctx.env, &ctx.city, &rest, &[1]).map(|output| output.status == 0)
+    };
+    Ok(!holds(&head, proposed)? && !holds(proposed, &head)?)
+}
+
+/// The forge will not merge the proposal and the move cannot be made again:
+/// mail once, hold the head in a task and drop the record. The mail goes first,
+/// since its key sends it once however often this is tried, and the record is
+/// dropped only after both.
+fn hold(ctx: &Ctx, progress: &Progress, reason: &str) -> Result<(), Stop> {
+    let title = merge_refused_title(&progress.head);
+    let description = merge_refused_description(&progress.proposal, &progress.head, reason);
+    mail(ctx, "merge-refused", &progress.head, &title)?;
+    create_task(
+        ctx,
+        &title,
+        &description,
+        json!({"weforge.pin.case": "merge-refused", "weforge.pin.head": progress.head}),
+        None,
+    )?;
+    clear_progress(ctx)?;
+    say(&format!(
+        "failed: merge of {} at {}: {reason}",
+        progress.proposal,
         short(&progress.head)
     ));
     Ok(())
@@ -781,8 +951,13 @@ fn fast_forward(env: &Env, repo: &Path, branch: &str, commit: &str) -> Result<()
     crate::close::merge_ff_only(env, repo, commit)
 }
 
-/// `fast_forward` of the running city, a failure of the move.
+/// `fast_forward` of the running city, a failure of the move. A checkout that
+/// already holds `commit`, pulled past it, is there: failing it would fail
+/// every later run.
 fn bring_level(ctx: &Ctx, branch: &str, commit: &str) -> Result<(), Stop> {
+    if crate::close::is_ancestor(ctx.env, &ctx.city, commit, "HEAD") {
+        return Ok(());
+    }
     fast_forward(ctx.env, &ctx.city, branch, commit).map_err(|reason| {
         Stop::Failed(format!(
             "the running checkout {} cannot move to {}: {reason}",
@@ -964,6 +1139,27 @@ fn in_copy(
         .collect();
     add.extend(files.iter().map(OsStr::new));
     git(ctx.env, copy, &add, &[])?;
+    let staged = ["diff", "--cached", "--quiet"].map(OsStr::new);
+    if git(ctx.env, copy, &staged, &[1])?.status == 0 {
+        // The default branch already holds the move, made by another since the
+        // running checkout was brought level: there is nothing to propose.
+        // Recorded as a merged move is, so that a later run finishes it.
+        let mut progress = Progress {
+            head: commits.head.clone(),
+            branch: city_branch.to_string(),
+            city_commit: base.to_string(),
+            proposal: String::new(),
+            merged_commit: base.to_string(),
+            step: "merged".into(),
+        };
+        write_progress(ctx, &progress)?;
+        bring_level(ctx, city_branch, base)?;
+        progress.step = "level".into();
+        write_progress(ctx, &progress)?;
+        install_in_city(ctx)?;
+        clear_progress(ctx)?;
+        return Ok(Inside::Done);
+    }
     git(
         ctx.env,
         copy,

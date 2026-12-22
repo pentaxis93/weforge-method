@@ -36,7 +36,7 @@ moves the pin where it is not the head and closes the task.
 
 It first finishes a move an earlier run left (`pin.json` in the pack's own
 directory for the city, `<city>/.gc/runtime/packs/weforge-method`, which the
-move leaves in place). Then it fast-forwards the import checkout's default branch to the head,
+move leaves in place), as [below](#a-proposal-that-did-not-merge). Then it fast-forwards the import checkout's default branch to the head,
 makes a scratch copy of the city with each rig bound to an empty directory,
 rewrites the `version` of the WeForge packs' imports in the copy, runs
 `gc import install`, `gc lint` and `gc doctor` with the two `formulas-win`
@@ -52,7 +52,35 @@ in a city of today's shape it does not. A failed `apply` does not undo the
 move: the run says so and the `policy` check reports the fragment (a warning, or a failure where it
 names an agent the new pack lacks) until `gc weforge-method policy apply` is
 run. A failed check records a task and
-mails once; the next runs leave that head alone while the task is open.
+mails once; the next runs leave that head alone while the task is open. Where
+the city's default branch already holds the move, made by another since the
+running checkout was brought level, there is nothing to propose: the run
+brings the checkout to that branch and installs.
+
+## A proposal that did not merge
+
+A move left after its merge is finished; a running checkout that was since
+brought past the merged commit counts as brought to it. A move left at its
+proposal is merged by the next run. When that merge does not
+succeed, the run reads the proposal and the city's default branch:
+
+- A proposal the forge holds merged, by the operator, is finished: the checkout
+  is brought to the merged commit.
+- A proposal closed without a merge, archived or made a draft, records one
+  `merge-refused` task, as below.
+- An open proposal whose head is still the factory's commit, on a default
+  branch it can no longer fast-forward, is deleted, and the run makes the move
+  again from that branch. A proposal that cannot be deleted stays open and is
+  said (`left:`).
+- Any other refusal but `operator-merge` and `ci-pending`, which say not yet,
+  and any failed merge of another's revision on a branch that moved, records one `merge-refused` task and
+  mails once, leaves the proposal as it is, and leaves that head alone while
+  the task is open. So a proposal revised by someone else is never replaced,
+  and a `target-moved` refusal the branch's reading does not bear out is not
+  tried again.
+- Otherwise (a proposal waiting for the operator or for its checks, a merge
+  that failed with no refusal, or a proposal or branch that could not be read) the record is kept
+  and the next run tries again.
 
 ## Output
 
@@ -63,10 +91,14 @@ level: pin <12 hex> is the head
 waiting: programs <12 hex> differ from the head <12 hex> in <paths>
 moved: pin <12 hex>..<12 hex>
 moved: resumed the move to <12 hex>
+dropped: proposal <id>, which the target moved past
+failed: merge of <id> at <12 hex>: <reason>
+left: proposal <id> stays open: <reason>
 policy: applied
 policy: apply failed: <reason>
 failed: <check> at <12 hex>
 held: the check failed at <12 hex>
+held: the merge was refused at <12 hex>
 opened: route-audit for <12 hex>
 blocked: <checkout>: <reason>
 left: override <order> sets PATH

@@ -799,6 +799,10 @@ pub(crate) fn lock(dir: &Path) -> Result<File, String> {
     lock_named(dir, "routes")
 }
 
+/// How [`lock_named`]'s error ends where another held the lock for its whole
+/// wait, which is no fault of the lock.
+pub(crate) const HELD: &str = "lock was not available in 30 seconds";
+
 /// Take the exclusive lock `<name>.lock` in `dir`, creating `dir` if need be,
 /// and wait up to 30 seconds for it. The messages carry the name, so each
 /// record keeps its own lock and says which one failed.
@@ -830,7 +834,7 @@ pub(crate) fn lock_named(dir: &Path, name: &str) -> Result<File, String> {
         }
         let left = deadline.saturating_duration_since(Instant::now());
         if left.is_zero() {
-            return Err(format!("{name} lock was not available in 30 seconds"));
+            return Err(format!("{name} {HELD}"));
         }
         thread::sleep(Duration::from_millis(50).min(left));
     }

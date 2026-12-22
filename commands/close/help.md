@@ -339,16 +339,22 @@ it (the process table is `/proc`, or the directory `WEFORGE_CLOSE_PROC` names).
 
 A sweep runs for minutes, and a hand may start meanwhile. So just before it
 removes a worktree or a directory under a worktrees directory it looks again,
-and leaves one that a session now open names, reading the sessions again each
-time; one that a process works in (`a process works in it`); and a worktree
-made since the sweep began (`it was made during this sweep`). A closed hand's
-worktree, another worktree and a directory that no longer hold what they were
-judged by are left too (`it changed during this sweep`). Before a hand's
-worktree it also takes, in a city whose `capacity.toml` holds `[policy]`, the
-lock `gc weforge-method hand` holds while it makes the worktree and starts the
-session, and holds it through the removal; where it cannot have the lock, in 30
-seconds or at all, it leaves the worktree (`its start lock could not be taken`)
-and that step fails. A dry run takes no lock and reads once.
+reading the sessions and the open beads of the city and of the rig anew, and
+leaves one that a session or a bead now names; one that a process works in
+(`a process works in it`); a worktree made since the sweep began (`it was made
+during this sweep`); a directory with no `.git` changed since then, and a
+closed hand's worktree, another worktree or a directory that no longer holds
+what it was judged by (`it changed during this sweep`). What it cannot read
+again it leaves, and that step fails. One another removed meanwhile is `gone:`.
+
+Before a worktree or directory named as a hand's it also takes, in a city whose
+`capacity.toml` holds `[policy]`, the locks `gc weforge-method hand` holds
+while it makes the worktree and starts the session, the city's hand of that
+name and the rig's, and holds them through the removal. A lock still held after
+30 seconds, as by a close watching its hand, leaves the worktree or directory
+(`its hand is starting or closing`); one that cannot be taken at all leaves it
+too (`its start lock could not be taken`), and that step fails. A dry run takes
+no lock and reads the sessions and beads once.
 
 It lists as `left:` a local
 branch, a forge branch and a worktree holding unmerged work, a checkout it

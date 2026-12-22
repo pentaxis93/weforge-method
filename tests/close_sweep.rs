@@ -95,6 +95,10 @@ struct Fixture {
     sessions: Vec<Value>,
     /// The sessions a later read gives, where they are not the first's.
     later_sessions: Option<Vec<Value>>,
+    /// The rig's and the city's open beads a later read gives, where they are
+    /// not the first's.
+    later_open: Option<Vec<Value>>,
+    later_city_open: Vec<Value>,
     forge_branches: Vec<Value>,
     answers: Map<String, Value>,
     env: HashMap<String, String>,
@@ -146,6 +150,8 @@ impl Fixture {
             open: Vec::new(),
             sessions: Vec::new(),
             later_sessions: None,
+            later_open: None,
+            later_city_open: Vec::new(),
             forge_branches: Vec::new(),
             answers: Map::new(),
             env: HashMap::new(),
@@ -354,35 +360,27 @@ impl Fixture {
             &builds,
             0,
         );
+        // Each scope's open beads are read once with the rest, and again
+        // just before each removal, as the sessions are.
+        let list = [
+            "list",
+            "--json",
+            "-n",
+            "0",
+            "--status",
+            "open,in_progress,blocked",
+        ];
+        let rig_list: Vec<&str> = ["bd", "--rig", RIG].into_iter().chain(list).collect();
+        let city_list: Vec<&str> = ["bd"].into_iter().chain(list).collect();
         let open = Value::Array(self.open.clone()).to_string();
-        self.gc(
-            &[
-                "bd",
-                "--rig",
-                RIG,
-                "list",
-                "--json",
-                "-n",
-                "0",
-                "--status",
-                "open,in_progress,blocked",
-            ],
-            &open,
-            0,
-        );
-        self.gc(
-            &[
-                "bd",
-                "list",
-                "--json",
-                "-n",
-                "0",
-                "--status",
-                "open,in_progress,blocked",
-            ],
-            "[]",
-            0,
-        );
+        self.gc(&rig_list, &open, 0);
+        self.gc(&city_list, "[]", 0);
+        let later = Value::Array(self.later_open.as_ref().unwrap_or(&self.open).clone());
+        let later_city = Value::Array(self.later_city_open.clone()).to_string();
+        for _ in 0..16 {
+            self.gc(&rig_list, &later.to_string(), 0);
+            self.gc(&city_list, &later_city, 0);
+        }
         // The rig's default branch is read once for the sweep, which a build's
         // steps take for the checkout they bring level; a second answer, for a
         // build in another repository, is harmless where unused.
@@ -2720,4 +2718,162 @@ fn a_start_lock_that_cannot_be_taken_fails_the_sweep() {
         stderr(&output)
     );
     assert!(hand.exists());
+}
+
+/// The lock `gc weforge-method hand` holds for `alias` while it makes the
+/// worktree and starts the session, held until it is dropped or unlocked.
+fn hold_start_lock(f: &Fixture, alias: &str) -> fs::File {
+    fs::write(
+        f.city.join("capacity.toml"),
+        include_str!("fixtures/close/capacity.toml"),
+    )
+    .unwrap();
+    let dir = f.city.join("state/hand-sessions").join(alias);
+    fs::create_dir_all(&dir).unwrap();
+    let lock = fs::File::create(dir.join("session.lock")).unwrap();
+    // SAFETY: the file owns the descriptor for the call.
+    assert_eq!(unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX) }, 0);
+    lock
+}
+
+#[test]
+fn a_rig_hand_s_directory_waits_for_the_rig_hand_s_start() {
+    let mut f = Fixture::base();
+    let litter = f.worktrees.join("weforge-method.starting-hand");
+    fs::create_dir_all(litter.join(".gc")).unwrap();
+    let lock = hold_start_lock(&f, "rig/weforge-method.starting-hand");
+    f.reads();
+    f.closing_calls();
+
+    let output = thread::scope(|scope| {
+        let sweep = scope.spawn(|| f.run(&["sweep"]));
+        thread::sleep(Duration::from_secs(3));
+        assert!(litter.exists(), "removed while its hand was starting");
+        assert!(!sweep.is_finished(), "the sweep did not wait");
+        drop(lock);
+        sweep.join().unwrap()
+    });
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    line_at(
+        &stdout(&output),
+        &format!("removed: directory {}", litter.display()),
+    );
+}
+
+#[test]
+fn a_hand_that_keeps_its_start_lock_is_left_and_the_sweep_passes() {
+    let mut f = Fixture::base();
+    let hand = f.hand("closing-hand");
+    f.no_task_in(&hand);
+    // A close watches under the lock for minutes.
+    let _lock = hold_start_lock(&f, "rig/weforge-method.closing-hand");
+    f.reads();
+    f.closing_calls();
+
+    let output = f.run(&["sweep"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    line_at(
+        &stdout(&output),
+        &format!(
+            "left: worktree {}: its hand is starting or closing",
+            hand.display()
+        ),
+    );
+    assert!(hand.exists());
+}
+
+#[test]
+fn a_directory_made_while_the_sweep_runs_is_left() {
+    let mut f = Fixture::base();
+    let other = f.worktree("other-wt", None);
+    f.no_task_in(&other);
+    f.reads();
+    f.closing_calls();
+    let fresh = f.worktrees.join("fresh-directory");
+
+    let output = f.sweep_with_the_late_look_slow(|_| {
+        fs::create_dir_all(fresh.join(".gc")).unwrap();
+    });
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    line_at(
+        &stdout(&output),
+        &format!(
+            "left: directory {}: it changed during this sweep",
+            fresh.display()
+        ),
+    );
+    assert!(fresh.exists());
+}
+
+#[test]
+fn a_worktree_that_cannot_be_asked_again_fails_the_sweep() {
+    let mut f = Fixture::base();
+    let broken = f.worktree("broken-wt", None);
+    f.no_task_in(&broken);
+    f.reads();
+    f.closing_calls();
+
+    let output = f.sweep_with_the_late_look_slow(|_| {
+        fs::write(broken.join(".git"), "gitdir: /nowhere\n").unwrap();
+    });
+
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    line_at(
+        &stdout(&output),
+        &format!(
+            "left: worktree {}: it could not be read again",
+            broken.display()
+        ),
+    );
+    assert!(broken.exists());
+}
+
+#[test]
+fn a_worktree_removed_by_another_while_the_sweep_looks_is_gone() {
+    let mut f = Fixture::base();
+    let taken = f.worktree("taken-wt", None);
+    f.no_task_in(&taken);
+    f.reads();
+    f.closing_calls();
+
+    let output = f.sweep_with_the_late_look_slow(|f| {
+        git(&f.repo, &["worktree", "remove", taken.to_str().unwrap()]);
+    });
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    line_at(
+        &stdout(&output),
+        &format!("gone: worktree {}", taken.display()),
+    );
+}
+
+#[test]
+fn a_bead_that_claims_a_worktree_after_the_first_read_keeps_it() {
+    let mut f = Fixture::base();
+    // One is claimed in the rig's store, one in the city's.
+    let hand = f.hand("claimed-late");
+    let plain = f.worktree("plain-wt", None);
+    f.later_open = Some(vec![json!({"id": "t1", "status": "in_progress",
+        "metadata": {"gc.work_dir": hand.display().to_string()}})]);
+    f.later_city_open = vec![json!({"id": "c1", "status": "open",
+        "metadata": {"work_dir": plain.display().to_string()}})];
+    f.no_task_in(&hand);
+    f.no_task_in(&plain);
+    f.reads();
+    f.closing_calls();
+
+    let output = f.run(&["sweep"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    for path in [&hand, &plain] {
+        line_at(
+            &lines,
+            &format!("left: worktree {}: an open task names it", path.display()),
+        );
+        assert!(path.exists(), "{}", path.display());
+    }
 }

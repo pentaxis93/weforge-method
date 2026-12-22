@@ -27,8 +27,8 @@
 //! an open bead names or that a process works in, or anything holding a commit
 //! the default branch does not hold, and says what it left. A sweep runs for
 //! minutes, so just before each removal of a worktree or directory it reads
-//! the sessions and the processes again, and asks again what it judged of the
-//! tree; it leaves a worktree made since it began.
+//! the sessions, the open beads and the processes again, and asks again what
+//! it judged of the tree; it leaves what was made since it began.
 //! No step deletes a ref under `refs/weforge/replaced/`: such a ref keeps
 //! history an owner's merge replaced, and is the Mayor's to delete.
 //!
@@ -45,6 +45,7 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::fmt::Display;
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -57,6 +58,7 @@ use super::{
     list_worktrees, listed_worktrees, meta, real, remove_linked_worktree, remove_parked_refs, say,
     short, text,
 };
+use crate::capacity::routes;
 use crate::capacity::table::{self, Shape};
 use crate::hand::Stop;
 use crate::litter::{LITTER, only_litter};
@@ -102,6 +104,12 @@ struct Repo {
     branches: Result<Vec<(String, String)>, String>,
 }
 
+/// The listing of a scope's open beads.
+const OPEN_BEADS: [&str; 6] = ["list", "--json", "-n", "0", "--status", Busy::OPEN_TASKS];
+
+/// Why a path another removed while the sweep looked stays out of its acts.
+const GONE: &str = "it is gone";
+
 /// An open bead that records a merge: a part left open by `close build`.
 struct OpenPart {
     rig: String,
@@ -117,8 +125,8 @@ struct Sweep<'a> {
     handled: Handled,
     failed: Cell<bool>,
     repos: Vec<Repo>,
-    /// The worktrees directories, by real path.
-    roots: Vec<PathBuf>,
+    /// The worktrees directories, by real path, each with its rig.
+    roots: Vec<(PathBuf, Option<String>)>,
     /// The city's path and the paths `rig list` gives, by real path: the scopes
     /// whose store processes are rightly running.
     scopes: Vec<PathBuf>,
@@ -280,13 +288,13 @@ impl Sweep<'_> {
             };
             self.repos
                 .push(Repo::new(Some(name.to_string()), path, true));
-            self.add_root(&Path::new(path).join("worktrees"));
+            self.add_root(&Path::new(path).join("worktrees"), Some(name));
         }
         let city = self.city.clone();
         self.scopes.push(real(&city));
         self.repos
             .push(Repo::new(None, &city.to_string_lossy(), true));
-        self.add_root(&city.join(".gc/worktrees"));
+        self.add_root(&city.join(".gc/worktrees"), None);
         self.find_foreign_repositories();
 
         match workspace::scratch(self.env) {
@@ -304,16 +312,9 @@ impl Sweep<'_> {
             if !seen.insert(rig.clone()) {
                 continue;
             }
-            let beads = self.store(rig.as_deref()).bd_json(&[
-                "list",
-                "--json",
-                "-n",
-                "0",
-                "--status",
-                Busy::OPEN_TASKS,
-            ])?;
+            let beads = self.store(rig.as_deref()).bd_json(&OPEN_BEADS)?;
             self.busy.add_tasks(&beads, |_| false);
-            self.add_claims(&beads);
+            add_claims(&mut self.busy, &beads);
             self.add_live(&beads);
             if self.scratch.is_some() {
                 let epics = self.store(rig.as_deref()).bd_json(&[
@@ -366,16 +367,6 @@ impl Sweep<'_> {
         Ok(())
     }
 
-    /// Add where the open beads of `list` were claimed: a claim records its
-    /// session's directory as `gc.work_dir`.
-    fn add_claims(&mut self, list: &Value) {
-        for bead in list.as_array().into_iter().flatten() {
-            if let Some(dir) = meta(bead, "gc.work_dir") {
-                self.busy.tasks.insert(real(Path::new(dir)));
-            }
-        }
-    }
-
     /// Record the slugs that the epics of `list` (`bd list --json`) carry, and
     /// whether each epic is closed. Only a label of a slug's shape is a slug
     /// ([`is_slug`]), so neither `member:<repo>` nor a one-word label is.
@@ -418,12 +409,12 @@ impl Sweep<'_> {
         }
     }
 
-    fn add_root(&mut self, root: &Path) {
+    fn add_root(&mut self, root: &Path, rig: Option<&str>) {
         if let Ok(root) = fs::canonicalize(root)
             && root.is_dir()
-            && !self.roots.contains(&root)
+            && !self.roots.iter().any(|(known, _)| *known == root)
         {
-            self.roots.push(root);
+            self.roots.push((root, rig.map(String::from)));
         }
     }
 
@@ -500,7 +491,7 @@ impl Sweep<'_> {
         let path = real(path);
         self.roots
             .iter()
-            .any(|root| path != *root && path.starts_with(root))
+            .any(|(root, _)| path != *root && path.starts_with(root))
     }
 
     /// Why a worktree or directory must not be removed whatever else holds, if
@@ -510,27 +501,27 @@ impl Sweep<'_> {
     }
 
     /// Why `path`, which a rule would remove, must stay for what is true of
-    /// it now: a session opened since the sweep began names it, `still` finds
-    /// that what the rule judged no longer holds, a process works in it, or it
-    /// was made since the sweep began. Asked just before each removal, since a
-    /// sweep runs for minutes and a hand may start meanwhile.
-    fn lately(&self, path: &Path, still: &dyn Fn() -> Result<bool, Stop>) -> Option<&'static str> {
+    /// it now: a session or an open bead names it, `still` finds that what
+    /// the rule judged no longer holds, a process works in it, or it was made
+    /// or changed since the sweep began. Asked just before each removal, since
+    /// a sweep runs for minutes and a hand may start meanwhile.
+    fn lately(
+        &self,
+        path: &Path,
+        rig: Option<&str>,
+        still: &dyn Fn() -> Result<bool, Stop>,
+    ) -> Option<&'static str> {
         // The slow looks come first, so that what enters the path during them
         // is seen by the fast ones. A dry run removes nothing, so its
-        // sessions and its judgement are its first.
+        // sessions, its beads and its judgement are its first.
         if !self.dry {
-            match self.store(None).json(&["session", "list", "--json"]) {
-                Ok(sessions) => {
-                    let mut now = Busy::default();
-                    now.add_sessions(&sessions, |_| false);
-                    if let Some(why) = now.why(path) {
-                        return Some(why);
-                    }
-                }
-                Err(error) => {
-                    self.fail("sessions", error);
-                    return Some("the open sessions could not be read again");
-                }
+            if let Some(why) = self.named_now(path, rig) {
+                return Some(why);
+            }
+            if fs::symlink_metadata(path)
+                .is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
+            {
+                return Some(GONE);
             }
             match still() {
                 Ok(true) => {}
@@ -544,14 +535,47 @@ impl Sweep<'_> {
         if held(&self.paths_in_use(), path) {
             return Some("a process works in it");
         }
+        let since_began = |path: &Path| {
+            fs::symlink_metadata(path)
+                .and_then(|metadata| metadata.modified())
+                .is_ok_and(|changed| changed > self.began)
+        };
         // Git writes a worktree's `.git` file once, as it makes the worktree.
-        if fs::symlink_metadata(path.join(".git"))
-            .and_then(|metadata| metadata.modified())
-            .is_ok_and(|made| made > self.began)
-        {
+        // A directory with none has only its own time.
+        let git = path.join(".git");
+        if since_began(&git) {
             return Some("it was made during this sweep");
         }
+        if fs::symlink_metadata(&git).is_err() && since_began(path) {
+            return Some("it changed during this sweep");
+        }
         None
+    }
+
+    /// Why `path` is named now, reading the sessions, the city's open beads
+    /// and `rig`'s again; a read that fails keeps it.
+    fn named_now(&self, path: &Path, rig: Option<&str>) -> Option<&'static str> {
+        let mut now = Busy::default();
+        match self.store(None).json(&["session", "list", "--json"]) {
+            Ok(sessions) => now.add_sessions(&sessions, |_| false),
+            Err(error) => {
+                self.fail("sessions", error);
+                return Some("the open sessions could not be read again");
+            }
+        }
+        for scope in std::iter::once(None).chain(rig.map(Some)) {
+            match self.store(scope).bd_json(&OPEN_BEADS) {
+                Ok(beads) => {
+                    now.add_tasks(&beads, |_| false);
+                    add_claims(&mut now, &beads);
+                }
+                Err(error) => {
+                    self.fail("beads", error);
+                    return Some("the open beads could not be read again");
+                }
+            }
+        }
+        now.why(path)
     }
 
     /// The locks `gc weforge-method hand` holds from before it makes a hand's
@@ -587,16 +611,22 @@ impl Sweep<'_> {
         // The locks come first, so that a hand whose start they waited for is
         // among the sessions read after.
         let why = match self.start_locks(rig, path) {
-            Ok(locks) => match self.lately(path, still) {
+            Ok(locks) => match self.lately(path, rig, still) {
                 None => return Some(locks),
                 Some(why) => why,
             },
+            // A start or a close under way is no fault of the sweep's.
+            Err(error) if error.ends_with(routes::HELD) => "its hand is starting or closing",
             Err(error) => {
                 self.fail("start lock", error);
                 "its start lock could not be taken"
             }
         };
-        say(&format!("left: {kind} {}: {why}", path.display()));
+        if why == GONE {
+            say(&format!("gone: {kind} {}", path.display()));
+        } else {
+            say(&format!("left: {kind} {}: {why}", path.display()));
+        }
         self.handled.leave(path);
         None
     }
@@ -708,7 +738,10 @@ impl Sweep<'_> {
                     dry: self.dry,
                     handled: &self.handled,
                     // A build asks just before each removal.
-                    guard: &|path| self.guard(path).or_else(|| self.lately(path, &|| Ok(true))),
+                    guard: &|path| {
+                        self.guard(path)
+                            .or_else(|| self.lately(path, Some(rig), &|| Ok(true)))
+                    },
                 });
                 if failed {
                     self.failed.set(true);
@@ -893,10 +926,8 @@ impl Sweep<'_> {
                     continue;
                 }
                 let still = || {
-                    Ok(
-                        self.branch_tip(&repo.path, branch).as_deref() == Some(&worktree.head)
-                            && self.as_listed(&worktree)?,
-                    )
+                    let tip = self.commit_at(&repo.path, &format!("refs/heads/{branch}"))?;
+                    Ok(tip.as_deref() == Some(&worktree.head) && self.as_listed(&worktree)?)
                 };
                 let Some(_held) =
                     self.clear("worktree", repo.rig.as_deref(), &worktree.path, &still)
@@ -920,11 +951,13 @@ impl Sweep<'_> {
 
     fn branch_tip(&self, repo: &Path, branch: &str) -> Option<String> {
         self.commit_at(repo, &format!("refs/heads/{branch}"))
+            .ok()
+            .flatten()
     }
 
-    /// The commit `name` resolves to in `repo`, if it resolves.
-    fn commit_at(&self, repo: &Path, name: &str) -> Option<String> {
-        git(
+    /// The commit `name` resolves to in `repo`, `None` where it names none.
+    fn commit_at(&self, repo: &Path, name: &str) -> Result<Option<String>, Stop> {
+        let output = git(
             self.env,
             repo,
             &[
@@ -934,10 +967,8 @@ impl Sweep<'_> {
                 OsStr::new(name),
             ],
             &[1],
-        )
-        .ok()
-        .map(|output| output.stdout.trim().to_string())
-        .filter(|tip| !tip.is_empty())
+        )?;
+        Ok(Some(output.stdout.trim().to_string()).filter(|commit| !commit.is_empty()))
     }
 
     fn remove_branch(&self, repo: &Path, branch: &str) -> Result<(), Stop> {
@@ -966,10 +997,8 @@ impl Sweep<'_> {
     /// Whether `worktree` still holds the head it was listed with and no
     /// change.
     fn as_listed(&self, worktree: &ListedWorktree) -> Result<bool, Stop> {
-        Ok(
-            self.commit_at(&worktree.path, "HEAD").as_deref() == Some(&worktree.head)
-                && self.unchanged(&worktree.path)?,
-        )
+        let head = self.commit_at(&worktree.path, "HEAD")?;
+        Ok(head.as_deref() == Some(&worktree.head) && self.unchanged(&worktree.path)?)
     }
 
     // 5. Any other worktree under a worktrees root.
@@ -1170,8 +1199,8 @@ impl Sweep<'_> {
                 }
             }
         }
-        let named: HashSet<&PathBuf> = self.roots.iter().collect();
-        for root in &self.roots {
+        let named: HashSet<&PathBuf> = self.roots.iter().map(|(root, _)| root).collect();
+        for (root, rig) in &self.roots {
             for dir in children(root) {
                 let path = real(&dir);
                 let metadata = fs::symlink_metadata(&dir);
@@ -1208,7 +1237,7 @@ impl Sweep<'_> {
                     only_litter(&path)
                         .map_err(|error| Stop::Failed(format!("{}: {error}", path.display())))
                 };
-                let Some(_held) = self.clear("directory", None, &dir, &still) else {
+                let Some(_held) = self.clear("directory", rig.as_deref(), &dir, &still) else {
                     continue;
                 };
                 if self.dry {
@@ -1575,6 +1604,16 @@ impl Repo {
             owned,
             forge: Err("not read".into()),
             branches: Ok(Vec::new()),
+        }
+    }
+}
+
+/// Add to `busy` where the open beads of `list` were claimed: a claim records
+/// its session's directory as `gc.work_dir`.
+fn add_claims(busy: &mut Busy, list: &Value) {
+    for bead in list.as_array().into_iter().flatten() {
+        if let Some(dir) = meta(bead, "gc.work_dir") {
+            busy.tasks.insert(real(Path::new(dir)));
         }
     }
 }

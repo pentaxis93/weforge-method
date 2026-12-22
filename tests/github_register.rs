@@ -673,7 +673,7 @@ fn the_program_takes_the_redirect_over_the_loopback_and_holds_its_secrets() {
     let minted = json!({"token": TOKEN, "expires_at": "2026-11-12T01:00:00Z"});
     // The exchange, the bot, the installation and the token, in turn.
     answer(
-        ("curl", json!(["--config", "-"])),
+        ("curl", json!(["-q", "--config", "-"])),
         vec![
             json!({"stdout": owner_app(permissions)}),
             json!({"stdout": "{\"id\": 990001}\n200"}),

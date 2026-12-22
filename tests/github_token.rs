@@ -108,7 +108,7 @@ impl Minter {
             .collect();
         let mut fixture = serde_json::Map::new();
         fixture.insert(
-            serde_json::to_string(&("curl", ["--config", "-"])).unwrap(),
+            serde_json::to_string(&("curl", ["-q", "--config", "-"])).unwrap(),
             json!(answers),
         );
         fs::write(
@@ -244,7 +244,7 @@ fn the_token_is_asked_for_with_the_app_s_permissions_and_no_more() {
     assert_eq!(calls.len(), 1);
     // The whole request, the JWT among it, is on standard input.
     assert_eq!(calls[0]["tool"], "curl");
-    assert_eq!(calls[0]["argv"], json!(["--config", "-"]));
+    assert_eq!(calls[0]["argv"], json!(["-q", "--config", "-"]));
     assert_eq!(
         calls[0]["stdin"],
         curl_config(
@@ -366,4 +366,24 @@ fn malformed_settings_are_an_alarm() {
     let output = m.run();
     assert_eq!(output.status, 1);
     assert!(output.stderr.contains("github.toml"), "{}", output.stderr);
+}
+
+/// An `openssl` that stops at the key has read none of its input, which is no
+/// error of the pipe's to report. The input here is larger than a pipe holds,
+/// so that writing it always finds the program gone. The stand-in needs no
+/// `openssl` of the host's.
+#[test]
+fn an_openssl_that_reads_nothing_is_said_of_the_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let openssl = dir.path().join("openssl");
+    fs::write(&openssl, "#!/bin/sh\nexit 1\n").unwrap();
+    fs::set_permissions(&openssl, fs::Permissions::from_mode(0o755)).unwrap();
+    let key = dir.path().join("app-key.pem");
+    fs::write(&key, "not a key").unwrap();
+    let env = HashMap::from([(OsString::from("PATH"), dir.path().into())]);
+    let error = jwt(&"x".repeat(1 << 20), &key, Utc::parse(NOW).unwrap(), &env).unwrap_err();
+    assert_eq!(
+        error,
+        format!("openssl could not sign with the key {}", key.display())
+    );
 }

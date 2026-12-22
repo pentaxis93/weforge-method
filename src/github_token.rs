@@ -3,7 +3,7 @@
 //! It signs a JWT with the App's key, asks GitHub for a token of the App's
 //! installation narrowed to what the forge contract needs, and leaves it in
 //! the token file, which the sessions read and cannot write. The signing is
-//! the host's `openssl`, and the call is `curl --config -`, the JWT in a
+//! the host's `openssl`, and the call is `curl -q --config -`, the JWT in a
 //! header on its standard input, since GitHub takes a JWT as a bearer alone,
 //! which `gh` does not send. So neither the key, the JWT nor the token is ever
 //! on a command line, and nothing prints one.
@@ -121,12 +121,11 @@ pub fn jwt(
         .stderr(Stdio::null())
         .spawn()
         .map_err(failed)?;
-    child
+    let written = child
         .stdin
         .take()
         .expect("piped standard input")
-        .write_all(input.as_bytes())
-        .map_err(failed)?;
+        .write_all(input.as_bytes());
     let signed = child.wait_with_output().map_err(failed)?;
     if !signed.status.success() || signed.stdout.is_empty() {
         return Err(format!(
@@ -134,6 +133,9 @@ pub fn jwt(
             key.display()
         ));
     }
+    // An `openssl` that failed may have stopped before it read, so the write's
+    // own error is said only of one that succeeded.
+    written.map_err(failed)?;
     Ok(format!("{input}.{}", base64url(&signed.stdout)))
 }
 
@@ -147,8 +149,10 @@ pub fn mint_body() -> String {
 }
 
 /// The arguments of every `curl` the minter and the registration run: the
-/// whole request is on its standard input.
-pub const CURL_ARGS: [&str; 2] = ["--config", "-"];
+/// whole request is on its standard input. `-q`, which `curl` heeds only when
+/// it is first, keeps any `.curlrc` of a `HOME` from adding to it, and so from
+/// tracing the JWT or the key, or sending them elsewhere.
+pub const CURL_ARGS: [&str; 3] = ["-q", "--config", "-"];
 
 /// The request [`CURL_ARGS`] reads: a call of GitHub's REST API, with the
 /// App's JWT as its bearer where one is given. So neither a JWT nor a code in

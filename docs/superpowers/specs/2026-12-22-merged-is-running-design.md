@@ -156,7 +156,7 @@ Babbie's system, so Babbie has two, each for its own things. The programs
 themselves have one road at every moment, and that does not meet the reason in
 full. What speaks for the reading all the same: the operator approved the
 definition whole for this purpose, it installs a pack and its programs as one
-thing, and it stops nothing when it updates. The liaison brings the question to
+thing, and it stops no session when it updates. The liaison brings the question to
 the operator (For the operator, 1). Their word is needed before the cutover, and
 nothing waits on it until then. Until the cutover Decision 2 holds as it was
 given, and both records say whose the reading is.
@@ -188,8 +188,9 @@ amends it in five points. The Mayor carries them into the tasks already made.
    is deployed, a deploy that restarts Babbie after the cutover goes by a
    workstation, as the plan has it now. The cutover switches
    supervisors, does not restart Babbie, and need not wait.
-2. **The pin follows by itself until the cutover.** The plan's Part 5 removes
-   the pin program and its order, and has the pin moved by hand from then on.
+2. **The pin follows by itself until the cutover.** The plan as it stood on
+   2026-12-21 had its Part 5 remove the pin program and its order, and the pin
+   moved by hand from then on.
    The cutover now stands behind the private city, so that would be weeks of
    merges, each with an act that is easily forgotten or done out of order. The
    order and its program are the bridge's and end with it. The code allows
@@ -662,7 +663,7 @@ WeForge's machines, or a count of programs.
   > for it, and compares that with canonical `main`. No current document, prompt, or
   > instruction states what is deployed. A dated record of a delivery is history
   > and may. Where a place cannot be read yet, what proves a delivery is its
-  > record.
+  > record, and a document may go on saying what runs there until it can be read.
   >
   > *Consequences.* A deploy is done when its own outcome is recorded and the
   > reading shows its commit. A new kind of machine or service carries its
@@ -900,8 +901,9 @@ brings to you. The other two the liaison has agreed, and you can correct them.
    approved on 2026-11-16 is one: after the cutover it updates the factory's
    programs, beside the restart deploy, which goes on updating the machine. The
    question put to you on the 20th did not mention it. Recommended: yes. The
-   timer installs a pack and its programs as one thing and stops nothing when
-   it does, while each merge of a program by the other road restarts Babbie. If
+   timer installs a pack and its programs as one thing and stops no session when
+   it does, though it restarts the supervisor where Gas City itself changed,
+   while each merge of a program by the other road restarts Babbie. If
    no, the cutover, and what stands behind it, needs a new design. Your word is
    needed before the cutover, and nothing waits on it until then.
 2. **May the factory we release show what is merged and does not run yet?** You

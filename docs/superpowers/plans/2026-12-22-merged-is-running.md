@@ -172,7 +172,8 @@ is over.
 
 No current document, prompt, or instruction states what is deployed. A dated
 record of a delivery, in an evidence file, a plan, or a bead, is history and
-may. Where a place cannot be read yet, what proves a delivery is its record.
+may. Where a place cannot be read yet, what proves a delivery is its record,
+and a document may go on saying what runs there until it can be read.
 
 ## Consequences
 

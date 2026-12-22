@@ -234,8 +234,8 @@ line's test is added to the task that owns it.
     installed factory's `bin/` holds no `weforge-pin` and no shipped order,
     command or check names it, while the programs' package still holds it and
     its tests still pass; a run given `--city` alone, with no `GC_CITY`,
-    merges the city's commit; and a city with no `factory` link reports no
-    waiting upgrade (Tasks 5.1, 5.3, 5.5).
+    merges the city's commit, begun and resumed; and a city with no `factory`
+    link reports no waiting upgrade (Tasks 3.3, 5.1, 5.2, 5.5).
 
 ---
 
@@ -709,7 +709,9 @@ brief can carry them.
   `weforge-pin`. The program stays in the flake's package `weforge-method`,
   the pack's programs, and is left out of the installed factory. WeForge's
   city runs it from an order of its own files, with the check and the Mayor's
-  passage beside it (part 18). The program names its state by the city
+  passage beside it (part 18). The surfaces go in Task 5.1, with the first
+  factory that leaves the program out, so that no build of the factory ships
+  an order whose program it lacks. The program names its state by the city
   (`src/state.rs`'s `city_dir`), so nothing of it moves, and Gas City reads a
   city's own orders last, so that the city's `pin` stands in the pack's place
   while both exist. A text that names the command names `weforge-pin --check`.
@@ -913,7 +915,13 @@ been seen to run from there (part 18). Second, the operator's configuration
 names the package of the pack's programs (part 19): without that the system
 would lose `weforge-pin` and take the whole factory in its place. The delivery
 is a task in the city's scope labelled `deploy`, and both parts block it. Any
-delivery made after part 5 has merged is that task or comes after it.
+delivery made after part 5 has merged is that task or comes after it. Two
+reads stand in that task beside the procedure's own. Before the deploy, the
+candidate: weforge-infra locks the operator's configuration at part 19's merge
+or later, since it gives that configuration this repository's revision by an
+override of its own, and the candidate system of Babbie holds `weforge-pin` in
+its `sw/bin`. After it, `gc order history pin` shows a run that began after the
+pin moved to a commit without the pack's order, which can only be the city's.
 
 ## Parts, in order
 
@@ -1332,7 +1340,7 @@ Commit: subject `Record a proposal with nothing configured, and let one pass at 
 **Covers:** 3
 
 **Files:**
-- Modify: `src/bin/forge.rs`, `src/forge.rs` if the refusal's JSON needs it, `assets/workflows/publish/merge.md`, `assets/workflows/publish/preflight.md`, `assets/workflows/publish/propose.md`, `template-fragments/weforge-method-mayor.template.md` (the park's passage and the sentence that no step waits for the operator), `tests/forge.rs`, `tests/publish.rs`, `tests/fragment.rs`
+- Modify: `src/bin/forge.rs`, `src/forge.rs` if the refusal's JSON needs it, `src/pin.rs`, `tests/pin.rs`, `assets/workflows/publish/merge.md`, `assets/workflows/publish/preflight.md`, `assets/workflows/publish/propose.md`, `template-fragments/weforge-method-mayor.template.md` (the park's passage and the sentence that no step waits for the operator), `tests/forge.rs`, `tests/publish.rs`, `tests/fragment.rs`
 
 **Brief:**
 
@@ -1342,7 +1350,9 @@ second spike's point 3). In `src/bin/forge.rs`, the `merge` verb gains
 `--city`, resolves the city from it or `GC_CITY`, loads its settings, and
 without `merge = "factory"` (or with no city, or an unreadable or invalid
 file) prints `{"refused": "operator-merge", "detail": "<why>"}` and exits 3
-before any adapter is called. `merge.md`: a refusal `operator-merge` takes
+before any adapter is called. `src/pin.rs`, which merges the city's own commit
+through the program, passes `--city <city>` in both places it does so, a fresh
+move and a resumed one, since a run by hand may have no `GC_CITY`. `merge.md`: a refusal `operator-merge` takes
 the park handler as every refusal does, keeps
 `weforge.forge.merge.refused=operator-merge` on the helper root, and its mail's
 subject says that the proposal of `<slug>` waits for the operator's merge,
@@ -1365,12 +1375,14 @@ Tests in `tests/forge.rs`: `merge_is_refused_without_the_line` (no file, a
 file with no table, an invalid file, no city), `merge_runs_with_the_line`,
 `a_variable_or_argument_naming_the_merge_changes_nothing`,
 `the_refusal_comes_before_any_forge_call` (the double logs no `rad` or `git`
-call); in `tests/publish.rs`, `the_merge_step_parks_on_operator_merge` and
+call); in `tests/pin.rs`, `a_move_names_its_city_to_the_merge` and
+`a_resumed_move_names_its_city_to_the_merge` (no `GC_CITY` in either's
+environment); in `tests/publish.rs`, `the_merge_step_parks_on_operator_merge` and
 `no_step_says_delivery_runs_without_the_operator`; in `tests/fragment.rs`,
 `the_fragment_names_a_build_stopped_at_its_proposal` and
 `what_waits_for_the_operator_is_the_city_s_lines`.
 
-Verify: `cargo test --test forge --test publish --test fragment`.
+Verify: `cargo test --test forge --test pin --test publish --test fragment`.
 
 Commit: subject `Refuse the merge without the city's merge line, and park the build at its reviewed proposal for the operator`.
 
@@ -1708,20 +1720,20 @@ deploy phase are on `main`.
 **Requirements**
 
 1. The factory ships the supervisor's unit, starting the supervisor through
-   the account's login shell, and the account contract.
+   the account's login shell, and the account contract. The pack ships no pin
+   order, command or check, and the program `weforge-pin` stays in the
+   programs' package and out of the installed factory.
 2. A machine module gives a named account the factory and applies the
    contract, and an account check proves both copies of the template under
    it.
 3. `weforge-upgrade`, run by `gc weforge-method upgrade` and by no order,
    switches the account's profile to the revision it is given, after checking
    a scratch copy of every city of the factory's with the target's own
-   programs, only at a seam, and restarts the unit as its last act. The pack
-   ships no pin order, command or check, and the program `weforge-pin` stays in
-   the programs' package and out of the installed factory.
+   programs, only at a seam, and restarts the unit as its last act.
 4. `gc weforge-method upgrade --rollback` undoes an upgrade under the same
    seam from the program's own root, the route audit opens once per target,
    `upgrade-waits` reports an upgrade that waits and passes in a city with no
-   `factory` link, the capacity route's proof reads its pins from the factory, and the account check proves one upgrade
+   `factory` link, every program that reads the city's pin reads it from the factory, and the account check proves one upgrade
    and its rollback.
 5. The Mayor's fragment and the card know three phases and no deploy, and
    the fragment tells the Mayor how to make a seam for an upgrade.
@@ -1732,7 +1744,8 @@ deploy phase are on `main`.
 
 **Files:**
 - Create: `factory/weforge-factory.service.in`, `factory/weforge-supervisor.in`, `factory/manifest.toml`, `nix/factory.nix`, `tests/factory.rs`
-- Modify: `flake.nix`
+- Delete: `orders/pin.toml`, `commands/pin/`, `doctor/pin-level/`
+- Modify: `flake.nix`, `tests/pack.rs`, `tests/pin.rs`, `tests/order.rs`, `README.md`, `docs/delivery.md`, `docs/reference.md`, `docs/roadmap.md`, `commands/policy/help.md`
 
 **Brief:**
 
@@ -1764,6 +1777,26 @@ bin/>:/usr/local/bin:/usr/bin:/bin`, as Gas City starts a step's check, in a
 sandbox with no `bash` of the host's, and reaches its own verdict or usage
 error and never a `not found` (Review Focus 10).
 
+**The pin leaves the pack and stays a program** (Decisions "The pin until the
+cutover"). `orders/pin.toml`, `commands/pin/` and `doctor/pin-level/` go, and
+nothing of `src/pin.rs` does. `tests/order.rs` loses the test of that order.
+`tests/pin.rs` runs the program itself where it ran the command's script, and
+its two tests of the check's script hold what `weforge-pin --check` gives: its
+lines, and its status, which an order's override of `PATH` does not change;
+the script's own verdict goes with the script, to the city (part 18).
+`tests/pack.rs` asserts that the `programs` check overrides the package
+`weforge-method`, where it asserts the default today. Each text that names the
+order, the command or the check says what holds now: `docs/delivery.md`'s
+opening, its step on the pin, its benchmark's resume and its Verification,
+`docs/reference.md`, `docs/roadmap.md`, `commands/policy/help.md` and the
+README's lists. They name `weforge-pin --check` in place of `gc
+weforge-method pin --check`, and say that a city still pinned through
+`packs.lock` runs the program from an order of its own. `docs/delivery.md`'s
+procedure gains one sentence at its first step: a commit that holds this part
+is delivered to Babbie only once the city's own `pin` order has been seen to
+run and the operator's configuration that Babbie is built from names the
+package `weforge-method`.
+
 Tests in `tests/factory.rs`:
 `the_starter_runs_the_supervisor_through_the_login_shell_with_the_factory_first`
 (run with a stand-in `$SHELL` and `gc` that print their arguments and
@@ -1771,16 +1804,19 @@ Tests in `tests/factory.rs`:
 `the_unit_keeps_the_running_unit_s_settings` (each of the Decisions'
 settings); `the_manifest_lists_every_entry_and_how_it_is_removed`;
 `the_manifest_says_what_the_harnesses_and_nix_keep`;
-`the_manifest_lists_no_programs_state`.
+`the_manifest_lists_no_programs_state`; in `tests/pack.rs`,
+`the_pack_ships_no_pin_order_command_or_check` (nothing under `orders/`,
+`commands/` or `doctor/`, of the pack or the integration, names `weforge-pin`).
 
-Verify: `cargo test --test factory`, `nix build .#factory .#checks.x86_64-linux.factory`.
+Verify: `cargo test --test factory --test pack --test pin --test order --test doctor --test links`, `nix build .#factory .#checks.x86_64-linux.factory`.
 
-Commit: subject `Build the factory as one environment, with the supervisor's unit and the account contract`.
+Commit: subject `Build the factory as one environment, with the supervisor's unit and the account contract, and take the pin's order, command and check out of the pack`.
 
 - [ ] **Step 1: write the tests and the check**; expected: fail.
-- [ ] **Step 2: write the unit, the starter, the manifest and `nix/factory.nix`.**
-- [ ] **Step 3: test and build**; expected: pass.
-- [ ] **Step 4: commit.**
+- [ ] **Step 2: remove the pin's order, command and check, and edit the tests and documents that name them.**
+- [ ] **Step 3: write the unit, the starter, the manifest and `nix/factory.nix`.**
+- [ ] **Step 4: test and build**; expected: pass.
+- [ ] **Step 5: commit.**
 
 #### Task 5.2: the machine module and the account check
 
@@ -1814,7 +1850,9 @@ sling closes, recording the log's end on the part. One machine, one account
   --city <city> lint <city>` passes; `gc doctor` reports
   `weforge-method:factory-remainder`, `template-names`, `feature-type` and
   `settings-valid` passed; `gc weforge-method autonomy` prints the three
-  settings off;
+  settings off; and nothing of the pin's bridge is there: `weforge-pin` is not
+  in the factory's `bin`, `gc order list` names no `pin`, and no doctor check
+  is `pin-level` (Review Focus 14);
 - `gc prime mayor` renders the Mayor's prompt with the city's path, its
   prefix and the city-facts text in it; in the Claude copy's city, which
   imports a stand-in pack whose fragment defines `mayor-charter` as one line,
@@ -1862,8 +1900,7 @@ Commit: subject `Add the machine module and the account check that an account gi
 
 **Files:**
 - Create: `src/scratch_city.rs` (out of `src/pin.rs`), `src/upgrade.rs`, `src/bin/upgrade.rs`, `commands/upgrade/{help.md,run.sh}`, `tests/upgrade.rs`
-- Delete: `commands/pin/`, `orders/pin.toml`
-- Modify: `src/lib.rs`, `src/pin.rs`, `Cargo.toml` (the new binary), `tests/pin.rs`, `tests/version.rs` (its program list), `tests/order.rs`, `tests/pack.rs`, `README.md` (the program list), `docs/delivery.md`, `docs/reference.md`, `docs/roadmap.md`, `commands/policy/help.md`
+- Modify: `src/lib.rs`, `src/pin.rs`, `Cargo.toml` (the new binary), `tests/version.rs` (its program list), `tests/order.rs`, `README.md` and `docs/delivery.md` (the program list)
 
 **Brief:**
 
@@ -1880,7 +1917,7 @@ else.** Move out of `src/pin.rs` into `src/scratch_city.rs`, with no change of
 behaviour, the detached worktree and its removal, the copy's cleaned
 environment, its `site.toml` with every rig bound to an empty directory, and
 the stopping of its processes; `src/pin.rs` calls them there, and
-`tests/pin.rs` passes unchanged but for the merge's argument below. The upgrade calls
+`tests/pin.rs` passes with no change. The upgrade calls
 the same functions, with two things of its own: a copy made from a city's
 files when the city is no git repository or holds uncommitted changes, and a
 check run with the candidate's own `gc` and `weforge-settings`. It takes
@@ -1888,22 +1925,6 @@ nothing else of the pin's: not the three commits and their comparison, the
 import checkout's fast-forward, the rewrite of `version` lines, the commit,
 proposal and merge in a city, or `pin.json`. It mails as `controller` with a
 dedup key, as the pin does.
-
-**The pin leaves the pack and stays a program.** `orders/pin.toml` and
-`commands/pin/` go, and `tests/order.rs` loses the test of that order. The
-pin's merge in the city passes `--city <city>` to `weforge-forge merge`: Task
-3.3's rule learns the city from that or from `GC_CITY`, which the retired
-command set and a shell does not (Review Focus 14). Each text that names the
-order or the command says what holds now: `docs/delivery.md`'s opening, its
-step on the pin, its benchmark's resume and its Verification,
-`docs/reference.md`, `docs/roadmap.md` and `commands/policy/help.md` name
-`weforge-pin --check` in place of `gc weforge-method pin --check`, and say
-that a city still pinned through `packs.lock` runs the program from an order
-of its own. `docs/delivery.md`'s procedure gains one sentence at its first
-step: a commit that holds this part is delivered to Babbie only once the
-city's own `pin` order has been seen to run and the operator's configuration
-names the package `weforge-method`.
-
 Every outside call (`nix`, `nix-env`, `nix-store`, `flock`, `git`, `gc`) goes
 through the process seam the tests fill with the double, with the profile's
 `bin` ahead of `PATH`. `commands/upgrade/help.md` describes the run, the
@@ -1925,21 +1946,18 @@ one whose link does not) and the double: `a_revision_is_required`;
 `a_held_target_is_not_tried_again_while_its_task_is_open`;
 `the_lock_is_the_account_s`; `the_waiting_task_holds_the_whole_reference`;
 `children_run_with_the_profile_s_bin_first`;
-in `tests/pin.rs`, `a_move_run_with_the_city_alone_names_it_to_the_merge` (no
-`GC_CITY` in its environment); in `tests/pack.rs`,
-`the_pack_ships_no_pin_order_command_or_check` (written here for the order
-and the command, and completed by Task 5.5 for the check);
 in `tests/order.rs`, `no_order_of_any_shipped_pack_runs_the_upgrade` (no
 `exec` in any order under the pack, the integration or the shipped upstream
-packs names `weforge-upgrade` or `upgrade`).
+packs names `weforge-upgrade` or `upgrade`), which holds from the start and
+stays held.
 
-Verify: `cargo test --test upgrade --test pin --test order --test pack --test version --test links`.
+Verify: `cargo test --test upgrade --test pin --test order --test pack --test version`.
 
-Commit: subject `Add weforge-upgrade, which builds the revision its owner gives and checks every city of the factory's, and take the pin's order and command out of the pack`.
+Commit: subject `Add weforge-upgrade, which builds the revision its owner gives and checks every city of the factory's`.
 
 - [ ] **Step 1: move the scratch copy into `src/scratch_city.rs`**; expected: `cargo test --test pin` passes with no test changed.
 - [ ] **Step 2: write the tests**; expected: fail.
-- [ ] **Step 3: write the run up to the seam and its command; give the pin's merge its city; remove the order and the command; edit the documents.**
+- [ ] **Step 3: write the run up to the seam and its command.**
 - [ ] **Step 4: test, clippy and fmt**; expected: pass.
 - [ ] **Step 5: commit.**
 
@@ -1996,12 +2014,11 @@ Commit: subject `Switch the factory only at a seam that a build stopped at its p
 
 **Files:**
 - Create: `doctor/upgrade-waits/{doctor.toml,run.sh,help.md}`
-- Delete: `doctor/pin-level/`
-- Modify: `src/upgrade.rs`, `src/capacity/routes.rs`, `nix/checks/account.nix`, `tests/upgrade.rs`, `tests/doctor.rs`, `tests/capacity_route.rs`, `tests/pin.rs`, `tests/pack.rs`, `docs/delivery.md`, `docs/reference.md`, `docs/roadmap.md`
+- Modify: `src/upgrade.rs`, `src/capacity/routes.rs`, `src/benchmark/reading.rs`, `nix/checks/account.nix`, `tests/upgrade.rs`, `tests/doctor.rs`, `tests/capacity_route.rs`, `tests/benchmark_reading.rs`, `tests/packet.rs`
 
 **Brief:**
 
-The rest of the upgrade's surface, the one other program that reads the pin,
+The rest of the upgrade's surface, the other programs that read the pin,
 and the account check's proof of an upgrade (Decisions "The upgrade":
 `--rollback`, step 6 and `--check`; the second spike's point 6).
 `--rollback` as the Decisions say, from the profile's previous generation or
@@ -2015,14 +2032,17 @@ keeps a prompt inlined at its sling. `--check` and
 its case, target and since; in a city with no `factory` link the script
 passes, says that the city runs no installed factory, and runs nothing, since
 part 7 installs the profile beside WeForge's city before that city is the
-factory's. `doctor/pin-level/` goes from the pack, and WeForge's city keeps
-its own (part 18): the two tests of `tests/pin.rs` that run its script read
-`weforge-pin --check`'s lines and status in its place, and the three documents
-lose the check's name. `src/capacity/routes.rs`'s `pins` reads the
+factory's. One function reads `release.toml`, the one Task 5.3 wrote, and
+every reader below calls it. `src/capacity/routes.rs`'s `pins` reads the
 factory's `release.toml` through the city's `factory` link (`revision` as
 weforge-method's pin, `gascity_packs` as gascity-packs'), and falls back to
 `pack.toml`'s import `version`s for a city with no link, stripping a `sha:`
-prefix, the form today's city's `pack.toml` holds. The account check of Task
+prefix, the form today's city's `pack.toml` holds.
+`src/benchmark/reading.rs`'s `pack_pin`, by which the benchmark tells one
+deploy side from another and the packet builder names the pack a city runs,
+does the same: the factory's `revision` through the link, else `packs.lock`,
+since after the cutover there is no `packs.lock` and each would read
+`unknown` for good. The account check of Task
 5.2 gains its last item: one upgrade, run as `gc weforge-method upgrade
 <the store path of a second build of the factory that differs in a pack's
 text>` from a session of the city, given to the machine as a store path,
@@ -2043,11 +2063,14 @@ Tests: `rollback_waits_for_the_seam_then_rolls_back_and_reloads`;
 `upgrade_waits_passes_in_a_city_with_no_factory_link`; in
 `tests/capacity_route.rs`,
 `the_pins_are_read_from_the_factory_through_the_link` and
-`a_city_with_no_link_reads_pack_toml_with_its_sha_prefix`.
+`a_city_with_no_link_reads_pack_toml_with_its_sha_prefix`, which holds what is
+there; in `tests/benchmark_reading.rs`,
+`the_deploy_side_names_the_factory_s_revision_through_the_link`; in
+`tests/packet.rs`, `the_pack_commit_is_the_factory_s_in_a_city_with_the_link`.
 
-Verify: `cargo test --test upgrade --test pin --test pack --test doctor --test capacity_route --test links`, then `nix build .#account-check`, detached, with its log under `/var/mnt/scratch/factory-definition/`.
+Verify: `cargo test --test upgrade --test doctor --test capacity_route --test benchmark_reading --test packet`, then `nix build .#account-check`, detached, with its log under `/var/mnt/scratch/factory-definition/`.
 
-Commit: subject `Add the upgrade's rollback from its own root, the route audit by the generations' trees, upgrade-waits in place of pin-level, capacity's pins through the link, and the account check's upgrade`.
+Commit: subject `Add the upgrade's rollback from its own root, the route audit by the generations' trees, upgrade-waits, every reader of the pin through the link, and the account check's upgrade`.
 
 - [ ] **Step 1: write the tests and the check's item**; expected: fail.
 - [ ] **Step 2: write the rollback, the audit's read, the check and capacity's read.**
@@ -2073,9 +2096,14 @@ as a deploy task, is left open" and "How many lines are in plan, build and
 deploy" lose the deploy. Both of the pin's passages go: the paragraph that the pin
 follows the pack by itself, and the sentence under Standing proofs that a pin
 move is the order's act. WeForge's city, whose pin still follows, says both in
-its own Mayor's prompt until its cutover (part 18). The passage on what
-restarts a standing session says "a delivery" and "the switch" where it says
-the pin's move; the acts that make a route new become a formula the
+its own Mayor's prompt until its cutover (part 18). Three more places speak of
+the pin and are said for the switch in its place: that a proven pair stays
+proven across pin moves, with the operator's reason beside it; the audit's
+"the paths and the pins" that it names; and the passage on what restarts a
+standing session, "within about 30 seconds of the pin's move". The tests that
+hold those words follow, `the_fragment_carries_the_closure`,
+`the_fragment_no_longer_moves_the_pin` and `standing_proofs_replace_the_new_route`
+among them; the acts that make a route new become a formula the
 city has never run, an upgrade or a cutover that changes a formula, a step's
 prompt, a check or a worker role, whose audit the upgrade opens for its own
 switches and the Mayor for a cutover, and a change to the table. The pin's
@@ -2367,7 +2395,10 @@ but a first, dated section, "Until the cutover", which says that until part
 8 of `factory-definition` WeForge's city runs the pack pinned and its programs
 as installed by the procedure of the day, which the section keeps from the
 present document, and that the city's own `pin` order moves the pin once the
-installed programs are the head's, read by `weforge-pin --check`. The
+installed programs are the head's, read by `weforge-pin --check`. The section
+on readings and deploys names both proofs that a benchmark may resume: in a
+city pinned through `packs.lock`, `weforge-pin --check`'s `level:`; in a city
+of the factory's, `gc weforge-method upgrade --check` with status 0. The
 roadmap's current capabilities gain the factory, the template, the settings
 and the upgrade, and lose the pin's order. `AGENTS.md`'s first
 paragraph names the definition, and its delivery line names the document.
@@ -2435,16 +2466,19 @@ theirs (`/var/mnt/scratch/factory-definition/babbie/rehearsal/`, its own
 port, the stand-in harness of the spikes as the provider's command), make a
 city in today's form: the Mayor a city agent of its own with the template
 `mayor`, the liaison's named session in `city.toml` with an `env` patch, the
-WeForge pack imported from a copy at weforge-method's commit before part 2,
-and one running hand. Start a supervisor of the system's Gas City in the
+WeForge pack imported from a copy at the commit WeForge's city is pinned at
+that day, the city's own `pin` order and check, and one running hand. Start a supervisor of the system's Gas City in the
 foreground and let the Mayor, the liaison and the hand become active. Then,
 as Task 8.3 does: save the session list; pin the Mayor and the liaison;
-stop the supervisor; rewrite the city's files to the template's form plus
+stop the supervisor; bring the pin to rest; rewrite the city's files to the template's form plus
 the same choices, with a `factory` link to the installed profile; start
 `<profile>/bin/gc supervisor run` in the foreground; run `gc reload --soft`
 at once. Read: which sessions kept their processes; whether any was
 restarted before the reload could run, and which; what the pins held; and,
-after the unpins, whether a pinned session restarts. Record the reads on the
+after the unpins, whether a pinned session restarts. Then rehearse the way
+back from the last step: the city runs under the system's Gas City on its old
+files, `gc order show pin` names the city's own order, and a run of it begins.
+Record the reads on the
 part, and report to the Mayor any session that did not survive, with the
 step that lost it, before part 8 is started. Stop and remove the rehearsal's
 city, home and processes.
@@ -2586,28 +2620,32 @@ line, waits until no build is open in any rig, and records the holds. Every
 path, never the session's own, whose environment still names the old unit.
 The way back is written out and read once before the first step.
 
-**The pin comes to rest first.** Each of its moves rewrites the import
-versions on the city's `main`, so the branch is brought level with `main`
-once the holds are set. `weforge-pin --check --city ~/cities/weforge` names no
-unfinished move; one that it names is finished by `weforge-pin --city
-~/cities/weforge`, and the branch is brought level again. An open task
-labelled `weforge-pin` whose `weforge.pin.case` is `waiting` or `check-failed`
-is closed with the reason `The cutover ends the pin (factory-definition)`; a
-route audit it opened stays the Mayor's.
+Before the first step, `weforge-pin --check --city ~/cities/weforge` prints
+`level:`, or what it waits for is known and no delivery is under way, and the
+branch is level with the city's `main`, whose import versions each move of the
+pin rewrites.
 
-1. `gc session list` saved; `tmux -L weforge show-environment -g` saved.
+1. `gc session list` saved, with which named sessions are pinned already; `tmux -L weforge show-environment -g` saved.
 2. `gc session pin mayor` and `gc session pin liaison`, and each other
-   configured named session Task 8.2 lists, so that the new supervisor does
+   configured named session Task 8.2 lists, where step 1 did not find it
+   pinned, so that the new supervisor does
    not restart them for their changed configuration; the Mayor runs these
    steps, and the liaison is the operator's conversation. Task 7.3's
    rehearsal says what the pins hold.
-3. `ln -s ~/.local/state/nix/profiles/weforge-factory
+3. `systemctl --user stop gascity.service`, so that the old supervisor
+   never loads the new files. It ends its orders' processes with it, a run of
+   the `pin` order among them, and starts none again.
+4. **The pin comes to rest,** with nothing left that could run it beside you.
+   Where `pin.json` stands in the pack's state directory of the city, a move
+   was cut after its proposal: `weforge-pin --city ~/cities/weforge` finishes
+   it. A move cut before that has changed nothing but a scratch copy, which
+   goes with `git -C ~/cities/weforge worktree remove --force
+   .gc/worktrees/weforge-pin.<12 hex>`. Close an open task labelled
+   `weforge-pin` whose `weforge.pin.case` is `waiting` or `check-failed`, with
+   the reason `The cutover ends the pin (factory-definition)`; a route audit it
+   opened stays the Mayor's. Where the city's `main` moved, bring the branch
+   level again. Then `ln -s ~/.local/state/nix/profiles/weforge-factory
    ~/cities/weforge/factory`, which the new files' `.gitignore` names.
-4. Read in `gc order history pin` that the order's last run has ended, and
-   that no `pin.json` stands in the pack's state directory of the city; then,
-   before its next run is due, `systemctl --user stop gascity.service`, so
-   that the old supervisor never loads the new files and stops no move
-   halfway. Gas City ends an order's processes with its supervisor.
 5. Merge the branch by the Mayor's form for a hand's branch, which needs no
    supervisor, then `git -C ~/cities/weforge merge --ff-only <merged
    commit>`, since the city reads its checkout. The new files hold no `pin`
@@ -2623,12 +2661,16 @@ route audit it opened stays the Mayor's.
    event, so that no session restarts for the new configuration.
 9. `systemctl --user mask gascity.service`.
 
-The way back: `systemctl --user disable --now weforge-factory.service`;
-restore the tmux server's saved environment; revert the merge and bring the
-checkout level with the revert; remove the `factory` link, which the old
-files know nothing of and by which an upgrade would count the city as the
-factory's; `systemctl --user unmask gascity.service`
-and `systemctl --user start gascity.service`; unpin what step 2 pinned. The
+The way back undoes the steps that were done, from the last: `systemctl
+--user unmask gascity.service` after step 9; `systemctl --user disable --now
+weforge-factory.service` after step 7; the tmux server's saved environment
+restored after step 6; the merge reverted, and the checkout brought level with
+the revert, after step 5; the `factory` link removed after step 4, since the
+old files know nothing of it and an upgrade would count the city as the
+factory's by it. Then `systemctl --user start gascity.service`, `gc reload
+--soft` at once, and the unpinning of what step 2 pinned and nothing else. Read
+that the supervisor answers, that each session of step 1's list is there, and
+that the city's `pin` order runs again. The
 reverted files bring back the `pin` order, its check and the Mayor's passage,
 and the program they run is in Babbie's system until parts 9 and 10 are
 deployed, and in the repository until part 20. A
@@ -2692,7 +2734,14 @@ from these pins: on Babbie the factory's profile now supplies them; for any
 other host, record on the part what it loses and leave that host's lines
 until the Mayor decides. With `modules/gascity.nix` go the system-wide
 `GC_SUPERVISOR_SYSTEMD_UNIT` and `GC_SUPERVISOR_SYSTEMD_SCOPE` and the old
-unit; confirm nothing else names them. Add, for Babbie's operator account,
+unit; confirm nothing else names them, the flake's exported modules, the
+host's imports and the assertions of the VM check among what is read.
+`modules/song-release.nix`, which stays, takes `gc`, `bd` and Dolt from the
+same input and option today. It takes them from the account's installed
+factory instead, by the profile's `bin` on its unit's `PATH` and its
+command's, since it writes to the stores the factory's own `bd` keeps and a
+second `bd` beside it could differ. Its own check gets a stand-in profile.
+Add, for Babbie's operator account,
 the factory's `bin` on the `PATH`
 (`~/.local/state/nix/profiles/weforge-factory/bin`), the manifest's shell
 entry, and the timer of Decisions "The timer" (`systemd.user.timers` and
@@ -2729,8 +2778,14 @@ repository's programs in Babbie's system.
 The compute pool takes `bd` and Dolt from the definition: a `weforge-method`
 input (`git+https://seed.weforge.build/z2LuffJQq988nTwt4xePkdaD8kpYE.git?ref=main&rev=<part
 6's or a later merged commit>`) and its `packages.x86_64-linux.bd` and
-`dolt` in place of what the pool takes today. The `pentaxis93-nix-config`
-input moves to part 9's commit. The guest's check (`tests/run --check
+`dolt` in place of what the pool takes today. That input stands by itself:
+the `follows` through `pentaxis93-nix-config` goes, and so does the override
+of that input's own `weforge-method`, which part 9 has removed. The
+`pentaxis93-nix-config` input moves to part 9's commit. The reference machine
+takes the pack through the same input and keeps it. The pool is on its own
+host, which the deploy of Babbie's does not reach: read whether `bd` and Dolt
+are the same store paths there as before, and where they are not, tell the
+Mayor that `compute-1`'s own deploy is owed. The guest's check (`tests/run --check
 guest-babbie`) reads the new arrangement: no `gascity.service` in the
 system, no Gas City, `bd` or pack module, the factory nowhere in the
 system's closure, and the operator's timer declared. "Feature" for the unit
@@ -2898,11 +2953,16 @@ patch, in a scratch copy of the city, `gc --city <copy> lint <copy>` passes,
 its source, and `gc --city <copy> order list` holds one `pin`. Commit with the
 subject `Hold the pin's order, its check and the Mayor's passage in this
 city's own files, until the cutover`, and merge by the Mayor's form for a
-hand's branch. Then, in the running city: `gc order show pin` names
-`~/cities/weforge/orders/pin.toml`; `gc order history pin` shows a run that
-began after the merge; its line, read by `weforge-pin --check --city
-~/cities/weforge`, is `level:` or names what it waits for; and `gc doctor
---check weforge:pin-level` answers. Record each on the task.
+hand's branch. Whoever merges brings the running checkout level and asks for
+`gc reload --soft`, and records its answer and the time. Then, in the running
+city: `gc order show pin` names `~/cities/weforge/orders/pin.toml`; `gc order
+history pin` shows a run that began after that reload; `weforge-pin --check
+--city ~/cities/weforge` prints `level:` or names what it waits for; and `gc
+doctor --check weforge:pin-level` answers, with a warning where the program's
+status is 0 and an order's override sets `PATH`. Gas City's history names no
+source, so this shows the city's order by the reload and by the rule that a
+city's own order wins; the first delivery that holds part 5 shows it by itself
+(The order). Record each on the task.
 
 ### Part 19: pentaxis93-nix-config, the programs' package by name
 
@@ -2926,7 +2986,10 @@ input in the repository for `default`. The repository's checks gain one line
 where they already read the installed programs: `weforge-pin` is on the
 system's path. With the input where it is, the system's store path is the same
 before and after (`nix eval` of the host's `system.build.toplevel.drvPath`,
-under the host's lock for heavy work where it builds anything). Commit with
+under the host's lock for heavy work where it builds anything). weforge-infra
+locks this repository at a commit of its own, so the merge reaches Babbie's
+system only with that lock's next move, which the delivery's task reads (The
+order). Commit with
 the subject `Take the pack's programs by their package's name, since the
 flake's default becomes the installed factory`.
 
@@ -2935,7 +2998,8 @@ flake's default becomes the installed factory`.
 Repository weforge-method, rig `weforge-method`. A hand the Mayor starts with
 `gc weforge-method hand weforge-method factory-definition-pin-end`, after the
 deploy of parts 9 and 10 is verified. Until then the cutover's way back needs
-the program. Done when the branch is merged; the operator's timer delivers it.
+the program. Done when the branch is merged and the operator's timer has
+switched to it.
 
 #### Task 20.1: the program and its section removed
 
@@ -2947,8 +3011,10 @@ its name in the README's and `docs/delivery.md`'s program lists.
 `PROGRAM_PATHS` to tell whether a fix reaches a program: the constant moves
 there with its comment and keeps its paths. `docs/delivery.md` loses its dated
 section "Until the cutover". The record that supersedes ADR 0031 gains one
-dated line under its Status: the last city pinned through `packs.lock` was cut
-over, and the rule it kept there has ended. Read the repository for the names
+dated line under its Status: WeForge's city was cut over, and the rule it kept
+in its own files has ended. Read first that no other city runs the program:
+the reference machine's city, which is made by hand from a pinned pack, has no
+`pin` order of its own. Read the repository for the names
 `weforge-pin` and `pin-level` and leave them in records, specs, plans and
 evidence alone. Run `nix flake check` under the host's lock. Commit with the
 subject `Remove weforge-pin, which no city runs since the cutover`, and merge
@@ -3251,3 +3317,46 @@ path rather than a test-only flag.
 Beside the review, the planning session added `[channel] escalation_ping` to
 part 1's file, since today's city gives the liaison's channel its ping file
 through a variable that part 3's declaration no longer expands.
+
+### The amendment of 2026-12-22
+
+One review of the amendment by `merged-is-running`, by `gpt-6.2-sol` at high
+effort in Codex (its own record shows the model), read-only against this
+repository, the city, the operator's configuration, weforge-infra and Gas
+City's source. Fifteen findings, each checked against the files first.
+
+Taken:
+
+1. The pin's own merges name their city, where the rule arrives (Task 3.3),
+   for a fresh move and a resumed one. The procedure's pins themselves are
+   change-path's to rewrite and are not touched here.
+2. What shows that the city's own order runs, and that the delivery's
+   candidate holds the named package (The order; Tasks 18.1 and 19.1).
+3. change-path's plan says what its acceptance reads once the command is gone,
+   and Task 6.5 names what lets a benchmark resume after the cutover.
+4. The pin's order, command and check leave in Task 5.1, with the first
+   factory, so that Task 5.2's cities never hold an order whose program is
+   missing, and the account check says so.
+5. The pin comes to rest after the old supervisor has stopped, when nothing
+   else can run it (Task 8.3).
+6. The way back undoes the steps that were done, and unpins only what the
+   cutover pinned; Task 7.3 rehearses it, from the city as it is that day.
+7. `song-release`, the modules' other readers, both edges of weforge-infra's
+   input and the pool's own host (Tasks 9.1 and 10.1).
+8. Part 20's claim is about WeForge's city, after a look at the reference
+   machine's.
+9. The tests that break: the `programs` check's text, the pin's harness and
+   its two script tests (Task 5.1), and the fragment's (Task 5.6). Beside
+   them, the benchmark's and the packet builder's reading of the pin, which
+   the review did not name (Task 5.5).
+10. Tests that hold what is there are marked so.
+
+Not taken here:
+
+- That the restart deploy's confirmation proves both units is the mended
+  confirmation's own work, and the workstation's road stands without it.
+- That a reading can name a later commit than the one deployed was weighed in
+  `merged-is-running`'s third review and declined, since both commits ask for
+  the same system.
+- That public text names commits of private repositories was weighed in its
+  second review: a hash opens nothing, and the planning store carries them.

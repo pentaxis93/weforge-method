@@ -606,9 +606,8 @@ and the capacity program no longer reads a `phase:deploy` bead.
 `deploy`. The Mayor files it when merged work needs a machine to change, and
 it names by slug the features whose work it carries; one deploy may carry
 several. The Mayor runs it on demand, under the operator's standing
-decision. The rule itself, what restarts Babbie and that such a deploy runs
-from a workstation, stays among the city's own facts for the Mayor, where it
-is today. Deploys that wait are given in the Mayor's briefing as items of
+decision. The rule itself, what restarts Babbie and from where such a deploy
+runs, stays among the city's own facts for the Mayor, where it is today. Deploys that wait are given in the Mayor's briefing as items of
 their own. The city's open deploy phase beads, this feature's among them, are
 closed by the Mayor, each with a reason that names this decision. A feature
 in WeForge's city is closed against its completion condition as before; where

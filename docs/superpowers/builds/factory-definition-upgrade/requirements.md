@@ -36,10 +36,10 @@ As the definition, I ship the supervisor's unit and the list of everything an in
 
 ## Behavior Requirements
 
-- R1: The factory ships the supervisor's unit, starting the supervisor through the account's login shell, and the account contract.
+- R1: The factory ships the supervisor's unit, starting the supervisor through the account's login shell, and the account contract. The pack ships no pin order, command or check, and the program `weforge-pin` stays in the programs' package and out of the installed factory.
 - R2: A machine module gives a named account the factory and applies the contract, and an account check proves both copies of the template under it.
-- R3: `weforge-upgrade`, run by `gc weforge-method upgrade` and by no order, switches the account's profile to the revision it is given, after checking a scratch copy of every city of the factory's with the target's own programs, only at a seam, and restarts the unit as its last act; the pack ships no pin order, command or check, and `weforge-pin` stays in the programs' package and out of the installed factory.
-- R4: `gc weforge-method upgrade --rollback` undoes an upgrade under the same seam from the program's own root, the route audit opens once per target, `upgrade-waits` reports an upgrade that waits and passes in a city with no `factory` link, the capacity route's proof reads its pins from the factory, and the account check proves one upgrade and its rollback.
+- R3: `weforge-upgrade`, run by `gc weforge-method upgrade` and by no order, switches the account's profile to the revision it is given, after checking a scratch copy of every city of the factory's with the target's own programs, only at a seam, and restarts the unit as its last act.
+- R4: `gc weforge-method upgrade --rollback` undoes an upgrade under the same seam from the program's own root, the route audit opens once per target, `upgrade-waits` reports an upgrade that waits and passes in a city with no `factory` link, every program that reads the city's pin reads it from the factory, and the account check proves one upgrade and its rollback.
 - R5: The Mayor's fragment and the card know three phases and no deploy, and the fragment tells the Mayor how to make a seam for an upgrade.
 
 ## Example Mapping

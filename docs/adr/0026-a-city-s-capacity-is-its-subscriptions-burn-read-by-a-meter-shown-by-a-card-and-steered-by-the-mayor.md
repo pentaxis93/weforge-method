@@ -79,6 +79,11 @@ the Antigravity CLI reports for the account, a reading that runs no agent and
 spends nothing; it runs agy with its sign-in kept in agy's own file, and
 itself looks only for that file's presence, never at the credential. A provider
 without a reader can be named with `none`, and the card says it has no gauge.
+A hosted city on an account that is already metered names that provider's
+reader `none` and can use the main city's card for a single active job within
+a fixed first-job allowance, with the main city's Mayor able to suspend that
+rig through the hosted city's normal control path; the account's target and
+the order of priority stay those of weforge-commons' ADR 0027.
 
 The meter appends the time, provider, meter, used percentage, reset and, where
 known, window length and gauge time to `readings.jsonl`. A failure records

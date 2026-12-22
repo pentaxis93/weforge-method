@@ -1454,7 +1454,8 @@ fn a_defined_slot_that_a_prompt_calls_passes() {
     city.write(
         "template-fragments/facts.template.md",
         "{{ define \"city-facts\" }}{{ template \"city-hosts\" . }}{{ end }}\n\
-         {{ define \"city-hosts\" }}x{{ end }}\n\
+         {{ define \"city-hosts\" }}{{ templateFirst . (printf \"hosts-%s\" .ProviderKey) }}{{ end }}\n\
+         {{ define \"hosts-codex\" }}x{{ end }}\n\
          {{ define \"weforge-methodology\" }}x{{ end }}\n\
          {{ define \"appended\" }}x{{ end }}\n\
          {{ define \"own-helper\" }}x{{ end }}\n\

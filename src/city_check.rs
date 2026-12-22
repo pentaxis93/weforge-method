@@ -195,26 +195,18 @@ pub fn template_names(city: &Path) -> Result<Option<Names>, String> {
             }
         }
     }
-    // A name a prompt builds with `printf`, such as one for each provider,
-    // calls every definition it can name.
-    let built: Vec<String> = defined
-        .iter()
-        .map(|(_, name)| name)
-        .filter(|name| {
-            called
-                .iter()
-                .filter_map(|format| format.split_once("%s"))
-                .any(|(head, tail)| {
-                    name.strip_prefix(head)
-                        .is_some_and(|rest| rest.ends_with(tail))
-                })
-        })
-        .cloned()
-        .collect();
-    called.extend(built);
     let mut waiting: Vec<String> = called.iter().cloned().collect();
     while let Some(name) = waiting.pop() {
-        for next in calls.get(&name).into_iter().flatten() {
+        // A name a template builds with `printf`, such as one for each
+        // provider, calls every definition it can name.
+        let built = name.split_once("%s").into_iter().flat_map(|(head, tail)| {
+            defined.iter().map(|(_, known)| known).filter(move |known| {
+                known
+                    .strip_prefix(head)
+                    .is_some_and(|rest| rest.ends_with(tail))
+            })
+        });
+        for next in calls.get(&name).into_iter().flatten().chain(built) {
             if called.insert(next.clone()) {
                 waiting.push(next.clone());
             }

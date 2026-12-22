@@ -186,7 +186,14 @@ def check_provider_row(city, provider, loaded):
 
 
 def check_route_tool(city, provider):
-    """`policy apply` writes the file city.toml includes, and Gas City loads it."""
+    """`policy apply` writes the file city.toml includes, and Gas City loads it
+    over the defaults."""
+    # Upkeep a class down, so that the dog's row differs from the defaults'.
+    table = city / "capacity.toml"
+    lowered = table.read_text().replace(
+        "[kinds.upkeep]\n", '[kinds.upkeep]\ntier = "lightweight"\n'
+    )
+    table.write_text(lowered)
     done = run("weforge-policy", "--city", str(city), "apply", ok=False)
     wrote = f"wrote: {city / 'routes.toml'}"
     if wrote not in done.stdout.splitlines():
@@ -203,6 +210,10 @@ def check_route_tool(city, provider):
             f"{name}'s row of routes.toml",
         )
     check_provider_row(city, provider, loaded)
+    defaults = tomllib.loads((DEFAULTS / f"{provider}.toml").read_text())
+    [dog] = [row for row in defaults["patches"]["agent"] if row["name"] == "bd.dog"]
+    if named["dog"]["option_defaults"] == dog["option_defaults"]:
+        fail("the dog's row is the defaults', so it proves no order between them")
 
 
 def check_doctor(city):

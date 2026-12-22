@@ -38,7 +38,7 @@ city's store hold about two hundred such notes. Work falls through in between:
 a part whose turn comes is announced by nothing, and the Mayor finds it by
 looking, or the operator does. The card itself leaves work out. Read on
 2026-12-22, it showed 29 of the 71 open changes at P0 to P3. Nineteen of the
-others were under way or planned, ten of them on the route, and were missing
+others were under way or planned, eleven of them at P1, and were missing
 for a label.
 
 This change makes the decision once, in one place, by a program that states
@@ -683,7 +683,7 @@ The operator reserved two of these, whether Docket returns and where it runs
   which pool is richest;
 - the Room line and its form;
 - the label rule for fix batches;
-- the four pacing records, and the twice-daily hand edit that moves reviews
+- the four pacing records, and the hand edits that move reviews
   around the crafting circle, which `keep` and `least` replace;
 - the table's old shape: `[groups]`, `route set`, and the code that reads
   both shapes, once the city and the template run on the policy;

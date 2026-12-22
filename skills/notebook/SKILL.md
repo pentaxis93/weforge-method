@@ -318,7 +318,7 @@ harness's transcript. You do not read the transcript to recover notes: the
 transcript would stand in for the triggers, it would bind you to one harness's
 format, and reading it costs more than the writes it would save. The rule is
 about the pass, and not about a request. When the operator asks you to take notes
-from a transcript, you read it and commit what you write as `asked`.
+from a transcript, you read it and save what you write as `asked`.
 
 ## What a note holds
 
@@ -699,7 +699,7 @@ push is refused, since the notebook's history no longer follows from it.
 
 ```sh
 notebook="${WEFORGE_LIAISON_NOTEBOOK:-${XDG_STATE_HOME:-$HOME/.local/state}/weforge-method/$(basename "$GC_CITY_PATH")/liaison-notebook}"
-git -C "$notebook" rev-parse --git-dir >/dev/null || { echo "step 5 stopped: $notebook is no repository git can read" >&2; exit 1; }
+prefix=$(git -C "$notebook" rev-parse --show-prefix 2>/dev/null) && [ -z "$prefix" ] || { echo "step 5 stopped: $notebook is not the root of a repository git can read" >&2; exit 1; }
 home=$(git -C "$notebook" config branch.main.remote) || home=''
 remotes=$(git -C "$notebook" remote) || { echo "forgotten here only: the notebook's remotes cannot be read" >&2; exit 1; }
 if [ -z "$home" ]; then

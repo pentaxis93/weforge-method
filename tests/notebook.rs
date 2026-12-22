@@ -893,10 +893,6 @@ impl Case {
         self.path("storage.git")
     }
 
-    /// Give the notebook a home under a remote named `name`, `main` tracking
-    /// it, at `url`, with a stand-in for `git-remote-rad` on the shims' `PATH`
-    /// that pushes to the storage through git's `ext` transport. The storage
-    /// is made unless `made` is false.
     /// Put the stand-in for `git-remote-rad` on the shims' `PATH`, carrying a
     /// push to the storage through git's `ext` transport.
     fn carry(&self) {
@@ -910,6 +906,10 @@ impl Case {
         );
     }
 
+    /// Give the notebook a home under a remote named `name`, `main` tracking
+    /// it, at `url`, with a stand-in for `git-remote-rad` on the shims' `PATH`
+    /// that pushes to the storage through git's `ext` transport. The storage
+    /// is made unless `made` is false.
     fn home_at(&self, name: &str, url: &str, made: bool) {
         if made {
             let init = Command::new("git")
@@ -1307,6 +1307,12 @@ fn a_save_reads_the_push_address_as_git_will_use_it() {
     assert!(output.status.success(), "the save: {}", text(&output));
     assert_eq!(case.stored(), Some(case.git(&["rev-parse", "HEAD"])));
 
+    assert_eq!(
+        fs::read_to_string(case.path("rad-asked")).unwrap(),
+        "inspect --visibility rad:z3TestHomeRid\ninspect --visibility rad:z3TestHomeRid\n",
+        "the node is cut from the push address before Radicle is asked"
+    );
+
     // A push address elsewhere, set beside a Radicle address or by a rewrite
     // of the Radicle address, is refused before any push.
     for (key, value) in [
@@ -1359,6 +1365,28 @@ fn step_five_stops_where_the_notebook_cannot_be_read() {
         text(&output).contains("step 5 stopped"),
         "{}",
         text(&output)
+    );
+
+    // A directory inside another repository is not taken for the notebook.
+    let outer = case.path("outer");
+    fs::create_dir_all(outer.join("inner")).unwrap();
+    let init = Command::new("git")
+        .args(["init", "-q"])
+        .arg(&outer)
+        .output()
+        .unwrap();
+    assert!(init.status.success());
+    let inner = outer.join("inner");
+    let nested = case.run(
+        &step_five(),
+        FORGOTTEN,
+        &[("WEFORGE_LIAISON_NOTEBOOK", inner.to_str().unwrap())],
+    );
+    assert!(!nested.status.success(), "{}", text(&nested));
+    assert!(
+        text(&nested).contains("step 5 stopped"),
+        "{}",
+        text(&nested)
     );
 }
 

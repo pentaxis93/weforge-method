@@ -1420,6 +1420,15 @@ impl Radicle {
     pub fn push_ref(&self, r: &str, lease: Option<&str>) -> Result<Value> {
         check_ref(r)?;
         let Some(lease) = lease else {
+            // The default branch moves by `merge` alone, which the city's line
+            // holds.
+            if let Some(branch) = r.strip_prefix("refs/heads/")
+                && branch == self.default_branch_name()?
+            {
+                return Err(ForgeError::Refused(
+                    "default-branch: only `merge` moves it".into(),
+                ));
+            }
             self.push(&[
                 "-o".into(),
                 "no-sync".into(),

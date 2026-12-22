@@ -716,10 +716,16 @@ fn resume(ctx: &Ctx, mut progress: Progress) -> Result<(), Stop> {
         }
     }
     if progress.step == "proposed" {
+        // A run by hand may have no `GC_CITY`, so the merge is told its city.
         let merged = forge(
             ctx.env,
             &ctx.city,
-            &[OsStr::new("merge"), OsStr::new(&progress.proposal)],
+            &[
+                OsStr::new("merge"),
+                OsStr::new(&progress.proposal),
+                OsStr::new("--city"),
+                ctx.city.as_os_str(),
+            ],
         )?;
         progress.merged_commit = text(&merged, "merged_commit")
             .ok_or_else(|| Stop::Failed("the forge named no merged commit".into()))?
@@ -1036,7 +1042,13 @@ fn in_copy(
             error,
         )
     })?;
-    let merged = forge(ctx.env, copy, &[OsStr::new("merge"), OsStr::new(&proposal)])
+    let merge = [
+        OsStr::new("merge"),
+        OsStr::new(&proposal),
+        OsStr::new("--city"),
+        ctx.city.as_os_str(),
+    ];
+    let merged = forge(ctx.env, copy, &merge)
         .map_err(|error| done("the commit and the proposal", resumes, error))?;
     progress.merged_commit = text(&merged, "merged_commit")
         .ok_or_else(|| {

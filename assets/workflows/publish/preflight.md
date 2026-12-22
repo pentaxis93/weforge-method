@@ -1,5 +1,6 @@
-This is the WeForge `publish` helper's preflight for the delivered change. Delivery
-runs autonomously, without waiting for the operator. Preserve the helper's
+This is the WeForge `publish` helper's preflight for the delivered change. The merge
+waits for the operator unless the city's `[autonomy]` sets `merge = "factory"`.
+Preserve the helper's
 inputs `final_report={{final_report}}`, `push={{push}}`, and
 `open_pr={{open_pr}}`. The build pointer preserves both action flags.
 A helper invoked with either flag disabled must fail closed

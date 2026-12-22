@@ -4,13 +4,14 @@
 //! (`{"refused"}`).
 
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use serde_json::Value;
 use serde_json::ser::{Formatter, Serializer};
 use weforge_method::forge::{ForgeError, Radicle};
+use weforge_method::settings;
 
 #[derive(Parser)]
 #[command(
@@ -90,8 +91,13 @@ enum Verb {
     Reviews {
         id: String,
     },
+    /// Merge the proposal, where the city's weforge.toml sets
+    /// `[autonomy] merge = "factory"`; refused `operator-merge` without it.
     Merge {
         id: String,
+        /// The city whose line is read, when GC_CITY does not name it.
+        #[arg(long)]
+        city: Option<PathBuf>,
     },
     Delete {
         id: String,
@@ -203,9 +209,30 @@ fn execute(cli: &Cli) -> Result<Value, ForgeError> {
             body_file,
         } => adapter.review(id, head, verdict, fingerprint, body_file),
         Verb::Reviews { id } => adapter.reviews(id),
-        Verb::Merge { id } => adapter.merge(id),
+        Verb::Merge { id, .. } => adapter.merge(id),
         Verb::Delete { id } => adapter.delete(id),
     }
+}
+
+/// Why the factory may not merge in this city, or `None` where its owner set
+/// the line. It is read here, in the contract's layer, before any adapter.
+fn merge_held(city: Option<&Path>) -> Option<String> {
+    let city = city.map(Path::to_path_buf).or_else(|| {
+        std::env::var_os("GC_CITY")
+            .filter(|city| !city.is_empty())
+            .map(PathBuf::from)
+    });
+    let why = match city {
+        None => "there is no city: give --city or set GC_CITY".to_string(),
+        Some(city) => match settings::load(&city) {
+            Ok(settings) if settings.autonomy.merge => return None,
+            Ok(_) => "the city's weforge.toml sets no merge = \"factory\"".to_string(),
+            Err(error) => format!("the city's settings file is invalid: {error}"),
+        },
+    };
+    Some(format!(
+        "the proposal waits to be merged by the operator: {why}"
+    ))
 }
 
 fn main() -> ExitCode {
@@ -223,6 +250,15 @@ fn main() -> ExitCode {
             return ExitCode::from(1);
         }
     };
+    if let Verb::Merge { city, .. } = &cli.verb
+        && let Some(detail) = merge_held(city.as_deref())
+    {
+        println!(
+            "{}",
+            dumps(&serde_json::json!({"refused": "operator-merge", "detail": detail}))
+        );
+        return ExitCode::from(3);
+    }
     match execute(&cli) {
         Ok(result) => {
             println!("{}", dumps(&result));

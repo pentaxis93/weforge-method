@@ -883,3 +883,44 @@ fn the_evidence_links_only_what_the_proposal_commits() {
     );
     assert!(propose.find(check).unwrap() < propose.find("stage only this").unwrap());
 }
+
+#[test]
+fn the_merge_step_parks_on_operator_merge() {
+    let merge = prompt("publish/merge.md")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    for rule in [
+        "A refusal `operator-merge`",
+        "`weforge.forge.merge.refused=operator-merge`",
+        "takes the park handler as every refusal does",
+        "waits for the operator's merge",
+        "with the proposal in the body",
+        "a resume finds the merged proposal through the recovery path",
+    ] {
+        assert!(merge.contains(rule), "{rule}");
+    }
+}
+
+#[test]
+fn no_step_says_delivery_runs_without_the_operator() {
+    for step in [
+        "publish/preflight.md",
+        "publish/propose.md",
+        "publish/merge.md",
+    ] {
+        let text = prompt(step)
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        for retired in [
+            "without waiting for the operator",
+            "does not wait for the operator",
+            "autonomously",
+            "Delivery is autonomous",
+        ] {
+            assert!(!text.contains(retired), "{step}: {retired}");
+        }
+        assert!(text.contains("`merge = \"factory\"`"), "{step}");
+    }
+}

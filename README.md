@@ -116,6 +116,10 @@ The factory can merge changes, publish the city's issue stores to a forge,
 or treat an unanswered proposal as approved when its deadline passes.
 All three are off by default. The owner chooses when to upgrade.
 
+These settings hold the factory's own programs. The factory works with its
+owner's keys, so a session that runs the forge's own tools could still push to a
+branch. An owner who wants a branch unwritable protects it on the forge.
+
 We plan to move the `weforge` command into this repository and, in a
 separate change, rename the repository to `weforge`.
 

@@ -2,8 +2,9 @@ This is `publish` step `push`, which proposes the delivered change using the for
 contract. Use the `weforge-forge` command for every forge operation.
 `weforge-forge default-branch` runs with the rig's repository as `--repo`, since
 the rebase target is its result; every later forge operation here
-runs with the delivery worktree as `--repo`. Delivery is autonomous after the
-preflight policy passes, and does not wait for the operator.
+runs with the delivery worktree as `--repo`. Proposing follows the
+preflight policy's pass; the merge after it waits for the operator unless the
+city's `[autonomy]` sets `merge = "factory"`.
 
 Read `final_report={{final_report}}`, the calling workflow's metadata, and the
 implementation convoy's ordered items. Read `weforge.publish.slug` from the

@@ -75,6 +75,8 @@ struct Fixture {
     /// Whether the run is given a file to declare its outcome in. A call in
     /// the copy inherits nothing of the order's, and most tests look at that.
     declares: bool,
+    /// The run is by hand: its environment names no city.
+    by_hand: bool,
 }
 
 impl Fixture {
@@ -140,6 +142,7 @@ impl Fixture {
             proc_dir: None,
             supervisor,
             declares: false,
+            by_hand: false,
         };
         fixture.write_city(&fixture.pin.clone());
         git(
@@ -237,6 +240,12 @@ impl Fixture {
     fn gc(&mut self, args: &[&str], stdout: &str, code: i64) {
         let city = self.city.clone();
         self.gc_in(&city, args, stdout, code);
+    }
+
+    /// `weforge-forge merge <proposal>` in `repo`, naming the city.
+    fn forge_merge(&mut self, repo: &Path, proposal: &str, stdout: &str) {
+        let city = self.city.display().to_string();
+        self.forge_at(repo, &["merge", proposal, "--city", &city], stdout, 0);
     }
 
     fn forge_at(&mut self, repo: &Path, rest: &[&str], stdout: &str, code: i64) {
@@ -428,11 +437,10 @@ impl Fixture {
             &json!({"id": proposal}).to_string(),
             0,
         );
-        self.forge_at(
+        self.forge_merge(
             &copy,
-            &["merge", proposal],
+            proposal,
             &json!({"merged_commit": commit}).to_string(),
-            0,
         );
         self.gc(&["import", "install"], "", 0);
     }
@@ -462,8 +470,10 @@ impl Fixture {
         }
         // What an order's run holds, and a call in the copy must not inherit.
         let city = self.city.display().to_string();
-        env.insert("GC_CITY".into(), city.clone());
-        env.insert("GC_CITY_PATH".into(), city);
+        if !self.by_hand {
+            env.insert("GC_CITY".into(), city.clone());
+            env.insert("GC_CITY_PATH".into(), city);
+        }
         env.insert("GC_RIG".into(), "a".into());
         env.insert("GC_SESSION_ID".into(), "s-1".into());
         // The directory gc names for a pack pinned by a version, by the
@@ -1401,12 +1411,7 @@ fn an_unfinished_move_is_resumed_and_never_proposed_twice() {
     let commit = merged_move(&f);
     write_progress(&f, "proposed", "", &commit);
     let city = f.city.clone();
-    f.forge_at(
-        &city,
-        &["merge", "p1"],
-        &json!({"merged_commit": commit}).to_string(),
-        0,
-    );
+    f.forge_merge(&city, "p1", &json!({"merged_commit": commit}).to_string());
     f.gc(&["import", "install"], "", 0);
     f.tasks(json!([]));
 
@@ -1450,12 +1455,7 @@ fn a_move_finished_by_resuming_runs_policy_apply_after_the_install() {
     let commit = merged_move(&f);
     write_progress(&f, "proposed", "", &commit);
     let city = f.city.clone();
-    f.forge_at(
-        &city,
-        &["merge", "p1"],
-        &json!({"merged_commit": commit}).to_string(),
-        0,
-    );
+    f.forge_merge(&city, "p1", &json!({"merged_commit": commit}).to_string());
     f.gc(&["import", "install"], "", 0);
     f.tasks(json!([]));
 
@@ -1755,4 +1755,67 @@ fn an_import_without_a_version_line_stops_the_move_before_the_checks() {
     );
     assert!(!f.copy().exists());
     assert_eq!(f.worktrees(), 1);
+}
+
+/// The `merge` calls the run made of the forge program.
+fn merges(f: &Fixture) -> Vec<Vec<String>> {
+    f.h.calls()
+        .iter()
+        .filter(|call| call["tool"] == "weforge-forge")
+        .map(|call| {
+            call["argv"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|arg| arg.as_str().unwrap().to_string())
+                .collect::<Vec<_>>()
+        })
+        .filter(|args| args.iter().any(|arg| arg == "merge"))
+        .collect()
+}
+
+fn names_the_city(f: &Fixture, merge: &[String]) {
+    let city = f.city.display().to_string();
+    assert!(
+        merge
+            .windows(2)
+            .any(|pair| pair == ["--city", city.as_str()]),
+        "{merge:?}"
+    );
+}
+
+#[test]
+fn a_move_names_its_city_to_the_merge() {
+    let mut f = Fixture::with(BASE, DOCS, DOCS);
+    f.by_hand = true;
+    f.site();
+    f.tasks(json!([]));
+    git(
+        &f.checkout,
+        &["reset", "-q", "--hard", &f.commits[BASE].clone()],
+    );
+    let commit = f.move_commit();
+    f.move_calls(&commit, "p1");
+    let output = f.run(&[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let merges = merges(&f);
+    assert_eq!(merges.len(), 1, "{merges:?}");
+    names_the_city(&f, &merges[0]);
+}
+
+#[test]
+fn a_resumed_move_names_its_city_to_the_merge() {
+    let mut f = Fixture::with(BASE, DOCS, DOCS);
+    f.by_hand = true;
+    let commit = merged_move(&f);
+    write_progress(&f, "proposed", "", &commit);
+    let city = f.city.clone();
+    f.forge_merge(&city, "p1", &json!({"merged_commit": commit}).to_string());
+    f.gc(&["import", "install"], "", 0);
+    f.tasks(json!([]));
+    let output = f.run(&[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let merges = merges(&f);
+    assert_eq!(merges.len(), 1, "{merges:?}");
+    names_the_city(&f, &merges[0]);
 }

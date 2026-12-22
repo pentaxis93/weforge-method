@@ -4,7 +4,9 @@ helper root's `weforge.forge.propose.id`, `weforge.publish.tested_commit`,
 `weforge.publish.caller_root`, `weforge.publish.part`, and
 `weforge.publish.slug`. The slug is the delivered change part's label verified
 by preflight; public text uses that slug, never a fixed change name or a bead
-ID. Delivery runs without waiting for the operator.
+ID. The merge waits for the operator unless the city's `[autonomy]` sets
+`merge = "factory"`; `weforge-forge merge` reads that line itself and refuses
+without it.
 
 Use the `weforge-forge` command for every forge operation and set
 `--repo` to the rig's repository, `weforge.publish.repository`, which the
@@ -67,6 +69,13 @@ Run `weforge-forge merge <id>` once and inspect its exit status:
 
 - On exit 3, read the JSON `refused` reason, record
   `weforge.forge.merge.refused=<reason>`, and use the park handler.
+- A refusal `operator-merge` says that the city does not let the factory merge:
+  the build stops at its reviewed proposal. It takes the park handler as every
+  refusal does, and keeps `weforge.forge.merge.refused=operator-merge` on the
+  helper root. Its mail's subject says that the proposal of `<slug>` waits for
+  the operator's merge, with the proposal in the body. After the operator's
+  merge, a resume finds the merged proposal through the recovery path above, as
+  for any merge.
 - On exit 1, any other nonzero exit, invalid output, or a missing
   `merged_commit`, record the error and use the park handler.
   This includes a successful push whose merge the forge could not confirm.

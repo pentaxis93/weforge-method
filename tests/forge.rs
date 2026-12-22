@@ -128,6 +128,11 @@ impl Forge {
             "First paragraph with\na wrapped line.\n\nSecond $(literal) `paragraph`.\n",
         )
         .unwrap();
+        // A city whose owner set the merge line.
+        let city = root.join("settings-city");
+        fs::create_dir(&city).unwrap();
+        fs::write(city.join("weforge.toml"), MERGE_LINE).unwrap();
+        env.insert("GC_CITY".into(), city.display().to_string());
         Forge {
             h,
             repo,
@@ -3668,4 +3673,128 @@ fn a_summary_that_only_resembles_the_record_has_no_fingerprint() {
         payload["reviews"][0]["head"],
         "2ae389e3811eedf256bca64ee05e0a1265088fb5"
     );
+}
+
+const MERGE_LINE: &str = "[autonomy]\nmerge = \"factory\"\n";
+
+/// The merge's prerequisites, so that only the city's line can stop it.
+fn mergeable(f: &mut Forge) {
+    f.object_answer(None);
+    f.identity_answer();
+    f.answer("git", &main_push(), "");
+    f.object_answer(Some(merged_object()));
+    f.announce_answer(0);
+}
+
+fn assert_refused(result: &Output, payload: &Value, why: &str) {
+    assert_eq!(result.status, 3, "{payload}");
+    assert_eq!(payload["refused"], "operator-merge", "{payload}");
+    let detail = payload["detail"].as_str().unwrap();
+    assert!(
+        detail.contains("waits to be merged by the operator"),
+        "{detail}"
+    );
+    assert!(detail.contains(why), "{detail}");
+}
+
+#[test]
+fn merge_is_refused_without_the_line() {
+    for (text, why) in [
+        (None, "sets no merge"),
+        (
+            Some("[channel]\nescalation_ping = \"/p\"\n"),
+            "sets no merge",
+        ),
+        (
+            Some("[autonomy]\nmerge = \"factory\"\nmrege = 1\n"),
+            "mrege",
+        ),
+    ] {
+        let mut f = Forge::new();
+        mergeable(&mut f);
+        let file = f.root().join("settings-city/weforge.toml");
+        match text {
+            Some(text) => fs::write(&file, text).unwrap(),
+            None => fs::remove_file(&file).unwrap(),
+        }
+        let (result, payload) = run_args(&mut f, &["merge", PATCH]);
+        assert_refused(&result, &payload, why);
+        assert!(f.pushes().is_empty());
+    }
+    let mut f = Forge::new();
+    mergeable(&mut f);
+    f.env.remove("GC_CITY");
+    let (result, payload) = run_args(&mut f, &["merge", PATCH]);
+    assert_refused(&result, &payload, "no city");
+    assert!(f.pushes().is_empty());
+}
+
+#[test]
+fn merge_runs_with_the_line() {
+    // The city from `GC_CITY`, and the same city named by `--city`.
+    let mut f = Forge::new();
+    mergeable(&mut f);
+    let city = f.env.remove("GC_CITY").unwrap();
+    let (result, payload) = run_args(&mut f, &["merge", PATCH, "--city", &city]);
+    assert_eq!(result.status, 0, "{payload}");
+    assert_eq!(payload["merged_commit"], HEAD);
+}
+
+#[test]
+fn a_variable_or_argument_naming_the_merge_changes_nothing() {
+    let mut f = Forge::new();
+    mergeable(&mut f);
+    fs::remove_file(f.root().join("settings-city/weforge.toml")).unwrap();
+    for name in [
+        "WEFORGE_AUTONOMY_MERGE",
+        "WEFORGE_FORGE_MERGE",
+        "WEFORGE_MERGE",
+    ] {
+        f.env.insert(name.into(), "factory".into());
+    }
+    let (result, payload) = run_args(&mut f, &["merge", PATCH]);
+    assert_refused(&result, &payload, "sets no merge");
+    let (result, payload) = run_args(&mut f, &["merge", PATCH, "--merge", "factory"]);
+    assert_eq!(result.status, 1, "{payload}");
+    assert!(f.pushes().is_empty());
+}
+
+#[test]
+fn the_refusal_comes_before_any_forge_call() {
+    let mut f = Forge::new();
+    mergeable(&mut f);
+    fs::remove_file(f.root().join("settings-city/weforge.toml")).unwrap();
+    let (result, _) = run_args(&mut f, &["merge", PATCH]);
+    assert_eq!(result.status, 3);
+    assert!(f.calls().is_empty(), "{:?}", f.calls());
+}
+
+#[test]
+fn push_ref_refuses_the_default_branch_and_names_merge() {
+    let mut f = Forge::new();
+    f.identity_answer();
+    let (result, payload) = run_args(&mut f, &["push-ref", "refs/heads/main"]);
+    assert_eq!(result.status, 3, "{payload}");
+    let refused = payload["refused"].as_str().unwrap();
+    assert!(refused.contains("default-branch"), "{payload}");
+    assert!(refused.contains("`merge`"), "{payload}");
+    assert!(f.pushes().is_empty(), "{:?}", f.pushes());
+}
+
+#[test]
+fn push_ref_still_pushes_another_branch() {
+    let mut f = Forge::new();
+    f.identity_answer();
+    let push = vv![
+        "push",
+        "-o",
+        "no-sync",
+        "rad",
+        "refs/heads/side:refs/heads/side"
+    ];
+    f.answer("git", &push, "");
+    f.announce_answer(0);
+    let (result, payload) = run_args(&mut f, &["push-ref", "refs/heads/side"]);
+    assert_eq!(result.status, 0, "{payload}");
+    assert_eq!(f.pushes().len(), 1);
 }

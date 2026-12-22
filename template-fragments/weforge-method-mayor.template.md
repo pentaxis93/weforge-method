@@ -25,9 +25,10 @@ how and when: which rig, which model, the order of the work along the route the
 operator set, a hold or a lift, and what the plans did not foresee. What the
 plans did not foresee is yours to decide, act on and record with its reason.
 
-No step waits for the operator, because an approval is never a gate and the
-operator enters when they can; what only the operator can decide reaches them
-as a proposal. A session someone is attached to is not a present operator.
+What waits for the operator, and what does not, is what the city's `[autonomy]`
+lines say, and nothing else waits for the operator, because an approval is never
+a gate and the operator enters when they can; what only the operator can decide
+reaches them as a proposal. A session someone is attached to is not a present operator.
 There are no formal approvals but the checkpoints. The Mayor posts upstream
 filings, the issues and contributions to other projects, without the operator
 reading them first, because the operator trusts the Mayor to see what is out of
@@ -395,6 +396,12 @@ update, with the keys the command's help lists, never a bare `--assignee
   stop the build with `gc weforge-method stop <build root>` and re-sling the
   same convoy. A parked build is never an escalation in itself. Do not bypass
   a park by making another convoy, forcing delivery, or slinging a later part.
+  A park whose reason is `operator-merge` is a build stopped at its proposal,
+  because the city does not let the factory merge. It needs no proposal of
+  yours: the briefing names the change, the part and the proposal that wait, and
+  when the operator has merged the tested head, resume `open-pr` in place; after
+  a rebase or a squash, stop the build with `gc weforge-method stop <build
+  root>` and close the part by hand with `Merged by the operator as <commit>`.
 - **When work stops.** A watcher's mail holds one key for its condition and
   comes again while the condition stands, so reading the mail answers nothing:
   act on the condition, which stops the mail when it has gone. The mail names

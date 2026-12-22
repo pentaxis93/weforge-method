@@ -775,7 +775,7 @@ fn the_fragment_states_the_mayors_posture_and_upstream_boundary() {
         "a real trade-off of values, what the project is, a public commitment in their name, a cost",
         "the mayor owns how and when",
         "the order of the work along the route the operator set",
-        "no step waits for the operator, because an approval is never a gate",
+        "nothing else waits for the operator, because an approval is never a gate",
         "reaches them as a proposal",
         "a session someone is attached to is not a present operator",
         "no formal approvals but the checkpoints",
@@ -1205,4 +1205,28 @@ fn no_runtime_text_names_the_pilot() {
         naming.is_empty(),
         "runtime text names the pilot: {naming:?}"
     );
+}
+
+#[test]
+fn the_fragment_names_a_build_stopped_at_its_proposal() {
+    let text = squash(&read_fragment());
+    for rule in [
+        "A park whose reason is `operator-merge` is a build stopped at its proposal",
+        "the briefing names the change, the part and the proposal that wait",
+        "when the operator has merged the tested head, resume `open-pr` in place",
+        "after a rebase or a squash",
+        "`gc weforge-method stop <build root>`",
+        "`Merged by the operator as <commit>`",
+    ] {
+        assert!(text.contains(rule), "missing {rule:?}");
+    }
+}
+
+#[test]
+fn what_waits_for_the_operator_is_the_city_s_lines() {
+    let text = squash(&read_fragment());
+    assert!(!text.contains("No step waits for the operator"));
+    assert!(text.contains(
+        "What waits for the operator, and what does not, is what the city's `[autonomy]` lines say, and nothing else waits for the operator"
+    ));
 }

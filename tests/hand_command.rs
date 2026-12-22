@@ -44,6 +44,8 @@ struct Fixture {
     answers: Map<String, Value>,
     /// The `GC_ALIAS` of the session that runs the command, if it has one.
     caller: Option<&'static str>,
+    /// Variables of the command's environment beyond the fixture's own.
+    extra: Vec<(&'static str, String)>,
 }
 
 impl Fixture {
@@ -71,6 +73,7 @@ impl Fixture {
             head,
             answers: Map::new(),
             caller: None,
+            extra: Vec::new(),
         }
     }
 
@@ -170,6 +173,9 @@ impl Fixture {
         env.insert("TMUX".into(), OUTER_TMUX.into());
         if let Some(alias) = self.caller {
             env.insert("GC_ALIAS".into(), alias.into());
+        }
+        for (name, value) in &self.extra {
+            env.insert(name.to_string(), value.clone());
         }
         Command::new("sh")
             .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("commands/hand/run.sh"))
@@ -1452,4 +1458,57 @@ fn a_city_of_todays_shape_starts_as_today_says_so_once_and_refuses_kind_and_move
         );
         made_nothing(&f);
     }
+}
+
+/// The fixture's repository as a project on `forge`, with the factory's
+/// settings for GitHub in a file of the test's own.
+fn project_on(f: &mut Fixture, forge: &str) {
+    fs::create_dir(f.repo.join(".weforge")).unwrap();
+    fs::write(
+        f.repo.join(".weforge/config.toml"),
+        format!("[forge]\nname = \"{forge}\"\n"),
+    )
+    .unwrap();
+    let settings = f.h.root.path().join("github.toml");
+    fs::write(
+        &settings,
+        "client_id = \"Iv23liSCRATCH\"\ninstallation_id = 880001\nslug = \"a-weforge\"\n\
+         bot_login = \"a-weforge[bot]\"\nbot_id = 990001\nowner_id = 770001\n\
+         owner_login = \"a\"\nkey_path = \"/k\"\ntoken_file = \"/t\"\n",
+    )
+    .unwrap();
+    f.extra
+        .push(("WEFORGE_GITHUB_SETTINGS", settings.display().to_string()));
+}
+
+#[test]
+fn a_hand_of_a_project_on_github_starts_with_the_factory_s_identity() {
+    for (forge, name) in [("github", "a-weforge[bot]"), ("radicle", "")] {
+        let mut f = Fixture::new();
+        project_on(&mut f, forge);
+        f.rigs();
+        f.forge_head();
+        f.sessions(json!([]));
+        f.session_new("rig/weforge-method.hand", true);
+        let output = f.run(&["rig", SLUG, "--no-attach"]);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        let configured = Command::new("git")
+            .args(["config", "--local", "--get", "user.name"])
+            .current_dir(f.rig_worktree())
+            .output()
+            .unwrap();
+        assert_eq!(String::from_utf8_lossy(&configured.stdout).trim(), name);
+    }
+}
+
+#[test]
+fn a_hand_whose_identity_cannot_be_written_does_not_start() {
+    let mut f = Fixture::new();
+    project_on(&mut f, "github");
+    fs::remove_file(f.h.root.path().join("github.toml")).unwrap();
+    f.rigs();
+    let output = f.run(&["rig", SLUG, "--no-attach"]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(stderr(&output).contains("weforge-github-register"));
+    assert_eq!(f.worktrees(), 1);
 }

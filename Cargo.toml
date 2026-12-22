@@ -96,6 +96,10 @@ name = "weforge-github-token"
 path = "src/bin/github_token.rs"
 
 [[bin]]
+name = "weforge-identity"
+path = "src/bin/identity.rs"
+
+[[bin]]
 name = "weforge-test-double"
 path = "src/bin/test_double.rs"
 

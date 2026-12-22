@@ -17,7 +17,7 @@ use crate::capacity::table::{self, Shape, Table};
 use crate::charge::{self, Works};
 use crate::policy::resolve::{self, Move, Resolved};
 use crate::policy::{CODEX_HAND, HAND, KINDS, hands, tier_name};
-use crate::{litter, process};
+use crate::{identity, litter, process};
 
 type Env = HashMap<OsString, OsString>;
 
@@ -117,6 +117,9 @@ fn start(args: &Args, env: &Env) -> Result<(), Stop> {
             None
         }
     };
+    // Commits under a person's name would follow a start that could not set the
+    // factory's.
+    identity::write(&target.repo, env).map_err(Stop::Failed)?;
     // The worktrees directory is often a link; the path printed, and the one
     // git lists, is the real one.
     fs::create_dir_all(&target.worktrees)

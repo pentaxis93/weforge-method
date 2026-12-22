@@ -13,6 +13,7 @@ pub mod forge;
 pub mod github_settings;
 pub mod github_token;
 pub mod hand;
+pub mod identity;
 pub mod item;
 pub mod launch;
 pub mod litter;

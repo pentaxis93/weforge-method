@@ -255,7 +255,7 @@ index dff059c..9e0ffc9 100644
              serde_json::json!({
                  "id": row["id"],
 diff --git a/tests/wake.rs b/tests/wake.rs
-index d9edca3..22b8bb3 100644
+index d9edca3..ac28a7e 100644
 --- a/tests/wake.rs
 +++ b/tests/wake.rs
 @@ -558,33 +558,47 @@ fn answer_json(t: &mut WakeTest, args: &[&str], value: Value) {
@@ -421,7 +421,7 @@ index d9edca3..22b8bb3 100644
          );
          answer_json(
              &mut self.t,
-@@ -2113,44 +2125,18 @@ impl SweepTest {
+@@ -2113,44 +2125,21 @@ impl SweepTest {
              ],
              json!(self.episodes),
          );
@@ -449,6 +449,9 @@ index d9edca3..22b8bb3 100644
 +            if mail.get("created_at").is_none() {
 +                mail["created_at"] = json!(self.now);
 +            }
++            if mail.get("id").is_none() {
++                mail["id"] = json!("wf-wisp-mail");
++            }
 +        }
 +        answer_json(&mut self.t, &OPEN_MAIL, json!(open));
          // The boot's report asks `gc doctor` for the three checks of the store,
@@ -475,7 +478,7 @@ index d9edca3..22b8bb3 100644
          let mut mails = self.also.clone();
          if let Some(case) = mail {
              mails.push(case.to_owned());
-@@ -4353,18 +4339,9 @@ fn sweep_state(t: &SweepTest) -> Value {
+@@ -4353,18 +4342,9 @@ fn sweep_state(t: &SweepTest) -> Value {
  }
  
  const SESSION_LIST: [&str; 3] = ["session", "list", "--json"];
@@ -497,7 +500,7 @@ index d9edca3..22b8bb3 100644
  ];
  
  fn unavailable() -> Value {
-@@ -4413,7 +4390,7 @@ fn every_case_skipped_is_a_skipped_run() {
+@@ -4413,7 +4393,7 @@ fn every_case_skipped_is_a_skipped_run() {
      for args in [
          vec!["rig", "list", "--json"],
          SESSION_LIST.to_vec(),
@@ -506,7 +509,7 @@ index d9edca3..22b8bb3 100644
      ] {
          t.replaced.push((args, unavailable()));
      }
-@@ -4663,7 +4640,7 @@ fn slow_reads(t: &mut SweepTest, open_mail: &Value) {
+@@ -4663,7 +4643,7 @@ fn slow_reads(t: &mut SweepTest, open_mail: &Value) {
          (SESSION_LIST.to_vec(), sessions.to_string()),
          (CITY_BEADS.to_vec(), "[]".into()),
          (RIG_BEADS.to_vec(), rig.to_string()),
@@ -515,17 +518,18 @@ index d9edca3..22b8bb3 100644
      ] {
          t.replaced
              .push((args, json!({"sleep_secs": 29, "stdout": stdout})));
-@@ -4729,7 +4706,8 @@ fn a_tell_already_open_holds_back_no_time() {
+@@ -4729,7 +4709,9 @@ fn a_tell_already_open_holds_back_no_time() {
      // for a tell that cannot be sent.
      slow_shared_reads(
          &mut t,
 -        &json!([{"metadata": {"mail.dedup_key": wake_key("case-unwatched", "checks")}}]),
-+        &json!([{"assignee": "mayor", "created_at": "2026-11-11T05:59:00Z",
++        &json!([{"id": "wf-wisp-mail", "assignee": "mayor",
++            "created_at": "2026-11-11T05:59:00Z",
 +            "metadata": {"mail.dedup_key": wake_key("case-unwatched", "checks")}}]),
      );
      success(&t.run(None));
      assert!(sweep_state(&t).get("skips").is_none());
-@@ -5307,7 +5285,7 @@ impl OwedTest {
+@@ -5307,7 +5289,7 @@ impl OwedTest {
      ) -> Output {
          self.t.answers.clear();
          rigs(&mut self.t);
@@ -534,7 +538,7 @@ index d9edca3..22b8bb3 100644
          answer_json(
              &mut self.t,
              &["session", "list", "--json"],
-@@ -5333,46 +5311,30 @@ impl OwedTest {
+@@ -5333,46 +5315,30 @@ impl OwedTest {
              };
              answer_json(&mut self.t, &args, beads);
          }
@@ -605,7 +609,7 @@ index d9edca3..22b8bb3 100644
          }
          self.t
              .answer(&["session", "reset", "mayor"], self.reset.clone());
-@@ -5821,7 +5783,7 @@ fn a_session_that_is_not_running_is_never_nudged() {
+@@ -5821,7 +5787,7 @@ fn a_session_that_is_not_running_is_never_nudged() {
      t.sessions.push(closed);
      t.sessions
          .push(OwedTest::row("liaison", "asleep", "2026-11-11T05:00:00Z"));
@@ -614,7 +618,7 @@ index d9edca3..22b8bb3 100644
      success(&t.run(
          &[
              ("mayor", Some(owed("mail-1"))),
-@@ -5879,21 +5841,18 @@ fn a_failed_nudge_is_tried_again_and_stops_no_other_case() {
+@@ -5879,21 +5845,18 @@ fn a_failed_nudge_is_tried_again_and_stops_no_other_case() {
      );
      assert!(stdout(&output).contains("nudged: mayor: 1 unread mail\n"));
      assert_eq!(t.nudged(), ["liaison", "mayor"]);
@@ -644,7 +648,7 @@ index d9edca3..22b8bb3 100644
  }
  
  #[test]
-@@ -6577,7 +6536,9 @@ fn liaison_item(id: &str, title: &str, status: &str, due: &str) -> Value {
+@@ -6577,7 +6540,9 @@ fn liaison_item(id: &str, title: &str, status: &str, due: &str) -> Value {
  
  fn answer_liaison_store(test: &mut WakeTest, answer: Value) {
      fs::create_dir_all(test.city.join(".gc/weforge-liaison/.beads")).unwrap();

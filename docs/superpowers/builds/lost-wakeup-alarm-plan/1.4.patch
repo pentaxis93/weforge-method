@@ -16,10 +16,10 @@ index 227e06d..b7c15a2 100644
      pub fn read(bead: &Value) -> Record {
          let (record, problems) = Record::parse(bead);
 diff --git a/src/wake.rs b/src/wake.rs
-index 4ae6674..c03b499 100644
+index f45d416..e5383fd 100644
 --- a/src/wake.rs
 +++ b/src/wake.rs
-@@ -505,10 +505,13 @@ struct Due {
+@@ -506,10 +506,13 @@ struct Due {
      start: Option<String>,
  }
  
@@ -34,7 +34,7 @@ index 4ae6674..c03b499 100644
  }
  
  /// A shared read a case needs, or the skip's reason where it failed.
-@@ -574,7 +577,7 @@ type Case = fn(&Wake<'_>, &Sweep, &mut State, &Path) -> Result<bool, String>;
+@@ -575,7 +578,7 @@ type Case = fn(&Wake<'_>, &Sweep, &mut State, &Path) -> Result<bool, String>;
  /// urgent, each with the seconds its judging may take; their mail is sent
  /// after every case, in the time the run has left. Their names are the
  /// outcome's scopes and the keys of the wake's `skips`.
@@ -43,7 +43,7 @@ index 4ae6674..c03b499 100644
      ("prompts", 20, |wake, sweep, state, path| {
          wake.prompts(sweep, state, path)
      }),
-@@ -609,6 +612,9 @@ const CASES: [(&str, u64, Case); 15] = [
+@@ -610,6 +613,9 @@ const CASES: [(&str, u64, Case); 15] = [
      ("letters", 10, |wake, sweep, state, path| {
          wake.letters(sweep, state, path)
      }),
@@ -53,7 +53,7 @@ index 4ae6674..c03b499 100644
      ("boot", 45, |wake, sweep, state, path| {
          wake.boot(sweep, state, path)
      }),
-@@ -941,6 +947,7 @@ impl Wake<'_> {
+@@ -948,6 +954,7 @@ impl Wake<'_> {
              .as_array()
              .ok_or("gc rig list did not return rigs")?;
          let mut all = Vec::new();
@@ -61,7 +61,7 @@ index 4ae6674..c03b499 100644
          let mut stores = Stores {
              city: vec![],
              rigs: vec![],
-@@ -963,18 +970,29 @@ impl Wake<'_> {
+@@ -970,18 +977,29 @@ impl Wake<'_> {
                  "-n",
                  "0",
                  "--status",
@@ -93,7 +93,7 @@ index 4ae6674..c03b499 100644
      }
  
      /// Tell the owner of each session that waits on a prompt, by Gas City's
-@@ -1627,7 +1645,7 @@ impl Wake<'_> {
+@@ -1634,7 +1652,7 @@ impl Wake<'_> {
              // sweep reports it neither quiet nor gone. What the sweep read of
              // the bead outlasts the wait. The record's problems are the
              // patrol's to report.
@@ -102,7 +102,7 @@ index 4ae6674..c03b499 100644
                  if let Some(read) = state.charges.get(id) {
                      cache.insert(id.to_owned(), read.clone());
                  }
-@@ -1849,7 +1867,7 @@ impl Wake<'_> {
+@@ -1856,7 +1874,7 @@ impl Wake<'_> {
                  format!(
                      "Hand {alias} {words}.\n{}Read gc --city {} session peek {alias}.",
                      if matches!(case, HandCase::Quiet) {
@@ -111,17 +111,18 @@ index 4ae6674..c03b499 100644
                      } else {
                          ""
                      },
-@@ -2207,6 +2225,41 @@ impl Wake<'_> {
-         )
+@@ -2233,6 +2251,43 @@ impl Wake<'_> {
+         found.whole().map(|()| mailed)
      }
  
 +    /// Tell the Mayor that beads wait on nothing that can be checked, as one
 +    /// condition with a count (`lost::waits`), repeated as the letters are.
 +    fn open_waits(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
 +        let run = sweep.run()?;
-+        let waits = lost::waits(sweep.beads()?, sweep.now, sweep.quiet)?;
++        let found = lost::waits(sweep.beads()?, sweep.now, sweep.quiet);
++        let waits = &found.items;
 +        let Some(oldest) = waits.first() else {
-+            return Ok(false);
++            return found.whole().map(|()| false);
 +        };
 +        let mut scopes: Vec<&str> = waits
 +            .iter()
@@ -129,7 +130,7 @@ index 4ae6674..c03b499 100644
 +            .collect();
 +        scopes.sort_unstable();
 +        scopes.dedup();
-+        self.sweep_mail(
++        let mailed = self.sweep_mail(
 +            &run,
 +            state,
 +            path,
@@ -147,13 +148,14 @@ index 4ae6674..c03b499 100644
 +                ),
 +                label: "open-waits",
 +            },
-+        )
++        )?;
++        found.whole().map(|()| mailed)
 +    }
 +
      /// Tell the Mayor of a meter that has stopped, at each run while it has: a
      /// meter whose newest reading is older than the table's stale limit (two
      /// hours), a provider whose reader fails (the readings' `Failure` record),
-@@ -3736,16 +3789,20 @@ fn standing_name(session: &Value) -> Option<&'static str> {
+@@ -3762,16 +3817,20 @@ fn standing_name(session: &Value) -> Option<&'static str> {
  /// blocked, or a bead among `open` blocks it. `gc bd list` gives each edge from
  /// the bead it lists; an external reference is never among `open`.
  fn waits_on_store(bead: &Value, open: &HashSet<&str>) -> bool {
@@ -185,7 +187,7 @@ index 4ae6674..c03b499 100644
  
  fn session_phase(state: Option<&str>) -> Phase {
 diff --git a/src/wake/lost.rs b/src/wake/lost.rs
-index 276fee8..be20f90 100644
+index 6eeceec..65a9d6b 100644
 --- a/src/wake/lost.rs
 +++ b/src/wake/lost.rs
 @@ -1,4 +1,4 @@
@@ -233,8 +235,8 @@ index 276fee8..be20f90 100644
  /// Each open session's addresses, by the session's ID.
  pub(super) type Mailboxes = HashMap<String, Vec<String>>;
  
-@@ -154,6 +175,138 @@ fn between_turns(session: &Value, now: Utc) -> bool {
-             && last_active(session).is_none_or(|at| now.since(at).max(0) as u64 > GRACE)
+@@ -202,6 +223,141 @@ fn between_turns(session: &Value, now: Utc) -> Option<bool> {
+     last_active(session).map(|at| now.since(at).max(0) as u64 > GRACE)
  }
  
 +/// Why a wait names nothing.
@@ -265,7 +267,7 @@ index 276fee8..be20f90 100644
 +/// The beads of every scope that wait on nothing a reader watches, last
 +/// updated more than `limit` seconds ago, oldest first. A bead that is open
 +/// waits to be taken up, which is the queue's.
-+pub(super) fn waits(beads: &Beads, now: Utc, limit: u64) -> Result<Vec<Wait<'_>>, String> {
++pub(super) fn waits(beads: &Beads, now: Utc, limit: u64) -> Found<Wait<'_>> {
 +    let live: HashSet<&str> = beads
 +        .all
 +        .iter()
@@ -281,7 +283,7 @@ index 276fee8..be20f90 100644
 +                .iter()
 +                .map(|(rig, rows)| (rig.as_deref(), rows)),
 +        );
-+    let mut found = Vec::new();
++    let mut found = Found::new();
 +    for (rig, rows) in scopes {
 +        for bead in rows {
 +            let Some(class) = class_of(bead) else {
@@ -290,11 +292,14 @@ index 276fee8..be20f90 100644
 +            if names_its_wait(bead, rig.is_none(), &live) {
 +                continue;
 +            }
-+            let age = age_of(bead, "updated_at", now).ok_or("a bead has no readable updated_at")?;
++            let (Some(id), Some(age)) = (text(bead, "id"), age_of(bead, "updated_at", now)) else {
++                found.unreadable += 1;
++                continue;
++            };
 +            if age > limit {
-+                found.push(Wait {
++                found.items.push(Wait {
 +                    rig,
-+                    id: text(bead, "id").ok_or("a bead has no ID")?,
++                    id,
 +                    status: text(bead, "status").unwrap_or_default(),
 +                    slug: slug_of(bead),
 +                    age,
@@ -303,8 +308,8 @@ index 276fee8..be20f90 100644
 +            }
 +        }
 +    }
-+    found.sort_by_key(|wait| std::cmp::Reverse(wait.age));
-+    Ok(found)
++    found.items.sort_by_key(|wait| std::cmp::Reverse(wait.age));
++    found
 +}
 +
 +/// The class a bead's wait would be in, if it named nothing. A phase bead in
@@ -372,7 +377,7 @@ index 276fee8..be20f90 100644
  /// The seconds from the time at `key` to `now`, none where it is no time.
  fn age_of(row: &Value, key: &str, now: Utc) -> Option<u64> {
      let at = Utc::parse(text(row, key)?).ok()?;
-@@ -173,6 +326,7 @@ pub(super) fn age_words(seconds: u64) -> String {
+@@ -221,6 +377,7 @@ pub(super) fn age_words(seconds: u64) -> String {
  mod tests {
      use serde_json::json;
  
@@ -380,9 +385,9 @@ index 276fee8..be20f90 100644
      use super::*;
  
      const NOW: &str = "2026-11-11T06:00:00Z";
-@@ -302,4 +456,147 @@ mod tests {
-             assert!(!owing(&session(name, "active", IDLE), &step, LEFT));
-         }
+@@ -377,4 +534,165 @@ mod tests {
+             LEFT
+         ));
      }
 +
 +    /// The class each bead of the city is told in, with the rig empty.
@@ -400,7 +405,7 @@ index 276fee8..be20f90 100644
 +            deferred: vec![(None, iced)],
 +        };
 +        waits(&beads, now(), LIMIT)
-+            .unwrap()
++            .items
 +            .iter()
 +            .map(|wait| (wait.id.to_owned(), wait.class))
 +            .collect()
@@ -493,6 +498,24 @@ index 276fee8..be20f90 100644
 +    }
 +
 +    #[test]
++    fn a_bead_that_cannot_be_judged_hides_no_other() {
++        let beads = Beads {
++            all: vec![],
++            stores: Stores {
++                city: vec![
++                    json!({"id": "wf-1", "status": "blocked"}),
++                    bead("wf-2", "blocked", json!({})),
++                ],
++                rigs: vec![],
++            },
++            deferred: vec![],
++        };
++        let found = waits(&beads, now(), LIMIT);
++        assert_eq!(found.items.len(), 1);
++        assert!(found.whole().is_err());
++    }
++
++    #[test]
 +    fn a_bead_that_a_deferred_one_blocks_names_its_wait() {
 +        let iced = bead("wf-iced", "deferred", json!({}));
 +        let waiting = bead("wf-1", "blocked", blocked_on("wf-iced"));
@@ -523,7 +546,7 @@ index 276fee8..be20f90 100644
 +            },
 +            deferred: vec![],
 +        };
-+        let waits = waits(&beads, now(), LIMIT).unwrap();
++        let waits = waits(&beads, now(), LIMIT).items;
 +        assert_eq!(waits.len(), 1);
 +        assert_eq!(waits[0].rig, Some("rig"));
 +    }
@@ -548,7 +571,7 @@ index 40d4f21..673a943 100644
      city.extend(open);
      t.answer(&city, "[]");
 diff --git a/tests/wake.rs b/tests/wake.rs
-index aaf6b72..31bef02 100644
+index d4b26db..e0a605d 100644
 --- a/tests/wake.rs
 +++ b/tests/wake.rs
 @@ -670,12 +670,18 @@ fn the_sweep_lists_each_scope_once() {
@@ -617,7 +640,7 @@ index aaf6b72..31bef02 100644
              ],
              json!(rig),
          );
-@@ -3355,7 +3361,7 @@ fn a_skipped_pool_case_reads_its_events_again() {
+@@ -3358,7 +3364,7 @@ fn a_skipped_pool_case_reads_its_events_again() {
              "-n",
              "0",
              "--status",
@@ -626,7 +649,7 @@ index aaf6b72..31bef02 100644
          ],
          json!({"code":1, "stderr":"store unavailable"}),
      ));
-@@ -4421,6 +4427,7 @@ fn every_case_skipped_is_a_skipped_run() {
+@@ -4424,6 +4430,7 @@ fn every_case_skipped_is_a_skipped_run() {
              "dated",
              "item-due",
              "letters",
@@ -634,7 +657,7 @@ index aaf6b72..31bef02 100644
              "boot",
              "meter",
              "room"
-@@ -4613,7 +4620,7 @@ const CITY_BEADS: [&str; 7] = [
+@@ -4616,7 +4623,7 @@ const CITY_BEADS: [&str; 7] = [
      "-n",
      "0",
      "--status",
@@ -643,7 +666,7 @@ index aaf6b72..31bef02 100644
  ];
  const RIG_BEADS: [&str; 9] = [
      "bd",
-@@ -4624,7 +4631,7 @@ const RIG_BEADS: [&str; 9] = [
+@@ -4627,7 +4634,7 @@ const RIG_BEADS: [&str; 9] = [
      "-n",
      "0",
      "--status",
@@ -652,7 +675,7 @@ index aaf6b72..31bef02 100644
  ];
  
  /// Make the sweep's reads take their time. Each shared read, the rig list,
-@@ -5318,7 +5325,7 @@ impl OwedTest {
+@@ -5322,7 +5329,7 @@ impl OwedTest {
                  "-n",
                  "0",
                  "--status",
@@ -661,7 +684,7 @@ index aaf6b72..31bef02 100644
              ]);
              let beads = if rig.is_some() {
                  json!(self.beads)
-@@ -7977,3 +7984,42 @@ fn mail_that_cannot_be_read_skips_the_cases_of_the_mail() {
+@@ -8032,3 +8039,42 @@ fn mail_that_cannot_be_read_skips_the_cases_of_the_mail() {
          "{scopes:?}"
      );
  }

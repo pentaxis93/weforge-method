@@ -2,7 +2,8 @@
 
 Date: 2026-12-22. Status: planned by the lost-wakeup-alarm hand, alone, from
 the spec the liaison approved on 2026-12-22, which the same patch corrects on
-one read (Decisions, "The read"). Slug: `lost-wakeup-alarm`. Home:
+one read (Decisions, "The read"). Reviewed by `gpt-6.2-sol` in Codex and
+revised by its triage (The review's round). Slug: `lost-wakeup-alarm`. Home:
 weforge-method, the WeForge pack.
 
 > **For agentic workers:** Part 1 is a rig part built by the dispatched path
@@ -74,9 +75,9 @@ task's bead only the text under its heading (`src/derive.rs`).
   one change is on mail that could not be read (Decisions, "The mail").
 - **Public text.** No mail, commit, test or record holds a store ID of the
   live city, a private name, or a book of the library. No mail of the sweep
-  holds a store ID, a title, or a recipient that is a session's ID. Every
-  bead, mail, patch and commit names the change by its slug,
-  `lost-wakeup-alarm`. Commit subjects are one imperative sentence with no
+  holds a store ID, a title, or a recipient that is a session's ID. Text that
+  names the change names it by its slug, `lost-wakeup-alarm`, and never by a
+  store ID. Commit subjects are one imperative sentence with no
   prefix and no attribution lines. No em dashes. Plain American English with
   the serial comma (weforge-commons ADR 0037).
 - **What tests never freeze.** No test asserts the wording of a mail, the help
@@ -123,7 +124,7 @@ the plan"). Each was settled against the live city on 2026-12-22 between
 | Spec claim | Found | Decision |
 | --- | --- | --- |
 | How the sweep reads a session's addresses | The open session beads' metadata holds `alias`, `alias_history` (joined by commas) and `session_name`, and the bead's ID is the session's. The sweep's `sessions` case reads those beads at every run already. | The addresses come from the records that case has read, passed on in the run's own state as `waiting` and `unsessioned` are (`State::mailboxes`). No call is added. A run that skipped `sessions` skips the two cases that need them. |
-| The city's mail is in the city's store | The city configures no storage binding or bead class. The city's store held 73 open mails and every rig's store none. | The mail is read where the sweep reads the Mayor's today. |
+| The city's mail is in the city's store | The city configures no storage binding or bead class, and every rig's store holds no mail. In the city's store all mail is ephemeral. At 01:59Z its ephemeral table held 100 open mails and its other table none; `bd list --json -n 0 --type message --status open` gave the same 100, a mail of a minute and a half before among them, and `--include-ephemeral` gave no more. Session beads differ: without that flag bd lists one of 24, and the sweep's read has it. | The mail is read where the sweep reads the Mayor's today, by the same query without its recipient. |
 | What a running build leaves in progress with no assignee | In eight days of the event log (100,990 bead events) no bead but a workflow's root stood so beside phase beads, two coordination tasks in the city's scope and one standing review. The live stores held 2 such roots, 23 phase beads, one epic, and one task that an open bead blocks. | No exclusion beyond the spec's: `gc.kind` of `workflow`, a `gc.root_bead_id`, a phase bead and an epic. |
 | Which types are not work | The stores hold `bug`, `epic`, `feature`, `spike` and `task`, and of machinery `convoy`, `session`, `spec` and `startup-health-episode`. Gas City registers fourteen types of its own (`RequiredCustomTypes`). `spec` is one of them, a formula step's specification. | Those fourteen are left out by name, and every other type is read. A type no one listed is then told of, which is noticed, where a list of work types would pass it over in silence. |
 | A deferred bead's date in bd's JSON | `defer_until`, present only where a date was set, tried in a throwaway store. `bd undefer` or the date's passing returns the bead to `open`. | Read as the spec says. |
@@ -187,29 +188,34 @@ counted as before.
   at most for letters and open waits together, against about 240 runs, and one
   for each session that leaves its mail. That is right, since the mail is what
   the change is for, and it stops when the Mayor has cleared the condition.
-  Each standing condition also costs its key's digest, one `sha256sum`.
+  Each standing condition also costs its key's digest, one `sha256sum`, at
+  each run.
+- **A name for the mail costs nothing.** `holder-owed` takes the change's slug
+  from the hand's alias or from the bead's own row, and asks no store for one.
+  It reads a hand's charge from what the `hands` case has just cached, and so
+  asks for a hand's comments only at a run where that case was skipped.
 - **The controller's tick does not wait for the sweep.** Gas City starts an
   exec order in a goroutine of its own and ends its tick without it
   (`launchDispatchOne` in `cmd/gc/order_dispatch.go` at v1.5.1). The sweep
   bears on the tick by the load it puts on the store and the host, which is
   what the lower count of calls keeps down.
 - **The bounds:** `holder-owed` 20 s, `letters` 10 s and `open-waits` 10 s.
-  Each is a judgment over rows in memory and a digest; `holder-owed` may read
-  a hand's comments or a convoy's slug where the hands' case has not.
+  Each is a judgment over rows in memory and a digest.
 
 The run time before the deploy, by day, from the city's event log (each
-`order.fired` of `wake-sweep` to its `order.completed`; a whole run is one with
-no `order.skipped` or `order.failed` beside it):
+`order.fired` of `wake-sweep` to its `order.completed`; a whole run is one that
+completed with no `order.skipped` or `order.failed` beside it, and every run
+fired counts among the runs):
 
-| Day (UTC) | Runs | Whole | Median, s | 95th percentile, s | Longest, s |
-| --- | --- | --- | --- | --- | --- |
-| 2026-12-15 | 244 | 244 | 7.0 | 25.7 | 119.6 |
-| 2026-12-16 | 242 | 241 | 9.4 | 32.2 | 169.2 |
-| 2026-12-17 | 243 | 241 | 10.8 | 43.5 | 151.4 |
-| 2026-12-18 | 241 | 239 | 9.8 | 45.8 | 128.8 |
-| 2026-12-19 | 242 | 238 | 10.4 | 44.4 | 146.8 |
-| 2026-12-20 | 239 | 236 | 9.4 | 48.6 | 153.7 |
-| 2026-12-21 | 224 | 223 | 13.9 | 69.7 | 133.9 |
+| Day (UTC) | Runs | Whole | Median, s | 95th percentile, s |
+| --- | --- | --- | --- | --- |
+| 2026-12-15 | 244 | 244 | 7.1 | 25.7 |
+| 2026-12-16 | 242 | 241 | 9.5 | 32.2 |
+| 2026-12-17 | 243 | 241 | 10.8 | 43.5 |
+| 2026-12-18 | 241 | 239 | 9.8 | 45.8 |
+| 2026-12-19 | 242 | 238 | 10.4 | 44.4 |
+| 2026-12-20 | 239 | 236 | 9.4 | 48.6 |
+| 2026-12-21 | 225 | 223 | 14.1 | 69.7 |
 
 Part 2 takes the same measure for the day before its deploy and the day after.
 
@@ -225,37 +231,46 @@ query for each (library record, 2).
 
 - `mailboxes(records) -> HashMap<String, Vec<String>>`: each open session's
   addresses, by its ID.
-- `letters(mail, mailboxes, now, limit) -> Result<Vec<Letter>, String>`, oldest
-  first.
-- `holders(sessions, beads, mail, mailboxes, now) -> Result<Vec<Holder>,
-  String>`.
-- `waits(beads, now, limit) -> Result<Vec<Wait>, String>`, oldest first, over
-  `class_of`, which gives the class a bead would be in, and `names_its_wait`,
+- `letters(mail, mailboxes, now, limit) -> Found<Letter>`, oldest first.
+- `holders(sessions, beads, mail, mailboxes, now) -> Found<Holder>`.
+- `waits(beads, now, limit) -> Found<Wait>`, oldest first, over `class_of`, which gives the class a bead would be in, and `names_its_wait`,
   the one place that says a wait is named.
 
 workflow-deep-dive's part 1 builds on these next. It adds a key to
 `wait::Record`, which `Record::waits` answers for, and classes of its own; the
 class is an open set in the function and in the command's JSON.
 
-A row with no readable time fails its case, which is then skipped, counted and
-told of after three runs, as a dated bead with no readable date is.
+`Found` holds the items and the count of rows that could not be judged, for want
+of an ID or a time. Such a row hides no other: the case tells of the items and
+then ends as skipped, so that three runs in a row tell the Mayor, as a dated
+bead with no readable date does. The command lists the items and exits 1.
+
+Two facts of a run outlast a case that fails after it learned them, beside those
+`Wake::case` keeps today: the addresses, so that the `sessions` case's failing
+second read hides no lost mail, and the hands that were filed a mail, so that a
+`hands` case failing after it filed one does not let a second go out.
 
 ### The holder
 
 - **Precedence.** A session is passed by where the `sessions` case told of it,
   or where the `hands` case found it not started, quiet or gone at this run.
-  A hand with no readable charge is still told of: that mail is about its
-  charging, and the spec's tests ask for both. A pending prompt gives no
+  An alert of the `hands` case that is still open counts, since the condition
+  stands and the Mayor holds its mail. A hand with no readable charge is still
+  told of: that mail is about its charging, and the spec's tests ask for both.
+  The Mayor's fragment has the Mayor write that hand's record before any nudge,
+  since it may be a person's. A pending prompt gives no
   precedence.
 - **In no turn.** Gas City's state `asleep` or `suspended`, or `active` or
-  `awake` with a `last_active` more than two minutes old. One with no readable
-  activity counts as idle. Any other state, a session being created or one
+  `awake` with a `last_active` more than two minutes old. Gas City's zero
+  time is no activity yet, and idle. A live session whose activity cannot be
+  read is not judged, and is counted as such. Any other state, a session being created or one
   drained, is neither.
 - **A suspended hand whose bead is claimed** reads as gone in the `hands` case
   today, and is told of there. The live check's probe therefore holds no bead
   (Task 2.3).
 - **A person's hand** is left out by the kind the sweep reads from its charge's
-  record (`kind_of`), which is cached.
+  record (`kind_of`), which is cached. Where the record's read fails, the hand
+  is passed by at that run and the case ends as skipped once the rest are told.
 - **A session with no alias** is named by its rig and its template. Its other
   names hold its ID, and Gas City finds no session by its `agent_name`, so the
   mail points to `gc session list`.
@@ -263,8 +278,8 @@ told of after three runs, as a dated bead with no readable date is.
 ### The command
 
 `gc weforge-method lost [--json] [--city <path>]`. Its text form is the spec's,
-with `  now <alias>` at the end of a letter's line where an open session holds
-the alias a closed recipient had. Those closed sessions are read by one call
+with `  now <alias>` at the end of a letter's line where an open session holds,
+as its present alias, the one a closed recipient had. Those closed sessions are read by one call
 (`bd list --include-ephemeral --type session --status closed --id <ids>`,
 0.4 s for nine), and only where a letter is addressed to an ID. A session whose
 record is gone, or a read that fails, leaves the line without it. `--json`
@@ -285,11 +300,13 @@ On 2026-12-22, on the compute pool, from 5ed9f3c3:
 - the seven patches apply in order;
 - `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass
   after each;
-- the wake's whole suite passed after the first patch, and, before the change
-  was cut into patches, on the code of all of them together;
+- each task's new tests fail on the tree before it as its Order says;
+- the suites that touch the change pass after the first patch and after the last
+  (the counts are filled in from the run now under way);
 - the changed restart command was run whole with stand-ins for `ssh`, `gc` and
-  the deploy, with the archive passing and failing: the archive names the
-  broadcast's own time, and the deploy follows either way.
+  the deploy: the archive names the broadcast's own time, and the deploy follows
+  where it works, where it fails, where the host cannot be reached and where the
+  host gives it no time.
 
 `nix flake check` was not run on them; Task 1.7 runs it.
 
@@ -373,16 +390,22 @@ read now skips the case for both sessions (Decisions, "The mail"). In
 `a_session_that_is_not_running_is_never_nudged`, the mail is ten minutes old
 and not thirty, since later it would be a letter as well.
 
+**Order:** first `git apply --include='tests/*'
+docs/superpowers/builds/lost-wakeup-alarm-plan/1.1.patch` and `cargo test
+--test wake the_unread_mail_is_read_from_the_store`, which must fail at its
+assertion on the nudge, the sweep having asked for the mail by recipient, which
+the fixture no longer answers. No behavior is added, so the calls made are what
+the tests hold. Then `git apply --exclude='tests/*'` the same patch, read it,
+and run the verification, which must pass.
+
 Verify: `cargo test --lib --test wake`, then clippy and fmt.
 
 Commit: `Read the open mail of every recipient once in the wake's sweep`.
 
-- [ ] **Step 1:** apply the patch's tests; run `cargo test --test wake`;
-  expected: the sweep's scenarios fail with `Unexpected command`, naming the
-  reads by `--assignee`.
-- [ ] **Step 2:** apply its source, and read it against the brief.
-- [ ] **Step 3:** run the tests; expected: pass.
-- [ ] **Step 4:** clippy, fmt, commit.
+- [ ] **Step 1: the tests, seen to fail as the Order says.**
+- [ ] **Step 2: the source, read against the brief.**
+- [ ] **Step 3: the verification.**
+- [ ] **Step 4: the commit.**
 
 #### Task 1.2: mail no session will take
 
@@ -405,8 +428,9 @@ every alias in `alias_history`, trimmed, as Gas City's
 without the label `read`, addressed to neither `human` nor any of those
 addresses, and older than the limit, which is the sweep's quiet limit.
 
-The `sessions` case leaves the addresses in `State::mailboxes`, which is not
-saved and is `None` where the case did not complete. `Sweep` keeps the open
+The `sessions` case leaves the addresses in `State::mailboxes` as soon as it has
+read the records. The field is not saved, is `None` where they were not read,
+and is kept by `Wake::case` where the case then fails. `Sweep` keeps the open
 mail (`Sweep::mail()`). The case `letters` stands after `item-due` with ten
 seconds, outside `CORE`. It mails one condition: case `letters`, identity
 `letters`, `every: Some(SIX_HOURS)`, with the count, the count of recipients,
@@ -415,23 +439,29 @@ recipient, since one may be a session's ID.
 
 Tests: in the module, mail at each kind of address of an open session is no
 letter, and mail to a closed session's ID and to an alias no session holds is
-one; the limit's edge; read mail; a mail with no time is an error. In
+one; the limit's edge; read mail; a mail with no time hides no other and is
+counted. In
 `tests/wake.rs`, sixty-one letters are one mail that counts them, holds no ID
 and no recipient, and is sent again only after six hours; the mail is read once
-a run with `-n 0`; a failed read skips the case. The scopes' list in
+a run with `-n 0`; a failed read skips the case, and a failed read of the start
+failures does not. The scopes' list in
 `every_case_skipped_is_a_skipped_run` gains the name.
+
+**Order:** first `git apply --include='tests/*'
+docs/superpowers/builds/lost-wakeup-alarm-plan/1.2.patch` and `cargo test
+--test wake letters_are_told`, which must fail at the assertion on the keys
+told, no `letters` mail having been sent. Then `git apply --exclude='tests/*'`
+the same patch, read it, and run the verification, which must pass. Read
+`mailboxes` against Gas City's source at v1.5.1 (Review Focus, 4).
 
 Verify: `cargo test --lib --test wake`, then clippy and fmt.
 
 Commit: `Tell the Mayor of unread mail that no session will take`.
 
-- [ ] **Step 1:** apply the patch's tests; run `cargo test --test wake
-  letters`; expected: `letters_are_told_as_one_mail_every_six_hours` fails, no
-  mail having been sent.
-- [ ] **Step 2:** apply its source, and read `mailboxes` against Gas City's
-  source at v1.5.1 (Review Focus, 4).
-- [ ] **Step 3:** run the tests; expected: pass.
-- [ ] **Step 4:** clippy, fmt, commit.
+- [ ] **Step 1: the tests, seen to fail as the Order says.**
+- [ ] **Step 2: the source, read against the brief.**
+- [ ] **Step 3: the verification.**
+- [ ] **Step 4: the commit.**
 
 #### Task 1.3: a session that holds work and leaves its mail
 
@@ -456,33 +486,40 @@ the session has done since and whoever sent it.
 The case `holder-owed` follows `hands` with twenty seconds, outside `CORE`. It
 passes by a session in `state.reported` or in the new `state.told_hands` (not
 saved), where the `hands` case puts the ID of each session it finds not
-started, quiet or gone, and not of one it finds uncharged. It leaves out a hand
-whose kind is `Kind::HandWithPerson`. The mail is case `holder-owed`, identity
-the session's alias, or else its ID, with the oldest mail's ID, so that a later
-mail left after the first is answered is told of again; `every:
+started, quiet or gone, and not of one it finds uncharged. `Wake::case` keeps
+that set where the `hands` case fails after filing a mail. The case leaves out
+a hand whose kind is `Kind::HandWithPerson`. The mail is case `holder-owed`,
+identity the session's alias, or else its ID, with the oldest mail's ID, so
+that a later mail left after the first is answered is told of again; `every:
 Some(SIX_HOURS)`. It names the alias, the rig, the change's slug where one is
 known and the age, and points to `gc mail inbox` and `gc session peek`; for a
-session with no alias, the rig, the template and `gc session list`. A slug that
-cannot be read costs the tell nothing.
+session with no alias, the rig, the template and `gc session list`. The slug is
+the end of a hand's alias, or what the bead's `weforge.publish.slug` says, and
+never a label, which may be any word.
 
 Tests: in the module, each state and each edge of the two limits, a session
 that holds nothing, and the standing two. In `tests/wake.rs`: a hand is told of
 once, by its alias and with no ID, and is itself neither nudged, woken nor
 reset; a later mail is told of under a new key; a person's hand is not told of;
 an uncharged hand and one that waits on a prompt are told of beside those
-mails; a quiet hand is told of as quiet alone; a pool worker is named with no
-ID.
+mails; a quiet hand is told of as quiet alone, where the `hands` case then fails
+too; a pool worker is named with no ID.
+
+**Order:** first `git apply --include='tests/*'
+docs/superpowers/builds/lost-wakeup-alarm-plan/1.3.patch` and `cargo test
+--test wake a_hand_that_leaves_its_mail`, which must fail at the assertion on
+the keys told, no `holder-owed` mail having been sent. Then `git apply
+--exclude='tests/*'` the same patch, read it, and run the verification, which
+must pass. Walk Review Focus, 3.
 
 Verify: `cargo test --lib --test wake`, then clippy and fmt.
 
 Commit: `Tell the Mayor of a session that holds work and leaves its mail`.
 
-- [ ] **Step 1:** apply the patch's tests; run `cargo test --test wake hand`;
-  expected: the scenarios named above fail, no `holder-owed` mail having been
-  sent.
-- [ ] **Step 2:** apply its source, and walk Review Focus, 3.
-- [ ] **Step 3:** run the tests; expected: pass.
-- [ ] **Step 4:** clippy, fmt, commit.
+- [ ] **Step 1: the tests, seen to fail as the Order says.**
+- [ ] **Step 2: the source, read against the brief.**
+- [ ] **Step 3: the verification.**
+- [ ] **Step 4: the commit.**
 
 #### Task 1.4: a wait that names nothing
 
@@ -529,17 +566,22 @@ and an escalation in a rig's scope, which no watchdog reads. In
 scopes and holds no ID or title; a deferred bead past its due date and assigned
 to a hand reaches no other case.
 
+**Order:** first `git apply --include='tests/*'
+docs/superpowers/builds/lost-wakeup-alarm-plan/1.4.patch` and `cargo test
+--test wake waits_that_name_nothing`, which must fail at the assertion on the
+keys told, no `open-waits` mail having been sent. Then `git apply
+--exclude='tests/*'` the same patch, read it, and run the verification, which
+must pass. Walk Review Focus, 1.
+
 Verify: `cargo test --lib --test wake --test prompt --test wait`, then clippy
 and fmt.
 
 Commit: `Tell the Mayor of work that waits on nothing that can be checked`.
 
-- [ ] **Step 1:** apply the patch's tests; run `cargo test --test wake --test
-  prompt`; expected: every scenario that reads the beads fails with
-  `Unexpected command`, naming the three statuses.
-- [ ] **Step 2:** apply its source, and walk Review Focus, 1.
-- [ ] **Step 3:** run the tests; expected: pass.
-- [ ] **Step 4:** clippy, fmt, commit.
+- [ ] **Step 1: the tests, seen to fail as the Order says.**
+- [ ] **Step 2: the source, read against the brief.**
+- [ ] **Step 3: the verification.**
+- [ ] **Step 4: the commit.**
 
 #### Task 1.5: the command that lists what is lost
 
@@ -559,8 +601,9 @@ and "The judgments"; the spec's Design 5.
 `weforge-wake lost [--json]` reads the rigs, the beads, the open mail and the
 session records by the sweep's own functions, judges them with `letters` and
 `waits`, and prints. It exits 0 done, 1 where a read failed, 2 on invalid
-arguments, as `prompt` does. It takes no lock and touches no state. Its home
-follows `commands/prompt/`.
+arguments, as `prompt` does; a row it cannot judge is a failed read, once the
+rest is listed. It takes no lock and touches no state. Its home follows
+`commands/prompt/`.
 
 The help says what a letter and a wait are, what each class lacks, and the
 commands that answer each: `gc mail read` and `gc mail archive`; `bd dep add`,
@@ -569,20 +612,26 @@ those commands, since `tests/fragment.rs` keeps upstream's own out of the
 fragment.
 
 Tests, in `tests/lost.rs`: the text's lines and the JSON for two letters and a
-wait, one letter with the alias that now runs; only listing calls are made and
-no state is written; the closed sessions' read failing; nothing lost; a failed
-read exits 1 and no city exits 2; the help and the launcher exist.
+wait, one letter with the alias that now runs, and none where a session only
+once had that alias; a row that cannot be judged; only listing calls are made
+and no state is written; the closed sessions' read failing; nothing lost; a
+failed read exits 1 and no city exits 2; the help and the launcher exist.
+
+**Order:** first `git apply --include='tests/*'
+docs/superpowers/builds/lost-wakeup-alarm-plan/1.5.patch` and `cargo test
+--test lost`, which must fail in every scenario, `lost` being no subcommand.
+Then `git apply --exclude='tests/*'` the same patch, read it, and run the
+verification, which must pass.
 
 Verify: `cargo test --lib --test lost --test wake --test pack`, then clippy and
 fmt.
 
 Commit: `Add the command that lists the mail and the waits that are lost`.
 
-- [ ] **Step 1:** apply the patch's tests; run `cargo test --test lost`;
-  expected: every scenario fails, `lost` being no subcommand.
-- [ ] **Step 2:** apply the rest.
-- [ ] **Step 3:** run the tests; expected: pass.
-- [ ] **Step 4:** clippy, fmt, commit.
+- [ ] **Step 1: the tests, seen to fail as the Order says.**
+- [ ] **Step 2: the source, read against the brief.**
+- [ ] **Step 3: the verification.**
+- [ ] **Step 4: the commit.**
 
 #### Task 1.6: the Mayor's responses, the hand's wait, and a notice spent
 
@@ -600,13 +649,14 @@ claims" (what was found beside the list) and "The command"; the spec's Design 7.
 
 The Mayor's fragment, under "Hands and work that stops", gains three bullets
 before "A park", each a condition and what the Mayor does with it: a session
-that leaves its mail, answered as a quiet hand; mail no session will take, read
-from `lost`, sent on where it still matters and archived otherwise; a wait that
-names nothing, named or ended, with the forms the sweep reads. The rule for a
-dated check says that a deferred bead is watched by its defer date alone. Under
-"The liaison", the act that restarts archives the notice's unread copies first,
-by the notice's exact time, and a restart called off is announced under the same
-opening and archived with it.
+that leaves its mail, answered as a quiet hand, an uncharged one after its
+record is written; mail no session will take, read from `lost`, sent on where
+it still matters and archived otherwise; a wait that names nothing, named or
+ended, with the forms the sweep reads. The rule for a dated check says that a
+deferred bead is watched by its defer date alone. Under "The liaison", the act
+that restarts archives the notice's unread copies first, by the notice's exact
+time, and a restart called off is announced under the same opening and archived
+with it.
 
 The hand's prompt says that a hand which sets its bead aside names what it
 waits on, by a blocking edge or a due date, and leaves no bead `blocked` with
@@ -614,27 +664,36 @@ neither. `agents/hand-codex/prompt.template.md` is a link to the same file and
 is left as it is.
 
 `docs/delivery.md`'s host restart archives the notice's unread copies on Babbie
-at the time it named, bounded to a minute, before `bin/deploy`; an archive that
-fails says so in the log and does not hold the deploy.
+at the time it named, before `bin/deploy`. The archive is bounded to a minute
+and its ssh by its own timeouts. One that fails says so in the log and does not
+stop the deploy, and none runs with a time it could not read.
 
 design-desk's part 1 changes the same prompt and fragment, and is built after
-this part. It adds the wait on an owner or the liaison to the forms.
+this part. It adds the wait on an owner or the liaison to the forms. change-path
+rewrites step 2 of `docs/delivery.md`; whichever lands second keeps the archive
+between the wait and the deploy (For the Mayor).
 
 Tests, in `tests/fragment.rs`: the documented restart command, run by its
 existing stand-ins, archives at the deploy's own time by the subject the
-broadcast gave, and deploys where the archive fails; the fragment names
-`weforge-method lost` and the archive's command. No test asserts wording.
+broadcast gave, and deploys at its time where the archive fails, the host
+cannot be reached or it gives no time; the fragment names `weforge-method lost`
+and the archive's command. No test asserts wording.
+
+**Order:** first `git apply --include='tests/*'
+docs/superpowers/builds/lost-wakeup-alarm-plan/1.6.patch` and `cargo test
+--test fragment -- archive`, which must fail in its two new tests, no archive
+being in the texts. Then `git apply --exclude='tests/*'` the same patch, read
+it, and run the verification, which must pass. Walk Review Focus, 5.
 
 Verify: `cargo test --test fragment --test pack --test hand --test links --test
 skills --test liaison`, then clippy and fmt.
 
 Commit: `Say how a wait is named and a restart's notice spent`.
 
-- [ ] **Step 1:** apply the patch's tests; run `cargo test --test fragment`;
-  expected: the two new tests fail.
-- [ ] **Step 2:** apply the rest, and walk Review Focus, 5.
-- [ ] **Step 3:** run the tests; expected: pass.
-- [ ] **Step 4:** clippy, fmt, commit.
+- [ ] **Step 1: the tests, seen to fail as the Order says.**
+- [ ] **Step 2: the source, read against the brief.**
+- [ ] **Step 3: the verification.**
+- [ ] **Step 4: the commit.**
 
 #### Task 1.7: the record
 
@@ -668,16 +727,19 @@ If 0050 is taken when this task runs, take the next number in the file's name,
 its heading and every link the patch adds. Then delete the directory of
 patches, whose work is done.
 
+**Order:** apply `docs/superpowers/builds/lost-wakeup-alarm-plan/1.7.patch`,
+and check each statement of the record against the code as it now is. Then
+delete the directory of patches and run the verification, which must pass.
+
 Verify: `cargo test --test pack --test links --test order`, then `nix flake
 check` under the lock (Global Constraints), then clippy and fmt.
 
 Commit: `Record that lost mail and unnamed waits are told to the Mayor`.
 
-- [ ] **Step 1:** apply the patch, and check each statement of the record
-  against the code as it now is.
-- [ ] **Step 2:** delete the directory of patches.
-- [ ] **Step 3:** run the checks; expected: `nix flake check` passes.
-- [ ] **Step 4:** commit.
+- [ ] **Step 1: the record, checked against the code.**
+- [ ] **Step 2: the directory of patches deleted.**
+- [ ] **Step 3: the verification.**
+- [ ] **Step 4: the commit.**
 
 ### Part 2: the operator's city, the deploy and the live check
 
@@ -698,22 +760,28 @@ pin's move has ended and what it mailed is noted.
 The measure, for a day `D` as `YYYY-MM-DD`, from the city's directory:
 
 ```sh
-grep -h '"wake-sweep"' .gc/events.jsonl | jq -rs --arg day "$D" '
+cat .gc/events.jsonl | jq -cR 'fromjson? | select(.subject == "wake-sweep")' |
+jq -rs --arg day "$D" '
   def secs: (.[0:19] + "Z" | fromdate) + ("0." + (.[20:] | rtrimstr("Z")) | tonumber);
   reduce .[] as $e ([];
     if $e.type == "order.fired" then . + [{at: $e.ts, whole: true}]
     elif length == 0 then .
     elif $e.type == "order.completed" then .[-1].took = ($e.ts | secs) - (.[-1].at | secs)
-    else .[-1].whole = false end)
-  | map(select(.took and (.at | startswith($day))))
-  | (map(.took) | sort) as $t
+    elif ($e.type | IN("order.skipped", "order.failed")) then .[-1].whole = false
+    else . end)
+  | map(select(.at | startswith($day)))
+  | ([.[] | select(.took) | .took] | sort) as $t
   | def at(i): $t[i | floor] * 10 | round / 10;
-    "\($day): \(length) runs, \(map(select(.whole)) | length) whole, " +
-    "median \(at(length / 2)) s, p95 \(at(0.95 * (length - 1))) s"'
+    "\($day): \(length) runs, \(map(select(.took and .whole)) | length) whole, " +
+    "median \(at(($t | length) / 2)) s, p95 \(at(0.95 * (($t | length) - 1))) s"'
 ```
 
-Gas City rotates the log weekly: a day before the rotation is in the newest
-`.gc/events.jsonl.archive-*.gz`, read with `zgrep` in place of `grep`.
+A run that never completed, one that failed or was cut off, is among the runs and
+not among the whole. Take a day once it is over, so that no run of it is still
+going. Gas City rotates the log about weekly: where the log's first event is
+later than the day's start, read the newest archive before it (`zcat
+.gc/events.jsonl.archive-<newest>.gz; cat .gc/events.jsonl` in place of the
+first `cat`).
 
 #### Task 2.2: the backlog cleared
 
@@ -738,25 +806,33 @@ its fix, and the task stays open until the case passes.
    `weforge-method/weforge-method.lost-wakeup-probe`, by `gc weforge-method hand
    weforge-method lost-wakeup-probe --no-attach`. Once it has started and its
    first turn has ended, suspend it with `gc session suspend <alias>`, and send
-   it one mail with no `--notify`. Within fifteen minutes and two whole runs
-   the Mayor has a mail that names the probe and its unread mail. A mail that
-   the probe has no readable charge comes too, and is expected.
+   it one mail with no `--notify`. Note the mail's `created_at`. By the second
+   whole run that fires after the mail is fifteen minutes old, the Mayor has a
+   mail that names the probe and its unread mail. That is how the spec's "within
+   15 minutes and two completed runs" is read: a run just before the limit
+   rightly tells nothing. A mail that the probe has no readable charge comes too,
+   and is expected.
 2. **A letter.** Send the same probe a second mail, at its session's exact ID,
    and note the recipient the store kept (`gc bd --city <city> show <mail> --json`,
    `assignee`). Close the probe with `gc session close <alias>`. Once the mail
-   is fifteen minutes old, `lost` lists it, and the letters mail of the next run
-   that sends one counts it. Where a letters mail is open or was sent within six
+   is more than fifteen minutes old, `lost` lists it, and the letters mail of the
+   next run that sends one counts it. Where a letters mail is open or was sent within six
    hours, `lost` is the evidence.
 3. **A wait that names nothing.** Make a task in the city's scope titled
-   `lost-wakeup-alarm: a probe`, and set it `blocked` with nothing named. After
-   fifteen minutes `lost` lists it as `blocked`, and the open-waits mail counts
-   it, read as in case 2. Give it a due date a day on: `lost` no longer lists
-   it.
+   `lost-wakeup-alarm: a probe`, and set it `blocked` with nothing named. Once
+   its last update is more than fifteen minutes old, `lost` lists it as
+   `blocked`, and the open-waits mail counts it, read as in case 2. Then give it
+   a due date a day on. That is an update, which alone would take it off the list
+   for fifteen minutes, so look again once they have passed: `lost` still does
+   not list it.
 4. **No ID in any mail.** None of the three mails holds a store ID, a title or
    a recipient that is an ID.
-5. **A notice spent.** After the first restart announced by the broadcast, that
-   of Task 2.1 where it announced one, `lost` lists no mail whose subject begins
-   `restart at`.
+5. **A notice spent.** This case needs a restart that was announced by the
+   broadcast after the deploy, and waits for the first. Note the notice's exact
+   subject from the Mayor's sent text. After the restart, `gc mail archive
+   --all-recipients --from mayor --subject-prefix "<the subject to its colon>"
+   --limit 1000 --dry-run` matches nothing. `lost` alone would not show it: it
+   gives no subject, and leaves out a copy whose session is still open.
 6. **Nothing acted.** The probe was not nudged, woken or reset by the sweep:
    the event log shows no such event for it but the check's own.
 7. **The measure after.** Over the first whole day after the deploy, by Task
@@ -801,12 +877,20 @@ patch can be bettered.
   with the variables it prints.
 - **Part 2's tasks**, filed in the city's scope in the order given, each blocked
   by the one before, Task 2.1 labeled `deploy`.
+- **change-path's restart command.** Its plan, in weforge-infra, replaces the
+  command of step 2 in `docs/delivery.md` with one that runs on the host, sends
+  the same broadcast, and sleeps to the time it named. It needs one line between
+  that wait and the activation, the archive of the notice's unread copies by its
+  time (`$t`), bounded and never stopping the deploy. Its hand is yours to tell.
 - **What lands before and after.** gemini-api-credits lands first in the same
   rig and touches none of these files as planned. design-desk and
   workflow-deep-dive's part 1 come after, and each takes this change's text as
   it finds it: design-desk's `weforge.wait.on` is added to `Record::waits`,
   which both the `hands` case and `names_its_wait` ask, and its record takes the
-  next number after this one.
+  next number after this one, 0050 being used here. workflow-deep-dive folds
+  its stranded changes and this change's `open-waits` into one mail under this
+  change's key, and adds its classes and its `weforge.wait.for` in the same two
+  functions, as its hand proposed on 2026-12-22.
 - **The route audit** Part 1's merge opens for `agents/`.
 
 ## Library
@@ -826,3 +910,60 @@ projected, never asked for one recipient at a time (library record, 2). The
 library held nothing on pinning a program's present behavior before changing
 it; the record lists the terms searched. It lists no correction to the
 catalogue.
+
+## The review's round
+
+The plan at c97e7300 was reviewed on 2026-12-22 by `gpt-6.2-sol` at high effort,
+in Codex 0.177.1, read-only; the run's record shows that model and effort. The
+report is kept beside this plan as `2026-12-22-lost-wakeup-alarm-review.md`.
+Verdict: not approvable, with six blocking findings and eight should-fix. Each
+was checked against the live files or the live city before it was decided. No
+finding changes the spec's intent. The report's line numbers are those of the
+plan and patches it read.
+
+1. **Blocking: the read may miss ephemeral mail.** Checked, and it does not.
+   The reviewer's sandbox could not reach the store. The live proof is now in
+   "The verified claims": the plain read gave all 100 open mails, every one
+   ephemeral.
+2. **Blocking: the measure drops runs that never completed.** Taken. Every run
+   fired is counted, the events are matched by their exact subject and type,
+   and the table is taken again. The rotation is read by the day's start.
+3. **Blocking: the live check's times.** Taken. Each case names the time it
+   counts from, and the due date is read again once the bead has aged. The
+   spec's bound needs no change: its fifteen minutes come before its two runs.
+4. **Blocking: an empty `lost` does not prove a notice spent.** Taken. Case 5
+   waits for an announced restart and reads the archive's own dry run. The
+   probe's stored recipient is read by `gc bd show`, which reads ephemeral
+   beads.
+5. **Blocking: calls the cost left out.** Taken. The slug comes from the hand's
+   alias or the bead's row, and a charge from what the `hands` case cached. The
+   copy of the addresses in memory is a few kilobytes and is left.
+6. **Blocking: one bad row hides the rest.** Taken. `Found` counts what could
+   not be judged and keeps the rest, a mail addressed to no one is a letter, and
+   the addresses outlast a failed read of the start failures.
+7. **Should-fix: the precedence and a case that fails.** Taken in part. The
+   hands that were filed a mail outlast the case's failure. An open alert still
+   gives precedence: the spec's rule is what the `hands` case finds at this run,
+   and its condition stands with its mail before the Mayor.
+8. **Should-fix: a session's unread activity, and the uncharged hand.** Taken.
+   Such a session is not judged, a failed read of one charge stops no other
+   hand, and the fragment has the record written before a nudge.
+9. **Should-fix: an escalation with no time, and the help's remedies.** The
+   first is declined: `run_clock` (`src/watchdog.rs`) fails its condition on an
+   escalation with no sent time or deadline, which reaches the operator, so that
+   bead is watched. The remedies are now given by class.
+10. **Should-fix: archive a handled alert.** Declined. Every watcher's mail in
+    this pack is marked read and closed by Gas City's sweep an hour later
+    (ADR 0049), the city leaves that sweep on, and the open key is what keeps
+    one condition to one mail. A rule for these three alone would split it.
+11. **Should-fix: the restart's ssh.** Taken: bounded, with no archive where the
+    time cannot be read, and a test of each. change-path's command is brought to
+    the Mayor.
+12. **Should-fix: what `derive` keeps of the steps.** Taken. Each brief's order
+    is prose, which the bead keeps, and names the test that must fail. The rule
+    on slugs in commits says what it means.
+13. **Should-fix: the successor's alias, and the neighbors.** Taken. Only a
+    session's present alias counts, and the shared alert is under For the Mayor.
+14. **Should-fix: the library's name, and the slug's source.** The slug is taken
+    with 5. The library's record is named by its place, as the city's rule for
+    every spec and plan has it; no book is named here.

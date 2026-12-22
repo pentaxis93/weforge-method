@@ -22,6 +22,7 @@ use super::{
     is_full_sha, may_merge, passwd,
 };
 use crate::clock::Utc;
+use crate::github_register::encode;
 use crate::github_settings::{self, Active, Settings};
 use crate::process::{self, CommandError, Output};
 
@@ -849,8 +850,9 @@ impl GitHub {
     }
 
     /// Whose each branch is: the account that last created its name, by
-    /// GitHub's activity of branch creations.
-    fn creators(&self) -> Result<HashMap<String, u64>> {
+    /// GitHub's activity of branch creations, or none where GitHub names none,
+    /// as for an account that is gone.
+    fn creators(&self) -> Result<HashMap<String, Option<u64>>> {
         let mut request = Request::new(
             "GET",
             format!(
@@ -860,12 +862,12 @@ impl GitHub {
         );
         request.paginate = true;
         let pages = self.read(&request)?;
-        let mut newest: HashMap<String, ((&str, u64), u64)> = HashMap::new();
+        let mut newest: HashMap<String, ((&str, u64), Option<u64>)> = HashMap::new();
         for entry in entries(&pages, None) {
-            let (Some(r), Some(actor)) = (entry["ref"].as_str(), entry["actor"]["id"].as_u64())
-            else {
+            let Some(r) = entry["ref"].as_str() else {
                 continue;
             };
+            let actor = entry["actor"]["id"].as_u64();
             let made = (
                 entry["timestamp"].as_str().unwrap_or_default(),
                 entry["id"].as_u64().unwrap_or_default(),
@@ -887,7 +889,7 @@ impl GitHub {
     /// and no one has made it again since.
     fn owns_branch(&self, name: &str) -> Result<bool> {
         let creators = self.creators()?;
-        Ok(creators.get(&format!("refs/heads/{name}")) == Some(&self.settings.bot_id))
+        Ok(creators.get(&format!("refs/heads/{name}")) == Some(&Some(self.settings.bot_id)))
     }
 
     /// Whether the commit `tip` is one a proposal may push over: held here, and
@@ -961,8 +963,10 @@ impl GitHub {
         let found = self.read(&Request::new(
             "GET",
             format!(
-                "{}/pulls?head={}:{branch}&state=open",
-                self.api_path, self.owner
+                "{}/pulls?head={}:{}&state=open",
+                self.api_path,
+                self.owner,
+                encode(branch)
             ),
         ))?;
         if let Some(open) = found.as_array().and_then(|list| list.first()) {
@@ -985,7 +989,11 @@ impl GitHub {
                 }
             }
             Some(tip) => {
-                if !self.replaceable(&tip, default_head)? || !self.owns_branch(branch)? {
+                // At the proposed head nothing is pushed, so no commit is
+                // replaced, whoever committed it.
+                if (tip != head && !self.replaceable(&tip, default_head)?)
+                    || !self.owns_branch(branch)?
+                {
                     return Err(taken());
                 }
                 if tip != head {
@@ -1377,7 +1385,8 @@ impl Adapter for GitHub {
             })
             .filter(|(name, _)| {
                 *name != default
-                    && creators.get(&format!("refs/heads/{name}")) == Some(&self.settings.bot_id)
+                    && creators.get(&format!("refs/heads/{name}"))
+                        == Some(&Some(self.settings.bot_id))
             })
             .map(|(name, head)| json!({"name": name, "head": head}))
             .collect();

@@ -1933,6 +1933,23 @@ fn a_branch_the_owner_made_again_at_the_same_commit_is_branch_taken() {
     assert_taken(&world, result);
 }
 
+/// Nothing is pushed where the branch is at the proposed head already, so no
+/// commit is replaced, whoever committed it: a hand's own `push-ref`, or a
+/// run that stopped before its pull request was opened.
+#[test]
+fn a_branch_at_the_proposed_head_is_proposed_whoever_committed_it() {
+    let (mut world, base, head) = new_proposal("someone@example.com");
+    world.on_github(&head);
+    world.activity(BOT_ID);
+    world.opens("Change");
+    assert_submitted(
+        world.propose(&base, &head, &["--branch", "topic"]),
+        "1",
+        &head,
+    );
+    assert!(world.pushes().is_empty());
+}
+
 /// The stand-in's `ls-remote` answered empty although the branch is there, as
 /// for one that appeared after the reading.
 #[test]
@@ -1987,6 +2004,25 @@ fn an_open_pull_request_at_another_head_is_proposal_exists() {
     assert_eq!(result.status, 3);
     assert_eq!(payload, json!({"refused": "proposal-exists", "id": "1"}));
     assert!(world.pushes().is_empty() && world.writes().is_empty());
+}
+
+/// A branch's name is data in the query that looks for its pull request.
+#[test]
+fn a_branch_name_is_encoded_in_the_query_for_its_pull_request() {
+    let mut world = Real::new();
+    let (base, head) = world.change(BOT_EMAIL);
+    world.repository();
+    let mut open = json_fixture("pull-opened.json");
+    open["head"]["sha"] = json!(head);
+    let query = "head=octo-owner:fix%2312%26state%3Dclosed%2Bx%25y&state=open";
+    world
+        .f
+        .api(&format!("{PULLS}?{query}"), &json!([open]).to_string());
+    assert_submitted(
+        world.propose(&base, &head, &["--branch", "fix#12&state=closed+x%y"]),
+        "1",
+        &head,
+    );
 }
 
 /// An open pull request at the checkout's `topic`, which GitHub holds too.
@@ -2810,6 +2846,18 @@ fn a_name_the_owner_made_again_is_not_listed() {
             creation(2, "ours", 13393192),
             creation(1, "ours", BOT_ID)
         ])],
+    );
+    assert_eq!(branches, json!({"branches": []}));
+}
+
+/// GitHub names no actor for an account that is gone.
+#[test]
+fn a_name_made_again_by_an_account_github_does_not_name_is_not_listed() {
+    let mut unnamed = creation(2, "ours", BOT_ID);
+    unnamed["actor"] = Value::Null;
+    let branches = listed(
+        &[branch_page(&[("ours", FIRST)])],
+        &[json!([unnamed, creation(1, "ours", BOT_ID)])],
     );
     assert_eq!(branches, json!({"branches": []}));
 }

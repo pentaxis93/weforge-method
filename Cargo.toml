@@ -60,6 +60,10 @@ name = "weforge-pin"
 path = "src/bin/pin.rs"
 
 [[bin]]
+name = "weforge-upgrade"
+path = "src/bin/upgrade.rs"
+
+[[bin]]
 name = "weforge-policy"
 path = "src/bin/policy.rs"
 

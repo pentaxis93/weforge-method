@@ -30,6 +30,9 @@ use serde_json::{Value, json};
 
 use crate::close::{Gc, argv, call, forge, git, meta, say, short, text};
 use crate::hand::Stop;
+use crate::scratch_city::{
+    add_worktree, copy_env, read_toml, remove_worktree, stop_processes, write_site,
+};
 use crate::supervisor_api::{Readiness, city_ready, skip_for_start};
 use crate::{ORDER_MAIL_SENDER, process};
 
@@ -133,21 +136,6 @@ const IMPORT_TABLES: [&str; 6] = [
     "[defaults.rig.imports.weforge-method]",
     "[defaults.rig.imports.weforge-superpowers]",
 ];
-
-/// The variables a call in the scratch copy must not inherit, so that nothing
-/// but `--city` names a city or a store.
-const COPY_DROPS: [&str; 9] = [
-    "GC_CITY",
-    "GC_CITY_PATH",
-    "GC_CITY_RUNTIME_DIR",
-    "GC_PACK_STATE_DIR",
-    "GC_RIG",
-    "GC_DIR",
-    "GC_SESSION_ID",
-    "GC_ALIAS",
-    "GC_STORE_SCOPE",
-];
-const COPY_DROP_PREFIXES: [&str; 2] = ["BEADS_", "GC_DOLT_"];
 
 /// What the command was asked for.
 pub struct Args {
@@ -335,13 +323,6 @@ fn read_commits(ctx: &Ctx) -> Result<Commits, Stop> {
         installed,
         differ,
     })
-}
-
-fn read_toml(path: &Path) -> Result<toml::Table, Stop> {
-    let text = fs::read_to_string(path)
-        .map_err(|error| Stop::Refused(format!("{}: {error}", path.display())))?;
-    text.parse::<toml::Table>()
-        .map_err(|error| Stop::Refused(format!("{}: {error}", path.display())))
 }
 
 /// The commit the installed `weforge-forge` was built from, or `unknown`. Read
@@ -1033,23 +1014,12 @@ fn move_pin(
         .to_string();
     let city_branch = text(&base, "branch").unwrap_or("main").to_string();
     let copy = ctx.city.join(format!(".gc/worktrees/weforge-pin.{head12}"));
-    remove_copy(ctx, &copy);
-    git(
-        ctx.env,
-        &ctx.city,
-        &[
-            OsStr::new("worktree"),
-            OsStr::new("add"),
-            OsStr::new("--detach"),
-            copy.as_os_str(),
-            OsStr::new(&base_commit),
-        ],
-        &[],
-    )?;
+    remove_worktree(ctx.env, &ctx.city, &copy);
+    add_worktree(ctx.env, &ctx.city, &copy, &base_commit)?;
     let result = in_copy(ctx, commits, tasks, &copy, &base_commit, &city_branch);
     // 5 (again) and 8, on every path out.
-    stop_processes(ctx.env, &copy);
-    remove_copy(ctx, &copy);
+    stop_processes(ctx.env, PROC_VAR, &copy);
+    remove_worktree(ctx.env, &ctx.city, &copy);
     match result? {
         Inside::Done => Ok(Move::Moved),
         Inside::CheckFailed(name, output) => {
@@ -1103,7 +1073,7 @@ fn in_copy(
     city_branch: &str,
 ) -> Result<Inside, Stop> {
     let head12 = short(&commits.head).to_string();
-    write_site(&ctx.city, copy).map_err(failed)?;
+    write_site(&ctx.city, copy, "weforge-pin-rigs").map_err(failed)?;
 
     // 3. The twelve version lines, and nothing else.
     for name in ["pack.toml", "city.toml"] {
@@ -1145,7 +1115,7 @@ fn in_copy(
     }
 
     // 5. The copy's own store processes.
-    stop_processes(ctx.env, copy);
+    stop_processes(ctx.env, PROC_VAR, copy);
 
     if let Some((name, output)) = failure {
         return Ok(Inside::CheckFailed(name.to_string(), output));
@@ -1308,50 +1278,6 @@ fn in_copy(
     Ok(Inside::Done)
 }
 
-/// The environment of a call in the copy: nothing that names a city or a
-/// store, and the machine's `HOME`, `PATH` and `GC_HOME`.
-fn copy_env(env: &Env) -> Env {
-    env.iter()
-        .filter(|(key, _)| {
-            let key = key.to_string_lossy();
-            !COPY_DROPS.contains(&key.as_ref())
-                && !COPY_DROP_PREFIXES
-                    .iter()
-                    .any(|prefix| key.starts_with(prefix))
-        })
-        .map(|(key, value)| (key.clone(), value.clone()))
-        .collect()
-}
-
-/// The copy's `.gc/site.toml`: the running city's, each rig's path an empty
-/// directory inside the copy.
-fn write_site(city: &Path, copy: &Path) -> Result<(), Stop> {
-    let source = city.join(".gc/site.toml");
-    let mut site = read_toml(&source)?;
-    let failed =
-        |path: &Path, error: std::io::Error| Stop::Failed(format!("{}: {error}", path.display()));
-    if let Some(rigs) = site.get_mut("rig").and_then(toml::Value::as_array_mut) {
-        for rig in rigs {
-            let name = rig
-                .get("name")
-                .and_then(toml::Value::as_str)
-                .unwrap_or("rig")
-                .to_string();
-            let empty = copy.join(".gc/weforge-pin-rigs").join(&name);
-            fs::create_dir_all(&empty).map_err(|error| failed(&empty, error))?;
-            if let Some(table) = rig.as_table_mut() {
-                table.insert(
-                    "path".into(),
-                    toml::Value::String(empty.to_string_lossy().into_owned()),
-                );
-            }
-        }
-    }
-    let target = copy.join(".gc/site.toml");
-    fs::create_dir_all(copy.join(".gc")).map_err(|error| failed(copy, error))?;
-    fs::write(&target, site.to_string()).map_err(|error| failed(&target, error))
-}
-
 /// `text` with the `version` line of each import table set to `sha:<head>`,
 /// refusing when any other line would change.
 fn rewrite_versions(text: &str, head: &str) -> Result<String, Stop> {
@@ -1439,86 +1365,5 @@ fn gascity_pins(city: &Path) -> String {
         "unknown".into()
     } else {
         pins.into_iter().collect::<Vec<_>>().join(", ")
-    }
-}
-
-/// Step 8: remove the copy, and the directory.
-fn remove_copy(ctx: &Ctx, copy: &Path) {
-    let _ = git(
-        ctx.env,
-        &ctx.city,
-        &[
-            OsStr::new("worktree"),
-            OsStr::new("remove"),
-            OsStr::new("--force"),
-            copy.as_os_str(),
-        ],
-        &[],
-    );
-    if fs::symlink_metadata(copy).is_ok() {
-        let _ = fs::remove_dir_all(copy);
-    }
-    let _ = git(
-        ctx.env,
-        &ctx.city,
-        &[OsStr::new("worktree"), OsStr::new("prune")],
-        &[],
-    );
-}
-
-/// Step 5: stop the copy's own store processes, the managed scope's watchdog
-/// first and then the Dolt server under the copy, with `SIGTERM`, and nothing
-/// else.
-fn stop_processes(env: &Env, copy: &Path) {
-    let proc = env
-        .get(OsStr::new(PROC_VAR))
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/proc"));
-    let copy = copy.to_string_lossy().into_owned();
-    let under = |arg: &str, root: &str| arg == root || arg.starts_with(&format!("{root}/"));
-    let server_config = format!("{copy}/.gc/runtime/packs/dolt/");
-    let mut watchdogs = Vec::new();
-    let mut servers = Vec::new();
-    let Ok(entries) = fs::read_dir(&proc) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let Some(pid) = entry
-            .file_name()
-            .to_str()
-            .and_then(|name| name.parse::<i32>().ok())
-        else {
-            continue;
-        };
-        let Ok(bytes) = fs::read(entry.path().join("cmdline")) else {
-            continue;
-        };
-        let argv: Vec<String> = bytes
-            .split(|byte| *byte == 0)
-            .filter(|arg| !arg.is_empty())
-            .map(|arg| String::from_utf8_lossy(arg).into_owned())
-            .collect();
-        if argv
-            .iter()
-            .any(|arg| arg == "__gc-managed-dolt-scope-watchdog")
-            && argv.iter().any(|arg| under(arg, &copy))
-        {
-            watchdogs.push(pid);
-        } else if argv.iter().any(|arg| arg == "sql-server")
-            && argv.iter().any(|arg| {
-                arg.strip_prefix("--config=")
-                    .unwrap_or(arg)
-                    .starts_with(&server_config)
-            })
-        {
-            servers.push(pid);
-        }
-    }
-    for pid in watchdogs.into_iter().chain(servers) {
-        // SAFETY: a signal to a process ID read from the table; a process that
-        // has gone is reported by `ESRCH` and needs nothing.
-        unsafe {
-            libc::kill(pid, libc::SIGTERM);
-        }
     }
 }

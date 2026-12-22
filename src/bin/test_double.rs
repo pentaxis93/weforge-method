@@ -190,6 +190,29 @@ fn gc_nudged(args: &[String], stdout: &str) -> Option<(String, &'static str)> {
 
 // Answers mode.
 
+/// `flock` on a descriptor, as flock(1) takes it: the lock is on the open file
+/// the caller handed down, so it lasts while the caller holds that file. A lock
+/// another holds exits with the code `--conflict-exit-code` names; a
+/// descriptor that was not handed down fails.
+fn flock_descriptor(args: &[String]) {
+    let Some(descriptor) = args.last().and_then(|last| last.parse::<i32>().ok()) else {
+        die("flock: no descriptor");
+    };
+    // SAFETY: flock(2) takes plain integers; a bad descriptor is an error.
+    if unsafe { libc::flock(descriptor, libc::LOCK_EX | libc::LOCK_NB) } == 0 {
+        return;
+    }
+    let error = std::io::Error::last_os_error();
+    if error.kind() != std::io::ErrorKind::WouldBlock {
+        die(&format!("flock: {error}"));
+    }
+    let conflict = args
+        .windows(2)
+        .find(|pair| pair[0] == "--conflict-exit-code")
+        .and_then(|pair| pair[1].parse().ok());
+    exit(conflict.unwrap_or(1));
+}
+
 /// The `curl` that asks the supervisor's stand-in, the one on the port
 /// `STUB_CURL_LOOPBACK` names, is the real one: the stand-in answers it. Any
 /// other `curl` is answered by the fixture, as every call of the double is.
@@ -341,6 +364,15 @@ fn answers(tool: &str, args: &[String]) {
             }
             serde_json::to_string(&(tool, any)).expect("a key")
         });
+    // A `flock` of a descriptor may be answered for any descriptor: the key
+    // names it `*`.
+    let descriptor = (tool == "flock").then(|| {
+        let mut any = args.to_vec();
+        if let Some(last) = any.last_mut() {
+            *last = "*".into();
+        }
+        serde_json::to_string(&(tool, any)).expect("a key")
+    });
     let mut pop = |key: &str| {
         fixture
             .get_mut(key)
@@ -350,7 +382,8 @@ fn answers(tool: &str, args: &[String]) {
     };
     let answer = pop(&key)
         .or_else(|| streamed.as_deref().and_then(&mut pop))
-        .or_else(|| worded.as_deref().and_then(&mut pop));
+        .or_else(|| worded.as_deref().and_then(&mut pop))
+        .or_else(|| descriptor.as_deref().and_then(&mut pop));
     let Some(answer) = answer else {
         eprintln!("Unexpected command: {key}");
         exit(99);
@@ -365,6 +398,9 @@ fn answers(tool: &str, args: &[String]) {
         std::thread::sleep(std::time::Duration::from_secs(secs));
     }
     let code = answer.get("code").and_then(Value::as_i64).unwrap_or(0);
+    if tool == "flock" && code == 0 {
+        flock_descriptor(args);
+    }
     // loop-in-city: upstream's successful real run records the created keys
     // in tasks.md. A dry run never writes that file.
     if tool == "python3"

@@ -361,3 +361,69 @@ fn the_liaison_card_order_mails_the_liaison_each_morning_once_the_city_turns_it_
         ]
     );
 }
+
+/// An upgrade is at its owner's command and at no other time, so no order of
+/// any pack the factory ships runs it. The upstream packs are read where the
+/// flake's `programs` check gives their sources.
+#[test]
+fn no_order_of_any_shipped_pack_runs_the_upgrade() {
+    /// Every `.toml` file beneath a directory named `orders` under `dir`.
+    fn orders(dir: &Path, within: bool, found: &mut Vec<PathBuf>) {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries {
+            let entry = entry.unwrap();
+            let path = entry.path();
+            if entry.file_type().unwrap().is_dir() {
+                let named = entry.file_name() == "orders";
+                orders(&path, within || named, found);
+            } else if within
+                && path
+                    .extension()
+                    .is_some_and(|extension| extension == "toml")
+            {
+                found.push(path);
+            }
+        }
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut found = Vec::new();
+    orders(&root.join("orders"), true, &mut found);
+    assert!(
+        !found.is_empty(),
+        "the pack has orders, so the walk is wrong"
+    );
+    orders(&root.join("methodologies/superpowers"), false, &mut found);
+    for (variable, packs) in [
+        ("GASCITY_PACKS_SRC", ["gascity", "superpowers"]),
+        (
+            "GASCITY_SRC",
+            ["internal/bootstrap/packs/core", "examples/bd"],
+        ),
+    ] {
+        let Some(source) = std::env::var_os(variable) else {
+            eprintln!("factory-definition: {variable} is unset; its packs' orders are not read");
+            continue;
+        };
+        for pack in packs {
+            let pack = Path::new(&source).join(pack);
+            assert!(pack.is_dir(), "{} is missing", pack.display());
+            orders(&pack, false, &mut found);
+        }
+    }
+    let upgrade = regex::Regex::new(r"\bupgrade\b").unwrap();
+    for path in found {
+        let data: Table = fs::read_to_string(&path).unwrap().parse().unwrap();
+        let exec = data
+            .get("order")
+            .and_then(|order| order.get("exec"))
+            .and_then(toml::Value::as_str)
+            .unwrap_or_default();
+        assert!(
+            !upgrade.is_match(exec),
+            "{} runs the upgrade: {exec}",
+            path.display()
+        );
+    }
+}

@@ -235,6 +235,22 @@ fn a_name_that_is_not_a_string_is_an_error() {
     );
 }
 
+/// `forge = "github"` for `[forge]` must not read as a project that names none.
+#[test]
+fn a_forge_that_is_not_a_table_is_an_error() {
+    for (text, value) in [
+        ("forge = \"github\"\n", "\"github\""),
+        ("[[forge]]\nname = \"github\"\n", "[{ name = \"github\" }]"),
+    ] {
+        let mut p = Project::new();
+        p.file(text);
+        assert_eq!(
+            p.error(),
+            format!("{}: forge is a table, [forge], not {value}", p.config())
+        );
+    }
+}
+
 #[test]
 fn invalid_toml_is_an_error_never_a_default() {
     let mut p = Project::new();

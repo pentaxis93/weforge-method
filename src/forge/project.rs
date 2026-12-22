@@ -54,11 +54,13 @@ pub fn resolve(repo: &Path, explicit: Option<&str>) -> Result<Forge> {
             return failed(format!("{shown}: {}", error.message()));
         }
     };
-    let Some(name) = config
-        .get("forge")
-        .and_then(toml::Value::as_table)
-        .and_then(|forge| forge.get("name"))
-    else {
+    let Some(forge) = config.get("forge") else {
+        return Ok(Forge::Radicle);
+    };
+    let Some(table) = forge.as_table() else {
+        return failed(format!("{shown}: forge is a table, [forge], not {forge}"));
+    };
+    let Some(name) = table.get("name") else {
         return Ok(Forge::Radicle);
     };
     match name.as_str().and_then(Forge::named) {

@@ -246,7 +246,7 @@ fn a_hand_is_shown_by_its_charge_s_record() {
         "--exclude-type",
         "session,message",
         "--status",
-        "open,in_progress,blocked",
+        "open,in_progress,blocked,deferred",
     ];
     let mut city = vec!["bd", "list"];
     city.extend(open);

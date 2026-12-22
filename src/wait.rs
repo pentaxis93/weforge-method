@@ -98,6 +98,12 @@ impl Record {
         (record, problems)
     }
 
+    /// Whether the record names what the bead waits on: a proposal its owner
+    /// has to answer.
+    pub fn waits(&self) -> bool {
+        self.proposal.is_some()
+    }
+
     /// [`Record::parse`], saying each problem on standard error.
     pub fn read(bead: &Value) -> Record {
         let (record, problems) = Record::parse(bead);

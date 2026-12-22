@@ -1,4 +1,4 @@
-//! What is lost: the mail no session takes.
+//! What is lost: the mail no session takes and the waits that name nothing.
 //!
 //! The judgments are functions of the rows the sweep has read. Nothing here
 //! nudges, forwards, archives or changes anything: the Mayor acts on what it
@@ -9,14 +9,35 @@ use std::collections::{HashMap, HashSet};
 use serde_json::Value;
 
 use super::{
-    GRACE, Phase, RESTART_AFTER, assigned_to, is_hand_alias, is_unread, last_active, session_phase,
-    standing_name, text,
+    Beads, GRACE, Phase, RESTART_AFTER, assigned_to, blocked_by, is_hand_alias, is_unread,
+    last_active, session_phase, standing_name, text,
 };
+use crate::channel;
 use crate::clock::Utc;
+use crate::wait::Record;
 
 /// The person's address, whose mail is read at the person's pace and is never
 /// told of.
 const PERSON: &str = "human";
+
+/// The types of bead that are not work: Gas City's own
+/// (`RequiredCustomTypes` in its `internal/doctor/checks_custom_types.go`).
+const NOT_WORK: [&str; 14] = [
+    "agent",
+    "convergence",
+    "convoy",
+    "event",
+    "gate",
+    "merge-request",
+    "message",
+    "molecule",
+    "rig",
+    "role",
+    "session",
+    "spec",
+    "startup-health-episode",
+    "step",
+];
 
 /// Each open session's addresses, by the session's ID.
 pub(super) type Mailboxes = HashMap<String, Vec<String>>;
@@ -205,6 +226,142 @@ fn between_turns(session: &Value, now: Utc) -> Option<bool> {
     last_active(session).map(|at| now.since(at).max(0) as u64 > GRACE)
 }
 
+/// Why a wait names nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Class {
+    /// `blocked`, with nothing named that blocks it.
+    Blocked,
+    /// `deferred`, with no date that returns it.
+    Deferred,
+    /// In progress, and held by no one.
+    Unheld,
+}
+
+/// A bead whose wait names nothing that can be checked.
+#[derive(Debug, PartialEq)]
+pub(super) struct Wait<'a> {
+    /// The rig that holds it; none for the city.
+    pub(super) rig: Option<&'a str>,
+    pub(super) id: &'a str,
+    pub(super) status: &'a str,
+    /// The change it belongs to, where its one label with no colon says so.
+    pub(super) slug: Option<&'a str>,
+    /// The seconds since its last update.
+    pub(super) age: u64,
+    pub(super) class: Class,
+}
+
+/// The beads of every scope that wait on nothing a reader watches, last
+/// updated more than `limit` seconds ago, oldest first. A bead that is open
+/// waits to be taken up, which is the queue's.
+pub(super) fn waits(beads: &Beads, now: Utc, limit: u64) -> Found<Wait<'_>> {
+    let live: HashSet<&str> = beads
+        .all
+        .iter()
+        .chain(beads.deferred.iter().flat_map(|(_, rows)| rows))
+        .chain(&beads.wisps)
+        .filter_map(|bead| text(bead, "id"))
+        .collect();
+    let rigs = beads.stores.rigs.iter();
+    let scopes = std::iter::once((None, &beads.stores.city))
+        .chain(rigs.map(|(name, rows)| (Some(name.as_str()), rows)))
+        .chain(
+            beads
+                .deferred
+                .iter()
+                .map(|(rig, rows)| (rig.as_deref(), rows)),
+        );
+    let mut found = Found::new();
+    for (rig, rows) in scopes {
+        for bead in rows {
+            let Some(class) = class_of(bead) else {
+                continue;
+            };
+            if names_its_wait(bead, rig.is_none(), &live) {
+                continue;
+            }
+            let (Some(id), Some(age)) = (text(bead, "id"), age_of(bead, "updated_at", now)) else {
+                found.unreadable += 1;
+                continue;
+            };
+            if age > limit {
+                found.items.push(Wait {
+                    rig,
+                    id,
+                    status: text(bead, "status").unwrap_or_default(),
+                    slug: slug_of(bead),
+                    age,
+                    class,
+                });
+            }
+        }
+    }
+    found.items.sort_by_key(|wait| std::cmp::Reverse(wait.age));
+    found
+}
+
+/// The class a bead's wait would be in, if it named nothing. A phase bead in
+/// progress has its parts' state and an epic its children's, so neither is
+/// unheld.
+fn class_of(bead: &Value) -> Option<Class> {
+    if text(bead, "issue_type").is_some_and(|kind| NOT_WORK.contains(&kind)) {
+        return None;
+    }
+    match text(bead, "status")? {
+        "blocked" => Some(Class::Blocked),
+        "deferred" => Some(Class::Deferred),
+        "in_progress" => (text(bead, "assignee").is_none()
+            && bead["issue_type"] != "epic"
+            && !labels(bead).any(|label| label.starts_with("phase:")))
+        .then_some(Class::Unheld),
+        _ => None,
+    }
+}
+
+/// Whether a bead names what it waits on in a form that a reader which exists
+/// watches, by the value and not by the key's presence:
+///
+/// - a bead of `live` that blocks it, whose own state is read;
+/// - a workflow's root or step, which the pool and the parks cases read;
+/// - on a deferred bead, the date at which bd returns it to open; nothing else
+///   returns a deferred bead;
+/// - on a bead in another status, the wait's record; in the city's scope an
+///   escalation with its proposal, which the watchdog attends; and on a
+///   blocked bead a due date, which the dated case reads.
+fn names_its_wait(bead: &Value, in_city: bool, live: &HashSet<&str>) -> bool {
+    let metadata = &bead["metadata"];
+    let dated = |key: &str| text(bead, key).is_some_and(|at| Utc::parse(at).is_ok());
+    if blocked_by(bead, live)
+        || metadata["gc.kind"] == "workflow"
+        || text(metadata, "gc.root_bead_id").is_some()
+    {
+        return true;
+    }
+    if bead["status"] == "deferred" {
+        return dated("defer_until");
+    }
+    let escalation = in_city
+        && labels(bead).any(|label| label == "escalation")
+        && text(metadata, channel::PROPOSAL)
+            .is_some_and(|held| serde_json::from_str::<channel::message::Proposal>(held).is_ok());
+    escalation || Record::parse(bead).0.waits() || bead["status"] == "blocked" && dated("due_at")
+}
+
+fn labels(bead: &Value) -> impl Iterator<Item = &str> {
+    bead["labels"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+}
+
+/// The one label with no colon, which names a change.
+fn slug_of(bead: &Value) -> Option<&str> {
+    let mut plain = labels(bead).filter(|label| !label.is_empty() && !label.contains(':'));
+    let slug = plain.next()?;
+    plain.next().is_none().then_some(slug)
+}
+
 /// The seconds from the time at `key` to `now`, none where it is no time.
 fn age_of(row: &Value, key: &str, now: Utc) -> Option<u64> {
     let at = Utc::parse(text(row, key)?).ok()?;
@@ -224,6 +381,7 @@ pub(super) fn age_words(seconds: u64) -> String {
 mod tests {
     use serde_json::json;
 
+    use super::super::Stores;
     use super::*;
 
     const NOW: &str = "2026-11-11T06:00:00Z";
@@ -382,5 +540,184 @@ mod tests {
             &[],
             LEFT
         ));
+    }
+
+    /// The class each bead of the city is told in, with the rig empty.
+    fn told(city: &[Value]) -> Vec<(String, Class)> {
+        let (iced, rows): (Vec<_>, Vec<_>) = city
+            .iter()
+            .cloned()
+            .partition(|bead| bead["status"] == "deferred");
+        let beads = Beads {
+            all: rows.clone(),
+            stores: Stores {
+                city: rows,
+                rigs: vec![],
+            },
+            deferred: vec![(None, iced)],
+            wisps: vec![],
+        };
+        waits(&beads, now(), LIMIT)
+            .items
+            .iter()
+            .map(|wait| (wait.id.to_owned(), wait.class))
+            .collect()
+    }
+
+    /// A task in `status`, last updated an hour ago, with `more` over it.
+    fn bead(id: &str, status: &str, more: Value) -> Value {
+        let mut bead = json!({"id": id, "status": status, "issue_type": "task",
+            "updated_at": "2026-11-11T05:00:00Z"});
+        for (key, value) in more.as_object().unwrap() {
+            bead[key] = value.clone();
+        }
+        bead
+    }
+
+    fn blocked_on(id: &str) -> Value {
+        json!({"dependencies": [{"type": "blocks", "depends_on_id": id}]})
+    }
+
+    #[test]
+    fn a_wait_that_names_nothing_is_told_by_its_class() {
+        for (status, more, class) in [
+            ("blocked", json!({}), Class::Blocked),
+            // Its blocker is closed, so it is in no listing.
+            ("blocked", blocked_on("closed"), Class::Blocked),
+            (
+                "blocked",
+                json!({"metadata": {"weforge.wait.proposal": "two\nlines"}}),
+                Class::Blocked,
+            ),
+            (
+                "blocked",
+                json!({"labels": ["escalation"],
+                    "metadata": {"weforge.escalation.waits": false}}),
+                Class::Blocked,
+            ),
+            ("blocked", json!({"due_at": "soon"}), Class::Blocked),
+            ("deferred", json!({}), Class::Deferred),
+            // Nothing calls a deferred bead at its due date.
+            (
+                "deferred",
+                json!({"due_at": "2026-11-12T00:00:00Z"}),
+                Class::Deferred,
+            ),
+            ("in_progress", json!({}), Class::Unheld),
+            (
+                "in_progress",
+                json!({"due_at": "2026-11-12T00:00:00Z"}),
+                Class::Unheld,
+            ),
+        ] {
+            let bead = bead("wf-1", status, more);
+            assert_eq!(
+                told(std::slice::from_ref(&bead)),
+                [("wf-1".into(), class)],
+                "{bead}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_wait_a_reader_watches_is_not_told() {
+        for (status, more) in [
+            ("open", json!({})),
+            ("blocked", blocked_on("wf-open")),
+            ("deferred", blocked_on("wf-open")),
+            ("in_progress", blocked_on("wf-open")),
+            ("blocked", json!({"due_at": "2026-11-12T00:00:00Z"})),
+            ("deferred", json!({"defer_until": "2026-11-12T00:00:00Z"})),
+            (
+                "blocked",
+                json!({"metadata": {"weforge.wait.proposal": "p-1"}}),
+            ),
+            ("blocked", json!({"metadata": {"gc.root_bead_id": "wm-r"}})),
+            ("in_progress", json!({"metadata": {"gc.kind": "workflow"}})),
+            ("in_progress", json!({"assignee": "rig/hand"})),
+            ("in_progress", json!({"labels": ["phase:build", "slug"]})),
+            ("in_progress", json!({"issue_type": "epic"})),
+            // Set aside a moment ago: its session has time to name the wait.
+            ("blocked", json!({"updated_at": "2026-11-11T05:45:00Z"})),
+        ] {
+            let bead = bead("wf-1", status, more);
+            let open = json!({"id": "wf-open", "status": "open"});
+            assert!(told(&[bead.clone(), open]).is_empty(), "{bead}");
+        }
+        for kind in NOT_WORK {
+            let bead = bead("wf-1", "blocked", json!({"issue_type": kind}));
+            assert!(told(&[bead]).is_empty(), "{kind}");
+        }
+    }
+
+    #[test]
+    fn a_bead_that_cannot_be_judged_hides_no_other() {
+        let beads = Beads {
+            all: vec![],
+            stores: Stores {
+                city: vec![
+                    json!({"id": "wf-1", "status": "blocked"}),
+                    bead("wf-2", "blocked", json!({})),
+                ],
+                rigs: vec![],
+            },
+            deferred: vec![],
+            wisps: vec![],
+        };
+        let found = waits(&beads, now(), LIMIT);
+        assert_eq!(found.items.len(), 1);
+        assert!(found.whole().is_err());
+    }
+
+    #[test]
+    fn a_bead_that_a_wisp_blocks_names_its_wait() {
+        let waiting = bead("wf-1", "blocked", blocked_on("wf-wisp"));
+        let beads = Beads {
+            all: vec![waiting.clone()],
+            stores: Stores {
+                city: vec![waiting],
+                rigs: vec![],
+            },
+            deferred: vec![],
+            wisps: vec![json!({"id": "wf-wisp", "status": "open"})],
+        };
+        assert!(waits(&beads, now(), LIMIT).items.is_empty());
+    }
+
+    #[test]
+    fn a_bead_that_a_deferred_one_blocks_names_its_wait() {
+        let iced = bead("wf-iced", "deferred", json!({}));
+        let waiting = bead("wf-1", "blocked", blocked_on("wf-iced"));
+        assert_eq!(
+            told(&[iced, waiting]),
+            [("wf-iced".into(), Class::Deferred)]
+        );
+    }
+
+    #[test]
+    fn an_escalation_is_watched_in_the_city_alone() {
+        let proposal = json!({"slug": "s", "position": "p", "proposal": "do it",
+            "options": [], "reason": null, "window": "None", "deadline_reason": null,
+            "waits": true})
+        .to_string();
+        let held = bead(
+            "wf-1",
+            "blocked",
+            json!({"labels": ["escalation"],
+                "metadata": {"weforge.escalation.proposal": proposal}}),
+        );
+        assert!(told(std::slice::from_ref(&held)).is_empty());
+        let beads = Beads {
+            all: vec![held.clone()],
+            stores: Stores {
+                city: vec![],
+                rigs: vec![("rig".into(), vec![held])],
+            },
+            deferred: vec![],
+            wisps: vec![],
+        };
+        let waits = waits(&beads, now(), LIMIT).items;
+        assert_eq!(waits.len(), 1);
+        assert_eq!(waits[0].rig, Some("rig"));
     }
 }

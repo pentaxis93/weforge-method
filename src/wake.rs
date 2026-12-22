@@ -552,12 +552,16 @@ impl Told {
     }
 }
 
-/// The open, in-progress and blocked beads of every scope.
+/// The open, in-progress and blocked beads of every scope, and apart from
+/// them the deferred ones, which only the case of the waits reads.
 struct Beads {
     all: Vec<Value>,
     stores: Stores,
+    /// Each scope's deferred beads, by its rig's name, none for the city's.
+    deferred: Vec<(Option<String>, Vec<Value>)>,
     /// The open, in-progress and blocked beads of every scope that the store
-    /// keeps as wisps, which only the case of mail left counts as work held.
+    /// keeps as wisps, which only the case of mail left counts as work held,
+    /// and the case of the waits as blockers.
     wisps: Vec<Value>,
 }
 
@@ -624,7 +628,7 @@ type Case = fn(&Wake<'_>, &Sweep, &mut State, &Path) -> Result<bool, String>;
 /// urgent, each with the seconds its judging may take; their mail is sent
 /// after every case, in the time the run has left. Their names are the
 /// outcome's scopes and the keys of the wake's `skips`.
-const CASES: [(&str, u64, Case); 16] = [
+const CASES: [(&str, u64, Case); 17] = [
     ("prompts", 20, |wake, sweep, state, path| {
         wake.prompts(sweep, state, path)
     }),
@@ -671,6 +675,9 @@ const CASES: [(&str, u64, Case); 16] = [
     ("letters", 10, |wake, sweep, state, path| {
         wake.letters(sweep, state, path)
     }),
+    ("open-waits", 10, |wake, sweep, state, path| {
+        wake.open_waits(sweep, state, path)
+    }),
 ];
 
 /// The cases that must complete for a run to count as complete.
@@ -679,7 +686,7 @@ const CORE: [&str; 4] = ["prompts", "owed", "sessions", "hands"];
 /// The cases of what is lost. They run after every other case, and their mail,
 /// their nudges and the notices of their skips go out after the others', so
 /// that no other case waits on them or loses its time to them.
-const LATE: [&str; 2] = ["holder-owed", "letters"];
+const LATE: [&str; 3] = ["holder-owed", "letters", "open-waits"];
 
 /// The bound of one read of a hand's comments by the case of mail left, so
 /// that one slow read leaves the case time for the other hands.
@@ -1027,6 +1034,7 @@ impl Wake<'_> {
             .as_array()
             .ok_or("gc rig list did not return rigs")?;
         let mut all = Vec::new();
+        let mut deferred = Vec::new();
         let mut wisps = Vec::new();
         let mut stores = Stores {
             city: vec![],
@@ -1053,7 +1061,7 @@ impl Wake<'_> {
                 "--exclude-type",
                 "session,message",
                 "--status",
-                "open,in_progress,blocked",
+                "open,in_progress,blocked,deferred",
             ]);
             let Value::Array(rows) = self.json(&args)? else {
                 return Err("gc bd list did not return beads".into());
@@ -1066,13 +1074,25 @@ impl Wake<'_> {
                 .into_iter()
                 .partition(|bead| bead["ephemeral"] == true || bead["no_history"] == true);
             wisps.extend(held.into_iter().filter(|bead| bead["status"] != "deferred"));
+            // The deferred beads come with the rest, so that they cost no
+            // call, and leave them here, so that no case but the one of the
+            // waits sees one.
+            let (iced, rows): (Vec<_>, Vec<_>) = rows
+                .into_iter()
+                .partition(|bead| bead["status"] == "deferred");
+            deferred.push((name.map(str::to_owned), iced));
             all.extend(rows.iter().cloned());
             match name {
                 Some(name) => stores.rigs.push((name.to_owned(), rows)),
                 None => stores.city = rows,
             }
         }
-        Ok(Beads { all, stores, wisps })
+        Ok(Beads {
+            all,
+            stores,
+            deferred,
+            wisps,
+        })
     }
 
     /// Tell the owner of each session that waits on a prompt, by Gas City's
@@ -1726,7 +1746,7 @@ impl Wake<'_> {
             // sweep reports it neither quiet nor gone. What the sweep read of
             // the bead outlasts the wait. The record's problems are the
             // patrol's to report.
-            if wait::Record::parse(bead).0.proposal.is_some() {
+            if wait::Record::parse(bead).0.waits() {
                 if let Some(read) = state.charges.get(id) {
                     cache.insert(id.to_owned(), read.clone());
                 }
@@ -1959,7 +1979,7 @@ impl Wake<'_> {
                 format!(
                     "Hand {alias} {words}.\n{}Read gc --city {} session peek {alias}.",
                     if matches!(case, HandCase::Quiet) {
-                        "If it waits on something the store can check, record that as a blocking dependency of its bead, or mark the bead blocked, and the sweep reads it as waiting.\n"
+                        "If it waits on something the store can check, record that as a blocking dependency of its bead, or, for a time, mark the bead blocked and give it a due date, and the sweep reads it as waiting.\n"
                     } else {
                         ""
                     },
@@ -2376,6 +2396,43 @@ impl Wake<'_> {
                     self.city.display()
                 ),
                 label: "letters",
+            },
+        )?;
+        found.whole().map(|()| mailed)
+    }
+
+    /// Tell the Mayor that beads wait on nothing that can be checked, as one
+    /// condition with a count (`lost::waits`), repeated as the letters are.
+    fn open_waits(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
+        let run = sweep.run()?;
+        let found = lost::waits(sweep.beads()?, sweep.now, sweep.quiet);
+        let waits = &found.items;
+        let Some(oldest) = waits.first() else {
+            return found.whole().map(|()| false);
+        };
+        let mut scopes: Vec<&str> = waits
+            .iter()
+            .map(|wait| wait.rig.unwrap_or("the city"))
+            .collect();
+        scopes.sort_unstable();
+        scopes.dedup();
+        let mailed = self.sweep_mail(
+            &run,
+            state,
+            path,
+            &Mail {
+                case: "open-waits",
+                identity: "open-waits",
+                every: Some(SIX_HOURS),
+                subject: "wake: work waits on nothing that can be checked",
+                body: &format!(
+                    "Beads that wait on nothing that can be checked: {}, in {}, the oldest for {}.\nRead gc --city {} weforge-method lost.",
+                    waits.len(),
+                    scopes.join(", "),
+                    lost::age_words(oldest.age),
+                    self.city.display()
+                ),
+                label: "open-waits",
             },
         )?;
         found.whole().map(|()| mailed)
@@ -4074,16 +4131,20 @@ fn standing_name(session: &Value) -> Option<&'static str> {
 /// blocked, or a bead among `open` blocks it. `gc bd list` gives each edge from
 /// the bead it lists; an external reference is never among `open`.
 fn waits_on_store(bead: &Value, open: &HashSet<&str>) -> bool {
-    bead["status"] == "blocked"
-        || bead["dependencies"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .any(|edge| {
-                edge["type"] == "blocks"
-                    && (edge.get("issue_id").is_none() || edge["issue_id"] == bead["id"])
-                    && text(edge, "depends_on_id").is_some_and(|on| open.contains(on))
-            })
+    bead["status"] == "blocked" || blocked_by(bead, open)
+}
+
+/// Whether a bead among `open` blocks `bead`.
+fn blocked_by(bead: &Value, open: &HashSet<&str>) -> bool {
+    bead["dependencies"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|edge| {
+            edge["type"] == "blocks"
+                && (edge.get("issue_id").is_none() || edge["issue_id"] == bead["id"])
+                && text(edge, "depends_on_id").is_some_and(|on| open.contains(on))
+        })
 }
 
 fn session_phase(state: Option<&str>) -> Phase {

@@ -672,12 +672,18 @@ fn the_sweep_lists_each_scope_once() {
         scope.extend(["--include-ephemeral", "--exclude-type", "session,message"]);
         scope.push("--status");
         // Permit both forms so the old sweep fails on its extra reads.
-        for status in ["open", "in_progress", "blocked", "open,in_progress,blocked"] {
+        for status in [
+            "open",
+            "in_progress",
+            "blocked",
+            "deferred",
+            "open,in_progress,blocked,deferred",
+        ] {
             let mut args = scope.clone();
             args.push(status);
             answer_json(&mut t, &args, json!([]));
         }
-        scope.push("open,in_progress,blocked");
+        scope.push("open,in_progress,blocked,deferred");
         expected.push(scope);
     }
 
@@ -737,7 +743,7 @@ fn a_charge_with_no_session_has_not_started() {
             "--exclude-type",
             "session,message",
             "--status",
-            "open,in_progress,blocked",
+            "open,in_progress,blocked,deferred",
         ],
         json!([charge]),
     );
@@ -755,7 +761,7 @@ fn a_charge_with_no_session_has_not_started() {
             "--exclude-type",
             "session,message",
             "--status",
-            "open,in_progress,blocked",
+            "open,in_progress,blocked,deferred",
         ],
         json!([]),
     );
@@ -1889,7 +1895,7 @@ fn record_comment(alias: &str, works: &str, at: &str) -> Value {
 }
 
 /// What the quiet case's mail says of a wait the sweep can read.
-const QUIET_WAITS: &str = "If it waits on something the store can check, record that as a blocking dependency of its bead, or mark the bead blocked, and the sweep reads it as waiting.\n";
+const QUIET_WAITS: &str = "If it waits on something the store can check, record that as a blocking dependency of its bead, or, for a time, mark the bead blocked and give it a due date, and the sweep reads it as waiting.\n";
 
 // A sweep run answers only the calls this scenario permits. Repeated runs keep
 // the program's state, while giving each run a fresh strict command fixture.
@@ -2082,7 +2088,7 @@ impl SweepTest {
                 "--exclude-type",
                 "session,message",
                 "--status",
-                "open,in_progress,blocked",
+                "open,in_progress,blocked,deferred",
             ],
             json!(city),
         );
@@ -2100,7 +2106,7 @@ impl SweepTest {
                 "--exclude-type",
                 "session,message",
                 "--status",
-                "open,in_progress,blocked",
+                "open,in_progress,blocked,deferred",
             ],
             json!(rig),
         );
@@ -3406,7 +3412,7 @@ fn a_skipped_pool_case_reads_its_events_again() {
             "--exclude-type",
             "session,message",
             "--status",
-            "open,in_progress,blocked",
+            "open,in_progress,blocked,deferred",
         ],
         json!({"code":1, "stderr":"store unavailable"}),
     ));
@@ -4475,7 +4481,8 @@ fn every_case_skipped_is_a_skipped_run() {
             "credit",
             "room",
             "holder-owed",
-            "letters"
+            "letters",
+            "open-waits"
         ]
     );
     assert_eq!(t.mails(), 0);
@@ -4549,7 +4556,7 @@ fn a_case_past_the_run_s_time_is_skipped() {
     // are the ones that find no time left.
     assert_eq!(
         scopes_of(&declared),
-        ["parks", "checks", "holder-owed", "letters"]
+        ["parks", "checks", "holder-owed", "letters", "open-waits"]
     );
 }
 
@@ -4673,7 +4680,7 @@ const CITY_BEADS: [&str; 10] = [
     "--exclude-type",
     "session,message",
     "--status",
-    "open,in_progress,blocked",
+    "open,in_progress,blocked,deferred",
 ];
 const RIG_BEADS: [&str; 12] = [
     "bd",
@@ -4687,7 +4694,7 @@ const RIG_BEADS: [&str; 12] = [
     "--exclude-type",
     "session,message",
     "--status",
-    "open,in_progress,blocked",
+    "open,in_progress,blocked,deferred",
 ];
 
 /// Make the sweep's reads take their time. Each shared read, the rig list,
@@ -5385,7 +5392,7 @@ impl OwedTest {
                 "--exclude-type",
                 "session,message",
                 "--status",
-                "open,in_progress,blocked",
+                "open,in_progress,blocked,deferred",
             ]);
             let beads = if rig.is_some() {
                 json!(self.beads)
@@ -8762,6 +8769,53 @@ fn mail_that_cannot_be_read_skips_the_cases_of_the_mail() {
         scopes.contains(&"letters") && scopes.contains(&"holder-owed"),
         "{scopes:?}"
     );
+}
+
+#[test]
+fn waits_that_name_nothing_are_told_as_one_mail() {
+    let mut t = SweepTest::new();
+    let old = "2026-11-10T05:00:00Z";
+    t.city_beads = vec![
+        json!({"id":"wf-iced", "status":"deferred", "issue_type":"task",
+            "title":"a private title", "updated_at":old, "due_at":"2027-01-01T00:00:00Z"}),
+    ];
+    t.beads = vec![
+        json!({"id":"wm-bare", "status":"blocked", "issue_type":"task", "updated_at":old}),
+        json!({"id":"wm-unheld", "status":"in_progress", "issue_type":"task",
+            "updated_at":old}),
+        json!({"id":"wm-named", "status":"blocked", "issue_type":"task", "updated_at":old,
+            "due_at":"2026-11-12T00:00:00Z"}),
+    ];
+    t.answer_tell("open-waits", "open-waits");
+    // The read of three statuses is answered too, so that a sweep that makes it
+    // fails here for the mail it does not send.
+    let rows = json!(t.beads).to_string();
+    for (args, rows) in [(&CITY_BEADS[..], "[]"), (&RIG_BEADS[..], &rows)] {
+        let mut args = args.to_vec();
+        *args.last_mut().unwrap() = "open,in_progress,blocked";
+        t.replaced.push((args, json!({"stdout": rows})));
+    }
+    success(&t.run(None));
+    assert_eq!(t.told(), [wake_key("open-waits", "open-waits")]);
+    let send = t.sends().remove(0);
+    let body = &send[send.iter().position(|arg| arg == "-m").unwrap() + 1];
+    assert!(body.contains(": 3, "), "{body}");
+    assert!(body.contains("the city, weforge-method"), "{body}");
+    for private in ["wf-iced", "wm-", "private title"] {
+        assert!(!send.iter().any(|arg| arg.contains(private)), "{send:?}");
+    }
+}
+
+#[test]
+fn a_deferred_bead_reaches_no_other_case() {
+    // Past its due date, and assigned to a hand that has no session: in any
+    // other status the dated and the hands' cases would each tell of it.
+    let mut t = SweepTest::new();
+    t.charge("deferred");
+    t.beads[0]["due_at"] = json!("2026-11-11T05:30:00Z");
+    t.beads[0]["defer_until"] = json!("2026-11-12T00:00:00Z");
+    success(&t.run(None));
+    assert!(t.sends().is_empty(), "{:?}", t.sends());
 }
 
 /// Whether a sent mail or nudge is at `call`, by its dedup key or recipient.

@@ -1,5 +1,5 @@
 //! What is lost: the mail no session takes and the waits that name nothing,
-//! and `gc weforge-method lost`, which lists both.
+//! and `gc weforge-method lost`, which lists both, with what strands a change.
 //!
 //! The judgments are functions of the rows the sweep has read, so that the
 //! sweep's cases, which tell the Mayor a count, and the command, which lists
@@ -9,7 +9,7 @@
 //! The command takes no lock, reads and writes no state of the wake, and mails
 //! no one.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -19,6 +19,8 @@ use super::{
     BUDGET, Beads, Env, Fault, GRACE, Phase, RESTART_AFTER, Wake, assigned_to, blocked_by, city_of,
     is_hand_alias, is_unread, last_active, quiet_limit, session_phase, standing_name, text,
 };
+use crate::capacity::queue::{self, Facts, Finding, Known, Rows};
+use crate::capacity::{card, pipeline};
 use crate::channel;
 use crate::clock::Utc;
 use crate::wait::Record;
@@ -271,8 +273,14 @@ pub(super) struct Wait<'a> {
 
 /// The beads of every scope that wait on nothing a reader watches, last
 /// updated more than `limit` seconds ago, oldest first. A bead that is open
-/// waits to be taken up, which is the queue's.
-pub(super) fn waits(beads: &Beads, now: Utc, limit: u64) -> Found<Wait<'_>> {
+/// waits to be taken up, which is the queue's. `pending` says whether a bead
+/// names in `weforge.wait.for` one that can still be met.
+pub(super) fn waits<'a>(
+    beads: &'a Beads,
+    now: Utc,
+    limit: u64,
+    pending: &dyn Fn(&Value) -> bool,
+) -> Found<Wait<'a>> {
     let live: HashSet<&str> = beads
         .all
         .iter()
@@ -295,7 +303,7 @@ pub(super) fn waits(beads: &Beads, now: Utc, limit: u64) -> Found<Wait<'_>> {
             let Some(class) = class_of(bead) else {
                 continue;
             };
-            if names_its_wait(bead, rig.is_none(), &live) {
+            if names_its_wait(bead, rig.is_none(), &live) || pending(bead) {
                 continue;
             }
             let (Some(id), Some(age)) = (text(bead, "id"), age_of(bead, "updated_at", now)) else {
@@ -337,7 +345,8 @@ fn class_of(bead: &Value) -> Option<Class> {
 }
 
 /// Whether a bead names what it waits on in a form that a reader which exists
-/// watches, by the value and not by the key's presence:
+/// watches, by the value and not by the key's presence, apart from the entries
+/// of `weforge.wait.for`, which `waits` asks of its caller:
 ///
 /// - a bead of `live` that blocks it, whose own state is read;
 /// - a workflow's root or step, which the pool and the parks cases read;
@@ -430,9 +439,38 @@ fn list(wake: &Wake<'_>, as_json: bool) -> Result<(), Fault> {
     let mail = wake.open_messages()?;
     let records = wake.session_records()?;
     let found = letters(&mail, &mailboxes(&records), now, limit);
-    let waiting = waits(&beads, now, limit);
+    // The queue is read as the card reads it, closed beads among the rows, so
+    // that it needs nothing the sweep remembers.
+    let (stores, unreadable) = pipeline::read(wake.city, wake.env);
+    let sessions = wake
+        .json(&["session", "list", "--json"])
+        .ok()
+        .and_then(|listing| listing["sessions"].as_array().cloned());
+    let (known, since) = (Known::default(), BTreeMap::new());
+    let facts = Facts {
+        stores: &stores,
+        closed: true,
+        unreadable: &unreadable,
+        sessions: sessions.as_deref(),
+        known: &known,
+        since: &since,
+        quiet: limit,
+        now,
+    };
+    let rows = Rows::new(&facts);
+    let read = queue::read(&facts);
+    let waiting = waits(&beads, now, limit, &|bead| rows.pending(bead));
     // What could not be judged fails the command once the rest is printed.
-    let whole = found.whole().and(waiting.whole());
+    let mut whole = found.whole().and(waiting.whole());
+    if !unreadable.is_empty() {
+        whole = whole.and(Err(format!(
+            "cannot read the beads of {}",
+            unreadable.join(", ")
+        )));
+    }
+    if sessions.is_none() {
+        whole = whole.and(Err("cannot read the sessions".into()));
+    }
     let (letters, waits) = (found.items, waiting.items);
     let successors = successors(wake, &letters, &records, &rigs);
     if as_json {
@@ -451,10 +489,35 @@ fn list(wake: &Wake<'_>, as_json: bool) -> Result<(), Fault> {
                     "class": wait.class.name()})
             })
             .collect();
-        println!("{}", json!({"letters": letters, "waits": waits}));
+        let changes: Vec<Value> = read
+            .findings
+            .iter()
+            .map(|finding| {
+                let parts: Vec<String> = finding.parts.iter().map(card::part_name).collect();
+                json!({"slug": finding.slug, "epic": finding.epic,
+                    "class": finding.class.name(), "parts": parts,
+                    "remedy": finding.class.remedy()})
+            })
+            .collect();
+        let changed: HashSet<&str> = read.changes.iter().map(|c| c.epic.as_str()).collect();
+        let epics: Vec<Value> = rows
+            .open_epics()
+            .map(|id| {
+                let place = if changed.contains(id) {
+                    "change"
+                } else {
+                    "outside"
+                };
+                json!({"id": id, "place": place})
+            })
+            .collect();
+        println!(
+            "{}",
+            json!({"letters": letters, "waits": waits, "changes": changes, "epics": epics})
+        );
         return Ok(whole?);
     }
-    if letters.is_empty() && waits.is_empty() && whole.is_ok() {
+    if letters.is_empty() && waits.is_empty() && read.findings.is_empty() && whole.is_ok() {
         println!("nothing is lost");
     }
     for letter in &letters {
@@ -481,7 +544,27 @@ fn list(wake: &Wake<'_>, as_json: bool) -> Result<(), Fault> {
             wait.class.name()
         );
     }
+    for finding in &read.findings {
+        println!("{}", change_line(finding));
+    }
     Ok(whole?)
+}
+
+/// What strands a change, as a line: by its slug, or by its epic's ID where it
+/// has none to be read, since the listing is for the Mayor's eyes on the host.
+fn change_line(finding: &Finding) -> String {
+    let parts: Vec<String> = finding.parts.iter().map(card::part_name).collect();
+    let parts = if parts.is_empty() {
+        "-".to_owned()
+    } else {
+        parts.join("; ")
+    };
+    format!(
+        "change  {}  {}  {parts}  {}",
+        finding.slug.as_deref().unwrap_or(&finding.epic),
+        finding.class.name(),
+        finding.class.remedy()
+    )
 }
 
 /// The sweep's own quiet limit: what `city.toml` gives the sweep's order, which
@@ -747,7 +830,7 @@ mod tests {
             deferred: vec![(None, iced)],
             wisps: vec![],
         };
-        waits(&beads, now(), LIMIT)
+        waits(&beads, now(), LIMIT, &|_| false)
             .items
             .iter()
             .map(|wait| (wait.id.to_owned(), wait.class))
@@ -854,7 +937,7 @@ mod tests {
             deferred: vec![],
             wisps: vec![],
         };
-        let found = waits(&beads, now(), LIMIT);
+        let found = waits(&beads, now(), LIMIT, &|_| false);
         assert_eq!(found.items.len(), 1);
         assert!(found.whole().is_err());
     }
@@ -871,7 +954,7 @@ mod tests {
             deferred: vec![],
             wisps: vec![json!({"id": "wf-wisp", "status": "open"})],
         };
-        assert!(waits(&beads, now(), LIMIT).items.is_empty());
+        assert!(waits(&beads, now(), LIMIT, &|_| false).items.is_empty());
     }
 
     #[test]
@@ -906,7 +989,7 @@ mod tests {
             deferred: vec![],
             wisps: vec![],
         };
-        let waits = waits(&beads, now(), LIMIT).items;
+        let waits = waits(&beads, now(), LIMIT, &|_| false).items;
         assert_eq!(waits.len(), 1);
         assert_eq!(waits[0].rig, Some("rig"));
     }

@@ -993,7 +993,7 @@ fn why(class: Class) -> &'static str {
 }
 
 /// A part by its number and repository.
-fn part_name((number, repository): &(Option<String>, Option<String>)) -> String {
+pub(crate) fn part_name((number, repository): &(Option<String>, Option<String>)) -> String {
     [
         number.as_ref().map(|number| format!("part {number}")),
         repository.clone(),

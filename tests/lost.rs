@@ -68,8 +68,26 @@ impl LostTest {
                 "--status",
                 BEADS,
             ],
+            beads.clone(),
+        );
+        // The queue is read as the card reads it: the rigs again, every bead
+        // of each scope, and the sessions.
+        t.again(&["rig", "list", "--json"]);
+        t.answer(&["bd", "list", "--all", "--json", "-n", "0"], json!([]));
+        t.answer(
+            &[
+                "bd",
+                "--rig",
+                "weforge-method",
+                "list",
+                "--all",
+                "--json",
+                "-n",
+                "0",
+            ],
             beads,
         );
+        t.answer(&["session", "list", "--json"], json!({"sessions": []}));
         t.answer(
             &[
                 "bd", "list", "--json", "-n", "0", "--type", "message", "--status", "open",
@@ -91,6 +109,15 @@ impl LostTest {
             json!(["gc", full]).to_string(),
             json!([{"stdout": rows.to_string()}]),
         );
+    }
+
+    /// Answer the call of `args` once more, as it was answered.
+    fn again(&mut self, args: &[&str]) {
+        let mut full = vec!["--city", self.city.to_str().unwrap()];
+        full.extend_from_slice(args);
+        let key = json!(["gc", full]).to_string();
+        let answers = self.answers[&key].as_array().unwrap().clone();
+        self.answers[&key] = json!([answers[0], answers[0]]);
     }
 
     fn run(&self, args: &[&str]) -> Output {
@@ -234,6 +261,8 @@ fn the_list_is_json_with_its_flag() {
                 {"scope": "weforge-method", "id": "wm-bare", "status": "blocked",
                  "age_seconds": 10_800, "slug": "a-change", "class": "blocked"},
             ],
+            "changes": [],
+            "epics": [],
         })
     );
 }
@@ -334,8 +363,131 @@ fn a_city_with_nothing_lost_lists_nothing() {
     let t = LostTest::new(json!([]), json!([]));
     assert_eq!(
         serde_json::from_str::<Value>(&success(&t.run(&["--json"]))).unwrap(),
-        json!({"letters": [], "waits": []})
+        json!({"letters": [], "waits": [], "changes": [], "epics": []})
     );
+}
+
+/// A city with a change whose part records no order, one whose epic has two
+/// plain labels, and an epic that is outside the loop.
+fn stranded() -> LostTest {
+    let epic = |id: &str, labels: Value| {
+        json!({"id": id, "status": "open", "issue_type": "epic", "priority": 2,
+            "title": "a title", "labels": labels})
+    };
+    let build = |of: &str| {
+        json!({"id": format!("{of}.1"), "status": "open", "issue_type": "task",
+            "labels": ["phase:build"], "parent": of})
+    };
+    let part = json!({"id": "wm-p", "status": "open", "issue_type": "epic", "priority": 2,
+        "labels": ["a-change", "member:weforge-method"],
+        "metadata": {"weforge.plan.part": "1"},
+        "updated_at": "2026-11-11T05:59:00Z"});
+    let mut t = LostTest::new(json!([part]), json!([]));
+    t.answer(
+        &["bd", "list", "--all", "--json", "-n", "0"],
+        json!([
+            epic("wf-a", json!(["a-change"])),
+            build("wf-a"),
+            epic("wf-two", json!(["one-slug", "another"])),
+            build("wf-two"),
+            epic("wf-out", json!(["outside-it"])),
+        ]),
+    );
+    t
+}
+
+#[test]
+fn each_change_with_a_finding_is_listed_with_its_remedy() {
+    let out = success(&stranded().run(&[]));
+    let mut lines: Vec<&str> = out.lines().collect();
+    lines.sort_unstable();
+    assert_eq!(
+        lines,
+        [
+            "change  a-change  order  part 1, weforge-method  record it from the plan, `wait --for` or `--for-none`",
+            "change  wf-two  slug-label  -  leave the epic one plain label, its slug",
+        ]
+    );
+}
+
+#[test]
+fn the_json_gives_each_finding_and_where_each_epic_stands() {
+    let t = stranded();
+    let listed: Value = serde_json::from_str(&success(&t.run(&["--json"]))).unwrap();
+    let mut changes = listed["changes"].as_array().unwrap().clone();
+    changes.sort_by_key(|change| change["epic"].as_str().unwrap().to_owned());
+    assert_eq!(
+        json!(changes),
+        json!([
+            {"slug": "a-change", "epic": "wf-a", "class": "order",
+             "parts": ["part 1, weforge-method"],
+             "remedy": "record it from the plan, `wait --for` or `--for-none`"},
+            {"slug": null, "epic": "wf-two", "class": "slug-label", "parts": [],
+             "remedy": "leave the epic one plain label, its slug"},
+        ])
+    );
+    let mut epics = listed["epics"].as_array().unwrap().clone();
+    epics.sort_by_key(|epic| epic["id"].as_str().unwrap().to_owned());
+    assert_eq!(
+        json!(epics),
+        json!([
+            {"id": "wf-a", "place": "change"},
+            {"id": "wf-out", "place": "outside"},
+            {"id": "wf-two", "place": "change"},
+        ])
+    );
+    // It reads, and writes nothing.
+    assert!(!t.city.join(".gc").exists());
+    for call in t.h.calls() {
+        let args = call["argv"].as_array().unwrap();
+        assert!(
+            args[2] == "rig" || args.iter().any(|arg| arg == "list"),
+            "{call}"
+        );
+    }
+}
+
+#[test]
+fn a_bead_that_waits_on_one_that_can_still_end_is_not_listed() {
+    let waiting = |id: &str, on: &str| {
+        json!({"id": id, "status": "blocked", "issue_type": "task",
+            "metadata": {"weforge.wait.for": on}, "updated_at": "2026-11-11T03:00:00Z"})
+    };
+    let open = json!({"id": "wm-open", "status": "open", "issue_type": "task",
+        "updated_at": "2026-11-11T03:00:00Z"});
+    let beads = json!([
+        waiting("wm-waits", "wm-open:closed"),
+        // Closed without a merge, and in no store: neither can be met.
+        waiting("wm-broken", "wm-shut:merged"),
+        waiting("wm-nowhere", "wm-absent:closed"),
+        open,
+    ]);
+    let mut t = LostTest::new(beads.clone(), json!([]));
+    let mut all = beads.as_array().unwrap().clone();
+    all.push(
+        json!({"id": "wm-shut", "status": "closed", "issue_type": "task",
+        "close_reason": "Withdrawn"}),
+    );
+    t.answer(
+        &[
+            "bd",
+            "--rig",
+            "weforge-method",
+            "list",
+            "--all",
+            "--json",
+            "-n",
+            "0",
+        ],
+        json!(all),
+    );
+    let out = success(&t.run(&[]));
+    let mut ids: Vec<&str> = out
+        .lines()
+        .filter_map(|line| line.split_whitespace().nth(2))
+        .collect();
+    ids.sort_unstable();
+    assert_eq!(ids, ["wm-broken", "wm-nowhere"], "{out}");
 }
 
 #[test]

@@ -498,6 +498,9 @@ struct Sweep {
     case: Cell<&'static str>,
     /// The mail the cases found to send, in the order they found it.
     due: RefCell<Vec<Due>>,
+    /// What strands a change, as the case `next` read it in this run; `None`
+    /// where it has not.
+    findings: RefCell<Option<Vec<queue::Finding>>>,
 }
 
 /// A mail a case of the sweep found to send. The cases only judge, and the
@@ -975,6 +978,7 @@ impl Wake<'_> {
             unread,
             case: Cell::new(""),
             due: RefCell::new(Vec::new()),
+            findings: RefCell::new(None),
         }
     }
 
@@ -2452,21 +2456,63 @@ impl Wake<'_> {
         found.whole().map(|()| mailed)
     }
 
-    /// Tell the Mayor that beads wait on nothing that can be checked, as one
-    /// condition with a count (`lost::waits`), repeated as the letters are.
+    /// Tell the Mayor that beads wait on nothing that can be checked, and that
+    /// changes have findings, as one condition with both counts (`lost::waits`
+    /// and the reading of the case `next`), repeated as the letters are.
     fn open_waits(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
         let run = sweep.run()?;
-        let found = lost::waits(sweep.beads()?, sweep.now, sweep.quiet);
-        let waits = &found.items;
-        let Some(oldest) = waits.first() else {
-            return found.whole().map(|()| false);
+        let beads = sweep.beads()?;
+        let stores = next::queue_stores(beads);
+        let since = BTreeMap::new();
+        let facts = Facts {
+            stores: &stores,
+            closed: false,
+            unreadable: &[],
+            sessions: None,
+            known: &state.known,
+            since: &since,
+            quiet: sweep.quiet,
+            now: sweep.now,
         };
+        let rows = Rows::new(&facts);
+        let found = lost::waits(beads, sweep.now, sweep.quiet, &|bead| rows.pending(bead));
+        let waits = &found.items;
+        // A finding that names a bead counted as waiting is counted there.
+        let ids: HashSet<&str> = waits.iter().map(|wait| wait.id).collect();
+        let findings = sweep.findings.borrow().as_ref().map(|findings| {
+            findings
+                .iter()
+                .filter(|finding| !finding.beads.iter().any(|id| ids.contains(id.as_str())))
+                .count()
+        });
+        if waits.is_empty() && findings.unwrap_or(0) == 0 {
+            return found.whole().map(|()| false);
+        }
         let mut scopes: Vec<&str> = waits
             .iter()
             .map(|wait| wait.rig.unwrap_or("the city"))
             .collect();
         scopes.sort_unstable();
         scopes.dedup();
+        let mut body = format!(
+            "Beads that wait on nothing that can be checked: {}",
+            waits.len()
+        );
+        if let Some(oldest) = waits.first() {
+            body.push_str(&format!(
+                ", in {}, the oldest for {}",
+                scopes.join(", "),
+                lost::age_words(oldest.age)
+            ));
+        }
+        body.push_str(".\n");
+        if let Some(findings) = findings {
+            body.push_str(&format!("Findings on changes: {findings}.\n"));
+        }
+        body.push_str(&format!(
+            "Read gc --city {} weforge-method lost.",
+            self.city.display()
+        ));
         let mailed = self.sweep_mail(
             &run,
             state,
@@ -2475,14 +2521,8 @@ impl Wake<'_> {
                 case: "open-waits",
                 identity: "open-waits",
                 every: Some(SIX_HOURS),
-                subject: "wake: work waits on nothing that can be checked",
-                body: &format!(
-                    "Beads that wait on nothing that can be checked: {}, in {}, the oldest for {}.\nRead gc --city {} weforge-method lost.",
-                    waits.len(),
-                    scopes.join(", "),
-                    lost::age_words(oldest.age),
-                    self.city.display()
-                ),
+                subject: "wake: work is stranded or waits on nothing",
+                body: &body,
                 label: "open-waits",
             },
         )?;
@@ -4209,6 +4249,7 @@ mod tests {
             unread: HashMap::new(),
             case: Cell::new("owed"),
             due: RefCell::new(vec![]),
+            findings: RefCell::new(None),
         };
         // One of two nudged messages was read. Even if the alert cannot
         // be filed, persist which mail the liaison still owes a turn.
@@ -4227,6 +4268,56 @@ mod tests {
         assert!(error.contains("Mayor inbox unavailable"), "{error}");
         let saved: State = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
         assert_eq!(saved.owed[LIAISON], ["due"]);
+    }
+
+    #[test]
+    fn open_waits_with_no_reading_of_the_queue_tells_of_its_beads_alone() {
+        // Where the case `next` did not run, or could not read, nothing is
+        // known of the changes, and the mail says nothing of them.
+        let dir = tempfile::tempdir().unwrap();
+        let env: Env = std::env::vars_os().collect();
+        let wake = Wake {
+            city: dir.path(),
+            env: &env,
+            deadline: Instant::now() + CALL_BOUND,
+        };
+        let bead = serde_json::json!({"id":"wf-1", "status":"blocked", "issue_type":"task",
+            "updated_at":"2026-11-10T06:00:00Z"});
+        let sweep = Sweep {
+            now: Utc::parse("2026-11-11T06:00:00Z").unwrap(),
+            quiet: 900,
+            rigs: Ok(Value::Null),
+            sessions: Ok(vec![]),
+            beads: Ok(Beads {
+                all: vec![bead.clone()],
+                stores: Stores {
+                    city: vec![bead],
+                    rigs: vec![],
+                },
+                deferred: vec![],
+                wisps: vec![],
+            }),
+            mail: Ok(vec![]),
+            open: Ok(HashSet::new()),
+            liaison_open: Ok(HashSet::new()),
+            unread: HashMap::new(),
+            case: Cell::new("open-waits"),
+            due: RefCell::new(vec![]),
+            findings: RefCell::new(None),
+        };
+        let path = dir.path().join("state.json");
+        wake.open_waits(&sweep, &mut State::default(), &path)
+            .unwrap();
+        let due = sweep.due.take();
+        assert_eq!(due.len(), 1);
+        assert!(
+            due[0]
+                .body
+                .starts_with("Beads that wait on nothing that can be checked: 1, in the city"),
+            "{}",
+            due[0].body
+        );
+        assert!(!due[0].body.contains("Findings"), "{}", due[0].body);
     }
 
     #[test]

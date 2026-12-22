@@ -110,6 +110,8 @@ impl Wake<'_> {
             &mut state.faults,
             queue.findings.iter().map(|finding| finding.key()).collect(),
         );
+        // The case `open-waits`, which runs last, tells of the findings too.
+        sweep.findings.replace(Some(queue.findings.clone()));
 
         // A wake is told by the case of the hands, and is no offer.
         let offered: Vec<(&Piece, u64)> = queue

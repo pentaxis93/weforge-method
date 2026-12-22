@@ -9647,3 +9647,95 @@ fn a_live_hand_with_an_entry_not_met_is_not_quiet() {
         assert!(t.sends().is_empty(), "{on}: {:?}", t.sends());
     }
 }
+
+// `open-waits` tells of the beads that wait on nothing and of the findings on
+// changes, in one mail.
+
+/// The change `two-slugs`, whose epic has two plain labels: one finding.
+fn mislabelled() -> Vec<Value> {
+    let mut beads = city_change("two-slugs", "build");
+    beads[0]["labels"] = json!(["two-slugs", "and-another"]);
+    beads
+}
+
+/// The body of the `open-waits` mail one run of `t` sends, none where it
+/// sends none.
+fn open_waits_body(mut t: SweepTest) -> Option<String> {
+    t.answer_tell("open-waits", "open-waits");
+    success(&t.run(None));
+    let send = t
+        .sends()
+        .into_iter()
+        .find(|send| dedup_of(send) == wake_key("open-waits", "open-waits"))?;
+    Some(mail_body(&send).to_owned())
+}
+
+#[test]
+fn findings_and_waits_are_told_together_in_one_mail() {
+    let bare = json!({"id":"wm-bare", "status":"blocked", "issue_type":"task",
+        "updated_at":"2026-11-10T05:00:00Z"});
+    let mut t = SweepTest::new();
+    t.city_beads = mislabelled();
+    let body = open_waits_body(t).unwrap();
+    assert!(
+        body.starts_with(
+            "Beads that wait on nothing that can be checked: 0.\nFindings on changes: 1.\nRead "
+        ),
+        "{body}"
+    );
+    assert!(!body.contains("wf-"), "{body}");
+
+    let mut t = SweepTest::new();
+    t.beads.push(bare.clone());
+    let body = open_waits_body(t).unwrap();
+    assert!(
+        body.contains(": 1, in weforge-method, the oldest for 1d.\nFindings on changes: 0.\n"),
+        "{body}"
+    );
+
+    let mut t = SweepTest::new();
+    t.city_beads = mislabelled();
+    t.beads.push(bare);
+    let body = open_waits_body(t).unwrap();
+    assert!(
+        body.contains(": 1, in weforge-method, the oldest for 1d.\nFindings on changes: 1.\n"),
+        "{body}"
+    );
+
+    assert_eq!(open_waits_body(SweepTest::new()), None);
+}
+
+#[test]
+fn a_finding_that_holds_a_waiting_bead_is_counted_once() {
+    // The part records no order, a finding that holds it, and it is blocked
+    // with nothing named.
+    let mut t = SweepTest::new();
+    t.city_beads = city_change("one-change", "build");
+    let mut part = rig_part("one-change", "none");
+    part[0]["status"] = json!("blocked");
+    part[0]["updated_at"] = json!("2026-11-10T05:00:00Z");
+    part[0]["metadata"] = json!({"weforge.plan.part":"1"});
+    t.beads = part;
+    let body = open_waits_body(t).unwrap();
+    assert!(
+        body.contains(": 1, in weforge-method, the oldest for 1d.\nFindings on changes: 0.\n"),
+        "{body}"
+    );
+}
+
+#[test]
+fn a_blocked_bead_with_an_entry_is_told_of_once_the_entry_is_met() {
+    let waiting = json!({"id":"wm-waits", "status":"blocked", "issue_type":"task",
+        "updated_at":"2026-11-10T05:00:00Z", "metadata":{"weforge.wait.for":"wm-on:closed"}});
+    let on = json!({"id":"wm-on", "status":"open", "issue_type":"task",
+        "updated_at":"2026-11-11T05:59:00Z"});
+    let mut t = SweepTest::new();
+    t.beads = vec![waiting.clone(), on];
+    assert_eq!(open_waits_body(t), None);
+    // Closed, the bead it named is listed no more; asked about, it is met.
+    let mut t = SweepTest::new();
+    t.beads = vec![waiting];
+    t.roots.push(closed_bead("wm-on", false));
+    let body = open_waits_body(t).unwrap();
+    assert!(body.contains(": 1, in weforge-method"), "{body}");
+}

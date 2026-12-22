@@ -253,6 +253,7 @@ esac
         unread: HashMap::new(),
         case: Cell::new("wheel-entries"),
         due: RefCell::new(Vec::new()),
+        findings: RefCell::new(None),
     };
     let mut state = State::default();
     let state_path = city.join("sweep.json");

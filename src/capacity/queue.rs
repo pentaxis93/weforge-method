@@ -936,6 +936,28 @@ impl<'a> Rows<'a> {
         }
     }
 
+    /// Whether an entry of `weforge.wait.for` on `bead` can still be met: it
+    /// waits on a bead not closed, or on one not read. A broken one cannot be,
+    /// and a record that cannot be read names none.
+    pub fn pending(&self, bead: &Value) -> bool {
+        wait::waits_for(bead)
+            .ok()
+            .flatten()
+            .unwrap_or_default()
+            .iter()
+            .any(|entry| matches!(self.entry(entry), Some(Wait::Entry(_) | Wait::Unknown(_))))
+    }
+
+    /// The IDs of the city's epics at P0 to P3 with no parent, not closed:
+    /// each is a change or outside the loop.
+    pub fn open_epics(&self) -> impl Iterator<Item = &'a str> {
+        self.scopes[0]
+            .rows
+            .iter()
+            .filter(|epic| open_epic(epic))
+            .filter_map(|epic| text(epic, "id"))
+    }
+
     /// A suspended hand whose named wait is met. A bead whose proposal waits
     /// for its owner is passed over, as the sweep passes over it.
     fn wakes(&self, views: &[View<'a>], pieces: &mut Vec<Piece>) {

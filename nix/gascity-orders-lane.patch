@@ -1,0 +1,2593 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: WeForge Gas City series <series@weforge.invalid>
+Date: Tue, 22 Dec 2026 21:15:03 +0000
+Subject: [PATCH] orders: move order dispatch off the controller tick (#6830)
+
+Upstream's #6830 (f5cf59ad1199), with the #6812 (84fd76a04c91) it relies on,
+backported to v1.5.1. Order dispatch ran inside the controller tick, where on
+this city it took a median of 9 s and a mean of 12 s of a 40 s tick, so every
+session phase waited on order gates and their retention deletes. It now runs on
+its own goroutine: the tick wakes the lane instead of dispatching. A pass still
+runs the pressure gate, the managed-Dolt preflight, the rescan, the watchdogs
+and dispatch, in that order, under one lock, and never twice back to back.
+#6812 puts the standalone runtime's store handles under serviceStateMu, which
+the lane reads from its own goroutine.
+
+The backport departs from upstream where v1.5.1 differs. v1.5.1 has no
+publishRuntimeConfig and no superseded-reload path, so the reload publishes its
+config as before and only then stages the rebuilt dispatcher, which keeps
+upstream's order of publication before staging. Upstream's test of the
+superseded reload has no target here and is dropped, as are its edits to
+config.go's comment on max_dispatches_per_tick, the generated schema, the
+documentation and the Bazel files.
+---
+ cmd/gc/api_state.go                        |   6 +-
+ cmd/gc/city_runtime.go                     | 287 ++++++---
+ cmd/gc/city_runtime_test.go                | 124 +---
+ cmd/gc/class_store.go                      |   7 +-
+ cmd/gc/fs_pressure.go                      |  11 +-
+ cmd/gc/fs_pressure_test.go                 |  11 +-
+ cmd/gc/nudge_mail_sweep_test.go            |   6 +-
+ cmd/gc/order_dispatch.go                   |   9 +-
+ cmd/gc/order_dispatch_orders_store_test.go |   6 +-
+ cmd/gc/orders_lane.go                      | 483 +++++++++++++++
+ cmd/gc/orders_lane_cadence_test.go         | 178 ++++++
+ cmd/gc/orders_lane_fs_pressure_test.go     | 135 ++++
+ cmd/gc/orders_lane_test.go                 | 686 +++++++++++++++++++++
+ cmd/gc/route_recovery_lane_test.go         |  62 ++
+ 14 files changed, 1790 insertions(+), 221 deletions(-)
+ create mode 100644 cmd/gc/orders_lane.go
+ create mode 100644 cmd/gc/orders_lane_cadence_test.go
+ create mode 100644 cmd/gc/orders_lane_fs_pressure_test.go
+ create mode 100644 cmd/gc/orders_lane_test.go
+
+diff --git a/cmd/gc/api_state.go b/cmd/gc/api_state.go
+index ead4f93df4878f38a6149789007bc8e16bb40a78..dc91391d7029840f2a535fc15cdfcbe960cc0658 100644
+--- a/cmd/gc/api_state.go
++++ b/cmd/gc/api_state.go
+@@ -3017,9 +3017,9 @@ func (cs *controllerState) ServiceRegistry() workspacesvc.Registry {
+ //
+ // The adapter builds a fresh, detached memoryOrderDispatcher per delivery from the
+ // CURRENT cfg (read under the hot-reload lock) so a webhook dispatch reflects a
+-// config reload without a rebuild hook and never races the reconciler's live tick
+-// dispatcher (cr.od, which is single-goroutine-owned by the reconcile loop and may
+-// be nil for a webhook-only city). The seam's Dispatch path consults no per-tick
++// config reload without a rebuild hook and never races the controller's live
++// dispatcher (cr.od, which is owned by the orders lane — see orders_lane.go — and
++// may be nil for a webhook-only city). The seam's Dispatch path consults no per-tick
+ // dispatcher state (cooldown cache, open-work gate) — it validates required params,
+ // writes the tracking bead, and launches dispatchOne — so a per-delivery instance
+ // is byte-equivalent to a long-lived one, and the order's own timeout bounds the
+diff --git a/cmd/gc/city_runtime.go b/cmd/gc/city_runtime.go
+index f89b7e2fe7ef504dd043edb6b465a7c03693874c..8073f22236d881a759e2727427a5027b2fd344f6 100644
+--- a/cmd/gc/city_runtime.go
++++ b/cmd/gc/city_runtime.go
+@@ -24,7 +24,6 @@ import (
+ 	"github.com/gastownhall/gascity/internal/config"
+ 	"github.com/gastownhall/gascity/internal/doctor"
+ 	"github.com/gastownhall/gascity/internal/events"
+-	"github.com/gastownhall/gascity/internal/fsys"
+ 	"github.com/gastownhall/gascity/internal/nudgequeue"
+ 	"github.com/gastownhall/gascity/internal/orders"
+ 	"github.com/gastownhall/gascity/internal/runtime"
+@@ -148,6 +147,25 @@ type CityRuntime struct {
+ 	detachedOrphan     *detachedOrphanLane
+ 	detachedOrphanOnce sync.Once
+ 
++	// ordersLane runs order dispatch off the tick (orders_lane.go). It owns
++	// od, retiredOrderDispatchers, the order-set bookkeeping and the watchdog
++	// clocks below; created on first use.
++	ordersLane     *ordersLane
++	ordersLaneOnce sync.Once
++
++	// managedDoltPreflightMu serializes the managed-Dolt preflight, which the
++	// tick, the control dispatcher and the orders lane all run.
++	managedDoltPreflightMu sync.Mutex
++
++	// orderSetScan overrides the order-set scan (tests); nil scans the city.
++	orderSetScan func(cityRoot string, cfg *config.City, cmdName string) (orderSetSnapshot, error)
++	// afterReloadStagesOrders, when set (tests), runs right after a config
++	// reload stages its order dispatcher.
++	afterReloadStagesOrders func()
++	// inOrderPassConfig, when set (tests), runs inside orderPassConfig's
++	// critical section, before the generation and config are read.
++	inOrderPassConfig func(*ordersLane)
++
+ 	orderSweepWatchdogLast             time.Time
+ 	orderTrackingRetentionWatchdogLast time.Time
+ 	nudgeMailSweepWatchdogLast         time.Time
+@@ -161,6 +179,11 @@ type CityRuntime struct {
+ 	poolDeathHandlers map[string]poolDeathInfo
+ 	suspendedNames    map[string]bool
+ 
++	// standaloneCityStore and standaloneRigStores are the runtime's own store
++	// handles when there is no controller state (API disabled). A config reload
++	// swaps them while background lanes read them, so both are written under
++	// serviceStateMu and read through cityBeadStore/rigBeadStores. Only the
++	// controller goroutine writes them.
+ 	standaloneCityStore beads.Store // non-nil when API disabled; for chat auto-suspend
+ 	standaloneRigStores map[string]beads.Store
+ 
+@@ -537,12 +560,13 @@ func (cr *CityRuntime) run(ctx context.Context) {
+ 	// Open standalone city bead store when controllerState is unavailable.
+ 	// When controllerState is present, it manages the cached city store.
+ 	if cr.cs == nil && cityRoot != "" {
++		cityStore := cr.standaloneCityStore
+ 		if store, err := openCityStoreAt(cityRoot); err != nil {
+ 			fmt.Fprintf(cr.stderr, "%s: city bead store: %v (auto-suspend disabled)\n", cr.logPrefix, err) //nolint:errcheck // best-effort stderr
+ 		} else {
+-			cr.standaloneCityStore = store
++			cityStore = store
+ 		}
+-		cr.standaloneRigStores = buildStandaloneRigStores(cr.cfg, cr.cityPath, cr.stderr)
++		cr.setStandaloneStores(cityStore, buildStandaloneRigStores(cr.cfg, cr.cityPath, cr.stderr))
+ 	}
+ 
+ 	// Record bead store health metric.
+@@ -668,6 +692,18 @@ func (cr *CityRuntime) run(ctx context.Context) {
+ 	if ctx.Err() != nil {
+ 		return
+ 	}
++	// From here order dispatch runs on its own lane, so due orders keep
++	// firing through the cold-start reconcile below and every later tick
++	// (orders_lane.go). run() stops the lane and waits for it on every exit
++	// — including a startup step giving up with ctx still live: before the
++	// lane, run() could not return mid-dispatch either, and shutdown drains
++	// the dispatchers the lane owns.
++	ordersLaneCtx, stopOrdersLane := context.WithCancel(ctx)
++	ordersLaneDone := cr.startOrdersLane(ordersLaneCtx, cityRoot)
++	defer func() {
++		stopOrdersLane()
++		<-ordersLaneDone
++	}()
+ 
+ 	// Recover ready work whose canonical pool route was lost or never written
+ 	// (gc.run_target set, gc.routed_to empty) before session reconciliation, so a
+@@ -1205,10 +1241,10 @@ func (cr *CityRuntime) tick(
+ 			// #3206 defense-in-depth: a manual reload's reply is already final
+ 			// here unless soft-reload acceptance will amend it from
+ 			// post-reconcile state. For every other manual reload, send the
+-			// reply now — before dispatchOrders and the session-reconcile
+-			// phases — so reload-reply latency does not scale with order count.
+-			// AUTO ticks (manualReload == nil) are unaffected and keep the
+-			// dispatch-before-reply ordering. The end-of-tick
++			// reply now — before the session-reconcile phases — so reload-reply
++			// latency does not scale with tick work. (Order dispatch no longer
++			// runs in the tick at all; it is on the orders lane.) AUTO ticks
++			// (manualReload == nil) have no reply to send early. The end-of-tick
+ 			// completeManualReload() is idempotent, so soft Applied/NoChange
+ 			// reloads still reply after applySoftReloadAcceptance. This
+ 			// condition is the exact negation of the soft-acceptance guard
+@@ -1246,16 +1282,26 @@ func (cr *CityRuntime) tick(
+ 		return
+ 	}
+ 
+-	// Order dispatch is intentionally before the expensive session reconcile
+-	// phases so due formulas are not starved by slow startup/config drift work,
+-	// but after the pressure gate and managed-Dolt preflight so skipped or
+-	// endpoint-repair ticks do not add tracking writes first.
++	// Order dispatch used to run here, before the expensive session reconcile
++	// phases, so due formulas were not starved by slow startup/config drift
++	// work, and after the pressure gate and managed-Dolt preflight so skipped
++	// or endpoint-repair ticks added no tracking writes first. It now runs on
++	// its own lane (orders_lane.go), which never waits on session work at all
++	// and applies the same gate and preflight itself. The tick only wakes the
++	// lane, at the point it used to dispatch and after this tick's config
++	// reload. The lane runs the wake's pass at once if it has idled as long
++	// as its last pass ran, and otherwise as soon as it has (orders_lane.go).
++	//
++	// The lane runs on its own goroutine, so the tick's record is where its
++	// liveness shows: the age of its last pass that reached dispatch, and its
++	// trigger.
+ 	phaseStart = time.Now()
+-	cr.dispatchOrders(ctx, cityRoot)
+-	recordPhase(TraceSiteOrderDispatch, "dispatch_orders", phaseStart, nil)
+-	if ctx.Err() != nil {
+-		return
+-	}
++	ordersLane := cr.ordersLaneOf()
++	ordersLane.wake()
++	ordersFields := map[string]any{}
++	passAt, passReason, passRan := ordersLane.lastPass()
++	addBackstopAgeFields(ordersFields, passAt, passReason, passRan)
++	recordPhase(TraceSiteControllerTickPhase, "wake_orders_lane", phaseStart, ordersFields)
+ 
+ 	// Re-route ready work whose canonical pool route was lost or never written
+ 	// (gc.run_target set, gc.routed_to empty), so the autoscaler — which keys on
+@@ -1512,34 +1558,35 @@ func (cr *CityRuntime) tick(
+ 	tickCompleted = true
+ }
+ 
+-func (cr *CityRuntime) dispatchOrders(ctx context.Context, cityRoot string) {
+-	if ctx.Err() != nil {
+-		return
+-	}
+-	now := time.Now()
+-	if !cr.wispIndexMigrationApplied {
+-		cr.wispIndexMigrationApplied = true
+-		cr.applyWispQueryIndexes(ctx)
+-	}
+-	cr.rescanOrderDispatcherIfDue(ctx, cityRoot, now)
+-	cr.runOrderTrackingSweepWatchdog(now)
+-	cr.runOrderTrackingRetentionWatchdog(now)
+-	cr.runNudgeMailSweepWatchdog(now)
+-	if cr.od != nil {
+-		cr.od.dispatch(ctx, cityRoot, now)
+-	}
+-}
+-
+-func (cr *CityRuntime) rescanOrderDispatcherIfDue(ctx context.Context, cityRoot string, now time.Time) {
++// rescanOrderDispatcherIfDue runs the periodic order rescan from the lane,
++// over the pass's config snapshot. generation and cfg are one pair read under
++// setMu (orderPassConfig), and a changed set is staged only if no reload has
++// staged since, which bumps the generation; the caller (holding passMu)
++// installs it.
++func (cr *CityRuntime) rescanOrderDispatcherIfDue(cityRoot string, cfg *config.City, generation uint64, now time.Time) {
+ 	if !cr.orderRescanEnabled || cr.tomlPath == "" || strings.TrimSpace(cityRoot) == "" {
+ 		return
+ 	}
+-	if !cr.orderRescanLast.IsZero() && now.Sub(cr.orderRescanLast) < orderRescanInterval {
++	if !cr.orderRescanDue(now) {
+ 		return
+ 	}
+-	if _, _, err := cr.rescanOrderDispatcher(ctx, cityRoot, cr.cfg, "gc patrol: order scan", now); err != nil {
+-		cr.orderRescanLast = now
++	snapshot, err := cr.scanOrderSet(cityRoot, cfg, "gc patrol: order scan")
++	if err != nil {
++		cr.markOrderRescan(now)
+ 		logDispatchError(cr.stderr, "%s: order rescan: %v", cr.logPrefix, err)
++		return
++	}
++	if cr.orderSetUnchanged(snapshot.Signature, now) {
++		return
++	}
++	next := buildOrderDispatcherFromOrderSet(cr.storageRoutes, cityRoot, cfg, snapshot.Orders, cr.rec, cr.stderr)
++	summary, staged := cr.stageRescannedOrderDispatcher(generation, next, snapshot.Orders, snapshot.Signature, now)
++	if !staged {
++		// A reload published a newer order set mid-scan; this result is stale.
++		return
++	}
++	if summary != "unchanged" {
++		fmt.Fprintf(cr.stderr, "%s: orders reloaded: %s\n", cr.logPrefix, summary) //nolint:errcheck // best-effort stderr
+ 	}
+ }
+ 
+@@ -1559,28 +1606,27 @@ func (cr *CityRuntime) replaceOrderDispatcher(next orderDispatcher) {
+ 	cr.od = next
+ }
+ 
++// rescanOrderDispatcher is the reload-side rescan (a same-revision reload): it
++// rescans the order set and, when it changed, stages a rebuilt dispatcher —
++// bumping the order-set generation — and installs it if the orders lane is
++// idle, so the swap is synchronous as before. A reload racing a busy pass
++// leaves it for the next pass; the reload never waits on dispatch
++// (orders_lane.go). The lane's periodic rescan is rescanOrderDispatcherIfDue.
+ func (cr *CityRuntime) rescanOrderDispatcher(ctx context.Context, cityRoot string, cfg *config.City, cmdName string, now time.Time) (bool, string, error) {
+ 	if ctx == nil {
+ 		ctx = context.Background()
+ 	}
+-	snapshot, err := scanOrderSetSnapshotFS(fsys.OSFS{}, cityRoot, cfg, cr.stderr, cmdName)
++	snapshot, err := cr.scanOrderSet(cityRoot, cfg, cmdName)
+ 	if err != nil {
+ 		return false, "", err
+ 	}
+-	cr.orderRescanLast = now
+-	if snapshot.Signature == cr.orderSetSignature {
++	if cr.orderSetUnchanged(snapshot.Signature, now) {
+ 		return false, "unchanged", nil
+ 	}
+ 
+-	summary := orderSetChangeSummary(cr.orderSet, snapshot.Orders)
+-	if cr.od != nil {
+-		drainCtx, drainCancel := context.WithTimeout(ctx, reloadOrderDrainTimeout)
+-		cr.drainOutgoingOrderDispatcher(drainCtx, cr.od)
+-		drainCancel()
+-	}
+-	cr.replaceOrderDispatcher(buildOrderDispatcherFromOrderSet(cr.storageRoutes, cityRoot, cfg, snapshot.Orders, cr.rec, cr.stderr))
+-	cr.orderSet = snapshot.Orders
+-	cr.orderSetSignature = snapshot.Signature
++	next := buildOrderDispatcherFromOrderSet(cr.storageRoutes, cityRoot, cfg, snapshot.Orders, cr.rec, cr.stderr)
++	summary := cr.stageOrderDispatcher(next, snapshot.Orders, snapshot.Signature, now)
++	cr.tryInstallPendingOrderDispatcher(ctx)
+ 	if summary != "unchanged" {
+ 		fmt.Fprintf(cr.stderr, "%s: orders reloaded: %s\n", cr.logPrefix, summary) //nolint:errcheck // best-effort stderr
+ 	}
+@@ -1633,13 +1679,16 @@ func orderSetChangeSummary(oldOrders, newOrders []orders.Order) string {
+ 	return strings.Join(parts, "; ")
+ }
+ 
+-func (cr *CityRuntime) runOrderTrackingSweepWatchdog(now time.Time) {
++// runOrderTrackingSweepWatchdog closes stale open order-tracking beads, at most
++// once every orderTrackingSweepWatchdogInterval. The orders lane runs it with
++// its pass's config snapshot.
++func (cr *CityRuntime) runOrderTrackingSweepWatchdog(cfg *config.City, now time.Time) {
+ 	if !cr.orderSweepWatchdogLast.IsZero() && now.Sub(cr.orderSweepWatchdogLast) < orderTrackingSweepWatchdogInterval {
+ 		return
+ 	}
+ 	cr.orderSweepWatchdogLast = now
+ 
+-	stores, _, closeOpened, storeErr := cr.orderTrackingSweepStores()
++	stores, _, closeOpened, storeErr := cr.orderTrackingSweepStores(cfg)
+ 	defer closeOpened()
+ 	if len(stores) == 0 {
+ 		if storeErr != nil && cr.stderr != nil {
+@@ -1686,8 +1735,9 @@ func bulkDeleteMaxAge(_ *config.City) time.Duration {
+ // runOrderTrackingRetentionWatchdog deletes closed order-tracking beads that
+ // are past their TTL (defaulting to 7d) and beyond the retain-10 floor, at
+ // most once every orderTrackingRetentionWatchdogInterval. It deletes at most
+-// orderTrackingRetentionWatchdogDeleteBudget beads per invocation.
+-func (cr *CityRuntime) runOrderTrackingRetentionWatchdog(now time.Time) {
++// orderTrackingRetentionWatchdogDeleteBudget beads per invocation. The orders
++// lane runs it with its pass's config snapshot.
++func (cr *CityRuntime) runOrderTrackingRetentionWatchdog(cfg *config.City, now time.Time) {
+ 	if !cr.orderTrackingRetentionWatchdogLast.IsZero() &&
+ 		now.Sub(cr.orderTrackingRetentionWatchdogLast) < orderTrackingRetentionWatchdogInterval {
+ 		return
+@@ -1697,7 +1747,7 @@ func (cr *CityRuntime) runOrderTrackingRetentionWatchdog(now time.Time) {
+ 	// The cityPath guard is a test affordance: real controllers always set it,
+ 	// so the backup-age check below always runs in production.
+ 	if cr.cityPath != "" {
+-		if safe, reason := doctor.BulkDeleteSafe(cr.cityPath, cr.cfg, bulkDeleteMaxAge(cr.cfg), now); !safe {
++		if safe, reason := doctor.BulkDeleteSafe(cr.cityPath, cfg, bulkDeleteMaxAge(cfg), now); !safe {
+ 			if cr.stderr != nil {
+ 				fmt.Fprintf(cr.stderr, "%s: order-tracking retention watchdog: skipping bulk delete — %s\n", cr.logPrefix, reason) //nolint:errcheck // best-effort stderr
+ 			}
+@@ -1705,7 +1755,7 @@ func (cr *CityRuntime) runOrderTrackingRetentionWatchdog(now time.Time) {
+ 		}
+ 	}
+ 
+-	stores, _, closeOpened, storeErr := cr.orderTrackingSweepStores()
++	stores, _, closeOpened, storeErr := cr.orderTrackingSweepStores(cfg)
+ 	defer closeOpened()
+ 	if len(stores) == 0 {
+ 		if storeErr != nil && cr.stderr != nil {
+@@ -1714,7 +1764,7 @@ func (cr *CityRuntime) runOrderTrackingRetentionWatchdog(now time.Time) {
+ 		return
+ 	}
+ 
+-	policy := orderTrackingRetentionPolicyForConfig(cr.cfg)
++	policy := orderTrackingRetentionPolicyForConfig(cfg)
+ 	deleted, sweepErr := sweepClosedOrderTrackingRetentionAcrossStoresBounded(
+ 		stores, now, policy, nil, orderTrackingRetentionWatchdogDeleteBudget)
+ 	if err := errors.Join(storeErr, sweepErr); err != nil && cr.stderr != nil {
+@@ -1777,17 +1827,22 @@ func warnIfClosedOrderTrackingBacklogLarge(stores []beads.Store, stderr io.Write
+ 	fmt.Fprintf(stderr, "gc start: %s closed order-tracking beads detected — retention watchdog will prune automatically (7d TTL default; configure: [beads.policies.order_tracking].delete_after_close). For immediate cleanup: gc order sweep-tracking\n", countStr) //nolint:errcheck // best-effort stderr
+ }
+ 
+-func (cr *CityRuntime) runNudgeMailSweepWatchdog(now time.Time) {
++// runNudgeMailSweepWatchdog closes stale nudge and mail beads, at most once
++// every nudgeMailSweepWatchdogInterval. The orders lane runs it with its pass's
++// config snapshot, so it resolves stores from cfg rather than through the
++// cr.cfg accessors.
++func (cr *CityRuntime) runNudgeMailSweepWatchdog(cfg *config.City, now time.Time) {
+ 	if !cr.nudgeMailSweepWatchdogLast.IsZero() && now.Sub(cr.nudgeMailSweepWatchdogLast) < nudgeMailSweepWatchdogInterval {
+ 		return
+ 	}
+ 	cr.nudgeMailSweepWatchdogLast = now
+ 
+-	// The nudge phase routes through the typed nudges accessor; the mail phase
+-	// through the typed messaging accessor. Both collapse to the city store today,
++	// The nudge phase routes through the typed nudges store; the mail phase
++	// through the typed messaging store. Both collapse to the city store today,
+ 	// so the sweep is byte-identical.
+-	nudgeStore := cr.nudgesBeadStore()
+-	mailStore := cr.mailBeadStore()
++	cityStore := cr.cityBeadStore()
++	nudgeStore := beads.NudgesStore{Store: resolveNudgesStore(cr.storageRoutes, cityStore, cfg, cr.cityPath, cr.rec)}
++	mailStore := beads.MailStore{Store: resolveMailMessagesStore(cr.storageRoutes, cityStore, cfg, cr.cityPath, cr.rec)}
+ 	if nudgeStore.Store == nil || mailStore.Store == nil {
+ 		return
+ 	}
+@@ -1804,7 +1859,7 @@ func (cr *CityRuntime) runNudgeMailSweepWatchdog(now time.Time) {
+ 	}
+ 	statePtr := &nudgeState
+ 
+-	mailTTL := nudgeMailSweepMailTTLForConfig(cr.cfg, cr.stderr)
++	mailTTL := nudgeMailSweepMailTTLForConfig(cfg, cr.stderr)
+ 	result, sweepErr := sweepStaleNudgeMail(nudgeStore, mailStore, statePtr, now, nudgeMailSweepDefaultNudgeTTL, mailTTL, nudgeMailSweepWatchdogCloseBudget)
+ 	if sweepErr != nil && cr.stderr != nil {
+ 		fmt.Fprintf(cr.stderr, "%s: nudge-mail-sweep watchdog: %v\n", cr.logPrefix, sweepErr) //nolint:errcheck // best-effort stderr
+@@ -1815,8 +1870,8 @@ func (cr *CityRuntime) runNudgeMailSweepWatchdog(now time.Time) {
+ 	}
+ }
+ 
+-func (cr *CityRuntime) orderTrackingSweepStores() ([]beads.Store, []orderTrackingSweepTarget, func(), error) { //nolint:unparam // targets slice returned for callers that need sweep scope metadata; current call sites discard it
+-	targets := orderTrackingSweepTargetsForConfig(cr.cityPath, cr.cfg)
++func (cr *CityRuntime) orderTrackingSweepStores(cfg *config.City) ([]beads.Store, []orderTrackingSweepTarget, func(), error) { //nolint:unparam // targets slice returned for callers that need sweep scope metadata; current call sites discard it
++	targets := orderTrackingSweepTargetsForConfig(cr.cityPath, cfg)
+ 	rigStores := cr.rigBeadStores()
+ 	var freshlyOpened []beads.Store
+ 	stores, err := orderTrackingSweepStoresFromTargets(targets, func(sweepTarget orderTrackingSweepTarget) (beads.Store, error) {
+@@ -1843,7 +1898,7 @@ func (cr *CityRuntime) orderTrackingSweepStores() ([]beads.Store, []orderTrackin
+ 	// no watchdog able to see it. The binding comes from the routes this process
+ 	// opened at boot, never a second resolution, so nothing here is closed by
+ 	// closeOpened — the runtime owns that handle for its whole life.
+-	stores = appendOrdersSweepStore(stores, cr.relocatedOrdersStore())
++	stores = appendOrdersSweepStore(stores, cr.relocatedOrdersStore(cfg))
+ 	closeOpened := func() {
+ 		for _, s := range freshlyOpened {
+ 			_ = closeBeadStoreHandle(s) //nolint:errcheck // best-effort
+@@ -2250,31 +2305,6 @@ func (cr *CityRuntime) reloadConfigTraced(
+ 
+ 	cr.wg = newWispGCForConfig(nextCfg)
+ 
+-	// Drain the outgoing dispatcher before replacing it so in-flight
+-	// dispatchOne goroutines persist their tracking-bead outcomes against
+-	// the store they were scheduled against. Reload runs on the same
+-	// goroutine as tick, so no concurrent dispatch can create a new
+-	// in-flight signal on this dispatcher while drain observes it. The
+-	// reload budget is capped at reloadOrderDrainTimeout so a wedged exec
+-	// order cannot stall the tick loop; timed-out dispatchers are retained
+-	// and drained again during shutdown.
+-	// Deriving from ctx (the tick ctx) lets a shutdown racing with reload
+-	// short-circuit the drain instead of waiting the full 1s.
+-	if cr.od != nil {
+-		drainCtx, drainCancel := context.WithTimeout(ctx, reloadOrderDrainTimeout)
+-		cr.drainOutgoingOrderDispatcher(drainCtx, cr.od)
+-		drainCancel()
+-	}
+-	nextOD, orderSnapshot := buildOrderDispatcherWithSnapshot(cr.storageRoutes, cityRoot, nextCfg, cr.rec, cr.stderr, "gc reload: order scan")
+-	orderSummary := orderSetChangeSummary(cr.orderSet, orderSnapshot.Orders)
+-	cr.replaceOrderDispatcher(nextOD)
+-	cr.orderSet = orderSnapshot.Orders
+-	cr.orderSetSignature = orderSnapshot.Signature
+-	cr.orderRescanLast = time.Now()
+-	if orderSummary != "unchanged" {
+-		fmt.Fprintf(cr.stderr, "%s: orders reloaded: %s\n", cr.logPrefix, orderSummary) //nolint:errcheck // best-effort stderr
+-	}
+-
+ 	cr.serviceStateMu.Lock()
+ 	cr.cfg = nextCfg
+ 	cr.sp = nextSp
+@@ -2292,6 +2322,31 @@ func (cr *CityRuntime) reloadConfigTraced(
+ 	if cr.cs != nil {
+ 		cr.cs.updateFromRuntime(nextCfg, nextSp, result.Revision)
+ 	}
++	// The new config is published above, BEFORE this stage. The stage bumps
++	// the order-set generation under the lane's setMu, and each lane pass reads
++	// the generation and the config as one pair under that lock
++	// (orderPassConfig): a pair read before the stage is discarded when its
++	// rescan tries to stage, and one read after holds this config. Staging
++	// first would let a pass read the bumped generation with the old config and
++	// stage a stale dispatcher (orders_lane.go).
++	//
++	// Stage the rebuilt dispatcher, then install it if the orders lane is idle.
++	// Install drains the outgoing dispatcher first, under the lane's pass lock,
++	// so no concurrent dispatch can create a new in-flight signal on it while
++	// drain observes it. The drain is capped at reloadOrderDrainTimeout; a
++	// timed-out dispatcher is retained and drained again at shutdown. A lane
++	// mid-pass installs it at the start of its next pass instead: the reload
++	// never waits on dispatch.
++	nextOD, orderSnapshot := buildOrderDispatcherWithSnapshot(cr.storageRoutes, cityRoot, nextCfg, cr.rec, cr.stderr, "gc reload: order scan")
++	orderSummary := cr.stageOrderDispatcher(nextOD, orderSnapshot.Orders, orderSnapshot.Signature, time.Now())
++	cr.tryInstallPendingOrderDispatcher(ctx)
++	if cr.afterReloadStagesOrders != nil {
++		cr.afterReloadStagesOrders()
++	}
++	if orderSummary != "unchanged" {
++		fmt.Fprintf(cr.stderr, "%s: orders reloaded: %s\n", cr.logPrefix, orderSummary) //nolint:errcheck // best-effort stderr
++	}
++
+ 	if cr.svc != nil {
+ 		if err := cr.svc.Reload(); err != nil {
+ 			appendWarning(fmt.Sprintf("service reload: %v", err))
+@@ -2301,14 +2356,16 @@ func (cr *CityRuntime) reloadConfigTraced(
+ 	if cr.cs == nil {
+ 		// Refresh standalone city store for auto-suspend.
+ 		// Also recovers from nil → non-nil when bd becomes available after startup.
++		// The stores are opened before the swap so readers never wait on an open.
++		cityStore := cr.standaloneCityStore
+ 		if s, err := openCityStoreAt(cityRoot); err != nil {
+-			if cr.standaloneCityStore != nil {
++			if cityStore != nil {
+ 				appendWarning(fmt.Sprintf("city bead store reload: %v", err))
+ 			}
+ 		} else {
+-			cr.standaloneCityStore = s
++			cityStore = s
+ 		}
+-		cr.standaloneRigStores = buildStandaloneRigStores(nextCfg, cr.cityPath, cr.stderr)
++		cr.setStandaloneStores(cityStore, buildStandaloneRigStores(nextCfg, cr.cityPath, cr.stderr))
+ 	}
+ 
+ 	// Rebuild convergence scopes against the reloaded config so rigs added,
+@@ -3552,6 +3609,8 @@ func (cr *CityRuntime) controlDispatcherTick(ctx context.Context) {
+ }
+ 
+ func (cr *CityRuntime) ensureManagedDoltPublishedForTick() {
++	cr.managedDoltPreflightMu.Lock()
++	defer cr.managedDoltPreflightMu.Unlock()
+ 	healthFn := cr.managedDoltHealth
+ 	if healthFn == nil {
+ 		healthFn = healthBeadsProvider
+@@ -3629,6 +3688,8 @@ func (cr *CityRuntime) cityBeadStore() beads.Store {
+ 	if cr.cs != nil {
+ 		return cr.cs.CityBeadStore()
+ 	}
++	cr.serviceStateMu.RLock()
++	defer cr.serviceStateMu.RUnlock()
+ 	return cr.standaloneCityStore
+ }
+ 
+@@ -3638,9 +3699,23 @@ func (cr *CityRuntime) rigBeadStores() map[string]beads.Store {
+ 		delete(stores, cr.cityName)
+ 		return stores
+ 	}
++	cr.serviceStateMu.RLock()
++	defer cr.serviceStateMu.RUnlock()
+ 	return cr.standaloneRigStores
+ }
+ 
++// setStandaloneStores publishes the standalone store handles under the lock
++// cityBeadStore and rigBeadStores read them with. Background lanes (route
++// recovery, completions, detached orphans) read them off the controller
++// goroutine, so an unlocked swap on reload would race those reads. The rig
++// map is replaced whole, never mutated in place.
++func (cr *CityRuntime) setStandaloneStores(city beads.Store, rigs map[string]beads.Store) {
++	cr.serviceStateMu.Lock()
++	cr.standaloneCityStore = city
++	cr.standaloneRigStores = rigs
++	cr.serviceStateMu.Unlock()
++}
++
+ func (cr *CityRuntime) loadSessionBeadSnapshot() *sessionBeadSnapshot {
+ 	sessionBeads, _ := cr.loadSessionBeadSnapshotWithPartial()
+ 	return sessionBeads
+@@ -4187,14 +4262,24 @@ func (cr *CityRuntime) shutdown() {
+ 		if cr.forceStopRequested() {
+ 			gracefulTimeout = 0
+ 		}
+-		if cr.od != nil || len(cr.retiredOrderDispatchers) > 0 {
+-			drainTimeout := orderShutdownDrainTimeout(total)
+-			if cr.forceStopRequested() {
+-				drainTimeout = 0
++		// The orders lane owns the dispatchers. A normal shutdown runs after
++		// run() has joined the lane, so the lock is free; a forced shutdown
++		// can overlap a lane pass still running, and then skips the drain
++		// rather than racing the lane or blocking on it.
++		ordersLane := cr.ordersLaneOf()
++		if ordersLane.passMu.TryLock() {
++			if cr.od != nil || len(cr.retiredOrderDispatchers) > 0 {
++				drainTimeout := orderShutdownDrainTimeout(total)
++				if cr.forceStopRequested() {
++					drainTimeout = 0
++				}
++				drainCtx, drainCancel := context.WithTimeout(context.Background(), drainTimeout)
++				cr.drainOrderDispatchers(drainCtx)
++				drainCancel()
+ 			}
+-			drainCtx, drainCancel := context.WithTimeout(context.Background(), drainTimeout)
+-			cr.drainOrderDispatchers(drainCtx)
+-			drainCancel()
++			ordersLane.passMu.Unlock()
++		} else {
++			fmt.Fprintf(cr.stderr, "%s: orders lane still running; skipping order dispatcher drain\n", cr.logPrefix) //nolint:errcheck // best-effort stderr
+ 		}
+ 		running, listErr := cr.sp.ListRunning("")
+ 		if listErr != nil {
+diff --git a/cmd/gc/city_runtime_test.go b/cmd/gc/city_runtime_test.go
+index 456e2d055cd6896bc2f1dbd6ea3560cd03fd55da..16b969acda0b1e9c672bf595d31bbd3929c3f4e1 100644
+--- a/cmd/gc/city_runtime_test.go
++++ b/cmd/gc/city_runtime_test.go
+@@ -1118,8 +1118,12 @@ func TestCityRuntimeTickPreflightsManagedDoltBeforeSessionSnapshot(t *testing.T)
+ 	}
+ }
+ 
+-func TestCityRuntimeTickPreflightsManagedDoltBeforeDueOrderDispatch(t *testing.T) {
++// Order dispatch moved off the tick onto the orders lane; the lane pass keeps
++// the tick's ordering: managed-Dolt preflight before any order store read or
++// tracking write.
++func TestOrdersLanePassPreflightsManagedDoltBeforeDueOrderDispatch(t *testing.T) {
+ 	disableManagedDoltRecoveryForTest(t)
++	t.Setenv(fsPressureThresholdEnv, "100")
+ 	t.Setenv("GC_BEADS", "bd")
+ 
+ 	cityPath := t.TempDir()
+@@ -1161,10 +1165,7 @@ func TestCityRuntimeTickPreflightsManagedDoltBeforeDueOrderDispatch(t *testing.T
+ 	cs.cityBeadStore = store
+ 	cr.setControllerState(cs)
+ 
+-	dirty := &atomic.Bool{}
+-	lastProviderName := ""
+-	prevPoolRunning := map[string]bool{}
+-	cr.tick(context.Background(), dirty, &lastProviderName, cr.cityPath, &prevPoolRunning, "patrol")
++	cr.runOrdersLanePass(context.Background(), cr.cityPath, ordersLaneReasonCadence)
+ 
+ 	preflightIndex := orderEvents.index("preflight")
+ 	orderListIndex := orderEvents.index("order-list")
+@@ -1609,36 +1610,6 @@ func (b *blockingOrderDispatcher) drainContextErrors() []error {
+ 	return append([]error(nil), b.ctxErrs...)
+ }
+ 
+-func TestCityRuntimeTickDispatchesOrdersBeforeDemandSnapshot(t *testing.T) {
+-	store := beads.NewMemStore()
+-	od := &recordingOrderDispatcher{}
+-	cr := &CityRuntime{
+-		cityName:            "test-city",
+-		cityPath:            t.TempDir(),
+-		cfg:                 &config.City{Workspace: config.Workspace{Name: "test-city"}},
+-		sp:                  runtime.NewFake(),
+-		standaloneCityStore: store,
+-		od:                  od,
+-		stdout:              io.Discard,
+-		stderr:              io.Discard,
+-	}
+-	cr.buildFnWithSessionBeads = func(*config.City, runtime.Provider, beads.Store, map[string]beads.Store, *sessionBeadSnapshot, *sessionReconcilerTraceCycle) DesiredStateResult {
+-		if !od.called.Load() {
+-			t.Fatal("order dispatch should happen before demand snapshot build")
+-		}
+-		return DesiredStateResult{State: map[string]TemplateParams{}}
+-	}
+-
+-	var dirty atomic.Bool
+-	var lastProviderName string
+-	var prevPoolRunning map[string]bool
+-	cr.tick(context.Background(), &dirty, &lastProviderName, cr.cityPath, &prevPoolRunning, "patrol")
+-
+-	if !od.called.Load() {
+-		t.Fatal("order dispatcher was not called")
+-	}
+-}
+-
+ // TestCityRuntimeSweepReconcilesGraphStepClosedWithNoEvent pins the completion
+ // lane's two halves against the failure they exist for.
+ //
+@@ -1756,14 +1727,12 @@ func TestCityRuntimeSweepReconcilesGraphStepClosedWithNoEvent(t *testing.T) {
+ 
+ func TestCityRuntimeTickReturnsBeforeDemandWhenCanceled(t *testing.T) {
+ 	store := beads.NewMemStore()
+-	od := &recordingOrderDispatcher{}
+ 	cr := &CityRuntime{
+ 		cityName:            "test-city",
+ 		cityPath:            t.TempDir(),
+ 		cfg:                 &config.City{Workspace: config.Workspace{Name: "test-city"}},
+ 		sp:                  runtime.NewFake(),
+ 		standaloneCityStore: store,
+-		od:                  od,
+ 		stdout:              io.Discard,
+ 		stderr:              io.Discard,
+ 	}
+@@ -1780,41 +1749,10 @@ func TestCityRuntimeTickReturnsBeforeDemandWhenCanceled(t *testing.T) {
+ 	var prevPoolRunning map[string]bool
+ 	cr.tick(ctx, &dirty, &lastProviderName, cr.cityPath, &prevPoolRunning, "patrol")
+ 
+-	if od.called.Load() {
+-		t.Fatal("order dispatcher should not run after city context is canceled")
+-	}
+-}
+-
+-func TestCityRuntimeTickReturnsBeforeDemandWhenCanceledDuringOrderDispatch(t *testing.T) {
+-	store := beads.NewMemStore()
+-	ctx, cancel := context.WithCancel(context.Background())
+-	od := &recordingOrderDispatcher{
+-		onDispatch: func(context.Context, string, time.Time) {
+-			cancel()
+-		},
+-	}
+-	cr := &CityRuntime{
+-		cityName:            "test-city",
+-		cityPath:            t.TempDir(),
+-		cfg:                 &config.City{Workspace: config.Workspace{Name: "test-city"}},
+-		sp:                  runtime.NewFake(),
+-		standaloneCityStore: store,
+-		od:                  od,
+-		stdout:              io.Discard,
+-		stderr:              io.Discard,
+-	}
+-	cr.buildFnWithSessionBeads = func(*config.City, runtime.Provider, beads.Store, map[string]beads.Store, *sessionBeadSnapshot, *sessionReconcilerTraceCycle) DesiredStateResult {
+-		t.Fatal("demand snapshot should not run after order dispatch cancels the city context")
+-		return DesiredStateResult{State: map[string]TemplateParams{}}
+-	}
+-
+-	var dirty atomic.Bool
+-	var lastProviderName string
+-	var prevPoolRunning map[string]bool
+-	cr.tick(ctx, &dirty, &lastProviderName, cr.cityPath, &prevPoolRunning, "patrol")
+-
+-	if !od.called.Load() {
+-		t.Fatal("order dispatcher was not called")
++	// The tick no longer dispatches orders itself; a canceled tick must not
++	// hand the orders lane a pass either.
++	if n := len(cr.ordersLaneOf().wakeCh); n != 0 {
++		t.Fatalf("pending orders-lane wakes after a canceled tick = %d, want 0", n)
+ 	}
+ }
+ 
+@@ -1969,7 +1907,7 @@ func TestOrderTrackingSweepWatchdogClosesAllStaleTracking(t *testing.T) {
+ 		stderr:              io.Discard,
+ 		logPrefix:           "gc test",
+ 	}
+-	cr.runOrderTrackingSweepWatchdog(time.Now().Add(orderTrackingSweepWatchdogStaleAfter + time.Second))
++	cr.runOrderTrackingSweepWatchdog(cr.cfg, time.Now().Add(orderTrackingSweepWatchdogStaleAfter+time.Second))
+ 
+ 	gotSweep, err := store.Get(sweepTracking.ID)
+ 	if err != nil {
+@@ -2010,7 +1948,7 @@ func TestOrderTrackingSweepWatchdogUsesCloseBudget(t *testing.T) {
+ 		stderr:              io.Discard,
+ 		logPrefix:           "gc test",
+ 	}
+-	cr.runOrderTrackingSweepWatchdog(time.Now().Add(orderTrackingSweepWatchdogStaleAfter + time.Second))
++	cr.runOrderTrackingSweepWatchdog(cr.cfg, time.Now().Add(orderTrackingSweepWatchdogStaleAfter+time.Second))
+ 
+ 	closed := 0
+ 	for _, id := range ids {
+@@ -2054,7 +1992,7 @@ func TestOrderTrackingSweepWatchdogAllowsSweepOrderToCleanStaleTracking(t *testi
+ 		stderr:              io.Discard,
+ 		logPrefix:           "gc test",
+ 	}
+-	cr.runOrderTrackingSweepWatchdog(sweepTracking.CreatedAt.Add(orderTrackingSweepWatchdogStaleAfter + time.Second))
++	cr.runOrderTrackingSweepWatchdog(cr.cfg, sweepTracking.CreatedAt.Add(orderTrackingSweepWatchdogStaleAfter+time.Second))
+ 
+ 	if got, err := store.Get(sweepTracking.ID); err != nil {
+ 		t.Fatalf("Get(sweep): %v", err)
+@@ -2155,7 +2093,7 @@ func TestOrderTrackingSweepWatchdogClosesRigStoreSweepTracking(t *testing.T) {
+ 		stderr:              io.Discard,
+ 		logPrefix:           "gc test",
+ 	}
+-	cr.runOrderTrackingSweepWatchdog(rigSweepTracking.CreatedAt.Add(orderTrackingSweepWatchdogStaleAfter + time.Millisecond))
++	cr.runOrderTrackingSweepWatchdog(cr.cfg, rigSweepTracking.CreatedAt.Add(orderTrackingSweepWatchdogStaleAfter+time.Millisecond))
+ 
+ 	gotRig, err := rigStore.Get(rigSweepTracking.ID)
+ 	if err != nil {
+@@ -2230,7 +2168,7 @@ func TestOrderTrackingSweepWatchdogFallsBackToConfiguredRigStore(t *testing.T) {
+ 		stderr:              io.Discard,
+ 		logPrefix:           "gc test",
+ 	}
+-	cr.runOrderTrackingSweepWatchdog(rigSweepTracking.CreatedAt.Add(orderTrackingSweepWatchdogStaleAfter + time.Millisecond))
++	cr.runOrderTrackingSweepWatchdog(cr.cfg, rigSweepTracking.CreatedAt.Add(orderTrackingSweepWatchdogStaleAfter+time.Millisecond))
+ 
+ 	gotRig, err := rigStore.Get(rigSweepTracking.ID)
+ 	if err != nil {
+@@ -5521,15 +5459,6 @@ func TestCityRuntimeManualHardReloadRepliesBeforeDispatch(t *testing.T) {
+ 	sp := runtime.NewFake()
+ 	var stdout bytes.Buffer
+ 
+-	// recordingOrderDispatcher is a pure in-process fake (no order subprocesses),
+-	// so it carries none of the tempdir-cleanup races the real dispatcher would.
+-	od := &recordingOrderDispatcher{
+-		onDispatch: func(context.Context, string, time.Time) {
+-			if len(doneCh) == 0 {
+-				t.Error("dispatchOrders ran before the manual hard-reload reply was sent (#3206)")
+-			}
+-		},
+-	}
+ 	cr := newTestCityRuntime(t, CityRuntimeParams{
+ 		CityPath:    cityPath,
+ 		CityName:    "test-city",
+@@ -5549,15 +5478,16 @@ func TestCityRuntimeManualHardReloadRepliesBeforeDispatch(t *testing.T) {
+ 		Stdout: &stdout,
+ 		Stderr: io.Discard,
+ 	})
+-	cr.od = od
+ 	cr.activeReload = &reloadRequest{doneCh: doneCh} // hard reload (soft=false)
+ 	lastProviderName := "fake"
+ 	var prevPoolRunning map[string]bool
+ 
+ 	cr.tick(context.Background(), dirty, &lastProviderName, cityPath, &prevPoolRunning, "poke")
+ 
+-	if !od.called.Load() {
+-		t.Fatal("order dispatcher was not called")
++	// Order dispatch runs on its own lane, so it cannot delay the reply at
++	// all; the tick only wakes the lane, after it has replied.
++	if n := len(cr.ordersLaneOf().wakeCh); n != 1 {
++		t.Fatalf("pending orders-lane wakes after the tick = %d, want 1", n)
+ 	}
+ 	select {
+ 	case reply := <-doneCh:
+@@ -7268,7 +7198,7 @@ func TestOrderTrackingRetentionWatchdog_SkipsWhenIntervalNotElapsed(t *testing.T
+ 		// Set last to now-1s: interval has not elapsed.
+ 		orderTrackingRetentionWatchdogLast: now.Add(-time.Second),
+ 	}
+-	cr.runOrderTrackingRetentionWatchdog(now)
++	cr.runOrderTrackingRetentionWatchdog(cr.cfg, now)
+ 
+ 	// Bead skip-00 should still exist (watchdog skipped).
+ 	if _, err := store.Get("skip-00"); err != nil {
+@@ -7301,7 +7231,7 @@ func TestOrderTrackingRetentionWatchdog_PrunesEligibleBeads(t *testing.T) {
+ 		logPrefix:           "gc test",
+ 		// Zero last: watchdog fires immediately.
+ 	}
+-	cr.runOrderTrackingRetentionWatchdog(now)
++	cr.runOrderTrackingRetentionWatchdog(cr.cfg, now)
+ 
+ 	// 2 oldest beads (prune-00, prune-01) should be deleted.
+ 	for _, id := range []string{"prune-00", "prune-01"} {
+@@ -7343,7 +7273,7 @@ func TestOrderTrackingRetentionWatchdog_LogsPrunedCount(t *testing.T) {
+ 		stderr:              &stderrBuf,
+ 		logPrefix:           "gc test",
+ 	}
+-	cr.runOrderTrackingRetentionWatchdog(now)
++	cr.runOrderTrackingRetentionWatchdog(cr.cfg, now)
+ 
+ 	got := stderrBuf.String()
+ 	if !strings.Contains(got, "pruned") {
+@@ -7366,7 +7296,7 @@ func TestOrderTrackingRetentionWatchdog_NilCfgSkipsWithoutPanic(t *testing.T) {
+ 		logPrefix:           "gc test",
+ 	}
+ 	// Must not panic.
+-	cr.runOrderTrackingRetentionWatchdog(now)
++	cr.runOrderTrackingRetentionWatchdog(cr.cfg, now)
+ }
+ 
+ func TestOrderTrackingRetentionWatchdog_StampsLastAfterFiring(t *testing.T) {
+@@ -7380,14 +7310,14 @@ func TestOrderTrackingRetentionWatchdog_StampsLastAfterFiring(t *testing.T) {
+ 		stderr:              io.Discard,
+ 		logPrefix:           "gc test",
+ 	}
+-	cr.runOrderTrackingRetentionWatchdog(now)
++	cr.runOrderTrackingRetentionWatchdog(cr.cfg, now)
+ 
+ 	if !cr.orderTrackingRetentionWatchdogLast.Equal(now) {
+ 		t.Fatalf("orderTrackingRetentionWatchdogLast = %v, want %v", cr.orderTrackingRetentionWatchdogLast, now)
+ 	}
+ 	// Second call within the interval must not update the timestamp.
+ 	later := now.Add(time.Minute)
+-	cr.runOrderTrackingRetentionWatchdog(later)
++	cr.runOrderTrackingRetentionWatchdog(cr.cfg, later)
+ 	if !cr.orderTrackingRetentionWatchdogLast.Equal(now) {
+ 		t.Fatalf("orderTrackingRetentionWatchdogLast = %v, want unchanged %v", cr.orderTrackingRetentionWatchdogLast, now)
+ 	}
+@@ -7442,7 +7372,7 @@ func TestOrderTrackingRetentionWatchdog_SkipsBulkDeleteWhenBackupStale(t *testin
+ 	// 48h since the last backup, past the 24h bulkDeleteMaxAge default.
+ 	cr, store, stderrBuf := seedRetentionWatchdogCity(t, now, 48*time.Hour)
+ 
+-	cr.runOrderTrackingRetentionWatchdog(now)
++	cr.runOrderTrackingRetentionWatchdog(cr.cfg, now)
+ 
+ 	// Nothing may be deleted while the recovery point is stale.
+ 	for i := range minClosedOrderTrackingRetained + 2 {
+@@ -7466,7 +7396,7 @@ func TestOrderTrackingRetentionWatchdog_PrunesWhenBackupFresh(t *testing.T) {
+ 	// 1h since the last backup, well inside the 24h bulkDeleteMaxAge default.
+ 	cr, store, stderrBuf := seedRetentionWatchdogCity(t, now, time.Hour)
+ 
+-	cr.runOrderTrackingRetentionWatchdog(now)
++	cr.runOrderTrackingRetentionWatchdog(cr.cfg, now)
+ 
+ 	if got := stderrBuf.String(); strings.Contains(got, "skipping bulk delete") {
+ 		t.Fatalf("stderr = %q, want no skip with a fresh backup", got)
+diff --git a/cmd/gc/class_store.go b/cmd/gc/class_store.go
+index 72abab1e27cc4c2e3079467e2a9f63a25c84c47a..948dcdccdc4bb53784857662b94c3be30bfaa074 100644
+--- a/cmd/gc/class_store.go
++++ b/cmd/gc/class_store.go
+@@ -167,9 +167,10 @@ func (cr *CityRuntime) ordersBeadStore(_ string) beads.OrdersStore {
+ // controller-side twin of relocatedOrdersClassStore (order_store.go), resolved
+ // through the routes this process opened at boot rather than the one-shot CLI
+ // funnel. nil is what keeps a federation on a single-store city byte-identical:
+-// there is no second store to add.
+-func (cr *CityRuntime) relocatedOrdersStore() beads.Store {
+-	return resolveOrderStore(cr.storageRoutes, nil, cr.cfg, cr.cityPath, cr.rec)
++// there is no second store to add. Its caller runs on the orders lane, so it
++// resolves from that pass's config snapshot, never cr.cfg.
++func (cr *CityRuntime) relocatedOrdersStore(cfg *config.City) beads.Store {
++	return resolveOrderStore(cr.storageRoutes, nil, cfg, cr.cityPath, cr.rec)
+ }
+ 
+ // cityWorkStore returns the runtime's city-level WORK-class bead store. Work is
+diff --git a/cmd/gc/fs_pressure.go b/cmd/gc/fs_pressure.go
+index 9440f1cf4bd4648b93cfb2d2cf9ccc4040eecb65..c755fee2a034ecfee4da3d2622ada05a4b1bc93d 100644
+--- a/cmd/gc/fs_pressure.go
++++ b/cmd/gc/fs_pressure.go
+@@ -142,11 +142,12 @@ func (cr *CityRuntime) resetFSPressureEpisode() {
+ }
+ 
+ // shouldSkipTickForFSPressure gates only the patrol/poke tick path after
+-// config reload and before managed-Dolt preflight, order dispatch, session
+-// sync, demand build, and reconciliation. Pressure-skipped ticks still drain
+-// already queued convergence requests; nudge-dispatch, control-dispatcher,
+-// socket-driven convergence requests, and manual reload refreshes are separate
+-// high-priority paths and are not covered by this gate.
++// config reload and before managed-Dolt preflight, session sync, demand
++// build, and reconciliation. Order dispatch runs on its own lane and applies
++// the same gate there (ordersLaneShouldSkipForFSPressureLocked). Pressure-skipped
++// ticks still drain already queued convergence requests; nudge-dispatch,
++// control-dispatcher, socket-driven convergence requests, and manual reload
++// refreshes are separate high-priority paths and are not covered by this gate.
+ func (cr *CityRuntime) shouldSkipTickForFSPressure(trace *sessionReconcilerTraceCycle, trigger string) bool {
+ 	status, ok := currentFSPressureStatus(cr.stderr)
+ 	if !ok || !status.High {
+diff --git a/cmd/gc/fs_pressure_test.go b/cmd/gc/fs_pressure_test.go
+index 915186b4f7ebc04514774ac6d76b14f591c92f49..ea4dc3c32224b31624431281aaac1619a60ddf75 100644
+--- a/cmd/gc/fs_pressure_test.go
++++ b/cmd/gc/fs_pressure_test.go
+@@ -347,16 +347,23 @@ func TestCityRuntimeTickSkipsDueOrderDispatchUnderFSPressure(t *testing.T) {
+ 	if got := buildCalls.Load(); got != 0 {
+ 		t.Fatalf("build desired calls = %d, want 0 before pressure-skip gate", got)
+ 	}
++	// Order dispatch runs on the orders lane. The skipped tick must not wake
++	// it, and a lane pass under the same pressure must skip too, so the due
++	// order writes no tracking and starts no exec.
++	if n := len(cr.ordersLaneOf().wakeCh); n != 0 {
++		t.Fatalf("pending orders-lane wakes after a pressure-skipped tick = %d, want 0", n)
++	}
++	cr.runOrdersLanePass(context.Background(), cr.cityPath, ordersLaneReasonCadence)
+ 	tracking, err := store.ListByLabel("order-run:pressure-due", 0, beads.IncludeClosed)
+ 	if err != nil {
+ 		t.Fatalf("list order tracking beads: %v", err)
+ 	}
+ 	if len(tracking) != 0 {
+-		t.Fatalf("order tracking beads = %#v, want none while FS pressure skips tick", tracking)
++		t.Fatalf("order tracking beads = %#v, want none while FS pressure skips the tick and the lane", tracking)
+ 	}
+ 	select {
+ 	case <-execStarted:
+-		t.Fatal("order exec started during pressure-skipped tick")
++		t.Fatal("order exec started during a pressure-skipped tick and lane pass")
+ 	default:
+ 	}
+ 	if !strings.Contains(stderr.String(), "FS pressure high") {
+diff --git a/cmd/gc/nudge_mail_sweep_test.go b/cmd/gc/nudge_mail_sweep_test.go
+index 4decadd6dd9f5709cffb7f491d96b772ec937c30..0f92d02c1a47cf922670e8b964dec4a5553dcaa9 100644
+--- a/cmd/gc/nudge_mail_sweep_test.go
++++ b/cmd/gc/nudge_mail_sweep_test.go
+@@ -895,7 +895,7 @@ func TestRunNudgeMailSweepWatchdog_UnsetConfigUsesDefaultMailTTL(t *testing.T) {
+ 		stderr:              io.Discard,
+ 		logPrefix:           "gc test",
+ 	}
+-	cr.runNudgeMailSweepWatchdog(now)
++	cr.runNudgeMailSweepWatchdog(cr.cfg, now)
+ 
+ 	got, err := store.Get("mail-stale")
+ 	if err != nil {
+@@ -924,7 +924,7 @@ func TestRunNudgeMailSweepWatchdog_CustomMailRetentionTTLUsed(t *testing.T) {
+ 		stderr:              io.Discard,
+ 		logPrefix:           "gc test",
+ 	}
+-	cr.runNudgeMailSweepWatchdog(now)
++	cr.runNudgeMailSweepWatchdog(cr.cfg, now)
+ 
+ 	got, err := store.Get("mail-15m")
+ 	if err != nil {
+@@ -958,7 +958,7 @@ func TestRunNudgeMailSweepWatchdog_ExplicitZeroDisablesMailSweep(t *testing.T) {
+ 		stderr:              io.Discard,
+ 		logPrefix:           "gc test",
+ 	}
+-	cr.runNudgeMailSweepWatchdog(now)
++	cr.runNudgeMailSweepWatchdog(cr.cfg, now)
+ 
+ 	gotNudge, err := store.Get("nudge-stale")
+ 	if err != nil {
+diff --git a/cmd/gc/order_dispatch.go b/cmd/gc/order_dispatch.go
+index ad7cc946ce907b65b75f1ee8deccc3e8acc00a0a..ac9e56b62393af29bdc402de7f87cf4adccbf929 100644
+--- a/cmd/gc/order_dispatch.go
++++ b/cmd/gc/order_dispatch.go
+@@ -293,9 +293,10 @@ type orderSetSnapshot struct {
+ //
+ // inflightN + inflightDone together track dispatchOne goroutines so
+ // drain can select on either completion or ctx.Done without spawning an
+-// orphaned waiter goroutine. dispatch is only ever called from the tick
+-// goroutine, so addInflight's check-and-create happens-before any
+-// concurrent drain call on the same instance.
++// orphaned waiter goroutine. dispatch is only ever called under the
++// orders lane's passMu (orders_lane.go), and every drain of a lane-owned
++// instance runs under that lock too, so addInflight's check-and-create
++// happens-before any drain call on the same instance.
+ //
+ // dispatchCtx is the parent context for every dispatchOne goroutine. The
+ // per-goroutine ctx is derived to cancel when EITHER the caller's tick
+@@ -1114,7 +1115,7 @@ func (m *memoryOrderDispatcher) cancel() {
+ }
+ 
+ // addInflight increments the in-flight count and lazily creates the done
+-// signal. Called synchronously from dispatch on the tick goroutine.
++// signal. Called synchronously from dispatch, under the orders lane's passMu.
+ func (m *memoryOrderDispatcher) addInflight() {
+ 	m.inflightMu.Lock()
+ 	m.inflightN++
+diff --git a/cmd/gc/order_dispatch_orders_store_test.go b/cmd/gc/order_dispatch_orders_store_test.go
+index 21b789943412d59d32447ce1e58263bd71d598c2..8f79e9c1f975445743fdf2e77e02708ded33ad85 100644
+--- a/cmd/gc/order_dispatch_orders_store_test.go
++++ b/cmd/gc/order_dispatch_orders_store_test.go
+@@ -437,12 +437,12 @@ func TestOrderTrackingWatchdogsReachTheOrdersBinding(t *testing.T) {
+ 		logPrefix:           "gc test",
+ 	}
+ 
+-	if got := cr.relocatedOrdersStore(); got != beads.Store(binding) {
++	if got := cr.relocatedOrdersStore(cr.cfg); got != beads.Store(binding) {
+ 		t.Fatalf("relocatedOrdersStore = %T(%p), want the binding %p", got, got, binding)
+ 	}
+ 
+ 	now := stale.CreatedAt.Add(orderTrackingSweepWatchdogStaleAfter + time.Millisecond)
+-	cr.runOrderTrackingSweepWatchdog(now)
++	cr.runOrderTrackingSweepWatchdog(cr.cfg, now)
+ 
+ 	closed, err := binding.Get(stale.ID)
+ 	if err != nil {
+@@ -457,7 +457,7 @@ func TestOrderTrackingWatchdogsReachTheOrdersBinding(t *testing.T) {
+ 	// the resolver rather than by running the prune, because the prune's own
+ 	// gates (backup freshness, the retain-last floor) are policy this change
+ 	// does not touch.
+-	stores, _, closeOpened, err := cr.orderTrackingSweepStores()
++	stores, _, closeOpened, err := cr.orderTrackingSweepStores(cr.cfg)
+ 	defer closeOpened()
+ 	if err != nil {
+ 		t.Fatalf("resolving the watchdog sweep stores: %v", err)
+diff --git a/cmd/gc/orders_lane.go b/cmd/gc/orders_lane.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..1c2d241cbb7655b8e1938b2bb3867b7c6bc24b58
+--- /dev/null
++++ b/cmd/gc/orders_lane.go
+@@ -0,0 +1,483 @@
++package main
++
++import (
++	"context"
++	"fmt"
++	"sync"
++	"sync/atomic"
++	"time"
++
++	"github.com/gastownhall/gascity/internal/config"
++	"github.com/gastownhall/gascity/internal/fsys"
++	"github.com/gastownhall/gascity/internal/orders"
++)
++
++// Order dispatch runs on its own lane, off the controller tick.
++//
++// On maintainer-city dispatch_orders cost ~32s p50 of every tick while the
++// controller goroutine was 97-100% busy in ticks, so everything queued behind
++// the tick — reload replies, pokes, convergence — waited on order gates, and a
++// due order waited on every session phase. The lane is the same shape as the
++// route-recovery and completions backstop lanes: its own goroutine, its own
++// cadence, safeTick recovery per pass, stopped by the city context.
++//
++// What the lane owns, and why it can:
++//
++//   - The live dispatcher (cr.od), the retired dispatchers awaiting drain, and
++//     the dispatch-side watchdog clocks are held under passMu. A pass holds it
++//     for its whole length; nothing else dispatches.
++//   - The order-set bookkeeping (cr.orderSet, cr.orderSetSignature,
++//     cr.orderRescanLast) and a staged replacement dispatcher are held under
++//     setMu, because a config reload on the controller goroutine writes them.
++//
++// A reload never waits for a pass. It stages the rebuilt dispatcher and tries
++// passMu: an idle lane installs it immediately (the pre-lane behavior, and what
++// every directly-driven test observes); a busy lane installs it at the start of
++// its next pass, draining the outgoing dispatcher first exactly as the reload
++// did. Waiting would make reload-reply latency scale with order count again
++// (#3206). The cost is bounded by one pass: a pass already in flight when the
++// reload lands finishes on the outgoing dispatcher, as if the reload had
++// arrived just after it.
++//
++// A reload publishes its config and then, when it stages a dispatcher, bumps
++// the order-set generation under setMu. Each pass reads the generation and the
++// one config snapshot everything in the pass reads — the trace, the periodic
++// rescan and the watchdogs — as a pair under setMu (orderPassConfig), so no
++// stage lands between them, and the rescan stages its result only if the
++// generation is unchanged. A rescan whose pair predates a stage is therefore
++// discarded, and one whose pair follows it reads the reloaded config. Without
++// this, a rescan that read the pre-reload config could finish after the
++// reload, overwrite the newer dispatcher and revert the order set.
++type ordersLane struct {
++	passMu sync.Mutex
++
++	setMu      sync.Mutex
++	pending    orderDispatcher
++	hasPending bool
++	// generation counts reload-side order-set publications (setMu).
++	generation uint64
++
++	// wakeCh carries "a tick would have dispatched orders now" signals.
++	// Buffered 1, and wakes that must wait out the duty cycle join the one
++	// pass that follows it, so a burst of wakes is never a queue of passes.
++	wakeCh chan struct{}
++
++	// Lane-local FS pressure episode, guarded by passMu. The tick's own
++	// episode counters stay the tick's: the two paths shed independently, and
++	// the lane ends its episode only when it sees pressure drop or forces a
++	// pass. A tick forced every few seconds under pressure must not reset the
++	// lane's count, or the lane would never reach its own forced pass.
++	fsPressureSkips  int
++	fsPressureLogged bool
++
++	// Last pass that reached dispatch, for the tick trace (statusMu). A pass
++	// the FS gate skipped does not count, so a lane starved by pressure shows
++	// a growing age.
++	statusMu       sync.Mutex
++	lastPassAt     time.Time
++	lastPassReason string
++	passRan        bool
++
++	// Pass counts by trigger, for observability and tests.
++	cadencePasses atomic.Int64
++	wakePasses    atomic.Int64
++}
++
++const (
++	// ordersLaneSafeTickTrigger names the lane in safeTick panic lines.
++	ordersLaneSafeTickTrigger = "orders-lane"
++	// ordersLaneTraceTrigger is the trace-cycle trigger for lane passes. The
++	// dispatch_orders operation record keeps its site and name; only the cycle
++	// it lands in changes, from a controller tick to an orders pass.
++	ordersLaneTraceTrigger TraceTickTrigger = "orders"
++
++	ordersLaneReasonCadence = "cadence"
++	ordersLaneReasonWake    = "tick_wake"
++)
++
++func newOrdersLane() *ordersLane {
++	return &ordersLane{wakeCh: make(chan struct{}, 1)}
++}
++
++// ordersLaneOf returns this runtime's lane, creating it on first use so a
++// directly-constructed CityRuntime needs no wiring.
++func (cr *CityRuntime) ordersLaneOf() *ordersLane {
++	cr.ordersLaneOnce.Do(func() { cr.ordersLane = newOrdersLane() })
++	return cr.ordersLane
++}
++
++// wake asks the lane for a pass. Non-blocking; harmless when no lane goroutine
++// is running.
++func (l *ordersLane) wake() {
++	select {
++	case l.wakeCh <- struct{}{}:
++	default:
++	}
++}
++
++// notePass records a pass that reached dispatch, for the tick trace.
++func (l *ordersLane) notePass(at time.Time, reason string) {
++	l.statusMu.Lock()
++	defer l.statusMu.Unlock()
++	l.lastPassAt, l.lastPassReason, l.passRan = at, reason, true
++}
++
++// lastPass reports when the last pass that reached dispatch finished, what
++// triggered it, and whether one has at all.
++func (l *ordersLane) lastPass() (at time.Time, reason string, ran bool) {
++	l.statusMu.Lock()
++	defer l.statusMu.Unlock()
++	return l.lastPassAt, l.lastPassReason, l.passRan
++}
++
++// startOrdersLane starts the lane goroutine and returns a channel closed when
++// it exits.
++//
++// Two rules pace the lane, both measured from the end of the previous pass:
++//
++//   - Duty cycle. A tick wake starts a pass at once if the lane has been idle
++//     at least as long as its previous pass ran. Otherwise the wake waits
++//     until it has, and every wake in that wait (including one that lands
++//     mid-pass) joins the one pass that follows. The lane is therefore busy
++//     at most half the time while a pass fits in the patrol interval (a
++//     longer pass is followed by one interval idle), never runs two passes
++//     back to back, and a city with short passes keeps the tick's poke
++//     latency.
++//   - Backstop. One timer, reset at the end of every pass, runs a pass one
++//     patrol interval (read once, as the tick's ticker is) after the previous
++//     pass ended if nothing else has — the backstop for a wedged or slow
++//     tick. A wake never waits longer than the backstop would.
++//
++// On maintainer-city, where a pass (~32s) outlasts the patrol interval (15s),
++// the backstop comes first and the lane runs one pass per interval plus pass
++// time, whatever the tick does. A free-running ticker would add passes on
++// its own grid; a wake that ignored the duty cycle would run passes back to
++// back.
++func (cr *CityRuntime) startOrdersLane(ctx context.Context, cityRoot string) <-chan struct{} {
++	lane := cr.ordersLaneOf()
++	interval := cr.serviceConfigSnapshot().Daemon.PatrolIntervalDuration()
++	done := make(chan struct{})
++	go func() {
++		defer close(done)
++		timer := time.NewTimer(interval)
++		defer timer.Stop()
++		var pace ordersLanePace
++		wakePending := false
++		for {
++			reason := ordersLaneReasonCadence
++			select {
++			case <-ctx.Done():
++				return
++			case <-lane.wakeCh:
++				wait := pace.wakeWait(time.Now(), interval)
++				if wait > 0 {
++					if !wakePending {
++						wakePending = true
++						timer.Reset(wait)
++					}
++					continue
++				}
++				reason = ordersLaneReasonWake
++			case <-timer.C:
++				if wakePending {
++					reason = ordersLaneReasonWake
++				}
++			}
++			wakePending = false
++			if reason == ordersLaneReasonWake {
++				lane.wakePasses.Add(1)
++			} else {
++				lane.cadencePasses.Add(1)
++			}
++			start := time.Now()
++			cr.safeTick(func() {
++				cr.runOrdersLanePass(ctx, cityRoot, reason)
++			}, ordersLaneSafeTickTrigger)
++			pace = ordersLanePace{lastEnd: time.Now(), lastRun: time.Since(start), passed: true}
++			// Go 1.23+ timers: Reset discards any pending fire, so a timer that
++			// expired during the pass does not start one straight away.
++			timer.Reset(interval)
++		}
++	}()
++	return done
++}
++
++// ordersLanePace is what the lane remembers of its previous pass.
++type ordersLanePace struct {
++	lastEnd time.Time
++	lastRun time.Duration
++	passed  bool
++}
++
++// wakeWait is how long a wake at now must wait before its pass may start:
++// zero once the lane has idled as long as its previous pass ran, and never
++// longer than the backstop, which fires interval after that pass ended.
++func (p ordersLanePace) wakeWait(now time.Time, interval time.Duration) time.Duration {
++	if !p.passed {
++		return 0
++	}
++	gap := p.lastRun
++	if gap > interval {
++		gap = interval
++	}
++	if wait := p.lastEnd.Add(gap).Sub(now); wait > 0 {
++		return wait
++	}
++	return 0
++}
++
++// runOrdersLanePass is one lane pass: the FS-pressure gate, then the
++// managed-Dolt preflight, then dispatch — the order the tick ran them in, so a
++// pressure-skipped or endpoint-repair pass writes no tracking first.
++func (cr *CityRuntime) runOrdersLanePass(ctx context.Context, cityRoot, reason string) {
++	if ctx.Err() != nil {
++		return
++	}
++	lane := cr.ordersLaneOf()
++	lane.passMu.Lock()
++	defer lane.passMu.Unlock()
++	// The lock may have been held by a reload's drain; shutdown can begin
++	// meanwhile, and then the pass must not read pressure or preflight.
++	if ctx.Err() != nil {
++		return
++	}
++
++	generation, cfg := cr.orderPassConfig()
++	trace := cr.beginOrdersLaneTrace(cfg, reason)
++	completion := TraceCompletionAborted
++	defer func() {
++		if trace != nil {
++			trace.end(completion, traceRecordPayload{"phase": "orders", "reason": reason})
++		}
++	}()
++
++	if cr.ordersLaneShouldSkipForFSPressureLocked(lane, trace, reason) {
++		completion = TraceCompletionCompleted
++		return
++	}
++
++	phaseStart := time.Now()
++	cr.ensureManagedDoltPublishedForTick()
++	if trace != nil {
++		trace.RecordControllerOperation(TraceSiteControllerTickPhase, TraceReasonRetained, TraceOutcomeComplete,
++			"managed_dolt_preflight", time.Since(phaseStart), nil)
++	}
++	if ctx.Err() != nil {
++		return
++	}
++
++	phaseStart = time.Now()
++	cr.dispatchOrdersLocked(ctx, cityRoot, generation, cfg)
++	lane.notePass(time.Now(), reason)
++	if trace != nil {
++		trace.RecordControllerOperation(TraceSiteOrderDispatch, TraceReasonRetained, TraceOutcomeComplete,
++			"dispatch_orders", time.Since(phaseStart), nil)
++	}
++	if ctx.Err() != nil {
++		return
++	}
++	completion = TraceCompletionCompleted
++}
++
++// orderPassConfig returns the order-set generation and the one config snapshot
++// a pass reads, as a pair read under setMu. A reload publishes its config and
++// then bumps the generation under setMu when it stages, so no stage can land
++// between the two reads: either the pair predates the stage (and the stage's
++// bump discards a rescan of it) or it includes the stage's config. Nothing a
++// pass runs reads cr.cfg itself.
++func (cr *CityRuntime) orderPassConfig() (uint64, *config.City) {
++	lane := cr.ordersLaneOf()
++	lane.setMu.Lock()
++	defer lane.setMu.Unlock()
++	if cr.inOrderPassConfig != nil {
++		cr.inOrderPassConfig(lane)
++	}
++	return lane.generation, cr.serviceConfigSnapshot()
++}
++
++// beginOrdersLaneTrace opens the pass's trace cycle from the pass's config
++// snapshot. The config revision is omitted: it is written unlocked on the
++// controller goroutine, and a lane pass is not a config-revision boundary.
++func (cr *CityRuntime) beginOrdersLaneTrace(cfg *config.City, reason string) *sessionReconcilerTraceCycle {
++	if cr.trace == nil {
++		return nil
++	}
++	return cr.trace.beginCycle(sessionReconcilerTraceCycleInfo{
++		TickTrigger:   string(ordersLaneTraceTrigger),
++		TriggerDetail: reason,
++		CityPath:      cr.cityPath,
++	}, cfg, nil)
++}
++
++// ordersLaneShouldSkipForFSPressureLocked is the tick's pressure gate applied to the
++// lane (passMu must be held): skip while pressure is high, but force a pass after
++// maxConsecutiveFSPressureSkips so orders cannot starve. It logs once per
++// episode and records the decision on the lane's trace; the supervisor
++// skipped-tick event stays the tick's, so its counts keep meaning ticks.
++func (cr *CityRuntime) ordersLaneShouldSkipForFSPressureLocked(lane *ordersLane, trace *sessionReconcilerTraceCycle, reason string) bool {
++	status, ok := currentFSPressureStatus(cr.stderr)
++	if !ok || !status.High {
++		lane.fsPressureSkips = 0
++		lane.fsPressureLogged = false
++		return false
++	}
++	trigger := ordersLaneSafeTickTrigger + ":" + reason
++	if lane.fsPressureSkips >= maxConsecutiveFSPressureSkips {
++		if cr.stderr != nil {
++			fmt.Fprintf(cr.stderr, "supervisor: FS pressure high (some avg60=%.2f > threshold=%.1f), forcing order dispatch after %d skipped passes\n", //nolint:errcheck // best-effort stderr
++				status.Avg60, status.Threshold, lane.fsPressureSkips)
++		}
++		recordFSPressureForcedTickTrace(trace, trigger, status, lane.fsPressureSkips)
++		lane.fsPressureSkips = 0
++		lane.fsPressureLogged = false
++		return false
++	}
++	lane.fsPressureSkips++
++	if !lane.fsPressureLogged && cr.stderr != nil {
++		fmt.Fprintf(cr.stderr, "supervisor: FS pressure high (some avg60=%.2f > threshold=%.1f), skipping order dispatch\n", //nolint:errcheck // best-effort stderr
++			status.Avg60, status.Threshold)
++	}
++	lane.fsPressureLogged = true
++	recordFSPressureSkippedTickTrace(trace, trigger, status, lane.fsPressureSkips)
++	return true
++}
++
++// dispatchOrders runs one dispatch outside the lane goroutine — the startup
++// pass, which must precede the cold-start session reconcile (MAINT-008). It
++// takes the same lock a lane pass does.
++func (cr *CityRuntime) dispatchOrders(ctx context.Context, cityRoot string) {
++	lane := cr.ordersLaneOf()
++	lane.passMu.Lock()
++	defer lane.passMu.Unlock()
++	generation, cfg := cr.orderPassConfig()
++	cr.dispatchOrdersLocked(ctx, cityRoot, generation, cfg)
++}
++
++// dispatchOrdersLocked is the dispatch body. passMu must be held; generation
++// and cfg come from orderPassConfig.
++func (cr *CityRuntime) dispatchOrdersLocked(ctx context.Context, cityRoot string, generation uint64, cfg *config.City) {
++	if ctx.Err() != nil {
++		return
++	}
++	now := time.Now()
++	if !cr.wispIndexMigrationApplied {
++		cr.wispIndexMigrationApplied = true
++		cr.applyWispQueryIndexes(ctx)
++	}
++	cr.rescanOrderDispatcherIfDue(cityRoot, cfg, generation, now)
++	// Installs whatever is staged — this rescan's result, or a reload staged
++	// while the previous pass held the lock — before anything dispatches
++	// against the outgoing dispatcher.
++	cr.installPendingOrderDispatcherLocked(ctx)
++	cr.runOrderTrackingSweepWatchdog(cfg, now)
++	cr.runOrderTrackingRetentionWatchdog(cfg, now)
++	cr.runNudgeMailSweepWatchdog(cfg, now)
++	if cr.od != nil {
++		cr.od.dispatch(ctx, cityRoot, now)
++	}
++}
++
++// stageOrderDispatcher is the reload-side stage: it records next as the
++// dispatcher the lane should run and the order set it was built from, bumps
++// the order-set generation so an in-flight lane rescan cannot overwrite it,
++// and returns the change summary against the previously staged-or-live set.
++// It never blocks on a pass. A staged dispatcher superseded before install
++// never dispatched, so it has nothing to drain.
++func (cr *CityRuntime) stageOrderDispatcher(next orderDispatcher, set []orders.Order, signature string, now time.Time) string {
++	lane := cr.ordersLaneOf()
++	lane.setMu.Lock()
++	defer lane.setMu.Unlock()
++	lane.generation++
++	return cr.stageOrderDispatcherLocked(lane, next, set, signature, now)
++}
++
++// stageRescannedOrderDispatcher is the lane-rescan stage: it stages only if no
++// reload published since generation was captured, and reports whether it did.
++func (cr *CityRuntime) stageRescannedOrderDispatcher(generation uint64, next orderDispatcher, set []orders.Order, signature string, now time.Time) (string, bool) {
++	lane := cr.ordersLaneOf()
++	lane.setMu.Lock()
++	defer lane.setMu.Unlock()
++	if lane.generation != generation {
++		return "", false
++	}
++	return cr.stageOrderDispatcherLocked(lane, next, set, signature, now), true
++}
++
++func (cr *CityRuntime) stageOrderDispatcherLocked(lane *ordersLane, next orderDispatcher, set []orders.Order, signature string, now time.Time) string {
++	summary := orderSetChangeSummary(cr.orderSet, set)
++	lane.pending = next
++	lane.hasPending = true
++	cr.orderSet = set
++	cr.orderSetSignature = signature
++	cr.orderRescanLast = now
++	return summary
++}
++
++// scanOrderSet scans the order set, through the orderSetScan seam when set.
++func (cr *CityRuntime) scanOrderSet(cityRoot string, cfg *config.City, cmdName string) (orderSetSnapshot, error) {
++	if cr.orderSetScan != nil {
++		return cr.orderSetScan(cityRoot, cfg, cmdName)
++	}
++	return scanOrderSetSnapshotFS(fsys.OSFS{}, cityRoot, cfg, cr.stderr, cmdName)
++}
++
++// tryInstallPendingOrderDispatcher installs a staged dispatcher now if no pass
++// holds the lane; otherwise the running pass's successor installs it.
++func (cr *CityRuntime) tryInstallPendingOrderDispatcher(ctx context.Context) {
++	lane := cr.ordersLaneOf()
++	if !lane.passMu.TryLock() {
++		return
++	}
++	defer lane.passMu.Unlock()
++	cr.installPendingOrderDispatcherLocked(ctx)
++}
++
++// installPendingOrderDispatcherLocked drains the live dispatcher and swaps in
++// the staged one, carrying its warm state (#3201). passMu must be held, which
++// is what guarantees no dispatch creates new in-flight work on the outgoing
++// dispatcher while drain observes it. The drain is capped at
++// reloadOrderDrainTimeout and derives from ctx, so shutdown short-circuits it;
++// a timed-out dispatcher is retained for the shutdown drain.
++func (cr *CityRuntime) installPendingOrderDispatcherLocked(ctx context.Context) {
++	lane := cr.ordersLaneOf()
++	lane.setMu.Lock()
++	next, ok := lane.pending, lane.hasPending
++	lane.pending, lane.hasPending = nil, false
++	lane.setMu.Unlock()
++	if !ok {
++		return
++	}
++	if cr.od != nil {
++		drainCtx, drainCancel := context.WithTimeout(ctx, reloadOrderDrainTimeout)
++		cr.drainOutgoingOrderDispatcher(drainCtx, cr.od)
++		drainCancel()
++	}
++	cr.replaceOrderDispatcher(next)
++}
++
++// orderRescanDue reports whether the periodic order rescan should run.
++func (cr *CityRuntime) orderRescanDue(now time.Time) bool {
++	lane := cr.ordersLaneOf()
++	lane.setMu.Lock()
++	defer lane.setMu.Unlock()
++	return cr.orderRescanLast.IsZero() || now.Sub(cr.orderRescanLast) >= orderRescanInterval
++}
++
++// markOrderRescan records a rescan attempt so a failing scan is retried on the
++// rescan interval, not every pass.
++func (cr *CityRuntime) markOrderRescan(now time.Time) {
++	lane := cr.ordersLaneOf()
++	lane.setMu.Lock()
++	defer lane.setMu.Unlock()
++	cr.orderRescanLast = now
++}
++
++// orderSetUnchanged records the scan time and reports whether signature is the
++// order set already staged or live.
++func (cr *CityRuntime) orderSetUnchanged(signature string, now time.Time) bool {
++	lane := cr.ordersLaneOf()
++	lane.setMu.Lock()
++	defer lane.setMu.Unlock()
++	cr.orderRescanLast = now
++	return signature == cr.orderSetSignature
++}
+diff --git a/cmd/gc/orders_lane_cadence_test.go b/cmd/gc/orders_lane_cadence_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..818eace4af43e918068dc05e258790cb936f8e74
+--- /dev/null
++++ b/cmd/gc/orders_lane_cadence_test.go
+@@ -0,0 +1,178 @@
++package main
++
++import (
++	"context"
++	"testing"
++	"testing/synctest"
++	"time"
++)
++
++// Every test in this file runs inside a testing/synctest bubble, so the lane's
++// timer, the passes' durations and the test's waits share the bubble's virtual
++// clock: a receive on time.After advances it exactly, at no wall-clock cost,
++// and synctest.Wait returns only once the lane goroutine is blocked again, so
++// every count read after it is settled rather than polled for.
++
++// ordersLaneCadenceInterval is the patrol interval the cadence tests run at.
++const ordersLaneCadenceInterval = 10 * time.Second
++
++// startOrdersLaneInBubble starts the lane inside the current bubble and stops
++// it when the bubble's test returns.
++func startOrdersLaneInBubble(t *testing.T, cr *CityRuntime) *ordersLane {
++	t.Helper()
++	ctx, cancel := context.WithCancel(context.Background())
++	done := cr.startOrdersLane(ctx, cr.cityPath)
++	t.Cleanup(func() {
++		cancel()
++		<-done
++	})
++	return cr.ordersLaneOf()
++}
++
++// advanceLane moves the bubble clock forward by d and lets the lane settle.
++func advanceLane(d time.Duration) {
++	<-time.After(d)
++	synctest.Wait()
++}
++
++// wakeLane wakes the lane n times and lets it settle.
++func wakeLane(lane *ordersLane, n int) {
++	for i := 0; i < n; i++ {
++		lane.wake()
++	}
++	synctest.Wait()
++}
++
++func wantLanePasses(t *testing.T, lane *ordersLane, od *recordingOrderDispatcher, wakes, cadence int64, when string) {
++	t.Helper()
++	gotWakes, gotCadence := lane.wakePasses.Load(), lane.cadencePasses.Load()
++	if gotWakes != wakes || gotCadence != cadence || int64(od.calls.Load()) != wakes+cadence {
++		t.Fatalf("%s: passes wake=%d timer=%d dispatches=%d, want wake=%d timer=%d dispatches=%d",
++			when, gotWakes, gotCadence, od.calls.Load(), wakes, cadence, wakes+cadence)
++	}
++}
++
++// passDurations makes each dispatch take the next duration of virtual time,
++// and the last one for every dispatch after that.
++func passDurations(ds ...time.Duration) *recordingOrderDispatcher {
++	var n int
++	return &recordingOrderDispatcher{onDispatch: func(context.Context, string, time.Time) {
++		d := ds[len(ds)-1]
++		if n < len(ds) {
++			d = ds[n]
++		}
++		n++
++		<-time.After(d)
++	}}
++}
++
++// The lane timer is only a backstop. While wakes keep arriving it runs no pass
++// of its own; once they stop it runs exactly one pass per interval. A
++// free-running ticker would fire on its own grid (every 10s from lane start)
++// regardless of when passes end, so starting the first pass 3s in puts the
++// two schedules apart. Passes here take no time, so every wake runs at once.
++func TestOrdersLaneTimerIsOnlyABackstop(t *testing.T) {
++	synctest.Test(t, func(t *testing.T) {
++		od := &recordingOrderDispatcher{}
++		cr := ordersLaneTestRuntime(t, od, ordersLaneCadenceInterval.String(), nil)
++		lane := startOrdersLaneInBubble(t, cr)
++
++		advanceLane(3 * time.Second)
++		wakeLane(lane, 1)
++		wantLanePasses(t, lane, od, 1, 0, "first wake")
++
++		for i := int64(2); i <= 6; i++ {
++			advanceLane(9 * time.Second)
++			wakeLane(lane, 1)
++			wantLanePasses(t, lane, od, i, 0, "wake 9s after the previous pass")
++		}
++
++		// No more wakes: one timer pass per interval, and nothing between.
++		advanceLane(ordersLaneCadenceInterval - time.Second)
++		wantLanePasses(t, lane, od, 6, 0, "idle, before the interval")
++		advanceLane(time.Second)
++		wantLanePasses(t, lane, od, 6, 1, "idle for one interval")
++		advanceLane(ordersLaneCadenceInterval - time.Second)
++		wantLanePasses(t, lane, od, 6, 1, "idle, before the next interval")
++	})
++}
++
++// (i) A short pass leaves a short duty-cycle gap: a wake inside it runs as soon
++// as the lane has idled as long as the pass ran, far ahead of the patrol
++// interval, and a wake after the gap runs at once. This is the tick's poke
++// latency on a city with cheap passes.
++func TestOrdersLaneWakeAfterShortPassRunsAfterItsDutyGap(t *testing.T) {
++	synctest.Test(t, func(t *testing.T) {
++		od := passDurations(time.Second)
++		cr := ordersLaneTestRuntime(t, od, ordersLaneCadenceInterval.String(), nil)
++		lane := startOrdersLaneInBubble(t, cr)
++
++		wakeLane(lane, 1) // t=0: first pass, runs to t=1
++		advanceLane(time.Second)
++		advanceLane(time.Second / 2)
++		wakeLane(lane, 1) // t=1.5: inside the 1s gap
++		wantLanePasses(t, lane, od, 1, 0, "wake inside the duty gap")
++		advanceLane(time.Second/2 - time.Millisecond)
++		wantLanePasses(t, lane, od, 1, 0, "just before the duty gap closes")
++		advanceLane(time.Millisecond)
++		wantLanePasses(t, lane, od, 2, 0, "duty gap closed at t=2, 8s before the backstop")
++
++		advanceLane(time.Second + 3*time.Second) // pass ends t=3; now t=6
++		wakeLane(lane, 1)
++		wantLanePasses(t, lane, od, 3, 0, "wake after the duty gap runs at once")
++	})
++}
++
++// (ii) A long pass leaves a long gap: a wake waits until end + pass duration,
++// or for the backstop at end + patrol interval if that comes first.
++func TestOrdersLaneWakeAfterLongPassWaitsForGapOrBackstop(t *testing.T) {
++	synctest.Test(t, func(t *testing.T) {
++		od := passDurations(6*time.Second, 12*time.Second, time.Second)
++		cr := ordersLaneTestRuntime(t, od, ordersLaneCadenceInterval.String(), nil)
++		lane := startOrdersLaneInBubble(t, cr)
++
++		wakeLane(lane, 1) // t=0: 6s pass, ends t=6
++		advanceLane(7 * time.Second)
++		wakeLane(lane, 1) // t=7: gap ends t=12, backstop t=16
++		advanceLane(5*time.Second - time.Millisecond)
++		wantLanePasses(t, lane, od, 1, 0, "before end + pass duration")
++		advanceLane(time.Millisecond)
++		wantLanePasses(t, lane, od, 2, 0, "at end + pass duration (t=12)")
++
++		advanceLane(12*time.Second + time.Second) // 12s pass ends t=24; now t=25
++		wakeLane(lane, 1)                         // gap would end t=36, backstop t=34
++		advanceLane(9*time.Second - time.Millisecond)
++		wantLanePasses(t, lane, od, 2, 0, "before the backstop")
++		advanceLane(time.Millisecond)
++		wantLanePasses(t, lane, od, 3, 0, "at the backstop (t=34), ahead of end + pass duration")
++	})
++}
++
++// (iii) A wake that lands mid-pass never produces a back-to-back pass: it waits
++// out the duty gap after the pass, and further wakes join it.
++func TestOrdersLaneMidPassWakeNeverRunsBackToBack(t *testing.T) {
++	synctest.Test(t, func(t *testing.T) {
++		od := passDurations(4 * time.Second)
++		cr := ordersLaneTestRuntime(t, od, ordersLaneCadenceInterval.String(), nil)
++		lane := startOrdersLaneInBubble(t, cr)
++
++		wakeLane(lane, 1) // t=0: pass runs to t=4
++		advanceLane(2 * time.Second)
++		wakeLane(lane, 2) // t=2: mid-pass
++		advanceLane(2 * time.Second)
++		wantLanePasses(t, lane, od, 1, 0, "pass ended with a mid-pass wake pending")
++		advanceLane(2 * time.Second)
++		wakeLane(lane, 3) // t=6: joins the pending wake
++		advanceLane(2*time.Second - time.Millisecond)
++		wantLanePasses(t, lane, od, 1, 0, "inside the duty gap after the pass")
++		advanceLane(time.Millisecond)
++		wantLanePasses(t, lane, od, 2, 0, "one pass for every wake, at end + pass duration (t=8)")
++
++		// That pass ends t=12 with every wake consumed: the next pass is the
++		// backstop's, at t=22.
++		advanceLane(4*time.Second + ordersLaneCadenceInterval - time.Millisecond)
++		wantLanePasses(t, lane, od, 2, 0, "no wake pending, inside the backstop interval")
++		advanceLane(time.Millisecond)
++		wantLanePasses(t, lane, od, 2, 1, "backstop")
++	})
++}
+diff --git a/cmd/gc/orders_lane_fs_pressure_test.go b/cmd/gc/orders_lane_fs_pressure_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..c553a34d3e5eeac182ae13a70ac7ff9eeacabe60
+--- /dev/null
++++ b/cmd/gc/orders_lane_fs_pressure_test.go
+@@ -0,0 +1,135 @@
++//go:build linux
++
++package main
++
++import (
++	"bytes"
++	"context"
++	"strings"
++	"sync/atomic"
++	"testing"
++
++	"github.com/gastownhall/gascity/internal/beads"
++	"github.com/gastownhall/gascity/internal/config"
++	"github.com/gastownhall/gascity/internal/runtime"
++)
++
++// The FS-pressure gate still suppresses order dispatch now that dispatch runs
++// on its own lane: a pass under high pressure writes no tracking and reaches
++// neither the managed-Dolt preflight nor the dispatcher, and — like the tick —
++// sheds at most maxConsecutiveFSPressureSkips passes before forcing one through
++// so orders cannot starve under sustained external IO pressure.
++func TestOrdersLanePassSkipsDispatchUnderFSPressure(t *testing.T) {
++	od := &recordingOrderDispatcher{}
++	var stderr bytes.Buffer
++	cr := ordersLaneTestRuntime(t, od, "1h", &stderr)
++	withFakePressureFile(t, []byte(samplePressureHigh), nil)
++	t.Setenv(fsPressureThresholdEnv, "")
++	cr.managedDoltOwned = func(string) (bool, error) {
++		t.Fatal("managed dolt preflight should not run before the pressure gate")
++		return false, nil
++	}
++
++	for i := 0; i < maxConsecutiveFSPressureSkips; i++ {
++		cr.runOrdersLanePass(context.Background(), cr.cityPath, ordersLaneReasonCadence)
++	}
++	if od.called.Load() {
++		t.Fatalf("order dispatch ran during %d pressure-skipped lane passes", maxConsecutiveFSPressureSkips)
++	}
++	out := stderr.String()
++	if !strings.Contains(out, "FS pressure high") || !strings.Contains(out, "skipping order dispatch") {
++		t.Fatalf("stderr = %q, want an order-dispatch FS pressure skip warning", out)
++	}
++	if n := strings.Count(out, "skipping order dispatch"); n != 1 {
++		t.Fatalf("skip warnings = %d, want 1 per pressure episode", n)
++	}
++
++	// The next pass is forced through, as the tick's gate would.
++	cr.managedDoltOwned = func(string) (bool, error) { return false, nil }
++	cr.runOrdersLanePass(context.Background(), cr.cityPath, ordersLaneReasonCadence)
++	if !od.called.Load() {
++		t.Fatal("order dispatch did not run on the forced pass after max consecutive pressure skips")
++	}
++}
++
++// Low pressure never gates the lane.
++func TestOrdersLanePassDispatchesBelowFSPressureThreshold(t *testing.T) {
++	od := &recordingOrderDispatcher{}
++	cr := ordersLaneTestRuntime(t, od, "1h", nil)
++	withFakePressureFile(t, []byte(samplePressureLow), nil)
++	t.Setenv(fsPressureThresholdEnv, "")
++	cr.runOrdersLanePass(context.Background(), cr.cityPath, ordersLaneReasonCadence)
++	if !od.called.Load() {
++		t.Fatal("order dispatch did not run below the FS pressure threshold")
++	}
++}
++
++// A tick the FS-pressure gate skips must not wake the orders lane: the tick
++// never reached the point where it used to dispatch.
++func TestFSPressureSkippedTickDoesNotWakeOrdersLane(t *testing.T) {
++	od := &recordingOrderDispatcher{}
++	cr := ordersLaneTestRuntime(t, od, "1h", nil)
++	withFakePressureFile(t, []byte(samplePressureHigh), nil)
++	t.Setenv(fsPressureThresholdEnv, "")
++	cr.buildFnWithSessionBeads = func(*config.City, runtime.Provider, beads.Store, map[string]beads.Store, *sessionBeadSnapshot, *sessionReconcilerTraceCycle) DesiredStateResult {
++		t.Fatal("pressure-skipped tick reached its demand build")
++		return DesiredStateResult{}
++	}
++	var dirty atomic.Bool
++	var lastProviderName string
++	var prevPoolRunning map[string]bool
++	cr.tick(context.Background(), &dirty, &lastProviderName, cr.cityPath, &prevPoolRunning, "patrol")
++	if n := len(cr.ordersLaneOf().wakeCh); n != 0 {
++		t.Fatalf("pending lane wakes after a pressure-skipped tick = %d, want 0", n)
++	}
++}
++
++// Under sustained pressure a poke-driven tick forces itself through every
++// maxConsecutiveFSPressureSkips+1 ticks, and each force ends the tick's
++// episode. That must not end the lane's: with a tick force between every
++// lane pass, the lane still forces its own pass within
++// maxConsecutiveFSPressureSkips+1 passes, or order dispatch starves.
++func TestOrdersLaneForcesPassUnderPressureDespiteTickForces(t *testing.T) {
++	od := &recordingOrderDispatcher{}
++	var stderr bytes.Buffer
++	cr := ordersLaneTestRuntime(t, od, "1h", &stderr)
++	withFakePressureFile(t, []byte(samplePressureHigh), nil)
++	t.Setenv(fsPressureThresholdEnv, "")
++	cr.managedDoltOwned = func(string) (bool, error) { return false, nil }
++
++	for pass := 1; pass <= maxConsecutiveFSPressureSkips+1; pass++ {
++		tickForced := false
++		for i := 0; i <= maxConsecutiveFSPressureSkips; i++ {
++			if !cr.shouldSkipTickForFSPressure(nil, "poke") {
++				tickForced = true
++			}
++		}
++		if !tickForced {
++			t.Fatalf("before lane pass %d: the tick never forced itself through", pass)
++		}
++		cr.runOrdersLanePass(context.Background(), cr.cityPath, ordersLaneReasonWake)
++		if od.called.Load() {
++			if pass != maxConsecutiveFSPressureSkips+1 {
++				t.Fatalf("lane forced dispatch on pass %d, want pass %d", pass, maxConsecutiveFSPressureSkips+1)
++			}
++			return
++		}
++	}
++	t.Fatalf("no lane dispatch in %d passes under sustained pressure with tick forces between them: orders starve", maxConsecutiveFSPressureSkips+1)
++}
++
++// A pass the FS gate skips does not refresh the last-pass age the tick trace
++// reports, so a lane starved by pressure shows a growing age rather than a
++// fresh one.
++func TestOrdersLanePressureSkippedPassIsNotALastPass(t *testing.T) {
++	od := &recordingOrderDispatcher{}
++	cr := ordersLaneTestRuntime(t, od, "1h", nil)
++	withFakePressureFile(t, []byte(samplePressureHigh), nil)
++	t.Setenv(fsPressureThresholdEnv, "")
++	lane := cr.ordersLaneOf()
++
++	cr.runOrdersLanePass(context.Background(), cr.cityPath, ordersLaneReasonCadence)
++	if _, _, ran := lane.lastPass(); ran {
++		t.Fatal("a pressure-skipped pass was recorded as the lane's last pass")
++	}
++}
+diff --git a/cmd/gc/orders_lane_test.go b/cmd/gc/orders_lane_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..901f33e6af56466b72e5d439471c42bea2512ec9
+--- /dev/null
++++ b/cmd/gc/orders_lane_test.go
+@@ -0,0 +1,686 @@
++package main
++
++import (
++	"context"
++	"fmt"
++	"io"
++	"path/filepath"
++	"strings"
++	"sync"
++	"sync/atomic"
++	"testing"
++	"time"
++
++	"github.com/gastownhall/gascity/internal/beads"
++	"github.com/gastownhall/gascity/internal/config"
++	"github.com/gastownhall/gascity/internal/events"
++	"github.com/gastownhall/gascity/internal/fsys"
++	"github.com/gastownhall/gascity/internal/orders"
++	"github.com/gastownhall/gascity/internal/runtime"
++)
++
++// run() waits for the orders lane before returning. A startup step that gives
++// up returns from run() with the city context still live, so the lane must be
++// stopped by run() itself — otherwise run() never returns.
++func TestCityRuntimeRunReturnsWhenStartupGivesUpWithOrdersLaneRunning(t *testing.T) {
++	cityPath := t.TempDir()
++	tomlPath := filepath.Join(cityPath, "city.toml")
++	writeCityRuntimeConfig(t, tomlPath, "fake")
++	cfg, err := config.Load(osFS{}, tomlPath)
++	if err != nil {
++		t.Fatalf("load config: %v", err)
++	}
++	oneAttempt := 1
++	cfg.Daemon.MaxRestarts = &oneAttempt
++	sp := runtime.NewFake()
++	cr, runtimeErr := newCityRuntime(CityRuntimeParams{
++		CityPath: cityPath,
++		CityName: "test-city",
++		TomlPath: tomlPath,
++		Cfg:      cfg,
++		SP:       sp,
++		BuildFn: func(*config.City, runtime.Provider, beads.Store) DesiredStateResult {
++			panic("startup reconcile keeps failing")
++		},
++		Dops:   newDrainOps(sp),
++		Rec:    events.Discard,
++		Stdout: io.Discard,
++		Stderr: io.Discard,
++	})
++	if runtimeErr != nil {
++		t.Fatalf("building the city runtime: %v", runtimeErr)
++	}
++	cr.od = &recordingOrderDispatcher{}
++	cs := newControllerState(context.Background(), cfg, sp, events.NewFake(), "test-city", cityPath)
++	cs.cityBeadStore = beads.NewMemStore()
++	cr.setControllerState(cs)
++
++	ctx, cancel := context.WithCancel(context.Background())
++	defer cancel()
++	runDone := make(chan struct{})
++	go func() {
++		defer close(runDone)
++		cr.run(ctx)
++	}()
++	awaitClose(t, runDone, "run() returning after startup gave up (the orders lane must not keep it waiting)")
++}
++
++// Order dispatch must keep running through a long cold-start reconcile, not
++// just before it: the lane starts right after the synchronous startup pass
++// (MAINT-008), ahead of the startup session reconcile. With the reconcile
++// parked in its desired-state build, the lane must add passes of its own.
++func TestOrdersLaneDispatchesDuringColdStartReconcile(t *testing.T) {
++	t.Setenv(fsPressureThresholdEnv, "100")
++	cityPath := t.TempDir()
++	tomlPath := filepath.Join(cityPath, "city.toml")
++	writeCityRuntimeConfig(t, tomlPath, "fake")
++	cfg, err := config.Load(osFS{}, tomlPath)
++	if err != nil {
++		t.Fatalf("load config: %v", err)
++	}
++	cfg.Daemon.PatrolInterval = "10ms"
++	sp := runtime.NewFake()
++	reconcileEntered := make(chan struct{})
++	release := make(chan struct{})
++	var enterOnce, releaseOnce sync.Once
++	releaseStartup := func() { releaseOnce.Do(func() { close(release) }) }
++	cr, runtimeErr := newCityRuntime(CityRuntimeParams{
++		CityPath: cityPath,
++		CityName: "test-city",
++		TomlPath: tomlPath,
++		Cfg:      cfg,
++		SP:       sp,
++		BuildFn: func(*config.City, runtime.Provider, beads.Store) DesiredStateResult {
++			enterOnce.Do(func() { close(reconcileEntered) })
++			<-release
++			return DesiredStateResult{State: map[string]TemplateParams{}}
++		},
++		Dops:   newDrainOps(sp),
++		Rec:    events.Discard,
++		Stdout: io.Discard,
++		Stderr: io.Discard,
++	})
++	if runtimeErr != nil {
++		t.Fatalf("building the city runtime: %v", runtimeErr)
++	}
++	od := &recordingOrderDispatcher{}
++	cr.od = od
++	cs := newControllerState(context.Background(), cfg, sp, events.NewFake(), "test-city", cityPath)
++	cs.cityBeadStore = beads.NewMemStore()
++	cr.setControllerState(cs)
++
++	ctx, cancel := context.WithCancel(context.Background())
++	runDone := make(chan struct{})
++	go func() {
++		defer close(runDone)
++		cr.run(ctx)
++	}()
++	t.Cleanup(func() {
++		releaseStartup()
++		cancel()
++		awaitClose(t, runDone, "run() returning after cancellation")
++	})
++	awaitClose(t, reconcileEntered, "the cold-start reconcile reaching its desired-state build")
++
++	// One dispatch is the synchronous startup pass; the rest must be lane
++	// passes, landing while the reconcile stays parked.
++	waitForCalls(t, od.calls.Load, 3)
++}
++
++// A forced shutdown that overlaps a lane pass still holding passMu skips the
++// order dispatcher drain instead of blocking on the pass or racing it for the
++// dispatchers the lane owns.
++func TestOrdersLaneForcedShutdownSkipsDrainWhileLaneHoldsPass(t *testing.T) {
++	cfg := &config.City{}
++	cfg.Daemon.ShutdownTimeout = "1s"
++	od := &recordingOrderDispatcher{}
++	forceStop := &atomic.Bool{}
++	forceStop.Store(true)
++	var stderr syncWriter
++	cr := &CityRuntime{
++		cfg:               cfg,
++		sp:                runtime.NewFake(),
++		od:                od,
++		rec:               events.Discard,
++		logPrefix:         "gc start",
++		stdout:            io.Discard,
++		stderr:            &stderr,
++		forceStopShutdown: forceStop,
++	}
++	// Stand in for a lane pass still in flight.
++	lane := cr.ordersLaneOf()
++	lane.passMu.Lock()
++	var unlockOnce sync.Once
++	endPass := func() { unlockOnce.Do(lane.passMu.Unlock) }
++	t.Cleanup(endPass)
++
++	done := make(chan struct{})
++	go func() {
++		defer close(done)
++		cr.shutdown()
++	}()
++	awaitClose(t, done, "forced shutdown while the orders lane holds its pass lock")
++	endPass()
++
++	stderr.mu.Lock()
++	out := stderr.buf.String()
++	stderr.mu.Unlock()
++	if !strings.Contains(out, "skipping order dispatcher drain") {
++		t.Fatalf("stderr = %q, want the skipped-drain notice", out)
++	}
++	if od.drainCalls != 0 {
++		t.Fatalf("order dispatcher drain calls = %d, want 0 while the lane holds the dispatchers", od.drainCalls)
++	}
++}
++
++// ordersLaneTestRuntime is a directly-constructed runtime with a fast patrol
++// cadence and FS pressure pinned off, so a lane test depends on neither the
++// host's /proc/pressure/io nor a 30s default interval.
++func ordersLaneTestRuntime(t *testing.T, od orderDispatcher, patrol string, stderr io.Writer) *CityRuntime {
++	t.Helper()
++	// A threshold of 100 can never be exceeded, so the lane's pressure gate
++	// always proceeds regardless of the machine running the test.
++	t.Setenv(fsPressureThresholdEnv, "100")
++	if stderr == nil {
++		stderr = io.Discard
++	}
++	sp := runtime.NewFake()
++	return &CityRuntime{
++		cityName: "test-city",
++		cityPath: t.TempDir(),
++		cfg: &config.City{
++			Workspace: config.Workspace{Name: "test-city"},
++			Daemon:    config.DaemonConfig{PatrolInterval: patrol},
++		},
++		sp:                  sp,
++		standaloneCityStore: beads.NewMemStore(),
++		od:                  od,
++		rec:                 events.Discard,
++		logPrefix:           "gc test",
++		stdout:              io.Discard,
++		stderr:              stderr,
++	}
++}
++
++// startOrdersLaneForTest starts the lane and registers a cleanup that stops it
++// and waits for its goroutine, so no pass outlives the test.
++func startOrdersLaneForTest(t *testing.T, cr *CityRuntime) (context.CancelFunc, <-chan struct{}) {
++	t.Helper()
++	ctx, cancel := context.WithCancel(context.Background())
++	done := cr.startOrdersLane(ctx, cr.cityPath)
++	t.Cleanup(func() {
++		cancel()
++		awaitClose(t, done, "the orders lane stopping after cancellation")
++	})
++	return cancel, done
++}
++
++// waitForCalls waits until calls reaches want, failing after the hang budget.
++func waitForCalls(t *testing.T, calls func() int32, want int32) {
++	t.Helper()
++	awaitCond(t, func() bool { return calls() >= want }, fmt.Sprintf("order dispatch reaching %d calls", want))
++}
++
++// The defect this lane exists for: on maintainer-city dispatch_orders was ~32s
++// of a tick the controller goroutine spent 97-100% of its time in, so a due
++// order waited behind every session phase. The lane must dispatch on its own
++// cadence while a tick is wedged in its session work.
++func TestOrdersLaneDispatchesWhileTickIsBlocked(t *testing.T) {
++	od := &recordingOrderDispatcher{}
++	cr := ordersLaneTestRuntime(t, od, "20ms", nil)
++
++	release := make(chan struct{})
++	var releaseOnce sync.Once
++	releaseTick := func() { releaseOnce.Do(func() { close(release) }) }
++	tickEnteredSessionWork := make(chan struct{})
++	var once sync.Once
++	cr.buildFnWithSessionBeads = func(*config.City, runtime.Provider, beads.Store, map[string]beads.Store, *sessionBeadSnapshot, *sessionReconcilerTraceCycle) DesiredStateResult {
++		once.Do(func() { close(tickEnteredSessionWork) })
++		<-release
++		return DesiredStateResult{State: map[string]TemplateParams{}}
++	}
++
++	startOrdersLaneForTest(t, cr)
++
++	tickDone := make(chan struct{})
++	go func() {
++		defer close(tickDone)
++		var dirty atomic.Bool
++		var lastProviderName string
++		var prevPoolRunning map[string]bool
++		cr.tick(context.Background(), &dirty, &lastProviderName, cr.cityPath, &prevPoolRunning, "patrol")
++	}()
++	t.Cleanup(func() {
++		releaseTick()
++		awaitClose(t, tickDone, "the parked tick finishing")
++	})
++	awaitClose(t, tickEnteredSessionWork, "the tick reaching its session work")
++
++	// The tick is now parked in its demand build. Two lane passes must land
++	// while it stays parked: dispatch does not wait on the tick.
++	waitForCalls(t, func() int32 { return od.calls.Load() }, 2)
++}
++
++// The tick no longer runs order dispatch itself; it only nudges the lane. A
++// directly-driven tick with no lane running must therefore not dispatch.
++func TestCityRuntimeTickDoesNotDispatchOrders(t *testing.T) {
++	od := &recordingOrderDispatcher{}
++	cr := ordersLaneTestRuntime(t, od, "1h", nil)
++	cr.buildFnWithSessionBeads = func(*config.City, runtime.Provider, beads.Store, map[string]beads.Store, *sessionBeadSnapshot, *sessionReconcilerTraceCycle) DesiredStateResult {
++		return DesiredStateResult{State: map[string]TemplateParams{}}
++	}
++	var dirty atomic.Bool
++	var lastProviderName string
++	var prevPoolRunning map[string]bool
++	cr.tick(context.Background(), &dirty, &lastProviderName, cr.cityPath, &prevPoolRunning, "patrol")
++	if got := od.calls.Load(); got != 0 {
++		t.Fatalf("order dispatch calls from tick = %d, want 0: dispatch belongs to the orders lane", got)
++	}
++}
++
++// Every tick that used to dispatch orders now wakes the lane instead. A lane
++// that has idled at least as long as its last pass ran — here, one that has
++// not passed yet — runs the wake's pass at once, so a poke-driven tick still
++// gets its orders evaluated promptly rather than at the lane's next
++// patrol-interval pass.
++func TestOrdersLaneWakesOnTick(t *testing.T) {
++	od := &recordingOrderDispatcher{}
++	cr := ordersLaneTestRuntime(t, od, "1h", nil)
++	cr.buildFnWithSessionBeads = func(*config.City, runtime.Provider, beads.Store, map[string]beads.Store, *sessionBeadSnapshot, *sessionReconcilerTraceCycle) DesiredStateResult {
++		return DesiredStateResult{State: map[string]TemplateParams{}}
++	}
++	startOrdersLaneForTest(t, cr)
++
++	var dirty atomic.Bool
++	var lastProviderName string
++	var prevPoolRunning map[string]bool
++	cr.tick(context.Background(), &dirty, &lastProviderName, cr.cityPath, &prevPoolRunning, "poke")
++
++	waitForCalls(t, func() int32 { return od.calls.Load() }, 1)
++	// With a 1h backstop the lane cannot pass on its own inside this test, so
++	// the pass must be the tick's wake.
++	lane := cr.ordersLaneOf()
++	if cadence, wakes := lane.cadencePasses.Load(), lane.wakePasses.Load(); cadence != 0 || wakes < 1 {
++		t.Fatalf("lane passes: cadence=%d wake=%d, want cadence=0 wake>=1", cadence, wakes)
++	}
++}
++
++// A panicking dispatch must be recovered per pass (incident #663): the lane
++// keeps running, the controller is untouched, and the panic is logged with the
++// lane's trigger so an operator can tell which site fired.
++func TestOrdersLanePanicDoesNotKillLane(t *testing.T) {
++	stderr := &syncWriter{}
++	od := &recordingOrderDispatcher{}
++	od.onDispatch = func(context.Context, string, time.Time) {
++		if od.calls.Load() == 1 {
++			panic("orders lane boom")
++		}
++	}
++	cr := ordersLaneTestRuntime(t, od, "20ms", stderr)
++	_, done := startOrdersLaneForTest(t, cr)
++
++	waitForCalls(t, func() int32 { return od.calls.Load() }, 3)
++	select {
++	case <-done:
++		t.Fatal("orders lane exited after a recovered panic")
++	default:
++	}
++	stderr.mu.Lock()
++	out := stderr.buf.String()
++	stderr.mu.Unlock()
++	if !strings.Contains(out, "trigger="+ordersLaneSafeTickTrigger) {
++		t.Fatalf("stderr = %q, want panic logged with trigger=%s", out, ordersLaneSafeTickTrigger)
++	}
++	if !strings.Contains(out, "orders lane boom") {
++		t.Fatalf("stderr = %q, want recovered panic detail", out)
++	}
++}
++
++// Cancellation stops the lane: its goroutine exits and no pass starts after.
++func TestOrdersLaneStopsOnShutdown(t *testing.T) {
++	od := &recordingOrderDispatcher{}
++	cr := ordersLaneTestRuntime(t, od, "10ms", nil)
++	cancel, done := startOrdersLaneForTest(t, cr)
++	waitForCalls(t, func() int32 { return od.calls.Load() }, 1)
++
++	cancel()
++	awaitClose(t, done, "the orders lane exiting after cancellation")
++	// The lane goroutine is the only consumer of wakes; once it has exited a
++	// wake stays buffered and no further pass can run.
++	after := od.calls.Load()
++	lane := cr.ordersLaneOf()
++	lane.wake()
++	if pending := len(lane.wakeCh); pending != 1 {
++		t.Fatalf("buffered wakes after lane stop = %d, want 1 (nothing consumes them)", pending)
++	}
++	if got := od.calls.Load(); got != after {
++		t.Fatalf("order dispatch calls after lane stop = %d, want %d", got, after)
++	}
++}
++
++// A pass that finds the context already canceled returns before dispatching,
++// the lane-side equivalent of the tick's early return.
++func TestOrdersLanePassReturnsWhenCanceled(t *testing.T) {
++	od := &recordingOrderDispatcher{}
++	cr := ordersLaneTestRuntime(t, od, "1h", nil)
++	ctx, cancel := context.WithCancel(context.Background())
++	cancel()
++	cr.runOrdersLanePass(ctx, cr.cityPath, ordersLaneReasonCadence)
++	if od.called.Load() {
++		t.Fatal("order dispatch ran after the lane context was canceled")
++	}
++}
++
++// The tick trace reports the lane's last-pass age so a stuck lane is visible.
++// A lane that has never finished a pass reports no age at all, and a finished
++// pass latches its time and trigger.
++func TestOrdersLaneLastPassFeedsTheTickTrace(t *testing.T) {
++	cr := ordersLaneTestRuntime(t, &recordingOrderDispatcher{}, "1h", nil)
++	lane := cr.ordersLaneOf()
++	if _, _, ran := lane.lastPass(); ran {
++		t.Fatal("a lane that never passed reports a pass")
++	}
++	before := time.Now()
++	cr.runOrdersLanePass(context.Background(), cr.cityPath, ordersLaneReasonWake)
++	at, reason, ran := lane.lastPass()
++	if !ran || reason != ordersLaneReasonWake || at.Before(before) {
++		t.Fatalf("lastPass = (%s, %q, %t), want the wake pass just run", at, reason, ran)
++	}
++	fields := map[string]any{}
++	addBackstopAgeFields(fields, at, reason, ran)
++	if fields["backstop_ran"] != true || fields["backstop_last_reason"] != ordersLaneReasonWake {
++		t.Fatalf("tick fields = %v, want the lane's last pass", fields)
++	}
++}
++
++// #5990 lives inside the dispatcher, and the lane must hand it the same call
++// the tick did: a due condition order fires even when clock-driven orders
++// ahead of it in the rotation spend the per-pass budget.
++func TestOrdersLaneFiresDueConditionOrderOutsideTheRotationBudget(t *testing.T) {
++	aa := []orders.Order{
++		cooldownBudgetOrder("sweep-a"),
++		cooldownBudgetOrder("sweep-b"),
++		conditionBudgetOrder("true"),
++	}
++	m, _, store := newConditionBudgetDispatcher(t, aa, 1)
++	cr := ordersLaneTestRuntime(t, m, "1h", nil)
++
++	cr.runOrdersLanePass(context.Background(), cr.cityPath, ordersLaneReasonCadence)
++	drainOrderDispatch(t, m)
++
++	if got := runCountFor(t, store, "queue-c"); got != 1 {
++		t.Fatalf("condition order runs after one lane pass = %d, want 1 (#5990)", got)
++	}
++}
++
++// A reload that lands while a lane pass holds the dispatcher must not wait for
++// the pass (reload-reply latency must not scale with order count, #3206). The
++// new dispatcher is staged and installed by the next pass, carrying state from
++// the outgoing one.
++func TestOrdersLaneReloadDuringPassDoesNotBlock(t *testing.T) {
++	entered := make(chan struct{})
++	release := make(chan struct{})
++	var once, releaseOnce sync.Once
++	releasePass := func() { releaseOnce.Do(func() { close(release) }) }
++	oldOD := &recordingOrderDispatcher{onDispatch: func(context.Context, string, time.Time) {
++		once.Do(func() { close(entered) })
++		<-release
++	}}
++	newOD := &recordingOrderDispatcher{}
++	cr := ordersLaneTestRuntime(t, oldOD, "1h", nil)
++
++	passDone := make(chan struct{})
++	go func() {
++		defer close(passDone)
++		cr.runOrdersLanePass(context.Background(), cr.cityPath, ordersLaneReasonCadence)
++	}()
++	t.Cleanup(func() {
++		releasePass()
++		awaitClose(t, passDone, "the parked lane pass finishing")
++	})
++	awaitClose(t, entered, "the lane pass reaching dispatch")
++
++	installed := make(chan struct{})
++	go func() {
++		defer close(installed)
++		cr.stageOrderDispatcher(newOD, nil, "sig-new", time.Now())
++		cr.tryInstallPendingOrderDispatcher(context.Background())
++	}()
++	// Staging never takes passMu, so it returns while the pass stays parked;
++	// a stage that blocked behind the pass would wedge here.
++	awaitClose(t, installed, "staging a reloaded dispatcher during an in-flight lane pass")
++	releasePass()
++	awaitClose(t, passDone, "the released lane pass finishing")
++
++	cr.runOrdersLanePass(context.Background(), cr.cityPath, ordersLaneReasonCadence)
++	if got := newOD.calls.Load(); got != 1 {
++		t.Fatalf("new dispatcher calls after the next pass = %d, want 1", got)
++	}
++	if got := oldOD.calls.Load(); got != 1 {
++		t.Fatalf("old dispatcher calls = %d, want 1 (only the pass in flight at reload)", got)
++	}
++	if oldOD.drainCalls != 1 {
++		t.Fatalf("old dispatcher drain calls = %d, want 1 before replacement", oldOD.drainCalls)
++	}
++}
++
++// With no pass in flight, a staged dispatcher is installed synchronously, so a
++// reload observed from the controller goroutine behaves exactly as before.
++func TestOrdersLaneStagedDispatcherInstallsImmediatelyWhenIdle(t *testing.T) {
++	oldOD := &recordingOrderDispatcher{}
++	newOD := &recordingOrderDispatcher{}
++	cr := ordersLaneTestRuntime(t, oldOD, "1h", nil)
++	cr.stageOrderDispatcher(newOD, nil, "sig-new", time.Now())
++	cr.tryInstallPendingOrderDispatcher(context.Background())
++	if cr.od != orderDispatcher(newOD) {
++		t.Fatalf("cr.od = %#v, want the staged dispatcher installed", cr.od)
++	}
++	if oldOD.drainCalls != 1 {
++		t.Fatalf("old dispatcher drain calls = %d, want 1", oldOD.drainCalls)
++	}
++}
++
++// M1: a lane rescan that started before a reload must not overwrite the
++// reload's newer dispatcher or revert the order set when it finishes. The scan
++// seam parks the lane's rescan mid-scan while a reload stages its result.
++func TestOrdersLaneStaleRescanDoesNotOverwriteNewerReload(t *testing.T) {
++	oldOD := &recordingOrderDispatcher{}
++	cr := ordersLaneTestRuntime(t, oldOD, "1h", nil)
++	cr.orderRescanEnabled = true
++	cr.tomlPath = filepath.Join(cr.cityPath, "city.toml")
++	cr.orderSetSignature = "sig-boot"
++
++	scanEntered := make(chan struct{})
++	scanRelease := make(chan struct{})
++	var once, releaseOnce sync.Once
++	releaseScan := func() { releaseOnce.Do(func() { close(scanRelease) }) }
++	cr.orderSetScan = func(string, *config.City, string) (orderSetSnapshot, error) {
++		once.Do(func() { close(scanEntered) })
++		<-scanRelease
++		// What the lane read before the reload landed: a different, older set.
++		return orderSetSnapshot{Signature: "sig-stale"}, nil
++	}
++
++	passDone := make(chan struct{})
++	go func() {
++		defer close(passDone)
++		cr.runOrdersLanePass(context.Background(), cr.cityPath, ordersLaneReasonCadence)
++	}()
++	// Release the parked scan even if a wait below fails, so the pass never
++	// outlives the test.
++	t.Cleanup(func() {
++		releaseScan()
++		awaitClose(t, passDone, "the parked rescan pass finishing")
++	})
++	awaitClose(t, scanEntered, "the lane pass starting its rescan")
++
++	reloadOD := &recordingOrderDispatcher{}
++	reloadSet := []orders.Order{{Name: "from-reload", Trigger: "cooldown", Interval: "1h", Exec: "true"}}
++	cr.stageOrderDispatcher(reloadOD, reloadSet, "sig-reload", time.Now())
++	cr.tryInstallPendingOrderDispatcher(context.Background())
++
++	releaseScan()
++	awaitClose(t, passDone, "the released rescan pass finishing")
++
++	if cr.od != orderDispatcher(reloadOD) {
++		t.Fatalf("cr.od = %#v, want the reload's dispatcher; a stale rescan overwrote it", cr.od)
++	}
++	if got := reloadOD.calls.Load(); got != 1 {
++		t.Fatalf("reload dispatcher calls = %d, want 1 (installed before this pass dispatched)", got)
++	}
++	if cr.orderSetSignature != "sig-reload" || len(cr.orderSet) != 1 || cr.orderSet[0].Name != "from-reload" {
++		t.Fatalf("order set = %q %#v, want the reload's set; the stale rescan reverted it", cr.orderSetSignature, cr.orderSet)
++	}
++}
++
++// A pass's config is never read before its order-set generation. The hook
++// lands a reload that has just published its config and staged (bumping the
++// generation) inside orderPassConfig's critical section, before either read:
++// the pass must read the reloaded config with the bumped generation, so its
++// rescan stages. A config read before the generation would rescan the old
++// config under the new generation and stage it over the reload. The test does
++// not prove the two reads are atomic against every interleaving; it pins that
++// neither read escapes the section the hook runs in.
++func TestOrdersLanePassConfigIsNeverReadBeforeGeneration(t *testing.T) {
++	cr := ordersLaneTestRuntime(t, &recordingOrderDispatcher{}, "1h", nil)
++	cr.orderRescanEnabled = true
++	cr.tomlPath = filepath.Join(cr.cityPath, "city.toml")
++	cr.orderSetSignature = "sig-boot"
++	cr.cfg.Daemon.ShutdownTimeout = "5s"
++	var scanned []string
++	cr.orderSetScan = func(_ string, cfg *config.City, _ string) (orderSetSnapshot, error) {
++		scanned = append(scanned, cfg.Daemon.ShutdownTimeout)
++		return orderSetSnapshot{Signature: "sig-" + cfg.Daemon.ShutdownTimeout}, nil
++	}
++	var once sync.Once
++	cr.inOrderPassConfig = func(lane *ordersLane) {
++		once.Do(func() {
++			reloaded := &config.City{
++				Workspace: config.Workspace{Name: "test-city"},
++				Daemon:    config.DaemonConfig{PatrolInterval: "1h", ShutdownTimeout: "6s"},
++			}
++			cr.serviceStateMu.Lock()
++			cr.cfg = reloaded
++			cr.serviceStateMu.Unlock()
++			lane.generation++ // the reload's stage; setMu is held here
++		})
++	}
++
++	cr.runOrdersLanePass(context.Background(), cr.cityPath, ordersLaneReasonCadence)
++
++	if len(scanned) != 1 || scanned[0] != "6s" {
++		t.Fatalf("rescan read shutdown_timeout %v, want [6s]: the config was read outside the generation pair", scanned)
++	}
++	if cr.orderSetSignature != "sig-6s" {
++		t.Fatalf("order set signature = %q, want %q: a rescan of the pair's config must stage", cr.orderSetSignature, "sig-6s")
++	}
++}
++
++// A lane rescan that runs after a real reload has staged its dispatcher must
++// read the reload's config, not the pre-reload one. The reload publishes its
++// config before it stages, so the one generation bump at stage covers a
++// rescan that captures the generation afterwards. The hook runs a lane pass in
++// exactly that window, with orderRescanLast reset so the rescan is due.
++func TestOrdersLaneRescanAfterReloadStageReadsReloadedConfig(t *testing.T) {
++	t.Setenv(fsPressureThresholdEnv, "100")
++	cityPath := t.TempDir()
++	tomlPath := filepath.Join(cityPath, "city.toml")
++	writeCityRuntimeSoftReloadConfig(t, tomlPath, "5s")
++	cfg, configRev := loadCityRuntimeControllerConfig(t, cityPath)
++	sp := runtime.NewFake()
++	cr := newTestCityRuntime(t, CityRuntimeParams{
++		CityPath:  cityPath,
++		CityName:  "test-city",
++		TomlPath:  tomlPath,
++		ConfigRev: configRev,
++		Cfg:       cfg,
++		SP:        sp,
++		BuildFn: func(*config.City, runtime.Provider, beads.Store) DesiredStateResult {
++			return DesiredStateResult{State: map[string]TemplateParams{}}
++		},
++		Dops:   newDrainOps(sp),
++		Rec:    events.Discard,
++		Stdout: io.Discard,
++		Stderr: io.Discard,
++	})
++	var scannedTimeouts []string
++	cr.orderSetScan = func(cityRoot string, cfg *config.City, cmdName string) (orderSetSnapshot, error) {
++		scannedTimeouts = append(scannedTimeouts, cfg.Daemon.ShutdownTimeout)
++		if cfg.Daemon.ShutdownTimeout != "6s" {
++			return orderSetSnapshot{Signature: "sig-stale"}, nil
++		}
++		return scanOrderSetSnapshotFS(fsys.OSFS{}, cityRoot, cfg, io.Discard, cmdName)
++	}
++	cr.afterReloadStagesOrders = func() {
++		cr.markOrderRescan(time.Time{})
++		cr.runOrdersLanePass(context.Background(), cityPath, ordersLaneReasonCadence)
++	}
++
++	writeCityRuntimeSoftReloadConfig(t, tomlPath, "6s")
++	lastProviderName := "fake"
++	cr.reloadConfigTraced(context.Background(), &lastProviderName, cityPath, nil, reloadSourceWatch)
++
++	if len(scannedTimeouts) != 1 {
++		t.Fatalf("lane rescans in the post-stage window = %v, want exactly one", scannedTimeouts)
++	}
++	if scannedTimeouts[0] != "6s" {
++		t.Fatalf("lane rescan read shutdown_timeout=%q, want the reloaded \"6s\": config must be published before the reload stages", scannedTimeouts[0])
++	}
++	if cr.orderSetSignature == "sig-stale" {
++		t.Fatal("a rescan of the pre-reload config staged over the reload's dispatcher")
++	}
++}
++
++// The real lane running concurrently with real config reloads, for the race
++// detector: reloads stage dispatchers and swap config while lane passes rescan,
++// install and dispatch.
++func TestOrdersLaneConcurrentWithReloadConfigTraced(t *testing.T) {
++	t.Setenv(fsPressureThresholdEnv, "100")
++	cityPath := t.TempDir()
++	tomlPath := filepath.Join(cityPath, "city.toml")
++	writeCityRuntimeSoftReloadConfig(t, tomlPath, "5s")
++	cfg, configRev := loadCityRuntimeControllerConfig(t, cityPath)
++	// The backstop runs a pass a patrol interval after the last one; a 1ms
++	// interval keeps passes flowing through the reloads rather than one per
++	// 30s default.
++	cfg.Daemon.PatrolInterval = "1ms"
++	sp := runtime.NewFake()
++	cr := newTestCityRuntime(t, CityRuntimeParams{
++		CityPath:  cityPath,
++		CityName:  "test-city",
++		TomlPath:  tomlPath,
++		ConfigRev: configRev,
++		Cfg:       cfg,
++		SP:        sp,
++		BuildFn: func(*config.City, runtime.Provider, beads.Store) DesiredStateResult {
++			return DesiredStateResult{State: map[string]TemplateParams{}}
++		},
++		Dops:   newDrainOps(sp),
++		Rec:    events.Discard,
++		Stdout: io.Discard,
++		Stderr: io.Discard,
++	})
++	lane := cr.ordersLaneOf()
++	startOrdersLaneForTest(t, cr)
++
++	// Wake a rescanning pass before each reload and again right after each
++	// stage, so passes overlap both the reload's preparation and the rest of
++	// the reload after it stages.
++	wakeRescan := func() {
++		cr.markOrderRescan(time.Time{}) // make the pass rescan
++		lane.wake()
++	}
++	cr.afterReloadStagesOrders = wakeRescan
++
++	lastProviderName := "fake"
++	for i := 0; i < 6; i++ {
++		timeout := "5s"
++		if i%2 == 0 {
++			timeout = "6s"
++		}
++		writeCityRuntimeSoftReloadConfig(t, tomlPath, timeout)
++		wakeRescan()
++		cr.reloadConfigTraced(context.Background(), &lastProviderName, cityPath, nil, reloadSourceWatch)
++	}
++	awaitCond(t, func() bool { return lane.wakePasses.Load()+lane.cadencePasses.Load() > 1 }, "orders lane passes during the reloads")
++}
+diff --git a/cmd/gc/route_recovery_lane_test.go b/cmd/gc/route_recovery_lane_test.go
+index 950e13da05f946030152e025b62fd0a369cdec62..2258a4b04631d1a5dc4333b2f9562821cc6be464 100644
+--- a/cmd/gc/route_recovery_lane_test.go
++++ b/cmd/gc/route_recovery_lane_test.go
+@@ -5,6 +5,7 @@ import (
+ 	"context"
+ 	"encoding/json"
+ 	"io"
++	"path/filepath"
+ 	"slices"
+ 	"strings"
+ 	"testing"
+@@ -15,6 +16,7 @@ import (
+ 	"github.com/gastownhall/gascity/internal/config"
+ 	"github.com/gastownhall/gascity/internal/coordclass"
+ 	"github.com/gastownhall/gascity/internal/events"
++	"github.com/gastownhall/gascity/internal/runtime"
+ 	"github.com/gastownhall/gascity/internal/storeref"
+ )
+ 
+@@ -899,3 +901,63 @@ func TestRouteRecoveryDeltaCountsCandidatesItCouldNotResolve(t *testing.T) {
+ 		t.Fatalf("clean delta trace fields = %v, want no dropped key", clean.fields())
+ 	}
+ }
++
++// A standalone runtime (no controller state, API disabled) keeps its own city
++// and rig store handles, and a config reload reopens them. The route-recovery
++// backstop reads those handles on its own goroutine, so the reload's swap must
++// be synchronized with the lane's read. Run under -race: without the guard the
++// detector flags the reload's write against the backstop pass's read.
++func TestRouteRecoveryBackstopConcurrentWithStandaloneStoreReload(t *testing.T) {
++	cityPath := t.TempDir()
++	tomlPath := filepath.Join(cityPath, "city.toml")
++	writeCityRuntimeSoftReloadConfig(t, tomlPath, "5s")
++	cfg, configRev := loadCityRuntimeControllerConfig(t, cityPath)
++	sp := runtime.NewFake()
++	cr := newTestCityRuntime(t, CityRuntimeParams{
++		CityPath:  cityPath,
++		CityName:  "test-city",
++		TomlPath:  tomlPath,
++		ConfigRev: configRev,
++		Cfg:       cfg,
++		SP:        sp,
++		BuildFn: func(*config.City, runtime.Provider, beads.Store) DesiredStateResult {
++			return DesiredStateResult{State: map[string]TemplateParams{}}
++		},
++		Dops:   newDrainOps(sp),
++		Rec:    events.Discard,
++		Stdout: io.Discard,
++		Stderr: io.Discard,
++	})
++	if cr.cs != nil {
++		t.Fatal("fixture has controller state; it must exercise the standalone store handles")
++	}
++
++	// A changed config, so the reload is a real one that reopens the handles.
++	writeCityRuntimeSoftReloadConfig(t, tomlPath, "6s")
++	// Backstop passes run back to back for the whole reload, so passes land
++	// both before and after the reload swaps the handles.
++	stop := make(chan struct{})
++	passesDone := make(chan struct{})
++	go func() {
++		defer close(passesDone)
++		for {
++			select {
++			case <-stop:
++				return
++			default:
++			}
++			cr.runRouteRecoveryBackstop(backstopReasonCadence)
++		}
++	}()
++	lastProviderName := "fake"
++	reply := cr.reloadConfigTraced(context.Background(), &lastProviderName, cityPath, nil, reloadSourceWatch)
++	close(stop)
++	awaitClose(t, passesDone, "the route-recovery backstop passes")
++
++	if reply.Outcome != reloadOutcomeApplied {
++		t.Fatalf("reload reply = %+v, want applied", reply)
++	}
++	if cr.cityBeadStore() == nil {
++		t.Fatal("the reload did not open the standalone city store")
++	}
++}

@@ -289,7 +289,9 @@ weforge-method capacity --live`, ADR 0026's dated note, and
 factory-definition's Part 5 lands second adds the installed factory's row,
 from the one reader of `release.toml`. Babbie's city has no installed factory and
 never shows that row; its programs show in Babbie's own line, by the pin. The
-row is proved in a test and read in the first private city. Its plan settles
+row is proved in a test. It is read live on a hosted city after that city's first
+upgrade to a commit that holds this part, `factory-definition`'s Task 21.2 or a
+later one, and the first private city's job waits for none of it. Its plan settles
 first how the block
 orders and shortens its lines when many merges wait. A commit its rig does not
 hold is `unknown`, as the spec has it, and so is one of a repository that has no
@@ -333,7 +335,8 @@ output for two scratch copies of the same files but for the copies' own paths.
 The plan of the operator's city's move may use it. After its delivery to Babbie,
 by the pin and a restart, the Mayor lands the next change to the city's files by
 the four steps, a task of this part in the city's scope, which closes on the
-record of that landing. The city there is still pinned, so the part's plan also
+record of that landing. If Babbie has ended by then, the operator's city lands it
+in its new home. On Babbie the city is still pinned, so the part's plan also
 shows the command on a scratch copy of a pinned city, as the pin program makes
 one.
 

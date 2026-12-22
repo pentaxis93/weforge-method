@@ -951,6 +951,10 @@ the count on this change's epic.
 
 **Covers:** 3
 
+The commands and the hooks' names here are those of the program installed today.
+Once `factory-definition`'s Task 6.3 has renamed them and is delivered, they are
+that revision's.
+
 The record was begun on 2026-11-23, with a catch-up from 13 November, by the
 Mayor's call recorded on this change's epic. So what is left is `gc
 weforge-method strategy owed --change city-capacity`, served into the operator's strategy tool by the
@@ -988,7 +992,9 @@ pack's own line, one blank line and then the first line of Gas City's template,
 and `weforge-own-pack check` exits 0. The hand that rehearses that city reads it
 there and never pastes it, and says of the charter only that it opens the prompt.
 Whether that city's pack also defines `strategy-tool` is its owner's choice, and
-the proof does not ask for it.
+the proof does not ask for it. If that city has ended before it was read, the
+operator's city gives the proof in its new home. Neither the first job nor the
+move waits for this reading.
 
 Verify: each read recorded on this change's epic as the completion's
 evidence, with no text of the charter, the entry or the tool.
@@ -1040,10 +1046,9 @@ name and the example's place among them.
 
 ## Left to the Mayor
 
-- **The order against `factory-definition`.** Part 1 is slung after that
-  change's part 3 merges; whether its program reaches Babbie by the delivery
-  procedure of the day or with the cutover is the Mayor's. Part 4 waits as
-  "What each part waits on" says. The amendments to that plan are merged
+- **The order against `factory-definition`.** Part 1's Tasks 1.6 and 1.7 follow
+  that change's part 4, and reach Babbie by the delivery procedure of the day.
+  Part 4 waits as "What each part waits on" says. The amendments to that plan are merged
   (`0ffb7dd`); part 1 tests the charter's line rendered and does not write
   it.
 - **The beads of parts 1, 2 and 4**, as The beads says.

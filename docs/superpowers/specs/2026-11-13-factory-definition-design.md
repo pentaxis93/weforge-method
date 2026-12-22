@@ -1388,8 +1388,8 @@ Superpowers plugin comes before part 1.
    WeForge's choices are the move's.
 4. *pentaxis93-nix-config.* The programs' package named. The factory's modules
    leave with Babbie.
-5. *weforge-infra.* An input of its own for the definition, for hosted machines
-   and the compute pool; the word in its instructions. A hand.
+5. *weforge-infra.* An input of its own for the definition, for hosted machines;
+   the word in its instructions. A hand.
 6. *weforge-commons.* The five records accepted, each "Amended by" line on
    the records they amend, and a line on ADRs 0017 and 0019 that names the
    record which carried out their consequences; CONTRIBUTING kept for

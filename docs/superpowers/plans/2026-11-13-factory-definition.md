@@ -51,7 +51,7 @@ pack ships, cuts what names Babbie or the operator, tests what the product is
 free of, and writes the documents and records. Part 1, before them, gives
 WeForge's city its three autonomy lines. Part 10 gives
 weforge-infra an input of its own for the definition, by which a hosted machine
-and the compute pool take it. Part 11 accepts the five records in weforge-commons
+takes it. Part 11 accepts the five records in weforge-commons
 and points its CONTRIBUTING at the skill, and parts 12 to 16 give the other
 members the word. Part 21 proves the definition on the first private city.
 Parts 18 to 20 and 22 are for Babbie, whose city stays on the pinned pack until
@@ -99,7 +99,7 @@ changes a program reaches it by a restart of Babbie.
 | 7, the install beside, the rehearsal and the scratch cities | Gone. The account check on part 6's merge is part 6's own close. The scratch cities and the reading of the account are Task 21.1 |
 | 8, the city's files and the cutover | Gone. The move's change writes the operator's city from the template, compares what it resolves to before and after, and proves what became of its sessions. Task 8.5, the deploy phase beads, is under Left to the Mayor |
 | 9, the removals and the timer | Gone. The factory's modules leave the operator's configuration with Babbie. How the operator's city follows `main` is the new home's design |
-| 10 | Only the input of its own, for hosted machines and the pool |
+| 10 | Only an input of its own for hosted machines. The pool changes over when Babbie ends |
 | 11 to 16, 18 and 19 | As they were |
 | 17, the measure | Gone. Task 21.2 measures an upgrade on the first private city |
 | 20, the pin program's end | Waits on Babbie's end |
@@ -945,7 +945,9 @@ pin moved to a commit without the pack's order, which can only be the city's.
 That part takes out of the pack what names a machine, the rule for heavy work
 on Babbie among it, which reaches a session on Babbie through the pack's prompts
 and nowhere else. So this city holds those rules in its own files first (part
-22), and the delivery's task reads that both kinds of hand still get them.
+22), and the delivery's task reads that both kinds of hand still get them. That
+delivery is a task of its own, labelled `deploy`, which part 22 blocks. A delivery
+that brings parts 5 and 6 at once waits on parts 18, 19 and 22 together.
 
 ## Parts, in order
 
@@ -2391,7 +2393,9 @@ upgrades it (the spec's "The account contract", "The records" and "What is
 said as a released factory does it"; Decisions "The records"). The README says what the repository is now, the factory's one definition,
 links the skill `weforge-method.loop`'s file for a person who wants to read
 how the work runs, and carries
-the account's install steps by hand, which the light install automates later:
+the account's install steps by hand, for whoever builds the definition
+themselves; a city on WeForge's hosting is declared through the machine module
+instead (weforge-commons ADRs 0045 and 0047):
 the Dolt identity; `nix build` of `factory` from a revision of the repository
 (the address named as a placeholder, `<the factory's address>`, since the
 address an adopter is given is the installer's); `nix-env --profile
@@ -2441,37 +2445,35 @@ Commit: subject `Describe the factory, its install, its autonomy and its upgrade
 - [ ] **Step 2: run the tests and `nix flake check`**; expected: pass.
 - [ ] **Step 3: commit.**
 
-### Part 10: weforge-infra, the definition's input of its own
+### Part 10: weforge-infra, the hosted machine's input for the definition
 
 Repository weforge-infra, `rad:z4UfkCMB1pmskpWMQUutj8yr7aLF3`, default
 branch `main`, rig `weforge-infra` (prefix `wi`), branch
 `factory-definition`. A hand the Mayor starts with `gc weforge-method hand
 weforge-infra factory-definition`, once part 5 has merged. `city-home`'s Part 2
 builds on it, since that part imports the definition's machine module for a
-hosted city. Done when the branch is merged. It asks for no deploy of its own.
+hosted city, so it is on the private city's road and holds nothing that road does
+not need. Done when the branch is merged. No machine changes.
 
-#### Task 10.1: the input by itself
+#### Task 10.1: an input for hosted machines alone
 
 Today weforge-infra's input `weforge-method` follows the one inside
-`pentaxis93-nix-config`, so every machine that takes the definition moves with
-Babbie's programs, and each move restarts Babbie. A hosted machine and the pool
-need a revision of their own. The input stands by itself:
+`pentaxis93-nix-config`, so whatever takes the definition moves with Babbie's
+programs, and each move restarts Babbie. A hosted machine needs a revision of its
+own. Add one input, `factory`:
 `git+https://seed.weforge.build/z2LuffJQq988nTwt4xePkdaD8kpYE.git?ref=main&rev=<part
-5's or a later merged commit>`. Babbie's stays where it is, nested in
-`pentaxis93-nix-config`, and goes on moving by weforge-method's delivery
-procedure, by the package that part 19 names.
+5's or a later merged commit>`, with its `nixpkgs` following the root's. It gives
+`nixosModules.default` and the `factory` package to a hosted machine, and nothing
+else reads it. The compute pool, the Gazette's guest, the reference city and
+Babbie keep the input they read today. They change over when Babbie ends and that
+input goes with it, which is the move's. A comment beside the two says which
+machine takes which, and until when.
 
-Read each use of the input first and say for each which of the two it takes: the
-compute pool's `bd` and Dolt, and the check that holds them to the pack's; the
-reference machine's city, until its removal; the default package of the
-`gazette` guest's `agy`; and each check of Babbie's guest that reads the input
-and must read the nested one. The pool takes `packages.x86_64-linux.bd` and
-`dolt` of the input. Read whether those, and the `gazette` guest's system, are
-the same store paths as before. Where they are not, tell the Mayor which
-machine's next deploy carries the change. Babbie's system is the same before and
-after (`system.build.toplevel.drvPath`). "Feature" for the unit of work in the
-repository's instructions. Propose and merge by the repository's procedure, the
-Mayor's form for a hand's branch.
+An evaluation check imports `factory`'s module into a configuration with no city
+declared, seen failing before the input is there. Every declared machine's and
+guest's `system.build.toplevel.drvPath` is the same before and after. "Feature"
+for the unit of work in the repository's instructions. Propose and merge by the
+repository's procedure, the Mayor's form for a hand's branch.
 
 ### Part 11: weforge-commons, the records and the loop's account
 
@@ -2490,8 +2492,10 @@ the next free numbers if another branch merged at one of theirs first, with
 every link to them in this repository brought level. Each record they amend
 gains its `Amended <date> by [ADR NNNN](<file>): <what>.` line under its
 Status: 0003, 0005, 0008 and 0026 by 0029; 0026 by 0030; 0015, 0016 and 0018
-by 0031. ADRs 0017 and 0019 each gain one line under their Status naming
-0025 as the record that carried out their consequences. The README's index
+by 0031. ADR 0017 gains one line under its Status naming
+0025 as the record that carried out its consequences. ADR 0019 is superseded by
+0045 and 0047 and gains none. Before the five are accepted, read each against
+ADRs 0045 to 0047, which amend some of them, and keep those lines. The README's index
 lists the five. Run the repository's checks.
 
 #### Task 11.2: CONTRIBUTING for WeForge's own arrangements, pointed at the skill
@@ -2701,8 +2705,12 @@ hand between the sling and the part's close (its 5.4, the drill).
 #### Task 21.1: a scratch city on each provider alone, and the account
 
 A city that needs a provider's login cannot be proved in a check, and the
-hosted account has both logins once that city's job has run. List the account's
-home first (`find ~ -maxdepth 3`). Then, for each of Claude and Codex, as the
+hosted account has both logins, and Codex's trust of a directory, once that
+city's job has run. One city runs to a machine (weforge-commons ADR 0045), so the
+private city is stopped whole first, by the factory's own stop
+(`libexec/weforge-factory-stop`), at a time the Mayor has agreed with its owner,
+and started again at the end. List the account's
+home then (`find ~ -maxdepth 3`). Then, for each of Claude and Codex, as the
 city's account: under a Gas City home of its own, `<scratch>/<provider>/gchome`
 with `supervisor.toml` setting a free port, and its own `XDG_RUNTIME_DIR`,
 `TMUX_TMPDIR` and `TMPDIR` there, the real `HOME` so that the harness's login is
@@ -2711,8 +2719,7 @@ from that provider's copy, with `--no-start` and no settings file; write its
 entry into that home's `cities.toml` by hand, never with `gc register`; then
 start `<profile>/bin/gc supervisor run` in the foreground through the account's
 login shell, detached, with that home. The wrapped `gc` sets no delegation under
-that home, and `systemctl --user show -p MainPID weforge-factory.service` is the
-same before and after. Read: the city starts with nothing configured; the
+that home, and `weforge-factory.service` stays inactive throughout. Read: the city starts with nothing configured; the
 Mayor's session starts, on that provider, in `.gc/agents/mayor`; it answers a
 mail sent to `mayor` (`gc mail send mayor -s 'factory-definition scratch' -m
 'Reply with the city path.'`, then `gc session peek mayor`); its channel is
@@ -2725,25 +2732,31 @@ notebook under `~/.local/state/weforge-method/fd-scratch-<provider>/` and any
 hub its bridge made. One scratch city runs at a time, since the machine is
 small.
 
-At the end list the account's home again: it is the first listing, and every
-path in it that the factory placed is an entry of the manifest. Name anything
-else.
+At the end list the account's home again: it is the first listing but for what the
+harnesses keep of their own sessions, and every path in it that the factory placed
+is an entry of the manifest. Name anything else. That a fresh account holds the
+manifest's entries alone is the account check's to show, in its virtual machine.
+Then start the private city again, and read that it answers and its sessions are
+back.
 
 #### Task 21.2: an upgrade at its owner's command
 
-After the job there is a later merge to weforge-method's `main` that changes a
-program. Its owner, in their conversation with that city, asks for the upgrade
+After the job, choose a later merge to weforge-method's `main` that changes a
+program and the route. Where none also changes Gas City or the unit, a second
+upgrade is read when one does, for the supervisor's restart alone. Its owner, in their conversation with that city, asks for the upgrade
 to that commit, and the city's Mayor runs `gc weforge-method upgrade
-<reference>`, the commit at the factory's address on WeForge's seed or, where the
-machine should not build it, the store path of a built factory that an
-administrator has copied there. Read: the revision before, from the installed
+<reference>`, the commit at the factory's address on WeForge's seed. Where the
+machine cannot build it within its bounds, an administrator copies the built
+factory there first. That is recorded as an administrator's act, and the measure
+below is then not met until an upgrade has needed none. Read: the revision before, from the installed
 `release.toml`; the run's lines to `switched:`; the route audit opened where the
 route changed; the revision after, which is the commit asked for; that the
 machine did not restart (`uptime -s`) and that the standing sessions are the
-same processes; and `gc weforge-method upgrade --check` with status 0. The next
-job slung there merges through the loop, which is the proving run of the open
-route audits. Record on the feature's epic that one merge reached a hosted city
-by one command, with no restart and no workstation: that is the measure of the
+same processes; and `gc weforge-method upgrade --check` with status 0. The
+proving run of the open route audit is the next job slung there, under the
+policy of its own repository: it ends at its merge where the factory merges, and
+at the owner's merge where the owner does. Record on the feature's epic that one merge reached a hosted city
+by one command, with no restart of its machine and no workstation: that is the measure of the
 completion.
 
 ### Part 22: weforge, the city: its machine's rules in its own files
@@ -2769,10 +2782,15 @@ give it to the hand of each provider and to the worker roles by the patches of
 Mayor needs goes into the city's own copy of the Mayor's prompt, which stays
 until the city moves. While the pack still carries a rule, the two say the same.
 
-Before the patch, in a scratch copy of the city, `gc --city <copy> lint <copy>`
-passes and `gc --city <copy> prime <agent>` of each hand and of one worker role
-prints the rule. After the merge and a soft reload, read the same in the running
-city, and record it on the task. The delivery of part 6 reads it once more.
+The proof is made against the pack that lacks the rule, since today's prompts
+hold it whatever the city says. In a scratch copy of the city whose WeForge packs
+are pinned at part 6's merge, `gc --city <copy> lint <copy>` passes, and `gc
+--city <copy> prime <agent>` prints the rule once for the Claude hand, the Codex
+hand and one worker role of a rig, with every other fragment those agents had.
+The same copy without the city's change prints it for none. After the merge and a
+soft reload the running city still lints. After the delivery of part 6, a fresh
+hand on each provider and the next rig worker are read to have received it, and
+that is recorded on the delivery's task.
 Commit with the subject `Hold this machine's rules for heavy work in the city's
 own files`, and merge by the Mayor's form for a hand's branch.
 
@@ -3001,7 +3019,17 @@ that the operator's configuration holds no factory module once Babbie has ended.
 ## The review's round
 
 This section reads the plan as it stood before the re-cut of 2026-12-22, which
-@@REVIEW@@
+answers its own review here. `gpt-6.2-sol`, by the run's own record, read the
+re-cut on 2026-12-22 with the other plans it touches, and eight of its findings
+were on this one. Taken: part 10 cut to one input that nothing but a hosted
+machine reads; the scratch cities run with the private city stopped; what an
+upgrade must hold to prove its measure; part 22's proof against the pack that
+lacks the rule; the gate of a delivery that holds both parts; and the texts that
+still spoke of the light install and of ADR 0019. Declined: that part 19 be live
+in a restart before the one that brings part 5. The named package and the pack's
+new default arrive in one system, and the delivery reads that candidate before it
+is activated (The order). Declined too: taking the seed's address and the table
+of beads out, which this plan has carried since it was written.
 
 One outside review, by a fresh reader given the spec, this plan, its build
 inputs, both spikes' logs and the code, read only

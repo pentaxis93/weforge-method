@@ -106,8 +106,8 @@ configuration.
 - **The city costs the operator less, in time, attention, and money**
   (2026-12-21). It was given as a choice among options, with no further reason.
 - **The operator's city moves to WeForge's hosting, and Babbie goes away once it
-  has moved** (2026-12-22, after this design was approved). Reason: all of
-  their work goes through their city, and a second machine would serve nothing.
+  has moved** (2026-12-22, after this design was approved). Reason: a second
+  machine beside the hosted city would serve nothing.
 
 ### Set by the Mayor and the liaison before this session
 
@@ -788,7 +788,10 @@ checked against the files, and two of its points did not hold.
 | Part 8 has no program on Babbie that would know the table | It has. Part 7's programs reach Babbie by the pin and the restart deploy, like every merge of the pack. What stands is the rest of the point: an older program that meets the table turns every autonomy setting off, so the line waits until a rollback's target knows it too |
 | The live half of Part 9 moves to a hosted city | It need not. The command compares scratch copies that the pin program already makes for a pinned city, a soft reload works there today, and Babbie's city changes its files most weeks |
 
-@@REVIEW@@
+`gpt-6.2-sol`, by the run's own record, read the amendment on 2026-12-22 with the
+other plans of the same re-cut. Two of its findings were on this one, and both are
+taken in the plan: who reads the factory's row on a hosted city, and where Part 9
+lands if Babbie has ended first.
 
 ## Answered from silence
 

@@ -1357,9 +1357,10 @@ part is built, as weforge-commons' `CONTRIBUTING.md` has it since 2026-12-22.
 3. **weforge-method: the program.** The fields, the renderer, the refusal,
    rendering at send time, the dated case's fittings, `asked`, and the
    sweep's guard, with the help, the reference, the tests, and the lines of
-   part 2's texts that name the fields. It waits on part 2. It makes `needs` and
-   `unclocked` one. Where what remains of factory-definition's city part has
-   not yet merged, the Mayor orders the two, since both edit `src/channel/`. Its programs reach the city by a deploy, which the Mayor
+   part 2's texts that name the fields. It waits on part 2. It makes `needs`
+   and `unclocked` one. Where what remains of factory-definition's city part
+   has not yet merged, the Mayor orders the two, since both edit
+   `src/channel/`. Its programs reach the city by a deploy, which the Mayor
    dispatches as `docs/delivery.md` has it. Done when it is merged and
    deployed, and a proposal sent in the city shows the first screen.
 4. **The city's own files.** The Mayor's, after part 2 is delivered. Done
@@ -1417,8 +1418,9 @@ The designer checked each finding against the live files before deciding it.
    suspend an order, which is a change to the city's configuration:
    confirmed and taken, and then changed by the liaison at approval: nothing
    is suspended while an act waits, and what it must not cross is settled
-   when it starts. That no command lists the sessions a person works in: confirmed and
-   taken, the act lists what it can read and the mark is unverified. That
+   when it starts. That no command lists the sessions a person works in:
+   confirmed and taken, the act lists what it can read and the mark is
+   unverified. That
    many acts are steps at a site and no script: confirmed and taken, the
    rules are split. That the act's notice may not wake the liaison in five
    minutes: declined. The broadcast, its notify, and its five minutes are

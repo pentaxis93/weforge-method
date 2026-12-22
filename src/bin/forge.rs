@@ -59,6 +59,16 @@ enum Verb {
         /// Also bring the head into the repository as `refs/weforge/proposals/<id>/head`.
         #[arg(long)]
         fetch: bool,
+        /// Read again while the checks are pending, for this long at most:
+        /// `<n>`, `<n>s` or `<n>m`, 300 seconds when no duration is given.
+        #[arg(
+            long,
+            value_name = "DURATION",
+            num_args = 0..=1,
+            require_equals = true,
+            default_missing_value = "300s"
+        )]
+        wait: Option<String>,
     },
     /// What is written on a patch, oldest first, with whose each entry is.
     Comments {
@@ -167,6 +177,12 @@ fn dumps(value: &Value) -> String {
 }
 
 fn execute(cli: &Cli) -> Result<Value, ForgeError> {
+    let wait = match &cli.verb {
+        Verb::State {
+            wait: Some(text), ..
+        } => Some(forge::duration(text)?),
+        _ => None,
+    };
     let adapter = forge::open(Path::new(&cli.repo), cli.forge.as_deref())?;
     match &cli.verb {
         Verb::Propose {
@@ -189,7 +205,7 @@ fn execute(cli: &Cli) -> Result<Value, ForgeError> {
         Verb::DeleteRef { r#ref, lease } => adapter.delete_ref(r#ref, lease),
         Verb::Branches => adapter.branches(),
         Verb::DefaultBranch { owner } => adapter.default_branch(*owner),
-        Verb::State { id, fetch } => adapter.state(id, *fetch),
+        Verb::State { id, fetch, .. } => forge::state_waiting(adapter.as_ref(), id, wait, *fetch),
         Verb::Comments { id } => adapter.comments(id),
         Verb::Comment { id, body_file } => adapter.comment(id, body_file),
         Verb::Review {

@@ -9,6 +9,8 @@ use std::collections::HashMap;
 use std::ffi::{CStr, OsString};
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use regex::Regex;
 use serde_json::Value;
@@ -219,6 +221,46 @@ pub trait Adapter {
     fn comment(&self, id: &str, body_file: &str) -> Result<Value>;
     fn review(&self, id: &str, review: &Review) -> Result<Value>;
     fn reviews(&self, id: &str) -> Result<Value>;
+}
+
+/// The longest a waiting `state` sleeps between two readings.
+const POLL: Duration = Duration::from_secs(10);
+
+/// A wait's duration: `<n>` or `<n>s` seconds, or `<n>m` minutes.
+pub fn duration(text: &str) -> Result<Duration> {
+    let (number, scale) = match text.strip_suffix('m') {
+        Some(number) => (number, 60),
+        None => (text.strip_suffix('s').unwrap_or(text), 1),
+    };
+    number
+        .bytes()
+        .all(|b| b.is_ascii_digit())
+        .then(|| number.parse::<u64>().ok())
+        .flatten()
+        .and_then(|number| number.checked_mul(scale))
+        .map(Duration::from_secs)
+        .map_or_else(|| failed(format!("invalid duration: {text}")), Ok)
+}
+
+/// `state`, and with `wait`, read again while `ci` is `pending` and the time
+/// has not passed. The answer is the last reading's.
+pub fn state_waiting(
+    adapter: &dyn Adapter,
+    id: &str,
+    wait: Option<Duration>,
+    fetch: bool,
+) -> Result<Value> {
+    let started = Instant::now();
+    loop {
+        let state = adapter.state(id, fetch)?;
+        let left = wait.map_or(Duration::ZERO, |wait| {
+            wait.saturating_sub(started.elapsed())
+        });
+        if state["ci"] != "pending" || left.is_zero() {
+            return Ok(state);
+        }
+        thread::sleep(POLL.min(left));
+    }
 }
 
 /// The adapter of the forge `repo`'s project names, or `explicit` names.

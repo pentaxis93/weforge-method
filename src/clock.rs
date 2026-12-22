@@ -85,6 +85,26 @@ impl Utc {
             .map_err(|_| refuse("it is before the epoch"))
     }
 
+    /// Read an HTTP date, `Thu, 12 Nov 2026 00:52:41 GMT`.
+    pub fn parse_http_date(text: &str) -> Result<Utc, ClockError> {
+        const MONTHS: [&str; 12] = [
+            "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+        ];
+        let refuse = || ClockError(format!("not an HTTP date: {text:?}"));
+        let words: Vec<&str> = text.split_whitespace().collect();
+        let [weekday, day, month, year, time, "GMT"] = words[..] else {
+            return Err(refuse());
+        };
+        let month = MONTHS
+            .iter()
+            .position(|name| *name == month)
+            .ok_or_else(refuse)?;
+        if !weekday.ends_with(',') || day.len() != 2 {
+            return Err(refuse());
+        }
+        Utc::parse(&format!("{year}-{:02}-{day}T{time}Z", month + 1)).map_err(|_| refuse())
+    }
+
     /// The current instant: `WEFORGE_NOW` in `env` when it is set (a value
     /// that does not parse is an error, never the real clock), else the
     /// system clock.
@@ -175,4 +195,26 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
     };
     let year = year_of_era + era * 400;
     (if month <= 2 { year + 1 } else { year }, month, day)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_http_date_is_read() {
+        assert_eq!(
+            Utc::parse_http_date("Thu, 12 Nov 2026 00:52:41 GMT"),
+            Utc::parse("2026-11-12T00:52:41Z")
+        );
+        for bad in [
+            "",
+            "12 Nov 2026 00:52:41 GMT",
+            "Thu, 12 Now 2026 00:52:41 GMT",
+            "Thu, 12 Nov 2026 00:52:41 UTC",
+            "Thu, 31 Nov 2026 00:52:41 GMT",
+        ] {
+            assert!(Utc::parse_http_date(bad).is_err(), "{bad:?}");
+        }
+    }
 }

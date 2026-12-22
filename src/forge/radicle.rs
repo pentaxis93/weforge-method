@@ -613,19 +613,40 @@ impl Radicle {
         if !["open", "merged", "archived"].contains(&status.as_str()) {
             return failed(format!("unknown patch status: {status}"));
         }
+        let title = patch.get("title").cloned().unwrap_or(Value::Null);
+        // The description as last edited, of the revision that opened the
+        // patch: a later revision's says what that round changed.
+        let description = timeline
+            .iter()
+            .filter_map(Value::as_str)
+            .filter_map(|entry| revisions.get(entry))
+            .find(|revision| !revision.is_null())
+            .map(|first| {
+                let text = first["description"].as_str().unwrap_or_default();
+                edits_of(first.get("description"), 0, text).2
+            })
+            .unwrap_or_default();
         if status == "merged" {
             let commit = field(state, "commit")?.clone();
-            let author = state
+            let merged = state
                 .get("revision")
                 .and_then(Value::as_str)
-                .and_then(|merged| revisions.get(merged))
+                .and_then(|merged| revisions.get(merged));
+            let author = merged
                 .and_then(|revision| revision.get("author"))
                 .and_then(did_of);
+            let base = merged
+                .and_then(|revision| revision.get("base"))
+                .cloned()
+                .unwrap_or(Value::Null);
             let answer = json!({
                 "status": status,
                 "head": commit.clone(),
                 "merged_commit": commit,
                 "ci": "none",
+                "base": base,
+                "title": title,
+                "description": description,
             });
             return Ok((answer, author));
         }
@@ -647,6 +668,9 @@ impl Radicle {
             "head": field(latest, "oid")?.clone(),
             "merged_commit": Value::Null,
             "ci": "none",
+            "base": latest.get("base").cloned().unwrap_or(Value::Null),
+            "title": title,
+            "description": description,
         });
         Ok((answer, field(latest, "author").ok().and_then(did_of)))
     }

@@ -7,7 +7,7 @@
 //! token, askpass or git setting of a session's reaches one.
 
 use std::cell::Cell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
@@ -139,6 +139,166 @@ pub(crate) enum Answer {
         message: String,
         body: Value,
     },
+}
+
+/// A check still to report this long after the pull request's last update may
+/// not have started: until then `ci` is neither `pass` nor `none`.
+const SETTLING: i64 = 120;
+
+/// One reading of a pull request.
+#[derive(Debug, Clone)]
+// A reading keeps what GitHub says of the request, read or not.
+#[allow(dead_code)]
+pub(crate) struct Pull {
+    pub number: u64,
+    pub state: String,
+    pub merged: bool,
+    pub title: String,
+    pub body: String,
+    pub author_id: u64,
+    pub head_sha: String,
+    pub head_ref: String,
+    pub base_ref: String,
+    pub merge_commit_sha: Option<String>,
+    pub updated_at: Utc,
+    /// GitHub's time of the answer.
+    pub date: Utc,
+}
+
+impl Pull {
+    fn read(body: &Value, headers: &[(String, String)]) -> Result<Pull> {
+        let missing =
+            |name: &str| ForgeError::Failed(format!("GitHub's pull request has no {name}"));
+        let text = |value: &Value, name: &str| {
+            value
+                .as_str()
+                .map(String::from)
+                .ok_or_else(|| missing(name))
+        };
+        let date = headers
+            .iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case("date"))
+            .and_then(|(_, value)| Utc::parse_http_date(value).ok())
+            .ok_or_else(|| missing("Date header"))?;
+        let head_sha = text(&body["head"]["sha"], "head")?;
+        if !is_full_sha(&head_sha) {
+            return Err(missing("full head commit SHA"));
+        }
+        Ok(Pull {
+            number: body["number"].as_u64().ok_or_else(|| missing("number"))?,
+            state: text(&body["state"], "state")?,
+            merged: body["merged"].as_bool().ok_or_else(|| missing("merged"))?,
+            title: text(&body["title"], "title")?,
+            body: body["body"].as_str().unwrap_or_default().to_string(),
+            author_id: body["user"]["id"]
+                .as_u64()
+                .ok_or_else(|| missing("author"))?,
+            head_sha,
+            head_ref: text(&body["head"]["ref"], "head branch")?,
+            base_ref: text(&body["base"]["ref"], "base branch")?,
+            merge_commit_sha: body["merge_commit_sha"].as_str().map(String::from),
+            updated_at: Utc::parse(body["updated_at"].as_str().unwrap_or_default())
+                .map_err(|_| missing("time of update"))?,
+            date,
+        })
+    }
+
+    /// The contract's status: a draft is open, and one closed without
+    /// merging is archived.
+    fn status(&self) -> Result<&'static str> {
+        match (self.merged, self.state.as_str()) {
+            (true, _) => Ok("merged"),
+            (false, "open") => Ok("open"),
+            (false, "closed") => Ok("archived"),
+            (false, other) => failed(format!("unknown pull request state: {other}")),
+        }
+    }
+}
+
+/// A pull request's number, from the identifier the contract carries.
+fn number_of(id: &str) -> Result<u64> {
+    match id.parse() {
+        Ok(number) if number > 0 && id.bytes().all(|b| b.is_ascii_digit()) => Ok(number),
+        _ => failed("a pull request number is required"),
+    }
+}
+
+/// The entries of every page of a list whose pages hold them under `name`, or
+/// are themselves arrays where `name` is none.
+fn entries<'a>(pages: &'a Value, name: Option<&'a str>) -> impl Iterator<Item = &'a Value> {
+    pages
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(move |page| match name {
+            Some(name) => page[name].as_array(),
+            None => page.as_array(),
+        })
+        .flatten()
+}
+
+/// Whether the checks GitHub Actions ran and the commit statuses, each the
+/// newest of its kind, hold a failure, something unfinished, or a success.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Checks {
+    fail: bool,
+    pending: bool,
+    pass: bool,
+}
+
+impl Checks {
+    fn of(runs: &Value, statuses: &Value) -> Checks {
+        let mut newest: BTreeMap<(u64, String), &Value> = BTreeMap::new();
+        for run in entries(runs, Some("workflow_runs")) {
+            let key = (
+                run["workflow_id"].as_u64().unwrap_or_default(),
+                run["event"].as_str().unwrap_or_default().to_string(),
+            );
+            let held = newest.entry(key).or_insert(run);
+            if order(run) > order(held) {
+                *held = run;
+            }
+        }
+        let mut checks = Checks::default();
+        for run in newest.values() {
+            if run["status"] != "completed" {
+                checks.pending = true;
+                continue;
+            }
+            match run["conclusion"].as_str().unwrap_or_default() {
+                "failure" | "timed_out" | "cancelled" | "startup_failure" | "action_required"
+                | "stale" => checks.fail = true,
+                "success" => checks.pass = true,
+                _ => {}
+            }
+        }
+        let mut newest: BTreeMap<&str, &Value> = BTreeMap::new();
+        for status in entries(statuses, None) {
+            let context = status["context"].as_str().unwrap_or_default();
+            let held = newest.entry(context).or_insert(status);
+            if order(status) > order(held) {
+                *held = status;
+            }
+        }
+        for status in newest.values() {
+            match status["state"].as_str().unwrap_or_default() {
+                "failure" | "error" => checks.fail = true,
+                "pending" => checks.pending = true,
+                "success" => checks.pass = true,
+                _ => {}
+            }
+        }
+        checks
+    }
+}
+
+/// What orders a run or a status among those of its kind: when it was made,
+/// then its number.
+fn order(value: &Value) -> (&str, u64) {
+    (
+        value["created_at"].as_str().unwrap_or_default(),
+        value["id"].as_u64().unwrap_or_default(),
+    )
 }
 
 /// A response with its status line and headers, apart from its body.
@@ -570,6 +730,113 @@ impl GitHub {
             .map(|(sha, _)| sha.to_string()))
     }
 
+    /// Read the pull request once.
+    pub(crate) fn pull(&self, number: u64) -> Result<Pull> {
+        let mut request = Request::new("GET", format!("{}/pulls/{number}", self.api_path));
+        request.include = true;
+        match self.api(&request)? {
+            Answer::Ok { body, headers } => Pull::read(&body, &headers),
+            Answer::Http { code, message, .. } => Err(http(code, &message)),
+        }
+    }
+
+    /// Whether the checkout holds the commit `name`.
+    fn holds(&self, name: &str) -> Result<bool> {
+        let args = [
+            "rev-parse".into(),
+            "--verify".into(),
+            "--quiet".into(),
+            format!("{name}^{{commit}}"),
+        ];
+        Ok(self.run("git", &args, &[1])?.status == 0)
+    }
+
+    /// The `ci` of `pull`'s head.
+    fn ci(&self, pull: &Pull) -> Result<&'static str> {
+        let head = &pull.head_sha;
+        let list = |path: String| {
+            let mut request = Request::new("GET", path);
+            request.paginate = true;
+            self.read(&request)
+        };
+        let runs = list(format!(
+            "{}/actions/runs?head_sha={head}&per_page=100",
+            self.api_path
+        ))?;
+        let statuses = list(format!(
+            "{}/commits/{head}/statuses?per_page=100",
+            self.api_path
+        ))?;
+        let checks = Checks::of(&runs, &statuses);
+        if checks.fail {
+            return Ok("fail");
+        }
+        if checks.pending {
+            return Ok("pending");
+        }
+        let workflows = self.read(&Request::new(
+            "GET",
+            format!("{}/actions/workflows?per_page=1", self.api_path),
+        ))?;
+        let Some(workflows) = workflows["total_count"].as_u64() else {
+            return failed("GitHub gives no count of the workflows");
+        };
+        if workflows > 0 && pull.date.since(pull.updated_at) < SETTLING {
+            return Ok("pending");
+        }
+        Ok(if checks.pass { "pass" } else { "none" })
+    }
+
+    /// Read the pull request once, bring its head into the checkout where it
+    /// is lacking or `fetch` asks for it, and give with it `state`'s whole
+    /// answer.
+    pub(crate) fn snapshot(&self, number: u64, fetch: bool) -> Result<(Pull, Value)> {
+        let pull = self.pull(number)?;
+        let status = pull.status()?;
+        let merged_commit = match status {
+            "merged" => match &pull.merge_commit_sha {
+                Some(commit) => Some(commit.clone()),
+                None => return failed("GitHub gives no commit for the merge"),
+            },
+            _ => None,
+        };
+        let (_, default_head) = self.default_head()?;
+        let head = &pull.head_sha;
+        let fetched = format!("refs/weforge/proposals/{number}/head");
+        if fetch || !self.holds(head)? {
+            self.reach(&[
+                "fetch".into(),
+                "--no-tags".into(),
+                self.address.clone(),
+                format!("+refs/pull/{number}/head:{fetched}"),
+            ])?;
+            if self.commit(&fetched)? != *head {
+                return failed(format!(
+                    "the head of pull request {number} moved while it was read; read it again"
+                ));
+            }
+        }
+        let other = match &merged_commit {
+            Some(commit) => format!("{commit}^1"),
+            None => default_head,
+        };
+        let base = self.git(&["merge-base", head, &other])?;
+        let mut state = json!({
+            "status": status,
+            "head": head,
+            "merged_commit": merged_commit,
+            "ci": self.ci(&pull)?,
+            "base": base,
+            "title": pull.title,
+            "description": pull.body,
+            "branch": pull.head_ref,
+        });
+        if fetch {
+            state["fetched"] = json!(fetched);
+        }
+        Ok((pull, state))
+    }
+
     fn push_ref_leased(&self, r: &str, lease: &str) -> Result<Value> {
         if !is_full_sha(lease) {
             return failed("a lease must be a full commit SHA");
@@ -620,8 +887,8 @@ impl Adapter for GitHub {
         Ok(json!({"branch": branch, "head": head}))
     }
 
-    fn state(&self, _id: &str, _fetch: bool) -> Result<Value> {
-        unbuilt("state")
+    fn state(&self, id: &str, fetch: bool) -> Result<Value> {
+        Ok(self.snapshot(number_of(id)?, fetch)?.1)
     }
 
     fn propose(&self, _proposal: &Proposal) -> Result<Value> {

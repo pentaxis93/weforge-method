@@ -8,7 +8,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use serde_json::{Value, json};
 use support::Harness;
@@ -250,6 +251,8 @@ impl Forge {
         .expect("the forge ran");
         let payload = serde_json::from_str(&result.stdout)
             .unwrap_or_else(|_| panic!("{:?} {:?}", result.stdout, result.stderr));
+        // The answers the run took are gone from the file.
+        self.answers = serde_json::from_str(&fs::read_to_string(&self.fixtures).unwrap()).unwrap();
         invariants(&self.h.calls());
         (result, payload)
     }
@@ -942,6 +945,672 @@ fn an_unbuilt_verb_says_so() {
             f.error(&args),
             format!("{verb} is not built yet for GitHub")
         );
+        assert!(f.argv("gh").is_empty());
+    }
+}
+
+// `state`, against a real repository standing in for GitHub: every call that
+// reaches GitHub is made on it, and `gh`'s answers are the captures.
+
+const PULL: &str = "repos/octo-owner/scratch/pulls/5";
+const UPDATED: &str = "2026-11-12T00:34:19Z";
+/// Long after [`UPDATED`].
+const LATER: &str = "Thu, 12 Nov 2026 00:52:41 GMT";
+
+fn real_git() -> PathBuf {
+    std::env::split_paths(&std::env::var_os("PATH").unwrap())
+        .map(|dir| dir.join("git"))
+        .find(|git| git.is_file())
+        .expect("git on PATH")
+}
+
+struct Real {
+    f: Forge,
+    remote: PathBuf,
+    work: PathBuf,
+    /// The calls that reached GitHub.
+    reached: PathBuf,
+}
+
+impl Real {
+    /// `main` on GitHub holds one commit, which the checkout has nothing of
+    /// yet, and the work tree that makes the history has it checked out.
+    fn new() -> Real {
+        let mut f = Forge::bare();
+        let root = f.root();
+        let remote = root.join("remote.git");
+        let work = root.join("work");
+        let reached = root.join("reached");
+        fs::remove_file(f.h.bin.join("git")).unwrap();
+        support::stand_in(
+            &f.h.bin.join("git"),
+            &format!(
+                r#"if [ "$1" = -c ] && [ "$2" = "credential.helper=" ]; then
+  shift {options}
+  echo "$*" >> '{reached}'
+  case "$1" in
+    fetch)
+      # A merge's commit lands once the merge was asked for.
+      if [ -e '{land}' ] && grep -q '"PUT"' '{calls}'; then
+        rm '{land}'
+        '{git}' -C '{remote}' update-ref refs/heads/main refs/heads/landed
+      fi ;;
+    ls-remote) [ -e '{hide}' ] && exit 0 ;;
+    push)
+      grep -c '"PATCH"' '{calls}' > '{patched}'
+      if [ -e '{mv}' ]; then
+        read -r ref commit < '{mv}'
+        rm '{mv}'
+        '{git}' -C '{remote}' update-ref "$ref" "$commit"
+      fi ;;
+  esac
+  n=$#; i=0
+  while [ $i -lt $n ]; do
+    a=$1; shift
+    [ "$a" = '{ADDRESS}' ] && a='{remote}'
+    set -- "$@" "$a"; i=$((i+1))
+  done
+fi
+exec '{git}' "$@"
+"#,
+                options = remote_options(),
+                reached = reached.display(),
+                hide = root.join("hide").display(),
+                calls = f.h.log.display(),
+                patched = root.join("patched").display(),
+                mv = root.join("move").display(),
+                land = root.join("land").display(),
+                remote = remote.display(),
+                git = real_git().display(),
+            ),
+        );
+        f.env.insert("HOME".into(), root.display().to_string());
+        fs::remove_dir(f.repo.join(".git")).unwrap();
+        fs::create_dir(&remote).unwrap();
+        fs::create_dir(&work).unwrap();
+        let world = Real {
+            f,
+            remote,
+            work,
+            reached,
+        };
+        world.git(&world.remote, &["init", "-q", "--bare", "-b", "main"]);
+        world.git(&world.work, &["init", "-q", "-b", "main"]);
+        world.git(&world.f.repo, &["init", "-q", "-b", "main"]);
+        world.git(&world.f.repo, &["config", "remote.origin.url", ADDRESS]);
+        world.commit("base");
+        world.publish("refs/heads/main");
+        world
+    }
+
+    fn git(&self, dir: &Path, args: &[&str]) -> String {
+        let out = Command::new(real_git())
+            .arg("-C")
+            .arg(dir)
+            .args(["-c", "user.name=Test", "-c", "user.email=test@example.com"])
+            .args(args)
+            .env("HOME", self.f.root())
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .output()
+            .expect("git runs");
+        assert!(out.status.success(), "git {args:?}: {out:?}");
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    /// A commit in the work tree that adds the file `name`.
+    fn commit(&self, name: &str) -> String {
+        fs::write(self.work.join(name), name).unwrap();
+        self.git(&self.work, &["add", name]);
+        self.git(&self.work, &["commit", "-q", "-m", name]);
+        self.head()
+    }
+
+    fn head(&self) -> String {
+        self.git(&self.work, &["rev-parse", "HEAD"])
+    }
+
+    fn publish(&self, r: &str) {
+        let spec = format!("+HEAD:{r}");
+        self.git(
+            &self.work,
+            &["push", "-q", self.remote.to_str().unwrap(), &spec],
+        );
+    }
+
+    /// A branch of one commit, proposed as pull request 5; `main` is checked
+    /// out again. Returns the base and the head.
+    fn proposed(&self) -> (String, String) {
+        let base = self.head();
+        self.git(&self.work, &["checkout", "-q", "-b", "trial-one"]);
+        let head = self.commit("change");
+        self.publish("refs/heads/trial-one");
+        self.publish("refs/pull/5/head");
+        self.git(&self.work, &["checkout", "-q", "main"]);
+        (base, head)
+    }
+
+    /// The answers of one reading of pull request 5.
+    fn reading(&mut self, reading: &Reading) {
+        let head = reading.pull["head"]["sha"].as_str().unwrap().to_string();
+        self.f.api(REPO, &fixture("repo.json"));
+        self.f.answer(
+            "gh",
+            &v!["api", "-X", "GET", PULL, "--include"],
+            &format!(
+                "HTTP/2.0 200 OK\r\nContent-Type: application/json\r\nDate: {}\r\n\r\n{}",
+                reading.date, reading.pull
+            ),
+        );
+        for (path, pages) in [
+            (
+                format!("{REPO}/actions/runs?head_sha={head}&per_page=100"),
+                &reading.runs,
+            ),
+            (
+                format!("{REPO}/commits/{head}/statuses?per_page=100"),
+                &reading.statuses,
+            ),
+        ] {
+            self.f.answer(
+                "gh",
+                &v!["api", "-X", "GET", path, "--paginate", "--slurp"],
+                &pages.to_string(),
+            );
+        }
+        self.f.api(
+            &format!("{REPO}/actions/workflows?per_page=1"),
+            &reading.workflows,
+        );
+    }
+
+    /// `state 5` of one reading.
+    fn state(&mut self, reading: &Reading) -> Value {
+        self.reading(reading);
+        self.f.ok(&["state", "5"])
+    }
+
+    fn reached(&self) -> Vec<String> {
+        fs::read_to_string(&self.reached)
+            .unwrap_or_default()
+            .lines()
+            .map(String::from)
+            .collect()
+    }
+}
+
+/// The number of words before the verb of a call that reaches GitHub.
+fn remote_options() -> usize {
+    remote(&[]).len()
+}
+
+/// What GitHub answers one reading of a pull request.
+struct Reading {
+    pull: Value,
+    date: String,
+    runs: Value,
+    statuses: Value,
+    workflows: String,
+}
+
+fn json_fixture(name: &str) -> Value {
+    serde_json::from_str(&fixture(name)).unwrap()
+}
+
+/// The pull request of the capture `name`, at `head`. A capture of
+/// owner-merge's keeps fewer fields, which are filled in.
+fn pull_of(name: &str, head: &str) -> Value {
+    let mut pull = json_fixture(name);
+    for (field, value) in [
+        ("title", json!("trial: the first change")),
+        ("body", json!("A first pull request.")),
+        ("updated_at", json!(UPDATED)),
+        ("user", json!({"login": "pentaxis93", "id": 13393192})),
+    ] {
+        if pull.get(field).is_none() {
+            pull[field] = value;
+        }
+    }
+    pull["number"] = json!(5);
+    pull["head"]["sha"] = json!(head);
+    pull
+}
+
+fn reading(pull: Value) -> Reading {
+    Reading {
+        pull,
+        date: LATER.into(),
+        runs: json!([json_fixture("runs-success.json")]),
+        statuses: json!([json_fixture("statuses-empty.json")]),
+        workflows: fixture("workflows.json"),
+    }
+}
+
+fn run_of(workflow: u64, status: &str, conclusion: Option<&str>, created: &str) -> Value {
+    json!({"id": workflow * 10, "workflow_id": workflow, "event": "pull_request",
+        "status": status, "conclusion": conclusion, "created_at": created})
+}
+
+fn runs(runs: &[Value]) -> Value {
+    json!([{"total_count": runs.len(), "workflow_runs": runs}])
+}
+
+fn status_of(context: &str, state: &str, created: &str) -> Value {
+    json!({"context": context, "state": state, "created_at": created})
+}
+
+/// The `ci` of an open pull request whose runs and statuses these are.
+fn ci_of(change: impl FnOnce(&mut Reading)) -> String {
+    let mut world = Real::new();
+    let (_, head) = world.proposed();
+    let mut reading = reading(pull_of("pull-open.json", &head));
+    change(&mut reading);
+    world.state(&reading)["ci"].as_str().unwrap().to_string()
+}
+
+#[test]
+fn state_maps_open_draft_merged_and_closed() {
+    for (name, status) in [
+        ("pull-open.json", "open"),
+        ("pull-draft.json", "open"),
+        ("pull-closed.json", "archived"),
+    ] {
+        let mut world = Real::new();
+        let (base, head) = world.proposed();
+        let state = world.state(&reading(pull_of(name, &head)));
+        assert_eq!(state["status"], status, "{name}");
+        assert_eq!(state["head"], head);
+        assert_eq!(state["base"], base);
+        assert_eq!(state["merged_commit"], Value::Null);
+        assert!(state.get("fetched").is_none());
+    }
+    let mut world = Real::new();
+    let (_, head) = world.proposed();
+    world.git(
+        &world.work,
+        &["merge", "-q", "--no-ff", "-m", "merge", &head],
+    );
+    world.publish("refs/heads/main");
+    let merged = world.head();
+    let mut pull = pull_of("pull-merged.json", &head);
+    pull["merge_commit_sha"] = json!(merged);
+    let state = world.state(&reading(pull));
+    assert_eq!(state["status"], "merged");
+    assert_eq!(state["merged_commit"], merged);
+}
+
+#[test]
+fn an_open_pull_requests_test_merge_is_never_reported() {
+    let mut world = Real::new();
+    let (_, head) = world.proposed();
+    let pull = pull_of("pull-open.json", &head);
+    assert!(pull["merge_commit_sha"].is_string());
+    assert_eq!(world.state(&reading(pull))["merged_commit"], Value::Null);
+}
+
+#[test]
+fn state_reports_the_merge_base_as_base() {
+    let mut world = Real::new();
+    let (base, head) = world.proposed();
+    world.commit("later");
+    world.publish("refs/heads/main");
+    let state = world.state(&reading(pull_of("pull-open.json", &head)));
+    assert_eq!(state["base"], base);
+}
+
+#[test]
+fn base_is_the_same_before_and_after_each_kind_of_merge() {
+    for (kind, name) in [
+        (
+            "rebase",
+            "pull-rebase-after-an-owner-commit-and-a-moved-target.json",
+        ),
+        ("merge", "pull-merge-commit-after-a-moved-target.json"),
+        ("squash", "pull-squash-of-the-factory-s-head.json"),
+    ] {
+        let mut world = Real::new();
+        let base = world.head();
+        world.git(&world.work, &["checkout", "-q", "-b", "trial-one"]);
+        let first = world.commit("first");
+        let head = world.commit("second");
+        world.publish("refs/pull/5/head");
+        world.git(&world.work, &["checkout", "-q", "main"]);
+        // The default branch moved before the merge.
+        world.commit("moved");
+        world.publish("refs/heads/main");
+        let open = world.state(&reading(pull_of("pull-open.json", &head)));
+        assert_eq!(open["base"], base, "{kind}");
+
+        match kind {
+            "rebase" => {
+                world.git(&world.work, &["cherry-pick", &first, &head]);
+            }
+            "merge" => {
+                world.git(
+                    &world.work,
+                    &["merge", "-q", "--no-ff", "-m", "merge", &head],
+                );
+            }
+            _ => {
+                world.git(&world.work, &["merge", "-q", "--squash", &head]);
+                world.git(&world.work, &["commit", "-q", "-m", "squash"]);
+            }
+        }
+        world.publish("refs/heads/main");
+        let mut pull = pull_of(name, &head);
+        pull["merge_commit_sha"] = json!(world.head());
+        let merged = world.state(&reading(pull));
+        assert_eq!(merged["status"], "merged", "{kind}");
+        assert_eq!(merged["base"], base, "{kind}");
+    }
+}
+
+#[test]
+fn state_reports_the_title_the_description_and_the_branch() {
+    let mut world = Real::new();
+    let (_, head) = world.proposed();
+    let pull = pull_of("pull-open.json", &head);
+    let state = world.state(&reading(pull.clone()));
+    assert_eq!(state["title"], "trial: the first change");
+    assert_eq!(
+        state["description"],
+        "A first pull request of the trial.\n\nIt has two paragraphs, in **Markdown**."
+    );
+    assert_eq!(state["branch"], "trial-one");
+    let mut empty = pull;
+    empty["body"] = Value::Null;
+    assert_eq!(world.state(&reading(empty))["description"], "");
+}
+
+#[test]
+fn fetch_brings_the_head_from_the_pull_request_s_ref() {
+    let mut world = Real::new();
+    let (_, head) = world.proposed();
+    for _ in 0..2 {
+        world.reading(&reading(pull_of("pull-open.json", &head)));
+        let state = world.f.ok(&["state", "5", "--fetch"]);
+        assert_eq!(state["fetched"], "refs/weforge/proposals/5/head");
+        assert_eq!(
+            world.git(
+                &world.f.repo,
+                &["rev-parse", "refs/weforge/proposals/5/head"]
+            ),
+            head
+        );
+    }
+    // Asked for, the head is fetched although the checkout holds it.
+    let fetched = world
+        .reached()
+        .iter()
+        .filter(|call| call.contains("refs/pull/5/head"))
+        .count();
+    assert_eq!(fetched, 2);
+}
+
+#[test]
+fn a_checkout_that_lacks_the_head_gets_it_without_fetch() {
+    let mut world = Real::new();
+    let (_, head) = world.proposed();
+    let state = world.state(&reading(pull_of("pull-open.json", &head)));
+    assert!(state.get("fetched").is_none());
+    world.git(&world.f.repo, &["cat-file", "-e", &head]);
+    // Held now, it is not fetched again.
+    world.state(&reading(pull_of("pull-open.json", &head)));
+    let fetched = world
+        .reached()
+        .iter()
+        .filter(|call| call.contains("refs/pull/5/head"))
+        .count();
+    assert_eq!(fetched, 1);
+
+    // After the merge, with the branch gone.
+    let mut world = Real::new();
+    let (_, head) = world.proposed();
+    world.git(&world.work, &["merge", "-q", "--squash", &head]);
+    world.git(&world.work, &["commit", "-q", "-m", "squash"]);
+    world.publish("refs/heads/main");
+    world.git(&world.remote, &["update-ref", "-d", "refs/heads/trial-one"]);
+    let mut pull = pull_of("pull-merged.json", &head);
+    pull["merge_commit_sha"] = json!(world.head());
+    assert_eq!(world.state(&reading(pull))["head"], head);
+}
+
+#[test]
+fn a_head_that_moved_under_the_reading_is_an_error() {
+    let mut world = Real::new();
+    let (_, head) = world.proposed();
+    world.git(&world.work, &["checkout", "-q", "trial-one"]);
+    world.commit("another");
+    world.publish("refs/pull/5/head");
+    world.reading(&reading(pull_of("pull-open.json", &head)));
+    assert_eq!(
+        world.f.error(&["state", "5"]),
+        "the head of pull request 5 moved while it was read; read it again"
+    );
+}
+
+#[test]
+fn ci_is_pending_while_a_run_is_queued_or_running() {
+    for line in fixture("runs-stages.txt").lines().take(2) {
+        let stage: Value = serde_json::from_str(line).unwrap();
+        let status = stage[0]["status"].as_str().unwrap().to_string();
+        let ci = ci_of(|r| {
+            r.runs = runs(&[
+                run_of(1, "completed", Some("success"), UPDATED),
+                run_of(2, &status, None, UPDATED),
+            ]);
+        });
+        assert_eq!(ci, "pending", "{status}");
+    }
+    let pending = ci_of(|r| r.statuses = json!([[status_of("deploy", "pending", UPDATED)]]));
+    assert_eq!(pending, "pending");
+}
+
+#[test]
+fn ci_fails_on_a_failed_timed_out_or_cancelled_run_or_a_failed_status() {
+    assert_eq!(
+        ci_of(|r| r.runs = json!([json_fixture("runs-failure.json")])),
+        "fail"
+    );
+    for conclusion in [
+        "failure",
+        "timed_out",
+        "cancelled",
+        "startup_failure",
+        "action_required",
+        "stale",
+    ] {
+        let ci = ci_of(|r| {
+            r.runs = runs(&[
+                run_of(1, "completed", Some(conclusion), UPDATED),
+                run_of(2, "queued", None, UPDATED),
+            ]);
+        });
+        assert_eq!(ci, "fail", "{conclusion}");
+    }
+    for state in ["failure", "error"] {
+        let ci = ci_of(|r| r.statuses = json!([[status_of("deploy", state, UPDATED)]]));
+        assert_eq!(ci, "fail", "{state}");
+    }
+}
+
+#[test]
+fn ci_passes_on_a_success() {
+    assert_eq!(ci_of(|_| {}), "pass");
+    let ci = ci_of(|r| {
+        r.runs = json!([json_fixture("runs-none.json")]);
+        r.statuses = json!([[status_of("deploy", "success", UPDATED)]]);
+    });
+    assert_eq!(ci, "pass");
+}
+
+#[test]
+fn skipped_runs_alone_are_none() {
+    let ci = ci_of(|r| {
+        r.runs = runs(&[
+            run_of(1, "completed", Some("skipped"), UPDATED),
+            run_of(2, "completed", Some("neutral"), UPDATED),
+        ]);
+    });
+    assert_eq!(ci, "none");
+}
+
+#[test]
+fn ci_is_none_with_no_workflow() {
+    let ci = ci_of(|r| {
+        r.runs = json!([json_fixture("runs-none.json")]);
+        r.workflows = fixture("workflows-none.json");
+        // No workflow, so there is nothing to wait for.
+        r.date = "Thu, 12 Nov 2026 00:34:20 GMT".into();
+    });
+    assert_eq!(ci, "none");
+}
+
+#[test]
+fn ci_is_neither_pass_nor_none_within_the_settling_time() {
+    // 119 and 121 seconds after UPDATED.
+    let within = "Thu, 12 Nov 2026 00:36:18 GMT";
+    let after = "Thu, 12 Nov 2026 00:36:20 GMT";
+    for (date, succeeded, nothing) in [(within, "pending", "pending"), (after, "pass", "none")] {
+        assert_eq!(ci_of(|r| r.date = date.into()), succeeded);
+        let ci = ci_of(|r| {
+            r.date = date.into();
+            r.runs = json!([json_fixture("runs-none.json")]);
+        });
+        assert_eq!(ci, nothing);
+    }
+}
+
+#[test]
+fn a_failure_is_read_within_the_settling_time() {
+    let ci = ci_of(|r| {
+        r.date = "Thu, 12 Nov 2026 00:34:20 GMT".into();
+        r.runs = json!([json_fixture("runs-failure.json")]);
+    });
+    assert_eq!(ci, "fail");
+}
+
+#[test]
+fn a_superseded_run_or_status_is_not_read() {
+    let ci = ci_of(|r| {
+        r.runs = runs(&[
+            run_of(1, "completed", Some("failure"), "2026-11-12T00:34:00Z"),
+            run_of(1, "completed", Some("success"), "2026-11-12T00:35:00Z"),
+        ]);
+        r.statuses = json!([[
+            status_of("deploy", "success", "2026-11-12T00:35:00Z"),
+            status_of("deploy", "failure", "2026-11-12T00:34:00Z"),
+        ]]);
+    });
+    assert_eq!(ci, "pass");
+}
+
+#[test]
+fn the_combined_status_is_never_read() {
+    let mut world = Real::new();
+    let (_, head) = world.proposed();
+    world.state(&reading(pull_of("pull-open.json", &head)));
+    for argv in world.f.argv("gh") {
+        let path = argv[3].split('?').next().unwrap();
+        assert!(!path.ends_with("/status"), "{path}");
+    }
+}
+
+#[test]
+fn a_failure_on_a_later_page_fails_ci() {
+    let ok = run_of(1, "completed", Some("success"), UPDATED);
+    for (second, expected) in [
+        (run_of(2, "completed", Some("failure"), UPDATED), "fail"),
+        (run_of(2, "in_progress", None, UPDATED), "pending"),
+    ] {
+        let ci = ci_of(|r| {
+            r.runs = json!([
+                {"total_count": 2, "workflow_runs": [ok]},
+                {"total_count": 2, "workflow_runs": [second]},
+            ]);
+        });
+        assert_eq!(ci, expected);
+    }
+    for (state, expected) in [("failure", "fail"), ("pending", "pending")] {
+        let ci = ci_of(|r| {
+            r.statuses = json!([
+                [status_of("one", "success", UPDATED)],
+                [status_of("two", state, UPDATED)],
+            ]);
+        });
+        assert_eq!(ci, expected);
+    }
+}
+
+/// An open pull request's reading with one run, pending or passed.
+fn waiting(head: &str, pending: bool) -> Reading {
+    let mut reading = reading(pull_of("pull-open.json", head));
+    if pending {
+        reading.runs = runs(&[run_of(1, "in_progress", None, UPDATED)]);
+    }
+    reading
+}
+
+fn readings(world: &Real) -> usize {
+    world
+        .f
+        .argv("gh")
+        .iter()
+        .filter(|argv| argv[3] == PULL)
+        .count()
+}
+
+#[test]
+fn wait_returns_when_ci_settles() {
+    let mut world = Real::new();
+    let (_, head) = world.proposed();
+    world.reading(&waiting(&head, true));
+    world.reading(&waiting(&head, false));
+    assert_eq!(world.f.ok(&["state", "5", "--wait=30s"])["ci"], "pass");
+    assert_eq!(readings(&world), 2);
+}
+
+#[test]
+fn wait_reports_pending_when_the_duration_passes() {
+    let mut world = Real::new();
+    let (_, head) = world.proposed();
+    for _ in 0..3 {
+        world.reading(&waiting(&head, true));
+    }
+    assert_eq!(world.f.ok(&["state", "5", "--wait=3s"])["ci"], "pending");
+    assert_eq!(readings(&world), 2);
+}
+
+#[test]
+fn a_bare_wait_is_not_read_as_a_duration() {
+    let mut world = Real::new();
+    let (_, head) = world.proposed();
+    world.reading(&waiting(&head, false));
+    assert_eq!(world.f.ok(&["state", "5", "--wait"])["ci"], "pass");
+}
+
+#[test]
+fn an_invalid_duration_is_an_error() {
+    for text in ["", "soon", "1h", "-1", "1.5s", "s"] {
+        let mut f = Forge::bare();
+        assert_eq!(
+            f.error(&["state", "5", &format!("--wait={text}")]),
+            format!("invalid duration: {text}")
+        );
+        assert!(f.calls().is_empty());
+    }
+}
+
+#[test]
+fn a_pull_request_id_must_be_a_number() {
+    for id in [
+        "abc",
+        "0",
+        "+5",
+        "5/merge",
+        "33dc1b7f45f58baa0f809156acb2c6cf745c73d0",
+    ] {
+        let mut f = Forge::new();
+        assert_eq!(f.error(&["state", id]), "a pull request number is required");
         assert!(f.argv("gh").is_empty());
     }
 }

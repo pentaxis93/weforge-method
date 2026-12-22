@@ -352,6 +352,17 @@ fn go(f: &mut Forge, args: &[String], env: &[(String, String)], repo: Repo) -> (
     f.run_forge(&args, &env, repo)
 }
 
+/// The fields `state` answered before `base`, `title` and `description` were
+/// added to it.
+fn today(payload: &Value) -> Value {
+    let mut today = payload.clone();
+    let fields = today.as_object_mut().expect("an answer");
+    for added in ["base", "title", "description"] {
+        assert!(fields.remove(added).is_some(), "no {added}: {payload}");
+    }
+    today
+}
+
 fn run_args(f: &mut Forge, args: &[&str]) -> (Output, Value) {
     f.run_forge(args, &[], Repo::Default)
 }
@@ -1073,7 +1084,7 @@ fn state_reports_merged_with_the_merged_commit() {
     let (result, payload) = run_args(&mut f, &["state", PATCH]);
     assert_eq!(result.status, 0, "{}", result.stderr);
     assert_eq!(
-        payload,
+        today(&payload),
         json!({"status": "merged", "head": BASE, "merged_commit": BASE, "ci": "none"})
     );
 }
@@ -1185,7 +1196,7 @@ fn state_reports_archived() {
     let (result, payload) = run_args(&mut f, &["state", PATCH]);
     assert_eq!(result.status, 0, "{}", result.stderr);
     assert_eq!(
-        payload,
+        today(&payload),
         json!({"status": "archived", "head": HEAD, "merged_commit": null, "ci": "none"})
     );
 }
@@ -1235,7 +1246,7 @@ fn a_merged_patch_s_head_is_the_merged_revision_s() {
     assert_eq!(result.status, 0, "{}", result.stderr);
     let merged = "f924f2bdc6788ded412fb9e440097f5ae92d2ac6";
     assert_eq!(
-        payload,
+        today(&payload),
         json!({"status": "merged", "head": merged, "merged_commit": merged, "ci": "none"})
     );
 }
@@ -1613,7 +1624,7 @@ fn a_squash_or_rebase_recorded_by_a_revision_reads_merged_at_it() {
         let (result, payload) = run_args(&mut f, &["state", PATCH]);
         assert_eq!(result.status, 0, "{name}: {}", result.stderr);
         assert_eq!(
-            payload,
+            today(&payload),
             json!({"status": "merged", "head": commit, "merged_commit": commit, "ci": "none"}),
             "{name}"
         );
@@ -3791,4 +3802,84 @@ fn push_ref_still_pushes_another_branch() {
     let (result, payload) = run_args(&mut f, &["push-ref", "refs/heads/side"]);
     assert_eq!(result.status, 0, "{payload}");
     assert_eq!(f.pushes().len(), 1);
+}
+
+fn described(revision: &mut Value, texts: &[&str]) {
+    revision["description"] = texts
+        .iter()
+        .enumerate()
+        .map(|(at, text)| json!({"author": AUTHOR, "timestamp": at, "body": text}))
+        .collect();
+}
+
+#[test]
+fn state_reports_the_revision_s_base_the_title_and_the_description() {
+    let later = "b".repeat(40);
+    for merged in [false, true] {
+        let mut obj = if merged {
+            merged_object()
+        } else {
+            patch_object()
+        };
+        // The description is the first revision's as last edited; the base is
+        // the head revision's.
+        described(&mut obj["revisions"][PATCH], &["As opened", "As edited"]);
+        described(&mut obj["revisions"][REVISION], &["Round two"]);
+        obj["revisions"][REVISION]["base"] = json!(later);
+        let mut f = Forge::new();
+        f.object_answer(Some(obj));
+        let (result, payload) = run_args(&mut f, &["state", PATCH]);
+        assert_eq!(result.status, 0, "{payload}");
+        assert_eq!(payload["base"], later);
+        assert_eq!(
+            payload["title"],
+            "Read the service enabled switch in method.toml"
+        );
+        assert_eq!(payload["description"], "As edited");
+    }
+}
+
+#[test]
+fn wait_on_radicle_returns_at_once() {
+    let mut f = Forge::new();
+    // One reading is answered; a second would be an unexpected command.
+    f.object_answer(None);
+    let (result, payload) = run_args(&mut f, &["state", PATCH, "--wait=30s"]);
+    assert_eq!(result.status, 0, "{payload}");
+    assert_eq!(payload["ci"], "none");
+}
+
+#[test]
+fn todays_callers_are_served_unchanged() {
+    let answers = |f: &mut Forge, args: &[&str], expected: Value| {
+        let (result, payload) = run_args(f, args);
+        assert_eq!(result.status, 0, "{args:?}: {payload}");
+        for (field, value) in expected.as_object().unwrap() {
+            assert_eq!(&payload[field], value, "{args:?}: {field}");
+        }
+    };
+    let mut f = Forge::new();
+    f.identity_answer();
+    answers(
+        &mut f,
+        &["default-branch"],
+        json!({"branch": "main", "head": BASE}),
+    );
+
+    let mut f = Forge::new();
+    f.object_answer(None);
+    answers(
+        &mut f,
+        &["state", PATCH],
+        json!({"status": "open", "head": HEAD, "merged_commit": null, "ci": "none"}),
+    );
+
+    let merged = json!({"status": "merged", "head": HEAD, "merged_commit": HEAD, "ci": "none"});
+    let mut f = Forge::new();
+    f.object_answer(Some(merged_object()));
+    answers(&mut f, &["state", PATCH], merged);
+
+    let mut f = Forge::new();
+    f.object_answer(Some(merged_object()));
+    answers(&mut f, &["merge", PATCH], json!({"merged_commit": HEAD}));
 }

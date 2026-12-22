@@ -3900,3 +3900,13 @@ fn propose_ignores_a_branch_on_radicle() {
     );
     assert_eq!(calls(&["--branch", "topic"]), without);
 }
+
+#[test]
+fn merge_of_another_head_is_refused_on_radicle() {
+    let mut f = Forge::new();
+    f.object_answer(None);
+    let (result, payload) = run_args(&mut f, &["merge", PATCH, "--head", OLD]);
+    assert_eq!(result.status, 3, "{payload}");
+    assert_eq!(payload, json!({"refused": "head-moved"}));
+    assert!(f.pushes().is_empty());
+}

@@ -121,6 +121,15 @@ impl Forge {
         env.insert("STUB_LOG".into(), h.log.display().to_string());
         env.insert("STUB_FIXTURE".into(), fixtures.display().to_string());
         env.insert("STUB_TOKEN".into(), TOKEN.into());
+        // A city whose owner set the merge line.
+        let city = root.join("settings-city");
+        fs::create_dir(&city).unwrap();
+        fs::write(
+            city.join("weforge.toml"),
+            "[autonomy]\nmerge = \"factory\"\n",
+        )
+        .unwrap();
+        env.insert("GC_CITY".into(), city.display().to_string());
         env.insert(
             "WEFORGE_GITHUB_SETTINGS".into(),
             settings.display().to_string(),
@@ -2109,5 +2118,544 @@ impl Real {
     fn move_before_push(&self, r: &str, commit: &str) {
         self.publish("refs/heads/kept");
         fs::write(self.f.root().join("move"), format!("{r} {commit}\n")).unwrap();
+    }
+}
+
+// `merge` and `delete`.
+
+/// An open pull request 1 from `topic`, opened by the App, its checks passed.
+/// The commit GitHub will answer the merge with is on the stand-in already,
+/// under a ref of its own, until the merge is made.
+struct Merging {
+    world: Real,
+    base: String,
+    head: String,
+}
+
+impl Merging {
+    fn new() -> Merging {
+        let world = Real::new();
+        let (base, head) = world.change(BOT_EMAIL);
+        world.on_github(&head);
+        world.git(&world.remote, &["update-ref", "refs/pull/1/head", &head]);
+        Merging { world, base, head }
+    }
+
+    fn pull(&mut self, name: &str, author: u64) {
+        let head = self.head.clone();
+        let mut pull = pull_of(name, &head);
+        pull["number"] = json!(1);
+        pull["head"]["ref"] = json!("topic");
+        pull["user"]["id"] = json!(author);
+        self.world.f.answer(
+            "gh",
+            &v!["api", "-X", "GET", format!("{PULLS}/1"), "--include"],
+            &format!("HTTP/2.0 200 OK\r\nDate: {LATER}\r\n\r\n{pull}"),
+        );
+    }
+
+    /// The answers of the reading of an open pull request by the App, with the
+    /// repository `repo` and these runs.
+    fn read(&mut self, repo: &str, runs: Value) {
+        self.read_as(repo, runs, BOT_ID);
+    }
+
+    fn read_as(&mut self, repo: &str, runs: Value, author: u64) {
+        // The snapshot's default branch, and the merge's.
+        for _ in 0..3 {
+            self.world.f.api(REPO, repo);
+        }
+        self.pull("pull-open.json", author);
+        let head = &self.head;
+        for (path, pages) in [
+            (
+                format!("{REPO}/actions/runs?head_sha={head}&per_page=100"),
+                runs,
+            ),
+            (
+                format!("{REPO}/commits/{head}/statuses?per_page=100"),
+                json!([[]]),
+            ),
+        ] {
+            self.world.f.answer(
+                "gh",
+                &v!["api", "-X", "GET", path, "--paginate", "--slurp"],
+                &pages.to_string(),
+            );
+        }
+        self.world.f.api(
+            &format!("{REPO}/actions/workflows?per_page=1"),
+            &fixture("workflows.json"),
+        );
+    }
+
+    fn passed(&mut self) {
+        self.read(
+            &fixture("repo.json"),
+            json!([json_fixture("runs-success.json")]),
+        );
+    }
+
+    fn merge_args(&self, method: &str) -> Vec<String> {
+        v![
+            "api",
+            "-X",
+            "PUT",
+            format!("{PULLS}/1/merge"),
+            "-f",
+            format!("merge_method={method}"),
+            "-f",
+            format!("sha={}", self.head)
+        ]
+    }
+
+    /// The commit GitHub's merge writes: the head's tree on the base, on the
+    /// default branch once the merge is asked for.
+    fn merged_commit(&mut self) -> String {
+        let tree = format!("{}^{{tree}}", self.head);
+        let commit = self.world.git(
+            &self.world.f.repo,
+            &["commit-tree", &tree, "-p", &self.base, "-m", "merged"],
+        );
+        self.lands(&commit);
+        commit
+    }
+
+    /// GitHub's default branch holds `commit` once the merge is asked for.
+    fn lands(&mut self, commit: &str) {
+        let spec = format!("+{commit}:refs/heads/landed");
+        let remote = self.world.remote.to_str().unwrap().to_string();
+        self.world
+            .git(&self.world.f.repo, &["push", "-q", &remote, &spec]);
+        self.world.land_after_put();
+    }
+
+    fn accepts(&mut self, method: &str) -> String {
+        let commit = self.merged_commit();
+        let mut answer = json_fixture("merge-rebase.json");
+        answer["sha"] = json!(commit);
+        let args = self.merge_args(method);
+        self.world.f.answer("gh", &args, &answer.to_string());
+        commit
+    }
+
+    fn refuses(&mut self, code: u16, message: &str) {
+        let args = self.merge_args("rebase");
+        self.world.f.api_refuses(&args, code, message);
+    }
+
+    fn merge(&mut self) -> (Output, Value) {
+        self.world.f.run(&["merge", "1"])
+    }
+
+    fn puts(&self) -> Vec<Vec<String>> {
+        self.world
+            .writes()
+            .into_iter()
+            .filter(|argv| argv[2] == "PUT")
+            .collect()
+    }
+}
+
+fn assert_merged(result: (Output, Value), commit: &str, deleted: bool) {
+    assert_eq!(result.0.status, 0, "{}", result.1);
+    assert_eq!(
+        result.1,
+        json!({"merged_commit": commit, "announced": true, "branch_deleted": deleted})
+    );
+}
+
+fn assert_refused_without_asking(world: &Merging, result: (Output, Value), reason: &str) {
+    assert_eq!(result.0.status, 3, "{}", result.1);
+    assert_eq!(result.1, json!({"refused": reason}));
+    assert!(world.puts().is_empty());
+}
+
+/// repo.json with these merge methods disallowed.
+fn repo_without(methods: &[&str]) -> String {
+    let mut repo = json_fixture("repo.json");
+    for method in methods {
+        repo[*method] = json!(false);
+    }
+    repo.to_string()
+}
+
+fn merges_by(disallowed: &[&str], method: &str) {
+    let mut m = Merging::new();
+    m.read(
+        &repo_without(disallowed),
+        json!([json_fixture("runs-success.json")]),
+    );
+    let commit = m.accepts(method);
+    m.world.activity(BOT_ID);
+    assert_merged(m.merge(), &commit, true);
+    assert_eq!(m.puts(), vec![m.merge_args(method)]);
+}
+
+#[test]
+fn merge_rebases_where_the_repository_allows_it() {
+    merges_by(&[], "rebase");
+}
+
+#[test]
+fn merge_uses_a_merge_commit_when_rebase_is_not_allowed() {
+    merges_by(&["allow_rebase_merge"], "merge");
+}
+
+#[test]
+fn merge_squashes_only_when_nothing_else_is_allowed() {
+    merges_by(&["allow_rebase_merge", "allow_merge_commit"], "squash");
+}
+
+#[test]
+fn merge_of_another_head_than_the_tested_is_refused_before_asking() {
+    let mut m = Merging::new();
+    m.passed();
+    let other = m.base.clone();
+    let result = m.world.f.run(&["merge", "1", "--head", &other]);
+    assert_refused_without_asking(&m, result, "head-moved");
+
+    let mut f = Forge::bare();
+    assert_eq!(
+        f.error(&["merge", "1", "--head", "abc"]),
+        "a full head commit SHA is required"
+    );
+}
+
+#[test]
+fn merge_refuses_pending_ci_without_asking_github() {
+    let mut m = Merging::new();
+    m.read(
+        &fixture("repo.json"),
+        runs(&[run_of(1, "queued", None, UPDATED)]),
+    );
+    let result = m.merge();
+    assert_refused_without_asking(&m, result, "ci-pending");
+}
+
+#[test]
+fn merge_refuses_failed_ci_without_asking_github() {
+    let mut m = Merging::new();
+    m.read(
+        &fixture("repo.json"),
+        json!([json_fixture("runs-failure.json")]),
+    );
+    let result = m.merge();
+    assert_refused_without_asking(&m, result, "ci-failed");
+}
+
+#[test]
+fn merge_refuses_target_moved_before_asking() {
+    let mut m = Merging::new();
+    m.world.commit("moved");
+    m.world.publish("refs/heads/main");
+    m.passed();
+    let result = m.merge();
+    assert_refused_without_asking(&m, result, "target-moved");
+}
+
+#[test]
+fn a_default_branch_at_a_commit_the_proposal_holds_is_not_moved() {
+    let mut m = Merging::new();
+    // The default branch advanced to the change's first commit, which the head
+    // holds.
+    let first = m.head.clone();
+    m.head = m.world.committed("second", BOT_EMAIL);
+    let head = m.head.clone();
+    m.world.on_github(&head);
+    m.world
+        .git(&m.world.remote, &["update-ref", "refs/pull/1/head", &head]);
+    m.world
+        .git(&m.world.remote, &["update-ref", "refs/heads/main", &first]);
+    m.base = first;
+    m.passed();
+    let commit = m.accepts("rebase");
+    m.world.activity(BOT_ID);
+    assert_merged(m.merge(), &commit, true);
+}
+
+#[test]
+fn a_moved_head_is_head_moved() {
+    let mut m = Merging::new();
+    m.passed();
+    let args = m.merge_args("rebase");
+    m.world.f.reply(
+        "gh",
+        &args,
+        &fixture("merge-head-modified.json"),
+        &fixture("merge-head-modified.err"),
+        1,
+    );
+    let (result, payload) = m.merge();
+    assert_eq!(
+        (result.status, payload),
+        (3, json!({"refused": "head-moved"}))
+    );
+}
+
+#[test]
+fn conflicts_are_target_moved() {
+    let mut m = Merging::new();
+    m.passed();
+    let args = m.merge_args("rebase");
+    m.world.f.reply(
+        "gh",
+        &args,
+        &fixture("merge-conflict.json"),
+        &fixture("merge-conflict.err"),
+        1,
+    );
+    let (result, payload) = m.merge();
+    assert_eq!(
+        (result.status, payload),
+        (3, json!({"refused": "target-moved"}))
+    );
+}
+
+#[test]
+fn a_draft_or_a_rule_is_blocked_with_githubs_message() {
+    let mut m = Merging::new();
+    m.passed();
+    let args = m.merge_args("rebase");
+    m.world.f.reply(
+        "gh",
+        &args,
+        &fixture("merge-draft.json"),
+        &fixture("merge-draft.err"),
+        1,
+    );
+    let (result, payload) = m.merge();
+    assert_eq!(result.status, 3);
+    assert_eq!(
+        payload,
+        json!({"refused": "blocked", "message": "Pull Request is still a draft"})
+    );
+
+    let mut m = Merging::new();
+    m.passed();
+    m.refuses(403, "Repository rule violations found");
+    // The repository is in the installation, so the refusal is the rule's.
+    m.world.f.installation(&["octo-owner/scratch"]);
+    let (result, payload) = m.merge();
+    assert_eq!(result.status, 3);
+    assert_eq!(
+        payload,
+        json!({"refused": "blocked", "message": "Repository rule violations found"})
+    );
+}
+
+#[test]
+fn the_tree_is_compared_with_the_returned_commit_not_the_tip() {
+    let mut m = Merging::new();
+    m.passed();
+    let commit = m.merged_commit();
+    // A later commit lands on the branch after the merge's.
+    let later = m.world.git(
+        &m.world.f.repo,
+        &[
+            "commit-tree",
+            &format!("{}^{{tree}}", m.base),
+            "-p",
+            &commit,
+            "-m",
+            "later",
+        ],
+    );
+    m.lands(&later);
+    let mut answer = json_fixture("merge-commit.json");
+    answer["sha"] = json!(commit);
+    let args = m.merge_args("rebase");
+    m.world.f.answer("gh", &args, &answer.to_string());
+    m.world.activity(BOT_ID);
+    assert_merged(m.merge(), &commit, true);
+}
+
+#[test]
+fn a_tree_that_differs_is_an_error_that_says_the_merge_stands() {
+    let mut m = Merging::new();
+    m.passed();
+    let commit = m.world.git(
+        &m.world.f.repo,
+        &[
+            "commit-tree",
+            &format!("{}^{{tree}}", m.base),
+            "-p",
+            &m.base,
+            "-m",
+            "another tree",
+        ],
+    );
+    m.lands(&commit);
+    let mut answer = json_fixture("merge-rebase.json");
+    answer["sha"] = json!(commit);
+    let args = m.merge_args("rebase");
+    m.world.f.answer("gh", &args, &answer.to_string());
+    let (result, payload) = m.merge();
+    assert_eq!(result.status, 1);
+    assert_eq!(
+        payload["error"],
+        format!(
+            "GitHub merged 1 as {commit} onto a default branch that moved: its tree differs from the tested tree; the merge stands"
+        )
+    );
+    assert_eq!(m.world.branch("refs/heads/topic"), m.head);
+}
+
+#[test]
+fn an_already_merged_pull_request_is_reported_without_a_call() {
+    let mut m = Merging::new();
+    let commit = m.merged_commit();
+    m.world
+        .git(&m.world.remote, &["update-ref", "refs/heads/main", &commit]);
+    m.world.repository();
+    let head = m.head.clone();
+    let mut pull = pull_of("pull-merged.json", &head);
+    pull["merge_commit_sha"] = json!(commit);
+    m.world.f.answer(
+        "gh",
+        &v!["api", "-X", "GET", format!("{PULLS}/1"), "--include"],
+        &format!("HTTP/2.0 200 OK\r\nDate: {LATER}\r\n\r\n{pull}"),
+    );
+    for path in [
+        format!("{REPO}/actions/runs?head_sha={head}&per_page=100"),
+        format!("{REPO}/commits/{head}/statuses?per_page=100"),
+    ] {
+        m.world.f.answer(
+            "gh",
+            &v!["api", "-X", "GET", path, "--paginate", "--slurp"],
+            "[]",
+        );
+    }
+    m.world.f.api(
+        &format!("{REPO}/actions/workflows?per_page=1"),
+        &fixture("workflows.json"),
+    );
+    // Merged is reported before any refusal, a stale `--head` among them.
+    let other = m.base.clone();
+    let (result, payload) = m.world.f.run(&["merge", "1", "--head", &other]);
+    assert_eq!(result.status, 0, "{payload}");
+    assert_eq!(payload, json!({"merged_commit": commit}));
+    assert!(m.puts().is_empty());
+}
+
+#[test]
+fn the_branch_is_deleted_under_a_lease_on_the_merged_head() {
+    let mut m = Merging::new();
+    m.passed();
+    let commit = m.accepts("rebase");
+    m.world.activity(BOT_ID);
+    assert_merged(m.merge(), &commit, true);
+    assert_eq!(m.world.branch("refs/heads/topic"), "");
+    assert_eq!(
+        m.world.pushes(),
+        vec![format!(
+            "push --force-with-lease=refs/heads/topic:{} {ADDRESS} :refs/heads/topic",
+            m.head
+        )]
+    );
+}
+
+#[test]
+fn a_branch_that_moved_or_cannot_be_deleted_is_reported_not_failed() {
+    let mut m = Merging::new();
+    m.passed();
+    let commit = m.accepts("rebase");
+    m.world.activity(BOT_ID);
+    let later = m.world.commit("later");
+    m.world.move_before_push("refs/heads/topic", &later);
+    assert_merged(m.merge(), &commit, false);
+    assert_eq!(m.world.branch("refs/heads/topic"), later);
+
+    // The activity that says whose the branch is cannot be read.
+    let mut m = Merging::new();
+    m.passed();
+    let commit = m.accepts("rebase");
+    assert_merged(m.merge(), &commit, false);
+    assert_eq!(m.world.branch("refs/heads/topic"), m.head);
+}
+
+#[test]
+fn the_branch_of_someone_else_s_pull_request_is_left() {
+    let mut m = Merging::new();
+    m.read_as(
+        &fixture("repo.json"),
+        json!([json_fixture("runs-success.json")]),
+        13393192,
+    );
+    let commit = m.accepts("rebase");
+    assert_merged(m.merge(), &commit, false);
+    assert!(m.world.pushes().is_empty());
+}
+
+#[test]
+fn a_branch_the_owner_made_again_at_the_merged_head_is_left() {
+    let mut m = Merging::new();
+    m.passed();
+    let commit = m.accepts("rebase");
+    m.world.activity(13393192);
+    assert_merged(m.merge(), &commit, false);
+    assert_eq!(m.world.branch("refs/heads/topic"), m.head);
+}
+
+#[test]
+fn the_merge_asks_for_the_head_whose_checks_it_read() {
+    let mut m = Merging::new();
+    m.passed();
+    let commit = m.accepts("rebase");
+    m.world.activity(BOT_ID);
+    let head = m.head.clone();
+    let result = m.world.f.run(&["merge", "1", "--head", &head]);
+    assert_merged(result, &commit, true);
+    assert_eq!(m.puts()[0].last().unwrap(), &format!("sha={head}"));
+    let readings = m
+        .world
+        .f
+        .argv("gh")
+        .iter()
+        .filter(|argv| argv[3] == format!("{PULLS}/1") && argv[2] == "GET")
+        .count();
+    assert_eq!(readings, 1);
+}
+
+fn closes(m: &mut Merging) -> Vec<String> {
+    let args = v![
+        "api",
+        "-X",
+        "PATCH",
+        format!("{PULLS}/1"),
+        "-f",
+        "state=closed"
+    ];
+    m.world.f.answer("gh", &args, &fixture("pull-closed.json"));
+    args
+}
+
+#[test]
+fn delete_closes_and_removes_the_branch() {
+    let mut m = Merging::new();
+    m.passed();
+    let close = closes(&mut m);
+    m.world.activity(BOT_ID);
+    assert_eq!(m.world.f.ok(&["delete", "1"]), json!({"announced": true}));
+    assert_eq!(m.world.writes(), vec![close]);
+    assert_eq!(m.world.branch("refs/heads/topic"), "");
+}
+
+#[test]
+fn delete_of_an_absent_branch_is_no_failure() {
+    let mut m = Merging::new();
+    m.passed();
+    closes(&mut m);
+    m.world.activity(BOT_ID);
+    m.world
+        .git(&m.world.remote, &["update-ref", "-d", "refs/heads/topic"]);
+    assert_eq!(m.world.f.ok(&["delete", "1"]), json!({"announced": true}));
+}
+
+impl Real {
+    /// The default branch moves to `landed` at the first fetch after a merge
+    /// is asked for.
+    fn land_after_put(&self) {
+        fs::write(self.f.root().join("land"), "").unwrap();
     }
 }

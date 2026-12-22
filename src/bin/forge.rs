@@ -107,6 +107,10 @@ enum Verb {
     /// `[autonomy] merge = "factory"`; refused `operator-merge` without it.
     Merge {
         id: String,
+        /// The head that was tested; refused `head-moved` where the proposal
+        /// has another.
+        #[arg(long)]
+        head: Option<String>,
         /// The city whose line is read, when GC_CITY does not name it.
         #[arg(long)]
         city: Option<PathBuf>,
@@ -187,6 +191,15 @@ fn execute(cli: &Cli) -> Result<Value, ForgeError> {
         } => Some(forge::duration(text)?),
         _ => None,
     };
+    if let Verb::Merge {
+        head: Some(head), ..
+    } = &cli.verb
+        && !forge::is_full_sha(head)
+    {
+        return Err(ForgeError::Failed(
+            "a full head commit SHA is required".into(),
+        ));
+    }
     let adapter = forge::open(Path::new(&cli.repo), cli.forge.as_deref())?;
     match &cli.verb {
         Verb::Propose {
@@ -229,7 +242,7 @@ fn execute(cli: &Cli) -> Result<Value, ForgeError> {
             },
         ),
         Verb::Reviews { id } => adapter.reviews(id),
-        Verb::Merge { id, .. } => adapter.merge(id),
+        Verb::Merge { id, head, .. } => adapter.merge(id, head.as_deref()),
         Verb::Delete { id } => adapter.delete(id),
     }
 }

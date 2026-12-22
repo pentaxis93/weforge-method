@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 
 use super::{
     Adapter, ForgeError, Proposal, Result, Review, check_ref, children_env, classify_push, failed,
-    field, is_full_sha, passwd, read_review_record, review_record,
+    field, is_full_sha, may_merge, passwd, read_review_record, review_record,
 };
 use crate::clock::Utc;
 use crate::process::{self, CommandError, Output};
@@ -1200,7 +1200,7 @@ impl Radicle {
         Ok(json!({"id": patch_id, "revision": head, "announced": self.announce()}))
     }
 
-    fn merge(&self, id: &str) -> Result<Value> {
+    fn merge(&self, id: &str, tested: Option<&str>) -> Result<Value> {
         let state = self.state(id)?;
         if state["status"] == "merged" {
             return Ok(json!({"merged_commit": state["merged_commit"]}));
@@ -1210,6 +1210,7 @@ impl Radicle {
                 state["status"].as_str().unwrap_or_default().to_string(),
             ));
         }
+        may_merge(&state, tested)?;
         let target = self.default_branch()?["branch"]
             .as_str()
             .unwrap_or_default()
@@ -1466,8 +1467,8 @@ impl Adapter for Radicle {
         )
     }
 
-    fn merge(&self, id: &str) -> Result<Value> {
-        self.merge(id)
+    fn merge(&self, id: &str, head: Option<&str>) -> Result<Value> {
+        self.merge(id, head)
     }
 
     fn delete(&self, id: &str) -> Result<Value> {

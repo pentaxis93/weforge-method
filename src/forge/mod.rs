@@ -84,7 +84,7 @@ pub fn check_ref(r: &str) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn is_full_sha(text: &str) -> bool {
+pub fn is_full_sha(text: &str) -> bool {
     text.len() == 40 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
@@ -215,7 +215,7 @@ pub trait Adapter {
     fn default_branch(&self, owner: bool) -> Result<Value>;
     fn state(&self, id: &str, fetch: bool) -> Result<Value>;
     fn propose(&self, proposal: &Proposal) -> Result<Value>;
-    fn merge(&self, id: &str) -> Result<Value>;
+    fn merge(&self, id: &str, head: Option<&str>) -> Result<Value>;
     fn delete(&self, id: &str) -> Result<Value>;
     fn push_ref(&self, r: &str, lease: Option<&str>) -> Result<Value>;
     fn delete_ref(&self, r: &str, lease: &str) -> Result<Value>;
@@ -263,6 +263,21 @@ pub fn state_waiting(
             return Ok(state);
         }
         thread::sleep(POLL.min(left));
+    }
+}
+
+/// Refuse a merge of the proposal `state` describes over a head that is not
+/// the tested `head`, where one is given, or over checks that are unfinished
+/// or failed.
+pub(crate) fn may_merge(state: &Value, head: Option<&str>) -> Result<()> {
+    let refused = |reason: &str| Err(ForgeError::Refused(reason.into()));
+    if head.is_some_and(|head| state["head"] != head) {
+        return refused("head-moved");
+    }
+    match state["ci"].as_str() {
+        Some("pending") => refused("ci-pending"),
+        Some("fail") => refused("ci-failed"),
+        _ => Ok(()),
     }
 }
 
@@ -333,6 +348,23 @@ mod tests {
     const HEAD: &str = "2ae389e3811eedf256bca64ee05e0a1265088fb5";
     const PRINT: &str = "8f36c9ebacffcc249fe6b063db97afa8b17afab3229289810b9388663db4c4d0";
     const FIXED: &str = "This is the factory's own review, made by a separate session of the factory, and not a second person's approval.";
+
+    #[test]
+    fn may_merge_refuses_another_head_and_pending_and_failed_checks() {
+        let state = |ci: &str| serde_json::json!({"head": HEAD, "ci": ci});
+        let refused = |reason: &str| Err(ForgeError::Refused(reason.into()));
+        for ci in ["pass", "none"] {
+            assert_eq!(may_merge(&state(ci), None), Ok(()));
+            assert_eq!(may_merge(&state(ci), Some(HEAD)), Ok(()));
+        }
+        assert_eq!(may_merge(&state("pending"), None), refused("ci-pending"));
+        assert_eq!(may_merge(&state("fail"), Some(HEAD)), refused("ci-failed"));
+        // The head is read first.
+        let other = "f".repeat(40);
+        for ci in ["pass", "pending", "fail"] {
+            assert_eq!(may_merge(&state(ci), Some(&other)), refused("head-moved"));
+        }
+    }
 
     #[test]
     fn the_record_carries_its_fixed_part_and_the_body() {

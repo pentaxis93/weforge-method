@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 
 use super::{
     Adapter, ForgeError, Proposal, Result, Review, check_ref, children_env, classify_push, failed,
-    is_full_sha, passwd,
+    is_full_sha, may_merge, passwd,
 };
 use crate::clock::Utc;
 use crate::github_settings::{self, Active, Settings};
@@ -706,7 +706,16 @@ impl GitHub {
     /// The default branch's name and head, fetched apart from the caller's
     /// branches.
     fn default_head(&self) -> Result<(String, String)> {
-        let repository = self.read(&Request::new("GET", self.api_path.clone()))?;
+        self.fetch_default(&self.repository()?)
+    }
+
+    /// The repository as GitHub describes it.
+    fn repository(&self) -> Result<Value> {
+        self.read(&Request::new("GET", self.api_path.clone()))
+    }
+
+    /// Fetch the default branch `repository` names.
+    fn fetch_default(&self, repository: &Value) -> Result<(String, String)> {
         let Some(branch) = repository["default_branch"].as_str() else {
             return failed("GitHub names no default branch");
         };
@@ -1058,6 +1067,56 @@ impl GitHub {
         Ok(submitted(number, head))
     }
 
+    /// Delete `r` from GitHub under git's lease on `lease`: true where this
+    /// deleted it, false where it was already absent. A ref that holds another
+    /// commit is a stale lease with it.
+    fn delete_leased(&self, r: &str, lease: &str) -> Result<bool> {
+        let args = [
+            "push".into(),
+            format!("--force-with-lease={r}:{lease}"),
+            self.address.clone(),
+            format!(":{r}"),
+        ];
+        let Err(error) = self.git_remote(&args)? else {
+            return Ok(true);
+        };
+        if !error.output.contains("stale info") {
+            self.refused_reach(&error)?;
+        }
+        match self.held(r)? {
+            None => Ok(false),
+            Some(held) if held != lease => Err(ForgeError::StaleLease(Some(held))),
+            Some(_) => Err(classify_push(error)),
+        }
+    }
+
+    /// Whether `pull`'s branch is one the factory opened and may delete: the
+    /// App's own pull request, from a branch the App made.
+    fn own_pull_branch(&self, pull: &Pull) -> Result<bool> {
+        Ok(pull.author_id == self.settings.bot_id
+            && pull.head_ref != pull.base_ref
+            && self.owns_branch(&pull.head_ref)?)
+    }
+
+    /// Delete the branch of the merged `pull`, under a lease on its head. True
+    /// where it is gone; false where it is not the App's, has moved or could
+    /// not be deleted, which is no failure of the merge.
+    fn delete_merged_branch(&self, pull: &Pull) -> bool {
+        let gone = || -> Result<bool> {
+            if !self.own_pull_branch(pull)? {
+                return Ok(false);
+            }
+            self.delete_leased(&format!("refs/heads/{}", pull.head_ref), &pull.head_sha)?;
+            Ok(true)
+        };
+        gone().unwrap_or(false)
+    }
+
+    /// The tree of `commit`.
+    fn tree(&self, commit: &str) -> Result<String> {
+        self.git(&["rev-parse", "--verify", &format!("{commit}^{{tree}}")])
+    }
+
     fn push_ref_leased(&self, r: &str, lease: &str) -> Result<Value> {
         if !is_full_sha(lease) {
             return failed("a lease must be a full commit SHA");
@@ -1166,12 +1225,90 @@ impl Adapter for GitHub {
         }
     }
 
-    fn merge(&self, _id: &str) -> Result<Value> {
-        unbuilt("merge")
+    fn merge(&self, id: &str, head: Option<&str>) -> Result<Value> {
+        let number = number_of(id)?;
+        let (pull, state) = self.snapshot(number, false)?;
+        let status = state["status"].as_str().unwrap_or_default();
+        if status == "merged" {
+            return Ok(json!({"merged_commit": state["merged_commit"]}));
+        }
+        if status != "open" {
+            return Err(ForgeError::Refused(status.into()));
+        }
+        may_merge(&state, head)?;
+        let repository = self.repository()?;
+        let (branch, default_head) = self.fetch_default(&repository)?;
+        if pull.base_ref != branch {
+            return failed(format!(
+                "pull request {number} targets {}, not the default branch {branch}",
+                pull.base_ref
+            ));
+        }
+        if state["base"] != default_head {
+            return Err(ForgeError::Refused("target-moved".into()));
+        }
+        let Some(method) = ["rebase", "merge", "squash"].into_iter().find(|method| {
+            let setting = match *method {
+                "rebase" => "allow_rebase_merge",
+                "merge" => "allow_merge_commit",
+                _ => "allow_squash_merge",
+            };
+            repository[setting] == true
+        }) else {
+            return failed("the repository allows no merge method");
+        };
+        let mut request = Request::new("PUT", format!("{}/pulls/{number}/merge", self.api_path));
+        request.fields = vec![
+            Field::Str("merge_method".into(), method.into()),
+            Field::Str("sha".into(), pull.head_sha.clone()),
+        ];
+        let merged = match self.api(&request)? {
+            Answer::Ok { body, .. } => match body["sha"].as_str() {
+                Some(sha) if is_full_sha(sha) => sha.to_string(),
+                _ => return failed("GitHub merged and named no commit"),
+            },
+            Answer::Http { code: 409, .. } => {
+                return Err(ForgeError::Refused("head-moved".into()));
+            }
+            Answer::Http {
+                code: 405, message, ..
+            } if message.to_lowercase().contains("merge conflicts") => {
+                return Err(ForgeError::Refused("target-moved".into()));
+            }
+            Answer::Http { message, .. } => {
+                return Err(ForgeError::RefusedWith {
+                    reason: "blocked".into(),
+                    message,
+                });
+            }
+        };
+        self.fetch_default(&repository)?;
+        if self.tree(&pull.head_sha)? != self.tree(&merged)? {
+            return failed(format!(
+                "GitHub merged {number} as {merged} onto a default branch that moved: its tree differs from the tested tree; the merge stands"
+            ));
+        }
+        let deleted = self.delete_merged_branch(&pull);
+        Ok(json!({"merged_commit": merged, "announced": true, "branch_deleted": deleted}))
     }
 
-    fn delete(&self, _id: &str) -> Result<Value> {
-        unbuilt("delete")
+    fn delete(&self, id: &str) -> Result<Value> {
+        let number = number_of(id)?;
+        let (pull, state) = self.snapshot(number, false)?;
+        if state["status"] == "open" {
+            let mut request = Request::new("PATCH", format!("{}/pulls/{number}", self.api_path));
+            request.fields = vec![Field::Str("state".into(), "closed".into())];
+            self.read(&request)?;
+        }
+        if self.own_pull_branch(&pull)? {
+            let r = format!("refs/heads/{}", pull.head_ref);
+            match self.delete_leased(&r, &pull.head_sha) {
+                // A branch that moved, or is gone, is no failure.
+                Ok(_) | Err(ForgeError::StaleLease(_)) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(json!({"announced": true}))
     }
 
     fn push_ref(&self, r: &str, lease: Option<&str>) -> Result<Value> {

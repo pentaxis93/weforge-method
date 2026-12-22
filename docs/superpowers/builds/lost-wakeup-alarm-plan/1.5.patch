@@ -1,6 +1,6 @@
 diff --git a/commands/lost/help.md b/commands/lost/help.md
 new file mode 100644
-index 0000000..c941806
+index 0000000..de69b3d
 --- /dev/null
 +++ b/commands/lost/help.md
 @@ -0,0 +1,63 @@
@@ -50,8 +50,8 @@ index 0000000..c941806
 +  `unheld` bead to whoever holds it, return any of them to `open`, or close it.
 +
 +An item is listed once it is older than the sweep's quiet limit:
-+`WEFORGE_WAKE_QUIET` where the environment sets it, or else what `city.toml`
-+gives the order `wake-sweep`, or else fifteen minutes.
++`WEFORGE_WAKE_QUIET` as `city.toml` gives it to the order `wake-sweep`, or else
++as the environment sets it, or else fifteen minutes.
 +With nothing to list it says so.
 +
 +`--json` prints one object: `letters`, each with `id`, `to`, `from`,
@@ -110,7 +110,7 @@ index 2b67b0c..4041ff5 100644
              let command = match command {
                  Asked::List { json } => Prompt::List { json },
 diff --git a/src/wake.rs b/src/wake.rs
-index 61426e1..824848d 100644
+index d4ae1f4..574801f 100644
 --- a/src/wake.rs
 +++ b/src/wake.rs
 @@ -31,6 +31,7 @@ mod lost;
@@ -122,7 +122,7 @@ index 61426e1..824848d 100644
  
  use crate::ORDER_MAIL_SENDER;
 diff --git a/src/wake/lost.rs b/src/wake/lost.rs
-index 65a9d6b..b8375c5 100644
+index 65a9d6b..373d10e 100644
 --- a/src/wake/lost.rs
 +++ b/src/wake/lost.rs
 @@ -1,20 +1,28 @@
@@ -178,7 +178,7 @@ index 65a9d6b..b8375c5 100644
  /// A bead whose wait names nothing that can be checked.
  #[derive(Debug, PartialEq)]
  pub(super) struct Wait<'a> {
-@@ -373,10 +391,176 @@ pub(super) fn age_words(seconds: u64) -> String {
+@@ -373,10 +391,181 @@ pub(super) fn age_words(seconds: u64) -> String {
      }
  }
  
@@ -271,27 +271,32 @@ index 65a9d6b..b8375c5 100644
 +    Ok(whole?)
 +}
 +
-+/// The sweep's own quiet limit: what this environment sets, or what the city's
-+/// file gives the sweep's order, which no caller's environment carries, or the
-+/// sweep's default.
++/// The sweep's own quiet limit: what the city's file gives the sweep's order,
++/// which no caller's environment carries, or what this environment sets, or the
++/// sweep's default. As Gas City applies them, each override of the city's order
++/// that sets it replaces the one before; one for a rig's order is another's.
 +fn limit_of(wake: &Wake<'_>) -> Result<u64, String> {
-+    let set = std::fs::read_to_string(wake.city.join("city.toml"))
++    let city = std::fs::read_to_string(wake.city.join("city.toml"))
 +        .ok()
 +        .and_then(|text| text.parse::<toml::Table>().ok())
-+        .and_then(|city| {
-+            city.get("orders")?
-+                .get("overrides")?
-+                .as_array()?
-+                .iter()
-+                .find(|order| order.get("name").and_then(toml::Value::as_str) == Some(ORDER))?
-+                .get("env")?
-+                .get(QUIET)?
-+                .as_str()
-+                .map(str::to_owned)
-+        });
++        .unwrap_or_default();
++    let set = city
++        .get("orders")
++        .and_then(|orders| orders.get("overrides")?.as_array())
++        .into_iter()
++        .flatten()
++        .filter(|order| order.get("name").and_then(toml::Value::as_str) == Some(ORDER))
++        .filter(|order| {
++            matches!(
++                order.get("rig").map(toml::Value::as_str),
++                None | Some(Some("" | "*"))
++            )
++        })
++        .filter_map(|order| order.get("env")?.get(QUIET)?.as_str())
++        .next_back();
 +    let mut env = wake.env.clone();
 +    if let Some(set) = set {
-+        env.entry(QUIET.into()).or_insert_with(|| set.into());
++        env.insert(QUIET.into(), set.into());
 +    }
 +    quiet_limit(&env)
 +}
@@ -359,10 +364,10 @@ index 65a9d6b..b8375c5 100644
  
 diff --git a/tests/lost.rs b/tests/lost.rs
 new file mode 100644
-index 0000000..511f4b1
+index 0000000..00a0c59
 --- /dev/null
 +++ b/tests/lost.rs
-@@ -0,0 +1,327 @@
+@@ -0,0 +1,330 @@
 +//! `gc weforge-method lost` lists the mail no session will take and the waits
 +//! that name nothing. Each scenario runs the program, `weforge-wake lost`, with
 +//! the test double linked as `gc` and a temporary city. The judgment itself is
@@ -644,7 +649,10 @@ index 0000000..511f4b1
 +    let t = standing();
 +    fs::write(
 +        t.city.join("city.toml"),
-+        "[[orders.overrides]]\nname = \"wake-sweep\"\n\
++        "[[orders.overrides]]\nname = \"wake-sweep\"\ninterval = \"4m\"\n\
++         [[orders.overrides]]\nname = \"wake-sweep\"\n\
++         [orders.overrides.env]\nWEFORGE_WAKE_QUIET = \"5m\"\n\
++         [[orders.overrides]]\nname = \"wake-sweep\"\n\
 +         [orders.overrides.env]\nWEFORGE_WAKE_QUIET = \"120m\"\n",
 +    )
 +    .unwrap();

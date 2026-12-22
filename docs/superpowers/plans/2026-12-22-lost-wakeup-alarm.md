@@ -177,7 +177,8 @@ counted as before.
 
 ### What the sweep costs
 
-- **Calls to the stores:** one fewer at every run. The two reads of the mail
+- **Calls to the stores:** one fewer at a run, but for the one read named
+  below, which no bead on the city would cause today. The two reads of the mail
   become one, and nothing else is added: the addresses, the deferred beads and
   every judgment come from rows already read. Timed on Babbie at a load of 17,
   the two reads took 0.31 s and 0.32 s, and the one read of every recipient's
@@ -249,13 +250,15 @@ bead with no readable date does. The command lists the items and exits 1.
 
 Two facts of a run outlast a case that fails after it learned them, beside those
 `Wake::case` keeps today: the addresses, so that the `sessions` case's failing
-second read hides no lost mail, and the hands a mail was filed for, or stands
-open for, so that a `hands` case failing afterward does not let a second go out.
+second read hides no lost mail, and the sessions the `sessions` and `hands`
+cases told of, so that either one failing afterward does not let a second mail
+of the same session go out.
 
 ### The holder
 
 - **Precedence.** A session is passed by where the `sessions` case told of it,
-  or where the `hands` case found it not started, quiet or gone at this run.
+  or where the `hands` case found it not started, quiet or gone at this run
+  (`State::told_here`).
   An alert of the `hands` case that is still open counts, since the condition
   stands and the Mayor holds its mail. A hand with no readable charge is still
   told of: that mail is about its charging, and the spec's tests ask for both.
@@ -292,8 +295,9 @@ as its present alias, the one a closed recipient had. Those closed sessions are 
 record is gone, or a read that fails, leaves the line without it. `--json`
 prints one object, `letters` and `waits`, each a list of objects with the same
 facts (its help gives the fields). The limit is the sweep's:
-`WEFORGE_WAKE_QUIET` in the caller's environment, or else what `city.toml` gives
-the order `wake-sweep`, or else fifteen minutes.
+what `city.toml`'s overrides give the city's order `wake-sweep`, the last that
+sets it, or else `WEFORGE_WAKE_QUIET` in the caller's environment, or else
+fifteen minutes.
 
 On the live stores the judgment finds, at 2026-12-22 01:00Z, 23 letters to 22
 recipients, the oldest of 40 days, among them replies to a worker's question,
@@ -308,8 +312,11 @@ On 2026-12-22, on the compute pool, from 5ed9f3c3:
 - `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass
   after each;
 - each task's new tests fail on the tree before it as its Order says;
-- the suites that touch the change pass after the first patch and after the last
-  (the counts are filled in from the run now under way);
+- `cargo test --lib --test wake --test prompt --test wait` passes after the
+  third patch (476 tests) and after the fourth (483);
+- the whole suite after the seventh passes 2,419 tests and fails 29, all of them
+  in `tests/city_move_*.rs`, and the same 29 fail on 5ed9f3c3 there, since the
+  pool has no `sqlite3`;
 - the changed restart command was run whole with stand-ins for `ssh`, `gc` and
   the deploy: the archive names the broadcast's own time, and the deploy follows
   where it works, where it fails, where the host cannot be reached and where the
@@ -501,18 +508,19 @@ oldest mail's ID and that mail's age. A mail counts by its own age, whatever
 the session has done since and whoever sent it.
 
 The case `holder-owed` follows `hands` with twenty seconds, outside `CORE`. It
-passes by a session in `state.reported` or in the new `state.told_hands` (not
-saved), where the `hands` case puts the ID of each session it finds not
-started, quiet or gone, and not of one it finds uncharged. `Wake::case` keeps
-that set where the `hands` case fails after filing a mail. The case leaves out
-a hand whose kind is `Kind::HandWithPerson`. The mail is case `holder-owed`,
-identity the session's alias, or else its ID, with the oldest mail's ID, so
-that a later mail left after the first is answered is told of again; `every:
-Some(SIX_HOURS)`. It names the alias, the rig, the change's slug where one is
-known and the age, and points to `gc mail inbox` and `gc session peek`; for a
-session with no alias, the rig, the template and `gc session list`. The slug is
-the end of a hand's alias, or what the bead's `weforge.publish.slug` says, and
-never a label, which may be any word.
+passes by a session in the new `State::told_here` (not saved), where the
+`sessions` case puts each it tells of, and the `hands` case each it finds not
+started, quiet or gone, and not one it finds uncharged, once the mail is filed
+or found open. `Wake::case` keeps that set where either case then fails.
+`state.reported`, which the `hands` case reads, is left as it is. The case
+leaves out a hand whose kind is `Kind::HandWithPerson`. The mail is case
+`holder-owed`, identity the session's alias, or else its ID, with the oldest
+mail's ID, so that a later mail left after the first is answered is told of
+again; `every: Some(SIX_HOURS)`. It names the alias, the rig, the change's slug
+where one is known and the age, and points to `gc mail inbox` and `gc session
+peek`; for a session with no alias, the rig, the template and `gc session
+list`. The slug is the end of a hand's alias, or what the bead's
+`weforge.publish.slug` says, and never a label, which may be any word.
 
 Tests: in the module, each state and each edge of the two limits, a session
 that holds nothing, and the standing two. In `tests/wake.rs`: a hand is told of
@@ -807,7 +815,10 @@ jq -rs --arg day "$D" '
 
 A run that never completed, one that failed or was cut off, is among the runs and
 not among the whole. Take a day once it is over, so that no run of it is still
-going. Gas City rotates the log about weekly: where the log's first event is
+going, and one on which no one ran the sweep by hand: a scheduled run that finds
+its lock held ends at once, having judged nothing, and would count as whole. Two
+scheduled runs do not meet, since a run is cut at four minutes and the next
+comes five after it began. Gas City rotates the log about weekly: where the log's first event is
 later than the day's start, read the newest archive before it, with `{ zcat
 .gc/events.jsonl.archive-<newest>.gz; cat .gc/events.jsonl; }` in place of the
 first `cat .gc/events.jsonl`.
@@ -863,8 +874,9 @@ its fix, and the task stays open until the case passes.
    passes where that archive ran without a fault, and `gc mail archive
    --all-recipients --from mayor --subject-prefix "<the subject to its colon>"
    --limit 1000 --dry-run`, run before any other archive of such notices,
-   matches nothing. Where the archive found no unread copy, since every session
-   had read it, say so and take the next restart too. `lost` alone would not
+   matches nothing. Its output names at
+   least one copy it archived then; where it found none unread, take the next
+   restart. `lost` alone would not
    show this: it gives no subject, and leaves out a copy whose session is still
    open.
 6. **Nothing acted.** The probe was not nudged, woken or reset by the sweep:
@@ -947,13 +959,14 @@ catalogue.
 
 ## The review's round
 
-The plan at c97e7300 was reviewed on 2026-12-22 by `gpt-6.2-sol` at high effort,
+The plan at 730f7af4 was reviewed on 2026-12-22 by `gpt-6.2-sol` at high effort,
 in Codex 0.177.1, read-only; the run's record shows that model and effort. The
 report is kept beside this plan as `2026-12-22-lost-wakeup-alarm-review.md`.
 Verdict: not approvable, with six blocking findings and eight should-fix. Each
 was checked against the live files or the live city before it was decided. No
 finding changes the spec's intent. The report's line numbers are those of the
-plan and patches it read.
+plan and patches it read. The commits named here are the branch's as it was
+merged; the reviewer read the same text before the branch was rebased.
 
 1. **Blocking: the read may miss ephemeral mail.** Checked, and it does not.
    The reviewer's sandbox could not reach the store. The live proof is now in
@@ -1002,32 +1015,53 @@ plan and patches it read.
     with 5. The library's record is named by its place, as the city's rule for
     every spec and plan has it; no book is named here.
 
-A second review, of the revision at 7d1b8ffa, was made the same day by the same
+A second review, of the revision at a2029ec7, was made the same day by the same
 model at the same effort, and its report is
 `2026-12-22-lost-wakeup-alarm-review-2.md`. It found findings 1, 3, 6, 9, 10 and
 13 settled and gave these on the rest, with three new:
 
 - **2.** The two logs are read as one group: taken. A run that finds the lock
-  held is not made a skip: Gas City starts no second run of an order while one
-  is open, so only a run by hand can meet the lock.
+  held is not made a skip. The scheduled runs cannot meet, by their timeout and
+  interval, so the measure is taken on days without a run by hand.
 - **4.** Taken: case 5 also needs what the archive said when it ran, and is read
   before another archive can hide it.
 - **5.** Taken in the account of the cost: where the `hands` case passes a
   hand's bead by, its comments are read once for each count of them, and kept.
-- **7.** Taken for the `hands` case: a hand is marked only once its mail was
-  filed or found open. The `sessions` case's own marks still go when it fails,
-  as they do today for the case after it. Such a run can send two mails of one
-  session, both true.
+- **7.** Taken: a session is marked once its mail was filed or found open, and
+  the marks of both cases outlast their failure.
 - **8.** Taken: the fragment has the record read before a nudge of any hand.
 - **11.** Taken in part: the archive is killed ten seconds after its minute. No
   bound goes around the ssh itself. What runs behind it is bounded, and a host
   that stops answering is dropped by its own timeouts.
-- **12.** Declined: the fixture answers the new read alone, so the red test of
-  Task 1.4 fails for the read and for the missing mail together. The judgment
-  has its own tests in the module.
+- **12.** Taken: the red test of Task 1.4 is answered for the old read too, and
+  fails for the missing mail alone.
 - **14.** The hand's slug is taken whole from its alias. A build's bead keeps
   `weforge.publish.slug`, which a program of the pack writes and which every
   other mail of the sweep reads.
 - **15.** Taken: the fragment gives the lookup for mail under a runtime name.
 - **16.** Taken: the command reads the limit the city gives the sweep.
 - **17.** Taken: each brief names the plan and the spec by path.
+
+A closing check of 3228f067 by the same model at the same effort is
+`2026-12-22-lost-wakeup-alarm-review-3.md`. Its verdict is still not
+approvable. It found 8 and 17 settled. The rest was answered as follows, in the
+text above and in the patches, and was not put to the reviewer again.
+
+- **Taken:** the measure's days without a run by hand (2); an archive that names
+  a copy it took (4); the cost's one exception stated (5); the marks of the
+  `sessions` case (7); valid rows for the red test (12); the lookup by the
+  mail's age and not by an empty inbox (15); and the city's overrides in their
+  order, before the caller's environment (16).
+- **Declined, for the Mayor to weigh:**
+  - **An open alert keeps its precedence (7).** While the Mayor holds an
+    unanswered mail that a hand is quiet or gone, a second mail about that
+    hand's inbox gives it nothing more to act on: its answer to the first is to
+    read the session. Once that alert is closed and the hand is no longer quiet,
+    unread mail is told of.
+  - **No bound around the workstation's ssh (11).** What runs behind it is
+    bounded, an unanswering host is dropped within forty seconds, and the two
+    ssh calls before it in the same command have no bound either. What is left
+    is a host that answers and does not start a shell, moments before that host
+    is restarted by hand.
+  - **The slug on a build's bead (14).** It only heads the mail, a program of
+    the pack writes it, and the sweep's other mails read it as it stands.

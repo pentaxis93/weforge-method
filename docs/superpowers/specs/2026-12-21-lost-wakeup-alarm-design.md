@@ -15,7 +15,7 @@ would have been theirs is marked so under Answered from silence. Reviewed on
 that model on every turn), read-only against the live repositories; its ten
 findings are answered under The outside review and the spec is revised to
 those answers, for the liaison's triage and approval. Approved by the liaison
-on 2026-12-22 (its mail of 00:06Z), read whole at 092f8949, with every
+on 2026-12-22 (its mail of 00:06Z), read whole at ed4e3cb7, with every
 finding's answer and every answer from silence standing and five changes,
 which are written into this text: restart notices are spent at their time,
 the operator's decision on the gates is recorded, `For the operator` states

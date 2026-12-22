@@ -46,7 +46,7 @@ index f0cd9c6..2087fe3 100644
         ' >deploy.log 2>&1 &
  
 diff --git a/template-fragments/weforge-method-mayor.template.md b/template-fragments/weforge-method-mayor.template.md
-index 4d43311..b26b8de 100644
+index 4d43311..a6c7116 100644
 --- a/template-fragments/weforge-method-mayor.template.md
 +++ b/template-fragments/weforge-method-mayor.template.md
 @@ -319,6 +319,33 @@ update, with the keys the command's help lists, never a bare `--assignee
@@ -57,15 +57,15 @@ index 4d43311..b26b8de 100644
 +  work, a hand or a pool's worker, is in no turn and has left mail unread for
 +  fifteen minutes: whatever was to wake it for the mail did not. Read what
 +  waits with `gc --city <city> mail inbox <alias>` and the session with
-+  `gc --city <city> session peek <alias>`. An inbox that shows none unread
-+  leaves out mail kept under the session's runtime name: take that name from
-+  `gc --city <city> session list --json` and read `gc --city <city> bd list
-+  --type message --status open --assignee <name>`. Before you nudge a hand,
++  `gc --city <city> session peek <alias>`. Where the inbox has no
++  unread mail as old as the wake says, the mail is kept under the session's
++  runtime name: take that name from `gc --city <city> session list --json` and
++  read `gc --city <city> bd list --type message --status open --assignee
++  <name>`. Before you nudge a hand,
 +  see that the record on its bead says it works alone: one with no record may
 +  be a person's, so write the record first. Then answer as for a quiet hand,
 +  one nudge. A session that has gone is a gone hand. A worker the mail names by
-+  its rig and role has no alias; `gc --city <city> session list`
-+  shows it.
++  its rig and role has no alias; `gc --city <city> session list` shows it.
 +- **Mail no session will take.** The wake says how many unread mails stand at
 +  addresses no open session answers for, most often a reply to a worker that
 +  has since drained. `gc --city <city> weforge-method lost` lists each. Read

@@ -37,6 +37,7 @@ pub use prompt::{Prompt, run as run_prompt};
 
 use crate::ORDER_MAIL_SENDER;
 use crate::capacity::pipeline::Stores;
+use crate::capacity::queue::{Facts, Named, Rows};
 use crate::capacity::{burn, card, queue, readings, table};
 use crate::channel::carrier;
 use crate::charge::{self, Phase, Works, hand_session, is_hand_alias, session_phase};
@@ -274,6 +275,11 @@ struct State {
     /// the boot's case reads as no answer. It is no state across runs.
     #[serde(skip)]
     unsessioned: Option<Vec<String>>,
+    /// The IDs of the beads of suspended hands that the hands' case judged in
+    /// this run by the waits they name, so that the dated case passes them by;
+    /// `None` where it was skipped. It is no state across runs.
+    #[serde(skip)]
+    judged: Option<HashSet<String>>,
     /// The sessions the sessions' case found in quarantine or failing to
     /// start in this run, by alias and in words; `None` where it was skipped.
     /// It is no state across runs.
@@ -406,6 +412,8 @@ enum HandCase {
     NotStarted,
     Quiet,
     Gone,
+    /// Suspended, with every wait its beads name met.
+    Waited,
     Uncharged,
 }
 
@@ -415,6 +423,7 @@ impl HandCase {
             Self::NotStarted => "hand-not-started",
             Self::Quiet => "hand-quiet",
             Self::Gone => "hand-gone",
+            Self::Waited => "hand-waited",
             Self::Uncharged => "hand-uncharged",
         }
     }
@@ -424,6 +433,7 @@ impl HandCase {
             Self::NotStarted => "has not started",
             Self::Quiet => "is quiet",
             Self::Gone => "is gone",
+            Self::Waited => "can be woken",
             Self::Uncharged => "has no charge's record the sweep can read",
         }
     }
@@ -1741,6 +1751,27 @@ impl Wake<'_> {
                 None => hands.push((alias, vec![bead])),
             }
         }
+        // A suspended hand is judged by the waits its claimed beads name, by
+        // the queue's rules over what the last run looked up.
+        let stores = next::queue_stores(sweep.beads()?);
+        let known = state.known.clone();
+        let since = BTreeMap::new();
+        let facts = Facts {
+            stores: &stores,
+            closed: false,
+            unreadable: &[],
+            sessions: Some(sessions),
+            known: &known,
+            since: &since,
+            quiet,
+            now,
+        };
+        let rows = Rows::new(&facts);
+        let claimed = |bead: &Value| {
+            matches!(text(bead, "status"), Some("in_progress" | "blocked"))
+                || text(bead, "started_at").is_some()
+        };
+        let mut judged = HashSet::new();
         let mut mailed = false;
         let mut told = HashSet::new();
         let mut unsessioned = Vec::new();
@@ -1759,13 +1790,31 @@ impl Wake<'_> {
                 continue;
             }
             let phase = session.map(|session| session_phase(text(session, "state")));
+            // What a suspended hand's waits make of it: nothing while one is
+            // not met. `None` for any other hand, and for one that names no
+            // wait, which is judged as any stopped hand is.
+            let waits = session
+                .filter(|session| session["state"] == "suspended")
+                .and_then(|_| {
+                    let named: Vec<(&str, Named)> = held
+                        .iter()
+                        .filter(|bead| claimed(bead))
+                        .filter_map(|bead| Some((text(bead, "id")?, rows.named(bead))))
+                        .filter(|(_, named)| *named != Named::No)
+                        .collect();
+                    if named.is_empty() {
+                        return None;
+                    }
+                    judged.extend(named.iter().map(|(id, _)| (*id).to_owned()));
+                    let unmet = named.iter().any(|(_, named)| *named == Named::Unmet);
+                    Some((!unmet).then_some(HandCase::Waited))
+                });
             // Each case is judged on each of the hand's beads, by the record
             // on that bead.
             for bead in held {
                 let id = text(bead, "id").ok_or("a hand's bead has no ID")?;
                 let record = cache.get(id).and_then(|read| read.record_for(alias));
-                let claimed = matches!(text(bead, "status"), Some("in_progress" | "blocked"))
-                    || text(bead, "started_at").is_some();
+                let claimed = claimed(bead);
                 let case = match (session, phase) {
                     // A starting session is neither gone nor unstarted.
                     (Some(_), Some(Phase::Starting)) => None,
@@ -1789,11 +1838,13 @@ impl Wake<'_> {
                         });
                         (record.is_some_and(|(alone, _)| alone)
                             && !prompted
-                            && !waits_on_store(bead, &open)
+                            && !waits_on_store(bead, &open, &rows)
                             && (now.since(active).max(0) as u64) > quiet)
                             .then_some(HandCase::Quiet)
                     }
-                    (Some(_), Some(Phase::Stopped)) if claimed => Some(HandCase::Gone),
+                    (Some(_), Some(Phase::Stopped)) if claimed => {
+                        waits.unwrap_or(Some(HandCase::Gone))
+                    }
                     (Some(_), _) => None,
                     (None, _) if claimed => Some(HandCase::Gone),
                     (None, _) => record
@@ -1893,6 +1944,7 @@ impl Wake<'_> {
         }
         state.charges = cache;
         state.unsessioned = Some(unsessioned);
+        state.judged = Some(judged);
         Ok(mailed)
     }
 
@@ -1947,7 +1999,15 @@ impl Wake<'_> {
     ) -> Result<bool, String> {
         let Who { alias, slug, rig } = who;
         let words = case.words();
-        let (subject, body) = if matches!(case, HandCase::Uncharged) {
+        let (subject, body) = if matches!(case, HandCase::Waited) {
+            (
+                format!("{slug}: a hand {words}"),
+                format!(
+                    "Hand {alias} {words}: what its bead waited for has happened.\nWake it with gc --city {} session wake {alias}.",
+                    self.city.display()
+                ),
+            )
+        } else if matches!(case, HandCase::Uncharged) {
             (
                 format!("{slug}: a hand has no readable charge"),
                 format!(
@@ -1961,7 +2021,7 @@ impl Wake<'_> {
                 format!(
                     "Hand {alias} {words}.\n{}Read gc --city {} session peek {alias}.",
                     if matches!(case, HandCase::Quiet) {
-                        "If it waits on something the store can check, record that as a blocking dependency of its bead, or, for a time, mark the bead blocked and give it a due date, and the sweep reads it as waiting.\n"
+                        "If it waits on something the store can check, record that on its bead, as a blocking dependency, with gc weforge-method wait --for, or, for a time, as a due date, and the sweep reads it as waiting.\n"
                     } else {
                         ""
                     },
@@ -2119,6 +2179,15 @@ impl Wake<'_> {
                 continue;
             };
             if run.now < at {
+                continue;
+            }
+            // A suspended hand's due date is one of the waits it names, which
+            // the hands' case has judged.
+            if state
+                .judged
+                .as_ref()
+                .is_some_and(|judged| text(bead, "id").is_some_and(|id| judged.contains(id)))
+            {
                 continue;
             }
             let Some(((store, rig), id)) =
@@ -3861,10 +3930,11 @@ fn standing_name(session: &Value) -> Option<&'static str> {
 }
 
 /// Whether a hand's bead waits on what the store records: its own status is
-/// blocked, or a bead among `open` blocks it. `gc bd list` gives each edge from
-/// the bead it lists; an external reference is never among `open`.
-fn waits_on_store(bead: &Value, open: &HashSet<&str>) -> bool {
-    bead["status"] == "blocked" || blocked_by(bead, open)
+/// blocked, a bead among `open` blocks it, or an entry of `weforge.wait.for` is
+/// not met or not read. `gc bd list` gives each edge from the bead it lists; an
+/// external reference is never among `open`.
+fn waits_on_store(bead: &Value, open: &HashSet<&str>, rows: &Rows) -> bool {
+    bead["status"] == "blocked" || blocked_by(bead, open) || rows.awaits(bead)
 }
 
 /// Whether a bead among `open` blocks `bead`.

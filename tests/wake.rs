@@ -1913,7 +1913,7 @@ fn record_comment(alias: &str, works: &str, at: &str) -> Value {
 }
 
 /// What the quiet case's mail says of a wait the sweep can read.
-const QUIET_WAITS: &str = "If it waits on something the store can check, record that as a blocking dependency of its bead, or, for a time, mark the bead blocked and give it a due date, and the sweep reads it as waiting.\n";
+const QUIET_WAITS: &str = "If it waits on something the store can check, record that on its bead, as a blocking dependency, with gc weforge-method wait --for, or, for a time, as a due date, and the sweep reads it as waiting.\n";
 
 // A sweep run answers only the calls this scenario permits. Repeated runs keep
 // the program's state, while giving each run a fresh strict command fixture.
@@ -2209,6 +2209,7 @@ impl SweepTest {
                 "hand-not-started" => "has not started",
                 "hand-quiet" => "is quiet",
                 "hand-gone" => "is gone",
+                "hand-waited" => "can be woken",
                 "step-blocked" => "is blocked",
                 "check-down" => "is down",
                 "hand-uncharged" => "has no charge's record the sweep can read",
@@ -2310,6 +2311,11 @@ impl SweepTest {
                 format!(
                     "{label} has stopped: {}.\nRead gc --city {} weforge-method capacity.",
                     self.stopped_why,
+                    self.t.city.display()
+                )
+            } else if case == "hand-waited" {
+                format!(
+                    "Hand weforge-method.loop-in-city-hand {words}: what its bead waited for has happened.\nWake it with gc --city {} session wake weforge-method.loop-in-city-hand.",
                     self.t.city.display()
                 )
             } else if case == "case-unwatched" {
@@ -3688,6 +3694,7 @@ fn a_dependency_closed_or_not_blocking_leaves_a_quiet_hand_quiet() {
 fn a_hand_waiting_on_a_dependency_whose_session_ended_is_gone() {
     let mut t = SweepTest::new();
     t.charge("in_progress");
+    t.session("drained", "2026-11-11T05:30:00Z");
     depends_on(&mut t, "blocks", "wf-word", "open");
 
     success(&t.run(Some("hand-gone")));
@@ -9350,5 +9357,293 @@ fn the_queues_mails_hold_no_store_id_title_or_figure() {
                 }
             }
         }
+    }
+}
+
+// A suspended hand that names its wait is waiting, and not gone.
+
+const WAITING_HAND: &str = "weforge-method.loop-in-city-hand";
+
+/// A hand that works alone, holds `wm-charge` and is suspended.
+fn suspended_hand(status: &str) -> SweepTest {
+    let mut t = SweepTest::new();
+    t.charge(status);
+    t.beads[0]["started_at"] = json!("2026-11-11T05:00:00Z");
+    t.session("suspended", "2026-11-11T05:30:00Z");
+    t
+}
+
+/// A blocking edge of `wm-charge` to the city's `on`, made at `made`.
+fn edge_to(t: &mut SweepTest, on: &str, made: &str) {
+    let edge = json!({"issue_id":"wm-charge", "depends_on_id":on, "type":"blocks",
+        "created_at":made, "created_by":"mayor", "metadata":"{}"});
+    match t.beads[0]["dependencies"].as_array_mut() {
+        Some(edges) => edges.push(edge),
+        None => t.beads[0]["dependencies"] = json!([edge]),
+    }
+}
+
+/// An open bead of the city, which `wm-charge` may wait for.
+fn open_city_bead(t: &mut SweepTest, id: &str) {
+    t.city_beads
+        .push(json!({"id":id, "status":"open", "assignee":"operator"}));
+}
+
+/// The keys of the mails of the hands and the dated cases that the runs sent.
+fn hand_and_date_mails(t: &SweepTest) -> Vec<String> {
+    t.told()
+        .into_iter()
+        .filter(|key| {
+            key.starts_with("weforge.wake.hand-") || key.starts_with("weforge.wake.check-due.")
+        })
+        .collect()
+}
+
+#[test]
+fn a_suspended_hand_with_a_wait_that_is_not_met_is_told_of_by_no_case() {
+    const LATER: &str = "2026-11-11T05:10:00Z";
+    let edge = |t: &mut SweepTest| {
+        open_city_bead(t, "wf-word");
+        edge_to(t, "wf-word", LATER);
+    };
+    let entry = |t: &mut SweepTest| {
+        t.beads[0]["metadata"]["weforge.wait.for"] = json!("wf-word:closed");
+        open_city_bead(t, "wf-word");
+    };
+    let unknown = |t: &mut SweepTest| {
+        t.beads[0]["metadata"]["weforge.wait.for"] = json!("wm-unread:closed");
+    };
+    let due = |t: &mut SweepTest| t.beads[0]["due_at"] = json!("2026-11-12T00:00:00Z");
+    let one_of_two = |t: &mut SweepTest| {
+        open_city_bead(t, "wf-word");
+        edge_to(t, "wf-gone", LATER);
+        edge_to(t, "wf-word", LATER);
+    };
+    // A second bead of the hand's that names no wait leaves it waiting: a
+    // suspended hand is told of once, by one case.
+    let second_bead = |t: &mut SweepTest| {
+        open_city_bead(t, "wf-word");
+        edge_to(t, "wf-word", LATER);
+        t.beads
+            .push(json!({"id":"wm-second", "status":"in_progress",
+            "assignee":WAITING_HAND, "comment_count":1}));
+        t.comments.push((
+            "wm-second".into(),
+            json!([record_comment(
+                WAITING_HAND,
+                "alone",
+                "2026-11-11T05:00:00Z"
+            )]),
+        ));
+    };
+    type Arrange = fn(&mut SweepTest);
+    let waits: [(&str, Arrange); 6] = [
+        ("an edge", edge),
+        ("an entry", entry),
+        ("an entry not read", unknown),
+        ("a date ahead", due),
+        ("one of two", one_of_two),
+        ("a second bead with no wait", second_bead),
+    ];
+    for (name, wait) in waits {
+        let mut t = suspended_hand("in_progress");
+        wait(&mut t);
+        for now in ["2026-11-11T06:00:00Z", "2026-11-11T06:05:00Z"] {
+            t.now = now.into();
+            success(&t.run(None));
+        }
+        assert!(t.sends().is_empty(), "{name}: {:?}", t.sends());
+    }
+}
+
+#[test]
+fn a_suspended_hand_whose_waits_are_met_is_told_once_while_its_mail_is_open() {
+    let mut t = suspended_hand("in_progress");
+    edge_to(&mut t, "wf-gone", "2026-11-11T05:10:00Z");
+    let output = t.run(Some("hand-waited"));
+    success(&output);
+    let key = wake_key("hand-waited", WAITING_HAND);
+    assert_eq!(t.told(), std::slice::from_ref(&key));
+    t.messages.push(json!({"metadata":{"mail.dedup_key": key}}));
+    t.now = "2026-11-11T07:00:00Z".into();
+    success(&t.run(None));
+    assert_eq!(t.told().len(), 1);
+}
+
+#[test]
+fn neither_the_offer_nor_the_overdue_mail_names_a_wake() {
+    for head in [false, true] {
+        let mut t = suspended_hand("in_progress");
+        t.next_told = false;
+        t.next_open("next-empty");
+        for case in ["next-offer", "next-overdue"] {
+            t.answer_next(case, json!({}));
+        }
+        edge_to(&mut t, "wf-gone", "2026-11-11T05:10:00Z");
+        if head {
+            t.beads[0]["metadata"]["weforge.stage"] = json!("expedite");
+        }
+        t.beads.push(fix_finding("wm-fix"));
+        success(&t.run(Some("hand-waited")));
+        t.messages
+            .push(json!({"metadata":{"mail.dedup_key": wake_key("hand-waited", WAITING_HAND)}}));
+        for now in ["2026-11-11T06:16:00Z", "2026-11-12T06:00:00Z"] {
+            t.now = now.into();
+            success(&t.run(None));
+        }
+        assert!(
+            next_sends(&t).len() >= 2,
+            "offered and overdue: {:?}",
+            next_sends(&t)
+        );
+        for send in t.sends() {
+            if dedup_of(&send).starts_with("weforge.wake.next-") {
+                let body = mail_body(&send);
+                assert!(body.contains("fixes, weforge-method · fixes"), "{body}");
+                assert!(!body.contains("wake"), "{head}: {body}");
+            }
+        }
+        let overdue = t
+            .sends()
+            .into_iter()
+            .find(|send| dedup_of(send).starts_with("weforge.wake.next-overdue."))
+            .unwrap();
+        assert!(
+            mail_body(&overdue).starts_with("Pieces ready for a day or more: 1,"),
+            "{overdue:?}"
+        );
+    }
+}
+
+#[test]
+fn a_date_and_an_entry_send_one_mail_when_both_are_met() {
+    for status in ["blocked", "in_progress"] {
+        for date_first in [true, false] {
+            let mut t = suspended_hand(status);
+            t.beads[0]["metadata"]["weforge.wait.for"] = json!("wm-on:closed");
+            let mut on = json!({"id":"wm-on", "status":"open", "assignee":"operator"});
+            t.beads[0]["due_at"] = json!(if date_first {
+                "2026-11-11T06:30:00Z"
+            } else {
+                "2026-11-11T08:00:00Z"
+            });
+            t.roots.push(closed_bead("wm-on", false));
+            if date_first {
+                t.beads.push(on.take());
+            }
+            for now in ["2026-11-11T06:00:00Z", "2026-11-11T07:00:00Z"] {
+                t.now = now.into();
+                success(&t.run(None));
+            }
+            assert!(
+                t.sends().is_empty(),
+                "{status} {date_first}: {:?}",
+                t.sends()
+            );
+            // The second of the two is met: the listing drops the bead, or the
+            // date passes.
+            t.beads.truncate(1);
+            if date_first {
+                // What the listing drops is read at this run and known at the
+                // next.
+                t.now = "2026-11-11T07:05:00Z".into();
+                success(&t.run(None));
+                t.now = "2026-11-11T07:10:00Z".into();
+            } else {
+                t.now = "2026-11-11T08:00:00Z".into();
+            }
+            success(&t.run(Some("hand-waited")));
+            assert_eq!(
+                hand_and_date_mails(&t),
+                [wake_key("hand-waited", WAITING_HAND)],
+                "{status} {date_first}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_date_is_called_where_the_hands_case_is_skipped_or_the_bead_is_no_suspended_hand_s() {
+    let past = "2026-11-11T05:45:00Z";
+    let mut t = suspended_hand("blocked");
+    t.beads[0]["due_at"] = json!(past);
+    t.replaced.push((
+        vec![
+            "bd",
+            "--rig",
+            "weforge-method",
+            "comments",
+            "wm-charge",
+            "--json",
+        ],
+        unavailable(),
+    ));
+    t.answer_tell("check-due", &format!("wm-charge {past}"));
+    let output = t.run(None);
+    assert!(
+        stdout(&output).contains("skipped: hands: "),
+        "{}",
+        stdout(&output)
+    );
+    assert_eq!(
+        hand_and_date_mails(&t),
+        [wake_key("check-due", &format!("wm-charge {past}"))]
+    );
+
+    let mut t = suspended_hand("blocked");
+    t.beads[0]["due_at"] = json!(past);
+    t.dated(false, "2026-11-11T00:00:00Z");
+    t.also.push("check-due".into());
+    success(&t.run(Some("hand-waited")));
+    let mut told = hand_and_date_mails(&t);
+    told.sort();
+    assert_eq!(
+        told,
+        [
+            wake_key("check-due", "wm-check 2026-11-11T00:00:00Z"),
+            wake_key("hand-waited", WAITING_HAND),
+        ]
+    );
+}
+
+#[test]
+fn a_suspended_hand_with_only_its_phase_s_edge_is_gone() {
+    // A plan's phase has an edge to the brainstorm before it, made with the
+    // phase and before any claim: no wait of the hand's.
+    let mut t = suspended_hand("in_progress");
+    open_city_bead(&mut t, "wf-brainstorm");
+    edge_to(&mut t, "wf-brainstorm", "2026-11-11T04:00:00Z");
+    success(&t.run(Some("hand-gone")));
+    assert_eq!(t.told(), [wake_key("hand-gone", WAITING_HAND)]);
+}
+
+#[test]
+fn a_hand_that_is_drained_or_has_no_session_is_gone_whatever_its_entry() {
+    for drained in [true, false] {
+        let mut t = suspended_hand("in_progress");
+        if drained {
+            t.session("drained", "2026-11-11T05:30:00Z");
+        } else {
+            t.sessions.clear();
+        }
+        t.beads[0]["metadata"]["weforge.wait.for"] = json!("wf-word:closed");
+        open_city_bead(&mut t, "wf-word");
+        success(&t.run(Some("hand-gone")));
+        assert_eq!(t.told(), [wake_key("hand-gone", WAITING_HAND)], "{drained}");
+    }
+}
+
+#[test]
+fn a_live_hand_with_an_entry_not_met_is_not_quiet() {
+    for (on, listed) in [("wf-word:closed", true), ("wm-unread:closed", false)] {
+        let mut t = SweepTest::new();
+        t.charge("in_progress");
+        t.session("active", "2026-11-11T05:30:00Z");
+        t.beads[0]["metadata"]["weforge.wait.for"] = json!(on);
+        if listed {
+            open_city_bead(&mut t, "wf-word");
+        }
+        success(&t.run(None));
+        assert!(t.sends().is_empty(), "{on}: {:?}", t.sends());
     }
 }

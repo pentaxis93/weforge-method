@@ -2230,3 +2230,29 @@ fn a_findings_class_label_names_no_change() {
     slugs.sort();
     assert_eq!(slugs, [None, Some("gazette".to_owned())]);
 }
+
+#[test]
+fn a_hand_waits_while_any_bead_of_its_names_a_wait_that_is_not_met() {
+    let hand = "weforge-method.s";
+    let claim = |id: &str, on: &str| {
+        bead(id)
+            .status("in_progress")
+            .assignee(hand)
+            .meta("weforge.wait.for", on)
+    };
+    let world = World::new([
+        claim("c-one", "c-off:closed"),
+        claim("c-two", "c-on:closed"),
+        bead("c-on"),
+        bead("c-off").status("closed"),
+    ])
+    .sessions([session(hand, "suspended")]);
+    let woken = |world: &World| {
+        pieces(world)
+            .iter()
+            .filter(|piece| piece.starts_with("wake"))
+            .count()
+    };
+    assert_eq!(woken(&world), 0);
+    assert_eq!(woken(&world.with([bead("c-on").status("closed")])), 2);
+}

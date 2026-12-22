@@ -8,7 +8,7 @@ use std::time::Instant;
 
 use serde_json::Value;
 
-use super::{LIAISON, MAYOR, Mail, State, Sweep, Wake, lost, need, text};
+use super::{Beads, LIAISON, MAYOR, Mail, State, Sweep, Wake, lost, need, text};
 use crate::capacity::card;
 use crate::capacity::pipeline::Stores;
 use crate::capacity::queue::{self, Ask, Asked, Facts, Kind, Known, NoAnswer, Piece, Queue, Rows};
@@ -45,25 +45,7 @@ impl Wake<'_> {
         // Without the sessions no hand is woken and every claim is live.
         let sessions = sweep.sessions().ok();
 
-        // Deferred beads are beads of their changes.
-        let mut stores = Stores {
-            city: beads.stores.city.clone(),
-            rigs: beads.stores.rigs.clone(),
-        };
-        for (name, rows) in &beads.deferred {
-            let scope = match name {
-                Some(name) => stores
-                    .rigs
-                    .iter_mut()
-                    .find(|(rig, _)| rig == name)
-                    .map(|(_, rows)| rows),
-                None => Some(&mut stores.city),
-            };
-            if let Some(scope) = scope {
-                scope.extend(rows.iter().cloned());
-            }
-        }
-
+        let stores = queue_stores(beads);
         let since: BTreeMap<String, Utc> = state
             .ready
             .iter()
@@ -363,6 +345,29 @@ impl Wake<'_> {
             _ => Err("gc bd list did not return beads".into()),
         }
     }
+}
+
+/// The sweep's listings as the queue reads them: deferred beads are beads of
+/// their changes.
+pub(super) fn queue_stores(beads: &Beads) -> Stores {
+    let mut stores = Stores {
+        city: beads.stores.city.clone(),
+        rigs: beads.stores.rigs.clone(),
+    };
+    for (name, rows) in &beads.deferred {
+        let scope = match name {
+            Some(name) => stores
+                .rigs
+                .iter_mut()
+                .find(|(rig, _)| rig == name)
+                .map(|(_, rows)| rows),
+            None => Some(&mut stores.city),
+        };
+        if let Some(scope) = scope {
+            scope.extend(rows.iter().cloned());
+        }
+    }
+    stores
 }
 
 /// Drop what was remembered and the listings now say otherwise, or nothing

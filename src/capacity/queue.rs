@@ -919,15 +919,21 @@ impl<'a> Rows<'a> {
             return Named::No;
         }
         let unmet = edges.iter().any(|on| self.edge(bead, on).is_some())
-            || match &order {
-                Ok(order) => order
-                    .iter()
-                    .flatten()
-                    .any(|entry| self.entry(entry).is_some()),
-                Err(_) => true,
-            }
+            || self.awaits(bead)
             || due.is_some_and(|due| due > self.facts.now);
         if unmet { Named::Unmet } else { Named::Met }
+    }
+
+    /// Whether an entry of `weforge.wait.for` on `bead` is not met, or not
+    /// read.
+    pub fn awaits(&self, bead: &Value) -> bool {
+        match wait::waits_for(bead) {
+            Ok(entries) => entries
+                .iter()
+                .flatten()
+                .any(|entry| self.entry(entry).is_some()),
+            Err(_) => true,
+        }
     }
 
     /// A suspended hand whose named wait is met. A bead whose proposal waits
@@ -936,16 +942,25 @@ impl<'a> Rows<'a> {
         let Some(sessions) = self.facts.sessions else {
             return;
         };
-        for bead in self.all() {
-            let Some(alias) = text(bead, "assignee").filter(|alias| is_hand_alias(alias)) else {
-                continue;
-            };
-            if !claimed(bead)
-                || Record::parse(bead).0.waits()
-                || hand_session(sessions, alias)
-                    .is_none_or(|session| session["state"] != "suspended")
-                || self.named(bead) != Named::Met
-            {
+        let held: Vec<(&str, &Value, Named)> = self
+            .all()
+            .filter_map(|bead| {
+                let alias = text(bead, "assignee").filter(|alias| is_hand_alias(alias))?;
+                let suspended = claimed(bead)
+                    && !Record::parse(bead).0.waits()
+                    && hand_session(sessions, alias)
+                        .is_some_and(|session| session["state"] == "suspended");
+                suspended.then(|| (alias, bead, self.named(bead)))
+            })
+            .collect();
+        // A hand waits while any wait that one of its beads names is not met.
+        let waiting: HashSet<&str> = held
+            .iter()
+            .filter(|(.., named)| *named == Named::Unmet)
+            .map(|(alias, ..)| *alias)
+            .collect();
+        for (alias, bead, named) in held {
+            if named != Named::Met || waiting.contains(alias) {
                 continue;
             }
             let id = text(bead, "id").unwrap_or_default();

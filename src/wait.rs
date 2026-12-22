@@ -561,7 +561,7 @@ fn order(args: &OrderArgs, env: &Env) -> Result<(), Stop> {
 /// What it takes to record an order that has passed its checks.
 pub struct Change {
     /// The beads to add a blocking edge to.
-    add: Vec<String>,
+    pub add: Vec<String>,
     /// The beads whose edge a replaced entry leaves.
     left: Vec<String>,
     /// The key's new value, where it differs from the one held.
@@ -578,19 +578,25 @@ pub struct Scopes<'a> {
 }
 
 impl<'a> Scopes<'a> {
+    /// The stores of the rigs that `rigs`, as `gc rig list --json` gives
+    /// them, lists.
+    pub fn new(env: &'a Env, here: &'a Path, city: PathBuf, rigs: Value) -> Self {
+        Scopes {
+            env,
+            here,
+            city,
+            rigs,
+            read: HashMap::new(),
+        }
+    }
+
     pub fn open(env: &'a Env, here: &'a Path, city: PathBuf) -> Result<Self, Stop> {
         let rigs = crate::rigs::listing_or(&city, || {
             let listed = gc(env, here, Some(&city), &argv!["rig", "list", "--json"])?;
             serde_json::from_str(&listed)
                 .map_err(|error| Stop::Failed(format!("gc rig list: {error}")))
         })?;
-        Ok(Scopes {
-            env,
-            here,
-            city,
-            rigs,
-            read: HashMap::new(),
-        })
+        Ok(Scopes::new(env, here, city, rigs))
     }
 
     /// The rig whose store holds `bead`, `None` for the city's.
@@ -643,10 +649,7 @@ impl<'a> Scopes<'a> {
             self.scope(&entry.bead)?;
         }
         let held = self.named(bead)?;
-        for entry in entries {
-            self.named(&entry.bead)?;
-        }
-        self.refuse_circle(bead, entries)?;
+        self.check_entries(Some(bead), entries)?;
 
         let edges = edges(&held);
         let linked = |id: &str| edges.iter().any(|(on, _)| on == id);
@@ -673,9 +676,41 @@ impl<'a> Scopes<'a> {
         Ok(Change { add, left, value })
     }
 
+    /// [`Scopes::check`] for a bead of the rig `rig` that is not made yet,
+    /// to which no chain can lead back.
+    pub fn check_new(&mut self, rig: &str, entries: &[Entry]) -> Result<Change, Stop> {
+        self.check_entries(None, entries)?;
+        let mut add = Vec::new();
+        for entry in entries {
+            if entry.until == Until::Closed
+                && !add.contains(&entry.bead)
+                && self.scope(&entry.bead)?.as_deref() == Some(rig)
+            {
+                add.push(entry.bead.clone());
+            }
+        }
+        Ok(Change {
+            add,
+            left: Vec::new(),
+            value: Some(order_value(entries)),
+        })
+    }
+
+    /// Each named bead is in a scope and its store returns it, and no chain
+    /// from one leads back to `bead`.
+    fn check_entries(&mut self, bead: Option<&str>, entries: &[Entry]) -> Result<(), Stop> {
+        for entry in entries {
+            self.scope(&entry.bead)?;
+        }
+        for entry in entries {
+            self.named(&entry.bead)?;
+        }
+        self.refuse_circle(bead, entries)
+    }
+
     /// Follow each named bead's entries and unmet edges, and refuse a way back
     /// to `bead`. A chain that cannot be read to its end is a failure.
-    fn refuse_circle(&mut self, bead: &str, entries: &[Entry]) -> Result<(), Stop> {
+    fn refuse_circle(&mut self, bead: Option<&str>, entries: &[Entry]) -> Result<(), Stop> {
         let mut seen = HashSet::new();
         let mut next: VecDeque<Vec<String>> = entries
             .iter()
@@ -684,11 +719,8 @@ impl<'a> Scopes<'a> {
             .collect();
         while let Some(chain) = next.pop_front() {
             let id = chain.last().expect("a chain holds a bead").clone();
-            let unread = |why: String| {
-                Stop::Failed(format!(
-                    "the chain from {bead} cannot be read at {id}: {why}"
-                ))
-            };
+            let unread =
+                |why: String| Stop::Failed(format!("the chain cannot be read at {id}: {why}"));
             let held = self.show(&id).map_err(|error| unread(error.to_string()))?;
             let order = waits_for(&held).map_err(|why| unread(format!("{FOR}: {why}")))?;
             let waited = order.into_iter().flatten().map(|entry| entry.bead).chain(
@@ -698,9 +730,9 @@ impl<'a> Scopes<'a> {
                     .map(|(on, _)| on),
             );
             for on in waited {
-                if on == bead {
+                if Some(on.as_str()) == bead {
                     return Err(Stop::Refused(format!(
-                        "{bead} would wait for itself, by way of {}",
+                        "{on} would wait for itself, by way of {}",
                         chain.join(", ")
                     )));
                 }

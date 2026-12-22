@@ -9,7 +9,10 @@ use std::process::{Command, Output};
 
 use serde_json::{Map, Value, json};
 use support::Harness;
-use weforge_method::derive::{Context, read_part, read_spec, render};
+use weforge_method::derive::{
+    Context, PartWait, Weight, read_orders, read_part, read_spec, render,
+};
+use weforge_method::wait::Until;
 
 const PLAN_PATH: &str = "docs/superpowers/plans/2026-11-11-loop-in-city.md";
 const SPEC_PATH: &str = "docs/superpowers/specs/2026-11-10-loop-in-city-design.md";
@@ -17,6 +20,7 @@ const PLAN: &str = include_str!("../docs/superpowers/plans/2026-11-11-loop-in-ci
 const SPEC: &str = include_str!("../docs/superpowers/specs/2026-11-10-loop-in-city-design.md");
 const FIXTURE_PLAN: &str = include_str!("fixtures/derive/plan.md");
 const FIXTURE_SPEC: &str = include_str!("fixtures/derive/spec.md");
+const ORDERED_PLAN: &str = include_str!("fixtures/derive/ordered-plan.md");
 const INVALID_PLAN: &str = include_str!("fixtures/derive/invalid-plan.md");
 
 /// loop-in-city: the command sees one city, a plan repository and a separate rig.
@@ -1209,4 +1213,494 @@ fn this_plans_part_8_reads_and_renders() {
         assert_eq!(bead["type"], "task");
         assert_eq!(bead["priority"], 2);
     }
+}
+
+// A part's place in its plan's order. The city's prefix is `ct`, the part's
+// rig's `al` and another rig's `be`.
+
+const ORDER: &str = "ct-6:merged al-7:closed be-2:closed";
+
+fn until(slug: Option<&str>, part: u32, until: Until) -> PartWait {
+    PartWait {
+        slug: slug.map(String::from),
+        part,
+        until,
+    }
+}
+
+#[test]
+fn both_lines_of_a_part_are_read() {
+    let part = read_part(ORDERED_PLAN, 8).unwrap();
+
+    assert_eq!(
+        part.waits_on,
+        Some(vec![
+            until(None, 6, Until::Merged),
+            until(None, 7, Until::Closed),
+            until(Some("other-change"), 2, Until::Closed),
+        ])
+    );
+    assert_eq!(part.weight, Some(Weight::Routine));
+    assert!(part.prose.contains("**Waits on:** Part 6 merged"));
+    assert!(part.prose.contains("**Weight:** routine"));
+    let orders = read_orders(ORDERED_PLAN).unwrap();
+    assert_eq!(orders[&7], Vec::new());
+    assert!(!orders.contains_key(&6), "{orders:?}");
+
+    let bare = read_part(FIXTURE_PLAN, 8).unwrap();
+    assert_eq!((bare.waits_on, bare.weight), (None, None));
+    // This change's own slug names a part of this plan.
+    let own = ORDERED_PLAN.replace("other-change Part 2", "loop-in-city Part 6");
+    assert_eq!(
+        read_part(&own, 8).unwrap().waits_on.unwrap()[2],
+        until(None, 6, Until::Closed)
+    );
+}
+
+#[test]
+fn the_queue_plan_s_first_part_is_read() {
+    let plan = include_str!("../docs/superpowers/plans/2026-12-22-workflow-deep-dive.md");
+
+    let part = read_part(plan, 1).unwrap();
+
+    assert_eq!(
+        part.waits_on,
+        Some(vec![until(Some("lost-wakeup-alarm"), 1, Until::Merged)])
+    );
+    assert_eq!(part.weight, Some(Weight::Complex));
+    read_orders(plan).unwrap();
+}
+
+#[test]
+fn a_line_in_any_other_form_is_refused() {
+    let waits = "**Waits on:** Part 6 merged, Part 7 closed,\nother-change Part 2 closed\n";
+    for wrong in [
+        "**Waits on:** Part 6\n",
+        "**Waits on:** Part 6 delivered\n",
+        "**Waits on:** Part six merged\n",
+        "**Waits on:** part 6 merged\n",
+        "**Waits on:** Part 6 merged and Part 7 closed\n",
+        "**Waits on:** Part 6 merged,\n",
+        "**Waits on:** Part 6 merged.\n",
+        "**Waits on:** nothing, Part 6 merged\n",
+        "**Waits on:**\n",
+        "**Waits on:** Part 6 merged, Part 6 merged\n",
+        "**Waits on:** Part 8 closed\n",
+        "**Waits on:** nothing\n**Waits on:** nothing\n",
+        "**Waits on:** nothing\n**Weight:** heavy\n",
+        "**Waits on:** nothing\n**Weight:**\n",
+        "**Waits on:** nothing\n**Weight:** complex\n",
+    ] {
+        let plan = ORDERED_PLAN.replace(waits, wrong);
+        assert_ne!(plan, ORDERED_PLAN);
+
+        assert!(read_part(&plan, 8).is_err(), "{wrong:?}");
+        assert!(read_orders(&plan).is_err(), "{wrong:?}");
+    }
+}
+
+#[test]
+fn a_plan_s_own_parts_are_checked_before_any_store_is_read() {
+    let unnamed = ORDERED_PLAN.replace("Part 6 merged,", "Part 5 merged,");
+    let circle = ORDERED_PLAN.replace("**Waits on:** nothing", "**Waits on:** Part 8 merged");
+    for (plan, names) in [(unnamed, "part 5"), (circle, "circle")] {
+        for extra in [&["--dry-run"][..], &[]] {
+            let mut f = CommandFixture::new();
+            fs::write(&f.plan, &plan).unwrap();
+            f.creation_answers();
+
+            let output = f.run(extra);
+
+            assert_eq!(output.status.code(), Some(2), "{output:?}");
+            let error = String::from_utf8_lossy(&output.stderr);
+            assert!(error.contains(names), "{error}");
+            assert!(f.h.calls().is_empty(), "{:?}", f.h.calls());
+        }
+    }
+}
+
+/// What the stores hold when a part of the ordered plan is derived.
+struct Held {
+    /// The part's own bead, where an earlier run made it.
+    part: Option<Value>,
+    /// The beads it has blocking edges to.
+    edges: Vec<&'static str>,
+    /// Whether the other change's part is made.
+    other: bool,
+}
+
+impl Default for Held {
+    fn default() -> Held {
+        Held {
+            part: None,
+            edges: Vec::new(),
+            other: true,
+        }
+    }
+}
+
+impl CommandFixture {
+    fn ordered(plan: &str, held: Held) -> Self {
+        let mut f = Self::new();
+        fs::write(&f.plan, plan).unwrap();
+        f.creation_answers();
+        f.replace_gc(
+            &["rig", "list", "--json"],
+            json!({"rigs": [
+                {"name": "town", "prefix": "ct", "hq": true, "path": f.city},
+                {"name": "weforge-commons", "prefix": "al", "path": f.rig},
+                {"name": "beta", "prefix": "be", "path": f.rig},
+            ]}),
+        );
+        let exists = held.part.is_some();
+        f.replace_gc(
+            &[
+                "bd",
+                "--rig",
+                "weforge-commons",
+                "list",
+                "--label",
+                "loop-in-city",
+                "--label",
+                "member:weforge-commons",
+                "-t",
+                "epic",
+                "--all",
+                "--json",
+            ],
+            json!(held.part.iter().collect::<Vec<_>>()),
+        );
+
+        // The parts that carry a number, in every scope, by their change.
+        let numbered = |id: &str, n: &str, parent: &str| json!({"id": id, "parent": parent, "metadata": {"weforge.plan.part": n}});
+        f.listing(
+            "loop-in-city",
+            [
+                json!([
+                    numbered("ct-6", "6", "change-epic"),
+                    // Another arc's bead that happens to hold the number.
+                    numbered("ct-60", "6", "elsewhere"),
+                ]),
+                json!([numbered("al-7", "7", "")]),
+                json!([]),
+            ],
+        );
+        f.gc(
+            &[
+                "bd",
+                "list",
+                "--label",
+                "other-change",
+                "-t",
+                "epic",
+                "--no-parent",
+                "--json",
+            ],
+            json!([{"id": "ct-other"}]),
+        );
+        let other = if held.other {
+            json!([numbered("be-2", "2", "")])
+        } else {
+            json!([])
+        };
+        f.listing("other-change", [json!([]), json!([]), other]);
+
+        f.shown(&[], "ct-6", &[]);
+        f.shown(&["--rig", "weforge-commons"], "al-7", &[]);
+        f.shown(&["--rig", "beta"], "be-2", &[]);
+        f.shown(&["--rig", "weforge-commons"], "al-8", &held.edges);
+
+        if !exists {
+            let prose = read_part(plan, 8)
+                .map(|part| part.prose)
+                .unwrap_or_default();
+            let mut args = vec!["--city".to_owned(), f.city.display().to_string()];
+            args.extend(
+                [
+                    "bd",
+                    "--rig",
+                    "weforge-commons",
+                    "create",
+                    "weforge-commons: carry the plan's text (loop-in-city)",
+                    "-t",
+                    "epic",
+                    "-l",
+                    "loop-in-city",
+                    "-l",
+                    "member:weforge-commons",
+                    "-p",
+                    "1",
+                    "-d",
+                ]
+                .map(str::to_owned),
+            );
+            args.push(prose);
+            args.extend([
+                "--metadata".to_owned(),
+                json!({"weforge.plan.part": "8", "weforge.plan.weight": "routine"}).to_string(),
+                "--silent".to_owned(),
+            ]);
+            f.answer("gc", args, json!({"stdout": "al-8\n"}));
+        }
+        for id in ["task-one", "task-two"] {
+            f.gc(
+                &[
+                    "bd",
+                    "--rig",
+                    "weforge-commons",
+                    "update",
+                    id,
+                    "--parent",
+                    "al-8",
+                ],
+                json!({}),
+            );
+        }
+        f
+    }
+
+    /// The `bd list` of a change's slug in the city's scope and in both rigs'.
+    fn listing(&mut self, slug: &str, rows: [Value; 3]) {
+        let scopes: [&[&str]; 3] = [&[], &["--rig", "weforge-commons"], &["--rig", "beta"]];
+        for (scope, rows) in scopes.into_iter().zip(rows) {
+            let mut args = vec!["bd"];
+            args.extend(scope);
+            args.extend(["list", "--label", slug, "--all", "--json", "-n", "0"]);
+            self.gc(&args, rows);
+        }
+    }
+
+    fn shown(&mut self, scope: &[&str], id: &str, edges: &[&str]) {
+        let mut args = vec!["bd"];
+        args.extend(scope);
+        args.extend(["show", id, "--json"]);
+        let dependencies: Vec<Value> = edges
+            .iter()
+            .map(|on| json!({"id": on, "status": "open", "dependency_type": "blocks"}))
+            .collect();
+        self.gc(
+            &args,
+            json!([{"id": id, "status": "open", "metadata": {}, "dependencies": dependencies}]),
+        );
+    }
+
+    fn dep_add(&mut self, code: i64) {
+        self.order_write(&["dep", "add", "al-8", "al-7"], code);
+    }
+
+    fn key_write(&mut self, set: &str, code: i64) {
+        self.order_write(&["update", "al-8", "--set-metadata", set], code);
+    }
+
+    fn order_write(&mut self, rest: &[&str], code: i64) {
+        let mut args = vec!["--city".to_owned(), self.city.display().to_string()];
+        args.extend(["bd", "--rig", "weforge-commons"].map(str::to_owned));
+        args.extend(rest.iter().map(|word| word.to_string()));
+        self.answer("gc", args, json!({"stdout": "", "code": code}));
+    }
+
+    /// Each write to the store so far, as its words from the verb on.
+    fn writes(&self) -> Vec<String> {
+        self.h
+            .calls()
+            .iter()
+            .filter_map(|call| {
+                let words: Vec<&str> = call["argv"]
+                    .as_array()?
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .collect();
+                let at = words
+                    .iter()
+                    .position(|word| ["create", "update", "dep"].contains(word))?;
+                Some(words[at..].join(" "))
+            })
+            .filter(|line| !line.contains("--parent"))
+            .collect()
+    }
+}
+
+fn order_set() -> String {
+    format!("weforge.wait.for={ORDER}")
+}
+
+#[test]
+fn a_new_part_takes_its_weight_as_it_is_made_and_its_order_next() {
+    let mut f = CommandFixture::ordered(ORDERED_PLAN, Held::default());
+    f.dep_add(0);
+    f.key_write(&order_set(), 0);
+
+    let stdout = f.success(&[]);
+
+    assert!(
+        stdout.starts_with(
+            "part: al-8\nconvoy: part-convoy\nrecorded: weforge.plan.weight\nlinked: al-7\nrecorded: weforge.wait.for\n"
+        ),
+        "{stdout}"
+    );
+    let writes = f.writes();
+    assert_eq!(writes.len(), 3, "{writes:?}");
+    assert!(writes[0].starts_with("create "), "{writes:?}");
+    assert!(writes[0].contains("weforge.plan.weight"), "{writes:?}");
+    assert_eq!(writes[1], "dep add al-8 al-7");
+    assert_eq!(
+        writes[2],
+        format!("update al-8 --set-metadata {}", order_set())
+    );
+}
+
+#[test]
+fn nothing_records_none() {
+    let plan = ORDERED_PLAN.replace(
+        "**Waits on:** Part 6 merged, Part 7 closed,\nother-change Part 2 closed\n",
+        "**Waits on:** nothing\n",
+    );
+    let mut f = CommandFixture::ordered(&plan, Held::default());
+    f.key_write("weforge.wait.for=none", 0);
+
+    let stdout = f.success(&[]);
+
+    assert!(stdout.contains("recorded: weforge.wait.for\n"), "{stdout}");
+    assert_eq!(
+        f.writes()[1],
+        "update al-8 --set-metadata weforge.wait.for=none"
+    );
+}
+
+#[test]
+fn a_part_not_made_is_refused_before_any_write_and_named_in_a_dry_run() {
+    let held = || Held {
+        other: false,
+        ..Held::default()
+    };
+    let f = CommandFixture::ordered(ORDERED_PLAN, held());
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(error.contains("other-change part 2"), "{error}");
+    assert!(f.writes().is_empty(), "{:?}", f.writes());
+    assert!(!f.work.exists());
+
+    let f = CommandFixture::ordered(ORDERED_PLAN, held());
+    let stdout = f.success(&["--dry-run"]);
+
+    assert!(
+        stdout.contains("waits on: other-change part 2, not made yet\n"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("would record: weforge.wait.for\n"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("would record: weforge.plan.weight\n"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("would link: al-7\n"), "{stdout}");
+    assert!(f.writes().is_empty(), "{:?}", f.writes());
+}
+
+#[test]
+fn a_run_cut_short_at_a_write_ends_as_a_whole_one_does() {
+    // An edge that fails, and then the key.
+    let mut f = CommandFixture::ordered(ORDERED_PLAN, Held::default());
+    f.dep_add(1);
+    assert_eq!(f.run(&[]).status.code(), Some(1));
+    assert_eq!(f.writes().len(), 2, "{:?}", f.writes());
+
+    let mut f = CommandFixture::ordered(ORDERED_PLAN, Held::default());
+    f.dep_add(0);
+    f.key_write(&order_set(), 1);
+    assert_eq!(f.run(&[]).status.code(), Some(1));
+
+    // The next run finds the part, with its weight, and what was written.
+    let made = json!({"id": "al-8", "metadata": {"weforge.plan.part": "8", "weforge.plan.weight": "routine"}});
+    for edges in [vec![], vec!["al-7"]] {
+        let linked = !edges.is_empty();
+        let mut f = CommandFixture::ordered(
+            ORDERED_PLAN,
+            Held {
+                part: Some(made.clone()),
+                edges,
+                ..Held::default()
+            },
+        );
+        if !linked {
+            f.dep_add(0);
+        }
+        f.key_write(&order_set(), 0);
+
+        let stdout = f.success(&[]);
+
+        assert!(stdout.contains("recorded: weforge.wait.for\n"), "{stdout}");
+        assert!(!stdout.contains("weforge.plan.weight"), "{stdout}");
+        assert_eq!(f.writes().len(), if linked { 1 } else { 2 });
+    }
+}
+
+#[test]
+fn a_part_made_by_hand_gets_the_keys_it_does_not_have() {
+    let mut f = CommandFixture::ordered(
+        ORDERED_PLAN,
+        Held {
+            part: Some(json!({"id": "al-8", "metadata": {"weforge.plan.part": 8}})),
+            ..Held::default()
+        },
+    );
+    f.key_write("weforge.plan.weight=routine", 0);
+    f.dep_add(0);
+    f.key_write(&order_set(), 0);
+
+    let stdout = f.success(&[]);
+
+    assert!(
+        stdout.contains("recorded: weforge.plan.weight\n"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("recorded: weforge.wait.for\n"), "{stdout}");
+}
+
+#[test]
+fn a_key_that_was_changed_is_left_and_said() {
+    let held = || Held {
+        part: Some(json!({"id": "al-8", "metadata": {
+            "weforge.plan.part": "8",
+            "weforge.plan.weight": "complex",
+            "weforge.wait.for": "ct-6:merged",
+        }})),
+        ..Held::default()
+    };
+    for extra in [&["--dry-run"][..], &[]] {
+        let f = CommandFixture::ordered(ORDERED_PLAN, held());
+
+        let stdout = f.success(extra);
+
+        assert!(
+            stdout.contains("left: part 8 weforge.wait.for\n"),
+            "{stdout}"
+        );
+        assert!(
+            stdout.contains("left: part 8 weforge.plan.weight\n"),
+            "{stdout}"
+        );
+        assert!(!stdout.contains("record"), "{stdout}");
+        assert!(f.writes().is_empty(), "{:?}", f.writes());
+    }
+
+    // The same order in another order of its entries is no difference.
+    let f = CommandFixture::ordered(
+        ORDERED_PLAN,
+        Held {
+            part: Some(json!({"id": "al-8", "metadata": {
+                "weforge.plan.part": "8",
+                "weforge.plan.weight": "routine",
+                "weforge.wait.for": "be-2:closed ct-6:merged al-7:closed",
+            }})),
+            ..Held::default()
+        },
+    );
+    let stdout = f.success(&[]);
+    assert!(!stdout.contains("left: part"), "{stdout}");
 }

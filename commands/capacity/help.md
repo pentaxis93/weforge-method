@@ -123,7 +123,7 @@ The rest reports facts from these sources:
   unsettled`, in `build` while its task is open and in `merge` afterwards.
   Notes also name a proposal that cannot be watched, an owner's word that
   cannot be read here, or an answer that could not be written. A `merge`
-  line is never `parked`, `held:` or `idle`, and contributes nothing to
+  line is never `parked` or `idle`, and contributes nothing to
   Running. Those reasons continue to explain other build pauses.
 - `Burn`: each meter as the card reads it now, or a missing/no gauge row for a
   provider. A row with no time is the meter now: the card read it itself, its

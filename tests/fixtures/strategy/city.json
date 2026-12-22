@@ -9,10 +9,7 @@
     ],
     "created_at": "2026-11-18T01:00:00Z",
     "updated_at": "2026-11-18T02:00:00Z",
-    "comment_count": 1,
-    "metadata": {
-      "weforge.capacity.hold": "pace"
-    }
+    "comment_count": 1
   },
   {
     "id": "test-alpha-brainstorm",

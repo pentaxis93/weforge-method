@@ -1146,71 +1146,32 @@ fn a_running_build_is_resolved_without_relisting_a_scope() {
     );
 }
 
-/// The fixture's change at its build stage, with its epic holding `hold`.
-fn held_build(city: &CardCity, hold: &str) {
-    let mut rows: Value =
-        serde_json::from_str(include_str!("fixtures/capacity/phases.json")).unwrap();
-    rows[1]["status"] = "closed".into();
-    rows[2]["status"] = "closed".into();
-    rows[3]["status"] = "in_progress".into();
-    rows[0]["metadata"] = json!({"weforge.capacity.hold":hold});
-    city.city_rows(rows);
-}
-
 #[test]
-fn a_hold_s_owner_is_shown() {
-    for (hold, words, owner, why) in [
-        (
-            "mayor: its live day",
-            "held by the Mayor: its live day",
-            json!("mayor"),
-            "its live day",
-        ),
-        (
-            "Operator: the upgrade's pause",
-            "held by the operator: the upgrade's pause",
-            json!("operator"),
-            "the upgrade's pause",
-        ),
-    ] {
+fn a_build_line_that_still_carries_a_hold_reads_idle() {
+    let city = || {
         let city = CardCity::new();
-        held_build(&city, hold);
-        let text = successful(city.card(&[]));
-        assert!(text.contains(words), "{hold}: {text}");
-        let city = CardCity::new();
-        held_build(&city, hold);
-        let data: Value = serde_json::from_str(&successful(city.card(&["--json"]))).unwrap();
-        let reason = &data["pipeline"][4]["lines"][0]["reason"];
-        assert_eq!(
-            *reason,
-            json!({"kind":"held", "text":why, "owner":owner, "owner_stated":true}),
-            "{hold}"
-        );
+        let mut rows: Value =
+            serde_json::from_str(include_str!("fixtures/capacity/phases.json")).unwrap();
+        rows[1]["status"] = "closed".into();
+        rows[2]["status"] = "closed".into();
+        rows[3]["status"] = "in_progress".into();
+        rows[0]["metadata"] = json!({"weforge.capacity.hold":"operator: the upgrade's pause"});
+        city.city_rows(rows);
+        city
+    };
+    let text = successful(city().card(&[]));
+    let data = successful(city().card(&["--json"]));
+    for output in [&text, &data] {
+        for old in ["the upgrade", "held by", "capacity.hold", "owner_stated"] {
+            assert!(!output.contains(old), "{old}: {output}");
+        }
     }
-}
-
-#[test]
-fn a_reason_with_no_owner_is_marked() {
-    // A reason set before holds named their owners, or one that opens with
-    // another word, is read as the Mayor's and marked `owner?`, so that the
-    // Mayor puts it right (Decision 24).
-    for hold in ["its live day", "the mayor: pause", "mayoral: pause"] {
-        let city = CardCity::new();
-        held_build(&city, hold);
-        let text = successful(city.card(&[]));
-        assert!(
-            text.contains(&format!("held by the Mayor, owner?: {hold}")),
-            "{hold}: {text}"
-        );
-        let city = CardCity::new();
-        held_build(&city, hold);
-        let data: Value = serde_json::from_str(&successful(city.card(&["--json"]))).unwrap();
-        assert_eq!(
-            data["pipeline"][4]["lines"][0]["reason"],
-            json!({"kind":"held", "text":hold, "owner":"mayor", "owner_stated":false}),
-            "{hold}"
-        );
-    }
+    let data: Value = serde_json::from_str(&data).unwrap();
+    assert_eq!(
+        data["pipeline"][4]["lines"][0]["reason"],
+        json!({"kind":"idle", "text":null})
+    );
+    assert!(text.lines().any(|line| line.ends_with("· idle")), "{text}");
 }
 
 #[test]
@@ -2080,15 +2041,25 @@ fn the_credit_pool_is_no_route_and_the_card_of_kinds_and_routes_do_not_name_it()
     }
 }
 
+/// The fixture's change with its build in progress.
+fn live_build(city: &CardCity) {
+    let mut rows: Value =
+        serde_json::from_str(include_str!("fixtures/capacity/phases.json")).unwrap();
+    rows[1]["status"] = "closed".into();
+    rows[2]["status"] = "closed".into();
+    rows[3]["status"] = "in_progress".into();
+    city.city_rows(rows);
+}
+
 #[test]
 fn the_card_prints_three_stages_and_no_deploy_row() {
     let city = CardCity::new();
-    held_build(&city, "mayor: its live day");
+    live_build(&city);
     let text = successful(city.card(&[]));
     assert!(!text.contains("deploy"), "{text}");
     // A fixture's answers serve one run.
     let again = CardCity::new();
-    held_build(&again, "mayor: its live day");
+    live_build(&again);
     let data = card_json(&again);
     let stages: Vec<_> = data["pipeline"]
         .as_array()
@@ -2136,23 +2107,6 @@ fn a_phase_deploy_bead_changes_nothing_the_card_prints() {
             "{statuses:?}"
         );
     }
-}
-
-#[test]
-fn a_held_line_shows_its_reason_in_build() {
-    let city = CardCity::new();
-    held_build(&city, "mayor: upgrade: 222222222222");
-    let text = successful(city.card(&[]));
-    let build = text
-        .lines()
-        .skip_while(|line| line.split_whitespace().next() != Some("build"))
-        .take_while(|line| line.split_whitespace().next() != Some("merge"))
-        .collect::<Vec<_>>()
-        .join("\n");
-    assert!(
-        build.contains("held by the Mayor: upgrade: 222222222222"),
-        "{text}"
-    );
 }
 
 // The queue's blocks at the card's head.

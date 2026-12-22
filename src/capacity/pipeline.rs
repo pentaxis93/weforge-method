@@ -151,32 +151,7 @@ impl Stage {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Reason {
     Parked,
-    Held(String),
     Idle,
-}
-
-/// Whose decision a capacity hold is. A hold's reason opens with it, as
-/// `mayor:` or `operator:`; the Mayor lifts its own, and a hold of the
-/// operator's stays until the operator lifts it through the liaison.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Owner {
-    Mayor,
-    Operator,
-}
-
-impl Owner {
-    /// The owner a hold's reason opens with, and the reason after it. A reason
-    /// that opens with no owner is its whole text and no owner.
-    pub fn of(reason: &str) -> (Option<Owner>, &str) {
-        for (name, owner) in [("mayor:", Owner::Mayor), ("operator:", Owner::Operator)] {
-            if let Some(head) = reason.get(..name.len())
-                && head.eq_ignore_ascii_case(name)
-            {
-                return (Some(owner), reason[name.len()..].trim_start());
-            }
-        }
-        (None, reason)
-    }
 }
 
 pub struct Line {
@@ -415,8 +390,6 @@ pub fn pipeline(
         let reason = if stage == Stage::Build {
             if parked.contains(slug) {
                 Some(Reason::Parked)
-            } else if let Some(reason) = text(&epic["metadata"], "weforge.capacity.hold") {
-                Some(Reason::Held(reason.to_owned()))
             } else if !active.contains(slug) && !running.contains(slug) {
                 Some(Reason::Idle)
             } else {

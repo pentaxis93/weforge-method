@@ -233,7 +233,6 @@ fn a_merged_line_with_its_round_open_is_in_build_with_the_unsettled_note() {
 fn a_waiting_line_is_not_parked_idle_or_running() {
     for status in ["open", "in_progress", "blocked"] {
         let mut stores = waiting_part(&["closed"]);
-        stores.city[0]["metadata"] = json!({"weforge.capacity.hold":"owner's decision"});
         stores.rigs[0].1[0]["status"] = status.into();
         stores.rigs[0].1[0]["assignee"] = "weforge-method.waiting-hand".into();
         let json = card_json(facts(&stores));
@@ -527,7 +526,6 @@ fn eleven_parts_scale_to_ten_cells() {
 #[test]
 fn a_blocked_step_parks_its_change() {
     let mut stores = build();
-    stores.city[0]["metadata"] = json!({"weforge.capacity.hold":"its live day"});
     let mut step = bead("step", "task", "blocked", &[], None);
     step["metadata"] = json!({"gc.root_bead_id":"build"});
     stores.rigs.push(("workshop".into(), vec![step]));
@@ -563,16 +561,6 @@ fn a_running_build_with_no_task_in_progress_is_not_idle() {
 #[test]
 fn a_line_with_nothing_running_is_idle() {
     assert_eq!(facts(&build()).lines[0].reason, Some(Reason::Idle));
-}
-
-#[test]
-fn a_hold_shows_its_reason() {
-    let mut stores = build();
-    stores.city[0]["metadata"] = json!({"weforge.capacity.hold":"its live day"});
-    assert_eq!(
-        facts(&stores).lines[0].reason,
-        Some(Reason::Held("its live day".into()))
-    );
 }
 
 #[test]

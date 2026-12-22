@@ -74,7 +74,7 @@ public serving record. Give the tool slugs and hook names alone.
 A change epic has no parent, one label without a colon and a phase child,
 whatever its status or priority. Parts and arcs are excluded. The listing
 never includes task transitions, one part's merge, a rig's beads, workflow or
-order beads, routine metadata such as a park or a capacity hold, comments on
+order beads, routine metadata such as a park, comments on
 arcs or standing beads, or mail from an order, wake, build or controller. A
 hand's mail is matched to its charged change across scopes, else its longest
 matching slug; mail from a hand charged on the strategy bead is excluded,

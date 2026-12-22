@@ -1073,7 +1073,7 @@ fn a_change_of_priority_deferral_or_dependency_is_a_course_change() {
 }
 
 #[test]
-fn a_task_transition_a_park_one_part_s_merge_and_a_hold_for_pace_are_never_listed() {
+fn a_task_transition_a_park_and_one_part_s_merge_are_never_listed() {
     let listing = OwedTest::new().listing(&[]);
     for row in listing["owed"].as_array().unwrap() {
         assert!(
@@ -1086,7 +1086,6 @@ fn a_task_transition_a_park_one_part_s_merge_and_a_hold_for_pace_are_never_liste
             ]
             .contains(&row["record"].as_str().unwrap())
         );
-        assert!(!row["what"].as_str().unwrap().contains("hold"));
     }
 }
 

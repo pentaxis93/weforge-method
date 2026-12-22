@@ -157,14 +157,14 @@ records say whose it is.
 | The restart deploy, its confirmation, its check, and the base it keeps | Stays, for Babbie's system: nixpkgs, the operator's configuration, Babbie's modules, `song-release`, and the few programs of weforge-infra that Babbie runs |
 | The scan before a merge | Stays |
 | Moving weforge-method's pin in weforge-infra for Babbie | Ends. The compute pool keeps an input of its own |
-| The `pin` order and the wait for level programs | Ends |
+| The `pin` order, its program, and the wait for level programs | End |
 | The steps in weforge-method's `docs/delivery.md` for a deploy of Babbie | Leave the product, for the city's own facts and weforge-infra's guide |
 
 **Nothing more is built on the bridge.** change-path's Parts 2 and 4 go ahead as
 approved: they are short texts, needed from the first restart deploy until the
 cutover, and most of what they say about a restart stays true after it. This
-design adds nothing to the `pin` order, to the pin program, or to the steps that
-move a pin.
+design adds nothing to the pin program or to the steps that move a pin, and only
+keeps the program for as long as the bridge stands (below, point 2).
 
 **What meeting change-path changes in factory-definition's plan.** Part 1 here
 amends it in five points. The Mayor carries them into the tasks already made.
@@ -177,27 +177,31 @@ amends it in five points. The Mayor carries them into the tasks already made.
    is deployed, a deploy that restarts Babbie after the cutover goes by a
    workstation, as the plan has it now. The cutover itself restarts nothing and
    need not wait.
-2. **From its Part 5 to the cutover the pin is moved by hand.** That part
-   removes the pin program, and its plan says so. The interval begins when a
-   system that holds Part 5 is installed, and change-path makes that soon after
-   the merge. For the first such delivery the Mayor takes one commit for the
-   programs and the pack alike, and in this order:
-   1. before the deploy, holds the city's `pin` order, which would call a
-      program that is gone, and checks the new pin in a scratch copy of the
-      city, with that commit's programs built beside it, as the pin program
-      checks one today;
-   2. deploys, and has the deploy confirmed;
-   3. moves the pin to that commit, and opens the route audit where the move
-      changes the route, which the pin program did until now;
-   4. if the pin cannot be moved, puts the pin back and deploys the commit
-      before, which holds the pin program still.
+2. **The pin follows by itself until the cutover.** The plan's Part 5 removes the
+   pin program and its order, and has the pin moved by hand from then on. The
+   cutover now stands behind the private city, so that would be weeks of merges,
+   each with an act that is easily forgotten or done out of order. The order and
+   its program are the bridge's and end with it. The code allows this: the program
+   names its state by the city and not by the pack that runs it, and Gas City
+   reads a city's own orders last, so that one replaces a pack's of the same name.
+   So:
+   - *The order moves to this city's own files,* with its doctor check and the
+     Mayor's passage on it, by a hand's small patch that lands before Part 5 is
+     delivered. A city made from the template gets none of the three.
+   - *Part 5 writes the upgrade beside the pin program* and not in its place. The
+     two share the making of a scratch copy. The pack loses its `pin` order, its
+     `pin` command, and its check, and who needs the reading runs `weforge-pin
+     --check` by its name. The program stays in the package that Babbie's system
+     takes, and is left out of the installed factory.
+   - *Until a factory is installed,* the new check for an upgrade that waits
+     reports nothing.
+   - *At the cutover* the city's new files leave the order and the check out. The
+     program's source goes from weforge-method once Parts 9 and 10 are deployed,
+     since until then the way back from the cutover still needs it.
 
-   After that, a merge to the pack alone moves the pin by hand by steps 1 and
-   3, with no restart, where nothing the programs are built from differs.
-   change-path's own acceptance reads the `pin` order, so its Part 2 is
-   delivered before the definition's Part 5 where the Mayor can order it so. If
-   one delivery carries both, the acceptance reads the installed commit and the
-   moved pin.
+   Nothing else of the pin changes. It waits for level programs, checks in a
+   scratch copy, and opens the route audit as it does today, and change-path's
+   aims and its acceptance hold as approved.
 3. **The deploy of its Parts 9 and 10** may be a restart deploy from Babbie,
    once point 1's fix is deployed and where it carries no protected path.
    Otherwise it is a workstation's, as planned. Between the cutover and that
@@ -734,7 +738,7 @@ Each finding was checked against the files before it was answered.
 | 7: a consumer missing, and the counts | Taken: the inventory moves to the plan, the protocol's two programs are two packages, and the count with no stated query is dropped |
 | 8: missed readers of the diary and the package | Taken: sections 3 and 4, and the records |
 | 9: a reading of the operator's decision in settled language | Taken: section 1 says whose reading it is, and so will both records |
-| 10: the interval after Part 5 has no owned order | Taken: section 1, point 2 |
+| 10: the interval after Part 5 has no owned order | Taken, and then made needless as the second review's finding 4 says |
 | 11: a second reader of the release file, a rollback past `[live]`, and the reading after a move | Taken: one reader, one more delivery before the line, and an owner for the move |
 | 12: choices missing from the list, and the lock's two rules | Taken |
 | 13: over-built | Taken for the merge's names, the counted trigger, the figure read afterwards, and the remote reading, which is now optional. The patterns stay, as above |
@@ -748,7 +752,7 @@ The second review read the revision at `29cab2d7`, with weforge-infra at
 | 1, blocking: a match proves what a revision asks for, and no more | Taken: the reader's claim, `pending`, the Intent, and the record all say so. Two generations with one system ask for the same thing, so the later one's name is no error |
 | 2, blocking: what closes a deploy | Taken: the task names repository, commit, and place, the outcome is that attempt's, and the checks by hand stay wherever the reading cannot answer |
 | 3, blocking: the mended confirmation was made a gate of the cutover | Taken: it is a condition of using the restart deploy afterwards, and the workstation's route stands until then |
-| 4, blocking: the interval before the pin is moved | Taken: section 1, point 2, with the held order, the check beforehand, the way back, and the route audit |
+| 4, blocking: the interval before the pin is moved | Taken, and then made needless by the Mayor's point: the pin goes on moving by itself until the cutover (section 1, point 2) |
 | 5, blocking: what the effect compares | Taken: named sessions' entries, the whole city's settings, and the settings file are in, a session with no record is unknown, and a value is printed only where the proposal's own files hold it |
 | 6, blocking: a landing with no failure path | Taken: processes and pins written down first, and a table of what step 4 may find |
 | 7: the lines' protocol | Taken: the first line lists the places, `holds` gives lines, the order of the states is set, and a path no pattern names is counted |
@@ -799,9 +803,10 @@ answered.
     operator's own service. *Reason:* the lock is this host's, and a timeout
     would turn a queue into a failure.
 17. **No alarm tells of merged work that does not run.** *Reason:* section 6.
-18. **The `pin` order is held for the first delivery that carries
-    factory-definition's Part 5**, and the pin is checked before that deploy.
-    *Reason:* the old pack would call a program that is gone.
+18. **The pin program and its order stay until the cutover, the order in this
+    city's own files.** The Mayor's, at the spec's approval, in place of a pin
+    moved by hand from the plan's Part 5 on. *Reason:* an act by hand at every
+    merge, for weeks, is one that is forgotten or done out of order.
 19. **The `[live]` line waits until a rollback's target knows it.** *Reason:* a
     program that does not would stop every merge.
 20. **A soft landing that leaves a session out is asked for once more and then

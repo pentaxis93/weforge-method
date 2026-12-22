@@ -411,7 +411,7 @@ rest on them.
 | 1, 2 | done | |
 | 3a | the registration page, and the minter's module | this plan merged |
 | 4 | the adapter, the callers, the minter, the registration | this plan merged |
-| 5 | the pack on the main city; later, Babbie's App | 5.1 and 5.3: part 4. 5.2: `factory-machine`, and the first job's record |
+| 5 | the pack on the main city; later, its App | 5.1 and 5.3: part 4. 5.2: the main city's move to the hosting, and the first job's record |
 | 3b | the App's trial, on the private city's machine | parts 3a and 4; `first-job-clear`'s plan amended (Left to the Mayor), its activation and its setup request |
 | 7 | the drill: 7.1, 7.3 and 7.4 | part 3b's Steps 1 to 4 |
 | | *the private city's first job* | *`first-job-clear`'s* |
@@ -1359,10 +1359,12 @@ Commit: `Register the factory's GitHub App from the pack's manifest`.
 
 ### Part 5: the city, delivery on the main city
 
-The merged pack on the main city's host, and later Babbie's own App (the spec's
+The merged pack on the main city's host, and later that city's own App (the spec's
 part 5). In the city's scope. Tasks 5.1 and 5.3 follow part 4 as any change of
 the pack is delivered; nothing of the private city waits on them. Task 5.2
-waits on `factory-machine` and on the record of the first job.
+waits on the operator's city's move to WeForge's hosting and on the record of the
+first job (amended on 2026-12-22, when the operator decided that Babbie goes away
+after that move).
 
 #### Task 5.1: the programs
 
@@ -1372,12 +1374,16 @@ waits on `factory-machine` and on the record of the first job.
   --help` shows `--head`, and `weforge-forge --repo <the pack's checkout>
   default-branch` answers as it did.
 
-#### Task 5.2: Babbie's App, and the first credentials retired
+#### Task 5.2: the main city's App, and the first credentials retired
+
+Babbie gets no App: its sessions have root there, and it goes away. The main city
+gets its App on the machine it moves to, and the first credentials end with
+Babbie. This task is that move's to schedule.
 
 - [ ] **Step 1: the module.** In weforge-infra, a hand switches Task 3a.2's
-  module on for Babbie, serving the factory's account, and in the same branch
-  removes the fine-grained token's secret, its check, its fixture and its
-  documents. The weforge-infra task is in that rig's scope.
+  module on for the city's new machine, serving the city's account. The branch
+  that ends Babbie removes the fine-grained token's secret, its check, its
+  fixture and its documents. The weforge-infra task is in that rig's scope.
 - [ ] **Step 2: the registration.** After the deploy the Mayor puts one request
   to the operator, for one sitting: run `weforge-github-register` as the
   minter's account and install the App, `pentaxis93-weforge`, on the scratch
@@ -2126,7 +2132,7 @@ Their keys stay.
 | 4.10 | changed: no bead yet; it resumes, takes `--name`, and runs in the minter's home |
 | 4.11 | moved: it is Task 8.6. It has no bead |
 | 5.1, 5.3 | changed: the ordinary delivery and the `pin` order |
-| 5.2 | changed: later, after `factory-machine` |
+| 5.2 | changed: later, with the main city's move |
 | 6.1, 6.2 | kept |
 | 7.1 to 7.7 | changed: in the private city; 7.1, 7.3 and 7.4 first, 7.3 carrying the drill's plan and 7.4 the replay; 7.5 last, from the main city; 7.6 stages nothing |
 | 8.1 to 8.7, 9.1, 10.1, 10.2 | new, but for what 4.6 to 4.8 and 4.11 gave them |
@@ -2145,7 +2151,7 @@ a hand.
 | issues worked on both forges with the same command lines | Task 10.1 |
 | a hand's `ship` with its review read back, the Mayor's merge | Tasks 7.2 and 7.3 |
 | no second path, the list holding a Radicle repository's inspection alone, the city read | Tasks 8.5 and 6.1 |
-| Babbie's App under the operator's condition, the first credentials gone | Task 5.2, or the main city's move |
+| the main city's App on a machine whose sessions have no root, the first credentials gone | Task 5.2, with the main city's move |
 | the store published, replaced and refused | Task 7.5 |
 | the operator approved one | Task 7.6 |
 | the private city delivers to GitHub in its ordinary days' work | its own record, read by the Mayor before support ships to another |

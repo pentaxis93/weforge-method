@@ -5,7 +5,12 @@ through one outside review's round (The review's round), for the Mayor's
 approval. Slug: `personal-pack`. Home: weforge-method, the factory's
 repository (weforge-commons ADR 0024). Work beneath the capability of the
 same name, planned from the approved spec in this repository, as revised on
-2026-11-14 from this plan's spike.
+2026-11-14 from this plan's spike. Part 4 amended on 2026-12-22, after
+`factory-definition` lost its cutover of Babbie's city: it waited on that, and
+now each of its tasks says what it waits on and where its proof is made. The
+parts of `factory-definition` that this plan names by their numbers of
+2026-11-14 are, since that plan was written again, its part 4 (the Mayor in the
+pack, the template) for "part 2" and its part 6 (the documents) for "part 3".
 
 **Spec:** `docs/superpowers/specs/2026-11-14-personal-pack-design.md`
 
@@ -877,11 +882,17 @@ branch `personal-pack-city`, which the hand's command makes, and the city's
 scope. The Mayor's: Task 4.1's files
 are written by a hand the Mayor starts with `gc weforge-method hand city
 personal-pack-city --repo ~/cities/weforge`, since the Mayor writes no
-code; Tasks 4.2 to 4.4 are the Mayor's. After parts 1 to 3 and the delivery
-of part 1's program and pack to Babbie, and after `factory-definition`'s
-part 5 cutover, from which the city runs from the installed factory and its
-Mayor's prompt is the pack's. Done when the change's completion condition
-is met and recorded on its epic.
+code; Tasks 4.2 to 4.4 are the Mayor's.
+
+Babbie's city keeps its own copy of the Mayor's prompt until it moves to
+WeForge's hosting. That copy opens with the charter by a line of its own, and
+the fragment it includes already renders the section with the operator's entry,
+since part 1's Tasks 1.1 to 1.5 and part 2 are delivered. So Tasks 4.1 to 4.3 and
+the first half of 4.4 wait on nothing, and are done on Babbie. Only the charter
+through the pack's own line needs a city that runs from the installed factory.
+That is proved on the first private city, whose Mayor's prompt is the pack's
+from its first day and which `first-job-clear` gives its owner's pack. Done when
+the change's completion condition is met and recorded on its epic.
 
 **Requirements**
 
@@ -893,10 +904,11 @@ is met and recorded on its epic.
    name of the operator's tool.
 3. The record is begun and `city-capacity`'s whole record is served into
    the operator's strategy tool.
-4. On Babbie the Mayor's prompt opens with the charter and renders the
-   section with the operator's entry, the searches find nothing, and a
-   change opened after the feature is live is served with no word from the
-   operator.
+4. On Babbie the Mayor's prompt renders the section with the operator's entry,
+   the searches find nothing, and a change opened after the feature is live is
+   served with no word from the operator.
+5. On the first private city the Mayor's prompt opens with the charter through
+   the pack's own line.
 
 #### Task 4.1: the city's `AGENTS.md`
 
@@ -904,15 +916,13 @@ is met and recorded on its epic.
 
 The hand, on the branch: the paragraph on the Mayor's charter says that it
 is the operator's word to the Mayor, kept privately in weforge-internal's
-pack, which the city imports as its owner's own pack, and that the
-factory's Mayor prompt renders it through `mayor-charter`; it no longer
-names a line of the city's own copy of the prompt, which
-`factory-definition`'s cutover removes. The paragraph on how a session
-begins and the sentence on a strategy session's outcome say that the Mayor
+pack, which the city imports as its owner's own pack, and that the Mayor's
+prompt renders it through `mayor-charter`; it names the first line of the
+city's own copy of the prompt as the place, for as long as the city keeps that
+copy. The paragraph on how a session begins says that the Mayor
 serves the operator's strategy tool at `change-opened` by the tool's own
 instructions, and that the brief on the epic stands on its own, in place of
-the form of one person's tool. Applied to the text the hand finds, since
-`factory-definition`'s part 5 rewrites the same file. The hand commits,
+the form of one person's tool. Applied to the text the hand finds. The hand commits,
 pushes with `git push -o no-sync rad
 refs/heads/personal-pack-city:refs/heads/personal-pack-city`, and mails the Mayor; the
 Mayor merges by its form for a hand's branch.
@@ -941,11 +951,9 @@ the count on this change's epic.
 
 **Covers:** 3
 
-With part 1 delivered and part 2 merged and in the city's import, the
-Mayor reads its own next prompt with `gc prime mayor`, never pasting it,
-and hands off so that its next start holds the section. Then `gc
-weforge-method strategy start`; then `gc weforge-method strategy owed
---change city-capacity`, served into the operator's strategy tool by the
+The record was begun on 2026-11-23, with a catch-up from 13 November, by the
+Mayor's call recorded on this change's epic. So what is left is `gc
+weforge-method strategy owed --change city-capacity`, served into the operator's strategy tool by the
 tool's own instructions, through a subagent or a hand as the section says,
 and then `gc weforge-method strategy served` with that listing's keys and
 no `--through`: those whose records lie before the record's start are
@@ -955,16 +963,15 @@ store, with its original brief kept and no task made twice, and the Mayor
 records the operator's word on this change's epic.
 
 Verify: `served` printed `done:` or `served:` for every key of the
-`--change` listing and no `stale:` line; `strategy owed` then lists no
+listing and no `stale:` line; `strategy owed` then lists no
 `city-capacity` key; the operator's word is on the epic.
 
 #### Task 4.4: the proofs
 
-**Covers:** 4
+**Covers:** 4, 5
 
-On Babbie, running from the installed factory: `gc prime mayor` opens with
-the charter through the pack's own line and renders the section with the
-operator's entry, read by the Mayor and recorded as read, never pasted. A
+**On Babbie, now.** `gc prime mayor` renders the section with the operator's
+entry, read by the Mayor and recorded as read, never pasted. A
 search of weforge-method, the city's repository and the city's scope for a
 sentence of the charter and of the entry finds nothing, and
 weforge-internal's search terms find nothing in what part 1 added to
@@ -974,6 +981,14 @@ two strategy hooks served with no word from the operator. The follow-up
 check is dated in the operator's own record when this change completes:
 when that change closes, the operator says whether any reconciliation fell
 to them.
+
+**On the first private city,** once `first-job-clear`'s Task 5.4 has rehearsed
+it: as that city's account, `gc prime mayor` opens with the charter through the
+pack's own line, one blank line and then the first line of Gas City's template,
+and `weforge-own-pack check` exits 0. The hand that rehearses that city reads it
+there and never pastes it, and says of the charter only that it opens the prompt.
+Whether that city's pack also defines `strategy-tool` is its owner's choice, and
+the proof does not ask for it.
 
 Verify: each read recorded on this change's epic as the completion's
 evidence, with no text of the charter, the entry or the tool.
@@ -1004,14 +1019,15 @@ the card's rule the command takes, so the command lists none of its records.
 | 1 | this plan merged; `factory-definition`'s part 3 merged, after its part 2, whose plan is amended (`0ffb7dd`) so that its Mayor prompt opens with the charter's slot and the city keeps its owner's import |
 | 2 | the operator's adoption of the entry's text (Task 3.1) |
 | 3 | nothing |
-| 4 | parts 1 to 3; part 1's program and pack delivered to Babbie; `factory-definition`'s part 5 cutover read |
+| 4, Tasks 4.1 to 4.3 and Babbie's half of 4.4 | nothing: parts 2 and 3 are done, and part 1's Tasks 1.1 to 1.5 are delivered to Babbie |
+| 4, the hosted half of Task 4.4 | `first-job-clear`'s Task 5.4, the first private city's rehearsal, which itself follows `factory-definition`'s part 4 |
 
 ## The spec's completion condition, mapped
 
 | The spec's condition | Evidence |
 | --- | --- |
 | The checks pass, and the record is in this repository's series | Part 1's preflight; Task 1.7 |
-| On Babbie the Mayor's prompt opens with the charter through the pack's own line, and the section renders with the operator's entry | Task 4.4's read |
+| On a city that runs from the installed factory the Mayor's prompt opens with the charter through the pack's own line; on the operator's city the section renders with their entry | Task 4.4's two reads |
 | No sentence of the charter or the entry in this repository, the city's repository or the city's scope; the search terms find nothing in part 1's additions, the city's `AGENTS.md` or the two epics | Tasks 4.1, 4.2, 4.4 |
 | `city-capacity`'s whole record served, and the operator reads it as true | Task 4.3 |
 | One change opened after the feature is live served at `change-opened` and its next two strategy hooks with no word from the operator | Task 4.4 |
@@ -1026,8 +1042,8 @@ name and the example's place among them.
 
 - **The order against `factory-definition`.** Part 1 is slung after that
   change's part 3 merges; whether its program reaches Babbie by the delivery
-  procedure of the day or with the cutover is the Mayor's. Part 4 waits on
-  that delivery and on the cutover. The amendments to that plan are merged
+  procedure of the day or with the cutover is the Mayor's. Part 4 waits as
+  "What each part waits on" says. The amendments to that plan are merged
   (`0ffb7dd`); part 1 tests the charter's line rendered and does not write
   it.
 - **The beads of parts 1, 2 and 4**, as The beads says.

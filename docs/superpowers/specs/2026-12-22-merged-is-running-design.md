@@ -17,7 +17,10 @@ with fourteen findings. Its second, of `29cab2d7`, found the revision
 approvable after revision, with eleven. The liaison approved it at `4a5671a3`
 with three points, which are written into this text. A third, short review read
 the first of them, with eight findings. The Outside review says where each
-went.
+went. Amended later that day, after the operator decided that Babbie goes away
+once their city runs on WeForge's hosting: section 1 is written again, Part 6
+has a new reason, and what rested on a cutover of Babbie's city is changed
+("The amendment").
 
 Sources read: weforge-method at `b638b5be`, with factory-definition's design
 and plan, workflow-deep-dive's design and plan, and
@@ -102,12 +105,17 @@ configuration.
   to the decision, and does not mention factory-definition.
 - **The city costs the operator less, in time, attention, and money**
   (2026-12-21). It was given as a choice among options, with no further reason.
+- **The operator's city moves to WeForge's hosting, and Babbie goes away once it
+  has moved** (2026-12-22, after this design was approved). Reason: all of
+  their work goes through their city, and a second machine would serve nothing.
 
 ### Set by the Mayor and the liaison before this session
 
 - change-path is the bridge until factory-definition's cutover, and the
   definition is the destination (the liaison's reading, 2026-12-22). This design
-  settles it against both plans.
+  settles it against both plans. Since the operator's decision of that day the
+  cutover is their city's move, and Babbie's city is not cut over in place (the
+  Mayor's call).
 - One stamp, designed once. No new program, session, or store. Nothing on the
   private city's road waits on this change (the epic's brief).
 - No design adds an order until dispatch keeps up (the liaison, 2026-12-21).
@@ -119,8 +127,8 @@ None: the operator was not in the chair.
 ### Proposed by this design
 
 1. **The definition is the destination, and change-path is the bridge for the
-   factory's programs.** Its restart deploy outlives the bridge, for what stays
-   in Babbie's system.
+   factory's programs on Babbie.** The bridge stands until the operator's city
+   has moved and Babbie ends.
 2. **The stamp is part of what is activated.** It travels in the deployed
    profile, so it rolls back with it and no writer can forget it.
 3. **One read compares it with `main`**, on the Mayor's card.
@@ -134,69 +142,51 @@ None: the operator was not in the chair.
 
 ### 1. The two roads
 
-The two approved designs answer the same question at different times, and
-neither names the other.
+The two approved designs answer the same question for two kinds of machine.
 
 | | change-path | factory-definition |
 | --- | --- | --- |
-| Where the factory's programs live | Babbie's system | A profile in the account |
-| How a merge reaches them | A pin moved in weforge-infra, then the restart deploy | The operator's timer, then one switch of the profile |
+| Whose road | Babbie's, until Babbie ends | Every city on WeForge's hosting, from its first day |
+| Where the factory's programs live | The machine's system | A profile in the city's account |
+| How a merge reaches them | A pin moved in weforge-infra, then the restart deploy | The owner's command, then one switch of the profile |
 | What stops with it | Babbie and every session | Nothing, but for a restart of the supervisor that keeps its sessions |
 | What keeps pack and programs level | The `pin` order, which waits | They are installed as one thing |
 
-**This design takes the definition as the destination.** The operator approved
-it whole and for this purpose, and a hosted city runs the factory it installs.
-That Decision 2 of 2026-12-20 ends at the cutover is this design's reading and
-the liaison's, and not the operator's word.
+**The definition is the destination.** The operator approved it whole and for
+this purpose, and a hosted city runs the factory it installs. The operator's own
+city takes that road when it moves. Until 2026-12-22 the plan was to cut
+Babbie's city over in place first. That is gone: the move imports the city into
+an account that already runs from the definition, so a cutover in place would
+have taken the same risk to the live city twice.
 
-**The hard side of that reading.** The decision's recorded reason was to avoid a
-second update system on Babbie. The definition's timer is one. After the cutover
-the timer updates the factory's programs and the restart deploy goes on updating
-Babbie's system, so Babbie has two, each for its own things. The programs
-themselves have one road at every moment, and that does not meet the reason in
-full. What speaks for the reading all the same: the operator approved the
-definition whole for this purpose, it installs a pack and its programs as one
-thing, and it stops no session when it updates. The liaison brings the question to
-the operator (For the operator, 1). Their word is needed before the cutover, and
-nothing waits on it until then. Until the cutover Decision 2 holds as it was
-given, and both records say whose the reading is.
+**So change-path's Decision 2 holds for as long as Babbie does.** The factory's
+programs stay in Babbie's system and arrive by the restart deploy, and Babbie
+has one way to be updated, which was the decision's reason. The question whether
+it ends earlier has no subject left. The cost is that a merge that changes a
+program goes on restarting Babbie until the move.
 
-**What ends at the cutover and what stays:**
+**What ends with Babbie:** the moving of weforge-method's pin in weforge-infra
+for it, the `pin` order and its program, and the steps in weforge-method's
+`docs/delivery.md` for a deploy of it. What of the restart deploy the new home
+needs is that home's design, and the design of the place that will hold the
+deploying key. weforge-infra's own input for hosted machines and the compute
+pool stays.
 
-| Thing | After the cutover |
-| --- | --- |
-| The restart deploy, its confirmation, its check, and the base it keeps | Stays, for Babbie's system: nixpkgs, the operator's configuration, Babbie's modules, `song-release`, and the few programs of weforge-infra that Babbie runs |
-| The scan before a merge | Stays |
-| Moving weforge-method's pin in weforge-infra for Babbie | Ends. The compute pool keeps an input of its own |
-| The `pin` order, its program, and the wait for level programs | End |
-| The steps in weforge-method's `docs/delivery.md` for a deploy of Babbie | Leave the product, for the city's own facts and weforge-infra's guide |
+**What meeting change-path changed in factory-definition's plan.** Part 1 here
+amended it in five points on 2026-12-22. Two of them stand, the second and what
+is left of the first. The other three fell with the cutover on Babbie.
 
-**Nothing more is built on the bridge.** change-path's Parts 2 and 4 go ahead as
-approved: they are short texts, needed from the first restart deploy until the
-cutover, and most of what they say about a restart stays true after it. This
-design adds nothing to the pin program or to the steps that move a pin, and only
-keeps the program for as long as the bridge stands (below, point 2).
-
-**What meeting change-path changes in factory-definition's plan.** Part 1 here
-amends it in five points. The Mayor carries them into the tasks already made.
-
-1. **After the cutover a restart deploy needs a mended confirmation.**
-   change-path's confirmation requires the city's supervisor to be up, by the
-   name of today's unit. The cutover masks that unit and starts another, so
-   every restart deploy after it would time out and roll back. The review found
-   it, and the Mayor has filed the fix for change-path to make. Until the fix
-   is deployed, a deploy that restarts Babbie after the cutover goes by a
-   workstation, as the plan has it now. The cutover switches
-   supervisors, does not restart Babbie, and need not wait.
-2. **The pin follows by itself until the cutover.** The plan as it stood on
-   2026-12-21 had its Part 5 remove the pin program and its order, and the pin
-   moved by hand from then on.
-   The cutover now stands behind the private city, so that would be weeks of
-   merges, each with an act that is easily forgotten or done out of order. The
-   order and its program are the bridge's and end with it. The code allows
-   this: the program names its state by the city and not by the pack that runs
-   it, and Gas City reads a city's own orders last, so that one replaces a
-   pack's of the same name. So:
+1. **The confirmation knows one supervisor by name.** change-path's
+   confirmation requires today's unit to be up. On Babbie that unit stays, so it
+   needs no change there. A guest that runs a hosted city runs the factory's
+   unit, so whoever designs what confirms its restarts reads this.
+2. **The pin follows by itself for as long as Babbie's city runs.** The plan as
+   it stood on 2026-12-21 had its Part 5 remove the pin program and its order,
+   and the pin moved by hand from then on. That would be weeks of merges, each
+   with an act that is easily forgotten or done out of order. The code allows
+   the order to stay: the program names its state by the city and not by the
+   pack that runs it, and Gas City reads a city's own orders last, so that one
+   replaces a pack's of the same name. So:
    - *The order moves to this city's own files,* with its check, registered as
      the city's own, and the Mayor's passage on it. A hand's small patch does
      it, and the city's order is seen to run before a system that holds Part 5
@@ -212,33 +202,16 @@ amends it in five points. The Mayor carries them into the tasks already made.
      configuration names the programs' package before that delivery, or the
      system would lose the pin program and take the factory in its place.
    - *The new check for an upgrade that waits* reports nothing in a city with no
-     `factory` link, since the profile is installed beside the live city first.
-   - *At the cutover* a pin's move in progress is finished and its waiting task
-     closed, and the city's new files leave the order and the check out. The
-     way back removes the `factory` link and brings them back with the reverted
-     files. The program's source goes from weforge-method once Parts 9 and 10
-     are deployed, since until then the way back still needs it.
+     `factory` link, which Babbie's city is.
+   - *The program's source goes* from weforge-method once Babbie has ended,
+     since until then the way back from the move needs it.
 
    Nothing else of the pin changes. It waits for level programs, checks in a
    scratch copy, and opens the route audit as it does today, and change-path's
    aims and its acceptance hold as approved.
-3. **The deploy of its Parts 9 and 10** may be a restart deploy from Babbie,
-   once point 1's fix is deployed and where it carries no protected path.
-   Otherwise it is a workstation's, as planned. Between the cutover and that
-   deploy the Mayor runs the upgrade by hand, as the plan already has it.
-4. **The timer's build takes the host's lock.** On Babbie a Nix build runs
-   under one lock for heavy work, which came after the plan was written. The
-   service of its Task 9.1 holds it around the upgrade and waits for it with no
-   timeout. systemd starts no second run of a service that is still running, so
-   two never wait. The upgrade itself is the product's and knows no lock of
-   this host's.
-5. **Its comparison of the city's configuration** (Task 8.2) may take its first
-   listing from this change's command, if that is there by then. Every proof the
-   task names stays, and is made by hand as planned if the command is not there.
-   The cutover does not wait for it.
 
-change-path's design gains one dated note: this reading of Decision 2, whose it
-is, and what of its text ends at the cutover.
+change-path's design gains one dated note: that its Decision 2 holds for as long
+as Babbie does, and what of its text ends with Babbie.
 
 ### 2. The stamp
 
@@ -433,13 +406,22 @@ stays.
 
 ### 4. A merge restarts only what it changes
 
-**What restarts Babbie now.** From 20 November to `e25c9952`, 34 commits on
-weforge-infra's `main` changed its lock, and 24 of them moved weforge-method's
-pin. The cutover ends those. The next cause is one package. weforge-infra keeps
-nearly all its own programs in one crate, and Babbie and five other running
-guests each carry the whole of it, for one to four programs apiece. Its guide
-says what follows, that any change there restarts the guests that carry it. In
-the same month 43 commits changed the crate's source.
+**What restarts Babbie, and the others.** From 20 November to 22 December, 34
+commits on weforge-infra's `main` changed its lock, most of them to move
+weforge-method's pin, and 48 changed the source of one package. None did both.
+weforge-infra keeps nearly all its own programs in that one crate, and Babbie
+and five other running guests each carry the whole of it, for one to four
+programs apiece. Its guide says what follows, that any change there restarts the
+guests that carry it. By the paths they touch, 23 of the 48 commits concerned no
+program that Babbie runs.
+
+The pin's moves go on until the operator's city has moved, so dividing the crate
+does not end Babbie's restarts. It is worth doing for three reasons that stand
+without that. About half of the crate's changes would no longer restart Babbie,
+which stops the whole city each time. A fix to one guest's program would no
+longer restart the seed, the Gazette and the others with it. And the operator's
+city moves to a guest of the same host, which should not restart for a program
+of another guest from its first day.
 
 **Each machine carries its own.** The crate is divided so that a machine's
 system holds only the programs it runs, and each package is built from its own
@@ -468,9 +450,9 @@ again, for the checks and for each deploy. The launcher gives the commit to the
 command when it runs, and `version` prints it as before. The package's own check
 of that line changes with it.
 
-**What is left that restarts Babbie:** a move of nixpkgs or of the operator's
-configuration, a change to Babbie's own modules, and one to its own programs or
-to what they share. The restart deploy carries it.
+**What is left that restarts Babbie:** a move of the pack's pin, of nixpkgs or of
+the operator's configuration, a change to Babbie's own modules, and one to its
+own programs or to what they share. The restart deploy carries it.
 
 **The Gazette's day.** The guide's rule stands: no deploy that changes the
 Gazette's guest crosses it. After the division far fewer do.
@@ -481,9 +463,9 @@ weighed for the seed first. It would let a fix reach one guest while a change to
 Babbie waits. It would also bring a second way to activate and to roll back, a
 host and its guests at different revisions although the host's shares and units
 are made from the guest's own declaration, and a change to the protected deploy
-guard. What it would save shrinks twice before it could be built: a restart
-deploy no longer waits for the operator, and after the cutover and the division
-few merges change Babbie. Rolling back one guest needs none of it, since
+guard. What it would save shrinks before it could be built: a restart
+deploy no longer waits for the operator, and after the division a merge changes
+fewer guests. Rolling back one guest needs none of it, since
 reverting its change on `main` and deploying restarts that guest alone.
 
 One case remains. While a change to a protected path waits for the operator's
@@ -506,7 +488,7 @@ already reads the city's settings, and it changes nothing.
 1. **Two scratch copies** of the city, in the form the upgrade makes for its own
    check: one of the running checkout's commit and one of the revision, by
    default the `HEAD` it is run from. `--factory <path>` gives the second copy
-   another installed factory, for a cutover or an upgrade.
+   another installed factory, for a move or an upgrade.
 2. **What it alters.** Gas City resolves each copy (`gc config show`). Two
    copies of the same files give the same output but for their own paths
    [unverified]. The two are compared key by key, and so are the files Gas City
@@ -605,14 +587,15 @@ carries no patch for it.
   delivers has merged. Section 3 says when that task may close.
 - **lost-wakeup-alarm** (approved). A deploy task that waits names its wait by
   that change's record. Nothing is added to it.
-- **city-home** (approved). A city's name outlives its machine. A place in the
-  stamp is a machine or a guest, and never a city. The factory a hosted city
-  runs is stated by that city's own profile and read on its own card. If the
-  main city changes its machine, whoever plans that move declares the reading
-  for the new one and proves it there. Until then the block reads `unread`, and
-  nothing else depends on it.
-- **factory-machine.** The door gives a session no way to read a stamp. The
-  fixed reading stays outside it and holds no right to change anything.
+- **city-home** (approved, and amended on 2026-12-22). A city's name outlives its
+  machine. A place in the stamp is a machine or a guest, and never a city. The
+  factory a hosted city runs is stated by that city's own profile and read on its
+  own card. When the operator's city moves, whoever plans the move declares the
+  reading for the new home and proves it there. Until then the block reads
+  `unread`, and nothing else depends on it.
+- **The place that will hold the deploying key.** The fixed reading stays outside
+  it and holds no right to change anything. Which key asks for the reading from
+  the operator's new home is that home's design.
 
 ## Tests
 
@@ -702,7 +685,7 @@ WeForge's machines, or a count of programs.
    hosts, when their own changes in flight allow.
 6. **weforge-infra, each machine its own programs.** *Waits on:* Part 3 merged.
    *Deploy:* `metal-1`, outside the Gazette's hours, by the restart deploy, or
-   by a workstation where section 1, point 1, or a protected path asks for it.
+   by a workstation where a protected path asks for it.
    It restarts every guest that carried the crate, once.
 7. **weforge-method, the Live block.** *Waits on:* factory-definition's Part 3
    and workflow-deep-dive's Part 1, each merged, and Part 3 merged for the
@@ -792,14 +775,29 @@ brought in the first of them.
 | 7: the cutover's gate, and Part 6's route | Taken |
 | 8: the diary's end and an optional reading | Taken: it goes host by host, and completion says so |
 
+## The amendment
+
+Written on 2026-12-22 by the hand of `city-home`, on the Mayor's charge after
+the operator's decision. A first reading of what the decision does here was
+checked against the files, and two of its points did not hold.
+
+| Point | What was found |
+| --- | --- |
+| Part 6 rested on the pin's moves ending | It did in part. It is justified anew in section 4, from the commits since 20 November |
+| Part 7 never shows Babbie's city a row for the factory | So it is: that city has no `factory` link. Its programs show by the pin, in the `holds` of Babbie's line. A hosted city shows the row |
+| Part 8 has no program on Babbie that would know the table | It has. Part 7's programs reach Babbie by the pin and the restart deploy, like every merge of the pack. What stands is the rest of the point: an older program that meets the table turns every autonomy setting off, so the line waits until a rollback's target knows it too |
+| The live half of Part 9 moves to a hosted city | It need not. The command compares scratch copies that the pin program already makes for a pinned city, a soft reload works there today, and Babbie's city changes its files most weeks |
+
+@@REVIEW@@
+
 ## Answered from silence
 
 The designer made each. Those marked **the operator's** are ones they would have
 answered.
 
-1. **The operator's. Decision 2 of 2026-12-20 is read as holding until
-   factory-definition's cutover.** *Reason:* section 1. The liaison brings it to
-   them, and their word is needed before the cutover.
+1. **Decision 2 of 2026-12-20 holds for as long as Babbie does.** *Reason:* the
+   operator decided on 2026-12-22 that Babbie ends when their city moves, so
+   there is no cutover on it that the decision would have to end at.
 2. **The operator's. The Live block is in the product, and only an owner's line
    gives it more than the factory itself.** *Reason:* a client needs it as much
    as this city. It reads and never acts, so a released factory still knows no
@@ -825,17 +823,16 @@ answered.
 12. **No guest gets a deploy of its own.** *Reason:* section 4.
 13. **The effect is a verb of the settings program**, built after the upgrade's
     scratch copy exists. *Reason:* built sooner, it would rest on the pin
-    program, which ends at the cutover.
+    program, which ends with Babbie.
 14. **Every proposal that changes a city's own files carries its effect.**
     *Reason:* the reader who needs it most cannot tell when it is needed.
 15. **A city's change lands softly, and a hand may still be restarted.**
     *Reason:* stopping the supervisor for each change would cost more than the
     rare restart, and a hand's notes carry it over one.
-16. **The timer's build waits for the host's lock with no timeout**, in the
-    operator's own service. *Reason:* the lock is this host's, and a timeout
-    would turn a queue into a failure.
+16. **There is no timer on Babbie.** *Reason:* it would have followed the cutover
+    that is gone.
 17. **No alarm tells of merged work that does not run.** *Reason:* section 6.
-18. **The pin program and its order stay until the cutover, the order in this
+18. **The pin program and its order stay while Babbie's city runs, the order in this
     city's own files.** The Mayor's, at the spec's approval, in place of a pin
     moved by hand from the plan's Part 5 on. *Reason:* an act by hand at every
     merge, for weeks, is one that is forgotten or done out of order.
@@ -851,10 +848,9 @@ answered.
 
 - Any change to the restart deploy, its check, its base, or its protected paths.
 - An updater on Babbie beside the two that are approved, or a faster road for
-  the programs before the cutover.
+  the programs on it.
 - Moving nixpkgs, or a rhythm for moving it.
-- Deploying anything by itself. The one thing that goes live with no act is the
-  factory, by the operator's own timer, as already approved.
+- Deploying anything by itself.
 - The Hub's and the Explorer's own release and delivery.
 - What a client's factory runs.
 
@@ -892,20 +888,15 @@ The record lists no corrections.
 
 ## For the operator
 
-Three answers here would have been yours. The first is a question the liaison
-brings to you. The other two the liaison has agreed, and you can correct them.
+Three answers here would have been yours. The first was a question the liaison
+would have brought to you, and your decision of 2026-12-22 on Babbie answered
+it. The other two the liaison has agreed, and you can correct them.
 
 1. **Does your decision of 2026-12-20, that the factory's programs stay in
    Babbie's system, last only until the factory is installed in the account?**
-   Its reason was to have no second update system on Babbie. The timer you
-   approved on 2026-11-16 is one: after the cutover it updates the factory's
-   programs, beside the restart deploy, which goes on updating the machine. The
-   question put to you on the 20th did not mention it. Recommended: yes. The
-   timer installs a pack and its programs as one thing and stops no session when
-   it does, though it restarts the supervisor where Gas City itself changed,
-   while each merge of a program by the other road restarts Babbie. If
-   no, the cutover, and what stands behind it, needs a new design. Your word is
-   needed before the cutover, and nothing waits on it until then.
+   It lasts for as long as Babbie does. Nothing is installed beside it there.
+   Until your city moves, a change to the factory's programs goes on restarting
+   Babbie.
 2. **May the factory we release show what is merged and does not run yet?** You
    decided that a released factory knows no deploy. Recommended: yes. It only
    reads, and it shows a client's machines only where the client names them.

@@ -9,9 +9,9 @@ spec `docs/superpowers/specs/2026-11-13-factory-definition-design.md` in this
 repository. Amended on 2026-12-22 by `merged-is-running`, whose approved spec
 (`docs/superpowers/specs/2026-12-22-merged-is-running-design.md`, section 1)
 gives the reasons: the city's pin follows by itself until the cutover
-(Decisions "The pin until the cutover"; Parts 18 to 20), the timer takes the
-host's lock, the deploy of parts 9 and 10 may go by the restart deploy, and
-Task 8.2 may start from that feature's listing.
+(Decisions "The pin until the cutover"; Parts 18 to 20). Amended again that day
+after the operator decided that Babbie goes away once their city runs on
+WeForge's hosting ("The re-cut of 2026-12-22").
 
 > **For agentic workers:** parts 2 to 6 are weforge-method rig parts built by
 > the dispatched path (`superpowers-build-from-convoy` over one convoy per
@@ -30,10 +30,9 @@ outside its own workspace without its owner's act: its merge, its passing of a
 proposal at silence and its publishing of the stores are three lines of the
 city's `weforge.toml`, each off without its line and held by the program that
 performs the act. It upgrades at its owner's command alone, and the product
-holds no deploy. Babbie runs the factory from that definition as an adopter
-would, with its three lines set, and a merge to the factory's `main` reaches
-Babbie by the operator's own timer with no workstation, no restart of Babbie
-and no hand.
+holds no deploy. A city on WeForge's hosting runs the factory from that
+definition, the first private city first and the operator's own after it, and an
+upgrade reaches it by its owner's command with no restart of its machine.
 
 **Architecture:** five weforge-method parts build the flake's four outputs
 (the factory, its parts, a machine module and the checks). Part 2 pins Gas
@@ -50,19 +49,17 @@ adds `weforge-upgrade`, which no order runs, beside clean close's
 Part 6 adds the skill `weforge-method.loop`, says "feature" in every text the
 pack ships, cuts what names Babbie or the operator, tests what the product is
 free of, and writes the documents and records. Part 1, before them, gives
-WeForge's city its three autonomy lines. Part 7 installs the factory beside
-Babbie's tools and proves a scratch city on each provider alone. Part 8
-rewrites the city as the template plus its choices and cuts the supervisor
-over at a seam. Parts 9 and 10 take the factory out of pentaxis93-nix-config,
-give the operator the timer by which Babbie follows `main`, and take the
-factory's tools for the compute pool from the definition. Their delivery is a
-deploy the Mayor files. Part 11 accepts the five records in weforge-commons
-and points its CONTRIBUTING at the skill, parts 12 to 16 give the other
-members the word, and part 17 records the measure. Parts 18 to 20 are the
-bridge's: 18 gives this city a pin order of its own, 19 has the operator's
-configuration name the programs' package, both before a commit that holds
-part 5 is first delivered, and 20 takes the pin program out of the pack once
-the cutover needs no way back to it.
+WeForge's city its three autonomy lines. Part 10 gives
+weforge-infra an input of its own for the definition, by which a hosted machine
+and the compute pool take it. Part 11 accepts the five records in weforge-commons
+and points its CONTRIBUTING at the skill, and parts 12 to 16 give the other
+members the word. Part 21 proves the definition on the first private city.
+Parts 18 to 20 and 22 are for Babbie, whose city stays on the pinned pack until
+it moves: 18 gives this city a pin order of its own and 19 has the operator's
+configuration name the programs' package, both before a commit that holds part 5
+is first delivered. 22 gives this city the rules of its machine that part 6
+takes out of the pack. 20 takes the pin program out of the repository once
+Babbie has ended.
 
 **Tech Stack:** Gas City 1.5.1 with upstream's #7497, from source with Go
 1.26.10; `bd` 1.3.2 and Dolt 2.6.2, the projects' release builds by SHA-256;
@@ -74,6 +71,43 @@ command shims, check scripts, the unit's starter and the timer; Nix flakes,
 
 **Spec:** `docs/superpowers/specs/2026-11-13-factory-definition-design.md`
 (weforge-method).
+
+## The re-cut of 2026-12-22
+
+On 2026-12-22 the operator decided that they have one place of work, their
+city, with all their projects in it; that WeForge's hosting is built until it is
+great, and then their city runs on it; and that this replaces Babbie, which goes
+away once the city has moved. weforge-infra's `city-home` design, "The
+operator's city moves, and Babbie ends", says what that move must hold.
+
+This plan had cut Babbie's city over in place, from the pinned pack to an
+installed factory. That is gone. The move imports the city into an account that
+runs from the definition from its first day, so a cutover in place would take
+the same risk to the running city twice. Its timer would also have been a second
+way to update Babbie, beside the restart deploy, which the operator decided
+against on 2026-12-20.
+
+**What "the cutover" means from here on.** It is the moment the operator's city
+runs from its new home. Parts 1 to 4 and the Global Constraints keep their
+words, "part 8's cutover" among them, and are read so. Until then Babbie's city
+runs the pack pinned and the programs of Babbie's system, and a merge that
+changes a program reaches it by a restart of Babbie.
+
+| Part | Now |
+| --- | --- |
+| 1 to 6 | As they were. In 5 and 6 the words that spoke of an install beside Babbie's city, or of the city's new files there, are changed |
+| 7, the install beside, the rehearsal and the scratch cities | Gone. The account check on part 6's merge is part 6's own close. The scratch cities and the reading of the account are Task 21.1 |
+| 8, the city's files and the cutover | Gone. The move's change writes the operator's city from the template, compares what it resolves to before and after, and proves what became of its sessions. Task 8.5, the deploy phase beads, is under Left to the Mayor |
+| 9, the removals and the timer | Gone. The factory's modules leave the operator's configuration with Babbie. How the operator's city follows `main` is the new home's design |
+| 10 | Only the input of its own, for hosted machines and the pool |
+| 11 to 16, 18 and 19 | As they were |
+| 17, the measure | Gone. Task 21.2 measures an upgrade on the first private city |
+| 20, the pin program's end | Waits on Babbie's end |
+| 21 and 22 | New |
+
+The text of parts 7, 8, 9 and 17 is in this file's history at `4a0c6b6d`. The
+move's plan starts from Tasks 7.3, 8.1, 8.2 and 8.4 there, which hold what this
+city chose beyond the template and what a cutover has to keep.
 
 ## Global Constraints
 
@@ -220,14 +254,12 @@ line's test is added to the task that owns it.
 11. **A session's environment across a restart.** The unit runs the
     supervisor through the account's login shell; a session started after a
     restart of the unit, with the tmux server kept, finds the factory's `gc`
-    (Tasks 5.1, 5.2; part 8's cutover sets the live tmux server's
-    environment).
+    (Tasks 5.1, 5.2).
 12. **The Mayor and the charter across the cutover.** The pack's Mayor
     prompt opens with the charter's slot and renders nothing above Gas City's
     template when no pack defines `mayor-charter`; the city keeps the import
-    of its owner's pack as a path; the Mayor is pinned before the old unit
-    stops and hands off afterwards to start in its own directory (Tasks 4.1,
-    5.2, 8.1 to 8.4).
+    of its owner's pack as a path (Tasks 4.1, 5.2; for the operator's city,
+    its move).
 13. **The lines before the programs.** WeForge's city holds its three lines
     before any program that reads them runs on Babbie (The order).
 14. **The pin while the bridge stands.** With part 5 in the pack, the
@@ -273,11 +305,10 @@ forms that worked under `spike/kept/`.
   superpowers and the `bd` packs. **Settled:** Decisions "The packs".
 - **A scratch city beside the live one (run).** Its own `GC_HOME`, port,
   runtime, tmux and temporary directories, the supervisor in the foreground;
-  a platform supervisor refuses another `HOME`. **Settled:** part 7.
+  a platform supervisor refuses another `HOME`. **Settled:** Task 21.1.
 - **The account's toolchain (run).** Sessions run through the account's
   login shell; the unit must start the supervisor through it; a tmux server
-  keeps its first environment. **Settled:** Decisions "The unit"; part 8's
-  cutover.
+  keeps its first environment. **Settled:** Decisions "The unit".
 - **The channel (run).** Projected to `<work dir>/.mcp.json` or
   `<work dir>/.codex/config.toml`; at the city's root it conflicts with   the provider's default agent and the city does not start; in the Mayor's own
   work directory it is the Mayor's alone. **Settled:** Decisions "The
@@ -702,7 +733,7 @@ brief can carry them.
   `PATH`. It applies the contract and nothing else.
 - **The pin until the cutover.** Clean close's `weforge-pin` is the bridge of
   a city that still imports the pack pinned through `packs.lock`, and the one
-  such city is WeForge's, until part 8. So part 5 takes out of the pack what
+  such city is WeForge's, until it moves. So part 5 takes out of the pack what
   a city of the factory's would be given, `orders/pin.toml`, `commands/pin/`
   and `doctor/pin-level/`, and keeps the program: `src/pin.rs`,
   `src/bin/pin.rs`, `tests/pin.rs`, `PROGRAM_PATHS` and the label
@@ -715,8 +746,9 @@ brief can carry them.
   (`src/state.rs`'s `city_dir`), so nothing of it moves, and Gas City reads a
   city's own orders last, so that the city's `pin` stands in the pack's place
   while both exist. A text that names the command names `weforge-pin --check`.
-  The cutover ends the order and the check, and part 20 takes the program out
-  of the repository once the way back no longer needs it.
+  The order and the check end with Babbie, whose city's files hold them, and
+  part 20 takes the program out of the repository then. Until Babbie ends, the
+  way back from the move needs it.
 - **The upgrade.** `weforge-upgrade`, run as `gc weforge-method upgrade`, is
   written beside clean close's `weforge-pin`, and the two share the making of
   a scratch copy of a city. Its interface: `weforge-upgrade <revision>`,
@@ -825,25 +857,11 @@ brief can carry them.
   text of a prompt read from a file and its check, and keeps a prompt that
   was inlined at its sling. The fragment says this where it tells the Mayor
   how to make a seam, and the route audit reads both forms.
-- **The timer** is the operator's, in pentaxis93-nix-config:
-  `weforge-follow.timer`, a user timer every ten minutes, and
-  `weforge-follow.service`, which runs `rad sync --fetch
-  rad:z2LuffJQq988nTwt4xePkdaD8kpYE`, reads `rev=$(git -C "$(rad
-  path)/storage/z2LuffJQq988nTwt4xePkdaD8kpYE" rev-parse refs/heads/main)`,
-  and runs `~/.local/state/nix/profiles/weforge-factory/bin/weforge-upgrade
-  "git+file://$(rad path)/storage/z2LuffJQq988nTwt4xePkdaD8kpYE?ref=main&rev=$rev"`.
-  **The upgrade runs under the host's lock for heavy work,** since it builds:
-  the service starts it as `flock <the host's lock> weforge-upgrade ...`, once
-  and around the whole command, with no timeout on the lock and
-  `TimeoutStartSec=infinity`, so that a queue on the host is a wait and never
-  a failure. The sync and the reading of `rev` come before the lock. systemd
-  starts no second run of a service that is still running, so no two runs
-  wait. The upgrade itself is the product's and knows no lock of this host's.
-  A systemd user service inherits no login shell's `PATH`, so the service's
-  `PATH` is given by store path: Radicle's tools, git, Nix, systemd,
-  util-linux and coreutils; the upgrade puts the profile's `bin` ahead for its
-  own children. A failed sync still upgrades to what the storage holds. The
-  product holds none of it.
+- **The timer** by which Babbie was to follow `main` after a cutover is not
+  built ("The re-cut of 2026-12-22"). Its worked-out form is in this file's
+  history at `4a0c6b6d`, for the design of the operator's new home, which
+  decides whether a timer or the owner's command keeps that city level. The
+  product ships none either way.
 - **The remainder check**, `doctor/factory-remainder/`: it reads `city.toml`
   and `pack.toml` and compares, for the city's workspace provider, the lines
   that are WeForge's (the `include` list's first two entries, the
@@ -883,7 +901,7 @@ brief can carry them.
   factory is upgraded at its owner's command*, superseding ADR 0031 for a
   city of the factory's and saying that a city still pinned through
   `packs.lock` keeps that record's rule, with the order in its own files,
-  until its cutover.
+  until it moves to an installed factory.
 
 ## The order
 
@@ -891,8 +909,7 @@ brief can carry them.
 program that reads them reaches Babbie.** Otherwise every build stops at its
 merge, `escalate` records every proposal as one that waits, and the bridge
 stops publishing. The programs that read the lines are built in part 3; they
-reach Babbie at the cutover of part 8, or earlier by any delivery of a
-weforge-method commit that holds part 3. Part 1 therefore merges the lines on
+reach Babbie by the first delivery of a weforge-method commit that holds part 3. Part 1 therefore merges the lines on
 the city's `main` before part 3 merges; part 2 reads no settings and does not
 wait for it. The programs of today read no `weforge.toml`, so the file
 changes nothing until then. Part 1 also writes the channel's ping file into
@@ -904,7 +921,7 @@ Babbie's system, and clean close's `pin` order keeps the two level, whichever
 parts have merged. After a merge that changes a program it waits until that
 merge's programs are delivered, by the procedure of the day, and then moves
 the pin; nobody moves it by hand. `docs/delivery.md` holds that procedure, and
-from part 6 on in a dated section, "Until the cutover", until part 8.
+from part 6 on in a dated section, "Until the cutover", which part 20 removes.
 
 **Two things stand before the first delivery of a commit that holds part 5,**
 and neither before its merge. Part 5 takes the pin's order, command and check
@@ -924,14 +941,20 @@ its `sw/bin` and in the directory of tools its supervisor's unit is given.
 After it, `gc order history pin` shows a run that began after the
 pin moved to a commit without the pack's order, which can only be the city's.
 
+**One thing stands before the first delivery of a commit that holds part 6.**
+That part takes out of the pack what names a machine, the rule for heavy work
+on Babbie among it, which reaches a session on Babbie through the pack's prompts
+and nowhere else. So this city holds those rules in its own files first (part
+22), and the delivery's task reads that both kinds of hand still get them.
+
 ## Parts, in order
 
-The spec's seven parts are built as seventeen here, and parts 18 to 20 keep
-and then end the bridge to the city of today: its part 1, the
-factory, as parts 2 to 6, so that a failure in one never holds the tasks of
-another and each review and proposal stays readable; its part 3's first item,
-the autonomy lines, as part 1, by The order; its part 7 as one part for each
-member; and the measure of its completion condition as part 17. Each part's
+The spec's parts are built so: its part 1, the factory, as parts 2 to 6, so
+that a failure in one never holds the tasks of another and each review and
+proposal stays readable; its part 3, the autonomy lines, as part 1, by The
+order; its part 7 as one part for each member; and the measure of its
+completion condition as part 21. Parts 18 to 20 and 22 keep the bridge to the
+city of today and then end it. Each part's
 work in its repository goes on the branch named below; for the dispatched
 parts 2 to 6 the dispatched path cuts each task's worktree from the forge's
 default branch or from its blocker's head, and publish proposes the part.
@@ -940,14 +963,11 @@ default branch or from its blocker's head, and publish proposes the part.
 | --- | --- |
 | 1 | part 3, the autonomy lines |
 | 2 to 6 | part 1 |
-| 7 | part 2 |
-| 8 | part 3 |
-| 9 | part 4 |
 | 10 | part 5 |
 | 11 | part 6 |
 | 12 to 16 | part 7 |
-| 17 | the completion's third and fourth conditions |
-| 18 to 20 | "Babbie's move": the pin that follows until the cutover, and its end |
+| 18 to 20, 22 | "Babbie until the move": the pin that follows, the city's own rules, and the pin's end |
+| 21 | part 2 and the completion's conditions on a city that runs |
 
 **Before part 2.** The machine-wide Beads session hooks and the machine-wide
 Superpowers plugin are removed from pentaxis93-nix-config, delivered to
@@ -1871,8 +1891,8 @@ sling closes, recording the log's end on the part. One machine, one account
   nothing;
 - a tmux server for the city is started from an environment without the
   factory's `bin`, the unit is restarted, the server's global `PATH` is set
-  as part 8's cutover sets it, and a session started anew finds `gc` in the
-  factory's `bin` (`gc session new` of a stand-in provider whose command
+  to the factory's `bin` followed by the server's own (`tmux set-environment
+  -g PATH`), and a session started anew finds `gc` in the factory's `bin` (`gc session new` of a stand-in provider whose command
   prints `command -v gc` into a file; Review Focus 11);
 
 - the account holds what the manifest lists and nothing else under its home
@@ -2032,8 +2052,8 @@ keeps a prompt inlined at its sling. `--check` and
 `doctor/upgrade-waits/run.sh` report an open waiting task as a warning naming
 its case, target and since; in a city with no `factory` link the script
 passes, says that the city runs no installed factory, and runs nothing, since
-part 7 installs the profile beside WeForge's city before that city is the
-factory's. One function reads `release.toml`, the one Task 5.3 wrote, and
+WeForge's city on Babbie takes this pack by its pin and has no installed factory
+until it moves. One function reads `release.toml`, the one Task 5.3 wrote, and
 every reader below calls it. `src/capacity/routes.rs`'s `pins` reads the
 factory's `release.toml` through the city's `factory` link (`revision` as
 weforge-method's pin, `gascity_packs` as gascity-packs'), and falls back to
@@ -2042,7 +2062,7 @@ prefix, the form today's city's `pack.toml` holds.
 `src/benchmark/reading.rs`'s `pack_pin`, by which the benchmark tells one
 deploy side from another and the packet builder names the pack a city runs,
 does the same: the factory's `revision` through the link, else `packs.lock`,
-since after the cutover there is no `packs.lock` and each would read
+since a city of the factory's has no `packs.lock` and each would read
 `unknown` for good. The account check of Task
 5.2 gains its last item: one upgrade, run as `gc weforge-method upgrade
 <the store path of a second build of the factory that differs in a pack's
@@ -2154,7 +2174,11 @@ part 5's merge, as part 2.
 `artifact_root=docs/superpowers/builds/factory-definition-word/`. The part is
 done when the skill `weforge-method.loop`, the prompts that cite it, the
 cuts, the word, the two tests of what the product is free of, the documents
-and the three records are on `main`.
+and the three records are on `main`, and the account check has passed on its
+merged commit, since this part rewrites text that check proves. The Mayor runs
+that check detached, `nix build .#account-check`, before the sling is closed,
+and records its log's end on the part. The part merges when it is ready. Its
+first delivery to Babbie waits on part 22 (The order).
 
 **Requirements**
 
@@ -2363,7 +2387,7 @@ Commit: subject `Test that the pack, its programs' strings, the template and the
 **Brief:**
 
 The documents say what the factory is and how an account installs and
-upgrades it (the spec's "Babbie's move", step 2, "The records" and "What is
+upgrades it (the spec's "The account contract", "The records" and "What is
 said as a released factory does it"; Decisions "The records"). The README says what the repository is now, the factory's one definition,
 links the skill `weforge-method.loop`'s file for a person who wants to read
 how the work runs, and carries
@@ -2392,9 +2416,9 @@ profile; the install, the upgrade command, its check, seam, switch and
 restart, the rollback, the program list (every program of the package, as
 `tests/pack.rs` requires, saying of `weforge-pin` that the installed factory
 leaves it out) and its verification; it holds nothing of Babbie
-but a first, dated section, "Until the cutover", which says that until part
-8 of `factory-definition` WeForge's city runs the pack pinned and its programs
-as installed by the procedure of the day, which the section keeps from the
+but a first, dated section, "Until the cutover", which says that until
+WeForge's city moves to WeForge's hosting it runs the pack pinned and its
+programs as installed by the procedure of the day, which the section keeps from the
 present document, and that the city's own `pin` order moves the pin once the
 installed programs are the head's, read by `weforge-pin --check`. The section
 on readings and deploys names both proofs that a benchmark may resume: in a
@@ -2417,390 +2441,37 @@ Commit: subject `Describe the factory, its install, its autonomy and its upgrade
 - [ ] **Step 2: run the tests and `nix flake check`**; expected: pass.
 - [ ] **Step 3: commit.**
 
-### Part 7: Babbie, the install beside, the cutover's rehearsal and the scratch cities
-
-On Babbie, in the operator's account. The Mayor, with a hand it starts with
-`gc weforge-method hand weforge-method factory-definition-babbie`, once part
-6 has merged. Nothing of the running city changes. Done when the account
-check passed on part 6's merge, the factory is installed beside the system's
-tools, the cutover's sequence was rehearsed in a scratch city, a scratch city
-on each provider alone came up, its Mayor answered, and it was removed, and
-the account holds what the manifest lists.
-
-#### Task 7.1: the account check on part 6's merge
-
-Part 6 rewrites text the account check proves (the fragment, the prompts,
-the factory's files). Run `nix build .#account-check` at part 6's merged
-commit, detached, with its log under `/var/mnt/scratch/factory-definition/`,
-and record the log's end on the part. A failure stops the part and goes to
-the Mayor.
-
-#### Task 7.2: the install beside
-
-By the README's steps, without the unit's `enable` and `start` and without
-the `PATH` line: `nix build` of `factory` at part 6's merged commit from the
-storage of Babbie's Radicle node (`git+file://$(rad
-path)/storage/z2LuffJQq988nTwt4xePkdaD8kpYE?ref=main&rev=<commit>`); `nix-env
---profile ~/.local/state/nix/profiles/weforge-factory --set <path>`;
-`systemctl --user link` of the unit, which stays inactive. Read: `find ~
--maxdepth 3` saved before the first step; the profile has one generation;
-`<profile>/bin/gc version` prints `1.5.1+7497` and the factory's line with
-the commit; `command -v gc` in a new login shell is still the system's;
-`systemctl --user is-active gascity.service` is `active`; `readlink
-~/.config/systemd/user/weforge-factory.service` names the profile's path and
-not a store path (if it names a store path, link a fixed file the install
-writes and report it to the Mayor); `systemctl --user show -p ExecStart
-weforge-factory.service` names the starter; `nix-store --gc --print-roots |
-grep weforge-factory` names the generation. Record each on the part, as the
-steps the light install starts from.
-
-#### Task 7.3: the cutover's rehearsal
-
-In the scratch rehearsal, start the controller on the selected release and
-deliver a real nudge to a freshly started session using the supervisor
-route. Read the resulting turn and delivery evidence. The cold start
-exercises the daemon settings that a reload cannot activate.
-
-Part 8's cutover rests on a soft reload that follows the new supervisor's
-start, and on pinning the named sessions first; rehearse it so that the
-cutover states a fact. Under a Gas City home of its own, as the spikes ran
-theirs (`/var/mnt/scratch/factory-definition/babbie/rehearsal/`, its own
-`HOME`, `GC_HOME`, `XDG_RUNTIME_DIR`, `TMUX_TMPDIR` and `TMPDIR`, a free
-port, the stand-in harness of the spikes as the provider's command), make a
-city in today's form: the Mayor a city agent of its own with the template
-`mayor`, the liaison's named session in `city.toml` with an `env` patch, the
-WeForge pack imported from a copy at the commit WeForge's city is pinned at
-that day, the city's own `pin`
-order and check as part 18 wrote them, and one running hand. Start a supervisor of the system's Gas City in the
-foreground and let the Mayor, the liaison and the hand become active. Then,
-as Task 8.3 does: save the session list; pin the Mayor and the liaison;
-stop the supervisor; bring the pin to rest; rewrite the city's files to the template's form plus
-the same choices, with a `factory` link to the installed profile; start
-`<profile>/bin/gc supervisor run` in the foreground; run `gc reload --soft`
-at once. Read: which sessions kept their processes; whether any was
-restarted before the reload could run, and which; what the pins held; and,
-after the unpins, whether a pinned session restarts. Then rehearse the way
-back from the last step: the city runs under the system's Gas City on its old
-files, `gc order show pin` names the city's own order, and a run of it begins.
-Record the reads on the
-part, and report to the Mayor any session that did not survive, with the
-step that lost it, before part 8 is started. Stop and remove the rehearsal's
-city, home and processes.
-
-#### Task 7.4: a scratch city on each provider alone
-
-For each of Claude and Codex: under a Gas City home of its own,
-`/var/mnt/scratch/factory-definition/babbie/<provider>/gchome` with
-`supervisor.toml` setting a free port, and its own `XDG_RUNTIME_DIR`,
-`TMUX_TMPDIR` and `TMPDIR` there, the real `HOME` so that the harness's
-login is the operator's: make the city `fd-scratch-<provider>` by Decisions
-"Making a city" from that provider's copy, with `--no-start` and no settings
-file; write its entry into that home's `cities.toml` by hand, never with `gc
-register`; then start `<profile>/bin/gc supervisor run` in the foreground
-through the account's login shell, detached, with that home. The wrapped `gc`
-sets no delegation under that home, and `systemctl --user show -p MainPID
-gascity.service` is the same before and after. Read: the city starts with
-nothing configured; the Mayor's session starts, on that provider, in
-`.gc/agents/mayor`; it answers a mail sent to `mayor` (`gc mail send mayor -s
-'factory-definition scratch' -m 'Reply with the city path.'`, then `gc
-session peek mayor`); its channel is projected for that harness; `gc doctor`
-passes; `gc weforge-method autonomy` prints the three settings off. On Codex,
-read whether Codex trusts the Mayor's directory, as the finding that the
-city's plain Codex pool never starts a turn in an untrusted directory
-records, and what the person's act is that trusts it; the README's sentence
-of Task 6.5 is that act. Then stop the supervisor and the city's tmux server
-and store processes, and remove the city, its home, its liaison's notebook
-under `~/.local/state/weforge-method/fd-scratch-<provider>/` and any hub its
-bridge made. Record each read; the Mayor's answer quoted.
-
-#### Task 7.5: the account as the manifest says
-
-List the account's home again (`find ~ -maxdepth 3`) and compare it with
-Task 7.2's listing: record that what was added is the manifest's entries and
-nothing else, or name what else.
-
-### Part 8: weforge, the city: its files and the cutover
-
-Repository weforge, the city, `rad:zBHqhkM1cFioJbwsVithywp6wLVx`, at
-`~/cities/weforge`, default branch `main`, branch `factory-definition`. The
-Mayor's. Task 8.1's files are written by a hand the Mayor starts with `gc
-weforge-method hand city factory-definition --repo ~/cities/weforge`, since
-the Mayor writes no code; Tasks 8.2 to 8.5 are the Mayor's. After part 7.
-Done when the city runs from the installed factory under its unit, its
-repository holds no `packs.lock` and no hand-written `.mcp.json`, its open
-deploy phase beads are closed, and the cutover's reads are recorded.
-
-#### Task 8.1: the city's files as the template plus WeForge's choices
-
-On the branch, made from the installed template's Claude copy, with
-WeForge's choices put back: `city.toml` (the include list, the Claude
-provider and Codex's beside it with their models, `[defaults.rig.imports]`
-and the four rigs with `default_branch`, `prefix` where today's has one and
-the four path imports `gc rig add` would write, each `[[rigs.patches]]`
-kept); `pack.toml` the template's, every import a path and no
-`[[named_session]]`, which the defaults carry, and beside the template's
-lines the city's own import of its owner's pack, `weforge-internal`, which
-carries the Mayor's charter (its `source` the absolute path of the pack's
-directory, `pack/` in the checkout today's `file://` source names, with no
-version, written by hand, since `gc import add` records a directory inside a
-git repository as a `file://` source with a pin); the roles on Codex at
-their efforts as rows of `capacity.toml` and the `routes.toml` that `gc
-weforge-method route` renders from them, never in `overrides.toml`;
-`overrides.toml` holding the choices that are not routes (the Mayor's `args`
-for Remote Control on `weforge-method.mayor` and the liaison's on
-`weforge-method.liaison`, each patch naming its agent with its binding as
-Decisions "WeForge's defaults" says, the dog's model, and every other patch of
-today's `city.toml` that is neither the defaults' nor a route); `[orders]`
-inherits the default table unless a measured override needs its own full
-table; `weforge.toml` with part 1's `[autonomy]` lines kept and the
-integrations from today's `[orders]` overrides and `.mcp.json` added
-(`[watchdog] city_ping` and `liaison_bound`, `[channel] escalation_ping`,
-`[wake] quiet` and `checks_key`); `template-fragments/city-facts.template.md`
-defining `city-facts`: Babbie, metal-1, compute-1, the workstations, the
-scratch archive, and the rule for a deploy as the city's prompt states it
-today, with the operator's standing decision that a deploy is on demand, its
-own task in the city's scope labelled `deploy`, which the Mayor files when
-merged work needs a machine to change, names by slug the features it carries,
-runs, and gives in the briefing while it waits; `.gitignore` the
-template's, which keeps today's entries; removed: `packs.lock`, `.mcp.json`,
-the pin's order and check that part 18 wrote (`orders/pin.toml` and
-`doctor/pin-level/`), and `agents/mayor/`, the city's copy of the prompt and
-the pin's passage with it, since the pack's prompt
-opens with the charter's slot and the charter stays in the pack the city
-imports. The word "feature" for the unit of work in the city's own files.
-The README's recreation steps, which Gas City 1.5.1 refuses (the finding
-filed under the slug), are replaced by making a city from the template as the
-factory's README says, then these choices, and the README says how Babbie is
-delivered to: the factory by the operator's timer from Babbie's Radicle
-node, and the system by weforge-infra's restart deploy, or from a workstation
-where that repository's guide asks for one. `AGENTS.md` says the
-city is the template plus WeForge's choices and where each lives, the
-charter in the pack the city imports. Keep this host's heavy-check rule in
-its own instructions, say there that an upgrade run by hand is heavy work,
-since it builds, and prove both hand providers receive it through their
-normal checkout. Where measurements require a different default, carry the
-complete affected table in `overrides.toml`, comparing changed and inherited values after
-resolution. No sentence of the charter is copied
-into the city's files. The hand commits, pushes with `git push -o no-sync
-rad refs/heads/factory-definition:refs/heads/factory-definition`, and mails
-the Mayor.
-
-#### Task 8.2: the resolved configuration, before and after
-
-In two scratch copies of the city (clean close's form: a detached worktree
-under `.gc/worktrees/`, rigs bound to empty directories, every `gc` call with
-the cleaned environment), one at `main` and one at the branch with a
-`factory` link to the profile, each run with its own revision's `gc`: `gc
---city <copy> config show` in each, normalized (sorted tables, the copy's
-path replaced by `<city>`), and `diff`. Where `merged-is-running`'s command
-`gc weforge-method effect` is installed by then, its listing for the branch,
-with `--factory` naming the profile, may be the first reading of the
-difference; every proof this task names is still made, and by hand where the
-command is not there. Equal but for the differences named
-in advance: the packs' sources (every import's `source` and `version`); the
-settings that moved to `weforge.toml` (the `env` of the orders' overrides);
-the Mayor's agent (its qualified name, prompt path, `scope` and `work_dir`,
-and the named session's `template`, `mayor` becoming
-`weforge-method.mayor`); the liaison's named session, now the defaults'; the
-city's own `pin` order and `pin-level` check, which end; and
-the channel's declarations. Each role resolves to the same provider, model
-and effort as today. Any other difference stops the part and is fixed on the
-branch. Then list, per session, which fields of its configuration
-fingerprint differ between the copies (its command, the environment Gas
-City fingerprints, `GC_TEMPLATE` among it, its MCP servers, its overlay
-directory, pre-start and copied files), since the new supervisor restarts
-each such session unless the drift is accepted; name every session so
-listed in the cutover's record. Then `gc --city <copy> prime mayor` in each,
-and read that both prompts open with the charter and the new one holds the
-city's facts; the record says that the charter opens each and quotes none of
-it. In the branch's copy, `gc weforge-method autonomy` prints the three lines
-on. Record the diff on the part.
-
-#### Task 8.3: the cutover, at a seam
-
-The Mayor makes a seam as the fragment says: holds the next sling of every
-line, waits until no build is open in any rig, and records the holds. Every
-`gc` in these steps is `<profile>/bin/gc`, with `<profile>` the profile's
-path, never the session's own, whose environment still names the old unit.
-The way back is written out and read once before the first step.
-
-Before the first step, `weforge-pin --check --city ~/cities/weforge` prints
-`level:`, or what it waits for is known and no delivery is under way, and the
-branch is level with the city's `main`, whose import versions each move of the
-pin rewrites.
-
-1. `gc session list` saved, with which named sessions are pinned already; `tmux -L weforge show-environment -g` saved.
-2. `gc session pin mayor` and `gc session pin liaison`, and each other
-   configured named session Task 8.2 lists, where step 1 did not find it
-   pinned, so that the new supervisor does
-   not restart them for their changed configuration; the Mayor runs these
-   steps, and the liaison is the operator's conversation. Task 7.3's
-   rehearsal says what the pins hold.
-3. Wait until no `weforge-pin` runs (`pgrep -x weforge-pin` finds none), just
-   after a run has ended, since the next is ten minutes away; then `systemctl
-   --user stop gascity.service`, so that the old supervisor never loads the new
-   files. It ends its orders' processes with it and starts none again.
-4. **The pin comes to rest,** with nothing left that could run it beside you.
-   Where `pin.json` stands in the pack's state directory of the city, a move
-   is unfinished: `weforge-pin --city ~/cities/weforge` finishes it. If a run
-   was cut after all, a moment lies between its proposal and that file: read the
-   city's open proposals for one titled `Move the WeForge packs' pin to ...`,
-   withdraw it, and remove a scratch copy it left with `git -C
-   ~/cities/weforge worktree remove --force
-   .gc/worktrees/weforge-pin.<12 hex>`. Close an open task labelled
-   `weforge-pin` whose `weforge.pin.case` is `waiting` or `check-failed`, with
-   the reason `The cutover ends the pin (factory-definition)`; a route audit it
-   opened stays the Mayor's. Where the city's `main` moved, bring the branch
-   level again. Then `ln -s ~/.local/state/nix/profiles/weforge-factory
-   ~/cities/weforge/factory`, which the new files' `.gitignore` names.
-5. Merge the branch by the Mayor's form for a hand's branch, which needs no
-   supervisor, then `git -C ~/cities/weforge merge --ff-only <merged
-   commit>`, since the city reads its checkout. The new files hold no `pin`
-   order and no `pin-level` check.
-6. Set the tmux server's global `PATH` to `<profile>/bin` followed by the
-   saved `PATH` with the old supervisor's path directory removed (`tmux -L
-   weforge set-environment -g PATH <it>`), before any session can be
-   started.
-7. `systemctl --user enable --now weforge-factory.service`; wait for `gc
-   supervisor status`.
-8. At once, `gc --city ~/cities/weforge reload --soft`, recording its
-   `accepted config drift on N session(s)` and any `config drift detected`
-   event, so that no session restarts for the new configuration.
-9. `systemctl --user mask gascity.service`.
-
-The way back undoes the steps that were done, from the last. It reads first how
-far a step that failed had come: a merge on the forge with the checkout not yet
-level, or a unit enabled and not running, is undone for the half that happened.
-In order: `systemctl
---user unmask gascity.service` after step 9; `systemctl --user disable --now
-weforge-factory.service` after step 7; the tmux server's saved environment
-restored after step 6; the merge reverted, and the checkout brought level with
-the revert, after step 5; the `factory` link removed after step 4, since the
-old files know nothing of it and an upgrade would count the city as the
-factory's by it. Then `systemctl --user start gascity.service`, and `gc reload
---soft` at once. Read that the supervisor answers, that the reload was accepted,
-that each session of step 1's list is there, and that the city's `pin` order
-runs again. Only then unpin what step 2 pinned, and nothing else. The
-reverted files bring back the `pin` order, its check and the Mayor's passage,
-and the program they run is in Babbie's system until parts 9 and 10 are
-deployed, and in the repository until part 20. A
-session the cutover restarted loses its conversation; the liaison's notebook
-and the Mayor's memory are outside the city and stay.
-
-#### Task 8.4: the cutover read, and its route audit
-
-`gc session list` names every session the saved list did, each with the same
-process; `gc doctor` passes, with `factory-remainder`, `template-names`,
-`feature-type`, `settings-valid` and `upgrade-waits`; `gc order list` names
-no `pin` order and `gc doctor` no `pin-level` check; a session started after
-the cutover runs the factory's `gc`
-(`command -v gc` in it); `gc weforge-method autonomy` prints the three lines
-on; the Mayor's channel answers on its escalation path; `command -v gc claude
-codex bd` in a new session and in the operator's own shell, and which still
-finds the system's until part 9's delivery, since NixOS's `gc` and its
-system-wide `GC_SUPERVISOR_SYSTEMD_UNIT=gascity.service` stay until then.
-Then, since Claude keys a session's memory by its working directory, copy
-the Mayor's memory, `~/.claude/projects/<the key of the city's root>/memory/`,
-to the key of `.gc/agents/mayor`, leaving the old in place. Then the Mayor
-hands off (`gc handoff`), so that its next incarnation starts fresh in
-`.gc/agents/mayor`, its memory with it; unpin what Task 8.3 pinned; the new incarnation's working directory, channel and memory read, its
-briefing given with its standing rules, and its prompt opening with the
-charter.
-Then open the cutover's route audit: one `route-audit` task in the city's
-scope naming the city's old pin of weforge-method and the installed
-revision, since the cutover moved the city's pack across parts 2 to 6, whose
-formulas' prompts, checks and agents changed, and no program opened it. Then
-lift the holds. Record each on the part, saying of the charter only that it
-opens the prompt.
-
-#### Task 8.5: deploys as the city's own items
-
-The Mayor closes each open deploy phase bead in the city's scope with the
-reason `A feature has three phases and ends at the merge; a deploy is its own
-task in the city's scope (factory-definition)`, and files, for any merged
-work that still needs a machine to change, one task labelled `deploy` naming
-the features it carries by slug. Record the beads closed on the part by
-their features' slugs.
-
-### Part 9: pentaxis93-nix-config, the removals and the timer
-
-Repository pentaxis93-nix-config, `rad:z4CJuBukmtGdmNLCdVSGj5dRAWn5s`,
-default branch `main`, branch `factory-definition-removals`. Not a rig: a
-hand the Mayor starts with `gc weforge-method hand city
-factory-definition-removals --repo ~/src/pentaxis93-nix-config`, after part
-8's cutover read. Its base is `main`
-at `7c0eb2d` or later, which already removed the machine-wide Beads session
-hooks and Superpowers plugin. Done when the branch is merged by the
-repository's own procedure; its delivery is the deploy of part 10.
-
-#### Task 9.1: the factory's modules leave, and the timer arrives
-
-Remove `modules/beads.nix`, `modules/beads/`, `modules/gascity.nix`,
-`modules/gascity/`, `modules/weforge-method.nix`, the `weforge-method`
-input and its lock entry, the two pin checks, and the harness pins
-(`llm-agents`' `claude-code` and `codex` in `modules/terminal.nix`, with the
-input when nothing else uses it). Read first which hosts take the harnesses
-from these pins: on Babbie the factory's profile now supplies them; for any
-other host, record on the part what it loses and leave that host's lines
-until the Mayor decides. With `modules/gascity.nix` go the system-wide
-`GC_SUPERVISOR_SYSTEMD_UNIT` and `GC_SUPERVISOR_SYSTEMD_SCOPE` and the old
-unit; confirm nothing else names them, the flake's exported modules, the
-host's imports and the assertions of the VM check among what is read.
-`modules/song-release.nix`, which stays, takes `gc`, `bd` and Dolt from the
-same input and option today. It takes them from the account's installed
-factory instead, by the profile's `bin` on its unit's `PATH` and its
-command's, since it writes to the stores the factory's own `bd` keeps and a
-second `bd` beside it could differ. Its own check gets a stand-in profile.
-Add, for Babbie's operator account,
-the factory's `bin` on the `PATH`
-(`~/.local/state/nix/profiles/weforge-factory/bin`), the manifest's shell
-entry, and the timer of Decisions "The timer" (`systemd.user.timers` and
-`systemd.user.services` through the repository's home configuration, every
-ten minutes, the service's `PATH` by store path: Radicle's tools, git, Nix,
-systemd, util-linux and coreutils). The service holds the host's lock for
-heavy work, `/var/mnt/scratch/heavy-run.lock`, around the upgrade alone, with
-no timeout on the lock and `TimeoutStartSec=infinity`. The repository's VM
-check gains: the timer is active,
-and its service, with only that `PATH` and a stand-in profile whose
-`weforge-upgrade` records its arguments and environment, runs it with a
-`git+file://` reference to the storage and the revision; while another
-process holds the lock the stand-in has not run and the service has not
-failed, a second start of the timer starts no second run, and once the lock
-is released the stand-in runs once. The
-README and `AGENTS.md` say what the repository now is, the operator's
-machines with no part of the factory, and how Babbie follows the factory's
-`main`; "feature" for the unit of work in its instructions. Run the
-repository's checks; propose and merge by its own procedure; report the
-commit to the Mayor.
-
-### Part 10: weforge-infra, the pool's input and the guest's check
+### Part 10: weforge-infra, the definition's input of its own
 
 Repository weforge-infra, `rad:z4UfkCMB1pmskpWMQUutj8yr7aLF3`, default
 branch `main`, rig `weforge-infra` (prefix `wi`), branch
 `factory-definition`. A hand the Mayor starts with `gc weforge-method hand
-weforge-infra factory-definition`, after part 9. Done when the branch is merged.
-The restart of Babbie that delivers parts 9 and 10 is a deploy the Mayor
-files and runs (Left to the Mayor), and it ends the pinning of this
-repository's programs in Babbie's system.
+weforge-infra factory-definition`, once part 5 has merged. `city-home`'s Part 2
+builds on it, since that part imports the definition's machine module for a
+hosted city. Done when the branch is merged. It asks for no deploy of its own.
 
-#### Task 10.1: the pool's input and the guest's check
+#### Task 10.1: the input by itself
 
-The compute pool takes `bd` and Dolt from the definition: a `weforge-method`
-input (`git+https://seed.weforge.build/z2LuffJQq988nTwt4xePkdaD8kpYE.git?ref=main&rev=<part
-6's or a later merged commit>`) and its `packages.x86_64-linux.bd` and
-`dolt` in place of what the pool takes today. That input stands by itself:
-the `follows` through `pentaxis93-nix-config` goes, and so does the override
-of that input's own `weforge-method`, which part 9 has removed. The
-`pentaxis93-nix-config` input moves to part 9's commit. The reference machine
-takes the pack through the same input and keeps it. The pool is on its own
-host, which the deploy of Babbie's does not reach: read whether `bd` and Dolt
-are the same store paths there as before, and where they are not, tell the
-Mayor that `compute-1`'s own deploy is owed. The guest's check (`tests/run --check
-guest-babbie`) reads the new arrangement: no `gascity.service` in the
-system, no Gas City, `bd` or pack module, the factory nowhere in the
-system's closure, and the operator's timer declared. "Feature" for the unit
-of work in the repository's instructions. Propose and merge by the
-repository's procedure, the Mayor's form for a hand's branch.
+Today weforge-infra's input `weforge-method` follows the one inside
+`pentaxis93-nix-config`, so every machine that takes the definition moves with
+Babbie's programs, and each move restarts Babbie. A hosted machine and the pool
+need a revision of their own. The input stands by itself:
+`git+https://seed.weforge.build/z2LuffJQq988nTwt4xePkdaD8kpYE.git?ref=main&rev=<part
+5's or a later merged commit>`. Babbie's stays where it is, nested in
+`pentaxis93-nix-config`, and goes on moving by weforge-method's delivery
+procedure, by the package that part 19 names.
+
+Read each use of the input first and say for each which of the two it takes: the
+compute pool's `bd` and Dolt, and the check that holds them to the pack's; the
+reference machine's city, until its removal; the default package of the
+`gazette` guest's `agy`; and each check of Babbie's guest that reads the input
+and must read the nested one. The pool takes `packages.x86_64-linux.bd` and
+`dolt` of the input. Read whether those, and the `gazette` guest's system, are
+the same store paths as before. Where they are not, tell the Mayor which
+machine's next deploy carries the change. Babbie's system is the same before and
+after (`system.build.toplevel.drvPath`). "Feature" for the unit of work in the
+repository's instructions. Propose and merge by the repository's procedure, the
+Mayor's form for a hand's branch.
 
 ### Part 11: weforge-commons, the records and the loop's account
 
@@ -2896,24 +2567,6 @@ rig.
 
 As Task 12.1.
 
-### Part 17: Babbie, the measure
-
-On Babbie. The Mayor's, after the deploy that delivers parts 9 and 10 is
-verified. Done when both reads below are recorded on the feature's epic.
-
-#### Task 17.1: the first upgrade by the timer, and the proving run
-
-The first merge to weforge-method's `main` after the deploy that changes a
-program, whichever feature carries it, is watched: the operator's timer
-reads it from Babbie's Radicle node, the upgrade builds it, checks a scratch
-copy of the city, opens the route audit where the route changed, and
-switches at the next seam with no restart of Babbie, no workstation and no
-hand; `<profile>/bin/weforge-forge --version` prints the merged commit. The
-next dispatched part slung after that switch, in the city with its autonomy
-lines set, merges through the loop with no hand between the sling and the
-part's close; it is the proving run of the open route audits. Record both on
-the feature's epic as the completion's evidence.
-
 ### Part 18: weforge, the city: its pin's order, until the cutover
 
 Repository weforge, the city, `rad:zBHqhkM1cFioJbwsVithywp6wLVx`, at
@@ -2934,8 +2587,8 @@ in the city's own files, from the pack's as they stand at the city's pin:
 - `orders/pin.toml`: the pack's `[order]` table unchanged (`scope = "city"`,
   `no_work_gate = true`, `trigger = "cooldown"`, `interval = "10m"`, `timeout
   = "20m"`, `exec = 'weforge-pin'`, its description), under a comment that
-  says it is this city's own, that it ends at the cutover of
-  `factory-definition`, and, as the pack's says, that it takes no override of
+  says it is this city's own, that it ends when this city moves to WeForge's
+  hosting, and, as the pack's says, that it takes no override of
   its environment or `PATH`, since the program reads the installed build from
   its own path.
 - `doctor/pin-level/`: the pack's `doctor.toml` and `run.sh` unchanged, and
@@ -2946,8 +2599,8 @@ in the city's own files, from the pack's as they stand at the city's pin:
   check `weforge:pin-level`, after the city's own pack.
 - In `agents/mayor/prompt.template.md`, in the section on the city, where it
   says that a merge to weforge-method's `main` reaches the city only when the
-  pin moves, one paragraph in the Mayor's terms: until the cutover the pin
-  follows by itself; the city's own `pin` order moves it to the pack's head
+  pin moves, one paragraph in the Mayor's terms: until this city moves to its
+  new home the pin follows by itself; the city's own `pin` order moves it to the pack's head
   within ten minutes of the programs being level; its calls on the Mayor are
   the city's tasks labelled `weforge-pin` and the route audit; a waiting task
   means that the programs are behind, and the Mayor's part is the delivery by
@@ -2962,7 +2615,7 @@ patch, in a scratch copy of the city, `gc --city <copy> lint <copy>` passes,
 `gc --city <copy> order show pin` names the copy's own `orders/pin.toml` as
 its source, and `gc --city <copy> order list` holds one `pin`. Commit with the
 subject `Hold the pin's order, its check and the Mayor's passage in this
-city's own files, until the cutover`, and merge by the Mayor's form for a
+city's own files, until the city moves`, and merge by the Mayor's form for a
 hand's branch. Whoever merges brings the running checkout level and asks for
 `gc reload --soft`, and records its answer and the time. Then, in the running
 city: `gc order show pin` names `~/cities/weforge/orders/pin.toml`; `gc order
@@ -2992,7 +2645,7 @@ programs until part 5 and the whole factory from then on. It takes
 `packages.weforge-method` in its place, which the flake exposes today as the
 same package and keeps. Its comment says why the package is named: the default
 is the installed factory, which holds no `weforge-pin`, and Babbie's system
-gives the city its programs until the cutover. Read every other use of the
+gives the city its programs until the city moves. Read every other use of the
 input in the repository for `default`. The repository's checks gain one line
 where they already read the installed programs: `weforge-pin` is on the
 system's path. With the input where it is, the system's store path is the same
@@ -3007,10 +2660,9 @@ flake's default becomes the installed factory`.
 ### Part 20: weforge-method, the pin program's end
 
 Repository weforge-method, rig `weforge-method`. A hand the Mayor starts with
-`gc weforge-method hand weforge-method factory-definition-pin-end`, after the
-deploy of parts 9 and 10 is verified. Until then the cutover's way back needs
-the program. Done when the branch is merged and the operator's timer has
-switched to it.
+`gc weforge-method hand weforge-method factory-definition-pin-end`, after
+Babbie has ended. Until then Babbie's city runs the program, and after the move
+the way back to that city needs it. Done when the branch is merged.
 
 #### Task 20.1: the program and its section removed
 
@@ -3022,14 +2674,107 @@ its name in the README's and `docs/delivery.md`'s program lists.
 `PROGRAM_PATHS` to tell whether a fix reaches a program: the constant moves
 there with its comment and keeps its paths. `docs/delivery.md` loses its dated
 section "Until the cutover". The record that supersedes ADR 0031 gains one
-dated line under its Status: WeForge's city was cut over, and the rule it kept
-in its own files has ended. Read first that no other city runs the program:
+dated line under its Status: WeForge's city has moved to an installed factory,
+and the rule it kept in its own files has ended. Read first that no other city runs the program:
 the reference machine's city, which is made by hand from a pinned pack, has no
 `pin` order of its own. Read the repository for the names
 `weforge-pin` and `pin-level` and leave them in records, specs, plans and
 evidence alone. Run `nix flake check` under the host's lock. Commit with the
-subject `Remove weforge-pin, which no city runs since the cutover`, and merge
+subject `Remove weforge-pin, which no city runs any more`, and merge
 by the Mayor's form for a hand's branch.
+
+### Part 21: the first private city, the definition proved
+
+On the first private city, which `first-job-clear` stands up on WeForge's
+hosting from the template and the installed factory. The Mayor's, with a hand it
+charges, after that city's first real job has merged and at a time when no job
+runs there. The private operating record holds the readings, and the feature's
+epic the outcomes, with no account, address or repository of that city. Done
+when both tasks' outcomes are on the epic.
+
+Two conditions of this feature are met on the way there, by `first-job-clear`'s
+own tasks, and are read from its record: the city runs its tools, programs and
+packs from one installed revision and holds no `packs.lock` (its 5.2 and 5.3),
+and a dispatched part merged through the loop with the merge line set and no
+hand between the sling and the part's close (its 5.4, the drill).
+
+#### Task 21.1: a scratch city on each provider alone, and the account
+
+A city that needs a provider's login cannot be proved in a check, and the
+hosted account has both logins once that city's job has run. List the account's
+home first (`find ~ -maxdepth 3`). Then, for each of Claude and Codex, as the
+city's account: under a Gas City home of its own, `<scratch>/<provider>/gchome`
+with `supervisor.toml` setting a free port, and its own `XDG_RUNTIME_DIR`,
+`TMUX_TMPDIR` and `TMPDIR` there, the real `HOME` so that the harness's login is
+the city's: make the city `fd-scratch-<provider>` by Decisions "Making a city"
+from that provider's copy, with `--no-start` and no settings file; write its
+entry into that home's `cities.toml` by hand, never with `gc register`; then
+start `<profile>/bin/gc supervisor run` in the foreground through the account's
+login shell, detached, with that home. The wrapped `gc` sets no delegation under
+that home, and `systemctl --user show -p MainPID weforge-factory.service` is the
+same before and after. Read: the city starts with nothing configured; the
+Mayor's session starts, on that provider, in `.gc/agents/mayor`; it answers a
+mail sent to `mayor` (`gc mail send mayor -s 'factory-definition scratch' -m
+'Reply with the city path.'`, then `gc session peek mayor`); its channel is
+projected for that harness; `gc doctor` passes; `gc weforge-method autonomy`
+prints the three settings off. On Codex, read whether Codex trusts the Mayor's
+directory, and what the person's act is that trusts it; the README's sentence of
+Task 6.5 is that act. Then stop the supervisor and the scratch city's tmux
+server and store processes, and remove the city, its home, its liaison's
+notebook under `~/.local/state/weforge-method/fd-scratch-<provider>/` and any
+hub its bridge made. One scratch city runs at a time, since the machine is
+small.
+
+At the end list the account's home again: it is the first listing, and every
+path in it that the factory placed is an entry of the manifest. Name anything
+else.
+
+#### Task 21.2: an upgrade at its owner's command
+
+After the job there is a later merge to weforge-method's `main` that changes a
+program. Its owner, in their conversation with that city, asks for the upgrade
+to that commit, and the city's Mayor runs `gc weforge-method upgrade
+<reference>`, the commit at the factory's address on WeForge's seed or, where the
+machine should not build it, the store path of a built factory that an
+administrator has copied there. Read: the revision before, from the installed
+`release.toml`; the run's lines to `switched:`; the route audit opened where the
+route changed; the revision after, which is the commit asked for; that the
+machine did not restart (`uptime -s`) and that the standing sessions are the
+same processes; and `gc weforge-method upgrade --check` with status 0. The next
+job slung there merges through the loop, which is the proving run of the open
+route audits. Record on the feature's epic that one merge reached a hosted city
+by one command, with no restart and no workstation: that is the measure of the
+completion.
+
+### Part 22: weforge, the city: its machine's rules in its own files
+
+Repository weforge, the city, at `~/cities/weforge`, default branch `main`,
+branch `factory-definition-rules`. A hand the Mayor starts with `gc
+weforge-method hand city factory-definition-rules --repo ~/cities/weforge`, once
+part 6 has merged, since that merge shows what left the pack. Done when both
+kinds of hand and a worker have been seen to receive the rules from the city's
+files. It blocks the first delivery of a commit that holds part 6 (The order).
+
+#### Task 22.1: the rules the pack no longer carries
+
+Read what part 6 took out: `git diff <the city's pin>..<part 6's merge> --
+agents template-fragments skills orders doctor methodologies/superpowers`, for
+each sentence that a session on Babbie still needs and that the city's own files
+do not say. One is known: the lock around heavy work, with what it covers, that
+it takes no timeout and that Cargo's jobs on the pool stay outside it, which
+stands today in the hand's prompt and in the worker's fragment alone. Write what
+is found once, as a template of the city's own under `template-fragments/`, and
+give it to the hand of each provider and to the worker roles by the patches of
+`city.toml` (`append_fragments`), beside what those patches hold. What only the
+Mayor needs goes into the city's own copy of the Mayor's prompt, which stays
+until the city moves. While the pack still carries a rule, the two say the same.
+
+Before the patch, in a scratch copy of the city, `gc --city <copy> lint <copy>`
+passes and `gc --city <copy> prime <agent>` of each hand and of one worker role
+prints the rule. After the merge and a soft reload, read the same in the running
+city, and record it on the task. The delivery of part 6 reads it once more.
+Commit with the subject `Hold this machine's rules for heavy work in the city's
+own files`, and merge by the Mayor's form for a hand's branch.
 
 ## What each part needs before the sling
 
@@ -3054,17 +2799,15 @@ holds its part's tasks in plan order; the Mayor makes it at the sling.
 | 4 | part 3 merged |
 | 5 | part 4 merged |
 | 6 | part 5 merged |
-| 7 | part 6 merged; part 5's account check passed |
-| 8 | part 7 done; for the cutover, a seam and the operator's word that their decision of 2026-12-20 on Babbie's programs lasts until it, which the liaison brings to them (`merged-is-running`, For the operator, 1) |
-| 9 | part 8's cutover read |
-| 10 | part 9 merged |
-| The deploy of parts 9 and 10 | parts 9 and 10 merged; by the restart deploy, also its mended confirmation deployed (Left to the Mayor) |
+| 10 | part 5 merged; it merges before `city-home`'s Part 2 |
 | 11 | part 6 merged |
 | 12 to 16 | this plan merged |
-| 17 | the deploy of parts 9 and 10 verified; part 8 done |
 | 18, 19 | this plan's amendment of 2026-12-22 merged |
 | The first delivery of a commit that holds part 5 | parts 18 and 19 done; part 5 merged |
-| 20 | the deploy of parts 9 and 10 verified |
+| The first delivery of a commit that holds part 6 | part 22 done; part 6 merged |
+| 20 | Babbie's end, after the operator's city has moved |
+| 21 | `first-job-clear`'s 5.5, the first real job; for Task 21.2, a later merge that changes a program |
+| 22 | part 6 merged |
 
 `personal-pack`'s first part needs the Mayor's prompt in the pack and the
 template for its checks, which are part 4's; its order beside this feature
@@ -3075,24 +2818,19 @@ is the Mayor's.
 A route audit opens at each move of the city's pack that changes a formula, a
 step's prompt, a check or a worker role.
 
-- **Parts 2 to 6 before the cutover.** Each changes the programs, so the
+- **Parts 2 to 6 on Babbie.** Each changes the programs, so the
   `pin` order waits until they are delivered, and opens the audit when it then
-  moves the pin (The order). Parts 3, 4, 5 and 6 change the route: `publish`'s
-  step prompts and checks, the agents, the doctor's checks and the defaults. A
-  part that is not delivered before the cutover opens none of its own.
-- **The cutover**, Task 8.4: the city's pack moves at once from its pin to
-  the installed revision, across whatever of parts 2 to 6 no delivery
-  brought. The Mayor opens one `route-audit` task for it, since neither the old pin program, stopped with
-  the old unit, nor the upgrade, which opens audits for its own switches,
-  does.
-- **The first upgrade by the timer**, Task 17.1: `weforge-upgrade` opens one
-  in the city's scope when its generations' trees differ on the route.
-- **A delivery between part 2 and the cutover**, made by the procedure of the
-  day: the `pin` order opens the audit as today, the pack's order until part 5
-  is delivered and the city's own from part 18 on.
+  moves the pin (The order), the pack's order until part 5 is delivered and the
+  city's own from part 18 on. Parts 3, 4, 5 and 6 change the route: `publish`'s
+  step prompts and checks, the agents, the doctor's checks and the defaults.
+- **A hosted city.** `weforge-upgrade` opens one in that city's scope when its
+  generations' trees differ on the route, Task 21.2's the first.
+- **The operator's city, at its move.** Its pack moves at once from its pin to
+  the installed revision, and no program opens an audit for that. The move's
+  plan does.
 
 The proving run of each is the next dispatched part slung alone after it;
-part 17 records the first after the timer's upgrade.
+part 21 records the first after an upgrade.
 
 ## The beads
 
@@ -3116,10 +2854,13 @@ is the only one `derive` finds by its number.
 
 Parts 18 to 20, the task of the first delivery that holds part 5, and the task
 of the operator's word were made on 2026-12-22 by `merged-is-running`'s hand,
-in the same form. Parts 18 and 19 block that delivery, and the operator's word
-blocks Task 8.3. That the delivery also waits on part 5, and part 20 on the
-deploy of parts 9 and 10, lies across two scopes and stands in their
-descriptions.
+in the same form. Parts 18 and 19 block that delivery. That the delivery also
+waits on part 5, and part 20 on Babbie's end, lies across two scopes and stands
+in their descriptions.
+
+The beads of parts 7, 8, 9 and 17 are closed by the Mayor with the re-cut of
+2026-12-22 as their reason, and parts 21 and 22 are made by the Mayor. The table
+below keeps the parts that stand.
 
 | Part or task | Scope | Bead |
 | --- | --- | --- |
@@ -3154,20 +2895,6 @@ descriptions.
 | Task 6.3 | weforge-method | wm-fbkff.3 |
 | Task 6.4 | weforge-method | wm-fbkff.4 |
 | Task 6.5 | weforge-method | wm-fbkff.5 |
-| Part 7 | the city | wf-akhz.11 |
-| Task 7.1 | the city | wf-akhz.11.1 |
-| Task 7.2 | the city | wf-akhz.11.2 |
-| Task 7.3 | the city | wf-akhz.11.3 |
-| Task 7.4 | the city | wf-akhz.11.4 |
-| Task 7.5 | the city | wf-akhz.11.5 |
-| Part 8 | the city | wf-akhz.12 |
-| Task 8.1 | the city | wf-akhz.12.1 |
-| Task 8.2 | the city | wf-akhz.12.2 |
-| Task 8.3 | the city | wf-akhz.12.3 |
-| Task 8.4 | the city | wf-akhz.12.4 |
-| Task 8.5 | the city | wf-akhz.12.5 |
-| Part 9 | the city | wf-akhz.13 |
-| Task 9.1 | the city | wf-akhz.13.1 |
 | Part 10 | weforge-infra | wi-hb0h |
 | Task 10.1 | weforge-infra | wi-hb0h.1 |
 | Part 11 | weforge-commons | wc-egxvn |
@@ -3183,14 +2910,11 @@ descriptions.
 | Task 15.1 | the city | wf-akhz.16.1 |
 | Part 16 | the city | wf-akhz.17 |
 | Task 16.1 | the city | wf-akhz.17.1 |
-| Part 17 | the city | wf-akhz.18 |
-| Task 17.1 | the city | wf-akhz.18.1 |
 | Part 18 | the city | wf-akhz.21 |
 | Task 18.1 | the city | wf-akhz.21.1 |
 | Part 19 | the city | wf-akhz.22 |
 | Task 19.1 | the city | wf-akhz.22.1 |
 | The first delivery of a commit that holds part 5 | the city | wf-akhz.23 |
-| The operator's word before the cutover | the city | wf-akhz.24 |
 | Part 20 | weforge-method | wm-5k3dri |
 | Task 20.1 | weforge-method | wm-5k3dri.1 |
 
@@ -3198,15 +2922,19 @@ descriptions.
 
 | The spec's condition | Evidence |
 | --- | --- |
-| Babbie's city runs its tools, programs and packs from one installed revision, in the operator's account, and the city's repository holds no `packs.lock` | Task 8.4's reads; Task 8.1's merge |
-| The resolved configuration matched across the cutover but for the named differences, and the sessions running at the cutover survived | Task 8.2's diff; Task 8.4's session list |
-| A merge to the factory's `main` that changes a program reached Babbie by the operator's timer alone | Task 17.1's first upgrade |
-| A dispatched part then merged through the loop, with the autonomy lines set, with no hand | Task 17.1's proving run |
+| A hosted city runs its tools, programs and packs from one installed revision, in its own account, and holds no `packs.lock` | `first-job-clear`'s 5.2 and 5.3, read by part 21 |
+| An upgrade to a merge that changes a program reached that city by its owner's command alone | Task 21.2 |
+| A dispatched part merged through the loop there, with the merge line set, with no hand | `first-job-clear`'s 5.4, and Task 21.2's next job |
 | The checks show that with no settings file the merge is refused, no proposal passes and no store is published | Tasks 3.1 to 3.4's tests in the preflight; Task 5.2's account check |
-| A scratch city came up on Claude alone and on Codex alone, its Mayor answered, and each was removed leaving the account as the manifest says | Tasks 7.4 and 7.5 |
-| pentaxis93-nix-config holds no factory module, and weforge-infra pins the factory through nothing else | Parts 9 and 10 merged; the deploy's reads |
+| A scratch city came up on Claude alone and on Codex alone, its Mayor answered, and each was removed leaving the account as the manifest says | Task 21.1 |
+| A hosted machine takes the factory from the definition by weforge-infra's own input, and no city's machine takes it by another road | Task 10.1; `city-home`'s Part 2 |
+| Babbie's city lost no rule and no session to the parts delivered to it | Parts 18, 19 and 22, and each delivery's reads |
 | The checks pass, the test of what the product is free of among them | The preflights of parts 2 to 6 and the account check |
 | The five records are on weforge-commons' `main` | Task 11.1 merged |
+
+The move of the operator's city meets what the cutover was to show: what its
+configuration resolves to before and after, what became of its sessions, and
+that the operator's configuration holds no factory module once Babbie has ended.
 
 ## Left to the builder
 
@@ -3220,37 +2948,30 @@ descriptions.
 
 - **The order** of this feature beside the others, beyond what each part
   waits on; and that part 1 merges before part 3 does.
-- **Delivery until the cutover.** From part 2's merge to part 8's cutover
-  the city runs the pack pinned and its programs as installed. A merge the
+- **Delivery until the cutover.** From part 2's merge until the city moves
+  it runs the pack pinned and its programs as installed. A merge the
   city needs meanwhile is delivered by the procedure of the day, kept as
   `docs/delivery.md`'s dated section, only once the city holds its autonomy
   lines, and the city's pin follows by its order. **The first delivery of a
   commit that holds part 5** is a task of its own in the city's scope, labelled
-  `deploy`, blocked by parts 18 and 19 (The order). Part 8's hand removes the
-  dated sections in the city's documents, and part 20 the one in this
+  `deploy`, blocked by parts 18 and 19 (The order), and the first that holds
+  part 6 is blocked by part 22. Part 20 removes the dated section in this
   repository.
-- **The account check before part 5's sling closes.** `nix build
-  .#account-check`, detached, its log's end recorded on part 5 (Task 5.2).
-- **The hand for the city's files** in parts 1 and 8, since the Mayor writes
-  no code; the cutover is the Mayor's.
-- **The deploy that delivers parts 9 and 10.** It restarts Babbie, so it is a
-  task in the city's scope labelled `deploy`, naming this feature and any
-  other whose work it carries, run on demand under the operator's standing
-  decision, as weforge-infra's `docs/operations.md` describes. It may be the
-  restart deploy from Babbie once two things hold: the confirmation that knows
-  the factory's unit is deployed (`change-path`'s, its own task in the city's
-  scope), since the one built first looks for the unit the cutover masks and
-  would roll the deploy back; and the deploy carries no path that repository
-  protects. Otherwise it is made from a workstation, detached, with `bin/deploy
-  --skip-checks .#metal-1`. Between the cutover and this deploy the Mayor runs
-  the upgrade by hand, under the host's lock for heavy work. Its reads on
-  Babbie: the factory's unit came up by itself at the boot and the old one is
-  absent; `gc session list` answers; `command -v gc` is the factory's; the
-  operator's timer is active and its last run reached `level:`; `systemctl
-  --user unmask gascity.service` removes the mask, now of no unit. It is the
-  last restart of Babbie the factory causes.
-- **The cutover's route audit** (Task 8.4) and the proving runs.
-- **A host other than Babbie that loses its harnesses** in part 9.
+- **The deploy phase beads.** At the first delivery that holds part 5, whose
+  fragment knows no deploy phase, the Mayor closes each open one in the city's
+  scope with the reason `A feature has three phases and ends at the merge; a
+  deploy is its own task in the city's scope (factory-definition)`, and files a
+  task labelled `deploy`, naming the features it carries by slug, for any merged
+  work that still needs a machine to change.
+- **The account check before part 5's sling closes, and again before part
+  6's.** `nix build .#account-check`, detached, its log's end recorded on the
+  part.
+- **The hand for the city's files** in parts 1, 18 and 22, since the Mayor
+  writes no code.
+- **The proving runs** of the route audits.
+- **What the move's plan takes from here:** the text of the parts that are gone,
+  at `4a0c6b6d`, and the choice between a timer and a command for the operator's
+  city.
 - **The record numbers** in weforge-commons and in weforge-method's series,
   renumbered where another branch merged at one first.
 - **`ship`'s delivery step.** The skill still runs a project's own delivery
@@ -3278,6 +2999,9 @@ descriptions.
   the factory from the storage of a Radicle node needs a node.
 
 ## The review's round
+
+This section reads the plan as it stood before the re-cut of 2026-12-22, which
+@@REVIEW@@
 
 One outside review, by a fresh reader given the spec, this plan, its build
 inputs, both spikes' logs and the code, read only

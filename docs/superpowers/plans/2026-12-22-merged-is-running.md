@@ -2,7 +2,9 @@
 
 Date: 2026-12-22. Status: planned by the merged-is-running hand, alone, on
 Claude Opus 5.6, from the spec the liaison approved on 2026-12-22 (written into
-`fcc03b3e`). Part 1 is done, and merges with this plan. Part 2 is planned in
+`fcc03b3e`), and amended that day after the operator decided that Babbie goes
+away once their city runs on WeForge's hosting (the spec's "The amendment").
+Part 1 is done, and merged with this plan. Part 2 is planned in
 full here. Parts 3 and 4 are planned in full in weforge-infra, which is
 private. Parts 5 to 9 have their place, their waits, and their outcomes here,
 and each is planned in full when what it waits on is near.
@@ -19,9 +21,9 @@ so.
 **Architecture:** a stamp in what each host activates names the revision that
 asks for it. A fixed, read-only reading of the hosts gives those names, and a
 block on the city's capacity card compares them with `main`. Between the merge
-and its running stand two roads, change-path's until factory-definition's
-cutover and the definition's after it, and this change makes each plan name
-the other. A change to the city's own files carries what it alters and lands by
+and its running stand two roads, change-path's on Babbie for as long as Babbie
+carries the operator's city, and the definition's in every hosted city, and this
+change makes each plan name the other. A change to the city's own files carries what it alters and lands by
 a soft reload.
 
 **Tech Stack:** Markdown for Parts 1 and 2; Nix, bash, and `jq` for Parts 3 to
@@ -105,8 +107,12 @@ changed:
   pin until the cutover" and its Parts 18 to 20 hold the second point.
 - The beads made from that plan, open and unclaimed, which read as it does.
 - change-path's design, which gains one dated note on how long its Decision 2
-  is read to hold, whose reading that is, and what of its text ends at the
-  cutover. It is in weforge-infra and merges there with that repository's plan.
+  holds and what of its text ends with Babbie. It is in weforge-infra and merges
+  there with that repository's plan.
+
+The operator's decision of 2026-12-22 took the cutover of Babbie's city out of
+`factory-definition`, and with it three of the five points. That plan's "The
+re-cut of 2026-12-22" and the spec's Design, 1, say what stands.
 
 ### Part 2: weforge-commons, the record
 
@@ -253,6 +259,12 @@ Outcome: every host WeForge declares is on the reading, with its revision.
 
 **Waits on:** Part 3 merged
 
+It rests on nothing that the operator's decision changed (the spec's Design, 4).
+Babbie goes on restarting for the pack's pin, and by the count there about half
+of the crate's own changes would no longer restart it. The same division spares
+the seed, the Gazette and the other guests each other's changes, and the
+operator's city when it is a guest of the same host.
+
 The crate divided so that a machine's system holds only the programs it runs,
 each package built from its own sources and tests and the shared library's; the
 operator's command apart, given its commit by the launcher; and the path
@@ -261,9 +273,8 @@ library's line falls, and in how many merges; that every file at a protected
 path stays where it is; and that change-path's VM test and its comparison of
 the confirmation pass unchanged. *Deploy:* `metal-1`, outside the Gazette's
 hours. It restarts every guest that carried the crate, once. It goes by the
-restart deploy, and by a workstation in two cases: where either proof fails,
-since the part is then a protected change, and after factory-definition's
-cutover while the mended confirmation is not deployed.
+restart deploy, and by a workstation where either proof fails, since the part is
+then a protected change.
 
 Outcome: a change to one guest's program restarts that guest alone, shown by a
 merge that has gone live so.
@@ -276,7 +287,10 @@ The `[live]` table in the city's settings, the block on the card and `gc
 weforge-method capacity --live`, ADR 0026's dated note, and
 `docs/delivery.md`'s naming of the reading. Whichever of this part and
 factory-definition's Part 5 lands second adds the installed factory's row,
-from the one reader of `release.toml`. Its plan settles first how the block
+from the one reader of `release.toml`. Babbie's city has no installed factory and
+never shows that row; its programs show in Babbie's own line, by the pin. The
+row is proved in a test and read in the first private city. Its plan settles
+first how the block
 orders and shortens its lines when many merges wait. A commit its rig does not
 hold is `unknown`, as the spec has it, and so is one of a repository that has no
 rig in the city; the plan says how such lines are kept from hiding the rest,
@@ -290,13 +304,19 @@ no hand between the deploy and the change of the line.
 
 **Waits on:** Part 7 closed
 
-By a hand of the city. One line in `weforge.toml`. It waits on the close of
+By a hand of the city, on Babbie, whose programs learn the table when Part 7 is
+delivered there by the pin and a restart. One line in `weforge.toml`. It waits on the close of
 Task 4.1, which its bead names by that task and not by Part 4, whose last task
 comes later; on Part 7's delivery; and on one reading by the Mayor: that what a rollback would
-return to, on the road the programs then come by, knows the table too. A
+return to knows the table too. On Babbie that is the system before the running
+one, so the line waits until a second restart deploy has followed the one that
+brought Part 7, or the earlier system is read to hold it. A
 program that does not know a table in the settings file turns every autonomy
 setting off. If such a program is ever restored, the line is taken out first,
 by one commit.
+
+When the operator's city moves, the line goes with its files, and the move says
+which key asks for the reading from there.
 
 Outcome: the block shows this city's machines.
 
@@ -310,10 +330,12 @@ carries its output; the soft landing's four steps, in the Mayor's text and the
 ledger of departures with what would retire them; and a run of the four steps
 in a scratch city. Its plan settles first that `gc config show` gives the same
 output for two scratch copies of the same files but for the copies' own paths.
-It is no condition of factory-definition's Task 8.2, which may use it if it is
-there. After its delivery the Mayor lands the next change to the city's files by
+The plan of the operator's city's move may use it. After its delivery to Babbie,
+by the pin and a restart, the Mayor lands the next change to the city's files by
 the four steps, a task of this part in the city's scope, which closes on the
-record of that landing.
+record of that landing. The city there is still pinned, so the part's plan also
+shows the command on a scratch copy of a pinned city, as the pin program makes
+one.
 
 Outcome: a change to the city's files has landed by the four steps with its
 effect in its proposal, and what became of each open session is recorded.
@@ -339,8 +361,6 @@ effect in its proposal, and what became of each open session is recorded.
 - **weforge-infra's branch of this slug** holds its plan and change-path's
   note. It merges once the restart batch is deployed, and Part 3 is derived
   after it.
-- **The operator's word** on the decision of 2026-12-20, which the liaison
-  brings to them. factory-definition's Part 8 waits on it.
 - **A clock for nixpkgs.** The base is locked at 12 October, and moving it is a
   task of its own that waits on nothing here.
 - **The two upstream requests,** entries 11 and 12, one open at a time, each

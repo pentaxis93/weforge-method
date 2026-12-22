@@ -4,7 +4,9 @@ Date: 2026-11-14. Status: approved by the operator on 2026-11-14, after an
 outside review and one round of changes; revised the same day from the
 plan's spike, on what a load does when an import's directory is absent;
 amended on 2026-11-16 for the word "feature", which weforge-commons ADR 0029
-gives the unit of work, and with it three of this spec's public names.
+gives the unit of work, and with it three of this spec's public names; and
+on 2026-12-22 in its completion, since Babbie's city is no longer cut over to
+the installed factory in place.
 Home: weforge-method, the factory's repository (weforge-commons ADR 0024).
 Slug: `personal-pack`. Work beneath the capability of the same name, beside
 the route to the factory release, which the operator moved into the release
@@ -581,9 +583,9 @@ of part 1's program to Babbie.
 The feature is complete when:
 
 - the checks pass, and the record is in this repository's series;
-- on Babbie's city, running from the installed factory, the Mayor's prompt
-  opens with the charter through the pack's own line, and the section
-  renders with the operator's entry;
+- on a city that runs from the installed factory, the first private city, the
+  Mayor's prompt opens with the charter through the pack's own line; and on the
+  operator's city the section renders with the operator's entry;
 - a search of this repository, the city's repository and the city's scope
   finds no sentence of the charter or of the entry; and the search terms
   that weforge-internal keeps for references to the operator's own record

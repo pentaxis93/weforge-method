@@ -8,9 +8,11 @@ which this feature makes the factory's repository. Slug:
 `factory-definition`. The first work beneath the capability
 `one-command-install`, on the route to the factory release. The amendment of
 2026-12-22 is `merged-is-running`'s, whose design was approved that day and
-gives the reasons in its section 1: this city's pin follows by itself until
-the cutover, the timer waits for the host's lock, and the last restart may be
-Babbie's own restart deploy (The upgrade and a release; Babbie's move). This spec was kept
+gives the reason in its section 1: this city's pin follows by itself until
+the cutover (The upgrade and a release). Later that day the operator decided
+that Babbie goes away once their city runs on WeForge's hosting. So Babbie's
+city is no longer cut over in place, and "The cutover" names the moment the
+operator's city runs from its new home (Babbie until the move). This spec was kept
 in weforge-commons, on the branch `factory-definition`, beside the records it
 proposed, until the planning session carried it into the home, where it
 replaced the copy of 2026-11-13.
@@ -82,7 +84,8 @@ secret, no forge and no provider. It draws the line between what is Gas
 City's, what is the product's and what is its owner's, and builds each where
 it belongs: the product in the definition, and the operator's own setup in
 their city's files, their own pack and their own machine's configuration.
-Babbie then runs the factory from that definition as an adopter would. The
+A city on WeForge's hosting runs the factory from that definition, the
+operator's first private city before their own. The
 feature also records the structure of the whole repository set, of which the
 factory's repository is the first piece carried out. It builds no installer:
 the light install is the next feature beneath the same capability, and this
@@ -171,8 +174,8 @@ reference and moves with an upgrade.
   each, in one file, and an upgrade never turns one on.
 - An upgrade of the factory is one command that touches no file in the city
   and is undone by one command.
-- A merge to the factory's `main` reaches Babbie with no workstation, no
-  restart of Babbie and no hand.
+- A merge to the factory's `main` reaches a hosted city by its owner's command,
+  with no workstation and no restart of its machine.
 - Everything an install places outside the Nix store is listed in one place,
   so that the light install can place it and remove it.
 - A session of any city reads how the work runs from the installed factory,
@@ -226,9 +229,9 @@ reference and moves with an upgrade.
 - A schedule in the product that changes the factory.
 - A file in an adopter's city rewritten by an upgrade.
 - A pack changed under a build in flight.
-- A disruption of the running city: no session lost at the cutover, no build
-  stopped at its merge for want of a line the city was not given first, and
-  every step before the last undone in minutes.
+- A disruption of the running city: no build stopped at its merge for want of a
+  line the city was not given first, and no rule of its machine lost when the
+  pack stops carrying it.
 - A claim the documents make that no run has shown, such as a system or a
   provider that was never tried.
 - The definition writing into a person's own harness configuration.
@@ -405,7 +408,7 @@ is copied once and every file is the adopter's from then on:* simple, and
 every city, WeForge's among them, would keep the defaults of the day it was
 made.
 
-**What follows what.** *Babbie follows the head and adopters take
+**What follows what.** *The operator's city follows the head and others take
 releases:* chosen; it is how the operator already works, and how the
 maintainers of most distributions do. *Everyone follows releases:* a release
 for every merge, or a city waiting days for a fix to its own prompts.
@@ -431,8 +434,8 @@ designs, tests, documents and supports.
 
 **What a deploy is on Babbie.** *Its own piece of work, apart from any
 feature:* chosen. The product is only cut. One restart of Babbie already
-carries several features' work, and once this feature lands a merge to the
-factory reaches Babbie with no deploy at all. *The fourth stage of a
+carries several features' work, and a merge to the factory reaches a hosted city
+with no deploy at all. *The fourth stage of a
 feature, on Babbie alone:* "done" would mean "running", and the product would
 have to let a city add a stage of its own, a public surface built for one
 city.
@@ -467,17 +470,19 @@ where a file names a branch,* as designed on 2026-11-13: automatic upgrade
 would sit in every adopter's factory one line away from following an
 unreleased branch.
 
-**What runs the upgrade on Babbie.** *A timer in the operator's account,
-declared in their Nix configuration:* chosen. The updater stands outside
+**What runs the upgrade for the operator's city.** *A timer in the operator's
+account on Babbie, declared in their Nix configuration:* chosen on 2026-11-16,
+and not built since Babbie ends. The design of that city's new home chooses
+again. The updater stands outside
 what it updates, so it works when the supervisor does not and restarts it
 directly. *An order in the operator's own pack:* Gas City's own form and
 visible among the city's orders, but the supervisor it may have to restart
 is the one that starts it, and the product would keep a workaround for that
 which no adopter needs.
 
-**What an upgrade trusts.** *Babbie follows `main` through its own Radicle
-node, and verifying a release's signature is a gate of the release's
-feature:* chosen. The gap on Babbie closes with what Radicle already does,
+**What an upgrade trusts.** *The operator's city follows `main` through a
+Radicle node, and verifying a release's signature is a gate of the release's
+feature:* chosen. That city's gap closes with what Radicle already does,
 and an adopter's check is designed when the key it checks against exists.
 *The upgrade program verifies a signature on everything it installs, built
 now:* one rule in code from the first day, at the price of signing every
@@ -569,8 +574,8 @@ off until its owner turns it on, or it is no part of the product at all.
 | Thing | Until this feature | After it |
 | --- | --- | --- |
 | The deploy phase, in the Mayor's text and on the card | The product's | Gone from the product. In WeForge's city a deploy is its own item in the store, and the operator's rule for it is among the city's facts for the Mayor |
-| The schedule that upgrades the factory | The product's, an order | The operator's: a timer in their Nix configuration. The product ships the command alone |
-| What Babbie follows | The seed's HTTPS address | `main` in Babbie's Radicle node, which the timer names |
+| The schedule that upgrades the factory | The product's, an order | The owner's, outside the product, if they want one. The product ships the command alone |
+| What the operator's city follows | The seed's HTTPS address | `main`, at a commit its owner or their own schedule names |
 | The merge of the factory's own work | The product's, always | An autonomy setting. WeForge's city turns it on |
 | Consent by silence after 72 hours | The product's default | An autonomy setting. WeForge's city sets 72 hours |
 | The publishing of a city's stores to its forge | An integration, which a variable or an argument could turn on | An autonomy setting. WeForge's city names its scope |
@@ -612,7 +617,7 @@ their own. The city's open deploy phase beads, this feature's among them, are
 closed by the Mayor, each with a reason that names this decision. A feature
 in WeForge's city is closed against its completion condition as before; where
 that condition asks that something run on a machine, as this feature's does
-of Babbie, the work is a part of the feature and not a deploy.
+of a hosted city, the work is a part of the feature and not a deploy.
 
 The commons' CONTRIBUTING loses the deploy phase where it describes the
 loop, and a new record amends ADR 0026 (The records).
@@ -669,8 +674,7 @@ and hosts, the tailnet, the shell, editor and terminal tools, the git
 identity, the tmux seat, the status line and shortcuts, the Radicle node's
 configuration and peers, the builder delegation, Podman, and the
 directories Babbie lays out for cities and worktrees, which are the
-machine's facts. It gains the timer by which Babbie follows the factory's
-`main` (The upgrade and a release).
+machine's facts. The factory's modules leave it with Babbie.
 
 **Stays weforge-infra's:** Babbie's host boundary, storage, backup, health
 checks, the compute client, and the secrets.
@@ -1029,20 +1033,13 @@ not exist until a release does, so the check is the release's feature, and
 no release is cut without it (Left to the Mayor). Until then the command is
 given a revision by someone who chose it.
 
-**Babbie follows the head by a timer of the operator's own.** A systemd
-timer in the operator's account, declared in pentaxis93-nix-config, runs
-every ten minutes. It syncs Babbie's Radicle node, reads the factory's
-`main` from the node's storage, where Radicle has checked the delegates'
-signatures, and runs the upgrade to that revision, fetched from the same
-storage. Babbie never follows the seed's HTTPS address, which proves which
-server answered and not who signed the commit. The timer is the whole of
-Babbie's following, and the product holds none of it. An upgrade builds, and
-on Babbie a build runs under the host's one lock for heavy work, so the
-timer's service holds that lock around the upgrade and waits for it with no
-timeout. It stands outside the
-supervisor, so it also brings a fix to a supervisor that does not start.
-Between the cutover and the timer's delivery the Mayor runs the command by
-hand, under the same lock.
+**No timer follows the head on Babbie.** One was designed, in the operator's own
+Nix configuration, for the days after a cutover of Babbie's city. That cutover
+is gone, so the timer is not built, and its form is in this file's history at
+`4a0c6b6d`. The operator also decided on 2026-12-20 against a second way to
+update Babbie. Until the move, a merge that changes a program reaches Babbie by a
+restart of Babbie. How the operator's city follows the factory's `main` in its
+new home, by a timer or by the command, is that home's design.
 
 **The programs' state.** Gas City names a pack's state directory after the
 pack's cached copy, so what a program kept there was lost when the pin
@@ -1056,13 +1053,13 @@ builder). A build's evidence, which one
 workflow step writes under a scratch directory of Babbie's today, is written
 there too.
 
-**A release** is a tag on a revision of the factory's repository that Babbie
-has run. Its version is the definition's one version, and its tag has the
+**A release** is a tag on a revision of the factory's repository that the
+operator's city has run. Its version is the definition's one version, and its tag has the
 form `radicle-releases` set: `releases/X.Y.Z`, or `releases/X.Y.Z-rc.N` for
 a candidate, signed and annotated. The number the first release carries,
 and how the two repositories' version lines meet when the `weforge` command
 moves in, are the release's feature. The newest release is the supported
-one, and any older one upgrades to it. Babbie never walks the path from one
+one, and any older one upgrades to it. The operator's city never walks the path from one
 release to the next, so that path is tested by machine when a release is
 cut: a clean virtual machine installs the previous release, makes a city
 from its template, upgrades to the candidate and must still pass. The test
@@ -1225,9 +1222,10 @@ its autonomy and of no other. Each is rewritten to hold in both: what waits
 for the owner, and what does not, is what the city's lines say. The
 fragment's example of a deploy task left open beneath a part goes with the
 deploy phase. The factory's delivery document is rewritten to describe the
-install and the upgrade command, and holds nothing of Babbie. How Babbie is
-delivered to is described where Babbie is the subject: in the city's README
-and in pentaxis93-nix-config's. Until the cutover the delivery document keeps
+install and the upgrade command, and holds nothing of Babbie but one section.
+The rules of Babbie that the pack carried, such as its lock for heavy work, go
+into the city's own files before the pack without them is delivered. Until the
+cutover the delivery document keeps
 the procedure of the day in a dated section, the city's pin order among it.
 
 ### The records
@@ -1305,63 +1303,32 @@ fixed here and not left to the build.
 - The test that the retired term is not in the shipped text passes.
 
 No provider can be logged in inside a check, so a Mayor that answers is
-proven on Babbie, in the scratch cities of Babbie's move.
+proven on the first private city's machine, in a scratch city on each provider.
 
-### Babbie's move
+### Babbie until the move
 
-Each step leaves the city working, and every step before the last is undone
-in minutes.
+Babbie's city stays on the pinned pack and on the programs of Babbie's system
+until it moves to WeForge's hosting. weforge-infra's `city-home` design, "The
+operator's city moves, and Babbie ends", says what the move must hold, and the
+move is a change of its own. A cutover in place was designed here first. It
+would have taken the same risk to the running city twice, since the move imports
+the city into an account that already runs from the definition. Its steps are in
+this file's history at `4a0c6b6d`, and the move's design starts from them.
 
-1. **Build.** The definition is built in the factory's repository. Nothing on
-   Babbie changes.
-2. **Install beside.** The factory is installed in the operator's account, as
-   its own profile, beside the system's tools. It is on no `PATH`, so nothing
-   uses it yet. The steps that install it are written in the factory's
-   README, by hand until the light install automates them, and they are that
-   feature's starting point.
-3. **Prove in scratch.** A scratch city on Claude alone and one on Codex
-   alone are made from the template with the installed factory. One
-   supervisor serves an account's Gas City home and holds one API port, and
-   until the cutover that is the live city's, under the old unit. The scratch
-   cities therefore run under a Gas City home of their own, with a supervisor
-   and a port of their own, started from the installed factory in the
-   foreground, with a runtime directory, a tmux directory and a `TMPDIR` of
-   their own, so that they neither join the live supervisor, which would run
-   them on the old tools, nor contend with it. Each one's Mayor starts and
-   answers, the doctor passes, and the city and its home are removed. The
-   account then holds what the manifest lists.
-4. **Rewrite the city's files.** WeForge's city becomes the template plus its
-   choices, on a branch. Its three autonomy lines are in the city's
-   `weforge.toml` before any program that reads them runs on Babbie, whether
-   that program arrives at the cutover or by a delivery before it. In a
-   scratch copy, Gas City's resolved configuration before and after must be
-   equal but for the differences the plan names in advance: the packs'
-   sources, the settings that moved to the settings file, the Mayor's agent,
-   which arrives from the definition with a working directory of its own, and
-   the channel's declaration.
-5. **Cut over, at a seam with no build in flight.** The city's files merge,
-   the old supervisor unit stops and the definition's starts. Gas City adopts
-   the running sessions again, as at any restart of the supervisor. The
-   city's tmux server outlives the old unit and would give every session
-   started after the cutover the old unit's environment, so its global
-   environment is set to the new unit's at the cutover. The old unit is
-   masked in the account, so that a restart of Babbie before the clean-up
-   starts the definition's unit alone. The city's pin comes to rest first: a
-   move in progress is finished, its waiting task is closed, and the new files
-   leave its order and its check out. The old unit and the old files remain,
-   so the way back is one command, one revert and the removal of the `factory`
-   link, and the revert brings the pin's order back.
-6. **Clean up.** pentaxis93-nix-config drops `beads.nix`, `gascity.nix`,
-   `weforge-method.nix`, the harness pins and the two pin checks, and its
-   README and `AGENTS.md` say what the repository now is. It gains the timer
-   by which Babbie follows the factory's `main`. weforge-infra takes `bd` and
-   Dolt for the compute pool from the definition, and its guest check reads
-   the new arrangement. Delivering both restarts Babbie, the last restart the
-   factory causes: it is a deploy the Mayor files and runs as any other, and
-   it may carry other features' work. It may be weforge-infra's restart deploy
-   from Babbie, once that deploy's confirmation knows the factory's unit and
-   where it carries nothing that repository protects; otherwise a workstation
-   makes it. The pin program leaves the factory's repository after it.
+What this feature owes Babbie meanwhile:
+
+1. **Its three autonomy lines** are in the city's `weforge.toml` before any
+   program that reads them runs there.
+2. **The pin's order, its check and the Mayor's passage** are in the city's own
+   files, and the operator's configuration names the programs' package, before a
+   commit without the pack's order is delivered.
+3. **The rules of its machine** are in the city's own files before a commit
+   whose pack no longer carries them is delivered.
+4. **The pin program** stays in the factory's repository until Babbie has ended,
+   since the way back from the move needs it.
+
+What the cutover was to prove is proved on a city that runs from the definition:
+the first private city, and then the operator's own at its move.
 
 ## Findings this feature takes
 
@@ -1412,21 +1379,17 @@ Superpowers plugin comes before part 1.
    pack's order is first delivered. An autonomy setting is
    read from the settings file alone, which is why the city holds its lines
    first (part 3).
-2. *Babbie, the install beside and the scratch cities.* The Mayor, with a
-   hand.
-3. *The city.* Its files as the template plus WeForge's choices, checked in a
-   scratch copy; its three autonomy lines, set before the programs that read
-   them reach Babbie; the cutover; `packs.lock` and `.mcp.json` removed; a
-   deploy as an item of the city's store, the rule for it among the city's
-   facts, and the open deploy phase beads closed; the word in its files; its
-   README, which describes how Babbie is delivered to, and `AGENTS.md`. The
-   Mayor.
-4. *pentaxis93-nix-config.* The removals; the timer by which Babbie follows
-   the factory's `main` through its Radicle node; the word in its
-   instructions. A hand.
-5. *weforge-infra.* The pool's input and the guest's check; the word in its
-   instructions. A hand. The restart of Babbie that delivers parts 4 and 5 is
-   a deploy the Mayor files and runs.
+2. *The first private city, the definition proved.* A scratch city on each
+   provider alone, and one upgrade at its owner's command. The Mayor, with a
+   hand, after that city's first job.
+3. *The city.* Its three autonomy lines, set before the programs that read them
+   reach Babbie; the pin's order and its check; and the rules of its machine,
+   before the pack without them is delivered. Its files as the template plus
+   WeForge's choices are the move's.
+4. *pentaxis93-nix-config.* The programs' package named. The factory's modules
+   leave with Babbie.
+5. *weforge-infra.* An input of its own for the definition, for hosted machines
+   and the compute pool; the word in its instructions. A hand.
 6. *weforge-commons.* The five records accepted, each "Amended by" line on
    the records they amend, and a line on ADRs 0017 and 0019 that names the
    record which carried out their consequences; CONTRIBUTING kept for
@@ -1441,32 +1404,32 @@ Superpowers plugin comes before part 1.
 
 The feature is complete when:
 
-- Babbie's city runs its tools, programs and packs from one installed
-  revision of the definition, in the operator's account, and the city's
-  repository holds no `packs.lock`;
-- the resolved configuration matched across the cutover but for the named
-  differences, and the sessions running at the cutover survived it;
-- afterwards the next merge to the factory's `main` that changes a program,
-  of whatever feature, reached Babbie by the operator's timer alone: read
-  from Babbie's Radicle node, checked in a scratch copy, switched, with no
-  restart of Babbie, no workstation and no hand;
-- a dispatched part of any feature then merged through the loop, in
-  WeForge's city with its autonomy lines set, with no hand between the sling
-  and the part's close;
+- a city on WeForge's hosting runs its tools, programs and packs from one
+  installed revision of the definition, in its own account, and holds no
+  `packs.lock`;
+- a merge to the factory's `main` that changes a program, of whatever feature,
+  reached that city by its owner's command: checked in a scratch copy and
+  switched, with no restart of its machine and no workstation;
+- a dispatched part then merged through the loop there, with its autonomy lines
+  set, with no hand between the sling and the part's close;
 - the checks show that with no settings file the merge is refused, no
   proposal passes and no store is published;
 - a scratch city came up from the template on Claude alone and on Codex
   alone, its Mayor answered, and each was removed leaving the account as the
   manifest says;
-- pentaxis93-nix-config holds no factory module, and weforge-infra pins the
-  factory through nothing else;
+- a hosted machine takes the factory from the definition by weforge-infra's own
+  input and by no other road, and Babbie's city lost no rule of its machine to
+  the parts delivered to it;
 - the checks pass, the test of what the product is free of among them: no
   text the factory ships names a deploy phase, the retired term, or anything
   outside the product;
 - the five records are on weforge-commons' `main`.
 
-The measure is in the third condition: one merge and no restart, against
-three repositories, two patches and a restart on 2026-11-13.
+The measure is in the second condition: one merge and no restart, against
+three repositories, two patches and a restart on 2026-11-13. The move of the
+operator's city carries what these conditions asked of Babbie: that its
+configuration resolves as before but for named differences, what became of its
+sessions, and that no factory module is left in the operator's configuration.
 
 ## Left to the Mayor
 

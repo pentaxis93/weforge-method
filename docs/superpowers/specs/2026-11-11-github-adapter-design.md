@@ -16,7 +16,9 @@ Mayor's charge of that day, on Claude Opus 5.6. Reviewed that day by
 revised to the review (The outside review). A second, narrow round followed the
 same day. The liaison approved it that day at 0f22191d, with two points written
 in since: what of part 4 the first job does not read follows it, and which pull
-requests carry the review's comment.
+requests carry the review's comment. Amended later that day, after the operator
+decided that Babbie goes away once their city runs on WeForge's hosting: Babbie
+gets no App, and the main city gets its App on the machine it moves to.
 
 The revision's sources were read on 2026-12-22 at weforge-method 5ed9f3c3,
 with its open patches 001d8c7 (at b1f66c0) and 2f1661e (at dee7ad5);
@@ -897,11 +899,12 @@ one. weforge-infra holds no copy of the key. A lost key is not restored from a
 copy: the owner makes a new one in the App's settings, where GitHub allows up
 to 25, and writes it in as the minter's user.
 
-**Babbie** follows when the operator's condition is met. Its App is
-`pentaxis93-weforge`, declared by the same module. Part 2 placed a fine-grained
-token on Babbie for the first design; its secret, its check and its documents
-give way to the module there, and `gh` stays among Babbie's tools. Once
-Babbie's App has passed its check the operator revokes the token, deletes it
+**The main city** follows when it moves to WeForge's hosting. Babbie's workers
+have root, so the operator's condition is not met there, and Babbie goes away
+after the move. The city's App is `pentaxis93-weforge`, declared by the same
+module on its new machine. Part 2 placed a fine-grained token on Babbie for the
+first design. Its secret, its check and its documents go with Babbie. Once the
+App has passed its check the operator revokes the token, deletes it
 from where they keep it, and removes the GitHub login stored in the account the
 workers run as (their decision of 2026-11-18, about 06:32Z). Until then the
 adapter reads neither, and a project on GitHub is not worked from Babbie.
@@ -1263,8 +1266,8 @@ the order has changed, it says so.
    does, its programs before the city's pin. The private city takes it with a
    pinned commit of the definition that holds part 4, installed on its machine
    before the registration; it waits for no release. What was this part's work
-   on Babbie, its App, its minter and the retiring of the old credentials,
-   follows `factory-machine` and the first job.
+   on Babbie, an App, its minter and the retiring of the old credentials,
+   follows the first job and goes with the main city's move.
 6. *The documents elsewhere.* The city: the `Delivery:` line of its
    `AGENTS.md`, the Mayor's briefs, and the reading of its prompt and orders
    for a second path. weforge-commons: CONTRIBUTING says delivery is by the
@@ -1378,9 +1381,9 @@ request `first-job-clear` already makes, and the finished command carries it.
 The approved design asked four acts before that: register an App for Babbie,
 name a repository for the boundary test, run a recipe for a token, and approve
 a drill's pull request. It also asked for deploys that restart Babbie, and none
-is needed now until Babbie has its App. The operator's approval is taken from
+is needed now. The operator's approval is taken from
 the first real pull request they review. Later, two acts remain, each asked for
-once: Babbie's App with the retiring of the old credentials, and the deletion
+once: the main city's App with the retiring of the old credentials, and the deletion
 of the scratch repositories. An issue costs them no act at all.
 
 **Their money.** The adapter adds no service, no subscription and no polling:

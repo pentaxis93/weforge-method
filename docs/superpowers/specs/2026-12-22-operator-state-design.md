@@ -10,8 +10,10 @@ weforge-infra
 Status: derived alone, on the pinch route, on 2026-12-22, by a hand of the
 weforge-method rig on Claude Fable 5.2 (`claude-fable-5-2`), from the Mayor's
 charge of 2026-12-22 19:32Z and the brief on the change's epic. The operator
-was not in the chair, and the liaison held the operator's part. Every answer
-that would have been the operator's is marked so under Answered from silence.
+was not in the chair, and the liaison held the operator's part: it answered
+four questions on 2026-12-22 19:53Z, recorded below as the liaison's. Every
+other answer that would have been the operator's is marked so under Answered
+from silence.
 
 Sources, read on 2026-12-22: weforge-method at `6443f104` (`main`), and its
 branch `factory-definition-city` at `05a77f46`; weforge-commons at `5b70b5e`;
@@ -58,23 +60,29 @@ answer from a terminal.
 
 ## The choices that are the operator's
 
-The design made these without the operator. Each is under Answered from
-silence with its reason, and the operator corrects any of them when they can.
+One waits for the operator's word. The rest were made without them, by the
+liaison in their part or by the designer, and the operator corrects any of
+them when they can.
 
-1. **Something reversible is done and told, even where the thing is the
-   operator's own** (Answered from silence, 1).
-2. **A Mayor that is stuck is restarted even while a terminal is attached to
-   it** (Answered from silence, 2).
-3. **How an item looks on the phone**: need, minutes and reason first, the
-   body after, the answer in a few words to the liaison (Answered from
-   silence, 3).
-4. **The liaison's notebook keeps no note of the operator's hours or
+1. **Waits for the operator, and does not pass on silence: may the city act
+   on a thing of the operator's own without asking,** where it can see that
+   nothing of theirs still uses the thing and has kept it whole at a named
+   place? Until they say, such a thing is asked in one line and nothing else
+   waits on it (For the operator, 1).
+2. **A question is answered to the liaison in a few words**, and the block
+   that sends the operator to a terminal goes (the liaison's answer, 1).
+3. **A Mayor that is stuck is restarted even while a terminal is attached to
+   it** (the liaison's answer, 3).
+4. **How an item looks on the phone**: the need, the minutes and what silence
+   does first, the body after (Answered from silence, 1).
+5. **The liaison's notebook keeps no note of the operator's hours or
    whereabouts.** This is derived from the decision of 2026-12-22 and not
    answered from silence, but it narrows what the notebook may hold, so it is
    named here (Design, section 6).
-5. **One standing decision needs the operator's hand**: the decision of
-   2026-12-02 on a banked reset asks the city to know their waking hours,
-   which the decision of 2026-12-22 forbids (For the operator, 1).
+6. **The older decision on a banked reset** asks the city to know the
+   operator's waking hours. The later decision of 2026-12-22 carries the
+   case, and the liaison takes the older wording to the operator (the
+   liaison's answer, 4).
 
 ## Intent
 
@@ -201,6 +209,70 @@ change's epic, with the date and reason given there.
 
 None. The operator was not in the chair.
 
+### Answered by the liaison, in the operator's part, in this session
+
+The designer mailed the liaison four questions at 19:46Z and it answered at
+19:53Z. The answers are the liaison's own, given under the operator's
+decision of 2026-12-22 19:31Z, for the operator to correct. They are on the
+change's epic as well.
+
+1. **Where the operator answers.**
+   - Question put: is the liaison's conversation the place they answer from a
+     phone, so that a question may end with "answer the liaison in a few
+     words (yes, the option's number, no with why, or later)", and the block
+     that tells them to attach to the Mayor or write a store command goes?
+   - Choice: yes, in the liaison's conversation, in a few words or by an
+     option's number, and the block goes from every question. Three things
+     must hold. A number approves only what the text it answers says. An
+     answer in other words is always as good as a number. A no needs no
+     reason to count: the liaison asks for the reason, and the no holds
+     without it. The way in when the liaison itself is down is written down
+     once, where the operator can find it, and not in each question.
+   - Reason: none further was given.
+2. **Something small, the operator's own and reversible.**
+   - Question put: do the reasons of the decisions of 2026-11-16 (the two
+     tests) and 2026-12-12 reach a rule that a reversible act on something of
+     the operator's, within the city's work, is done, recorded with how to
+     put it back, and told afterwards?
+   - Choice: in part. They reach every choice inside the city's work, and the
+     city's own things. For a thing of the operator's, the rule holds only
+     where the city can see for itself that nothing of theirs still uses the
+     thing, and where the thing is kept whole at a named place before it is
+     removed. Otherwise they are asked, in one line, and nothing else waits.
+     It never reaches what is outside the city's work: their accounts,
+     machines, private records and other projects. What has been published or
+     sent is not reversible. Because the rule would let the city act on the
+     operator's own things without asking, the liaison puts it to the
+     operator itself, and it does not go live on their silence. The design
+     goes on, and only this rule waits.
+   - Reason: the test of 2026-11-16 asks whether the answer needs something
+     only the operator holds, and whether they have finished with a thing of
+     theirs is often exactly that.
+3. **A stuck Mayor with a terminal attached.**
+   - Question put: may the attachment no longer stop the restart of an idle
+     Mayor that has left mail unread for 15 minutes, at the cost that a
+     person who is in fact reading that pane loses the screen?
+   - Choice: yes. What must hold: the guard for a Mayor waiting on a prompt
+     stays; one restart for an owed mail stays; and someone typing in that
+     pane counts as activity, so that they are not cut off, which the liaison
+     had not checked and asked the design to check. It is for the Mayor only:
+     a hand a person works in and the liaison's conversation stay as they
+     are.
+   - Reason: the guard was there so that a restart would not end what a
+     person is holding open, and an attached terminal does not show that a
+     person is there. The Mayor's work is in the stores, and a stopped Mayor
+     stops the city's judgment.
+4. **The banked reset.**
+   - Question put: none; the designer told the liaison that the decision of
+     2026-12-02 asks the city to place a press inside the operator's waking
+     hours, which the decision of 2026-12-22 no longer lets it know.
+   - Choice: the decision of 2026-12-22 carries the case, being the later
+     one. The new form applies, with the request made at least 24 hours
+     before the earliest time the reset could lapse. What the decision of
+     2026-12-02 protects stays: a reset is never lost to a guessed deadline
+     or to the operator's absence. The liaison takes the older wording to the
+     operator, and the design does not wait for it.
+
 ### Proposed by this design
 
 1. **One test** governs everything the city puts to the operator: it holds
@@ -301,12 +373,19 @@ The first that fits decides.
    what each option costs and what can be undone. The liaison or the Mayor
    answers by its own judgment, records the answer as its own, and gives an
    account.
-3. **The city can put it back itself, and nothing is lost meanwhile.** It is
-   done, recorded with how to put it back, and told as an account. This holds
-   even where the thing touched is the operator's own, such as a branch a
-   session of theirs made. ADR 0016's first door already leaves out a choice
-   the Mayor can try and reverse; what this design adds is that a thing being
-   theirs does not by itself make it wait (Answered from silence, 1).
+3. **It is inside the city's work, on the city's own things, and the city
+   can put it back itself with nothing lost meanwhile.** It is done, recorded
+   with how to put it back, and told as an account. ADR 0016's first door
+   already leaves out a choice the Mayor can try and reverse. A thing of the
+   operator's own, such as a branch a session of theirs made, is not covered:
+   only they know whether they have finished with it. It is asked as a word,
+   in one line, and the work is arranged so that nothing else waits on it.
+   Whether the city may act on such a thing where it can see that nothing of
+   theirs still uses it, and has kept it whole at a named place, waits for
+   the operator (the liaison's answer, 2; For the operator, 1). Nothing
+   outside the city's work is ever covered: their accounts, machines, private
+   records and other projects. And what has been published or sent cannot be
+   put back, so it is never an account.
 4. **It is one of the kinds only they decide**: a trade-off of values, what
    the project is, their money, a public commitment in their name. It is a
    word.
@@ -316,9 +395,9 @@ The first that fits decides.
 A sitting is opened by the operator, the active pole, as the Mayor's fragment
 already says. The city makes it ready and queues it, and never calls for one.
 
-What waits for the operator, then, is what cannot be put back or is of a kind
-only they decide. That it concerns them, or that they would like to know, is
-met by an account.
+What waits for the operator, then, is what cannot be put back, what is of a
+kind only they decide, and what is their own. That a matter concerns them, or
+that they would like to know of it, is met by an account.
 
 **Accounts are given together and never ring.** The liaison gives the
 accounts that gathered since the operator's last message as one short list in
@@ -362,9 +441,16 @@ puts to the operator itself.
 **The answer**:
 
 - For a word: answer the liaison in a few words, `yes`, the option's number,
-  `no` with the reason, or `later`. The liaison writes the answer on the
-  proposal's bead as the operator's, which is its duty already. Where no
-  liaison runs, the same words go to the Mayor.
+  `no`, or `later`. The liaison writes the answer on the proposal's bead as
+  the operator's, which is its duty already. Three things hold, by the
+  liaison's answer 1. A number approves only what the text it answers says,
+  so the liaison writes on the bead the option's text and not its number. An
+  answer in other words is always as good as a number. And a no counts
+  without its reason: the liaison asks for the reason, as ADR 0016 asks of a
+  veto, and the no holds meanwhile. Where no liaison runs, the same words go
+  to the Mayor. How a session is reached, and the store's own way in for
+  when neither answers, is written once in the pack's reference and in the
+  city's own instructions, and not in each item.
 - For a hand: nothing is sent back. Where the city truly cannot read the
   result, the item says exactly what to paste and why the city cannot read
   it.
@@ -413,8 +499,8 @@ renderer:
   where it names the deadline or "waits on a hand" today.
 - The "How to answer" block becomes the answer of this section: a few words
   to the liaison, or to the Mayor where the city's session list shows no
-  liaison, which `escalate` already reads. The store command stays as one
-  last line for a reader at a terminal.
+  liaison, which `escalate` already reads. The store commands leave the
+  item.
 - `escalate` and the liaison's `alert` refuse a text that holds a relative
   day (the first item of the list above), and say to write the date. This is
   the one rule of the list that a program can hold without judging prose, and
@@ -624,8 +710,15 @@ states already.
    `src/wake.rs`). An attached terminal that nobody watches then leaves the
    city without its Mayor until the watchdog's outside check fails at an hour
    and the operator's phone rings. The attachment no longer stops the
-   restart; a waiting prompt still does. The Mayor keeps no state of its own,
-   and the stores hold everything (Answered from silence, 2).
+   restart (the liaison's answer, 3). What stays: a Mayor that waits on a
+   prompt is not restarted, and there is one restart for an owed mail. A
+   person who writes to the Mayor in that pane is not cut off: mail counts as
+   owed only if it came after the session's last activity (`owed` in
+   `src/standing.rs`), so a message they send opens a turn and ends the
+   condition `[unverified: that Gas City moves a session's last activity on
+   a person's message; and it gives no sign of text typed and not yet
+   sent]`. The change is for the Mayor alone. A hand a person works in and
+   the liaison's conversation stay as they are.
 7. **The briefing** is given at every start and whenever a person asks. "On
    attach" goes from the fragment, since the Mayor cannot see an attachment;
    the briefing given at the start is what a person who attaches later finds
@@ -735,8 +828,8 @@ read today; the reading is how one is had from the first week on.
 | 2026-12-07 and 2026-12-09, two sign-ins | Asked "before tomorrow's session" and "before today's session", for grants that last about an hour | The Mayor ended these on 2026-12-09: the session's own opening names what is signed out and goes on with what it can. That is the decision's second form, a late answer that degrades, and it is the model for a credential that cannot be kept live a day ahead. |
 | 2026-11-30, device-keys | "By 17:30Z today if you can, so that it can ride tonight's restart", ending with lines to send back although the act read its own result back | No clock. "If it waits: it rides the first restart after it is done." Nothing sent back (rule 4). |
 | 2026-12-22, restart-batch | The item asked for the act's closing lines to be given to the liaison; the Mayor closed it on its own reading | Rule 4. The same item did one thing right, and the form keeps it: it said the act cannot see a session of the operator's own, "so that one is yours to keep clear". It named what only they know and left it with them. |
-| 2026-12-22, a capacity check | A one-time reset is worth most pressed when a meter nears its wall. A check was dated for the evening the operator would press, and moved as the meter moved | Put once, when the reset becomes available: your hand, about a minute; it lapses on a stated date and is lost unused; pressed early it clears less. The Mayor's next reading waits on the word that it is pressed, and on the lapse date, which is the world's (section 8). When the meter reaches its wall first, the city routes around it, as it does for any wall. |
-| 2026-12-22, a mirror of escapewheel.org | A branch a session of the operator's own had made stood in the way of the mirror's update. Removing it lost nothing and could be undone; the liaison and the Mayor agreed; it waited for the operator's yes because it was theirs | An account (section 2, test 3): done, recorded with how to put it back, told. |
+| 2026-12-22, a capacity check | A one-time reset is worth most pressed when a meter nears its wall. A check was dated for the evening the operator would press, and moved as the meter moved | Put once, when the reset becomes available and at least 24 hours before the earliest time it could lapse: your hand, about a minute; it lapses on a stated date and is lost unused; pressed early it clears less. The Mayor's next reading waits on the word that it is pressed, and on the lapse date, which is the world's (section 8). When the meter reaches its wall first, the city routes around it, as it does for any wall. |
+| 2026-12-22, a mirror of escapewheel.org | A branch a session of the operator's own had made stood in the way of the mirror's update. Its content was safe elsewhere; the liaison and the Mayor agreed; it waited for the operator's yes because it was theirs | A word, in one line, since only they know whether their session had finished with it: what is asked, where the content is kept, yes or no (section 2, test 3). If the operator gives the rule that waits for them, it becomes an account where the city can see that nothing of theirs still uses the thing. |
 | Three proposals open on 2026-12-22, from 2026-12-08, 2026-12-11 and 2026-12-21 | One opens "asked today because" | Read again by the Mayor once the texts land (section 12), and closed, or put again in the form. |
 | All 39 | "Attach to the Mayor's session", or list and comment with store commands | A few words to the liaison (section 3). |
 
@@ -750,8 +843,8 @@ the same files and line numbers will move.
 - The opening: "on the operator's clock" becomes their pace.
 - A new section after "The operator's part", holding section 1's test and its
   four usable things, and section 6's rules.
-- "What you answer and what you bring": test 3 of section 2, and the line that
-  being theirs does not make a thing wait.
+- "What you answer and what you bring": test 3 of section 2 as it stands,
+  with a thing of the operator's own asked in one line.
 - "A prompt you are told of": the two reasons that speak of overnight and
   morning are restated (section 7, item 1).
 - "Your mail", the paragraph on a delivery or planned restart: the line is
@@ -846,6 +939,12 @@ silence passes changes at any step.
    delay, by the standing decision of 2026-11-16 on a quick fix to something
    that has just landed.
 
+One piece waits for the operator and holds nothing else: whether the city
+may act on a thing of the operator's own (For the operator, 1). The texts
+land with section 2's test 3 as written, under which such a thing is asked.
+If the operator gives the rule, it is added by a small change to the two
+texts and the record.
+
 The way back at any step is a revert of that part's merge. The fields are
 optional, so a text reverted to the old form still sends.
 
@@ -900,7 +999,7 @@ phone's own settings.
   ADR 0016 has a waiting proposal remind every 72 hours, each on its own. One
   reminder for all would ring less as the queue grows. It is left: ADR 0016
   is settled ground, three items wait today, and the reading will show
-  whether rings are a cost (For the operator, 2).
+  whether rings are a cost (For the operator, 3).
 - **A face of its own for the queue.** The liaison gives the queue in the
   conversation, which is where the operator already is. A page would be
   machinery to keep.
@@ -998,30 +1097,25 @@ presence of the lines named above.
 
 ## Answered from silence
 
-Each was answered by the designer, with no one in the chair. Those marked
-*the operator's* are answers the operator would have given; they are theirs
-to correct.
+Each was answered by the designer, with no one in the chair. The one marked
+*the operator's* is an answer the operator would have given, and is theirs to
+correct. The liaison's four answers are not here: they are recorded as the
+liaison's under Decided and proposed.
 
-1. *The operator's.* **A reversible act on something of the operator's own is
-   done and told.** Reason: the decision of 2026-11-16 sends to the operator
-   only what needs something they alone hold, the decision of 2026-12-12
-   gives as its reason that a choice a little off is fixed later at less cost
-   than the wait, and ADR 0016 already leaves out what the Mayor can try and
-   reverse. The other answer is that what is theirs always waits for their
-   yes; it costs a wait of unknown length for something that can be put back
-   in a minute. The condition is strict: the city itself can put it back, and
-   nothing is lost meanwhile.
-2. *The operator's.* **An attached terminal does not stop the restart of a
-   stuck Mayor.** Reason: the attachment is a machine's flag and not a person,
-   as the Mayor's fragment says; the Mayor keeps no state of its own; and the
-   other outcome is a city without its Mayor for an hour, ended by a ring.
-   The cost is that a person who is in fact watching that terminal loses the
-   screen.
-3. *The operator's.* **The look of an item on the phone**: the need, the
-   minutes and the silence line first; the body after; the answer in a few
-   words to the liaison. Reason: the decision of 2026-12-21 that a question
-   is one they can read and answer on a phone. The order within the first
-   screen is the designer's.
+1. *The operator's.* **The look of an item on the phone**: the ask, the
+   need, the minutes, why it is theirs, what stands still and what silence
+   does on the first screen, in that order; the body after. Reason: the
+   decision of 2026-12-21 that a question is one they can read and answer on
+   a phone, and the first screen is what a phone shows.
+2. **An account is given for an act inside the city's work, on the city's
+   own things, that the city can put back.** Reason: ADR 0016's first door
+   leaves out what the Mayor can try and reverse, and the liaison's answer 2
+   confirms that the reasons of the decisions of 2026-11-16 and 2026-12-12
+   reach this far.
+3. **The way in when no session answers is written in the pack's reference
+   and the city's own instructions.** Reason: the liaison's answer 1 asks
+   that it be written once where the operator can find it, and those are the
+   two places a person reads for how the city is reached.
 4. **Five fields, optional in the program and required by the text.** Reason:
    section 3.
 5. **The tool refuses a relative day and nothing else by pattern.** Reason:
@@ -1103,20 +1197,31 @@ searched. The record lists six corrections to the catalogue.
 
 ## For the operator
 
-1. **A standing decision that this design cannot keep as written.** The
-   decision of 2026-12-02 on a banked reset asks the city to place the press
-   inside the operator's waking hours. The decision of 2026-12-22 on their
-   time has the city not know those hours. The later holds, and section 10
-   shows the case under the new form. The older wording is the operator's to
-   replace, through the liaison.
-2. **An observation on the 72-hour reminder.** ADR 0016 has each waiting
+1. **The one rule that waits for the operator, and does not pass on their
+   silence.** May the city act on a thing of the operator's own without
+   asking, where it can see for itself that nothing of theirs still uses the
+   thing, and has kept it whole at a named place before removing or changing
+   it? The designer's recommendation is yes, within those two conditions and
+   never outside the city's work: the wait for a yes costs time of unknown
+   length for something kept whole. The case against is that only the
+   operator knows whether they have finished with a thing of theirs, and the
+   city's view of what still uses it can be wrong. The liaison puts it to the
+   operator. Until they answer, such a thing is asked as a word, in one line,
+   and nothing else waits on it.
+2. **A standing decision whose wording is overtaken.** The decision of
+   2026-12-02 on a banked reset asks the city to place the press inside the
+   operator's waking hours. The decision of 2026-12-22 has the city not know
+   those hours, and it is the later one. Section 10 shows the case under the
+   new form. The liaison takes the older wording to the operator.
+3. **An observation on the 72-hour reminder.** ADR 0016 has each waiting
    proposal remind on its own every 72 hours, without end. With the queue
    given whenever the operator comes, the designer believes one reminder for
    the whole queue would serve better as the queue grows, and more so in a
    city that sets no deadline, where every proposal waits. It is designed on
    as it stands. The reading's count of rings is the evidence to decide it
    by.
-3. **Answers that were the operator's**: Answered from silence, 1, 2 and 3.
+4. **Answers given in the operator's part**: the liaison's four answers
+   under Decided and proposed, and Answered from silence, 1.
 
 ## Unverified repository claims (for the plan)
 
@@ -1127,6 +1232,8 @@ searched. The record lists six corrections to the catalogue.
 - The next free ADR number in weforge-commons is 0051.
 - The next free ADR number in weforge-method is 0054.
 - city-move keeps a reading of the time to an answer on the phone.
+- Gas City moves a session's last activity when a person sends it a message,
+  and gives no sign of text typed and not yet sent.
 
 ## Mid-session asks
 

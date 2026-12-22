@@ -164,7 +164,8 @@ through merge and delivery.
   a recorded wait, met by a merge or a close, which `derive` writes and `gc
   weforge-method wait --for` states by hand. A change that nothing will move is
   named as stranded, with its remedy. The program offers the next piece and the
-  Mayor starts it; nothing is held.
+  Mayor starts it; nothing is held
+  ([ADR 0055](adr/0055-ready-means-startable-and-no-open-change-is-passed-over.md)).
 - The capacity card: `gc weforge-method capacity` opens with the next piece of
   work, the pieces left a day and the stranded changes, then reads queues,
   pipeline, progress, routes and what is running from the city's and rigs' stores and

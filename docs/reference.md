@@ -493,7 +493,8 @@ derive` writes from the plan and `gc weforge-method wait --for` writes by hand
 ([help](../commands/wait/help.md)). A part with no recorded order is not
 offered. A change that nothing will move as it stands is named as stranded,
 with its remedy. Nothing is held: a piece that should wait has something it
-waits for. The program offers and the Mayor starts.
+waits for. The program offers and the Mayor starts
+([ADR 0055](adr/0055-ready-means-startable-and-no-open-change-is-passed-over.md)).
 
 The sweep tells the Mayor the next piece once the queue has held one for longer
 than the quiet limit, and again each time the mail is read and closed while a

@@ -287,6 +287,13 @@ pub struct Finding {
     pub since: Option<Utc>,
 }
 
+impl Finding {
+    /// What the sweep keeps the finding's first sighting under. Never printed.
+    pub fn key(&self) -> String {
+        format!("{}:{}", self.class.name(), self.epic)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Class {
     PhaseLabel,
@@ -298,6 +305,40 @@ pub enum Class {
     PhasesClosed,
     Deferred,
     Idle,
+}
+
+impl Class {
+    /// The class's word, as `lost` and the JSON give it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Class::PhaseLabel => "phase-label",
+            Class::SlugLabel => "slug-label",
+            Class::Order => "order",
+            Class::WaitBroken => "wait-broken",
+            Class::Unreadable => "unreadable",
+            Class::NoPart => "no-part",
+            Class::PhasesClosed => "phases-closed",
+            Class::Deferred => "deferred",
+            Class::Idle => "idle",
+        }
+    }
+
+    /// What would mend it, naming no store ID.
+    pub fn remedy(self) -> &'static str {
+        match self {
+            Class::PhaseLabel => "add `phase:<name>` to the phase's bead",
+            Class::SlugLabel => "leave the epic one plain label, its slug",
+            Class::Order => "record it from the plan, `wait --for` or `--for-none`",
+            Class::WaitBroken => "name the right bead, or decide what follows",
+            Class::Unreadable => "read the scope the card names",
+            Class::NoPart => "close the phase on its merges, or make the parts the plan names",
+            Class::PhasesClosed => {
+                "close the epic on its evidence, or file the follow-up with its date"
+            }
+            Class::Deferred => "give it a date, or a wait",
+            Class::Idle => "start its next piece, or record what it waits for",
+        }
+    }
 }
 
 /// The queue as read.
@@ -438,6 +479,7 @@ pub fn read(facts: &Facts) -> Queue {
     rows.wakes(&views, &mut queue.pieces);
     rows.fixes(&mut queue);
     rows.order(&views, &mut queue.pieces);
+    rows.stand(&views, &builds, &derived, &mut queue);
     queue.asks = asks.into_iter().collect();
     queue
 }
@@ -943,6 +985,417 @@ impl<'a> Rows<'a> {
         });
     }
 
+    /// Where each open change stands, what strands it, and how many open epics
+    /// are no change.
+    fn stand(
+        &self,
+        views: &[View<'a>],
+        builds: &Builds,
+        derived: &HashSet<&str>,
+        queue: &mut Queue,
+    ) {
+        let offered: HashSet<&str> = queue
+            .pieces
+            .iter()
+            .flat_map(|piece| piece.beads.iter().map(String::as_str))
+            .collect();
+        for view in views {
+            let own = view.own();
+            let claimed = view
+                .beads
+                .phases
+                .iter()
+                .map(|phase| phase.bead)
+                .chain(view.beads.all.iter().copied())
+                .chain([view.epic])
+                .any(|bead| self.live(bead));
+            let building: Vec<&Build> = builds
+                .all
+                .iter()
+                .filter(|build| build.part.as_deref().is_some_and(|part| own.contains(part)))
+                .collect();
+            let mut findings = self.faults(view);
+            let unrecorded = findings
+                .iter()
+                .any(|finding| matches!(finding.class, Class::Order | Class::WaitBroken));
+            let state = if claimed || building.iter().any(|build| !build.parked) {
+                State::Worked
+            } else if own.iter().any(|id| offered.contains(id)) {
+                State::Ready
+            } else if !building.is_empty() {
+                State::Parked
+            } else {
+                let steps = self.next_steps(view, builds, derived, &offered);
+                if !unrecorded && !steps.is_empty() && steps.iter().all(|outside| *outside) {
+                    State::Waits
+                } else if view.open_phase(Stage::Brainstorm).is_some() {
+                    State::Person
+                } else {
+                    State::Stranded
+                }
+            };
+            if state == State::Stranded && findings.is_empty() {
+                findings.push(self.finding(view, self.stall(view), Vec::new(), &[]));
+            }
+            queue.findings.append(&mut findings);
+            queue.changes.push(Change {
+                epic: view.id.to_owned(),
+                slug: view.slug.map(String::from),
+                title: text(view.epic, "title").unwrap_or_default().to_owned(),
+                priority: view.priority,
+                state,
+                parts: self.part_orders(view),
+            });
+        }
+        queue
+            .changes
+            .sort_by(|a, b| (a.priority, &a.slug, &a.epic).cmp(&(b.priority, &b.slug, &b.epic)));
+        let priorities: HashMap<&str, u64> =
+            views.iter().map(|view| (view.id, view.priority)).collect();
+        queue.findings.sort_by(|a, b| {
+            let of = |finding: &Finding| priorities.get(finding.epic.as_str()).copied();
+            (of(a), &a.slug, a.class, &a.epic).cmp(&(of(b), &b.slug, b.class, &b.epic))
+        });
+
+        // An epic is outside the loop once it is known to have no phase.
+        queue.outside = self.scopes[0]
+            .rows
+            .iter()
+            .filter(|epic| open_epic(epic))
+            .filter_map(|epic| text(epic, "id"))
+            .filter(|id| !views.iter().any(|view| view.id == *id))
+            .filter(|id| {
+                self.facts.closed
+                    || self
+                        .facts
+                        .known
+                        .asked
+                        .get(&Ask::Epic((*id).to_owned()).key())
+                        .is_some_and(|asked| asked.answer == NoAnswer::None)
+            })
+            .count();
+    }
+
+    fn finding(
+        &self,
+        view: &View<'a>,
+        class: Class,
+        beads: Vec<String>,
+        parts: &[&Value],
+    ) -> Finding {
+        let mut finding = Finding {
+            class,
+            epic: view.id.to_owned(),
+            beads,
+            slug: view.slug.map(String::from),
+            title: text(view.epic, "title").unwrap_or_default().to_owned(),
+            parts: parts
+                .iter()
+                .map(|part| (number(part), self.repository(part)))
+                .collect(),
+            since: None,
+        };
+        finding.since = self.facts.since.get(&finding.key()).copied();
+        finding
+    }
+
+    /// A part's repository: what its `member:` label names, or its rig.
+    fn repository(&self, part: &Value) -> Option<String> {
+        repository_of(part)
+            .or_else(|| text(part, "id").and_then(|id| self.rig(id)))
+            .map(String::from)
+    }
+
+    /// The findings that are shown whatever the change's state.
+    fn faults(&self, view: &View<'a>) -> Vec<Finding> {
+        let ids = |beads: &[&Value]| -> Vec<String> {
+            beads
+                .iter()
+                .filter_map(|bead| text(bead, "id").map(String::from))
+                .collect()
+        };
+        let open: Vec<&Value> = view
+            .beads
+            .phases
+            .iter()
+            .map(|phase| phase.bead)
+            .chain(view.beads.all.iter().copied())
+            .chain([view.epic])
+            .filter(|bead| bead["status"] != "closed")
+            .collect();
+        let mut findings = Vec::new();
+
+        let unlabelled: Vec<&Value> = view
+            .beads
+            .phases
+            .iter()
+            .filter(|phase| !phase.labelled && phase.bead["status"] != "closed")
+            .map(|phase| phase.bead)
+            .collect();
+        if !unlabelled.is_empty() {
+            findings.push(self.finding(view, Class::PhaseLabel, ids(&unlabelled), &[]));
+        }
+        if view.slug.is_none() {
+            findings.push(self.finding(view, Class::SlugLabel, ids(&[view.epic]), &[]));
+        }
+        let unordered: Vec<&Value> = view
+            .beads
+            .parts
+            .iter()
+            .filter(|part| self.order_of(view, part) == Order::Missing)
+            .map(|part| part.bead)
+            .collect();
+        if !unordered.is_empty() {
+            findings.push(self.finding(view, Class::Order, ids(&unordered), &unordered));
+        }
+        let broken: Vec<&Value> = open
+            .iter()
+            .copied()
+            .filter(|bead| {
+                self.waits(bead)
+                    .iter()
+                    .any(|wait| matches!(wait, Wait::Broken(_)))
+            })
+            .collect();
+        if !broken.is_empty() {
+            let parts: Vec<&Value> = view
+                .beads
+                .parts
+                .iter()
+                .filter(|part| {
+                    std::iter::once(part.bead)
+                        .chain(part.tasks.iter().copied())
+                        .any(|bead| broken.iter().any(|other| other["id"] == bead["id"]))
+                })
+                .map(|part| part.bead)
+                .collect();
+            findings.push(self.finding(view, Class::WaitBroken, ids(&broken), &parts));
+        }
+        if self.hidden(view, &open) {
+            findings.push(self.finding(view, Class::Unreadable, Vec::new(), &[]));
+        }
+        findings
+    }
+
+    /// Whether a scope that could not be read may hold beads of the change.
+    fn hidden(&self, view: &View<'a>, open: &[&Value]) -> bool {
+        let unread = self.facts.unreadable;
+        if unread.is_empty() {
+            return false;
+        }
+        unread.iter().any(|name| name == "rigs" || name == "the city")
+            || open.iter().any(|bead| {
+                repository_of(bead).is_some_and(|member| unread.iter().any(|name| name == member))
+                    || self
+                        .waits(bead)
+                        .iter()
+                        .any(|wait| matches!(wait, Wait::Unknown(_)))
+            })
+            // A change past its plan with no part in sight may have them there.
+            || (!view.early() && view.beads.parts.is_empty())
+    }
+
+    /// Why a change with none of the other findings is stranded.
+    fn stall(&self, view: &View<'a>) -> Class {
+        let no_phase = view
+            .beads
+            .phases
+            .iter()
+            .all(|phase| phase.bead["status"] == "closed");
+        let no_part = view.beads.parts.is_empty()
+            && view
+                .open_phase(Stage::Build)
+                .is_some_and(|phase| phase.bead["status"] == "in_progress");
+        if no_part {
+            Class::NoPart
+        } else if no_phase {
+            Class::PhasesClosed
+        } else if view.epic["status"] == "deferred" && view.epic["defer_until"].is_null() {
+            Class::Deferred
+        } else {
+            Class::Idle
+        }
+    }
+
+    fn order_of(&self, view: &View<'a>, part: &Part<'a>) -> Order {
+        if wait::is_merged(part.bead) {
+            return Order::Merged;
+        }
+        if view.early() {
+            return Order::Early;
+        }
+        let broken = self
+            .waits(part.bead)
+            .iter()
+            .any(|wait| matches!(wait, Wait::Broken(_)));
+        match wait::waits_for(part.bead) {
+            Err(_) => Order::Broken,
+            Ok(_) if broken => Order::Broken,
+            // A delivery's part delivers what its order names, so one that
+            // names nothing has not recorded it.
+            Ok(Some(order))
+                if order.is_empty()
+                    && part
+                        .tasks
+                        .iter()
+                        .any(|task| has_label(task, "deploy") && !self.follows_a_sibling(task)) =>
+            {
+                Order::Missing
+            }
+            Ok(Some(_)) => Order::Recorded,
+            Ok(None) if view.lone(part) => Order::Lone,
+            Ok(None) => Order::Missing,
+        }
+    }
+
+    fn part_orders(&self, view: &View<'a>) -> Vec<PartOrder> {
+        let mut orders: Vec<PartOrder> = view
+            .beads
+            .parts
+            .iter()
+            .map(|part| PartOrder {
+                part: number(part.bead),
+                repository: self.repository(part.bead),
+                order: self.order_of(view, part),
+            })
+            .collect();
+        orders.sort_by_cached_key(|order| {
+            (
+                order
+                    .part
+                    .as_deref()
+                    .and_then(|part| part.parse::<u64>().ok()),
+                order.repository.clone(),
+            )
+        });
+        orders
+    }
+
+    /// The change's next steps that are not pieces, and for each whether it
+    /// waits on something outside the change. A step that waits on another open
+    /// bead of its own change is a later one and is left out.
+    fn next_steps(
+        &self,
+        view: &View<'a>,
+        builds: &Builds,
+        derived: &HashSet<&str>,
+        offered: &HashSet<&str>,
+    ) -> Vec<bool> {
+        let own = view.own();
+        let early = view.early();
+        let build = view.open_phase(Stage::Build);
+        let shared: Vec<Wait> = [Some(view.epic), build.map(|phase| phase.bead)]
+            .into_iter()
+            .flatten()
+            .flat_map(|bead| self.waits(bead))
+            .collect();
+        let shared = shared.iter().any(|wait| outside(wait, &own));
+        let later = |bead: &Value| {
+            self.waits(bead).iter().any(|wait| match wait {
+                Wait::Edge(on) | Wait::Entry(on) => own.contains(on.as_str()),
+                _ => false,
+            })
+        };
+
+        // Each step's bead, and the part it lies in.
+        let mut steps: Vec<(&Value, Option<&Part>)> = Vec::new();
+        if !early {
+            for part in &view.beads.parts {
+                let mut open = part.tasks.iter().filter(|task| task["status"] != "closed");
+                // A part with only deploys left waits on them.
+                let deploying =
+                    open.clone().next().is_some() && open.all(|task| has_label(task, "deploy"));
+                if !deploying {
+                    steps.push((part.bead, Some(part)));
+                }
+            }
+            for deploy in &view.beads.deploys {
+                let part = view
+                    .beads
+                    .parts
+                    .iter()
+                    .find(|part| part.tasks.iter().any(|task| task["id"] == deploy["id"]));
+                let next = match part {
+                    // After the part's own work.
+                    Some(part) => wait::is_merged(part.bead) || !self.follows_a_sibling(deploy),
+                    // After every part and the build's phase.
+                    None => {
+                        build.is_none()
+                            && view
+                                .beads
+                                .parts
+                                .iter()
+                                .all(|part| wait::is_merged(part.bead))
+                    }
+                };
+                if next {
+                    steps.push((deploy, part));
+                }
+            }
+        }
+        let phase = view
+            .beads
+            .phases
+            .iter()
+            .filter(|phase| phase.bead["status"] != "closed")
+            .min_by_key(|phase| (phase.stage.is_none(), phase.stage));
+        match phase {
+            Some(phase) if early || view.beads.parts.is_empty() => {
+                steps.push((phase.bead, None));
+            }
+            Some(_) => {}
+            None => steps.extend(
+                view.beads
+                    .loose
+                    .iter()
+                    .filter(|bead| !bead["due_at"].is_null())
+                    .map(|bead| (*bead, None)),
+            ),
+        }
+
+        steps
+            .into_iter()
+            .filter(|(bead, part)| {
+                !text(bead, "id").is_some_and(|id| offered.contains(id))
+                    && !later(bead)
+                    && !part.is_some_and(|part| later(part.bead))
+            })
+            .map(|(bead, part)| {
+                let of_part = part.filter(|part| part.bead["id"] == bead["id"]);
+                let waits_outside =
+                    |bead: &Value| self.waits(bead).iter().any(|wait| outside(wait, &own));
+                let tasks = match of_part {
+                    Some(part) => part.tasks.clone(),
+                    None => self.beneath(bead),
+                };
+                let free_standing: Vec<&Value> = tasks
+                    .into_iter()
+                    .filter(|task| {
+                        task["status"] != "closed" && !has_label(task, "deploy") && !later(task)
+                    })
+                    .collect();
+                let busy = of_part.is_some_and(|part| {
+                    let id = text(part.bead, "id").unwrap_or_default();
+                    std::iter::once(part.bead)
+                        .chain(part.tasks.iter().copied())
+                        .any(|bead| text(bead, "id").is_some_and(|id| derived.contains(id)))
+                        && self.rig(id).is_some_and(|rig| builds.busy.contains(rig))
+                });
+                // What has not been looked up is never met.
+                let unread = of_part.is_some_and(|part| {
+                    !wait::is_merged(part.bead) && self.tasks(part) == Tasks::Unknown
+                });
+                shared
+                    || waits_outside(bead)
+                    || part.is_some_and(|part| waits_outside(part.bead))
+                    || (!free_standing.is_empty()
+                        && free_standing.iter().all(|task| waits_outside(task)))
+                    || busy
+                    || unread
+            })
+            .collect()
+    }
+
     /// Every bead beneath `bead` in its own scope.
     fn beneath(&self, bead: &Value) -> Vec<&'a Value> {
         let Some(at) = text(bead, "id").and_then(|id| Some(self.by_id.get(id)?.0)) else {
@@ -1208,10 +1661,21 @@ impl<'a> Rows<'a> {
             };
         }
         if !self.facts.closed {
-            return match self.facts.known.closed.get(on) {
-                Some(was_merged) => closed(*was_merged),
-                None => Some(Wait::Unknown(on.to_owned())),
-            };
+            if let Some(was_merged) = self.facts.known.closed.get(on) {
+                return closed(*was_merged);
+            }
+            // The store has answered that it holds no such bead.
+            let absent = self
+                .facts
+                .known
+                .asked
+                .get(&Ask::Bead(on.to_owned()).key())
+                .is_some_and(|asked| asked.answer == NoAnswer::None);
+            return Some(if absent {
+                Wait::Broken(on.to_owned())
+            } else {
+                Wait::Unknown(on.to_owned())
+            });
         }
         // Every bead is listed, unless the scope that may hold this one could
         // not be read.

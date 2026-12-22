@@ -6,9 +6,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Value, json};
 use weforge_method::capacity::pipeline::Stores;
 use weforge_method::capacity::queue::{
-    Ask, Asked, Build, Facts, Known, Named, NoAnswer, Piece, Queue, Rows, Stage, Wait, read,
+    Ask, Asked, Build, Class, Facts, Known, Named, NoAnswer, Order, Piece, Queue, Rows, Stage,
+    State, Wait, read,
 };
 use weforge_method::clock::Utc;
+use weforge_method::wait::is_merged;
 
 const NOW: &str = "2026-12-22T12:00:00Z";
 /// When a row was made or last changed, where the case does not say.
@@ -712,8 +714,130 @@ fn a_sweep_asks_what_its_rows_cannot_tell_when_it_is_due() {
 // The pieces of work, in the queue's order.
 
 impl World {
-    /// The queue read from the rows.
+    /// The queue read from the rows. Every table holds the queue to its two
+    /// promises: each open epic is accounted for once, and the reader that
+    /// lists no closed bead comes to the same answer as the one that lists all.
     fn queue(&self) -> Queue {
+        let queue = self.queue_once();
+        self.accounts_for_every_epic(&queue);
+        if self.closed && self.unreadable.is_empty() {
+            let (sweep, swept) = self.swept();
+            sweep.accounts_for_every_epic(&swept);
+            assert_eq!(swept.pieces, queue.pieces, "the two readers' pieces");
+            assert_eq!(swept.changes, queue.changes, "the two readers' changes");
+            assert_eq!(swept.findings, queue.findings, "the two readers' findings");
+            assert_eq!(swept.outside, queue.outside, "the two readers' outside");
+        }
+        queue
+    }
+
+    /// Each open epic at P0 to P3 with no parent is one change, or counted
+    /// outside the loop, or asked about.
+    fn accounts_for_every_epic(&self, queue: &Queue) {
+        let epics: BTreeSet<&str> = self.stores[0]
+            .iter()
+            .filter(|row| {
+                row["issue_type"] == "epic"
+                    && row["status"] != "closed"
+                    && row["priority"].as_u64() <= Some(3)
+                    && !row["dependencies"].as_array().is_some_and(|edges| {
+                        edges.iter().any(|edge| edge["type"] == "parent-child")
+                    })
+                    && row.get("parent").is_none()
+            })
+            .filter_map(|row| row["id"].as_str())
+            .collect();
+        let changes: BTreeSet<&str> = queue
+            .changes
+            .iter()
+            .map(|change| change.epic.as_str())
+            .collect();
+        let asked: BTreeSet<&str> = queue
+            .asks
+            .iter()
+            .filter_map(|ask| match ask {
+                Ask::Epic(id) => Some(id.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(changes.len(), queue.changes.len(), "a change listed twice");
+        assert!(changes.is_subset(&epics) && asked.is_subset(&epics));
+        assert!(changes.is_disjoint(&asked));
+        assert_eq!(
+            changes.len() + asked.len() + queue.outside,
+            epics.len(),
+            "an epic passed over: {:?}",
+            self.stores[0]
+        );
+    }
+
+    /// What the sweep holds once its lookups are answered from these rows.
+    fn swept(&self) -> (World, Queue) {
+        let mut sweep = self.clone();
+        sweep.closed = false;
+        for store in &mut sweep.stores {
+            store.retain(|row| row["status"] != "closed");
+        }
+        let full = self.queue_once();
+        let builds = self.read(|rows| rows.builds());
+        for _ in 0..4 {
+            let queue = sweep.queue_once();
+            if queue.asks.is_empty() {
+                return (sweep, queue);
+            }
+            for ask in &queue.asks {
+                let row = |id: &str| self.stores.iter().flatten().find(|row| row["id"] == id);
+                let answered = match ask {
+                    Ask::Bead(id) => row(id)
+                        .map(|row| {
+                            sweep.known.closed.insert(id.clone(), is_merged(row));
+                        })
+                        .is_some(),
+                    Ask::Epic(id) => {
+                        let change = full.changes.iter().any(|change| &change.epic == id);
+                        if change {
+                            sweep.known.changes.insert(id.clone());
+                        }
+                        change
+                    }
+                    Ask::Build(id) => {
+                        let part = builds
+                            .iter()
+                            .find(|build| &build.root == id)
+                            .and_then(|build| build.part.clone());
+                        sweep
+                            .known
+                            .builds
+                            .insert(id.clone(), part.unwrap_or_default());
+                        true
+                    }
+                    Ask::Tasks(id) => {
+                        let tasks = self
+                            .stores
+                            .iter()
+                            .flatten()
+                            .any(|row| row["parent"] == **id);
+                        if tasks {
+                            sweep.known.tasks.insert(id.clone());
+                        }
+                        tasks
+                    }
+                };
+                if !answered {
+                    sweep.known.asked.insert(
+                        ask.key(),
+                        Asked {
+                            at: NOW.into(),
+                            answer: NoAnswer::None,
+                        },
+                    );
+                }
+            }
+        }
+        panic!("the sweep goes on asking: {:?}", sweep.queue_once().asks);
+    }
+
+    fn queue_once(&self) -> Queue {
         let stores = self.stores();
         read(&Facts {
             stores: &stores,
@@ -1450,4 +1574,483 @@ fn the_other_kinds_stop_where_one_condition_fails() {
     let with_task = deploying.with([bead("c-d").parent("c-s").label("deploy")]);
     assert_eq!(pieces(&with_task), ["deploy s -"]);
     assert_eq!(with_task.queue().pieces[0].beads, ["c-d"]);
+}
+
+// The state of every open change, and what strands it.
+
+/// The one change's state and its findings' words.
+fn stand(world: &World) -> (State, Vec<&'static str>) {
+    let queue = world.queue();
+    let change = queue
+        .changes
+        .iter()
+        .find(|change| change.epic == "c-s")
+        .unwrap_or_else(|| panic!("no change: {queue:?}"));
+    let classes = queue
+        .findings
+        .iter()
+        .filter(|finding| finding.epic == "c-s")
+        .map(|finding| finding.class.name())
+        .collect();
+    (change.state, classes)
+}
+
+/// The change `s` with its brainstorm, plan, and build phases at `statuses`.
+fn phases(brainstorm: &str, plan: &str, build: &str) -> World {
+    let mut beads = change("s");
+    for (at, status) in [(1, brainstorm), (2, plan), (3, build)] {
+        beads[at] = beads[at].clone().status(status);
+    }
+    World::new(beads)
+}
+
+/// A phase bead of `s`.
+fn phase(name: &str) -> Bead {
+    bead(&format!("c-s-{name}"))
+        .label(&format!("phase:{name}"))
+        .parent("c-s")
+}
+
+const AHEAD: &str = "2026-12-30T00:00:00Z";
+
+#[test]
+fn every_shape_of_open_epic_has_a_state() {
+    use State::*;
+    let unbuilt = || World::new(change("s"));
+    let shapes: Vec<(&str, World, State, &[&str])> = vec![
+        (
+            "brainstorm open",
+            phases("open", "open", "open"),
+            Person,
+            &[],
+        ),
+        (
+            "brainstorm in progress",
+            phases("in_progress", "open", "open"),
+            Person,
+            &[],
+        ),
+        (
+            "brainstorm claimed",
+            alter(&phases("open", "open", "open"), "c-s-brainstorm", |b| {
+                b.status("in_progress").assignee("worker")
+            }),
+            Worked,
+            &[],
+        ),
+        (
+            "brainstorm alone",
+            World::new([change("s").remove(0), phase("brainstorm")]),
+            Person,
+            &[],
+        ),
+        ("plan open", phases("closed", "open", "open"), Ready, &[]),
+        (
+            "plan in progress",
+            phases("closed", "in_progress", "open"),
+            Stranded,
+            &["idle"],
+        ),
+        (
+            "plan alone",
+            World::new([change("s").remove(0), phase("plan")]),
+            Ready,
+            &[],
+        ),
+        (
+            "two plans",
+            phases("closed", "open", "open").with([phase("plan-2").label("x").parent("c-s")]),
+            Ready,
+            &[],
+        ),
+        ("build open", unbuilt(), Ready, &[]),
+        (
+            "build in progress",
+            phases("closed", "closed", "in_progress"),
+            Stranded,
+            &["no-part"],
+        ),
+        (
+            "build alone",
+            World::new([change("s").remove(0), phase("build")]),
+            Ready,
+            &[],
+        ),
+        (
+            "deploy open",
+            phases("closed", "closed", "closed").with([phase("deploy")]),
+            Ready,
+            &[],
+        ),
+        (
+            "deploy in progress",
+            phases("closed", "closed", "closed").with([phase("deploy").status("in_progress")]),
+            Stranded,
+            &["idle"],
+        ),
+        (
+            "a phase the loop does not use",
+            phases("closed", "closed", "closed").with([phase("review")]),
+            Stranded,
+            &["idle"],
+        ),
+        (
+            "all closed",
+            phases("closed", "closed", "closed"),
+            Stranded,
+            &["phases-closed"],
+        ),
+        (
+            "all closed, a dated check",
+            phases("closed", "closed", "closed")
+                .with([bead("c-check").parent("c-s").set("due_at", AHEAD)]),
+            Waits,
+            &[],
+        ),
+        (
+            "all closed, the date passed",
+            phases("closed", "closed", "closed")
+                .with([bead("c-check").parent("c-s").set("due_at", OLD)]),
+            Stranded,
+            &["phases-closed"],
+        ),
+        (
+            "all closed, a task with no date",
+            phases("closed", "closed", "closed").with([bead("c-check").parent("c-s")]),
+            Stranded,
+            &["phases-closed"],
+        ),
+        (
+            "a title in place of a label",
+            World::new([
+                change("s").remove(0),
+                bead("c-s-build").title("Build: s").parent("c-s"),
+            ]),
+            Stranded,
+            &["phase-label"],
+        ),
+        (
+            "the epic in progress",
+            alter(&unbuilt(), "c-s", |b| b.status("in_progress")),
+            Ready,
+            &[],
+        ),
+        (
+            "the epic blocked",
+            alter(&unbuilt(), "c-s", |b| b.status("blocked")),
+            Stranded,
+            &["idle"],
+        ),
+        (
+            "the epic deferred with no date",
+            alter(&unbuilt(), "c-s", |b| b.status("deferred")),
+            Stranded,
+            &["deferred"],
+        ),
+        (
+            "the epic deferred to a date",
+            alter(&unbuilt(), "c-s", |b| {
+                b.status("deferred").set("defer_until", AHEAD)
+            }),
+            Waits,
+            &[],
+        ),
+    ];
+    for (name, world, state, classes) in shapes {
+        assert_eq!(stand(&world), (state, classes.to_vec()), "{name}");
+    }
+
+    let none = World::new([bead("c-s").kind("epic").label("s")]);
+    let queue = none.queue();
+    assert_eq!(
+        (queue.changes.len(), queue.outside),
+        (0, 1),
+        "no phase at all"
+    );
+    let left_out = World::new([
+        bead("c-s").kind("epic").set("priority", 4),
+        bead("c-p4").parent("c-s").label("phase:plan"),
+        bead("c-t").kind("epic").parent("c-s"),
+    ]);
+    let queue = left_out.queue();
+    assert_eq!(
+        (queue.changes.len(), queue.outside),
+        (0, 0),
+        "P4 and a child epic"
+    );
+}
+
+#[test]
+fn an_epic_not_yet_looked_up_is_counted_nowhere() {
+    let mut sweep = World::new([bead("c-s").kind("epic").label("s")]);
+    sweep.closed = false;
+
+    let queue = sweep.queue();
+    assert_eq!(queue.asks, [Ask::Epic("c-s".into())]);
+    assert_eq!((queue.changes.len(), queue.outside), (0, 0));
+
+    sweep.known.changes.insert("c-s".into());
+    assert_eq!(stand(&sweep), (State::Stranded, vec!["phases-closed"]));
+}
+
+#[test]
+fn an_early_change_is_judged_by_its_plan_s_phase() {
+    let world = phases("closed", "open", "open").with(derived_part("s", "a", "1"));
+    let world = alter(&world, "a-s1", |mut b| {
+        b.0["metadata"]
+            .as_object_mut()
+            .unwrap()
+            .remove("weforge.wait.for");
+        b
+    });
+
+    assert_eq!(pieces(&world), ["plan s -"]);
+    assert_eq!(stand(&world), (State::Ready, vec![]));
+    assert_eq!(world.queue().changes[0].parts[0].order, Order::Early);
+    let waiting = alter(&world, "c-s-plan", |b| b.set("due_at", AHEAD));
+    assert_eq!(stand(&waiting), (State::Waits, vec![]));
+}
+
+#[test]
+fn the_first_state_that_holds_is_the_change_s() {
+    let two = building().with(derived_part("s", "b", "2"));
+    let claim = |world: &World| {
+        alter(world, "a-s1-t1", |b| {
+            b.status("in_progress").assignee("worker")
+        })
+    };
+    // One piece worked and another ready.
+    assert_eq!(stand(&claim(&two)), (State::Worked, vec![]));
+    assert!(pieces(&claim(&two)).contains(&"build s 2".to_string()));
+
+    let parked = |world: &World| {
+        world.clone().with([
+            root("a-root", "a-s1"),
+            bead("a-step")
+                .status("blocked")
+                .meta("gc.root_bead_id", "a-root"),
+        ])
+    };
+    let running = two.clone().with([root("a-root", "a-s1")]);
+    assert_eq!(stand(&running), (State::Worked, vec![]));
+    // A parked build, and another part ready.
+    assert_eq!(stand(&parked(&two)), (State::Ready, vec![]));
+    // A parked build, and the rest waiting.
+    let waiting = alter(&parked(&two), "b-s2", |b| b.set("due_at", AHEAD));
+    assert_eq!(stand(&waiting), (State::Parked, vec![]));
+    // A brainstorm with a date waits; without one it is a person's.
+    let brainstorm = phases("open", "open", "open");
+    let dated = alter(&brainstorm, "c-s-brainstorm", |b| b.set("due_at", AHEAD));
+    assert_eq!(stand(&dated), (State::Waits, vec![]));
+    assert_eq!(stand(&brainstorm), (State::Person, vec![]));
+}
+
+#[test]
+fn a_wait_hides_only_what_it_holds() {
+    let other = bead("c-other").kind("task");
+    // Later phases wait on the change's own earlier one, and nothing moves.
+    let chained = alter(&phases("closed", "in_progress", "open"), "c-s-build", |b| {
+        b.blocks("c-s-plan")
+    });
+    assert_eq!(stand(&chained), (State::Stranded, vec!["idle"]));
+    // The first step waits on another change's bead.
+    let outside = alter(&chained.with([other]), "c-s-plan", |b| b.blocks("c-other"));
+    assert_eq!(stand(&outside), (State::Waits, vec![]));
+    // The last step has a date and the first waits for nothing.
+    let late = phases("closed", "in_progress", "open").with([phase("deploy").set("due_at", AHEAD)]);
+    assert_eq!(stand(&late), (State::Stranded, vec!["idle"]));
+    // One part waits outside and another has no order.
+    let mixed = building().with(derived_part("s", "a", "2"));
+    let mixed = alter(&mixed, "a-s1", |b| b.set("due_at", AHEAD));
+    let mixed = alter(&mixed, "a-s2", |mut b| {
+        b.0["metadata"]
+            .as_object_mut()
+            .unwrap()
+            .remove("weforge.wait.for");
+        b
+    });
+    assert_eq!(stand(&mixed), (State::Stranded, vec!["order"]));
+    // Every part waits outside: by date, by its tasks, or for its rig.
+    let dated = alter(&building(), "a-s1", |b| b.set("due_at", AHEAD));
+    assert_eq!(stand(&dated), (State::Waits, vec![]));
+    let tasked = alter(&building(), "a-s1-t1", |b| b.set("due_at", AHEAD));
+    assert_eq!(stand(&tasked), (State::Waits, vec![]));
+    let busy = building()
+        .with(derived_part("t", "a", "9"))
+        .with([root("a-root", "a-t9")]);
+    assert_eq!(stand(&busy), (State::Waits, vec![]));
+}
+
+#[test]
+fn each_finding_is_made_by_one_row_and_mended_by_it() {
+    let unrecord = |world: &World, id: &str| {
+        alter(world, id, |mut b| {
+            b.0["metadata"]
+                .as_object_mut()
+                .unwrap()
+                .remove("weforge.wait.for");
+            b
+        })
+    };
+    let classes = |world: &World| stand(world).1;
+    let sound = building().with(derived_part("s", "a", "2"));
+    assert_eq!(classes(&sound), Vec::<&str>::new());
+
+    let broken: Vec<(&str, World)> = vec![
+        (
+            "phase-label",
+            alter(&sound, "c-s-build", |mut b| {
+                b.0["labels"] = json!([]);
+                b.title("Build: s")
+            }),
+        ),
+        ("slug-label", alter(&sound, "c-s", |b| b.label("t"))),
+        ("order", unrecord(&sound, "a-s2")),
+        (
+            "wait-broken",
+            alter(&sound, "a-s2", |b| {
+                b.meta("weforge.wait.for", "a-gone:merged")
+            }),
+        ),
+        (
+            "wait-broken",
+            alter(
+                &sound.clone().with([bead("a-x").status("closed")]),
+                "a-s2-t2",
+                |b| b.meta("weforge.wait.for", "a-x:merged"),
+            ),
+        ),
+    ];
+    for (class, world) in &broken {
+        // Shown while the change is offered or worked.
+        assert!(
+            classes(world).contains(class),
+            "{class}: {:?}",
+            stand(world)
+        );
+        let worked = alter(world, "a-s1-t1", |b| b.status("in_progress").assignee("w"));
+        assert!(classes(&worked).contains(class), "{class} while worked");
+    }
+    // A change with no plain label loses its parts, so it is told of that too.
+    let unnamed = alter(&sound, "c-s", |mut b| {
+        b.0["labels"] = json!([]);
+        b
+    });
+    assert!(classes(&unnamed).contains(&"slug-label"));
+
+    let mut unread = sound.clone();
+    unread.unreadable = vec!["beta".into()];
+    assert_eq!(
+        classes(&unread),
+        Vec::<&str>::new(),
+        "it holds nothing of this change"
+    );
+    unread.stores[0]
+        .iter_mut()
+        .filter(|row| row["id"] == "c-s")
+        .for_each(|row| row["labels"] = json!(["s", "member:beta"]));
+    assert_eq!(classes(&unread), ["unreadable"]);
+    let mut unbuilt = World::new(change("s"));
+    unbuilt.unreadable = vec!["beta".into()];
+    assert_eq!(classes(&unbuilt), ["unreadable"], "its parts may be there");
+
+    // The last four only where stranded with none of the first five.
+    let idle = alter(&sound, "c-s-build", |b| b.status("blocked"));
+    assert_eq!(classes(&idle), ["idle"]);
+    assert_eq!(classes(&unrecord(&idle, "a-s2")), ["order"]);
+
+    // A lone part with no number has no order to record.
+    let lone = World::new(change("s")).with([bead("c-part").parent("c-s").label("member:x")]);
+    assert_eq!(classes(&lone), Vec::<&str>::new());
+    assert_eq!(lone.queue().changes[0].parts[0].order, Order::Lone);
+}
+
+#[test]
+fn the_parts_of_one_class_share_a_finding_and_findings_have_an_order() {
+    let mut world = building().with(derived_part("s", "b", "2"));
+    for id in ["a-s1", "b-s2"] {
+        world = alter(&world, id, |mut b| {
+            b.0["metadata"]
+                .as_object_mut()
+                .unwrap()
+                .remove("weforge.wait.for");
+            b
+        });
+    }
+    let mut urgent = change("a");
+    urgent[0] = urgent[0].clone().set("priority", 1).label("z");
+    let mut world = world.with(urgent);
+    world
+        .since
+        .insert("order:c-s".into(), utc("2026-12-20T00:00:00Z"));
+
+    let queue = world.queue();
+
+    let found: Vec<_> = queue
+        .findings
+        .iter()
+        .map(|finding| (finding.epic.as_str(), finding.class))
+        .collect();
+    assert_eq!(found, [("c-a", Class::SlugLabel), ("c-s", Class::Order)]);
+    let order = &queue.findings[1];
+    assert_eq!(order.beads, ["a-s1", "b-s2"]);
+    assert_eq!(
+        order.parts,
+        [
+            (Some("1".into()), Some("alpha".into())),
+            (Some("2".into()), Some("beta".into()))
+        ]
+    );
+    assert_eq!(order.key(), "order:c-s");
+    assert_eq!(order.since, Some(utc("2026-12-20T00:00:00Z")));
+}
+
+#[test]
+fn a_ready_change_hidden_by_a_missing_label_is_found() {
+    let mut world = building().with([]);
+    for slug in ["x", "y", "z"] {
+        let mut beads = change(slug);
+        beads[0] = beads[0].clone().blocks("c-s");
+        world.add(beads);
+    }
+    let hidden = alter(&world, "c-s-build", |mut b| {
+        b.0["labels"] = json!([]);
+        b.title("Build: s")
+    });
+
+    assert!(!pieces(&hidden).contains(&"build s 1".to_string()));
+    assert_eq!(stand(&hidden), (State::Stranded, vec!["phase-label"]));
+
+    let queue = world.queue();
+    let piece = queue
+        .pieces
+        .iter()
+        .find(|piece| line(piece) == "build s 1")
+        .unwrap();
+    assert_eq!(piece.holds, 3);
+}
+
+#[test]
+fn a_change_whose_every_phase_is_closed_is_not_outside() {
+    let world = phases("closed", "closed", "closed");
+
+    assert_eq!(world.queue().outside, 0);
+    assert_eq!(stand(&world), (State::Stranded, vec!["phases-closed"]));
+}
+
+#[test]
+fn a_remedy_is_given_for_every_class() {
+    for class in [
+        Class::PhaseLabel,
+        Class::SlugLabel,
+        Class::Order,
+        Class::WaitBroken,
+        Class::Unreadable,
+        Class::NoPart,
+        Class::PhasesClosed,
+        Class::Deferred,
+        Class::Idle,
+    ] {
+        assert!(!class.name().is_empty() && !class.remedy().is_empty());
+    }
 }

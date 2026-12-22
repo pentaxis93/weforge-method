@@ -153,8 +153,9 @@ decisions in the city's store. Reasons are the operator's unless marked.
   per-token route is worth a look only where a cap holds work back.
 - **Less internal machinery** (2026-12-19). A principle weighed by its reason,
   and not an absolute rule: less is better, and new machinery is built only
-  where what exists cannot carry the work, and the design says why. Reason: everything the city builds must be
-  kept working by its own sessions for its whole life.
+  where what exists cannot carry the work, and the design says why. Reason:
+  everything the city builds must be kept working by its own sessions for its
+  whole life.
 - **A mechanism upstream already has** (2026-11-17). Upstream's way is the
   default, and a departure needs a recorded reason.
 - **What WeForge puts first next quarter** (2026-12-21 23:12Z). First, the city
@@ -300,20 +301,21 @@ method's one wait record, which `src/wait.rs` owns, gains one key:
   bead as free.
 
 The sweep's listing holds open beads only, so an ID missing from it may be
-closed, deferred, or wrong. The program looks up each missing ID once, by
-`bd show` in its own scope, and keeps an answer of `closed` or `merged` in the
+closed, deferred, or wrong. The program looks up each missing ID once, by `bd
+show` in its own scope, and keeps an answer of `closed` or `merged` in the
 sweep's state, as it keeps the charges it has read, until the ID is in the
-listing again. A run looks up a bounded number, the longest unread first. An ID it cannot look up is
-unknown, not met: the piece is not offered, and the sweep's outcome says so. A
-deferred bead is not met. lost-wakeup-alarm still tells of that bead itself.
+listing again. A run looks up a bounded number, the longest unread first. An ID
+it cannot look up is unknown, not met: the piece is not offered, and the
+sweep's outcome says so. A deferred bead is not met. lost-wakeup-alarm still
+tells of that bead itself.
 
-bd has a reference of its own across projects, `external:<project>:<capability>`.
-It is met only when someone runs `bd ship` for a label on the target after it
-closes: one more step to forget, at the place where steps were forgotten.
-Upstream's gate for a bead in another rig is skipped by upstream's own gate
-sweep. Neither can say `merged`. The ledger `docs/upstream/departures.md`
-records both, with what would retire the key: an edge the store resolves
-across scopes and by merge.
+bd has a reference of its own across projects,
+`external:<project>:<capability>`. It is met only when someone runs `bd ship`
+for a label on the target after it closes: one more step to forget, at the
+place where steps were forgotten. Upstream's gate for a bead in another rig is
+skipped by upstream's own gate sweep. Neither can say `merged`. The ledger
+`docs/upstream/departures.md` records both, with what would retire the key: an
+edge the store resolves across scopes and by merge.
 
 **A plan's order reaches the store when its parts are made.** A plan's part
 gains two lines beneath its heading:
@@ -475,11 +477,11 @@ take it, which is seldom, since the table no longer ties work to one provider
 The reserve is not a guarantee. A piece costs what it costs, and work already
 running goes on. `piece` is the most that one piece usually takes, so that a
 start does not by itself spend what is owed. Where running work still carries
-the Mayor's pool below half of what it owes, the card says so. The Mayor then suspends idle hands that work alone and wakes
-them at the reset, while running builds finish: its present practice at the
-wall, now with a reading to act on. Where attended
-work alone would do it, the Mayor tells the liaison, since that choice is the
-operator's.
+the Mayor's pool below half of what it owes, the card says so. The Mayor then
+suspends idle hands that work alone and wakes them at the reset, while running
+builds finish: its present practice at the wall, now with a reading to act on.
+Where attended work alone would do it, the Mayor tells the liaison, since that
+choice is the operator's.
 
 **Why no projection.** The present figure projects a window's end from past
 spending. Run again over the meters' record, the card's rule missed the
@@ -509,7 +511,8 @@ counts as a whole window unspent, and the pool takes one piece on it. The next
 waits for a reading of the new window, as section 4 has it. The Mayor's own
 pool waits for that reading first. A `keep` that would owe a whole window or
 more is refused when the table is read. A pool of prepaid credit, which
-gemini-api-credits is adding, has no window, and takes a piece only where no subscription can (Answered from silence, 9).
+gemini-api-credits is adding, has no window, and takes a piece only where no
+subscription can (Answered from silence, 9).
 
 The table, with start values:
 
@@ -538,15 +541,16 @@ knows.
 
 **The next start on a pool waits until the last one's effect can be seen.** A
 start is seen by its claim, a hand's bead or a build's root in progress, and
-not by a command that was run. A failed sling claims nothing and so uses no turn. Between the start and its
-claim, an assignment or a hand's record younger than the quiet limit counts as
-one, so that a slow launch draws no second offer. The claim's time is in the
-store and outlives the hand. The sweep, which reads open beads alone, keeps the
-newest it has seen on each pool. One that opened and closed between two runs is
-missed there, and a piece that short has spent little. The rule governs what is
-offered and locks nothing, since one session, the Mayor's, makes the starts. A build draws on the pool
-that implements and on the one that reviews, and counts on both, or once where
-they are one.
+not by a command that was run. A failed sling claims nothing and so uses no
+turn. Between the start and its claim, an assignment or a hand's record younger
+than the quiet limit counts as one, so that a slow launch draws no second
+offer. The claim's time is in the store and outlives the hand. The sweep, which
+reads open beads alone, keeps the newest it has seen on each pool. One that
+opened and closed between two runs is missed there, and a piece that short has
+spent little. The rule governs what is offered and locks nothing, since one
+session, the Mayor's, makes the starts. A build draws on the pool that
+implements and on the one that reviews, and counts on both, or once where they
+are one.
 
 The effect can be seen once the pool's gauge gives a reading whose own time
 [unverified: that the record holds it for every provider] is at least half an
@@ -622,10 +626,11 @@ exists, gains the step:
    harness is a deploy and rides the next one.
 
 A run that stops partway is mended by the next, since the fragment is always
-rendered from `models.json`. One lock covers the step and the command. `gc weforge-method policy take <line>` runs the
-same step at once. With `--back --reason <text>` it returns the line to the version before and records the release it left,
-which the step then passes over until a later one. That is how the Mayor
-answers a release that fails its first work.
+rendered from `models.json`. One lock covers the step and the command. `gc
+weforge-method policy take <line>` runs the same step at once. With `--back
+--reason <text>` it returns the line to the version before and records the
+release it left, which the step then passes over until a later one. That is how
+the Mayor answers a release that fails its first work.
 
 This is the decision of 2026-12-11, that the configuration hold the newest
 version on its own and simply. The latest release took a change of its own,

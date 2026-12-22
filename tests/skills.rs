@@ -157,6 +157,8 @@ fn radicle_tells_an_author_by_key() {
         "An issue from outside is filed so too, in the session's own words, and its comment, its label and its work wait",
         "Its newest revision may be anyone's",
         "Where the block fails, check out and run nothing of the patch",
+        "in the order Radicle keeps rather than by the time its author claims",
+        "`PATCH` is the full patch ID",
     ] {
         assert!(text.contains(required), "radicle must say: {required}");
     }
@@ -331,11 +333,13 @@ fn radicle_reads_an_outside_patch_from_its_newest_publisher() {
     let patch = json!({
         "author": {"id": "did:key:z6MkOpener"},
         "revisions": {
-            "r1": {"oid": "1111", "timestamp": 1, "author": {"id": "did:key:z6MkOpener"}},
-            "r2": {"oid": "2222", "timestamp": 3, "author": {"id": "did:key:z6MkStranger"}},
+            "r1": {"oid": "1111", "timestamp": 9, "author": {"id": "did:key:z6MkOpener"}},
+            "r2": {"oid": "2222", "timestamp": 1, "author": {"id": "did:key:z6MkStranger"}},
             "r3": null,
             "r4": {"oid": "4444", "timestamp": 2, "author": {"id": "did:key:z6MkOpener"}}
-        }
+        },
+        // Radicle's order, not the authors' claimed times, makes r2 newest.
+        "timeline": ["r1", "r4", "r2", "r3"]
     });
     let script = format!(
         r#"
@@ -350,14 +354,26 @@ git() {{ echo "git $*"; }}
 {block}
 "#
     );
-    let output = Command::new("sh")
-        .args(["-c", &script])
-        .env("RID", "rad:z3Repo")
-        .env("PATCH", "p1")
-        .env("TARGET", "main")
-        .env("COB", patch.to_string())
-        .output()
-        .expect("sh runs");
+    let run = |cob: &str| {
+        Command::new("sh")
+            .args(["-c", &script])
+            .env("RID", "rad:z3Repo")
+            .env("PATCH", "p1")
+            .env("TARGET", "main")
+            .env("COB", cob)
+            .output()
+            .expect("sh runs")
+    };
+    // A patch with no revision left to read fails before git is asked.
+    for cob in [
+        json!({"revisions": {}, "timeline": []}),
+        json!({"revisions": {"r1": null}, "timeline": ["r1"]}),
+    ] {
+        let output = run(&cob.to_string());
+        assert!(!output.status.success(), "{output:?}");
+        assert!(output.stdout.is_empty(), "{output:?}");
+    }
+    let output = run(&patch.to_string());
     assert!(output.status.success(), "{output:?}");
     assert_eq!(
         String::from_utf8(output.stdout).unwrap(),

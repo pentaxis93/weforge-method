@@ -68,12 +68,15 @@ any of it, or starting a session in a checkout of it, where hooks, build files
 and instruction files take effect by themselves, review all that a checkout of
 it would put in place. Its newest revision may be anyone's, and neither
 `git fetch rad` nor the forge program brings every publisher's revisions, so
-take the newest revision's head and publisher from the patch itself, and fetch
-the head from that publisher's branch in the node's storage:
+take the newest revision's head and publisher from the patch itself, in the
+order Radicle keeps rather than by the time its author claims, and fetch the
+head from that publisher's branch in the node's storage. `PATCH` is the full
+patch ID, as `rad patch show` reports it, and `TARGET` the default branch:
 
 ```sh
 REV=$(rad cob show --repo "$RID" --type xyz.radicle.patch --object "$PATCH" |
-  jq -er '[.revisions[] | select(. != null)] | max_by(.timestamp) | "\(.oid) \(.author.id)"') &&
+  jq -er '[.timeline[] as $id | .revisions[$id] | select(. != null)] | last |
+    select(.oid and .author.id) | "\(.oid) \(.author.id)"') &&
   HEAD=${REV%% *} NID=${REV##*did:key:} &&
   git fetch --no-tags "$(rad path)/storage/${RID#rad:}" \
     "refs/namespaces/$NID/refs/heads/patches/$PATCH" &&
@@ -86,8 +89,7 @@ The diff shows every file the head would change from the target, older files
 that an old base would bring back included. The base a revision records, from
 which `rad patch diff` shows it, is its author's choice, so neither
 `rad patch diff` nor a range from that base is the review. Where the block
-fails, check out and run nothing of the patch. An earlier revision is read the
-same way, by its own head and publisher.
+fails, check out and run nothing of the patch.
 
 An issue from outside can still become work, since issues are the door for
 everyone. A session that takes one up files it in its own words and leaves

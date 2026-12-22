@@ -66,8 +66,9 @@ Every brief's **Read first** line names these.
   Part 3. It is Part 4's first task, since a rig part's convoy goes to workers
   and a deploy is the Mayor's, and since Part 4 is what needs its result.
   "Part 3 delivered" is that task's close.
-- **The stamp's form gains one key,** `follows`, for a place that follows a
-  trunk. The lines are the spec's.
+- **The stamp's form gains two keys:** `follows`, for a place that follows a
+  trunk, and a guest's `runner`, so that a change to its memory alone reads as
+  pending until it runs. The lines are the spec's.
 - **A repository's name in a stamp** is its rig's. The Hub's repository shares
   its name with the city's own, so a stamp calls it `weforge-hub`, as the
   city's beads do.
@@ -76,8 +77,9 @@ Every brief's **Read first** line names these.
   package), and 20 (the pin program's end). A deploy task that 18 and 19 block
   holds the first delivery of its Part 5, and its merge waits on none of them.
 - **The upstream requests** are entries 11 and 12 of
-  [the contributions](../../upstream/README.md), each with its document. The
-  Mayor posts them, once what their state names is done.
+  [the contributions](../../upstream/README.md), each with its document and
+  its state. The Mayor posts them in their turn: 12 is ready, and 11 owes a run
+  of its tests and its patch.
 
 ## Parts, in order
 
@@ -90,8 +92,8 @@ Every brief's **Read first** line names these.
 | 5. The reading on the other two hosts (optional) | weforge-infra (rig) | a hand, and a deploy of each | Part 3 merged |
 | 6. Each machine its own programs | weforge-infra (rig) | the dispatched path, and a deploy | Part 3 merged |
 | 7. The Live block | weforge-method (rig) | the dispatched path | Part 3 merged; factory-definition's Part 3 and workflow-deep-dive's Part 1 merged |
-| 8. The city's `[live]` line | the city | a hand | Task 4.1 closed; Part 7 delivered; a rollback's target that knows the table |
-| 9. The effect of a change to the city | weforge-method (rig) | the dispatched path | factory-definition's Part 5 merged |
+| 8. The city's `[live]` line | the city | a hand | Task 4.1 closed; Part 7 merged and delivered; a rollback's target that knows the table |
+| 9. The effect of a change to the city | weforge-method (rig), and the city | the dispatched path; the Mayor for its live landing | factory-definition's Part 5 merged |
 
 ### Part 1: weforge-method, the two roads name each other
 
@@ -227,7 +229,8 @@ Planned in full in weforge-infra, in the same file. The deploy of `metal-1`,
 labeled `deploy`; the reading held against evidence it does not use; the
 launch procedure that the diary's section holds given a home of its own, with
 its six links; the diary ended, paragraph by paragraph; and the README and the
-guides without a sentence that says what is deployed.
+guides without a sentence that says what is deployed. Its last task holds the
+reading against the next deploy, and the part stays open for it.
 
 Outcome: what `metal-1` and its guests run is read with one command, and no
 document of that repository says it.
@@ -256,10 +259,11 @@ operator's command apart, given its commit by the launcher; and the path
 patterns with a crate for each place. Its plan settles first where the shared
 library's line falls, and in how many merges; that every file at a protected
 path stays where it is; and that change-path's VM test and its comparison of
-the confirmation pass unchanged. Where either fails, the part is treated as a
-protected change and a workstation makes its deploy. *Deploy:* `metal-1`,
-outside the Gazette's hours. It restarts every guest that carried the crate,
-once.
+the confirmation pass unchanged. *Deploy:* `metal-1`, outside the Gazette's
+hours. It restarts every guest that carried the crate, once. It goes by the
+restart deploy, and by a workstation in two cases: where either proof fails,
+since the part is then a protected change, and after factory-definition's
+cutover while the mended confirmation is not deployed.
 
 Outcome: a change to one guest's program restarts that guest alone, shown by a
 merge that has gone live so.
@@ -273,9 +277,10 @@ weforge-method capacity --live`, ADR 0026's dated note, and
 `docs/delivery.md`'s naming of the reading. Whichever of this part and
 factory-definition's Part 5 lands second adds the installed factory's row,
 from the one reader of `release.toml`. Its plan settles first how the block
-orders and shortens its lines when many merges wait, and what it shows for a
-repository that has no rig in the city, since the spec's `unknown` would stand
-there for good. The steps of `docs/delivery.md` that ask by hand which build is
+orders and shortens its lines when many merges wait. A commit its rig does not
+hold is `unknown`, as the spec has it, and so is one of a repository that has no
+rig in the city; the plan says how such lines are kept from hiding the rest,
+since they would stand for good. The steps of `docs/delivery.md` that ask by hand which build is
 installed go only once the reading has been seen to answer them.
 
 Outcome: the card has shown a merge that did not run yet, and then level, with
@@ -283,10 +288,11 @@ no hand between the deploy and the change of the line.
 
 ### Part 8: the city, its `[live]` line
 
-**Waits on:** Part 4 closed, Part 7 closed
+**Waits on:** Part 7 closed
 
-By a hand of the city. One line in `weforge.toml`. It waits on Task 4.1 and on
-Part 7's delivery, and on one reading by the Mayor: that what a rollback would
+By a hand of the city. One line in `weforge.toml`. It waits on the close of
+Task 4.1, which its bead names by that task and not by Part 4, whose last task
+comes later; on Part 7's delivery; and on one reading by the Mayor: that what a rollback would
 return to, on the road the programs then come by, knows the table too. A
 program that does not know a table in the settings file turns every autonomy
 setting off. If such a program is ever restored, the line is taken out first,
@@ -305,7 +311,9 @@ ledger of departures with what would retire them; and a run of the four steps
 in a scratch city. Its plan settles first that `gc config show` gives the same
 output for two scratch copies of the same files but for the copies' own paths.
 It is no condition of factory-definition's Task 8.2, which may use it if it is
-there.
+there. After its delivery the Mayor lands the next change to the city's files by
+the four steps, a task of this part in the city's scope, which closes on the
+record of that landing.
 
 Outcome: a change to the city's files has landed by the four steps with its
 effect in its proposal, and what became of each open session is recorded.
@@ -314,7 +322,7 @@ effect in its proposal, and what became of each open session is recorded.
 
 | Condition | Where it is met |
 | --- | --- |
-| Every host carries a stamp; the reading of `metal-1` right after a deploy, after the next one, and after a rollback in the VM test | Part 3's tests; Tasks 4.1 and 4.2; each other host's next deploy after Part 3's merge |
+| Every host carries a stamp; the reading of `metal-1` right after a deploy, after the next one, and after a rollback in the VM test | Part 3's tests; Tasks 4.1, 4.2, and 4.6; each other host's next deploy after Part 3's merge |
 | No current document says what is deployed on a host whose reading is live, and every link to the moved procedure works | Tasks 4.3 to 4.5, and Part 5 for the other two |
 | A merge to one guest's program has gone live with no other guest restarted | Part 6 |
 | The card has shown a merge that did not run yet, and then level | Parts 7 and 8 |
@@ -335,8 +343,9 @@ effect in its proposal, and what became of each open session is recorded.
   brings to them. factory-definition's Part 8 waits on it.
 - **A clock for nixpkgs.** The base is locked at 12 October, and moving it is a
   task of its own that waits on nothing here.
-- **The two upstream requests,** entries 11 and 12, once their states say that
-  they are ready.
+- **The two upstream requests,** entries 11 and 12, one open at a time, each
+  when its state says that it is ready. Entry 11's owed run is a small task for
+  a hand once heavy work is free.
 
 ## Library
 
@@ -358,3 +367,24 @@ citations/weforge-method/2026-12-22-merged-is-running.md`, which also serves
 weforge-infra's plan. The spec's own reading, on where deployed state is kept
 and when parts are divided, is in its Library section and stands. The record
 lists no corrections.
+
+## The review
+
+`gpt-6.2-sol` at high effort in Codex (its own records show the model), read-only
+against the live repositories. It read Part 1 and the spec's text written after
+the third reading, with fifteen findings, answered in factory-definition's plan
+("The amendment of 2026-12-22"), and then this plan, weforge-infra's, and the
+two upstream texts, with eighteen.
+
+| Finding | Resolution |
+| --- | --- |
+| 1: conditions missing in Parts 6 to 9 | Taken |
+| 2, blocking: `derive` cannot find the spec from weforge-infra's plan | It can once this branch has merged, which comes first. The tasks' reading lists are mended |
+| 3 to 6, three of them blocking: the word's escape in Nix, a runner prepared for the next boot, answers cut short, and evidence that is missing | Taken: both programs are rewritten and tried again on good and bad states |
+| 7, blocking: patterns that hide a pack's change | Taken for one path, whose file a program compiles in. The rest stands: no machine takes the pack from its system. A test now fails when one guest reads another's directory |
+| 8: one repository pinned twice on a guest | Taken: an entry is a component that runs, and a library in the crate's lock is none |
+| 9, 10: what the stamp's test and the VM tests leave unproved | Taken |
+| 11, blocking, and 12: a deploy that could close on a pending guest, and a second reading with no owner | Taken: Task 4.1's close, and Task 4.6 |
+| 13: obligations the diary's map left out | Taken |
+| 14, blocking: public text | Taken for the diary's map and beads. The stamp's form stays, which the approved spec carries, and so does the lock's path, which the hand's own prompt carries |
+| 15 to 18, one blocking: the upstream texts | Taken. Entry 11 is not ready, and says what it owes |

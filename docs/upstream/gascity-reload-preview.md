@@ -12,7 +12,7 @@ applied. It is a request for something Gas City does not have, so it departs
 from [the README's form](README.md) in two things: it has no failure to
 reproduce, only an absence that a one-line test shows, and it carries no patch,
 since what the answer should hold is the maintainers' to say first. It is ready
-for the Mayor to post once entry 11 has had its response.
+for the Mayor to post in its turn.
 
 ## The failure
 

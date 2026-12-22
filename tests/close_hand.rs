@@ -435,6 +435,54 @@ impl Fixture {
             .collect()
     }
 
+    /// Answer the close's mail to the Mayor, whatever it says.
+    fn mail_mayor(&mut self, code: i64) {
+        self.gc(
+            &[
+                "mail",
+                "send",
+                "mayor",
+                "--notify",
+                "--from",
+                "controller",
+                "-s",
+                "*",
+                "-m",
+                "*",
+            ],
+            "",
+            code,
+        );
+    }
+
+    /// The subject and body of each mail sent.
+    fn mails(&self) -> Vec<(String, String)> {
+        let after = |args: &[String], flag: &str| {
+            let at = args.iter().position(|arg| arg == flag).unwrap();
+            args[at + 1].clone()
+        };
+        self.calls()
+            .iter()
+            .filter(|(_, args)| args.contains(&"mail".to_string()))
+            .map(|(_, args)| (after(args, "-s"), after(args, "-m")))
+            .collect()
+    }
+
+    /// Run the close as the session itself and wait for the run it hands on
+    /// to end: that run's log.
+    fn close_as_the_session(&mut self) -> String {
+        as_the_session(self);
+        let output = self.run_in(&self.worktree.clone(), &["hand", "rig", SLUG]);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        let lines = stdout(&output);
+        wait_for_end(lines.last().unwrap().strip_prefix("detached: ").unwrap());
+        fs::read_to_string(
+            self.city
+                .join(".gc/runtime/packs/weforge-method/close-hand-x.log"),
+        )
+        .unwrap()
+    }
+
     fn branches(&self) -> Vec<String> {
         git(&self.repo, &["branch", "--format=%(refname:short)"])
             .lines()
@@ -890,6 +938,8 @@ fn a_failed_release_is_printed_and_the_close_goes_on() {
     line_at(&lines, &format!("removed: branch {SLUG}"));
     line_at(&lines, &format!("removed: forge-branch {SLUG}"));
     assert_eq!(f.branches(), ["main"]);
+    // Whoever ran it read the failure: no mail.
+    assert_eq!(f.mails(), []);
 }
 
 #[test]
@@ -1239,6 +1289,160 @@ fn as_the_session(f: &mut Fixture) {
     }
 }
 
+/// Wait until the process `pid` has ended.
+fn wait_for_end(pid: &str) {
+    let start = Instant::now();
+    loop {
+        let stat = fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+        if stat.is_empty() || stat.contains(") Z ") {
+            return;
+        }
+        assert!(start.elapsed() < Duration::from_secs(20), "{pid} runs on");
+        thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// What the Mayor is mailed when the run a session's own close handed on
+/// ended `how`.
+fn report(how: &str) -> (String, String) {
+    report_with(how, "")
+}
+
+/// [`report`] of a close that was given `flags`.
+fn report_with(how: &str, flags: &str) -> (String, String) {
+    (
+        format!("close hand rig {SLUG} did not finish"),
+        format!(
+            "The close that {ALIAS} ran on itself {how}. Its lines are in \
+             .gc/runtime/packs/weforge-method/close-hand-{SLUG}.log under the city. \
+             Finish it from the city with `gc weforge-method close hand rig {SLUG}{flags}`."
+        ),
+    )
+}
+
+#[test]
+fn a_session_s_own_close_that_is_refused_tells_the_mayor() {
+    let mut f = Fixture::merged();
+    // The parent finds the work merged; by the run it hands on, the default
+    // branch no longer holds it.
+    f.rigs();
+    f.default_branch();
+    f.open_session();
+    f.rigs();
+    f.head = f.first.clone();
+    f.default_branch();
+    f.mail_mayor(0);
+
+    let log = f.close_as_the_session();
+
+    assert!(log.contains("close hand: the branch x is at "), "{log}");
+    assert_eq!(f.mails(), [report("was refused and removed nothing")]);
+    assert!(f.worktree.exists());
+}
+
+#[test]
+fn a_session_s_own_refusal_is_in_the_log_before_the_mail_is_tried() {
+    let mut f = Fixture::merged();
+    f.rigs();
+    f.default_branch();
+    f.open_session();
+    f.rigs();
+    f.head = f.first.clone();
+    f.default_branch();
+    f.mail_mayor(1);
+
+    let log = f.close_as_the_session();
+
+    let refused = log.find("close hand: the branch x is at ");
+    let unmailed = log.find("close hand: the Mayor was not mailed: ");
+    assert!(refused.is_some() && refused < unmailed, "{log}");
+}
+
+#[test]
+fn a_session_s_own_discard_that_fails_names_the_command_it_was_given() {
+    let mut f = Fixture::merged();
+    f.unmerge();
+    f.rigs();
+    f.default_branch();
+    f.forge(
+        &["state", "p1"],
+        &json!({"status": "open", "head": f.tip, "merged_commit": null, "ci": "none"}).to_string(),
+        0,
+    );
+    f.forge(&["delete", "p1"], &json!({"deleted": true}).to_string(), 0);
+    f.open_session();
+    f.rigs();
+    f.default_branch();
+    f.open_session();
+    f.gc(&["session", "close", ALIAS], "the city is down", 1);
+    f.quiet_watch();
+    f.forge_tail();
+    f.mail_mayor(0);
+    as_the_session(&mut f);
+
+    let output = f.run_in(
+        &f.worktree.clone(),
+        &["hand", "rig", SLUG, "--proposal", "p1", "--discard"],
+    );
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    wait_for_end(lines.last().unwrap().strip_prefix("detached: ").unwrap());
+    // The withdrawal is done, so the command leaves the proposal out.
+    assert_eq!(
+        f.mails(),
+        [report_with(
+            "had a step fail and left the beads",
+            " --discard"
+        )]
+    );
+}
+
+#[test]
+fn a_session_s_own_close_with_a_failed_step_tells_the_mayor() {
+    let mut f = Fixture::merged();
+    f.rigs();
+    f.default_branch();
+    f.open_session();
+    f.rigs();
+    f.default_branch();
+    f.open_session();
+    f.gc(&["session", "close", ALIAS], "the city is down", 1);
+    f.quiet_watch();
+    f.forge_tail();
+    f.mail_mayor(0);
+
+    f.close_as_the_session();
+
+    assert_eq!(f.mails(), [report("had a step fail and left the beads")]);
+}
+
+#[test]
+fn a_session_s_own_close_that_leaves_a_branch_tells_the_mayor_or_says_it_could_not() {
+    let mut f = Fixture::merged();
+    f.rigs();
+    f.default_branch();
+    f.open_session();
+    f.rigs();
+    f.default_branch();
+    f.open_session();
+    f.gc(&["session", "close", ALIAS], "", 0);
+    f.no_beads();
+    f.quiet_watch();
+    let listing = json!({"branches": [{"name": SLUG, "head": "1".repeat(40)}]}).to_string();
+    f.forge(&["branches"], &listing, 0);
+    // The mail fails too: the log says so.
+    f.mail_mayor(1);
+
+    let log = f.close_as_the_session();
+
+    assert_eq!(f.mails(), [report("left the forge branch")]);
+    assert!(
+        log.contains("close hand: the Mayor was not mailed: "),
+        "{log}"
+    );
+}
+
 #[test]
 fn a_close_from_inside_detaches_first() {
     let mut f = Fixture::merged();
@@ -1295,6 +1499,8 @@ fn a_close_from_inside_detaches_first() {
         !text.contains("close hand:"),
         "a step failed in the child: {text}"
     );
+    // A close that finished mails no one.
+    wait_for_end(pid);
     let mut wanted = f.head_calls();
     wanted.push(f.whole_calls()[2].clone());
     wanted.extend(f.whole_calls());

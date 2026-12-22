@@ -15,8 +15,10 @@
 //! The steps run every call from the city, which the close does not remove.
 //! A close run by the session it closes hands itself to a process outside
 //! the session: the same command, run from the city with no variable that
-//! names the session, as it would be run from another session there.
+//! names the session, as it would be run from another session there. No one
+//! reads what that run writes, so it mails the Mayor when it does not finish.
 
+use std::cell::RefCell;
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::os::fd::AsRawFd;
@@ -25,6 +27,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use crate::ORDER_MAIL_SENDER;
 use crate::clock::Utc;
 use crate::hand::{self, Stop, Target};
 use crate::litter::{self, LITTER};
@@ -89,20 +92,27 @@ pub struct Args {
     pub proposal: Option<String>,
     /// Skip the proof and remove the branches at any tip.
     pub discard: bool,
+    /// This is the run a session's own close handed on.
+    pub detached: bool,
 }
 
 enum Outcome {
-    /// Every step ran; whether one of them failed.
-    Done { failed: bool },
+    /// Every step ran; whether one of them failed, and what of the hand's
+    /// they left.
+    Done {
+        failed: bool,
+        left: Vec<&'static str>,
+    },
     /// This was the session being closed: the parent has printed `detached:`.
     Detached,
 }
 
 /// Run the command; the status is its exit code.
 pub fn run(args: Args, city: Option<PathBuf>, env: &Env) -> i32 {
-    match close(&args, city, env) {
-        Ok(Outcome::Done { failed: false }) | Ok(Outcome::Detached) => 0,
-        Ok(Outcome::Done { failed: true }) => 1,
+    let ended = close(&args, city.clone(), env);
+    let code = match &ended {
+        Ok(Outcome::Done { failed: false, .. }) | Ok(Outcome::Detached) => 0,
+        Ok(Outcome::Done { failed: true, .. }) => 1,
         Err(Stop::Refused(message)) => {
             eprintln!("close hand: {message}");
             2
@@ -111,6 +121,87 @@ pub fn run(args: Args, city: Option<PathBuf>, env: &Env) -> i32 {
             eprintln!("close hand: {message}");
             1
         }
+    };
+    // The run a session handed on writes to a log: how it ended, where it did
+    // not finish, goes to the Mayor. The log holds the reason first, since a
+    // mail may take long or never return.
+    if args.detached
+        && let Some(how) = unfinished(&ended)
+    {
+        report(&args, city, env, &how);
+    }
+    code
+}
+
+/// How a close that did not finish ended, in words that hold none of its
+/// lines, which carry store text.
+fn unfinished(ended: &Result<Outcome, Stop>) -> Option<String> {
+    let (failed, left) = match ended {
+        Err(Stop::Refused(_)) => return Some("was refused and removed nothing".into()),
+        Err(Stop::Failed(_)) => return Some("stopped on a failure".into()),
+        Ok(Outcome::Detached) => return None,
+        Ok(Outcome::Done { failed, left }) => (*failed, left),
+    };
+    let mut how = Vec::new();
+    if failed {
+        how.push("had a step fail".to_string());
+    }
+    if !left.is_empty() {
+        how.push(format!("left the {}", left.join(" and the ")));
+    }
+    (!how.is_empty()).then(|| how.join(" and "))
+}
+
+/// Where the run a session's own close hands on writes, under the city.
+fn log_of(slug: &str) -> String {
+    format!(".gc/runtime/packs/weforge-method/close-hand-{slug}.log")
+}
+
+/// Mail the Mayor that the close a session ran on itself ended `how`. A mail
+/// that cannot be sent is said on standard error.
+fn report(args: &Args, city: Option<PathBuf>, env: &Env, how: &str) {
+    let Args { target, slug, .. } = args;
+    let alias = if target == "city" {
+        format!("{HAND_PREFIX}{slug}")
+    } else {
+        format!("{target}/{HAND_PREFIX}{slug}")
+    };
+    let mut command = format!("gc weforge-method close hand {target} {slug}");
+    if let Some(repo) = &args.repo {
+        command += &format!(" --repo {}", repo.display());
+    }
+    // Under `--discard` the withdrawal is the proposal's only use, and it is
+    // done before the close detaches.
+    if args.discard {
+        command += " --discard";
+    } else if let Some(proposal) = &args.proposal {
+        command += &format!(" --proposal {proposal}");
+    }
+    let subject = format!("close hand {target} {slug} did not finish");
+    let body = format!(
+        "The close that {alias} ran on itself {how}. Its lines are in {} under the city. \
+         Finish it from the city with `{command}`.",
+        log_of(slug)
+    );
+    let sent = find_city(city, env).and_then(city_path).and_then(|city| {
+        let mail = argv![
+            "--city",
+            &city,
+            "mail",
+            "send",
+            "mayor",
+            "--notify",
+            "--from",
+            ORDER_MAIL_SENDER,
+            "-s",
+            &subject,
+            "-m",
+            &body,
+        ];
+        call(env, &city, "gc", &mail, &[])
+    });
+    if let Err(error) = sent {
+        eprintln!("close hand: the Mayor was not mailed: {error}");
     }
 }
 
@@ -128,6 +219,8 @@ struct Plan<'a> {
     head: String,
     /// The commit proved merged, when there was a branch to prove.
     proved: Option<String>,
+    /// What of the hand's a step has left in place.
+    left: RefCell<Vec<&'static str>>,
     env: &'a Env,
 }
 
@@ -185,6 +278,7 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<Outcome, Stop>
         branch,
         head,
         proved: None,
+        left: RefCell::new(Vec::new()),
         env,
     };
     plan.proved = plan.prove()?;
@@ -195,6 +289,14 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<Outcome, Stop>
 impl Plan<'_> {
     fn repo(&self) -> &Path {
         &self.target.repo
+    }
+
+    /// Note that `what` of the hand's is left in place.
+    fn leaves(&self, what: &'static str) {
+        let mut left = self.left.borrow_mut();
+        if !left.contains(&what) {
+            left.push(what);
+        }
     }
 
     fn slug_ref(&self) -> String {
@@ -375,6 +477,7 @@ impl Plan<'_> {
                 fail("beads", error);
             }
         } else {
+            self.leaves("beads");
             say(&format!(
                 "left: beads of {alias}, its session did not close"
             ));
@@ -407,8 +510,12 @@ impl Plan<'_> {
         }
         // The main checkout.
         self.bring_level();
+        if fs::symlink_metadata(&self.worktree).is_ok() {
+            self.leaves("worktree's directory");
+        }
         Ok(Outcome::Done {
             failed: failed || watch_failed,
+            left: self.left.take(),
         })
     }
 
@@ -564,10 +671,7 @@ impl Plan<'_> {
                 }),
             )
             .env("PWD", &self.city);
-        let log = self
-            .city
-            .join(".gc/runtime/packs/weforge-method")
-            .join(format!("close-hand-{}.log", self.args.slug));
+        let log = self.city.join(log_of(&self.args.slug));
         let failed = |path: &Path, error: std::io::Error| {
             Stop::Failed(format!("{}: {error}", path.display()))
         };
@@ -601,20 +705,44 @@ impl Plan<'_> {
 
         // The child. A failure from here is printed on standard error, which
         // is the log once its descriptor is in place, and is the child's
-        // exit; the parent has already reported `detached:`.
+        // exit; the parent has already reported `detached:`, so the Mayor is
+        // told.
+        let error = Self::become_run(again, &file, &null, parent);
+        if let Stop::Failed(message) = &error {
+            eprintln!("close hand: {message}");
+        }
+        report(
+            self.args,
+            Some(self.city.clone()),
+            self.env,
+            "could not start the run that does its steps",
+        );
+        // The reason is in the log: the child has nothing left to unwind to.
+        std::process::exit(1)
+    }
+
+    /// In the forked child: leave the session, send what is written to `file`,
+    /// wait for `parent` to exit and become `again`. Returns only why it could
+    /// not.
+    fn become_run(
+        mut again: Command,
+        file: &fs::File,
+        null: &fs::File,
+        parent: libc::pid_t,
+    ) -> Stop {
         let os_error =
             |call: &str| Stop::Failed(format!("{call}: {}", std::io::Error::last_os_error()));
         // SAFETY: `setsid` takes no argument and touches no memory; it fails
         // only for a process-group leader, which a fresh child is not.
         if unsafe { libc::setsid() } == -1 {
-            return Err(os_error("setsid"));
+            return os_error("setsid");
         }
         // Standard error first, so that a later failure reaches the log.
-        for (from, onto) in [(&file, 2), (&file, 1), (&null, 0)] {
+        for (from, onto) in [(file, 2), (file, 1), (null, 0)] {
             // SAFETY: both descriptors are open, `from` owned by a `File` that
             // outlives the call, and `dup2` only copies a descriptor.
             if unsafe { libc::dup2(from.as_raw_fd(), onto) } == -1 {
-                return Err(os_error("dup2"));
+                return os_error("dup2");
             }
         }
         // Run the steps only when the parent, which is the session's own
@@ -627,10 +755,10 @@ impl Plan<'_> {
         // program image leaves the session's names behind. The new image
         // proves again before it removes, as a close from the city does.
         let error = again.exec();
-        Err(Stop::Failed(format!(
+        Stop::Failed(format!(
             "{}: {error}",
             again.get_program().to_string_lossy()
-        )))
+        ))
     }
 
     /// The close's own arguments, with every path absolute, for the run from
@@ -639,7 +767,15 @@ impl Plan<'_> {
     /// read of a deleted proposal would fail the run.
     fn again_args(&self) -> Result<Vec<OsString>, Stop> {
         let args = self.args;
-        let mut again = argv!["hand", &args.target, &args.slug, "--city", &self.city].to_vec();
+        let mut again = argv![
+            "hand",
+            &args.target,
+            &args.slug,
+            "--city",
+            &self.city,
+            "--detached",
+        ]
+        .to_vec();
         if let Some(repo) = &args.repo {
             let repo = std::path::absolute(repo)
                 .map_err(|error| Stop::Failed(format!("{}: {error}", repo.display())))?;
@@ -693,6 +829,7 @@ impl Plan<'_> {
         } else {
             "it is not a directory".to_string()
         };
+        self.leaves("worktree's directory");
         say(&format!(
             "left: directory {}: it holds {first_other}",
             path.display()
@@ -848,6 +985,7 @@ impl Plan<'_> {
             None => say(&format!("gone: branch {slug}")),
             Some(tip) => {
                 if !(self.args.discard || self.proved.as_deref() == Some(tip.as_str())) {
+                    self.leaves("branch");
                     say(&format!(
                         "left: branch {slug}: its tip {} is not the commit proved merged",
                         short(&tip)
@@ -906,6 +1044,7 @@ impl Plan<'_> {
             || self.proved.as_deref() == Some(head.as_str())
             || is_ancestor(self.env, self.repo(), &head, &self.head);
         if !merged {
+            self.leaves("forge branch");
             say(&format!(
                 "left: forge-branch {slug}: its head {} is not merged",
                 short(&head)

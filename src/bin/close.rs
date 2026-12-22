@@ -49,6 +49,9 @@ enum Command {
         /// Remove the branches at any tip, on a recorded decision.
         #[arg(long)]
         discard: bool,
+        /// The run a session's own close handed on, which mails the Mayor if it does not finish.
+        #[arg(long, hide = true)]
+        detached: bool,
     },
     /// Remove what no entry names.
     Sweep {
@@ -77,12 +80,14 @@ fn main() -> ExitCode {
             repo,
             proposal,
             discard,
+            detached,
         } => Entry::Hand(hand::Args {
             target,
             slug,
             repo,
             proposal,
             discard,
+            detached,
         }),
         Command::Sweep { dry_run } => Entry::Sweep { dry_run },
     };

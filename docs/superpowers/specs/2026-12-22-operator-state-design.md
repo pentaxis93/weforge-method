@@ -25,8 +25,11 @@ skill `weforge-method.derivation` at `6443f104`. The channel's, the
 watchdog's, and the wake's code were read by a delegated reader that gave a
 file and line for each claim; the claims this design leans on were read again
 by the designer. For the triage, weforge-commons was read again at `e26ac39`,
-where a record merged on 2026-12-22 says what comes to the operator. A claim
-that no source established is marked `[unverified]`.
+where a record merged on 2026-12-22 says what comes to the operator. During
+the session weforge-method's `main` moved to `7d7147f0` and took in the
+program side of factory-definition's work on a proposal's deadline; sections
+3 and 13 were read again there, and the branch `factory-definition-city` at
+`45833a8b`. A claim that no source established is marked `[unverified]`.
 
 ## In short
 
@@ -246,8 +249,8 @@ change's epic, with the date and reason given there.
   asked for, and a question whose answer needs a fact only they hold.
 - weforge-commons ADR 0031 (its status reads Proposed): whether silence
   passes a proposal is an autonomy setting of the city, `proposal_deadline`,
-  which the operator alone holds. The branch `factory-definition-city`
-  carries it into the liaison's and the Mayor's texts and the channel.
+  which the operator alone holds. weforge-method's `main` carries it in the
+  liaison's and the Mayor's texts and the channel since 2026-12-22.
 - weforge-method's liaison prompt already says that the operator is not a
   gate, that one reply carries one matter, and that the city does not wait
   for them. The Mayor's fragment already says that a session someone is
@@ -563,12 +566,12 @@ renderer:
   and that reading is never written back.
 - `needs: hand` requires `waits`, since ADR 0016 never lets silence pass an
   act of the hand. `needs: word` with `waits` is a decision that silence
-  never passes, which the decisions of 2026-12-19 and 2026-12-21 require. On
-  `main` the tool's only text for `waits` is that the proposal "waits on a
-  hand outside the city". The branch `factory-definition-city` adds a second
-  text, "waits for your answer", held by a field of its own (`unclocked`)
-  that is set where the city has no `proposal_deadline`. The two fields
-  would say one thing twice, so they are made one (section 13).
+  never passes, which the decisions of 2026-12-19 and 2026-12-21 require.
+  At `6443f104` the tool's only text for `waits` was that the proposal
+  "waits on a hand outside the city". `main` has since gained a second text,
+  "waits for your answer", held by a field of its own (`unclocked`) that is
+  set where the city has no `proposal_deadline`. The two fields would say one
+  thing twice, so this change makes them one (section 13).
 - A deadline and a lapse are two things, and the program keeps them apart.
   The deadline is ADR 0016's: silence passes the proposal then, and the
   watchdog's clock runs on it alone. The lapse is the world's: after it the
@@ -988,8 +991,8 @@ read today; the reading is how one is had from the first week on.
 
 ### 11. What changes, text by text
 
-Sections are named by their headings, since `factory-definition-city` edits
-the same files and line numbers will move.
+Sections are named by their headings, since other changes edit the same
+files and line numbers move.
 
 **weforge-method, the liaison's prompt** (`agents/liaison/prompt.template.md`):
 
@@ -1128,34 +1131,35 @@ reading shows it, and the choice between the two courses is the operator's.
 
 ### 13. Beside the changes in flight
 
-- **factory-definition, part 4** (branch `factory-definition-city`). It adds
-  `agents/mayor/prompt.template.md` to the pack and edits the Mayor's
-  fragment in place, under its present path and name, and the liaison's
-  prompt. It makes a proposal's deadline depend on `proposal_deadline`, in
-  both texts, in `src/channel/` and `src/watchdog.rs`, in
-  `commands/escalate/help.md`, and in `docs/delivery.md`. Three things in its
-  program meet this design:
+- **factory-definition.** Its work on a proposal's deadline merged to `main`
+  on 2026-12-22, after this design's first reading. It makes the deadline
+  depend on `proposal_deadline`, in the liaison's prompt, the Mayor's
+  fragment, `src/channel/`, `src/watchdog.rs`, `commands/escalate/help.md`,
+  and `docs/delivery.md`. Three things in its program meet this design:
   - It adds a field to the proposal, `unclocked`, for one that waits for the
     operator's answer because the city sets no deadline, and renders it as
     "waits for your answer". That is this design's `needs: word` with `waits`.
-    One fact has one field: `needs` is the field, a record that holds
-    `unclocked` and no `needs` reads as a word, and whichever of the two
-    parts builds second makes them one. The renderings of both say the same
-    thing, and the first screen's silence line is where it is said.
+    One fact has one field. This change's part 3 builds second, so it makes
+    them one: `needs` is the field that is written, and a record that holds
+    `unclocked` and no `needs` reads as a word. The rendering says the same
+    thing as today's, on the first screen's silence line.
   - Where the city sets no deadline it turns every proposal into one that
     waits (`Proposal::under`). The fields of this design pass through that
     unchanged.
   - It adds a delivery that is recorded and rings nothing, for a city with no
     carrier. The reading counts such a delivery as no ring.
 
-  Every part of this change that touches those files is written against
-  `main` as it stands when the part starts. This design's wording holds
-  either way: "what silence does" reads the deadline where the city sets one
-  and says it never passes where the city sets none. The rule for a restart
-  of the city's host is this city's own fact; it sits in the city's own
-  prompt today and moves to the slot for a city's facts under that change's
-  plan, and this change's part for the city edits whichever holds it then.
-  The Mayor owns the order of the two.
+  What remains on the branch `factory-definition-city` adds
+  `agents/mayor/prompt.template.md` to the pack, with the defaults and the
+  template a city is made from, and touches `src/channel/` and
+  `src/watchdog.rs` again in a few lines. Every part of this change is
+  written against `main` as it stands when the part starts. This design's
+  wording holds either way: "what silence does" reads the deadline where the
+  city sets one and says it never passes where the city sets none. The rule
+  for a restart of the city's host is this city's own fact; it sits in the
+  city's own prompt today and moves to the slot for a city's facts under that
+  change's plan, and this change's part for the city edits whichever holds it
+  then. The Mayor owns the order of the two.
 - **workflow-deep-dive.** Its design gives the wait record a key that names
   what a step waits for, a bead and its close among the forms; section 8
   here says which bead. Its design for a banked reset already has the press
@@ -1295,10 +1299,9 @@ part is built, as weforge-commons' `CONTRIBUTING.md` has it since 2026-12-22.
 3. **weforge-method: the program.** The fields, the renderer, the refusal,
    rendering at send time, the dated case's fittings, `asked`, and the
    sweep's guard, with the help, the reference, the tests, and the lines of
-   part 2's texts that name the fields. It waits on part 2. Where
-   factory-definition's part 4 has not yet merged, the Mayor orders the two,
-   since both edit `src/channel/`, and the second makes `needs` and
-   `unclocked` one. Its programs reach the city by a deploy, which the Mayor
+   part 2's texts that name the fields. It waits on part 2. It makes `needs` and
+   `unclocked` one. Where what remains of factory-definition's city part has
+   not yet merged, the Mayor orders the two, since both edit `src/channel/`. Its programs reach the city by a deploy, which the Mayor
    dispatches as `docs/delivery.md` has it. Done when it is merged and
    deployed, and a proposal sent in the city shows the first screen.
 4. **The city's own files.** The Mayor's, after part 2 is delivered. Done
@@ -1348,8 +1351,9 @@ The designer checked each finding against the live files before deciding it.
    reading. Taken: the operator's kinds stand second, in that record's own
    list (section 2).
 5. **The branch in flight already models a proposal that waits for a word**
-   (blocking). Confirmed in the branch. Taken: one fact has one field, and
-   the second part to build makes them one (sections 3 and 13).
+   (blocking). Confirmed in the branch, and it merged to `main` while the
+   triage ran. Taken: one fact has one field, and this change's part 3 makes
+   them one (sections 3 and 13).
 6. **The act's rules** (blocking), in four parts. That a script cannot
    suspend an order, which is a change to the city's configuration:
    confirmed and taken, the Mayor sets it at the queueing and the act checks
@@ -1620,5 +1624,5 @@ searched. The record lists six corrections to the library's catalog.
   does not answer: the guard then holds as it does today.
 - Which of `needs` and `unclocked` is kept in the program's own types, given
   that one field is written.
-- The order of this change's parts 2 and 3 against factory-definition's
-  part 4.
+- The order of this change's parts 2 and 3 against what remains of
+  factory-definition's city part.

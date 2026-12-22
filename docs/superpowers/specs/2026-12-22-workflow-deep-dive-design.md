@@ -21,10 +21,11 @@ Sources read: weforge-method at 5ed9f3c3 (including
 lost-wakeup-alarm's approved spec at 7007b50a; weforge-commons at 7f668a3;
 pentaxis93-city, the city's repository, at 4a20337, with its prepared policy
 table at 6361261; weforge-docket at 99dd10a; a private member, named here in
-general terms only; Gas City's core pack and reload command at v1.5.1; `bd` 1.3.2's own help; capacity-to-spend's spec (57ae7372) and its
-outside review, which this change folds in; the operator's standing decisions,
-the planning stores and the meters' record, read live on 2026-12-22 between
-00:15Z and 01:00Z. Claims about the repositories, tools or host that these
+general terms only; Gas City's core pack and reload command at v1.5.1; `bd`
+1.3.2's own help; capacity-to-spend's spec (57ae7372) and its outside review,
+which this change folds in; the operator's standing decisions, the planning
+stores, and the meters' record, read live on 2026-12-22 between 00:15Z and
+01:00Z. Claims about the repositories, tools or host that these
 sources do not establish are marked [unverified] and gathered under Unverified
 repository claims (for the plan).
 
@@ -39,9 +40,9 @@ and what must wait, and dates its next reading. Four pacing records in the
 city's store hold about two hundred such notes. Work falls through in between:
 a part whose turn comes is announced by nothing, and the Mayor finds it by
 looking, or the operator does. The card itself leaves work out. Read on
-2026-12-22, it showed 29 of the 71 epics at P0 to P3 that have no parent and are not
-closed. Nineteen of the others were changes under way or planned, eleven of
-them at P1, and were missing for a label.
+2026-12-22, it showed 29 of the 71 epics at P0 to P3 that have no parent and
+are not closed. Nineteen of the others were changes under way or planned,
+eleven of them at P1, and were missing for a label.
 
 This change makes the decision once, in one place, by a program that states
 what to do. The capacity card opens with an instruction: start this piece of
@@ -286,7 +287,8 @@ method's one wait record, which `src/wait.rs` owns, gains one key:
 - `weforge.wait.for` holds entries separated by single spaces, each a bead's
   ID with what satisfies it: `<bead>:merged` or `<bead>:closed`.
 - `merged` is met when the bead records `weforge.close.merged_commit`, the key
-  the close already writes, whatever its status. `closed` is met when the bead
+  the close already writes [unverified: that every close of a part writes it],
+  whatever its status. `closed` is met when the bead
   is closed. A bead that closed with no merge does not meet `merged`: the
   waiting change is stranded, and the remedy names the bead.
 - `gc weforge-method wait <bead> --for <bead>:<merged|closed>...` writes it,
@@ -411,8 +413,9 @@ cases, at the end of the sweep:
   can use the room.
 
 The mails give slugs, parts' numbers, and pools' names, and no store ID,
-title, or figure. The listing the sweep makes does not grow. What is added is
-one lookup for each named bead that is not open, once.
+title, or figure. The listing the sweep makes does not grow, and carries the
+two keys with each bead's metadata [unverified]. What is added is one lookup
+for each named bead that is not open, once.
 
 ### 3. When to spend: ranking the pools
 
@@ -485,8 +488,9 @@ the city has been doing and was read as what the city may do.
 The rule was run on 2026-12-10, the day this began, with `keep` and `piece` at
 5. From 04:58Z to 16:10Z, while the card read `over` or `on pace` and work was
 held, it reads Claude able to take a piece at eleven of twelve readings. At
-17:11Z, after five hands had been started within ten minutes, it reads Claude
-kept. The Mayor suspended those hands by hand twenty minutes later.
+17:11Z, after a fast hour, it reads Claude kept. Between 17:16Z and 17:27Z the
+Mayor started five hands on it, on an older figure of room, and suspended them
+by hand at 17:32Z.
 
 **A pool that cannot be read** comes after those that can, and the Mayor's own
 takes nothing then. A gauge that moves only when its harness runs, as Codex's
@@ -534,8 +538,9 @@ that a hand that closes at once is still counted. A build draws on the pool
 that implements and on the one that reviews, and counts on both, or once where
 they are one.
 
-The effect can be seen once the pool's gauge gives a reading whose own time is
-at least half an hour after the claim. Where the gauge has not moved two hours
+The effect can be seen once the pool's gauge gives a reading whose own time
+[unverified: that the record holds it for every provider] is at least half an
+hour after the claim. Where the gauge has not moved two hours
 after it, as when a session spends nothing, the wait ends all the same. With
 an hourly record this comes to between half an hour and two hours, so a reset
 takes work up over an afternoon and not in one burst.
@@ -594,12 +599,13 @@ exists, gains the step:
    order says so where the cache is older than a day.
 2. It runs one print-mode turn on a newer one, with the resolver given the
    candidate for that turn alone, and reads from the run's own record which
-   model ran and with what window.
+   model ran and with what window [unverified for each harness]. The turn has
+   to fit the order's timeout of two minutes on a loaded host [unverified].
 3. Where both are right, it writes the identifier to `models.json`, renders
    the fragment with the program that renders it now, and reloads softly. A
    soft reload lets each open session keep what it runs. New sessions start on
    the release, and the Mayor and the liaison take it at their next fresh
-   start.
+   start [unverified: that nothing else restarts them for it].
 4. It mails the Mayor once: what was taken, or what stops it. The usual cause
    is a harness that is behind, whose installed version it names. Moving the
    harness is a deploy and rides the next one.
@@ -832,7 +838,7 @@ In the city's `AGENTS.md`, the paragraph on the brainstorm's gate goes.
   Mayor's pool kept, and another pool in the same state not; a table that owes
   a whole window refused; a standing gauge; a credit pool; one provider alone.
 - **The replay**: made-up readings in the shape of 2026-12-10, able to take a
-  piece through the standstill and kept after the burst.
+  piece through the standstill and kept after a fast hour.
 - **Gradual change**: a claim counted and a failed sling not; one pool for two
   roles; a gauge that moves and one that does not; a hand that closes at once;
   each exception; a breach.

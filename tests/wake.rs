@@ -4441,7 +4441,7 @@ fn every_case_skipped_is_a_skipped_run() {
         scopes_of(&declared),
         [
             "prompts", "owed", "sessions", "hands", "pool", "parks", "checks", "dated", "item-due",
-            "boot", "meter", "credit", "room"
+            "boot", "meter", "credit", "room", "letters"
         ]
     );
     assert_eq!(t.mails(), 0);
@@ -4511,7 +4511,9 @@ fn a_case_past_the_run_s_time_is_skipped() {
     assert_eq!(t.sends().len(), 1, "{:?}", t.sends());
     let declared = declared.expect("a run short of time declares itself");
     assert_eq!(declared["outcome"], "partial");
-    assert_eq!(scopes_of(&declared), ["parks", "checks"]);
+    // The cases of what is lost, which judge after every other case's mail,
+    // are the ones that find no time left.
+    assert_eq!(scopes_of(&declared), ["parks", "checks", "letters"]);
 }
 
 #[test]
@@ -8437,5 +8439,179 @@ fn with_no_variable_and_no_line_the_checks_are_not_read() {
     assert!(
         t.t.h.calls().iter().all(|call| call["tool"] != "curl"),
         "the checks service was asked"
+    );
+}
+
+impl SweepTest {
+    /// Answer the mail of `case` about `identity`, whatever its words.
+    fn answer_tell(&mut self, case: &str, identity: &str) {
+        let key: &'static str = Box::leak(wake_key(case, identity).into_boxed_str());
+        self.replaced.push((
+            vec![
+                "mail",
+                "send",
+                "mayor",
+                "--from",
+                "controller",
+                "--dedup",
+                key,
+                "-s",
+                "*",
+                "-m",
+                "*",
+                "--json",
+            ],
+            json!({}),
+        ));
+    }
+
+    /// An open mail to `to`, unread, made at `at`.
+    fn mail_for(&mut self, id: &str, to: &str, at: &str) {
+        self.messages
+            .push(json!({"id":id, "assignee":to, "created_at":at,
+            "metadata":{"from":"mayor"}, "labels":["thread:t-1"]}));
+    }
+
+    /// The keys of the mail the runs sent.
+    fn told(&self) -> Vec<String> {
+        self.sends()
+            .iter()
+            .map(|send| dedup_of(send).to_owned())
+            .collect()
+    }
+}
+
+#[test]
+fn letters_are_told_as_one_mail_every_six_hours() {
+    let mut t = SweepTest::new();
+    // Sixty, past bd's own limit of fifty rows, to one closed session, and one
+    // to an alias no session holds. A mail to the person is no letter.
+    for n in 0..60 {
+        t.mail_for(
+            &format!("wf-mail-{n}"),
+            "wf-wisp-gone",
+            "2026-11-11T05:00:00Z",
+        );
+    }
+    t.mail_for("wf-old", "weforge-method.gone", "2026-11-09T06:00:00Z");
+    t.mail_for("wf-person", "human", "2026-11-01T06:00:00Z");
+    t.answer_tell("letters", "letters");
+    success(&t.run(None));
+    assert_eq!(t.told(), [wake_key("letters", "letters")]);
+    let send = t.sends().remove(0);
+    let body = &send[send.iter().position(|arg| arg == "-m").unwrap() + 1];
+    assert!(
+        body.contains(": 61, to 2 ") && body.contains("2d"),
+        "{body}"
+    );
+    assert!(
+        !send
+            .iter()
+            .any(|arg| arg.contains("wf-") || arg.contains("gone")),
+        "{send:?}"
+    );
+    // Not again within six hours, closed or not, and again after them.
+    t.now = "2026-11-11T11:59:00Z".into();
+    success(&t.run(None));
+    assert_eq!(t.told().len(), 1);
+    t.now = "2026-11-11T12:00:01Z".into();
+    success(&t.run(None));
+    assert_eq!(t.told().len(), 2);
+    // The mail is read once a run, for every recipient and with no limit.
+    let reads =
+        t.t.calls()
+            .iter()
+            .filter(|call| call.iter().any(|arg| arg == "message"))
+            .cloned()
+            .collect::<Vec<_>>();
+    assert_eq!(reads.len(), 3, "{reads:?}");
+    assert!(reads.iter().all(|call| call[..] == OPEN_MAIL), "{reads:?}");
+}
+
+#[test]
+fn a_start_failure_read_that_fails_hides_no_lost_mail() {
+    // The sessions case is skipped by its second read, after the first gave
+    // the mailboxes.
+    let mut t = SweepTest::new();
+    t.mail_for("wf-mail-1", "wf-wisp-gone", "2026-11-11T05:00:00Z");
+    t.replaced.push((
+        vec![
+            "bd",
+            "list",
+            "--json",
+            "-n",
+            "0",
+            "--type",
+            "startup-health-episode",
+            "--status",
+            "open",
+        ],
+        unavailable(),
+    ));
+    t.answer_tell("letters", "letters");
+    let output = t.run(None);
+    assert!(
+        stdout(&output).contains("skipped: sessions"),
+        "{}",
+        stdout(&output)
+    );
+    assert_eq!(t.told(), [wake_key("letters", "letters")]);
+}
+
+#[test]
+fn mail_that_cannot_be_read_skips_the_cases_of_the_mail() {
+    let mut t = SweepTest::new();
+    t.replaced.push((OPEN_MAIL.to_vec(), unavailable()));
+    let (output, declared) = run_declaring(&mut t, None);
+    assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
+    let declared = declared.unwrap();
+    let scopes = scopes_of(&declared);
+    assert!(scopes.contains(&"letters"), "{scopes:?}");
+}
+
+/// Whether a sent mail or nudge is at `call`, by its dedup key or recipient.
+fn call_is(call: &[String], key_or_nudge: &str) -> bool {
+    let sent = call.iter().any(|arg| arg == key_or_nudge);
+    let nudge = key_or_nudge == "nudge" && call[0] == "session" && call[1] == "nudge";
+    sent || nudge
+}
+
+#[test]
+fn the_cases_of_what_is_lost_send_after_every_other_mail_and_its_nudge() {
+    let mut t = SweepTest::new();
+    t.checks("down");
+    t.mail_for("wf-mail-1", "wf-wisp-gone", "2026-11-11T05:00:00Z");
+    t.answer_tell("letters", "letters");
+    success(&t.run(Some("check-down")));
+    // The check is read by another tool, so only gc's calls are compared.
+    let calls: Vec<Vec<String>> =
+        t.t.h
+            .calls()
+            .iter()
+            .filter(|call| call["tool"] == "gc")
+            .map(|call| {
+                call["argv"].as_array().unwrap()[2..]
+                    .iter()
+                    .map(|arg| arg.as_str().unwrap().to_owned())
+                    .collect()
+            })
+            .collect();
+    let at = |what: &str| {
+        calls
+            .iter()
+            .enumerate()
+            .filter(|(_, call)| call_is(call, what))
+            .map(|(at, _)| at)
+            .collect::<Vec<_>>()
+    };
+    let (checks, letters, nudges) = (
+        at(&wake_key("check-down", "machine")),
+        at(&wake_key("letters", "letters")),
+        at("nudge"),
+    );
+    assert_eq!((checks.len(), letters.len(), nudges.len()), (1, 1, 2));
+    assert!(
+        checks[0] < nudges[0] && nudges[0] < letters[0] && letters[0] < nudges[1],
+        "{calls:?}"
     );
 }

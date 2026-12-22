@@ -247,6 +247,7 @@ esac
         rigs: Ok(Value::Null),
         sessions: Ok(Vec::new()),
         beads: Err("unused".into()),
+        mail: Err("unused".into()),
         open: Ok(HashSet::new()),
         liaison_open: Ok(HashSet::new()),
         unread: HashMap::new(),

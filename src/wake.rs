@@ -27,6 +27,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+mod lost;
 mod prompt;
 mod wheel;
 
@@ -265,6 +266,11 @@ struct State {
     /// It is no state across runs.
     #[serde(skip)]
     not_coming_back: Option<Vec<(String, &'static str)>>,
+    /// Every address each open session can receive mail at, from the records
+    /// the sessions' case read in this run; `None` where it read none, which
+    /// the mail's cases read as no answer. It is no state across runs.
+    #[serde(skip)]
+    mailboxes: Option<lost::Mailboxes>,
     /// The recipients the sweep mailed, or may have mailed, whose nudge after
     /// that mail has not been made, with the cases whose mail it was. A later
     /// run makes it, mail or none: the mail stays open, so no later run sends
@@ -278,6 +284,14 @@ struct State {
 struct Unnudged {
     to: String,
     cases: Vec<String>,
+}
+
+impl Unnudged {
+    /// Whether the nudge is owed for the mail of the cases of what is lost
+    /// alone, so that it waits for their round.
+    fn is_late(&self) -> bool {
+        !self.cases.is_empty() && self.cases.iter().all(|case| LATE.contains(&case.as_str()))
+    }
 }
 
 impl State {
@@ -475,6 +489,8 @@ struct Sweep {
     rigs: Result<Value, String>,
     sessions: Result<Vec<Value>, String>,
     beads: Result<Beads, String>,
+    /// The open mail of every recipient in the city.
+    mail: Result<Vec<Value>, String>,
     /// The dedup keys of the mail open to the Mayor.
     open: Result<HashSet<String>, String>,
     /// The dedup keys of the mail open to the liaison.
@@ -548,6 +564,10 @@ impl Sweep {
         need(&self.beads, "the open beads")
     }
 
+    fn mail(&self) -> Result<&[Value], String> {
+        need(&self.mail, "the open mail").map(Vec::as_slice)
+    }
+
     /// The run for a case that mails: its time, the mail open to the Mayor,
     /// and the list its mail joins.
     fn run(&self) -> Result<Run<'_>, String> {
@@ -588,7 +608,7 @@ type Case = fn(&Wake<'_>, &Sweep, &mut State, &Path) -> Result<bool, String>;
 /// urgent, each with the seconds its judging may take; their mail is sent
 /// after every case, in the time the run has left. Their names are the
 /// outcome's scopes and the keys of the wake's `skips`.
-const CASES: [(&str, u64, Case); 14] = [
+const CASES: [(&str, u64, Case); 15] = [
     ("prompts", 20, |wake, sweep, state, path| {
         wake.prompts(sweep, state, path)
     }),
@@ -629,10 +649,18 @@ const CASES: [(&str, u64, Case); 14] = [
     ("room", 30, |wake, sweep, state, path| {
         wake.room(sweep, state, path)
     }),
+    ("letters", 10, |wake, sweep, state, path| {
+        wake.letters(sweep, state, path)
+    }),
 ];
 
 /// The cases that must complete for a run to count as complete.
 const CORE: [&str; 4] = ["prompts", "owed", "sessions", "hands"];
+
+/// The cases of what is lost. They run after every other case, and their mail,
+/// their nudges and the notices of their skips go out after the others', so
+/// that no other case waits on them or loses its time to them.
+const LATE: [&str; 1] = ["letters"];
 
 /// From this many runs in a row a skipped case is told to the Mayor.
 const UNWATCHED_AFTER: u32 = 3;
@@ -684,65 +712,112 @@ impl Wake<'_> {
         });
         let mut mailed = false;
         let mut skipped: Vec<(String, String)> = Vec::new();
-        // A case that is skipped once more is told to the Mayor, unless the
-        // tell is already open. A run that may have to send one holds back
-        // `MAIL_BOUND` of its budget from the cases after the core, and from
-        // the mail found but for each core case's first, so the tell
-        // is not skipped for the reason the case was (the run's time ran out)
-        // and the whole run, tell and save included, stays inside the budget.
-        // The core cases never give up time for it: Decision 8 keeps a skip
-        // outside the core from stopping `last_complete`. The cost is a run
-        // whose core uses the whole budget, which cannot tell; its counts
-        // stand and the next run tries again. Two tells due in one run share
-        // the one reservation, and the second may fail to stderr and be retried.
-        let tells = state.skips.iter().any(|(name, count)| {
-            count.saturating_add(1) >= UNWATCHED_AFTER
-                && self
-                    .sweep_key("case-unwatched", name)
-                    .is_ok_and(|key| !sweep.open.as_ref().is_ok_and(|open| open.contains(&key)))
-        });
-        let reserved = Wake {
-            deadline: if tells {
-                self.deadline
-                    .checked_sub(MAIL_BOUND)
-                    .unwrap_or_else(Instant::now)
-            } else {
-                self.deadline
-            },
-            ..*self
-        };
-        for (name, seconds, case) in self.enabled_cases() {
-            let cases = if CORE.contains(&name) {
-                self
-            } else {
-                &reserved
+        // The cases of what is lost take the second round: they judge only once
+        // the other cases' mail, nudges and skip notices have gone out.
+        for late in [false, true] {
+            let this_round = |name: &str| LATE.contains(&name) == late;
+            // A case that is skipped once more is told to the Mayor, unless the
+            // tell is already open. A round that may have to send one holds back
+            // `MAIL_BOUND` of the budget from its cases after the core, and from
+            // the mail found but for each core case's first, so the tell is not
+            // skipped for the reason the case was (the run's time ran out) and
+            // the whole run, tell and save included, stays inside the budget.
+            // The core cases never give up time for it: Decision 8 keeps a skip
+            // outside the core from stopping `last_complete`. The cost is a run
+            // whose core uses the whole budget, which cannot tell; its counts
+            // stand and the next run tries again. Two tells due in one round
+            // share the one reservation, and the second may fail to stderr and
+            // be retried.
+            let tells = state.skips.iter().any(|(name, count)| {
+                this_round(name)
+                    && count.saturating_add(1) >= UNWATCHED_AFTER
+                    && self
+                        .sweep_key("case-unwatched", name)
+                        .is_ok_and(|key| !sweep.open.as_ref().is_ok_and(|open| open.contains(&key)))
+            });
+            let reserved = Wake {
+                deadline: if tells {
+                    self.deadline
+                        .checked_sub(MAIL_BOUND)
+                        .unwrap_or_else(Instant::now)
+                } else {
+                    self.deadline
+                },
+                ..*self
             };
-            sweep.case.set(name);
-            match cases.case(Duration::from_secs(seconds), case, &sweep, state, path) {
-                Ok(_) => {}
-                Err(reason) => {
-                    // A reason is one line: gc's own may run on.
+            for (name, seconds, case) in self.enabled_cases() {
+                if !this_round(name) {
+                    continue;
+                }
+                let cases = if CORE.contains(&name) {
+                    self
+                } else {
+                    &reserved
+                };
+                sweep.case.set(name);
+                match cases.case(Duration::from_secs(seconds), case, &sweep, state, path) {
+                    Ok(_) => {}
+                    Err(reason) => {
+                        // A reason is one line: gc's own may run on.
+                        let reason = reason.lines().next().unwrap_or_default().to_owned();
+                        println!("skipped: {name}: {reason}");
+                        *state.skips.entry(name.to_owned()).or_default() += 1;
+                        skipped.push((name.to_owned(), reason));
+                    }
+                }
+            }
+            // The mail the cases found goes out once every case of the round
+            // has judged, under the same deadlines as their reads. A case whose
+            // mail could not go out is skipped, as one whose read failed is,
+            // unless it is already.
+            let due = sweep.due.take();
+            if !late || !due.is_empty() || state.unnudged.iter().any(Unnudged::is_late) {
+                let (sent, failed) = self.send_due(now, due, late, &reserved, state, path);
+                mailed |= sent;
+                for (name, reason) in failed {
+                    if skipped.iter().any(|(skip, _)| skip == name) {
+                        continue;
+                    }
                     let reason = reason.lines().next().unwrap_or_default().to_owned();
                     println!("skipped: {name}: {reason}");
                     *state.skips.entry(name.to_owned()).or_default() += 1;
                     skipped.push((name.to_owned(), reason));
                 }
             }
-        }
-        // The mail the cases found goes out once every case has judged, under
-        // the same deadlines as their reads. A case whose mail could not go
-        // out is skipped, as one whose read failed is, unless it is already.
-        let due = sweep.due.take();
-        let (sent, failed) = self.send_due(now, due, &reserved, state, path);
-        mailed |= sent;
-        for (name, reason) in failed {
-            if skipped.iter().any(|(skip, _)| skip == name) {
-                continue;
+            // A case skipped run after run is a case no one watches, which only
+            // the Mayor can mend. A mail that fails is retried at the next run,
+            // for the count stands. The tell runs under the run's own deadline,
+            // in the time the cases and their mail left it, and is sent as it
+            // is found. An open-mail read that failed is not a skip: the send
+            // is tried, and gc's own dedup suppresses a mail that is already
+            // open.
+            let empty = HashSet::new();
+            let run = Run {
+                now,
+                open: sweep.open.as_ref().unwrap_or(&empty),
+                due: None,
+            };
+            for (name, _) in skipped.iter().filter(|(name, _)| this_round(name)) {
+                let count = state.skips.get(name).copied().unwrap_or(0);
+                if count < UNWATCHED_AFTER {
+                    continue;
+                }
+                let body = format!(
+                    "The {name} case of the sweep was skipped at {count} runs in a row, so it is not being watched.\nThe reason is on the skipped: {name} line of the sweep's last run."
+                );
+                let mail = Mail {
+                    case: "case-unwatched",
+                    identity: name,
+                    every: None,
+                    subject: &format!("wake: the {name} case is not being watched"),
+                    body: &body,
+                    label: &format!("case-unwatched {name}"),
+                };
+                match self.sweep_mail(&run, state, path, &mail) {
+                    Ok(sent) => mailed |= sent,
+                    Err(reason) => eprintln!("wake: case-unwatched {name}: {reason}"),
+                }
             }
-            let reason = reason.lines().next().unwrap_or_default().to_owned();
-            println!("skipped: {name}: {reason}");
-            *state.skips.entry(name.to_owned()).or_default() += 1;
-            skipped.push((name.to_owned(), reason));
         }
         skipped.sort_by_key(|(name, _)| CASES.iter().position(|(case, ..)| case == name));
         // A case's count ends only once its mail, too, has gone out, so that
@@ -757,39 +832,6 @@ impl Wake<'_> {
             .any(|core| skipped.iter().any(|(name, _)| name == core))
         {
             state.last_complete = Some(now.to_string());
-        }
-        // A case skipped run after run is a case no one watches, which only
-        // the Mayor can mend. A mail that fails is retried at the next run,
-        // for the count stands. The tell runs under the run's own deadline, in
-        // the time the cases and their mail left it, and is sent as it is
-        // found. An open-mail read that failed is not a skip: the send is
-        // tried, and gc's own dedup suppresses a mail that is already open.
-        let empty = HashSet::new();
-        let run = Run {
-            now,
-            open: sweep.open.as_ref().unwrap_or(&empty),
-            due: None,
-        };
-        for (name, _) in &skipped {
-            let count = state.skips.get(name).copied().unwrap_or(0);
-            if count < UNWATCHED_AFTER {
-                continue;
-            }
-            let body = format!(
-                "The {name} case of the sweep was skipped at {count} runs in a row, so it is not being watched.\nThe reason is on the skipped: {name} line of the sweep's last run."
-            );
-            let mail = Mail {
-                case: "case-unwatched",
-                identity: name,
-                every: None,
-                subject: &format!("wake: the {name} case is not being watched"),
-                body: &body,
-                label: &format!("case-unwatched {name}"),
-            };
-            match self.sweep_mail(&run, state, path, &mail) {
-                Ok(sent) => mailed |= sent,
-                Err(reason) => eprintln!("wake: case-unwatched {name}: {reason}"),
-            }
         }
         if skipped.is_empty() && !mailed {
             println!("quiet: nothing stopped");
@@ -821,7 +863,9 @@ impl Wake<'_> {
     /// has no time left when its turn comes, or whose read fails, is skipped
     /// and leaves the state as it was, except for the records of the mails and
     /// nudges it had already sent, which are facts that a rollback would only
-    /// make the next run repeat. A case that judged and whose mail then fails
+    /// make the next run repeat, and for the mailboxes it read, which are a fact of
+    /// this run that its later cases need.
+    /// A case that judged and whose mail then fails
     /// keeps what it read (`send_due`). A save inside a case can reach the disk
     /// before the rollback; the run's final save is what writes the restored
     /// state, so the invariant holds at exit.
@@ -847,10 +891,12 @@ impl Wake<'_> {
             let sent = std::mem::take(&mut state.last_sent);
             let owed = std::mem::take(&mut state.owed);
             let restarted = std::mem::take(&mut state.restarted);
+            let mailboxes = state.mailboxes.take();
             *state = before;
             state.last_sent = sent;
             state.owed = owed;
             state.restarted = restarted;
+            state.mailboxes = mailboxes;
         }
         result
     }
@@ -897,6 +943,7 @@ impl Wake<'_> {
             rigs,
             sessions,
             beads,
+            mail,
             open,
             liaison_open,
             unread,
@@ -1122,6 +1169,7 @@ impl Wake<'_> {
     fn sessions(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
         let run = sweep.run()?;
         let records = self.session_records()?;
+        state.mailboxes = Some(lost::mailboxes(&records));
         let episodes = self.json(&[
             "bd",
             "list",
@@ -2099,6 +2147,43 @@ impl Wake<'_> {
         Ok(mailed)
     }
 
+    /// Tell the Mayor that mail stands which no session will take, as one
+    /// condition with a count (`lost::letters`). It clears only by the Mayor's
+    /// act, so it comes back no oftener than every six hours.
+    fn letters(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
+        let run = sweep.run()?;
+        let mailboxes = state
+            .mailboxes
+            .as_ref()
+            .ok_or("the sessions' case did not complete, so the mailboxes were not read")?;
+        let found = lost::letters(sweep.mail()?, mailboxes, sweep.now, sweep.quiet);
+        let letters = &found.items;
+        let Some(oldest) = letters.first() else {
+            return found.whole().map(|()| false);
+        };
+        let recipients: HashSet<&str> = letters.iter().map(|letter| letter.to).collect();
+        let mailed = self.sweep_mail(
+            &run,
+            state,
+            path,
+            &Mail {
+                case: "letters",
+                identity: "letters",
+                every: Some(SIX_HOURS),
+                subject: "wake: mail stands that no session will take",
+                body: &format!(
+                    "Unread mail stands at addresses no open session answers for: {}, to {} of them, the oldest {} old.\nRead gc --city {} weforge-method lost.",
+                    letters.len(),
+                    recipients.len(),
+                    lost::age_words(oldest.age),
+                    self.city.display()
+                ),
+                label: "letters",
+            },
+        )?;
+        found.whole().map(|()| mailed)
+    }
+
     /// Tell the Mayor of a meter that has stopped, at each run while it has: a
     /// meter whose newest reading is older than the table's stale limit (two
     /// hours), a provider whose reader fails (the readings' `Failure` record),
@@ -2890,11 +2975,14 @@ impl Wake<'_> {
     /// with the same key at the next run; what the case read stands, as it is
     /// true and its mail is retried by its key. The core cases' first mails,
     /// and the nudges that follow them, are sent under the run's deadline and
-    /// the rest under `reserved`, as the cases' reads are.
+    /// the rest under `reserved`, as the cases' reads are. A round that is not
+    /// `late` leaves the nudges owed for the late cases' mail alone, and keeps
+    /// no time for them.
     fn send_due(
         &self,
         now: Utc,
         due: Vec<Due>,
+        late: bool,
         reserved: &Wake,
         state: &mut State,
         path: &Path,
@@ -2913,7 +3001,13 @@ impl Wake<'_> {
             .iter()
             .chain(&rest)
             .map(|mail| mail.to)
-            .chain(state.unnudged.iter().map(|owed| owed.to.as_str()))
+            .chain(
+                state
+                    .unnudged
+                    .iter()
+                    .filter(|owed| late || !owed.is_late())
+                    .map(|owed| owed.to.as_str()),
+            )
             .collect::<HashSet<_>>()
             .len() as u32;
         let nudges = NUDGE_ROOM * recipients;
@@ -2993,6 +3087,7 @@ impl Wake<'_> {
         let mut owed = state
             .unnudged
             .iter()
+            .filter(|owed| late || !owed.is_late())
             .map(|owed| {
                 let cases = owed
                     .cases
@@ -4075,6 +4170,7 @@ mod tests {
             rigs: Ok(Value::Null),
             sessions: Ok(vec![]),
             beads: Err("unused".into()),
+            mail: Err("unused".into()),
             open: Err("Mayor inbox unavailable".into()),
             liaison_open: Ok(HashSet::new()),
             unread: HashMap::new(),

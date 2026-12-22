@@ -143,8 +143,18 @@
           gascity-go-main = gascityMain.go;
           inherit packs;
           inherit (city) template defaults;
+          # A virtual machine that gives an account the factory and makes a
+          # city from each copy of the template. Not one of `checks`, for its
+          # length.
+          account-check = pkgs.callPackage ./nix/checks/account.nix {
+            module = self.nixosModules.default;
+          };
         }
         // tools;
+      # Gives a named account the factory and applies the account contract.
+      nixosModules.default = import ./nix/module.nix {
+        factory = system: self.packages.${system}.factory;
+      };
       checks.${system} = {
         programs = self.packages.${system}.weforge-method.overrideAttrs (_: {
           doCheck = true;

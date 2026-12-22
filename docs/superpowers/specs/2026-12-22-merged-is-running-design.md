@@ -10,43 +10,47 @@ Status: derived alone, on the pinch route, on 2026-12-22, by a hand of the
 weforge-method rig on Claude Opus 5.6 (`claude-opus-5-6[1m]`), from the Mayor's
 charge of 02:23Z and the brief on the change's epic. The operator was not in
 the chair. Every answer that would have been theirs is marked so under Answered
-from silence. Not yet reviewed.
+from silence. Reviewed on 2026-12-22 by `gpt-6.2-sol` at high effort, in Codex
+(the run's record shows that model), read-only against the live repositories.
+Its first review, of `889a6107`, found the design approvable after revision,
+with fourteen findings. The Outside review says where each went.
 
 Sources read: weforge-method at `b638b5be`, with factory-definition's design
 and plan, workflow-deep-dive's design and plan, and `skills/derivation/SKILL.md`,
-the method followed here; weforge-infra at `e25c9952`, with change-path's design
-and plan there and its open patch `76fc83a` at `fb76d5e`, and city-home's
-approved design at `a0dfb2b`; weforge-commons at `7f668a3`;
-pentaxis93-nix-config at `0925a16` (factory-machine's design); the city's
-repository at `07fc1c0`; Gas City's source at v1.5.1; and microvm.nix, deploy-rs,
-and nixpkgs at the revisions weforge-infra's lock names. The operator's standing
-decisions and the planning store were read on 2026-12-22 between 02:30Z and
-03:30Z. Nothing was deployed, built, or run on a machine for this design. Claims
-that these sources do not establish are marked [unverified] and gathered under
-Unverified repository claims (for the plan).
+the method followed here; weforge-infra at `e25c9952`, with change-path's design,
+plan, and patch, which merged as `3ac6a6e9` during the review, and city-home's
+approved design; weforge-commons at `7f668a3`; pentaxis93-nix-config at
+`0925a16`, for factory-machine's design; the city's repository at `07fc1c0`; Gas
+City's source at v1.5.1; and microvm.nix, deploy-rs, and nixpkgs at the
+revisions weforge-infra's lock names. The operator's standing decisions and the
+planning store were read on 2026-12-22 between 02:27Z and 02:52Z. Nothing was
+deployed, built, or run on a machine for this design. weforge-infra is private,
+so its interfaces are named here only as far as another repository depends on
+them. Claims that these sources do not establish are marked [unverified] and
+gathered under Unverified repository claims (for the plan).
 
 ## Intent
 
 A merge and its running are two facts today, and people carry the distance
 between them. A session that wants to know what a machine runs reads a status
-diary of about five hundred lines in weforge-infra's instructions, or asks. A
-fix once waited for a later restart because a session believed the last one had
-not been deployed, and it had. A fix for one guest of `metal-1` waits for a
-restart of Babbie, the guest the whole city lives on. And an edit of the city's
-own configuration has closed every running hand of the city, which nobody saw
-coming until it landed.
+diary of about five hundred lines in weforge-infra's instructions. Such texts go
+stale: that repository's README still says that a guest deployed on 30 November
+has not been. A fix for one guest of `metal-1` waits for a restart of Babbie,
+the guest the whole city lives on. And an edit of the city's own configuration
+has closed every running hand of the city, which nobody saw before it landed.
 
 After this change:
 
 - Each machine states the revision it runs. One command compares that with
-  `main` and names what is merged and does not run yet. No text says it.
+  `main` and says what is merged and does not run yet. No text says it.
 - A merge restarts only what it changes. Most merges go live by themselves or by
   one act that touches no other tenant.
 - A change to a city's own configuration shows, before it lands, what it alters
-  and which sessions it would restart. It then lands without restarting them.
+  and which open sessions it may restart. It lands in the way that restarts the
+  fewest.
 
-The last holds for a client's city as much as for this one, and matters more
-there, since nobody at hand can read a configuration.
+The last matters most in a client's city, where nobody at hand can read a
+configuration.
 
 ## Decided and proposed
 
@@ -56,20 +60,23 @@ there, since nobody at hand can read a configuration.
   (2026-11-13 and 2026-11-16, factory-definition's two brainstorms). The
   definition carries the packs and their programs together. Babbie follows the
   factory's `main` by a timer of the operator's own, with no restart of Babbie.
-  Reason, the operator's, of the restarts: they had been "a major pain point"
-  since the city moved to `metal-1`, and it was getting worse.
-- **A released factory knows no deploy** (2026-11-16). Reason: automatic
-  deployment is a preference of the operator's own that could hurt a naive user.
+  Reason: a pack and its programs that arrive by two roads can disagree, and
+  each new program cost three repositories and a restart from a workstation.
+- **A released factory knows no deploy** (2026-11-16). The product's build stops
+  where the build it is made from stops. Reason: automatic deployment is a
+  preference of the operator's own that could hurt a naive user.
 - **A deploy is on demand, with no approval for each, one that restarts Babbie
   included** (2026-11-16). Reason: deploys come daily or more often, and an
   approval gates the system without protecting it. The operator's part is the
   policy and an environment that makes a mistake cheap.
 - **A mechanism upstream already has** (2026-11-17). Upstream's way is the
-  default, and a departure needs a recorded reason.
+  default, and a departure needs a recorded reason. Reason: a native mechanism
+  is one WeForge can count on without maintaining it.
 - **What may stop work** (2026-11-28). Only a real dependency does. Reason:
   holds outlived their reasons.
 - **Following a field's convention** (2026-12-10). It is the default, and a
-  departure names the convention and its reason.
+  departure names the convention and its reason. Reason: conventions usually
+  carry good ones.
 - **The city applies its own reviewed changes** (2026-12-18). The operator's
   hand stays only where the machine truly needs it. Reason: it takes them out
   of the city's critical path, and reverting the commit is the way back.
@@ -82,9 +89,10 @@ there, since nobody at hand can read a configuration.
 - **change-path's Decision 2** (2026-12-20). weforge-method's programs and
   `song-release` stay pinned in Babbie's system and arrive by the restart
   deploy. The other option moved the programs out to follow `main` through the
-  compute pool. The operator chose the recommendation, whose reason was that one
-  delivery mechanism covers every change to Babbie and a second update system on
-  it is avoided.
+  compute pool. The operator chose the recommendation and gave no separate
+  reason. Its reason was that one delivery mechanism covers every change to
+  Babbie and a second update system on it is avoided. The record names no end
+  to the decision, and does not mention factory-definition.
 - **The city costs the operator less, in time, attention, and money**
   (2026-12-21). It was given as a choice among options, with no further reason.
 
@@ -108,7 +116,7 @@ None: the operator was not in the chair.
    in Babbie's system.
 2. **The stamp is part of what is activated.** It travels in the deployed
    profile, so it rolls back with it and no writer can forget it.
-3. **One read compares it with `main`**, on the Mayor's card and by one flag.
+3. **One read compares it with `main`**, on the Mayor's card.
 4. **Each machine carries only the programs it runs**, so that a fix to one
    guest's program restarts that guest alone.
 5. **No guest gets a deploy of its own.** With 1 and 4 done, too little would be
@@ -126,27 +134,27 @@ neither names the other.
 | --- | --- | --- |
 | Where the factory's programs live | Babbie's system | A profile in the account |
 | How a merge reaches them | A pin moved in weforge-infra, then the restart deploy | The operator's timer, then one switch of the profile |
-| What stops with it | Babbie and every session | Nothing |
+| What stops with it | Babbie and every session | Nothing, but for a restart of the supervisor that keeps its sessions |
 | What keeps pack and programs level | The `pin` order, which waits | They are installed as one thing |
 
-**The definition is the destination.** The operator approved it whole, with
-exactly this purpose, and it is on the private city's road. change-path's
-question of 2026-12-20 did not name it. The option it declined was a second
-updater standing beside Babbie's system. The definition is not that option under
-another name: at the cutover it replaces the road for the programs, so Babbie
-has one at every moment. Until the cutover Decision 2 holds as it was given.
-That reading would be the operator's to make, and it is put to them (For the
-operator, 1).
+**This design takes the definition as the destination.** The operator approved
+it whole and for this purpose, and it is on the private city's road. The option
+they declined on 2026-12-20 was a second updater standing beside Babbie's
+system. At its cutover the definition replaces the road for the programs, so
+Babbie has one at every moment. Until then Decision 2 holds as it was given.
+That Decision 2 ends at the cutover is this design's reading and the liaison's,
+and not the operator's word. It is put to them (For the operator, 1), and both
+records say whose it is.
 
 **What ends at the cutover and what stays:**
 
 | Thing | After the cutover |
 | --- | --- |
-| The restart deploy, its confirmation, its policy check, and the base it keeps | Stays, for Babbie's system: nixpkgs, the operator's configuration, Babbie's modules, `song-release`, and the few programs of weforge-infra that Babbie runs |
+| The restart deploy, its confirmation, its check, and the base it keeps | Stays, for Babbie's system: nixpkgs, the operator's configuration, Babbie's modules, `song-release`, and the few programs of weforge-infra that Babbie runs |
 | The scan before a merge | Stays |
 | Moving weforge-method's pin in weforge-infra for Babbie | Ends. The compute pool keeps an input of its own |
 | The `pin` order and the wait for level programs | Ends |
-| The steps in weforge-method's `docs/delivery.md` for a deploy of Babbie | Leave the product, for the city's own facts and weforge-infra's operations guide |
+| The steps in weforge-method's `docs/delivery.md` for a deploy of Babbie | Leave the product, for the city's own facts and weforge-infra's guide |
 
 **Nothing more is built on the bridge.** change-path's Parts 2 and 4 go ahead as
 approved: they are short texts, needed from the first restart deploy until the
@@ -154,129 +162,155 @@ cutover, and most of what they say about a restart stays true after it. This
 design adds nothing to the `pin` order, to the pin program, or to the steps that
 move a pin.
 
-**What meeting change-path changes in factory-definition's plan.** Its author
-could not know of the restart deploy. Part 1 here amends it:
+**What meeting change-path changes in factory-definition's plan.** Part 1 here
+amends it in five points. The Mayor carries them into the tasks already made.
 
-- **The interval after its Part 5.** That part removes the pin program. Its plan
-  has the pin moved by hand from then until the cutover. change-path now
-  delivers a merge promptly, so the interval begins sooner than the plan
-  expected. The delivery that first carries Part 5 moves the city's pin in the
-  same act, and so does each later one until the cutover. change-path's aim for
-  a change to the pack alone does not hold in that interval.
-- **The deploy of its Parts 9 and 10** is a restart deploy from Babbie, unless
-  it carries a protected path. The plan and the city's README say a workstation.
-- **The timer's build waits its turn.** On Babbie a Nix build runs under one
-  lock for heavy work, which came after the plan was written. The timer's
-  service takes that lock around the upgrade, with no timeout. The upgrade
-  itself is the product's and knows no lock of this host's.
-- **Its comparison of the city's configuration** (Task 8.2) uses this change's
-  command if it is there by then, and is made by hand as planned if it is not.
-  The cutover does not wait for it.
+1. **The confirmation must know the new supervisor.** change-path's confirmation
+   requires the city's supervisor to be up, by the name of today's unit. The
+   cutover masks that unit and starts another, so from then on every restart
+   deploy would time out and roll back. The review found it. The Mayor has filed
+   the fix, with a gate before the plan's Part 8. It is change-path's to mend and
+   waits on nothing here.
+2. **From its Part 5 to the cutover the pin is moved by hand.** That part removes
+   the pin program, and its plan says so. The interval begins when a system that
+   holds Part 5 is installed, and change-path makes that soon after the merge. In
+   order, for the first such delivery, the Mayor: has the restart deploy
+   confirmed; checks the new pin in a scratch copy of the city, as the pin
+   program does today; moves it; and reads that no order of the old pack still
+   calls the program that is gone. If the check fails, the restart deploy of the
+   commit before is the way back. After that, a merge to the pack alone moves the
+   pin by hand, with no restart, where nothing the programs are built from
+   differs. change-path's own acceptance reads the `pin` order, so its Part 2 is
+   delivered before the definition's Part 5 is.
+3. **The deploy of its Parts 9 and 10** is a restart deploy from Babbie, unless
+   it carries a protected path. The plan and the city's README say a workstation.
+   Between the cutover and that deploy the Mayor runs the upgrade by hand, as the
+   plan already has it.
+4. **The timer's build takes the host's lock.** On Babbie a Nix build runs under
+   one lock for heavy work, which came after the plan was written. The timer's
+   service holds it around the upgrade and waits for it with no timeout. systemd
+   starts no second run of a service that is still running, so two never wait.
+   The upgrade itself is the product's and knows no lock of this host's.
+5. **Its comparison of the city's configuration** (Task 8.2) uses this change's
+   command if it is there by then, and is made by hand as planned if it is not.
+   The cutover does not wait for it.
 
-change-path's design gains one dated note: Decision 2 holds until the
-definition's cutover, and what of its text ends there.
+change-path's design gains one dated note: this reading of Decision 2, whose it
+is, and what of its text ends at the cutover.
 
 ### 2. The stamp
 
-A machine is asked one question: from which revision was what it runs activated?
-Three things can hold the answer.
+Three things can hold the revision a machine runs.
 
 | Form | What speaks against it |
 | --- | --- |
 | Written on the host by whoever deploys | It is a second fact beside the first. A failed write, a rollback, or an activation by another hand leaves it wrong |
-| NixOS's own `system.configurationRevision` | The convention. Its value enters the system itself, so every commit makes a new system, even one that only edits a document. It changes the system path, which restarts a unit that watches that path, and whether `main` changes a machine can no longer be read by comparing systems. It also says nothing of guests |
-| In the deployed profile, beside the system | Nothing found. It is chosen |
+| NixOS's own `system.configurationRevision` | The convention. Its value enters the system itself, so every commit makes a new system, even one that only edits a document. It changes the system path, which restarts a unit that watches that path. And it says nothing of guests |
+| In the deployed profile, beside the system | A departure from the convention. It is chosen |
 
 deploy-rs activates a small environment that holds the system and the script
-that switches to it. weforge-infra adds one file to that environment,
-`weforge-stamp.json`:
+that switches to it. weforge-infra adds one file to that environment
+[unverified: that deploy-rs and change-path's engine pass it over], in this form:
 
 ```json
 {
-  "revision": "<the full commit of weforge-infra>",
+  "version": 1,
+  "revision": "<full commit>",
+  "system": "/nix/store/<hash>-nixos-system-host",
+  "holds": { "factory": "<commit>" },
   "guests": {
-    "seed": {
-      "system": "/nix/store/<hash>-nixos-system-seed-<version>",
-      "holds": { "weforge-explorer": "<commit>", "weforge": "<commit>" }
+    "web": {
+      "system": "/nix/store/<hash>-nixos-system-web",
+      "holds": { "site": "<commit>" }
     }
-  },
-  "holds": { "weforge-method": "<commit>" }
+  }
 }
 ```
 
 - `revision` is the checkout's commit. A checkout with changes gives the commit
   with `-dirty`, as Nix does, and a reader says that it is no commit of `main`.
-- `guests` is there on a host with guests, and gives each one's system.
-- `holds` names the commit of each WeForge repository whose code the machine or
-  guest carries by a pin. A service that follows its trunk, as the Gazette does,
-  is named with the word `follows`.
+- `system` is the system the environment activates. The environment and the
+  system are different store paths, and the reader compares systems.
+- `holds` names the commit of each WeForge repository whose code the machine
+  carries by a pin.
 
-This has the properties the question needs:
+It has the properties the question needs. It cannot disagree with what it was
+activated with, since the file and the system are in one store path, and a
+rollback brings back the earlier file. It has no writer, so no step or failure
+is added to a deploy. It changes no system, so no unit restarts for a stamp.
+And history is kept already: each host keeps its newest ten generations, and
+each now names its revision.
 
-- **It cannot disagree with what was activated.** The file and the system are
-  one store path. A rollback, magic or by hand, brings back the earlier file.
-- **It has no writer.** No step, permission, or failure is added to a deploy.
-- **It changes no system.** A commit that alters nothing on a machine still
-  gives that machine the same system, and no unit restarts for a stamp.
-- **History is kept already.** Each host keeps its newest ten generations, and
-  each now names its revision.
+**What the reader may claim.** The stamp says which revision *asks for* a
+system. It does not say when that system was activated, or that its activation
+is over. The reader starts from what runs and looks for its name:
 
-**Reading it.** The profile's newest generation is what was installed last, and
-not always what runs: a machine booted into an earlier one, or a guest whose
-restart failed, runs something else. So the reader starts from what runs and
-looks for its name:
+1. A host's running system is `/run/current-system`. It **matches** the newest
+   kept generation whose `system` is the same.
+2. A guest's running system is the one it booted, which stands on its kernel
+   command line and which the host sees in the guest's process [unverified: that
+   the reading's account may see it on `metal-1` as it runs]. It matches the
+   newest kept generation that gives the guest that system. WeForge's guests
+   change by a restart and never from inside, so what a guest booted is what it
+   runs.
+3. A system no kept generation holds is `unstamped`. A process that cannot be
+   read, or is not there, is `unread` or `down`.
 
-1. A host's running system is `/run/current-system`. Its revision is that of the
-   newest kept generation that holds that system.
-2. A guest's running system is on its own kernel command line, which the host
-   sees in the guest's process. Its revision is that of the newest kept
-   generation whose `guests` gives it that system.
-3. A system that no kept generation holds is `unstamped`.
+The newest match is right where several generations hold the same system, since
+the machine then runs exactly what the later revision asks. So a commit that
+edits a document, once deployed, reads as level, and a guest that a deploy left
+alone reads as level with it.
 
-The newest generation is the right one where several hold the same system: the
-machine then runs exactly what that later revision asks of it. So a guest that a
-deploy left alone reads as level with it.
+`pending` is said apart: the profile's current generation asks for another
+system than the one that runs, or the host has a newer runner installed for a
+guest than the one the guest was started from. A failed restart, a deploy for
+the next boot, and a change to a guest's memory alone all read so. A guest that
+crashed and came back may read as pending when it is not, which errs the safe
+way.
 
-**The installed factory has this stamp by design.** factory-definition's
+**An activation that is still being confirmed** already matches the new
+revision. So the reading alone never closes a deploy (section 3).
+
+**The installed factory has its stamp by design.** factory-definition's
 `release.toml` lies in the factory's profile, names its revision, and rolls back
 with it. This change adds nothing there.
 
-**change-path's base is another fact, and stays as it is.** It is the commit
-past which no protected change lies unseen by the check or by the operator's
-hand. By change-path's own rule a plain deploy from Babbie never advances it,
-and that is the commonest deploy, so it cannot say what runs. The two are not
-merged. A stamp that lagged on purpose would be wrong for every reader here, and
-a base that advanced with each deploy would let a protected change pass the
-check. No reader of this design reads the base, and no text calls it the stamp.
+**change-path's base is another fact, and stays as it is.** It marks how far the
+check has seen, and by change-path's own rule a plain deploy from Babbie never
+advances it. That is the commonest deploy, so the base cannot say what runs. A
+stamp that lagged on purpose would be wrong for every reader here, and a base
+that advanced with each deploy would let a protected change pass the check. The
+epic asks for the stamp change-path writes "where it will do". Here it will not.
 
 ### 3. One read
 
-**The machines' side.** A session on Babbie can already take one fixed, read-only
-reading of `metal-1`, with a key that opens nothing else. That program gains a
-second fixed word, `standing`, which answers at once. The same account, key, and
-form are declared on WeForge's other two hosts, for that word alone.
-`bin/host-reading --standing`, in weforge-infra, asks each host and prints one
-line for each thing that runs:
+**The machines' side.** A session on Babbie can already take one fixed,
+read-only reading of `metal-1`. That program gains a second fixed word,
+`standing`, which answers at once. Its default, for any other request, stays the
+reading it takes today. The script that asks for it, `bin/host-reading` in
+weforge-infra, gains `--standing`. It goes through every host the repository
+declares and prints one line for each place:
 
 ```text
-weforge-infra     metal-1    <commit>   :!docs :!tests :!*.md :!os/host/compute-1 ...
-weforge-infra     babbie     <commit>
-weforge-infra     compute-1  <commit>   :!docs :!tests :!*.md :!os/guest ...
-weforge-explorer  seed       <commit>   :!docs
-gazette-works     gazette    follows
+standing 1
+weforge-infra   host-a   <commit>  level     :!docs :!tests :!*.md
+site            web      <commit>  level     :!docs
+weforge-infra   host-b   -         unread
+news            press    -         follows
 ```
 
-The fields are the repository, the place, what the place runs from it, and,
-where it helps, Git's own path patterns for what can reach that place. The word
-in place of a commit is `follows`, `unstamped`, or `unread`. A guest has a line
-of its own for weforge-infra only where it runs something other than its host's
-newest installed revision gives it.
+The fields are the repository, the place, the commit it matches, its state, and
+Git path patterns that say which merges can concern it. A declared place always
+has a line, so a missing one is a fault of the read and is shown as one. A
+service that follows its trunk has the state `follows`: its own health check
+tells of a build that fails, this read does not say what it runs, and it is
+never counted as level.
 
-The patterns follow how weforge-infra is laid out: a document or a test reaches
-no machine, a host's or a guest's directory reaches that machine, and everything
-else reaches all of them. Without them `compute-1` would read as behind after
-every merge that concerns only `metal-1`. They can count a merge that turns out
-to change nothing, and are written so that they never leave one out.
+The patterns are there because one repository declares every machine. Without
+them a machine that changes seldom would read as behind after each merge that
+concerns another. They are an estimate and are worded as one, since the exact
+answer needs an evaluation of every machine. They are written to count a merge
+too many rather than miss one, and nothing is closed on them.
 
 **The city's side.** The owner names the command in the city's settings file:
 
@@ -285,122 +319,119 @@ to change nothing, and are written so that they never leave one out.
 read = ["/path/to/weforge-infra/bin/host-reading", "--standing"]
 ```
 
-The capacity card's program runs it, reads the lines, and compares each commit
-with the default branch of the rig of that name, by `git rev-list` over the
-patterns. It adds the installed factory by itself, from `release.toml` through
-the city's `factory` link, where the city has a rig for the factory's
-repository. The card shows one block:
+The capacity card's program runs it and compares each commit with the canonical
+head of the rig of that name. It adds the installed factory by itself, from the
+one reader of `release.toml` that factory-definition's Part 5 builds, once the
+city has a `factory` link and where the city has a rig for the factory. The card
+shows one block:
 
 ```text
-Live      level    metal-1 · seed · pages · factory
-          behind   weforge-infra on metal-1: 3 merges since Mon 21 Dec
-                     change-path part 1 · liaison-record · 1 other
-                   weforge-explorer on seed: 1 merge since today 09:10Z
-          pending  babbie: installed, and runs at its next restart
-          unread   reference-1: no answer in 10 s
+Live      level    host-a · web · factory
+          behind   weforge-infra on host-c: up to 3 merges, since Mon 21 Dec
+          pending  cache: installed, and runs at its next restart
+          unread   host-b
 ```
 
-A merge is named by its change and part, found by the merged commit that a
-part's close records, and counted where none matches. `gc weforge-method
-capacity --live` prints the block whole, with each merge's subject. It is the one
-read of the epic's brief, for a session in any repository.
+`gc weforge-method capacity --live` prints it whole, with the subject of each
+merge that is counted. It is the one read of the epic's brief, for a session in
+any repository.
 
+- **A commit is compared by ancestry.** One that `main` does not contain is
+  shown as `not on main`, and one the rig does not hold as `unknown`.
 - **It is a reading and does nothing.** It starts no deploy, opens no task, and
-  sends no mail. The act stays the Mayor's, by the decision of 2026-11-16.
-- **It never holds up the card.** The command has a bound of 20 seconds in all.
-  A line that cannot be read is shown as `unread`, never as level.
+  sends no mail.
+- **It never holds up the card.** The command has 20 seconds in all [unverified:
+  that three hosts answer in that time under load] and a bound on its output.
 - **Without the owner's line it shows the factory alone,** and without a rig for
-  the factory's repository it shows the installed version and compares nothing.
-  An adopter's factory looks nowhere for a newer version of itself.
-- **A client's product fits the same line.** A command that asks a web service
-  which commit it serves gives the same four fields.
+  the factory it shows the installed version and compares nothing. An adopter's
+  factory looks nowhere for a newer version of itself.
+- **A client's product fits the same lines.** A command that asks a web service
+  which commit it serves can print them.
 
-**What rests on it.** A deploy's task is closed on this reading: every place the
-task names runs a commit that contains what it carries. The reading takes the
-place of the checks by hand in `docs/delivery.md`'s Verification that ask which
-build is installed. A merge that has reached no machine and has no deploy task
-is shown here, where today nothing shows it.
+**What rests on it.** A deploy's task closes on two things: the deploy's own
+recorded outcome, which for a restart deploy is its confirmation, and this
+reading, in which each place the task names matches a commit that contains what
+the task carries. The second is by ancestry and never by the patterns. Together
+they replace the steps in `docs/delivery.md` that ask by hand which build is
+installed. A merge that no deploy task carries is shown on the card, where today
+nothing shows it.
 
-**The diary goes.** weforge-infra's `AGENTS.md` loses "Where the work stands".
-Each paragraph is read once before it goes. A rule or procedure still in force
-and held nowhere else moves to the operations guide. An act still owed becomes a
-bead. What was done is in the evidence files already. The section is replaced by
-the name of the command. The README and the guides lose each sentence that says
-whether something is deployed. In a plan or a bead, a delivery names its commit
-and what proved it, which is a record of that day and stays.
+**The diary goes.** weforge-infra's `AGENTS.md` loses the account of what is
+deployed, once the read has been seen right on every host it answers for. The
+section also holds a launch procedure that five other passages link to. That
+procedure moves first, to the operations guide under a heading of its own, and
+the links follow it. Each other paragraph is read once: a rule still in force
+and held nowhere else moves to the guide, an act still owed becomes a bead, and
+what was done is in the evidence files already. The README and the guides lose
+each sentence that says whether something is deployed. In a plan, a bead, or an
+evidence file, a delivery names its commit and what proved it. That is a record
+of its day and stays.
 
 ### 4. A merge restarts only what it changes
 
-**What restarts Babbie now.** Since 20 November, 34 commits on weforge-infra's
-`main` moved its pins. Twenty-four of them moved weforge-method. The cutover
-ends those. The next cause is one package. weforge-infra keeps all its Rust
-programs in one crate, and Babbie and five other guests each carry the whole of
-it, for one to four programs apiece. Its operations guide says what follows: any
-change to that crate restarts the public seed, its registry, and the site. It
-restarts Babbie and the Gazette as well. Of the 43 commits that changed the
-crate's source in the same month, 31 touched none of the modules that hold
-Babbie's own programs.
+**What restarts Babbie now.** From 20 November to 22 December, 34 commits on
+weforge-infra's `main` changed its lock, and 24 of them moved weforge-method's
+pin. The cutover ends those. The next cause is one package. weforge-infra keeps
+nearly all its own programs in one crate, and Babbie and five other running
+guests each carry the whole of it, for one to four programs apiece. Its guide
+says what follows: any change there restarts the public seed. It restarts Babbie
+and the Gazette's guest too. In the same month 43 commits changed the crate's
+source.
 
 **Each machine carries its own.** The crate is divided so that a machine's
-system holds only the programs it runs:
+system holds only the programs it runs, and each package is built from its own
+sources, its own tests, and the shared library's. The programs no machine
+carries, the operator's command among them, are a package apart. Two of the
+guests' programs are packages of their own today, made so for this reason, and
+are the pattern. Three things follow:
 
-| Machine | Its programs |
-| --- | --- |
-| Babbie | the mirrors' program, the second node's two, the restart deploy |
-| `seed` | the publisher |
-| `pages` | the Pages poller |
-| `releases` | the two release stages |
-| `custodian` | the custodian |
-| `gazette` | the follower and the compute client |
-| `compute-1` | the compute shell |
-| No machine | the operator's `ops` command and the deploy guard |
+- A change to one program restarts the machines that run it. A change to the
+  shared library, the lock, or the toolchain still reaches them all.
+- A check proves what a commit touched, and no more.
+- Two programs that speak one protocol share it as a library with its tests, and
+  are still two packages.
 
-What several share, such as the running of child processes and SSH, is a library
-they each build in, and a change to it still reaches them all. The compute client
-and shell speak one protocol, so they stay together. Two guests' programs are
-packages of their own today, made so for this very reason, and are the pattern.
+**No file at a protected path moves, and none is added that the check should
+cover.** change-path's check knows those files by their paths, and its
+confirmation is compared with the installed one. The rest of the crate moves
+around them [unverified: that it can]. If it cannot, the part is a protected
+change and its deploy is a workstation's.
 
-- **A machine's package takes only its own sources and tests.** A check then
-  proves only what a commit touched.
-- **No file at a protected path moves.** change-path's check knows those files
-  by their paths, and moving one would need the operator's hand. The rest of the
-  crate moves around them.
-- **The commit leaves the package.** The `ops` command is built with the commit
-  inside it, so every commit rebuilds the crate and runs its whole suite again,
-  for `tests/run` and for each deploy. The launcher gives the commit to the
-  command when it runs. A commit that touches none of its sources then builds
-  nothing.
+**The commit leaves the package.** The operator's command is built with the
+commit inside it, so every commit rebuilds the crate and runs its whole suite
+again, for the checks and for each deploy. The launcher gives the commit to the
+command when it runs, and `version` prints it as before. The package's own check
+of that line changes with it.
 
 **What is left that restarts Babbie:** a move of nixpkgs or of the operator's
-configuration, a change to Babbie's own modules, and one to its own programs.
-Each is about Babbie, and the restart deploy carries it.
+configuration, a change to Babbie's own modules, and one to its own programs or
+to what they share. The restart deploy carries it.
 
-**The Gazette's day.** The operations guide's rule stands: no deploy that
-changes the Gazette's guest runs from 00:00Z to about 01:45Z. After the division
-far fewer do.
+**The Gazette's day.** The guide's rule stands: no deploy that changes the
+Gazette's guest runs from 00:00Z to about 01:45Z. After the division far fewer
+do.
 
 **Why no guest gets a deploy of its own.** microvm.nix has a form in which a
 host installs a guest once and the guest is updated apart from it. It was
 weighed for the seed first. It would let a fix reach one guest while a change to
 Babbie waits. It would also bring a second way to activate and to roll back, a
-host and guests at different revisions where the host's shares and units are
-made from the guest's own declaration, and a change to the deploy guard, which
-is protected. What it would save shrinks twice before it could be built: a
-restart deploy no longer waits for the operator, and after the cutover and the
-division few merges change Babbie. Rolling back one guest needs none of it:
+host and its guests at different revisions although the host's shares and units
+are made from the guest's own declaration, and a change to the protected deploy
+guard. What it would save shrinks twice before it could be built: a restart
+deploy no longer waits for the operator, and after the cutover and the division
+few merges change Babbie. Rolling back one guest needs none of it, since
 reverting its change on `main` and deploying restarts that guest alone.
 
 One case remains. While a change to a protected path waits for the operator's
 workstation, every restart deploy is refused, and a fix for another guest waits
-too if `main` also holds anything that changes Babbie. The Live
-block shows it. If two fixes for another guest have waited so within the two
-months after the division is deployed, the Mayor files the seed's own deploy as
-a change, with those two as its evidence. A dated check holds this.
+too if `main` also holds anything that changes Babbie. The Live block shows it.
+If it is seen to recur after the division, that is the reason to open the seed's
+own deploy as a change.
 
 A lighter form was weighed as well: install Babbie's new system with every
-deploy and restart Babbie apart from it. It uses what microvm.nix has. But a
-crash of Babbie or a reboot of the host would then start a system that no
-confirmation watches, which is the protection change-path was built to give.
+deploy, and restart Babbie apart from it. A crash of Babbie or a reboot of the
+host would then start a system that no confirmation watches, which is the
+protection change-path was built to give.
 
 ### 5. A change to the city shows its effect
 
@@ -408,119 +439,141 @@ confirmation watches, which is the protection change-path was built to give.
 city as a revision of its files would make it. It is a verb of the program that
 already reads the city's settings, and it changes nothing.
 
-1. **Two scratch copies** of the city, in the form the upgrade already makes for
-   its check: one of the running checkout's commit and one of the revision, the
-   checkout's `HEAD` by default. Each is read with the Gas City its own files
-   name, so the same command compares two versions of the factory
-   (`--factory <path>`).
-2. **What it alters.** Gas City resolves each copy (`gc config show`). The two
-   results are compared key by key and printed in the city's own terms, one line
-   each: which agent, provider, order, or session, which key, from what, to what.
-   A value whose key names a file is compared by the file's content and shown as
-   `changed`. Where a value differs that comes from a pack the city holds
-   privately, the line names the key and not the value.
-3. **Whom it would restart.** Gas City restarts an open session when what
-   defines it differs from what it started with. The command lists the city's
-   open sessions whose agent, provider, or named files differ. It passes over a
-   key only where a test against the pinned Gas City shows that the key moves no
-   session. So the list may name a session that would have stayed, and never
-   leaves out one that would go. A session whose agent the revision removes is
-   listed apart, since no form of reload keeps it.
+1. **Two scratch copies** of the city, in the form the upgrade makes for its own
+   check: one of the running checkout's commit and one of the revision, by
+   default the `HEAD` it is run from. `--factory <path>` gives the second copy
+   another installed factory, for a cutover or an upgrade.
+2. **What it alters.** Gas City resolves each copy (`gc config show`)
+   [unverified: that two copies of the same files give the same output but for
+   their own paths]. The two are compared key by key and printed one line each:
+   which agent, provider, order, or named session, which key, from what, to
+   what. A key that names a file is compared by the file's content and shown as
+   `changed`. Where a value comes from a pack the city holds privately, the line
+   names the key and not the value.
+3. **Whom it may restart.** It lists the city's open sessions in four groups:
+   - *affected*: the session's agent, provider, or a file it is made from
+     differs between the copies;
+   - *removed*: its agent or its named session is gone, which no form of reload
+     keeps;
+   - *already due*: Gas City has marked it as differing from an earlier change
+     and waiting to restart;
+   - *unknown*: it carries settings of its own that the copies do not show, or
+     cannot be matched to an agent.
 
 ```text
-alters    agent weforge-method.hand · model: <a> → <b>
-          order benchmark · env WEFORGE_BENCHMARK: on → off
-restarts  on a plain reload: 6 open sessions (5 hands, liaison)
-          on a soft reload: none; each takes the change at its next start
-removes   nothing
+alters    agent hand · model: <a> → <b>
+          order benchmark · env BENCHMARK: on → off
+affected  6 open sessions: 5 hands, liaison
+due       none
+removed   none
+unknown   1: mayor, which has settings of its own
 ```
 
+**It is a reading and not a forecast.** Gas City decides a restart inside its
+controller. It compares what a session would be started with now, that session's
+own overrides included, with a hash kept from when it was started, and then
+weighs whether the session is attached or busy. Two configurations cannot show
+all of that. So the command names whom a change touches, leans toward naming one
+too many, and says what it cannot know. Gas City's `gc start --dry-run` does not
+answer it either, since it lists what a city would start. The exact answer is
+the controller's to give, and the city asks upstream for it: a preview of a
+reload that names the sessions it would restart. When Gas City has one, the
+command prints that and drops its own list.
+
 **Where it is used.** The pack's text for the Mayor gains one short rule. A
-proposal that changes a city's own files carries the command's output, and says
-which decision it carries out. The one who merges reads it. The liaison can put
+proposal that changes a city's own files carries the command's output and says
+which decision it carries out. Whoever merges it reads both. The liaison can put
 it to an owner in a sentence, which is what serves a client.
 
-**It lands softly.** Gas City has a reload that keeps every open session on the
-configuration it started with (`gc reload --soft`), and the pack's own tools use
-it. The rule makes it the way a city's change lands: merge, bring the running
-checkout level, and reload softly at once. A change meant for a session that is
-open reaches it at its next start, or by a handoff the Mayor asks for. Sessions
-that would be removed finish first.
+**It lands softly.** Gas City has a reload that keeps open sessions on the
+configuration they started with (`gc reload --soft`), and the pack's own tools
+use it. The rule for a city's change is then:
 
-Gas City also watches the city's files and reloads by itself when they change.
-Whether the soft reload always wins that race is [unverified], and a scratch
-city settles it before the rule is written. If it does not, the open sessions
-are pinned before the checkout moves and unpinned after the reload, as
-factory-definition's cutover does.
+1. Let a session that would be removed finish first.
+2. Pin the affected configured named sessions, such as the Mayor and the
+   liaison. Gas City does not restart a pinned one for a changed configuration.
+3. Merge, bring the running checkout level, and ask for the soft reload at once.
+4. Read its answer, which counts the sessions it accepted and names those it
+   could not, and read that the affected ones still run. Unpin.
 
-**Why not Gas City's own preview.** `gc start --dry-run` lists what a city would
-start. In a scratch copy there are no open sessions to compare with, so it
-cannot say who would restart.
+A change meant for an open session reaches it at its next start, or by a handoff
+the Mayor asks for.
+
+**One gap stays, and is said.** Gas City watches the city's files and may start
+a reload of its own before the soft one is asked for. Its source orders the two
+in no way. A hand that such a reload reaches can be restarted. A soft reload
+that comes in time cancels a restart already queued. The pin covers named
+sessions and not hands. A hand restarted so begins again from its bead's notes,
+which is what they are for. Where the affected hands' work should not be
+interrupted at all, the Mayor lands the change when they have finished a step
+and said so. The city asks upstream for a way to have a watched change accepted
+softly, and carries no patch for it.
 
 ### 6. What was weighed and left
 
 | Thing | Why it is left |
 | --- | --- |
-| Each guest as its own deploy | Section 4, with what would reopen it |
-| A clock for the base's updates | It is about what has not been merged, not about what has. nixpkgs is locked at 12 October, and moving it is a task of its own that waits on nothing here. The Mayor is told in the closing mail |
+| Each guest as its own deploy | Section 4 |
+| A clock for the base's updates | It is about what has not been merged. nixpkgs is locked at 12 October, and moving it is a task of its own that waits on nothing here. The closing mail tells the Mayor |
 | The Explorer following its trunk | Its pin moved three times in two months. weforge-commons ADR 0002 says what it needs before it may follow, and the Live block shows its lag meanwhile |
 | The Hub's services following theirs | The Hub is held as it stands |
-| Keeping `main`'s passing check results in `metal-1`'s store | It shortens a check and needs disk that is not granted yet. The commit leaving the package takes most of the same cost away |
-| A mail or an order that tells of merged work not running | The card is read at every briefing. An order would add to a controller already over its line |
+| Keeping `main`'s passing check results on the build host | It needs disk that is not granted yet. The commit leaving the package takes much of the same cost away |
+| Naming the change and part of each merge on the card | A commit's subject says enough, and closes record their merge in more than one form |
+| A mail or an order that tells of merged work not running | The card is read at every briefing, and the controller is already over its line |
 
 ### 7. Beside the changes in flight
 
-- **change-path** (Part 1 merges and deploys first). The stamp is added to the
-  profile that its engine activates, and the engine treats the profile as one
-  store path. Its base and its check are untouched.
-- **factory-definition** (building). Section 1. The settings file's `[live]`
-  table is one more table of the loader that its Part 3 builds. Its Part 5
-  takes the deploy stage off the card. The Live block is not that stage: it
-  belongs to no change's phases, and it uses no word for a deploy.
+- **change-path** (merged, and deployed with the next restart batch). The stamp
+  is one more file in the profile its engine activates. Its base and its check
+  are untouched.
+- **factory-definition** (building). Section 1. The `[live]` table is one more
+  table of the loader its Part 3 builds, and the factory's row uses the reader
+  its Part 5 builds. That part also takes the deploy stage off the card. The
+  Live block is not that stage: it belongs to no change's phases, and it uses no
+  word for a deploy.
 - **workflow-deep-dive** (planned). Its Part 1 rewrites the head of the card and
   owns it. The Live block stands below, beside `Running` and `Machine`, and
   changes nothing in `Next`. Its queue offers a deploy once what the task
-  delivers has merged. This reading says when that task may close.
+  delivers has merged. Section 3 says when that task may close.
 - **lost-wakeup-alarm** (approved). A deploy task that waits names its wait by
   that change's record. Nothing is added to it.
-- **city-home** (approved). A city's name outlives its machine, and `reference-1`
-  will hold the first private city. A place in the stamp is a machine or a guest
-  and never a city. The factory a hosted city runs is stated by that city's own
-  profile and read on its own card. WeForge's read of `reference-1` shows the
-  machine alone. When the main city leaves Babbie, the reading key goes to the
-  city's new guest, by the declaration that admits it.
-- **factory-machine.** The door takes the deploys and gives no session a way to
-  read a stamp. The fixed reading stays outside the door, since it holds no
-  right to change anything.
+- **city-home** (approved). A city's name outlives its machine. A place in the
+  stamp is a machine or a guest, and never a city. The factory a hosted city
+  runs is stated by that city's own profile and read on its own card. When the
+  main city moves to a guest of its own, whoever plans that move declares the
+  reading for the new guest and proves it there. Until then the block reads
+  `unread`, and nothing else depends on it.
+- **factory-machine.** The door gives a session no way to read a stamp. The
+  fixed reading stays outside it and holds no right to change anything.
 
 ## Tests
 
 - **The stamp**: a host with guests and one without; a checkout with changes; a
-  commit that edits a document alone gives the same system and a new stamp; an
-  activation and a rollback, in the VM test change-path adds, each read back
-  with its own revision.
-- **The machines' read**: a host booted into an earlier generation; a guest that
-  runs an earlier system than the one installed; two generations with the same
-  system; a system no generation holds; the key given any other word; a host
-  that does not answer.
-- **The patterns**: for each top-level path of weforge-infra, the places it is
-  counted against. A new top-level path is counted against every place.
-- **The Live block**: level, behind, pending, `follows`, `unstamped`, and
-  unread; a commit the rig does not hold; a merge that a part's close names and
-  one that none does; no `[live]` table; no rig for the factory; a command that
-  fails, that hangs, and that prints too much.
-- **The division**: each machine's closure holds its own programs and no other
-  machine's; a change to one program's source leaves every other machine's
-  system the same, by comparing evaluated systems; two commits with the same
-  sources give one `ops` package.
+  commit that edits a document alone, which gives the same system and another
+  stamp. In the VM test change-path adds, its engine activates a profile that
+  holds the file, and the read is taken during the confirmation, after it, and
+  after a rollback.
+- **The machines' read**: two generations with the same system; an earlier
+  generation chosen by hand; a deploy for the next boot; a guest whose restart
+  failed; a guest that restarted by itself; a new runner for the same system; a
+  system no generation holds; a guest that is down; a host that does not answer;
+  and any other request, which still gets the reading of today.
+- **The patterns**: each top-level path of weforge-infra, and the places it is
+  counted against. A new one is counted against every place.
+- **The Live block**: each state; a commit not on `main` and one the rig lacks;
+  a declared place with no line; no `[live]` table; no rig for the factory; a
+  command that fails, that hangs, and that prints too much.
+- **The division**, by comparing evaluated systems: a change to one program
+  alone, to the shared library, to a test's file, and to the revision alone,
+  each with the machines it reaches. The operator's `version` line is unchanged.
 - **The effect**: an agent's model, a provider's option, an order's setting, a
-  prompt's text, a removed agent, and a change of comment alone; a private
-  pack's value not printed. For each kind of change, the list is compared with
-  the sessions that a real controller restarts in a scratch city: it holds every
-  one of them.
-- **The soft landing**: in a scratch city, a change to each of the city's files
-  followed at once by the soft reload, repeated, with the open sessions the same
-  processes afterwards.
+  prompt's text, a removed agent, a removed named session, and a comment alone;
+  a session with settings of its own; one already due; a private value not
+  printed. In a scratch city, sessions that a real controller restarts are
+  compared with the list, and one that is missing from it is a fault to mend.
+- **The soft landing**, in a scratch city: the four steps, for a change to each
+  of the city's files, with what the reload answered and which sessions kept
+  their processes. This shows what happens and not that the race is won.
 
 No test holds the wording of a line, a document, or a prompt, the list of
 WeForge's machines, or a count of programs.
@@ -535,120 +588,145 @@ WeForge's machines, or a count of programs.
   > written down by hand, in a diary, a bead, or a mail, sessions acted on lines
   > that had gone stale.
   >
-  > *Decision.* What a WeForge machine, guest, or installed factory runs states
-  > the full commit it was activated from, in the thing that is activated, so
-  > that an activation or a rollback carries it. Whoever wants to know reads it
-  > there and compares it with canonical `main`. No current document, prompt, or
+  > *Decision.* What a WeForge machine, guest, or installed factory runs carries
+  > the full commit it was made from, in the thing that is activated, so that an
+  > activation or a rollback carries it. Whoever wants to know reads it there
+  > and compares it with canonical `main`. No current document, prompt, or
   > instruction states what is deployed. A dated record of a delivery is history
   > and may.
   >
-  > *Consequences.* A deploy is done when the reading shows its commit. A new
-  > kind of machine or service states its revision before it is relied on.
-  > NixOS's own field for this is not used on WeForge's hosts, because it makes
-  > every commit a new system.
+  > *Consequences.* A deploy is done when its own outcome is recorded and the
+  > reading shows its commit. A new kind of machine or service carries its
+  > revision before it is relied on. NixOS's own field for this is not used on
+  > WeForge's hosts, because it makes every commit a new system.
 
 - **weforge-method**: factory-definition's design and plan (section 1). ADR
-  0026, on the card, gains a dated note for the Live block. `docs/delivery.md`'s
-  Verification names the reading. `docs/upstream/departures.md` records the
-  effect command, with what would retire it: a preview in Gas City that names
-  the open sessions a reload would restart.
-- **weforge-infra**: change-path's design (section 1); `docs/operations.md` for
-  the stamp, the reading, and which machine carries which program; `AGENTS.md`
-  and the README (section 3).
+  0026, on the card, gains a dated note for the Live block. `docs/delivery.md`
+  names the reading. `docs/upstream/departures.md` records the effect command's
+  own list, with the preview that would retire it, and the two requests to
+  upstream are filed.
+- **weforge-infra**: change-path's design (section 1), its guides, `AGENTS.md`,
+  and the README (sections 2 to 4). The plan's part in that repository holds the
+  list of readers: the diary's inbound links, both launchers and the package's
+  own check of `version`, every declaration that takes the crate, among them a
+  guest that is declared and not deployed, and the existing reading's callers
+  and test.
 
 ## The parts, in order
 
-A part merges by itself, and "delivered" means that what it changes runs where it
-is used.
+"Delivered" means that what the part changes runs where it is used.
 
 1. **weforge-method, factory-definition's design and plan amended.** For a hand.
-   Section 1's four points, and the Mayor carries them into the tasks already
-   made from that plan. *Waits on:* nothing.
+   *Waits on:* nothing.
 2. **weforge-commons, the record.** For a hand. *Waits on:* nothing.
-3. **weforge-infra, the stamp and the standing.** The file in each host's
-   profile, the reading's second word on three hosts, `--standing`, change-path's
-   note, the guides, and the diary's end. *Waits on:* change-path's Part 1
-   deployed. *Deploys:* `metal-1`, `compute-1`, and `reference-1`, whose own
-   changes in flight say when it may be deployed. The part changes no guest.
-4. **weforge-infra, each machine its own programs.** *Waits on:* Part 3 merged.
+3. **weforge-infra, the stamp and the standing.** The file in every host's
+   profile, the reading's second word on `metal-1`, `--standing`, and
+   change-path's note. *Waits on:* change-path's Part 1 deployed. *Deploys:* each
+   host's next one gives it its stamp, and `metal-1`'s is made for this part. The
+   part changes no guest.
+4. **weforge-infra, the diary's end.** For a hand. *Waits on:* Part 3 deployed on
+   `metal-1` and its read seen right there after a deploy.
+5. **weforge-infra, the reading on the other two hosts.** Small, and optional:
+   without it they read `unread`. *Waits on:* Part 3 merged, and the liaison's
+   word on question 3 below. *Deploys:* those hosts, when their own changes in
+   flight allow.
+6. **weforge-infra, each machine its own programs.** *Waits on:* Part 3 merged.
    *Deploy:* `metal-1`, by the restart deploy, outside the Gazette's hours. It
    restarts every guest that carried the crate, once.
-5. **weforge-method, the Live block.** *Waits on:* factory-definition's Part 3
-   and workflow-deep-dive's Part 1, each merged, and Part 3 merged for the
-   lines' form.
-6. **The city, its `[live]` line.** For a hand. *Waits on:* Parts 3 and 5
-   delivered, since a program refuses a table it does not know.
-7. **weforge-method, the effect of a change to the city.** The scratch city's
-   answer on the race comes first. *Waits on:* factory-definition's Part 5
-   merged, whose scratch copies it uses.
+7. **weforge-method, the Live block.** *Waits on:* factory-definition's Part 3
+   and workflow-deep-dive's Part 1, each merged, and Part 3 merged for the lines'
+   form. The factory's row comes with factory-definition's Part 5, whichever
+   lands second adding it.
+8. **The city, its `[live]` line.** For a hand. *Waits on:* Part 3 delivered, and
+   Part 7 delivered with one more delivery after it, so that the system or
+   profile a rollback returns to also knows the table. A program that does not
+   know a table in the settings file turns every autonomy setting off.
+9. **weforge-method, the effect of a change to the city.** *Waits on:*
+   factory-definition's Part 5 merged, whose scratch copies it uses.
 
-No part of the private city's road waits on any of these. Where Part 5 or 7
-would touch a file that a part of factory-definition is changing, that part goes
-first.
+No part of the private city's road waits on any of these. Where a part here
+would touch a file that a part of factory-definition is changing, that one goes
+first. The Mayor runs or charges each deploy as its own task.
 
 ## Completion
 
-- Every host of WeForge's states its revision, and the reading has been seen
-  right after a deploy and after the next one.
-- weforge-infra's `AGENTS.md` holds no account of what is deployed, and no
-  current document says it.
+- Every host of WeForge carries a stamp, and the reading of `metal-1` and its
+  guests has been seen right after a deploy, after the next one, and after a
+  rollback in the VM test.
+- weforge-infra's `AGENTS.md` holds no account of what is deployed, no current
+  document says it, and every link to the moved procedure works.
 - A merge to one guest's program has gone live with no other guest restarted.
 - The card has shown a merge that did not run yet, and then level, with no hand
   between the deploy and the change of the line.
-- A change to the city's files has landed with its effect in its proposal, and
-  the sessions open before it were the same processes after it.
+- A change to the city's files has landed by the four steps with its effect in
+  its proposal, and what became of each affected session is recorded.
 - factory-definition's plan and change-path's design each name the other as
   section 1 says.
 
-One figure is read afterwards and is no condition: for the month after Part 4's
-deploy, how often Babbie restarted, for what, and how often by the operator's
-hand. The stamps of the kept generations and the restart deploy's journal give
-it, against the 24 moves of weforge-method's pin counted here.
+## The outside review
+
+`gpt-6.2-sol`, by the run's own record, read the sources above at their commits.
+Each finding was checked against the files before it was answered.
+
+| Finding | Resolution |
+| --- | --- |
+| 1, blocking: the restart deploy's confirmation names a supervisor the cutover retires | Taken. Filed at once as change-path's to mend, with a gate before the cutover (section 1, point 1) |
+| 2, blocking: a matching system does not prove an activation | Taken. The stamp names its system, the claim is narrowed to a match, `pending` is told apart, and a deploy closes on its own outcome as well |
+| 3, blocking: a guest's kernel line shows what it booted, not its runner | Taken: the claim says so, a differing runner reads as pending, and a guest that is down or came back by itself is tested |
+| 4, blocking: two configurations cannot list every session that restarts | Taken: the command names who is affected, due, removed, and unknown, and no longer claims to be complete. The exact answer is asked of upstream |
+| 5, blocking: nothing orders the soft reload before the watcher's | Taken: the claim is withdrawn, the landing has four steps that end in a check, and the gap is stated |
+| 6: what the Live block can prove | Taken, except the patterns. They stay as an estimate that closes nothing, since without them a machine that seldom changes always reads as behind. The example's `tests` pattern reaches only the top-level directory and not the crate's own tests |
+| 7: a consumer missing, and the counts | Taken: the inventory moves to the plan, the protocol's two programs are two packages, and the count with no stated query is dropped |
+| 8: missed readers of the diary and the package | Taken: sections 3 and 4, and the records |
+| 9: a reading of the operator's decision in settled language | Taken: section 1 says whose reading it is, and so will both records |
+| 10: the interval after Part 5 has no owned order | Taken: section 1, point 2 |
+| 11: a second reader of the release file, a rollback past `[live]`, and the reading after a move | Taken: one reader, one more delivery before the line, and an owner for the move |
+| 12: choices missing from the list, and the lock's two rules | Taken |
+| 13: over-built | Taken for the merge's names, the counted trigger, the figure read afterwards, and the remote reading, which is now optional. The patterns stay, as above |
+| 14, blocking: public text | Taken in part. Examples use made-up places, and the programs of each guest, the arrangement of keys, and the protected files are gone, as are the operator's quoted words. Host names, commands, and commits that weforge-method's and weforge-commons' public documents already carry stay, since both method and records need them. The library record's place stays, since the library's rule asks a spec to name it, and it names no book |
 
 ## Answered from silence
 
 The designer made each. Those marked **the operator's** are ones they would have
 answered.
 
-1. **The operator's. Decision 2 of 2026-12-20 is read as the bridge's**, in
-   force until factory-definition's cutover. *Reason:* the question put to them
-   did not name the definition, which they had approved for this very purpose.
-   At the cutover one road replaces another and none is added.
+1. **The operator's. Decision 2 of 2026-12-20 is read as holding until
+   factory-definition's cutover.** *Reason:* section 1.
 2. **The operator's. The Live block is in the product, and only an owner's line
    gives it more than the factory itself.** *Reason:* a client needs it as much
-   as this city. It reads and never acts, so the decision that a released
-   factory knows no deploy stands.
-3. **The operator's. The reading key Babbie holds is admitted on `compute-1` and
-   `reference-1` too**, for the one fixed word. *Reason:* the alternative is to
-   read with the controller's key, which can change those machines and which is
-   to leave the sessions' reach.
+   as this city. It reads and never acts, so a released factory still knows no
+   deploy.
+3. **The operator's. The fixed reading is also allowed on WeForge's two rented
+   hosts, for the one word `standing`.** *Reason:* a session would otherwise ask
+   them with a key that can change them.
 4. **The stamp is in the deployed profile, against NixOS's convention.**
-   *Reason:* the convention's field makes every commit a new system.
+   *Reason:* section 2.
 5. **change-path's base is not the stamp.** *Reason:* it lags by design.
-6. **A guest's revision is the newest that asks for the system it runs**, not
-   the one it was started under. *Reason:* the question is whether it runs what
-   `main` asks.
-7. **Merges are matched to places by path**, and may be counted where they
-   change nothing. *Reason:* the exact answer needs an evaluation of every
-   machine, which takes minutes and memory the card cannot spend. A deploy
-   settles a false one at no cost.
-8. **The owner's line is a command.** *Reason:* only the owner's side knows its
+6. **What runs is named by the newest revision that asks for it.** *Reason:* the
+   question is whether a machine runs what `main` asks.
+7. **A deploy closes on its own outcome and on the reading**, which retires the
+   checks by hand. *Reason:* each covers what the other cannot see.
+8. **Merges are matched to places by path**, as an estimate. *Reason:* the exact
+   answer takes minutes and memory the card cannot spend.
+9. **The owner's line is a command.** *Reason:* only the owner's side knows its
    machines, and the pack then holds nothing of any host's.
-9. **No guest gets a deploy of its own, and two waits in two months reopen it.**
-   *Reason:* section 4. The number is a judgment: one wait may be chance.
-10. **The crate is divided by machine**, and shared code stays shared. *Reason:*
+10. **The diary is deleted and not shortened**, after the read is proven.
+    *Reason:* a short diary goes stale the same way.
+11. **The crate is divided by machine**, and shared code stays shared. *Reason:*
     a machine is what restarts.
-11. **The effect is a verb of the settings program**, built after the upgrade's
+12. **No guest gets a deploy of its own.** *Reason:* section 4.
+13. **The effect is a verb of the settings program**, built after the upgrade's
     scratch copy exists. *Reason:* built sooner, it would rest on the pin
     program, which is about to go.
-12. **The list of restarts may be too long and never too short.** *Reason:* Gas
-    City's own rule is internal to it and moves between versions. A session
-    named in vain costs a glance, and one left out costs its conversation.
-13. **A city's change lands softly by default.** *Reason:* a hand's
-    conversation is worth more than an hour's delay of a setting.
-14. **The timer's build waits for the host's one lock**, taken by the operator's
-    service. *Reason:* the lock is this host's, and the product knows none.
-15. **No alarm tells of merged work that does not run.** *Reason:* section 6.
+14. **Every proposal that changes a city's own files carries its effect.**
+    *Reason:* the reader who needs it most cannot tell when it is needed.
+15. **A city's change lands softly, and a hand may still be restarted.**
+    *Reason:* stopping the supervisor for each change would cost more than the
+    rare restart, and a hand's notes carry it over one.
+16. **The timer's build waits for the host's lock with no timeout**, in the
+    operator's own service. *Reason:* the lock is this host's, and a timeout
+    would turn a queue into a failure.
+17. **No alarm tells of merged work that does not run.** *Reason:* section 6.
 
 ## Non-goals
 
@@ -659,17 +737,16 @@ answered.
 - Deploying anything by itself. The one thing that goes live with no act is the
   factory, by the operator's own timer, as already approved.
 - The Hub's and the Explorer's own release and delivery.
-- Reading the store of a client's city, or what a client's factory runs.
+- What a client's factory runs.
 
 ## Constraints
 
 - No new program, session, store, order, or timer.
-- The Gazette's day, 00:00Z to about 01:45Z, is not crossed by a deploy that
-  restarts its guest.
+- No deploy that restarts the Gazette's guest crosses its day, 00:00Z to about
+  01:45Z.
 - What goes live without the operator's hand stays within their standing
   decision of 2026-11-16 and change-path's protected paths.
-- The reading holds no right to change a machine, and no output of it names an
-  address or a key.
+- The reading holds no right to change a machine, and prints no address or key.
 - Nothing from a private pack is printed into a proposal.
 - A merge changes no machine. Each deploy is its own task.
 - Nothing on the private city's road waits on this change.
@@ -682,18 +759,16 @@ library was read, and the private record holds the passages:
 `pentaxis93-library:
 citations/weforge-method/2026-12-22-merged-is-running-design.md`.
 
-- Deploying one service without the others is worth having as the default way
-  of releasing, and code they share is what most often prevents it (library
-  record, 1). The crate's division follows this, and is taken before any new
-  way to deploy, since a separate deploy of guests that still shared the crate
-  would gain little.
-- Running two versions side by side means fixing a fault twice and reasoning
-  about both (library record, 2). It weighed against guests at revisions of
+- Releasing one service without the others is worth having as the default, and
+  code they share is what often prevents it (library record, 1). So the crate is
+  divided before any new way to deploy is built.
+- Two versions kept side by side cost a fix made twice and a system harder to
+  reason about (library record, 2). It weighed against guests at revisions of
   their own.
 - A preview of what a change would create, alter, or destroy, posted with the
-  proposal, makes a configuration change something a reader can review (library
-  record, 3). The effect in the city's proposal follows it. The same comparison,
-  run against what is live, is how drift is found, and the Live block does so.
+  proposal, makes a configuration change something a reader can review, and the
+  same comparison made against what is live finds drift (library record, 3). The
+  effect and the Live block follow it.
 
 The record lists no corrections.
 
@@ -707,32 +782,26 @@ nothing waits.
    account?** You approved that installation on 2026-11-16, and the question put
    to you on the 20th did not mention it. Recommended: yes. The restart road
    then carries the programs for the weeks until the cutover, and afterwards
-   only changes to Babbie itself. Otherwise the cutover and the private city's
-   road would need a new design.
+   only changes to Babbie itself. Otherwise the cutover, and the private city
+   behind it, would need a new design.
 2. **May the factory we release show what is merged and does not run yet?** You
    decided that a released factory knows no deploy. Recommended: yes. It only
    reads, and it shows a client's machines only where the client names them.
-3. **May Babbie's read-only key be admitted on the two rented servers as well?**
-   It can ask one question there, which revision runs, and do nothing else.
-   Recommended: yes.
+3. **May the city's read-only look at `metal-1` be allowed on the two rented
+   servers as well?** It could ask one question there, which revision runs, and
+   do nothing else. Recommended: yes. Without it those two show as unread.
 
 ## Unverified repository claims (for the plan)
 
-- That Gas City's soft reload, asked for right after the city's files change,
-  always comes before the reload that Gas City's own file watcher starts.
-- That the account of the fixed reading can see each guest's kernel command line
-  on `metal-1` as it runs, as the reading's present use of the same process
-  files suggests.
-- That deploy-rs and change-path's engine accept one more file in the activated
-  profile, as their source suggests. change-path's VM test shows it.
-- That three hosts answer within the read's bound from Babbie under load.
-- That every close of a part records its merged commit, which
-  workflow-deep-dive's plan also checks.
-- That `gc config show` gives the same output twice for the same files in two
-  scratch copies, but for the copies' own paths.
+- That deploy-rs and change-path's engine pass over one more file in the
+  activated profile, as their source suggests.
+- That the fixed reading's account may see each guest's kernel command line on
+  `metal-1` as it runs, as its present use of the same process files suggests.
+- That three hosts answer within 20 seconds from Babbie under load.
 - That the crate can be divided with every file at a protected path left where
   it is.
-- That nothing but a person reads the commit that `ops version` prints.
+- That `gc config show` gives the same output for two scratch copies of the same
+  files, but for the copies' own paths.
 
 ## Mid-session asks
 
@@ -740,15 +809,12 @@ None
 
 ## Left to the plan
 
-- Where the shared library's line falls, crate by crate, and in how many steps
-  the division merges.
-- How the stamp is added to the profile, and how a host's `holds` is declared
-  beside each pin.
+- Where the shared library's line falls, and in how many steps the division
+  merges.
+- How a host's `holds` is declared beside each pin.
 - The exact path patterns, and where they are kept so that the layout and they
   change together.
-- The reading's form on a host with no guests.
-- Which of Gas City's keys move no session, found by trial.
+- Which of Gas City's keys concern no session and may be passed over, found by
+  trial.
 - How the Live block orders and shortens its lines when many merges wait.
 - What of the diary moves where, paragraph by paragraph.
-- How long the timer's service may wait for the lock before the next run, and
-  that two runs never both wait.

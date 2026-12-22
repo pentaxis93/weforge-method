@@ -451,7 +451,8 @@ brief can carry them.
   - `overrides.toml`: comments only, saying that what the owner sets here
     wins over WeForge's defaults and over the routes, that a role a route
     moves is set through `capacity.toml` and the route tool and never here,
-    that `[orders]` is WeForge's, and that integrations and autonomy are set
+    that the factory supplies `[orders]` defaults and a measured owner override
+    restates the full affected table, and that integrations and autonomy are set
     in `weforge.toml`, whose example is `factory/weforge.example.toml`.
   - `template-fragments/README.md`: one paragraph, saying that the city's
     own facts for the Mayor go in a file here that defines `city-facts`.
@@ -2409,8 +2410,9 @@ weforge-method route` renders from them, never in `overrides.toml`;
 for Remote Control on `weforge-method.mayor` and the liaison's on
 `weforge-method.liaison`, each patch naming its agent with its binding as
 Decisions "WeForge's defaults" says, the dog's model, and every other patch of
-today's `city.toml` that is neither the defaults' nor a route); no
-`[orders]`; `weforge.toml` with part 1's `[autonomy]` lines kept and the
+today's `city.toml` that is neither the defaults' nor a route); `[orders]`
+inherits the default table unless a measured override needs its own full
+table; `weforge.toml` with part 1's `[autonomy]` lines kept and the
 integrations from today's `[orders]` overrides and `.mcp.json` added
 (`[watchdog] city_ping` and `liaison_bound`, `[channel] escalation_ping`,
 `[wake] quiet` and `checks_key`); `template-fragments/city-facts.template.md`

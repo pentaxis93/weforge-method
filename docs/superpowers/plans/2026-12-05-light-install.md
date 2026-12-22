@@ -41,8 +41,8 @@ What the cut did to this plan:
   installer program's place, the release signers' file and the factory's own
   Radicle node unit are dropped.
 - **Part 4 is new and takes the place of the old Parts 4 and 8**: a city's
-  account declared on the host by factory-definition's machine module, and a
-  virtual machine's proof that two cities on one host are kept apart.
+  account declared on its machine by factory-definition's machine module,
+  one city to a machine, and a virtual machine's proof of that account.
 - **Part 5 is the old Part 9, narrowed** to its Tasks 9.1 and 9.4, now 5.1
   and 5.2: the idle factory's daily spend as the hosting's cost per city, and
   the README's and the delivery document's account of a hosted city.
@@ -55,6 +55,15 @@ What the cut did to this plan:
 - Upgrade verification goes to the release's signature check and the
   hosting work. The feature has no deploy of its own: standing a city up on
   the hosting is the milestone's act.
+
+**One city to a machine.** On 2026-12-22 the Mayor held the plan to the
+operator's layout of 2026-11-18, decided in the change `factory-machine` and
+stated in weforge-commons ADR 0045: one city runs to a machine, and a virtual
+machine counts as a machine, because Gas City runs several cities on one
+machine but does not yet keep them apart. So the boundary between clients is
+the machine. Part 4 declares one city on a machine and refuses a second, and
+its proof runs one city on one machine; a change to the layout is the
+operator's.
 
 The cut's two questions were answered by the liaison on its own judgment
 on 2026-12-21 at 21:08Z, with reasons on the change's epic; the operator
@@ -76,23 +85,24 @@ would undo:
   handover will read. The hosting's legal session may shape what the service
   promises.
 
-**Goal:** a city is stood up for a named person in an account of its own on
-WeForge's hosting, a NixOS machine that WeForge runs, by declaring it in the
-host's configuration through the factory's machine module: the account, its
-home, its lingering, its supervisor's port, the account contract applied,
-its git and Dolt identities, and a start at boot. Two such cities on one host
-each run in their own account, hold no administrator's right, and cannot read
-each other's home.
+**Goal:** a city is stood up for a named person on a machine of its own on
+WeForge's hosting, a NixOS machine that WeForge runs, a virtual machine
+counting as one, in an account of its own, by declaring it in the machine's
+configuration through the factory's machine module: the account, its home,
+its lingering, its supervisor's port, the account contract applied, its git
+and Dolt identities, and a start at boot. The machine declares one city and
+refuses a second; the city's account holds no administrator's right and
+cannot read another account's home.
 
 **Architecture:** the definition's account contract says, for every entry,
 what a city's account keeps when the city is removed from the hosting, and
 lists the supervisor's settings file that carries the account's port. The
 factory reaches Nix's tools from an account whose shell knows none, and
 ships one program, run as the account, that stops everything of a city's.
-factory-definition's machine module gains a declaration of a city: one
-attribute set per city, from which it makes the account and applies the
-contract. A `nixosTest` declares two cities on one machine and proves the
-boundary between them, the stop, and the start at boot.
+factory-definition's machine module gains a declaration of the machine's
+one city, from which it makes the account and applies the contract. A
+`nixosTest` declares a city on one machine beside an ordinary account and
+proves the account's boundary, the stop, and the start at boot.
 
 **Tech Stack:** Nix flakes, nixpkgs 26.05, NixOS modules and `nixosTest`;
 POSIX `sh` for the factory's scripts, checked by `shellcheck`; systemd user
@@ -153,21 +163,20 @@ Every dispatched task's brief includes these.
 Inputs the cut implies that no single task's tests exercise by themselves;
 each line's test is in the task named.
 
-1. **Two cities, two worlds.** An account of one city cannot list, read or
-   enter the other's home, and a `gc` run in one account answers from that
-   account's supervisor alone, never from the other's on its port (Task
-   4.3).
+1. **One city to a machine.** The module refuses a second city on the
+   machine at evaluation (Task 4.1), and the city's account cannot list,
+   read or enter another account's home, nor another its own (Task 4.3).
 2. **No administrator's right.** A city's account is in no administrator's
    group, has no rule of `sudo`, and `sudo -n true` fails as it (Task 4.3).
 3. **The module never undoes an upgrade.** A declaration applied again,
-   by a rebuild of the host, leaves a city's profile, its identities and its
+   by a rebuild of the machine, leaves a city's profile, its identities and its
    port as the account last set them (Tasks 4.1 and 4.3).
-4. **The stop is the city's alone.** Stopping one city ends its supervisor,
-   sessions, stores and tmux server, and nothing of the other city's (Tasks
-   3.3 and 4.3).
+4. **The stop is the city's alone.** Stopping the city ends its
+   supervisor, sessions, stores and tmux server, and nothing of another
+   account's (Tasks 3.3 and 4.3).
 5. **The contract says what the account holds.** The account's home holds
    what the manifest lists and the cities, and nothing else (Task 4.3).
-6. **At boot, by itself.** After the machine restarts, each declared city's
+6. **At boot, by itself.** After the machine restarts, the declared city's
    supervisor runs with nobody logged in (Task 4.3).
 
 ## Decisions this plan makes
@@ -193,12 +202,18 @@ every brief can carry them.
   command.
 - **The host's own declaration is weforge-infra's, and not a part of this
   plan.** Part 4 makes the module able to declare a city and proves it in a
-  virtual machine. Declaring the operator's city on WeForge's hosting, in
-  weforge-infra's configuration of that host, is standing a city up, which
-  is the milestone's act.
+  virtual machine. Declaring the operator's city on a machine of WeForge's
+  hosting, in weforge-infra's configuration of that machine, is standing a
+  city up, which is the milestone's act.
 
 ### The hosted account
 
+- **One city to a machine.** The module declares at most one city on a
+  machine, and refuses at evaluation a city beside an account that
+  `weforge.factory.accounts` gives the factory, naming the layout
+  (weforge-commons ADR 0045). The boundary between clients is the machine, a
+  virtual machine counting as one; within it, the city's account bounds what
+  its workers hold.
 - **A city's account is a system account the module declares**, named for
   the city, with its home at `/var/lib/weforge-factory/<name>`, mode 0700,
   its own group, the shell `bash` by store path, its password locked, in no
@@ -210,13 +225,11 @@ every brief can carry them.
   every entry. Removing a city from the hosting is the hosting work's, by
   hand until it is made a product, and reads the contract to know what it
   hands back and what it removes.
-- **Each city's supervisor has a port of its own**, written by the module in
-  `~/.gc/supervisor.toml` as `[supervisor]` with `port`, before the
-  account's first `gc` call. The declaration names the port; two cities
-  declared with one port are refused when the host's configuration is
-  evaluated. Without the file a `gc` in a second account answers from the
-  first account's supervisor on the usual port, which the trial saw
-  (Decisions, Gas City).
+- **The city's supervisor's port is the declaration's**, 8372, the usual
+  port, unless the declaration names another, written by the module in
+  `~/.gc/supervisor.toml` as `[supervisor]` with `port` before the account's
+  first `gc` call, so that the port the hosting reaches is the one it
+  declared (Decisions, Gas City).
 - **The identities name the city.** The module writes a git identity in
   `~/.gitconfig` and a Dolt identity in `~/.dolt/config_global.json`, each
   the declaration's name and address, only where none is set, so that a
@@ -236,9 +249,9 @@ every brief can carry them.
   on the usual port, 8372, which the trial saw.
 - **A held port makes the supervisor exit with 1, not 3**, so the unit's
   `RestartPreventExitStatus=3` stops nothing and the unit would retry every
-  five seconds. The module therefore refuses two cities on one port at
-  evaluation, and the proof reads `systemctl --user show -p NRestarts` for
-  a unit that keeps restarting.
+  five seconds. A port held by another program therefore shows as a unit
+  that keeps restarting, and the proof reads `systemctl --user show -p
+  NRestarts` for one.
 - **Stopping everything of a city's**: one interrupt signal to the unit's
   main process, `systemctl --user kill --signal=SIGINT --kill-whom=main
   weforge-factory.service`, sent once, which ends every city's sessions,
@@ -422,7 +435,7 @@ part waits on). Part 5 is a hand's, after Part 4 and the first hosted city.
 | 1 | weforge-commons | the record that amends ADRs 0019, 0033 and 0025 (done; since amended by weforge-commons ADR 0045) |
 | 2 | weforge-infra | `/releases/weforge-factory/` served, recorded and published (done) |
 | 3 | weforge-method | the hosted account: the definition's additions |
-| 4 | weforge-method | a city's account declared by the machine module, and the proof of two cities on one host |
+| 4 | weforge-method | a city's account declared by the machine module, one city to a machine, and its proof in a virtual machine |
 | 5 | weforge-method | the hosting's cost per city and the documents |
 
 ### Part 1: weforge-commons, the record
@@ -726,8 +739,8 @@ default branch `main`, rig `weforge-method` (prefix `wm`). Built by the
 dispatched path: one convoy over Tasks 3.1 to 3.3 in that order, slung when
 `factory-definition`'s part 5 is merged (What each part waits on).
 The definition was written for an account that a person or the machine
-module prepares by hand, one account to a machine. A host that runs a city
-for each of several people needs a few things more of it: a contract that
+module prepares by hand. A city on WeForge's hosting, on a machine of its
+own (weforge-commons ADR 0045), needs a few things more of it: a contract that
 says, for every entry, what a city's account keeps when the city is removed
 from the hosting, and that lists the file carrying the account's own port;
 Nix within the reach of an account whose shell knows nothing of Nix; and one
@@ -858,9 +871,9 @@ Commit: `Reach Nix from an account whose shell does not know it`.
 
 **Brief:**
 
-On a host with several cities, the one who runs the hosting must be able to
-stop one city whole without touching another, and a plain stop of the
-supervisor's unit leaves its sessions, stores and tmux server running by
+The one who runs the hosting must be able to stop a city whole without
+stopping its machine, for a repair, a removal or a handover, and a plain stop
+of the supervisor's unit leaves its sessions, stores and tmux server running by
 design (Decisions, Gas City). The factory ships the stop as one `sh` program,
 `libexec/weforge-stop`, run as the city's account, with the definition's `sh`
 by store path on its first line and every tool by the factory's `bin` or the
@@ -911,32 +924,33 @@ Commit: `Ship one program that stops everything of a city's account and nothing 
 - [ ] **Step 3: test and build**; expected: pass.
 - [ ] **Step 4: commit.**
 
-### Part 4: weforge-method, a city's account declared on the host
+### Part 4: weforge-method, a city's account declared on its machine
 
 Repository weforge-method, rig `weforge-method`, as part 3. Built by the
 dispatched path: one convoy over Tasks 4.1 to 4.3 in that order, slung once
 part 3 is merged. It takes the place of the old Parts 4 and 8: on WeForge's
-hosting, a NixOS machine, a city's account is declared in the host's
-configuration through the factory's machine module, not made by an
-installer, and what an installer's proof on four distributions was to show
+hosting, a city's machine is a NixOS machine, one city to a machine, and
+the city's account is declared in that machine's configuration through the
+factory's machine module, not made by an installer, and what an installer's proof on four distributions was to show
 is shown once, in a NixOS virtual machine, for the one system the hosting
 runs. The machine module is the factory's, so the part is weforge-method's;
-declaring a real city on WeForge's host is weforge-infra's and is the
-milestone's act, not this part's. The part is done when the module declares
+declaring a real city on a machine of WeForge's hosting is weforge-infra's
+and is the milestone's act, not this part's. The part is done when the module declares
 a city, the virtual machine's proof passes, and factory-definition's account
 check still passes.
 
 **Requirements**
 
-1. factory-definition's machine module declares a city for a named person:
-   a system account of its own with its home, lingering, its supervisor's
-   port, the account contract applied, git and Dolt identities, and a start
-   at boot, refusing two cities on one port, and never undoing what the
-   account changed since.
-2. A NixOS virtual machine with two cities declared shows that each runs in
-   its own account, holds no administrator's right, and cannot read the
-   other's home; that each `gc` answers from its own supervisor; that one
-   city's stop leaves the other running; and that both start at boot.
+1. factory-definition's machine module declares the machine's one city for
+   a named person: a system account of its own with its home, lingering, its
+   supervisor's port, the account contract applied, git and Dolt identities,
+   and a start at boot, refusing a second city on the machine, and never
+   undoing what the account changed since.
+2. A NixOS virtual machine with a city declared beside an ordinary account
+   shows that the city runs in its own account on its declared port, holds
+   no administrator's right, and cannot read the other account's home, nor
+   it the city's; that the city's stop leaves the other account's programs
+   running; and that the city starts at boot.
 
 #### Task 4.1: the module's declaration of a city
 
@@ -951,18 +965,19 @@ factory-definition's module, `nixosModules.default`, gives the factory to
 accounts that already exist, `weforge.factory.accounts = [ "<user>" ]`:
 the profile set only where it does not exist, the unit linked and enabled,
 lingering on, the factory's `bin` on that user's `PATH`. Keep that option as
-it is. Add a second, `weforge.factory.cities`, an attribute set of
-submodules, one for each city on the host, whose name is the account's:
+it is. Add a second, `weforge.factory.city`, the machine's one city, `null`
+by default, a submodule whose `name` is the account's:
 
 ```nix
-weforge.factory.cities.<name> = {
-  port = 18372;                 # the supervisor's port; required
+weforge.factory.city = {
+  name = "...";                 # the city's account; required
+  port = 8372;                  # the supervisor's port; 8372 unless named
   git = { name = "..."; email = "..."; };    # the city's git identity
   dolt = { name = "..."; email = "..."; };   # the city's Dolt identity
 };
 ```
 
-For each city the module:
+For the city the module:
 
 - declares `users.users.<name>` as a system account, `isSystemUser = true`,
   with `group = <name>` (declared too), `home =
@@ -975,9 +990,11 @@ For each city the module:
   `~/.gc/supervisor.toml` with `[supervisor]` and `port`, and the git and
   Dolt identities, each only where the file or the value is absent, so that
   a rebuild never replaces what the account changed;
-- adds an assertion that no two cities share a port, and none takes 8372,
-  the usual port, which a Gas City of an account the module did not declare
-  would take.
+- adds an assertion that `accounts` is empty when `city` is set, whose
+  message says that a machine runs one city and names weforge-commons ADR
+  0045, since an account given the factory runs a city of its own.
+
+The type itself holds one city, so a second cannot be declared beside it.
 
 The start at boot is the lingering and the unit's `WantedBy=default.target`
 that factory-definition's unit already has; the module adds nothing else for
@@ -985,14 +1002,15 @@ it.
 
 Unit-level tests evaluate the module without a machine: add
 `checks.x86_64-linux.module-eval`, which evaluates a NixOS configuration
-with two cities and asserts on the evaluated `users.users` (home, mode,
-shell, groups, linger), and evaluates one with two cities on one port and
-expects the assertion's message.
+with a city and asserts on the evaluated `users.users` (home, mode, shell,
+groups, linger) and on the port written, defaulted and named; and evaluates
+one with a city and an entry in `accounts` and expects the assertion's
+message.
 
 Verify: `nix build .#checks.x86_64-linux.module-eval .#account-check`, the
 second detached.
 
-Commit: `Declare a city's account on a host through the machine module`.
+Commit: `Declare a machine's one city and its account through the machine module`.
 
 - [ ] **Step 1: write the evaluation check**; expected: fail, no such option.
 - [ ] **Step 2: write the option and its acts.**
@@ -1008,7 +1026,7 @@ Commit: `Declare a city's account on a host through the machine module`.
 
 **Brief:**
 
-The module's activation runs at every rebuild of the host. Each of its acts
+The module's activation runs at every rebuild of the machine. Each of its acts
 for a city must be "see that this is so", true both before and after it,
 and must never undo what the account changed since: the profile set only
 where it does not exist (so that an upgrade the account made stands), the
@@ -1028,7 +1046,7 @@ Commit: `Make each of the module's acts for a city leave what the account change
 - [ ] **Step 3: run the check**; expected: pass.
 - [ ] **Step 4: commit.**
 
-#### Task 4.3: two cities on one host, proven in a virtual machine
+#### Task 4.3: a city on a machine of its own, proven in a virtual machine
 
 **Covers:** 2
 
@@ -1040,36 +1058,35 @@ Commit: `Make each of the module's acts for a city leave what the account change
 
 `packages.x86_64-linux.hosting-check`, a `nixosTest`, not an attribute of
 `checks`, run detached under the host's lock (Global Constraints). One
-machine, two cities declared by the module, `alpha` on port 18372 and
-`beta` on port 18373, and one ordinary account `visitor`. Each city's
-agents are given a stand-in command, as factory-definition's account check
-gives them. The harnesses are never logged in. The test:
+machine, the city `alpha` declared by the module on port 18372, so that the
+declared port is seen to be used, and one ordinary account `visitor`, which
+runs a long `sleep` of its own throughout. The city's agents are given a
+stand-in command, as factory-definition's account check gives them. The
+harnesses are never logged in. The test:
 
-- **Each in its own account**: both supervisors' units are active under
-  their own accounts with nobody logged in; `gc supervisor status` run as
-  each answers, and `ss -ltnp` shows each port held by a process of that
-  account's uid alone.
-- **Each `gc` answers from its own**: a city is made in each account as
-  factory-definition's Decisions "Making a city" say and registered;
-  `gc cities` (or the registry read) as `alpha` lists `alpha`'s city alone,
-  and as `beta` `beta`'s alone.
-- **No administrator's right**: as each city's account, `id -G` holds only
-  its own group; `sudo -n true` fails; and the administrator's `sudo -n -l
-  -U <name>` lists no rule.
+- **In its own account, on its port**: the supervisor's unit is active
+  under `alpha` with nobody logged in; `gc supervisor status` run as
+  `alpha` answers, and `ss -ltnp` shows port 18372 held by a process of
+  `alpha`'s uid alone and 8372 held by nothing.
+- **The city answers from its own**: a city is made in the account as
+  factory-definition's Decisions "Making a city" say and registered, and
+  `gc cities` (or the registry read) as `alpha` lists it.
+- **No administrator's right**: as `alpha`, `id -G` holds only its own
+  group; `sudo -n true` fails; and the administrator's `sudo -n -l -U
+  alpha` lists no rule.
 - **Neither reads the other's home**: as `alpha`, `ls`, `cat` of a file and
-  `cd` into `beta`'s home each fail with permission denied, and the same the
-  other way and as `visitor`.
-- **The contract and nothing else**: each home holds what the manifest
-  lists and the city, compared by listing (`find ~ -maxdepth 3`) against the
+  `cd` into `visitor`'s home each fail with permission denied, and the same
+  as `visitor` into `alpha`'s.
+- **The contract and nothing else**: the home holds what the manifest lists
+  and the city, compared by listing (`find ~ -maxdepth 3`) against the
   manifest's paths, as the account check compares.
-- **The stop is one city's**: `libexec/weforge-stop` run as `alpha` exits
-  0; afterwards nothing of `alpha`'s city runs, and `beta`'s supervisor,
-  city and tmux server do, unchanged; `systemctl --user show -p NRestarts`
-  of `beta`'s unit is 0. Then `alpha`'s unit is started and its city
-  answers again.
+- **The stop is the city's**: `libexec/weforge-stop` run as `alpha` exits
+  0; afterwards nothing of `alpha`'s city runs, and `visitor`'s `sleep`
+  does, unchanged. Then `alpha`'s unit is started, its city answers again,
+  and `systemctl --user show -p NRestarts` of the unit is 0.
 - **At boot, by itself**: the machine is restarted (`machine.shutdown()`,
-  `machine.start()`); both supervisors run with nobody logged in, and both
-  cities answer.
+  `machine.start()`); the supervisor runs with nobody logged in, and the
+  city answers.
 - **A rebuild leaves what the account changed**: as `alpha`, change the git
   identity and set the profile to another generation of the factory; switch
   the machine's configuration again; the identity and the profile are as
@@ -1081,7 +1098,7 @@ Verify: `nix build .#hosting-check`, detached, with its log under
 `/var/mnt/scratch/light-install/`, and the log's end recorded on the task's
 bead.
 
-Commit: `Prove two cities on one host in a virtual machine, each in its own account and apart`.
+Commit: `Prove a city on a machine of its own in a virtual machine, in its own account and apart`.
 
 - [ ] **Step 1: write the test.**
 - [ ] **Step 2: run it detached and read the log's end**; expected: pass.
@@ -1233,7 +1250,7 @@ build on, the hand takes it to the Mayor instead.
 The feature has no deploy of its own. Part 2's deploy, the factory's
 releases on the seed, was made before the cut. Standing a city up on
 WeForge's hosting, by declaring it in weforge-infra's configuration of the
-host and switching the host, is the private-city milestone's act, which the
+city's machine and switching that machine, is the private-city milestone's act, which the
 Mayor charges, and it uses this feature's module as Part 4 proves it.
 
 ## The completion condition, mapped
@@ -1243,8 +1260,8 @@ of 2026-12-21 left it.
 
 | Condition | Evidence |
 | --- | --- |
-| a city's account is declared on a NixOS host from the definition's machine module, with its home, lingering, port, the contract applied, git and Dolt identities, and a start at boot | Tasks 4.1 and 4.2 |
-| two cities on one host each run in their own account, hold no administrator's right, and cannot read each other's home | Task 4.3's `hosting-check`, its log's end on the task's bead |
+| a city's account is declared on a NixOS machine of its own from the definition's machine module, with its home, lingering, port, the contract applied, git and Dolt identities, and a start at boot | Tasks 4.1 and 4.2 |
+| a machine declares one city and refuses a second (Task 4.1's `module-eval`), and the city runs in its own account, holds no administrator's right, and cannot read another account's home | Task 4.3's `hosting-check`, its log's end on the task's bead |
 | the contract marks what a city's account keeps when the city is removed from the hosting; Nix is within reach; a city can be stopped whole | Tasks 3.1, 3.2 and 3.3 |
 | the hosting's cost per idle city is measured and with the liaison | Task 5.1 |
 | the README and the delivery document describe a hosted city as the first one stood up by hand showed it | Task 5.2, each claim listed with its evidence |

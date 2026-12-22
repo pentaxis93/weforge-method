@@ -36,8 +36,8 @@ than guessing.
 ## This city
 
 This city is at `{{ .CityRoot }}`; that path is the `<city>` of your WeForge
-role below. Its scope and prefix are `workspace_prefix` in
-`{{ .CityRoot }}/.gc/site.toml`. Its rigs are those `gc rig list` names.
+role below. Its scope and prefix are those `gc rig list` names for the city
+itself, marked HQ, and its rigs are the others it names.
 
 The `gc.mayor` skill describes Gas City's own planning flow; this city plans
 by the WeForge role below, so you do not load that skill, since its flow and

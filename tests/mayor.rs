@@ -73,9 +73,8 @@ fn the_prompt_takes_the_city_from_gas_city() {
     let prompt = read(PROMPT);
     for text in [
         "{{ .CityRoot }}",
-        "workspace_prefix",
-        ".gc/site.toml",
         "gc rig list",
+        "marked HQ",
         "templateFirst . \"city-facts\"",
         "templateFirst . \"weforge-methodology\"",
         "{{ template \"weforge-method-mayor\" . }}",
@@ -84,6 +83,8 @@ fn the_prompt_takes_the_city_from_gas_city() {
         assert!(prompt.contains(text), "the prompt lacks {text}");
     }
     assert!(!prompt.contains(".IssuePrefix"));
+    // A city fresh from the template has no prefix in its site.toml.
+    assert!(!prompt.contains("site.toml"));
     // The city's facts come before the methodology's line, and both before the
     // role's duties.
     let at = |text: &str| prompt.find(text).unwrap();

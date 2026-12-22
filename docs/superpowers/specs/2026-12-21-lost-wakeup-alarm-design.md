@@ -14,7 +14,13 @@ would have been theirs is marked so under Answered from silence. Reviewed on
 2026-12-21 by `gpt-6.2-sol` at high effort, in Codex (the run's record shows
 that model on every turn), read-only against the live repositories; its ten
 findings are answered under The outside review and the spec is revised to
-those answers, for the liaison's triage and approval.
+those answers, for the liaison's triage and approval. Approved by the liaison
+on 2026-12-22 (its mail of 00:06Z), read whole at 092f8949, with every
+finding's answer and every answer from silence standing and five changes,
+which are written into this text: restart notices are spent at their time,
+the operator's decision on the gates is recorded, `For the operator` states
+facts, the one-record condition carries its reason, and the completion
+records the sweep's run time.
 
 Sources read: weforge-method at 5ed9f3c3 (including
 `skills/derivation/SKILL.md`, the method followed here); weforge-commons at
@@ -77,8 +83,19 @@ or gone hands, stalled steps and parks. Three things are not covered:
   until the store is fixed under city-performance, and looked at again then
   (the operator's decision, in the same brief). The factory release has since
   been replaced as the route's milestone by the private city (the operator's
-  decision of 2026-12-21); whether this change still gates it is open (section
-  9).
+  decision of 2026-12-21).
+- **This change stays before the private city** (2026-12-21 23:14Z, in the
+  liaison's conversation, recorded by the liaison on the private city's epic).
+  Of the gates once set for the release, lost-wakeup-alarm and
+  workflow-deep-dive, the two that stop work from getting lost, stay before
+  the private city. native-patrol, native-pipeline and declared-wiring move to
+  stand before the first client's city. Reason, the operator's: those three
+  were made gates because handing the factory to other people with WeForge's
+  rebuilds of upstream's features would embarrass it, and the private city's
+  first user is the operator. The operator also learns from using their own
+  city before those designs settle. Cost accepted: some build work may be
+  redone later, on a city already in use. The operator chose the liaison's
+  recommended option.
 - **acknowledged-crossings follows** (2026-11-21, the same conversation; the
   brief on that change's epic). Every crossing acknowledged and every wait
   bounded comes after the release, in its first round of cleanups. Reason, the
@@ -140,8 +157,9 @@ or gone hands, stalled steps and parks. Three things are not covered:
   by the Mayor's mail of 2026-12-21 23:40Z; the liaison's, not the
   operator's). A wait is recorded in one place, the method's
   (`weforge.wait.*`, which `src/wait.rs` owns), and the design adds no other
-  wait record beside it. The mail gave no reason. This design adds no record:
-  it reads the records the stores already keep.
+  wait record beside it. Reason, the liaison's (its approval of 2026-12-22):
+  two records of one wait come to disagree, and each needs its own reader.
+  This design adds no record: it reads the records the stores already keep.
 
 ### The repository's ground
 
@@ -179,6 +197,9 @@ None: the operator was not in the chair.
    mail, which is public, holds only counts.
 6. **The hand's prompt and the Mayor's fragment say how a wait is recorded,** in
    the forms the sweep reads.
+7. **A restart notice is spent at the time it names.** The act that restarts
+   archives the notice's unread copies first, by Gas City's own archive filter,
+   so that a notice never becomes a letter.
 
 ## Design
 
@@ -468,6 +489,34 @@ marked read once it is handled, since its repeat is what keeps a standing
 condition in front of the Mayor. The fragment's rule for a dated check gains
 one clause: a deferred bead is watched only by its defer date.
 
+**A restart notice is spent at its time.** Most letters today are the
+Mayor's restart notices to sessions that the restart then closed. Without
+a change each restart would leave a new batch, told every six hours until
+cleared by hand. The notice goes out as one broadcast (`gc mail send --all
+--notify --from mayor -s "restart at <UTC>: <what restarts>"`), from the
+Mayor's fragment ("restart" under the liaison's section) and from
+`docs/delivery.md`'s host restart. Gas City gives a mail no expiry and a
+broadcast no mark of its own. It does give an archive by filter across every
+recipient, for advisory backlogs:
+
+```sh
+gc --city <city> mail archive --all-recipients --from mayor   --subject-prefix "restart at <UTC>:" --limit 1000
+```
+
+That command archives only unread copies. A dry run on 2026-12-21 matched
+117 unread notices of past restarts. A notice is of no use to a session that
+has not read it by the time it names. So the act that restarts runs this
+command for its own notice, by its exact time, just before it restarts:
+
+- the Mayor, before the deploy or the sling that moves the pin;
+- `docs/delivery.md`'s detached command, on the host before `bin/deploy`.
+
+The copies are archived within five minutes of being sent, inside the sweep's
+quiet limit, so none becomes a letter. A notice whose act is cancelled is
+archived the same way at its cancellation. The sweep gains no rule for
+notices: a notice that escapes this, as when a step is skipped, is a letter
+like any other, and the same command clears it (Answered from silence, 22).
+
 **The hand's prompt** (`agents/hand/prompt.template.md`) gains one rule. A hand
 that sets its bead aside records what it waits on in a form the sweep reads:
 
@@ -517,7 +566,9 @@ skill later carries the loop, it can cite the ADR (Answered from silence, 14).
     `CASES`, `tests/wake.rs`), the order's comment (`orders/wake-sweep.toml`),
     the wake's reference (`docs/reference.md`), the README's account of what
     the wake tells, the roadmap's capabilities (`docs/roadmap.md`), the
-    Mayor's fragment, the hand's prompt, and `docs/upstream/departures.md`.
+    Mayor's fragment (its rules for a wait and for a restart's broadcast),
+    the hand's prompt, `docs/delivery.md`'s host restart, and
+    `docs/upstream/departures.md`.
   - *In flight.* design-desk's plan, which changes the wait record, the
     command `wait` and the same prompt and fragment, and factory-definition's
     plan, which moves the loop's text. Each is built beside, as section 7 and
@@ -526,24 +577,21 @@ skill later carries the loop, it can cite the ADR (Answered from silence, 14).
     operations notes describe the sweep, and the plan reads them for what the
     new cases change.
 
-### 9. The private city, and the question open with the operator
+### 9. The private city
 
-The operator has an open question with no deadline: whether the private city
-(the route's next milestone) keeps the gates set for the stranger's release.
-This change is one of those gates. The design fits either answer.
+The operator decided on 2026-12-21 at 23:14Z that this change stays before
+the private city, the route's next milestone (Decided by the operator). The
+design depends on nothing of one host, the operator's own pack or a
+particular forge. The three cases read only Gas City's sessions and mail and
+the planning stores, and they tell the city's Mayor, which every WeForge city
+runs. The private city takes part 1 with the pack.
 
-- Nothing in it depends on one host, the operator's own pack or a particular
-  forge. The three cases read only Gas City's sessions and mail and the
-  planning stores. They tell the city's Mayor, which every WeForge city runs.
-- Part 1, the pack's, stands alone. If the gate holds, the private city waits
-  on part 1's merge and takes it with the pack. If the gate falls, the change
-  lands on its own schedule and the private city takes it at its next upgrade.
-- The last rung differs by city. On the operator's city, mail the Mayor leaves
-  unread reaches the operator through the watchdog's outside check. A city
-  that configures no such check (the watchdog's `WEFORGE_WATCHDOG_CITY_PING`)
-  ends at the Mayor's restart. That is true today and this design does not
-  change it. Whether a client's city must have an outside check is the
-  hosting work's to decide, not this change's.
+The last rung differs by city. On the operator's city, mail the Mayor leaves
+unread reaches the operator through the watchdog's outside check. A city that
+configures no such check (the watchdog's `WEFORGE_WATCHDOG_CITY_PING`) ends
+at the Mayor's restart. That is true today and this design does not change it.
+Whether a client's city must have an outside check is the hosting work's to
+decide, not this change's.
 
 ## Tests
 
@@ -626,7 +674,8 @@ name and the absence of store IDs. The wording is prose and will be revised.
    - the three cases;
    - the open mail read once, and case C's read of deferred beads;
    - the command `lost` with its help;
-   - the Mayor's fragment and the hand's prompt;
+   - the Mayor's fragment and the hand's prompt, with the restart notice's
+     archive in the fragment and in `docs/delivery.md`;
    - the reference, README, roadmap and order comment;
    - the ledger and the ADR;
    - their tests.
@@ -646,9 +695,11 @@ name and the absence of store IDs. The wording is prose and will be revised.
    - Deploys the pack by `docs/delivery.md`, whose steps name the repositories
      a deploy touches (the pin's inputs among them).
    - Reads the first run's three tells.
+   - Records the sweep's run time over the day before the deploy.
    - The Mayor clears the backlog with `gc weforge-method lost`. It sends on
      each letter that still matters and archives the rest, and names or ends
-     each wait.
+     each wait. The old restart notices go by the archive filter of section 7,
+     with the prefix `restart at ` alone.
    - Runs the live check (Completion).
 
 ## Completion
@@ -669,6 +720,13 @@ The change is done when:
   - a probe bead set `blocked` with no proof is listed by `lost` and counted in
     an open-waits mail, read the same way;
   - none of the three mails holds a store ID;
+  - after a restart announced by the broadcast, no copy of its notice is
+    listed by `lost`;
+- the sweep's run time on the operator's city is recorded over a day before
+  the deploy and a day after it. It has not grown by enough to make partial
+  runs that were whole: the share of runs that complete their cases is no
+  lower after than before. The controller is over its line today, so the new
+  reads must not cost the run its cases;
 - the backlog found at the deploy is cleared: `gc weforge-method lost` lists
   nothing that was there at the deploy, or only items the Mayor has recorded
   a reason to leave standing (Answered from silence, 19);
@@ -748,9 +806,9 @@ resolution, for the liaison's triage):
     - The Library section names its record by its place, as the library
       skill's form requires of every spec. The section names no book, and the
       reviewer found none.
-    - The private city's question is the operator's open question, which the
-      Mayor's charge asks the spec to state. Its epic is in the city's public
-      store.
+    - The private city's question was the operator's open question, which the
+      Mayor's charge asked the spec to state; the operator has since decided
+      it (Decided by the operator). Its epic is in the city's public store.
     - The store's counts describe the city's own public store, as other specs
       in this repository do.
 
@@ -780,7 +838,9 @@ operator would have answered.
    (the standing decision of 2026-12-09). In this city the operator talks
    through the liaison (ADR 0029). The operator may want a client's city, where
    a person might read `gc mail`, to watch it. Recommendation: leave it out,
-   and let the hosting work decide how a client is reached.
+   and let the hosting work decide how a client is reached. The liaison's
+   approval keeps it as the city's own answer, and nothing about it waits on
+   the operator.
 5. **A hand a person works in is left out of case A,** for the reason in
    answer 4: its mail waits for the person.
 6. **Letters and waits are each told as one condition under a fixed key,
@@ -817,7 +877,7 @@ operator would have answered.
     workflow-deep-dive into one design with a general wait record.** It reads
     the records that exist and adds none, which also meets the liaison's
     condition. Merging the three intents is the operator's, since they set them
-    apart and in an order. This design leaves them apart.
+    apart and in an order. This design leaves them apart, as they set them.
 18. **A newly found letter or wait waits for the next tell while the fixed
     mail is open.** It appears in the listing the Mayor reads when it handles
     the open mail. Re-arming the key for each new item would end the one mail
@@ -832,6 +892,14 @@ operator would have answered.
 21. **Case A covers any session assigned open work, not hands alone.** This
     bounds detection to sessions holding work, the crossings the loop rests on
     (finding 8).
+22. **How a restart notice is spent** (the liaison's change 1, whose outcome
+    is the liaison's). The way is the designer's: the act that restarts
+    archives the notice's unread copies at its time, by upstream's archive
+    filter on the notice's exact subject prefix. Archiving at the time named,
+    not after the restart, keeps every copy inside the quiet limit. The
+    subject's prefix is the key because the fragment and `docs/delivery.md`
+    fix its form, and upstream offers no other mark on a broadcast. The sweep
+    gains no rule, since the send's side already holds the means.
 
 ## Non-goals
 
@@ -896,16 +964,14 @@ The record lists four corrections to the catalogue.
 
 ## For the operator
 
-- **Mail to you, `human`, is not watched** (Answered from silence, 4). In this
-  city you are reached through the liaison. Say if a city should watch a
-  person's mailbox.
-- **The gates question stays yours.** It asks whether the private city keeps the
-  gates set for the stranger's release, and this change is one of them. The
-  design fits either answer (section 9).
-- **The three intents stay apart** (Answered from silence, 17). One design
-  with a general wait record could serve this change, acknowledged-crossings'
-  bounded waits and workflow-deep-dive together. This design takes only the
-  detection, and leaves merging the three to you.
+Nothing waits on the operator.
+
+- The gates question is closed: by the operator's decision of 2026-12-21
+  23:14Z, this change stays before the private city.
+- Mail to `human` stays unwatched, on the city's own answer (Answered from
+  silence, 4).
+- The three intents stay apart, as the operator set them (Answered from
+  silence, 17).
 
 ## Unverified repository claims (for the plan)
 
@@ -941,5 +1007,7 @@ None
 - The wording of the three mails, the fragment's responses and the hand's
   rule, within what the design says each must hold.
 - The probes for the live check, and their removal.
+- Where the sweep's run time and its complete or partial runs are read from
+  for the completion's measure (the order's history or the wake's outcome).
 - Reading the city's configuration and operations notes for what the new cases
   change (section 8).

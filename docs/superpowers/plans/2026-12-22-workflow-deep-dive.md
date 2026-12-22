@@ -72,7 +72,7 @@ Every brief's **Read first** line names these.
 - **Records.** An ADR takes the next free number in `docs/adr/` at the build,
   after `git fetch` and `rad sync --fetch`. Files under `docs/adr/`,
   `docs/evidence/`, and `docs/superpowers/` keep their words, apart from the
-  amendment notes Task 1.10 names.
+  amendment notes Task 1.12 names.
 - **One chain, one commit.** Each task is blocked by the one before it alone,
   and ends with one commit.
 
@@ -88,12 +88,13 @@ What no single task's tests exercise by themselves.
    read, and a build whose change is not known each keep a piece from being
    offered. None of them may end as "ready" or as "merged".
 3. **A build at its last step.** Its tasks and its convoy are closed while its
-   root is still open and publishing. The part must read as worked, and not as
-   one to settle.
+   root is still open and publishing. That part, and not a sibling in the same
+   rig, must read as worked, and nothing it delivers may be offered.
 4. **The suspended hand.** It must be told of exactly once by one case:
    waiting, waited out, or gone.
 5. **The old state file.** The first run after the deploy reads a state file
-   that holds the room cases' keys and none of the new ones.
+   that holds the room cases' keys and none of the new ones, and keeps the send
+   times and owed nudges it holds.
 
 ## Decisions this plan makes
 
@@ -105,10 +106,11 @@ the sweep's own forms of listing), and weforge-method at 5ed9f3c3.
 | The spec's claim | What was found | What the plan does |
 | --- | --- | --- |
 | The listings carry each bead's metadata | They do, both `bd list --all --brief` (the card's) and `bd list --status …` (the sweep's), with labels, dependencies, `due_at`, and `parent`. | Both keys are read from the rows. |
-| Every close of a part writes `weforge.close.merged_commit` | It does not. Of the closed parts that carry a plan's number, about two in three hold only the close reason `Merged as <commit>`, which a build's close writes when it closes the part at once. A part a hand worked was often closed with a reason in free words. | A bead is merged when it holds the key, or is closed with a reason that opens with `Merged as `. That is the test the close's sweep already makes (`src/close/sweep.rs`). The Mayor's fragment says that a hand's part is closed in that form (Task 1.9). |
-| The readers of the hold | `src/capacity/pipeline.rs` (`Reason::Held`, `Owner`), `src/capacity/card.rs`, `src/wake.rs`, the Mayor's fragment, `commands/strategy/help.md`, the ledger's row, ADR 0026, and the tests `capacity_pipeline`, `capacity_card`, `wake`, and `fragment`. No open bead carries one. | All are changed in Tasks 1.6, 1.9, and 1.10. |
-| The readers of the room cases' names | `src/wake.rs` (`CASES`, `Room`), `tests/wake.rs`, `tests/watchdog.rs` (a made-up skip count), the order's comment, `docs/reference.md`, `docs/roadmap.md`, the ledger, and ADR 0024. The outcome's scopes are the names in `CASES` and no reader depends on one of them. | Tasks 1.6, 1.9, and 1.10. |
+| Every close of a part writes `weforge.close.merged_commit` | It does not. Of the closed parts that carry a plan's number, about two in three hold only the close reason `Merged as <commit>`, which a build's close writes when it closes the part at once. A part a hand worked was often closed with a reason in free words. | A bead is merged when it holds the key, or is closed with a reason that opens with `Merged as ` and a commit (7 to 64 hexadecimal digits). Of the 91 numbered parts closed with those words, 90 fit it. Any other close is not read as a merge, and a wait on it is shown for repair. The Mayor's fragment says that a hand's part is closed in that form (Task 1.11). |
+| The readers of the hold | `src/capacity/pipeline.rs` (`Reason::Held`, `Owner`), `src/capacity/card.rs`, `src/wake.rs`, the Mayor's fragment, `commands/strategy/help.md`, the ledger's row, ADR 0026, and the tests `capacity_pipeline`, `capacity_card`, `wake`, and `fragment`. No open bead carries one. | All are changed in Tasks 1.8, 1.11, and 1.12. |
+| The readers of the room cases' names | `src/wake.rs` (`CASES`, `Room`), `tests/wake.rs`, `tests/watchdog.rs` (a made-up skip count), the order's comment, `docs/reference.md`, `docs/roadmap.md`, the ledger, and ADR 0024. The outcome's scopes are the names in `CASES` and no reader depends on one of them. | Tasks 1.7, 1.11, and 1.12. |
 | No text of the private pack that holds the Mayor's charter names a hold or the Room line | A search of its pack and operations found no mention that this change makes false. | Nothing. |
+| A deferral's date | `bd list`'s own help names the field `defer_until`. The only deferred beads in the stores have a due date and no such field. | A deferred bead with no `defer_until` has no date. lost-wakeup-alarm's plan settles the same field first, and its reading is used. |
 | The next free ADR number | 0050 is claimed by design-desk, and lost-wakeup-alarm takes one. | Taken at the build. |
 
 The claims about gauges, print-mode turns, the audit's time, and the host's
@@ -116,61 +118,68 @@ memory belong to parts 3 and 5, and are settled in their plans.
 
 ### Where the live stores correct the spec
 
-Each is a matter of how, found by running the rules over the live stores. A
-trial of the rules for changes, pieces, and findings, as they stand below, was
-run on 2026-12-22 over the stores as they were then. It sorted all 72 open
-epics at P0 to P3: 53 changes and 19 outside the loop, with none passed over.
-Read as the card reads (closed beads listed) and as the sweep reads (none
-listed, and 27 lookups answered), it gave the same states, pieces, and
-findings. No bead carried an order yet, so 22 changes had that finding.
+Each was found by running the rules over the live stores. The liaison is told
+of those that change what is shown (1, 2, 4, and 6) with this plan's merge.
+
+The rules below for changes, pieces, waits, builds, and findings were tried on
+2026-12-22 over the stores as they were then, as the card reads them (closed
+beads listed) and as the sweep reads them (open and deferred beads, with its
+questions answered). Both account for all 72 open epics at P0 to P3, as 53
+changes and 19 outside the loop, and give the same states, the same findings,
+and the same pieces in the same order. No bead carries an order yet, so the
+trial was repeated sixty times with made-up orders and merges written on the
+live parts. The two readings agreed each time. It did not try expedites, the
+fix lane, a suspended hand, or a park, which Task 1.4's tables do.
 
 1. **A plan's merge is not a piece.** The spec has it ready when "the plan's
    review has passed and its hand's proposal is open". No store records either
    for a proposal the factory itself may merge. `weforge.wait.proposal` is
    written only where the merge is its owner's. So the plan's phase reads as
-   worked while its hand lives. What the store does record is offered: a plan
-   whose owner's merge has been read is a piece to settle, by making its
-   parts' beads and closing its phase.
+   worked while its hand lives, and the hand mails the Mayor as today. What
+   the store does record is offered: a plan whose owner's merge has been read
+   is a piece to settle.
 2. **A build phase that never started is a piece.** A small change can have a
    build phase and no part, worked by a hand on the phase's own bead. The spec
-   would show it as stranded from the day it is made. Where the phase is still
-   `open`, it is ready: charge a hand on it, or make the parts its plan names.
-   Where it is in progress with nobody on it and no open part, it is stranded
-   as the spec has it.
+   would show it as stranded from the day it is made. The build's phase goes
+   to in progress at its first sling or charge, so one that is still `open`
+   and has no open part has not begun: charge a hand on it, or make the parts
+   its plan names. One in progress with nobody on it and no open part is
+   stranded, as the spec has it.
 3. **A part whose tasks are all closed, with no merge on record, is a piece to
-   settle.** The spec settles only a part whose merge is recorded.
-4. **A finding is shown whatever the change's state.** A part with no recorded
-   order must show while a sibling is being built, or part 2 could not see it.
-   So the findings about records (a missing label, an unrecorded order, a wait
-   that names the wrong bead) stand by themselves, and a change's *state* is
-   stranded only where nothing of it is worked, ready, waiting, parked, or
-   with a person.
-5. **An edge does not record a part's order.** An entry of
-   `weforge.wait.for`, or the word `none`, does. A blocking edge can stand for
-   one of several waits, and when it is met it leaves no sign that the rest
-   were read. So `wait --for` writes the key on every use, as `none` where the
-   edges say it all.
-6. **A change does not wait for itself.** The spec's `waits` holds where
-   everything left waits on an open bead. In the loop every later phase waits
-   on the one before it, by an edge, so a change with nothing moving would
-   always read as waiting. Only a wait for something outside the change
-   counts. In the trial, without this rule, changes with nothing recorded and
-   nothing moving read as waiting, and so did two whose brainstorm waits for a
-   person.
-7. **The start doors come with part 3**, as the spec's list of parts has it.
+   settle.** The spec settles only a part whose merge is recorded. The act is
+   to find out what became of the work, and only then to record a merge.
+4. **A finding about a record is shown whatever the change's state.** A part
+   with no recorded order must show while a sibling is being built, or part 2
+   could not see it.
+5. **An edge does not record a part's order.** Only `weforge.wait.for` does. A
+   blocking edge can stand for one of several waits, and when it is met it
+   leaves no sign that the rest were read.
+6. **A change does not wait for itself.** In the loop every later phase waits
+   on the one before it, by an edge, so by the spec's words a change with
+   nothing moving would always read as waiting. A change waits only where each
+   step that could be next waits for something outside the change.
+7. **A close in the same scope stays in the key.** The spec writes the store's
+   edge and no entry. The entry is written beside the edge, so that the key
+   states the whole order, and replacing it shows which edges it had made.
+8. **The start doors come with part 3**, as the spec's list of parts has it.
 
 ### The wait record
 
 - **The key.** `weforge.wait.for` is `none`, or entries separated by single
-  spaces: `<bead>:merged` or `<bead>:closed`.
+  spaces: `<bead>:merged` or `<bead>:closed`. A value that does not fit is
+  malformed: the bead waits, and has the finding `wait-broken`.
 - **The command.** `gc weforge-method wait <bead> --for <bead>:<merged|closed>
   [--for …] [--city <path>]`, or `--for-none`. It states the whole order: the
   key is replaced and not added to, which is how a wrong entry is mended. This
-  differs from the record's other sets, which only grow. It removes no
-  blocking edge.
-- **Closed, in one scope.** For an entry `<bead>:closed` whose bead is in the
-  scope of the bead that waits, it adds the store's own edge (`bd dep add`)
-  where it is missing, and writes no entry.
+  differs from the record's other sets, which only grow.
+- **An edge beside an entry.** For an entry `<bead>:closed` whose bead is in
+  the scope of the bead that waits, it also keeps the store's own edge (`bd
+  dep add`). When the key is replaced, the edges that the old key's entries of
+  that kind had made, and the new one does not name, are removed. No other
+  edge is touched.
+- **The order of the writes.** New edges first, then edges no longer named,
+  then the key. A run cut short leaves the old key, or none, so the bead is
+  held and never freed, and the same command run again ends in the same place.
 - **Refusals, before any write.** A malformed entry, a bead that names itself,
   a bead no scope holds, and an entry that closes a circle. The circle is
   sought by following the entries and the unmet `blocks` edges from each named
@@ -181,124 +190,160 @@ findings. No bead carried an order yet, so 22 changes had that finding.
 
 ### The queue's rules
 
-`queue::read` works in this order. "Open" is any status but closed.
+`queue::read` works in this order. **Not closed** means any status but closed,
+and the status `open` is named as such.
 
 **The beads of a change.**
 
-- A **change** is an epic of the city's scope with no parent, open, at P0 to
-  P3, that has a phase bead or has had one. A **phase bead** is a child that
+- A **change** is an epic of the city's scope with no parent, not closed, at P0
+  to P3, that has a phase bead or has had one. A **phase bead** is a child that
   has a `phase:` label, or a task with no `member:` or `deploy` label whose
   title opens with `Brainstorm: `, `Plan: `, `Build: `, or `Deploy: `. Every
   other such epic is **outside** the loop and is only counted.
 - Its **slug** is the epic's one label without a colon. Without exactly one,
-  the change has the finding `slug-label`, and only its city beads are read.
+  the change has the finding `slug-label` and offers no piece.
 - Its beads are the epic's descendants in the city's scope, and in a rig's
   scope the beads that carry the slug and their descendants.
 - A **finding of the fix lane** (a bead with `weforge.stage`, or labelled
   `finding`) is not a bead of the change.
 - A **deploy task** is one labelled `deploy`.
-- A **part** is a topmost bead of the change that is no phase and no deploy
-  task, and carries a `member:` label or, in the city's scope, has children.
-  It need not be an epic.
-- Whatever is left is **loose**. Loose work counts when it is claimed or
-  waits, and is never a piece.
+- A **part** is a topmost bead of the change that is not closed, is no phase
+  and no deploy task, and carries a `member:` label or, in the city's scope,
+  has children. It need not be an epic.
+- Whatever is left is **loose**. A live claim on it makes the change worked,
+  and it is never a piece.
+- The change is **early** while a brainstorm's or a plan's phase of it is not
+  closed. Its parts then have no finding and are not offered.
 
 **Who works.**
 
 - A bead is **claimed** when it is in progress with an assignee, or is
   assigned to a hand's alias (`charge::is_hand_alias`). A hand's claim is
-  **live** while its session is listed and is neither stopped nor missing (the
-  sweep's `session_phase`), or while the bead changed less than the quiet
-  limit ago, so that a hand being started is not read as absent. Where the
-  sessions could not be read, a claim is taken as live.
-- A **build** runs in a rig while a workflow root with `gc.input_convoy_id`
-  whose convoy has `gc.plan.kind` `convoy` is open there. Its part is the
-  parent of the tasks its convoy tracks. Where the convoy is not in the rows,
-  the root's change is looked up once. Until it is known, no part of that rig
-  is offered.
+  **live** while its session, found as the sweep finds it (`hand_session`), is
+  listed and is not stopped (`session_phase`), or while the bead changed less
+  than the quiet limit ago, so that a hand being started is not read as
+  absent. Where the sessions could not be read, a claim is taken as live.
+- A **build** is a workflow root, not closed, whose input convoy
+  (`gc.input_convoy_id`) has `gc.plan.kind` `convoy`, or a publish helper's
+  root, not closed, that names such a root as `weforge.publish.caller_root`.
+  Its **part** is, in this order: `weforge.publish.part` on the root or its
+  helper; the parent of a task its convoy tracks; the answer of a lookup.
+- A build whose part is not known holds every part of its rig that a derived
+  convoy tracks: none is offered or settled.
+- A rig is **busy** while a build is open in it. That is apart from which part
+  it works.
+- A build is **parked** where a blocked step's ancestry, as
+  `workflow::build_root` follows it, ends at it.
 
-**What a bead waits for**, the first that holds:
+**What a bead waits for.** Each of these is read, and none hides another:
 
-1. a `blocks` edge to a bead that is open;
-2. the wait record: a proposal with no merge read, or a hand's wait on its
-   owner or the liaison (`weforge.wait.on`, once design-desk adds it);
-3. an entry of `weforge.wait.for` that is not met. An entry is met by the
-   merge, or the close, that it names. It is **broken** where its bead closed
-   with no merge or no scope holds it, and unknown where it has not been read;
-4. a due date ahead, on an open or blocked bead; a defer date ahead, on a
-   deferred one.
+- a `blocks` edge to a bead that is not closed. An edge joins beads of one
+  scope, so where that scope was read whole, a bead missing from it is closed,
+  as the sweep's `hands` already reads it. Where the scope could not be read,
+  the edge is unknown;
+- the wait record: a proposal with no merge read, or a hand's wait on its
+  owner or the liaison (`weforge.wait.on`, once design-desk adds it);
+- an entry of `weforge.wait.for` that is not met. It is **met** by the merge,
+  or the close, that it names. It is **broken** where its bead closed with no
+  merge, or where no scope holds it, or where the value is malformed. It is
+  **unknown** where it has not been read;
+- a due date ahead, or on a deferred bead a defer date ahead.
 
-A bare `blocked` status, or a deferral with no date, names no wait. Such a
-bead is not ready and not waiting. `gc weforge-method lost` lists it.
+A bead is **free** when its status is `open`, it has no assignee, and it has
+no wait of any kind, broken and unknown among them. So a bare `blocked`
+status, or a deferral with no date, is not free and names no wait. `gc
+weforge-method lost` lists it.
 
-**The pieces.** A start (the first four rows after the expedite) also needs
-the epic itself to wait for nothing. "Free" means open, with no assignee, and
-waiting for nothing.
+**The pieces.** A start (`plan`, `build`, `hand-part`, `phase`) also needs the
+epic to be open or in progress and to wait for nothing.
 
 | Kind | Ready when |
 | --- | --- |
 | `expedite` | a bead of any scope with `weforge.stage` `expedite` is free |
 | `plan` | the plan's phase is free and no brainstorm's phase is open |
-| `build` | a part is free, its order is recorded and met, no claim beneath it is live, no brainstorm's or plan's phase is open, the build's phase is not blocked or waiting, it is not merged, a derived convoy tracks its tasks, one of its open tasks that is no deploy task is free, and no build runs in its rig |
-| `hand-part` | the same for a part that no derived convoy tracks, whatever runs in the rig; one with no task at all is ready too |
-| `phase` | the build's phase is free, no brainstorm's or plan's phase is open, and the change has no open part |
-| `settle` | a part is merged, or all its tasks are closed, with no build of it running and no live claim beneath it, and it has no open task or has one that is no deploy task and is free; or a plan's phase holds `weforge.wait.merged` |
-| `deploy` | a deploy task is free and what it delivers has merged: its part is merged; or its part has no derived convoy, is free, and has its order recorded and met; or it belongs to no part and every open part of the change is merged. Or the deploy's phase is free and the change has no other open phase, part, or deploy task |
+| `build` | a derived convoy tracks the part's tasks; the part is free, its order is recorded, the change is not early, and the build's phase is not blocked and waits for nothing outside the change; one of its tasks that is no deploy task is free; no claim beneath it is live; no build of it is open; and its rig is not busy |
+| `hand-part` | no derived convoy tracks the part's tasks, and the same holds but for the rig; one with no task at all is ready too |
+| `phase` | the build's phase is free, the change is not early, and it has no open part |
+| `settle` | a part is merged, or has tasks and all are closed; no build of it is open and no claim beneath it is live; and it has no open task, or has a free one that is no deploy task. Or the plan's phase holds `weforge.wait.merged` |
+| `deploy` | a deploy task is free and what it delivers has merged (below). Or the deploy's phase is the change's first phase not closed, it is free, and the change has no open part and no deploy task |
 | `wake` | a suspended hand's named wait is met (below) |
 | `fixes` | the fix lane (below) |
 
-A deploy is offered as soon as what it delivers has merged. The Mayor often
-batches deliveries, and placing one means recording the delivery it rides,
-with an edge, `wait --for`, or a due date. It then waits, and no figure for
-how long a batch may take is needed.
+**What a deploy delivers.**
 
-**The order.** By class, then priority, then the time ready, then the slug and
-the part's number.
+- In a part that is merged, that merge.
+- In a part that is not merged, a deploy task that has or had an edge to a
+  sibling comes after the part's own work. It is not offered before the merge.
+- In a part that is not merged and *begins* with a deploy task, one with no
+  edge to a sibling, the part is a **delivery's part**. It delivers what its
+  order names. It is offered when that order is recorded and met.
+- In no part, every part of the change: it is offered when the change is not
+  early, its build's phase is closed or absent, and no part that is not merged
+  is left.
+
+A deploy is offered as soon as this holds. The Mayor often batches deliveries,
+and placing one means recording the delivery it rides, with an edge, `wait
+--for`, or a due date. It then waits, and no figure for how long a batch may
+take is needed.
+
+**The order.** By class, then changes in motion before queued ones, then
+priority, then the time ready, then the slug and the part's number.
 
 1. Every piece of a change at P0, and each expedite finding.
-2. Changes at P1 in motion, then changes at P1 queued.
+2. Changes at P1.
 3. Changes at P2 and P3 in motion.
 4. The fix batch.
 5. Changes at P2 and P3 queued.
 
 A change is in motion where its build's phase is in progress, or no
-brainstorm's, plan's, or build's phase of it is open. A `wake` goes to the
+brainstorm's, plan's, or build's phase of it is left. A `wake` goes to the
 head of its change's class.
 
-**The state of a change**, the first that holds: `worked` (a live claim or a
-running build), `ready` (a piece), `parked` (a step of its build is blocked),
-`waits` (something of it waits for a thing outside the change that the store
-can check: a bead that is not the change's own, an owner's merge or word, a
-date, or a running build in its rig), `person` (its brainstorm's phase is open), and
-otherwise `stranded`. The spec's table names stranded first. Read last it is
-the same set, since it is defined as none of the others.
+**The state of a change**, the first that holds:
+
+| State | When |
+| --- | --- |
+| `worked` | a claim of it is live, or a build of it is open and not parked |
+| `ready` | it has a piece |
+| `parked` | a build of it is parked |
+| `waits` | it has at least one next step, each of them waits outside the change, and it has no finding `order` or `wait-broken` |
+| `person` | its brainstorm's phase is not closed |
+| `stranded` | none of these |
+
+A **next step** is a part, a deploy task, or the first phase not closed where
+it has no part, that is not a piece and waits on no other open bead of its own
+change. It **waits outside** where it, its epic, or the build's phase waits
+for an owner, a date, a bead that is not the change's own, or an entry not yet
+read; where all its free-standing tasks do; or where its rig is busy. Where no
+phase is left, the next steps are the loose beads with a due date. So a date on
+a late step hides nothing: the step that must move first is judged by itself.
 
 **The findings.**
 
 | Class | When | Shown |
 | --- | --- | --- |
-| `phase-label` | an open phase bead has no `phase:` label | always |
+| `phase-label` | a phase bead not closed has no `phase:` label, or several. It offers no piece until it is mended | always |
 | `slug-label` | the epic has no plain label, or more than one | always |
-| `order` | an open part that is not merged has no `weforge.wait.for`, and no brainstorm's or plan's phase is open | always |
-| `wait-broken` | an entry is broken | always |
-| `no-part` | the build's phase is in progress and no part is open | as the reason a change is stranded |
-| `phases-closed` | no phase is open | the same |
-| `deferred` | the epic is deferred with no defer date | the same |
-| `idle` | anything else | the same |
+| `order` | a part that is not merged has no `weforge.wait.for`, and the change is not early | always |
+| `wait-broken` | an entry of any bead of the change is broken | always |
+| `unreadable` | a scope that holds beads of the change could not be read | always |
+| `no-part` | the build's phase is in progress and no part is left | where the change is stranded |
+| `phases-closed` | no phase is left | where the change is stranded |
+| `deferred` | the epic is deferred with no defer date | where the change is stranded |
+| `idle` | anything else | where the change is stranded |
 
 A stranded change takes the first of the last four that holds, and only where
-it has none of the first four, whose remedy comes before it.
-
-A lone part with no plan's number and no other open part beside it has no
-order to record, and is taken as recorded.
+it has none of the first five, whose remedy comes before it. A part with no
+plan's number that is the change's only part has no order to record, and is
+taken as recorded.
 
 **The fix lane.** The findings are the beads of any scope with `weforge.stage`
 `accepted` that are free. A finding's repository is its rig's name, or, in the
 city's scope, what its one `member:` or `fixes:` label names. One with neither,
-or with two that differ, is counted as unplaced. A batch is running while an
-open bead's title opens with `Fix batch: `. Where none is, the piece is the
-repository whose oldest finding was created first, with up to five of them,
-the oldest first.
+or with two that differ, is counted as unplaced. A batch is running while a
+bead whose title opens with `Fix batch: ` is not closed. Where none is, the
+piece is the repository whose oldest finding was created first, and it carries
+that repository's five oldest.
 
 **The suspended hand.** A hand's bead **names a wait** where it holds a
 `blocks` edge made after the bead's `started_at`, an entry of
@@ -306,25 +351,47 @@ the oldest first.
 an edge to the brainstorm before it, which is no wait of the hand's.) For a
 claimed bead whose hand's session is `suspended`:
 
-- a named wait that is not met: the hand waits, and no case tells of it;
-- a named wait that is met: the case `hand-waited` tells the Mayor, and the
-  queue holds the piece `wake`. A due date that has passed is left to the
-  `dated` case;
+- a named wait that is not met, or not read: the hand waits, and no case tells
+  of it. Where it names several, all must be met;
+- every named wait met: the case `hand-waited` tells the Mayor, and the queue
+  holds the piece `wake`. The one exception is a due date passed on a bead
+  that is open or blocked, which the `dated` case calls. That case does not
+  read a bead in progress, so there `hand-waited` tells of the date too;
 - no named wait: the hand is gone, as today.
 
-**What the program remembers.** The sweep's state gains two fields: `ready`,
-each piece's key with the time the sweep first found it, dropped when the
-piece is ready no more; and `known`, what lookups have answered. A piece's key
-is its kind and its bead's ID, and stays in the state file. The card reads
-`ready` from that file, writes nothing, and orders by the bead's creation
-where it holds no time.
+`hand-waited` is the one mail for a wake. The offer passes over it and names
+the next piece, and `next-overdue` leaves it out.
 
-**Lookups.** The sweep lists no closed bead, so `queue::read` returns what it
-could not tell. The sweep looks up at most ten a run, those never asked first,
-then those asked longest ago, and feeds the answers to the next reading. An
-answer of closed is kept until nothing names the bead. An epic found to have
-had a phase is kept as a change for good, and one that has not is asked again
-after a day. A bead that could not be read is asked again after an hour.
+**What the program remembers.** The sweep's state gains three fields:
+
+- `ready`: each piece's key, with the time the sweep first found it;
+- `stranded`: each finding's epic and class, with the same;
+- `known`: what lookups have answered, and when a question with no lasting
+  answer was last asked.
+
+An entry of the first two goes when a reading no longer holds it. A piece's key
+is its kind and its bead's ID, and a fix batch's is its repository. The IDs
+stay in the state file. The card reads the first two from it, writes nothing,
+and orders by the bead's creation where it holds no time.
+
+**Lookups.** The card lists closed beads and asks nothing: what it cannot find
+is broken. The sweep lists none, so a reading returns what it could not tell,
+and one run of the case goes so: read, look up, read again. Both readings are
+pure and cost no call.
+
+- A row in the listing always wins over what is remembered, so a bead that is
+  opened again is read as open.
+- An answer of closed, and whether it was merged, is kept while an entry names
+  the bead. An epic found to have had a phase is a change for good. A build's
+  part is kept while its root is not closed.
+- An epic with no phase is asked again after a day, and a bead that could not
+  be read after an hour. The store answers alike for a bead it does not hold
+  and for a read that failed, so the sweep calls neither broken. The card and
+  `lost` can tell, since they list everything.
+- At most ten questions a run, those never asked first, then those asked
+  longest ago. No new one begins after half of the case's time, and each call
+  is bounded by what is left of that half. Only a question that was put is
+  marked as asked.
 
 ### The card's blocks
 
@@ -332,12 +399,13 @@ At the head of the program's output, above `Queues`:
 
 - `Next`: `start` with the slug, the part, the repository, and the kind of the
   first piece; `by`, the command; `then`, the next two pieces and how many
-  more. Or `nothing is ready`. It names no pool: until part 3 the Mayor chooses
+  more. Or `nothing is ready`, which is said only where nothing is left unread.
+  It names no pool: until part 3 the Mayor chooses
   the pool from the burn lines, and writes the Room line.
 - `Overdue`: each piece ready for a day or more, the longest first, up to
   five, with its day and how many changes wait on its change's epic.
-- `Stranded`: one entry for each change and class, with `fix`, its remedy. The
-  parts of one class share an entry. An epic with no readable slug is named by
+- `Stranded`: one entry for each change and class, with the day the sweep first
+  found it and `fix`, its remedy. The parts of one class share an entry. An epic with no readable slug is named by
   its title, on the card alone.
 - One line of counts: changes by state, epics outside the loop, and findings
   with no repository that can be told.
@@ -352,39 +420,55 @@ prints it.
 | `build` | `gc weforge-method derive <the plan> --part <n> --dry-run`, which prints the convoy and its variables, then the sling. In a table of kinds, `gc weforge-method route assign <part>` comes first |
 | `hand-part` | `gc --city <city> bd [--rig <rig>] list --label <slug> --label member:<repository>`, then charge a hand |
 | `phase` | `gc --city <city> bd list --label <slug> --label phase:build`, then charge a hand on it or make the parts its plan names |
-| `settle` | the listing of the part, then close it as `Merged as <commit>`, or place its open task |
-| `deploy` | `gc --city <city> bd [--rig <rig>] list --label <slug> --label deploy`, then place it with the next delivery |
+| `settle` | the listing of the part, as for `hand-part`, then: close a merged part as `Merged as <commit>`, or place its open task; for a part with no merge on record, find what became of its work first. For a plan, the listing of its phase, then make the parts' beads and close it |
+| `deploy` | `gc --city <city> bd [--rig <rig>] list --label <slug> --label deploy`, or `--label phase:deploy` where the piece is the phase, then place it with the next delivery |
 | `wake` | `gc --city <city> session wake <alias>` |
-| `fixes` | `gc --city <city> bd [--rig <rig>] list --metadata-field weforge.stage=accepted --sort created`, then charge a hand with the batch |
+| `fixes` | `gc --city <city> bd [--rig <rig>] list --metadata-field weforge.stage=accepted --status open --no-assignee --sort created`, then charge a hand with the five oldest that wait for nothing |
 
 ### The mails
 
-The case `next` takes the place of `room` as the last of `CASES`, with
-`room`'s thirty seconds. Every mail is one condition under a fixed identity.
+The case `next` takes the place of `room` in `CASES`, with `room`'s thirty
+seconds, and `open-waits` is moved to stand after it as the last case, since it
+reads what `next` read. Every mail is one condition under a fixed identity.
 
 | Mail | To | Holds while | Repeats |
 | --- | --- | --- | --- |
-| `next-offer` | the Mayor | a piece is ready, and the queue has held one for longer than the quiet limit | as ADR 0049: when its mail has been read and closed |
-| `next-overdue` | the Mayor | a piece has been ready for a day | once a day |
-| `next-empty` | the liaison | no piece is ready | once a day |
+| `next-offer` | the Mayor | a piece other than a `wake` is ready, and the queue has held one for longer than the quiet limit | as ADR 0049: when its mail has been read and closed |
+| `next-overdue` | the Mayor | a piece other than a `wake` has been ready for a day | once a day |
+| `next-empty` | the liaison | no piece is ready, and no question is unanswered | once a day |
 | `open-waits` (lost-wakeup-alarm's) | the Mayor | a bead waits on nothing, or a change has a finding | every six hours |
 
-The offer's wait is the age of the longest standing piece, so a new head starts
-no new wait. The program forgets a send's time after six hours today
-(`last_sent` in `Wake::sweep`), which becomes a day.
+- The offer's wait is the age of the longest standing piece, so a new head
+  starts no new wait.
+- The overdue mail gives how many, the oldest one's age and what stops it. In
+  this part a ready piece is one that can start, so what stops it is that
+  nobody has started it. Part 3 adds the pools' and the machine's reasons.
+- The program forgets a send's time after six hours today (`last_sent` in
+  `Wake::sweep`). It keeps it for a day.
+- **What a failure leaves.** `next` returns an error only before it has changed
+  the state, where a shared read it needs failed or its time ran out before the
+  second reading. The state is then as it was, no reading is kept for the run,
+  and `open-waits` tells of its own beads alone. A question that failed is no
+  error. A mail that could not be sent keeps the state and is retried by its
+  key, as for every case.
 
 ### The seam with the changes in flight
 
 - **lost-wakeup-alarm** goes first. It owns `gc weforge-method lost`, the case
   `open-waits`, and one read of open and deferred beads that keeps the deferred
-  rows apart. Task 1.8 adds this change's findings to its listing and its
+  rows apart. Task 1.10 adds this change's findings to its listing and its
   mail, so that one listing holds what waits on nothing. If the Mayor slings
-  this part first, Task 1.8 becomes that change's, Task 1.6 sends the findings
-  under the key of `open-waits`, and Task 1.6 makes the read of deferred beads.
+  this part first, Task 1.10 becomes that change's, and Task 1.7 sends the
+  findings as a case `open-waits` of its own and makes the read of deferred
+  beads.
 - **design-desk.** Its part 1 changes the notice of design room, which goes
-  with Task 1.6. If this part lands first, the Mayor strikes that item from
-  its Task 1.2. Its `weforge.wait.on` is read here as a wait by the raw key's
-  presence until its record has a parser, and by that parser afterwards.
+  with Task 1.7. If this part lands first, the Mayor strikes that item from
+  its Task 1.2. Its `--on` and `--off` are two more forms of `wait`, each
+  alone in a run like the rest. Its pass-over in `hands`, by which a hand that
+  waits on its owner or the liaison is told of by no case even with no session,
+  stands and comes first. Until its key has a parser this part reads nothing
+  of it, and whichever lands second adds it to the queue's one function for a
+  bead's waits.
 - **model-policy.** Its part 7 edits the fragment's `### Capacity`. Whichever
   lands second applies its change to the text it finds.
 
@@ -398,6 +482,7 @@ no new wait. The program forgets a send's time after six hours today
 | `src/capacity/card.rs` | gathers the queue's input for the card, prints its blocks, and gives its JSON |
 | `src/capacity/pipeline.rs` | loses the hold and the old fix batches |
 | `src/wake.rs` | the case `next`, the lookups, the suspended hand, and the mail of findings |
+| `src/charge.rs` | takes in how a hand's session is found and what phase it is in |
 | `tests/capacity_queue.rs` (new) | the rules, a table of cases for each |
 
 ## Parts, in order
@@ -426,14 +511,14 @@ that order. "Delivered" is the close of the deploy task of that part.
 
 Repository weforge-method, `rad:z2LuffJQq988nTwt4xePkdaD8kpYE`, public,
 default branch `main`, rig `weforge-method`. Built by the dispatched path: one
-convoy over Tasks 1.1 to 1.10 in that order. The part makes the card and the
+convoy over Tasks 1.1 to 1.12 in that order. The part makes the card and the
 wake's sweep read every open change, state the next piece of work, and show
 what is stranded with its remedy. It gives the order between parts a record,
 and removes the hold and the notices of room. It changes `src/`, so its
 programs reach the city by Part 2's deploy, and `agents/`, so its merge opens
 a `route-audit` task. It stands alone: from the day it lands the card tells of
 every open change, while the Mayor still chooses the pool from the burn lines
-and writes the Room line. The part is done when its ten tasks are on `main`
+and writes the Room line. The part is done when its twelve tasks are on `main`
 and `nix flake check` passes there.
 
 **Requirements**
@@ -492,21 +577,22 @@ pub struct Entry { pub bead: String, pub until: Until }
 pub fn waits_for(bead: &Value) -> Result<Option<Vec<Entry>>, String>;
 
 /// Whether a bead's work is merged: the key a close writes, or a close whose
-/// reason opens with `Merged as `.
+/// reason opens with `Merged as ` and a commit of 7 to 64 hexadecimal digits.
 pub fn is_merged(bead: &Value) -> bool;
 ```
 
 `Record` gains `pub waits_for: Option<Vec<Entry>>`, read through the same
 function, and a value that does not fit its layout is reported as the module's
 other keys are. `waits_for` returns the error, so that a reader can tell a
-malformed order from an absent one. `src/close/sweep.rs` uses `is_merged` in
-place of its own test.
+malformed order from an absent one. The close's sweep keeps its own, wider
+test, which only decides what a merged build left behind.
 
-`gc weforge-method wait <bead>` takes exactly one of three forms, and clap
-refuses a mix with exit 2: `--proposal` with `--head`, as today; one or more
+`gc weforge-method wait <bead>` takes one form in a run, and clap refuses a mix
+with exit 2. The forms are `--proposal` with `--head`, as today; one or more
 `--for <bead>:<merged|closed>`; or `--for-none`. The new forms work by the
-rules of "The wait record". They print `recorded: weforge.wait.for` when they
-write the key, `linked: <bead>` for each edge added, and `level: <bead>` when
+rules of "The wait record", its order of writes above all. They print
+`linked: <bead>` and `unlinked: <bead>` for each edge added or removed,
+`recorded: weforge.wait.for` when they write the key, and `level: <bead>` when
 nothing changed. A refusal names what is wrong and writes nothing. The
 module's opening comment says that this key is replaced whole, and why.
 `commands/wait/help.md` gains the section "What a bead waits for", with the
@@ -518,11 +604,14 @@ Tests in `tests/wait.rs`, by its test double:
 
 - entries of both kinds across two scopes are written as one value, in the
   order given, and no other key changes;
-- `closed` within the bead's own scope adds the edge and writes `none`; with a
-  second entry in another scope the key holds only that one; an edge that is
-  there is not added again;
+- `closed` within the bead's own scope adds the edge and then writes the entry;
+  an edge that is there is not added again;
 - `--for-none` writes `none`; a second run of each form prints `level:`;
-- a second `--for` replaces the first run's entries;
+- a second `--for` replaces the first run's entries, and removes the edge that
+  a replaced entry had made and no other edge;
+- a failure after the first edge, after an edge removed, and at the key's own
+  write each leave the old key, or none, and the same command run again ends
+  level;
 - refused with exit 2 and no write: a malformed entry, the bead itself, a bead
   the store does not return, a prefix no scope has, a circle of two and one of
   three across scopes, a circle that runs through a blocking edge, and a mix
@@ -531,15 +620,16 @@ Tests in `tests/wait.rs`, by its test double:
 
 Unit tests beside the parser: `none`, one entry, two, a repeated entry, an
 empty value, a missing suffix, an unknown suffix; and `is_merged` for the key,
-the reason, a close with other words, and an open bead with neither.
+the reason with a commit and without one, a close with other words, and an open
+bead with neither.
 
-Verify: `cargo test --test wait --test close_sweep` and `cargo test --lib
-wait`, then clippy and fmt.
+Verify: `cargo test --test wait` and `cargo test --lib wait`, then clippy and
+fmt.
 
 Commit: `Record on a bead which other beads it waits for, by their merge or their close`.
 
 - [ ] **Step 1: the failing tests**, and see them fail for the missing form.
-- [ ] **Step 2: the parser, `is_merged`, and its use in the close's sweep.**
+- [ ] **Step 2: the parser and `is_merged`.**
 - [ ] **Step 3: the two forms, the scope of each bead, the edge, and the
   circle.**
 - [ ] **Step 4: the help**; expected: the tests pass.
@@ -590,34 +680,44 @@ opens with `**`. Refused with a `FormError`: any other wording, a repeated
 line, an empty value, a repeated item, and a part of this plan that waits on
 itself. Both lines stay in the part's prose, as today.
 
-`derive` resolves each item to a bead before it makes anything: the one part
-with that slug and `weforge.plan.part`, in any scope, closed ones included. In
-the city's scope a part is a child of the change's epic. No match is refused,
-naming the part to make first, and so are several. It then checks the entries
-as `wait --for` does, by the same function.
+**The plan is checked first, by itself.** `derive` reads the **Waits on:** line
+of every `### Part <n>:` heading of the plan, those of parts it cannot derive
+among them. It refuses a part of this plan that no heading names, and a circle
+among the parts, before it reads a store. A part with no such line is taken to
+wait on nothing for this check alone.
 
-- **A new part** is created with `weforge.wait.for` and `weforge.plan.weight`
-  in the metadata of the one `create` call. For a wait on a close in its own
-  scope it adds the edge afterwards.
-- **A part that exists** gets a key it does not have, and an edge that is
-  missing. A key that holds another value than the plan's is left, since the
-  Mayor may have mended it, and `left: part <n> <key>` says so.
+It then resolves the asked part's items to beads: the one part with that slug
+and `weforge.plan.part`, in any scope, closed ones included. In the city's
+scope a part is a child of the change's epic. No match is refused, naming the
+part to make first, and so are several. Last it checks the entries as `wait
+--for` does, and writes by the same function, so that the key is written after
+the edges.
+
+- **A new part** is created with `weforge.plan.weight` in the metadata of the
+  one `create` call, and its order is written next. A run that stops between
+  them leaves a part with no order, which is offered to no one, and the next
+  run writes it.
+- **A part that exists** gets a key it does not have. A key that is there is
+  left with its edges, whatever the plan says, since the Mayor may have mended
+  it. Where it differs from the plan's, `left: part <n> <key>` says so.
 - **A part whose plan has neither line** is derived as today, with no key.
-- **`--dry-run`** resolves and checks, prints `would record: <key>` and `would
-  link: <bead>`, and writes nothing. A part of this same plan that has no bead
-  yet is no refusal in a dry run. It prints `waits on: part <n>, not made yet`,
+- **`--dry-run`** makes every check, prints `would record: <key>` and `would
+  link: <bead>`, and writes nothing. A part that the plan names and no store
+  holds yet is no refusal there. It prints `waits on: part <n>, not made yet`,
   so that a plan can be checked whole before any part of it exists.
 
 The help gains the two lines under `--part`, the new output lines, and the
 order in which to derive a plan's parts.
 
-Tests in `tests/derive.rs`, by its double: both lines read, and the metadata
-in the one `create`; `nothing` gives `none`; a wait on a part of another scope
-and on another change's part; the edge for a close in the same scope; an
-absent predecessor refused in a real run before any write, and named in a dry
-run; a second run after a failure between the create and the edge adds the
-edge alone; a differing key left and said; a plan with neither line makes
-exactly the calls it makes today; each refusal of the form; the lines inside a
+Tests in `tests/derive.rs`, by its double: both lines read, with the weight in
+the `create` and the order in the write that follows; `nothing` gives `none`; a
+wait on a part of another scope and on another change's part; the edge for a
+close in the same scope; an absent predecessor refused in a real run before any
+write, and named in a dry run; a part number the plan does not have and a
+circle of two parts, neither made, refused in both; a second run after a
+failure at each write ends as a whole one does; a key and an edge the Mayor
+changed left and said; a plan with neither line makes exactly the calls it
+makes today; each refusal of the form; the lines inside a
 code fence not read; `Part 1` of this plan read by `read_part`.
 
 Verify: `cargo test --test derive`, then clippy and fmt.
@@ -630,31 +730,32 @@ Commit: `Write a plan's order and weight on each part that derive makes`.
 - [ ] **Step 4: the dry run and the help**; expected: the tests pass.
 - [ ] **Step 5: clippy, fmt, commit.**
 
-#### Task 1.3: the pieces of work, in the queue's order
+#### Task 1.3: what the queue is read from
 
 **Covers:** 3
 
 **Files:**
 - Create: `src/capacity/queue.rs`, `tests/capacity_queue.rs`
-- Modify: `src/capacity.rs`, `src/capacity/pipeline.rs`
+- Modify: `src/capacity.rs`, `src/capacity/pipeline.rs`, `src/charge.rs`,
+  `src/wake.rs`
 
 **Brief:**
 
-**Read first:** this plan's Global Constraints, its Decisions "Where the live
-stores correct the spec" and "The queue's rules", and its File structure; the
-spec's Design 2, "A piece of work" and "The order of the pieces", and Design
-6.
+**Read first:** this plan's Global Constraints, its File structure, and in its
+Decisions "The queue's rules": "The beads of a change", "Who works", "What a
+bead waits for", and "Lookups"; the spec's Design 2.
 
-The module holds the rules and nothing else. It reads no file, runs no
-process, and asks no clock (library record, 1):
+This task makes the facts that the next two judge from. The module reads no
+file, runs no process, and asks no clock (library record, 1):
 
 ```rust
 /// What the queue is read from.
 pub struct Facts<'a> {
-    /// Open and deferred beads at the least. Closed ones where `closed` says.
+    /// Beads not closed, deferred ones among them. Closed ones too where
+    /// `closed` says so.
     pub stores: &'a Stores,
-    /// Whether the stores list closed beads too, so that a missing ID is a
-    /// bead no scope holds and not one that may be closed.
+    /// Whether the stores list closed beads, so that a missing ID is a bead no
+    /// scope holds and not one that may be closed.
     pub closed: bool,
     /// The scopes that could not be read, as `pipeline::read` names them.
     pub unreadable: &'a [String],
@@ -667,31 +768,103 @@ pub struct Facts<'a> {
 }
 
 /// What lookups have answered, kept by the sweep across runs.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Known {
-    /// A closed bead a wait names, and whether it merged.
+    /// A closed bead that an entry names, and whether it merged.
     pub closed: BTreeMap<String, bool>,
     /// The epics that have had a phase bead.
     pub changes: BTreeSet<String>,
-    /// The change of a build's root whose convoy is not listed.
-    pub roots: BTreeMap<String, String>,
-    /// When a question that has no lasting answer was last asked.
-    pub asked: BTreeMap<String, String>,
+    /// The part's ID of a build's root that the rows do not give.
+    pub builds: BTreeMap<String, String>,
+    /// When a question with no lasting answer was last asked, by its key.
+    pub asked: BTreeMap<String, Asked>,
 }
 
+/// `none`: the store answered that an epic has no phase. `failed`: no answer.
+pub struct Asked { pub at: String, pub answer: NoAnswer }
+pub enum NoAnswer { None, Failed }
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Ask { Bead(String), Epic(String), Build(String) }
+
+/// One wait of a bead that is not met.
+pub enum Wait { Edge(String), Entry(String), Owner, Date, Broken(String), Unknown(String) }
+```
+
+It answers, one function for each: the beads of a change, by kind; whose claim
+is live; each open build with its part, its rig, and whether it is parked;
+every wait of a bead, and whether the bead is free; and what must be asked.
+`waits` returns all of a bead's waits and never the first alone.
+
+`pipeline.rs` keeps its relationships (`Scope`, `labels`, `parent`, `text`,
+`has_label`, `member`) and makes them `pub(super)` for this module, rather
+than having them written twice. Its readers' results do not change.
+`hand_session` and `session_phase` move from `src/wake.rs` to `src/charge.rs`,
+unchanged, so that the sweep and the queue find a hand's session alike.
+
+Tests in `tests/capacity_queue.rs`, through the module's public functions, with
+a small builder for a change with its phases, a part with tasks, a convoy with
+its root, a publish helper, and a session. Tables of the facts and the answer:
+
+- each kind of bead of a change; a bead with `weforge.stage`; a part that is a
+  task; a rig's bead with the slug beneath another with it;
+- a claim live, asleep, starting, stopped, and absent; one changed within the
+  quiet limit; a charge without its rig's prefix; no session list;
+- each wait met, unmet, broken, and unknown; two of a bead at once, both
+  given; a bead opened again after it was known as closed; an ID missing with
+  `closed` true and false; an edge to a missing bead in a scope that was read
+  and in one that was not; a malformed value;
+- a build found by `weforge.publish.part`, by a task its convoy tracks, and by
+  the answer of a lookup; two parts of one change in one rig, one of them
+  building; an open convoy whose tracked tasks are all closed; a root still
+  open after its convoy closed; a drain unit's root, which is no build; a
+  parked step beneath a drain unit and in a publish helper.
+
+Verify: `cargo test --test capacity_queue --test capacity_pipeline --test wake
+--test charge`, then clippy and fmt.
+
+Commit: `Read from the planning stores who works on a change and what each bead waits for`.
+
+- [ ] **Step 1: the types, the builder, and the failing tables.**
+- [ ] **Step 2: the shared relationships and the two moved functions**;
+  expected: the existing tests pass unchanged.
+- [ ] **Step 3: the beads of a change, claims, and builds.**
+- [ ] **Step 4: waits, entries, and asks**; expected: every table passes.
+- [ ] **Step 5: clippy, fmt, commit.**
+
+#### Task 1.4: the pieces of work, in the queue's order
+
+**Covers:** 3
+
+**Files:**
+- Modify: `src/capacity/queue.rs`, `tests/capacity_queue.rs`
+
+**Brief:**
+
+**Read first:** this plan's Global Constraints, and its Decisions "Where the
+live stores correct the spec" and "The queue's rules", from "The pieces" on;
+the spec's Design 2, "A piece of work" and "The order of the pieces", and
+Design 6.
+
+```rust
 pub struct Queue {
     pub pieces: Vec<Piece>,
     pub changes: Vec<Change>,
     pub findings: Vec<Finding>,
     pub outside: usize,
+    /// Accepted findings whose repository cannot be told.
     pub unplaced: usize,
     pub asks: Vec<Ask>,
 }
 
 pub struct Piece {
+    /// Its kind and its bead's ID, or a fix batch's repository. Never printed.
     pub key: String,
     pub kind: Kind,
+    /// The beads it is made of: one, or a batch's findings. For the program
+    /// alone, never printed.
+    pub beads: Vec<String>,
     pub slug: Option<String>,
     /// The part's number in its plan, where it has one.
     pub part: Option<String>,
@@ -707,69 +880,53 @@ pub struct Piece {
     pub holds: usize,
 }
 
-pub enum Ask { Bead(String), Epic(String), Root(String) }
-
 pub fn read(facts: &Facts) -> Queue;
 ```
 
 `Kind` has the nine kinds of the plan's table, and `Kind::name` gives each its
-word there. In this task `changes` and `findings` are left empty and `outside`
-is zero; Task 1.4 fills them. `pipeline.rs` keeps its relationships
-(`Scope`, `labels`, `parent`, `text`, `has_label`, `member`), and makes them
-`pub(super)` for this module rather than having them written twice. Its
-readers' results do not change.
+word there. Declare `Change` and `Finding` as Task 1.5 of this plan gives them.
+In this task the two lists stay empty and `outside` zero.
 
-Write one function for each question of the rules, so that Task 1.4 and the
-sweep can use them: whose claim is live, which parts a build works, what a
-bead waits for, and whether a wait is met, broken, or unknown.
-
-Tests in `tests/capacity_queue.rs` call `queue::read` with made-up rows. Give
-the file a small builder for a change with its phases, a part with tasks, a
-convoy with its root, and a session, and write the cases as tables: the facts,
-and the pieces expected, by kind, slug, and part. The cases:
+Tests, as tables beside Task 1.3's: the facts, and the pieces expected, by
+kind, slug, and part, in order.
 
 - each kind at the edge of its readiness, one condition off at a time, for
-  every condition its row in the plan's table names;
-- a wait of each form met, unmet, and unknown; one that names a bead that
-  closed with no merge; a deferred bead named; an ID missing where `closed` is
-  true and where it is false, the second giving an `Ask::Bead`;
+  every condition its row names;
 - a part merged by the key, and by the close's reason, frees what waits for
   its merge while its deploy task is open;
-- a rig with a running build offers no other part of it, and offers a hand's;
-- a build at its last step: its tasks and convoy closed and its root open. The
-  part is no piece, with the convoy listed as closed and with it absent, the
-  second giving an `Ask::Root` and no piece in that rig until it is answered;
-- a deploy task in the chain of a part whose build is at its last step is not
-  offered before the merge; the first task of a delivery's own part, in the
-  city's scope, is offered once that part's order is met;
-- a part whose open tasks all wait is not offered;
-- a suspended hand whose named wait is met, unmet, a passed due date, and
-  none; an edge older than the claim is no named wait;
-- a live, an asleep, a starting, a suspended, and an absent session; no session
-  list at all;
-- the classes' order, priority and age within one, `wake` at the head of its
-  class, and a change of the same class with no time recorded, by creation;
+- a deploy task: after a part's own work, before and after the merge, and
+  while its build is at its last step; the first of a delivery's part, with
+  its order unrecorded, unmet, met, and `none`; in no part, while the build's
+  phase is open, while a part is not merged, and after both;
+- a rig with a build offers no other part a convoy tracks, and offers a
+  hand's; a build whose part is not known holds the rig's derived parts, and
+  gives an `Ask::Build`;
+- a part whose free-standing tasks all wait is not offered; one with no task
+  is;
+- a suspended hand whose named wait is met, unmet, unknown, one of two met, a
+  date passed, and none; an edge older than the claim is no named wait;
+- the classes' order, motion, priority, and age within one, `wake` at the head
+  of its class, and two pieces with no time recorded, by creation;
 - the fix lane: five at most, the oldest first, the repository with the oldest
   finding; a claimed, a waiting, and a blocked finding left out; a finding of
   the city's scope placed by `member:`, by `fixes:`, by both alike, and by
-  neither; no batch while a bead titled `Fix batch: ` is open, and one again
-  when it is closed;
+  neither; none while a bead titled `Fix batch: ` is open, and one again when
+  it is closed;
 - a scope that could not be read: nothing that rests on it is offered;
+- a phase bead with no `phase:` label, or with two, offers nothing;
 - two pieces of one change at once.
 
-Verify: `cargo test --test capacity_queue --test capacity_pipeline`, then
-clippy and fmt.
+Verify: `cargo test --test capacity_queue`, then clippy and fmt.
 
-Commit: `Read the pieces of work that can start from the planning stores, in order`.
+Commit: `Give the pieces of work that can start, in the queue's order`.
 
-- [ ] **Step 1: the module's types with a `read` that returns nothing, the
-  test file's builder, and the failing cases.**
-- [ ] **Step 2: the beads of a change, claims, builds, and waits.**
-- [ ] **Step 3: the kinds, one at a time, each to its cases passing.**
-- [ ] **Step 4: the order and the fix lane**; expected: every case passes.
-- [ ] **Step 5: clippy, fmt, commit.**
+- [ ] **Step 1: the types and the failing tables.**
+- [ ] **Step 2: the kinds, one at a time, each to its cases passing.**
+- [ ] **Step 3: the order, the deploys, and the fix lane**; expected: every
+  case passes.
+- [ ] **Step 4: clippy, fmt, commit.**
 
-#### Task 1.4: every open epic accounted for, and what is stranded
+#### Task 1.5: every open epic accounted for, and what is stranded
 
 **Covers:** 4
 
@@ -779,25 +936,46 @@ Commit: `Read the pieces of work that can start from the planning stores, in ord
 **Brief:**
 
 **Read first:** this plan's Global Constraints, and its Decisions "Where the
-live stores correct the spec" and "The queue's rules", its two last tables
-above all; the spec's Design 2, "No open change is passed over" and "Where a
-change stands".
+live stores correct the spec" and "The queue's rules", "The state of a change"
+and "The findings" above all; the spec's Design 2, "No open change is passed
+over" and "Where a change stands".
 
 ```rust
-pub struct Change { pub slug: Option<String>, pub title: String, pub priority: u64, pub state: State }
+pub struct Change {
+    /// The epic's ID. Never printed but by `lost`.
+    pub epic: String,
+    pub slug: Option<String>,
+    pub title: String,
+    pub priority: u64,
+    pub state: State,
+    pub parts: Vec<PartOrder>,
+}
+
+/// One part not closed, and whether its order is on record.
+pub struct PartOrder { pub part: Option<String>, pub repository: Option<String>, pub order: Order }
+
+/// `Early`: its plan is not approved yet. `Lone`: it has no order to record.
+pub enum Order { Recorded, Missing, Broken, Lone, Early, Merged }
 
 pub enum State { Worked, Ready, Parked, Waits, Person, Stranded }
 
 pub struct Finding {
     pub class: Class,
+    /// The epic's ID, and the beads it concerns. Never printed but by `lost`.
+    pub epic: String,
+    pub beads: Vec<String>,
     pub slug: Option<String>,
     /// The epic's title, for the card alone, where the slug cannot be read.
     pub title: String,
     /// Each part it concerns: its number where it has one, and its repository.
     pub parts: Vec<(Option<String>, Option<String>)>,
+    pub since: Option<Utc>,
 }
 
-pub enum Class { PhaseLabel, SlugLabel, Order, WaitBroken, NoPart, PhasesClosed, Deferred, Idle }
+pub enum Class {
+    PhaseLabel, SlugLabel, Order, WaitBroken, Unreadable,
+    NoPart, PhasesClosed, Deferred, Idle,
+}
 
 impl Class {
     /// The class's word, as `lost` and the JSON give it.
@@ -807,65 +985,72 @@ impl Class {
 }
 ```
 
-`read` fills `changes`, `findings`, and `outside`. Findings are ordered by
-the change's priority, then its slug, then the class, and the parts of one
-change and class share one finding. The remedies are the spec's table, with
-these: `no-part` says to close the phase on its merges, or make the parts the
-plan names; `idle` says to start its next piece, or record what it waits for.
+`read` fills `changes`, `findings`, and `outside`. Findings are ordered by the
+change's priority, then its slug, then the class, and the parts of one change
+and class share one finding. The remedies are the spec's table, with these:
+`no-part` says to close the phase on its merges, or make the parts the plan
+names; `idle` says to start its next piece, or record what it waits for;
+`unreadable` says to read the scope the card names.
 
-An epic with no open phase bead that is neither in `known.changes` nor shown
-by a closed row to have had one gives an `Ask::Epic` where `closed` is false,
-and is counted in neither place until it is answered.
+An epic with no phase bead in the rows, and not in `known.changes`, gives an
+`Ask::Epic` where `closed` is false, and is counted in neither place until it
+is answered.
 
-Tests, as tables beside Task 1.3's:
+Tests, as tables beside Task 1.4's:
 
-- every shape of open epic: each phase as the first open one, open and in
+- every shape of open epic: each phase as the first not closed, open and in
   progress, alone and with others; a phase name the loop does not use; two
   plans; all phases closed, with a dated check, with a loose task that has no
   date, and with nothing; no phase at all; a title in place of a label; an
-  epic of each open status; P4 left out; a child epic left out;
+  epic of each status not closed; P4 left out; a child epic left out;
 - the invariant, over every table of the file: each epic at P0 to P3 with no
-  parent is one `Change`, or is counted in `outside`, or has an `Ask::Epic`,
-  and exactly one of them;
-- the same city read with `closed` true, and read with its closed rows taken
-  away and its asks answered, gives the same pieces, states, and findings;
-- each state alone, and each pair of states in the order given, so that a
-  change with one piece worked and another ready is `worked` and still offers
-  the piece;
-- a change whose later phases wait on its own earlier one, with nothing worked
-  and nothing ready, is stranded and not waiting; with an edge to another
-  change's bead it waits;
+  parent, not closed, is one `Change`, or is counted in `outside`, or has an
+  `Ask::Epic`, and exactly one of them;
+- the two readers agree, over every table of the file: the facts with `closed`
+  true, and the same with the closed rows taken away and the asks answered,
+  give the same pieces in the same order, the same states, and the same
+  findings;
+- each state alone, and each pair in the order given, so that a change with
+  one piece worked and another ready is `worked` and still offers the piece;
+- a change whose later phases wait on its own earlier one, with nothing moving,
+  is stranded; one whose first step waits on another change's bead waits; one
+  whose last step has a date ahead and whose first step waits for nothing is
+  stranded; one with a step that waits outside and another with no order
+  recorded is stranded;
 - each class of finding with the row that makes it and the row that mends it;
-  those of records shown while the change is worked, the other four only where
-  it is stranded with none of the first; a lone part with no number has no `order` finding;
-- a change ready for days while three others wait for its epic, whose build's
-  phase bead has no label: it is offered, with `holds` of three, and has the
-  finding. This is what the card hid until 2026-12-22;
+  the first five shown while the change is worked, the others only where it is
+  stranded with none of the five; a lone part with no number has no `order`;
+- a change planned and ready for days while three others wait for its epic,
+  whose build's phase bead has no label: it has the finding, and with the
+  label added it is offered, with `holds` of three. This is what the card hid
+  until 2026-12-22;
 - a change whose every phase is closed is `phases-closed` and not outside.
 
 Verify: `cargo test --test capacity_queue`, then clippy and fmt.
 
 Commit: `Give every open change a state, and name what strands it`.
 
-- [ ] **Step 1: the failing tables and the invariant.**
+- [ ] **Step 1: the failing tables, the invariant, and the two readers.**
 - [ ] **Step 2: the epics sorted, with their asks.**
 - [ ] **Step 3: the states, then the findings**; expected: every case passes.
 - [ ] **Step 4: clippy, fmt, commit.**
 
-#### Task 1.5: the card opens with the next piece
+#### Task 1.6: the card opens with the next piece
 
 **Covers:** 5
 
 **Files:**
 - Modify: `src/capacity/card.rs`, `src/wake.rs`, `commands/capacity/help.md`,
-  `tests/capacity_card.rs`
+  `tests/capacity_card.rs`, `tests/capacity_pipeline.rs`
 
 **Brief:**
 
 **Read first:** this plan's Global Constraints, and its Decisions "The card's
 blocks" and "What the program remembers"; the spec's Design 1.
 
-`Card` gains `queue: Queue` and the city's path for its commands. `print_card`
+`Card` gains `queue: Queue` and the city's path for its commands. The test
+`card_json` in `tests/capacity_pipeline.rs` writes a `Card` out in full and
+takes the new fields. `print_card`
 reads the sessions (`gc session list --json`) on a thread of its own beside
 the meters, under the same bound, so that the card waits no longer than it
 does. Where they cannot be read, `sessions` is named as `unreadable:` and the
@@ -873,8 +1058,8 @@ queue is read without them. `wake` gives the card one read-only function, which
 returns nothing for a missing or malformed file:
 
 ```rust
-/// When the sweep first found each ready piece, by its key.
-pub fn ready_since(city: &Path) -> BTreeMap<String, Utc>;
+/// When the sweep first found each ready piece and each finding, by its key.
+pub fn first_found(city: &Path) -> BTreeMap<String, Utc>;
 ```
 
 The card passes `closed: true` and an empty `Known`, and prints the four
@@ -887,8 +1072,9 @@ own. `text` prints no store ID, which the existing test of that holds.
   `since`, and `by` (an array of lines);
 - `ready`: the pieces in order, each as `next` without `by`;
 - `overdue`: those ready for a day, with `holds`;
-- `stranded`: `class`, `slug`, `parts`, and `fix`;
-- `changes`: `slug`, `priority`, and `state`, for every change;
+- `stranded`: `class`, `slug`, `parts`, `since`, and `fix`;
+- `changes`: `slug`, `priority`, `state`, and `parts` (`part`, `repository`,
+  and `order`), for every change;
 - `outside` and `unplaced`: counts.
 
 A change with no readable slug has a null `slug` in the JSON and its title on
@@ -899,7 +1085,8 @@ their remedies, where the times come from, and the new key. Its text on the
 Mayor's heading and Room line stays.
 
 Tests in `tests/capacity_card.rs`: the blocks come before `Queues`, in order;
-the first piece with its command for each kind; nothing ready; an overdue
+the first piece with its command for each kind, the plan's phase to settle and
+the deploy's phase among them; nothing ready; an overdue
 piece with the sweep's state file, and none without the file; six overdue show
 five; a finding with its remedy, and two parts of a class in one entry; an
 epic with two plain labels named by its title in the text and not in the JSON;
@@ -913,20 +1100,18 @@ strategy --test benchmark_reading`, then clippy and fmt.
 Commit: `Open the capacity card with the next piece of work and what is stranded`.
 
 - [ ] **Step 1: the failing tests.**
-- [ ] **Step 2: the sessions' read, `ready_since`, and the queue in `Card`.**
+- [ ] **Step 2: the sessions' read, `first_found`, and the queue in `Card`.**
 - [ ] **Step 3: the blocks and the commands.**
 - [ ] **Step 4: the JSON and the help**; expected: the tests pass.
 - [ ] **Step 5: clippy, fmt, commit.**
 
-#### Task 1.6: the sweep offers the next piece, and the hold goes
+#### Task 1.7: the sweep offers the next piece
 
 **Covers:** 6
 
 **Files:**
-- Modify: `src/wake.rs`, `src/capacity/pipeline.rs`, `src/capacity/card.rs`,
-  `commands/capacity/help.md`, `commands/strategy/help.md`, `tests/wake.rs`,
-  `tests/watchdog.rs`, `tests/capacity_pipeline.rs`, `tests/capacity_card.rs`,
-  `tests/fixtures/strategy/city.json`
+- Modify: `src/wake.rs`, `src/capacity/pipeline.rs`, `tests/wake.rs`,
+  `tests/watchdog.rs`, `tests/capacity_pipeline.rs`
 
 **Brief:**
 
@@ -934,35 +1119,40 @@ Commit: `Open the capacity card with the next piece of work and what is stranded
 program remembers", "Lookups", "The mails", and "The seam with the changes in
 flight"; the spec's Design 2, "Telling the Mayor".
 
-**The case.** `next` replaces `room` at the end of `CASES`. It answers what
-the last reading asked, reads the queue once with the answers, updates
-`ready` and `known` in `State`, and files its mails by the plan's table. The
-reading is kept on the `Sweep` for the run, so that Task 1.8's mail uses the
-same one. A lookup goes through `StoreRead::show`, or for an epic `bd list
---parent <id> --all --brief --json -n 0`, each inside the case's time. One
-that fails is no skip: its bead stays unknown, and the run prints `next: <n>
-bead(s) not read yet`. The case is skipped only where a shared read it needs
-failed, and `ready` then stands as it was.
+`next` replaces `room` in `CASES`, with its thirty seconds, and lost-wakeup-
+alarm's `open-waits` is moved after it. The case, in order:
 
-The mails name slugs, parts' numbers, repositories, and kinds, give the time
-an overdue piece has been ready, and end with the card's command. `last_sent`
-is kept for the longest repeat of any case, a day.
+1. takes the shared reads: the beads with lost-wakeup-alarm's deferred rows
+   added to a `Stores` of its own, the sessions, and the open mail. One that
+   failed is the case's error, before anything is changed. Where the sessions
+   alone failed, the queue is read without them;
+2. reads the queue with a copy of `known`;
+3. puts at most ten questions, by "Lookups", and reads the queue again;
+4. keeps the reading on the `Sweep` for `open-waits`, and updates `ready`,
+   `stranded`, and `known` in `State`;
+5. files the mails.
 
-**What goes.** From `src/wake.rs`: `Room`, `Behind`, `State::room`,
-`room_meters`, `room_design`, `room_now`, `held_slugs`, `operator_holds`,
-`holds`, and the imports they alone used. From `src/capacity/pipeline.rs`:
-`Reason::Held`, `Owner`, the reading of `weforge.capacity.hold`, and
-`fix_batches_ready`. From the card: the hold's words, and `owner` and
-`owner_stated` in the JSON's `reason`, whose `text` stays and is null. A line
-that a hold would have covered reads as what it is. The case `meter`, the burn
-lines, and `route assign` stay as they are. The two help texts lose what they
-say of a hold, and the strategy fixture loses its key.
+A bead is looked up by `StoreRead::show`. An epic is looked up by `bd list
+--parent <id> --all --brief --json -n 0`. A build is looked up by the first
+task its convoy tracks, whose parent is the part, and counts as one question.
+Where questions are left, the run prints `next: <n> question(s) not answered
+yet`. `last_sent` is kept for the longest repeat of any case, a day.
 
-Tests. The room cases' tests in `tests/wake.rs` go with their code, as do
-those of holds and of `fix_batches_ready` in the other files. Three things
-they held are kept in new tests: a mail that waits out the quiet limit, one
-that comes back when its mail is closed, and a six-hour repeat of a surviving
-case. New cases:
+The mails name slugs, parts' numbers, repositories, and kinds, and end with
+the card's command.
+
+**What goes:** `Room`, `Behind`, `State::room`, `room_meters`, `room_design`,
+`room_now`, `held_slugs`, `operator_holds`, `holds`, and the imports they alone
+used, from `src/wake.rs`; `fix_batches_ready` from `src/capacity/pipeline.rs`.
+The case `meter` stays.
+
+Tests. In `tests/wake.rs` the tests of the room cases and of holds go with
+their code, the fixture loses the room mails' words, and every test that lists
+the cases' names takes `next` for `room`. The tests of `fix_batches_ready` go.
+`tests/watchdog.rs` names another case in its made-up skip count. Three things
+the old tests held are kept in new ones: a mail that waits out the quiet
+limit, one that comes back when its mail is closed, and a six-hour repeat of a
+surviving case. New cases:
 
 - a piece ready past the quiet limit is offered once while its mail is open,
   and again when that mail is closed; a new piece at the head of the queue
@@ -971,31 +1161,77 @@ case. New cases:
   begins its time again;
 - a piece ready for a day is told in a mail of its own, once a day over the
   day's runs;
-- nothing ready is told to the liaison once a day;
-- eleven unknown beads take two runs, ten and one; an answer of closed is not
-  asked again; an epic with no phase is asked again after a day and a failed
-  lookup after an hour;
-- a failed lookup offers nothing that rests on it and skips no case;
-- a state file of the shape before, with `room`, is read;
-- a run with the whole city's facts in no mail: no store ID, title, or figure
-  in any subject or body;
-- the outcome's scopes name `next` where `room` stood.
+- nothing ready is told to the liaison once a day, and not while a question is
+  unanswered;
+- a piece only to wake a hand sends none of the three;
+- the first run after an old state file, with `room`, `last_sent`, and an owed
+  nudge: the nudge is made, a send within its repeat is not sent again, and
+  the questions of that run are answered in it;
+- eleven questions take two runs, ten and one; an answer of closed is not
+  asked again while an entry names the bead, and the bead opened again is read
+  as open; an epic with no phase is asked again after a day, and a failed
+  question after an hour;
+- a first question that takes fifteen seconds is the last of its run, the
+  mails are still sent, and the case is not skipped;
+- a failed question offers nothing that rests on it and skips no case;
+- a shared read that failed skips the case and leaves `ready`, `stranded`, and
+  `known` as they were; a mail that could not be sent keeps them, and the next
+  run sends it;
+- in this case's own mails, over a city with every kind of piece and finding:
+  no store ID, title, or figure of a meter in a subject or a body;
+- the outcome's scopes name `next`, and `last_complete` moves when `next` is
+  skipped, as it did for `room`.
 
 Verify: `cargo test --test wake --test watchdog --test capacity_pipeline
---test capacity_card --test strategy --test outcome`, and `rg -n
-'capacity.hold|room-(ready|held|none|design)|fix_batches' src tests commands`
-finds nothing, then clippy and fmt.
+--test outcome`, then clippy and fmt.
 
-Commit: `Offer the Mayor the next piece of work, and drop the hold and the notices of room`.
+Commit: `Offer the Mayor the next piece of work in place of the notices of room`.
 
 - [ ] **Step 1: the failing tests of the case.**
-- [ ] **Step 2: the state, the lookups, and the reading.**
+- [ ] **Step 2: the state, the two readings, and the questions between them.**
 - [ ] **Step 3: the mails.**
-- [ ] **Step 4: the removals, with their tests**; expected: the tests pass and
-  the search finds nothing.
+- [ ] **Step 4: the room cases gone, with their tests**; expected: the tests
+  pass.
 - [ ] **Step 5: clippy, fmt, commit.**
 
-#### Task 1.7: a suspended hand that names its wait is waiting
+#### Task 1.8: the hold leaves the program
+
+**Covers:** 6
+
+**Files:**
+- Modify: `src/capacity/pipeline.rs`, `src/capacity/card.rs`,
+  `commands/capacity/help.md`, `commands/strategy/help.md`,
+  `tests/capacity_pipeline.rs`, `tests/capacity_card.rs`,
+  `tests/fixtures/strategy/city.json`
+
+**Brief:**
+
+**Read first:** this plan's Global Constraints, and its Decisions "The claims
+settled"; the spec's Design 7.
+
+`Reason::Held`, `Owner`, and the reading of `weforge.capacity.hold` go from
+`src/capacity/pipeline.rs`. The card loses the hold's words, and `owner` and
+`owner_stated` leave the JSON's `reason`, whose `text` stays and is null. A
+line that a hold would have covered reads as what it is, idle or not. The burn
+lines and `route assign` stay as they are. The two help texts lose what they
+say of a hold, and the strategy fixture loses its key.
+
+Tests: those that check a hold's reason and its owner go. One new case: a build
+line whose epic still carries the old key reads `idle`, with nothing of the
+key's text on the card or in the JSON.
+
+Verify: `cargo test --test capacity_pipeline --test capacity_card --test
+strategy --test wake`, and `rg -n 'capacity.hold|Reason::Held|owner_stated' src
+commands` finds nothing, then clippy and fmt.
+
+Commit: `Drop the capacity hold from the card and the pipeline`.
+
+- [ ] **Step 1: the failing case.**
+- [ ] **Step 2: the removals, with their tests**; expected: the tests pass and
+  the search finds nothing.
+- [ ] **Step 3: clippy, fmt, commit.**
+
+#### Task 1.9: a suspended hand that names its wait is waiting
 
 **Covers:** 7
 
@@ -1005,17 +1241,21 @@ Commit: `Offer the Mayor the next piece of work, and drop the hold and the notic
 **Brief:**
 
 **Read first:** this plan's Global Constraints, and its Decisions "The queue's
-rules", "The suspended hand" above all; the spec's Design 2, "A suspended hand
-that names its wait is waiting, and not gone".
+rules", "The suspended hand" above all, and "The seam with the changes in
+flight"; the spec's Design 2, "A suspended hand that names its wait is waiting,
+and not gone".
 
 In `hands()`, a claimed bead whose session's state is `suspended` is judged by
-its named wait, through the queue module's function for it: unmet, no mail;
-met, the new `HandCase::Waited`, whose key is `hand-waited`; none, `Gone` as
-today. A due date alone, ahead or passed, sends nothing here, since the
-`dated` case calls it. A session in any other stopped state, or none at all,
-is gone as today, whatever its bead says. An entry that is unknown reads as
-unmet. The mail names the hand, says that what its bead waited for has
-happened, and gives `gc --city <city> session wake <alias>`.
+its named waits, through the queue module's function for them, with the `known`
+the last run kept: any unmet or unknown, no mail; all met, the new
+`HandCase::Waited`, whose key is `hand-waited`; none named, `Gone` as today.
+Where a date has passed on a bead that is open or blocked, `dated` tells of it
+and this case does not. On a bead in progress, which `dated` does not read,
+this case does. A session in any other stopped state, or none at all, is gone
+as today. The pass-over of a bead whose record waits for an owner, which stands
+before all of this, is not touched, nor is design-desk's of `weforge.wait.on`
+where it has landed. The mail names the hand, says that what its bead waited
+for has happened, and gives `gc --city <city> session wake <alias>`.
 
 `waits_on_store`, by which a live hand is waiting and not quiet, also reads an
 unmet or unknown entry of `weforge.wait.for` as a wait. The mail of a quiet
@@ -1023,17 +1263,21 @@ hand says to record what it waits for, with an edge, `gc weforge-method wait
 --for`, or a due date, and no longer offers a bare `blocked`.
 
 `hands` runs before `next`, so an entry it reads for the first time is unknown
-at that run and is answered by a later one.
+at that run and answered in time for the next.
 
 Tests in `tests/wake.rs`: a suspended hand with an unmet edge made after its
-claim, with an unmet entry, with an unknown one, and with a due date ahead, is
-told of by no case; each of the first three is told of once as `hand-waited`
-when met, under one key while its mail is open; a due date that has passed is
-told by `dated` alone; a suspended hand with only the edge its phase bead was
+claim, with an unmet entry, with an unknown one, with a due date ahead, and
+with one wait of two met, is told of by no case; with all met it is told of
+once as `hand-waited`, under one key while its mail is open, and neither the
+offer nor the overdue mail names it, at the head of the queue or not; a date
+passed on a blocked bead is told by `dated` alone, and on a bead in progress by
+`hand-waited` alone; a suspended hand with only the edge its phase bead was
 made with is gone; a drained hand and a hand with no session, each with an
-unmet wait, are gone; a live hand that works alone and has an unmet entry is
-not quiet. `a_hand_waiting_on_a_dependency_whose_session_ended_is_gone` keeps
-its meaning, and its session is put in a state other than `suspended`.
+unmet entry, are gone; a live hand that works alone and has an unmet entry is
+not quiet. Where design-desk has landed, its tests of a hand that waits on its
+owner across a start pass unchanged.
+`a_hand_waiting_on_a_dependency_whose_session_ended_is_gone` keeps its meaning,
+and its session is put in a state other than `suspended`.
 
 Verify: `cargo test --test wake`, then clippy and fmt.
 
@@ -1044,7 +1288,7 @@ Commit: `Read a suspended hand that names its wait as waiting, and tell the Mayo
   pass.
 - [ ] **Step 3: clippy, fmt, commit.**
 
-#### Task 1.8: one listing of what waits on nothing
+#### Task 1.10: one listing of what waits on nothing
 
 **Covers:** 8
 
@@ -1072,13 +1316,13 @@ answer from the sweep's state. It still takes no lock and writes nothing. A
 change with no readable slug prints its epic's store ID in place of the slug,
 since the listing is for the Mayor's eyes on the host and prints IDs already.
 
-The case `open-waits` counts the queue's findings with its own beads, in one
-mail under its one key, every six hours. The mail gives both counts and the
-one command. Where the queue could not be read, it tells of its own beads as
-before, and `next` carries the skip. A bead that both would name is counted
-once: a phase bead that is `blocked` with nothing named is `open-waits`'
-own, and its change's `idle` finding is left out of the mail's count, and kept
-in the listing.
+The case `open-waits` counts the queue's findings, from the reading `next` kept
+for the run, with its own beads, in one mail under its one key, every six
+hours. The mail gives both counts and the one command. Where the run has no
+reading, it tells of its own beads as before, and `next` carries the skip. A
+bead that both would name is counted once: where a finding's `beads` hold one
+of `open-waits`' own, the finding is left out of the mail's count and kept in
+the listing.
 
 All that lost-wakeup-alarm covers stays covered, and its tests stay. A named
 wait to its case includes an unmet entry of `weforge.wait.for`, through the
@@ -1094,12 +1338,12 @@ fmt.
 
 Commit: `List stranded changes with the waits that name nothing, and tell of both in one mail`.
 
-- [ ] **Step 1: the failing tests.**
+- [ ] **Step 1: the failing tests, a run whose `next` was skipped among them.**
 - [ ] **Step 2: the listing and its help.**
 - [ ] **Step 3: the one mail and the named wait**; expected: the tests pass.
 - [ ] **Step 4: clippy, fmt, commit.**
 
-#### Task 1.9: the Mayor's fragment, the hand's prompt, and the documents
+#### Task 1.11: the Mayor's fragment, the hand's prompt, and the documents
 
 **Covers:** 9
 
@@ -1125,8 +1369,14 @@ changes, each with its reason:
   record why on that change's epic. Where no pool can take it, say so in Room.
   The offer comes back until something is done, because work that nobody takes
   is what this exists to end.
-- **No hold.** The hold's lever and the paragraph on a hold's owner go, and
-  the words `a hold or a lift` in `## Your WeForge role`. Nothing is held. A
+- **No hold.** Each of these goes or is said another way: `a hold or a lift` in
+  `## Your WeForge role`; `hold later parts until their predecessors close`; the
+  lever `Hold or push`; the sentence that a hold takes effect at a part's
+  close; `hold at the next part's close`; the paragraph on a hold's owner; the
+  brainstorm's gate `by holding the city's own work there`; the reason written
+  to the store `for a hold or a swap`, which stays for a swap; and the
+  briefing's `when holding the city's own work on that provider can make room`.
+  Nothing is held. A
   piece that should wait has something it waits for, and recording it takes the
   piece out of the queue: a blocking edge, `gc weforge-method wait --for`, a
   due date, or the operator's word on a bead. A meter that is ahead takes no
@@ -1167,8 +1417,8 @@ lost-wakeup-alarm put there, before its session is suspended.
 say what the sweep tells and what the card opens with, and lose the notices of
 room and the hold. The roadmap gives this change its line.
 
-`tests/fragment.rs`: the capacity section's list loses `hold` and
-`weforge.capacity.hold` and gains `gc weforge-method wait`; the briefing's test
+`tests/fragment.rs`: the capacity section's list loses `hold`,
+`weforge.capacity.hold`, and `part's close`, and gains `gc weforge-method wait`; the briefing's test
 finds `Next` in place of `Queues`, and its stored paragraphs, which freeze
 wording, give way to checks of the order of the heading, Room, and the
 program's output, and of the pointers. New checks: the fragment names
@@ -1178,7 +1428,9 @@ program's output, and of the pointers. New checks: the fragment names
 Verify: `cargo test --test fragment --test prompt --test hand --test pack
 --test links --test order`, then clippy and fmt; and `rg -n 'capacity.hold'
 template-fragments agents skills commands orders docs/reference.md
-docs/roadmap.md README.md` finds nothing.
+docs/roadmap.md README.md tests/fragment.rs` finds only the check that it is absent. Read each
+`hold` that is left in the fragment: none may tell the Mayor to keep ready work
+back.
 
 Commit: `Tell the Mayor to take the next piece, record every wait, and hold nothing`.
 
@@ -1189,7 +1441,7 @@ Commit: `Tell the Mayor to take the next piece, record every wait, and hold noth
   pass and the search finds nothing.
 - [ ] **Step 5: clippy, fmt, commit.**
 
-#### Task 1.10: the records
+#### Task 1.12: the records
 
 **Covers:** 10
 
@@ -1251,7 +1503,8 @@ part is stranded for an unrecorded order.
 1. Part 1's programs and pack run in the city, and what the change is to be
    measured against is recorded before they do.
 2. The card accounts for every epic that a listing of the store gives.
-3. Every open part has its order recorded from its plan.
+3. Every open part of every change has been examined against its plan, and
+   has its order on record or a named question about it with the Mayor.
 4. Every other stranded change is mended by its remedy, or is with the Mayor
    as a named question.
 
@@ -1276,34 +1529,55 @@ Verify: `gc weforge-method pin --check` prints `level:`, `weforge-wait record
 
 **Covers:** 2
 
-Charged to a hand that works alone, which carries Tasks 2.2 to 2.4. Compare
-the card's JSON with the store's own listing:
+Charged to a hand that works alone, which carries Tasks 2.2 to 2.4. The card
+and the store's own listing must hold the same epics, and not only as many.
+Under the change's scratch directory:
 
 ```sh
 gc --city <city> bd list --type epic --no-parent \
   --status open,in_progress,blocked,deferred --json -n 0 \
-  | jq '[.[] | select(.priority <= 3)] | length'
-gc weforge-method capacity --json --city <city> \
-  | jq '(.queue.changes | length) + .queue.outside'
+  | jq '[.[] | select(.priority <= 3)]' > epics.json
+gc weforge-method capacity --json --city <city> > card.json
+jq length epics.json
+jq '(.queue.changes | length) + .queue.outside' card.json
+jq -r '.queue.changes[].slug // empty' card.json | sort > on-card
+jq -r '.[] | .labels[]? | select(contains(":") | not)' epics.json | sort > in-store
+comm -23 on-card in-store
+comm -13 on-card in-store
 ```
 
-Then read three changes of each state against their beads, and the sweep's
-first three completed runs for their mails and for any `not read yet` line.
-Record the sweep's run time and its share of partial runs over the day after
-the deploy. A growth that makes whole runs partial is a fault, filed as an
-expedite finding and told to the Mayor.
+The first `comm` prints nothing. Each epic the second one names is outside the
+loop: look at it, and find that it has no phase bead of any status. Then read
+three changes of each state against their beads, and the sweep's first three
+completed runs for their mails and for any `not answered yet` line. Record the
+sweep's run time and its share of partial runs over the day after the deploy,
+beside those of Task 2.1. A growth that makes whole runs partial is a fault,
+filed as an expedite finding and told to the Mayor.
 
-Verify: the two numbers are equal; each change read agrees with its state; no
-mail holds a store ID or a title; the share of runs that complete is no lower
-than before.
+Verify: the two numbers are equal; every epic named outside has no phase; each
+change read agrees with its state; no mail of `next` holds a store ID or a
+title; the share of runs that complete is no lower than before. The note gives
+the counts, and names no epic by its ID.
 
 #### Task 2.3: the order of every open part
 
 **Covers:** 3
 
-List the parts with the finding `order`, by change (`gc weforge-method lost`).
+The inventory is the card's, which lists every part not closed, whatever its
+change's state:
+
+```sh
+gc weforge-method capacity --json --city <city> \
+  | jq -r '.queue.changes[] | .slug as $s | .parts[] | [$s, .part, .repository, .order] | @tsv'
+```
+
+`missing` and `broken` are this task's. `early` parts get their order from
+`derive` when their plan is approved. A `lone` part has none to record, and a
+`merged` one needs none. A part that already reads `recorded` is read against
+its plan too, since an earlier hand may have written it.
+
 For each change, read its plan's table of parts and each part's prose, and
-record each open part's order with `gc weforge-method wait <part> --for …`, or
+record each part's order with `gc weforge-method wait <part> --for …`, or
 `--for-none` where the plan lets it start at once.
 
 - "After Part n merges" is `<n's bead>:merged`. "After Part n is delivered",
@@ -1311,32 +1585,40 @@ record each open part's order with `gc weforge-method wait <part> --for …`, or
 - A wait on another change's part names that part's bead. A wait on the
   operator, an owner, or a date is not an entry: it is a due date, or the
   operator's word recorded on a bead that the part then waits for.
-- A predecessor that closed as done with a free reason in place of `Merged as`
-  is named with `:closed`.
-- Where the plan does not say, or its order was changed since, ask the Mayor
-  by one mail that lists every such part, and record the answer.
+- A predecessor that closed with a reason that shows no merge is looked up in
+  its repository. Where its work is on the default branch, record the commit
+  on it as `weforge.close.merged_commit`, and name it with `:merged`. Where
+  there was nothing to merge, name it with `:closed`. Where neither can be
+  shown, it is a question.
+- Where the plan does not say, or its order was changed since, it is a
+  question. All the questions go to the Mayor in one mail, each with the
+  answer the hand recommends. The Mayor owns the answer, and the hand records
+  it. Until then the part keeps its finding, which is right.
 
-Note on the part's bead of this change how many were recorded, by change.
+The part's own key is the record of what was decided. Note on Part 2's bead,
+by change, how many parts were examined, recorded, corrected, and asked about.
 
-Verify: `gc weforge-method lost` prints no change with the class `order` or
-`wait-broken`.
+Verify: the inventory shows no part `missing` or `broken` but those on the
+Mayor's list, and each of those has its question.
 
 #### Task 2.4: the stranded changes
 
 **Covers:** 4
 
-Take each remaining finding to its remedy. A missing label is added. A change
-whose phases are all closed is brought to the Mayor with the evidence that
-meets its completion condition, or with what is missing; closing an epic is
-the Mayor's. A phase with nobody on it, and a wait with no name, go to the
-Mayor in the same one mail, each with the act the hand recommends. Accepted
-findings that the card counts as unplaced are listed for the weekly review.
+Take each remaining finding of `gc weforge-method lost` to its remedy. A
+missing label is added. A change whose phases are all closed is brought to the
+Mayor with the evidence that meets its completion condition, or with what is
+missing; closing an epic is the Mayor's. A phase with nobody on it, and a wait
+with no name, go to the Mayor in one mail, each with the act the hand
+recommends. Accepted findings that the card counts as unplaced are listed for
+the weekly review.
 
-A day later, read the card again.
+A day later, read the inventory and the card again.
 
-Verify: the card shows no part stranded for an unrecorded order; every other
-finding older than a day is on the Mayor's list with its answer; and the note
-gives the counts before and after.
+Verify: no part is stranded for an unrecorded order, the Mayor's questions of
+Task 2.3 answered and recorded among them; every other finding older than a day
+is on the Mayor's list with its answer; and the note gives the counts before
+and after.
 
 ### Part 3: weforge-method, the pools
 
@@ -1421,13 +1703,13 @@ With the next deploy that touches it. No condition of this change.
 | Condition | Where it is met |
 | --- | --- |
 | Parts 1 to 8 closed with their live checks, the pin level | each part |
-| The briefing opens with the card, its first line an instruction, the Room line gone | Task 1.5 and Task 1.9; the Room line with Part 3 |
-| Seven days with no change stranded for more than a day | from Task 2.4's close, read by the Mayor from the sweep's completed runs |
-| A part offered within an hour of its predecessor's merge in another scope | after Task 2.3, at the first such merge |
+| The briefing opens with the card, its first line an instruction, the Room line gone | Task 1.6 and Task 1.11; the Room line with Part 3 |
+| Seven days with no change stranded for more than a day | the Mayor's, from Task 2.4's close: at each day's briefing it notes on the epic whether any entry of `queue.stranded` whose change's state is `stranded` has a `since` older than a day, and the outcome of the sweep's runs that day with `next` among the skipped cases or not. A day whose runs skipped `next` for an hour or more does not count |
+| A part offered within an hour of its predecessor's merge in another scope | the Mayor's, at the first such merge after Task 2.3: the piece's `since` against `weforge.close.merged_at` on the predecessor, noted on the epic |
 | A reset taken up one claim at a time; one full window of each pool | after Part 4 |
 | A release taken by the audit's step | Part 5 or Part 6 |
-| Three fix batches merged, and the weekly review's account of them | from Task 2.1, through the lane of Task 1.3 |
-| No text that tells the Mayor to hold work | Task 1.9; the pace text with Part 3 |
+| Three fix batches merged, and the weekly review's account of them | from Task 2.1, through the lane of Task 1.4 |
+| No text that tells the Mayor to hold work | Task 1.11; the pace text with Part 3 |
 | Section 7's counts | Task 2.1 and Part 4 |
 
 ## Left to the builder
@@ -1452,6 +1734,52 @@ builder's shape.
   stranded for their order, and few are offered. That is the audit working.
 - **The offer before Part 3** knows no pool. When every pool is short it still
   comes back about hourly, and the answer is to read it and say so in Room.
+
+## The review's round
+
+The plan at aa2420b7 was reviewed on 2026-12-22 by `gpt-6.2-sol` at high
+effort, in Codex, read-only, by the run's own record. It read the plan, the
+spec, the code, and the stores as they were exported that day, and tried the
+author's trial of the rules. Verdict: approvable after revision, with twelve
+findings. Each was checked against the code and the stores.
+
+1. **Blocking: a deploy offered before what it delivers has merged.** Taken.
+   What a deploy delivers is defined by where it stands. A part with no merge
+   on record is settled by first finding what became of its work.
+2. **Blocking: the writes of an order.** Taken, and simplified by it. The key
+   keeps every entry, edges are written before the key, a key that is there is
+   left whole, and the plan's own parts are checked for a circle first.
+3. **Blocking: one wait hiding another.** Taken. Every wait is read, `free` is
+   defined by the status `open`, malformed and unreadable records have a
+   finding, and a change waits only where each of its next steps does.
+4. **Blocking: which part a build works.** Taken. It is resolved to the part,
+   by the publish's own pointer first, with the rig's occupancy and a park kept
+   apart. The card lists every bead and asks nothing.
+5. **Blocking: the producer after its consumer, and what a failure leaves.**
+   Taken. `next` runs before `open-waits`, reads twice in one run with its
+   questions between, and changes the state only once it cannot fail.
+6. **Blocking: the suspended hand and design-desk.** Taken. Its forms and its
+   pass-over stand, a date on a bead in progress has a teller, and a wake has
+   one mail.
+7. **Blocking: commits that would not pass alone.** Taken. The callers and
+   assertions are named, two tasks are split, and the types carry the beads
+   they are made of.
+8. **Blocking: part 2's inventory and evidence.** Taken. The card's JSON lists
+   every part with its order, membership is compared, and the acceptance
+   checks have an owner and a source.
+9. **Should-fix: the trial.** Taken. It was written again for the revised
+   rules and run over both forms of listing with a fixed clock, ordered
+   pieces, and made-up orders. What it did not try is said.
+10. **Should-fix: the corrections to the spec.** Taken in part. Each says what
+    it changes, and those that change what is shown go to the liaison. The
+    order after lost-wakeup-alarm is the Mayor's, by the plan's charge.
+11. **Should-fix: the proof of a merge and the commands.** Taken. The reason
+    must carry a commit, and each command finds the row it is offered for. A
+    phase with no label is no longer offered before it is mended.
+12. **Should-fix: mails, holds, and paths.** Taken in part. The privacy test
+    is of `next`'s own mails, the overdue mail says what stops the work, and
+    each passage on holding is named. The build lock and the scratch directory
+    stay: the pack's own public prompt and guide name both.
 
 ## Library
 

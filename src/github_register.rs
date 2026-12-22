@@ -213,15 +213,6 @@ fn register(world: &mut dyn World, places: &Places, args: &Args) -> Result<(), S
     {
         return Err(format!("{login} is no GitHub login"));
     }
-    let name = args
-        .name
-        .clone()
-        .unwrap_or_else(|| format!("{login}-weforge"));
-    if name.chars().count() > NAME_LIMIT {
-        return Err(format!(
-            "The name {name} is over {NAME_LIMIT} characters. Give a shorter one with --name."
-        ));
-    }
     let settings = settings_in(world, places)?;
     let key = world.read(&places.key)?.is_some();
     let saved = world.read(&places.state)?;
@@ -242,7 +233,7 @@ fn register(world: &mut dyn World, places: &Places, args: &Args) -> Result<(), S
                 places.settings.display()
             ));
         }
-        (None, saved) => create(world, places, args, &name, saved)?,
+        (None, saved) => create(world, places, args, saved)?,
     };
     let settings = if created {
         settings
@@ -288,18 +279,28 @@ fn create(
     world: &mut dyn World,
     places: &Places,
     args: &Args,
-    name: &str,
     saved: Option<String>,
 ) -> Result<Settings, Stop> {
+    let name = args
+        .name
+        .clone()
+        .unwrap_or_else(|| format!("{}-weforge", args.owner));
     let mut saved = saved.as_deref().and_then(Saved::read);
     loop {
         let resumed = saved.is_some();
         let current = match saved.take() {
             Some(current) => current,
             None => {
+                // The name is for a new manifest alone; a run over an App
+                // already asked for or made needs none.
+                if name.chars().count() > NAME_LIMIT {
+                    return Err(format!(
+                        "The name {name} is over {NAME_LIMIT} characters. Give a shorter one with --name."
+                    ));
+                }
                 let state = world.random_state()?;
                 let port = world.free_port()?;
-                let manifest = manifest(&args.owner, name, port);
+                let manifest = manifest(&args.owner, &name, port);
                 let text = json!({"state": state, "port": port, "manifest": manifest});
                 world.write(&places.state, &text.to_string(), 0o600)?;
                 Saved {
@@ -511,6 +512,18 @@ fn keyed(
     {
         return Ok(settings);
     }
+    let new = beside(&places.key);
+    // GitHub gives a key once, so one that a run stopped before renaming is
+    // taken up where it is the App's. One cut short signs nothing.
+    if !present
+        && !args.replace_key
+        && world.read(&new)?.is_some()
+        && let Ok(jwt) = world.jwt(&settings.client_id, &new)
+        && matches!(ask_app(world, &settings, jwt)?, Key::Works)
+    {
+        world.rename(&new, &places.key)?;
+        return Ok(settings);
+    }
     world.print("The factory needs a private key of its App. Make one at:");
     world.print(&format!(
         "https://github.com/settings/apps/{}",
@@ -519,7 +532,6 @@ fn keyed(
     world.print("Then paste the downloaded file's text here, whole. It is not");
     world.print("shown. Paste it only here, and send it nowhere else.");
     let text = world.secret(KEY_END)?;
-    let new = beside(&places.key);
     world.write(&new, &text, 0o400)?;
     match check_key(world, &settings, &new) {
         Ok(Key::Works) => {

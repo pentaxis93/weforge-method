@@ -55,6 +55,9 @@ fn places() -> Places {
     Places::new(Path::new("/minter"), PathBuf::from("/run/token"))
 }
 
+/// A key cut short, which nothing can sign with.
+const CUT: &str = "cut short";
+
 /// What GitHub answers the code with, for the manifest `asked`.
 fn app(asked: &Value) -> Value {
     json!({
@@ -256,6 +259,9 @@ impl World for Github {
 
     fn jwt(&mut self, _client_id: &str, key: &Path) -> Result<String, String> {
         let key = self.file(key).ok_or("no key")?;
+        if key == CUT {
+            return Err("openssl could not sign".into());
+        }
         // A JWT of a key GitHub knows is told from another's.
         Ok(if self.known.iter().any(|known| known == key) {
             JWT.into()
@@ -547,6 +553,15 @@ fn a_run_stopped_after_each_write_goes_on_when_run_again() {
         assert_eq!(github.run(), 0, "after write {n}: {:?}", github.said);
         assert_eq!((github.exchanges, github.apps), (1, 1), "after write {n}");
         assert_whole(&github);
+        // Stopped between the settings and the key, the key GitHub gave is
+        // gone; once it is on disk, it is the one taken.
+        let key = if n == 2 || n == 3 { NEW_KEY } else { KEY };
+        assert_eq!(
+            github.file(&places().key),
+            Some(key),
+            "after write {n}: {:?}",
+            github.said
+        );
         github.assert_no_secret_said();
     }
 }
@@ -614,6 +629,42 @@ fn a_failure_of_github_s_own_changes_no_key() {
     assert!(github.changes.is_empty());
     assert!(github.said.join("\n").contains("Nothing was changed"));
     github.assert_no_secret_said();
+}
+
+#[test]
+fn a_new_key_left_beside_is_taken_up_only_where_it_is_the_app_s() {
+    let new = PathBuf::from(format!("{}.new", places().key.display()));
+    let left = |text: &str| {
+        let mut github = registered();
+        github.files.remove(&places().key);
+        github.files.insert(new.clone(), (text.into(), 0o400));
+        github
+    };
+
+    let mut github = left(KEY);
+    assert_eq!(github.run(), 0, "{:?}", github.said);
+    assert_eq!(github.file(&places().key), Some(KEY));
+    assert!(github.file(&new).is_none());
+
+    // Another's, and one cut short, make way for a new key.
+    for text in ["stale", CUT] {
+        let mut github = left(text);
+        assert_eq!(github.run(), 0, "{text}: {:?}", github.said);
+        assert_eq!(github.file(&places().key), Some(NEW_KEY));
+        assert!(github.file(&new).is_none());
+    }
+
+    // GitHub's own failure says nothing of the key, which stays where it is.
+    let mut github = left(KEY);
+    github.app_fails = VecDeque::from([502]);
+    assert_eq!(github.run(), 1);
+    assert!(github.changes.is_empty());
+    assert_eq!(github.file(&new), Some(KEY));
+
+    // Asked for another key, the one left is not taken.
+    let mut github = left(KEY);
+    assert_eq!(github.run_with(true, None), 0, "{:?}", github.said);
+    assert_eq!(github.file(&places().key), Some(NEW_KEY));
 }
 
 #[test]
@@ -704,6 +755,27 @@ fn an_app_of_another_account_writes_nothing() {
     let mut github = Github::new();
     github.login = Some("octo".into());
     github.differs = Some(("owner", json!({"id": 770001, "login": "Octo"})));
+    assert_eq!(github.run(), 0, "{:?}", github.said);
+}
+
+/// The name is for making an App, which a run over one already made does not.
+#[test]
+fn a_long_login_resumes_and_replaces_its_key_without_a_name() {
+    let mut github = Github::new();
+    github.login = Some("a".repeat(30));
+    github.installs_after = usize::MAX;
+    assert_eq!(github.run_with(false, Some("short")), 1);
+    github.installs_after = 0;
+    assert_eq!(github.run(), 0, "{:?}", github.said);
+    assert_eq!(github.run_with(true, None), 0, "{:?}", github.said);
+    assert_eq!(github.file(&places().key), Some(NEW_KEY));
+
+    // Nor does a saved state's link need one.
+    let mut github = Github::new();
+    github.login = Some("a".repeat(30));
+    github.stop_after = Some(1);
+    github.run_with(false, Some("short"));
+    github.stop_after = None;
     assert_eq!(github.run(), 0, "{:?}", github.said);
 }
 

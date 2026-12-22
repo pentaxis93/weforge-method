@@ -673,9 +673,13 @@ impl Wake<'_> {
 
     fn sweep(&self, state: &mut State, path: &Path) -> Result<(), String> {
         let now = Utc::now(self.env).map_err(|_| "cannot read the current UTC time")?;
+        // A variable that is set, though empty, is read and refused.
+        let from_file = crate::settings::load_or_report(self.city).wake.quiet;
+        let from_file = from_file.map(|quiet| quiet.variable());
         let quiet = self
             .env
             .get(OsStr::new("WEFORGE_WAKE_QUIET"))
+            .or(from_file.as_ref())
             .map(|value| value.to_str().ok_or("WEFORGE_WAKE_QUIET is not text"))
             .transpose()?
             .unwrap_or("15m");
@@ -1969,11 +1973,14 @@ impl Wake<'_> {
     /// one with no case; a key the sweep cannot read, or a service that does
     /// not answer, is a skip, never a check that is up.
     fn checks(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
-        let Some(key_file) = self.env.get(OsStr::new("WEFORGE_WAKE_CHECKS_KEY")) else {
+        let from_file = crate::settings::load_or_report(self.city).wake.checks_key;
+        let Some(key_file) =
+            crate::settings::integration(self.env, "WEFORGE_WAKE_CHECKS_KEY", from_file.as_ref())
+        else {
             return Ok(false);
         };
         let run = sweep.run()?;
-        let checks = carrier::read_checks(Path::new(key_file), self.env, self.deadline)?;
+        let checks = carrier::read_checks(&key_file, self.env, self.deadline)?;
         let mut mailed = false;
         for check in checks {
             if check.status != "down"

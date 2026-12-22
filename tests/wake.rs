@@ -8409,3 +8409,52 @@ fn a_scratch_share_that_cannot_be_read_fails_the_run_and_mails_nothing() {
     assert!(said.contains("scratch-share: "), "{said}");
     assert!(doctor_mails(&t).is_empty());
 }
+
+/// The city's settings file holds `text`.
+fn settings_file(t: &SweepTest, text: &str) {
+    std::fs::write(t.t.city.join("weforge.toml"), text).unwrap();
+}
+
+#[test]
+fn the_settings_file_alone_sets_the_quiet_limit() {
+    // A hand quiet for an hour is told of at the default of fifteen minutes,
+    // and not under the file's day.
+    let hour_quiet = |t: &mut SweepTest| {
+        t.charge("in_progress");
+        t.session("active", "2026-11-11T05:00:00Z");
+    };
+    let mut t = SweepTest::new();
+    hour_quiet(&mut t);
+    success(&t.run(Some("hand-quiet")));
+    assert_eq!(t.mails(), 1);
+
+    let mut t = SweepTest::new();
+    hour_quiet(&mut t);
+    settings_file(&t, "[wake]\nquiet = \"1d\"\n");
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
+}
+
+#[test]
+fn the_settings_file_alone_turns_the_checks_on() {
+    let mut t = SweepTest::new();
+    t.checks("down");
+    let key = t.t.h.root.path().join("checks-key");
+    settings_file(&t, &format!("[wake]\nchecks_key = \"{}\"\n", key.display()));
+    let mut command = t.command(Some("check-down"));
+    command.env_remove("WEFORGE_WAKE_CHECKS_KEY");
+    success(&command.output().unwrap());
+    assert_eq!(t.mails(), 1);
+}
+
+#[test]
+fn with_no_variable_and_no_line_the_checks_are_not_read() {
+    let mut t = SweepTest::new();
+    let output = t.run(None);
+    success(&output);
+    assert_eq!(t.mails(), 0);
+    assert!(
+        t.t.h.calls().iter().all(|call| call["tool"] != "curl"),
+        "the checks service was asked"
+    );
+}

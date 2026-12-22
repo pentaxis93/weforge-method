@@ -32,6 +32,10 @@ name = "weforge-channel"
 path = "src/bin/channel.rs"
 
 [[bin]]
+name = "weforge-settings"
+path = "src/bin/settings.rs"
+
+[[bin]]
 name = "weforge-watchdog"
 path = "src/bin/watchdog.rs"
 

@@ -1,0 +1,30 @@
+# This is the installed factory's example of weforge.toml, reached through the
+# city's factory link as factory/weforge.example.toml. To use it, copy it to
+# weforge.toml at the city's root and uncomment the lines you want. Each line
+# of [autonomy] is off without it. The file holds paths, never a secret.
+
+# [autonomy]
+# The factory merges its own reviewed proposal; without this, you merge each.
+# merge = "factory"
+# A proposal you do not answer within this long passes (24h or more); without
+# this, every proposal waits for you.
+# proposal_deadline = "72h"
+# These scopes' stores are published to their forge; without this, none is.
+# publish_stores = ["<scope>"]
+
+# [watchdog]
+# The file holding the ping URL of the dead-man's check the watchdog reports to.
+# city_ping = "/path/to/a/ping/file"
+# How long a running liaison has to take a proposal before you are pinged.
+# liaison_bound = "15m"
+
+# [channel]
+# The file holding the ping URL by which a proposal reaches you.
+# escalation_ping = "/path/to/a/ping/file"
+
+# [wake]
+# How long a charged hand may be quiet before the Mayor is told.
+# quiet = "15m"
+# The file holding a read key of the checks service, so that a check that is
+# down is told to the Mayor.
+# checks_key = "/path/to/a/key/file"

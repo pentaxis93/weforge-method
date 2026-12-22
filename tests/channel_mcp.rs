@@ -975,3 +975,24 @@ fn the_ping_url_is_in_no_argument_output_or_error() {
         );
     }
 }
+
+#[test]
+fn the_settings_file_alone_names_the_ping_file_to_the_tool() {
+    let city = TempDir::new().unwrap();
+    let missing = city.path().join("named-by-the-file");
+    std::fs::write(
+        city.path().join("weforge.toml"),
+        format!("[channel]\nescalation_ping = \"{}\"\n", missing.display()),
+    )
+    .unwrap();
+    let mut env = base_env(Some("mayor"));
+    env.insert("GC_CITY".into(), city.path().display().to_string());
+    let mut server = Server::start(&env);
+    let answer = server.call("escalate", proposal());
+    assert_eq!(answer["result"]["isError"], true, "{answer}");
+    assert!(
+        text_of(&answer).contains(&missing.display().to_string()),
+        "{answer}"
+    );
+    server.finish();
+}

@@ -1721,3 +1721,77 @@ fn a_streak_with_no_failure_for_thirty_days_is_dropped() {
     assert_eq!(outcome.lines()[4], "5. The orders: held");
     assert!(watch.mails_sent().is_empty());
 }
+
+impl Watch {
+    /// The city's settings file holds `text`.
+    fn settings(&self, text: &str) {
+        fs::write(self.city.join("weforge.toml"), text).unwrap();
+    }
+}
+
+/// A variable the run holds but sets to nothing is not set.
+fn unset(watch: &mut Watch, variable: &str) {
+    watch.env.push((variable.into(), String::new()));
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn the_settings_file_alone_turns_the_pings_on() {
+    let mut watch = Watch::new();
+    unset(&mut watch, "WEFORGE_WATCHDOG_CITY_PING");
+    unset(&mut watch, "WEFORGE_CHANNEL_ESCALATION_PING");
+    watch.settings(&format!(
+        "[watchdog]\ncity_ping = \"{}\"\n[channel]\nescalation_ping = \"{}\"\n",
+        watch.ping.display(),
+        watch.carrier_ping.display()
+    ));
+    watch.all_hold();
+    let outcome = watch.run();
+    assert_eq!(outcome.code, 0, "{}{}", outcome.stdout, outcome.stderr);
+    assert_eq!(watch.pings(), [("POST".to_string(), Watch::success_path())]);
+    // The escalation check's file was read too: with no proposal open it is
+    // pinged up.
+    let escalation: Vec<String> = watch
+        ._carrier
+        .requests()
+        .into_iter()
+        .map(|request| request.path)
+        .collect();
+    assert_eq!(escalation, ["/ping/escalation-secret-path"]);
+    assert!(
+        outcome.lines().contains(&"3. The escalations: held"),
+        "{}",
+        outcome.stdout
+    );
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn a_variable_wins_over_the_settings_file() {
+    let mut watch = Watch::new();
+    watch.settings("[watchdog]\ncity_ping = \"/nonexistent/ping\"\n");
+    watch.all_hold();
+    let outcome = watch.run();
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    assert!(!outcome.stderr.contains("/nonexistent/ping"));
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn an_invalid_settings_file_is_said_once_and_read_for_nothing() {
+    let mut watch = Watch::new();
+    unset(&mut watch, "WEFORGE_WATCHDOG_CITY_PING");
+    watch.settings(&format!(
+        "[watchdog]\ncity_ping = \"{}\"\nnonsense = 1\n",
+        watch.ping.display()
+    ));
+    watch.all_hold();
+    let outcome = watch.run();
+    assert!(watch.pings().is_empty(), "{}", outcome.stderr);
+    assert_eq!(
+        outcome.stderr.matches("[watchdog] nonsense").count(),
+        1,
+        "{}",
+        outcome.stderr
+    );
+}

@@ -1322,6 +1322,26 @@ fn with_a_liaison_running_a_proposal_past_the_bound_is_delivered_once() {
 
 #[test]
 #[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn the_settings_file_alone_sets_the_liaison_s_bound() {
+    let mut life = Life::new();
+    fs::write(
+        life.city.path.join("weforge.toml"),
+        "[autonomy]\nproposal_deadline = \"72h\"\n[watchdog]\nliaison_bound = \"20m\"\n",
+    )
+    .unwrap();
+    let bead = life.mailed_to_the_liaison("Merge part 1b now.");
+    let before = life.carrier.requests().len();
+    // Past the default of fifteen minutes, within the file's twenty.
+    life.after(16 * MINUTE);
+    assert_held(&life.run_with_a_liaison(&[]));
+    life.assert_undelivered(before);
+    life.after(21 * MINUTE);
+    assert_held(&life.run_with_a_liaison(&[]));
+    life.assert_delivered_since(before, &bead);
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
 fn with_no_liaison_an_undelivered_proposal_is_delivered_at_once() {
     let mut life = Life::new();
     life.send(&proposal(SLUG, "Merge part 1b now."), 500);

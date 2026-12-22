@@ -454,9 +454,7 @@ fn the_prompt_names_no_tool_host_person_or_path() {
 
 #[test]
 fn the_channel_is_the_liaison_s_and_names_no_path() {
-    let path = directory()
-        .join("mcp")
-        .join("weforge-channel.template.toml");
+    let path = directory().join("mcp").join("weforge-channel.toml");
     let text = read(&path);
     let channel: Table = text.parse().unwrap();
     assert_eq!(channel["name"].as_str(), Some("weforge-channel"));
@@ -473,11 +471,14 @@ fn the_channel_is_the_liaison_s_and_names_no_path() {
         .map(|arg| arg.as_str().unwrap())
         .collect();
     assert_eq!(args, ["serve"]);
-    let env = channel["env"].as_table().unwrap();
-    assert_eq!(env.len(), 1);
-    assert_eq!(
-        env["WEFORGE_CHANNEL_ESCALATION_PING"].as_str(),
-        Some("{{ .WEFORGE_CHANNEL_ESCALATION_PING }}")
+    // The channel reads its ping file itself, so the declaration expands
+    // nothing a city would have to set.
+    assert!(!channel.contains_key("env"));
+    assert!(!text.contains("{{"), "the channel expands a value");
+    assert!(
+        !directory()
+            .join("mcp/weforge-channel.template.toml")
+            .exists()
     );
     for part in ["/home/", "/var/", "/run/", "~/", ".ts.net"] {
         assert!(!text.contains(part), "the channel names: {part}");

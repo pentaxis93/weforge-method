@@ -10,7 +10,7 @@ use std::process::ExitCode;
 use clap::{Args, Parser, Subcommand};
 use weforge_method::channel::message::{Choice, CommandArgs, Proposal};
 use weforge_method::channel::{Context, Delivery, PING_VARIABLE, mcp, send};
-use weforge_method::clock;
+use weforge_method::{clock, settings};
 
 const ESCALATE_LONG: &str = "\
 Send a proposal to the operator, as the Mayor's `escalate` tool does, from a caller that is not a session.
@@ -19,7 +19,7 @@ This is for the lifecycle's drill and for nothing else: a hand sends nothing to 
 
   WEFORGE_CHANNEL_ESCALATION_PING=/run/secrets/pings/mayor-escalation gc weforge-method escalate --slug <slug> ...
 
-The ping file's variable is the caller's to set. The ping URL is read from the file it names, handed to curl on standard input, and never printed.
+The ping file is the one WEFORGE_CHANNEL_ESCALATION_PING names, else [channel] escalation_ping in the city's weforge.toml. The ping URL is read from the file it names, handed to curl on standard input, and never printed.
 
 The proposal's rules are the tool's: two options at least (the first is the proposal) and a reason unless --waits; a deadline of 24 to 72 hours (72 unless shortened, and shortening needs --deadline-reason); a proposal that waits has no deadline, options or reason needed. --deadline-minutes is below the tool's 24-hour floor and is used only by the operator's decision; it needs --deadline-reason and excludes --deadline-hours and --waits.
 
@@ -60,8 +60,8 @@ enum Command {
     ///
     /// The Mayor's session loads it from the city's .mcp.json. The tool is
     /// given only to a session whose GC_TEMPLATE is `mayor`; the city is
-    /// GC_CITY, and WEFORGE_CHANNEL_ESCALATION_PING names the file that holds
-    /// the ping URL, which is never printed. Nothing but JSON-RPC goes to
+    /// GC_CITY, and WEFORGE_CHANNEL_ESCALATION_PING, or else weforge.toml,
+    /// names the file that holds the ping URL, which is never printed. Nothing but JSON-RPC goes to
     /// standard output.
     Serve,
 }
@@ -165,10 +165,14 @@ fn escalate(args: Escalate, env: HashMap<OsString, OsString>) -> u8 {
     else {
         return fail(2, "no city: give --city or set GC_CITY");
     };
-    let Some(ping_file) = non_empty(PING_VARIABLE) else {
+    let settings = settings::load_or_report(&city);
+    let from_file = settings.channel.escalation_ping.as_ref();
+    let Some(ping_file) = settings::integration(&env, PING_VARIABLE, from_file) else {
         return fail(
             1,
-            format!("{PING_VARIABLE} is not set: it names the ping file"),
+            format!(
+                "{PING_VARIABLE} is not set and weforge.toml sets no [channel] escalation_ping: they name the ping file"
+            ),
         );
     };
     let now = match clock::now(&env) {
@@ -180,7 +184,7 @@ fn escalate(args: Escalate, env: HashMap<OsString, OsString>) -> u8 {
         &proposal,
         &Context {
             city,
-            ping_file: PathBuf::from(ping_file),
+            ping_file,
             env,
             now,
         },

@@ -7,8 +7,8 @@
 //! `/fail` with the failed conditions' reasons when one does not. A condition
 //! the watchdog cannot evaluate has failed; it raises no error of its own to
 //! the operator. The check's URL is a secret, read from the file
-//! `WEFORGE_WATCHDOG_CITY_PING` names by the channel's carrier, and never
-//! printed.
+//! `WEFORGE_WATCHDOG_CITY_PING`, or else the settings file, names, by the
+//! channel's carrier, and never printed.
 
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
@@ -31,6 +31,7 @@ use crate::channel::{
 use crate::clock::{self, Utc};
 use crate::events::{self, Cursor};
 use crate::process::{CommandError, Output, run_bounded};
+use crate::settings::{self, Settings, Span};
 use crate::supervisor_api::{Readiness, city_ready, skip_for_start};
 
 /// The variable that names the file holding the dead-man's ping URL.
@@ -149,6 +150,8 @@ struct Watch<'a> {
     env: &'a Env,
     now: Utc,
     deadline: Instant,
+    /// The city's settings file.
+    settings: &'a Settings,
 }
 
 impl Watch<'_> {
@@ -285,11 +288,13 @@ pub fn run(env: &Env) -> i32 {
             return 1;
         }
     };
+    let settings = settings::load_or_report(&city);
     let watch = Watch {
         city: &city,
         env,
         now,
         deadline: started + BUDGET - PING_RESERVE,
+        settings: &settings,
     };
     let mut state = State::load(&city);
 
@@ -360,7 +365,8 @@ pub fn run(env: &Env) -> i32 {
         }
     }
 
-    ping(env, &failures, started + BUDGET)
+    let file = settings::integration(env, PING_VARIABLE, settings.watchdog.city_ping.as_ref());
+    ping(env, file, &failures, started + BUDGET)
 }
 
 /// Condition 1 when the Mayor's session was found down for the first time and
@@ -378,16 +384,15 @@ fn unkept(mayor: Verdict, down: &str, why: &str) -> Verdict {
 
 /// The dead-man's ping: success when nothing failed, else `/fail` with the
 /// reasons, one on each line.
-fn ping(env: &Env, failures: &[&str], deadline: Instant) -> i32 {
-    let Some(file) = env
-        .get(OsStr::new(PING_VARIABLE))
-        .filter(|file| !file.is_empty())
-    else {
-        eprintln!("{PING_VARIABLE} is not set: it names the dead-man's ping file");
+fn ping(env: &Env, file: Option<PathBuf>, failures: &[&str], deadline: Instant) -> i32 {
+    let Some(file) = file else {
+        eprintln!(
+            "{PING_VARIABLE} is not set and weforge.toml sets no [watchdog] city_ping: they name the dead-man's ping file"
+        );
         return 1;
     };
     let check = Healthchecks {
-        ping_file: PathBuf::from(file),
+        ping_file: file,
         env: env.clone(),
         pause: carrier::PAUSE,
         deadline: Some((deadline, Duration::ZERO)),
@@ -588,7 +593,8 @@ fn escalations(
 ) -> Verdict {
     let mut reasons = Vec::new();
     let mut ran_out = false;
-    let bound = match liaison_bound(watch.env) {
+    let from_file = watch.settings.watchdog.liaison_bound.as_ref();
+    let bound = match liaison_bound(watch.env, from_file.map(Span::variable)) {
         Ok(bound) => bound,
         Err(reason) => {
             reasons.push(reason);
@@ -690,14 +696,11 @@ struct Liaison {
 }
 
 /// The bound, from `WEFORGE_WATCHDOG_LIAISON_BOUND`: `<n>s`, `<n>m` or `<n>h`,
-/// fifteen minutes when it is unset or empty. A value that is none of these
+/// else from the settings file, fifteen minutes when it is unset or empty. A value that is none of these
 /// fails with the reason naming the variable; the caller then keeps the
 /// default.
-fn liaison_bound(env: &Env) -> Result<i64, String> {
-    let Some(value) = env
-        .get(OsStr::new(LIAISON_BOUND_VARIABLE))
-        .filter(|value| !value.is_empty())
-    else {
+fn liaison_bound(env: &Env, from_file: Option<OsString>) -> Result<i64, String> {
+    let Some(value) = settings::integration(env, LIAISON_BOUND_VARIABLE, from_file.as_ref()) else {
         return Ok(DEFAULT_LIAISON_BOUND_SECS);
     };
     let unreadable = || {
@@ -747,18 +750,20 @@ fn due(bead: &Bead, comments: &[Comment], liaison: &Liaison, now: Utc) -> bool {
 /// pings keep to the conditions' time.
 fn escalation_check(watch: &Watch) -> Result<Healthchecks, String> {
     let env = watch.env;
-    let file = env
-        .get(OsStr::new(channel::PING_VARIABLE))
-        .filter(|file| !file.is_empty())
-        .ok_or_else(|| {
-            format!(
-                "{} is not set: it names the escalation check's ping file",
-                channel::PING_VARIABLE
-            )
-        })?;
-    read_ping_file(Path::new(file)).map_err(|error| error.to_string())?;
+    let file = settings::integration(
+        env,
+        channel::PING_VARIABLE,
+        watch.settings.channel.escalation_ping.as_ref(),
+    )
+    .ok_or_else(|| {
+        format!(
+            "{} is not set: it names the escalation check's ping file",
+            channel::PING_VARIABLE
+        )
+    })?;
+    read_ping_file(&file).map_err(|error| error.to_string())?;
     Ok(Healthchecks {
-        ping_file: PathBuf::from(file),
+        ping_file: file,
         env: env.clone(),
         pause: carrier::PAUSE,
         deadline: Some((watch.deadline, CALL_FLOOR)),

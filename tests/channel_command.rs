@@ -574,3 +574,23 @@ fn a_city_that_is_not_a_store_exits_1() {
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
     assert!(stdout(&output).is_empty());
 }
+
+#[test]
+fn the_settings_file_alone_names_the_ping_file() {
+    let city = TempDir::new().unwrap();
+    let missing = city.path().join("named-by-the-file");
+    fs::write(
+        city.path().join("weforge.toml"),
+        format!("[channel]\nescalation_ping = \"{}\"\n", missing.display()),
+    )
+    .unwrap();
+    let output = Caller::bare()
+        .with("GC_CITY", city.path().display().to_string())
+        .run(&proposal());
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains(&missing.display().to_string()),
+        "{}",
+        stderr(&output)
+    );
+}

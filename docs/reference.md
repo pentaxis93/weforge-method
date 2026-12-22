@@ -92,9 +92,9 @@ The pack's programs are written in Rust, as weforge-commons' ADR 0014
 `weforge-close`, `weforge-channel`, `weforge-watchdog`, `weforge-wake`,
 `weforge-derive`, `weforge-evidence-check`, `weforge-capacity`, `weforge-pin`,
 `weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
-`weforge-benchmark`, `weforge-city-move`, `weforge-packet` and `weforge-item`,
-twenty-two programs built from the crate at the repository root. The flake's
-package `weforge-method` installs all twenty-two. Its `postInstall` removes
+`weforge-benchmark`, `weforge-city-move`, `weforge-packet`, `weforge-item` and
+`weforge-settings`, twenty-three programs built from the crate at the repository
+root. The flake's package `weforge-method` installs all twenty-three. Its `postInstall` removes
 only the test double, so a program the crate declares needs no change to the
 flake. `nix flake check` builds the crate and runs all
 its tests. A plain `cargo test` skips those that need `bd` and Dolt as ignored,
@@ -269,14 +269,12 @@ mode = "always"
 
 The liaison works in `.gc/agents/liaison`, and the pack projects its channel,
 `weforge-channel serve`, to that directory and to no other session. The channel
-needs the file that holds the escalation check's ping URL; a city gives it by a
-patch of the agent that sets `WEFORGE_CHANNEL_ESCALATION_PING` in its `env`:
+reads the file that holds the escalation check's ping URL from the city's
+`weforge.toml`, where `WEFORGE_CHANNEL_ESCALATION_PING`, when set, names another:
 
 ```toml
-[[patches.agent]]
-name = "weforge-method.liaison"
-[patches.agent.env]
-WEFORGE_CHANNEL_ESCALATION_PING = "/run/secrets/pings/mayor-escalation"
+[channel]
+escalation_ping = "/path/to/a/ping/file"
 ```
 
 A person's own pack may define a template named `liaison-charter`. When a pack
@@ -669,7 +667,7 @@ A city configures the pack in `city.toml` and uses its migration command:
 
 The environment installs the programs, and the city imports the pack.
 pentaxis93-nix-config takes this repository's flake as its `weforge-method`
-input and installs the package `weforge-method`, which puts all twenty-two programs
+input and installs the package `weforge-method`, which puts all twenty-three programs
 on Babbie's system `PATH`. The city pins the pack in `pack.toml` and
 `packs.lock` as above. weforge-method is public and registered with
 seed.weforge.build.

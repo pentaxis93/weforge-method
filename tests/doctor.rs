@@ -1000,3 +1000,35 @@ fn a_city_anchored_prompt_s_fragments_are_the_owner_s() {
         "{text}"
     );
 }
+
+#[test]
+fn settings_valid_reports_an_invalid_file_as_an_error() {
+    let built = PathBuf::from(env!("CARGO_BIN_EXE_weforge-settings"));
+    let path = format!(
+        "{}:{}",
+        built.parent().unwrap().display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let city = tempfile::tempdir().unwrap();
+    let check = || {
+        Command::new(PathBuf::from(ROOT).join("doctor/settings-valid/run.sh"))
+            .env_clear()
+            .env("PATH", &path)
+            .env("GC_CITY_PATH", city.path())
+            .output()
+            .unwrap()
+    };
+    assert_eq!(check().status.code(), Some(0), "no file");
+    let file = city.path().join("weforge.toml");
+    fs::write(&file, "[autonomy]\nmerge = \"factory\"\n").unwrap();
+    assert_eq!(check().status.code(), Some(0), "a valid file");
+    fs::write(&file, "[autonomy]\nmrege = \"factory\"\n").unwrap();
+    let out = check();
+    assert_eq!(out.status.code(), Some(2));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        first_line(&out).contains("weforge.toml is invalid"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("[autonomy] mrege"), "{stdout}");
+}

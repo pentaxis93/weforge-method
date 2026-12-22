@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 use super::message::{Alert, Proposal, alert_input_schema, input_schema};
 use super::{Context, PING_VARIABLE, alert, send};
 use crate::clock;
+use crate::settings;
 
 type Env = HashMap<OsString, OsString>;
 
@@ -45,8 +46,9 @@ Not for an approval, progress, a parked build you can resume, a gate's question,
 The first option is your proposal and your default. Returns the escalation bead's ID and the deadline.";
 
 /// Serve until the end of `input`. `env` is the session's environment:
-/// `GC_TEMPLATE` says who it is, `GC_CITY` names the city and the ping
-/// variable the file that holds the check's URL.
+/// `GC_TEMPLATE` says who it is, `GC_CITY` names the city, and the ping
+/// variable, or else the city's settings file, the file that holds the check's
+/// URL.
 pub fn serve(mut input: impl BufRead, mut output: impl Write, env: &Env) -> io::Result<()> {
     let mut line = Vec::new();
     loop {
@@ -188,15 +190,18 @@ fn context(env: &Env) -> Result<Context, Value> {
     let Some(city) = non_empty("GC_CITY") else {
         return Err(tool_error("GC_CITY is not set: it names the city"));
     };
-    let Some(ping_file) = non_empty(PING_VARIABLE) else {
+    let city = PathBuf::from(city);
+    let settings = settings::load_or_report(&city);
+    let from_file = settings.channel.escalation_ping.as_ref();
+    let Some(ping_file) = settings::integration(env, PING_VARIABLE, from_file) else {
         return Err(tool_error(format!(
-            "{PING_VARIABLE} is not set: it names the ping file"
+            "{PING_VARIABLE} is not set and weforge.toml sets no [channel] escalation_ping: they name the ping file"
         )));
     };
     let now = clock::now(env).map_err(tool_error)?;
     Ok(Context {
-        city: PathBuf::from(city),
-        ping_file: PathBuf::from(ping_file),
+        city,
+        ping_file,
         env: env.clone(),
         now,
     })

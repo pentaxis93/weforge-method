@@ -1,0 +1,41 @@
+# The lines of a city on Claude that the template's files take in.
+
+capacity = '''
+[providers.claude]
+reader = "claude-oauth-usage"
+
+# Fable is part of the Claude meter, not capacity beside it.
+[meters."claude:Fable"]
+within = "claude"
+use = "design"
+
+[classes.premium]
+claude = { id = "claude-fable-5-2", name = "Fable", effort = "high" }
+[classes.heavyweight]
+claude = { id = "claude-opus-5-6[1m]", name = "Opus", effort = "high" }
+[classes.middleweight]
+claude = { id = "claude-sonnet-5-6[1m]", name = "Sonnet", effort = "high" }
+[classes.lightweight]
+claude = { id = "claude-haiku-5-5", name = "Haiku", effort = "high" }
+
+[launch.providers]
+claude = { tier = "heavyweight" }
+'''
+
+# The provider's section as `weforge-policy apply` writes it.
+routes = '''
+
+[providers.claude]
+base = "builtin:claude"
+option_defaults = { model = "claude-opus-5-6[1m]", effort = "high" }
+
+[providers.claude.env]
+CLAUDE_CODE_SUBAGENT_MODEL = "claude-sonnet-5-6[1m]"
+CLAUDE_CODE_SUBAGENT_EFFORT = "high"
+ANTHROPIC_DEFAULT_FABLE_MODEL = "claude-fable-5-2"
+ANTHROPIC_DEFAULT_OPUS_MODEL = "claude-opus-5-6[1m]"
+ANTHROPIC_DEFAULT_SONNET_MODEL = "claude-sonnet-5-6[1m]"
+ANTHROPIC_DEFAULT_HAIKU_MODEL = "claude-haiku-5-5"
+CLAUDE_CODE_DISABLE_FAST_MODE = "1"
+CLAUDE_CODE_DISABLE_ADVISOR_TOOL = "1"
+'''

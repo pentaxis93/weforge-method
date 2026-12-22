@@ -1,0 +1,14 @@
+# What you set for this city. It is included last, so it wins over WeForge's
+# defaults and over routes.toml.
+#
+# A role that a route moves is set in capacity.toml and by the route tool
+# (`gc weforge-method capacity`, `gc weforge-method policy apply`), never
+# here: what is set here would stand over every route.
+#
+# The factory supplies [orders], [daemon] and [session] as whole tables. Gas
+# City replaces each of them at a file's boundary, so an override of one value
+# restates the whole table from factory/defaults/city.toml with that value
+# changed, and is measured before it is kept.
+#
+# Integrations and autonomy are not set here but in weforge.toml at the city's
+# root, whose example is factory/weforge.example.toml.

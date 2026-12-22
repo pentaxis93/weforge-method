@@ -916,6 +916,31 @@ fn apply_lists_writes_the_fragment_by_rename_and_reloads_softly() {
     );
 }
 
+/// A city made from the template includes `routes.toml` at its root, which
+/// `gc init --from` copies, so apply writes that file and no other.
+#[test]
+fn apply_writes_the_file_city_toml_includes() {
+    let mut city = Apply::new();
+    fs::write(
+        city.city.join("city.toml"),
+        "include = [\"routes.toml\"]\n\n[workspace]\nname = \"test\"\nprovider = \"claude\"\n",
+    )
+    .unwrap();
+    let rooted = city.city.join("routes.toml");
+    fs::write(&rooted, "# the starting file\n").unwrap();
+    city.config(&BOTH);
+    city.listing(&AGENTS.map(|agent| (agent, "claude")));
+    city.reload();
+    let output = city.run();
+    assert_eq!(output.status.code(), Some(0), "{}", text(&output));
+    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+    let wrote = format!("wrote: {}", rooted.display());
+    assert!(stdout.lines().any(|line| line == wrote), "{stdout}");
+    let fragment = fs::read_to_string(&rooted).unwrap();
+    assert!(fragment.contains("[[patches.agent]]"), "{fragment}");
+    assert!(!city.routes().exists());
+}
+
 #[test]
 fn apply_mends_a_fragment_that_names_an_agent_the_configuration_lacks() {
     let mut city = Apply::new();

@@ -1,0 +1,49 @@
+# WeForge's starting values for a city on Claude: what its Mayor, its liaison
+# and its maintenance dog run on. A rig's roles start on the provider's own
+# default, which routes.toml gives. `gc weforge-method policy apply` then
+# writes each agent's route there from capacity.toml, and a later file wins.
+
+# The Mayor. Every start of it is a first start, its whole prompt on the
+# command line, never a resumed conversation given its prompt as a typed turn.
+# Gas City warns that a named session in "always" mode which starts fresh is
+# meant to restart at each cycle; the warning stops nothing.
+[[patches.agent]]
+name = "weforge-method.mayor"
+wake_mode = "fresh"
+option_defaults = { model = "claude-opus-5-6[1m]", effort = "high" }
+# The context advisory, two tiers of a 1,000,000-token window, which the model
+# above has: a fuller context performs worse, so a handoff is due at 35% and
+# overdue at 40%.
+[patches.agent.context_advisory]
+enabled = true
+window_tokens = 1000000
+[[patches.agent.context_advisory.tiers]]
+threshold = 35
+message = 'Context {{.UsedK}}/{{.WindowK}} (~{{printf "%.0f" .Pct}}%): a handoff is due. Take the next seam, a moment when nothing is in your own hands for any change; make what is not yet a record a record, then gc handoff. Not in the middle of an exchange with the operator.'
+[[patches.agent.context_advisory.tiers]]
+threshold = 40
+message = 'Context {{.UsedK}}/{{.WindowK}} (~{{printf "%.0f" .Pct}}%): the handoff is overdue. Take the next point at which nothing of your own is half-done, make it a record, then gc handoff.'
+
+[[patches.agent]]
+name = "weforge-method.liaison"
+option_defaults = { model = "claude-opus-5-6[1m]", effort = "high" }
+[patches.agent.context_advisory]
+enabled = true
+window_tokens = 1000000
+[[patches.agent.context_advisory.tiers]]
+threshold = 35
+message = 'Context {{.UsedK}}/{{.WindowK}} (~{{printf "%.0f" .Pct}}%): a fresh start is due. Take it at the next change of subject, never in the middle of an exchange with the operator: write the notebook, the items and any mail first, then the fresh-start skill.'
+[[patches.agent.context_advisory.tiers]]
+threshold = 40
+message = 'Context {{.UsedK}}/{{.WindowK}} (~{{printf "%.0f" .Pct}}%): the fresh start is overdue. Take the next point at which nothing is half-done: write the notebook, the items and any mail, then the fresh-start skill.'
+
+# The Dolt pack's maintenance dog starts without its startup nudge. Its prompt
+# starts its first turn and already tells it to claim its hook. On Gas City
+# 1.5.1 the nudge, typed into that running turn, is queued by Claude Code, and
+# the hint it then shows reads to the nudge's input check as text left in the
+# input box, which fails the start. Upstream's #8597 fixes the check; remove
+# this line once the factory's gc carries it.
+[[patches.agent]]
+name = "bd.dog"
+nudge = ""
+option_defaults = { model = "claude-sonnet-5-6[1m]", effort = "high" }

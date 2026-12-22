@@ -1,0 +1,42 @@
+# What this city's work runs on: the city's capacity and model policy.
+# `gc weforge-method policy show` prints it with the reason for each kind of
+# work. Edit it and run `gc weforge-method policy apply`, which writes
+# routes.toml from it.
+dir = ".gc/weforge-capacity"
+# Each meter's burn target, the projections above and below it that are
+# called ahead and behind, and the age at which a reading is stale.
+target = 95
+ahead = 97
+behind = 90
+stale_hours = 2
+mayor_provider = "@provider@"
+brainstorm_cost = 2
+
+[policy]
+speed = "standard"
+second = "none"
+
+[launch]
+provider = "@provider@"
+
+@capacity@
+[kinds.orchestrate]
+roles = ["mayor", "weforge-method.liaison"]
+
+[kinds.implement]
+roles = ["gc.run-operator", "gc.implementation-worker", "gc.publisher",
+         "superpowers.implementer", "superpowers.finisher",
+         "superpowers.review-fixer"]
+formula = "superpowers-build-from-convoy"
+
+[kinds.review]
+roles = ["gc.implementation-reviewer", "gc.design-implementation-reviewer",
+         "gc.design-test-risk-reviewer", "gc.quality-judge",
+         "gc.review-synthesizer", "superpowers.code-reviewer",
+         "superpowers.code-quality-reviewer", "superpowers.plan-reviewer",
+         "superpowers.spec-reviewer"]
+formula = "superpowers-build-from-convoy"
+
+[kinds.upkeep]
+roles = ["dog"]
+formula = "the dog's orders"

@@ -1,0 +1,26 @@
+# This city, made from WeForge's factory template. It holds only what is this
+# city's own: everything WeForge decides arrives through the factory link at
+# the city's root. What you set goes in overrides.toml, which is included last
+# and wins.
+include = ["factory/defaults/city.toml", "factory/defaults/@provider@.toml", "routes.toml", "overrides.toml"]
+
+[workspace]
+provider = "@provider@"
+
+# routes.toml declares the provider, with its model and effort, so what this
+# file says of the provider is a patch, which applies after the files are
+# merged. Gas City 1.5.1 drops an included file's option_defaults where
+# city.toml declares the same provider.
+[[patches.providers]]
+name = "@provider@"
+ready_delay_ms = 0
+
+# What `gc rig add` gives a rig.
+[defaults.rig.imports.gc]
+source = "./factory/packs/gascity/roles"
+[defaults.rig.imports.superpowers]
+source = "./factory/packs/superpowers"
+[defaults.rig.imports.weforge-method]
+source = "./factory/packs/weforge-method"
+[defaults.rig.imports.weforge-superpowers]
+source = "./factory/packs/weforge-superpowers"

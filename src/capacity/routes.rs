@@ -854,10 +854,25 @@ pub(crate) fn atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     result.map_err(|error: io::Error| format!("cannot write {}: {error}", path.display()))
 }
 
-/// The fragment `city.toml` includes: the one place its path is written.
-pub(crate) fn fragment_path(dir: &Path) -> PathBuf {
-    dir.join("routes.toml")
+/// The fragment `city.toml` includes: the one place its path is decided. A city
+/// made from the template includes `routes.toml` at its root, which `gc init
+/// --from` can copy, since it never copies `.gc/`. A city whose `city.toml`
+/// does not include that file has its fragment in the table's directory.
+pub(crate) fn fragment_path(city: &Path, dir: &Path) -> PathBuf {
+    let rooted = city.join(FRAGMENT);
+    let included = fs::read_to_string(city.join("city.toml"))
+        .ok()
+        .and_then(|text| toml::from_str::<toml::Table>(&text).ok())
+        .and_then(|config| config.get("include")?.as_array().cloned())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(toml::Value::as_str)
+        .any(|name| crate::policy::resolve::names_fragment(city, name, &rooted));
+    if included { rooted } else { dir.join(FRAGMENT) }
 }
+
+/// The fragment's file name.
+const FRAGMENT: &str = "routes.toml";
 
 /// What the new shape's fragment is rendered from beside the state: the
 /// agents the live listing shows and the providers the configuration has.
@@ -867,12 +882,12 @@ pub(super) struct Ctx {
 }
 
 /// Write the fragment where its text changed: whether it did.
-fn fragment(table: &Table, state: &State, dir: &Path, ctx: Option<&Ctx>) -> Result<bool, String> {
+fn fragment(table: &Table, state: &State, city: &Path, ctx: Option<&Ctx>) -> Result<bool, String> {
     let rendered = match ctx {
         Some(ctx) => policy_fragment::render(table, state, &ctx.agents, &ctx.providers)?,
         None => render(table, state),
     };
-    let path = fragment_path(dir);
+    let path = fragment_path(city, &table.dir(city));
     if fs::read_to_string(&path).ok().as_deref() == Some(rendered.as_str()) {
         return Ok(false);
     }
@@ -884,12 +899,12 @@ fn fragment(table: &Table, state: &State, dir: &Path, ctx: Option<&Ctx>) -> Resu
 pub(super) fn save(
     table: &Table,
     state: &State,
-    dir: &Path,
+    city: &Path,
     ctx: Option<&Ctx>,
 ) -> Result<bool, String> {
     let bytes = serde_json::to_vec(state).map_err(|_| "cannot serialize routes state")?;
-    atomic(&dir.join("routes.json"), &bytes)?;
-    fragment(table, state, dir, ctx)
+    atomic(&table.dir(city).join("routes.json"), &bytes)?;
+    fragment(table, state, city, ctx)
 }
 
 /// The warnings a soft reload's standard error earns: the sessions it could
@@ -1183,7 +1198,7 @@ fn execute(table: &Table, city: &Path, env: &Env, command: Command) -> Result<bo
         return Err("proof has no entries in the routes state".into());
     }
     if !matches!(command, Command::Show) {
-        fragment(table, &state, &dir, None)?;
+        fragment(table, &state, city, None)?;
     }
     let mut gc = Gc {
         city,
@@ -1257,7 +1272,7 @@ fn execute(table: &Table, city: &Path, env: &Env, command: Command) -> Result<bo
             } else {
                 state.roles.insert(subject.clone(), model.clone());
             }
-            save(table, &state, &dir, None)?;
+            save(table, &state, city, None)?;
             println!(
                 "set: {subject} {model}@{} for {}",
                 table.groups[&group].effort[&resolved.provider],
@@ -1291,7 +1306,7 @@ fn execute(table: &Table, city: &Path, env: &Env, command: Command) -> Result<bo
                 &mut gc,
                 table,
                 &mut state,
-                &dir,
+                city,
                 &task,
                 Some((evidence.0, &evidence.1)),
                 None,
@@ -1309,7 +1324,7 @@ fn execute(table: &Table, city: &Path, env: &Env, command: Command) -> Result<bo
                 &mut gc,
                 table,
                 &mut state,
-                &dir,
+                city,
                 &task,
                 None,
                 Some(&reason),
@@ -1449,7 +1464,7 @@ fn open_proof(
             pairs,
         },
     );
-    let changed = save(table, state, dir, ctx)?;
+    let changed = save(table, state, city, ctx)?;
     let written = changed
         .then(|| Utc::now(gc.env))
         .transpose()
@@ -1796,7 +1811,7 @@ fn execute_kinds(table: &Table, city: &Path, env: &Env, command: Command) -> Res
                 &mut gc,
                 table,
                 &mut state,
-                &dir,
+                city,
                 &task,
                 Some((evidence.0, &evidence.1)),
                 None,
@@ -1814,7 +1829,7 @@ fn execute_kinds(table: &Table, city: &Path, env: &Env, command: Command) -> Res
                 &mut gc,
                 table,
                 &mut state,
-                &dir,
+                city,
                 &task,
                 None,
                 Some(&reason),
@@ -1838,7 +1853,7 @@ fn finish(
     gc: &mut Gc<'_>,
     table: &Table,
     state: &mut State,
-    dir: &Path,
+    city: &Path,
     task: &str,
     evidence: Option<(&str, &str)>,
     reason: Option<&str>,
@@ -1883,13 +1898,13 @@ fn finish(
         .proofs
         .remove(task)
         .expect("proof was validated under the lock");
-    let changed = save(table, state, dir, ctx)?;
+    let changed = save(table, state, city, ctx)?;
     let written = changed
         .then(|| Utc::now(gc.env))
         .transpose()
         .map_err(|error| error.to_string())?;
     println!("closed: route-proof {task} {result}");
     println!("removed: proof entries in {}", proof.rig);
-    gc.reload_applied(table, state, dir, ctx, written);
+    gc.reload_applied(table, state, &table.dir(city), ctx, written);
     Ok(true)
 }

@@ -1,0 +1,135 @@
+# WeForge's defaults for a city, on either provider. A city includes this file
+# through its factory link ahead of its own lines, so that an upgrade moves
+# what the city runs without changing a line of it.
+#
+# [orders], [daemon] and [session] are whole tables: Gas City replaces each at
+# a file's boundary. A city that changes one value restates the whole table in
+# its overrides.toml.
+
+[[named_session]]
+name = "mayor"
+template = "weforge-method.mayor"
+mode = "always"
+
+# The operator's standing session.
+[[named_session]]
+name = "liaison"
+template = "weforge-method.liaison"
+mode = "always"
+
+[orders]
+# Would push each scope's database to its Dolt remote, a rig's being its
+# repository's forge; the pack's bridge syncs every scope instead, and
+# publishes a scope only where the city's weforge.toml names it.
+skip = ["dolt-remotes-patrol"]
+# Eight clock-driven orders a tick, not Gas City's 4, so that a 60 s patrol
+# keeps the order capacity a 30 s one has. A cold start may fire up to 8
+# overdue orders at once.
+max_dispatches_per_tick = 8
+
+# Every order that escalates writes to the Mayor.
+[[orders.overrides]]
+name = "jsonl-export"
+[orders.overrides.env]
+GC_ESCALATION_RECIPIENT = "mayor"
+GC_JSONL_SPIKE_THRESHOLD = "100"
+
+[[orders.overrides]]
+name = "notify-on-human-gate-creation"
+[orders.overrides.env]
+GC_ESCALATION_RECIPIENT = "mayor"
+
+[[orders.overrides]]
+name = "renudge-stale-human-gates"
+[orders.overrides.env]
+GC_ESCALATION_RECIPIENT = "mayor"
+
+[[orders.overrides]]
+name = "reaper"
+[orders.overrides.env]
+GC_ESCALATION_RECIPIENT = "mayor"
+# No age closes a city's work: findings, parked work and standing records stay
+# open until someone decides on them. 876000h is a century, which leaves the
+# reaper's stale-issue close with nothing old enough to take.
+GC_REAPER_STALE_ISSUE_AGE = "876000h"
+
+[[orders.overrides]]
+name = "mol-dog-backup"
+[orders.overrides.env]
+GC_ESCALATION_RECIPIENT = "mayor"
+
+[[orders.overrides]]
+name = "mol-dog-doctor"
+[orders.overrides.env]
+GC_ESCALATION_RECIPIENT = "mayor"
+
+[[orders.overrides]]
+name = "mol-dog-phantom-db"
+[orders.overrides.env]
+GC_ESCALATION_RECIPIENT = "mayor"
+
+[[orders.overrides]]
+name = "orphan-sweep"
+[orders.overrides.env]
+GC_ESCALATION_TARGET = "mayor"
+
+[[orders.overrides]]
+name = "spawn-storm-detect"
+[orders.overrides.env]
+GC_ESCALATION_TARGET = "mayor"
+
+# Three of Gas City's health orders every 2 minutes, not 30 s: under a budget
+# of four orders a tick they ran every 2 to 3 minutes already, and each run
+# writes a tracking row.
+[[orders.overrides]]
+name = "dolt-health"
+interval = "2m"
+
+[[orders.overrides]]
+name = "beads-health"
+interval = "2m"
+
+[[orders.overrides]]
+name = "gate-sweep"
+interval = "2m"
+
+# Gas City's order-tracking sweep every 5 minutes, not every minute: each run
+# lists each order store whole and reads its tracking rows' dependencies. It
+# closes tracking rows stale for 10 minutes and prunes those past the 6 hours
+# below, so a crashed order's single-flight hold lasts up to 15 minutes, not
+# 11, and a pruned row goes up to 5 minutes later.
+[[orders.overrides]]
+name = "order-tracking-sweep"
+interval = "5m"
+
+# The watchdog's run may take 210 s, which the default 2 minutes would cut.
+[[orders.overrides]]
+name = "watchdog"
+timeout = "4m"
+
+# Order-tracking rows go 6 hours after they close, not Gas City's 7 days:
+# thousands a day keep the store's server busy with nothing running, nothing
+# reads an order's history older than its last run, and Gas City keeps every
+# order's last ten runs whatever their age.
+[beads.policies.order_tracking]
+delete_after_close = "6h"
+
+# Wisp GC, off in Gas City by default: every hour the controller deletes the
+# closed order molecules in the city's store that are older than a day, with
+# their steps. It opens the city's store alone and collects only those roots,
+# so no epic, task, comment or build record is in its reach.
+[daemon]
+wisp_gc_interval = "1h"
+wisp_ttl = "24h"
+# The controller's patrol every 60 s, not Gas City's 30 s: each tick reads the
+# stores again. Events still wake it between patrols.
+patrol_interval = "60s"
+# Queued nudges are delivered by the controller, not by a poller beside each
+# session: an enqueue wakes it at once, and a patrol delivers what a wake
+# missed.
+nudge_dispatcher = "supervisor"
+
+# A session's nudge poller, the fallback, asks the store every 30 s, not every
+# 2 s. A nudge to an idle session then waits up to 30 s.
+[session]
+nudge_poll_interval = "30s"

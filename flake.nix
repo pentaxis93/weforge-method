@@ -57,6 +57,10 @@
         gascitySource = gascity.gc.src;
         python = tools.python;
       };
+      city = import ./nix/template.nix {
+        inherit pkgs;
+        source = ./.;
+      };
       rust-bin = rust-overlay.lib.mkRustBin { } pkgs;
       toolchain = rust-bin.stable."1.98.1".minimal;
       package = (pkgs.makeRustPlatform {
@@ -126,6 +130,7 @@
           gascity-go-release = gascityRelease.go;
           gascity-go-main = gascityMain.go;
           inherit packs;
+          inherit (city) template defaults;
         }
         // tools;
       checks.${system} = {
@@ -195,6 +200,25 @@
             --schema gc.build.requirements.v1 --path "$test_root/requirements.md"
           PATH="$test_root/stub:$PATH" GC_BEAD_ID=factory-step \
             bash "$packs/gascity/assets/scripts/checks/build-artifact-valid.sh"
+          touch "$out"
+        '';
+        # Each copy of the template makes a city that lints, loads WeForge's
+        # defaults and takes its owner's overrides.
+        template = pkgs.runCommand "weforge-template-check" { } ''
+          test_root="$TMPDIR/template"
+          mkdir -p "$test_root"/{home,gc,runtime,tmux,tmp,work}
+          chmod 700 "$test_root/runtime"
+          export HOME="$test_root/home"
+          export GC_HOME="$test_root/gc"
+          export XDG_RUNTIME_DIR="$test_root/runtime"
+          export TMUX_TMPDIR="$test_root/tmux"
+          export TMPDIR="$test_root/tmp"
+          export GC_DISABLE_USAGE_METRICS=1
+          export DO_NOT_TRACK=1
+          export DOLT_DISABLE_EVENT_FLUSH=1
+          export PATH="${tools.gc}/bin:${tools.bd}/bin:${tools.dolt}/bin:${tools.jq}/bin:${tools.git}/bin:${tools.tmux}/bin:${tools.toolset}/bin:${package}/bin"
+          ${tools.python}/bin/python3 ${./nix/template-check.py} \
+            ${packs} ${city.template} ${city.defaults} "$test_root/work"
           touch "$out"
         '';
         pins = pkgs.runCommand "weforge-pins" { } ''

@@ -1,0 +1,30 @@
+# The lines of a city on Codex that the template's files take in.
+
+capacity = '''
+[providers.codex]
+reader = "codex-session-files"
+
+[classes.premium]
+codex = { id = "gpt-6.3-astra", name = "Astra", effort = "high" }
+[classes.heavyweight]
+codex = { id = "gpt-6.2-sol", name = "Sol", effort = "high" }
+[classes.middleweight]
+codex = { id = "gpt-6.1-terra", name = "Terra", effort = "high" }
+[classes.lightweight]
+codex = { id = "gpt-6-luna", name = "Luna", effort = "high" }
+
+[launch.providers]
+codex = { tier = "heavyweight", effort = "medium" }
+'''
+
+# The provider's section as `weforge-policy apply` writes it.
+routes = '''
+
+[providers.codex]
+base = "builtin:codex"
+option_defaults = { model = "gpt-6.2-sol", effort = "medium" }
+
+[[patches.providers]]
+name = "codex"
+args_append = ["--dangerously-bypass-hook-trust", "-c", 'agents.default_subagent_model="gpt-6.1-terra"', "-c", 'agents.default_subagent_reasoning_effort="high"', "-c", "features.fast_mode=false", "-c", 'hooks.SessionStart=[{hooks=[{type="command",command="weforge-policy admit",timeout=10}]}]', "-c", 'hooks.PreToolUse=[{matcher=".*spawn_agent",hooks=[{type="command",command="weforge-policy admit",timeout=10}]},{matcher="Bash",hooks=[{type="command",command="weforge-policy admit",timeout=10}]}]', "-c", 'hooks.SubagentStart=[{hooks=[{type="command",command="weforge-policy admit",timeout=10}]}]', "-c", """agents.weforge-method-design.description="Work of kind design. The city's policy sets its model."""", "-c", """agents.weforge-method-plan.description="Work of kind plan. The city's policy sets its model."""", "-c", """agents.weforge-method-critique.description="Work of kind critique. The city's policy sets its model."""", "-c", """agents.weforge-method-orchestrate.description="Work of kind orchestrate. The city's policy sets its model."""", "-c", """agents.weforge-method-implement.description="Work of kind implement. The city's policy sets its model."""", "-c", """agents.weforge-method-review.description="Work of kind review. The city's policy sets its model."""", "-c", """agents.weforge-method-research.description="Work of kind research. The city's policy sets its model."""", "-c", """agents.weforge-method-upkeep.description="Work of kind upkeep. The city's policy sets its model."""", "-c", """agents.weforge-method-deploy.description="Work of kind deploy. The city's policy sets its model.""""]
+'''

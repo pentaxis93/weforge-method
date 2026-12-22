@@ -774,6 +774,34 @@ fn set_writes_reloads_soft_and_records_on_the_capacity_bead() {
     assert_eq!(calls.last().unwrap()["argv"][3], "comments");
 }
 
+/// A city made from the template includes `routes.toml` at its root, so the
+/// route tool writes that file and no other.
+#[test]
+fn set_writes_the_file_city_toml_includes() {
+    let mut r = Routes::new();
+    let written = fs::read_to_string(r.city.join("city.toml")).unwrap();
+    fs::write(
+        r.city.join("city.toml"),
+        format!("include = [\"routes.toml\"]\n\n{written}"),
+    )
+    .unwrap();
+    r.set_answers("implement", "claude-sonnet-5-5", None, json!({}), true);
+    r.run(
+        &[
+            "set",
+            "implement",
+            "claude-sonnet-5-5",
+            "--reason",
+            "city-capacity swap",
+        ],
+        0,
+    );
+    let rooted = fs::read_to_string(r.city.join("routes.toml")).unwrap();
+    assert!(rooted.contains("claude-sonnet-5-5"), "{rooted}");
+    assert!(!r.city.join("state/routes.toml").exists());
+    assert_eq!(r.saved()["city"]["implement"], "claude-sonnet-5-5");
+}
+
 #[test]
 fn set_makes_the_capacity_bead_when_absent() {
     let mut r = Routes::new();

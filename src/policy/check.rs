@@ -78,7 +78,7 @@ pub fn check(table: &Table, city: &Path, env: &Env) -> Findings {
         return found;
     }
     let dir = table.dir(city);
-    let path = routes::fragment_path(&dir);
+    let path = routes::fragment_path(city, &dir);
     match read_city(city, env) {
         Ok((config, listed)) => {
             listing_findings(table, city, &config, &listed, &path, &mut found);

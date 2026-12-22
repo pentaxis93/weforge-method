@@ -1,0 +1,19 @@
+# Gas City, bd and Dolt write these at a city's root.
+.gc/
+.beads/*
+!.beads/identity.toml
+.beads/proxieddb/
+.beads-credential-key
+.dolt/
+.dolt-backup/
+*.db
+*.gate.lock*
+.claude/
+.agents/
+/.config/
+/.cache/
+/packs.lock
+/.mcp.json
+/.codex/
+# The link to the installed factory, which is this machine's.
+/factory

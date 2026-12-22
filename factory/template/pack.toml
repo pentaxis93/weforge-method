@@ -1,0 +1,18 @@
+# The city's own pack. A pack of your own, such as one that carries the
+# Mayor's charter, is imported here beside these, by its path.
+[pack]
+name = "city"
+schema = 2
+
+[imports.core]
+source = "./factory/packs/core"
+[imports.bd]
+source = "./factory/packs/bd"
+[imports.gc]
+source = "./factory/packs/gascity"
+[imports.superpowers]
+source = "./factory/packs/superpowers"
+[imports.weforge-method]
+source = "./factory/packs/weforge-method"
+[imports.weforge-superpowers]
+source = "./factory/packs/weforge-superpowers"

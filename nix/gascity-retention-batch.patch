@@ -16,15 +16,15 @@ which has a five minute timeout and no delete limit in this release, so a
 single batch would turn a slow sweep with partial progress into one that
 counts nothing when it is cut off.
 ---
- cmd/gc/order_dispatch.go      |  26 ++--
+ cmd/gc/order_dispatch.go      |  27 ++--
  cmd/gc/order_dispatch_test.go | 243 ++++++++++++++++++++++++++++++++++
- 2 files changed, 260 insertions(+), 9 deletions(-)
+ 2 files changed, 261 insertions(+), 9 deletions(-)
 
 diff --git a/cmd/gc/order_dispatch.go b/cmd/gc/order_dispatch.go
-index ac9e56b62393af29bdc402de7f87cf4adccbf929..db523dbe876b9fc214f73aceb1ee9dfb936c4a4d 100644
+index ac9e56b62393af29bdc402de7f87cf4adccbf929..497562e5c31b2840e285a4a7ee200243f119708b 100644
 --- a/cmd/gc/order_dispatch.go
 +++ b/cmd/gc/order_dispatch.go
-@@ -3353,9 +3353,11 @@ func logRetainedForLiveDescendants(ids []string) {
+@@ -3353,9 +3353,12 @@ func logRetainedForLiveDescendants(ids []string) {
  }
  
  // sweepClosedOrderTrackingRetentionBounded is the per-store bounded variant of
@@ -32,14 +32,15 @@ index ac9e56b62393af29bdc402de7f87cf4adccbf929..db523dbe876b9fc214f73aceb1ee9dfb
 -// occurred within this store call. On budget exhaustion it returns the partial
 -// count with a nil error; delete errors are still propagated.
 +// sweepClosedOrderTrackingRetention. It takes at most limit beads in this store
-+// call and deletes them as one batch, so a full budget costs the stores a few
-+// calls instead of a dep unwind and a delete for each bead. On budget
-+// exhaustion it returns the partial count with a nil error; a failed batch
-+// counts nothing, because the store does not say how far it got.
++// call and deletes them as one batch, in place of a dep unwind and a delete for
++// each. Each bead is still screened for open steps, and the batch screens the
++// set once more. On budget exhaustion it returns the partial count with a nil
++// error; a failed batch counts nothing, because the store does not say how far
++// it got.
  func sweepClosedOrderTrackingRetentionBounded(store beads.Store, now time.Time, policy orderTrackingRetentionPolicy, onlyOrders map[string]struct{}, limit int) (int, error) {
  	if store == nil {
  		return 0, fmt.Errorf("bead store unavailable")
-@@ -3374,11 +3376,11 @@ func sweepClosedOrderTrackingRetentionBounded(store beads.Store, now time.Time,
+@@ -3374,11 +3377,11 @@ func sweepClosedOrderTrackingRetentionBounded(store beads.Store, now time.Time,
  	byOrder := bucketClosedRetentionRuns(runs, onlyOrders)
  
  	cutoff := now.Add(-policy.deleteAfterClose)
@@ -53,7 +54,7 @@ index ac9e56b62393af29bdc402de7f87cf4adccbf929..db523dbe876b9fc214f73aceb1ee9dfb
  			break
  		}
  		sort.Slice(runs, func(i, j int) bool {
-@@ -3393,13 +3395,16 @@ func sweepClosedOrderTrackingRetentionBounded(store beads.Store, now time.Time,
+@@ -3393,13 +3396,16 @@ func sweepClosedOrderTrackingRetentionBounded(store beads.Store, now time.Time,
  			continue
  		}
  		for _, run := range runs[policy.retainLast:] {
@@ -72,7 +73,7 @@ index ac9e56b62393af29bdc402de7f87cf4adccbf929..db523dbe876b9fc214f73aceb1ee9dfb
  				if errors.Is(err, errWorkflowDeleteLiveDescendants) {
  					retained = append(retained, run.ID)
  					continue
-@@ -3407,11 +3412,14 @@ func sweepClosedOrderTrackingRetentionBounded(store beads.Store, now time.Time,
+@@ -3407,11 +3413,14 @@ func sweepClosedOrderTrackingRetentionBounded(store beads.Store, now time.Time,
  				deleteErr = errors.Join(deleteErr, fmt.Errorf("deleting closed order-tracking bead %q: %w", run.ID, err))
  				continue
  			}

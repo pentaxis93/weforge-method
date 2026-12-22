@@ -558,15 +558,33 @@ fn answer_json(t: &mut WakeTest, args: &[&str], value: Value) {
     t.answer(args, json!({"stdout":value.to_string()}));
 }
 
+/// The three mails of case `next`, open and read, so that the case sends none:
+/// a scenario about another case holds them among its open mail.
+fn next_told() -> Vec<Value> {
+    [
+        ("mayor", "next-offer"),
+        ("mayor", "next-overdue"),
+        ("liaison", "next-empty"),
+    ]
+    .into_iter()
+    .map(|(to, case)| {
+        json!({"id":format!("wf-wisp-{case}"), "status":"open", "issue_type":"message",
+            "assignee":to, "created_at":"2026-11-11T05:00:00Z", "labels":["read"],
+            "metadata":{"mail.dedup_key": wake_key(case, case)}})
+    })
+    .collect()
+}
+
 /// What the sweep's one read of the open mail answers, and the doctor's read
 /// of the Mayor's: `messages`, each open to the Mayor.
 fn open_mail(t: &mut WakeTest, messages: Value) {
     let rows = to_recipient(messages.as_array().unwrap(), "mayor");
     let mut mayor = OPEN_MAIL.to_vec();
     mayor.extend(["--assignee", "mayor"]);
-    for args in [&OPEN_MAIL[..], &mayor] {
-        answer_json(t, args, json!(rows));
-    }
+    answer_json(t, &mayor, json!(rows));
+    let mut all = rows;
+    all.extend(next_told());
+    answer_json(t, &OPEN_MAIL, json!(all));
 }
 
 /// The records of the open sessions `sessions`, as the city's store lists
@@ -1915,6 +1933,9 @@ struct SweepTest {
     // The mail exists, so gc suppresses the send and nudges nothing.
     mail_duplicate: bool,
     mail_delay: u64,
+    // Whether the three mails of case `next` are open already, so that the
+    // case sends none: a scenario about another case leaves it so.
+    next_told: bool,
     // What the nudge after the run's mail answers.
     nudge: Value,
     // The runs in a row a case has been skipped, for the mail that tells it.
@@ -1933,11 +1954,6 @@ struct SweepTest {
     // Further stops, each the next mail of case `meter-stopped` in the run, as
     // a meter's ID and why.
     stops: Vec<(&'static str, String)>,
-    // Whom the mail of case `room-design` goes to: the Mayor's where a change
-    // waits for its brainstorm or its plan, the liaison's where none does.
-    design_to: &'static str,
-    // The lines the mail of case `room-held` names as the operator's holds.
-    operator_held: Vec<&'static str>,
     // The city's open session records, as `gc bd list --type session` lists
     // them, and its open start-failure records.
     records: Vec<Value>,
@@ -1984,8 +2000,7 @@ impl SweepTest {
             stopped_why: "its newest reading is from 2026-11-11T04:00:00Z, more than 2 hours old"
                 .into(),
             stops: vec![],
-            design_to: "mayor",
-            operator_held: vec![],
+            next_told: true,
             records: vec![],
             episodes: vec![],
             liaison_messages: vec![],
@@ -2152,6 +2167,9 @@ impl SweepTest {
         // The open mail of every recipient, read once.
         let mut open = to_recipient(&self.messages, "mayor");
         open.extend(to_recipient(&self.liaison_messages, "liaison"));
+        if self.next_told {
+            open.extend(next_told());
+        }
         for mail in &mut open {
             if mail.get("created_at").is_none() {
                 mail["created_at"] = json!(self.now);
@@ -2202,7 +2220,6 @@ impl SweepTest {
                 | "worker-stranded" => "does not come back",
                 "prompt" => "waits on a prompt",
                 "boot" => "was started",
-                "room-ready" | "room-held" | "room-none" | "room-design" => "reads behind",
                 "meter-stopped" => "has stopped",
                 "credit-exhausted" | "credit-spike" | "credit-drift" => "is told",
                 "case-unwatched" => "is not being watched",
@@ -2224,8 +2241,6 @@ impl SweepTest {
                 "step-blocked" | "step-stalled" => "wm-step",
                 "worker-stranded" => "wm-sess",
                 "hand-uncharged" => self.uncharged,
-                "room-ready" | "room-held" | "room-none" => "claude",
-                "room-design" => "claude:Fable",
                 "meter-stopped" => self.stopped,
                 "credit-exhausted" | "credit-spike" | "credit-drift" => &credit_identity,
                 "prompt" => &self.prompt_identity,
@@ -2246,10 +2261,6 @@ impl SweepTest {
             );
             let subject = if case == "check-down" {
                 "wake: a check is down".into()
-            } else if case == "room-design" {
-                "wake: Claude has room for design through Fable".into()
-            } else if case.starts_with("room-") {
-                "wake: Claude reads behind".into()
             } else if case == "meter-stopped" && self.stopped == "readings" {
                 "wake: the capacity readings cannot be read".into()
             } else if case == "meter-stopped" && self.stopped == "claude:Fable" {
@@ -2285,35 +2296,6 @@ impl SweepTest {
             );
             let body = if case == "check-down" {
                 "A check is down.\nCheck: machine.".into()
-            } else if case.starts_with("room-") {
-                let said = match case {
-                    "room-ready" => "the queue holds ready work",
-                    "room-held" => "every line is held or parked",
-                    "room-design" if self.design_to == "mayor" => {
-                        "a change waits for its brainstorm or its plan.\nOpening its design phase is yours"
-                    }
-                    "room-design" => {
-                        "no change waits for its brainstorm or its plan.\nA new change could use that room"
-                    }
-                    _ => "no line is queued, held or parked.\nOnly new work can use the room",
-                };
-                let reading = if case == "room-design" {
-                    "Claude has room for design through Fable"
-                } else {
-                    "Claude reads behind"
-                };
-                let operators = if case == "room-held" && !self.operator_held.is_empty() {
-                    format!(
-                        "\nHeld by the operator, not yours to lift: {}.\nA hold of the operator's stays until the operator lifts it through the liaison.",
-                        self.operator_held.join(", ")
-                    )
-                } else {
-                    String::new()
-                };
-                format!(
-                    "{reading}, and {said}.{operators}\nRead gc --city {} weforge-method capacity.",
-                    self.t.city.display()
-                )
             } else if case == "meter-stopped" && self.stopped == "readings" {
                 format!(
                     "The capacity readings cannot be read, so no meter can be told.\nRead gc --city {} weforge-method capacity.",
@@ -2353,10 +2335,6 @@ impl SweepTest {
             };
             let to = if case == "prompt" {
                 self.prompt_to
-            } else if case == "room-design" {
-                self.design_to
-            } else if case == "room-none" {
-                "liaison"
             } else {
                 "mayor"
             };
@@ -4260,7 +4238,7 @@ fn a_state_of_the_old_shape_is_read_for_owed_and_the_rest_dropped() {
     let recorded: Value =
         serde_json::from_slice(&fs::read(t.t.state.join("wake-sweep.json")).unwrap()).unwrap();
     assert_eq!(recorded["owed"], old["owed"]);
-    for dropped in ["blocked", "checks", "unreadable"] {
+    for dropped in ["blocked", "checks", "unreadable", "room"] {
         assert!(recorded.get(dropped).is_none(), "{dropped}");
     }
     assert!(recorded.get("hands").is_none());
@@ -4476,7 +4454,7 @@ fn every_case_skipped_is_a_skipped_run() {
             "boot",
             "meter",
             "credit",
-            "room",
+            "next",
             "holder-owed",
             "letters",
             "open-waits"
@@ -4535,7 +4513,7 @@ fn a_case_past_the_run_s_time_is_skipped() {
     assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
     let told = stdout(&output);
     // Every case judged: none is skipped for its reads.
-    for case in ["owed", "hands", "dated", "boot", "meter", "room"] {
+    for case in ["owed", "hands", "dated", "boot", "meter", "next"] {
         assert!(!told.contains(&format!("skipped: {case}:")), "{told}");
     }
     // A mail the deadline cut short skips its case, as does one that could
@@ -4728,7 +4706,13 @@ fn slow_reads(t: &mut SweepTest, open_mail: &Value) {
         (SESSION_LIST.to_vec(), sessions.to_string()),
         (CITY_BEADS.to_vec(), "[]".into()),
         (RIG_BEADS.to_vec(), rig.to_string()),
-        (OPEN_MAIL.to_vec(), open_mail.to_string()),
+        (OPEN_MAIL.to_vec(), {
+            let mut open = open_mail.as_array().unwrap().clone();
+            if t.next_told {
+                open.extend(next_told());
+            }
+            json!(open).to_string()
+        }),
     ] {
         t.replaced
             .push((args, json!({"sleep_secs": 29, "stdout": stdout})));
@@ -5460,6 +5444,7 @@ impl OwedTest {
                         }})
                     })
                 })
+                .chain(next_told())
                 .collect::<Vec<_>>();
             answer_json(&mut self.t, &OPEN_MAIL, json!(rows));
         }
@@ -6536,7 +6521,7 @@ fn a_seeded_cursor_records_its_time_so_that_a_later_restart_repeats_nothing() {
     assert_eq!(closed_state(&t)["last_at"], "2026-11-16T22:00:00Z");
 }
 
-const ROOM_TABLE: &str = r#"dir = "capacity"
+const METER_TABLE: &str = r#"dir = "capacity"
 target = 95
 ahead = 97
 behind = 90
@@ -6563,7 +6548,7 @@ impl SweepTest {
             "on pace" => 46,
             _ => panic!("unknown word"),
         };
-        fs::write(self.t.city.join("capacity.toml"), ROOM_TABLE).unwrap();
+        fs::write(self.t.city.join("capacity.toml"), METER_TABLE).unwrap();
         fs::create_dir_all(self.t.city.join("capacity")).unwrap();
         let reading = json!({"at":at, "provider":"claude", "meter":"claude", "percent":percent,
             "resets_at":"2026-11-14T18:00:00Z", "window_seconds":604800});
@@ -6573,123 +6558,10 @@ impl SweepTest {
         )
         .unwrap();
     }
-
-    /// A line in the city's planning store: its epic and one phase.
-    fn line(&mut self, slug: &str, phase: &str, status: &str, hold: Option<&str>) {
-        let mut epic = json!({"id":format!("wf-{slug}"), "issue_type":"epic", "status":"open",
-            "priority":1, "created_at":"2026-11-10T00:00:00Z", "labels":[slug]});
-        if let Some(hold) = hold {
-            epic["metadata"] = json!({"weforge.capacity.hold":hold});
-        }
-        let id = format!("wf-{slug}.1");
-        let phase = json!({"id":id, "issue_type":"task", "status":status, "priority":1,
-            "labels":[format!("phase:{phase}")],
-            "dependencies":[{"issue_id":id, "depends_on_id":format!("wf-{slug}"), "type":"parent-child"}]});
-        self.city_beads.extend([epic, phase]);
-    }
 }
 
-#[test]
-fn a_meter_behind_waits_the_quiet_limit() {
-    let mut t = SweepTest::new();
-    t.line("queued-change", "plan", "open", None);
-    t.meter("on pace", "2026-11-11T06:00:00Z");
-    success(&t.run(None));
-    // The reading begins, and is mailed at each run once it has held past the
-    // quiet limit.
-    t.meter("behind", "2026-11-11T06:00:00Z");
-    success(&t.run(None));
-    t.now = "2026-11-11T06:10:00Z".into();
-    success(&t.run(None));
-    t.now = "2026-11-11T06:16:00Z".into();
-    let output = t.run(Some("room-ready"));
-    success(&output);
-    assert!(String::from_utf8_lossy(&output.stdout).contains("mailed: room-ready Claude"));
-    t.now = "2026-11-11T06:20:00Z".into();
-    success(&t.run(Some("room-ready")));
-    // Reading otherwise ends it, and a later reading waits the limit again.
-    t.meter("on pace", "2026-11-11T06:20:00Z");
-    success(&t.run(None));
-    t.now = "2026-11-11T06:30:00Z".into();
-    t.meter("behind", "2026-11-11T06:30:00Z");
-    success(&t.run(None));
-    t.now = "2026-11-11T06:46:00Z".into();
-    success(&t.run(Some("room-ready")));
-    assert_eq!(t.mails(), 3);
-}
-
-#[test]
-fn a_meter_of_a_provider_with_no_model_is_never_told_as_room() {
-    // Gemini's capacity is the operator's first: the card shows it, and no
-    // route reaches it, so its room is not the city's to fill.
-    let mut t = SweepTest::new();
-    t.line("queued-change", "plan", "open", None);
-    t.meter("behind", "2026-11-11T06:00:00Z");
-    fs::write(
-        t.t.city.join("capacity.toml"),
-        format!("{ROOM_TABLE}\n[providers.gemini]\nreader = \"agy-usage\"\n"),
-    )
-    .unwrap();
-    let reading = |meter: &str, percent: u32| {
-        json!({"at":"2026-11-11T06:00:00Z", "provider":meter.split(':').next().unwrap(),
-            "meter":meter, "percent":percent, "resets_at":"2026-11-14T18:00:00Z",
-            "window_seconds":604800})
-    };
-    fs::write(
-        t.t.city.join("capacity/readings.jsonl"),
-        format!("{}\n{}\n", reading("claude", 46), reading("gemini", 40)),
-    )
-    .unwrap();
-    success(&t.run(None));
-    t.now = "2026-11-11T06:16:00Z".into();
-    success(&t.run(None));
-    t.now = "2026-11-11T06:30:00Z".into();
-    success(&t.run(None));
-    assert_eq!(t.mails(), 0);
-}
-
-#[test]
-fn an_idle_line_is_ready_work_and_an_emptied_queue_ends_the_episode() {
-    let mut t = SweepTest::new();
-    t.meter("behind", "2026-11-11T06:00:00Z");
-    t.line("between-parts", "build", "in_progress", None);
-    success(&t.run(None));
-    t.now = "2026-11-11T06:16:00Z".into();
-    success(&t.run(Some("room-ready")));
-    t.city_beads.clear();
-    t.now = "2026-11-11T06:20:00Z".into();
-    success(&t.run(None));
-    t.line("between-parts", "build", "in_progress", None);
-    t.now = "2026-11-11T06:25:00Z".into();
-    success(&t.run(None));
-    t.now = "2026-11-11T06:41:00Z".into();
-    success(&t.run(Some("room-ready")));
-    assert_eq!(t.mails(), 2);
-}
-
-#[test]
-fn the_gap_between_two_parts_mails_nothing() {
-    // A part merges, its merge mails, and the line reads idle until the
-    // Mayor slings the next part a few minutes later.
-    let mut t = SweepTest::new();
-    t.meter("behind", "2026-11-11T06:00:00Z");
-    t.line("between-parts", "build", "in_progress", None);
-    success(&t.run(None));
-    t.city_beads
-        .push(json!({"id":"wf-next-part", "issue_type":"task",
-        "status":"in_progress", "labels":["between-parts"]}));
-    // The sling ends the Mayor's reading: a line with a task running is no
-    // ready work, and what its room is told as begins at the sling.
-    t.now = "2026-11-11T06:10:00Z".into();
-    success(&t.run(None));
-    t.now = "2026-11-11T06:20:00Z".into();
-    success(&t.run(None));
-    assert_eq!(t.mails(), 0);
-}
-
-/// The key of the room's case for the meter, and who it was sent to, in the
-/// sends the runs made.
-fn room_sends(t: &SweepTest) -> Vec<(String, String)> {
+/// Who each mail was sent to, and under which key, in the sends the runs made.
+fn keyed_sends(t: &SweepTest) -> Vec<(String, String)> {
     t.sends()
         .iter()
         .map(|send| (send[2].clone(), dedup_of(send).to_owned()))
@@ -6730,7 +6602,7 @@ fn an_exhausted_credit_pool_is_told_once_while_its_gate_stays_latched() {
     let output = t.run(Some("credit-exhausted"));
     success(&output);
     assert_eq!(
-        room_sends(&t),
+        keyed_sends(&t),
         [(
             "mayor".into(),
             wake_key("credit", "gemini-api:exhausted-402")
@@ -6745,7 +6617,7 @@ fn an_exhausted_credit_pool_is_told_once_while_its_gate_stays_latched() {
     t.now = "2026-11-11T06:10:00Z".into();
     t.credit("exhausted-402", false, &[], "2026-11-11T06:10:00Z");
     success(&t.run(None));
-    assert_eq!(room_sends(&t).len(), 1, "{:?}", room_sends(&t));
+    assert_eq!(keyed_sends(&t).len(), 1, "{:?}", keyed_sends(&t));
 }
 
 impl SweepTest {
@@ -6782,15 +6654,20 @@ fn assert_told_on_each_turning_on(case: &str, identity: &str, on: Condition, off
         t.credit(condition.0, condition.1, condition.2, at);
         // A run is declared the mail it may send: the double fails a send it
         // was not told of.
-        let told = room_sends(&t).len() < sent;
+        let told = keyed_sends(&t).len() < sent;
         success(&t.run(told.then_some(case)));
-        assert_eq!(room_sends(&t).len(), sent, "at {at}: {:?}", room_sends(&t));
+        assert_eq!(
+            keyed_sends(&t).len(),
+            sent,
+            "at {at}: {:?}",
+            keyed_sends(&t)
+        );
     }
     // The first turning on is mailed under the condition's identity, and the
     // next under it with the turning, so that the mail of the first, were it
     // open still, would not stand for the second.
     assert_eq!(
-        room_sends(&t),
+        keyed_sends(&t),
         [
             ("mayor".into(), wake_key("credit", identity)),
             ("mayor".into(), wake_key("credit", &format!("{identity}#1"))),
@@ -6851,7 +6728,7 @@ fn a_drift_list_that_changes_while_it_stands_is_not_told_again() {
         "2026-11-11T06:10:00Z",
     );
     success(&t.run(None));
-    assert_eq!(room_sends(&t).len(), 1, "{:?}", room_sends(&t));
+    assert_eq!(keyed_sends(&t).len(), 1, "{:?}", keyed_sends(&t));
 }
 
 #[test]
@@ -6868,7 +6745,7 @@ fn a_condition_that_turns_on_again_is_told_while_the_mail_of_its_last_turning_is
     );
     success(&t.run(Some("credit-drift")));
     let first = wake_key("credit", "gemini-api:drift");
-    assert_eq!(room_sends(&t), [("mayor".into(), first.clone())]);
+    assert_eq!(keyed_sends(&t), [("mayor".into(), first.clone())]);
     t.messages
         .push(json!({"metadata":{"mail.dedup_key": first}}));
     t.now = "2026-11-11T06:10:00Z".into();
@@ -6884,9 +6761,9 @@ fn a_condition_that_turns_on_again_is_told_while_the_mail_of_its_last_turning_is
     t.credit_turn = 1;
     let output = t.run(Some("credit-drift"));
     success(&output);
-    assert_eq!(room_sends(&t).len(), 2, "{:?}", room_sends(&t));
+    assert_eq!(keyed_sends(&t).len(), 2, "{:?}", keyed_sends(&t));
     assert_eq!(
-        room_sends(&t)[1],
+        keyed_sends(&t)[1],
         ("mayor".into(), wake_key("credit", "gemini-api:drift#1"))
     );
     let sent = &t.sends()[1];
@@ -6903,7 +6780,7 @@ fn a_condition_that_turns_on_again_is_told_while_the_mail_of_its_last_turning_is
         "2026-11-11T06:30:00Z",
     );
     success(&t.run(None));
-    assert_eq!(room_sends(&t).len(), 2, "{:?}", room_sends(&t));
+    assert_eq!(keyed_sends(&t).len(), 2, "{:?}", keyed_sends(&t));
 }
 
 #[test]
@@ -6935,7 +6812,7 @@ fn a_condition_turns_on_again_past_a_mail_written_before_its_send_failed() {
     t.now = "2026-11-11T06:10:00Z".into();
     t.credit("ledger-est", false, &[], "2026-11-11T06:10:00Z");
     success(&t.run(None));
-    let sends = room_sends(&t).len();
+    let sends = keyed_sends(&t).len();
     // Drift of another model appears with the first mail still open.
     t.now = "2026-11-11T06:20:00Z".into();
     t.credit(
@@ -6946,9 +6823,9 @@ fn a_condition_turns_on_again_past_a_mail_written_before_its_send_failed() {
     );
     t.credit_turn = 1;
     success(&t.run(Some("credit-drift")));
-    assert_eq!(room_sends(&t).len(), sends + 1, "{:?}", room_sends(&t));
+    assert_eq!(keyed_sends(&t).len(), sends + 1, "{:?}", keyed_sends(&t));
     assert_eq!(
-        room_sends(&t)[sends],
+        keyed_sends(&t)[sends],
         ("mayor".into(), wake_key("credit", "gemini-api:drift#1"))
     );
     let sent = t.sends().pop().unwrap();
@@ -6984,7 +6861,7 @@ fn a_condition_whose_send_failed_is_sent_again_under_the_same_key_while_it_stand
     );
     success(&t.run(Some("credit-drift")));
     assert_eq!(
-        room_sends(&t).last().unwrap(),
+        keyed_sends(&t).last().unwrap(),
         &("mayor".to_string(), wake_key("credit", "gemini-api:drift"))
     );
     assert!(sweep_state(&t).get("credit_turns").is_none());
@@ -7007,7 +6884,7 @@ fn a_cleared_condition_seen_by_a_reading_with_no_key_is_told_again_when_it_retur
     t.now = "2026-11-11T06:10:00Z".into();
     t.credit("unconfigured", false, &[], "2026-11-11T06:10:00Z");
     success(&t.run(None));
-    assert_eq!(room_sends(&t).len(), 1, "{:?}", room_sends(&t));
+    assert_eq!(keyed_sends(&t).len(), 1, "{:?}", keyed_sends(&t));
     assert_eq!(
         sweep_state(&t)["credit_told"],
         json!({"gemini-api:drift": false})
@@ -7022,7 +6899,7 @@ fn a_cleared_condition_seen_by_a_reading_with_no_key_is_told_again_when_it_retur
     t.credit_turn = 1;
     success(&t.run(Some("credit-drift")));
     assert_eq!(
-        room_sends(&t)[1],
+        keyed_sends(&t)[1],
         ("mayor".into(), wake_key("credit", "gemini-api:drift#1"))
     );
 }
@@ -7040,7 +6917,7 @@ fn a_drift_that_stands_through_a_reading_with_no_key_is_not_told_again_on_its_re
         "2026-11-11T06:00:00Z",
     );
     success(&t.run(Some("credit-drift")));
-    assert_eq!(room_sends(&t).len(), 1, "{:?}", room_sends(&t));
+    assert_eq!(keyed_sends(&t).len(), 1, "{:?}", keyed_sends(&t));
     let told = sweep_state(&t)["credit_told"].clone();
     t.now = "2026-11-11T06:10:00Z".into();
     t.credit(
@@ -7050,7 +6927,7 @@ fn a_drift_that_stands_through_a_reading_with_no_key_is_not_told_again_on_its_re
         "2026-11-11T06:10:00Z",
     );
     success(&t.run(None));
-    assert_eq!(room_sends(&t).len(), 1, "{:?}", room_sends(&t));
+    assert_eq!(keyed_sends(&t).len(), 1, "{:?}", keyed_sends(&t));
     assert_eq!(sweep_state(&t)["credit_told"], told);
     assert!(sweep_state(&t).get("credit_turns").is_none());
     t.now = "2026-11-11T06:20:00Z".into();
@@ -7061,7 +6938,7 @@ fn a_drift_that_stands_through_a_reading_with_no_key_is_not_told_again_on_its_re
         "2026-11-11T06:20:00Z",
     );
     success(&t.run(Some("credit-drift")));
-    assert_eq!(room_sends(&t).len(), 1, "{:?}", room_sends(&t));
+    assert_eq!(keyed_sends(&t).len(), 1, "{:?}", keyed_sends(&t));
     assert_eq!(sweep_state(&t)["credit_told"], told);
 }
 
@@ -7073,18 +6950,18 @@ fn a_spike_that_stands_through_a_reading_with_no_key_is_not_told_again_on_its_re
     let mut t = SweepTest::new();
     t.credit("ledger-est", true, &[], "2026-11-11T06:00:00Z");
     success(&t.run(Some("credit-spike")));
-    assert_eq!(room_sends(&t).len(), 1, "{:?}", room_sends(&t));
+    assert_eq!(keyed_sends(&t).len(), 1, "{:?}", keyed_sends(&t));
     let told = sweep_state(&t)["credit_told"].clone();
     t.now = "2026-11-11T06:10:00Z".into();
     t.credit("unconfigured", true, &[], "2026-11-11T06:10:00Z");
     success(&t.run(None));
-    assert_eq!(room_sends(&t).len(), 1, "{:?}", room_sends(&t));
+    assert_eq!(keyed_sends(&t).len(), 1, "{:?}", keyed_sends(&t));
     assert_eq!(sweep_state(&t)["credit_told"], told);
     assert!(sweep_state(&t).get("credit_turns").is_none());
     t.now = "2026-11-11T06:20:00Z".into();
     t.credit("ledger-est", true, &[], "2026-11-11T06:20:00Z");
     success(&t.run(Some("credit-spike")));
-    assert_eq!(room_sends(&t).len(), 1, "{:?}", room_sends(&t));
+    assert_eq!(keyed_sends(&t).len(), 1, "{:?}", keyed_sends(&t));
     assert_eq!(sweep_state(&t)["credit_told"], told);
 }
 
@@ -7140,7 +7017,7 @@ fn a_credit_pool_whose_reader_fails_is_told_as_a_stopped_meter_and_no_more() {
     t.stopped_why = "its reader fails (unreachable) since 2026-11-11T06:20:00Z".into();
     success(&t.run(Some("meter-stopped")));
     assert_eq!(
-        room_sends(&t),
+        keyed_sends(&t),
         [("mayor".into(), wake_key("meter-stopped", "gemini-api"))]
     );
 }
@@ -7165,7 +7042,7 @@ fn an_old_credit_reading_is_told_as_a_stopped_meter_and_no_more() {
     t.stopped_why = "its newest reading is from 2026-11-11T03:00:00Z, more than 2 hours old".into();
     success(&t.run(Some("meter-stopped")));
     assert_eq!(
-        room_sends(&t),
+        keyed_sends(&t),
         [("mayor".into(), wake_key("meter-stopped", "gemini-api"))]
     );
 }
@@ -7178,7 +7055,7 @@ fn a_told_credit_condition_stays_told_across_an_old_reading() {
     let mut t = SweepTest::new();
     t.credit("exhausted-402", false, &[], "2026-11-11T06:00:00Z");
     success(&t.run(Some("credit-exhausted")));
-    assert_eq!(room_sends(&t).len(), 1, "{:?}", room_sends(&t));
+    assert_eq!(keyed_sends(&t).len(), 1, "{:?}", keyed_sends(&t));
     t.now = "2026-11-11T09:00:00Z".into();
     let path = t.t.city.join("capacity/readings.jsonl");
     let fresh = json!({"at":"2026-11-11T08:55:00Z", "provider":"claude", "meter":"claude",
@@ -7196,7 +7073,7 @@ fn a_told_credit_condition_stays_told_across_an_old_reading() {
     t.credit("exhausted-402", false, &[], "2026-11-11T09:10:00Z");
     success(&t.run(None));
     assert_eq!(
-        room_sends(&t),
+        keyed_sends(&t),
         [
             (
                 "mayor".into(),
@@ -7283,239 +7160,8 @@ fn a_credit_mail_that_fails_to_send_is_sent_at_the_next_run() {
 }
 
 #[test]
-fn a_ready_room_is_told_to_the_mayor_at_each_run() {
-    // Row 1: a queued line, neither held nor parked, is work the Mayor may
-    // start. The case holds no time of its own, so each run sends while its
-    // mail is not open, and gc suppresses a send while it is.
-    let mut t = SweepTest::new();
-    t.line("queued-change", "plan", "open", None);
-    t.meter("behind", "2026-11-11T06:00:00Z");
-    success(&t.run(None));
-    t.now = "2026-11-11T06:16:00Z".into();
-    success(&t.run(Some("room-ready")));
-    t.now = "2026-11-11T07:16:00Z".into();
-    t.meter("behind", "2026-11-11T07:10:00Z");
-    success(&t.run(Some("room-ready")));
-    assert_eq!(
-        room_sends(&t),
-        [
-            ("mayor".into(), wake_key("room-ready", "claude")),
-            ("mayor".into(), wake_key("room-ready", "claude")),
-        ]
-    );
-}
-
-#[test]
-fn a_room_of_held_lines_is_told_to_the_mayor_every_six_hours() {
-    // Row 2: work exists and every line is held or parked, so the room is the
-    // Mayor's to put to use, by lifting a hold or resuming a park.
-    let mut t = SweepTest::new();
-    t.line("held-change", "build", "in_progress", Some("its live day"));
-    t.line("held-queued", "plan", "open", Some("the upgrade's pause"));
-    t.meter("behind", "2026-11-11T06:00:00Z");
-    success(&t.run(None));
-    t.now = "2026-11-11T06:16:00Z".into();
-    let output = t.run(Some("room-held"));
-    success(&output);
-    assert!(stdout(&output).contains("mailed: room-held Claude"));
-    // Within the six hours, however many runs, no second mail.
-    t.now = "2026-11-11T12:15:00Z".into();
-    t.meter("behind", "2026-11-11T12:10:00Z");
-    success(&t.run(None));
-    assert_eq!(t.mails(), 1);
-    t.now = "2026-11-11T12:17:00Z".into();
-    success(&t.run(Some("room-held")));
-    assert_eq!(
-        room_sends(&t),
-        [
-            ("mayor".into(), wake_key("room-held", "claude")),
-            ("mayor".into(), wake_key("room-held", "claude")),
-        ]
-    );
-}
-
-#[test]
-fn the_notice_of_room_names_the_operator_s_holds() {
-    // Row 2 says which of the held lines are the operator's: the Mayor lifts
-    // its own, and brings an operator's to the liaison. A hold that names no
-    // owner is named by neither list, and is shown on the card.
-    let mut t = SweepTest::new();
-    t.line(
-        "held-change",
-        "build",
-        "in_progress",
-        Some("operator: the upgrade's pause"),
-    );
-    t.line("held-queued", "plan", "open", Some("mayor: its live day"));
-    t.line("held-wait", "plan", "open", Some("Operator: its own day"));
-    t.line("held-bare", "plan", "open", Some("its live day"));
-    t.operator_held = vec!["held-change", "held-wait"];
-    t.meter("behind", "2026-11-11T06:00:00Z");
-    success(&t.run(None));
-    t.now = "2026-11-11T06:16:00Z".into();
-    let output = t.run(Some("room-held"));
-    success(&output);
-    assert!(stdout(&output).contains("mailed: room-held Claude"));
-    // The notice holds the slugs and no reason: the city's mail is public.
-    assert_eq!(
-        room_sends(&t),
-        [("mayor".into(), wake_key("room-held", "claude"))]
-    );
-    let body = &t.sends()[0];
-    let body = &body[body.iter().position(|arg| arg == "-m").unwrap() + 1];
-    assert!(
-        body.contains("held-change, held-wait") && !body.contains("upgrade"),
-        "{body}"
-    );
-}
-
-#[test]
-fn a_room_of_a_parked_queued_line_is_told_to_the_mayor_every_six_hours() {
-    // Row 2's park half: a queued line whose task is blocked is parked, not
-    // ready work, so an otherwise empty room is held, on the six-hour cadence.
-    let mut t = SweepTest::new();
-    t.line("parked-queued", "plan", "open", None);
-    t.city_beads
-        .push(json!({"id":"wf-parked-task", "issue_type":"task",
-        "status":"blocked", "labels":["parked-queued"]}));
-    t.meter("behind", "2026-11-11T06:00:00Z");
-    success(&t.run(None));
-    t.now = "2026-11-11T06:16:00Z".into();
-    let output = t.run(Some("room-held"));
-    success(&output);
-    assert!(stdout(&output).contains("mailed: room-held Claude"));
-    // Within the six hours, however many runs, no second mail.
-    t.now = "2026-11-11T12:15:00Z".into();
-    t.meter("behind", "2026-11-11T12:10:00Z");
-    success(&t.run(None));
-    assert_eq!(t.mails(), 1);
-    t.now = "2026-11-11T12:17:00Z".into();
-    success(&t.run(Some("room-held")));
-    assert_eq!(
-        room_sends(&t),
-        [
-            ("mayor".into(), wake_key("room-held", "claude")),
-            ("mayor".into(), wake_key("room-held", "claude")),
-        ]
-    );
-}
-
-#[test]
-fn a_parked_line_does_not_hold_back_another_queued_line() {
-    // The park is the line's own: a second queued line, not parked, is still
-    // ready work, so the room is told as ready.
-    let mut t = SweepTest::new();
-    t.line("parked-queued", "plan", "open", None);
-    t.line("free-queued", "plan", "open", None);
-    t.city_beads
-        .push(json!({"id":"wf-parked-task", "issue_type":"task",
-        "status":"blocked", "labels":["parked-queued"]}));
-    t.meter("behind", "2026-11-11T06:00:00Z");
-    success(&t.run(None));
-    t.now = "2026-11-11T06:16:00Z".into();
-    success(&t.run(Some("room-ready")));
-    assert_eq!(
-        room_sends(&t),
-        [("mayor".into(), wake_key("room-ready", "claude"))]
-    );
-}
-
-#[test]
-fn a_room_with_nothing_to_start_is_told_to_the_liaison_every_six_hours() {
-    // Row 3: no line is queued, idle, held or parked; only new work can use
-    // the room, and what the city builds next is the operator's. A line
-    // briefed for its brainstorm or occupied by its own work counts for none.
-    let mut t = SweepTest::new();
-    t.line("briefed-change", "brainstorm", "open", None);
-    t.line("busy-change", "build", "in_progress", None);
-    t.city_beads
-        .push(json!({"id":"wf-busy-task", "issue_type":"task",
-        "status":"in_progress", "labels":["busy-change"]}));
-    t.meter("behind", "2026-11-11T06:00:00Z");
-    success(&t.run(None));
-    t.now = "2026-11-11T06:16:00Z".into();
-    let output = t.run(Some("room-none"));
-    success(&output);
-    assert!(stdout(&output).contains("mailed: room-none Claude"));
-    t.now = "2026-11-11T12:15:00Z".into();
-    t.meter("behind", "2026-11-11T12:10:00Z");
-    success(&t.run(None));
-    assert_eq!(t.mails(), 1);
-    t.now = "2026-11-11T12:17:00Z".into();
-    success(&t.run(Some("room-none")));
-    assert_eq!(
-        room_sends(&t),
-        [
-            ("liaison".into(), wake_key("room-none", "claude")),
-            ("liaison".into(), wake_key("room-none", "claude")),
-        ]
-    );
-}
-
-#[test]
-fn a_line_waiting_for_its_owner_is_not_ready() {
-    // A line in the stage merge waits for its owner's word, which no one in
-    // the city can hurry: it is ready work in no row, so a city whose only
-    // line waits has nothing to start and tells the liaison.
-    let mut t = SweepTest::new();
-    t.line("waiting-change", "plan", "in_progress", None);
-    t.city_beads.last_mut().unwrap()["metadata"] = json!({
-        "weforge.wait.proposal": "plan-proposal",
-        "weforge.wait.repository": "/repos/plan",
-        "weforge.wait.since": "2026-11-11T05:00:00Z"
-    });
-    t.meter("behind", "2026-11-11T06:00:00Z");
-    success(&t.run(None));
-    t.now = "2026-11-11T06:16:00Z".into();
-    success(&t.run(Some("room-none")));
-    assert_eq!(
-        room_sends(&t),
-        [("liaison".into(), wake_key("room-none", "claude"))]
-    );
-}
-
-#[test]
-fn an_accepted_fix_batch_is_told_as_ready_work() {
-    // The batch the Mayor accepted waits though the card shows no line: the
-    // room is the Mayor's, not reported idle to the operator.
-    let mut t = SweepTest::new();
-    t.city_beads
-        .push(json!({"id":"wf-fix", "issue_type":"task", "status":"open",
-        "labels":["fixes:weforge-method"], "metadata":{"weforge.stage":"accepted"}}));
-    t.meter("behind", "2026-11-11T06:00:00Z");
-    success(&t.run(None));
-    t.now = "2026-11-11T06:16:00Z".into();
-    success(&t.run(Some("room-ready")));
-    assert_eq!(
-        room_sends(&t),
-        [("mayor".into(), wake_key("room-ready", "claude"))]
-    );
-}
-
-#[test]
-fn a_room_changing_hands_waits_the_quiet_limit_again() {
-    // Told as held at 06:16, then a hold is lifted: the line is queued, and the
-    // Mayor is told only after the new reading has held past the limit.
-    let mut t = SweepTest::new();
-    t.line("held-queued", "plan", "open", Some("the upgrade's pause"));
-    t.meter("behind", "2026-11-11T06:00:00Z");
-    success(&t.run(None));
-    t.now = "2026-11-11T06:16:00Z".into();
-    success(&t.run(Some("room-held")));
-    t.city_beads.clear();
-    t.line("held-queued", "plan", "open", None);
-    t.now = "2026-11-11T06:20:00Z".into();
-    success(&t.run(None));
-    assert_eq!(t.mails(), 1);
-    t.now = "2026-11-11T06:36:00Z".into();
-    success(&t.run(Some("room-ready")));
-    assert_eq!(t.mails(), 2);
-}
-
-#[test]
 fn an_unreadable_table_is_one_line_and_stops_no_other_case() {
     let mut t = SweepTest::new();
-    t.line("queued-change", "plan", "open", None);
     fs::write(t.t.city.join("capacity.toml"), "dir = 1\n").unwrap();
     t.charge("open");
     t.session("active", "2026-11-11T05:30:00Z");
@@ -7523,10 +7169,9 @@ fn an_unreadable_table_is_one_line_and_stops_no_other_case() {
     assert_eq!(output.status.code(), Some(0));
     let told = stdout(&output);
     let skips: Vec<_> = told.lines().filter(|l| l.starts_with("skipped:")).collect();
-    assert_eq!(skips.len(), 3, "{told}");
+    assert_eq!(skips.len(), 2, "{told}");
     assert!(skips[0].starts_with("skipped: meter: "), "{told}");
     assert!(skips[1].starts_with("skipped: credit: "), "{told}");
-    assert!(skips[2].starts_with("skipped: room: "), "{told}");
     assert_eq!(t.mails(), 1);
 }
 
@@ -8357,7 +8002,7 @@ impl SweepTest {
     }
 
     fn design_readings(&self, design: u32, claude: u32, at: &str) {
-        fs::write(self.t.city.join("capacity.toml"), ROOM_TABLE).unwrap();
+        fs::write(self.t.city.join("capacity.toml"), METER_TABLE).unwrap();
         fs::create_dir_all(self.t.city.join("capacity")).unwrap();
         let readings: Vec<String> = [("claude", claude), ("claude:Fable", design)]
             .into_iter()
@@ -8385,238 +8030,6 @@ impl SweepTest {
 }
 
 #[test]
-fn a_design_meter_behind_is_told_to_the_mayor_where_a_change_waits_for_design() {
-    // Row 4, the Mayor's: a change is briefed, in its brainstorm, or in its
-    // plan with the plan not merged. Opening or carrying a design phase is the
-    // Mayor's call; the case holds no time of its own, so each run sends while
-    // its mail is not open.
-    for (phase, status) in [
-        ("brainstorm", "open"),
-        ("brainstorm", "in_progress"),
-        ("plan", "open"),
-        ("plan", "in_progress"),
-    ] {
-        let mut t = SweepTest::new();
-        t.line("waiting-change", phase, status, None);
-        t.design_meter("behind", "on pace", "2026-11-11T06:00:00Z");
-        success(&t.run(None));
-        t.now = "2026-11-11T06:16:00Z".into();
-        let output = t.run(Some("room-design"));
-        success(&output);
-        assert!(stdout(&output).contains("mailed: room-design Fable"));
-        t.now = "2026-11-11T07:16:00Z".into();
-        t.design_meter("behind", "on pace", "2026-11-11T07:10:00Z");
-        success(&t.run(Some("room-design")));
-        assert_eq!(
-            room_sends(&t),
-            [
-                ("mayor".into(), wake_key("room-design", "claude:Fable")),
-                ("mayor".into(), wake_key("room-design", "claude:Fable")),
-            ],
-            "{phase} {status}"
-        );
-    }
-}
-
-#[test]
-fn a_design_meter_behind_is_told_to_the_liaison_every_six_hours_where_no_change_waits() {
-    // Row 4, the liaison's: no change waits for its brainstorm or its plan,
-    // and a new change is the operator's. A change held is not waiting for the
-    // Mayor, nor one whose plan is merged.
-    let mut t = SweepTest::new();
-    t.design_to = "liaison";
-    t.line("held-change", "plan", "open", Some("the upgrade's pause"));
-    t.line("planned-change", "plan", "in_progress", None);
-    t.city_beads[3]["metadata"] = json!({
-        "weforge.wait.proposal":"a plan's proposal",
-        "weforge.wait.reported":"merged@2026-11-11T05:00:00Z"});
-    t.design_meter("behind", "on pace", "2026-11-11T06:00:00Z");
-    success(&t.run(None));
-    t.now = "2026-11-11T06:16:00Z".into();
-    let output = t.run(Some("room-design"));
-    success(&output);
-    assert!(stdout(&output).contains("mailed: room-design Fable"));
-    // Within the six hours, however many runs, no second mail.
-    t.now = "2026-11-11T12:15:00Z".into();
-    t.design_meter("behind", "on pace", "2026-11-11T12:10:00Z");
-    success(&t.run(None));
-    assert_eq!(t.mails(), 1);
-    t.now = "2026-11-11T12:17:00Z".into();
-    success(&t.run(Some("room-design")));
-    assert_eq!(
-        room_sends(&t),
-        [
-            ("liaison".into(), wake_key("room-design", "claude:Fable")),
-            ("liaison".into(), wake_key("room-design", "claude:Fable")),
-        ]
-    );
-}
-
-#[test]
-fn the_design_meter_keeps_its_case_when_its_room_changes_hands() {
-    // One case and one key for both recipients: a change that comes to wait
-    // for design moves the room to the Mayor without a new quiet interval, and
-    // the liaison's six hours still hold after it moves back.
-    let mut t = SweepTest::new();
-    t.design_to = "liaison";
-    t.design_meter("behind", "on pace", "2026-11-11T06:00:00Z");
-    success(&t.run(None));
-    t.now = "2026-11-11T06:16:00Z".into();
-    success(&t.run(Some("room-design")));
-    // A change is briefed: the Mayor's, at once, at the next run.
-    t.design_to = "mayor";
-    t.line("briefed-change", "brainstorm", "open", None);
-    t.now = "2026-11-11T06:30:00Z".into();
-    t.design_meter("behind", "on pace", "2026-11-11T06:25:00Z");
-    success(&t.run(Some("room-design")));
-    // It goes (held), and the liaison's mail, sent at 06:16, is not due again.
-    t.city_beads[0]["metadata"] = json!({"weforge.capacity.hold":"mayor: pause"});
-    t.now = "2026-11-11T07:30:00Z".into();
-    t.design_meter("behind", "on pace", "2026-11-11T07:25:00Z");
-    success(&t.run(None));
-    assert_eq!(
-        room_sends(&t),
-        [
-            ("liaison".into(), wake_key("room-design", "claude:Fable")),
-            ("mayor".into(), wake_key("room-design", "claude:Fable")),
-        ]
-    );
-}
-
-#[test]
-fn the_design_meter_is_not_told_as_other_room() {
-    // A change that is planned and waits to build is ready work for Claude's
-    // meter, and none for the design meter's: its room is told by its own
-    // case alone, so it reaches the liaison, and Claude's on pace tells no one.
-    let mut t = SweepTest::new();
-    t.design_to = "liaison";
-    t.line("planned-change", "build", "open", None);
-    t.design_meter("behind", "on pace", "2026-11-11T06:00:00Z");
-    success(&t.run(None));
-    t.now = "2026-11-11T06:16:00Z".into();
-    success(&t.run(Some("room-design")));
-    for (to, key) in room_sends(&t) {
-        assert_eq!(to, "liaison");
-        assert_eq!(key, wake_key("room-design", "claude:Fable"));
-    }
-    assert_eq!(t.mails(), 1);
-    // Where both meters read behind, each is told by its own case: Claude's
-    // for ready work, the design meter's for its own.
-    let mut t = SweepTest::new();
-    t.design_to = "liaison";
-    t.line("planned-change", "build", "open", None);
-    t.design_meter("behind", "behind", "2026-11-11T06:00:00Z");
-    success(&t.run(None));
-    t.now = "2026-11-11T06:16:00Z".into();
-    t.also.push("room-ready".into());
-    success(&t.run(Some("room-design")));
-    let mut sends = room_sends(&t);
-    sends.sort();
-    assert_eq!(
-        sends,
-        [
-            ("liaison".into(), wake_key("room-design", "claude:Fable")),
-            ("mayor".into(), wake_key("room-ready", "claude")),
-        ]
-    );
-}
-
-#[test]
-fn a_design_meter_behind_needs_room_in_its_parent_to_wake() {
-    // Both recipients need room in Claude's week. The quiet limit starts
-    // when Claude again projects below its target.
-    for claude in ["over", "past target"] {
-        for waiting in [true, false] {
-            let mut t = SweepTest::new();
-            if waiting {
-                t.line("waiting-change", "brainstorm", "open", None);
-            } else {
-                t.design_to = "liaison";
-            }
-            t.design_meter("behind", claude, "2026-11-11T06:00:00Z");
-            success(&t.run(None));
-            t.now = "2026-11-11T06:16:00Z".into();
-            success(&t.run(None));
-            assert_eq!(t.mails(), 0, "{claude}, waiting {waiting}");
-            t.now = "2026-11-11T07:16:00Z".into();
-            t.design_meter("behind", "on pace", "2026-11-11T07:10:00Z");
-            success(&t.run(None));
-            assert_eq!(t.mails(), 0, "the quiet limit starts when room does");
-            t.now = "2026-11-11T07:32:00Z".into();
-            success(&t.run(Some("room-design")));
-            assert_eq!(
-                room_sends(&t),
-                [(t.design_to.into(), wake_key("room-design", "claude:Fable"))],
-                "{claude}, waiting {waiting}"
-            );
-        }
-    }
-}
-
-#[test]
-fn design_room_at_the_same_pace_depends_on_the_enclosing_target() {
-    for (target, expected) in [(95, None), (100, Some("room-design"))] {
-        let mut t = SweepTest::new();
-        t.design_to = "liaison";
-        t.now = "2026-11-13T12:00:00Z".into();
-        // 82% of the week is gone: Claude projects 96%, Fable 55%.
-        t.design_readings(45, 79, &t.now);
-        fs::write(
-            t.t.city.join("capacity.toml"),
-            ROOM_TABLE.replace("target = 95", &format!("target = {target}")),
-        )
-        .unwrap();
-        success(&t.run(None));
-        t.now = "2026-11-13T12:16:00Z".into();
-        let output = t.run(expected);
-        success(&output);
-        if expected.is_some() {
-            assert!(stdout(&output).contains("mailed: room-design Fable"));
-        }
-        assert_eq!(
-            t.mails(),
-            usize::from(expected.is_some()),
-            "target {target}"
-        );
-    }
-}
-
-#[test]
-fn a_contained_meter_without_a_design_purpose_does_not_prompt_design_mail() {
-    let mut t = SweepTest::new();
-    t.design_meter("behind", "on pace", "2026-11-11T06:00:00Z");
-    fs::write(
-        t.t.city.join("capacity.toml"),
-        ROOM_TABLE.replace(", use = \"design\"", ""),
-    )
-    .unwrap();
-    success(&t.run(None));
-    t.now = "2026-11-11T06:16:00Z".into();
-    success(&t.run(None));
-    assert_eq!(t.mails(), 0);
-}
-
-#[test]
-fn a_parent_past_its_target_has_no_room_even_if_its_projection_dips() {
-    let mut t = SweepTest::new();
-    t.design_to = "liaison";
-    t.design_meter("behind", "used past target", "2026-11-11T06:00:00Z");
-    // A downward correction from 98% to 96% in 100 minutes projects 94%
-    // at reset. Claude has already used more than its 95% target.
-    let previous = json!({
-        "at": "2026-11-11T04:20:00Z", "provider": "claude", "meter": "claude",
-        "percent": 98, "resets_at": "2026-11-14T18:00:00Z", "window_seconds": 604800
-    });
-    let path = t.t.city.join("capacity/readings.jsonl");
-    let current = fs::read_to_string(&path).unwrap();
-    fs::write(path, format!("{previous}\n{current}")).unwrap();
-    success(&t.run(None));
-    t.now = "2026-11-11T06:16:00Z".into();
-    success(&t.run(None));
-    assert_eq!(t.mails(), 0);
-}
-
-#[test]
 fn a_meter_two_hours_old_is_told() {
     // A meter that has stopped is itself a stop: its newest reading is more
     // than two hours old, and the Mayor is told at each run while it stands.
@@ -8635,7 +8048,7 @@ fn a_meter_two_hours_old_is_told() {
     t.now = "2026-11-11T07:00:00Z".into();
     success(&t.run(Some("meter-stopped")));
     assert_eq!(
-        room_sends(&t),
+        keyed_sends(&t),
         [
             ("mayor".into(), wake_key("meter-stopped", "claude")),
             ("mayor".into(), wake_key("meter-stopped", "claude")),
@@ -8670,7 +8083,7 @@ fn a_design_meter_two_hours_old_is_told_by_its_own_id() {
     t.stopped_why = "its newest reading is from 2026-11-11T03:00:00Z, more than 2 hours old".into();
     success(&t.run(Some("meter-stopped")));
     assert_eq!(
-        room_sends(&t),
+        keyed_sends(&t),
         [("mayor".into(), wake_key("meter-stopped", "claude:Fable"))]
     );
 }
@@ -8688,7 +8101,7 @@ fn an_unreadable_reader_is_told() {
     t.also.push("meter-stopped".into());
     let output = t.run(Some("meter-stopped"));
     success(&output);
-    let mut sends = room_sends(&t);
+    let mut sends = keyed_sends(&t);
     sends.sort();
     assert_eq!(
         sends,
@@ -8712,7 +8125,7 @@ fn readings_that_cannot_be_read_are_told() {
     let output = t.run(Some("meter-stopped"));
     success(&output);
     assert_eq!(
-        room_sends(&t),
+        keyed_sends(&t),
         [("mayor".into(), wake_key("meter-stopped", "readings"))]
     );
 }
@@ -9271,4 +8684,671 @@ fn the_cases_of_what_is_lost_send_after_every_other_mail_and_its_nudge() {
         checks[0] < nudges[0] && nudges[0] < letters[0] && letters[0] < nudges[1],
         "{calls:?}"
     );
+}
+
+// The case `next`: the Mayor is offered the next piece of work, and told of one
+// left a day; the liaison is told where nothing is ready.
+
+impl SweepTest {
+    /// Answer the send of the mail of case `next` called `case` with `answer`.
+    fn answer_next(&mut self, case: &str, answer: Value) {
+        let key: &'static str = Box::leak(wake_key(case, case).into_boxed_str());
+        let to = if case == "next-empty" {
+            "liaison"
+        } else {
+            "mayor"
+        };
+        self.replaced.push((
+            vec![
+                "mail",
+                "send",
+                to,
+                "--from",
+                "controller",
+                "--dedup",
+                key,
+                "-s",
+                "*",
+                "-m",
+                "*",
+                "--json",
+            ],
+            answer,
+        ));
+    }
+
+    /// The mail of case `next` called `case` stands open.
+    fn next_open(&mut self, case: &str) {
+        let mail = json!({"metadata":{"mail.dedup_key": wake_key(case, case)}});
+        if case == "next-empty" {
+            self.liaison_messages.push(mail);
+        } else {
+            self.messages.push(mail);
+        }
+    }
+
+    /// The store calls the runs made that hold every word of `words`.
+    fn reads_of(&self, words: &[&str]) -> usize {
+        self.t
+            .calls()
+            .iter()
+            .filter(|args| words.iter().all(|word| args.iter().any(|arg| arg == *word)))
+            .count()
+    }
+
+    fn replace(&mut self, args: &[&'static str], answer: Value) {
+        self.replaced.push((args.to_vec(), answer));
+    }
+}
+
+/// A scenario about case `next`: none of its mails is open, and each is
+/// answered.
+fn next_test() -> SweepTest {
+    let mut t = SweepTest::new();
+    t.next_told = false;
+    for case in ["next-offer", "next-overdue", "next-empty"] {
+        t.answer_next(case, json!({}));
+    }
+    t
+}
+
+/// The mails of case `next` the runs sent, each by its recipient and name.
+fn next_sends(t: &SweepTest) -> Vec<(String, String)> {
+    t.sends()
+        .iter()
+        .filter_map(|send| {
+            let case = dedup_of(send)
+                .strip_prefix("weforge.wake.")?
+                .split('.')
+                .next()?;
+            case.starts_with("next-")
+                .then(|| (send[2].clone(), case.to_owned()))
+        })
+        .collect()
+}
+
+fn sent_to(to: &str, case: &str) -> (String, String) {
+    (to.into(), case.into())
+}
+
+fn mail_body(send: &[String]) -> &str {
+    &send[send.iter().position(|arg| arg == "-m").unwrap() + 1]
+}
+
+/// An accepted finding of the fix lane in the rig: with it the queue holds one
+/// piece, the rig's fix batch.
+fn fix_finding(id: &str) -> Value {
+    json!({"id":id, "status":"open", "issue_type":"task", "priority":2,
+        "title":"a private title", "labels":["fixes:weforge-method"],
+        "created_at":"2026-11-10T00:00:00Z", "metadata":{"weforge.stage":"accepted"}})
+}
+
+/// A finding the Mayor expedites: a piece at the head of the queue.
+fn expedite_finding(id: &str) -> Value {
+    json!({"id":id, "status":"open", "issue_type":"task", "priority":2,
+        "title":"a private title", "labels":["finding"],
+        "created_at":"2026-11-10T00:00:00Z", "metadata":{"weforge.stage":"expedite"}})
+}
+
+/// A bead of the rig that waits for each entry of `waits`.
+fn waiting_bead(id: &str, waits: &str) -> Value {
+    json!({"id":id, "status":"open", "issue_type":"task", "priority":2,
+        "title":"a private title", "labels":[], "metadata":{"weforge.wait.for":waits}})
+}
+
+/// An open epic of the city with no phase listed, which the sweep asks about.
+fn bare_epic(id: &str, slug: &str) -> Value {
+    json!({"id":id, "status":"open", "issue_type":"epic", "priority":2,
+        "title":"a private title", "labels":[slug], "metadata":{}})
+}
+
+/// The change `slug` in its stage `phase`: its epic and that phase's bead.
+fn city_change(slug: &str, phase: &str) -> Vec<Value> {
+    let epic = format!("wf-{slug}");
+    vec![
+        bare_epic(&epic, slug),
+        json!({"id":format!("{epic}.1"), "status":"open", "issue_type":"task", "priority":2,
+            "title":"a private title", "labels":[format!("phase:{phase}")], "parent":epic,
+            "metadata":{}}),
+    ]
+}
+
+/// The one part of the change `slug` in the rig, with a task, waiting for
+/// `waits`.
+fn rig_part(slug: &str, waits: &str) -> Vec<Value> {
+    let part = format!("wm-{slug}");
+    vec![
+        json!({"id":part, "status":"open", "issue_type":"epic", "priority":2,
+            "title":"a private title", "labels":[slug, "member:weforge-method"],
+            "metadata":{"weforge.plan.part":"1", "weforge.wait.for":waits}}),
+        json!({"id":format!("{part}.1"), "status":"open", "issue_type":"task", "priority":2,
+            "title":"a private title", "labels":[slug], "parent":part, "metadata":{}}),
+    ]
+}
+
+/// The answer of the store for a closed bead, merged where `merged`.
+fn closed_bead(id: &str, merged: bool) -> Value {
+    let reason = if merged {
+        "Merged as 1a2b3c4d"
+    } else {
+        "Withdrawn"
+    };
+    json!({"id":id, "status":"closed", "close_reason":reason, "metadata":{}})
+}
+
+/// The read of the children of the city's epic `id`.
+fn children_of(id: &'static str) -> [&'static str; 9] {
+    [
+        "bd", "list", "--parent", id, "--all", "--brief", "--json", "-n", "0",
+    ]
+}
+
+#[test]
+fn a_ready_piece_is_offered_past_the_quiet_limit_and_again_when_its_mail_is_closed() {
+    let mut t = next_test();
+    t.beads.push(fix_finding("wm-fix"));
+    success(&t.run(None));
+    t.now = "2026-11-11T06:14:00Z".into();
+    success(&t.run(None));
+    assert!(next_sends(&t).is_empty(), "within the quiet limit");
+    t.now = "2026-11-11T06:16:00Z".into();
+    let output = t.run(None);
+    success(&output);
+    assert!(stdout(&output).contains("mailed: next-offer\n"));
+    assert_eq!(next_sends(&t), [sent_to("mayor", "next-offer")]);
+    let send = t.sends().remove(0);
+    assert!(
+        mail_body(&send).contains("fixes, weforge-method · fixes"),
+        "{send:?}"
+    );
+    assert!(
+        mail_body(&send).ends_with(&format!(
+            "gc --city {} weforge-method capacity.",
+            t.t.city.display()
+        )),
+        "{send:?}"
+    );
+    // While the mail is open, a new piece at the head of the queue sends no
+    // second one.
+    t.next_open("next-offer");
+    t.beads.push(expedite_finding("wm-urgent"));
+    t.now = "2026-11-11T06:20:00Z".into();
+    success(&t.run(None));
+    assert_eq!(next_sends(&t).len(), 1);
+    // Once it is closed the Mayor is told again, of the new head, at once: the
+    // wait is the longest standing piece's.
+    t.messages.clear();
+    t.now = "2026-11-11T06:21:00Z".into();
+    success(&t.run(None));
+    assert_eq!(next_sends(&t).len(), 2);
+    let send = t.sends().remove(1);
+    assert!(
+        mail_body(&send).contains("an expedite finding, weforge-method · expedite"),
+        "{send:?}"
+    );
+}
+
+#[test]
+fn a_piece_that_goes_and_comes_back_waits_the_quiet_limit_again() {
+    let mut t = next_test();
+    t.next_open("next-empty");
+    t.beads.push(fix_finding("wm-fix"));
+    success(&t.run(None));
+    t.now = "2026-11-11T06:10:00Z".into();
+    t.beads.clear();
+    success(&t.run(None));
+    assert_eq!(sweep_state(&t).get("ready"), None);
+    t.now = "2026-11-11T06:20:00Z".into();
+    t.beads.push(fix_finding("wm-fix"));
+    success(&t.run(None));
+    t.now = "2026-11-11T06:30:00Z".into();
+    success(&t.run(None));
+    assert!(next_sends(&t).is_empty());
+    assert_eq!(
+        sweep_state(&t)["ready"],
+        json!({"fixes:weforge-method":"2026-11-11T06:20:00Z"})
+    );
+    t.now = "2026-11-11T06:36:00Z".into();
+    success(&t.run(None));
+    assert_eq!(next_sends(&t), [sent_to("mayor", "next-offer")]);
+}
+
+#[test]
+fn a_piece_ready_for_a_day_is_told_in_a_mail_of_its_own_once_a_day() {
+    let mut t = next_test();
+    t.next_open("next-offer");
+    t.beads.push(fix_finding("wm-fix"));
+    for (now, sent) in [
+        ("2026-11-11T06:00:00Z", 0),
+        ("2026-11-12T05:59:00Z", 0),
+        ("2026-11-12T06:00:00Z", 1),
+        ("2026-11-12T12:00:00Z", 1),
+        ("2026-11-12T18:00:00Z", 1),
+        ("2026-11-13T05:59:00Z", 1),
+        ("2026-11-13T06:00:00Z", 2),
+    ] {
+        t.now = now.into();
+        success(&t.run(None));
+        assert_eq!(next_sends(&t).len(), sent, "at {now}: {:?}", next_sends(&t));
+    }
+    assert_eq!(next_sends(&t)[0], sent_to("mayor", "next-overdue"));
+    let send = t.sends().remove(0);
+    assert!(
+        mail_body(&send).starts_with("Pieces ready for a day or more: 1, the oldest for "),
+        "{send:?}"
+    );
+}
+
+#[test]
+fn nothing_ready_is_told_to_the_liaison_once_a_day() {
+    let mut t = next_test();
+    for (now, sent) in [
+        ("2026-11-11T06:00:00Z", 1),
+        ("2026-11-11T12:00:00Z", 1),
+        ("2026-11-12T05:59:00Z", 1),
+        ("2026-11-12T06:00:00Z", 2),
+    ] {
+        t.now = now.into();
+        success(&t.run(None));
+        assert_eq!(next_sends(&t).len(), sent, "at {now}");
+    }
+    assert!(
+        next_sends(&t)
+            .iter()
+            .all(|send| *send == sent_to("liaison", "next-empty"))
+    );
+}
+
+#[test]
+fn nothing_ready_is_not_told_while_a_question_is_unanswered() {
+    let mut t = next_test();
+    t.city_beads.push(bare_epic("wf-bare", "bare-change"));
+    t.replace(&children_of("wf-bare"), unavailable());
+    success(&t.run(None));
+    t.now = "2026-11-11T06:30:00Z".into();
+    success(&t.run(None));
+    assert!(next_sends(&t).is_empty());
+    // Answered that the epic has no phase, nothing is left unanswered.
+    t.replace(&children_of("wf-bare"), json!({"stdout":"[]"}));
+    t.now = "2026-11-11T07:00:00Z".into();
+    success(&t.run(None));
+    assert_eq!(next_sends(&t), [sent_to("liaison", "next-empty")]);
+}
+
+#[test]
+fn a_piece_only_to_wake_a_hand_sends_no_mail_of_the_queue() {
+    let mut t = next_test();
+    t.beads.push(
+        json!({"id":"wm-claim", "status":"in_progress", "issue_type":"task",
+        "priority":2, "title":"a private title", "labels":[],
+        "assignee":"weforge-method.quiet-hand", "started_at":"2026-11-11T05:00:00Z",
+        "metadata":{"weforge.wait.for":"wm-off:closed"}}),
+    );
+    t.sessions.push(
+        json!({"id":"s-hand", "alias":"weforge-method.quiet-hand", "closed":false,
+        "state":"suspended", "last_active":"2026-11-11T05:00:00Z",
+        "created_at":"2026-11-11T05:00:00Z"}),
+    );
+    t.roots.push(closed_bead("wm-off", false));
+    for now in ["2026-11-11T06:00:00Z", "2026-11-12T06:30:00Z"] {
+        t.now = now.into();
+        let output = t.run(None);
+        assert!(
+            !stdout(&output).contains("skipped: next"),
+            "{}",
+            stdout(&output)
+        );
+    }
+    let ready = sweep_state(&t)["ready"].clone();
+    assert!(
+        ready.as_object().is_some_and(|ready| ready.len() == 1),
+        "the wake is a ready piece: {ready}"
+    );
+    assert!(next_sends(&t).is_empty(), "{:?}", next_sends(&t));
+}
+
+#[test]
+fn the_first_run_after_an_old_state_answers_and_keeps_its_repeats() {
+    let mut t = SweepTest::new();
+    let waits_key = wake_key("open-waits", "open-waits");
+    let old = json!({
+        "room": {"claude": {"start": "2026-11-11T05:00:00Z", "mailed": true}},
+        "last_sent": {waits_key.clone(): "2026-11-11T04:00:00Z"},
+        "unnudged": [{"to":"mayor", "cases":["room"]}]
+    });
+    fs::write(t.t.state.join("wake-sweep.json"), old.to_string()).unwrap();
+    t.beads.push(
+        json!({"id":"wm-bare", "status":"blocked", "issue_type":"task",
+        "updated_at":"2026-11-10T05:00:00Z"}),
+    );
+    t.beads.push(waiting_bead("wm-waits", "wm-off:closed"));
+    t.roots.push(closed_bead("wm-off", false));
+    t.answer_tell("open-waits", "open-waits");
+    success(&t.run(None));
+    // The nudge the old case's mail was owed is made, the mail sent two hours
+    // ago is not sent again, and the run's question is answered in it.
+    assert_eq!(t.t.nudges(), [json!({"to":"mayor", "by":"session"})]);
+    assert!(t.sends().is_empty(), "{:?}", t.sends());
+    let state = sweep_state(&t);
+    assert!(state.get("unnudged").is_none(), "{state}");
+    assert!(state.get("room").is_none(), "{state}");
+    assert_eq!(state["known"]["closed"], json!({"wm-off": false}));
+    // A surviving case's mail repeats after its six hours.
+    t.now = "2026-11-11T09:59:00Z".into();
+    success(&t.run(None));
+    assert!(t.sends().is_empty());
+    t.now = "2026-11-11T10:00:00Z".into();
+    success(&t.run(None));
+    assert_eq!(t.told(), [waits_key]);
+}
+
+#[test]
+fn eleven_beads_are_looked_up_over_two_runs() {
+    let mut t = SweepTest::new();
+    let ids: Vec<String> = (10..21).map(|n| format!("wm-on{n}")).collect();
+    for id in &ids {
+        t.beads
+            .push(waiting_bead(&format!("{id}w"), &format!("{id}:closed")));
+        t.roots.push(closed_bead(id, false));
+    }
+    let shown = |t: &SweepTest| t.reads_of(&["show"]);
+    let output = t.run(None);
+    success(&output);
+    assert!(
+        stdout(&output).contains("next: 1 question(s) not answered yet\n"),
+        "{}",
+        stdout(&output)
+    );
+    assert_eq!(shown(&t), 10);
+    t.now = "2026-11-11T06:05:00Z".into();
+    let output = t.run(None);
+    success(&output);
+    assert!(!stdout(&output).contains("not answered yet"));
+    assert_eq!(shown(&t), 11);
+}
+
+#[test]
+fn a_builds_question_waits_for_a_run_with_three_calls_left() {
+    let mut t = SweepTest::new();
+    for n in 1..=8 {
+        let id = format!("wm-on{n}");
+        t.beads
+            .push(waiting_bead(&format!("{id}w"), &format!("{id}:closed")));
+        t.roots.push(closed_bead(&id, false));
+    }
+    // A build whose convoy no scope lists: the convoy, what it tracks, and its
+    // first task are three reads.
+    t.beads.push(
+        json!({"id":"wm-root", "status":"in_progress", "issue_type":"task",
+        "metadata":{"gc.kind":"workflow", "gc.input_convoy_id":"wm-convoy"}}),
+    );
+    t.roots
+        .push(json!({"id":"wm-convoy", "status":"closed", "metadata":{"gc.plan.kind":"convoy"}}));
+    t.roots
+        .push(json!({"id":"wm-t1", "status":"closed", "parent":"wm-part", "metadata":{}}));
+    t.replace(
+        &[
+            "bd",
+            "--rig",
+            "weforge-method",
+            "dep",
+            "list",
+            "wm-convoy",
+            "--type",
+            "tracks",
+            "--json",
+        ],
+        json!({"stdout":r#"[{"id":"wm-t1"}]"#}),
+    );
+    let output = t.run(None);
+    success(&output);
+    assert!(
+        stdout(&output).contains("next: 1 question(s) not answered yet\n"),
+        "{}",
+        stdout(&output)
+    );
+    assert_eq!(t.reads_of(&["show", "wm-convoy"]), 0);
+    t.now = "2026-11-11T06:05:00Z".into();
+    success(&t.run(None));
+    assert_eq!(t.reads_of(&["dep", "wm-convoy"]), 1);
+    assert_eq!(
+        sweep_state(&t)["known"]["builds"],
+        json!({"wm-root":"wm-part"})
+    );
+}
+
+#[test]
+fn a_closed_bead_is_asked_about_again_once_it_has_been_open() {
+    let mut t = SweepTest::new();
+    t.city_beads = city_change("waits-change", "build");
+    let part = rig_part("waits-change", "wm-on:merged");
+    t.beads = part.clone();
+    t.roots.push(closed_bead("wm-on", true));
+    let asked = |t: &SweepTest| t.reads_of(&["show", "wm-on"]);
+    let broken = |t: &SweepTest| {
+        sweep_state(t)["faults"]
+            .as_object()
+            .is_some_and(|faults| faults.keys().any(|key| key.starts_with("wait-broken:")))
+    };
+    success(&t.run(None));
+    t.now = "2026-11-11T06:05:00Z".into();
+    success(&t.run(None));
+    assert_eq!(asked(&t), 1, "an entry names it: the answer is kept");
+    // Open again, the listing says so, and the answer is dropped.
+    t.beads.push(
+        json!({"id":"wm-on", "status":"open", "issue_type":"task", "labels":[],
+        "metadata":{}}),
+    );
+    t.now = "2026-11-11T06:10:00Z".into();
+    success(&t.run(None));
+    assert_eq!(asked(&t), 1);
+    assert_eq!(sweep_state(&t)["known"]["closed"], json!({}));
+    assert!(!broken(&t));
+    // Closed without a merge, it is asked about, and the wait is broken.
+    t.beads = part;
+    t.roots = vec![closed_bead("wm-on", false)];
+    t.now = "2026-11-11T06:15:00Z".into();
+    success(&t.run(None));
+    assert_eq!(asked(&t), 2);
+    assert!(broken(&t), "{}", sweep_state(&t));
+}
+
+#[test]
+fn an_epic_with_no_phase_is_asked_about_after_a_day_and_a_failed_question_after_an_hour() {
+    for (answer, again, before) in [
+        (
+            json!({"stdout":"[]"}),
+            "2026-11-12T06:00:00Z",
+            "2026-11-12T05:59:00Z",
+        ),
+        (
+            unavailable(),
+            "2026-11-11T07:00:00Z",
+            "2026-11-11T06:59:00Z",
+        ),
+    ] {
+        let mut t = SweepTest::new();
+        t.city_beads.push(bare_epic("wf-bare", "bare-change"));
+        t.replace(&children_of("wf-bare"), answer);
+        success(&t.run(None));
+        for (now, asked) in [(before, 1), (again, 2)] {
+            t.now = now.into();
+            success(&t.run(None));
+            assert_eq!(t.reads_of(&["--parent", "wf-bare"]), asked, "at {now}");
+        }
+    }
+}
+
+#[test]
+fn a_slow_first_question_is_the_last_of_its_run_and_the_mail_is_still_sent() {
+    let mut t = next_test();
+    t.beads.push(fix_finding("wm-fix"));
+    success(&t.run(None));
+    t.city_beads.push(bare_epic("wf-bare", "bare-change"));
+    t.city_beads.push(bare_epic("wf-other", "other-change"));
+    for id in ["wf-bare", "wf-other"] {
+        t.replace(&children_of(id), json!({"sleep_secs":16, "stdout":"[]"}));
+    }
+    t.now = "2026-11-11T06:16:00Z".into();
+    let output = t.run(None);
+    success(&output);
+    let told = stdout(&output);
+    assert!(
+        told.contains("next: 1 question(s) not answered yet\n"),
+        "{told}"
+    );
+    assert!(!told.contains("skipped:"), "{told}");
+    assert_eq!(t.reads_of(&["--parent"]), 1);
+    assert_eq!(next_sends(&t), [sent_to("mayor", "next-offer")]);
+}
+
+#[test]
+fn a_part_whose_wait_stays_unanswered_is_offered_to_no_one() {
+    let mut t = next_test();
+    t.city_beads = city_change("waits-change", "build");
+    // No answer for the bead it names: every read of it fails.
+    t.beads = rig_part("waits-change", "wm-on:merged");
+    for now in [
+        "2026-11-11T06:00:00Z",
+        "2026-11-11T07:30:00Z",
+        "2026-11-12T08:00:00Z",
+    ] {
+        t.now = now.into();
+        let output = t.run(None);
+        success(&output);
+        assert!(!stdout(&output).contains("skipped:"), "{}", stdout(&output));
+    }
+    assert!(next_sends(&t).is_empty(), "{:?}", next_sends(&t));
+    assert_eq!(sweep_state(&t).get("ready"), None);
+    // Answered that it merged, the part is ready.
+    t.roots.push(closed_bead("wm-on", true));
+    t.now = "2026-11-12T10:00:00Z".into();
+    success(&t.run(None));
+    let ready = sweep_state(&t)["ready"].clone();
+    assert!(
+        ready.as_object().is_some_and(|ready| !ready.is_empty()),
+        "{ready}"
+    );
+}
+
+#[test]
+fn a_failed_read_or_send_keeps_what_the_queue_remembers() {
+    let mut t = next_test();
+    t.beads.push(fix_finding("wm-fix"));
+    t.beads.push(waiting_bead("wm-waits", "wm-off:closed"));
+    t.roots.push(closed_bead("wm-off", false));
+    success(&t.run(None));
+    let held = |t: &SweepTest| {
+        let state = sweep_state(t);
+        (
+            state["ready"].clone(),
+            state["faults"].clone(),
+            state["known"].clone(),
+        )
+    };
+    let before = held(&t);
+    t.now = "2026-11-11T06:16:00Z".into();
+    t.replace(&RIG_BEADS, unavailable());
+    let output = t.run(None);
+    assert!(
+        stdout(&output).contains("skipped: next: "),
+        "{}",
+        stdout(&output)
+    );
+    assert_eq!(held(&t), before);
+    assert!(next_sends(&t).is_empty());
+    t.replaced.pop();
+    // The send fails: what was read is kept, and the next run sends it.
+    t.answer_next("next-offer", unavailable());
+    t.now = "2026-11-11T06:20:00Z".into();
+    let output = t.run(None);
+    assert!(
+        stdout(&output).contains("skipped: next: "),
+        "{}",
+        stdout(&output)
+    );
+    assert_eq!(held(&t), before);
+    t.replaced.pop();
+    t.now = "2026-11-11T06:25:00Z".into();
+    success(&t.run(None));
+    assert_eq!(
+        next_sends(&t),
+        [
+            sent_to("mayor", "next-offer"),
+            sent_to("mayor", "next-offer")
+        ]
+    );
+}
+
+#[test]
+fn a_skipped_next_is_declared_and_holds_back_no_complete_run() {
+    let mut t = next_test();
+    t.beads.push(fix_finding("wm-fix"));
+    success(&t.run(None));
+    t.answer_next("next-offer", unavailable());
+    t.now = "2026-11-11T06:16:00Z".into();
+    let (output, declared) = run_declaring(&mut t, None);
+    assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
+    assert_eq!(scopes_of(&declared.unwrap()), ["next"]);
+    assert_eq!(sweep_state(&t)["last_complete"], t.now);
+}
+
+#[test]
+fn the_queues_mails_hold_no_store_id_title_or_figure() {
+    let deploy = {
+        let mut beads = city_change("ship-change", "build");
+        beads.push(
+            json!({"id":"wf-ship-change.2", "status":"open", "issue_type":"task",
+            "priority":2, "title":"a private title", "labels":["ship-change", "deploy"],
+            "parent":"wf-ship-change", "metadata":{}}),
+        );
+        beads
+    };
+    let mut stranded = city_change("lost-change", "plan");
+    stranded[0]["labels"] = json!(["lost-change", "second-slug"]);
+    let kinds: [(Vec<Value>, Vec<Value>); 6] = [
+        (vec![], vec![expedite_finding("wm-urgent")]),
+        (vec![], vec![fix_finding("wm-fix")]),
+        (city_change("new-change", "brainstorm"), vec![]),
+        (
+            city_change("part-change", "build"),
+            rig_part("part-change", "none"),
+        ),
+        (deploy, vec![]),
+        // Every kind at once, beside a stranded change.
+        (
+            [city_change("new-change", "brainstorm"), stranded.clone()].concat(),
+            vec![expedite_finding("wm-urgent"), fix_finding("wm-fix")],
+        ),
+    ];
+    for (city, rig) in kinds {
+        let mut t = next_test();
+        t.city_beads = city;
+        t.beads = rig;
+        t.meter("behind", "2026-11-11T06:00:00Z");
+        // Whatever the queue asks, the store answers that there is nothing.
+        for id in ["wf-ship-change", "wf-part-change", "wf-new-change"] {
+            t.replace(&children_of(id), json!({"stdout":"[]"}));
+        }
+        success(&t.run(None));
+        t.meter("behind", "2026-11-12T06:00:00Z");
+        t.now = "2026-11-12T06:00:00Z".into();
+        success(&t.run(None));
+        let city_path = t.t.city.display().to_string();
+        let sends: Vec<_> = t
+            .sends()
+            .into_iter()
+            .filter(|send| dedup_of(send).starts_with("weforge.wake.next-"))
+            .collect();
+        assert!(!sends.is_empty(), "{:?}", t.city_beads);
+        for send in &sends {
+            let subject = &send[send.iter().position(|arg| arg == "-s").unwrap() + 1];
+            let body = mail_body(send).replace(&city_path, "CITY");
+            for words in [subject.as_str(), body.as_str()] {
+                for private in ["wf-", "wm-", "private title", "%"] {
+                    assert!(!words.contains(private), "{words}");
+                }
+            }
+        }
+    }
 }

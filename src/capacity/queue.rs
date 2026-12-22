@@ -362,7 +362,11 @@ pub struct Queue {
     pub outside: usize,
     /// Accepted findings whose repository cannot be told.
     pub unplaced: usize,
+    /// The questions to put now.
     pub asks: Vec<Ask>,
+    /// The questions with no answer yet: those to put, and those that failed
+    /// and are not due again.
+    pub unanswered: usize,
 }
 
 /// What a suspended hand's bead says it waits for.
@@ -479,7 +483,7 @@ pub fn read(facts: &Facts) -> Queue {
     let builds = Builds::of(rows.builds());
     let derived = rows.derived_tasks();
     let mut queue = Queue::default();
-    let mut asks: BTreeSet<Ask> = rows.asks().into_iter().collect();
+    let mut asks = rows.needed();
 
     let views = rows.views();
     for view in &views {
@@ -490,7 +494,17 @@ pub fn read(facts: &Facts) -> Queue {
     rows.fixes(&mut queue);
     rows.order(&mut queue.pieces);
     rows.stand(&views, &builds, &derived, &mut queue);
-    queue.asks = asks.into_iter().collect();
+    queue.unanswered = asks
+        .iter()
+        .filter(|ask| {
+            !facts
+                .known
+                .asked
+                .get(&ask.key())
+                .is_some_and(|asked| asked.answer == NoAnswer::None)
+        })
+        .count();
+    queue.asks = asks.into_iter().filter(|ask| rows.due(ask)).collect();
     queue
 }
 
@@ -603,16 +617,11 @@ impl<'a> Rows<'a> {
                 && let Some(id) = text(part.bead, "id")
                 && !self.facts.known.tasks.contains(id)
             {
-                let ask = Ask::Tasks(id.to_owned());
-                if self.due(&ask) {
-                    asks.insert(ask);
-                }
+                asks.insert(Ask::Tasks(id.to_owned()));
             }
         }
-        for ask in self.unread_siblings(view) {
-            if !early && self.due(&ask) {
-                asks.insert(ask);
-            }
+        if !early {
+            asks.extend(self.unread_siblings(view));
         }
         // Without its slug a change's beads are not all known.
         if view.slug.is_none() {
@@ -863,7 +872,7 @@ impl<'a> Rows<'a> {
             title: text(bead, "title").unwrap_or_default().to_owned(),
             labels: labels(bead).map(String::from).collect(),
             scopes: vec![self.rig(id).map(String::from)],
-            slug: slug_of(bead).map(String::from),
+            slug: loose_slug(bead).map(String::from),
             part: None,
             rig: self.rig(id).map(String::from),
             repository: self
@@ -1797,8 +1806,16 @@ impl<'a> Rows<'a> {
     /// What must be looked up before the next reading, and is due to be asked.
     /// A reading over the closed beads asks nothing.
     pub fn asks(&self) -> Vec<Ask> {
+        self.needed()
+            .into_iter()
+            .filter(|ask| self.due(ask))
+            .collect()
+    }
+
+    /// What the rows alone do not tell, whether or not it is due.
+    fn needed(&self) -> BTreeSet<Ask> {
         if self.facts.closed {
-            return Vec::new();
+            return BTreeSet::new();
         }
         let known = self.facts.known;
         let mut asks = BTreeSet::new();
@@ -1827,7 +1844,7 @@ impl<'a> Rows<'a> {
                 asks.insert(Ask::Build(build.root));
             }
         }
-        asks.into_iter().filter(|ask| self.due(ask)).collect()
+        asks
     }
 
     fn due(&self, ask: &Ask) -> bool {
@@ -1878,6 +1895,15 @@ fn outside(wait: &Wait, own: &HashSet<&str>) -> bool {
 /// The one label without a colon.
 fn slug_of(bead: &Value) -> Option<&str> {
     let mut plain = labels(bead).filter(|label| !label.contains(':'));
+    let slug = plain.next()?;
+    plain.next().is_none().then_some(slug)
+}
+
+/// The slug of a bead of no change, as `slug_of` reads it, apart from the
+/// labels that say a bead is a finding and name no change.
+fn loose_slug(bead: &Value) -> Option<&str> {
+    let mut plain = labels(bead)
+        .filter(|label| !label.contains(':') && !matches!(*label, "finding" | "findings"));
     let slug = plain.next()?;
     plain.next().is_none().then_some(slug)
 }
@@ -1936,8 +1962,13 @@ fn phase_of(bead: &Value) -> Option<PhaseBead<'_>> {
     })
 }
 
+/// Whether an epic's `children` hold a phase bead, so that it is a change.
+pub fn has_phase<'a>(children: impl IntoIterator<Item = &'a Value>) -> bool {
+    children.into_iter().any(|child| phase_of(child).is_some())
+}
+
 /// A finding of the fix lane, which is no bead of a change.
-fn is_finding(bead: &Value) -> bool {
+pub fn is_finding(bead: &Value) -> bool {
     bead["metadata"].get("weforge.stage").is_some() || has_label(bead, "finding")
 }
 

@@ -166,7 +166,7 @@ impl Watch {
     /// `at`, or holds no such record. The state's other fields are the sweep's,
     /// which the watchdog does not read.
     fn sweep(&mut self, at: Option<&str>) {
-        let mut state = json!({"last_seq": 40, "skips": {"room": 5}});
+        let mut state = json!({"last_seq": 40, "skips": {"next": 5}});
         if let Some(at) = at {
             state["last_complete"] = json!(at);
         }

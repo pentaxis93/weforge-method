@@ -28,6 +28,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 mod lost;
+mod next;
 mod prompt;
 mod wheel;
 
@@ -35,8 +36,8 @@ pub use lost::run as run_lost;
 pub use prompt::{Prompt, run as run_prompt};
 
 use crate::ORDER_MAIL_SENDER;
-use crate::capacity::pipeline::{self, Owner, Reason, Stage, Stores};
-use crate::capacity::{burn, card, readings, table};
+use crate::capacity::pipeline::Stores;
+use crate::capacity::{burn, card, queue, readings, table};
 use crate::channel::carrier;
 use crate::charge::{self, Phase, Works, hand_session, is_hand_alias, session_phase};
 use crate::clock::Utc;
@@ -185,11 +186,8 @@ struct State {
     /// cursors alone: its episodes and the rest are dropped.
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     charges: HashMap<String, Recorded>,
-    /// Meters reading behind, by meter: when the reading began in its room, for
-    /// the quiet limit.
-    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
-    room: HashMap<String, Behind>,
-    /// When a mail of a 6-hour case was last sent, by dedup key.
+    /// When a mail of a case repeated no oftener than some time was last sent,
+    /// by dedup key.
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     last_sent: HashMap<String, String>,
     /// When the queue first held each ready piece, by the piece's key, and
@@ -198,6 +196,9 @@ struct State {
     ready: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     faults: BTreeMap<String, String>,
+    /// What the queue's lookups have answered.
+    #[serde(default)]
+    known: queue::Known,
     /// The IDs of the unread mail a nudge covered, by standing session's alias.
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     owed: HashMap<String, Vec<String>>,
@@ -389,45 +390,6 @@ impl Recorded {
             .iter()
             .find(|(held, _)| held == alias)
             .and_then(|(_, record)| *record)
-    }
-}
-
-#[derive(Clone, Deserialize, Serialize)]
-struct Behind {
-    start: String,
-    /// The room it began in, as its case names it; a reading of the shape
-    /// before rooms had one begins again.
-    #[serde(default)]
-    room: String,
-}
-
-/// What a meter that reads behind is told: the work that can use the room.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Room {
-    /// A line is queued or idle, or an accepted fix batch waits: the Mayor's.
-    Ready,
-    /// Work exists and every line is held or parked: the Mayor's.
-    Held,
-    /// No line is queued, idle, held or parked: the liaison's.
-    None,
-    /// Room for design where a change is briefed, in its
-    /// brainstorm, or in its plan with the plan not merged: the Mayor's call.
-    /// Told by the case `room-design`, as is `DesignNone`.
-    DesignWaiting,
-    /// Room for design where no change waits for design: a new
-    /// change is the operator's, so the liaison's.
-    DesignNone,
-}
-
-impl Room {
-    /// The case of the sweep that tells it, and the key's.
-    fn case(self) -> &'static str {
-        match self {
-            Self::Ready => "room-ready",
-            Self::Held => "room-held",
-            Self::None => "room-none",
-            Self::DesignWaiting | Self::DesignNone => "room-design",
-        }
     }
 }
 
@@ -681,8 +643,8 @@ const CASES: [(&str, u64, Case); 17] = [
     ("credit", 20, |wake, sweep, state, path| {
         wake.credit(sweep, state, path)
     }),
-    ("room", 30, |wake, sweep, state, path| {
-        wake.room(sweep, state, path)
+    ("next", 30, |wake, sweep, state, path| {
+        wake.next(sweep, state, path)
     }),
     ("holder-owed", 20, |wake, sweep, state, path| {
         wake.holder_owed(sweep, state, path)
@@ -753,7 +715,8 @@ impl Wake<'_> {
             .skips
             .retain(|name, _| self.enabled_cases().any(|(enabled, ..)| enabled == name));
         state.last_sent.retain(|_, at| {
-            Utc::parse(at).is_ok_and(|at| (now.since(at).max(0) as u64) < SIX_HOURS)
+            // The longest repeat of any case.
+            Utc::parse(at).is_ok_and(|at| (now.since(at).max(0) as u64) < 24 * 60 * 60)
         });
         let mut mailed = false;
         let mut skipped: Vec<(String, String)> = Vec::new();
@@ -2693,278 +2656,6 @@ impl Wake<'_> {
         }
     }
 
-    /// Tell a meter that reads behind, for longer than the quiet limit, to
-    /// whoever can use the room, by the spec's table: the Mayor at each run
-    /// while a line is queued or idle or an accepted fix batch waits, the
-    /// Mayor every 6 hours while every line is held or parked, and the liaison
-    /// every 6 hours while no line is queued, idle, held or parked. Nothing
-    /// else opens the Mayor's turn then: with nothing running, no close is due.
-    /// The word is worked by the table's bands of pace from the meter's
-    /// recorded readings, as of its last run, with the day's rate drawn
-    /// across an hour at least, where the card reads the meter now and draws
-    /// it across twelve at least; a
-    /// line is ready as the card shows it queued or idle, neither held nor
-    /// parked. A line in the stage `merge` waits for its owner, whom no one in
-    /// the city can hurry, and counts in none of the rows. The reading's start
-    /// is kept for the room it was told in, so that the gap between a part's
-    /// merge and the next part's sling, which the merge's own mail covers, and a
-    /// word flickering at its band's edge mail nothing. It ends when the meter
-    /// reads otherwise, and begins again when the room changes. A city with no
-    /// capacity table has no case; one the sweep cannot read is a skip and
-    /// changes nothing. A design meter that reads behind can prompt a wake
-    /// when the enclosing allowance has points to spare.
-    /// The Mayor is told at each run where a change waits for its brainstorm
-    /// or its plan, and the liaison every 6 hours where none does. It runs last,
-    /// so that its reads never spend the time an owed turn needs.
-    fn room(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
-        let behind = self.room_meters(sweep)?;
-        state
-            .room
-            .retain(|meter, _| behind.iter().any(|(row, _)| &row.meter == meter));
-        if behind.is_empty() {
-            return Ok(false);
-        }
-        let run = sweep.run()?;
-        let mut mailed = false;
-        for (row, room) in behind {
-            let reading = state
-                .room
-                .entry(row.meter.clone())
-                .or_insert_with(|| Behind {
-                    start: run.now.to_string(),
-                    room: room.case().into(),
-                });
-            if reading.room != room.case() {
-                *reading = Behind {
-                    start: run.now.to_string(),
-                    room: room.case().into(),
-                };
-            }
-            let held = Utc::parse(&reading.start)
-                .map(|start| run.now.since(start).max(0) as u64 > sweep.quiet)
-                .unwrap_or(true);
-            if !held {
-                continue;
-            }
-            let label = &row.label;
-            let capacity = match &row.within {
-                Some(allowance) => format!(
-                    "{} has room for design through {label}",
-                    burn::label(allowance)
-                ),
-                None => format!("{label} reads behind"),
-            };
-            let (to, open, every, body) = match room {
-                Room::Ready => (
-                    MAYOR,
-                    run.open,
-                    None,
-                    format!(
-                        "{capacity}, and the queue holds ready work.\nRead gc --city {} weforge-method capacity.",
-                        self.city.display()
-                    ),
-                ),
-                Room::Held => {
-                    let operators = operator_holds(&sweep.beads()?.stores);
-                    let operators = if operators.is_empty() {
-                        String::new()
-                    } else {
-                        format!(
-                            "\nHeld by the operator, not yours to lift: {}.\nA hold of the operator's stays until the operator lifts it through the liaison.",
-                            operators.join(", ")
-                        )
-                    };
-                    (
-                        MAYOR,
-                        run.open,
-                        Some(SIX_HOURS),
-                        format!(
-                            "{capacity}, and every line is held or parked.{operators}\nRead gc --city {} weforge-method capacity.",
-                            self.city.display()
-                        ),
-                    )
-                }
-                Room::None => (
-                    LIAISON,
-                    need(&sweep.liaison_open, "the open mail to the liaison")?,
-                    Some(SIX_HOURS),
-                    format!(
-                        "{capacity}, and no line is queued, held or parked.\nOnly new work can use the room.\nRead gc --city {} weforge-method capacity.",
-                        self.city.display()
-                    ),
-                ),
-                Room::DesignWaiting => (
-                    MAYOR,
-                    run.open,
-                    None,
-                    format!(
-                        "{capacity}, and a change waits for its brainstorm or its plan.\nOpening its design phase is yours.\nRead gc --city {} weforge-method capacity.",
-                        self.city.display()
-                    ),
-                ),
-                Room::DesignNone => (
-                    LIAISON,
-                    need(&sweep.liaison_open, "the open mail to the liaison")?,
-                    Some(SIX_HOURS),
-                    format!(
-                        "{capacity}, and no change waits for its brainstorm or its plan.\nA new change could use that room.\nRead gc --city {} weforge-method capacity.",
-                        self.city.display()
-                    ),
-                ),
-            };
-            mailed |= self.mail_to(
-                to,
-                open,
-                &run,
-                state,
-                path,
-                &Mail {
-                    case: room.case(),
-                    identity: &row.meter,
-                    every,
-                    subject: &format!("wake: {capacity}"),
-                    body: &body,
-                    label: &format!("{} {label}", room.case()),
-                },
-            )?;
-        }
-        Ok(mailed)
-    }
-
-    /// The readings that qualify for a room wake, with the work that could
-    /// use their room.
-    fn room_meters(&self, sweep: &Sweep) -> Result<Vec<(burn::Row, Room)>, String> {
-        if !self.city.join("capacity.toml").exists() {
-            return Ok(vec![]);
-        }
-        let now = sweep.now;
-        // A parse error spans lines; its first names the file and the place.
-        let table = table::load(self.city)
-            .map_err(|error| error.lines().next().unwrap_or_default().to_owned())?;
-        let readings = readings::load(&table.dir(self.city))
-            .map_err(|_| "cannot read the capacity readings")?;
-        let rows = burn::rows(&table, &readings, now);
-        // A design meter spends from the meter it sits within. Its own pace
-        // can justify a wake only while that meter has room in its current
-        // window. A downward correction can project less than it already used.
-        let room_limit = table.target.min(100);
-        let parents_with_room: HashSet<_> = rows
-            .iter()
-            .filter(|row| row.resets_at.is_some_and(|reset| reset > now))
-            .filter(|row| row.percent.is_some_and(|percent| percent < room_limit))
-            .filter(|row| {
-                row.projection
-                    .is_some_and(|projection| projection < i64::from(room_limit))
-            })
-            .map(|row| row.meter.clone())
-            .collect();
-        // A provider the table holds no model of is a meter the card shows
-        // alone: no route reaches it, so its room is not the city's to fill.
-        let (design, behind): (Vec<_>, Vec<_>) = rows
-            .into_iter()
-            .filter(|row| row.word.as_deref() == Some("behind"))
-            .filter(|row| table.has_models(table::provider_of(&row.meter)))
-            .filter(|row| {
-                row.within.as_ref().is_none_or(|parent| {
-                    row.purpose.as_deref() == Some("design") && parents_with_room.contains(parent)
-                })
-            })
-            .partition(|row| row.within.is_some());
-        if behind.is_empty() && design.is_empty() {
-            return Ok(vec![]);
-        }
-        // The design case names the enclosing allowance. Ordinary room cases
-        // describe the build queue.
-        let mut result = Vec::new();
-        if !behind.is_empty() {
-            let room = self.room_now(sweep)?;
-            result.extend(behind.into_iter().map(|row| (row, room)));
-        }
-        if !design.is_empty() {
-            let room = self.room_design(sweep)?;
-            result.extend(design.into_iter().map(|row| (row, room)));
-        }
-        Ok(result)
-    }
-
-    /// Room for design is the Mayor's where a change waits
-    /// for its brainstorm or its plan and no hold or park keeps it, the
-    /// liaison's where none does.
-    fn room_design(&self, sweep: &Sweep) -> Result<Room, String> {
-        let stores = &sweep.beads()?.stores;
-        let held = held_slugs(stores);
-        // The design stages need no build resolved.
-        let pipeline = pipeline::pipeline(stores, &|_| Ok(None));
-        let waiting = pipeline.lines.iter().any(|line| {
-            // Briefed or in brainstorm, or in its plan with the plan not merged;
-            // a plan phase not yet begun reads as queued, waiting for its plan.
-            (matches!(line.stage, Stage::Briefed | Stage::Brainstorm)
-                || (line.stage == Stage::Queued && line.note == Some("waits for its plan"))
-                || (line.stage == Stage::Plan
-                    && !line
-                        .wait
-                        .as_ref()
-                        .is_some_and(|wait| wait.notes.contains(&"merged"))))
-                && !held.contains(line.slug.as_str())
-                && !pipeline.parked.contains(&line.slug)
-        });
-        Ok(if waiting {
-            Room::DesignWaiting
-        } else {
-            Room::DesignNone
-        })
-    }
-
-    /// The room a behind meter is told in, by what the queue holds.
-    fn room_now(&self, sweep: &Sweep) -> Result<Room, String> {
-        let (stores, rigs) = (&sweep.beads()?.stores, sweep.rigs()?);
-        // An accepted fix batch is ready work whatever the lines are.
-        if !pipeline::fix_batches_ready(stores).is_empty() {
-            return Ok(Room::Ready);
-        }
-        // A hold is recorded on the line's epic; the card reads a hold or a
-        // park only for a line in build or deploy, so a queued line's are read
-        // here.
-        let held = held_slugs(stores);
-        let queued = |pipeline: &pipeline::Pipeline| {
-            pipeline.lines.iter().any(|line| {
-                line.stage == Stage::Queued
-                    && !held.contains(line.slug.as_str())
-                    && !pipeline.parked.contains(&line.slug)
-            })
-        };
-        // A queued line's stage needs no build resolved, so the builds are
-        // read only when no queued line settles it.
-        if queued(&pipeline::pipeline(stores, &|_| Ok(None))) {
-            return Ok(Room::Ready);
-        }
-        let pipeline = pipeline::pipeline(stores, &|bead| {
-            let root = workflow::build_root(self, bead, rigs)?;
-            workflow::slug(self, &root, rigs)
-        });
-        if !pipeline.unreadable.is_empty() {
-            return Err(pipeline.unreadable.join("; "));
-        }
-        if pipeline
-            .lines
-            .iter()
-            .any(|line| line.reason == Some(Reason::Idle))
-        {
-            return Ok(Room::Ready);
-        }
-        // A queued line that is held or parked is a hold the card does not show.
-        let held_line = |line: &pipeline::Line| {
-            matches!(line.reason, Some(Reason::Held(_) | Reason::Parked))
-                || (line.stage == Stage::Queued
-                    && (held.contains(line.slug.as_str()) || pipeline.parked.contains(&line.slug)))
-        };
-        Ok(if pipeline.lines.iter().any(held_line) {
-            Room::Held
-        } else {
-            Room::None
-        })
-    }
-
     /// Open the turn a standing session is owed, by the ladder of the spec's "A
     /// Mayor that is itself stuck". A mail that arrives while its recipient is
     /// in a turn is queued by Gas City and may wait long after the turn ends, so
@@ -4096,43 +3787,6 @@ fn unread_of(rows: &[&Value]) -> Value {
         })
         .collect::<Vec<_>>();
     serde_json::json!({ "messages": messages })
-}
-
-/// The slugs of the lines whose epic carries a capacity hold.
-fn held_slugs(stores: &Stores) -> HashSet<&str> {
-    holds(stores).into_iter().map(|(slug, _)| slug).collect()
-}
-
-/// The slugs of the lines whose hold is the operator's, by what its reason
-/// opens with, in order. The Mayor lifts its own holds and brings these to
-/// the liaison.
-fn operator_holds(stores: &Stores) -> Vec<&str> {
-    let mut slugs: Vec<_> = holds(stores)
-        .into_iter()
-        .filter(|(_, reason)| Owner::of(reason).0 == Some(Owner::Operator))
-        .map(|(slug, _)| slug)
-        .collect();
-    slugs.sort_unstable();
-    slugs
-}
-
-/// The lines whose epic carries a capacity hold, each with its reason.
-fn holds(stores: &Stores) -> Vec<(&str, &str)> {
-    stores
-        .city
-        .iter()
-        .filter(|epic| epic["issue_type"] == "epic")
-        .filter_map(|epic| {
-            let reason = text(&epic["metadata"], "weforge.capacity.hold")?;
-            let mut slugs = epic["labels"]
-                .as_array()?
-                .iter()
-                .filter_map(Value::as_str)
-                .filter(|label| !label.is_empty() && !label.contains(':'));
-            let slug = slugs.next()?;
-            slugs.next().is_none().then_some((slug, reason))
-        })
-        .collect()
 }
 
 fn text<'a>(value: &'a Value, name: &str) -> Option<&'a str> {

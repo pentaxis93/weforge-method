@@ -846,6 +846,15 @@ fn subject(piece: &Piece) -> String {
     }
 }
 
+/// A piece as the card and the Mayor's mail name it.
+pub(crate) fn describe(piece: &Piece) -> String {
+    let repository = piece
+        .repository
+        .as_ref()
+        .map_or_else(String::new, |repository| format!(", {repository}"));
+    format!("{}{repository} · {}", subject(piece), piece.kind.name())
+}
+
 /// A piece among the ones that follow the next.
 fn short(piece: &Piece) -> String {
     match (&piece.slug, piece.kind, &piece.repository) {
@@ -1050,15 +1059,7 @@ fn queue_text(card: &Card) -> String {
     let queue = &card.queue;
     let mut out = String::new();
     if let Some(next) = queue.pieces.first() {
-        let repository = next
-            .repository
-            .as_ref()
-            .map_or_else(String::new, |repository| format!(", {repository}"));
-        out.push_str(&format!(
-            "Next      start    {}{repository} · {}\n",
-            subject(next),
-            next.kind.name()
-        ));
+        out.push_str(&format!("Next      start    {}\n", describe(next)));
         for (index, line) in by(card, next).iter().enumerate() {
             let head = if index == 0 { "by" } else { "" };
             out.push_str(&format!("            {head:<6} {line}\n"));

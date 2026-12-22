@@ -2213,3 +2213,20 @@ fn an_expedite_finding_takes_no_change_s_motion_and_its_wake_keeps_its_place() {
         pieces(&woken)
     );
 }
+
+#[test]
+fn a_findings_class_label_names_no_change() {
+    let expedite = |id: &str| bead(id).meta("weforge.stage", "expedite");
+    let world = World::new([
+        expedite("c-one").label("finding"),
+        expedite("c-two").label("findings").label("gazette"),
+    ]);
+    let mut slugs: Vec<_> = world
+        .queue()
+        .pieces
+        .into_iter()
+        .map(|piece| piece.slug)
+        .collect();
+    slugs.sort();
+    assert_eq!(slugs, [None, Some("gazette".to_owned())]);
+}

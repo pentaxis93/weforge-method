@@ -57,8 +57,8 @@ Every brief's **Read first** line names these.
   `CORE` and `last_complete` keep their meaning.
 - **Public text.** No mail this change adds, and no bead, patch, or commit
   message, holds a store ID, a title, or a meter's figure. The `dated` case's
-  mail keeps the check's title it gives today. The card and `gc weforge-method lost` print no
-  store ID but where `lost` already does. Commit subjects are one imperative
+  mail keeps the check's title it gives today. The card prints no store ID,
+  and `gc weforge-method lost`, which is read on the host, does. Commit subjects are one imperative
   sentence with no prefix and no attribution lines. No em dashes. Plain
   American English with the serial comma (weforge-commons ADR 0037).
 - **What tests never freeze.** No test compares the wording of the card, a
@@ -332,10 +332,11 @@ head of its change's class.
 A **next step** is a part or a deploy task of a change that is not early, or
 the first phase not closed where the change is early or has no part, that is
 not a piece and waits on no other open bead of its own change. It **waits
-outside** where it, its epic, or the build's phase waits for an owner, a date, a bead that is not the change's own, or an entry not yet
-read; where all its free-standing tasks do; or where its rig is busy. Where no
-phase is left, the next steps are the loose beads with a due date. So a date on
-a late step hides nothing: the step that must move first is judged by itself.
+outside** where it, its epic, or the build's phase waits for an owner, a date,
+a bead that is not the change's own, or an entry not yet read; where all its
+free-standing tasks do; or where its rig is busy. Where no phase is left, the
+next steps are the loose beads with a due date. So a date on a late step hides
+nothing: the step that must move first is judged by itself.
 
 **The findings.**
 

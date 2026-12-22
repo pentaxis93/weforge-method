@@ -18,7 +18,10 @@ the liaison on 2026-12-22 (its comment of 01:03Z on the brainstorm's bead),
 read whole at ebe90563, with five points, which are written into this text: a
 suspended hand's wait, what may stop a start for the machine, a pool with a
 banked reset, Docket's program and host left to the operator, and the bound on
-the release's step.
+the release's step. The plan's reading of the live stores corrected it in nine
+points of how, which
+[the plan](../plans/2026-12-22-workflow-deep-dive.md) gives under "Where the
+live stores correct the spec". Where the two differ, the plan holds.
 
 Sources read: weforge-method at 5ed9f3c3 (including
 `skills/derivation/SKILL.md`, the method followed here), with

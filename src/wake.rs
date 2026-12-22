@@ -673,29 +673,8 @@ impl Wake<'_> {
 
     fn sweep(&self, state: &mut State, path: &Path) -> Result<(), String> {
         let now = Utc::now(self.env).map_err(|_| "cannot read the current UTC time")?;
-        // A variable that is set, though empty, is read and refused.
         let from_file = crate::settings::load_or_report(self.city).wake.quiet;
-        let from_file = from_file.map(|quiet| quiet.variable());
-        let quiet = self
-            .env
-            .get(OsStr::new("WEFORGE_WAKE_QUIET"))
-            .or(from_file.as_ref())
-            .map(|value| value.to_str().ok_or("WEFORGE_WAKE_QUIET is not text"))
-            .transpose()?
-            .unwrap_or("15m");
-        let (digits, multiplier) = if let Some(digits) = quiet.strip_suffix('m') {
-            (digits, 60)
-        } else if let Some(digits) = quiet.strip_suffix('s') {
-            (digits, 1)
-        } else {
-            return Err("WEFORGE_WAKE_QUIET must be <n>m or <n>s".into());
-        };
-        let quiet = digits
-            .parse::<u64>()
-            .ok()
-            .filter(|_| digits.bytes().all(|b| b.is_ascii_digit()))
-            .and_then(|n| n.checked_mul(multiplier))
-            .ok_or("WEFORGE_WAKE_QUIET must be <n>m or <n>s")?;
+        let quiet = quiet_limit(self.env, from_file.as_ref())?;
         let sweep = self.reads(now, quiet);
         state
             .skips
@@ -895,38 +874,31 @@ impl Wake<'_> {
             Ok(rigs) => self.open_beads(rigs),
             Err(reason) => Err(reason.clone()),
         };
-        // The mail open to the Mayor and to the liaison is read once each, and
-        // a condition whose key is among it is not sent: gc suppresses the
-        // send then too, but a send costs the run most of a minute where a
-        // read costs little. The same read gives each its unread mail, which
-        // `gc mail inbox` took 7 to 28 s to list on Babbie under load, where
-        // the store's own read took under a second.
-        let mayor = self.open_rows(MAYOR);
-        let liaison = self.open_rows(LIAISON);
-        let unread = HashMap::from([
-            (
-                MAYOR,
-                mayor
-                    .as_ref()
-                    .map(|rows| unread_of(rows))
-                    .map_err(Clone::clone),
-            ),
-            (
-                LIAISON,
-                liaison
-                    .as_ref()
-                    .map(|rows| unread_of(rows))
-                    .map_err(Clone::clone),
-            ),
-        ]);
+        // The open mail of every recipient is read once. A condition whose key
+        // is among its recipient's is not sent: gc suppresses the send then
+        // too, but a send costs the run most of a minute where a read costs
+        // little. The same read gives each standing session its unread mail,
+        // which `gc mail inbox` took 7 to 28 s to list on Babbie under load,
+        // where the store's own read took under a second.
+        let mail = self.open_messages();
+        let keys = |name| match &mail {
+            Ok(mail) => Ok(keys_of(&addressed(mail, name))),
+            Err(reason) => Err(reason.clone()),
+        };
+        let unread = |name| match &mail {
+            Ok(mail) => Ok(unread_of(&addressed(mail, name))),
+            Err(reason) => Err(reason.clone()),
+        };
+        let (open, liaison_open) = (keys(MAYOR), keys(LIAISON));
+        let unread = standing::NAMES.map(|name| (name, unread(name))).into();
         Sweep {
             now,
             quiet,
             rigs,
             sessions,
             beads,
-            open: mayor.map(|rows| keys_of(&rows)),
-            liaison_open: liaison.map(|rows| keys_of(&rows)),
+            open,
+            liaison_open,
             unread,
             case: Cell::new(""),
             due: RefCell::new(Vec::new()),
@@ -935,28 +907,44 @@ impl Wake<'_> {
 
     /// The dedup keys of the mail open to `name`.
     fn open_mail(&self, name: &str) -> Result<HashSet<String>, String> {
-        self.open_rows(name).map(|rows| keys_of(&rows))
+        let mail = self.messages(&["--assignee", name])?;
+        Ok(keys_of(&mail.iter().collect::<Vec<_>>()))
     }
 
-    /// The mail open to `name`, as the store lists its message beads.
-    fn open_rows(&self, name: &str) -> Result<Vec<Value>, String> {
-        self.json(&[
+    /// The open mail of every recipient, as the store lists its message beads.
+    fn open_messages(&self) -> Result<Vec<Value>, String> {
+        self.messages(&[])
+    }
+
+    fn messages(&self, filter: &[&str]) -> Result<Vec<Value>, String> {
+        let mut args = vec![
+            "bd", "list", "--json", "-n", "0", "--type", "message", "--status", "open",
+        ];
+        args.extend(filter);
+        match self.json(&args)? {
+            Value::Array(rows) => Ok(rows),
+            _ => Err("gc bd list did not return mail beads".into()),
+        }
+    }
+
+    /// The records of the city's open sessions, as the store lists their beads.
+    fn session_records(&self) -> Result<Vec<Value>, String> {
+        let records = self.json(&[
             "bd",
             "list",
             "--json",
             "-n",
             "0",
+            "--include-ephemeral",
             "--type",
-            "message",
+            "session",
             "--status",
             "open",
-            "--assignee",
-            name,
-        ])
-        .and_then(|messages| match messages {
-            Value::Array(rows) => Ok(rows),
-            _ => Err("gc bd list did not return mail beads".into()),
-        })
+        ])?;
+        match records {
+            Value::Array(records) => Ok(records),
+            _ => Err("gc bd list did not return session records".into()),
+        }
     }
 
     fn open_beads(&self, rigs: &Value) -> Result<Beads, String> {
@@ -988,11 +976,9 @@ impl Wake<'_> {
                 "--status",
                 "open,in_progress,blocked",
             ]);
-            let values = self.json(&args)?;
-            let rows = values
-                .as_array()
-                .ok_or("gc bd list did not return beads")?
-                .clone();
+            let Value::Array(rows) = self.json(&args)? else {
+                return Err("gc bd list did not return beads".into());
+            };
             all.extend(rows.iter().cloned());
             match name {
                 Some(name) => stores.rigs.push((name.to_owned(), rows)),
@@ -1135,21 +1121,7 @@ impl Wake<'_> {
     /// of is passed by the hands' case, which runs after this one.
     fn sessions(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
         let run = sweep.run()?;
-        let records = self.json(&[
-            "bd",
-            "list",
-            "--json",
-            "-n",
-            "0",
-            "--include-ephemeral",
-            "--type",
-            "session",
-            "--status",
-            "open",
-        ])?;
-        let records = records
-            .as_array()
-            .ok_or("gc bd list did not return session records")?;
+        let records = self.session_records()?;
         let episodes = self.json(&[
             "bd",
             "list",
@@ -1165,7 +1137,7 @@ impl Wake<'_> {
             .as_array()
             .ok_or("gc bd list did not return start-failure records")?;
         let mut found: Vec<(SessionCase, &str)> = Vec::new();
-        for record in records {
+        for record in &records {
             let metadata = &record["metadata"];
             let Some(alias) = text(metadata, "alias").or_else(|| text(metadata, "session_name"))
             else {
@@ -3616,8 +3588,48 @@ fn failure_of(root: &Value) -> String {
     text(root, "closed_at").unwrap_or("closed").to_owned()
 }
 
+/// The sweep's quiet limit in seconds: `WEFORGE_WAKE_QUIET`, `<n>m` or `<n>s`,
+/// or else the city's setting `from_file`, or else fifteen minutes. A variable
+/// that is set, though empty, is read and refused.
+fn quiet_limit(env: &Env, from_file: Option<&crate::settings::Span>) -> Result<u64, String> {
+    const SHAPE: &str = "WEFORGE_WAKE_QUIET must be <n>m or <n>s";
+    let from_file = from_file.map(crate::settings::Span::variable);
+    let quiet = env
+        .get(OsStr::new("WEFORGE_WAKE_QUIET"))
+        .or(from_file.as_ref())
+        .map(|value| value.to_str().ok_or("WEFORGE_WAKE_QUIET is not text"))
+        .transpose()?
+        .unwrap_or("15m");
+    let (digits, multiplier) = match (quiet.strip_suffix('m'), quiet.strip_suffix('s')) {
+        (Some(digits), _) => (digits, 60),
+        (_, Some(digits)) => (digits, 1),
+        _ => return Err(SHAPE.into()),
+    };
+    digits
+        .parse::<u64>()
+        .ok()
+        .filter(|_| digits.bytes().all(|b| b.is_ascii_digit()))
+        .and_then(|n| n.checked_mul(multiplier))
+        .ok_or_else(|| SHAPE.into())
+}
+
+/// The open mail among `mail` that is addressed to `name`.
+fn addressed<'a>(mail: &'a [Value], name: &str) -> Vec<&'a Value> {
+    mail.iter()
+        .filter(|row| text(row, "assignee") == Some(name))
+        .collect()
+}
+
+/// Whether an open mail bead is unread: reading it adds the label `read` and
+/// leaves the bead open.
+fn is_unread(row: &Value) -> bool {
+    !row["labels"]
+        .as_array()
+        .is_some_and(|labels| labels.iter().any(|label| label == "read"))
+}
+
 /// The dedup keys among open mail beads.
-fn keys_of(rows: &[Value]) -> HashSet<String> {
+fn keys_of(rows: &[&Value]) -> HashSet<String> {
     rows.iter()
         .filter_map(|message| text(&message["metadata"], "mail.dedup_key"))
         .map(str::to_owned)
@@ -3629,14 +3641,10 @@ fn keys_of(rows: &[Value]) -> HashSet<String> {
 /// assigned to the session that carry no `read` label, each from the sender
 /// its metadata names. Marking a mail read adds the label and leaves the bead
 /// open.
-fn unread_of(rows: &[Value]) -> Value {
+fn unread_of(rows: &[&Value]) -> Value {
     let messages = rows
         .iter()
-        .filter(|row| {
-            !row["labels"]
-                .as_array()
-                .is_some_and(|labels| labels.iter().any(|label| label == "read"))
-        })
+        .filter(|row| is_unread(row))
         .map(|row| {
             serde_json::json!({
                 "id": row["id"],

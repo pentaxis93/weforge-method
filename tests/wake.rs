@@ -558,33 +558,47 @@ fn answer_json(t: &mut WakeTest, args: &[&str], value: Value) {
     t.answer(args, json!({"stdout":value.to_string()}));
 }
 
-/// What the run's one read of the mail open to the Mayor answers, and its read
-/// of the mail open to the liaison, which is none.
+/// What the sweep's one read of the open mail answers, and the doctor's read
+/// of the Mayor's: `messages`, each open to the Mayor.
 fn open_mail(t: &mut WakeTest, messages: Value) {
-    for (name, messages) in [("mayor", messages), ("liaison", json!([]))] {
-        answer_json(
-            t,
-            &[
-                "bd",
-                "list",
-                "--json",
-                "-n",
-                "0",
-                "--type",
-                "message",
-                "--status",
-                "open",
-                "--assignee",
-                name,
-            ],
-            messages,
-        );
+    let rows = to_recipient(messages.as_array().unwrap(), "mayor");
+    let mut mayor = OPEN_MAIL.to_vec();
+    mayor.extend(["--assignee", "mayor"]);
+    for args in [&OPEN_MAIL[..], &mayor] {
+        answer_json(t, args, json!(rows));
     }
 }
 
-/// What the sessions case's two reads answer where a scenario sets none: no
-/// session record and no start failure.
-fn session_reads(t: &mut WakeTest) {
+/// The records of the open sessions `sessions`, as the city's store lists
+/// their beads.
+fn records_of(sessions: &[Value]) -> Vec<Value> {
+    sessions
+        .iter()
+        .filter(|row| row["closed"] == false)
+        .map(|row| {
+            json!({"id":row["id"], "issue_type":"session", "status":"open",
+                "metadata":{"alias":row["alias"], "session_name":row["session_name"]}})
+        })
+        .collect()
+}
+
+/// `rows` as the store lists mail, each addressed to `name` where it names no
+/// recipient of its own.
+fn to_recipient(rows: &[Value], name: &str) -> Vec<Value> {
+    rows.iter()
+        .cloned()
+        .map(|mut row| {
+            if row.get("assignee").is_none() {
+                row["assignee"] = json!(name);
+            }
+            row
+        })
+        .collect()
+}
+
+/// What the sessions case's two reads answer where a scenario sets none: the
+/// records of `sessions` and no start failure.
+fn session_reads(t: &mut WakeTest, sessions: &[Value]) {
     answer_json(
         t,
         &[
@@ -599,7 +613,7 @@ fn session_reads(t: &mut WakeTest) {
             "--status",
             "open",
         ],
-        json!([]),
+        json!(records_of(sessions)),
     );
     answer_json(
         t,
@@ -647,7 +661,7 @@ fn the_sweep_lists_each_scope_once() {
         json!({"sessions":[]}),
     );
     open_mail(&mut t, json!([]));
-    session_reads(&mut t);
+    session_reads(&mut t, &[]);
     let mut expected = Vec::new();
     for rig in [None, Some("weforge-method"), Some("other")] {
         let mut scope = vec!["bd"];
@@ -1914,7 +1928,8 @@ struct SweepTest {
     // them, and its open start-failure records.
     records: Vec<Value>,
     episodes: Vec<Value>,
-    // The mail open to the liaison, as `gc bd list --type message` lists it.
+    // The mail open to the liaison, as `gc bd list --type message` lists it;
+    // `messages` holds the Mayor's and any that names another recipient.
     liaison_messages: Vec<Value>,
     // Whom the mail of case `prompt` goes to, and what its key concerns.
     prompt_to: &'static str,
@@ -2031,28 +2046,22 @@ impl SweepTest {
             &["session", "list", "--json"],
             json!({"sessions":self.sessions}),
         );
-        let city = self
-            .city_beads
-            .iter()
-            .filter(|b| {
-                matches!(
-                    b["status"].as_str(),
-                    Some("open" | "in_progress" | "blocked")
-                )
-            })
-            .cloned()
-            .collect::<Vec<_>>();
-        let rig = self
-            .beads
-            .iter()
-            .filter(|b| {
-                matches!(
-                    b["status"].as_str(),
-                    Some("open" | "in_progress" | "blocked")
-                )
-            })
-            .cloned()
-            .collect::<Vec<_>>();
+        // A bead is as young as the run where a scenario gives it no last
+        // update, so that no wait of it is old enough to tell of.
+        let listed = |beads: &[Value]| {
+            beads
+                .iter()
+                .filter(|b| b["status"] != "closed")
+                .cloned()
+                .map(|mut bead| {
+                    if bead.get("updated_at").is_none() {
+                        bead["updated_at"] = json!(self.now);
+                    }
+                    bead
+                })
+                .collect::<Vec<_>>()
+        };
+        let (city, rig) = (listed(&self.city_beads), listed(&self.beads));
         answer_json(
             &mut self.t,
             &[
@@ -2084,6 +2093,9 @@ impl SweepTest {
         for root in &self.roots {
             show(&mut self.t, root["id"].as_str().unwrap(), root.clone());
         }
+        // Each listed session has its record, beside those a scenario sets.
+        let mut records = records_of(&self.sessions);
+        records.extend(self.records.iter().cloned());
         // The sessions case's own reads, answered by default as the other
         // cases' are, so that a scenario that sets none sees none.
         answer_json(
@@ -2100,7 +2112,7 @@ impl SweepTest {
                 "--status",
                 "open",
             ],
-            json!(self.records),
+            json!(records),
         );
         answer_json(
             &mut self.t,
@@ -2117,44 +2129,21 @@ impl SweepTest {
             ],
             json!(self.episodes),
         );
-        answer_json(
-            &mut self.t,
-            &[
-                "bd",
-                "list",
-                "--json",
-                "-n",
-                "0",
-                "--type",
-                "message",
-                "--status",
-                "open",
-                "--assignee",
-                "mayor",
-            ],
-            json!(self.messages),
-        );
+        // The open mail of every recipient, read once.
+        let mut open = to_recipient(&self.messages, "mayor");
+        open.extend(to_recipient(&self.liaison_messages, "liaison"));
+        for mail in &mut open {
+            if mail.get("created_at").is_none() {
+                mail["created_at"] = json!(self.now);
+            }
+            if mail.get("id").is_none() {
+                mail["id"] = json!("wf-wisp-mail");
+            }
+        }
+        answer_json(&mut self.t, &OPEN_MAIL, json!(open));
         // The boot's report asks `gc doctor` for the three checks of the store,
         // the sessions and the orders, answered by default as a pass.
         answer_json(&mut self.t, &BOOT_DOCTOR, self.doctor.clone());
-        // The mail open to the liaison, read beside the Mayor's.
-        answer_json(
-            &mut self.t,
-            &[
-                "bd",
-                "list",
-                "--json",
-                "-n",
-                "0",
-                "--type",
-                "message",
-                "--status",
-                "open",
-                "--assignee",
-                "liaison",
-            ],
-            json!(self.liaison_messages),
-        );
         let mut mails = self.also.clone();
         if let Some(case) = mail {
             mails.push(case.to_owned());
@@ -4384,18 +4373,9 @@ fn sweep_state(t: &SweepTest) -> Value {
 }
 
 const SESSION_LIST: [&str; 3] = ["session", "list", "--json"];
-const MAYOR_OPEN_MAIL: [&str; 11] = [
-    "bd",
-    "list",
-    "--json",
-    "-n",
-    "0",
-    "--type",
-    "message",
-    "--status",
-    "open",
-    "--assignee",
-    "mayor",
+/// The one read of the open mail of every recipient.
+const OPEN_MAIL: [&str; 9] = [
+    "bd", "list", "--json", "-n", "0", "--type", "message", "--status", "open",
 ];
 
 fn unavailable() -> Value {
@@ -4444,7 +4424,7 @@ fn every_case_skipped_is_a_skipped_run() {
     for args in [
         vec!["rig", "list", "--json"],
         SESSION_LIST.to_vec(),
-        MAYOR_OPEN_MAIL.to_vec(),
+        OPEN_MAIL.to_vec(),
     ] {
         t.replaced.push((args, unavailable()));
     }
@@ -4694,7 +4674,7 @@ fn slow_reads(t: &mut SweepTest, open_mail: &Value) {
         (SESSION_LIST.to_vec(), sessions.to_string()),
         (CITY_BEADS.to_vec(), "[]".into()),
         (RIG_BEADS.to_vec(), rig.to_string()),
-        (MAYOR_OPEN_MAIL.to_vec(), open_mail.to_string()),
+        (OPEN_MAIL.to_vec(), open_mail.to_string()),
     ] {
         t.replaced
             .push((args, json!({"sleep_secs": 29, "stdout": stdout})));
@@ -4760,7 +4740,9 @@ fn a_tell_already_open_holds_back_no_time() {
     // for a tell that cannot be sent.
     slow_shared_reads(
         &mut t,
-        &json!([{"metadata": {"mail.dedup_key": wake_key("case-unwatched", "checks")}}]),
+        &json!([{"id": "wf-wisp-mail", "assignee": "mayor",
+            "created_at": "2026-11-11T05:59:00Z",
+            "metadata": {"mail.dedup_key": wake_key("case-unwatched", "checks")}}]),
     );
     success(&t.run(None));
     assert!(sweep_state(&t).get("skips").is_none());
@@ -5338,7 +5320,7 @@ impl OwedTest {
     ) -> Output {
         self.t.answers.clear();
         rigs(&mut self.t);
-        session_reads(&mut self.t);
+        session_reads(&mut self.t, &self.sessions);
         answer_json(
             &mut self.t,
             &["session", "list", "--json"],
@@ -5364,46 +5346,30 @@ impl OwedTest {
             };
             answer_json(&mut self.t, &args, beads);
         }
-        // Each session's unread mail is among the mail open to it, which the
-        // run reads once from the store: a mail marked read carries the label.
-        for name in ["mayor", "liaison"] {
-            let args = [
-                "bd",
-                "list",
-                "--json",
-                "-n",
-                "0",
-                "--type",
-                "message",
-                "--status",
-                "open",
-                "--assignee",
-                name,
-            ];
-            match inboxes.iter().find(|(held, _)| *held == name) {
-                Some((_, None)) => self
-                    .t
-                    .answer(&args, json!({"code":1, "stderr":"store unavailable"})),
-                Some((_, Some(mails))) => {
-                    let rows = mails
-                        .iter()
-                        .map(|mail| {
-                            json!({"id":mail["id"], "title":mail["subject"],
-                            "description":mail["body"], "status":"open",
-                            "issue_type":"message", "assignee":name,
-                            "created_at":mail["created_at"],
-                            "metadata":{"from":mail["from"]},
-                            "labels": if mail["read"] == true {
-                                json!(["read", "thread:t-1"])
-                            } else {
-                                json!(["thread:t-1"])
-                            }})
-                        })
-                        .collect::<Vec<_>>();
-                    answer_json(&mut self.t, &args, json!(rows));
-                }
-                None => answer_json(&mut self.t, &args, json!([])),
-            }
+        // Each session's unread mail is among the open mail, which the run
+        // reads once from the store: a mail marked read carries the label.
+        if inboxes.iter().any(|(_, mails)| mails.is_none()) {
+            self.t
+                .answer(&OPEN_MAIL, json!({"code":1, "stderr":"store unavailable"}));
+        } else {
+            let rows = inboxes
+                .iter()
+                .flat_map(|(name, mails)| {
+                    mails.iter().flatten().map(move |mail| {
+                        json!({"id":mail["id"], "title":mail["subject"],
+                        "description":mail["body"], "status":"open",
+                        "issue_type":"message", "assignee":name,
+                        "created_at":mail["created_at"],
+                        "metadata":{"from":mail["from"]},
+                        "labels": if mail["read"] == true {
+                            json!(["read", "thread:t-1"])
+                        } else {
+                            json!(["thread:t-1"])
+                        }})
+                    })
+                })
+                .collect::<Vec<_>>();
+            answer_json(&mut self.t, &OPEN_MAIL, json!(rows));
         }
         self.t
             .answer(&["session", "reset", "mayor"], self.reset.clone());
@@ -5852,7 +5818,7 @@ fn a_session_that_is_not_running_is_never_nudged() {
     t.sessions.push(closed);
     t.sessions
         .push(OwedTest::row("liaison", "asleep", "2026-11-11T05:00:00Z"));
-    let owed = |id| vec![OwedTest::mail(id, "human", "2026-11-11T05:30:00Z")];
+    let owed = |id| vec![OwedTest::mail(id, "human", "2026-11-11T05:50:00Z")];
     success(&t.run(
         &[
             ("mayor", Some(owed("mail-1"))),
@@ -5910,21 +5876,18 @@ fn a_failed_nudge_is_tried_again_and_stops_no_other_case() {
     );
     assert!(stdout(&output).contains("nudged: mayor: 1 unread mail\n"));
     assert_eq!(t.nudged(), ["liaison", "mayor"]);
-    // An inbox that cannot be read is the same: one line, and the other case runs.
+    // Mail that cannot be read is one read for both: the case is skipped and
+    // no one is nudged.
     let mut t = OwedTest::new();
     t.idle("mayor");
     t.idle("liaison");
-    let output = t.run(
-        &[("mayor", None), ("liaison", Some(vec![mail("mail-2")]))],
-        &[("liaison", 1, true)],
+    let output = t.run(&[("mayor", None)], &[]);
+    assert!(
+        stdout(&output).contains("skipped: owed"),
+        "{}",
+        stdout(&output)
     );
-    let said = format!(
-        "{}{}",
-        stdout(&output),
-        String::from_utf8_lossy(&output.stderr)
-    );
-    assert!(said.contains("mayor"), "{said}");
-    assert_eq!(t.nudged(), ["liaison"]);
+    assert!(t.nudged().is_empty());
 }
 
 #[test]
@@ -7195,7 +7158,9 @@ fn liaison_item(id: &str, title: &str, status: &str, due: &str) -> Value {
 
 fn answer_liaison_store(test: &mut WakeTest, answer: Value) {
     fs::create_dir_all(test.city.join(".gc/weforge-liaison/.beads")).unwrap();
-    let key = json!(["bd", &CITY_BEADS[1..]]).to_string();
+    let mut args = CITY_BEADS[1..].to_vec();
+    *args.last_mut().unwrap() = "open,in_progress,blocked";
+    let key = json!(["bd", args]).to_string();
     test.answers.insert(key, json!([answer]));
 }
 
@@ -8433,6 +8398,22 @@ fn the_settings_file_alone_sets_the_quiet_limit() {
     settings_file(&t, "[wake]\nquiet = \"1d\"\n");
     success(&t.run(None));
     assert_eq!(t.mails(), 0);
+
+    // A variable that is set wins over the file.
+    let mut t = SweepTest::new();
+    hour_quiet(&mut t);
+    settings_file(&t, "[wake]\nquiet = \"1d\"\n");
+    t.quiet = Some("15m".into());
+    success(&t.run(Some("hand-quiet")));
+    assert_eq!(t.mails(), 1);
+
+    // One that is set though empty is refused, whatever the file gives.
+    let mut t = SweepTest::new();
+    settings_file(&t, "[wake]\nquiet = \"1d\"\n");
+    t.quiet = Some(String::new());
+    let output = t.run(None);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("WEFORGE_WAKE_QUIET"));
 }
 
 #[test]

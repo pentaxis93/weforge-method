@@ -46,6 +46,13 @@ A hand writes on the bead its charge names where the work stands, as a note,
 at each step it finishes, and a session started in its place begins from those
 notes.
 
+A hand that sets its bead aside names what it waits on in a form the wake's
+sweep reads: a blocking edge to the bead it waits on (`gc bd dep add <bead>
+<the bead it waits on>`), or a due date for a time (`gc bd update <bead> --due
+<time>`), at which the Mayor is called. It leaves no bead `blocked` with
+neither, and defers none without `--until`: such a bead stays as it is, and
+nothing returns to it.
+
 When the charge names a phase bead (one labelled `phase:<name>`), the claim has
 set it in progress. The hand leaves its close to whoever the loop names.
 {{- with templateFirst . "hand-design-research" }}

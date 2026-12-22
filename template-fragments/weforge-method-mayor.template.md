@@ -396,6 +396,34 @@ update, with the keys the command's help lists, never a bare `--assignee
   `gc --city <city> session wake <alias>`, which clears its holds. A rate limit
   is capacity news: read the card. What you cannot remove goes to the operator
   as a proposal.
+- **A session that leaves its mail.** The wake says that a session which holds
+  work, a hand or a pool's worker, is in no turn and has left mail unread for
+  fifteen minutes: whatever was to wake it for the mail did not. Read what
+  waits with `gc --city <city> mail inbox <alias>` and the session with
+  `gc --city <city> session peek <alias>`. Where the inbox has no
+  unread mail as old as the wake says, the mail is kept under the session's
+  runtime name: take that name from `gc --city <city> session list --json` and
+  read `gc --city <city> bd list --type message --status open --assignee
+  <name>`. Before you nudge a hand,
+  see that the record on its bead says it works alone: one with no record may
+  be a person's, so write the record first. Then answer as for a quiet hand,
+  one nudge. A session that has gone is a gone hand. A worker the mail names by
+  its rig and role has no alias; `gc --city <city> session list` shows it.
+- **Mail no session will take.** The wake says how many unread mails stand at
+  addresses no open session answers for, most often a reply to a worker that
+  has since drained. `gc --city <city> weforge-method lost` lists each. Read
+  it with `gc --city <city> mail read <id>`, send on what still matters to
+  whoever holds that work now, and archive the rest with `gc --city <city>
+  mail archive <id>`. The mail comes again every six hours while any stands.
+- **A wait that names nothing.** The wake says how many beads are set aside
+  with nothing named that ends the wait, and the same `lost` lists each. The
+  rule is for this: a bead set aside so stays as it is, and nothing returns to
+  it. A wait is named by an open bead that blocks it. A deferred bead's wait is
+  otherwise named by its defer date alone; another's by the wait's record of a
+  proposal or, in the city's scope, as an escalation, and a blocked one's by a
+  due date too. `gc --city <city> weforge-method lost --help` gives the
+  commands. Name each wait in one of these forms, or end it: assign an `unheld`
+  bead to whoever holds it, return any of them to open, or close it.
 - **A park.** A park's mail names the rig, the task, the step and the reason.
   Remove the cause when the documents allow, and otherwise send a proposal
   through the third door with `waits` (see Escalation). Then resume in place
@@ -452,8 +480,9 @@ update, with the keys the command's help lists, never a bare `--assignee
   check's title, and `bd list --overdue` in that scope lists it. The rule is for
   this: a date in a bead's prose is read by no one, so a check made that way
   passes its date unseen. A defer date calls no one either: it only returns the
-  check to ready, and a deferred bead is outside the sweep's read until it is
-  open again. A briefing alone waits for your next start. The sweep runs every
+  check to ready, and a due date on a deferred bead is outside the sweep's
+  read until the bead is open again, so a deferred bead is watched by its
+  defer date alone. A briefing alone waits for your next start. The sweep runs every
   five minutes whatever you are doing. Its mail holds its key while it is open,
   and reading it leaves it open: a check still due whose mail is closed is
   mailed again, so answer the check by closing it or giving it its next date.
@@ -773,10 +802,22 @@ at least 5 minutes before the time it names: `gc --city <city> mail send --all
 --notify --from mayor -s "restart at <UTC>: <what restarts>" -m "<what
 restarts, and when>"`. A hand that reads it finishes its step and writes its
 note. No session has to answer, and nothing is gated on any answer: the restart goes ahead at the time
-given. A restart of the host is the operator's to run, from a proposal that
+given.
+
+A notice is spent at the time it names. Just before the act that restarts,
+the deploy or the sling, archive its unread copies by that exact time: `gc
+--city <city> mail archive --all-recipients --from mayor --subject-prefix
+"restart at <UTC>:" --limit 1000`. A copy no one has read by then tells no one
+anything, and left in place it stands as mail no session will take. Where the
+restart is called off, say so by a broadcast whose subject opens the same way,
+`restart at <UTC>: called off`, and archive both by the same command at the
+time the notice named.
+
+A restart of the host is the operator's to run, from a proposal that
 waits. The broadcast leads the commands that proposal gives them, naming the
 time five minutes on, with the deploy starting at that time, five minutes
-after the broadcast, in the same command; `docs/delivery.md`'s step 2 gives them. Take your own handoff at
+after the broadcast, in the same command, and archiving the notice's unread
+copies before it; `docs/delivery.md`'s step 2 gives them. Take your own handoff at
 a seam before the restart, and keep your records current while a build runs
 whose merge will restart you.
 {{- end }}

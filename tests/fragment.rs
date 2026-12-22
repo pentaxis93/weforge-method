@@ -994,9 +994,20 @@ fn the_restart_deploy_gives_its_commands_in_decision_25_s_order() {
 /// and `sleep` stubs that take the time the test gives them. The `ssh` stub
 /// runs the broadcast's remote script in a subshell, with a `gc` that logs. It returns the
 /// command's exit status and the log its stubs wrote, whose lines are
-/// `broadcast <clock> ...`, `mark <clock>`, `sleep <seconds>` and
+/// `broadcast <clock> ...`, `mark <clock>`, `archive <clock> ...`,
+/// `sleep <seconds>` and
 /// `deploy <clock>`. Nothing is sent, and nothing is deployed.
 fn run_restart_command(start: u64, broadcast_takes: u64, mark_takes: u64) -> (bool, String) {
+    run_restart(start, broadcast_takes, mark_takes, "works")
+}
+
+/// [`run_restart_command`], where the archive of the notice's unread copies
+/// `works`, `fails`, finds Babbie `unreachable`, is `dateless`, Babbie giving
+/// it no time, or is `hung`, its ssh never returning of itself. The `gc` stub
+/// takes the archive only where the whole subject prefix is one argument. The
+/// `timeout` stub ends a hung ssh at the bound given it and lets the clock
+/// stand that much later; a hung ssh under no bound ends the script.
+fn run_restart(start: u64, broadcast_takes: u64, mark_takes: u64, archive: &str) -> (bool, String) {
     let delivery =
         fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/delivery.md")).unwrap();
     let body = delivery
@@ -1011,11 +1022,33 @@ fn run_restart_command(start: u64, broadcast_takes: u64, mark_takes: u64) -> (bo
         .replace("bin/deploy --skip-checks .#metal-1", "record");
     assert!(body.contains("record"), "the command gives no deploy");
     let stubs = r#"
-gc() { echo "broadcast $(cat "$CLOCK") $*" >>"$LOG"; }
+gc() {
+  case "$*" in
+    *"mail archive"*)
+      while [ $# -gt 0 ] && [ "$1" != --subject-prefix ]; do shift; done
+      case "$2" in "restart at "??:??:??" UTC:") ;; *) return 2 ;; esac
+      [ "$3" = --limit ] || return 2
+      echo "archive $(cat "$CLOCK") $2" >>"$LOG"; [ "$ARCHIVE" = works ]; return ;;
+    *) echo "broadcast $(cat "$CLOCK") $*" >>"$LOG" ;;
+  esac
+}
+timeout() {
+  limit=$2; shift 2
+  if [ "$1 $ARCHIVE" = "ssh hung" ]; then
+    case "$*" in *"mail archive"*) echo $(($(cat "$CLOCK") + limit)) >"$CLOCK"; return 124 ;; esac
+  fi
+  "$@"
+}
 ssh() {
   c=$(cat "$CLOCK")
   case "$*" in
     *"mail send"*) ( shift; eval "$1" ); took=$BROADCAST_TAKES ;;
+    *"mail archive"*)
+      for script; do :; done
+      [ "$ARCHIVE" != unreachable ] || return 255
+      [ "$ARCHIVE" != hung ] || exit 99
+      ( date() { [ "$ARCHIVE" != dateless ] && command date "$@"; }; eval "$script" )
+      return ;;
     *) echo "mark $c" >>"$LOG"; took=$MARK_TAKES ;;
   esac
   echo $((c + took)) >"$CLOCK"
@@ -1036,6 +1069,7 @@ record() { echo "deploy $(cat "$CLOCK")" >>"$LOG"; }
         .env("LOG", &log)
         .env("BROADCAST_TAKES", broadcast_takes.to_string())
         .env("MARK_TAKES", mark_takes.to_string())
+        .env("ARCHIVE", archive)
         .stderr(std::process::Stdio::null())
         .status()
         .expect("sh runs");
@@ -1096,6 +1130,45 @@ fn the_restart_command_deploys_five_minutes_after_the_broadcast() {
     }
 }
 
+/// At the time the broadcast named, and before the deploy, the command
+/// archives the notice's unread copies by the subject the broadcast gave, and
+/// an archive that fails does not hold the deploy.
+#[test]
+fn the_restart_command_archives_its_notice_at_the_time_it_named() {
+    // Whatever keeps the archive from being made, the deploy goes on at its
+    // time, and nothing is archived by a subject with no time in it.
+    for archive in ["unreachable", "dateless"] {
+        let (ok, log) = run_restart(1_795_953_630, 5, 5, archive);
+        assert!(ok, "{archive}: {log}");
+        assert_eq!(logged_clock(&log, "archive"), None, "{archive}: {log}");
+        assert_eq!(logged_clock(&log, "deploy"), Some(1_795_953_930));
+    }
+    // An ssh that never returns is outlasted: the deploy follows at the bound.
+    let (ok, log) = run_restart(1_795_953_630, 5, 5, "hung");
+    assert!(ok, "{log}");
+    assert_eq!(
+        logged_clock(&log, "deploy"),
+        Some(1_795_953_930 + 90),
+        "{log}"
+    );
+    for archive in ["works", "fails"] {
+        let (ok, log) = run_restart(1_795_953_630, 5, 5, archive);
+        assert!(ok, "{log}");
+        let subject = |kind: &str| {
+            let line = log.lines().find(|line| line.starts_with(kind)).unwrap();
+            let named = &line[line.find("restart at ").unwrap()..];
+            named[..named.find("UTC:").unwrap() + 4].to_owned()
+        };
+        assert_eq!(subject("archive"), subject("broadcast"), "{log}");
+        assert_eq!(logged_clock(&log, "archive"), logged_clock(&log, "deploy"));
+        let at = |kind: &str| log.lines().position(|line| line.starts_with(kind)).unwrap();
+        assert!(
+            at("mark") < at("archive") && at("archive") < at("deploy"),
+            "{log}"
+        );
+    }
+}
+
 /// A planned-restart mark that returns after the announced time deploys
 /// nothing: the hands were told a time that has passed, and the deploy does not
 /// start at a later time no one was told.
@@ -1149,6 +1222,19 @@ fn the_mayor_s_broadcast_subject_names_the_time() {
             .starts_with("-s \"restart at <UTC>: <what restarts>\""),
         "the broadcast's subject is not `restart at <UTC>: <what restarts>`: {send}"
     );
+}
+
+/// The Mayor clears what the sweep counts through the listing, and spends a
+/// notice of a restart through upstream's archive filter.
+#[test]
+fn the_fragment_names_the_listing_and_the_archive_of_a_notice() {
+    let text = squash(&read_fragment());
+    for command in [
+        "weforge-method lost",
+        "mail archive --all-recipients --from mayor --subject-prefix \"restart at <UTC>:\"",
+    ] {
+        assert!(text.contains(command), "missing {command:?}");
+    }
 }
 
 /// Every file under `dir`, found by walking it.

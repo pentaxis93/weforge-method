@@ -145,7 +145,11 @@ checkout it names.
    takes, and gives it back to the command as the deadline. It then opens the
    planned-restart mark on Babbie, whose window therefore opens five minutes
    before the restart, with minutes that cover those five, the deploy and the
-   restart, and deploys five minutes after the broadcast, at the time it named. If the broadcast or the mark came back after
+   restart, and at the time the broadcast named it archives the notice's unread
+   copies, which tell no one anything from then on and would stand as mail no
+   session will take, and deploys. An archive that fails, or that ssh or the
+   store holds up for more than about a minute and a half, does not stop the
+   deploy; `gc weforge-method lost` then lists the copies left. If the broadcast or the mark came back after
    that time, it stops and deploys nothing, since the hands were told a time
    that has passed, and the operator runs it again. It runs detached, so that
    Babbie's restart does not end it, and the operator reads its outcome in its
@@ -168,6 +172,11 @@ checkout it names.
          [ $w -ge 0 ] || {
            echo "the mark came back after the announced time: no deploy" >&2; exit 1; }
          [ $w -eq 0 ] || sleep $w
+         timeout --kill-after=10 90 ssh -n -o ConnectTimeout=10 -o ServerAliveInterval=10 -o ServerAliveCountMax=3 babbie "
+           t=\$(date -u -d @$d +%H:%M:%S) &&
+           timeout --kill-after=10 60 gc --city <city> mail archive --all-recipients \
+             --from mayor --subject-prefix \"restart at \$t UTC:\" --limit 1000 >&2" ||
+           echo "the notice was not archived; the deploy goes on" >&2
          bin/deploy --skip-checks .#metal-1
        ' >deploy.log 2>&1 &
 

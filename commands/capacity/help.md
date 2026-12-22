@@ -32,10 +32,9 @@ output. The program starts at `Queues` and reports facts from these sources:
   queued for the city.
 - `Pipeline`: every stage, including its zero, in lifecycle order. City epics
   supply the slugs and stages; parts and tasks across the scopes supply progress.
-  The stages are `briefed`, `brainstorm`, `queued`, `plan`, `build`, `merge`
-  and `deploy`.
-  Build bars count parts, or tasks when there is one part; deploy bars count
-  deploy tasks. A proposal waiting for its owner's merge appears in `merge`
+  The stages are `briefed`, `brainstorm`, `queued`, `plan`, `build` and
+  `merge`; a change ends at its merge.
+  Build bars count parts, or tasks when there is one part. A proposal waiting for its owner's merge appears in `merge`
   when its current phase records the wait, or a part records it with no open
   task beneath it, and no build of the line runs. A declined part waits there
   even with a round's task open. The line names `plan` or `part <repository>`
@@ -46,7 +45,7 @@ output. The program starts at `Queues` and reports facts from these sources:
   Notes also name a proposal that cannot be watched, an owner's word that
   cannot be read here, or an answer that could not be written. A `merge`
   line is never `parked`, `held:` or `idle`, and contributes nothing to
-  Running. Those reasons continue to explain other build and deploy pauses.
+  Running. Those reasons continue to explain other build pauses.
 - `Burn`: each meter as the card reads it now, or a missing/no gauge row for a
   provider. A row with no time is the meter now: the card read it itself, its
   gauge's own time is within five minutes of the card's, which is when it is
@@ -134,8 +133,8 @@ warning says to remove it.
 
 - `at`: the current UTC time, to the second.
 - `queues`: `briefed` and `queued` counts.
-- `pipeline`: seven objects with `stage` and `lines`. Each line has `slug`,
-  `priority`, `note`, `parts`, `tasks`, `deploy`, `reason`, and `wait`. Counts
+- `pipeline`: six objects with `stage` and `lines`. Each line has `slug`,
+  `priority`, `note`, `parts`, `tasks`, `reason`, and `wait`. Counts
   have `closed` and `total`; a reason has `kind` and `text`. A wait has `what`,
   `since`, `declined`, and `notes`. `what` names `plan` or `part <repository>`
   from the part's `member:` label; `since` is the recorded UTC time or `null`

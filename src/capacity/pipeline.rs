@@ -132,7 +132,6 @@ pub enum Stage {
     Plan,
     Build,
     Merge,
-    Deploy,
 }
 
 impl Stage {
@@ -145,7 +144,6 @@ impl Stage {
             Self::Plan => "plan",
             Self::Build => "build",
             Self::Merge => "merge",
-            Self::Deploy => "deploy",
         }
     }
 }
@@ -188,7 +186,6 @@ pub struct Line {
     pub note: Option<&'static str>,
     pub parts: (usize, usize),
     pub tasks: Option<(usize, usize)>,
-    pub deploy: Option<(usize, usize)>,
     pub reason: Option<Reason>,
     pub wait: Option<Wait>,
 }
@@ -249,7 +246,7 @@ pub struct Pipeline {
     pub running: Running,
     pub unreadable: Vec<String>,
     /// The slugs a blocked step or task is parked under, whatever the line's
-    /// stage; the card shows a park only for a line in build or deploy.
+    /// stage; the card shows a park only for a line in build.
     pub parked: HashSet<String>,
 }
 
@@ -445,12 +442,7 @@ pub fn pipeline(
         } else {
             None
         };
-        let deploy: Vec<_> = scopes
-            .iter()
-            .flat_map(|scope| scope.rows.iter())
-            .filter(|b| has_label(b, slug) && has_label(b, "deploy"))
-            .collect();
-        let reason = if matches!(stage, Stage::Build | Stage::Deploy) {
+        let reason = if stage == Stage::Build {
             if parked.contains(slug) {
                 Some(Reason::Parked)
             } else if let Some(reason) = text(&epic["metadata"], "weforge.capacity.hold") {
@@ -471,11 +463,6 @@ pub fn pipeline(
                 note,
                 parts: part_counts,
                 tasks: task_counts,
-                deploy: if stage == Stage::Deploy {
-                    Some(counts(&deploy))
-                } else {
-                    None
-                },
                 reason,
                 wait,
             },
@@ -697,7 +684,6 @@ fn stage<'a>(phases: &[&'a Value]) -> Option<(Stage, Option<&'static str>, &'a V
         ("phase:brainstorm", Stage::Brainstorm),
         ("phase:plan", Stage::Plan),
         ("phase:build", Stage::Build),
-        ("phase:deploy", Stage::Deploy),
     ] {
         if let Some(phase) = phases
             .iter()
@@ -707,8 +693,7 @@ fn stage<'a>(phases: &[&'a Value]) -> Option<(Stage, Option<&'static str>, &'a V
                 match active {
                     Stage::Brainstorm => (Stage::Briefed, None),
                     Stage::Plan => (Stage::Queued, Some("waits for its plan")),
-                    Stage::Build => (Stage::Queued, Some("planned, waits to build")),
-                    _ => (Stage::Deploy, Some("waits")),
+                    _ => (Stage::Queued, Some("planned, waits to build")),
                 }
             } else {
                 (active, None)

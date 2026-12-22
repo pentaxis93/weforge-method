@@ -409,15 +409,7 @@ fn the_card_has_the_spec_s_blocks_in_order() {
         .collect();
     assert_eq!(
         stages,
-        [
-            "briefed",
-            "brainstorm",
-            "queued",
-            "plan",
-            "build",
-            "merge",
-            "deploy"
-        ]
+        ["briefed", "brainstorm", "queued", "plan", "build", "merge"]
     );
     let burn = text
         .split("Burn      ")
@@ -461,15 +453,7 @@ fn an_empty_stage_shows_its_zero() {
     let city = CardCity::new();
     city.city_rows(json!([]));
     let text = successful(city.card(&[]));
-    for stage in [
-        "briefed",
-        "brainstorm",
-        "queued",
-        "plan",
-        "build",
-        "merge",
-        "deploy",
-    ] {
+    for stage in ["briefed", "brainstorm", "queued", "plan", "build", "merge"] {
         let row = text
             .lines()
             .find(|line| line.split_whitespace().next() == Some(stage))
@@ -484,14 +468,15 @@ fn the_json_holds_the_same_facts() {
     let data: Value = serde_json::from_str(&successful(city.card(&["--json"]))).unwrap();
     assert_eq!(data["at"], "2026-11-12T12:00:00Z");
     assert_eq!(data["queues"], json!({"briefed":1,"queued":0}));
-    assert_eq!(data["pipeline"].as_array().unwrap().len(), 7);
+    assert_eq!(data["pipeline"].as_array().unwrap().len(), 6);
     let line = &data["pipeline"][0]["lines"][0];
     assert_eq!(line["slug"], "city-capacity");
     assert_eq!(line["priority"], 1);
     assert_eq!(line["parts"], json!({"closed":0,"total":0}));
-    for key in ["note", "tasks", "deploy", "reason"] {
+    for key in ["note", "tasks", "reason"] {
         assert!(line.get(key).is_some(), "missing {key}");
     }
+    assert!(line.get("deploy").is_none(), "{line}");
     assert_eq!(data["burn"].as_array().unwrap().len(), 3);
     let burn = &data["burn"][0];
     for key in [
@@ -2083,4 +2068,79 @@ fn the_credit_pool_is_no_route_and_the_card_of_kinds_and_routes_do_not_name_it()
             }
         }
     }
+}
+
+#[test]
+fn the_card_prints_three_stages_and_no_deploy_row() {
+    let city = CardCity::new();
+    held_build(&city, "mayor: its live day");
+    let text = successful(city.card(&[]));
+    assert!(!text.contains("deploy"), "{text}");
+    // A fixture's answers serve one run.
+    let again = CardCity::new();
+    held_build(&again, "mayor: its live day");
+    let data = card_json(&again);
+    let stages: Vec<_> = data["pipeline"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|stage| stage["stage"].as_str().unwrap())
+        .collect();
+    // The three phases, among the queues before them and the merge after.
+    assert_eq!(
+        stages,
+        ["briefed", "brainstorm", "queued", "plan", "build", "merge"]
+    );
+}
+
+/// The fixture's change with its phases at `statuses`, with or without its
+/// `phase:deploy` bead, as the card prints it in text and in JSON.
+fn printed(statuses: [&str; 3], deploy: bool) -> (String, String) {
+    let [text, json] = [&[][..], &["--json"]].map(|args: &[&str]| {
+        // A fixture's answers serve one run.
+        let city = CardCity::new();
+        let mut rows: Vec<Value> =
+            serde_json::from_str(include_str!("fixtures/capacity/phases.json")).unwrap();
+        for (row, status) in rows[1..].iter_mut().zip(statuses) {
+            row["status"] = status.into();
+        }
+        assert_eq!(rows[4]["labels"], json!(["phase:deploy"]));
+        if !deploy {
+            rows.remove(4);
+        }
+        city.city_rows(Value::Array(rows));
+        successful(city.card(args))
+    });
+    (text, json)
+}
+
+#[test]
+fn a_phase_deploy_bead_changes_nothing_the_card_prints() {
+    for statuses in [
+        ["closed", "closed", "in_progress"],
+        ["closed", "closed", "closed"],
+    ] {
+        assert_eq!(
+            printed(statuses, true),
+            printed(statuses, false),
+            "{statuses:?}"
+        );
+    }
+}
+
+#[test]
+fn a_held_line_shows_its_reason_in_build() {
+    let city = CardCity::new();
+    held_build(&city, "mayor: upgrade: 222222222222");
+    let text = successful(city.card(&[]));
+    let build = text
+        .lines()
+        .skip_while(|line| line.split_whitespace().next() != Some("build"))
+        .take_while(|line| line.split_whitespace().next() != Some("merge"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        build.contains("held by the Mayor: upgrade: 222222222222"),
+        "{text}"
+    );
 }

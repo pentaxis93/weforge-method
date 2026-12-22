@@ -72,15 +72,15 @@ loop-in-city's part 8 merges are on weforge-commons' `main`, the phase duties
 here state the loop ahead of them.
 
 The Mayor makes a change's epic and phase beads when its handover brief is
-written, by the liaison's mail or in the Mayor's own session, each blocked by
-the one before in the order brainstorm, plan, build, deploy. A change has only
-the phases its work needs. Its plan labels its deploy tasks `deploy`. Nothing
-of a change is slung while its plan bead is open.
+written, by the liaison's mail or in the Mayor's own session, each blocked
+by the one before in the order brainstorm, plan, build. A change has only
+the phases its work needs, and it ends at its merge. Nothing of a change is
+slung while its plan bead is open.
 
 A phase bead goes to in progress when its work starts: the brainstorm's and
-the plan's by their hand, on its charge; the build's by the Mayor at the first
-part's sling or its first hand's charge; the deploy's by the Mayor when its
-first task starts. Phase closure has these owners and evidence:
+the plan's by their hand, on its charge; the build's by the Mayor at the
+first part's sling or its first hand's charge. Phase closure has these
+owners and evidence:
 
 - The brainstorm's session closes its phase bead on the approved spec and
   rewrites the epic's brief from the spec.
@@ -88,8 +88,6 @@ first task starts. Phase closure has these owners and evidence:
   every part's beads made from it, when the plan's review passes.
 - The Mayor closes the build's phase bead when every part that carries the
   slug is closed in every scope.
-- The Mayor closes the deploy's phase bead when the parts' deploy tasks are
-  closed.
 
 The city's scope holds the change epic and coordination; each rig's scope
 holds its repository's part and tasks. Parts carry the change's slug and
@@ -104,8 +102,8 @@ then records the result with an empty commit. Keep a required change and
 its commit in the same item.
 
 A closed part allows its successor to proceed. Publish closes a merged part's
-convoy and the part. A part with a task still open, such as a deploy task, is
-left open. Whoever closes the last task of a part left open, its merge recorded
+convoy and the part. A part with a task still open is left
+open. Whoever closes the last task of a part left open, its merge recorded
 on it as `weforge.close.merged_commit`, closes the part with `Merged as
 <commit>`. When every part listed in the change's brief is closed, check its
 completion condition against the recorded merges. If that evidence satisfies
@@ -135,12 +133,33 @@ as `--repo`: `weforge-forge --repo <worktree> default-branch` for the base;
 A hand publishes its branch with `weforge-forge push-ref refs/heads/<slug>`,
 and your briefs tell it so.
 
-The pin follows the pack by itself. The `pin` order brings it level with the
-pack's head. Its calls on you are the city's tasks labelled `weforge-pin` and
-the route audit under Standing proofs: a `weforge-pin` waiting task means the
-programs are behind, and your part is the delivery procedure; a check-failed
-task means the pin is where it was; and a merge-refused task means the forge
-would not merge the move's proposal, which you read before closing the task.
+The installed factory is upgraded at its owner's command. A
+`weforge-upgrade` waiting task in your scope says that an upgrade waits, for
+which revision and since when, and in which case: a build that failed, a
+check that failed, a seam no moment has given, or a rollback whose cause is
+not mended. A failed build or check is mended at its cause, and the task of
+a failed check or of a rollback holds its revision until it is closed. The
+target is the one its owner, or the owner's timer, asked for, so you
+complete an upgrade and never begin one.
+
+A switch waits for a seam, a moment with no dispatched build in flight in
+any city. How soon it matters is yours to judge: a routine upgrade can wait
+for a natural seam, and a fix the city needs is worth making one. To make
+one, pause lifting: sling no next part and start no new line's build, in any
+rig, and record `weforge.capacity.hold` set to `mayor: upgrade: <12 hex>` on
+each line you hold. Never stop a running build for it; a build stopped at
+its proposal for the operator does not hold the seam. Then run `gc
+weforge-method upgrade` with what the waiting task names in
+`weforge.upgrade.target`, and lift the holds. While the holds stand, say in
+Room that the city is paused for an upgrade.
+
+After a switch an open session has the new text of every skill and file it
+already had, and gets the new prompt and new skills at its next start, and a
+resumed build reads the new text of a prompt read from a file. An upgrade
+that breaks the city is undone with `gc weforge-method upgrade --rollback`,
+which waits for the same seam and holds the revision it left until you close
+its `rolled-back` task. The route audit an upgrade opens is under Standing
+proofs, and is yours as any other act's.
 
 After `gc rig remove`, run `gc weforge-method close sweep`. It stops the rig's
 leftover store processes and removes what its work left under its worktrees
@@ -158,8 +177,8 @@ There is no count of slots. Capacity is each meter's window and the machine.
 How many builds the machine carries is yours to judge from the card's Running
 and Machine lines: what runs, the load, the memory and whether a Nix build
 holds the store.
-How many lines are in plan, build and deploy, and how hard each is pushed,
-is yours to set. The target is the city's, from the city's table: each meter
+How many lines are in plan and build, and how hard each is pushed, is yours
+to set. The target is the city's, from the city's table: each meter
 you steer ends its window at the target, and none reaches its wall. The table
 names the Mayor's own provider and a brainstorm's cost, and declares each meter
 that is part of another meter's capacity, with the one use the city puts it to.
@@ -520,27 +539,27 @@ in `weforge.capacity.proof.run`, for a merge. A pair's newest such proof is the
 one read. This is the test `route show`, `route assign` and the card read;
 holding a tier in the table does not itself prove a pair.
 
-A proven pair stays proven across pin moves: a model's quality is measured by
+A proven pair stays proven across upgrades: a model's quality is measured by
 real builds' gates and your reading of its record of parks and failures, not
-proven again when the pin moves. A pair is due a smoke test when its tier's
-effort in the table, or its provider's harness command or version, differs from
-its newest proof's; `route show` and the card say which, and `route assign` does
-not choose it but prints the `route prove` to run. A model the table did not
-hold is a new pair, unproven until its first run. A proof from before the harness was recorded is read by its
-effort alone. This holds until `declared-wiring` replaces the rule; the
-operator decided it on 2026-11-18, so that an idle subscription is not held
-back by a pin move.
+proven again when the factory moves. A pair is due a smoke test when its
+tier's effort in the table, or its provider's harness command or version,
+differs from its newest proof's; `route show` and the card say which, and
+`route assign` does not choose it but prints the `route prove` to run. A
+model the table did not hold is a new pair, unproven until its first run. A
+proof from before the harness was recorded is read by its effort alone. This
+holds until `declared-wiring` replaces the rule; the operator decided it on
+2026-11-18, so that an idle subscription is not held back by an upgrade.
 
-A pin move is the order's: the `pin` order opens the route audit for a pin move
-that changes the route, a task in the city's scope labelled `route-audit`
-naming the changed paths and the pins, and a mail to you. The audit is
-information for you and holds no pair back and nothing slung. Read it beside
-the builds that follow; where a build parks on wiring the move changed, the
-gates show it and the work goes to another model. A hand then audits that
-path: it reads every step against what its gate, check or successor reads and
-from where (which bead, which key, which file), and against whether the step's
-prompt and Gas City's worker role let a worker on each model write it, fixes
-what it finds and lists what it read in the task's notes.
+An upgrade's switch that changes a route opens its audit: a task in the
+city's scope labelled `route-audit`, naming the two revisions and the
+changed paths, and a mail to you. The audit is information for you and holds
+no pair back and nothing slung. Read it beside the builds that follow; where
+a build parks on wiring the move changed, the gates show it and the work
+goes to another model. A hand then audits that path: it reads every step
+against what its gate, check or successor reads and from where (which bead,
+which key, which file), and against whether the step's prompt and Gas City's
+worker role let a worker on each model write it, fixes what it finds and
+lists what it read in the task's notes.
 
 A smoke test is a proving run: the smallest ready part of real work, slung
 alone in its rig with the named pairs. The assignment names it: where `route
@@ -797,17 +816,16 @@ the three doors goes through `escalate`.
 A decision the operator gives you directly is still theirs, under Record first.
 Where no liaison runs, a proposal reaches the operator as before.
 
-A delivery that changes a standing session's launch configuration restarts
-it, as any delivery that changes a skill does, within about 30 seconds of the
-pin's move. The pin follows, within ten minutes, the act that makes the
-programs level: the deploy of a part that changes a program, or the merge of
-one that changes none, whose moment publish sets. So before that act, the
-deploy or the part's sling, mail the liaison with `--notify`, say what will
-restart and when. Go ahead when the liaison answers that it has set down
-the item in hand. If a conversation with the operator is under way, the
-liaison tells them before it answers. A turn that opens before the restart
-writes its item records before it ends, so a restart during that turn
-costs at most the turn in flight.
+A change of the city that changes a standing session's launch configuration
+restarts it, as a change of its skills does, within about 30 seconds of the
+city reading it. An upgrade's switch restarts no session: each city reloads
+softly, and a session has the new prompt at its next start. So before an act
+of yours that restarts a standing session, mail the liaison with `--notify`,
+say what will restart and when. Go ahead when the liaison answers that it
+has set down the item in hand. If a conversation with the operator is under
+way, the liaison tells them before it answers. A turn that opens before the
+restart writes its item records before it ends, so a restart during that
+turn costs at most the turn in flight.
 
 Then announce the restart to every running session with one broadcast, sent
 at least 5 minutes before the time it names: `gc --city <city> mail send --all
@@ -817,7 +835,7 @@ note. No session has to answer, and nothing is gated on any answer: the restart 
 given.
 
 A notice is spent at the time it names. Just before the act that restarts,
-the deploy or the sling, archive its unread copies by that exact time: `gc
+archive its unread copies by that exact time: `gc
 --city <city> mail archive --all-recipients --from mayor --subject-prefix
 "restart at <UTC>:" --limit 1000`. A copy no one has read by then tells no one
 anything, and left in place it stands as mail no session will take. Where the

@@ -24,8 +24,6 @@ fn the_first_phase_bead_not_closed_is_the_stage() {
             (0, 1),
         ),
         (3, "in_progress", Stage::Build, None, (0, 0)),
-        (4, "open", Stage::Deploy, Some("waits"), (0, 0)),
-        (4, "in_progress", Stage::Deploy, None, (0, 0)),
     ];
     for (first, status, stage, note, queues) in cases {
         let mut city: Vec<Value> =
@@ -59,7 +57,7 @@ fn the_first_phase_bead_not_closed_is_the_stage() {
 #[test]
 fn a_line_with_every_phase_closed_is_no_longer_in_the_pipeline() {
     // Its epic stays open for its follow-up checks, which are the Mayor's;
-    // it holds no stage, so neither deploy nor any other stage lists it.
+    // it holds no stage, so no stage lists it.
     let mut city: Vec<Value> =
         serde_json::from_str(include_str!("fixtures/capacity/phases.json")).unwrap();
     for bead in &mut city[1..] {
@@ -70,7 +68,7 @@ fn a_line_with_every_phase_closed_is_no_longer_in_the_pipeline() {
         rigs: vec![],
     });
     assert!(every.lines.is_empty());
-    // A change planned with no deploy phase, its build closed.
+    // A change with no phase but the three, its build closed.
     let without: Vec<_> = city
         .into_iter()
         .filter(|bead| bead["labels"] != json!(["phase:deploy"]))
@@ -527,41 +525,6 @@ fn eleven_parts_scale_to_ten_cells() {
 }
 
 #[test]
-fn deploy_counts_the_tasks_labelled_deploy() {
-    let mut stores = build();
-    stores.city[3]["status"] = "closed".into();
-    stores.city[4]["status"] = "in_progress".into();
-    stores.city.push(bead(
-        "deploy-city",
-        "task",
-        "closed",
-        &["city-capacity", "deploy"],
-        None,
-    ));
-    stores.rigs.push((
-        "workshop".into(),
-        vec![
-            bead(
-                "deploy-rig",
-                "task",
-                "open",
-                &["city-capacity", "deploy"],
-                None,
-            ),
-            bead(
-                "wrong-change",
-                "task",
-                "closed",
-                &["another-change", "deploy"],
-                None,
-            ),
-            bead("ordinary", "task", "open", &["city-capacity"], None),
-        ],
-    ));
-    assert_eq!(facts(&stores).lines[0].deploy, Some((1, 2)));
-}
-
-#[test]
 fn a_blocked_step_parks_its_change() {
     let mut stores = build();
     stores.city[0]["metadata"] = json!({"weforge.capacity.hold":"its live day"});
@@ -680,7 +643,7 @@ fn the_standing_bead_is_no_line_and_the_liaison_no_hand() {
             (&a.slug, a.priority, a.stage),
             (&b.slug, b.priority, b.stage)
         );
-        assert_eq!((a.parts, a.tasks, a.deploy), (b.parts, b.tasks, b.deploy));
+        assert_eq!((a.parts, a.tasks), (b.parts, b.tasks));
     }
     assert_eq!(with.queues, without.queues);
     assert_eq!(with.running.builds, without.running.builds);

@@ -21,14 +21,13 @@ use crate::clock::Utc;
 use crate::process;
 use crate::workflow::{self, StoreRead};
 
-const STAGES: [Stage; 7] = [
+const STAGES: [Stage; 6] = [
     Stage::Briefed,
     Stage::Brainstorm,
     Stage::Queued,
     Stage::Plan,
     Stage::Build,
     Stage::Merge,
-    Stage::Deploy,
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -385,7 +384,6 @@ pub fn json(card: &Card) -> Value {
                         "note": line.note,
                         "parts": counts(line.parts),
                         "tasks": line.tasks.map(counts),
-                        "deploy": line.deploy.map(counts),
                         "reason": reason,
                         "wait": line.wait.as_ref().map(|wait| json!({
                             "what": wait.what,
@@ -574,7 +572,6 @@ fn progress(line: &pipeline::Line) -> String {
     let selected = match line.stage {
         Stage::Build if line.parts.1 == 1 => line.tasks.map(|count| (count, "tasks")),
         Stage::Build => Some((line.parts, "parts")),
-        Stage::Deploy => line.deploy.map(|count| (count, "tasks")),
         _ => None,
     };
     if let Some((count, unit)) = selected {

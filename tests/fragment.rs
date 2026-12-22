@@ -355,10 +355,9 @@ fn the_fragment_carries_the_closure() {
         // A part's closure: publish's, and whoever closes the last task's.
         "Publish closes a merged part's convoy and the part.",
         "Whoever closes the last task of a part left open, its merge recorded on it as `weforge.close.merged_commit`, closes the part with `Merged as <commit>`.",
-        // The pin follows the pack by itself, and the tasks it opens.
-        "The pin follows the pack by itself.",
-        "a `weforge-pin` waiting task means the programs are behind, and your part is the delivery procedure",
-        "a check-failed task means the pin is where it was",
+        // The factory is its owner's to upgrade, and what waits says so.
+        "The installed factory is upgraded at its owner's command.",
+        "A `weforge-upgrade` waiting task in your scope says that an upgrade waits",
         // What a removed rig and a closing epic need.
         "After `gc rig remove`, run `gc weforge-method close sweep`.",
         "Before a change's epic closes, `gc doctor --check weforge-method:left-behind` reports nothing of the change",
@@ -401,8 +400,6 @@ fn the_fragment_no_longer_moves_the_pin() {
         "the fragment tells the Mayor to move the pin: {:?}",
         moves.find(&text).map(|m| m.as_str())
     );
-    // The pin is the order's: the closure says so in the same place.
-    assert!(text.contains("The pin follows the pack by itself."));
 }
 
 #[test]
@@ -416,7 +413,7 @@ fn a_change_opens_at_its_brief_with_its_phase_beads() {
     for rule in [
         "the mayor makes a change's epic and phase beads when its handover brief is written",
         "each blocked by the one before",
-        "plan labels its deploy tasks `deploy`",
+        "in the order brainstorm, plan, build.",
     ] {
         assert!(phases.contains(rule), "missing {rule:?}");
     }
@@ -434,7 +431,6 @@ fn who_sets_each_phase_bead_in_progress() {
         "a phase bead goes to in progress when its work starts",
         "the brainstorm's and the plan's by their hand, on its charge",
         "the build's by the mayor at the first part's sling or its first hand's charge",
-        "the deploy's by the mayor when its first task starts",
     ] {
         assert!(phases.contains(rule), "missing {rule:?}");
     }
@@ -502,8 +498,6 @@ fn the_fragment_names_who_closes_each_phase() {
         "plan's review passes",
         "build",
         "every part that carries the slug is closed in every scope",
-        "deploy",
-        "parts' deploy tasks are closed",
         "weforge-commons",
         "contributing",
         "part 8",
@@ -1354,4 +1348,61 @@ fn the_briefing_gives_the_autonomy_between_the_card_and_the_position() {
     assert!(briefing.contains(
         "At every start the lines of `gc weforge-method autonomy` follow the card, before the position header."
     ));
+}
+
+#[test]
+fn the_fragment_knows_three_phases_and_no_deploy() {
+    let text = read_fragment();
+    let phases = text
+        .split_once("### The change and its phase beads\n")
+        .unwrap()
+        .1;
+    let phases = squash(phases.split("\n### ").next().unwrap());
+    assert!(phases.contains("in the order brainstorm, plan, build."));
+    assert!(phases.contains("it ends at its merge"));
+    assert!(!phases.contains("deploy"), "{phases}");
+    let text = squash(&text);
+    for gone in ["deploy task", "`deploy`", "plan, build and deploy"] {
+        assert!(!text.contains(gone), "still says {gone:?}");
+    }
+}
+
+#[test]
+fn the_fragment_makes_a_seam_for_an_upgrade() {
+    let text = squash(&read_fragment());
+    for phrase in [
+        "says that an upgrade waits, for which revision and since when, and in which case",
+        "How soon it matters is yours to judge",
+        "a routine upgrade can wait for a natural seam, and a fix the city needs is worth making one",
+        "sling no next part and start no new line's build, in any rig",
+        "record `weforge.capacity.hold` set to `mayor: upgrade: <12 hex>` on each line you hold",
+        "Never stop a running build for it",
+        "a build stopped at its proposal for the operator does not hold the seam",
+        "run `gc weforge-method upgrade` with what the waiting task names in `weforge.upgrade.target`, and lift the holds",
+        "say in Room that the city is paused for an upgrade",
+        "so you complete an upgrade and never begin one",
+        "gets the new prompt and new skills at its next start",
+        "a resumed build reads the new text of a prompt read from a file",
+        "`gc weforge-method upgrade --rollback`, which waits for the same seam and holds the revision it left until you close its `rolled-back` task",
+        "The route audit an upgrade opens",
+        "A proven pair stays proven across upgrades",
+        "An upgrade's switch restarts no session",
+    ] {
+        assert!(text.contains(phrase), "missing {phrase:?}");
+    }
+}
+
+#[test]
+fn the_fragment_names_no_pin_order() {
+    let text = squash(&read_fragment());
+    for gone in [
+        "The pin follows the pack",
+        "`pin` order",
+        "weforge-pin",
+        "pin move",
+        "pin's move",
+        "the paths and the pins",
+    ] {
+        assert!(!text.contains(gone), "still says {gone:?}");
+    }
 }

@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Value, json};
 use weforge_method::capacity::pipeline::Stores;
 use weforge_method::capacity::queue::{
-    Ask, Asked, Build, Facts, Known, NoAnswer, Rows, Stage, Wait,
+    Ask, Asked, Build, Facts, Known, Named, NoAnswer, Piece, Queue, Rows, Stage, Wait, read,
 };
 use weforge_method::clock::Utc;
 
@@ -707,4 +707,747 @@ fn a_sweep_asks_what_its_rows_cannot_tell_when_it_is_due() {
             "{ask:?} {at}"
         );
     }
+}
+
+// The pieces of work, in the queue's order.
+
+impl World {
+    /// The queue read from the rows.
+    fn queue(&self) -> Queue {
+        let stores = self.stores();
+        read(&Facts {
+            stores: &stores,
+            closed: self.closed,
+            unreadable: &self.unreadable,
+            sessions: self.sessions.as_deref(),
+            known: &self.known,
+            since: &self.since,
+            quiet: QUIET,
+            now: utc(NOW),
+        })
+    }
+}
+
+/// A piece as `<kind> <slug or -> <part, or the repository, or ->`.
+fn line(piece: &Piece) -> String {
+    format!(
+        "{} {} {}",
+        piece.kind.name(),
+        piece.slug.as_deref().unwrap_or("-"),
+        piece
+            .part
+            .as_deref()
+            .or(piece.repository.as_deref())
+            .unwrap_or("-"),
+    )
+}
+
+fn pieces(world: &World) -> Vec<String> {
+    world.queue().pieces.iter().map(line).collect()
+}
+
+/// A row of `world` changed by `change`.
+fn alter(world: &World, id: &str, change: impl FnOnce(Bead) -> Bead) -> World {
+    let mut world = world.clone();
+    let row = world
+        .stores
+        .iter()
+        .flatten()
+        .find(|row| row["id"] == id)
+        .unwrap_or_else(|| panic!("no row {id}"))
+        .clone();
+    world.add([change(Bead(row))]);
+    world
+}
+
+fn close(world: &World, id: &str) -> World {
+    alter(world, id, |bead| bead.status("closed"))
+}
+
+/// A change `s` whose build is open over one derived part of `alpha`.
+fn building() -> World {
+    World::new(change("s")).with(derived_part("s", "a", "1"))
+}
+
+#[test]
+fn a_derived_part_is_built_until_one_condition_fails() {
+    assert_eq!(pieces(&building()), ["build s 1"]);
+
+    let base = building();
+    let off: Vec<(&str, World)> = vec![
+        ("no derived convoy and no free task", {
+            let w = close(&base, "a-s1-convoy");
+            let w = alter(&w, "a-s1-convoy", |b| b.meta("gc.plan.kind", "other"));
+            alter(&w, "a-s1-t1", |b| b.status("blocked"))
+        }),
+        (
+            "the part is assigned",
+            alter(&base, "a-s1", |b| b.assignee("x")),
+        ),
+        (
+            "the part waits",
+            alter(&base, "a-s1", |b| b.set("due_at", "2026-12-30T00:00:00Z")),
+        ),
+        ("no order is recorded", {
+            let mut w = base.clone().with(derived_part("s", "a", "2"));
+            w = alter(&w, "a-s2", |b| b.status("blocked"));
+            alter(&w, "a-s1", |b| {
+                let mut b = b;
+                b.0["metadata"]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("weforge.wait.for");
+                b
+            })
+        }),
+        (
+            "the change is early",
+            alter(&base, "c-s-plan", |b| b.status("in_progress")),
+        ),
+        (
+            "the build's phase is blocked",
+            alter(&base, "c-s-build", |b| b.status("blocked")),
+        ),
+        (
+            "the build's phase waits outside",
+            alter(&base, "c-s-build", |b| {
+                b.set("due_at", "2026-12-30T00:00:00Z")
+            }),
+        ),
+        (
+            "no task is free",
+            alter(&base, "a-s1-t1", |b| b.status("blocked")),
+        ),
+        (
+            "a claim beneath it is live",
+            alter(&base, "a-s1-t1", |b| {
+                b.status("in_progress").assignee("worker")
+            }),
+        ),
+        (
+            "a build of it is open",
+            base.clone().with([root("a-root", "a-s1")]),
+        ),
+        ("its rig is busy", {
+            let w = base.clone().with(derived_part("t", "a", "9"));
+            w.with([root("a-root", "a-t9")])
+        }),
+        (
+            "the epic is deferred",
+            alter(&base, "c-s", |b| b.status("deferred")),
+        ),
+        (
+            "the epic waits",
+            alter(&base, "c-s", |b| b.meta("weforge.wait.proposal", "p")),
+        ),
+        (
+            "a phase bead has no label",
+            base.clone()
+                .with([bead("c-s-d").title("Deploy: s").parent("c-s")]),
+        ),
+        (
+            "a phase bead has two",
+            base.clone().with([bead("c-s-d")
+                .label("phase:deploy")
+                .label("phase:plan")
+                .parent("c-s")
+                .status("blocked")]),
+        ),
+        ("two plain labels", alter(&base, "c-s", |b| b.label("t"))),
+    ];
+    for (name, world) in off {
+        let found: Vec<_> = pieces(&world)
+            .into_iter()
+            .filter(|piece| piece.starts_with("build s") || piece.starts_with("hand-part s"))
+            .collect();
+        assert_eq!(found, Vec::<String>::new(), "{name}");
+    }
+}
+
+#[test]
+fn a_part_no_convoy_tracks_is_a_hand_s_and_one_with_no_task_is_ready() {
+    let part = bead("c-part")
+        .parent("c-s")
+        .label("member:x")
+        .meta("weforge.wait.for", "none");
+    let world = World::new(change("s")).with([part.clone()]);
+    assert_eq!(pieces(&world), ["hand-part s x"]);
+
+    let tasked = world.clone().with([bead("c-t").parent("c-part")]);
+    assert_eq!(pieces(&tasked), ["hand-part s x"]);
+    let waiting = alter(&tasked, "c-t", |b| b.status("blocked"));
+    assert_eq!(pieces(&waiting), Vec::<String>::new());
+    // A lone part with no number has no order to record.
+    let lone = World::new(change("s")).with([bead("c-part").parent("c-s").label("member:x")]);
+    assert_eq!(pieces(&lone), ["hand-part s x"]);
+    // A hand's part is offered while its rig builds another.
+    let world = building()
+        .with([bead("a-hand")
+            .kind("epic")
+            .label("s")
+            .label("member:alpha")
+            .meta("weforge.wait.for", "none")])
+        .with([root("a-root", "a-s1")]);
+    assert_eq!(pieces(&world), ["hand-part s alpha"]);
+}
+
+#[test]
+fn a_build_whose_part_is_not_known_holds_the_rig_s_derived_parts() {
+    let mut world = building().with([
+        bead("a-hand")
+            .kind("epic")
+            .label("s")
+            .label("member:alpha")
+            .meta("weforge.wait.for", "none"),
+        bead("a-root")
+            .status("in_progress")
+            .meta("gc.kind", "workflow")
+            .meta("gc.input_convoy_id", "a-closed-convoy"),
+    ]);
+    world.closed = false;
+    world.known.changes.insert("c-s".into());
+    world.known.tasks.insert("a-hand".into());
+
+    let queue = world.queue();
+
+    assert!(
+        queue.asks.contains(&Ask::Build("a-root".into())),
+        "{:?}",
+        queue.asks
+    );
+    assert!(
+        queue
+            .pieces
+            .iter()
+            .all(|piece| piece.kind.name() != "build"),
+        "{:?}",
+        queue.pieces
+    );
+}
+
+#[test]
+fn the_plan_and_the_phase() {
+    let planning =
+        World::new(change("s")).with([bead("c-s-plan").label("phase:plan").parent("c-s")]);
+    assert_eq!(pieces(&planning), ["plan s -"]);
+    let briefed = alter(&planning, "c-s-brainstorm", |b| b.status("open"));
+    assert_eq!(pieces(&briefed), Vec::<String>::new());
+    let held = alter(&planning, "c-s-plan", |b| b.assignee("weforge-method.s"));
+    assert_eq!(pieces(&held), Vec::<String>::new());
+    let waiting = alter(&planning, "c-s", |b| {
+        b.set("due_at", "2026-12-30T00:00:00Z")
+    });
+    assert_eq!(pieces(&waiting), Vec::<String>::new());
+
+    // A build's phase that never started, with no part.
+    let unbuilt = World::new(change("s"));
+    assert_eq!(pieces(&unbuilt), ["phase s -"]);
+    let begun = alter(&unbuilt, "c-s-build", |b| b.status("in_progress"));
+    assert_eq!(pieces(&begun), Vec::<String>::new());
+    let mut unread = unbuilt.clone();
+    unread.unreadable = vec!["beta".into()];
+    assert_eq!(pieces(&unread), Vec::<String>::new());
+    assert_eq!(pieces(&building()), ["build s 1"], "a part is left");
+}
+
+#[test]
+fn a_part_is_settled_when_merged_or_its_tasks_are_done() {
+    let merged = |world: &World| {
+        alter(world, "a-s1", |b| {
+            b.meta("weforge.close.merged_commit", "0123abc")
+        })
+    };
+    let done = close(&close(&building(), "a-s1-t1"), "a-s1-t2");
+    assert_eq!(pieces(&done), ["settle s 1"]);
+    let open_merged = merged(&done);
+    assert_eq!(pieces(&open_merged), ["settle s 1"]);
+    // A merged part with a free task that is no deploy task, and one with only
+    // a deploy task.
+    assert_eq!(pieces(&merged(&building())), ["settle s 1"]);
+    let deploying = merged(&alter(&close(&building(), "a-s1-t1"), "a-s1-t2", |b| {
+        b.label("deploy")
+    }));
+    assert_eq!(pieces(&deploying), ["deploy s 1"]);
+    let claimed = alter(&done, "a-s1", |b| {
+        b.status("in_progress").assignee("worker")
+    });
+    assert_eq!(pieces(&claimed), Vec::<String>::new());
+    let publishing = done.clone().with([root("a-root", "a-s1")]);
+    assert_eq!(pieces(&publishing), Vec::<String>::new());
+
+    // A plan's merge that was read.
+    let plan = World::new(change("s")).with([bead("c-s-plan")
+        .label("phase:plan")
+        .parent("c-s")
+        .status("in_progress")
+        .meta("weforge.wait.proposal", "p")
+        .meta("weforge.wait.merged", &"a".repeat(40))]);
+    assert_eq!(pieces(&plan), ["settle s -"]);
+}
+
+#[test]
+fn a_close_that_shows_a_merge_frees_what_waits_for_it() {
+    let world = building()
+        .with(derived_part("s", "a", "2"))
+        .with([bead("a-s1-d")
+            .label("s")
+            .label("deploy")
+            .parent("a-s1")
+            .blocks("a-s1-t2")]);
+    let world = close(&close(&world, "a-s1-t1"), "a-s1-t2");
+    let world = alter(&world, "a-s2", |b| {
+        b.meta("weforge.wait.for", "a-s1:merged")
+    });
+    for merged in [
+        alter(&world, "a-s1", |b| {
+            b.meta("weforge.close.merged_commit", "0123abc")
+        }),
+        alter(&world, "a-s1", |b| {
+            b.status("closed").set("close_reason", "Merged as 0123abc")
+        }),
+    ] {
+        assert!(
+            pieces(&merged).contains(&"build s 2".to_string()),
+            "{:?}",
+            pieces(&merged)
+        );
+    }
+    assert!(!pieces(&world).contains(&"build s 2".to_string()));
+}
+
+#[test]
+fn a_deploy_task_waits_for_what_it_delivers() {
+    let part = |number: &str, order: &str| {
+        bead(&format!("c-p{number}"))
+            .parent("c-s")
+            .label("member:x")
+            .meta("weforge.plan.part", number)
+            .meta("weforge.wait.for", order)
+    };
+    let deploys = |world: &World| -> Vec<String> {
+        pieces(world)
+            .into_iter()
+            .filter(|piece| piece.starts_with("deploy"))
+            .collect()
+    };
+
+    // After a part's own work: not before the merge, sibling closed or not.
+    let after = building().with([bead("a-s1-d")
+        .label("s")
+        .label("deploy")
+        .parent("a-s1")
+        .blocks("a-s1-t2")]);
+    let after = close(&close(&after, "a-s1-t1"), "a-s1-t2");
+    assert_eq!(deploys(&after), Vec::<String>::new());
+    let mut sweep = after.clone();
+    sweep.closed = false;
+    sweep.stores[1].retain(|row| row["status"] != "closed");
+    sweep.known.changes.insert("c-s".into());
+    assert_eq!(deploys(&sweep), Vec::<String>::new());
+    let merged = alter(&after, "a-s1", |b| {
+        b.meta("weforge.close.merged_commit", "0123abc")
+    });
+    assert_eq!(deploys(&merged), ["deploy s 1"]);
+    // Held while its build is at its last step, the merge recorded or not.
+    assert_eq!(
+        deploys(&merged.clone().with([root("a-root", "a-s1")])),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        deploys(&after.clone().with([root("a-root", "a-s1")])),
+        Vec::<String>::new()
+    );
+
+    // The first task of a delivery's part: offered only when its order, which
+    // names something, is met.
+    let delivery = |order: Option<&str>| {
+        let mut bead_ = bead("c-p2")
+            .parent("c-s")
+            .label("member:city")
+            .meta("weforge.plan.part", "2");
+        if let Some(order) = order {
+            bead_ = bead_.meta("weforge.wait.for", order);
+        }
+        World::new(change("s")).with([
+            part("1", "none"),
+            bead_,
+            bead("c-d").parent("c-p2").label("deploy"),
+        ])
+    };
+    assert_eq!(deploys(&delivery(None)), Vec::<String>::new());
+    assert_eq!(deploys(&delivery(Some("none"))), Vec::<String>::new());
+    assert_eq!(
+        deploys(&delivery(Some("c-p1:merged"))),
+        Vec::<String>::new()
+    );
+    let met = alter(&delivery(Some("c-p1:merged")), "c-p1", |b| {
+        b.meta("weforge.close.merged_commit", "0123abc")
+    });
+    assert_eq!(deploys(&met), ["deploy s 2"]);
+
+    // In no part: every part, after the build's phase.
+    let loose = World::new(change("s"))
+        .with([part("1", "none"), bead("c-d").parent("c-s").label("deploy")]);
+    assert_eq!(
+        deploys(&loose),
+        Vec::<String>::new(),
+        "the build's phase is open"
+    );
+    let built = close(&loose, "c-s-build");
+    assert_eq!(
+        deploys(&built),
+        Vec::<String>::new(),
+        "a part is not merged"
+    );
+    let merged = alter(&built, "c-p1", |b| {
+        b.meta("weforge.close.merged_commit", "0123abc")
+    });
+    assert_eq!(deploys(&merged), ["deploy s -"]);
+    let closed = close(&built, "c-p1");
+    assert_eq!(
+        deploys(&closed),
+        ["deploy s -"],
+        "a part closed without a merge holds nothing"
+    );
+
+    // The deploy's phase, with no part and no deploy task.
+    let phase = close(&World::new(change("s")), "c-s-build")
+        .with([bead("c-s-deploy").label("phase:deploy").parent("c-s")]);
+    assert_eq!(deploys(&phase), ["deploy s -"]);
+}
+
+#[test]
+fn a_part_whose_tasks_are_done_is_asked_about_where_closed_beads_are_not_listed() {
+    let done = close(&close(&building(), "a-s1-t1"), "a-s1-t2");
+    let done = close(&done, "a-s1-convoy");
+    let mut sweep = done.clone();
+    sweep.closed = false;
+    for store in &mut sweep.stores {
+        store.retain(|row| row["status"] != "closed");
+    }
+    sweep.known.changes.insert("c-s".into());
+
+    let queue = sweep.queue();
+    assert_eq!(queue.asks, [Ask::Tasks("a-s1".into())]);
+    assert_eq!(queue.pieces, [], "unknown is never met");
+
+    let mut answered = sweep.clone();
+    answered.known.tasks.insert("a-s1".into());
+    assert_eq!(pieces(&answered), pieces(&done));
+    assert_eq!(answered.queue().asks, []);
+
+    // A part with no task at all is ready once the store says so, and is asked
+    // about again after a day.
+    let mut none = sweep.clone();
+    let ask = Ask::Tasks("a-s1".into());
+    for (at, asks) in [("2026-12-22T11:00:00Z", 0), ("2026-12-21T11:00:00Z", 1)] {
+        none.known.asked.insert(
+            ask.key(),
+            Asked {
+                at: at.into(),
+                answer: NoAnswer::None,
+            },
+        );
+        assert_eq!(pieces(&none), ["hand-part s 1"], "{at}");
+        assert_eq!(none.queue().asks.len(), asks, "{at}");
+    }
+}
+
+#[test]
+fn a_suspended_hand_is_woken_when_every_wait_it_names_is_met() {
+    let hand = "weforge-method.s";
+    let claim = bead("c-t")
+        .status("in_progress")
+        .assignee(hand)
+        .set("started_at", "2026-12-20T00:00:00Z");
+    let later = "2026-12-21T00:00:00Z";
+    let world = |claim: Bead| {
+        World::new(change("s"))
+            .with([
+                claim.parent("c-s"),
+                bead("c-on"),
+                bead("c-off").status("closed"),
+            ])
+            .sessions([session(hand, "suspended")])
+    };
+    let named = |world: &World| world.read(|rows| rows.named(rows.bead("c-t").unwrap()));
+    let woken = |world: &World| pieces(world).iter().any(|piece| piece.starts_with("wake"));
+
+    let met = world(claim.clone().edge("c-off", "blocks", later));
+    assert_eq!(named(&met), Named::Met);
+    assert!(woken(&met));
+    assert_eq!(met.queue().pieces[0].alias.as_deref(), Some(hand));
+
+    for (name, claim, expected) in [
+        (
+            "an unmet edge",
+            claim.clone().edge("c-on", "blocks", later),
+            Named::Unmet,
+        ),
+        (
+            "one of two met",
+            claim
+                .clone()
+                .edge("c-off", "blocks", later)
+                .meta("weforge.wait.for", "c-on:closed"),
+            Named::Unmet,
+        ),
+        (
+            "an entry nothing meets",
+            claim.clone().meta("weforge.wait.for", "c-off:merged"),
+            Named::Unmet,
+        ),
+        (
+            "a date ahead",
+            claim.clone().set("due_at", "2026-12-30T00:00:00Z"),
+            Named::Unmet,
+        ),
+        (
+            "a date passed",
+            claim.clone().set("due_at", "2026-12-21T00:00:00Z"),
+            Named::Met,
+        ),
+        (
+            "an edge older than the claim",
+            claim.clone().blocks("c-off"),
+            Named::No,
+        ),
+        ("no wait", claim.clone(), Named::No),
+        (
+            "an order of none",
+            claim.clone().meta("weforge.wait.for", "none"),
+            Named::No,
+        ),
+    ] {
+        let world = world(claim);
+        assert_eq!(named(&world), expected, "{name}");
+        assert_eq!(woken(&world), expected == Named::Met, "{name}");
+    }
+
+    let mut unknown = world(claim.meta("weforge.wait.for", "c-gone:closed"));
+    unknown.closed = false;
+    assert_eq!(named(&unknown), Named::Unmet);
+    let drained = met.clone().sessions([session(hand, "drained")]);
+    assert!(!woken(&drained));
+    let proposed = alter(&met, "c-t", |b| b.meta("weforge.wait.proposal", "p"));
+    assert!(!woken(&proposed));
+}
+
+/// A change `slug` at `priority` with its plan ready, and in motion or not.
+fn planning(slug: &str, priority: u64) -> Vec<Bead> {
+    let mut beads = change(slug);
+    beads[0] = beads[0].clone().set("priority", priority);
+    beads[2] = beads[2].clone().status("open");
+    beads
+}
+
+#[test]
+fn the_queue_is_ordered_by_class_motion_priority_and_age() {
+    // In motion: its build's phase is in progress.
+    let moving = |slug: &str, priority: u64| {
+        let mut beads = change(slug);
+        beads[0] = beads[0].clone().set("priority", priority);
+        beads[3] = beads[3].clone().status("in_progress");
+        let mut part = derived_part(slug, "a", "1");
+        if slug == "m2" {
+            part = derived_part(slug, "b", "1");
+        }
+        beads.extend(part);
+        beads
+    };
+    let at = |bead: Bead, made: &str| bead.set("created_at", made);
+    let mut world = World::new(planning("p0", 0))
+        .with(planning("q1", 1))
+        .with(planning("q3", 3))
+        .with(planning("old", 2))
+        .with(planning("new", 2))
+        .with(moving("m2", 2))
+        .with([
+            at(
+                bead("c-fix")
+                    .meta("weforge.stage", "accepted")
+                    .label("fixes:x"),
+                OLD,
+            ),
+            bead("c-hot")
+                .meta("weforge.stage", "expedite")
+                .set("priority", 3),
+        ]);
+    world = alter(&world, "c-new-plan", |b| at(b, "2026-12-09T00:00:00Z"));
+    let order = |world: &World| pieces(world);
+
+    assert_eq!(
+        order(&world),
+        [
+            "plan p0 -",
+            "expedite - -",
+            "plan q1 -",
+            "build m2 1",
+            "fixes - x",
+            "plan old -",
+            "plan new -",
+            "plan q3 -",
+        ]
+    );
+
+    // The time the sweep first found a piece stands before its creation.
+    let mut found = world.clone();
+    found
+        .since
+        .insert("plan:c-new-plan".into(), utc("2026-11-01T00:00:00Z"));
+    let lines = order(&found);
+    let place = |line: &str| lines.iter().position(|l| l == line).unwrap();
+    assert!(place("plan new -") < place("plan old -"), "{lines:?}");
+
+    // A wake goes to the head of its change's class.
+    let hand = "weforge-method.q";
+    let woken = world
+        .with([bead("c-q3-t")
+            .parent("c-q1")
+            .status("in_progress")
+            .assignee(hand)
+            .set("started_at", OLD)
+            .set("due_at", "2026-12-21T00:00:00Z")])
+        .sessions([session(hand, "suspended")]);
+    let lines = order(&woken);
+    let place = |line: &str| lines.iter().position(|l| l.starts_with(line)).unwrap();
+    assert!(place("wake q1") < place("plan q1"), "{lines:?}");
+    assert!(place("expedite") < place("wake q1"), "{lines:?}");
+}
+
+#[test]
+fn the_fix_batch_takes_five_of_one_repository() {
+    let finding = |id: &str, made: &str| {
+        bead(id)
+            .meta("weforge.stage", "accepted")
+            .set("created_at", made)
+    };
+    let batch = |world: &World| -> Option<(String, Vec<String>)> {
+        world
+            .queue()
+            .pieces
+            .into_iter()
+            .find(|piece| piece.kind.name() == "fixes")
+            .map(|piece| (piece.repository.unwrap(), piece.beads))
+    };
+    let mut world =
+        World::new((1..=6).map(|n| finding(&format!("a-{n}"), &format!("2026-12-0{n}T00:00:00Z"))))
+            .with([
+                finding("b-1", "2026-12-02T00:00:00Z"),
+                finding("a-0", "2026-11-01T00:00:00Z").assignee("x"),
+                finding("a-7", "2026-11-02T00:00:00Z").set("due_at", "2026-12-30T00:00:00Z"),
+                finding("a-8", "2026-11-03T00:00:00Z").blocks("a-1"),
+            ]);
+    let (repository, beads) = batch(&world).unwrap();
+    assert_eq!(repository, "alpha");
+    assert_eq!(beads, ["a-1", "a-2", "a-3", "a-4", "a-5"]);
+
+    // The city's findings are placed by their one label.
+    world.add([
+        finding("c-m", "2026-10-01T00:00:00Z").label("member:m"),
+        finding("c-both", "2026-10-02T00:00:00Z")
+            .label("member:m")
+            .label("fixes:m"),
+        finding("c-neither", "2026-09-01T00:00:00Z"),
+        finding("c-two", "2026-09-02T00:00:00Z")
+            .label("member:m")
+            .label("fixes:n"),
+    ]);
+    let (repository, beads) = batch(&world).unwrap();
+    assert_eq!((repository.as_str(), beads.len()), ("m", 2));
+    assert_eq!(world.queue().unplaced, 2);
+
+    let running = world.clone().with([bead("c-batch").title("Fix batch: m")]);
+    assert_eq!(batch(&running), None);
+    assert!(batch(&close(&running, "c-batch")).is_some());
+    let mut unread = world.clone();
+    unread.unreadable = vec!["beta".into()];
+    assert_eq!(batch(&unread), None);
+}
+
+#[test]
+fn a_piece_names_how_many_changes_wait_on_its_epic() {
+    let mut world = World::new(planning("s", 2));
+    for slug in ["x", "y", "z"] {
+        let mut beads = change(slug);
+        beads[0] = beads[0].clone().blocks("c-s");
+        world.add(beads);
+    }
+
+    let queue = world.queue();
+
+    assert_eq!(
+        queue.pieces.iter().map(line).collect::<Vec<_>>(),
+        ["plan s -"]
+    );
+    assert_eq!(queue.pieces[0].holds, 3);
+    assert_eq!(queue.pieces[0].key, "plan:c-s-plan");
+}
+
+#[test]
+fn two_pieces_of_one_change_are_both_given() {
+    let world = building().with([bead("a-hand")
+        .kind("epic")
+        .label("s")
+        .label("member:alpha")
+        .meta("weforge.plan.part", "2")
+        .meta("weforge.wait.for", "none")]);
+
+    assert_eq!(pieces(&world), ["build s 1", "hand-part s 2"]);
+}
+
+#[test]
+fn the_other_kinds_stop_where_one_condition_fails() {
+    let urgent = World::new([bead("c-x").meta("weforge.stage", "expedite")]);
+    assert_eq!(pieces(&urgent), ["expedite - -"]);
+    for (name, world) in [
+        ("held", alter(&urgent, "c-x", |b| b.assignee("x"))),
+        (
+            "waiting",
+            alter(&urgent, "c-x", |b| b.set("due_at", "2026-12-30T00:00:00Z")),
+        ),
+        (
+            "accepted",
+            alter(&urgent, "c-x", |b| b.meta("weforge.stage", "accepted")),
+        ),
+        ("closed", close(&urgent, "c-x")),
+    ] {
+        assert!(
+            !pieces(&world).contains(&"expedite - -".to_string()),
+            "{name}"
+        );
+    }
+
+    let unbuilt = World::new(change("s"));
+    let early = alter(&unbuilt, "c-s-plan", |b| b.status("open"));
+    assert!(!pieces(&early).contains(&"phase s -".to_string()));
+
+    let done = close(&close(&building(), "a-s1-t1"), "a-s1-t2");
+    let blocked = alter(&done, "a-s1-t2", |b| b.status("blocked"));
+    assert_eq!(
+        pieces(&blocked),
+        Vec::<String>::new(),
+        "a task is open and not free"
+    );
+    let claimed = alter(&done, "a-s1-t2", |b| {
+        b.status("in_progress").assignee("worker")
+    });
+    assert_eq!(
+        pieces(&claimed),
+        Vec::<String>::new(),
+        "a claim beneath is live"
+    );
+
+    let deploying = close(&World::new(change("s")), "c-s-build")
+        .with([bead("c-s-deploy").label("phase:deploy").parent("c-s")]);
+    let held = alter(&deploying, "c-s-deploy", |b| b.assignee("x"));
+    assert_eq!(pieces(&held), Vec::<String>::new());
+    let with_part = deploying.clone().with([bead("c-part")
+        .parent("c-s")
+        .label("member:x")
+        .status("blocked")]);
+    assert_eq!(pieces(&with_part), Vec::<String>::new());
+    let with_task = deploying.with([bead("c-d").parent("c-s").label("deploy")]);
+    assert_eq!(pieces(&with_task), ["deploy s -"]);
+    assert_eq!(with_task.queue().pieces[0].beads, ["c-d"]);
 }

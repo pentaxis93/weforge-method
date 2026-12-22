@@ -54,6 +54,8 @@ pub struct Known {
     /// The part's ID of a build's root that the rows do not give; empty where
     /// the lookup found that the root is no build.
     pub builds: BTreeMap<String, String>,
+    /// The parts with no open task that were found to have closed ones.
+    pub tasks: BTreeSet<String>,
     /// When a question with no lasting answer was last asked, by its key.
     pub asked: BTreeMap<String, Asked>,
 }
@@ -78,6 +80,8 @@ pub enum Ask {
     Bead(String),
     Epic(String),
     Build(String),
+    /// Whether a part for which no task is listed has closed ones.
+    Tasks(String),
 }
 
 impl Ask {
@@ -87,6 +91,7 @@ impl Ask {
             Ask::Bead(id) => format!("bead:{id}"),
             Ask::Epic(id) => format!("epic:{id}"),
             Ask::Build(id) => format!("build:{id}"),
+            Ask::Tasks(id) => format!("tasks:{id}"),
         }
     }
 }
@@ -171,6 +176,272 @@ pub struct Beads<'a> {
     pub all: Vec<&'a Value>,
 }
 
+/// What one start begins, or one act of the Mayor's finishes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Kind {
+    Expedite,
+    Plan,
+    Build,
+    HandPart,
+    Phase,
+    Settle,
+    Deploy,
+    Wake,
+    Fixes,
+}
+
+impl Kind {
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::Expedite => "expedite",
+            Kind::Plan => "plan",
+            Kind::Build => "build",
+            Kind::HandPart => "hand-part",
+            Kind::Phase => "phase",
+            Kind::Settle => "settle",
+            Kind::Deploy => "deploy",
+            Kind::Wake => "wake",
+            Kind::Fixes => "fixes",
+        }
+    }
+}
+
+/// A piece of work that can start.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Piece {
+    /// Its kind and its bead's ID, or a fix batch's repository. Never printed.
+    pub key: String,
+    pub kind: Kind,
+    /// The beads it is made of: one, or a batch's findings. For the program
+    /// alone, never printed.
+    pub beads: Vec<String>,
+    pub slug: Option<String>,
+    /// The part's number in its plan, where it has one.
+    pub part: Option<String>,
+    /// The rig that holds the bead, `None` for the city's scope.
+    pub rig: Option<String>,
+    pub repository: Option<String>,
+    /// The hand to wake, for `Kind::Wake`.
+    pub alias: Option<String>,
+    pub priority: u64,
+    pub class: u8,
+    pub since: Option<Utc>,
+    /// How many changes' epics are blocked by this piece's.
+    pub holds: usize,
+}
+
+/// Where an open change stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum State {
+    Worked,
+    Ready,
+    Parked,
+    Waits,
+    Person,
+    Stranded,
+}
+
+/// An open change.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Change {
+    /// The epic's ID. Never printed but by `lost`.
+    pub epic: String,
+    pub slug: Option<String>,
+    pub title: String,
+    pub priority: u64,
+    pub state: State,
+    pub parts: Vec<PartOrder>,
+}
+
+/// One part not closed, and whether its order is on record.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PartOrder {
+    pub part: Option<String>,
+    pub repository: Option<String>,
+    pub order: Order,
+}
+
+/// `Early`: its plan is not approved yet. `Lone`: it has no order to record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Order {
+    Recorded,
+    Missing,
+    Broken,
+    Lone,
+    Early,
+    Merged,
+}
+
+/// What strands a change, or will.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Finding {
+    pub class: Class,
+    /// The epic's ID, and the beads it concerns. Never printed but by `lost`.
+    pub epic: String,
+    pub beads: Vec<String>,
+    pub slug: Option<String>,
+    /// The epic's title, for the card alone, where the slug cannot be read.
+    pub title: String,
+    /// Each part it concerns: its number where it has one, and its repository.
+    pub parts: Vec<(Option<String>, Option<String>)>,
+    pub since: Option<Utc>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Class {
+    PhaseLabel,
+    SlugLabel,
+    Order,
+    WaitBroken,
+    Unreadable,
+    NoPart,
+    PhasesClosed,
+    Deferred,
+    Idle,
+}
+
+/// The queue as read.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Queue {
+    /// The pieces in the queue's order.
+    pub pieces: Vec<Piece>,
+    pub changes: Vec<Change>,
+    pub findings: Vec<Finding>,
+    /// The open epics that are outside the loop.
+    pub outside: usize,
+    /// Accepted findings whose repository cannot be told.
+    pub unplaced: usize,
+    pub asks: Vec<Ask>,
+}
+
+/// What a suspended hand's bead says it waits for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Named {
+    /// It names no wait.
+    No,
+    /// A named wait is not met, or not read.
+    Unmet,
+    /// Every named wait is met.
+    Met,
+}
+
+/// How many findings one fix batch takes.
+const BATCH: usize = 5;
+
+/// What the title of a fix batch's bead opens with.
+const FIX_BATCH: &str = "Fix batch: ";
+
+/// What is known of a part's tasks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Tasks {
+    None,
+    Open,
+    AllClosed,
+    Unknown,
+}
+
+/// One change as the rules see it.
+struct View<'a> {
+    epic: &'a Value,
+    id: &'a str,
+    slug: Option<&'a str>,
+    priority: u64,
+    beads: Beads<'a>,
+}
+
+impl<'a> View<'a> {
+    /// The first phase bead of `stage` that is not closed.
+    fn open_phase(&self, stage: Stage) -> Option<PhaseBead<'a>> {
+        self.beads
+            .phases
+            .iter()
+            .find(|phase| phase.stage == Some(stage) && phase.bead["status"] != "closed")
+            .copied()
+    }
+
+    /// Its plan is not approved yet.
+    fn early(&self) -> bool {
+        self.open_phase(Stage::Brainstorm).is_some() || self.open_phase(Stage::Plan).is_some()
+    }
+
+    /// Every phase bead that is not closed has its one label.
+    fn labelled(&self) -> bool {
+        self.beads
+            .phases
+            .iter()
+            .all(|phase| phase.labelled || phase.bead["status"] == "closed")
+    }
+
+    fn in_motion(&self) -> bool {
+        self.open_phase(Stage::Build)
+            .is_some_and(|phase| phase.bead["status"] == "in_progress")
+            || (!self.early() && self.open_phase(Stage::Build).is_none())
+    }
+
+    /// The change's own beads: its epic, its phases, and the rest.
+    fn own(&self) -> HashSet<&'a str> {
+        self.beads
+            .phases
+            .iter()
+            .map(|phase| phase.bead)
+            .chain(self.beads.all.iter().copied())
+            .chain([self.epic])
+            .filter_map(|bead| text(bead, "id"))
+            .collect()
+    }
+
+    fn lone(&self, part: &Part) -> bool {
+        number(part.bead).is_none() && self.beads.parts.len() == 1
+    }
+}
+
+/// What the builds occupy.
+#[derive(Default)]
+struct Builds {
+    all: Vec<Build>,
+    /// The rigs with a build open.
+    busy: HashSet<String>,
+    /// The parts a build is known to work.
+    parts: HashSet<String>,
+    /// The rigs with a build whose part is not known.
+    unplaced: HashSet<String>,
+}
+
+impl Builds {
+    fn of(all: Vec<Build>) -> Builds {
+        let mut builds = Builds::default();
+        for build in &all {
+            builds.busy.insert(build.rig.clone());
+            match &build.part {
+                Some(part) => builds.parts.insert(part.clone()),
+                None => builds.unplaced.insert(build.rig.clone()),
+            };
+        }
+        builds.all = all;
+        builds
+    }
+}
+
+/// Read the queue.
+pub fn read(facts: &Facts) -> Queue {
+    let rows = Rows::new(facts);
+    let builds = Builds::of(rows.builds());
+    let derived = rows.derived_tasks();
+    let mut queue = Queue::default();
+    let mut asks: BTreeSet<Ask> = rows.asks().into_iter().collect();
+
+    let views = rows.views();
+    for view in &views {
+        rows.pieces(view, &builds, &derived, &mut queue.pieces, &mut asks);
+    }
+    rows.expedites(&mut queue.pieces);
+    rows.wakes(&views, &mut queue.pieces);
+    rows.fixes(&mut queue);
+    rows.order(&views, &mut queue.pieces);
+    queue.asks = asks.into_iter().collect();
+    queue
+}
+
 /// The facts indexed by scope and by ID.
 pub struct Rows<'a> {
     facts: &'a Facts<'a>,
@@ -210,6 +481,466 @@ impl<'a> Rows<'a> {
     pub fn rig(&self, id: &str) -> Option<&'a str> {
         let (at, _) = self.by_id.get(id)?;
         (!self.scopes[*at].city).then_some(self.scopes[*at].name)
+    }
+
+    /// The open epics of the city that have, or have had, a phase bead.
+    fn views(&self) -> Vec<View<'a>> {
+        self.scopes[0]
+            .rows
+            .iter()
+            .filter(|epic| open_epic(epic))
+            .filter_map(|epic| {
+                let id = text(epic, "id")?;
+                let phased = self.scopes[0]
+                    .children(epic)
+                    .iter()
+                    .any(|child| phase_of(child).is_some());
+                if !phased && !self.facts.known.changes.contains(id) {
+                    return None;
+                }
+                let slug = slug_of(epic);
+                Some(View {
+                    epic,
+                    id,
+                    slug,
+                    priority: epic["priority"].as_u64()?,
+                    beads: self.beads_of(epic, slug),
+                })
+            })
+            .collect()
+    }
+
+    /// Whether a part has tasks, and whether any is open. A sweep lists no
+    /// closed task, so it must be told of a part for which it lists none.
+    fn tasks(&self, part: &Part) -> Tasks {
+        if part.tasks.iter().any(|task| task["status"] != "closed") {
+            return Tasks::Open;
+        }
+        if self.facts.closed {
+            return if part.tasks.is_empty() {
+                Tasks::None
+            } else {
+                Tasks::AllClosed
+            };
+        }
+        let id = text(part.bead, "id").unwrap_or_default();
+        if self.facts.known.tasks.contains(id) {
+            return Tasks::AllClosed;
+        }
+        match self.facts.known.asked.get(&Ask::Tasks(id.into()).key()) {
+            Some(asked) if asked.answer == NoAnswer::None => Tasks::None,
+            _ => Tasks::Unknown,
+        }
+    }
+
+    /// The pieces of one change.
+    fn pieces(
+        &self,
+        view: &View<'a>,
+        builds: &Builds,
+        derived: &HashSet<&str>,
+        pieces: &mut Vec<Piece>,
+        asks: &mut BTreeSet<Ask>,
+    ) {
+        let early = view.early();
+        for part in &view.beads.parts {
+            if !early
+                && !self.facts.closed
+                && !wait::is_merged(part.bead)
+                && matches!(self.tasks(part), Tasks::None | Tasks::Unknown)
+                && let Some(id) = text(part.bead, "id")
+                && !self.facts.known.tasks.contains(id)
+            {
+                let ask = Ask::Tasks(id.to_owned());
+                if self.due(&ask) {
+                    asks.insert(ask);
+                }
+            }
+        }
+        // Without its slug a change's beads are not all known.
+        if view.slug.is_none() {
+            return;
+        }
+        let mut offer = |kind: Kind, bead: &Value, rig: Option<&str>, part: Option<&Value>| {
+            pieces.push(self.piece(view, kind, bead, rig, part));
+        };
+        let own = view.own();
+        let epic_waits_for_nothing =
+            matches!(view.epic["status"].as_str(), Some("open" | "in_progress"))
+                && self.waits(view.epic).is_empty();
+        let start = epic_waits_for_nothing && view.labelled();
+        let build = view.open_phase(Stage::Build);
+        let build_allows = build.is_none_or(|phase| {
+            phase.bead["status"] != "blocked"
+                && !self
+                    .waits(phase.bead)
+                    .iter()
+                    .any(|wait| outside(wait, &own))
+        });
+        let all_read = self.facts.unreadable.is_empty();
+
+        if let Some(plan) = view.open_phase(Stage::Plan) {
+            if Record::parse(plan.bead).0.merged.is_some() {
+                if !self.live(plan.bead) {
+                    offer(Kind::Settle, plan.bead, None, None);
+                }
+            } else if start && view.open_phase(Stage::Brainstorm).is_none() && self.free(plan.bead)
+            {
+                offer(Kind::Plan, plan.bead, None, None);
+            }
+        }
+        if let Some(phase) = build
+            && start
+            && !early
+            && all_read
+            && view.beads.parts.is_empty()
+            && self.free(phase.bead)
+        {
+            offer(Kind::Phase, phase.bead, None, None);
+        }
+
+        for part in &view.beads.parts {
+            let Some(id) = text(part.bead, "id") else {
+                continue;
+            };
+            let rig = self.rig(id);
+            let convoyed = std::iter::once(part.bead)
+                .chain(part.tasks.iter().copied())
+                .any(|bead| text(bead, "id").is_some_and(|id| derived.contains(id)));
+            let building = builds.parts.contains(id)
+                || (convoyed && rig.is_some_and(|rig| builds.unplaced.contains(rig)));
+            let claimed = std::iter::once(part.bead)
+                .chain(part.tasks.iter().copied())
+                .any(|bead| self.live(bead));
+            let open: Vec<&Value> = part
+                .tasks
+                .iter()
+                .copied()
+                .filter(|task| task["status"] != "closed")
+                .collect();
+            let a_free_task = open
+                .iter()
+                .any(|task| !has_label(task, "deploy") && self.free(task));
+            let merged = wait::is_merged(part.bead);
+            let tasks = self.tasks(part);
+            if merged || tasks == Tasks::AllClosed {
+                if !building && !claimed && (open.is_empty() || a_free_task) {
+                    offer(Kind::Settle, part.bead, rig, Some(part.bead));
+                }
+                continue;
+            }
+            let recorded = matches!(wait::waits_for(part.bead), Ok(Some(_))) || view.lone(part);
+            if !(start && !early && build_allows && recorded && !building && !claimed)
+                || !self.free(part.bead)
+                || tasks == Tasks::Unknown
+                || (tasks == Tasks::Open && !a_free_task)
+            {
+                continue;
+            }
+            if !convoyed {
+                offer(Kind::HandPart, part.bead, rig, Some(part.bead));
+            } else if a_free_task && rig.is_none_or(|rig| !builds.busy.contains(rig)) {
+                offer(Kind::Build, part.bead, rig, Some(part.bead));
+            }
+        }
+
+        for deploy in &view.beads.deploys {
+            if !self.free(deploy) {
+                continue;
+            }
+            let Some(id) = text(deploy, "id") else {
+                continue;
+            };
+            let holds = |part: &&Part| part.tasks.iter().any(|task| text(task, "id") == Some(id));
+            let part = view.beads.parts.iter().find(holds);
+            let ready = match part {
+                Some(part) => {
+                    let part_id = text(part.bead, "id").unwrap_or_default();
+                    let building = builds.parts.contains(part_id)
+                        || self.rig(part_id).is_some_and(|rig| {
+                            builds.unplaced.contains(rig) && derived.contains(part_id)
+                        });
+                    if building {
+                        false
+                    } else if wait::is_merged(part.bead) {
+                        true
+                    } else {
+                        // A delivery's part begins with its deploy task, and
+                        // delivers what its order names.
+                        !self.follows_a_sibling(deploy)
+                            && epic_waits_for_nothing
+                            && !early
+                            && matches!(wait::waits_for(part.bead), Ok(Some(order)) if !order.is_empty())
+                            && self.free(part.bead)
+                    }
+                }
+                None => {
+                    !early
+                        && build.is_none()
+                        && all_read
+                        && view
+                            .beads
+                            .parts
+                            .iter()
+                            .all(|part| wait::is_merged(part.bead))
+                }
+            };
+            if ready {
+                offer(
+                    Kind::Deploy,
+                    deploy,
+                    self.rig(id),
+                    part.map(|part| part.bead),
+                );
+            }
+        }
+        if let Some(phase) = view.open_phase(Stage::Deploy)
+            && !early
+            && build.is_none()
+            && phase.labelled
+            && all_read
+            && view.beads.parts.is_empty()
+            && view.beads.deploys.is_empty()
+            && self.free(phase.bead)
+        {
+            offer(Kind::Deploy, phase.bead, None, None);
+        }
+    }
+
+    /// Whether a task has, or had, a blocking edge to a sibling, and so comes
+    /// after its part's own work. An edge to a bead that is not listed may be
+    /// one.
+    fn follows_a_sibling(&self, task: &Value) -> bool {
+        edges(task).any(|(on, _)| match self.bead(on) {
+            Some(other) => parent(task).is_some() && parent(other) == parent(task),
+            None => true,
+        })
+    }
+
+    fn piece(
+        &self,
+        view: &View,
+        kind: Kind,
+        bead: &Value,
+        rig: Option<&str>,
+        part: Option<&Value>,
+    ) -> Piece {
+        let id = text(bead, "id").unwrap_or_default();
+        let repository = part
+            .and_then(repository_of)
+            .or_else(|| repository_of(bead))
+            .or(rig);
+        Piece {
+            key: format!("{}:{id}", kind.name()),
+            kind,
+            beads: vec![id.to_owned()],
+            slug: view.slug.map(String::from),
+            part: part.and_then(number),
+            rig: rig.map(String::from),
+            repository: repository.map(String::from),
+            alias: None,
+            priority: view.priority,
+            class: class(view.priority, view.in_motion()),
+            since: None,
+            holds: self.held_by(view.id),
+        }
+    }
+
+    /// How many open epics of the city have a blocking edge on `epic`.
+    fn held_by(&self, epic: &str) -> usize {
+        self.scopes[0]
+            .rows
+            .iter()
+            .filter(|other| open_epic(other) && edges(other).any(|(on, _)| on == epic))
+            .count()
+    }
+
+    /// A piece that belongs to no change by the loop's reading.
+    fn loose_piece(&self, kind: Kind, bead: &Value) -> Piece {
+        let id = text(bead, "id").unwrap_or_default();
+        let priority = bead["priority"].as_u64().unwrap_or(4);
+        Piece {
+            key: format!("{}:{id}", kind.name()),
+            kind,
+            beads: vec![id.to_owned()],
+            slug: slug_of(bead).map(String::from),
+            part: None,
+            rig: self.rig(id).map(String::from),
+            repository: self
+                .rig(id)
+                .or_else(|| repository_of(bead))
+                .map(String::from),
+            alias: None,
+            priority,
+            class: class(priority, true),
+            since: None,
+            holds: 0,
+        }
+    }
+
+    fn all(&self) -> impl Iterator<Item = &'a Value> {
+        self.scopes.iter().flat_map(|scope| scope.rows)
+    }
+
+    fn expedites(&self, pieces: &mut Vec<Piece>) {
+        for bead in self.all() {
+            if bead["metadata"]["weforge.stage"] == "expedite" && self.free(bead) {
+                let mut piece = self.loose_piece(Kind::Expedite, bead);
+                piece.class = 1;
+                pieces.push(piece);
+            }
+        }
+    }
+
+    /// What a bead's hand says it waits for: a blocking edge made after the
+    /// claim, an entry of `weforge.wait.for`, or a due date.
+    pub fn named(&self, bead: &Value) -> Named {
+        let started = at(bead, "started_at");
+        let edges: Vec<&str> = edges(bead)
+            .filter(|(_, made)| {
+                started.is_some_and(|started| made.is_some_and(|made| made > started))
+            })
+            .map(|(on, _)| on)
+            .collect();
+        let order = wait::waits_for(bead);
+        let entries = !matches!(&order, Ok(None)) && !matches!(&order, Ok(Some(o)) if o.is_empty());
+        let due = at(bead, "due_at");
+        if edges.is_empty() && !entries && due.is_none() {
+            return Named::No;
+        }
+        let unmet = edges.iter().any(|on| self.edge(bead, on).is_some())
+            || match &order {
+                Ok(order) => order
+                    .iter()
+                    .flatten()
+                    .any(|entry| self.entry(entry).is_some()),
+                Err(_) => true,
+            }
+            || due.is_some_and(|due| due > self.facts.now);
+        if unmet { Named::Unmet } else { Named::Met }
+    }
+
+    /// A suspended hand whose named wait is met. A bead whose proposal waits
+    /// for its owner is passed over, as the sweep passes over it.
+    fn wakes(&self, views: &[View<'a>], pieces: &mut Vec<Piece>) {
+        let Some(sessions) = self.facts.sessions else {
+            return;
+        };
+        for bead in self.all() {
+            let Some(alias) = text(bead, "assignee").filter(|alias| is_hand_alias(alias)) else {
+                continue;
+            };
+            if !claimed(bead)
+                || Record::parse(bead).0.waits()
+                || hand_session(sessions, alias)
+                    .is_none_or(|session| session["state"] != "suspended")
+                || self.named(bead) != Named::Met
+            {
+                continue;
+            }
+            let id = text(bead, "id").unwrap_or_default();
+            let view = views.iter().find(|view| view.own().contains(id));
+            let mut piece = match view {
+                Some(view) => self.piece(view, Kind::Wake, bead, self.rig(id), None),
+                None => self.loose_piece(Kind::Wake, bead),
+            };
+            piece.alias = Some(alias.to_owned());
+            pieces.push(piece);
+        }
+    }
+
+    /// One batch of the fix lane's accepted findings, where none is running.
+    fn fixes(&self, queue: &mut Queue) {
+        let mut placed: BTreeMap<&str, Vec<&Value>> = BTreeMap::new();
+        for bead in self.all() {
+            if bead["metadata"]["weforge.stage"] != "accepted" || !self.free(bead) {
+                continue;
+            }
+            let rig = text(bead, "id").and_then(|id| self.rig(id));
+            let repository = rig.or_else(|| {
+                let mut named = labels(bead).filter_map(|label| {
+                    label
+                        .strip_prefix("member:")
+                        .or_else(|| label.strip_prefix("fixes:"))
+                });
+                let first = named.next()?;
+                named.all(|other| other == first).then_some(first)
+            });
+            match repository {
+                Some(repository) => placed.entry(repository).or_default().push(bead),
+                None => queue.unplaced += 1,
+            }
+        }
+        let running = self.all().any(|bead| {
+            bead["status"] != "closed"
+                && text(bead, "title").is_some_and(|title| title.starts_with(FIX_BATCH))
+        });
+        // A batch that cannot be seen may be running.
+        if running || !self.facts.unreadable.is_empty() {
+            return;
+        }
+        for findings in placed.values_mut() {
+            findings.sort_by_key(|bead| (at(bead, "created_at"), text(bead, "id")));
+        }
+        let Some((repository, findings)) = placed
+            .into_iter()
+            .min_by_key(|(_, findings)| findings.first().and_then(|bead| at(bead, "created_at")))
+        else {
+            return;
+        };
+        let oldest = findings[0];
+        let mut piece = self.loose_piece(Kind::Fixes, oldest);
+        piece.key = format!("{}:{repository}", Kind::Fixes.name());
+        piece.beads = findings
+            .iter()
+            .take(BATCH)
+            .filter_map(|bead| text(bead, "id").map(String::from))
+            .collect();
+        piece.slug = None;
+        piece.repository = Some(repository.to_owned());
+        piece.class = 4;
+        queue.pieces.push(piece);
+    }
+
+    /// By class, then a wake, then a change in motion, then priority, then the
+    /// time ready, then the slug and the part's number.
+    fn order(&self, views: &[View<'a>], pieces: &mut [Piece]) {
+        for piece in pieces.iter_mut() {
+            piece.since = self.facts.since.get(&piece.key).copied();
+        }
+        let in_motion: HashMap<&str, bool> = views
+            .iter()
+            .filter_map(|view| Some((view.slug?, view.in_motion())))
+            .collect();
+        pieces.sort_by_cached_key(|piece| {
+            let ready = piece.since.or_else(|| {
+                piece
+                    .beads
+                    .first()
+                    .and_then(|id| self.bead(id))
+                    .and_then(|bead| at(bead, "created_at"))
+            });
+            // A piece of no change, an expedite finding or the fix batch, is
+            // in no motion, so priority decides between it and a queued one.
+            let queued = !piece
+                .slug
+                .as_deref()
+                .and_then(|slug| in_motion.get(slug))
+                .is_some_and(|moving| *moving);
+            (
+                piece.class,
+                piece.kind != Kind::Wake,
+                queued,
+                piece.priority,
+                ready,
+                piece.slug.clone(),
+                piece
+                    .part
+                    .as_deref()
+                    .and_then(|part| part.parse::<u64>().ok()),
+                piece.key.clone(),
+            )
+        });
     }
 
     /// Every bead beneath `bead` in its own scope.
@@ -562,6 +1293,44 @@ impl StoreRead for Rows<'_> {
             .bead(id)
             .cloned()
             .unwrap_or_else(|| json!({"id": id, "metadata": {}})))
+    }
+}
+
+/// Which class of the queue a change's piece is in.
+fn class(priority: u64, in_motion: bool) -> u8 {
+    match priority {
+        0 => 1,
+        1 => 2,
+        _ if in_motion => 3,
+        _ => 5,
+    }
+}
+
+/// Whether a wait is on something outside the change whose beads are `own`.
+fn outside(wait: &Wait, own: &HashSet<&str>) -> bool {
+    match wait {
+        Wait::Edge(on) | Wait::Entry(on) => !own.contains(on.as_str()),
+        Wait::Owner | Wait::Date | Wait::Broken(_) | Wait::Unknown(_) => true,
+    }
+}
+
+/// The one label without a colon.
+fn slug_of(bead: &Value) -> Option<&str> {
+    let mut plain = labels(bead).filter(|label| !label.contains(':'));
+    let slug = plain.next()?;
+    plain.next().is_none().then_some(slug)
+}
+
+fn repository_of(bead: &Value) -> Option<&str> {
+    labels(bead).find_map(|label| label.strip_prefix("member:"))
+}
+
+/// A part's number in its plan, which bd may hold as a number.
+fn number(part: &Value) -> Option<String> {
+    match &part["metadata"]["weforge.plan.part"] {
+        Value::String(number) => Some(number.clone()),
+        Value::Number(number) => Some(number.to_string()),
+        _ => None,
     }
 }
 

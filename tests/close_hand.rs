@@ -2272,6 +2272,7 @@ fn a_rebased_or_squashed_branch_is_proven_by_its_proposal() {
     assert_eq!(f.branches(), ["main"]);
 }
 
+#[test]
 fn the_mayor_s_command_is_quoted_for_a_shell() {
     let mut f = Fixture::merged();
     f.rigs();

@@ -17,11 +17,13 @@ note below says.
 > repository and signers in weforge-infra (Part 4) are dropped, or deferred
 > to the first release of the factory's repository published on
 > weforge.build. The deploy is D1 to D3 and D9's first check; Acts C and D
-> are gone. The factory identity's rule for tags, Act C's first line,
-> moves to the first change that tags a release of weforge-method. Part 6
-> stays as written until the outward line decides whether the public Pages
-> guide stays. What was cut stands in this file's history at the commit
-> before the cut.
+> are gone. The factory identity's rule for tags, as the spec's "The rule
+> for tags" gives it (a tag under `refs/tags/` pushed by a delegate is
+> canonical, by the identity's payload `xyz.radicle.crefs` with the rule
+> `{"refs/tags/*":{"allow":"delegates","threshold":1}}`), moves to the first
+> change that tags a release of weforge-method. The outward line kept the
+> public Pages guide on 2026-12-21, so Part 6 stands and waits for 0.2.0.
+> What was cut stands in this file's history at the commit before the cut.
 
 > **For agentic workers:** Parts 2, 5 and 6 are rig parts built by the
 > dispatched path (`superpowers-build-from-convoy` over one convoy each,
@@ -61,8 +63,8 @@ the verbs; Nix flakes with nixpkgs 26.05 and rust-overlay, whose
 `sh` with `shellcheck` for the release scripts; Podman, `cargo zigbuild`
 and the macOS 11.3 SDK for the four archives; `ssh-keygen -Y` signatures in
 the namespace `file`; Radicle 1.10.3 and `rad-artifact` 0.20.0 for tags,
-identities and release records; weforge-infra's Nix checks and Rust tests
-for the record and the publisher.
+identities and release records; weforge-infra's Nix checks for the
+record.
 
 **Spec:** `docs/superpowers/specs/2026-12-16-one-command-design.md` (weforge-method), cited as "the spec".
 
@@ -148,9 +150,7 @@ themselves; each line's test is in the task named.
    lock file or the flake's hash, can name a second commit (Task 2.2).
 4. **What a person's script accepts.** The moved install script accepts a
    signature by the factory's delegate and refuses one by either of the
-   Hub's other two delegates (Task 2.7); weforge-infra's publisher refuses a
-   factory version signed by a key the factory's repository does not have
-   as a delegate, and still accepts every Hub version (Task 4.1).
+   Hub's other two delegates (Task 2.7).
 5. **The boundary from both sides.** The Hub's command runs the factory's
    contract and native suites against the Hub's own tree, and leaves the
    factory checkout's lock file byte for byte as it was (Task 3.2).
@@ -1100,7 +1100,11 @@ qualifying, handing off, publishing and registering the command (its
 version and the changelog at the root; the tag `releases/<version>` on
 this repository, made by `cargo xtask tag`; the identity's rule for tags;
 the scripts' new paths; `qualify` in place of the heredoc; the hand-off
-issue in weforge-infra naming this repository; the native suites before a
+issue in weforge-infra naming this repository, with the plain statement
+that weforge-infra's release record and publisher do not yet know this
+repository or its signers, the part the cut of 2026-12-21 deferred, so no
+version of the command is published from this repository until
+weforge-infra gains them; the native suites before a
 release, run by name here: `cargo test -p weforge --test native --
 --ignored --test-threads=1`, and `cargo test -p weforge --test registry_native -- --ignored
 --test-threads=1` with `WEFORGE_REGISTRY_BIN` naming a `registry` built
@@ -1160,7 +1164,7 @@ the workspace's and a release's tag is releases/<version>.` The root
 the paragraph below on the command links this one so.
 
 `README.md` says that the repository also holds the `weforge` command in
-`weforge/`, released to people by its own script, and links its README;
+`weforge/`, released by its own install script, and links its README;
 `AGENTS.md` says where the command's documents and release guide are and
 that the command's native suites are run by name before a release;
 `docs/delivery.md` says that the command is not part of Babbie's delivery
@@ -1180,7 +1184,8 @@ Commit: `Record that the weforge command is a member of this repository's worksp
 ### Part 3: weforge-hub, the command removed
 
 Repository `weforge`, the Hub's, branch `one-command-removal`, worked by a
-hand. Waits on Part 2 merged and 0.2.0 published (Deploy D2), so that the
+hand. Waits on Part 2 merged and 0.2.0 published and registered (Deploy
+D3), so that the
 command's source always has a home and the Hub can mend what it served
 until it is served whole. After this part a release of the Hub is its
 signed tag, the seed's deploy from it and a record with no files, and the
@@ -1443,11 +1448,12 @@ Commit: `Record that the weforge command moves into the factory's repository ahe
 Repository weforge-explorer, rig `weforge-explorer` (prefix `wx`). Built by
 the dispatched path: one convoy over Task 6.1, slung once 0.2.0 is
 published (Deploy D2): the publication is what makes the guide's sentence
-false. The part is done when the sentence names 0.2.0 on `main`; the site
-serves it once weforge-infra's pin of the Explorer moves to that commit.
-Since the cut of 2026-12-21 no deploy task moves it: if the outward line
-keeps the public Pages guide, the Mayor files that move as one small
-weforge-infra task after this part merges.
+false. The outward line kept the public Pages guide on 2026-12-21, so the
+part waits on nothing else. The part is done when the sentence names 0.2.0
+on `main`; the site serves it once weforge-infra's pin of the Explorer
+moves to that commit. Since the cut of 2026-12-21 no deploy task moves it:
+the Mayor files that move as one small weforge-infra task after this part
+merges.
 
 **Requirements**
 
@@ -1501,7 +1507,8 @@ the file is written; the act's task begins when its output comes back.
 **D1, 0.2.0's record.** By weforge-infra's "Publish a weforge release",
 steps 1 to 4: the hand-off issue from Task 1.5 opens it; add 0.2.0 to
 `releases.json` with its tag, commit and fifteen digests, `latest` moved
-to it; `tests/seed-publish.nix`'s literal `latest` (line 27) is changed to
+to it; `tests/seed-publish.nix`'s literal `latest` (the line that compares
+`jq -r .weforge.latest` with `0.1.0`) is changed to
 read the record's own, the one change of the dropped Part 4 that 0.2.0's
 publication needs; the seed's pin does not move; `tests/run`;
 merge; deploy `metal-1` as "Deploy and roll back" says; "Deploy the seed"
@@ -1516,8 +1523,7 @@ reads `0.2.0`; `curl -fsS https://weforge.build/install.sh` is byte for
 byte the release worktree's `release/artifacts/0.2.0/install.sh`; one archive and its `.sig`
 match the record. Then write Act B as one act file, with the seed's pin
 read from `os/guest/seed/tools.nix` as it then stands. Done when the act file
-is with the Mayor. Part 6 may be slung from here, once the outward line
-keeps the public Pages guide.
+is with the Mayor. Part 6 may be slung from here.
 
 **D3, Act B.** The operator's; expected output as the act names. When it
 comes back, remove the Hub's release worktree (`git -C ~/src/weforge
@@ -1545,7 +1551,7 @@ is merged.
 | 3, the Hub | Part 2 merged; D3 |
 | 4, weforge-infra | dropped (The cut of 2026-12-21) |
 | 5, weforge-commons | this plan merged; `private-route`'s records merged in weforge-commons |
-| 6, weforge-explorer | D2, and the outward line's word that the public Pages guide stays |
+| 6, weforge-explorer | D2 |
 | The deploy | as its table says |
 
 The Mayor holds the Hub's other merges from Task 1.2's merge to Task
@@ -1596,27 +1602,22 @@ Within the spec and the Decisions above:
 ## Left to the Mayor
 
 - **The edges**: Part 2 on Part 1 done; Part 3 on Part 2 merged and D3;
-  Part 5 on `private-route`'s records merged; Part 6 on D2 and on the
-  outward line's word; the deploy's chain.
+  Part 5 on `private-route`'s records merged; Part 6 on D2; the deploy's
+  chain.
 - **The hold on merges**: the Hub's from Task 1.2's merge to Task 1.4's.
-- **The Explorer's pin**, if the outward line keeps the public Pages
-  guide: one small weforge-infra task after Part 6 merges.
-- **The factory identity's rule for tags**, Act C's first line, in the
-  first change that tags a release of weforge-method.
+- **The Explorer's pin**: one small weforge-infra task after Part 6
+  merges.
+- **The factory identity's rule for tags**, as the cut's note gives it, in
+  the first change that tags a release of weforge-method.
 - **The two act files**, written by the tasks before them, sent to the
   operator, and the output brought back to the task after.
 - **The hands for Parts 1 and 3**, started in the Hub's repository with
   `gc weforge-method hand city <slug> --repo ~/src/weforge`, and the hands
   for the deploy's tasks.
 - **For `light-install`'s hand that settles names before its part 3**:
-  the command's crate is `weforge/`, its package `weforge`; this feature
-  gives the flake no static build of the command, so its Task 3.4 builds
-  one; its Task 7.1 runs the Hub's verbs' suite as `cargo test -p weforge`;
-  the command's build script watches `../Cargo.toml` and `../Cargo.lock`,
-  and gains `../install` when the command depends on `install/` by path,
-  which the stamp test in `xtask` then requires; and weforge-method's
-  `Checks:` line is `nix flake check`, then `cargo xtask check-versions`,
-  where its Global Constraints say `nix flake check` alone.
+  weforge-method's `Checks:` line is `nix flake check`, then `cargo xtask
+  check-versions`, once this feature's Part 2 has merged, where its Global
+  Constraints say `nix flake check` alone.
 - **For `factory-definition`'s part 6 at its sling**: its Task 6.3 reads
   `weforge/src/`'s printed strings beside `src/`'s (The order against
   `factory-definition`'s parts on the word); its Task 6.5 rewrites the
@@ -1627,6 +1628,8 @@ Within the spec and the Decisions above:
 - **What the spec leaves to the Mayor** stands as the spec lists it.
 
 ## Library
+
+The Library section and The review's round below are records of the plan before the cut of 2026-12-21, kept as they were; the parts, tasks and deploy steps they name beyond what the cut keeps, Part 4, Tasks 4.1 and 4.2, Acts C and D, and D4 to D8 among them, are the old ones, which the cut removed.
 
 The need: at the depth of a technique, how to test that a command-line
 program's renamed verbs and the old names it carries behave identically

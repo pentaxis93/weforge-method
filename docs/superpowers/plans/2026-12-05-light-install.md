@@ -131,8 +131,8 @@ Every dispatched task's brief includes these.
   and every virtual machine's check are started detached (`setsid -f nohup
   flock /var/mnt/scratch/heavy-run.lock <command> </dev/null
   >/var/mnt/scratch/light-install/<task>.log 2>&1`) and read from the log's
-  end, as weforge-commons ADR 0041 has heavy checks take the host's lock. The
-  repository's `Checks:` line, which publish's preflight runs, is `nix flake
+  end; one Nix command at a time, `free -m` first, and every heavy check
+  under the host's lock with no timeout. The repository's `Checks:` line, which publish's preflight runs, is `nix flake
   check`. A task's own verification runs the smaller checks it names, with
   `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt
   --check` where it changes Rust.
@@ -169,8 +169,9 @@ each line's test is in the task named.
 2. **No administrator's right.** A city's account is in no administrator's
    group, has no rule of `sudo`, and `sudo -n true` fails as it (Task 4.3).
 3. **The module never undoes an upgrade.** A declaration applied again,
-   by a rebuild of the machine, leaves a city's profile, its identities and its
-   port as the account last set them (Tasks 4.1 and 4.3).
+   by a rebuild of the machine, leaves a city's profile, its git and Dolt
+   identities and its port as the account last set them (Tasks 4.1, 4.2 and
+   4.3).
 4. **The stop is the city's alone.** Stopping the city ends its
    supervisor, sessions, stores and tmux server, and nothing of another
    account's (Tasks 3.3 and 4.3).
@@ -250,8 +251,9 @@ every brief can carry them.
 - **A held port makes the supervisor exit with 1, not 3**, so the unit's
   `RestartPreventExitStatus=3` stops nothing and the unit would retry every
   five seconds. A port held by another program therefore shows as a unit
-  that keeps restarting, and the proof reads `systemctl --user show -p
-  NRestarts` for one.
+  that keeps restarting, which `systemctl --user show -p NRestarts`
+  reveals; the proof reads it once, after the city is started again (Task
+  4.3).
 - **Stopping everything of a city's**: one interrupt signal to the unit's
   main process, `systemctl --user kill --signal=SIGINT --kill-whom=main
   weforge-factory.service`, sent once, which ends every city's sessions,
@@ -261,8 +263,12 @@ every brief can carry them.
   removes the city from the registry and is never used. Where a plain stop
   already left programs running, the stop starts the unit, waits until it
   answers, and interrupts it. What still runs is found by the paths of the
-  registered cities and their rigs and by each city's tmux socket name, read
-  from `~/.gc/cities.toml` before anything is stopped.
+  registered cities and their rigs and by each city's tmux socket, read
+  before anything is stopped: each city's `path` and `name` from the
+  registry, `~/.gc/cities.toml` (`[[cities]]`, which holds nothing else);
+  its rigs' paths from the city's `.gc/site.toml` (`[[rig]]` with `name` and
+  `path`); and its tmux socket, the city's `name` unless the city's
+  `city.toml` names another as `socket` under `[session]`.
 - **`start` brings everything back by itself**: the supervisor starts
   every registered city.
 - **What Gas City leaves outside the home**: its directory under the
@@ -344,9 +350,8 @@ rm -rf --one-file-system /var/lib/weforge-factory/home
   `loginctl terminate-user` alone does not end a child that was started
   through `sudo` as the account. The order above is the one that ended everything,
   in under ten seconds.
-- `userdel` removes the group of the same name with the account; the
-  library still asks `getent group` afterwards and runs `groupdel` where
-  it is left.
+- `userdel` removes the group of the same name with the account; where
+  `getent group` still finds it afterwards, `groupdel` removes it.
 - The account's files in `/tmp`, `/var/tmp` and `/dev/shm` stay behind
   under the bare uid, which a later account could be given. The `find`
   line removes them, and what the account may own in the system's spool
@@ -357,8 +362,8 @@ rm -rf --one-file-system /var/lib/weforge-factory/home
   program of the account's during the handover or after a stop. So the
   first act expires the account, which makes the system's schedulers and
   its service manager refuse to act for it, since each asks the system
-  whether the account is valid before it launches anything; the acts the
-  installer program makes as the account do not ask, and still work.
+  whether the account is valid before it launches anything; acts made as
+  the account by an administrator's program do not ask, and still work.
   The removal also deletes the schedules themselves, which `userdel`
   leaves on some systems. The expiry and the two removals are the
   plan's, reasoned and not run; the old Part 8 was to show them, and the
@@ -383,8 +388,7 @@ The administrator's program acts as the account by becoming it: the
 supplementary groups, the group and the user set in that order, the
 environment emptied and given `HOME`, `USER`, `LOGNAME`, `SHELL`, `PATH`
 and `XDG_RUNTIME_DIR=/run/user/<uid>`. The trial did this with `setpriv
---reuid --regid --init-groups --reset-env env -i ...`; the library makes
-the same three calls itself in the child. With `XDG_RUNTIME_DIR` set,
+--reuid --regid --init-groups --reset-env env -i ...`. With `XDG_RUNTIME_DIR` set,
 `systemctl --user` reached the account's manager on all four, with
 SELinux enforcing and without D-Bus: `link` of a unit by its absolute
 path, `enable`, `enable --now`, `daemon-reload`, `start`, `is-active`,
@@ -394,14 +398,12 @@ one fails with `Failed to connect to user scope bus`.
 `DBUS_SESSION_BUS_ADDRESS` is not needed and is not set, since on Debian
 no such socket exists. `systemctl --user disable` also removes the link
 that `link` made. These acts work only while the manager runs; with the
-account stopped they fail, so they are made only on a factory that is
-not stopped: by the install, by the start once it has brought the
-manager back, and by an upgrade, which refuses a stopped factory.
+account stopped they fail.
 
 ### Stop and start
 
-On the trials' new key, after the supervisor is interrupted (Decisions, Gas City),
-the stop ends the account whole by the first five lines of the account's
+In the trials, after the supervisor was interrupted (Decisions, Gas City),
+a stop of the account ended it whole by the first five lines of the account's
 removal: the account expired, lingering off, the manager's unit stopped,
 the user's sessions ended, and the kill loop by uid. The units are not
 disabled: `systemctl --user disable` removes the links that `link` made,
@@ -788,9 +790,10 @@ Change and add entries:
 | Entry | Change |
 | --- | --- |
 | Lingering | `made_by = "the machine module"`, `kept = "no"`: the module turns it on for every account it declares or names |
-| `~/.gc/supervisor.toml` | new: `kind = "file"`, `made_by = "the machine module"`, `kept = "no"`: the port of the account's own supervisor, which every `gc` call of the account reads (Decisions, The hosted account) |
+| `~/.gc/supervisor.toml` | new: `kind = "file"`, `made_by = "the machine module"`, `removed_by = "uninstall"`, `kept = "no"`: the port of the account's own supervisor, which every `gc` call of the account reads (Decisions, The hosted account) |
 | `~/.dolt/` | `made_by = "the machine module"` for the identity: the module sets a Dolt identity that names the city, only where none is set; `kept = "no"` |
-| `~/.gitconfig` | new: `kind = "file"`, `made_by = "the machine module"`, `kept = "no"`: a git identity that names the city, set only where none is |
+| `~/.gitconfig` | new: `kind = "file"`, `made_by = "the machine module"`, `removed_by = "uninstall"`, `kept = "no"`: a git identity that names the city, set only where none is |
+| how the shell finds `bin/` | `made_by = "the machine module"` for a city's account, `kept = "no"` |
 | `~/.gc` | `kept = "no"`: the registry, the supervisor's settings and Gas City's caches; the cities themselves are not in it |
 | `~/.local/share/weforge/beads/` | `kept = "yes"`: the bridge's hubs |
 | `~/.local/state/weforge-method/` | split in two entries: `~/.local/state/weforge-method/.upgrade/`, `kept = "no"`, the upgrade's own state; and `~/.local/state/weforge-method/`, `kept = "yes"`, each city's liaison notebook |
@@ -798,7 +801,10 @@ Change and add entries:
 | `~/.claude`, `~/.codex`, `~/.nix-defexpr`, `~/.cache/nix` | `kept = "no"`; they stay `removed_by = "the person"` |
 
 A harness's directory holds a login, which is made again in a minute, and
-settings the workers can write, so it is not kept.
+settings the workers can write, so it is not kept. On the hosting,
+`removed_by = "uninstall"` names the city's removal from the hosting, the
+act that reads the contract, and the new entries take that value of the
+contract's own.
 
 Tests in `tests/factory.rs`, reading the manifest's text with the `toml`
 crate as the existing tests do:
@@ -866,7 +872,7 @@ Commit: `Reach Nix from an account whose shell does not know it`.
 **Covers:** 3
 
 **Files:**
-- Create: `factory/weforge-stop.in`, `tests/stop.rs`
+- Create: `factory/weforge-factory-stop.in`, `tests/factory_stop.rs`
 - Modify: `nix/factory.nix`, `flake.nix` (the `factory` check), `factory/manifest.toml` (no entry: the program is in the store; its `why` lines name it where a stopped city is described), `README.md`
 
 **Brief:**
@@ -875,26 +881,47 @@ The one who runs the hosting must be able to stop a city whole without
 stopping its machine, for a repair, a removal or a handover, and a plain stop
 of the supervisor's unit leaves its sessions, stores and tmux server running by
 design (Decisions, Gas City). The factory ships the stop as one `sh` program,
-`libexec/weforge-stop`, run as the city's account, with the definition's `sh`
-by store path on its first line and every tool by the factory's `bin` or the
-system's fixed directories, never the caller's `PATH`.
+`libexec/weforge-factory-stop`, run as the city's account. The name keeps it
+apart from the pack's `weforge-stop` (`src/bin/stop.rs`, tested by
+`tests/stop.rs`), which stops a build.
+
+Every tool the program runs is named by a placeholder in the template,
+`@sh@` on its first line, `@systemctl@`, `@gc@`, `@tmux@` and `@python@`,
+which `nix/factory.nix` replaces with store paths by `substitute
+--replace-fail`, as `nix/tools.nix` makes the `gc` wrapper; the program
+never reads the caller's `PATH`. Two more placeholders are the test's seam:
+`@proc@`, the directory it reads processes from, `/proc` in the build, and
+`@wait@`, the most seconds each wait lasts, 120 in the build. The program
+reads TOML with `@python@` and its `tomllib`, a few lines of Python given
+on its command line that print the values it asks for, and never parses
+TOML in `sh`.
 
 What it does, in order:
 
-1. Reads `~/.gc/cities.toml` and, for each registered city, its path, its
-   rigs' paths and its tmux socket's name, before anything is stopped.
+1. Reads, before anything is stopped, each registered city's path and
+   name from `~/.gc/cities.toml`, its rigs' paths from the city's
+   `.gc/site.toml`, and its tmux socket, the city's name unless the city's
+   `city.toml` names another as `socket` under `[session]` (Decisions, Gas
+   City). A registry that cannot be read is named, and the program exits 1
+   having stopped nothing.
 2. Where `weforge-factory.service` is active, sends its main process one
    interrupt, `systemctl --user kill --signal=SIGINT --kill-whom=main
-   weforge-factory.service`, and waits, for at most two minutes, until the
-   unit is inactive. Where the unit is inactive but programs of the cities
-   still run (a plain stop left them), it starts the unit, waits until `gc
-   supervisor status` answers, and interrupts it the same way.
+   weforge-factory.service`, and waits, for at most `@wait@` seconds, until
+   the unit is inactive. Where the unit is inactive but programs of the
+   cities still run (a plain stop left them), it starts the unit, waits, for
+   at most `@wait@` seconds, until `gc supervisor status` answers, and
+   interrupts it the same way. A wait that runs out is named, with what it
+   waited for, and the program exits 1.
 3. Checks that nothing of the cities runs: no tmux server on any of the
-   sockets read in step 1, and no process whose working directory or
-   command line is under a city's or a rig's path (read from `/proc` for the
-   account's own processes alone). Anything left is named, and the program
-   exits 1 without killing it, since what it found is not known to be the
-   city's.
+   sockets read in step 1, and no process of the account's own, other than
+   the program itself and the processes it descends from, whose working
+   directory, or any argument of whose command line, is a city's or a rig's
+   path or lies below it. A path lies below another when it begins with that
+   path followed by `/`, so `/srv/alpha` never matches `/srv/alpha-other`.
+   The program reads `@proc@/<pid>/cwd`, and `@proc@/<pid>/cmdline` split at
+   its NUL bytes, for each process whose `@proc@/<pid>` the account owns.
+   Anything left is named, and the program exits 1 without killing it, since
+   what it found is not known to be the city's.
 4. Prints one line for each city stopped, and exits 0.
 
 It never runs `gc stop <city>`, which removes the city from the registry,
@@ -902,20 +929,29 @@ and matches nothing by name alone. Starting again is `systemctl --user start
 weforge-factory.service`, after which the supervisor starts every registered
 city by itself.
 
-`nix/factory.nix` places it at `libexec/weforge-stop`, not in `bin/`. The
-`factory` check gains: the file exists, is executable, and passes
-`shellcheck`.
+`nix/factory.nix` places it at `libexec/weforge-factory-stop`, not in
+`bin/`. The `factory` check gains: the file exists, is executable, holds no
+placeholder, and passes `shellcheck`.
 
-Tests in `tests/stop.rs`, running the program with `systemctl`, `gc` and
-`tmux` replaced by stand-ins on a `PATH` the test builds and a scratch home
-holding a `cities.toml`:
+Tests in `tests/factory_stop.rs` substitute the template themselves: the
+tools with stand-ins that record their arguments, `@proc@` with a scratch
+directory in which the test writes each process as `<pid>/cwd`, a link,
+and `<pid>/cmdline`, its arguments joined by NUL bytes, and `@wait@` with 2;
+and they run the program with a scratch home holding a `cities.toml`, each
+city's `.gc/site.toml` and `city.toml`:
 `an_active_supervisor_is_interrupted_once_and_the_program_waits`;
 `a_plain_stop_that_left_programs_is_started_and_interrupted`;
 `what_is_left_is_named_and_not_killed`;
+`a_process_under_a_rig_s_path_is_found`;
+`a_neighboring_path_is_not_the_city_s` (`/srv/alpha-other` beside the
+city `/srv/alpha`);
+`the_program_and_its_parents_are_not_counted`;
+`a_named_socket_is_read_from_the_city_s_settings`;
+`a_wait_that_runs_out_exits_1`;
 `gc_stop_is_never_called`;
 `the_cities_are_read_before_anything_is_stopped`.
 
-Verify: `cargo test --test stop`, `nix build .#checks.x86_64-linux.factory`.
+Verify: `cargo test --test factory_stop`, `nix build .#checks.x86_64-linux.factory`.
 
 Commit: `Ship one program that stops everything of a city's account and nothing else`.
 
@@ -928,12 +964,12 @@ Commit: `Ship one program that stops everything of a city's account and nothing 
 
 Repository weforge-method, rig `weforge-method`, as part 3. Built by the
 dispatched path: one convoy over Tasks 4.1 to 4.3 in that order, slung once
-part 3 is merged. It takes the place of the old Parts 4 and 8: on WeForge's
-hosting, a city's machine is a NixOS machine, one city to a machine, and
-the city's account is declared in that machine's configuration through the
-factory's machine module, not made by an installer, and what an installer's proof on four distributions was to show
-is shown once, in a NixOS virtual machine, for the one system the hosting
-runs. The machine module is the factory's, so the part is weforge-method's;
+part 3 is merged. It takes the place of the old Parts 4 and 8. On WeForge's
+hosting a city's machine is a NixOS machine, one city to a machine, and the
+city's account is declared in that machine's configuration through the
+factory's machine module, not made by an installer. What an installer's
+proof on four distributions was to show is shown once, in a NixOS virtual
+machine, for the one system the hosting runs. The machine module is the factory's, so the part is weforge-method's;
 declaring a real city on a machine of WeForge's hosting is weforge-infra's
 and is the milestone's act, not this part's. The part is done when the module declares
 a city, the virtual machine's proof passes, and factory-definition's account
@@ -970,10 +1006,10 @@ by default, a submodule whose `name` is the account's:
 
 ```nix
 weforge.factory.city = {
-  name = "...";                 # the city's account; required
-  port = 8372;                  # the supervisor's port; 8372 unless named
-  git = { name = "..."; email = "..."; };    # the city's git identity
-  dolt = { name = "..."; email = "..."; };   # the city's Dolt identity
+  name = "...";                 # the city's account; types.str, required
+  port = 8372;                  # the supervisor's port; types.port, 8372 unless named
+  git = { name = "..."; email = "..."; };    # the city's git identity; both required
+  dolt = { name = "..."; email = "..."; };   # the city's Dolt identity; both required
 };
 ```
 
@@ -986,10 +1022,17 @@ For the city the module:
   `extraGroups`, and its password locked (`hashedPassword = "!"`);
 - applies the contract as for `accounts`, by the same code: the profile,
   the unit's link and its enablement, and the factory's `bin` on the path;
-- writes, in an activation step run as the account and after the profile,
-  `~/.gc/supervisor.toml` with `[supervisor]` and `port`, and the git and
-  Dolt identities, each only where the file or the value is absent, so that
-  a rebuild never replaces what the account changed;
+- writes, in activation steps run as the account, `~/.gc/supervisor.toml`
+  with `[supervisor]` and `port`, and the git and Dolt identities. The steps
+  depend on `users` and on nothing of the profile, so that every file is on
+  disk before the account's manager starts the unit, at boot or when a
+  switch restarts it. Each value is written only where it is absent, and is
+  asked for and written by key, never by replacing a file: the port in
+  `supervisor.toml`, `git config --file ~/.gitconfig --get` and `--add` for
+  `user.name` and `user.email`, and `dolt config --global --get` and
+  `--add` for `user.name` and `user.email`, so that what else a file holds,
+  such as Dolt's server id in `~/.dolt/config_global.json`, stays. A rebuild
+  therefore never replaces what the account changed;
 - adds an assertion that `accounts` is empty when `city` is set, whose
   message says that a machine runs one city and names weforge-commons ADR
   0045, since an account given the factory runs a city of its own.
@@ -1002,13 +1045,14 @@ it.
 
 Unit-level tests evaluate the module without a machine: add
 `checks.x86_64-linux.module-eval`, which evaluates a NixOS configuration
-with a city and asserts on the evaluated `users.users` (home, mode, shell,
-groups, linger) and on the port written, defaulted and named; and evaluates
-one with a city and an entry in `accounts` and expects the assertion's
-message.
+with a city and asserts on the evaluated `users.users` (`isSystemUser`,
+home, mode, shell, `hashedPassword`, empty `extraGroups`, linger) and
+`users.groups.<name>`, and on the port written, defaulted and named; and
+evaluates one with a city and an entry in `accounts` and expects the
+assertion's message.
 
-Verify: `nix build .#checks.x86_64-linux.module-eval .#account-check`, the
-second detached.
+Verify: `nix build .#checks.x86_64-linux.module-eval`; then `nix build
+.#account-check`, detached under the host's lock (Global Constraints).
 
 Commit: `Declare a machine's one city and its account through the machine module`.
 
@@ -1031,18 +1075,22 @@ for a city must be "see that this is so", true both before and after it,
 and must never undo what the account changed since: the profile set only
 where it does not exist (so that an upgrade the account made stands), the
 port, the git identity and the Dolt identity each written only where absent,
-the unit's link made only where it is missing. Write each act as a small
-`sh` step with that question first, and add to `module-eval` a check that
-reads the generated activation script and finds, for each act, its question
-before its write. The proof of the behavior on a real machine is Task 4.3's
+the unit's link made only where it is missing. Task 4.1 writes its own acts
+so; this task holds every act of the city's to it, factory-definition's
+acts for the profile and the unit's link among them, which the city reuses.
+Each act is a small `sh` step with that question first. Add to `module-eval`
+a check that reads the generated activation steps, and whatever hook
+factory-definition's module uses for the profile and the unit's link where
+it is not an activation step, and finds, for each act, its question before
+its write. The proof of the behavior on a real machine is Task 4.3's
 second rebuild.
 
 Verify: `nix build .#checks.x86_64-linux.module-eval`.
 
 Commit: `Make each of the module's acts for a city leave what the account changed`.
 
-- [ ] **Step 1: extend the check**; expected: fail where an act writes unasked.
-- [ ] **Step 2: rewrite the acts.**
+- [ ] **Step 1: extend the check**; expected: fail on any act that writes unasked; where every act already asks, it passes at once, and the commit says so.
+- [ ] **Step 2: rewrite each act the check names.**
 - [ ] **Step 3: run the check**; expected: pass.
 - [ ] **Step 4: commit.**
 
@@ -1062,15 +1110,22 @@ machine, the city `alpha` declared by the module on port 18372, so that the
 declared port is seen to be used, and one ordinary account `visitor`, which
 runs a long `sleep` of its own throughout. The city's agents are given a
 stand-in command, as factory-definition's account check gives them. The
-harnesses are never logged in. The test:
+harnesses are never logged in. The machine sets `system.switch.enable =
+true`, since the test framework of the pinned nixpkgs leaves it off unless
+`specialisation` is set, and the rebuild below switches the machine. As
+factory-definition's Task 5.5 gives its check a second build of the factory,
+the test is given, as a store path, a second build of the factory that
+differs in a pack's text, since the machine fetches nothing. The test:
 
 - **In its own account, on its port**: the supervisor's unit is active
   under `alpha` with nobody logged in; `gc supervisor status` run as
-  `alpha` answers, and `ss -ltnp` shows port 18372 held by a process of
+  `alpha` answers, and `ss -ltnpe` shows port 18372 held by a process with
   `alpha`'s uid alone and 8372 held by nothing.
 - **The city answers from its own**: a city is made in the account as
-  factory-definition's Decisions "Making a city" say and registered, and
-  `gc cities` (or the registry read) as `alpha` lists it.
+  factory-definition's Decisions "Making a city" say, with `gc init
+  --skip-provider-readiness` as its Task 5.2 runs it, under the Dolt
+  identity the module wrote and with no `dolt config` by hand, and
+  registered; `gc cities` (or the registry read) as `alpha` lists it.
 - **No administrator's right**: as `alpha`, `id -G` holds only its own
   group; `sudo -n true` fails; and the administrator's `sudo -n -l -U
   alpha` lists no rule.
@@ -1080,17 +1135,24 @@ harnesses are never logged in. The test:
 - **The contract and nothing else**: the home holds what the manifest lists
   and the city, compared by listing (`find ~ -maxdepth 3`) against the
   manifest's paths, as the account check compares.
-- **The stop is the city's**: `libexec/weforge-stop` run as `alpha` exits
-  0; afterwards nothing of `alpha`'s city runs, and `visitor`'s `sleep`
-  does, unchanged. Then `alpha`'s unit is started, its city answers again,
-  and `systemctl --user show -p NRestarts` of the unit is 0.
+- **The stop is the city's**: before it, the supervisor, the city's tmux
+  server and its Dolt store are seen running, and `alpha` also runs two
+  programs that are not the city's, a `sleep` started from its home outside
+  the city's path and a tmux server on a socket of another name.
+  `libexec/weforge-factory-stop` run as `alpha` exits 0; afterwards nothing
+  of `alpha`'s city runs, while `alpha`'s own `sleep` and other tmux server,
+  and `visitor`'s `sleep`, run unchanged. Then `alpha`'s unit is started,
+  its city answers again, and `systemctl --user show -p NRestarts` of the
+  unit is 0.
 - **At boot, by itself**: the machine is restarted (`machine.shutdown()`,
   `machine.start()`); the supervisor runs with nobody logged in, and the
   city answers.
 - **A rebuild leaves what the account changed**: as `alpha`, change the git
-  identity and set the profile to another generation of the factory; switch
-  the machine's configuration again; the identity and the profile are as
-  `alpha` left them.
+  identity, the Dolt identity and the port in `~/.gc/supervisor.toml`, and
+  set the profile to the second build of the factory; switch the machine's
+  configuration again
+  (`/run/current-system/bin/switch-to-configuration test`); the two
+  identities, the port and the profile are as `alpha` left them.
 
 Give the test `meta.timeout` of 3600.
 
@@ -1186,7 +1248,8 @@ the milestone's act, whose record the Mayor names in the charge. The README's
 machine, which the cut dropped. Rewrite it, and the delivery document, for a
 reader who wants to know how WeForge's factory reaches someone: a city is
 stood up for a named person in an account of its own on WeForge's hosting,
-declared through the machine module (`weforge.factory.cities`), and builds
+declared through the machine module (`weforge.factory.city`), one city to
+a machine (weforge-commons ADR 0045), and builds
 to the forge its projects name; what the account holds and keeps, by the
 contract; how a city is stopped and started; and what an idle city costs,
 from Task 5.1's figure. Name no client. The steps by hand that
@@ -1255,13 +1318,13 @@ Mayor charges, and it uses this feature's module as Part 4 proves it.
 
 ## The completion condition, mapped
 
-The spec's completion condition is replaced by wf-u5ao's brief as the cut
-of 2026-12-21 left it.
+The spec's completion condition is replaced by the feature's epic brief as
+the cut of 2026-12-21 left it.
 
 | Condition | Evidence |
 | --- | --- |
 | a city's account is declared on a NixOS machine of its own from the definition's machine module, with its home, lingering, port, the contract applied, git and Dolt identities, and a start at boot | Tasks 4.1 and 4.2 |
-| a machine declares one city and refuses a second (Task 4.1's `module-eval`), and the city runs in its own account, holds no administrator's right, and cannot read another account's home | Task 4.3's `hosting-check`, its log's end on the task's bead |
+| a machine declares one city and refuses a second, and the city runs in its own account, holds no administrator's right, and cannot read another account's home | Task 4.1's `module-eval`; Task 4.3's `hosting-check`, its log's end on the task's bead |
 | the contract marks what a city's account keeps when the city is removed from the hosting; Nix is within reach; a city can be stopped whole | Tasks 3.1, 3.2 and 3.3 |
 | the hosting's cost per idle city is measured and with the liaison | Task 5.1 |
 | the README and the delivery document describe a hosted city as the first one stood up by hand showed it | Task 5.2, each claim listed with its evidence |
@@ -1303,8 +1366,6 @@ Within the cut and the Decisions above:
   city's Radicle node is left to the work that builds its move; and (b) the
   handover owed to a client's city that leaves is charged, from the old
   Part 5's design, when the first client's leaving is near.
-- **The record numbers** in weforge-method's series, where another feature
-  takes the next free one first.
 - **The plan's rig**, `/var/mnt/scratch/light-install/trial/`, and the
   trials' records beside it are scratch, kept for the old Tasks 9.2 and 9.3
   and the old Part 8, which the cut removed; the Mayor can free the rig. The

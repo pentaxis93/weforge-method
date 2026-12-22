@@ -7,22 +7,27 @@
 //! A run takes the account's lock, finds the factory's cities in Gas City's
 //! registry, and compares the installed revision with the target's. A new
 //! target is built, unless it is a built factory already, and checked in a
-//! scratch copy of each city with the target's own programs. A build or a
-//! check that fails is recorded in a task, with one mail to a Mayor, and
-//! nothing is switched.
+//! scratch copy of each city with the target's own programs. The profile
+//! moves only at a seam, when no dispatched build is in flight in any city;
+//! each city then reloads softly, and the supervisor's unit is restarted, as
+//! the run's last act, where Gas City or the unit changed. A build that
+//! fails, a check that fails and a wait for a seam are each recorded in a
+//! task, with one mail to a Mayor, and nothing is switched.
 //!
 //! Its lines, one each on standard output: `busy:`, `held:`, `level:`,
-//! `waiting:`, `failed:` and `checked:`.
+//! `waiting:`, `failed:`, `switched:`, `restarted:` and `restart:`.
 //!
 //! Exit 0 done, level, busy or waiting recorded; 1 a command failed; 2
 //! refused.
 
+use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
 use std::io;
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
@@ -47,6 +52,16 @@ const RELEASE: &str = "share/weforge-factory/release.toml";
 /// The process table a run reads, `/proc` unless this variable names another
 /// directory laid out the same way (the tests fill it).
 const PROC_VAR: &str = "WEFORGE_UPGRADE_PROC";
+
+/// The unit that runs the account's supervisor.
+const UNIT: &str = "weforge-factory.service";
+
+/// What of two generations' `release.toml` the running supervisor holds: where
+/// one differs, the supervisor runs the old one until the unit is restarted.
+const SUPERVISED: [&str; 3] = ["gc", "unit", "starter"];
+
+/// How long a restarted supervisor is given to answer.
+const ANSWERS_WITHIN: Duration = Duration::from_secs(120);
 
 /// Where a copy's rigs are bound, under its `.gc/`.
 const RIGS: &str = "weforge-upgrade-rigs";
@@ -171,6 +186,16 @@ struct Task {
     revision: String,
     /// Whether every city's check passed for the target.
     checked: bool,
+    description: String,
+}
+
+/// A build in flight, which holds the seam.
+pub struct Holder {
+    /// The city's directory.
+    pub city: PathBuf,
+    pub rig: String,
+    /// The workflow's root bead.
+    pub root: String,
 }
 
 /// The one task that waits, rewritten as the target moves. A task that holds a
@@ -226,13 +251,28 @@ pub fn check_failed_description(check: &str, city: &Path, revision: &str, output
     )
 }
 
-/// What the waiting task says of a target that passed every check.
-pub fn checked_description(installed: &str, revision: &str) -> String {
+/// What the waiting task says of a target that passed every check and waits
+/// for a seam.
+pub fn seam_description(installed: &str, revision: &str, holders: &[Holder]) -> String {
+    let held: Vec<String> = holders
+        .iter()
+        .map(|holder| {
+            format!(
+                "- {} in the rig {} of the city {}",
+                holder.root,
+                holder.rig,
+                holder.city.display()
+            )
+        })
+        .collect();
     format!(
-        "The factory at {} is built and passed every city's check. It has not been switched to: \
-         the installed factory stays at {}.",
+        "The factory at {} is built and passed every city's check. The switch waits for a seam, \
+         when no dispatched build is in flight in any city, and the installed factory stays at \
+         {}. Running `gc weforge-method upgrade` with this task's weforge.upgrade.target tries \
+         again. The builds in flight:\n\n{}",
         short(revision),
-        short(installed)
+        short(installed),
+        held.join("\n")
     )
 }
 
@@ -448,6 +488,7 @@ impl Account {
                         &bead["metadata"]["weforge.upgrade.checked"],
                         Value::Bool(true)
                     ) || meta(bead, "weforge.upgrade.checked") == Some("true"),
+                    description: text(bead, "description").unwrap_or_default().to_string(),
                 });
             }
         }
@@ -465,12 +506,15 @@ impl Account {
         let env = copy_env(&self.env);
         let title = title(case, &target.revision);
         let since = clock::now(&self.env).map_err(|error| Stop::Failed(error.to_string()))?;
-        let metadata = json!({
+        let mut metadata = json!({
             "weforge.upgrade.case": case.name(),
             "weforge.upgrade.target": target.reference,
             "weforge.upgrade.revision": target.revision,
             "weforge.upgrade.since": since.to_string(),
         });
+        if case == Case::Seam {
+            metadata["weforge.upgrade.checked"] = "true".into();
+        }
         self.gc(
             &env,
             city,
@@ -526,7 +570,11 @@ impl Account {
         description: &str,
     ) -> Result<(), Stop> {
         let checked = case == Case::Seam;
-        if task.case == case && task.target == target.reference && task.checked == checked {
+        if task.case == case
+            && task.target == target.reference
+            && task.checked == checked
+            && task.description == description
+        {
             return Ok(());
         }
         let title = title(case, &target.revision);
@@ -629,6 +677,183 @@ impl Account {
         stop_processes(&self.env, PROC_VAR, &copy);
         remove_worktree(&env, &city.path, &copy);
         result
+    }
+
+    /// Every dispatched build in flight in any city: the workflow roots still
+    /// open in a rig's store. A hand's session and the Mayor's are not
+    /// workflows, and a build stopped at its proposal for its operator's merge
+    /// has one step left, which reads the installed pack when it resumes.
+    fn holders(&self, cities: &[City]) -> Result<Vec<Holder>, Stop> {
+        let env = copy_env(&self.env);
+        let mut holders = Vec::new();
+        for city in cities {
+            let gc = Gc {
+                env: &env,
+                city: &city.path,
+                here: &city.path,
+                rig: None,
+            };
+            let listing = gc.json(&["rig", "list", "--json"])?;
+            let rigs = listing["rigs"]
+                .as_array()
+                .ok_or_else(|| Stop::Failed(format!("gc rig list in {}: no rigs", city.name)))?;
+            for rig in rigs.iter().filter(|rig| rig["hq"] != Value::Bool(true)) {
+                let Some(rig) = text(rig, "name") else {
+                    continue;
+                };
+                let beads = |field: &str, statuses: &str| {
+                    gc.json(&[
+                        "bd",
+                        "--rig",
+                        rig,
+                        "list",
+                        "--json",
+                        "-n",
+                        "0",
+                        "--include-ephemeral",
+                        "--metadata-field",
+                        field,
+                        "--status",
+                        statuses,
+                    ])
+                };
+                let listing = beads("gc.kind=workflow", "open,in_progress,blocked")?;
+                let roots: &[Value] = listing.as_array().map_or(&[], Vec::as_slice);
+                let mut stopped = HashSet::new();
+                for root in roots {
+                    let (Some(id), Some(caller)) =
+                        (text(root, "id"), meta(root, "weforge.publish.caller_root"))
+                    else {
+                        continue;
+                    };
+                    if meta(root, "weforge.forge.merge.refused") != Some("operator-merge") {
+                        continue;
+                    }
+                    // A resume that is merging it has taken the step up again.
+                    let steps = beads(&format!("gc.root_bead_id={id}"), "blocked")?;
+                    let parked = steps
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .any(|step| meta(step, "gc.step_id") == Some("open-pr"));
+                    if parked {
+                        stopped.extend([id, caller]);
+                    }
+                }
+                holders.extend(
+                    roots
+                        .iter()
+                        .filter_map(|root| text(root, "id"))
+                        .filter(|id| !stopped.contains(id))
+                        .map(|id| Holder {
+                            city: city.path.clone(),
+                            rig: rig.to_string(),
+                            root: id.to_string(),
+                        }),
+                );
+            }
+        }
+        Ok(holders)
+    }
+
+    /// Run `program` for the account, in its state directory.
+    fn call(&self, program: &str, args: &[OsString]) -> Result<process::Output, Stop> {
+        call(&self.env, &self.state, program, args, &[])
+    }
+
+    /// Move the profile to the candidate. Once it has moved, a step that
+    /// fails is said and the rest still run, so that no city is left half
+    /// told and the unit is not left on the old Gas City.
+    fn switch(
+        &self,
+        cities: &[City],
+        tasks: &[Task],
+        installed: &str,
+        target: &Target,
+        candidate: &Path,
+    ) -> Result<i32, Stop> {
+        let left = fs::canonicalize(&self.profile)
+            .map_err(|error| Stop::Failed(format!("{}: {error}", self.profile.display())))?;
+        let before = read_toml(&self.profile.join(RELEASE))?;
+        let after = read_toml(&candidate.join(RELEASE))?;
+        self.call(
+            "nix-env",
+            &argv!["--profile", &self.profile, "--set", candidate],
+        )?;
+
+        let mut failures = Vec::new();
+        let mut tried = |outcome: Result<(), Stop>| {
+            let done = outcome.is_ok();
+            if let Err(Stop::Failed(message) | Stop::Refused(message)) = outcome {
+                failures.push(message);
+            }
+            done
+        };
+        // A rollback needs the generation the switch left, whatever a
+        // collection of the store takes from the profile.
+        let root = self.state.join("previous");
+        let rooted = tried(
+            self.call(
+                "nix-store",
+                &argv!["--add-root", &root, "--indirect", "--realise", &left],
+            )
+            .map(drop),
+        );
+        if rooted {
+            tried(
+                self.call(
+                    "nix-env",
+                    &argv!["--profile", &self.profile, "--delete-generations", "+2"],
+                )
+                .map(drop),
+            );
+        }
+        let env = copy_env(&self.env);
+        for city in cities {
+            // Softly: no session restarts for the new configuration.
+            tried(self.gc(&env, city, &["reload", "--soft"]).map(drop));
+        }
+        let to = short(&target.revision);
+        tried(self.close_waiting(cities, tasks, &format!("Upgraded to {to}")));
+        say(&format!("switched: {}..{to}", short(installed)));
+        let _ = fs::remove_file(self.candidate_link());
+
+        // The last act: a session that runs this may end with the unit.
+        if SUPERVISED
+            .iter()
+            .any(|key| before.get(*key) != after.get(*key))
+        {
+            match self.restart() {
+                Ok(()) => say(&format!("restarted: {UNIT}")),
+                Err(Stop::Failed(message) | Stop::Refused(message)) => {
+                    say(&format!("restart: {message}"));
+                    failures.push(message);
+                }
+            }
+        }
+        if failures.is_empty() {
+            return Ok(0);
+        }
+        Err(Stop::Failed(format!(
+            "the factory is switched to {to}, and not every step after it passed:\n{}",
+            failures.join("\n")
+        )))
+    }
+
+    /// Restart the supervisor's unit, which keeps its sessions, and wait for
+    /// the supervisor to answer.
+    fn restart(&self) -> Result<(), Stop> {
+        self.call("systemctl", &argv!["--user", "daemon-reload"])?;
+        self.call("systemctl", &argv!["--user", "restart", UNIT])?;
+        let deadline = Instant::now() + ANSWERS_WITHIN;
+        let env = copy_env(&self.env);
+        loop {
+            match call(&env, &self.state, "gc", &argv!["supervisor", "status"], &[]) {
+                Ok(_) => return Ok(()),
+                Err(error) if Instant::now() >= deadline => return Err(error),
+                Err(_) => std::thread::sleep(Duration::from_secs(2)),
+            }
+        }
     }
 }
 
@@ -776,6 +1001,10 @@ fn upgrade(reference: &str, env: &Env) -> Result<i32, Stop> {
         return Ok(0);
     }
 
+    // The task says so once every city's check has passed for its target.
+    let checked = waiting(&tasks).is_some_and(|task| {
+        task.checked && task.target == target.reference && task.revision == target.revision
+    });
     let candidate = match account.candidate(&target)? {
         Ok(candidate) => candidate,
         Err(output) => {
@@ -796,7 +1025,8 @@ fn upgrade(reference: &str, env: &Env) -> Result<i32, Stop> {
         }
     };
 
-    for city in &cities {
+    let unchecked: &[City] = if checked { &[] } else { &cities };
+    for city in unchecked {
         if let Some((check, output)) = account.check(city, &candidate, &target.revision)? {
             let description =
                 check_failed_description(check, &city.path, &target.revision, &output);
@@ -811,11 +1041,17 @@ fn upgrade(reference: &str, env: &Env) -> Result<i32, Stop> {
         }
     }
 
-    // Every check passed, and the run ends here: it does not switch.
-    if let Some(task) = waiting(&tasks) {
-        let description = checked_description(&installed, &target.revision);
-        account.rewrite(&cities, task, Case::Seam, &target, &description)?;
+    let holders = account.holders(&cities)?;
+    if !holders.is_empty() {
+        let description = seam_description(&installed, &target.revision, &holders);
+        if let Some(task) = waiting(&tasks) {
+            account.rewrite(&cities, task, Case::Seam, &target, &description)?;
+        } else {
+            // A build holds the seam, so there is a city to record it in.
+            account.create(&cities[0], Case::Seam, &target, &description)?;
+        }
+        say(&format!("waiting: a seam for {to}"));
+        return Ok(0);
     }
-    say(&format!("checked: {to}"));
-    Ok(0)
+    account.switch(&cities, &tasks, &installed, &target, &candidate)
 }

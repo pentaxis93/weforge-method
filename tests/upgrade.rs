@@ -18,7 +18,8 @@ use std::time::{Duration, Instant};
 use serde_json::{Map, Value, json};
 use support::Harness;
 use weforge_method::upgrade::{
-    Case, build_failed_description, check_failed_description, checked_description, mail_body, title,
+    Case, Holder, build_failed_description, check_failed_description, mail_body, seam_description,
+    title,
 };
 
 const INSTALLED: &str = "1111111111111111111111111111111111111111";
@@ -97,6 +98,8 @@ impl Fixture {
             "candidate-settings",
             "nix",
             "nix-store",
+            "nix-env",
+            "systemctl",
             "flock",
         ] {
             symlink(
@@ -126,7 +129,7 @@ impl Fixture {
             changed: HashMap::new(),
         };
         fixture.factory(&fixture.installed.clone(), INSTALLED);
-        for name in ["gc", "nix", "nix-store", "flock"] {
+        for name in ["gc", "nix", "nix-store", "nix-env", "systemctl", "flock"] {
             fixture.profile_tool(name, &fixture.doubles.join(name));
         }
         fixture.profile_tool("git", &real_git());
@@ -379,16 +382,20 @@ impl Fixture {
         let name = match case {
             Case::Build => "build",
             Case::CheckFailed => "check-failed",
-            _ => panic!("no run creates {case:?} yet"),
+            Case::Seam => "seam",
+            Case::RolledBack => panic!("no upgrade creates {case:?}"),
         };
         let title = title(case, TARGET);
-        let metadata = json!({
+        let mut metadata = json!({
             "weforge.upgrade.case": name,
             "weforge.upgrade.target": target,
             "weforge.upgrade.revision": TARGET,
             "weforge.upgrade.since": NOW,
-        })
-        .to_string();
+        });
+        if case == Case::Seam {
+            metadata["weforge.upgrade.checked"] = json!("true");
+        }
+        let metadata = metadata.to_string();
         self.gc(
             city,
             &[
@@ -432,6 +439,88 @@ impl Fixture {
 
     fn closes(&mut self, city: &Path, id: &str, reason: &str) {
         self.gc(city, &["bd", "close", id, "--reason", reason], "", 0);
+    }
+
+    /// The city's own scope, marked HQ, and its rig `a`.
+    fn rigs(&mut self, city: &Path) {
+        let listing = json!({"rigs": [{"name": "town", "hq": true}, {"name": "a", "hq": false}]});
+        self.gc(city, &["rig", "list", "--json"], &listing.to_string(), 0);
+    }
+
+    /// The beads of the city's rig `a` that `field` and `statuses` select.
+    fn beads(&mut self, city: &Path, field: &str, statuses: &str, beads: Value) {
+        self.gc(
+            city,
+            &[
+                "bd",
+                "--rig",
+                "a",
+                "list",
+                "--json",
+                "-n",
+                "0",
+                "--include-ephemeral",
+                "--metadata-field",
+                field,
+                "--status",
+                statuses,
+            ],
+            &beads.to_string(),
+            0,
+        );
+    }
+
+    /// The city's rigs, with `roots` the workflows open in rig `a`.
+    fn flights(&mut self, city: &Path, roots: Value) {
+        self.rigs(city);
+        self.beads(city, "gc.kind=workflow", "open,in_progress,blocked", roots);
+    }
+
+    /// No build in flight in either city.
+    fn seam_clear(&mut self) {
+        let (alpha, beta) = (self.alpha.clone(), self.beta.clone());
+        self.flights(&alpha, json!([]));
+        self.flights(&beta, json!([]));
+    }
+
+    fn nix_env(&mut self, rest: &[&str], code: i64) {
+        let profile = self.profile.display().to_string();
+        let mut args = vec!["--profile", profile.as_str()];
+        args.extend(rest);
+        self.expect("nix-env", &args, "", code);
+    }
+
+    fn roots_previous(&mut self) {
+        let root = self.state().join("previous").display().to_string();
+        let installed = self.installed.display().to_string();
+        self.expect(
+            "nix-store",
+            &["--add-root", &root, "--indirect", "--realise", &installed],
+            "",
+            0,
+        );
+    }
+
+    fn reloads(&mut self, city: &Path, code: i64) {
+        self.gc(city, &["reload", "--soft"], "", code);
+    }
+
+    /// The profile moved to the candidate and both cities reloaded.
+    fn switches(&mut self) {
+        let candidate = self.candidate.display().to_string();
+        self.nix_env(&["--set", &candidate], 0);
+        self.roots_previous();
+        self.nix_env(&["--delete-generations", "+2"], 0);
+        let (alpha, beta) = (self.alpha.clone(), self.beta.clone());
+        self.reloads(&alpha, 0);
+        self.reloads(&beta, 0);
+    }
+
+    /// Every check passed, the seam clear and the switch made.
+    fn passes(&mut self) {
+        self.checks_pass();
+        self.seam_clear();
+        self.switches();
     }
 
     // Running.
@@ -495,14 +584,20 @@ impl Fixture {
                     path.file_name().unwrap().to_string_lossy().into_owned()
                 };
                 match call["tool"].as_str().unwrap() {
+                    "gc" if argv[0] != "--city" => format!("gc {}", argv.join(" ")),
+                    "gc" if argv[2..4] == ["bd", "--rig"] => {
+                        format!("{} bd {} {}", city(1), argv[5], argv[4])
+                    }
                     "gc" => {
-                        let words = if ["bd", "mail"].contains(&argv[2]) {
+                        let words = if ["bd", "mail", "rig"].contains(&argv[2]) {
                             2
                         } else {
                             1
                         };
                         format!("{} {}", city(1), argv[2..2 + words].join(" "))
                     }
+                    "nix-env" => format!("nix-env {}", argv[2]),
+                    "systemctl" => format!("systemctl {}", argv[1]),
                     "candidate-gc" => format!("candidate {} {}", city(1), argv[2]),
                     "candidate-settings" => format!("candidate {} settings", city(2)),
                     "nix" => format!("nix {}", argv[0]),
@@ -544,6 +639,10 @@ fn task(id: &str, case: &str, target: &str, revision: &str) -> Value {
         "weforge.upgrade.revision": revision,
         "weforge.upgrade.since": "2026-11-30T00:00:00Z",
     }})
+}
+
+fn switched() -> String {
+    format!("switched: {}..{}", short(INSTALLED), short(TARGET))
 }
 
 fn stdout(output: &Output) -> String {
@@ -624,15 +723,12 @@ fn a_store_path_of_a_built_factory_is_taken_without_a_build() {
         &path,
         0,
     );
-    f.checks_pass();
+    f.passes();
 
     let output = f.run(&[&path]);
 
     exits(&output, 0);
-    assert_eq!(
-        stdout(&output).trim(),
-        format!("checked: {}", short(TARGET))
-    );
+    assert_eq!(stdout(&output).trim(), switched());
     assert!(
         !f.names().iter().any(|name| name.starts_with("nix ")),
         "{:?}",
@@ -656,7 +752,7 @@ fn a_link_to_a_built_factory_is_taken_as_the_factory_it_names() {
         &path,
         0,
     );
-    f.checks_pass();
+    f.passes();
 
     let output = f.run(&[&link.display().to_string()]);
 
@@ -721,7 +817,7 @@ fn a_city_without_the_link_is_neither_checked_nor_counted() {
     );
     f.begins();
     f.builds(&reference());
-    f.checks_pass();
+    f.passes();
 
     let output = f.run(&[&reference()]);
 
@@ -742,15 +838,12 @@ fn each_city_is_checked_once_under_one_lock() {
     let mut f = Fixture::new();
     f.begins();
     f.builds(&reference());
-    f.checks_pass();
+    f.passes();
 
     let output = f.run(&[&reference()]);
 
     exits(&output, 0);
-    assert_eq!(
-        stdout(&output).trim(),
-        format!("checked: {}", short(TARGET))
-    );
+    assert_eq!(stdout(&output).trim(), switched());
     assert_eq!(
         f.names(),
         [
@@ -764,6 +857,15 @@ fn each_city_is_checked_once_under_one_lock() {
             "candidate beta lint",
             "candidate beta doctor",
             "candidate beta settings",
+            "alpha rig list",
+            "alpha bd list a",
+            "beta rig list",
+            "beta bd list a",
+            "nix-env --set",
+            "nix-store",
+            "nix-env --delete-generations",
+            "alpha reload",
+            "beta reload",
         ]
     );
 }
@@ -785,7 +887,7 @@ fn a_city_that_is_not_a_repository_is_checked_from_its_files() {
     symlink("capacity.toml", alpha.join("table")).unwrap();
     f.begins();
     f.builds(&reference());
-    f.checks_pass();
+    f.passes();
 
     let output = f.run(&[&reference()]);
 
@@ -841,7 +943,7 @@ fn a_clean_repository_is_checked_in_a_detached_worktree_with_its_settings_file()
     write(&alpha.join("ignored"), "not the city's definition");
     f.begins();
     f.builds(&reference());
-    f.checks_pass();
+    f.passes();
 
     let output = f.run(&[&reference()]);
 
@@ -873,7 +975,7 @@ fn a_repository_with_uncommitted_changes_is_checked_from_its_files() {
     write(&alpha.join("new.toml"), "");
     f.begins();
     f.builds(&reference());
-    f.checks_pass();
+    f.passes();
 
     let output = f.run(&[&reference()]);
 
@@ -892,7 +994,7 @@ fn a_city_inside_another_repository_is_checked_from_its_files() {
     git(&f.root.join("cities"), &["init", "-q", "-b", "main"]);
     f.begins();
     f.builds(&reference());
-    f.checks_pass();
+    f.passes();
 
     let output = f.run(&[&reference()]);
 
@@ -910,7 +1012,7 @@ fn the_check_runs_the_candidate_s_gc_and_reads_the_city_s_settings_with_the_cand
     );
     f.begins();
     f.builds(&reference());
-    f.checks_pass();
+    f.passes();
 
     let output = f.run(&[&reference()]);
 
@@ -1007,7 +1109,9 @@ fn a_failed_build_waits_with_one_task_and_one_mail() {
     // Run again with the task open: nothing is written.
     f.forget_calls();
     f.flock();
-    f.tasks(&alpha, json!([task("t1", "build", &reference(), TARGET)]));
+    let mut waits = task("t1", "build", &reference(), TARGET);
+    waits["description"] = json!(description);
+    f.tasks(&alpha, json!([waits]));
     let beta = f.beta.clone();
     f.tasks(&beta, json!([]));
     f.nix_build(&reference(), "error: a build failed", 1);
@@ -1065,21 +1169,30 @@ fn a_build_that_fails_at_a_moved_target_rewrites_the_task_and_mails_nothing() {
     assert_eq!(f.names().last().unwrap(), "beta bd update");
 }
 
-#[test]
-fn a_passed_check_marks_the_waiting_task_checked() {
-    let mut f = Fixture::new();
-    let (alpha, beta) = (f.alpha.clone(), f.beta.clone());
-    f.flock();
-    f.tasks(&alpha, json!([task("t1", "build", &reference(), TARGET)]));
-    f.tasks(&beta, json!([]));
-    f.builds(&reference());
-    f.checks_pass();
+/// A workflow root, open in a rig's store.
+fn workflow(id: &str, metadata: Value) -> Value {
+    let mut bead = json!({"id": id, "metadata": {"gc.kind": "workflow"}});
+    for (key, value) in metadata.as_object().unwrap() {
+        bead["metadata"][key] = value.clone();
+    }
+    bead
+}
+
+fn holder(city: &Path, root: &str) -> Holder {
+    Holder {
+        city: city.to_path_buf(),
+        rig: "a".into(),
+        root: root.into(),
+    }
+}
+
+/// The rewrite of task `t1` of `city` to a checked target waiting for a seam.
+fn rewrites_to_seam(f: &mut Fixture, city: &Path, description: &str) {
     let title = title(Case::Seam, TARGET);
-    let description = checked_description(INSTALLED, TARGET);
     let target = format!("weforge.upgrade.target={}", reference());
     let revision = format!("weforge.upgrade.revision={TARGET}");
     f.gc(
-        &alpha,
+        city,
         &[
             "bd",
             "update",
@@ -1087,7 +1200,7 @@ fn a_passed_check_marks_the_waiting_task_checked() {
             "--title",
             &title,
             "--description",
-            &description,
+            description,
             "--set-metadata",
             "weforge.upgrade.case=seam",
             "--set-metadata",
@@ -1100,14 +1213,33 @@ fn a_passed_check_marks_the_waiting_task_checked() {
         "",
         0,
     );
+}
+
+fn waits_for_a_seam(output: &Output) {
+    exits(output, 0);
+    assert_eq!(
+        stdout(output).trim(),
+        format!("waiting: a seam for {}", short(TARGET))
+    );
+}
+
+#[test]
+fn a_passed_check_marks_the_waiting_task_checked() {
+    let mut f = Fixture::new();
+    let (alpha, beta) = (f.alpha.clone(), f.beta.clone());
+    f.flock();
+    f.tasks(&alpha, json!([task("t1", "build", &reference(), TARGET)]));
+    f.tasks(&beta, json!([]));
+    f.builds(&reference());
+    f.checks_pass();
+    f.flights(&alpha, json!([]));
+    f.flights(&beta, json!([workflow("w1", json!({}))]));
+    let description = seam_description(INSTALLED, TARGET, &[holder(&beta, "w1")]);
+    rewrites_to_seam(&mut f, &alpha, &description);
 
     let output = f.run(&[&reference()]);
 
-    exits(&output, 0);
-    assert_eq!(
-        stdout(&output).trim(),
-        format!("checked: {}", short(TARGET))
-    );
+    waits_for_a_seam(&output);
     assert_eq!(f.names().last().unwrap(), "alpha bd update");
 }
 
@@ -1116,21 +1248,413 @@ fn a_passed_check_marks_the_waiting_task_checked() {
 fn a_task_that_already_says_the_target_is_checked_is_left_as_it_is() {
     let mut f = Fixture::new();
     let (alpha, beta) = (f.alpha.clone(), f.beta.clone());
-    let mut checked = task("t1", "seam", &reference(), TARGET);
-    checked["metadata"]["weforge.upgrade.checked"] = json!(true);
+    let mut waits = task("t1", "seam", &reference(), TARGET);
+    waits["metadata"]["weforge.upgrade.checked"] = json!(true);
+    waits["description"] = json!(seam_description(INSTALLED, TARGET, &[holder(&alpha, "w1")]));
     f.flock();
-    f.tasks(&alpha, json!([checked]));
+    f.tasks(&alpha, json!([waits]));
     f.tasks(&beta, json!([]));
     f.builds(&reference());
+    f.flights(&alpha, json!([workflow("w1", json!({}))]));
+    f.flights(&beta, json!([]));
+
+    let output = f.run(&[&reference()]);
+
+    waits_for_a_seam(&output);
+    assert_eq!(f.names().last().unwrap(), "beta bd list a");
+}
+
+#[test]
+fn the_seam_names_the_workflow_roots_that_hold_it() {
+    let mut f = Fixture::new();
+    let (alpha, beta) = (f.alpha.clone(), f.beta.clone());
+    f.begins();
+    f.builds(&reference());
     f.checks_pass();
+    f.flights(
+        &alpha,
+        json!([workflow("w1", json!({})), workflow("w2", json!({}))]),
+    );
+    f.flights(&beta, json!([workflow("w3", json!({}))]));
+    let description = seam_description(
+        INSTALLED,
+        TARGET,
+        &[
+            holder(&alpha, "w1"),
+            holder(&alpha, "w2"),
+            holder(&beta, "w3"),
+        ],
+    );
+    for named in ["w1", "w2", "w3", "in the rig a", "cities/beta"] {
+        assert!(description.contains(named), "{description}");
+    }
+    f.creates(&alpha, Case::Seam, &reference(), &description);
+
+    let output = f.run(&[&reference()]);
+
+    waits_for_a_seam(&output);
+    assert!(!f.names().iter().any(|name| name.starts_with("nix-env")));
+    assert!(fs::symlink_metadata(f.profile.with_file_name("weforge-factory-1-link")).is_ok());
+}
+
+#[test]
+fn a_build_stopped_at_its_proposal_for_the_operator_does_not_hold_the_seam() {
+    let stopped = |refused: &str| {
+        json!([
+            workflow("b1", json!({})),
+            workflow(
+                "h1",
+                json!({
+                    "weforge.publish.caller_root": "b1",
+                    "weforge.forge.merge.refused": refused,
+                })
+            ),
+        ])
+    };
+    let parked = json!([{"id": "s1", "metadata": {"gc.step_id": "open-pr"}}]);
+
+    // Both the helper root and the build root it names are excepted.
+    let mut f = Fixture::new();
+    let (alpha, beta) = (f.alpha.clone(), f.beta.clone());
+    f.begins();
+    f.builds(&reference());
+    f.checks_pass();
+    f.flights(&alpha, stopped("operator-merge"));
+    f.beads(&alpha, "gc.root_bead_id=h1", "blocked", parked.clone());
+    f.flights(&beta, json!([]));
+    f.switches();
 
     let output = f.run(&[&reference()]);
 
     exits(&output, 0);
-    assert_eq!(
-        stdout(&output).trim(),
-        format!("checked: {}", short(TARGET))
+    assert_eq!(stdout(&output).trim(), switched());
+
+    // Refused for another reason, or the step taken up again: both hold it.
+    for (refused, blocked) in [
+        ("ci-failed", None),
+        ("operator-merge", Some(json!([]))),
+        (
+            "operator-merge",
+            Some(json!([{"id": "s1", "metadata": {"gc.step_id": "push"}}])),
+        ),
+    ] {
+        let mut f = Fixture::new();
+        let (alpha, beta) = (f.alpha.clone(), f.beta.clone());
+        f.begins();
+        f.builds(&reference());
+        f.checks_pass();
+        f.flights(&alpha, stopped(refused));
+        if let Some(blocked) = blocked {
+            f.beads(&alpha, "gc.root_bead_id=h1", "blocked", blocked);
+        }
+        f.flights(&beta, json!([]));
+        let description = seam_description(
+            INSTALLED,
+            TARGET,
+            &[holder(&alpha, "b1"), holder(&alpha, "h1")],
+        );
+        f.creates(&alpha, Case::Seam, &reference(), &description);
+
+        waits_for_a_seam(&f.run(&[&reference()]));
+    }
+}
+
+#[test]
+fn a_build_in_flight_in_any_city_waits() {
+    let mut f = Fixture::new();
+    let (alpha, beta) = (f.alpha.clone(), f.beta.clone());
+    f.begins();
+    f.builds(&reference());
+    f.checks_pass();
+    f.flights(&alpha, json!([]));
+    f.flights(&beta, json!([workflow("w1", json!({}))]));
+    let description = seam_description(INSTALLED, TARGET, &[holder(&beta, "w1")]);
+    f.creates(&alpha, Case::Seam, &reference(), &description);
+
+    waits_for_a_seam(&f.run(&[&reference()]));
+}
+
+#[test]
+fn a_hand_or_the_mayor_does_not_hold_the_upgrade() {
+    // Neither is a workflow: the seam asks each rig for workflows alone, and
+    // asks the city's own scope, where the Mayor's work is, for nothing.
+    let mut f = Fixture::new();
+    f.begins();
+    f.builds(&reference());
+    f.passes();
+
+    let output = f.run(&[&reference()]);
+
+    exits(&output, 0);
+    assert_eq!(stdout(&output).trim(), switched());
+    let queries: Vec<Vec<String>> =
+        f.h.calls()
+            .iter()
+            .filter_map(|call| {
+                let argv: Vec<String> = call["argv"]
+                    .as_array()?
+                    .iter()
+                    .filter_map(|arg| arg.as_str().map(str::to_string))
+                    .collect();
+                argv.contains(&"--rig".to_string()).then_some(argv)
+            })
+            .collect();
+    assert_eq!(queries.len(), 2, "{queries:?}");
+    for query in queries {
+        assert!(query.contains(&"gc.kind=workflow".to_string()), "{query:?}");
+        assert!(!query.contains(&"town".to_string()), "{query:?}");
+    }
+}
+
+#[test]
+fn a_checked_target_goes_straight_to_the_seam() {
+    let mut f = Fixture::new();
+    let (alpha, beta) = (f.alpha.clone(), f.beta.clone());
+    let mut waits = task("t1", "seam", &reference(), TARGET);
+    waits["metadata"]["weforge.upgrade.checked"] = json!(true);
+    f.flock();
+    f.tasks(&alpha, json!([waits]));
+    f.tasks(&beta, json!([]));
+    f.builds(&reference());
+    f.seam_clear();
+    f.switches();
+    f.closes(&alpha, "t1", &format!("Upgraded to {}", short(TARGET)));
+
+    let output = f.run(&[&reference()]);
+
+    exits(&output, 0);
+    assert_eq!(stdout(&output).trim(), switched());
+    assert!(!f.names().iter().any(|name| name.starts_with("candidate")));
+}
+
+#[test]
+fn a_new_target_is_built_checked_in_each_city_and_switched_once() {
+    let mut f = Fixture::new();
+    let (alpha, beta) = (f.alpha.clone(), f.beta.clone());
+    f.flock();
+    f.tasks(&alpha, json!([task("t1", "build", "x", OTHER)]));
+    f.tasks(&beta, json!([]));
+    f.builds(&reference());
+    f.passes();
+    f.closes(&alpha, "t1", &format!("Upgraded to {}", short(TARGET)));
+
+    let output = f.run(&[&reference()]);
+
+    exits(&output, 0);
+    assert_eq!(stdout(&output).trim(), switched());
+    let names = f.names();
+    let at = |name: &str| {
+        let found: Vec<usize> = (0..names.len()).filter(|at| names[*at] == name).collect();
+        assert_eq!(found.len(), 1, "{name} in {names:?}");
+        found[0]
+    };
+    let order = [
+        "flock",
+        "nix build",
+        "candidate alpha lint",
+        "candidate beta settings",
+        "alpha bd list a",
+        "beta bd list a",
+        "nix-env --set",
+        "nix-store",
+        "nix-env --delete-generations",
+        "alpha reload",
+        "beta reload",
+        "alpha bd close",
+    ]
+    .map(at);
+    assert!(order.is_sorted(), "{names:?}");
+    assert!(!names.iter().any(|name| name.contains("gamma")));
+}
+
+/// A release of the candidate that differs from the installed one in `key`.
+fn differs(f: &Fixture, key: &str) {
+    for (factory, revision, value) in [(&f.installed, INSTALLED, "a"), (&f.candidate, TARGET, "b")]
+    {
+        write(
+            &factory.join("share/weforge-factory/release.toml"),
+            &format!("revision = \"{revision}\"\n{key} = \"{value}\"\n"),
+        );
+    }
+}
+
+#[test]
+fn a_changed_gc_or_unit_restarts_the_unit_last_and_an_unchanged_one_does_not() {
+    for key in ["gc", "unit", "starter"] {
+        let mut f = Fixture::new();
+        differs(&f, key);
+        let alpha = f.alpha.clone();
+        let beta = f.beta.clone();
+        f.flock();
+        f.tasks(&alpha, json!([task("t1", "build", "x", OTHER)]));
+        f.tasks(&beta, json!([]));
+        f.builds(&reference());
+        f.passes();
+        f.closes(&alpha, "t1", &format!("Upgraded to {}", short(TARGET)));
+        f.expect("systemctl", &["--user", "daemon-reload"], "", 0);
+        f.expect(
+            "systemctl",
+            &["--user", "restart", "weforge-factory.service"],
+            "",
+            0,
+        );
+        // Not answering at once, and then answering.
+        f.expect("gc", &["supervisor", "status"], "", 1);
+        f.expect("gc", &["supervisor", "status"], "", 0);
+
+        let output = f.run(&[&reference()]);
+
+        exits(&output, 0);
+        assert_eq!(
+            stdout(&output),
+            format!("{}\nrestarted: weforge-factory.service\n", switched()),
+            "{key}"
+        );
+        let names = f.names();
+        assert_eq!(
+            names[names.len() - 7..],
+            [
+                "alpha reload",
+                "beta reload",
+                "alpha bd close",
+                "systemctl daemon-reload",
+                "systemctl restart",
+                "gc supervisor status",
+                "gc supervisor status",
+            ],
+            "{key}: {names:?}"
+        );
+    }
+
+    let mut f = Fixture::new();
+    for (factory, revision) in [(&f.installed, INSTALLED), (&f.candidate, TARGET)] {
+        write(
+            &factory.join("share/weforge-factory/release.toml"),
+            &format!("revision = \"{revision}\"\ngc = \"a\"\nunit = \"a\"\nstarter = \"a\"\n"),
+        );
+    }
+    f.begins();
+    f.builds(&reference());
+    f.passes();
+
+    let output = f.run(&[&reference()]);
+
+    exits(&output, 0);
+    assert_eq!(stdout(&output).trim(), switched());
+    assert!(!f.names().iter().any(|name| name.starts_with("systemctl")));
+}
+
+#[test]
+fn a_restart_that_fails_is_said_after_the_switch() {
+    let mut f = Fixture::new();
+    differs(&f, "gc");
+    f.begins();
+    f.builds(&reference());
+    f.passes();
+    f.expect("systemctl", &["--user", "daemon-reload"], "", 0);
+    f.expect(
+        "systemctl",
+        &["--user", "restart", "weforge-factory.service"],
+        "",
+        1,
     );
+
+    let output = f.run(&[&reference()]);
+
+    exits(&output, 1);
+    let out = stdout(&output);
+    assert!(out.starts_with(&switched()), "{out}");
+    assert!(out.contains("\nrestart: "), "{out}");
+}
+
+#[test]
+fn a_city_that_will_not_reload_is_said_and_the_rest_still_runs() {
+    let mut f = Fixture::new();
+    let (alpha, beta) = (f.alpha.clone(), f.beta.clone());
+    f.flock();
+    f.tasks(&alpha, json!([task("t1", "build", "x", OTHER)]));
+    f.tasks(&beta, json!([]));
+    f.builds(&reference());
+    f.checks_pass();
+    f.seam_clear();
+    let candidate = f.candidate.display().to_string();
+    f.nix_env(&["--set", &candidate], 0);
+    f.roots_previous();
+    f.nix_env(&["--delete-generations", "+2"], 0);
+    f.reloads(&alpha, 1);
+    f.reloads(&beta, 0);
+    f.closes(&alpha, "t1", &format!("Upgraded to {}", short(TARGET)));
+
+    let output = f.run(&[&reference()]);
+
+    exits(&output, 1);
+    assert_eq!(stdout(&output).trim(), switched());
+    assert!(
+        stderr(&output).contains("not every step"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn older_generations_are_deleted_and_two_kept() {
+    let mut f = Fixture::new();
+    f.begins();
+    f.builds(&reference());
+    f.passes();
+
+    exits(&f.run(&[&reference()]), 0);
+
+    let argv = f.call("nix-env --delete-generations")["argv"].clone();
+    assert_eq!(
+        argv,
+        json!(["--profile", f.profile, "--delete-generations", "+2"])
+    );
+}
+
+#[test]
+fn the_previous_generation_is_held_by_the_program_s_root() {
+    let mut f = Fixture::new();
+    f.begins();
+    f.builds(&reference());
+    f.passes();
+
+    exits(&f.run(&[&reference()]), 0);
+
+    // The installed generation's own path, not the profile that moves.
+    let argv = f.call("nix-store")["argv"].clone();
+    assert_eq!(
+        argv,
+        json!([
+            "--add-root",
+            f.state().join("previous"),
+            "--indirect",
+            "--realise",
+            f.installed
+        ])
+    );
+}
+
+#[test]
+fn a_moved_target_rewrites_the_waiting_task_and_mails_nothing() {
+    let mut f = Fixture::new();
+    let (alpha, beta) = (f.alpha.clone(), f.beta.clone());
+    let mut waits = task("t1", "seam", "x", OTHER);
+    waits["metadata"]["weforge.upgrade.checked"] = json!(true);
+    f.flock();
+    f.tasks(&alpha, json!([waits]));
+    f.tasks(&beta, json!([]));
+    f.builds(&reference());
+    f.checks_pass();
+    f.flights(&alpha, json!([workflow("w1", json!({}))]));
+    f.flights(&beta, json!([]));
+    let description = seam_description(INSTALLED, TARGET, &[holder(&alpha, "w1")]);
+    rewrites_to_seam(&mut f, &alpha, &description);
+
+    let output = f.run(&[&reference()]);
+
+    waits_for_a_seam(&output);
+    assert!(!f.names().iter().any(|name| name.contains("mail")));
 }
 
 #[test]
@@ -1278,7 +1802,7 @@ fn the_lock_is_the_account_s() {
         ),
     );
     f.builds(&reference());
-    f.checks_pass();
+    f.passes();
 
     let mut running = f
         .command(&[&reference()])
@@ -1348,12 +1872,12 @@ fn children_run_with_the_profile_s_bin_first() {
     let alpha = f.alpha.clone();
     f.repository(&alpha);
     // Ahead of the profile on the inherited `PATH`, and never to be run.
-    for name in ["flock", "gc", "git", "nix", "nix-store"] {
+    for name in ["flock", "gc", "git", "nix", "nix-store", "nix-env"] {
         support::stand_in(&f.h.bin.join(name), "echo decoy >&2\nexit 99\n");
     }
     f.begins();
     f.builds(&reference());
-    f.checks_pass();
+    f.passes();
 
     let output = f.run(&[&reference()]);
 
@@ -1366,6 +1890,7 @@ fn children_run_with_the_profile_s_bin_first() {
         "gc",
         "git",
         "nix",
+        "nix-env",
         "candidate-gc",
         "candidate-settings",
     ] {

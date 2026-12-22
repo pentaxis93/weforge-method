@@ -97,10 +97,9 @@ agy --mode plan --output-format json --print-timeout 40m \
 
 `agy models` lists each model's slug and display name. Choose the model and
 effort for the kind of work from the city's `capacity.toml`, as the operator
-decided on 2026-12-13. For Gemini reviews, use Orchestrator (Neon); it counts
-as heavyweight until Gemini has a place in the city's tiers. Other print runs
-use the model their kind takes, including lighter models for indexing and
-cataloging.
+decided on 2026-12-13. A review takes the model the table gives the kind
+`review` on Gemini. Other print runs use the model their kind takes, including
+lighter models for indexing and cataloging.
 
 Name the model on every run. The saved default in `settings.json` is the
 operator's, set for their own work, and moves without the city's knowledge: it

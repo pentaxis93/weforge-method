@@ -1,0 +1,134 @@
+# The account contract: everything an install places outside the Nix store,
+# where it is, who makes it and what removes it. An installer applies it and an
+# uninstall removes the entries marked "uninstall", and nothing else. The
+# cities an owner makes are theirs and are not listed. A program's state inside
+# a city belongs to that city. "~" is the account's home.
+
+[[entry]]
+path = "~/.local/state/nix/profiles/weforge-factory"
+kind = "profile"
+made_by = "install"
+removed_by = "uninstall"
+why = "The installed factory: a profile of its own, whose generations hold the installed and the previous factory against a collection of the store. Each generation is a link beside it, its name followed by -<n>-link, which goes with it."
+
+[[entry]]
+path = "~/.config/systemd/user/weforge-factory.service"
+kind = "link"
+made_by = "install"
+removed_by = "uninstall"
+why = "The supervisor's unit, linked from the profile."
+
+[[entry]]
+path = "~/.config/systemd/user/default.target.wants/weforge-factory.service"
+kind = "link"
+made_by = "install"
+removed_by = "uninstall"
+why = "The unit's enablement, so that the supervisor starts with the account's user manager."
+
+[[entry]]
+path = "/var/lib/systemd/linger/<account>"
+kind = "setting"
+made_by = "install"
+removed_by = "the person"
+why = "Lingering keeps the supervisor up with no login. A machine's install turns it on; on a trial the person does or does not. An uninstall leaves it, since another service of the account may need it."
+
+[[entry]]
+path = "~/.gc"
+kind = "directory"
+made_by = "gc"
+removed_by = "uninstall"
+why = "Gas City's home: the registry of the account's cities and the supervisor's own files."
+
+[[entry]]
+path = "~/.local/share/weforge/beads"
+kind = "directory"
+made_by = "the bridge"
+removed_by = "uninstall"
+why = "The bridge's hubs, one for each scope's planning store."
+
+[[entry]]
+path = "~/.local/state/weforge-method"
+kind = "directory"
+made_by = "the programs"
+removed_by = "uninstall"
+why = "The upgrade's lock and roots, and each city's liaison notebook, which an uninstall offers to keep."
+
+[[entry]]
+path = "~/.local/state/weforge/gh"
+kind = "directory"
+made_by = "the programs"
+removed_by = "uninstall"
+why = "The configuration directory gh is given where a project's forge is GitHub, so that the person's own is left alone."
+
+[[entry]]
+path = "~/.config/weforge"
+kind = "directory"
+made_by = "the person"
+removed_by = "the person"
+why = "The account's own settings for the programs, which the person writes."
+
+[[entry]]
+path = "~/.dolt"
+kind = "directory"
+made_by = "dolt"
+removed_by = "the person"
+why = "The person's Dolt identity, which gc init needs and which is theirs like git's, and Dolt's caches."
+
+[[entry]]
+path = "~/.cache/beads"
+kind = "directory"
+made_by = "bd"
+removed_by = "uninstall"
+why = "bd's cache."
+
+[[entry]]
+path = "the person's shell PATH"
+kind = "setting"
+made_by = "the person"
+removed_by = "the person"
+why = "How the person's own shell finds the factory's commands, in the profile's bin."
+
+# What the harnesses and Nix keep for themselves. The factory writes nothing
+# into a person's own harness configuration.
+
+[[entry]]
+path = "~/.claude"
+kind = "directory"
+made_by = "the person"
+removed_by = "the person"
+why = "Claude Code's own: the person's login, configuration and history."
+
+[[entry]]
+path = "~/.claude.json"
+kind = "file"
+made_by = "the person"
+removed_by = "the person"
+why = "Claude Code's own settings file."
+
+[[entry]]
+path = "~/.codex"
+kind = "directory"
+made_by = "the person"
+removed_by = "the person"
+why = "Codex's own: the person's login, configuration and history."
+
+[[entry]]
+path = "~/.gemini"
+kind = "directory"
+made_by = "the person"
+removed_by = "the person"
+why = "The Antigravity CLI's own: the person's login, configuration and history."
+
+[[entry]]
+path = "~/.nix-defexpr"
+kind = "directory"
+made_by = "nix"
+removed_by = "the person"
+why = "Nix's own, made by nix-env."
+
+[[entry]]
+path = "~/.cache/nix"
+kind = "directory"
+made_by = "nix"
+removed_by = "the person"
+why = "Nix's own cache."

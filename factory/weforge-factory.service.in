@@ -1,0 +1,35 @@
+# The supervisor's unit of an installed WeForge factory. It runs the starter
+# by the profile's path, never one generation's, so that a switch of the
+# profile changes nothing this file or a session's environment holds. Its name
+# must not be gascity-supervisor or begin with it: gc takes such a unit for its
+# own.
+[Unit]
+Description=The WeForge factory's Gas City supervisor
+
+[Service]
+# The supervisor says when it is ready and signals after each reconcile of its
+# cities. One that hangs misses the watchdog and is restarted: SIGTERM is the
+# signal it answers by stopping with its sessions kept.
+Type=notify
+NotifyAccess=main
+WatchdogSec=10min
+WatchdogSignal=SIGTERM
+Restart=always
+RestartSec=5s
+# A duplicate that lost the API's port exits 3; restarting it would loop.
+RestartPreventExitStatus=3
+# Signal the supervisor alone, so that its sessions live through a restart, and
+# keep it up when the kernel kills one session for memory.
+KillMode=process
+OOMPolicy=continue
+ExecStart=%h/.local/state/nix/profiles/weforge-factory/libexec/weforge-supervisor
+StandardOutput=journal
+StandardError=journal
+Environment=GC_SUPERVISOR_LOG_TEE=0
+Environment=GC_SUPERVISOR_PRESERVE_SESSIONS_ON_SIGNAL=1
+Environment=GC_DISABLE_USAGE_METRICS=1
+Environment=DO_NOT_TRACK=1
+Environment=DOLT_DISABLE_EVENT_FLUSH=1
+
+[Install]
+WantedBy=default.target

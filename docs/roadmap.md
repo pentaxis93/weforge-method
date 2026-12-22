@@ -190,7 +190,7 @@ through merge and delivery.
   provider's harness and version; a proof recorded for a group is read as its
   kind's. A pair stays proven across pin moves and is due a smoke test when its
   effort or harness command or version changes. A new model is a new, unproven
-  pair. The `pin` order's city-scope `route-audit` task is information for the
+  pair. A pinned city's `pin` order's city-scope `route-audit` task is information for the
   Mayor and holds no pair back. The smallest ready real part is the smoke test,
   alone in its rig; already running builds continue. `declared-wiring` replaces
   this rule
@@ -223,15 +223,15 @@ through merge and delivery.
   deletes one ref only while the forge holds the leased commit, and `branches`
   lists the node's branches but the default branch and the patches' heads. The
   close is their caller.
-- The pin's order: the `pin` order runs `weforge-pin` every ten minutes and
-  moves the city's pin to the head of the default branch once the installed
-  programs are the head's, after installing and checking it in a scratch copy
-  of the city. It waits, with a task and one mail, while the programs differ,
-  keeps the pin where it was when a check fails, makes its proposal again when
-  the default branch has moved past it, and opens the route audit for a move
-  that changes the route. `weforge-forge --version` prints the commit a
-  build was made from, and the `pin-level` check warns while the pin or the
-  programs are behind
+- The pin's program: `weforge-pin`, which a city still pinned through
+  `packs.lock` runs from an order of its own, moves the city's pin to the head
+  of the default branch once the installed programs are the head's, after
+  installing and checking it in a scratch copy of the city. It waits, with a
+  task and one mail, while the programs differ, keeps the pin where it was when
+  a check fails, makes its proposal again when the default branch has moved
+  past it, and opens the route audit for a move that changes the route.
+  `weforge-forge --version` prints the commit a build was made from, and
+  `weforge-pin --check` says whether the pin or the programs are behind
   ([ADR 0031](adr/0031-the-city-s-pin-follows-the-pack-by-an-order-and-never-names-a-pack-whose-programs-are-not-installed.md)).
 - The pack's skills, found under the import name: `weforge-method.ship`,
   `weforge-method.reshape`, `weforge-method.radicle`,

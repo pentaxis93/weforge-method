@@ -104,7 +104,7 @@ fn the_programs_check_runs_the_packages_tests() {
     let flake = flake_text();
     assert!(
         flake.contains(
-            "checks.${system} = { programs = self.packages.${system}.default.overrideAttrs (_: { \
+            "checks.${system} = { programs = self.packages.${system}.weforge-method.overrideAttrs (_: { \
              doCheck = true;"
         ),
         "checks.programs must enable tests on the installed package"
@@ -113,6 +113,43 @@ fn the_programs_check_runs_the_packages_tests() {
         flake.contains("GASCITY_PACKS_SRC = gascity-packs;"),
         "checks.programs must verify copy digests against the locked input"
     );
+}
+
+/// A city made from the factory's template gets no order, command or check of
+/// the pin's: the program stays in the programs' package for the one city
+/// that still follows the pack by its pin, and that city's own files run it.
+#[test]
+fn the_pack_ships_no_pin_order_command_or_check() {
+    fn files(dir: &Path, found: &mut Vec<std::path::PathBuf>) {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                files(&path, found);
+            } else {
+                found.push(path);
+            }
+        }
+    }
+    for gone in ["orders/pin.toml", "commands/pin", "doctor/pin-level"] {
+        assert!(!Path::new(ROOT).join(gone).exists(), "{gone} is shipped");
+    }
+    let mut shipped = Vec::new();
+    for pack in ["", "methodologies/superpowers"] {
+        for dir in ["orders", "commands", "doctor"] {
+            files(&Path::new(ROOT).join(pack).join(dir), &mut shipped);
+        }
+    }
+    assert!(!shipped.is_empty());
+    for path in shipped {
+        assert!(
+            !fs::read_to_string(&path).unwrap().contains("weforge-pin"),
+            "{} names weforge-pin",
+            path.display()
+        );
+    }
 }
 
 #[test]

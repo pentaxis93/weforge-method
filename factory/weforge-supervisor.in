@@ -1,0 +1,31 @@
+#!@sh@
+# Start the supervisor through the account's login shell, with the installed
+# factory's bin ahead of the PATH that shell built. tmux runs each session's
+# command through the same shell, so a session gets the account's own
+# environment and toolchain. The unit runs this script, so that no quoting
+# passes through systemd's parser.
+set -eu
+profile=$HOME/.local/state/nix/profiles/weforge-factory
+
+# The second pass, which the login shell starts.
+if [ "${1-}" = --in-login-shell ]; then
+    # These named a planning store of an older install; gc gives each scope's
+    # sessions their own.
+    unset BEADS_DIR BEADS_DOLT_SERVER_MODE BEADS_DOLT_SERVER_PORT
+    PATH=$profile/bin:$PATH
+    export PATH
+    exec "$profile/bin/gc" supervisor run
+fi
+
+# The exported value alone: bash fills an unset SHELL of its own accord.
+shell=$(@printenv@ SHELL || :)
+if [ -z "$shell" ]; then
+    shell=$(@getent@ passwd "$(@id@ -u)" | @cut@ -d: -f7)
+fi
+# An account no one logs in to has no shell to start through.
+case $shell in
+"" | */nologin | */false) shell=@sh@ ;;
+esac
+# The login shell is told only to run a file of the store, which fish and
+# nushell read as sh does; neither reads a line of sh.
+exec "$shell" -l -c 'exec @self@ --in-login-shell'

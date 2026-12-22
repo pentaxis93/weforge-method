@@ -1,6 +1,6 @@
-//! `gc weforge-method pin` brings the city's pin level with the pack whenever
-//! the pack's programs are installed. Each scenario runs through the launcher
-//! `commands/pin/run.sh`, which finds the program by name, with the test double
+//! `weforge-pin` brings the city's pin level with the pack whenever the pack's
+//! programs are installed. Each scenario runs the program as a city's own
+//! order of it does, with the test double
 //! standing in for `gc` and `weforge-forge` (answers mode) and real `git` on
 //! temporary repositories: a city, the checkout the city imports the pack from,
 //! and the installed `weforge-forge`, a script that prints its build's commit.
@@ -448,7 +448,7 @@ impl Fixture {
         self.gc(&["import", "install"], "", 0);
     }
 
-    fn command(&self, script: &str, args: &[&str]) -> Output {
+    fn command(&self, args: &[&str]) -> Output {
         let fixture = self.root.join("fixture.json");
         fs::write(&fixture, Value::Object(self.answers.clone()).to_string()).unwrap();
         let mut env = self.h.env();
@@ -503,8 +503,7 @@ impl Fixture {
         env.insert("STUB_FIXTURE".into(), fixture.display().to_string());
         env.insert("STUB_LOG".into(), self.h.log.display().to_string());
         env.insert("STUB_READ".into(), ".gc/site.toml".into());
-        Command::new("sh")
-            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join(script))
+        Command::new(env!("CARGO_BIN_EXE_weforge-pin"))
             .args(args)
             .current_dir(self.city.as_path())
             .env_clear()
@@ -517,7 +516,7 @@ impl Fixture {
         let city = self.city.display().to_string();
         let mut all = vec!["--city", city.as_str()];
         all.extend(args);
-        self.command("commands/pin/run.sh", &all)
+        self.command(&all)
     }
 
     /// The double's log lines for `gc` and `weforge-forge`, in order.
@@ -1588,21 +1587,18 @@ fn the_check_names_each_of_the_three_that_is_behind() {
 }
 
 #[test]
-fn the_check_warns_for_each_of_the_three_and_an_override() {
-    let doctor = |f: &Fixture| f.command("doctor/pin-level/run.sh", &[]);
+fn the_check_names_each_of_the_three_and_an_override() {
+    let check = |f: &Fixture| f.run(&["--check"]);
 
     let mut f = Fixture::new();
     f.tasks(json!([]));
-    let output = doctor(&f);
+    let output = check(&f);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert_eq!(
-        stdout(&output).lines().next(),
-        Some("The pin is level with the pack")
-    );
+    assert!(stdout(&output).contains("level:"), "{}", stdout(&output));
 
     let mut f = Fixture::with(BASE, DOCS, DOCS);
     f.tasks(json!([]));
-    let output = doctor(&f);
+    let output = check(&f);
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
     assert!(
         stdout(&output).contains("behind: the pin"),
@@ -1612,14 +1608,14 @@ fn the_check_warns_for_each_of_the_three_and_an_override() {
 
     let mut f = Fixture::with(SRC, SRC, BASE);
     f.tasks(json!([]));
-    let output = doctor(&f);
+    let output = check(&f);
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
     let text = stdout(&output);
     assert!(text.contains("behind: the installed programs"), "{text}");
     assert!(text.contains("unrecorded:"), "{text}");
 
-    // An override that sets PATH warns while everything else is level; one
-    // that sets another variable does not.
+    // An override that sets PATH is named and leaves the status alone; one
+    // that sets another variable is not named.
     let mut f = Fixture::new();
     f.tasks(json!([]));
     let mut city_toml = fs::read_to_string(f.city.join("city.toml")).unwrap();
@@ -1628,8 +1624,8 @@ fn the_check_warns_for_each_of_the_three_and_an_override() {
          [[orders.overrides]]\nname = \"wake-sweep\"\n[orders.overrides.env]\nPATH = \"/fast/bin\"\n",
     );
     fs::write(f.city.join("city.toml"), city_toml).unwrap();
-    let output = doctor(&f);
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    let output = check(&f);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     let text = stdout(&output);
     assert!(text.contains("override: wake-sweep sets PATH"), "{text}");
     assert!(!text.contains("override: bridge"), "{text}");
@@ -1638,7 +1634,7 @@ fn the_check_warns_for_each_of_the_three_and_an_override() {
     let mut f = Fixture::new();
     f.tasks(json!([]));
     fs::remove_file(f.city.join("pack.toml")).unwrap();
-    let output = doctor(&f);
+    let output = check(&f);
     assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
 }
 
@@ -1673,20 +1669,13 @@ fn the_check_names_an_override_written_with_a_dotted_key() {
     );
     fs::write(f.city.join("city.toml"), city_toml).unwrap();
 
-    let output = f.command("doctor/pin-level/run.sh", &[]);
+    // The program names them and leaves its status to the three commits.
+    let output = f.run(&["--check"]);
 
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     let text = stdout(&output);
     assert!(text.contains("override: dotted sets PATH"), "{text}");
     assert!(text.contains("override: inline sets PATH"), "{text}");
-    // The program names them and leaves its status to the three commits.
-    let output = f.run(&["--check"]);
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert!(
-        stdout(&output).contains("override: dotted sets PATH"),
-        "{}",
-        stdout(&output)
-    );
 }
 
 #[test]

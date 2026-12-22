@@ -24,8 +24,10 @@ delivery does not place it. Its `scratch` is read by the close's sweep and
 the wake's doctor run
 ([ADR 0039](adr/0039-a-closed-change-s-scratch-is-removed-and-a-filling-share-is-told.md)).
 
-`weforge-pin`, which the `pin` order runs, moves the city's pin to the head of
-the default branch once the installed programs are the head's. It reads the
+A city still pinned through `packs.lock`, as the weforge city is until it moves
+to an installed factory, runs `weforge-pin` from an order of its own files; the
+pack ships no such order. `weforge-pin` moves the city's pin to the head of the
+default branch once the installed programs are the head's. It reads the
 installed build from `/run/current-system/sw/bin/weforge-forge --version`,
 Babbie's system profile, and never from a `PATH` that an order's override sets.
 The programs are the head's when nothing differs between the installed commit
@@ -107,7 +109,7 @@ signal alone does not mean the reading has finished.
 
 Resume the order by setting `WEFORGE_BENCHMARK = "on"` in that same table once
 the supervisor is up, its start-up completion sweep has ended and
-`gc weforge-method pin --check` prints `level:`. These checks keep
+`weforge-pin --check --city <city>` prints `level:`. These checks keep
 start-up work and a pending pin move out of the next reading. The order's next
 run then takes the new side's reading.
 
@@ -123,7 +125,10 @@ deploy, and read its log, so it can finish after the launching session ends.
 Delivery follows the merge, as ship's final step. Run each command from the
 checkout it names.
 
-1. In pentaxis93-nix-config, edit the `rev` of the `weforge-method` input to
+1. A commit whose pack ships no `pin` order is delivered to Babbie only once
+   the city's own `pin` order has been seen to run and the operator's
+   configuration that Babbie is built from names the package `weforge-method`.
+   In pentaxis93-nix-config, edit the `rev` of the `weforge-method` input to
    the merged commit and update the lock:
 
        nix flake lock --update-input weforge-method
@@ -197,8 +202,8 @@ checkout it names.
    `docs/operations.md` gives the procedure. Once factory-machine gives Babbie
    its own restart deploy, a deploy that restarts Babbie takes that route
    instead.
-3. The city's pin moves by itself. The `pin` order runs `weforge-pin` every ten
-   minutes and moves the pin in `packs.lock` to the head of the default
+3. The city's pin moves by itself. The city's own `pin` order runs
+   `weforge-pin`, which moves the pin in `packs.lock` to the head of the default
    branch once the installed programs are the head's, as the opening section
    defines. Until step 2 has deployed a build whose programs match, the order
    waits: it keeps one open task labelled `weforge-pin` in the city's scope and
@@ -208,16 +213,16 @@ checkout it names.
    (`gc import install`, `gc lint` or the two `formulas-win` checks, run in a
    scratch copy of the city) leaves the pin where it was and records a task
    labelled `weforge-pin`; fix what the check found in the pack and merge it.
-   A merge of the move that the forge refuses, and that the order cannot make
-   again by itself, records such a task too; the pin's
-   [help](../commands/pin/help.md) says what to look at.
+   A merge of the move that the forge refuses, and that the run cannot make
+   again by itself, records such a task too. The run leaves the proposal as it
+   is, and that head alone while the task is open: settle the proposal on the
+   forge, then close the task.
    A move that changes a formula, step prompt, check, worker role or a program
    a step or gate runs also opens the route audit described below. The pin is
    moved when
-   `gc weforge-method pin --check` prints `level:`. An order's override in
+   `weforge-pin --check --city <city>` prints `level:`. An order's override in
    `city.toml` that sets `PATH` runs a program ahead of Babbie's; remove it,
-   since the pin reads the installed build and the `pin-level` check warns
-   while it stands.
+   which `weforge-pin --check` names, since the pin reads the installed build.
 
 A Gas City bump takes the counts before it is deployed. In a scratch city
 (`gc init`, which holds no copy of a store) on the new build, with its
@@ -282,7 +287,7 @@ A pin bump that brings upstream's own wake order retires the pack's
 that changes a formula, step prompt, check, worker role or a program a step or
 gate runs also opens the route audit described in
 [ADR 0024](adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md);
-the `pin` order opens it itself.
+the city's `pin` order opens it itself.
 
 ### The weekly rebase
 
@@ -577,14 +582,12 @@ commit is the merged commit (`unknown` is a build that does not know its commit,
 and the pin treats it as differing). Run it from `/run/current-system/sw/bin`,
 the build the pin reads. Then confirm the city runs the new pack: once the
 `pin` order has moved the pin, `packs.lock` names the merged commit or a later
-head, and the order is listed once in `gc --city <city> order list`. Run `gc
-weforge-method pin --check` from the city: it prints `level:` when the pin, the
+head, and the order is listed once in `gc --city <city> order list`. Run
+`weforge-pin --check --city <city>`: it prints `level:` when the pin, the
 head and the installed programs agree, and names the one that is behind when
-they do not. `gc doctor --check weforge-method:pin-level` and `gc doctor
---check weforge-method:left-behind` are the two checks of the city's state:
-the first warns while the pin or the programs are behind, the second is an error
-while `gc weforge-method close sweep` would remove something merged work left, and
-warns for what the sweep only lists.
+they do not. `gc doctor --check weforge-method:left-behind` is a check of the
+city's state: an error while `gc weforge-method close sweep` would remove
+something merged work left, and a warning for what the sweep only lists.
 
 Run `gc weforge-method derive --help` from the city: it must print the
 [derive command's help](../commands/derive/help.md). This checks that the pack

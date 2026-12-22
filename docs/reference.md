@@ -251,25 +251,24 @@ It writes the proposal, the repository and the time where the bead holds no
 record, adds the head, and changes nothing else, so a second run writes nothing.
 The [command's help](../commands/wait/help.md) holds the details and exit codes.
 
-The city's pin follows the pack by itself ([ADR
+A city still pinned through `packs.lock` has its pin follow the pack by itself
+([ADR
 0031](adr/0031-the-city-s-pin-follows-the-pack-by-an-order-and-never-names-a-pack-whose-programs-are-not-installed.md)).
-The `pin` order runs `weforge-pin` every ten minutes: when the programs
-installed on Babbie are the head of the default branch's, it moves the pin in
-`packs.lock` to the head, in a scratch copy of the city that installs, lints and
-checks the new pin before the move is proposed and merged through
-`weforge-forge`. When the programs differ, it waits and keeps one task labelled
-`weforge-pin` in the city's scope; when a check fails, the pin stays where it
-was and a task records that. A proposal of the move that the default branch has
-moved past is made again, and one the forge refuses for good is recorded in a
-task and not merged again. A move that
-changes a formula, a prompt, a check, the worker role or a program a step or
-gate runs opens a `route-audit` task first. `gc weforge-method pin
-[--check]` shows why the pin is where it is ([help](../commands/pin/help.md)).
-`gc doctor` runs two checks of the city's state: `weforge-method:pin-level`
-warns when the pin, the head or the installed programs are behind, and
-`weforge-method:left-behind` reports what merged work left, by the sweep's dry
-run. The [delivery procedure](delivery.md) says what the Mayor does when the
-pin waits.
+The pack ships no order, command or check of it: such a city runs `weforge-pin`
+from an order of its own, and the installed factory leaves the program out.
+When the programs installed on Babbie are the head of the default branch's, it
+moves the pin in `packs.lock` to the head, in a scratch copy of the city that
+installs, lints and checks the new pin before the move is proposed and merged
+through `weforge-forge`. When the programs differ, it waits and keeps one task
+labelled `weforge-pin` in the city's scope; when a check fails, the pin stays
+where it was and a task records that. A proposal of the move that the default
+branch has moved past is made again, and one the forge refuses for good is
+recorded in a task and not merged again. A move that changes a formula, a
+prompt, a check, the worker role or a program a step or gate runs opens a
+`route-audit` task first. `weforge-pin --check --city <city>` shows why the pin
+is where it is. `gc doctor` runs `weforge-method:left-behind`, which reports
+what merged work left, by the sweep's dry run. The [delivery
+procedure](delivery.md) says what the Mayor does when the pin waits.
 
 The operator's conversation with the city runs through the liaison, a standing
 session that talks with the operator and carries their intent to the Mayor, so

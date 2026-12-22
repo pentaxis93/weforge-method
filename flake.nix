@@ -117,11 +117,23 @@
         doCheck = false;
         installPhase = "touch $out";
       };
+      factory = pkgs.callPackage ./nix/factory.nix {
+        source = ./.;
+        inherit tools packs version;
+        inherit (city) template defaults;
+        programs = package;
+        revision = self.rev or "unknown";
+        gascity = gascity.gc;
+        gascityPacks = gascity-packs;
+      };
     in
     {
       packages.${system} =
         {
-          default = package;
+          # What an account installs, and the programs alone, which a city that
+          # follows the pack by its pin still takes.
+          inherit factory;
+          default = factory;
           weforge-method = package;
           gc-unwrapped = gascity.gc;
           gascity-go = gascity.go;
@@ -134,7 +146,7 @@
         }
         // tools;
       checks.${system} = {
-        programs = self.packages.${system}.default.overrideAttrs (_: {
+        programs = self.packages.${system}.weforge-method.overrideAttrs (_: {
           doCheck = true;
           GASCITY_PACKS_SRC = gascity-packs;
           GASCITY_SRC = gascity.gc.src;
@@ -202,6 +214,19 @@
             bash "$packs/gascity/assets/scripts/checks/build-artifact-valid.sh"
           touch "$out"
         '';
+        # The installed factory's layout, and every check it ships started as Gas
+        # City starts a step's check.
+        factory =
+          pkgs.runCommand "weforge-factory-check" { nativeBuildInputs = [ pkgs.systemd ]; }
+            ''
+              ${tools.python}/bin/python3 ${./nix/factory-check.py} \
+                ${factory} ${package} ${version} ${self.rev or "unknown"} \
+                ${./factory/weforge-factory.service.in} \
+                ${./factory/weforge-supervisor.in} \
+                ${./docs/superpowers/builds/factory-definition-flake/requirements.md} \
+                ${pkgs.runtimeShell} "$TMPDIR/factory"
+              touch "$out"
+            '';
         # Each copy of the template makes a city that lints, loads WeForge's
         # defaults and takes its owner's overrides.
         template = pkgs.runCommand "weforge-template-check" { } ''

@@ -13,7 +13,8 @@ an earlier endpoint, such as "merged, no delivery".
 
 The project's instructions name the practice that reviews a change and the
 practice that handles review findings. On Radicle, forge operations follow the
-[weforge-method.radicle](../radicle/SKILL.md) skill.
+[weforge-method.radicle](../radicle/SKILL.md) skill, whose "Words from outside"
+applies before anything of a patch is checked out or run.
 
 Work in the patch's worktree. Work is done in worktrees, so the main checkout,
 shared with other sessions, holds no work in progress; after the merge, ship

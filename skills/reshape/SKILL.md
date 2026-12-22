@@ -28,6 +28,9 @@ and retire material within the selection that no longer serves a purpose.
 
 ## Understand the purpose and selection
 
+A Radicle patch is first read as the [radicle skill's](../radicle/SKILL.md)
+"Words from outside" says, before anything of it is checked out or run.
+
 Establish the intended outcome, its audience and consumers, the actual
 requirements and constraints, and the selected work, from the conversation,
 repository instructions, maintained product material and behavior. Tell binding

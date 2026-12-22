@@ -3044,7 +3044,7 @@ holds its part's tasks in plan order; the Mayor makes it at the sling.
 | 5 | part 4 merged |
 | 6 | part 5 merged |
 | 7 | part 6 merged; part 5's account check passed |
-| 8 | part 7 done; a seam; the operator's word that their decision of 2026-12-20 on Babbie's programs lasts until the cutover, which the liaison brings to them (`merged-is-running`, For the operator, 1) |
+| 8 | part 7 done; for the cutover, a seam and the operator's word that their decision of 2026-12-20 on Babbie's programs lasts until it, which the liaison brings to them (`merged-is-running`, For the operator, 1) |
 | 9 | part 8's cutover read |
 | 10 | part 9 merged |
 | The deploy of parts 9 and 10 | parts 9 and 10 merged; by the restart deploy, also its mended confirmation deployed (Left to the Mayor) |
@@ -3102,6 +3102,13 @@ The old plan's open parts and tasks, in every scope, were closed by this
 plan's session with the reason that the amendment of 2026-11-16 replaced
 them, and their `weforge.plan.part` was unset, so that a part of this plan
 is the only one `derive` finds by its number.
+
+Parts 18 to 20, the task of the first delivery that holds part 5, and the task
+of the operator's word were made on 2026-12-22 by `merged-is-running`'s hand,
+in the same form. Parts 18 and 19 block that delivery, and the operator's word
+blocks Task 8.3. That the delivery also waits on part 5, and part 20 on the
+deploy of parts 9 and 10, lies across two scopes and stands in their
+descriptions.
 
 | Part or task | Scope | Bead |
 | --- | --- | --- |
@@ -3167,6 +3174,14 @@ is the only one `derive` finds by its number.
 | Task 16.1 | the city | wf-akhz.17.1 |
 | Part 17 | the city | wf-akhz.18 |
 | Task 17.1 | the city | wf-akhz.18.1 |
+| Part 18 | the city | wf-akhz.21 |
+| Task 18.1 | the city | wf-akhz.21.1 |
+| Part 19 | the city | wf-akhz.22 |
+| Task 19.1 | the city | wf-akhz.22.1 |
+| The first delivery of a commit that holds part 5 | the city | wf-akhz.23 |
+| The operator's word before the cutover | the city | wf-akhz.24 |
+| Part 20 | weforge-method | wm-5k3dri |
+| Task 20.1 | weforge-method | wm-5k3dri.1 |
 
 ## The spec's completion condition, mapped
 

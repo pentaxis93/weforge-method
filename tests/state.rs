@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
-use weforge_method::state::{adopt, city_dir};
+use weforge_method::state::{adopt, city_dir, evidence_dir};
 
 fn write_at(path: &Path, text: &str, age: u64) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -24,6 +24,14 @@ fn the_state_directory_is_gas_city_s_for_the_pack() {
     assert_eq!(
         city_dir(Path::new("/srv/city")),
         Path::new("/srv/city/.gc/runtime/packs/weforge-method")
+    );
+}
+
+#[test]
+fn a_build_s_evidence_has_a_directory_by_its_slug_and_helper_root() {
+    assert_eq!(
+        evidence_dir(Path::new("/srv/city"), "loop-in-city", "hq-a1"),
+        Path::new("/srv/city/.gc/runtime/packs/weforge-method/evidence/loop-in-city/publish-hq-a1")
     );
 }
 

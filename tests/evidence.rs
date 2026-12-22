@@ -3,11 +3,12 @@ mod support;
 
 use std::fs;
 use std::os::unix::fs::symlink;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use serde_json::{Map, Value, json};
 use support::Harness;
+use weforge_method::state::evidence_dir;
 
 struct Case {
     h: Harness,
@@ -24,7 +25,9 @@ impl Case {
         h.link("gc");
         let city = h.root.path().join("city");
         fs::create_dir(&city).unwrap();
-        let file = h.root.path().join("evidence with spaces.md");
+        let directory = evidence_dir(&city, "loop-in-city", "hq-build");
+        fs::create_dir_all(&directory).unwrap();
+        let file = directory.join("evidence with spaces.md");
         fs::write(&file, text).unwrap();
         let root = json!({"metadata": {"weforge.publish.evidence_path": file}});
         Self {
@@ -277,57 +280,119 @@ fn the_shim_finds_the_checker_by_name_and_passes_the_iteration() {
 }
 
 /// A part made by `gc weforge-method derive` may carry an artifact root in the
-/// rig's checkout; its evidence is written to the helper's scratch directory.
+/// rig's checkout; its evidence is written to the pack's evidence directory.
 fn derive_made(case: &mut Case, evidence: PathBuf) {
     let rig = case.h.root.path().join("rig");
     let artifact_root = rig.join("docs/superpowers/builds/loop-in-city-5");
     fs::create_dir_all(rig.join(".git")).unwrap();
     fs::create_dir_all(&artifact_root).unwrap();
+    record(case, evidence);
+    case.root["metadata"]["weforge.publish.artifact_root"] = json!(artifact_root);
+}
+
+/// Write a clean evidence file at `evidence` and record it on the helper root.
+fn record(case: &mut Case, evidence: PathBuf) {
     fs::create_dir_all(evidence.parent().unwrap()).unwrap();
     fs::write(&evidence, "# loop-in-city\n").unwrap();
-    case.root = json!({"metadata": {
-        "weforge.publish.artifact_root": artifact_root,
-        "weforge.publish.evidence_path": evidence,
-    }});
+    case.root = json!({"metadata": {"weforge.publish.evidence_path": evidence}});
+}
+
+/// The place a city's evidence lies, spelled out as the publish step writes it.
+fn place(city: &Path) -> PathBuf {
+    city.join(".gc/runtime/packs/weforge-method/evidence")
+}
+
+fn refused(case: &Case) {
+    let output = case.run(&["--bead", "wm-step"]);
+    status(&output, 2);
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let named = format!("{}/", place(&case.city).display());
+    assert!(stderr.contains(&named), "{stderr}");
 }
 
 #[test]
 fn a_derive_made_parts_publish_gets_an_evidence_path_outside_its_checkout() {
     let mut case = Case::new("unused");
-    let scratch = case
-        .h
-        .root
-        .path()
-        .join("scratch/loop-in-city/publish-hq-build/evidence.md");
-    derive_made(&mut case, scratch);
+    let evidence = place(&case.city).join("loop-in-city/publish-hq-build/evidence.md");
+    derive_made(&mut case, evidence);
     status(&case.run(&["--bead", "wm-step"]), 0);
 }
 
 #[test]
-fn evidence_recorded_in_a_checkout_or_worktree_is_refused() {
+fn evidence_outside_the_pack_s_evidence_directory_is_refused() {
+    let mut case = Case::new("unused");
+    let root = case.h.root.path().to_path_buf();
+    let state = case.city.join(".gc/runtime/packs/weforge-method");
+    for outside in [
+        root.join("scratch/loop-in-city/publish-hq-build/evidence.md"),
+        root.join("rig/docs/superpowers/builds/loop-in-city-5/evidence.md"),
+        case.city.join("evidence.md"),
+        state.join("evidence.md"),
+        state.join("evidence-old/loop-in-city/evidence.md"),
+        place(&root.join("another-city")).join("loop-in-city/publish-hq-build/evidence.md"),
+    ] {
+        record(&mut case, outside);
+        refused(&case);
+    }
+    // A climb back out of the directory is judged where it arrives.
+    record(&mut case, state.join("climbed.md"));
+    case.root["metadata"]["weforge.publish.evidence_path"] =
+        json!(place(&case.city).join("../climbed.md"));
+    refused(&case);
+}
+
+#[test]
+fn evidence_outside_is_refused_before_the_city_has_an_evidence_directory() {
+    let mut case = Case::new("unused");
+    fs::remove_dir_all(place(&case.city)).unwrap();
+    let outside = case.h.root.path().join("evidence.md");
+    record(&mut case, outside);
+    refused(&case);
+}
+
+#[test]
+fn a_path_linked_out_of_the_evidence_directory_is_refused() {
     let mut case = Case::new("unused");
     let inside = case
         .h
         .root
         .path()
-        .join("rig/docs/superpowers/builds/loop-in-city-5/evidence.md");
-    derive_made(&mut case, inside);
-    let output = case.run(&["--bead", "wm-step"]);
-    status(&output, 2);
-    assert!(
-        String::from_utf8_lossy(&output.stderr).contains("lies in a checkout"),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    // A delivery worktree marks itself with a .git file, not a directory.
+        .join("rig/docs/superpowers/builds/loop-in-city-5");
+    fs::create_dir_all(&inside).unwrap();
+    let linked = place(&case.city).join("linked");
+    symlink(&inside, &linked).unwrap();
+    derive_made(&mut case, linked.join("evidence.md"));
+    refused(&case);
+}
+
+#[test]
+fn evidence_in_it_passes() {
     let mut case = Case::new("unused");
-    let worktree = case.h.root.path().join("publish-hq-build");
-    fs::create_dir_all(&worktree).unwrap();
-    fs::write(worktree.join(".git"), "gitdir: elsewhere\n").unwrap();
-    derive_made(&mut case, worktree.join("evidence.md"));
-    let output = case.run(&["--bead", "wm-step"]);
-    status(&output, 2);
-    assert!(String::from_utf8_lossy(&output.stderr).contains("lies in a checkout"));
+    // A city may be a checkout of its own, which holds its runtime directory.
+    fs::create_dir(case.city.join(".git")).unwrap();
+    let evidence = place(&case.city).join("loop-in-city/publish-hq-build/evidence.md");
+    record(&mut case, evidence);
+    status(&case.run(&["--bead", "wm-step"]), 0);
+    // The place is read from the city the check is given.
+    let output = case
+        .command()
+        .env("GC_CITY", "/wrong-city")
+        .args(["--bead", "wm-step", "--city", case.city.to_str().unwrap()])
+        .output()
+        .unwrap();
+    status(&output, 0);
+}
+
+#[test]
+fn evidence_passes_where_the_city_s_runtime_directory_is_a_link() {
+    let mut case = Case::new("unused");
+    let elsewhere = case.h.root.path().join("elsewhere");
+    fs::rename(case.city.join(".gc/runtime"), &elsewhere).unwrap();
+    symlink(&elsewhere, case.city.join(".gc/runtime")).unwrap();
+    let evidence = place(&case.city).join("loop-in-city/publish-hq-build/evidence.md");
+    record(&mut case, evidence);
+    status(&case.run(&["--bead", "wm-step"]), 0);
 }
 
 #[test]
@@ -338,24 +403,18 @@ fn a_relative_evidence_path_is_refused() {
     let output = case.run(&["--bead", "wm-step"]);
     status(&output, 2);
     assert!(String::from_utf8_lossy(&output.stderr).contains("absolute"));
+    refused(&case);
 }
 
 #[test]
-fn a_scratch_path_linked_into_a_checkout_is_refused() {
-    let mut case = Case::new("unused");
-    let scratch = case.h.root.path().join("scratch/loop-in-city");
-    fs::create_dir_all(scratch.parent().unwrap()).unwrap();
-    let inside = case
-        .h
-        .root
-        .path()
-        .join("rig/docs/superpowers/builds/loop-in-city-5");
-    fs::create_dir_all(&inside).unwrap();
-    symlink(&inside, &scratch).unwrap();
-    derive_made(&mut case, scratch.join("evidence.md"));
-    let output = case.run(&["--bead", "wm-step"]);
-    status(&output, 2);
-    assert!(String::from_utf8_lossy(&output.stderr).contains("lies in a checkout"));
+fn a_file_named_on_the_command_line_is_checked_wherever_it_lies() {
+    // Committed evidence is checked by hand, in a checkout.
+    let case = Case::new("unused");
+    let file = case.h.root.path().join("committed.md");
+    fs::write(&file, "wm-a1\n").unwrap();
+    let output = case.run(&["committed.md"]);
+    status(&output, 1);
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "1: wm-a1\n");
 }
 
 /// A delivery tree holding the files a change commits, beside the evidence.

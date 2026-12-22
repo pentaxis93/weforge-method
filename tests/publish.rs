@@ -210,10 +210,25 @@ fn the_evidence_prompt_names_its_record_and_repair() {
         "in place",
         "delivery worktree",
         "checkout",
-        "/var/mnt/scratch/<slug>/publish-<helper root id>/evidence.md",
+        "evidence/<slug>/publish-<helper root id>/evidence.md",
         "gc weforge-method derive",
     ] {
         assert!(text.contains(rule), "{rule}");
+    }
+}
+
+#[test]
+fn write_evidence_names_the_pack_s_state_directory_and_no_machine_s_path() {
+    let text = prompt("publish/write-evidence.md");
+    for rule in [
+        "`<city>/.gc/runtime/packs/weforge-method/evidence/<slug>/publish-<helper root id>/evidence.md`",
+        "`$GC_CITY`",
+        "making the directory when it is absent",
+    ] {
+        assert!(text.contains(rule), "{rule}");
+    }
+    for machine in ["/var/", "/mnt/", "/home/", "/tmp/", "scratch"] {
+        assert!(!text.contains(machine), "{machine}");
     }
 }
 
@@ -260,7 +275,8 @@ fn a_derive_made_parts_evidence_never_goes_under_its_artifact_root() {
     assert!(!text.contains("<artifact_root>/evidence.md"));
     assert!(!text.contains("under the recorded artifact root"));
     let propose = prompt("publish/propose.md");
-    assert!(propose.contains("the helper's scratch directory"));
+    assert!(propose.contains("the pack's evidence directory"));
+    assert!(!propose.contains("scratch"));
     assert!(propose.contains("outside the checkout and delivery worktree"));
 }
 

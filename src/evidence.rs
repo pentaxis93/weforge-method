@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use regex::Regex;
 use serde_json::Value;
 
-use crate::process;
+use crate::{process, state};
 
 type Env = HashMap<OsString, OsString>;
 
@@ -76,7 +76,7 @@ fn check(
                 &root["metadata"],
                 "weforge.publish.evidence_path",
             )?);
-            outside_checkouts(&file)?;
+            in_evidence_root(&gc.city, &file)?;
             file
         }
     };
@@ -163,29 +163,28 @@ fn resolves(tree: &Path, target: &str) -> bool {
         .exists()
 }
 
-/// The recorded evidence must lie outside every checkout and worktree, where
-/// a build's own tree can neither hold it nor take it into a commit.
-fn outside_checkouts(file: &Path) -> Result<(), String> {
-    if !file.is_absolute() {
-        return Err(format!(
-            "weforge.publish.evidence_path must be absolute: {}",
+/// The recorded evidence must lie under the city's evidence directory, where
+/// publish writes it, so that no build's own tree holds it or takes it into a
+/// commit. The city itself may be a checkout, so the place is what is judged.
+fn in_evidence_root(city: &Path, file: &Path) -> Result<(), String> {
+    let place = state::evidence_root(city);
+    let refusal = || {
+        format!(
+            "weforge.publish.evidence_path must be an absolute path under {}/: {}",
+            place.display(),
             file.display()
-        ));
+        )
+    };
+    if !file.is_absolute() {
+        return Err(refusal());
     }
-    // Resolve links first, so that a scratch directory linked into a
-    // checkout is judged where its files actually land.
+    // Resolve links on both sides, so that a path is judged where its file
+    // actually lands.
     let resolved =
         fs::canonicalize(file).map_err(|error| format!("{}: {error}", file.display()))?;
-    match resolved
-        .ancestors()
-        .skip(1)
-        .find(|dir| dir.join(".git").exists())
-    {
-        Some(tree) => Err(format!(
-            "weforge.publish.evidence_path lies in a checkout at {}; write it under the helper's scratch directory",
-            tree.display()
-        )),
-        None => Ok(()),
+    match fs::canonicalize(&place) {
+        Ok(root) if resolved.starts_with(&root) => Ok(()),
+        _ => Err(refusal()),
     }
 }
 

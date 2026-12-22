@@ -5,10 +5,11 @@ report the helper was launched with, and the helper root's
 `weforge.publish.slug`, recorded by preflight. Missing or ambiguous input
 refuses the attempt naming the missing key; never invent a report or slug.
 
-Write `/var/mnt/scratch/<slug>/publish-<helper root id>/evidence.md`, in the
-helper's scratch directory, making the directory when it is absent, as the
-final report's text with its YAML front matter and its trace removed,
-including any trace section in the body.
+Write
+`<city>/.gc/runtime/packs/weforge-method/evidence/<slug>/publish-<helper root id>/evidence.md`,
+where `<city>` is the city's root, `$GC_CITY`, making the directory when it is
+absent, as the final report's text with its YAML front matter and its trace
+removed, including any trace section in the body.
 Keep the report's substantive account, verification, risks and rollback notes.
 Name the change by its slug. Remove every store ID: the build root, convoy,
 part, tasks, beads and sessions are named by what they are, never by their IDs.
@@ -29,7 +30,8 @@ checkout. Never write the evidence into the artifact root, the delivery
 worktree or the checkout. Record
 `weforge.publish.evidence_path=<that absolute path>` on this helper root.
 The exec gate runs `weforge-evidence-check --bead <step>`: it refuses a path
-that is not absolute or that lies in a checkout or worktree, and reports every
+that is not absolute or not under
+`<city>/.gc/runtime/packs/weforge-method/evidence/`, and reports every
 remaining store ID with its line number; it discovers prefixes from every
 scope of this city, including the city itself.
 

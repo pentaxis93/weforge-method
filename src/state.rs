@@ -15,6 +15,19 @@ pub fn city_dir(city: &Path) -> PathBuf {
     city.join(".gc/runtime/packs/weforge-method")
 }
 
+/// The directory in `city` under which every build's evidence lies.
+pub fn evidence_root(city: &Path) -> PathBuf {
+    city_dir(city).join("evidence")
+}
+
+/// Where the publish helper with root `helper_root` writes the evidence of the
+/// change named `slug`.
+pub fn evidence_dir(city: &Path, slug: &str, helper_root: &str) -> PathBuf {
+    evidence_root(city)
+        .join(slug)
+        .join(format!("publish-{helper_root}"))
+}
+
 /// Bring `file` into the city's directory from the directory an earlier pin
 /// gave the pack, once: when the city's directory has no such file, the newest
 /// copy among the hash-named directories beside it is copied in. A program

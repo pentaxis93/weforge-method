@@ -73,6 +73,7 @@
           pkgs.curl
           pkgs.git
           pkgs.jq
+          pkgs.openssl
           tools.python
           tools.gc
           beads.bd

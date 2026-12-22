@@ -47,8 +47,9 @@ through merge and delivery.
   `weforge-close`, `weforge-channel`, `weforge-watchdog`, `weforge-wake`,
   `weforge-derive`, `weforge-evidence-check`, `weforge-capacity`, `weforge-pin`,
   `weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
-  `weforge-benchmark`, `weforge-city-move`, `weforge-packet`, and `weforge-item`.
-  The flake's `weforge-method` package installs all twenty-two programs, and
+  `weforge-benchmark`, `weforge-city-move`, `weforge-packet`, `weforge-item`,
+  `weforge-settings` and `weforge-github-token`.
+  The flake's `weforge-method` package installs all twenty-four programs, and
   `nix flake check` tests them. The pack calls them by name on `PATH`.
 - Packets: `gc weforge-method packet` (`weforge-packet`) cuts the packet a design
   or a morning formulation starts from, outside the liaison's own context. It

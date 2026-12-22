@@ -48,8 +48,8 @@ A caller passes a repository's path and works the same way on either forge.
 What differs between the forges is inside an adapter, and a new verb is built
 in each.
 
-A machine on which a factory works on GitHub needs `gh`, the minter with its
-timer and the settings, which the host declares. The key is read by the minter's
+A machine on which a factory works on GitHub needs `gh`, `curl`, the minter with
+its timer and the settings, which the host declares. The key is read by the minter's
 account alone; where the workers' account can become administrator, it can read
 the key.
 

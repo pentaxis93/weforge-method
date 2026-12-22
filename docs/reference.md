@@ -92,9 +92,10 @@ The pack's programs are written in Rust, as weforge-commons' ADR 0014
 `weforge-close`, `weforge-channel`, `weforge-watchdog`, `weforge-wake`,
 `weforge-derive`, `weforge-evidence-check`, `weforge-capacity`, `weforge-pin`,
 `weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
-`weforge-benchmark`, `weforge-city-move`, `weforge-packet`, `weforge-item` and
-`weforge-settings`, twenty-three programs built from the crate at the repository
-root. The flake's package `weforge-method` installs all twenty-three. Its `postInstall` removes
+`weforge-benchmark`, `weforge-city-move`, `weforge-packet`, `weforge-item`,
+`weforge-settings` and `weforge-github-token`,
+twenty-four programs built from the crate at the repository root. The flake's
+package `weforge-method` installs all twenty-four. Its `postInstall` removes
 only the test double, so a program the crate declares needs no change to the
 flake. `nix flake check` builds the crate and runs all
 its tests. A plain `cargo test` skips those that need `bd` and Dolt as ignored,
@@ -126,7 +127,8 @@ the default branch: on Radicle the node's, without the patches' heads, and on
 GitHub those the App made. There are two adapters. Radicle's serves every verb.
 GitHub's acts as the factory's App, from the settings
 `.config/weforge/github.toml` under the running account's home and the token
-`weforge-github-token` leaves, and does not yet serve `comments`, `comment`,
+`weforge-github-token` leaves (its own calls with the App's JWT are by `curl`,
+which the minter's unit and account need), and does not yet serve `comments`, `comment`,
 `review`, `reviews` or `default-branch --owner`.
 
 The pack's `do-work` formula is the gascity pack's with its `prepare-worktree`
@@ -707,7 +709,7 @@ migration command:
 
 The environment installs the programs, and the city imports the pack.
 pentaxis93-nix-config takes this repository's flake as its `weforge-method`
-input and installs the package `weforge-method`, which puts all twenty-three programs
+input and installs the package `weforge-method`, which puts all twenty-four programs
 on Babbie's system `PATH`. The city pins the pack in `pack.toml` and
 `packs.lock` as above. weforge-method is public and registered with
 seed.weforge.build.

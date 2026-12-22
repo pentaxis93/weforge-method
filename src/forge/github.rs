@@ -105,7 +105,7 @@ impl<'a> Request<'a> {
         }
     }
 
-    fn args(&self) -> Vec<String> {
+    pub(crate) fn args(&self) -> Vec<String> {
         let mut args: Vec<String> = ["api", "-X", self.method, &self.path]
             .map(String::from)
             .to_vec();

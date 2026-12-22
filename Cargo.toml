@@ -92,6 +92,10 @@ name = "weforge-benchmark"
 path = "src/bin/benchmark.rs"
 
 [[bin]]
+name = "weforge-github-token"
+path = "src/bin/github_token.rs"
+
+[[bin]]
 name = "weforge-test-double"
 path = "src/bin/test_double.rs"
 

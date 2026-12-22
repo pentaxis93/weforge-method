@@ -17,7 +17,7 @@ use serde_json::Value;
 
 use crate::process::CommandError;
 
-mod github;
+pub(crate) mod github;
 pub mod project;
 mod radicle;
 

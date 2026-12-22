@@ -394,7 +394,11 @@ rest on them.
 26. **How a JWT is signed.** By the host's `openssl dgst -sha256 -sign <key
     path>`, the signing input on its standard input. The flake's check and
     weforge-infra's module put `openssl` on the programs' path; no crate is
-    added.
+    added. Amended 2026-12-22: GitHub takes a JWT only as `Authorization:
+    Bearer`, which `gh` does not send, so every call made with the App's JWT
+    (the token, `GET app`, the installation) is `curl --config -`, the header on
+    its standard input, and calls with the installation token stay with `gh`;
+    the minter's unit and account need `curl`.
 27. **What the double shows of a secret.** In answers mode the double gains, by
     Task 4.2, an `auth` object in its log for `gh`, `git`, `curl` and
     `openssl`: whether `GH_TOKEN` equals the variable `STUB_TOKEN`, the names
@@ -1212,8 +1216,9 @@ beside an installation, exit 1.
 
 The JWT reaches GitHub in the request's header, given to the HTTP call by its
 environment, a file of the minter's own or a pipe, never by an argument. The
-call is `gh api` with the JWT as `GH_TOKEN`, in Decision 3's environment, and
-the signing is Decision 26's; no token, JWT or key is on any command line. It
+call is `curl --config -`, the JWT in a header on its standard input (Decision
+26 as amended on 2026-12-22), and the signing is Decision 26's; no token, JWT
+or key is on any command line. It
 prints the expiry alone on success, and on failure GitHub's message without the
 request. `src/github_token.rs` gives the registration the JWT and the minting
 as functions.

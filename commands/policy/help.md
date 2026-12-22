@@ -41,7 +41,10 @@ and prints the rest.
 
 A role that matches two or more agents of one scope, a rig or the city, is
 refused: `show` names the kind, the role and the agents, and prints no table.
-The same name in two scopes is two agents.
+The one exception is an agent named exactly as the role, which takes it over
+the others, as a city's own `mayor` does beside the pack's
+`weforge-method.mayor`; both then start at the role's kind. The same name in
+two scopes is two agents.
 
 ## Resolve
 

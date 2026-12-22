@@ -533,10 +533,22 @@ fn listed<'a>(value: &'a Value, field: &str) -> Option<&'a [Value]> {
 /// Whether the Mayor's session is down: `None` when it is active, else what
 /// stands in its place.
 fn session(sessions: &[Value]) -> Option<String> {
-    let mayors: Vec<&Value> = sessions
+    // By the alias first: a session another agent's template names is the
+    // Mayor's only where none holds the alias.
+    let mut mayors: Vec<&Value> = sessions
         .iter()
-        .filter(|session| session["template"] == "mayor")
+        .filter(|session| session["alias"] == "mayor")
         .collect();
+    if mayors.is_empty() {
+        mayors = sessions
+            .iter()
+            .filter(|session| {
+                session["template"]
+                    .as_str()
+                    .is_some_and(crate::standing::is_mayor_template)
+            })
+            .collect();
+    }
     if mayors
         .iter()
         .any(|session| session["state"] == "active" && session["closed"] != true)

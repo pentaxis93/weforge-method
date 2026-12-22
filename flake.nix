@@ -132,6 +132,7 @@
         programs = self.packages.${system}.default.overrideAttrs (_: {
           doCheck = true;
           GASCITY_PACKS_SRC = gascity-packs;
+          GASCITY_SRC = gascity.gc.src;
         });
         inherit lint;
         python-bound = pkgs.runCommand "weforge-python-bound" { } ''

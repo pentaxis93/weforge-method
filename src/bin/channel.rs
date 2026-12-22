@@ -60,8 +60,9 @@ enum Command {
     Escalate(Box<Escalate>),
     /// Serve the Mayor's `escalate` tool over MCP on standard input and output.
     ///
-    /// The Mayor's session loads it from the city's .mcp.json. The tool is
-    /// given only to a session whose GC_TEMPLATE is `mayor`; the city is
+    /// The Mayor's session loads it from the pack's declaration for the Mayor's
+    /// agent. The tool is given only to a session whose GC_ALIAS is `mayor`, or
+    /// whose GC_TEMPLATE is `mayor` or ends `.mayor`; the city is
     /// GC_CITY, and WEFORGE_CHANNEL_ESCALATION_PING, or else weforge.toml,
     /// names the file that holds the ping URL, which is never printed. Nothing but JSON-RPC goes to
     /// standard output.

@@ -1,0 +1,3 @@
+description = "Coordinates the city's work: plans it, charges its sessions, delivers it and answers for it to the operator"
+scope = "city"
+work_dir = ".gc/agents/mayor"

@@ -1,5 +1,5 @@
-//! The gascity-packs files this repository copies are pinned by digest: each
-//! copy substitutes one string, appends one paragraph, or both, as its record
+//! The upstream files this repository copies are pinned by digest: each copy
+//! substitutes strings, prepends or appends one text, or both, as its record
 //! names. Undoing those changes gives bytes whose SHA-256 the record holds. A formula
 //! copy opens with a header naming the commit; a prompt copy has none, since a
 //! Markdown prompt's `#` line is a heading.
@@ -13,8 +13,11 @@ use toml::Table;
 
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 
-/// The records, each relative to the repository's root.
+/// The records of gascity-packs copies, each relative to the repository's root.
 const RECORDS: [&str; 2] = ["upstream.toml", "methodologies/superpowers/upstream.toml"];
+
+/// The record of the copy of Gas City's own Mayor template.
+const GASCITY_RECORD: &str = "upstream-gascity.toml";
 
 fn root() -> PathBuf {
     PathBuf::from(ROOT)
@@ -100,8 +103,17 @@ fn check_copy(dir: &Path, commit: &str, copy: &Table) -> Result<(), String> {
         fields.push(field);
     }
     let [upstream_text, copy_text, appended_text] = [&fields[0], &fields[1], &fields[2]];
+    let prepended_text = match copy.get("prepended_text") {
+        None => None,
+        Some(value) => Some(
+            value
+                .as_str()
+                .filter(|text| !text.trim().is_empty())
+                .ok_or_else(|| format!("{path}: prepended_text must be a non-empty string"))?,
+        ),
+    };
     if upstream_text.is_some() != copy_text.is_some()
-        || (upstream_text.is_none() && appended_text.is_none())
+        || (upstream_text.is_none() && appended_text.is_none() && prepended_text.is_none())
         || upstream_text.as_ref().map(Vec::len) != copy_text.as_ref().map(Vec::len)
     {
         return Err(format!(
@@ -132,6 +144,15 @@ fn check_copy(dir: &Path, commit: &str, copy: &Table) -> Result<(), String> {
             .ok_or_else(|| format!("{path}: the body does not end with appended_text"))?
     } else {
         body
+    };
+    let body = match prepended_text {
+        Some(prepended) => body
+            .strip_prefix(prepended)
+            .filter(|rest| !rest.contains(prepended))
+            .ok_or_else(|| {
+                format!("{path}: the body does not open with exactly one prepended_text")
+            })?,
+        None => body,
     };
     let mut undone = body.to_string();
     if let (Some(upstream), Some(copied)) = (upstream_text, copy_text) {
@@ -318,6 +339,52 @@ fn a_prompt_copy_with_one_byte_changed_is_refused() {
         fs::write(&target, changed).unwrap();
         let error = check_copy(dir.path(), commit, copy).expect_err("the digest check accepted it");
         assert!(error.contains("not the record's digest"), "{error}");
+    }
+}
+
+fn gascity_record() -> Table {
+    fs::read_to_string(root().join(GASCITY_RECORD))
+        .unwrap_or_else(|_| panic!("{GASCITY_RECORD} is missing"))
+        .parse()
+        .unwrap_or_else(|e| panic!("{GASCITY_RECORD}: {e}"))
+}
+
+#[test]
+fn the_mayor_s_prompt_undoes_to_gas_city_s_template() {
+    let data = gascity_record();
+    let upstream = data["upstream"].as_table().expect("an [upstream] table");
+    assert_eq!(string(upstream, "name"), "gascity");
+    let tag = string(upstream, "tag");
+    let entries = copies(&data);
+    assert_eq!(entries.len(), 1);
+    assert_eq!(
+        string(entries[0], "path"),
+        "agents/mayor/prompt.template.md"
+    );
+    assert_eq!(
+        string(entries[0], "upstream_path"),
+        "cmd/gc/prompts/mayor.md"
+    );
+    assert!(tag.starts_with('v'), "{tag} is not a release's tag");
+    check_copy(&root(), tag, entries[0]).unwrap_or_else(|e| panic!("{e}"));
+}
+
+#[test]
+fn the_recorded_digest_is_gas_city_s_own_file() {
+    let Some(source) = std::env::var_os("GASCITY_SRC") else {
+        eprintln!("factory-definition: GASCITY_SRC is unset; skipping Gas City's source");
+        return;
+    };
+    let data = gascity_record();
+    for copy in copies(&data) {
+        let path = PathBuf::from(&source).join(string(copy, "upstream_path"));
+        let bytes = fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        assert_eq!(
+            sha256(&bytes),
+            string(copy, "sha256"),
+            "{} differs from its recorded upstream digest",
+            path.display()
+        );
     }
 }
 

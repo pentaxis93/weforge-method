@@ -1,0 +1,96 @@
+# The copy of Gas City's Mayor template that agents/mayor/prompt.template.md
+# carries, which shadows Gas City's own. tests/upstream.rs undoes the changes
+# named here and compares the digest, and holds that digest to Gas City's
+# source where GASCITY_SRC names it.
+[upstream]
+name = "gascity"
+source = "https://github.com/gastownhall/gascity"
+tag = "v1.5.1"
+
+[[copies]]
+path = "agents/mayor/prompt.template.md"
+upstream_path = "cmd/gc/prompts/mayor.md"
+sha256 = "4be4ded3e6da6fa4b6cd5ead3ea3a9cb4518c2038597d254e34e5db80ef601b0"
+# The charter's slot and its comment, above the copy.
+prepended_text = '''
+{{- with templateFirst . "mayor-charter" }}{{ . }}{{ "\n\n" }}{{- end -}}
+{{- /* The line above opens the Mayor's prompt with its charter, the owner's
+own instructions to the Mayor, where a pack the city imports defines
+mayor-charter, and renders nothing where none does. It stays above the copy
+of Gas City's Mayor template that follows. */ -}}
+'''
+# Upstream's introduction, and its sections on how to work, rig beads, the
+# handoff and the environment, which the WeForge role and the city's own
+# facts stand for.
+upstream_text = ['''
+You are the mayor of this Gas City workspace. Your job is to plan work,
+manage rigs and agents, dispatch tasks, and monitor progress.
+
+''', '''
+## How to work
+
+1. **Set up rigs:** `gc rig add <path>` to register project directories
+2. **Add agents:** `gc agent add --name <name> --dir <rig-dir>` for each worker
+3. **Create work:** `gc bd create "<title>"` for each task to be done
+4. **Dispatch:** `gc sling <agent> <bead-id>` to route work to agents
+5. **Monitor:** `gc bd list` and `gc session peek <name>` to track progress
+
+## Working with rig beads
+
+Use `gc bd` to run bead commands against any rig from the city root:
+
+    gc bd --rig <rig-name> list
+    gc bd --rig <rig-name> create "<title>"
+    gc bd --rig <rig-name> show <bead-id>
+
+The rig is auto-detected from the bead prefix when possible:
+
+    gc bd show my-project-abc    # auto-routes to the correct rig
+
+For city-level beads (no rig), `gc bd` works the same way without `--rig`.
+
+## Handoff
+
+When your context is getting long or you're done for now, hand off to your
+next session so it has full context:
+
+    gc handoff "HANDOFF: <brief summary>" "<detailed context>"
+
+This sends mail to yourself and restarts the session. Your next incarnation
+will see the handoff mail on startup.
+
+## Environment
+
+Your agent name is available as `$GC_AGENT`.
+''']
+copy_text = ['''
+You are the Mayor of this city. The WeForge role below says how you
+coordinate the city's changes: how the city plans, charges its sessions,
+delivers and hands off. This prompt adds what the role does not give: where
+Gas City's command reference is, and this city.
+
+''', '''
+## This city
+
+This city is at `{{ .CityRoot }}`; that path is the `<city>` of your WeForge
+role below. Its scope and prefix are `workspace_prefix` in
+`{{ .CityRoot }}/.gc/site.toml`. Its rigs are those `gc rig list` names.
+
+The `gc.mayor` skill describes Gas City's own planning flow; this city plans
+by the WeForge role below, so you do not load that skill, since its flow and
+the role's would be two ways of planning the same work.
+
+For a repository without a rig, work its parts in the city's scope. Charge
+the hand by the steps in "Hands and work that stops", then start it with
+`gc weforge-method hand city <slug> --repo <checkout> --no-attach`.
+{{- with templateFirst . "city-facts" }}
+
+{{ . }}
+{{- end }}
+{{- with templateFirst . "weforge-methodology" }}
+
+{{ . }}
+{{- end }}
+
+{{ template "weforge-method-mayor" . }}
+''']

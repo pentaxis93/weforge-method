@@ -84,7 +84,7 @@ This city sets no proposal_deadline, so silence is not consent: every proposal w
 }
 
 /// Serve until the end of `input`. `env` is the session's environment:
-/// `GC_TEMPLATE` says who it is, `GC_CITY` names the city, and the ping
+/// `GC_ALIAS` and `GC_TEMPLATE` say who it is, `GC_CITY` names the city, and the ping
 /// variable, or else the city's settings file, the file that holds the check's
 /// URL.
 pub fn serve(mut input: impl BufRead, mut output: impl Write, env: &Env) -> io::Result<()> {
@@ -156,9 +156,15 @@ fn initialize(params: &Value) -> Value {
     })
 }
 
+/// Whether the session is the Mayor's: by its alias, or by its template,
+/// which names the pack's binding where the agent arrives from a pack.
 fn is_mayor(env: &Env) -> bool {
-    env.get(&OsString::from("GC_TEMPLATE"))
-        .is_some_and(|template| template == MAYOR)
+    let value = |name: &str| {
+        env.get(&OsString::from(name))
+            .and_then(|value| value.to_str())
+    };
+    value("GC_ALIAS") == Some(MAYOR)
+        || value("GC_TEMPLATE").is_some_and(crate::standing::is_mayor_template)
 }
 
 /// Whether the session is the liaison's: its template's last dot-separated

@@ -130,6 +130,12 @@ fn last_active(session: &Value) -> Result<Utc, String> {
     }
 }
 
+/// Whether `template` names the Mayor's agent: `mayor`, as a city declares its
+/// own, or a name ending `.mayor`, as the agent arrives from a pack.
+pub fn is_mayor_template(template: &str) -> bool {
+    template == "mayor" || template.ends_with(".mayor")
+}
+
 /// The row of the running session called `name`: its `alias` is the name, or
 /// its `template`'s last dot-separated element is, with `closed` not true and
 /// `state` `active` or `awake`. The first such row answers.

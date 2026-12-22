@@ -99,6 +99,27 @@ reader = "claude-oauth-usage"
 claude = { id = "claude-sonnet-5-5", name = "Sonnet" }
 "#;
 
+/// A city that keeps its own `mayor` beside the pack's `weforge-method.mayor`
+/// has one Mayor to name: the agent named exactly as the role.
+#[test]
+fn an_agent_named_as_the_role_takes_it_over_a_pack_s_of_the_same_name() {
+    let city = tempfile::tempdir().unwrap();
+    fs::write(city.path().join("capacity.toml"), POLICY_TABLE).unwrap();
+    let table = table::load(city.path()).unwrap();
+    let agents = |names: &[&str]| {
+        names
+            .iter()
+            .map(|name| name.to_string())
+            .collect::<Vec<_>>()
+    };
+    let found = |names: &[&str]| weforge_method::policy::ambiguous_roles(&table, &agents(names));
+    assert_eq!(found(&["mayor", "weforge-method.mayor"]), []);
+    assert_eq!(found(&["weforge-method.mayor"]), []);
+    // Two packs' agents of one name are still two, and so is the role where
+    // neither is named exactly as it.
+    assert_eq!(found(&["a.mayor", "weforge-method.mayor"]).len(), 1);
+}
+
 const DESIGN_KIND: &str = r#"[kinds.design]
 tier = "premium"
 provider = "claude"

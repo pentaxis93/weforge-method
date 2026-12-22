@@ -688,7 +688,10 @@ migration command:
   cannot start fails. Each hub runs no maintenance of its own; the bridge is
   its only writer, holds one stable lock for its run and repacks the hub
   between pushes when loose objects or multiple packs call for it.
-- Put an `.mcp.json` at the city's root so that the Mayor's session loads the
+- The pack declares the Mayor's agent, `weforge-method.mayor`, with its
+  channel, and a city that runs that agent needs nothing more for it. A city
+  that keeps a `mayor` agent of its own puts an `.mcp.json` at its root so
+  that its Mayor's session loads the
   channel. It names the program by name, since the Mayor's `PATH` resolves it,
   and the file that holds the escalation check's ping URL:
 

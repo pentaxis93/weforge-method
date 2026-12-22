@@ -806,6 +806,34 @@ fn a_mayor_that_is_not_listed_or_is_closed_is_down() {
 
 #[test]
 #[ignore = "needs curl on PATH"]
+fn the_mayor_is_found_by_its_alias_and_by_either_template() {
+    for (alias, template) in [
+        ("mayor", "weforge-method.mayor"),
+        ("mayor", "another"),
+        ("", "mayor"),
+        ("", "weforge-method.mayor"),
+    ] {
+        let mut watch = Watch::new();
+        let listing = json!({"ok": true, "schema_version": "1", "sessions": [{
+            "template": template,
+            "alias": alias,
+            "state": "active",
+            "closed": false,
+            "last_active": MAYOR_ACTIVE,
+        }]});
+        watch.gc(&["session", "list", "--json"], &listing.to_string(), "", 0);
+        watch.inbox(&[]);
+        watch.store("", 0);
+        watch.sweep(Some("2026-11-07T11:55:00Z"));
+        let outcome = watch.run();
+        let line = outcome.lines()[0].to_string();
+        assert!(line.contains(": held"), "{alias} {template}: {line}");
+        assert!(!line.contains("not listed"), "{alias} {template}: {line}");
+    }
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
 fn a_message_unread_past_sixty_minutes_fails_the_mayor_condition() {
     let cases = [
         ("2026-11-07T10:59:00Z", "human", true),

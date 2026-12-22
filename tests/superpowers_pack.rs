@@ -650,12 +650,16 @@ fn the_convoy_reviews_lanes_keep_each_attempts_report() {
 }
 
 const ROLE: &str = "template-fragments/gc-role-worker.template.md";
+const METHODOLOGY: &str = "template-fragments/weforge-methodology.template.md";
 
 #[test]
 fn the_packs_fragments_are_recorded_copies() {
     let mut fragments = Vec::new();
     files_under(&pack_dir().join("template-fragments"), &mut fragments);
-    assert_eq!(fragments, [ROLE]);
+    fragments.sort();
+    // The integration's own fragment copies nothing: it says which formula
+    // the methodology continues with.
+    assert_eq!(fragments, [ROLE, METHODOLOGY]);
     assert!(
         recorded_paths().contains(&ROLE.to_string()),
         "{ROLE} is not recorded"

@@ -255,7 +255,20 @@ pub fn ambiguous_roles(table: &Table, agents: &[String]) -> Vec<Ambiguity> {
                 }
             }
             for (scope, matching) in by_scope {
-                if matching.len() > 1 {
+                // An agent named exactly as the role takes it over the ones
+                // that only end with it, as Gas City takes a city's own agent
+                // over a pack's of the same name. So a city that keeps its own
+                // Mayor beside the pack's has one Mayor to name.
+                let exact = matching
+                    .iter()
+                    .filter(|qualified| {
+                        qualified
+                            .split_once('/')
+                            .map_or(qualified.as_str(), |(_, name)| name)
+                            == role.as_str()
+                    })
+                    .count();
+                if matching.len() > 1 && exact != 1 {
                     found.push(Ambiguity {
                         kind: kind.to_owned(),
                         role: role.clone(),

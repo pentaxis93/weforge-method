@@ -539,6 +539,20 @@ fn a_waiting_proposal_says_it_waits_and_has_no_deadline() {
 }
 
 #[test]
+fn the_attach_line_names_no_machine() {
+    let proposal = Proposal::from_tool(&tool_input()).unwrap();
+    let text = render(&proposal, &rendering(Some(deadline()), 1));
+    let line = text
+        .lines()
+        .find(|line| line.contains("gc session attach"))
+        .expect("the attach line");
+    assert_eq!(
+        line,
+        "Attach to the Mayor's session with `gc session attach mayor`."
+    );
+}
+
+#[test]
 fn how_to_answer_names_the_city_in_its_commands() {
     let proposal = Proposal::from_tool(&tool_input()).unwrap();
     let text = render(&proposal, &rendering(Some(deadline()), 1));

@@ -239,6 +239,56 @@ fn the_mayor_sees_the_escalate_tool_and_its_schema() {
 }
 
 #[test]
+fn escalate_is_listed_for_the_mayor_by_alias_or_either_template() {
+    for (alias, template) in [
+        (Some("mayor"), None),
+        (Some("mayor"), Some("something-else")),
+        (None, Some("mayor")),
+        (None, Some("weforge-method.mayor")),
+    ] {
+        let mut env = base_env(template);
+        env.insert("GC_CITY".into(), "/nonexistent/city".into());
+        if let Some(alias) = alias {
+            env.insert("GC_ALIAS".into(), alias.into());
+        }
+        let mut server = Server::start(&env);
+        let listed = server.request("tools/list", json!({}));
+        assert_eq!(
+            listed["result"]["tools"][0]["name"], "escalate",
+            "{alias:?} {template:?}: {listed}"
+        );
+        server.finish();
+    }
+}
+
+#[test]
+fn escalate_is_not_listed_for_another_session() {
+    for (alias, template) in [
+        (
+            Some("alpha/weforge-method.twin"),
+            Some("weforge-method.hand"),
+        ),
+        (Some("mayoral"), Some("mayorx")),
+        (
+            Some("weforge-method.mayor-helper"),
+            Some("weforge-method.mayor-helper"),
+        ),
+    ] {
+        let mut env = base_env(template);
+        env.insert("GC_CITY".into(), "/nonexistent/city".into());
+        env.insert("GC_ALIAS".into(), alias.unwrap().into());
+        let mut server = Server::start(&env);
+        let listed = server.request("tools/list", json!({}));
+        assert_eq!(
+            listed["result"]["tools"],
+            json!([]),
+            "{alias:?} {template:?}"
+        );
+        server.finish();
+    }
+}
+
+#[test]
 fn anyone_else_sees_no_tool_and_a_call_is_an_error_naming_the_mayor() {
     for template in [Some("weforge-method.hand"), Some("mayorx"), Some(""), None] {
         let mut env = base_env(template);

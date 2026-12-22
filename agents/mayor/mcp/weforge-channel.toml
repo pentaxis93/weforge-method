@@ -1,0 +1,4 @@
+name = "weforge-channel"
+description = "The Mayor's channel: its escalate tool puts a proposal to the operator"
+command = "weforge-channel"
+args = ["serve"]

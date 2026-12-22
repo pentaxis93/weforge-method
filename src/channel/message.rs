@@ -713,7 +713,7 @@ fn answer_section(proposal: &Proposal, rendering: &Rendering<'_>) -> String {
     let city = rendering.city.display();
     [
         "How to answer:".to_string(),
-        "Attach to the Mayor's session with `gc session attach mayor` on Babbie.".to_string(),
+        "Attach to the Mayor's session with `gc session attach mayor`.".to_string(),
         "Or from anywhere, find this proposal with".to_string(),
         format!(
             "  gc bd --city {city} list --label escalation --label {}",

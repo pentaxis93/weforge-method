@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use weforge_method::wake::{Args, Command, Prompt, run, run_prompt};
+use weforge_method::wake::{Args, Command, Prompt, run, run_lost, run_prompt};
 
 #[derive(Parser)]
 #[command(
@@ -38,6 +38,12 @@ enum Wake {
         #[command(subcommand)]
         command: Asked,
     },
+    /// List the mail no session will take and the waits that name nothing.
+    Lost {
+        /// Print JSON.
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -68,6 +74,7 @@ fn main() -> ExitCode {
         Wake::Closed { due } => (Command::Closed, due),
         Wake::Sweep => (Command::Sweep, false),
         Wake::Doctor => (Command::Doctor, false),
+        Wake::Lost { json } => return ExitCode::from(run_lost(json, cli.city, &env) as u8),
         Wake::Prompt { command } => {
             let command = match command {
                 Asked::List { json } => Prompt::List { json },

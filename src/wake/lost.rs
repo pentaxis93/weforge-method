@@ -1,20 +1,28 @@
-//! What is lost: the mail no session takes and the waits that name nothing.
+//! What is lost: the mail no session takes and the waits that name nothing,
+//! and `gc weforge-method lost`, which lists both.
 //!
-//! The judgments are functions of the rows the sweep has read. Nothing here
-//! nudges, forwards, archives or changes anything: the Mayor acts on what it
-//! reads.
+//! The judgments are functions of the rows the sweep has read, so that the
+//! sweep's cases, which tell the Mayor a count, and the command, which lists
+//! each item, cannot disagree. Nothing here nudges, forwards, archives or
+//! changes anything: the Mayor acts on what it reads.
+//!
+//! The command takes no lock, reads and writes no state of the wake, and mails
+//! no one.
 
 use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::time::Instant;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::{
-    Beads, GRACE, Phase, RESTART_AFTER, assigned_to, blocked_by, is_hand_alias, is_unread,
-    last_active, session_phase, standing_name, text,
+    BUDGET, Beads, Env, Fault, GRACE, Phase, RESTART_AFTER, Wake, assigned_to, blocked_by, city_of,
+    is_hand_alias, is_unread, last_active, quiet_limit, session_phase, standing_name, text,
 };
 use crate::channel;
 use crate::clock::Utc;
 use crate::wait::Record;
+use crate::workflow::{StoreRead, rig_of};
 
 /// The person's address, whose mail is read at the person's pace and is never
 /// told of.
@@ -237,6 +245,16 @@ pub(super) enum Class {
     Unheld,
 }
 
+impl Class {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Blocked => "blocked",
+            Self::Deferred => "deferred",
+            Self::Unheld => "unheld",
+        }
+    }
+}
+
 /// A bead whose wait names nothing that can be checked.
 #[derive(Debug, PartialEq)]
 pub(super) struct Wait<'a> {
@@ -377,10 +395,182 @@ pub(super) fn age_words(seconds: u64) -> String {
     }
 }
 
+/// The sweep's order, and the variable that sets its quiet limit.
+const ORDER: &str = "wake-sweep";
+const QUIET: &str = "WEFORGE_WAKE_QUIET";
+
+/// Run `lost`: 0 done, 1 a read failed, 2 invalid arguments.
+pub fn run(json: bool, city: Option<PathBuf>, env: &Env) -> i32 {
+    let outcome = city_of(city, env).and_then(|city| {
+        let wake = Wake {
+            city: &city,
+            env,
+            deadline: Instant::now() + BUDGET,
+        };
+        list(&wake, json)
+    });
+    match outcome {
+        Ok(()) => 0,
+        Err(Fault::Refused(message)) => {
+            eprintln!("lost: {message}");
+            2
+        }
+        Err(Fault::Failed(message)) => {
+            eprintln!("lost: {message}");
+            1
+        }
+    }
+}
+
+fn list(wake: &Wake<'_>, as_json: bool) -> Result<(), Fault> {
+    let now = Utc::now(wake.env).map_err(|_| "cannot read the current UTC time".to_owned())?;
+    let limit = limit_of(wake)?;
+    let rigs = crate::rigs::listing_or(wake.city, || wake.json(&["rig", "list", "--json"]))?;
+    let beads = wake.open_beads(&rigs)?;
+    let mail = wake.open_messages()?;
+    let records = wake.session_records()?;
+    let found = letters(&mail, &mailboxes(&records), now, limit);
+    let waiting = waits(&beads, now, limit);
+    // What could not be judged fails the command once the rest is printed.
+    let whole = found.whole().and(waiting.whole());
+    let (letters, waits) = (found.items, waiting.items);
+    let successors = successors(wake, &letters, &records, &rigs);
+    if as_json {
+        let letters: Vec<Value> = letters
+            .iter()
+            .map(|letter| {
+                json!({"id": letter.id, "to": letter.to, "from": letter.from,
+                    "age_seconds": letter.age, "now": successors.get(letter.to)})
+            })
+            .collect();
+        let waits: Vec<Value> = waits
+            .iter()
+            .map(|wait| {
+                json!({"scope": wait.rig.unwrap_or("city"), "id": wait.id,
+                    "status": wait.status, "age_seconds": wait.age, "slug": wait.slug,
+                    "class": wait.class.name()})
+            })
+            .collect();
+        println!("{}", json!({"letters": letters, "waits": waits}));
+        return Ok(whole?);
+    }
+    if letters.is_empty() && waits.is_empty() && whole.is_ok() {
+        println!("nothing is lost");
+    }
+    for letter in &letters {
+        let successor = successors
+            .get(letter.to)
+            .map(|alias| format!("  now {alias}"))
+            .unwrap_or_default();
+        println!(
+            "letter  {}  to {}  from {}  {}{successor}",
+            letter.id,
+            letter.to,
+            letter.from.unwrap_or("-"),
+            age_words(letter.age)
+        );
+    }
+    for wait in &waits {
+        println!(
+            "wait    {}  {}  {}  {}  {}  {}",
+            wait.rig.unwrap_or("city"),
+            wait.id,
+            wait.status,
+            age_words(wait.age),
+            wait.slug.unwrap_or("-"),
+            wait.class.name()
+        );
+    }
+    Ok(whole?)
+}
+
+/// The sweep's own quiet limit: what `city.toml` gives the sweep's order, which
+/// no caller's environment carries, or what this environment sets, or what the
+/// city's `weforge.toml` sets, or the sweep's default. As Gas City applies them, each override of the city's order
+/// that sets it replaces the one before; one for a rig's order is another's.
+fn limit_of(wake: &Wake<'_>) -> Result<u64, String> {
+    let city = std::fs::read_to_string(wake.city.join("city.toml"))
+        .ok()
+        .and_then(|text| text.parse::<toml::Table>().ok())
+        .unwrap_or_default();
+    let set = city
+        .get("orders")
+        .and_then(|orders| orders.get("overrides")?.as_array())
+        .into_iter()
+        .flatten()
+        .filter(|order| order.get("name").and_then(toml::Value::as_str) == Some(ORDER))
+        .filter(|order| {
+            matches!(
+                order.get("rig").map(toml::Value::as_str),
+                None | Some(Some("" | "*"))
+            )
+        })
+        .filter_map(|order| order.get("env")?.get(QUIET)?.as_str())
+        .next_back();
+    let mut env = wake.env.clone();
+    if let Some(set) = set {
+        env.insert(QUIET.into(), set.into());
+    }
+    let from_file = crate::settings::load_or_report(wake.city).wake.quiet;
+    quiet_limit(&env, from_file.as_ref())
+}
+
+/// For each letter addressed to a closed session's ID, the alias that session
+/// had, where one of `records`, the open sessions, holds the alias now. The closed sessions are
+/// read in one call, and one whose record is gone, or a read that fails,
+/// leaves its letters without it.
+fn successors(
+    wake: &Wake<'_>,
+    letters: &[Letter<'_>],
+    records: &[Value],
+    rigs: &Value,
+) -> HashMap<String, String> {
+    let mut ids: Vec<&str> = letters
+        .iter()
+        .map(|letter| letter.to)
+        .filter(|to| rig_of(to, rigs).is_ok_and(|(store, _)| store.is_none()))
+        .collect();
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.is_empty() {
+        return HashMap::new();
+    }
+    let closed = wake.json(&[
+        "bd",
+        "list",
+        "--json",
+        "-n",
+        "0",
+        "--include-ephemeral",
+        "--type",
+        "session",
+        "--status",
+        "closed",
+        "--id",
+        &ids.join(","),
+    ]);
+    let closed = match closed {
+        Ok(Value::Array(rows)) => rows,
+        Ok(_) => Vec::new(),
+        Err(reason) => {
+            eprintln!("lost: the closed sessions could not be read: {reason}");
+            Vec::new()
+        }
+    };
+    closed
+        .iter()
+        .filter_map(|row| {
+            let alias = text(&row["metadata"], "alias")?;
+            records
+                .iter()
+                .any(|open| text(&open["metadata"], "alias") == Some(alias))
+                .then(|| Some((text(row, "id")?.to_owned(), alias.to_owned())))?
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
     use super::super::Stores;
     use super::*;
 

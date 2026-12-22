@@ -31,6 +31,7 @@ mod lost;
 mod prompt;
 mod wheel;
 
+pub use lost::run as run_lost;
 pub use prompt::{Prompt, run as run_prompt};
 
 use crate::ORDER_MAIL_SENDER;

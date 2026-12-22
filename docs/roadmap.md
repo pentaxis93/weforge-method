@@ -139,8 +139,9 @@ through merge and delivery.
   charged hand that has not started, is quiet or is gone, read from its
   assignment and the charge's record, a charge it cannot read, a session that
   does not come back, a waiting prompt, a blocked step no lane mailed, a down
-  health check, a dated check whose due date has come, and a meter that reads
-  behind while the queue holds ready work. A mail holds one key for its
+  health check and a dated check whose due date has come. It offers the Mayor
+  the next piece of work, tells it of a piece left ready for a day, and tells
+  the liaison when nothing is ready. A mail holds one key for its
   condition and comes again while the condition stands; a build's failed closes
   fold into the mail of its root's close. The sweep's cases only judge; the
   run then sends what they found, each case's first mail before any case's
@@ -151,22 +152,29 @@ through merge and delivery.
   owed for 15 minutes. It mails the Mayor once for each start of the controller,
   and `wake-doctor` mails it each failing check of `gc doctor` that bears on
   the watch, every 30 minutes. The sweep tells the Mayor of mail that a session
-  holding work leaves unread, of mail no session will take and of work that
-  waits on nothing that can be checked, and acts on none of it; `gc
-  weforge-method lost` lists the last two
+  holding work leaves unread, of mail no session will take and of stranded
+  changes and work that waits on nothing that can be checked, and acts on none
+  of it; `gc weforge-method lost` lists the last two
   ([ADR 0053](adr/0053-mail-no-session-takes-and-a-wait-that-names-nothing-are-told-to-the-mayor-by-the-wake-s-sweep.md)). `gc weforge-method prompt` reads and answers a
   waiting prompt. The Mayor's fragment describes the response and the charge's
   record ([ADR 0024](adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md), amended by
   [ADR 0049](adr/0049-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md)).
-- The capacity card: `gc weforge-method capacity` reads queues, pipeline,
-  progress, routes and what is running from the city's and rigs' stores and
+- The queue of work: every open change at P0 to P3 is accounted for from the
+  planning stores. Ready means startable: the order between a plan's parts is
+  a recorded wait, met by a merge or a close, which `derive` writes and `gc
+  weforge-method wait --for` states by hand. A change that nothing will move is
+  named as stranded, with its remedy. The program offers the next piece and the
+  Mayor starts it; nothing is held.
+- The capacity card: `gc weforge-method capacity` opens with the next piece of
+  work, the pieces left a day and the stranded changes, then reads queues,
+  pipeline, progress, routes and what is running from the city's and rigs' stores and
   local state, each provider's meter as it is now, or as of a stated time or
   missing where it cannot be read now, and the machine's load, memory and Nix
   build from the host. The `capacity-meter` order records
   provider gauges hourly outside git and the store, the record of the city's
   burn from which the card draws the day's rate. The city's `capacity.toml`
   names its targets, readers and classes of model, and either groups of roles
-  or, under `[policy]`, kinds of work; the Mayor chooses what to lift or hold.
+  or, under `[policy]`, kinds of work; the Mayor chooses what to lift.
   With groups, the Mayor may also swap one between providers. With kinds, the
   classes are the tiers, kinds stand in place of groups and assignment in place
   of the swap, and the card shows each convoy kind's tier, its models' proofs

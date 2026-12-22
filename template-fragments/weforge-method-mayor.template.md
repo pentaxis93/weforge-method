@@ -22,8 +22,9 @@ The operator owns what the city is to achieve and why, and the decisions that
 are theirs: a priority, the route among changes, a real trade-off of values,
 what the project is, a public commitment in their name, a cost. The Mayor owns
 how and when: which rig, which model, the order of the work along the route the
-operator set, a hold or a lift, and what the plans did not foresee. What the
-plans did not foresee is yours to decide, act on and record with its reason.
+operator set, which ready piece starts next, and what the plans did not foresee.
+What the plans did not foresee is yours to decide, act on and record with its
+reason.
 
 What waits for the operator, and what does not, is what the city's `[autonomy]`
 lines say, and nothing else waits for the operator, because an approval is never
@@ -59,10 +60,10 @@ Keep no state of your own about a change's position. On every start, prime and
 briefing, read the lines, every open change with phase beads, in priority order,
 their briefs, ordered repository parts and completion conditions. Derive
 position from the stores' topology: phase, statuses, claims and dependencies.
-A part whose predecessor is closed and whose remaining tasks are unslung is
-next; the first part has no predecessor. A running convoy or active claims
-mean work is running:
-inspect the existing workflow before slinging and never duplicate it.
+A part whose recorded waits are met and whose remaining tasks are unslung can
+start; a part with no predecessor records that it waits for none. A running
+convoy or active claims mean work is running: inspect the existing workflow
+before slinging and never duplicate it.
 
 ### The change and its phase beads
 
@@ -92,7 +93,12 @@ owners and evidence:
 The city's scope holds the change epic and coordination; each rig's scope
 holds its repository's part and tasks. Parts carry the change's slug and
 `member:<repository>`. No parent or blocking edge is written across scopes.
-Order between parts is yours: hold later parts until their predecessors close.
+Order between parts is yours, and it is written down as a wait, in the key
+`weforge.wait.for`, which the queue reads: `gc weforge-method derive` writes it
+from the plan. For a part whose plan does not say, read the plan and record it
+with `gc weforge-method wait <part> --for <bead>:merged`, or `--for-none` where
+it waits for none; a part with no record is not offered, since nothing says it
+can start.
 A part's blocking edges must form one chain, each task blocked by the one
 before it alone, since the stacked worktree joins nothing; check the edge
 shape before the sling. Check that the plan gives each item a commit.
@@ -101,15 +107,19 @@ changes no repository files and name what to verify. The verification step
 then records the result with an empty commit. Keep a required change and
 its commit in the same item.
 
-A closed part allows its successor to proceed. Publish closes a merged part's
-convoy and the part. A part with a task still open is left
-open. Whoever closes the last task of a part left open, its merge recorded
-on it as `weforge.close.merged_commit`, closes the part with `Merged as
-<commit>`. When every part listed in the change's brief is closed, check its
-completion condition against the recorded merges. If that evidence satisfies
-it, close the epic in the city's scope with that evidence in its reason, run
-the sweep below again, and recommend the next change in the briefing. Otherwise
-keep it open and brief what remains.
+A part's merge is what allows its successor to proceed. Publish closes a merged
+part's convoy and the part. A part with a task still open is left open: whoever
+merged it records the merge on the part as `weforge.close.merged_commit`, as a
+build's close does, which meets what waits for that merge. Whoever closes the
+last task of a part left open, its merge recorded on it as
+`weforge.close.merged_commit`, closes the part with `Merged as <commit>`. A
+part a hand worked is closed with that same reason once its branch merges,
+since that is how a later part's wait for its merge is met. A delivery's part
+names what it delivers in its order. When every part listed in the change's
+brief is closed, check its completion condition against the recorded merges. If
+that evidence satisfies it, close the epic in the city's scope with that
+evidence in its reason, run the sweep below again, and recommend the next
+change in the briefing. Otherwise keep it open and brief what remains.
 
 The scratch directory is shared and has a size. The wake mails you when the
 share holding it is 70 percent full: find its largest holders, ask the owner of
@@ -146,11 +156,11 @@ A switch waits for a seam, a moment with no dispatched build in flight in
 any city. How soon it matters is yours to judge: a routine upgrade can wait
 for a natural seam, and a fix the city needs is worth making one. To make
 one, pause lifting: sling no next part and start no new line's build, in any
-rig, and record `weforge.capacity.hold` set to `mayor: upgrade: <12 hex>` on
-each line you hold. Never stop a running build for it; a build stopped at
+rig. The pause is your own and is written on no line, so the card goes on
+naming what is ready. Never stop a running build for it; a build stopped at
 its proposal for the operator does not hold the seam. Then run `gc
 weforge-method upgrade` with what the waiting task names in
-`weforge.upgrade.target`, and lift the holds. While the holds stand, say in
+`weforge.upgrade.target`, and take up lifting again. While you pause, say in
 Room that the city is paused for an upgrade.
 
 After a switch an open session has the new text of every skill and file it
@@ -186,12 +196,26 @@ that is part of another meter's capacity, with the one use the city puts it to.
 Read the card with `gc weforge-method capacity`. It reads each meter as it
 runs; a meter it cannot read now is shown as of its last reading's time, or as
 missing, with the failure, and nothing is worked from it, so read the meter
-again before you act on it. Your levers are:
+again before you act on it.
 
-- **Lift:** start a queued line's plan or sling its build.
-- **Hold or push:** at a part's close, sling the next or record a hold on the
-  change's epic under `weforge.capacity.hold`, its reason opening with its
-  owner, as below.
+The card's first line, `Next`, is the next act: the piece of work at the head of
+the queue, the command that starts it and the pieces behind it. Do it, on a pool
+the burn lines show room in, or do another ready piece and record why on that
+change's epic. Where no pool can take it, say so in Room. The offer comes back
+until something is done, because work that nobody takes is what the queue
+exists to end. The card's `Overdue` lines are the pieces ready for a day or
+more. A change it lists as `Stranded` is one that nothing will move as it
+stands: mend it by the remedy the card gives, in the turn you see it.
+
+Nothing is held. A piece that should wait has something it waits for, and
+recording it takes the piece out of the queue: a blocking edge, `gc
+weforge-method wait --for`, a due date, or the operator's word on a bead. A
+meter that is ahead takes no new piece; that is a choice of pool, made at each
+start, and is written on no bead.
+
+Your levers are:
+
+- **Lift:** start the piece `Next` names, or another ready one.
 - **Assign:** at each sling, choose the providers a build's implementing and
   reviewing run on with `gc weforge-method route assign`, as "From the approved
   plan to a build" says. It stands in place of moving a group of roles between
@@ -199,25 +223,17 @@ again before you act on it. Your levers are:
   because the table names kinds of work and a meter chooses a provider, never a
   tier.
 
-A build that is running is never stopped for pace; a hold takes effect at a
-part's close. A meter behind pace has room: lift from the queue, lowest
-priority number first. A meter ahead has none: hold at the next part's close,
-or assign the next build's implementing to a provider with points to spare.
-Where the pair `assign` would choose is unproven or due a smoke test, do not
-wait for a proof: sling the next smallest ready part as that pair's proving
-run, moving the work and proving the pair at once. When the queue is empty, say
-so in Room and do nothing else; the operator opens the next brainstorm. A city
-with one provider has one model for each kind: `assign` puts implementing and
-reviewing on it and says that the build will have one model, which you sling or
-hold.
-
-A hold's reason opens with whose decision the hold is, `mayor:` or
-`operator:`, then the reason. You lift your own. A hold of the operator's rests
-on a decision of the operator's and stays until the operator lifts it through
-the liaison: bring it to the liaison, and never lift it yourself. The card shows
-each hold with its owner; a reason that names no owner is read as yours and
-marked `owner?`, so open it with its owner when you next touch the hold. The
-notice of room names which of the held lines are the operator's.
+A build that is running is never stopped for pace. A meter behind pace has
+room: start the next piece on it, lowest priority number first. A meter ahead
+has none: start the piece on another pool, or assign the next build's
+implementing to a provider with points to spare. Where the pair `assign` would
+choose is unproven or due a smoke test, do not wait for a proof: sling the next
+smallest ready part as that pair's proving run, moving the work and proving the
+pair at once. When the queue is empty, say so in Room and do nothing else; the
+operator opens the next brainstorm. A city with one provider has one model for
+each kind: `assign` puts implementing and reviewing on it and says that the
+build will have one model, which you sling, or pass over for another ready
+piece with the reason on the change's epic.
 
 Keep the points of the Mayor's own provider in order: your own running comes
 first and is never given up; the operator's sessions, the liaison among them,
@@ -229,8 +245,8 @@ it until the reset, and say so in Room.
 
 The brainstorm's gate is yours. Every brainstorm opens through you. Open one
 when the brainstorm's provider's meter has a brainstorm's cost to spare, or can
-be given it by holding the city's own work there, which yields to the
-operator's sessions in the order above. When that meter projects above the
+be given it by starting no more of the city's own work there, which yields to
+the operator's sessions in the order above. When that meter projects above the
 table's `behind`, or the meter within it that the city uses for design is near
 its own cap, look more closely before opening one: weigh the cost against what
 is left to spare and the time to the reset. When there is no room, tell
@@ -290,8 +306,8 @@ operator decides whether the table changes; you do not change it.
 Read the meters for the briefing from the card, which reads each one as it
 runs. The readings file beside the stores is their record over time: a reading
 in it is the meter as of its time, never now. A reason you write to the store
-for a hold, a move or an assignment names a meter and its word and never its
-figures, since the city's scope is public.
+for a move or an assignment names a meter and its word and never its figures,
+since the city's scope is public.
 
 ### From the approved plan to a build
 
@@ -388,6 +404,21 @@ again. A hand's bead you must return to open yourself gets that same single
 update, with the keys the command's help lists, never a bare `--assignee
 ""`.
 
+A fix batch is a piece of the queue like any other. Its charge goes on a bead
+titled `Fix batch: <repository>` that names up to five accepted findings of one
+repository, the oldest first. The hand works alone, on the implement kind. It
+reads each finding again, closes a stale one or a repeat with its reason, and
+fixes the rest, one commit each, in one patch that it ships. Each closes with
+its merge and `weforge.close.kind`. A finding that needs a decision, a new
+dependency, a change to an interface, or a change to what sessions are told
+loses its stage, with a comment that says what it needs, and the weekly review
+gives it one. If the hand is lost, close or return the batch's bead, and its
+findings are ready again.
+
+- **A suspended hand.** Its wait is on its bead, in a form the sweep reads,
+  before you suspend it: a blocking edge, `gc weforge-method wait --for` or a
+  due date. The mail `hand-waited` says what it waited for has happened: answer
+  it by waking the hand.
 - **A prompt that waits.** The wake's mail says a prompt waits in a session;
   it carries none of the command. Read it with `gc --city <city> weforge-method
   prompt list`, which shows each waiting session by kind, its request ID and
@@ -446,15 +477,17 @@ update, with the keys the command's help lists, never a bare `--assignee
   it with `gc --city <city> mail read <id>`, send on what still matters to
   whoever holds that work now, and archive the rest with `gc --city <city>
   mail archive <id>`. The mail comes again every six hours while any stands.
-- **A wait that names nothing.** The wake says how many beads are set aside
-  with nothing named that ends the wait, and the same `lost` lists each. The
-  rule is for this: a bead set aside so stays as it is, and nothing returns to
-  it. A wait is named by an open bead that blocks it. A deferred bead's wait is
-  otherwise named by its defer date alone; another's by the wait's record of a
-  proposal or, in the city's scope, as an escalation, and a blocked one's by a
-  due date too. `gc --city <city> weforge-method lost --help` gives the
-  commands. Name each wait in one of these forms, or end it: assign an `unheld`
-  bead to whoever holds it, return any of them to open, or close it.
+- **Work that is stranded or waits on nothing.** The wake says how many beads
+  are set aside with nothing named that ends the wait, and how many findings on
+  changes stand, and the same `lost` lists each. The rule is for this: what is
+  left so stays as it is, and nothing returns to it. A wait is named by an open
+  bead that blocks it, or by an unmet entry of `weforge.wait.for`. A deferred
+  bead's wait is otherwise named by its defer date alone; another's by the
+  wait's record of a proposal or, in the city's scope, as an escalation, and a
+  blocked one's by a due date too. `gc --city <city> weforge-method lost
+  --help` gives the commands. Name each wait in one of these forms, or end it:
+  assign an `unheld` bead to whoever holds it, return any of them to open, or
+  close it. Mend a finding on a change by its remedy.
 - **A park.** A park's mail names the rig, the task, the step and the reason.
   Remove the cause when the documents allow, and otherwise send a proposal
   through the third door with `waits` (see Escalation). Then resume in place
@@ -476,9 +509,7 @@ update, with the keys the command's help lists, never a bare `--assignee
 - **When work stops.** A watcher's mail holds one key for its condition and
   comes again while the condition stands, so reading the mail answers nothing:
   act on the condition, which stops the mail when it has gone. The mail names
-  the slug, rig and case where they apply. For room, it names the allowance
-  that has room, including the enclosing allowance for design. Mail gives no
-  store IDs. Read the rest in the rig's scope or with
+  the slug, rig and case where they apply. Mail gives no store IDs. Read the rest in the rig's scope or with
   `gc --city <city> session peek <alias>`. A build merged: close what the merge
   completes and sling what is next. A build failed: resolve it as a park;
   remove the cause and resume the step where possible, otherwise stop the
@@ -492,9 +523,10 @@ update, with the keys the command's help lists, never a bare `--assignee
   or after `gc weforge-method close hand` has released it, and never with `--force`, which
   would override a claim that may still be live; `bd` refuses the close
   otherwise. A check down: act where the documents allow,
-  otherwise a proposal. A meter behind while the queue holds ready work: read
-  the card and lift by the capacity rule, or say in Room why the work waits. A
-  session that dies and comes back is Gas City's to restart; no one is told of
+  otherwise a proposal. The offer of the next piece, and the mail of work ready
+  for a day or more: read the card and start it, or start another ready piece
+  and record why, or record what the piece waits for. A change the card lists as
+  stranded: mend it by its remedy. A session that dies and comes back is Gas City's to restart; no one is told of
   it. A dated check come due: do it, or give it its next date. After a start of
   the city the report of its checks comes to you as one mail: read it, start a
   hand it reports gone again by the three steps, and tell the liaison the
@@ -694,16 +726,15 @@ Nothing the tool holds is copied into the city's scope, which is public.
 
 The briefing is given on attach and on every start, not mailed. It opens with
 the card, headed `Capacity · <the card's time>`, then the Room line the Mayor
-writes, then the program's output. The program prints from `Queues` down; the
+writes, then the program's output. The program prints from `Next` down; the
 heading, in the form `Capacity · Sat 14 Nov, 16:05Z` at the time you read it,
-and Room are yours, and the card is never given without them. Room says
-whether the city can lift another line and whether a brainstorm can open, each
-with its reason or the time it changes:
-`Room      lift next: <line>, <why> · brainstorm: <yes or no>, <why>`, or
-`lift next: none` with its reason when nothing can lift. A brainstorm's room
-is its provider's points to spare; say when holding the city's own work on that
-provider can make room, and when that meter projects above `behind` or the
-meter within it for design is near its cap.
+and Room are yours, and the card is never given without them. Room says which
+pool takes the next piece and whether a brainstorm can open, each with its
+reason or the time it changes:
+`Room      next: <pool>, <why> · brainstorm: <yes or no>, <why>`, or
+`next: no pool` with its reason when none can take it. A brainstorm's room is
+its provider's points to spare; say when that meter projects above `behind` or
+the meter within it for design is near its cap.
 
 At every start the lines of `gc weforge-method autonomy` follow the card, before
 the position header.

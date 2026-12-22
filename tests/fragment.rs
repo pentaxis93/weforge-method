@@ -223,9 +223,9 @@ fn the_briefing_opens_with_the_card() {
         "opens with the card",
         "Mayor writes",
         "lines in flight",
-        "prints from `Queues` down",
-        "`Room lift next: <line>, <why> · brainstorm: <yes or no>, <why>`",
-        "lift next: none",
+        "prints from `Next` down",
+        "`Room next: <pool>, <why> · brainstorm: <yes or no>, <why>`",
+        "next: no pool",
         "given again",
         "in a reply",
         "a line's stage",
@@ -236,6 +236,25 @@ fn the_briefing_opens_with_the_card() {
     ] {
         assert!(briefing.contains(rule), "missing {rule:?}");
     }
+}
+
+/// Ready work is started, not kept back: a piece that should wait has a wait
+/// recorded on it, and the program reads it there.
+#[test]
+fn the_fragment_records_every_wait_and_holds_nothing() {
+    let text = squash(&read_fragment());
+    for name in [
+        "gc weforge-method wait",
+        "weforge.wait.for",
+        "Merged as",
+        "Fix batch: ",
+    ] {
+        assert!(text.contains(name), "missing {name:?}");
+    }
+    assert!(
+        !text.contains("weforge.capacity.hold"),
+        "the fragment names a hold"
+    );
 }
 
 #[test]
@@ -886,50 +905,34 @@ fn the_five_sentences_name_the_liaison() {
 }
 
 #[test]
-fn the_handoff_and_the_briefing_begin_with_the_claim() {
-    // Each paragraph as `main` held it, the handoff's second with the claim
-    // and the context cycle added.
+fn the_handoff_begins_with_the_claim() {
+    // Each paragraph as `main` held it, the second with the claim and the
+    // context cycle added.
     let text = read_fragment();
     let handoff: &[&str] = &[
         r#"A seam is a moment when nothing is in the Mayor's own hands for any change; a build running in the city is not in its hands, since its state is in the store. At the advisory's first line a handoff is due and the Mayor takes the next seam. At the second it is overdue and it takes the next point at which nothing of its own is half-done. Nothing forces a handoff, and never in the middle of an exchange with the operator: say a seam is due and take it when the exchange ends."#,
         r#"Before a handoff whatever is not yet a record becomes one. The stores hold the position, the claims, the proposals and the decisions; the handoff's note (`gc handoff`) only what is in motion and where its record is; memory the why, the lessons and the operator's standing rules. Every start is the same: run `gc hook --claim --json` first, so that work slung to the Mayor in upstream's way is found, then read the stores, read the note, give the briefing. A mail titled `context cycle` from the Mayor itself means its context was compacted: it runs `gc prime` and reads the stores again. For its first week under the rule the Mayor records its context at each handoff and after each fresh briefing, as a comment on the arc's epic."#,
     ];
-    let briefing: &[&str] = &[
-        r#"The briefing is given on attach and on every start, not mailed. It opens with the card, headed `Capacity · <the card's time>`, then the Room line the Mayor writes, then the program's output. The program prints from `Queues` down; the heading, in the form `Capacity · Sat 14 Nov, 16:05Z` at the time you read it, and Room are yours, and the card is never given without them. Room says whether the city can lift another line and whether a brainstorm can open, each with its reason or the time it changes: `Room lift next: <line>, <why> · brainstorm: <yes or no>, <why>`, or `lift next: none` with its reason when nothing can lift. A brainstorm's room is its provider's points to spare; say when holding the city's own work on that provider can make room, and when that meter projects above `behind` or the meter within it for design is near its cap."#,
-        r#"At every start the lines of `gc weforge-method autonomy` follow the card, before the position header."#,
-        r#"The card is given again in a reply when a line's stage, a meter's word or a route has changed, and whenever the operator asks. It is not on every reply. After the card comes a position header: the arc, the lines in flight, their phases, what runs, what waits on whom, and the open proposals first. Each close of a proposal that you made since the last briefing is named in it, with its reason."#,
-        r#"Read each closed task's friction notes and carry them into the briefing, including conflicts between Method instructions and step prompts, unavailable tools or skills, unexpected worktrees, and unsatisfied reviews. Include each change's derived position, completed parts and merge evidence, running work, the next part, blockers, and any repository awaiting registration."#,
-    ];
-    for (heading, paragraphs) in [("The handoff", handoff), ("The briefing", briefing)] {
-        let section = section(&text, heading);
-        // The conditional starts after the handoff's prose and before the next heading.
-        let section = section
-            .strip_suffix(r#" {{- $tool := templateFirst . "strategy-tool" }} {{- if $tool }}"#)
-            .unwrap_or(&section);
-        for paragraph in paragraphs {
-            assert!(
-                section.contains(paragraph),
-                "{heading:?} no longer holds {:?}",
-                &paragraph[..60]
-            );
-        }
-        assert_eq!(
-            section,
-            paragraphs.join(" "),
-            "{heading:?} holds more or less than it did"
-        );
-    }
+    let section = section(&text, "The handoff");
+    // The conditional starts after the handoff's prose and before the next heading.
+    let section = section
+        .strip_suffix(r#" {{- $tool := templateFirst . "strategy-tool" }} {{- if $tool }}"#)
+        .unwrap_or(&section);
+    assert_eq!(
+        section,
+        handoff.join(" "),
+        "the handoff holds more or less than it did"
+    );
 
-    let handoff_text = section(&text, "The handoff");
-    let claim = handoff_text
+    let claim = section
         .find("gc hook --claim --json")
         .expect("the handoff must have the Mayor claim its hook");
-    let stores = handoff_text
+    let stores = section
         .find("read the stores")
         .expect("the handoff must have the Mayor read the stores");
     assert!(claim < stores, "the claim comes before the reading");
     for phrase in ["context cycle", "gc prime"] {
-        assert!(handoff_text.contains(phrase), "missing {phrase:?}");
+        assert!(section.contains(phrase), "missing {phrase:?}");
     }
 }
 
@@ -1375,10 +1378,10 @@ fn the_fragment_makes_a_seam_for_an_upgrade() {
         "How soon it matters is yours to judge",
         "a routine upgrade can wait for a natural seam, and a fix the city needs is worth making one",
         "sling no next part and start no new line's build, in any rig",
-        "record `weforge.capacity.hold` set to `mayor: upgrade: <12 hex>` on each line you hold",
+        "The pause is your own and is written on no line, so the card goes on naming what is ready",
         "Never stop a running build for it",
         "a build stopped at its proposal for the operator does not hold the seam",
-        "run `gc weforge-method upgrade` with what the waiting task names in `weforge.upgrade.target`, and lift the holds",
+        "run `gc weforge-method upgrade` with what the waiting task names in `weforge.upgrade.target`, and take up lifting again",
         "say in Room that the city is paused for an upgrade",
         "so you complete an upgrade and never begin one",
         "gets the new prompt and new skills at its next start",

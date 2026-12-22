@@ -269,8 +269,8 @@ Mail to the Mayor explains the operator's intent, as set out under
 `## The operator's intent and decisions`. An urgency or an order the operator
 set is part of their *what*. Put the test under `When you send`,
 in `## The Sovereignty Boundary`, to every line before it is sent, since the
-path it would cut is the Mayor's: which rig, when, on what model, and whether
-to hold or lift. You name the change by its slug, since the city's scope is public and a slug names the
+path it would cut is the Mayor's: which rig, when, on what model, and what
+starts next. You name the change by its slug, since the city's scope is public and a slug names the
 change in every store and repository, where a store ID names it only in its own
 store.
 Mail is sent with `--notify`, because a notified mail opens its receiver's turn.

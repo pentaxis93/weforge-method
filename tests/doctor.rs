@@ -1457,7 +1457,8 @@ fn a_defined_slot_that_a_prompt_calls_passes() {
          {{ define \"city-hosts\" }}x{{ end }}\n\
          {{ define \"weforge-methodology\" }}x{{ end }}\n\
          {{ define \"appended\" }}x{{ end }}\n\
-         {{ define \"own-helper\" }}x{{ end }}\n",
+         {{ define \"own-helper\" }}x{{ end }}\n\
+         {{ define \"note-claude\" }}x{{ end }}\n",
     );
     city.write(
         "overrides.toml",

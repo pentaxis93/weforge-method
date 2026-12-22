@@ -205,6 +205,18 @@ def check_route_tool(city, provider):
     check_provider_row(city, provider, loaded)
 
 
+def check_doctor(city):
+    """The doctor's three checks pass a city as gc made it, and its facts."""
+    facts = city / "template-fragments/city-facts.template.md"
+    facts.write_text(
+        '{{ define "city-facts" }}This city.{{ end }}\n'
+        '{{ define "mayor-slash-note-claude" }}x{{ end }}\n'
+    )
+    for check in ("remainder", "template-names", "feature-type"):
+        run("weforge-settings", check, "--city", str(city))
+    facts.unlink()
+
+
 def table_of(text, head, end):
     start = text.index(f"\n{head}\n")
     return text[start : text.index(end, start)]
@@ -249,6 +261,7 @@ def check_copy(provider):
         expect(sorted(tomllib.loads(lock.read_text())), ["schema"], "packs.lock")
     loaded = check_tables(city, 8, "60s", "30s")
     check_agents(city, provider, loaded)
+    check_doctor(city)
     check_capacity(city, loaded["Orders"], 60)
     check_overrides(city)
     check_route_tool(city, provider)

@@ -475,8 +475,20 @@ brief can carry them.
   escalation recipients and targets, the three health orders at `2m`, the
   watchdog's `4m` timeout), with no `env` that names a path or turns on a
   setting; `[beads.policies.order_tracking] delete_after_close = "6h"`;
-  `[session] nudge_poll_interval = "10s"`. Each keeps today's comment, said
-  without the machine. `defaults/<provider>.toml`: the Mayor's patch on that
+  the `order-tracking-sweep` override at `5m`, and
+  `[orders] max_dispatches_per_tick = 8`. `[daemon]` has
+  `patrol_interval = "60s"`, `nudge_dispatcher = "supervisor"`,
+  `wisp_gc_interval = "1h"`, and `wisp_ttl = "24h"`. `[session]` has
+  `nudge_poll_interval = "30s"` for fallback polling. These are the
+  store-efficiency settings observed in the running city at `4a20337`.
+  Verify the local order mix fits the cadence and dispatch budget. Allow
+  measured owner overrides. Gas City replaces these tables at a fragment
+  boundary. Restate the complete effective `[daemon]`, `[session]`, or
+  `[orders]` table when a city overrides one of its values. Preserve the
+  collector's scope and recovery interval. Keep the template's Dolt log default and put a measurement-backed
+  warning-level override in the consuming city's existing store settings.
+  A pinned upstream default may supply a value when the effective check
+  proves the same behavior. `defaults/<provider>.toml`: the Mayor's patch on that
   provider (model, effort, and for Claude the context advisory with its two
   tiers), the liaison's, the dog's, and the roles' starting values for a city
   on that provider alone. A patch names its agent as `gc config show` does,
@@ -1500,6 +1512,8 @@ Decisions "The template", "WeForge's defaults", "Making a city"). Write the
 files as the Decisions give them, the defaults' values and comments taken
 from `~/cities/weforge/city.toml` at the build and said without the machine,
 provider lines only in `factory/providers/` and `factory/defaults/<provider>.toml`.
+Use the measured daemon, fallback nudge, sweep, and dispatch values in
+"WeForge's defaults." Resolve those settings in both template copies.
 `routes.toml` and `capacity.toml` are city capacity's forms with one
 provider's rows, `capacity.toml`'s `dir` the relative `.gc/weforge-capacity`;
 read `src/capacity/table.rs` and `src/capacity/routes.rs` for them. The
@@ -1519,8 +1533,12 @@ the named sessions `mayor` and `liaison`, the `[orders]` table and no
 `env`; the Mayor and the liaison resolve to the provider's model, effort and
 patches the defaults give (`option_defaults`, and for Claude the advisory),
 and one role of the routes file to its row; and a `[session]` set in `overrides.toml` wins over the defaults'
-while one in `city.toml` does not (Review Focus 1, 2). Stop any store process
-the check started before it ends.
+while one in `city.toml` does not (Review Focus 1, 2). Check the effective
+daemon, session, sweep, and dispatch settings in both copies, then exercise
+a differing owner override with its full table. Verify the changed setting
+and its sibling values, including the dispatch route and collector settings.
+Use the actual clock-driven order mix and ticks per hour to verify capacity, including bursts. Document the sweep's recovery
+bound. Stop any store process the check started before it ends.
 
 Tests in `tests/template.rs`: `the_copies_differ_only_in_the_provider_s_lines`;
 `city_toml_holds_no_orders_session_patch_or_named_session`;
@@ -2038,7 +2056,7 @@ and the three records are on `main`.
 
 **Files:**
 - Create: `skills/loop/SKILL.md`, `tests/loop.rs`
-- Modify: `template-fragments/weforge-method-mayor.template.md`, `agents/hand/prompt.template.md`, `agents/liaison/prompt.template.md`, `skills/README.md`, `tests/fragment.rs`, `tests/hand.rs`, `tests/liaison.rs`, `tests/skills.rs`
+- Modify: `template-fragments/weforge-method-mayor.template.md`, `agents/hand/prompt.template.md` and its `agents/hand-codex/prompt.template.md` entry, `agents/liaison/prompt.template.md`, `skills/README.md`, `tests/fragment.rs`, `tests/hand.rs`, `tests/liaison.rs`, `tests/skills.rs`
 
 **Brief:**
 
@@ -2068,7 +2086,11 @@ and for a proposal's passing, state the rule in place of the citation.
 Tests in `tests/loop.rs`: `the_skill_names_three_phases_and_no_deploy`;
 `the_skill_names_no_repository_radicle_id_or_machine`;
 `the_skill_says_a_feature_s_record_is_an_epic`; in the prompts' tests,
-`<prompt>_cites_the_loop_skill_and_no_radicle_id`.
+`<prompt>_cites_the_loop_skill_and_no_radicle_id`. Render both hand
+bindings with the city, rig, and work context in a fixture and verify the
+hook claim comes first and the loop skill is present. Preserve the current
+shared prompt source when the Codex entry is a symlink. The runtime
+rehearsal uses both normal launch paths.
 
 Verify: `cargo test --test loop --test fragment --test hand --test liaison --test skills`.
 
@@ -2188,7 +2210,9 @@ Mayor's prompt; `doctor/models-current/help.md`, which a capacity check must
 name; `skills/README.md`'s table of how each harness reaches a skill; and
 `skills/PROVENANCE.md`, the provenance record of the pack's skills. Run
 it on the tree and fix each line it finds in the text's own voice; change no
-record under `docs/`.
+record under `docs/`. Cover both rendered hand paths for inherited machine
+paths, contribution links, or delivery guidance unusable by the configured
+forge. Keep host-specific instructions in the city or rig checkout.
 
 Verify: `cargo test --test product_free --test fragment --test skills --test publish --test retired_word`.
 
@@ -2294,6 +2318,11 @@ grep weforge-factory` names the generation. Record each on the part, as the
 steps the light install starts from.
 
 #### Task 7.3: the cutover's rehearsal
+
+In the scratch rehearsal, start the controller on the selected release and
+deliver a real nudge to a freshly started session using the supervisor
+route. Read the resulting turn and delivery evidence. The cold start
+exercises the daemon settings that a reload cannot activate.
 
 Part 8's cutover rests on a soft reload that follows the new supervisor's
 start, and on pinning the named sessions first; rehearse it so that the
@@ -2401,7 +2430,11 @@ factory's README says, then these choices, and the README says how Babbie is
 delivered to: the factory by the operator's timer from Babbie's Radicle
 node, and the system by a deploy from a workstation. `AGENTS.md` says the
 city is the template plus WeForge's choices and where each lives, the
-charter in the pack the city imports. No sentence of the charter is copied
+charter in the pack the city imports. Keep this host's heavy-check rule in
+its own instructions and prove both hand providers receive it through their
+normal checkout. Where measurements require a different default, carry the
+complete affected table in `overrides.toml`, comparing changed and inherited values after
+resolution. No sentence of the charter is copied
 into the city's files. The hand commits, pushes with `git push -o no-sync
 rad refs/heads/factory-definition:refs/heads/factory-definition`, and mails
 the Mayor.
@@ -2591,8 +2624,9 @@ lists the five. Run the repository's checks.
 `CONTRIBUTING.md` keeps WeForge's own arrangements (its homes and members,
 the designing of a feature from the commons, issues, continuous integration
 and where decisions are recorded) and points to the pack's skill
-`weforge-method.loop` for the loop, which it no longer states; the deploy
-phase goes from what remains. "Feature" for the unit of work in
+`weforge-method.loop` for the reusable loop. Keep WeForge's contribution and
+forge arrangements here. City and rig checkouts carry their machine-specific
+instructions. Remove the deploy phase from the WeForge arrangements. "Feature" for the unit of work in
 `CONTRIBUTING.md`, `AGENTS.md` and the README. The sentence that a
 session's `BEADS_ACTOR` is its name says that it holds for the city's
 sessions (the finding filed under the slug in this rig's scope). Run the

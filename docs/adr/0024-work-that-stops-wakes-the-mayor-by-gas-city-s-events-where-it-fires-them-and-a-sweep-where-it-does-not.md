@@ -10,6 +10,8 @@ Amended 2026-11-13 by [ADR 0027](0027-a-route-s-proof-belongs-to-a-pair-and-is-k
 
 Amended 2026-11-30 by [ADR 0049](0049-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md): the crash wake's order retires, the sweep reads a hand from its bead's assignment and the charge's record in place of the Mayor's metadata, the wake for a finished build keeps its condition order and its cursor with the reason now in the ledger, and one key for a condition replaces a key for each episode.
 
+Amended 2026-12-22 by [ADR 0053](0053-mail-no-session-takes-and-a-wait-that-names-nothing-are-told-to-the-mayor-by-the-wake-s-sweep.md): the sweep also tells of mail that a session holding work leaves, of mail no session will take and of a wait that names nothing.
+
 ## Context
 
 On the night of 9 to 10 November, three failures that were not parks reached

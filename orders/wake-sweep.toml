@@ -10,7 +10,11 @@
 # once when an open or blocked bead's due date (bd's --due) has come, mails
 # the liaison once when an item of its own comes due (the Mayor where no
 # liaison runs), and, in a city with a capacity table, mails once when a
-# meter reads behind while the queue holds ready work.
+# meter reads behind while the queue holds ready work. It tells the Mayor, and
+# does nothing more, of mail that a session holding work leaves unread for
+# fifteen minutes, of mail no open session can take, and of beads that wait on
+# nothing that can be checked, the last two each as one mail with a count, no
+# oftener than every six hours; gc weforge-method lost lists them.
 # Each case of the sweep has a budget of its own inside the run's, so that a
 # slow read skips that case and not the run; a run that skipped a case ends 0
 # and declares itself partial. The cases only judge; the run sends the mail

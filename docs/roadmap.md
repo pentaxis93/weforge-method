@@ -135,7 +135,11 @@ through merge and delivery.
   a turn once the session is idle, and restarts a Mayor whose turn has been
   owed for 15 minutes. It mails the Mayor once for each start of the controller,
   and `wake-doctor` mails it each failing check of `gc doctor` that bears on
-  the watch, every 30 minutes. `gc weforge-method prompt` reads and answers a
+  the watch, every 30 minutes. The sweep tells the Mayor of mail that a session
+  holding work leaves unread, of mail no session will take and of work that
+  waits on nothing that can be checked, and acts on none of it; `gc
+  weforge-method lost` lists the last two
+  ([ADR 0053](adr/0053-mail-no-session-takes-and-a-wait-that-names-nothing-are-told-to-the-mayor-by-the-wake-s-sweep.md)). `gc weforge-method prompt` reads and answers a
   waiting prompt. The Mayor's fragment describes the response and the charge's
   record ([ADR 0024](adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md), amended by
   [ADR 0049](adr/0049-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md)).

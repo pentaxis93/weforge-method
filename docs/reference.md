@@ -417,7 +417,18 @@ the mail from others it has left unread for two minutes, so that a mail that
 arrived during a turn opens a turn once the session is idle. If a later
 sweep finds the liaison still idle and owing the same mail a turn after
 15 minutes, it alerts the Mayor. A fresh session can leave a nudge queued
-until its first turn. The sweep never restarts the liaison. A bead assigned
+until its first turn. The sweep never restarts the liaison. Three cases tell the
+Mayor of what would otherwise be lost in silence, and act on nothing
+([ADR 0053](adr/0053-mail-no-session-takes-and-a-wait-that-names-nothing-are-told-to-the-mayor-by-the-wake-s-sweep.md)).
+A session that holds work, a hand or any session assigned an open bead, and
+that is in no turn is told of once its unread mail is fifteen minutes old,
+unless a person works in it. Unread mail older than the quiet limit at an
+address no open session can receive at, but a person's, is told as one
+condition with its count, and so are the beads that wait on nothing a reader
+watches: `blocked` or `deferred` with nothing named that ends the wait, or in
+progress with no assignee. Each of the three repeats no oftener than every six
+hours. `gc weforge-method lost` lists that mail and those beads one by one
+([help](../commands/lost/help.md)). A bead assigned
 to a hand that no session has claimed is reported once the quiet limit has
 passed, and a bead a hand claimed whose session is closed marks the hand as
 gone. A hand whose record the sweep cannot read is treated as a person's until

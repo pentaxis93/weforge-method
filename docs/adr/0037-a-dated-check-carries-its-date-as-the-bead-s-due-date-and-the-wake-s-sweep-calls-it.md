@@ -8,6 +8,8 @@ Proposed
 
 Amended 2026-12-14 by [ADR 0044](0044-the-liaison-s-items-are-beads-of-a-store-of-its-own-behind-one-command-and-its-note-is-removed.md): The sweep adds a second dated case that calls the liaison at an item's own due time.
 
+Amended 2026-12-22 by [ADR 0053](0053-mail-no-session-takes-and-a-wait-that-names-nothing-are-told-to-the-mayor-by-the-wake-s-sweep.md): the sweep's read of the beads takes the deferred ones too and gives them to one case alone, which tells of a deferred bead with no defer date and no open bead that blocks it. The dated case still reads none.
+
 It supersedes and amends no record. It adds a case to the wake's sweep of
 [ADR 0024](0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md).
 
@@ -77,8 +79,8 @@ date unseen again, the failure this case exists to end.
 Any bead with a due date that has passed reaches the Mayor, whoever made it.
 A due date in this city means that someone is to be called on that date.
 
-A deferred bead is outside the sweep's read, which takes open, in-progress
-and blocked beads, until bd returns it to open. A check that must call on its
+A deferred bead is outside this case, which takes open and blocked beads,
+until bd returns it to open. A check that must call on its
 date therefore carries a due date and no defer date.
 
 A date given alone is the start of that day. A check whose hour matters is

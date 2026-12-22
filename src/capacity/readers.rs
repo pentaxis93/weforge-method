@@ -798,15 +798,7 @@ mod tests {
         let listener = std::os::unix::net::UnixListener::bind(socket).unwrap();
         // SAFETY: the descriptor is the listener's own, which stays open.
         assert_eq!(unsafe { libc::listen(listener.as_raw_fd(), 0) }, 0);
-        let mut address: libc::sockaddr_un = unsafe { std::mem::zeroed() };
-        address.sun_family = libc::AF_UNIX as libc::sa_family_t;
-        for (slot, byte) in address
-            .sun_path
-            .iter_mut()
-            .zip(socket.as_os_str().as_encoded_bytes())
-        {
-            *slot = *byte as libc::c_char;
-        }
+        let address = address(socket);
         let mut fillers = Vec::new();
         loop {
             // SAFETY: plain socket calls; the descriptor is owned at once.
@@ -828,6 +820,44 @@ mod tests {
             assert!(fillers.len() < 1024, "the queue never filled");
         }
         (listener, fillers)
+    }
+
+    /// The socket address of `socket`, a path short enough to hold one.
+    fn address(socket: &Path) -> libc::sockaddr_un {
+        let path = socket.as_os_str().as_encoded_bytes();
+        // SAFETY: a `sockaddr_un` of zeroes is a valid value.
+        let mut address: libc::sockaddr_un = unsafe { std::mem::zeroed() };
+        address.sun_family = libc::AF_UNIX as libc::sa_family_t;
+        // The address holds the path and its closing nul.
+        assert!(
+            path.len() < address.sun_path.len(),
+            "{socket:?} is too long"
+        );
+        for (slot, byte) in address.sun_path.iter_mut().zip(path) {
+            *slot = *byte as libc::c_char;
+        }
+        address
+    }
+
+    /// Leave at `socket` the file of a socket that never listened. A dropped
+    /// `UnixListener` would not do: a child that another test forks holds a
+    /// copy of its descriptor until it execs, and the listener answers
+    /// meanwhile.
+    fn unheard(socket: &Path) {
+        use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+        // SAFETY: plain socket calls; the descriptor is owned at once.
+        let fd = unsafe { libc::socket(libc::AF_UNIX, libc::SOCK_STREAM | libc::SOCK_CLOEXEC, 0) };
+        assert!(fd >= 0);
+        let fd = unsafe { OwnedFd::from_raw_fd(fd) };
+        let address = address(socket);
+        let bound = unsafe {
+            libc::bind(
+                fd.as_raw_fd(),
+                (&raw const address).cast(),
+                std::mem::size_of::<libc::sockaddr_un>() as libc::socklen_t,
+            )
+        };
+        assert_eq!(bound, 0);
     }
 
     #[test]
@@ -932,7 +962,8 @@ mod tests {
             Some(Failure::Unreachable)
         );
         // A socket file with no listener refuses.
-        drop(std::os::unix::net::UnixListener::bind(&socket).unwrap());
+        unheard(&socket);
+        assert!(socket.exists());
         assert_eq!(
             connect_by(&socket, deadline).err(),
             Some(Failure::Unreachable)

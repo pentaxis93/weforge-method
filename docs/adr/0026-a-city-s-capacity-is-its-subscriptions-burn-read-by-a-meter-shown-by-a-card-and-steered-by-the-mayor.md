@@ -6,6 +6,8 @@ Date: 2026-11-13
 
 Proposed
 
+Amended 2026-12-22 by [ADR 0050](0050-which-model-does-a-kind-of-work-is-a-city-s-table-resolved-by-one-program-refused-at-the-harness-s-doors-and-reported.md): kinds of work stand in place of groups of roles, and assignment in place of the swap.
+
 ## Context
 
 A count of slots does not say how much work a city can carry. Its providers

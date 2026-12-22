@@ -53,6 +53,10 @@ enum Verb {
         /// commit, the head the caller last proposed.
         #[arg(long)]
         lease: Option<String>,
+        /// The branch the proposal is made from, which GitHub needs for a new
+        /// one; Radicle needs none.
+        #[arg(long)]
+        branch: Option<String>,
     },
     State {
         id: String,
@@ -192,6 +196,7 @@ fn execute(cli: &Cli) -> Result<Value, ForgeError> {
             body_file,
             id,
             lease,
+            branch,
         } => adapter.propose(&Proposal {
             head,
             base,
@@ -199,7 +204,7 @@ fn execute(cli: &Cli) -> Result<Value, ForgeError> {
             body_file,
             id: id.as_deref(),
             lease: lease.as_deref(),
-            branch: None,
+            branch: branch.as_deref(),
         }),
         Verb::PushRef { r#ref, lease } => adapter.push_ref(r#ref, lease.as_deref()),
         Verb::DeleteRef { r#ref, lease } => adapter.delete_ref(r#ref, lease),
@@ -258,6 +263,7 @@ fn answer(result: Result<Value, ForgeError>) -> (Value, u8) {
         Err(ForgeError::RefusedWith { reason, message }) => {
             (json!({"refused": reason, "message": message}), 3)
         }
+        Err(ForgeError::Exists { reason, id }) => (json!({"refused": reason, "id": id}), 3),
         Err(ForgeError::StaleLease(held)) => (json!({"refused": "stale-lease", "held": held}), 3),
         Err(ForgeError::ProposalMoved(head)) => {
             (json!({"refused": "proposal-moved", "head": head}), 3)

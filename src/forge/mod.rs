@@ -30,6 +30,8 @@ pub enum ForgeError {
     Refused(String),
     /// A decision with the forge's own words beside its reason.
     RefusedWith { reason: String, message: String },
+    /// A refusal because something already stands, named by its identifier.
+    Exists { reason: String, id: String },
     /// A lease the forge's storage no longer holds: what it holds instead, if anything.
     StaleLease(Option<String>),
     /// An update that would replace a commit the factory did not make: the head the patch has.
@@ -43,6 +45,7 @@ impl fmt::Display for ForgeError {
         match self {
             ForgeError::Refused(message) | ForgeError::Failed(message) => f.write_str(message),
             ForgeError::RefusedWith { reason, message } => write!(f, "{reason}: {message}"),
+            ForgeError::Exists { reason, id } => write!(f, "{reason}: {id}"),
             ForgeError::StaleLease(_) => f.write_str("stale-lease"),
             ForgeError::ProposalMoved(_) => f.write_str("proposal-moved"),
         }

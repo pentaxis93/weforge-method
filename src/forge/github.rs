@@ -75,7 +75,7 @@ const REMOTE_OPTIONS: [&str; 14] = [
 
 /// One field of a REST call: a string, or a boolean or number.
 #[derive(Debug, Clone, PartialEq, Eq)]
-// No verb writes yet.
+// Booleans and numbers go by `-F`, which no call sends yet.
 #[allow(dead_code)]
 pub(crate) enum Field {
     Str(String, String),
@@ -158,6 +158,9 @@ pub(crate) struct Pull {
     pub author_id: u64,
     pub head_sha: String,
     pub head_ref: String,
+    /// The repository that holds the head's branch, where GitHub names one:
+    /// a fork that is gone has none.
+    pub head_repository: Option<String>,
     pub base_ref: String,
     pub merge_commit_sha: Option<String>,
     pub updated_at: Utc,
@@ -195,6 +198,7 @@ impl Pull {
                 .ok_or_else(|| missing("author"))?,
             head_sha,
             head_ref: text(&body["head"]["ref"], "head branch")?,
+            head_repository: body["head"]["repo"]["full_name"].as_str().map(String::from),
             base_ref: text(&body["base"]["ref"], "base branch")?,
             merge_commit_sha: body["merge_commit_sha"].as_str().map(String::from),
             updated_at: Utc::parse(body["updated_at"].as_str().unwrap_or_default())
@@ -490,8 +494,6 @@ pub struct GitHub {
     repo: PathBuf,
     env: HashMap<OsString, OsString>,
     token: String,
-    // Read by the verbs that ask whose a branch or a pull request is.
-    #[allow(dead_code)]
     settings: Active,
     owner: String,
     name: String,
@@ -837,6 +839,225 @@ impl GitHub {
         Ok((pull, state))
     }
 
+    /// Whose each branch is: the account that last created its name, by
+    /// GitHub's activity of branch creations.
+    fn creators(&self) -> Result<HashMap<String, u64>> {
+        let mut request = Request::new(
+            "GET",
+            format!(
+                "{}/activity?activity_type=branch_creation&per_page=100",
+                self.api_path
+            ),
+        );
+        request.paginate = true;
+        let pages = self.read(&request)?;
+        let mut newest: HashMap<String, ((&str, u64), u64)> = HashMap::new();
+        for entry in entries(&pages, None) {
+            let (Some(r), Some(actor)) = (entry["ref"].as_str(), entry["actor"]["id"].as_u64())
+            else {
+                continue;
+            };
+            let made = (
+                entry["timestamp"].as_str().unwrap_or_default(),
+                entry["id"].as_u64().unwrap_or_default(),
+            );
+            match newest.get(r) {
+                Some((held, _)) if *held >= made => {}
+                _ => {
+                    newest.insert(r.to_string(), (made, actor));
+                }
+            }
+        }
+        Ok(newest
+            .into_iter()
+            .map(|(r, (_, actor))| (r, actor))
+            .collect())
+    }
+
+    /// Whether the branch `name` is the factory's: the App's bot created it,
+    /// and no one has made it again since.
+    fn owns_branch(&self, name: &str) -> Result<bool> {
+        let creators = self.creators()?;
+        Ok(creators.get(&format!("refs/heads/{name}")) == Some(&self.settings.bot_id))
+    }
+
+    /// Whether the commit `tip` is one a proposal may push over: held here, and
+    /// committed by the factory's bot or already on the default branch.
+    fn replaceable(&self, tip: &str, default: &str) -> Result<bool> {
+        let held = self.run(
+            "git",
+            &["cat-file".into(), "-e".into(), format!("{tip}^{{commit}}")],
+            &[1, 128],
+        )?;
+        if held.status != 0 {
+            return Ok(false);
+        }
+        let committer = self.git(&["log", "-1", "--format=%ce", tip])?;
+        Ok(committer == self.settings.identity().1 || self.ancestor(tip, default)?)
+    }
+
+    /// Whether `a` is an ancestor of `b`. A commit the checkout lacks is no
+    /// ancestor of anything.
+    fn ancestor(&self, a: &str, b: &str) -> Result<bool> {
+        let args = [
+            "merge-base".into(),
+            "--is-ancestor".into(),
+            a.into(),
+            b.into(),
+        ];
+        Ok(self.run("git", &args, &[1, 128])?.status == 0)
+    }
+
+    /// Push `head` to `branch`, under a lease on `expected` where one is given
+    /// (`Some(None)` leases the branch's absence). False where git rejects it
+    /// because the branch is not as it was read.
+    fn push_branch(&self, head: &str, branch: &str, lease: Option<Option<&str>>) -> Result<bool> {
+        let r = format!("refs/heads/{branch}");
+        let mut args = vec!["push".to_string()];
+        if let Some(expected) = lease {
+            args.push(format!(
+                "--force-with-lease={r}:{}",
+                expected.unwrap_or_default()
+            ));
+        }
+        args.push(self.address.clone());
+        args.push(format!("{head}:{r}"));
+        match self.git_remote(&args)? {
+            Ok(_) => Ok(true),
+            Err(error) if error.output.contains("stale info") => Ok(false),
+            Err(error) => {
+                self.refused_reach(&error)?;
+                match classify_push(error) {
+                    ForgeError::Refused(reason) if reason == "target-moved" => Ok(false),
+                    other => Err(other),
+                }
+            }
+        }
+    }
+
+    /// Open a proposal from `branch`, or give the one already open at `head`.
+    fn open_proposal(
+        &self,
+        proposal: &Proposal,
+        branch: &str,
+        default: (&str, &str),
+        body: &str,
+    ) -> Result<Value> {
+        let (default_branch, default_head) = default;
+        let head = proposal.head;
+        check_ref(&format!("refs/heads/{branch}"))?;
+        if branch == default_branch {
+            return failed("the default branch is not proposed from");
+        }
+        let found = self.read(&Request::new(
+            "GET",
+            format!(
+                "{}/pulls?head={}:{branch}&state=open",
+                self.api_path, self.owner
+            ),
+        ))?;
+        if let Some(open) = found.as_array().and_then(|list| list.first()) {
+            let Some(number) = open["number"].as_u64() else {
+                return failed("GitHub's pull request has no number");
+            };
+            if open["head"]["sha"].as_str() == Some(head) {
+                return Ok(submitted(number, head));
+            }
+            return Err(ForgeError::Exists {
+                reason: "proposal-exists".into(),
+                id: number.to_string(),
+            });
+        }
+        let taken = || ForgeError::Refused("branch-taken".into());
+        match self.held(&format!("refs/heads/{branch}"))? {
+            None => {
+                if !self.push_branch(head, branch, Some(None))? {
+                    return Err(taken());
+                }
+            }
+            Some(tip) => {
+                if !self.replaceable(&tip, default_head)? || !self.owns_branch(branch)? {
+                    return Err(taken());
+                }
+                if tip != head {
+                    let lease = (!self.ancestor(&tip, head)?).then_some(Some(tip.as_str()));
+                    if !self.push_branch(head, branch, lease)? {
+                        return Err(taken());
+                    }
+                }
+            }
+        }
+        let mut request = Request::new("POST", format!("{}/pulls", self.api_path));
+        request.fields = vec![
+            Field::Str("title".into(), proposal.title.into()),
+            Field::Str("head".into(), branch.into()),
+            Field::Str("base".into(), default_branch.into()),
+            Field::Str("body".into(), body.into()),
+        ];
+        let opened = self.read(&request)?;
+        let Some(number) = opened["number"].as_u64() else {
+            return failed("GitHub's pull request has no number");
+        };
+        Ok(submitted(number, head))
+    }
+
+    /// Bring the open proposal `number` to `proposal`'s head, title and
+    /// description. The words are written first and the head last, so that a
+    /// proposal found at the new head was updated whole.
+    fn update_proposal(
+        &self,
+        number: u64,
+        proposal: &Proposal,
+        default_branch: &str,
+        body: &str,
+    ) -> Result<Value> {
+        let head = proposal.head;
+        let pull = self.pull(number)?;
+        let status = pull.status()?;
+        if status != "open" {
+            return Err(ForgeError::Refused(status.into()));
+        }
+        // Its branch's name means another branch here.
+        let ours = format!("{}/{}", self.owner, self.name);
+        let theirs = pull.head_repository.as_deref();
+        if !theirs.is_some_and(|theirs| theirs.eq_ignore_ascii_case(&ours)) {
+            let theirs = theirs.unwrap_or("a repository GitHub does not name");
+            return failed(format!(
+                "pull request {number} comes from {theirs}, not {ours}"
+            ));
+        }
+        if let Some(branch) = proposal.branch
+            && branch != pull.head_ref
+        {
+            return failed(format!(
+                "pull request {number} comes from {}, not {branch}",
+                pull.head_ref
+            ));
+        }
+        if pull.head_ref == default_branch {
+            return failed("the default branch is not proposed from");
+        }
+        let present = pull.head_sha.as_str();
+        let descends = self.ancestor(present, head)?;
+        if !descends && proposal.lease != Some(present) {
+            return Err(ForgeError::ProposalMoved(present.to_string()));
+        }
+        let mut request = Request::new("PATCH", format!("{}/pulls/{number}", self.api_path));
+        request.fields = vec![
+            Field::Str("title".into(), proposal.title.into()),
+            Field::Str("body".into(), body.into()),
+        ];
+        self.read(&request)?;
+        if present != head {
+            let lease = (!descends).then_some(Some(present));
+            if !self.push_branch(head, &pull.head_ref, lease)? {
+                let held = self.held(&format!("refs/heads/{}", pull.head_ref))?;
+                return Err(ForgeError::ProposalMoved(held.unwrap_or_default()));
+            }
+        }
+        Ok(submitted(number, head))
+    }
+
     fn push_ref_leased(&self, r: &str, lease: &str) -> Result<Value> {
         if !is_full_sha(lease) {
             return failed("a lease must be a full commit SHA");
@@ -869,6 +1090,11 @@ impl GitHub {
     }
 }
 
+/// The answer of a proposal submitted.
+fn submitted(number: u64, head: &str) -> Value {
+    json!({"id": number.to_string(), "revision": head, "announced": true})
+}
+
 /// An HTTP refusal that no verb gives a reason of its own.
 fn http(code: u16, message: &str) -> ForgeError {
     ForgeError::Failed(format!("GitHub refused the call: {message} (HTTP {code})"))
@@ -891,8 +1117,53 @@ impl Adapter for GitHub {
         Ok(self.snapshot(number_of(id)?, fetch)?.1)
     }
 
-    fn propose(&self, _proposal: &Proposal) -> Result<Value> {
-        unbuilt("propose")
+    fn propose(&self, proposal: &Proposal) -> Result<Value> {
+        if !is_full_sha(proposal.head) {
+            return failed("a full head commit SHA is required");
+        }
+        if !is_full_sha(proposal.base) {
+            return failed("a full base commit SHA is required");
+        }
+        let title = proposal.title;
+        if title.trim().is_empty() || title.contains('\n') || title.contains('\r') {
+            return failed("a pull request title must be a nonempty single line");
+        }
+        let number = proposal
+            .id
+            .filter(|id| !id.is_empty())
+            .map(number_of)
+            .transpose()?;
+        if let Some(lease) = proposal.lease {
+            if number.is_none() {
+                return failed("a lease is for updating a pull request, which takes --id");
+            }
+            if !is_full_sha(lease) {
+                return failed("a lease must be a full commit SHA");
+            }
+        }
+        if number.is_none() && proposal.branch.is_none() {
+            return failed("propose on GitHub needs --branch");
+        }
+        let body = fs::read_to_string(proposal.body_file)
+            .map_err(|error| ForgeError::Failed(format!("{}: {error}", proposal.body_file)))?;
+        let (default_branch, default_head) = self.default_head()?;
+        let tracked = format!("refs/weforge/default-branch/{default_branch}");
+        let on_default = [
+            "merge-base".into(),
+            "--is-ancestor".into(),
+            proposal.base.into(),
+            tracked,
+        ];
+        if self.run("git", &on_default, &[1])?.status != 0 {
+            return failed("the base is not on the default branch");
+        }
+        match (number, proposal.branch) {
+            (Some(number), _) => self.update_proposal(number, proposal, &default_branch, &body),
+            (None, Some(branch)) => {
+                self.open_proposal(proposal, branch, (&default_branch, &default_head), &body)
+            }
+            (None, None) => failed("propose on GitHub needs --branch"),
+        }
     }
 
     fn merge(&self, _id: &str) -> Result<Value> {

@@ -3883,3 +3883,20 @@ fn todays_callers_are_served_unchanged() {
     f.object_answer(Some(merged_object()));
     answers(&mut f, &["merge", PATCH], json!({"merged_commit": HEAD}));
 }
+
+#[test]
+fn propose_ignores_a_branch_on_radicle() {
+    let calls = |extra: &[&str]| {
+        let mut f = Forge::new();
+        let mut args = f.propose_args(&["--id", "x", "--lease", "abc"]);
+        args.extend(extra.iter().map(|s| s.to_string()));
+        let (result, payload) = go(&mut f, &args, &[], Repo::Default);
+        (result.status, payload, f.calls().len())
+    };
+    let without = calls(&[]);
+    assert_eq!(
+        without.1,
+        json!({"error": "a lease must be a full commit SHA"})
+    );
+    assert_eq!(calls(&["--branch", "topic"]), without);
+}

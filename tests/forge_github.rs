@@ -1614,3 +1614,500 @@ fn a_pull_request_id_must_be_a_number() {
         assert!(f.argv("gh").is_empty());
     }
 }
+
+// `propose`, against the same stand-in repository.
+
+const PULLS: &str = "repos/octo-owner/scratch/pulls";
+const BODY: &str =
+    "A first pull request.\n\nIt has `two` paragraphs, in **Markdown**, \"quoted\".\n";
+const BOT_EMAIL: &str = "990001+octo-owner-weforge[bot]@users.noreply.github.com";
+
+impl Real {
+    /// The change on the checkout's own branch: its base and its head, the
+    /// head committed by `email`.
+    fn change(&self, email: &str) -> (String, String) {
+        let base = self.head();
+        let remote = self.remote.to_str().unwrap().to_string();
+        self.git(&self.f.repo, &["fetch", "-q", &remote, "main"]);
+        self.git(&self.f.repo, &["checkout", "-q", "-B", "topic", &base]);
+        let head = self.committed("change", email);
+        (base, head)
+    }
+
+    /// A commit in the checkout that adds `name`, committed by `email`.
+    fn committed(&self, name: &str, email: &str) -> String {
+        fs::write(self.f.repo.join(name), name).unwrap();
+        self.git(&self.f.repo, &["add", name]);
+        let email = format!("user.email={email}");
+        self.git(&self.f.repo, &["-c", &email, "commit", "-q", "-m", name]);
+        self.git(&self.f.repo, &["rev-parse", "HEAD"])
+    }
+
+    /// Put the checkout's `commit` on GitHub's branch `topic`.
+    fn on_github(&self, commit: &str) {
+        let spec = format!("+{commit}:refs/heads/topic");
+        let remote = self.remote.to_str().unwrap();
+        self.git(&self.f.repo, &["push", "-q", remote, &spec]);
+    }
+
+    fn branch(&self, name: &str) -> String {
+        self.git(
+            &self.remote,
+            &["for-each-ref", "--format=%(objectname)", name],
+        )
+    }
+
+    fn body(&self) -> String {
+        let file = self.f.root().join("body.md");
+        fs::write(&file, BODY).unwrap();
+        file.display().to_string()
+    }
+
+    fn repository(&mut self) {
+        self.f.api(REPO, &fixture("repo.json"));
+    }
+
+    fn open_pulls(&mut self, pulls: &str) {
+        self.f
+            .api(&format!("{PULLS}?head=octo-owner:topic&state=open"), pulls);
+    }
+
+    /// GitHub's activity: `topic` last created by `actor`.
+    fn activity(&mut self, actor: u64) {
+        let pages = json!([[
+            {"id": 2, "ref": "refs/heads/topic", "timestamp": "2026-11-12T00:00:00Z",
+             "activity_type": "branch_creation", "actor": {"login": "a", "id": actor}},
+            {"id": 1, "ref": "refs/heads/topic", "timestamp": "2026-11-11T00:00:00Z",
+             "activity_type": "branch_creation",
+             "actor": {"login": "bot", "id": BOT_ID}},
+        ]]);
+        self.f.answer(
+            "gh",
+            &v![
+                "api",
+                "-X",
+                "GET",
+                format!("{REPO}/activity?activity_type=branch_creation&per_page=100"),
+                "--paginate",
+                "--slurp"
+            ],
+            &pages.to_string(),
+        );
+    }
+
+    fn opens(&mut self, title: &str) -> Vec<String> {
+        let args = v![
+            "api",
+            "-X",
+            "POST",
+            PULLS,
+            "-f",
+            format!("title={title}"),
+            "-f",
+            "head=topic",
+            "-f",
+            "base=main",
+            "-f",
+            format!("body={BODY}")
+        ];
+        self.f.answer("gh", &args, &fixture("pull-opened.json"));
+        args
+    }
+
+    fn patches(&mut self) -> Vec<String> {
+        let args = v![
+            "api",
+            "-X",
+            "PATCH",
+            format!("{PULLS}/1"),
+            "-f",
+            "title=Change",
+            "-f",
+            format!("body={BODY}")
+        ];
+        self.f.answer("gh", &args, &fixture("pull-opened.json"));
+        args
+    }
+
+    /// The reading of pull request 1 at `head`.
+    fn pull_at(&mut self, head: &str, name: &str) {
+        self.pull_from(head, name, json!({"full_name": "octo-owner/scratch"}));
+    }
+
+    /// The reading of pull request 1 at `head`, whose branch is in `repository`.
+    fn pull_from(&mut self, head: &str, name: &str, repository: Value) {
+        let mut pull = pull_of(name, head);
+        pull["head"]["repo"] = repository;
+        pull["number"] = json!(1);
+        pull["head"]["ref"] = json!("topic");
+        self.f.answer(
+            "gh",
+            &v!["api", "-X", "GET", format!("{PULLS}/1"), "--include"],
+            &format!("HTTP/2.0 200 OK\r\nDate: {LATER}\r\n\r\n{pull}"),
+        );
+    }
+
+    fn propose(&mut self, base: &str, head: &str, extra: &[&str]) -> (Output, Value) {
+        let body = self.body();
+        let mut args = vec![
+            "propose",
+            "--head",
+            head,
+            "--base",
+            base,
+            "--title",
+            "Change",
+            "--body-file",
+            &body,
+        ];
+        args.extend_from_slice(extra);
+        self.f.run(&args)
+    }
+
+    fn pushes(&self) -> Vec<String> {
+        self.reached()
+            .into_iter()
+            .filter(|call| call.starts_with("push"))
+            .collect()
+    }
+
+    /// The `gh` calls that write.
+    fn writes(&self) -> Vec<Vec<String>> {
+        self.f
+            .argv("gh")
+            .into_iter()
+            .filter(|argv| argv[2] != "GET")
+            .collect()
+    }
+}
+
+/// A new proposal's world: the change, no open pull request.
+fn new_proposal(email: &str) -> (Real, String, String) {
+    let mut world = Real::new();
+    let (base, head) = world.change(email);
+    world.repository();
+    world.open_pulls("[]");
+    (world, base, head)
+}
+
+fn assert_submitted(result: (Output, Value), id: &str, head: &str) {
+    assert_eq!(result.0.status, 0, "{}", result.1);
+    assert_eq!(
+        result.1,
+        json!({"id": id, "revision": head, "announced": true})
+    );
+}
+
+fn assert_taken(world: &Real, result: (Output, Value)) {
+    assert_eq!(result.0.status, 3, "{}", result.1);
+    assert_eq!(result.1, json!({"refused": "branch-taken"}));
+    assert!(world.writes().is_empty());
+}
+
+#[test]
+fn propose_pushes_the_branch_and_opens_a_pull_request() {
+    let (mut world, base, head) = new_proposal(BOT_EMAIL);
+    let opened = world.opens("Change");
+    assert_submitted(
+        world.propose(&base, &head, &["--branch", "topic"]),
+        "1",
+        &head,
+    );
+    assert_eq!(world.branch("refs/heads/topic"), head);
+    assert_eq!(world.writes(), vec![opened]);
+    // The branch was created under a lease on its absence.
+    assert_eq!(
+        world.pushes(),
+        vec![format!(
+            "push --force-with-lease=refs/heads/topic: {ADDRESS} {head}:refs/heads/topic"
+        )]
+    );
+}
+
+#[test]
+fn propose_keeps_the_description_as_written() {
+    let (mut world, base, head) = new_proposal(BOT_EMAIL);
+    world.opens("Change");
+    world.propose(&base, &head, &["--branch", "topic"]);
+    let post = &world.writes()[0];
+    assert_eq!(post.last().unwrap(), &format!("body={BODY}"));
+}
+
+#[test]
+fn propose_on_github_needs_a_branch() {
+    let mut world = Real::new();
+    let (base, head) = world.change(BOT_EMAIL);
+    let (result, payload) = world.propose(&base, &head, &[]);
+    assert_eq!(result.status, 1);
+    assert_eq!(payload["error"], "propose on GitHub needs --branch");
+    assert!(world.f.argv("gh").is_empty());
+}
+
+#[test]
+fn a_base_off_the_default_branch_is_an_error() {
+    let mut world = Real::new();
+    let (_, head) = world.change(BOT_EMAIL);
+    world.repository();
+    let (result, payload) = world.propose(&head, &head, &["--branch", "topic"]);
+    assert_eq!(result.status, 1);
+    assert_eq!(payload["error"], "the base is not on the default branch");
+    assert!(world.pushes().is_empty());
+}
+
+#[test]
+fn an_own_earlier_push_is_replaced_under_a_lease() {
+    let (mut world, base, head) = new_proposal(BOT_EMAIL);
+    world.git(&world.f.repo, &["checkout", "-q", "-B", "other", &base]);
+    let earlier = world.committed("earlier", BOT_EMAIL);
+    world.on_github(&earlier);
+    world.activity(BOT_ID);
+    world.opens("Change");
+    assert_submitted(
+        world.propose(&base, &head, &["--branch", "topic"]),
+        "1",
+        &head,
+    );
+    assert_eq!(world.branch("refs/heads/topic"), head);
+    assert!(world.pushes()[0].contains(&format!("--force-with-lease=refs/heads/topic:{earlier}")));
+}
+
+#[test]
+fn a_tip_someone_else_committed_is_branch_taken() {
+    // Held locally, and not.
+    for held in [true, false] {
+        let (mut world, base, head) = new_proposal(BOT_EMAIL);
+        let theirs = if held {
+            world.git(&world.f.repo, &["checkout", "-q", "-B", "other", &base]);
+            let theirs = world.committed("theirs", "someone@example.com");
+            world.on_github(&theirs);
+            theirs
+        } else {
+            let theirs = world.commit("theirs");
+            world.publish("refs/heads/topic");
+            theirs
+        };
+        world.activity(BOT_ID);
+        let result = world.propose(&base, &head, &["--branch", "topic"]);
+        assert_taken(&world, result);
+        assert_eq!(world.branch("refs/heads/topic"), theirs);
+    }
+}
+
+#[test]
+fn a_branch_the_owner_made_again_at_the_same_commit_is_branch_taken() {
+    let (mut world, base, head) = new_proposal(BOT_EMAIL);
+    world.on_github(&head);
+    world.activity(13393192);
+    let result = world.propose(&base, &head, &["--branch", "topic"]);
+    assert_taken(&world, result);
+}
+
+/// The stand-in's `ls-remote` answered empty although the branch is there, as
+/// for one that appeared after the reading.
+#[test]
+fn a_branch_that_appeared_meanwhile_is_not_pushed_over() {
+    let (mut world, base, head) = new_proposal(BOT_EMAIL);
+    let theirs = world.commit("theirs");
+    world.publish("refs/heads/topic");
+    world.hide_from_reading();
+    let result = world.propose(&base, &head, &["--branch", "topic"]);
+    assert_taken(&world, result);
+    assert_eq!(world.branch("refs/heads/topic"), theirs);
+}
+
+#[test]
+fn a_stale_lease_on_the_branch_is_branch_taken() {
+    let (mut world, base, head) = new_proposal(BOT_EMAIL);
+    world.git(&world.f.repo, &["checkout", "-q", "-B", "other", &base]);
+    let earlier = world.committed("earlier", BOT_EMAIL);
+    world.on_github(&earlier);
+    world.activity(BOT_ID);
+    // Moved between the reading and the push.
+    let later = world.commit("later");
+    world.move_before_push("refs/heads/topic", &later);
+    let result = world.propose(&base, &head, &["--branch", "topic"]);
+    assert_taken(&world, result);
+    assert_eq!(world.branch("refs/heads/topic"), later);
+}
+
+#[test]
+fn an_open_pull_request_at_the_same_head_is_returned() {
+    let mut world = Real::new();
+    let (base, head) = world.change(BOT_EMAIL);
+    world.repository();
+    let mut open = json_fixture("pull-opened.json");
+    open["head"]["sha"] = json!(head);
+    world.open_pulls(&json!([open]).to_string());
+    assert_submitted(
+        world.propose(&base, &head, &["--branch", "topic"]),
+        "1",
+        &head,
+    );
+    assert!(world.pushes().is_empty() && world.writes().is_empty());
+}
+
+#[test]
+fn an_open_pull_request_at_another_head_is_proposal_exists() {
+    let mut world = Real::new();
+    let (base, head) = world.change(BOT_EMAIL);
+    world.repository();
+    world.open_pulls(&json!([json_fixture("pull-opened.json")]).to_string());
+    let (result, payload) = world.propose(&base, &head, &["--branch", "topic"]);
+    assert_eq!(result.status, 3);
+    assert_eq!(payload, json!({"refused": "proposal-exists", "id": "1"}));
+    assert!(world.pushes().is_empty() && world.writes().is_empty());
+}
+
+/// An open pull request at the checkout's `topic`, which GitHub holds too.
+fn proposed_world() -> (Real, String, String) {
+    let mut world = Real::new();
+    let (base, present) = world.change(BOT_EMAIL);
+    world.on_github(&present);
+    world.repository();
+    world.pull_at(&present, "pull-open.json");
+    (world, base, present)
+}
+
+#[test]
+fn an_update_writes_the_description_before_the_head() {
+    let (mut world, base, _) = proposed_world();
+    let head = world.committed("round", BOT_EMAIL);
+    world.patches();
+    assert_submitted(world.propose(&base, &head, &["--id", "1"]), "1", &head);
+    assert_eq!(world.branch("refs/heads/topic"), head);
+    assert_eq!(world.writes().len(), 1);
+    // The description was written before the push was made.
+    let patched = fs::read_to_string(world.f.root().join("patched")).unwrap();
+    assert_eq!(patched.trim(), "1");
+
+    // A description whose write fails pushes nothing.
+    let (mut world, base, present) = proposed_world();
+    let head = world.committed("round", BOT_EMAIL);
+    let args = world.patches();
+    world
+        .f
+        .answers
+        .remove(&serde_json::to_string(&("gh", &args)).unwrap());
+    world.f.api_refuses(&args, 422, "Validation Failed");
+    let (result, payload) = world.propose(&base, &head, &["--id", "1"]);
+    assert_eq!(result.status, 1, "{payload}");
+    assert!(world.pushes().is_empty());
+    assert_eq!(world.branch("refs/heads/topic"), present);
+}
+
+#[test]
+fn a_head_that_descends_is_pushed_with_no_lease() {
+    let (mut world, base, _) = proposed_world();
+    let head = world.committed("round", BOT_EMAIL);
+    world.patches();
+    assert_submitted(
+        world.propose(&base, &head, &["--id", "1", "--branch", "topic"]),
+        "1",
+        &head,
+    );
+    assert_eq!(
+        world.pushes(),
+        vec![format!("push {ADDRESS} {head}:refs/heads/topic")]
+    );
+}
+
+/// A round that rewrites the head `present`.
+fn rewritten(world: &Real, base: &str) -> String {
+    world.git(&world.f.repo, &["checkout", "-q", "-B", "topic", base]);
+    world.committed("rewritten", BOT_EMAIL)
+}
+
+#[test]
+fn a_rewrite_is_pushed_under_the_lease_it_names() {
+    let (mut world, base, present) = proposed_world();
+    let head = rewritten(&world, &base);
+    world.patches();
+    assert_submitted(
+        world.propose(&base, &head, &["--id", "1", "--lease", &present]),
+        "1",
+        &head,
+    );
+    assert_eq!(world.branch("refs/heads/topic"), head);
+    assert!(world.pushes()[0].contains(&format!("--force-with-lease=refs/heads/topic:{present}")));
+}
+
+fn assert_moved(world: &Real, result: (Output, Value), present: &str) {
+    assert_eq!(result.0.status, 3, "{}", result.1);
+    assert_eq!(
+        result.1,
+        json!({"refused": "proposal-moved", "head": present})
+    );
+    assert!(world.pushes().is_empty() && world.writes().is_empty());
+}
+
+#[test]
+fn a_rewrite_without_a_lease_is_refused_proposal_moved() {
+    let (mut world, base, present) = proposed_world();
+    let head = rewritten(&world, &base);
+    let result = world.propose(&base, &head, &["--id", "1"]);
+    assert_moved(&world, result, &present);
+}
+
+#[test]
+fn a_lease_on_another_commit_is_refused_before_any_write() {
+    let (mut world, base, present) = proposed_world();
+    let head = rewritten(&world, &base);
+    let result = world.propose(&base, &head, &["--id", "1", "--lease", &base]);
+    assert_moved(&world, result, &present);
+}
+
+#[test]
+fn an_update_of_a_pull_request_from_another_repository_is_refused_before_any_push() {
+    for (repository, named) in [
+        (json!({"full_name": "someone/scratch"}), "someone/scratch"),
+        // A fork that is gone.
+        (Value::Null, "a repository GitHub does not name"),
+    ] {
+        let mut world = Real::new();
+        let (base, present) = world.change(BOT_EMAIL);
+        world.on_github(&present);
+        world.repository();
+        world.pull_from(&present, "pull-open.json", repository);
+        let head = world.committed("round", BOT_EMAIL);
+        world.patches();
+        let (result, payload) = world.propose(&base, &head, &["--id", "1"]);
+        assert_eq!(result.status, 1, "{payload}");
+        assert_eq!(
+            payload["error"],
+            format!("pull request 1 comes from {named}, not octo-owner/scratch")
+        );
+        assert!(world.pushes().is_empty() && world.writes().is_empty());
+        assert_eq!(world.branch("refs/heads/topic"), present);
+    }
+}
+
+#[test]
+fn an_update_of_a_closed_pull_request_is_refused() {
+    for (name, status) in [
+        ("pull-closed.json", "archived"),
+        ("pull-merged.json", "merged"),
+    ] {
+        let mut world = Real::new();
+        let (base, head) = world.change(BOT_EMAIL);
+        world.repository();
+        world.pull_at(&head, name);
+        let (result, payload) = world.propose(&base, &head, &["--id", "1"]);
+        assert_eq!(result.status, 3, "{payload}");
+        assert_eq!(payload, json!({"refused": status}));
+        assert!(world.pushes().is_empty() && world.writes().is_empty());
+    }
+}
+
+impl Real {
+    /// From now on `ls-remote` lists nothing.
+    fn hide_from_reading(&self) {
+        fs::write(self.f.root().join("hide"), "").unwrap();
+    }
+
+    /// Before the next push, GitHub's `r` moves to `commit`, made in the work
+    /// tree.
+    fn move_before_push(&self, r: &str, commit: &str) {
+        self.publish("refs/heads/kept");
+        fs::write(self.f.root().join("move"), format!("{r} {commit}\n")).unwrap();
+    }
+}

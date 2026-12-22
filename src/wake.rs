@@ -192,6 +192,12 @@ struct State {
     /// When a mail of a 6-hour case was last sent, by dedup key.
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     last_sent: HashMap<String, String>,
+    /// When the queue first held each ready piece, by the piece's key, and
+    /// each finding of a stranded change, by its own.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    ready: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    faults: BTreeMap<String, String>,
     /// The IDs of the unread mail a nudge covered, by standing session's alias.
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     owed: HashMap<String, Vec<String>>,
@@ -3999,6 +4005,28 @@ fn failure_of(root: &Value) -> String {
         return OPEN.into();
     }
     text(root, "closed_at").unwrap_or("closed").to_owned()
+}
+
+/// When the sweep first found each ready piece and each finding, by its key.
+/// Nothing where the sweep's state is missing or cannot be read.
+pub fn first_found(city: &Path) -> BTreeMap<String, Utc> {
+    let state = fs::read(state::city_dir(city).join(state_file(&Command::Sweep)))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<State>(&bytes).ok())
+        .unwrap_or_default();
+    state
+        .ready
+        .into_iter()
+        .chain(state.faults)
+        .filter_map(|(key, at)| Some((key, Utc::parse(&at).ok()?)))
+        .collect()
+}
+
+/// The quiet limit the city's sweep reads by, or fifteen minutes where its
+/// setting is refused, which the sweep itself reports.
+pub(crate) fn quiet(city: &Path, env: &Env) -> u64 {
+    let from_file = crate::settings::load_or_report(city).wake.quiet;
+    quiet_limit(env, from_file.as_ref()).unwrap_or(15 * 60)
 }
 
 /// The sweep's quiet limit in seconds: `WEFORGE_WAKE_QUIET`, `<n>m` or `<n>s`,

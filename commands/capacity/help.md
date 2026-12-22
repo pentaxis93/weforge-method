@@ -1,8 +1,8 @@
 # Read the city's capacity card
 
-Show the work in flight, each meter's burn as it is now, routes, what is
-running and the machine's reading so the Mayor can decide what the city can
-take next.
+Show the next piece of work that can start and what is stranded, then the work
+in flight, each meter's burn as it is now, routes, what is running and the
+machine's reading, so the Mayor can decide what the city takes next.
 
 ```sh
 gc weforge-method capacity [--json] [--city <path>]
@@ -19,14 +19,93 @@ program once 10 seconds from the card's start have passed, and gives each the
 time left to then; scheduling can delay a start or a stop a little past it, and
 output a program's children hold after it exits is waited for up to a second
 longer. A read that ends past 12 seconds from the card's start shows as a
-timeout, and the card does not wait for it. It writes nothing: the readings in
-`readings.jsonl` are the meter's record of the city's burn, the card adds none
-to it, and it repairs no routes.
+timeout, and the card does not wait for it. It reads the city's sessions with `gc session
+list` beside the meters, under the same bound. It writes nothing: the readings
+in `readings.jsonl` are the meter's record of the city's burn, the card adds
+none to it, and it repairs no routes.
 
 ## What the card shows
 
 The Mayor supplies the `Capacity` heading and the `Room` judgement above this
-output. The program starts at `Queues` and reports facts from these sources:
+output. The program starts at `Next`.
+
+### The queue's blocks
+
+The first blocks are read from the same store rows as the rest of the card, by
+the queue's rules, which the wake's sweep reads by too.
+
+- `Next`: the first piece of work that can start, as `start` with the change's
+  slug, the part, the repository and the kind; `by`, the command that finds its
+  bead and what to do with it; and `then`, the next two pieces and how many
+  more are ready. With no piece it says `nothing is ready`, or `nothing is
+  ready in what could be read` where the card names something `unreadable:`.
+- `Overdue`: the pieces ready for a day or more, the longest first, up to
+  five, each with its day and how many changes wait on its change's epic.
+- `Stranded`: one entry for each change and class of finding, with the parts it
+  concerns, the day the sweep first found it, and `fix`, its remedy. A change
+  whose epic has no one plain label is named by its title.
+- `Changes`: the open changes counted by state, the open epics outside the
+  loop, and the accepted findings whose repository cannot be told.
+
+The times come from the sweep, which records when it first found each ready
+piece and each finding. The card reads that record and writes nothing to it.
+Where the record is missing, pieces are ordered by their beads' creation,
+`Overdue` is left out, and a finding has no day.
+
+A piece is one start, or one act of the Mayor's:
+
+| Kind | It is ready when |
+| --- | --- |
+| `expedite` | a bead at the stage `expedite` is free |
+| `plan` | the change's brainstorm is done and its plan's phase is free |
+| `build` | a part that `derive` made a convoy for is free, its order is recorded and met, and its rig runs no build |
+| `hand-part` | the same for a part no convoy tracks, which a hand builds |
+| `phase` | the build's phase is free and no part is left or made yet |
+| `settle` | a part's work is merged or its tasks are all closed, or a plan's merge has been read |
+| `deploy` | a deploy task or the deploy's phase is free and what it delivers has merged |
+| `wake` | every wait a suspended hand names is met |
+| `fixes` | accepted findings wait and no fix batch is open |
+
+A bead is free when it is `open`, has no assignee, and waits for nothing.
+`build` names the plan and, in a city whose table names kinds, the part, which
+the command before it prints. The order is by class, then changes in motion
+before queued ones, then priority, then the time ready. The classes are the
+pieces of changes at P0 with the expedite findings; changes at P1; changes at
+P2 and P3 in motion; the fix batch; and queued changes at P2 and P3. A `wake`
+goes to the head of its class.
+
+Each open epic at P0 to P3 with no parent and a phase bead is a change, in the
+first of these states that holds:
+
+| State | When |
+| --- | --- |
+| `worked` | a claim of it is live, or a build of it is open and not parked |
+| `ready` | it has a piece |
+| `parked` | a build of it is parked |
+| `waiting` (`waits` in JSON) | each of its next steps waits on something outside it |
+| `with a person` (`person` in JSON) | its brainstorm is not closed |
+| `stranded` | none of these |
+
+The findings and their remedies:
+
+| Class | What it says | Remedy |
+| --- | --- | --- |
+| `phase-label` | a phase bead not closed has no `phase:` label, or several; it offers no piece until mended | add `phase:<name>` to the phase's bead |
+| `slug-label` | the epic has no plain label, or more than one | leave the epic one plain label, its slug |
+| `order` | a part not merged records no order, or delivers and names nothing to deliver | record it from the plan, `wait --for` or `--for-none` |
+| `wait-broken` | a wait names a bead that closed unmerged, or that no scope holds | name the right bead, or decide what follows |
+| `unreadable` | a scope that may hold beads of the change was not read | read the scope the card names |
+| `no-part` | the build's phase is in progress and no part of it is | close the phase on its merges, or make the parts the plan names |
+| `phases-closed` | every phase is closed and no dated check is open | close the epic on its evidence, or file the follow-up with its date |
+| `deferred` | the epic is deferred with no date | give it a date, or a wait |
+| `idle` | nothing of the change is worked, ready, or waiting | start its next piece, or record what it waits for |
+
+The first five are shown whatever the change's state. The other four are shown
+only for a stranded change that has none of the first five.
+
+### The rest of the card
+
+The rest reports facts from these sources:
 
 - `Queues`: the city's phase beads count lines briefed for the operator and
   queued for the city.
@@ -113,7 +192,9 @@ output. The program starts at `Queues` and reports facts from these sources:
   does not give prints as `unknown`, and the card names `machine` unreadable.
 
 An unreadable scope or local input is named after the card as `unreadable:`;
-readable scopes still appear. No store identifiers are printed.
+readable scopes still appear. Where the sessions cannot be read, `sessions` is
+named so and the queue is read without them: no `wake` is offered, and every
+claim counts as live. No store identifiers are printed.
 
 The card decides nothing. The Mayor opens a brainstorm when the brainstorm's
 provider's meter has a brainstorm's cost to spare, the table's
@@ -132,6 +213,23 @@ warning says to remove it.
 `--json` prints one object with the same facts. Its keys are:
 
 - `at`: the current UTC time, to the second.
+- `queue`: the queue's blocks.
+  - `next`: `null`, or the first piece with `kind`, `slug`, `part`,
+    `repository`, `priority`, `since` and `by`, an array of lines.
+  - `ready`: every piece in order, each as `next` without `by`.
+  - `overdue`: every piece ready for a day or more, the longest first, each
+    with `holds`, how many changes wait on its change's epic.
+  - `stranded`: each finding's `class`, `slug`, `parts` (`part`,
+    `repository`), `since` and `fix`.
+  - `changes`: each open change's `slug`, `priority`, `state` and `parts`, the
+    parts not closed, each with `part`, `repository` and `order`: `recorded`,
+    `missing`, `broken`, `lone` (the only part, with no number and so no order
+    to record), `early` (its plan is not approved yet) or `merged`.
+  - `outside` and `unplaced`: the open epics outside the loop, and the accepted
+    findings with no repository that can be told.
+
+  A change with no one plain label has a null `slug`. The key holds no store
+  ID.
 - `queues`: `briefed` and `queued` counts.
 - `pipeline`: six objects with `stage` and `lines`. Each line has `slug`,
   `priority`, `note`, `parts`, `tasks`, `reason`, and `wait`. Counts

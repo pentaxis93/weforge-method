@@ -215,6 +215,11 @@ pub struct Piece {
     /// The beads it is made of: one, or a batch's findings. For the program
     /// alone, never printed.
     pub beads: Vec<String>,
+    /// The first bead's title and labels, and the scope of each of `beads`
+    /// once, from which the card words the command that finds them.
+    pub title: String,
+    pub labels: Vec<String>,
+    pub scopes: Vec<Option<String>>,
     pub slug: Option<String>,
     /// The part's number in its plan, where it has one.
     pub part: Option<String>,
@@ -776,6 +781,9 @@ impl<'a> Rows<'a> {
             key: format!("{}:{id}", kind.name()),
             kind,
             beads: vec![id.to_owned()],
+            title: text(bead, "title").unwrap_or_default().to_owned(),
+            labels: labels(bead).map(String::from).collect(),
+            scopes: vec![rig.map(String::from)],
             slug: view.slug.map(String::from),
             part: part.and_then(number),
             rig: rig.map(String::from),
@@ -805,6 +813,9 @@ impl<'a> Rows<'a> {
             key: format!("{}:{id}", kind.name()),
             kind,
             beads: vec![id.to_owned()],
+            title: text(bead, "title").unwrap_or_default().to_owned(),
+            labels: labels(bead).map(String::from).collect(),
+            scopes: vec![self.rig(id).map(String::from)],
             slug: slug_of(bead).map(String::from),
             part: None,
             rig: self.rig(id).map(String::from),
@@ -939,6 +950,12 @@ impl<'a> Rows<'a> {
             .filter_map(|bead| text(bead, "id").map(String::from))
             .collect();
         piece.slug = None;
+        let scopes: BTreeSet<Option<String>> = piece
+            .beads
+            .iter()
+            .map(|id| self.rig(id).map(String::from))
+            .collect();
+        piece.scopes = scopes.into_iter().collect();
         piece.repository = Some(repository.to_owned());
         piece.class = 4;
         queue.pieces.push(piece);

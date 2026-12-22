@@ -141,6 +141,8 @@ fn card_json(pipeline: Pipeline) -> Value {
         assignments: Default::default(),
         warnings: vec![],
         machine: Default::default(),
+        queue: Default::default(),
+        city: Default::default(),
     })
 }
 

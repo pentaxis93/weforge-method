@@ -74,6 +74,7 @@
           pkgs.git
           pkgs.jq
           tools.python
+          tools.gc
           beads.bd
           beads.dolt
         ];

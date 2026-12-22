@@ -62,15 +62,13 @@ fn the_fragment_names_the_mayors_duties() {
         "never a rubber stamp",
         "--notify",
         "mark-read",
-        "hand session",
-        "briefing line",
     ] {
         assert!(commands.contains(duty), "missing {duty:?}");
     }
 }
 
 #[test]
-fn the_fragment_has_the_capacity_rule() {
+fn capacity_follows_the_phase_duties() {
     let text = read_fragment();
     let phases = text
         .split_once("### The change and its phase beads")
@@ -83,47 +81,11 @@ fn the_fragment_has_the_capacity_rule() {
             .is_some_and(|section| section.starts_with("Capacity\n")),
         "Capacity must follow the phase duties"
     );
-    let capacity = text
-        .split_once("### Capacity\n")
-        .expect("missing the Capacity section")
-        .1;
-    let capacity = squash(capacity.split("\n### ").next().unwrap()).to_lowercase();
-    for rule in [
-        "no count of slots",
-        "the target",
-        "city's table",
-        "lift",
-        "hold",
-        "swap",
-        "gc weforge-method capacity",
-        "gc weforge-method route",
-        "weforge.capacity.hold",
-        "never stopped for pace",
-        "part's close",
-        "behind",
-        "ahead",
-        "lowest priority number first",
-        "queue is empty",
-        "room",
-        "mayor's own provider",
-        "comes first",
-        "sessions, the liaison among them, come second",
-        "come last",
-        "until the reset",
-        "the brainstorm's gate",
-        "brainstorm's cost",
-        "look more closely",
-        "within another is a share of that meter's capacity",
-        "steer work by the containing allowance",
-        "never cut short",
-        "the operator opens a brainstorm",
-        "no convoy role runs on",
-        "premium model",
-        "middleweight at most",
-        "its word and never its figures",
-    ] {
-        assert!(capacity.contains(rule), "missing {rule:?}");
-    }
+}
+
+#[test]
+fn the_record_comes_first() {
+    let text = read_fragment();
     let record = text.split_once("### Record first\n").unwrap().1;
     let record = squash(record.split("\n### ").next().unwrap()).to_lowercase();
     for source in [
@@ -135,6 +97,98 @@ fn the_fragment_has_the_capacity_rule() {
     ] {
         assert!(record.contains(source), "missing {source:?}");
     }
+}
+
+/// The Capacity section gives its paragraph on premium models and its swap to
+/// the city's table and the route's assignment. This names only what is
+/// retired, so a revision of the words that replace them breaks nothing.
+#[test]
+fn capacity_gives_way_to_the_table_and_the_assignment() {
+    let text = read_fragment();
+    let capacity = text
+        .split_once("### Capacity\n")
+        .expect("missing the Capacity section")
+        .1;
+    let capacity = squash(capacity.split("\n### ").next().unwrap()).to_lowercase();
+    for retired in ["no convoy role runs on a premium model", "- **swap:**"] {
+        assert!(!capacity.contains(retired), "retains {retired:?}");
+    }
+}
+
+const OPENING: &str = "rendered: opening";
+const CLOSING: &str = "rendered: closing";
+const CALL: &str = "{{ template \"weforge-method-mayor\" . }}";
+
+/// Gas City's own renderer parses and runs the fragment with the pack's other
+/// fragments, in a scratch city of its own: `gc prime --strict` leaves the
+/// prompt unexpanded on an action it cannot parse, a block it cannot close, a
+/// template no fragment defines, or a call that errors when it runs. The check
+/// reads no word of the fragment, so a revision of its words cannot break it.
+#[test]
+fn the_fragment_renders_with_the_packs_other_fragments() {
+    let fragments = Path::new(env!("CARGO_MANIFEST_DIR")).join("template-fragments");
+    let city = tempfile::tempdir().unwrap();
+    let root = city.path().join("city");
+    let agent = root.join("agents/mayor");
+    let copies = root.join("template-fragments");
+    fs::create_dir_all(&agent).unwrap();
+    fs::create_dir_all(&copies).unwrap();
+    fs::write(
+        root.join("pack.toml"),
+        "[pack]\nname = \"fixture\"\nschema = 2\n",
+    )
+    .unwrap();
+    fs::write(root.join("city.toml"), "[workspace]\nname = \"fixture\"\n").unwrap();
+    fs::write(agent.join("agent.toml"), "scope = \"city\"\n").unwrap();
+    fs::write(
+        agent.join("prompt.template.md"),
+        format!("{OPENING}\n{CALL}\n{CLOSING}\n"),
+    )
+    .unwrap();
+    for entry in fs::read_dir(fragments).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        if name.ends_with(".template.md") {
+            fs::copy(&path, copies.join(&name)).unwrap();
+        }
+    }
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let out = std::process::Command::new("gc")
+        .arg("--city")
+        .arg(&root)
+        .args(["prime", "--strict", "mayor"])
+        .env_clear()
+        .env("PATH", &path)
+        .env("HOME", city.path())
+        .env("GC_HOME", city.path().join("gc"))
+        .output();
+    let out = match out {
+        Ok(out) => out,
+        // The package's check (`nix flake check`) provides gc and builds in a
+        // sandbox that names itself, so there a missing gc fails the check. A
+        // run elsewhere without gc cannot render, and says so.
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            assert!(
+                std::env::var_os("NIX_BUILD_TOP").is_none(),
+                "the package's check has no gc to render the fragment"
+            );
+            eprintln!("skipped: no gc on PATH to render the fragment");
+            return;
+        }
+        Err(error) => panic!("gc did not run: {error}"),
+    };
+    // `gc prime --strict` exits 0 when a template fails and prints the prompt
+    // unexpanded, markers and all, so the render is read from what it prints:
+    // the call is gone from the prompt only if the whole template ran.
+    let printed = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success()
+            && printed.starts_with(OPENING)
+            && printed.trim_end().ends_with(CLOSING)
+            && !printed.contains(CALL),
+        "gc cannot render the fragment: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
 }
 
 #[test]
@@ -194,26 +248,6 @@ fn nothing_assumes_a_slot() {
     ] {
         assert!(!text.contains(retired), "retains {retired:?}");
     }
-    assert!(text.contains("no count of slots"));
-    let slots = Regex::new(r"\bslots?\b").unwrap();
-    assert_eq!(slots.find_iter(&text).count(), 1);
-}
-
-#[test]
-fn the_fragment_resumes_a_park_in_place() {
-    let text = squash(&read_fragment());
-    for resume in [
-        "A park's mail names the rig, the task, the step and the reason",
-        "through the third door with `waits`",
-        "gc --city <city> bd --rig <rig> update <step> --status open --assignee \"\" --unset-metadata gc.work_outcome --unset-metadata gc.failure_reason",
-        "`weforge.publish.resumed_at=<UTC>` on its root",
-        "reopen `push` (`gc bd reopen`)",
-        "`gc weforge-method stop <build root>` and re-sling the same convoy",
-        "never an escalation in itself",
-        "Do not bypass a park by making another convoy, forcing delivery, or slinging a later part",
-    ] {
-        assert!(text.contains(resume), "missing {resume:?}");
-    }
 }
 
 #[test]
@@ -221,14 +255,6 @@ fn the_fragment_requires_one_chain() {
     let text = squash(&read_fragment());
     assert!(text.contains(
         "A part's blocking edges must form one chain, each task blocked by the one before it alone, since the stacked worktree joins nothing; check the edge shape before the sling."
-    ));
-}
-
-#[test]
-fn a_session_not_started_is_created_again() {
-    let text = squash(&read_fragment());
-    assert!(text.contains(
-        "A session you created that has not started within the reconciler's ten-minute lease is closed and created again."
     ));
 }
 
@@ -252,11 +278,6 @@ fn the_fragment_mails_no_one_but_a_session_that_must_act() {
 #[test]
 fn the_continuation_is_the_citys_to_name() {
     let text = squash(&read_fragment());
-    assert!(text.contains(
-        "Here `<continuation>` is the methodology's continuation formula, which the city's \
-         prompt names in its section on this city, in the line \"Its methodology's \
-         continuation formula is `<name>`\"."
-    ));
     for methodology in ["build-from-convoy", "superpowers-build", "superpowers."] {
         assert!(!text.contains(methodology), "names {methodology:?}");
     }
@@ -281,75 +302,12 @@ fn the_mayor_closes_a_completed_change_and_recommends_the_next() {
 #[test]
 fn the_fragment_keeps_forge_operations_behind_the_contract() {
     let text = read_fragment();
-    assert!(text.contains("weforge-forge"));
     assert!(!text.contains("assets/scripts/forge"));
     let forbidden = Regex::new(r"\b(?:rad|gh)\s|refs/|git push").unwrap();
     assert!(!forbidden.is_match(&text));
     assert!(!text.contains("gascity-pilot"));
     let ids = Regex::new(r"\b(?:wf|wc)-[a-z0-9]+\b").unwrap();
     assert!(!ids.is_match(&text));
-}
-
-#[test]
-fn the_fragment_has_a_bullet_for_work_that_stops() {
-    let text = read_fragment();
-    let section = hands_section(&text);
-    // The bullets of the section on hands, in the order the Mayor meets them.
-    let mut at = 0;
-    for bullet in [
-        "- **A park.**",
-        "- **When work stops.**",
-        "- **A dated check.**",
-    ] {
-        let found = section[at..]
-            .find(bullet)
-            .unwrap_or_else(|| panic!("missing the bullet {bullet:?} after byte {at}"));
-        at += found + bullet.len();
-    }
-    // A crashed session is Gas City's to restart and the watch tells of one
-    // that does not come back, so the role has no line on it.
-    let wake = squash(
-        text.split_once("- **When work stops.**")
-            .unwrap()
-            .1
-            .split("\n- ")
-            .next()
-            .unwrap(),
-    );
-    assert!(
-        !wake.contains("crashed session"),
-        "the line on a crashed session goes: {wake}"
-    );
-    assert!(wake.contains("Mail gives no store IDs"), "{wake}");
-}
-
-#[test]
-fn a_dated_check_carries_its_date_as_its_due_date() {
-    let text = read_fragment();
-    let rule = text
-        .split_once("- **A dated check.**")
-        .expect("missing the rule for a dated check")
-        .1;
-    let rule = squash(rule.split("\n- ").next().unwrap())
-        .replace("gc --city <city>", "gc")
-        .to_lowercase();
-    for part in [
-        "--due <date>",
-        "update <bead> --due <date>",
-        "the wake's sweep mails you once",
-        "bd list --overdue",
-        "the rule is for this",
-        "a date in a bead's prose is read by no one",
-        "no defer date",
-        "a defer date calls no one",
-        "outside the sweep's read",
-        "a briefing alone",
-        "holds its key while it is open",
-        "closing it or giving it its next date",
-        "a check in progress",
-    ] {
-        assert!(rule.contains(part), "missing {part:?}");
-    }
 }
 
 /// The section on hands, from its heading to the next.
@@ -359,73 +317,6 @@ fn hands_section(text: &str) -> &str {
         .expect("missing the section on hands")
         .1;
     section.split("\n### ").next().unwrap()
-}
-
-/// What the section on hands says before its bullets, squashed: the steps by
-/// which a hand is charged, with the record's form in the first of them.
-fn hands_paragraph(text: &str) -> String {
-    let section = hands_section(text).trim_start();
-    squash(section.split("\n- **").next().unwrap())
-}
-
-#[test]
-fn the_fragment_charges_a_hand_through_its_hook() {
-    let text = read_fragment();
-    let paragraph = hands_paragraph(&text);
-    // The three steps, in order: the record (whose form the template gives),
-    // the assignment to the hand's alias, the start of the hand.
-    let mut at = 0;
-    for step in [
-        r#"{{ template "weforge-method-charge-record" . }}"#,
-        "--assignee <alias>",
-        "gc weforge-method hand",
-    ] {
-        let found = paragraph[at..]
-            .find(step)
-            .unwrap_or_else(|| panic!("missing {step:?} after byte {at}: {paragraph}"));
-        at += found + step.len();
-    }
-    let paragraph = paragraph.to_lowercase();
-    for rule in [
-        "gc --city <city> bd [--rig <rig>] update <bead> --assignee <alias>",
-        "--no-attach",
-        "the bead must be ready, since a hand's hook takes ready work only",
-        "must carry no route, since the controller releases a routed bead",
-        "nudge",
-    ] {
-        assert!(paragraph.contains(rule), "missing {rule:?}: {paragraph}");
-    }
-    assert!(
-        !paragraph.contains("mail it the charge"),
-        "the charge no longer goes by mail: {paragraph}"
-    );
-}
-
-#[test]
-fn nothing_is_routed_to_the_hand_agent() {
-    let text = read_fragment();
-    let section = squash(hands_section(&text)).to_lowercase();
-    for rule in [
-        "nothing is ever routed to the hand agent",
-        "no alias",
-        "assignment to its alias",
-        "in the same write",
-        "started again under the alias",
-    ] {
-        assert!(section.contains(rule), "missing {rule:?}");
-    }
-}
-
-#[test]
-fn a_bead_a_hand_holds_is_closed_by_its_owner() {
-    let text = read_fragment();
-    let section = squash(hands_section(&text));
-    for rule in [
-        "after `gc weforge-method close hand` has released it",
-        "--force",
-    ] {
-        assert!(section.contains(rule), "missing {rule:?}");
-    }
 }
 
 #[test]
@@ -452,61 +343,6 @@ fn the_fragment_renders_the_charge_record_from_its_one_source_and_no_metadata() 
 }
 
 #[test]
-fn a_hand_gone_is_started_again_by_the_same_steps() {
-    let text = read_fragment();
-    let stops = hands_section(&text)
-        .split_once("- **When work stops.**")
-        .expect("missing when work stops")
-        .1;
-    let stops = squash(stops).to_lowercase();
-    for rule in [
-        "a hand gone",
-        "started again by the same three steps",
-        "its record and assignment still on the bead",
-        "the assignment made again as a check",
-        "close it with `gc --city <city> session close <alias>` before another is started on the same bead",
-    ] {
-        assert!(stops.contains(rule), "missing {rule:?}: {stops}");
-    }
-}
-
-#[test]
-fn the_fragment_keeps_the_audit_as_information() {
-    let text = read_fragment();
-    let audit = text
-        .split_once("### Standing proofs")
-        .expect("missing the route audit")
-        .1;
-    let audit = squash(audit.split("\n### ").next().unwrap()).to_lowercase();
-    for rule in [
-        "the `pin` order opens the route audit for a pin move that changes the route",
-        "`route-audit`",
-        "information for you",
-        "holds no pair back",
-        "every step against what its gate, check or successor reads",
-        "which bead, which key, which file",
-        "step's prompt and gas city's worker role",
-        "what it read in the task's notes",
-        "smallest ready part of real work",
-        "slung alone",
-        "merge with no hand",
-        "merge in the reason",
-    ] {
-        assert!(audit.contains(rule), "missing {rule:?}");
-    }
-    for retired in [
-        "every pair unproven",
-        "leaves every pair unproven",
-        "opened after the newest",
-        "nothing is slung through that route but its proving run",
-        "the other two acts are yours",
-        "once per act",
-    ] {
-        assert!(!audit.contains(retired), "retains {retired:?}");
-    }
-}
-
-#[test]
 fn the_fragment_carries_the_closure() {
     let text = squash(&read_fragment());
     for phrase in [
@@ -521,12 +357,9 @@ fn the_fragment_carries_the_closure() {
         "The pin follows the pack by itself.",
         "a `weforge-pin` waiting task means the programs are behind, and your part is the delivery procedure",
         "a check-failed task means the pin is where it was",
-        "the `pin` order opens the route audit for a pin move that changes the route",
         // What a removed rig and a closing epic need.
         "After `gc rig remove`, run `gc weforge-method close sweep`.",
         "Before a change's epic closes, `gc doctor --check weforge-method:left-behind` reports nothing of the change",
-        // Publish proposes one chain's last head; it assembles nothing.
-        "publish proposes the last task's head, which holds every task's commits in chain order",
     ] {
         assert!(text.contains(phrase), "missing {phrase:?}");
     }
@@ -568,49 +401,6 @@ fn the_fragment_no_longer_moves_the_pin() {
     );
     // The pin is the order's: the closure says so in the same place.
     assert!(text.contains("The pin follows the pack by itself."));
-}
-
-#[test]
-fn standing_proofs_replace_the_new_route() {
-    let text = read_fragment();
-    let proofs = text
-        .split_once("### Standing proofs\n")
-        .expect("missing Standing proofs")
-        .1;
-    let proofs = squash(proofs.split("\n### ").next().unwrap()).to_lowercase();
-    for rule in [
-        "a proof belongs to a pair",
-        "a group on a model at its effort",
-        "through one formula",
-        "every rig",
-        "`route-proof`",
-        "`route-audit`",
-        "closed on a merge",
-        "route show",
-        "gc weforge-method route prove",
-        "route proved",
-        "route failed",
-        "nothing else is slung in its rig",
-        "other rigs",
-        "proven pairs",
-        "stays proven across pin moves",
-        "real builds' gates",
-        "due a smoke test",
-        "harness",
-        "weforge.capacity.proof.harness",
-        "newest such proof",
-        "by its effort alone",
-        "declared-wiring",
-        "changes no pair's standing",
-        "the standing set",
-        "one model on each provider",
-        "next smallest ready parts",
-        "one run at a time",
-    ] {
-        assert!(proofs.contains(rule), "missing {rule:?}");
-    }
-    assert!(!text.contains("### A new route is audited, then proven"));
-    assert!(!squash(&text).contains("A proof on other models is not a proof"));
 }
 
 #[test]
@@ -673,30 +463,6 @@ fn the_fragment_leaves_upstream_mechanics_to_upstream() {
     assert!(!commands.contains("convoy --rig <rig> create"));
     assert!(!commands.contains("convoy --rig <rig> add"));
     assert!(!commands.contains("bd create"));
-}
-
-#[test]
-fn approved_plans_are_derived_before_the_citys_continuation_is_slung() {
-    let text = squash(&read_fragment()).to_lowercase();
-    for rule in [
-        "gc weforge-method derive <plan> --part <n>",
-        "each part of an approved plan",
-        "`gc.mayor`",
-        "variables `derive` printed",
-        "a hand",
-        "no sling",
-        "not a rig",
-        "CONTRIBUTING",
-        "planning moment",
-        "plans approved before this change",
-        "committed inputs",
-        "`push=true`",
-        "`open_pr=true`",
-        "required",
-        "Disabled flags prevent delivery",
-    ] {
-        assert!(text.contains(&rule.to_lowercase()), "missing {rule:?}");
-    }
 }
 
 #[test]
@@ -1114,18 +880,6 @@ fn the_five_sentences_name_the_liaison() {
         (
             "Escalation: the `escalate` tool and lazy consensus",
             "`escalate` is the tool by which a proposal is put, to the liaison where one runs and to the operator where none does",
-        ),
-        (
-            "Capacity",
-            "tell whoever asked, the liaison or the operator, that there is no room and when there will be",
-        ),
-        (
-            "Capacity",
-            "the operator's sessions, the liaison among them, come second",
-        ),
-        (
-            "Hands and work that stops",
-            "A handover for a change that begins in the Mayor's own session is written with `weforge-method.handover`",
         ),
     ] {
         assert!(

@@ -1,0 +1,433 @@
+diff --git a/src/wake.rs b/src/wake.rs
+index 9e0ffc9..d0e93c2 100644
+--- a/src/wake.rs
++++ b/src/wake.rs
+@@ -27,6 +27,7 @@ use std::time::{Duration, Instant};
+ use serde::{Deserialize, Serialize};
+ use serde_json::Value;
+ 
++mod lost;
+ mod prompt;
+ mod wheel;
+ 
+@@ -252,6 +253,11 @@ struct State {
+     /// It is no state across runs.
+     #[serde(skip)]
+     not_coming_back: Option<Vec<(String, &'static str)>>,
++    /// Every address each open session can receive mail at, from the records
++    /// the sessions' case read in this run; `None` where it was skipped, which
++    /// the mail's cases read as no answer. It is no state across runs.
++    #[serde(skip)]
++    mailboxes: Option<lost::Mailboxes>,
+     /// The recipients the sweep mailed, or may have mailed, whose nudge after
+     /// that mail has not been made, with the cases whose mail it was. A later
+     /// run makes it, mail or none: the mail stays open, so no later run sends
+@@ -462,6 +468,8 @@ struct Sweep {
+     rigs: Result<Value, String>,
+     sessions: Result<Vec<Value>, String>,
+     beads: Result<Beads, String>,
++    /// The open mail of every recipient in the city.
++    mail: Result<Vec<Value>, String>,
+     /// The dedup keys of the mail open to the Mayor.
+     open: Result<HashSet<String>, String>,
+     /// The dedup keys of the mail open to the liaison.
+@@ -517,6 +525,10 @@ impl Sweep {
+         need(&self.beads, "the open beads")
+     }
+ 
++    fn mail(&self) -> Result<&[Value], String> {
++        need(&self.mail, "the open mail").map(Vec::as_slice)
++    }
++
+     /// The run for a case that mails: its time, the mail open to the Mayor,
+     /// and the list its mail joins.
+     fn run(&self) -> Result<Run<'_>, String> {
+@@ -557,7 +569,7 @@ type Case = fn(&Wake<'_>, &Sweep, &mut State, &Path) -> Result<bool, String>;
+ /// urgent, each with the seconds its judging may take; their mail is sent
+ /// after every case, in the time the run has left. Their names are the
+ /// outcome's scopes and the keys of the wake's `skips`.
+-const CASES: [(&str, u64, Case); 13] = [
++const CASES: [(&str, u64, Case); 14] = [
+     ("prompts", 20, |wake, sweep, state, path| {
+         wake.prompts(sweep, state, path)
+     }),
+@@ -586,6 +598,9 @@ const CASES: [(&str, u64, Case); 13] = [
+     ("item-due", 20, |wake, sweep, state, path| {
+         wake.item_due(sweep, state, path)
+     }),
++    ("letters", 10, |wake, sweep, state, path| {
++        wake.letters(sweep, state, path)
++    }),
+     ("boot", 45, |wake, sweep, state, path| {
+         wake.boot(sweep, state, path)
+     }),
+@@ -862,6 +877,7 @@ impl Wake<'_> {
+             rigs,
+             sessions,
+             beads,
++            mail,
+             open,
+             liaison_open,
+             unread,
+@@ -1163,6 +1179,7 @@ impl Wake<'_> {
+                 },
+             )?;
+         }
++        state.mailboxes = Some(lost::mailboxes(&records));
+         state.not_coming_back = Some(not_coming_back);
+         Ok(mailed)
+     }
+@@ -2061,6 +2078,41 @@ impl Wake<'_> {
+         Ok(mailed)
+     }
+ 
++    /// Tell the Mayor that mail stands which no session will take, as one
++    /// condition with a count (`lost::letters`). It clears only by the Mayor's
++    /// act, so it comes back no oftener than every six hours.
++    fn letters(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
++        let run = sweep.run()?;
++        let mailboxes = state
++            .mailboxes
++            .as_ref()
++            .ok_or("the sessions' case did not complete, so the mailboxes were not read")?;
++        let letters = lost::letters(sweep.mail()?, mailboxes, sweep.now, sweep.quiet)?;
++        let Some(oldest) = letters.first() else {
++            return Ok(false);
++        };
++        let recipients: HashSet<&str> = letters.iter().map(|letter| letter.to).collect();
++        self.sweep_mail(
++            &run,
++            state,
++            path,
++            &Mail {
++                case: "letters",
++                identity: "letters",
++                every: Some(SIX_HOURS),
++                subject: "wake: mail stands that no session will take",
++                body: &format!(
++                    "Unread mail stands at addresses no open session answers for: {}, to {} of them, the oldest {} old.\nRead gc --city {} weforge-method lost.",
++                    letters.len(),
++                    recipients.len(),
++                    lost::age_words(oldest.age),
++                    self.city.display()
++                ),
++                label: "letters",
++            },
++        )
++    }
++
+     /// Tell the Mayor of a meter that has stopped, at each run while it has: a
+     /// meter whose newest reading is older than the table's stale limit (two
+     /// hours), a provider whose reader fails (the readings' `Failure` record),
+@@ -3883,6 +3935,7 @@ mod tests {
+             rigs: Ok(Value::Null),
+             sessions: Ok(vec![]),
+             beads: Err("unused".into()),
++            mail: Err("unused".into()),
+             open: Err("Mayor inbox unavailable".into()),
+             liaison_open: Ok(HashSet::new()),
+             unread: HashMap::new(),
+diff --git a/src/wake/lost.rs b/src/wake/lost.rs
+new file mode 100644
+index 0000000..e06ce6d
+--- /dev/null
++++ b/src/wake/lost.rs
+@@ -0,0 +1,172 @@
++//! What is lost: the mail no session takes.
++//!
++//! The judgments are functions of the rows the sweep has read. Nothing here
++//! nudges, forwards, archives or changes anything: the Mayor acts on what it
++//! reads.
++
++use std::collections::{HashMap, HashSet};
++
++use serde_json::Value;
++
++use super::{is_unread, text};
++use crate::clock::Utc;
++
++/// The person's address, whose mail is read at the person's pace and is never
++/// told of.
++const PERSON: &str = "human";
++
++/// Each open session's addresses, by the session's ID.
++pub(super) type Mailboxes = HashMap<String, Vec<String>>;
++
++/// Every address each session of `records`, the store's open session beads,
++/// can receive mail at: its ID, its alias, its runtime name and every alias it
++/// has had, as Gas City's `MailboxAddressesIncludingRuntimeName` gives them.
++pub(super) fn mailboxes(records: &[Value]) -> Mailboxes {
++    records
++        .iter()
++        .filter_map(|record| {
++            let id = text(record, "id")?;
++            let metadata = &record["metadata"];
++            let mut addresses = vec![id.to_owned()];
++            let named = ["alias", "session_name"]
++                .into_iter()
++                .filter_map(|key| text(metadata, key));
++            let earlier = text(metadata, "alias_history")
++                .into_iter()
++                .flat_map(|history| history.split(','));
++            for address in named.chain(earlier).map(str::trim) {
++                if !address.is_empty() && !addresses.iter().any(|held| held == address) {
++                    addresses.push(address.to_owned());
++                }
++            }
++            Some((id.to_owned(), addresses))
++        })
++        .collect()
++}
++
++/// A mail no session will take.
++#[derive(Debug, PartialEq)]
++pub(super) struct Letter<'a> {
++    pub(super) id: &'a str,
++    pub(super) to: &'a str,
++    pub(super) from: Option<&'a str>,
++    /// Its age in seconds.
++    pub(super) age: u64,
++}
++
++/// The unread mail of `mail`, the city's open mail, older than `limit` seconds
++/// at an address none of `mailboxes` holds, but the person's, oldest first.
++pub(super) fn letters<'a>(
++    mail: &'a [Value],
++    mailboxes: &Mailboxes,
++    now: Utc,
++    limit: u64,
++) -> Result<Vec<Letter<'a>>, String> {
++    let taken: HashSet<&str> = mailboxes.values().flatten().map(String::as_str).collect();
++    let mut found = Vec::new();
++    for row in mail.iter().filter(|row| is_unread(row)) {
++        let Some(to) = text(row, "assignee").filter(|to| *to != PERSON && !taken.contains(to))
++        else {
++            continue;
++        };
++        let age = age_of(row, "created_at", now).ok_or("a mail has no readable created_at")?;
++        if age > limit {
++            found.push(Letter {
++                id: text(row, "id").ok_or("a mail has no ID")?,
++                to,
++                from: text(&row["metadata"], "from"),
++                age,
++            });
++        }
++    }
++    found.sort_by_key(|letter| std::cmp::Reverse(letter.age));
++    Ok(found)
++}
++
++/// The seconds from the time at `key` to `now`, none where it is no time.
++fn age_of(row: &Value, key: &str, now: Utc) -> Option<u64> {
++    let at = Utc::parse(text(row, key)?).ok()?;
++    Some(now.since(at).max(0) as u64)
++}
++
++/// An age as the mail and the listing give it, in its largest whole unit.
++pub(super) fn age_words(seconds: u64) -> String {
++    match seconds {
++        0..3_600 => format!("{}m", seconds / 60),
++        3_600..86_400 => format!("{}h", seconds / 3_600),
++        _ => format!("{}d", seconds / 86_400),
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use serde_json::json;
++
++    use super::*;
++
++    const NOW: &str = "2026-11-11T06:00:00Z";
++    const LIMIT: u64 = 900;
++
++    fn now() -> Utc {
++        Utc::parse(NOW).unwrap()
++    }
++
++    fn record(id: &str, metadata: Value) -> Value {
++        json!({"id": id, "issue_type": "session", "status": "open", "metadata": metadata})
++    }
++
++    fn mail(to: &str, at: &str) -> Value {
++        json!({"id": format!("m-{to}"), "assignee": to, "created_at": at,
++            "metadata": {"from": "mayor"}, "labels": ["thread:t-1"]})
++    }
++
++    /// The recipients of the letters among mail to each of `to`, made at `at`.
++    fn lettered(to: &[&str], at: &str, records: &[Value]) -> Vec<String> {
++        let mail: Vec<Value> = to.iter().map(|to| mail(to, at)).collect();
++        letters(&mail, &mailboxes(records), now(), LIMIT)
++            .unwrap()
++            .iter()
++            .map(|letter| letter.to.to_owned())
++            .collect()
++    }
++
++    #[test]
++    fn mail_at_any_address_of_an_open_session_is_no_letter() {
++        let records = [record(
++            "wf-s1",
++            json!({"alias": "rig/hand.new", "session_name": "s-wf-s1",
++                "alias_history": "rig/hand.old, rig/hand.older"}),
++        )];
++        let held = [
++            "wf-s1",
++            "rig/hand.new",
++            "s-wf-s1",
++            "rig/hand.old",
++            "rig/hand.older",
++        ];
++        assert!(lettered(&held, "2026-11-01T00:00:00Z", &records).is_empty());
++        assert_eq!(
++            lettered(
++                &["wf-gone", "human", "rig/hand.gone"],
++                "2026-11-01T00:00:00Z",
++                &records
++            ),
++            ["wf-gone", "rig/hand.gone"]
++        );
++    }
++
++    #[test]
++    fn a_letter_is_unread_and_older_than_the_limit() {
++        assert!(lettered(&["gone"], "2026-11-11T05:45:00Z", &[]).is_empty());
++        assert_eq!(lettered(&["gone"], "2026-11-11T05:44:59Z", &[]), ["gone"]);
++        let mut read = mail("gone", "2026-11-01T00:00:00Z");
++        read["labels"] = json!(["read"]);
++        assert!(
++            letters(&[read], &Mailboxes::new(), now(), LIMIT)
++                .unwrap()
++                .is_empty()
++        );
++        let untimed = json!({"id": "m-1", "assignee": "gone"});
++        assert!(letters(&[untimed], &Mailboxes::new(), now(), LIMIT).is_err());
++    }
++}
+diff --git a/src/wake/wheel/tests.rs b/src/wake/wheel/tests.rs
+index bda1238..7508ac1 100644
+--- a/src/wake/wheel/tests.rs
++++ b/src/wake/wheel/tests.rs
+@@ -247,6 +247,7 @@ esac
+         rigs: Ok(Value::Null),
+         sessions: Ok(Vec::new()),
+         beads: Err("unused".into()),
++        mail: Err("unused".into()),
+         open: Ok(HashSet::new()),
+         liaison_open: Ok(HashSet::new()),
+         unread: HashMap::new(),
+diff --git a/tests/wake.rs b/tests/wake.rs
+index 22b8bb3..87452b8 100644
+--- a/tests/wake.rs
++++ b/tests/wake.rs
+@@ -4407,7 +4407,7 @@ fn every_case_skipped_is_a_skipped_run() {
+         scopes_of(&declared),
+         [
+             "prompts", "owed", "sessions", "hands", "pool", "parks", "checks", "dated", "item-due",
+-            "boot", "meter", "room"
++            "letters", "boot", "meter", "room"
+         ]
+     );
+     assert_eq!(t.mails(), 0);
+@@ -7752,3 +7752,100 @@ fn a_scratch_share_that_cannot_be_read_fails_the_run_and_mails_nothing() {
+     assert!(said.contains("scratch-share: "), "{said}");
+     assert!(doctor_mails(&t).is_empty());
+ }
++
++impl SweepTest {
++    /// Answer the mail of `case` about `identity`, whatever its words.
++    fn answer_tell(&mut self, case: &str, identity: &str) {
++        let key: &'static str = Box::leak(wake_key(case, identity).into_boxed_str());
++        self.replaced.push((
++            vec![
++                "mail",
++                "send",
++                "mayor",
++                "--from",
++                "controller",
++                "--dedup",
++                key,
++                "-s",
++                "*",
++                "-m",
++                "*",
++                "--json",
++            ],
++            json!({}),
++        ));
++    }
++
++    /// An open mail to `to`, unread, made at `at`.
++    fn mail_for(&mut self, id: &str, to: &str, at: &str) {
++        self.messages
++            .push(json!({"id":id, "assignee":to, "created_at":at,
++            "metadata":{"from":"mayor"}, "labels":["thread:t-1"]}));
++    }
++
++    /// The keys of the mail the runs sent.
++    fn told(&self) -> Vec<String> {
++        self.sends()
++            .iter()
++            .map(|send| dedup_of(send).to_owned())
++            .collect()
++    }
++}
++
++#[test]
++fn letters_are_told_as_one_mail_every_six_hours() {
++    let mut t = SweepTest::new();
++    // Sixty, past bd's own limit of fifty rows, to one closed session, and one
++    // to an alias no session holds. A mail to the person is no letter.
++    for n in 0..60 {
++        t.mail_for(
++            &format!("wf-mail-{n}"),
++            "wf-wisp-gone",
++            "2026-11-11T05:00:00Z",
++        );
++    }
++    t.mail_for("wf-old", "weforge-method.gone", "2026-11-09T06:00:00Z");
++    t.mail_for("wf-person", "human", "2026-11-01T06:00:00Z");
++    t.answer_tell("letters", "letters");
++    success(&t.run(None));
++    assert_eq!(t.told(), [wake_key("letters", "letters")]);
++    let send = t.sends().remove(0);
++    let body = &send[send.iter().position(|arg| arg == "-m").unwrap() + 1];
++    assert!(
++        body.contains(": 61, to 2 ") && body.contains("2d"),
++        "{body}"
++    );
++    assert!(
++        !send
++            .iter()
++            .any(|arg| arg.contains("wf-") || arg.contains("gone")),
++        "{send:?}"
++    );
++    // Not again within six hours, closed or not, and again after them.
++    t.now = "2026-11-11T11:59:00Z".into();
++    success(&t.run(None));
++    assert_eq!(t.told().len(), 1);
++    t.now = "2026-11-11T12:00:01Z".into();
++    success(&t.run(None));
++    assert_eq!(t.told().len(), 2);
++    // The mail is read once a run, for every recipient and with no limit.
++    let reads =
++        t.t.calls()
++            .iter()
++            .filter(|call| call.iter().any(|arg| arg == "message"))
++            .cloned()
++            .collect::<Vec<_>>();
++    assert_eq!(reads.len(), 3, "{reads:?}");
++    assert!(reads.iter().all(|call| call[..] == OPEN_MAIL), "{reads:?}");
++}
++
++#[test]
++fn mail_that_cannot_be_read_skips_the_cases_of_the_mail() {
++    let mut t = SweepTest::new();
++    t.replaced.push((OPEN_MAIL.to_vec(), unavailable()));
++    let (output, declared) = run_declaring(&mut t, None);
++    assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
++    let declared = declared.unwrap();
++    let scopes = scopes_of(&declared);
++    assert!(scopes.contains(&"letters"), "{scopes:?}");
++}

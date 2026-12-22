@@ -1,0 +1,610 @@
+diff --git a/commands/lost/help.md b/commands/lost/help.md
+new file mode 100644
+index 0000000..3e1e102
+--- /dev/null
++++ b/commands/lost/help.md
+@@ -0,0 +1,60 @@
++# List what is lost
++
++List the mail no session will take, and the waits that name nothing that can
++be checked. The wake's sweep mails you only how many there are, since its mail
++is public; this is where you read which. Gas City has no command that lists
++either.
++
++```sh
++gc weforge-method lost [--json] [--city <path>]
++```
++
++`--city <path>` names the city when `GC_CITY`, which gc sets for a pack
++command, does not. Without either the command is refused.
++
++## What it lists
++
++One line for each item, letters first, the oldest first in each:
++
++```text
++letter  <mail ID>  to <recipient>  from <sender>  <age>[  now <alias>]
++wait    <scope>  <bead ID>  <status>  <age>  <slug or ->  <class>
++```
++
++- A **letter** is an open mail that is unread and addressed to no address an
++  open session can receive at: its ID, its alias, an earlier alias or its
++  runtime name. Mail to `human` is a person's and is never listed.
++  `now <alias>` names the open session that holds the alias a closed recipient
++  had, so that you can send the letter on. Read a letter with `gc mail read
++  <mail ID>`, send on what still matters to whoever holds that work now, and
++  archive the rest with `gc mail archive <mail ID>`.
++- A **wait** is a bead set aside with nothing named that ends it. `<scope>` is
++  `city` or the rig's name, `<age>` is the time since its last update, and
++  `<class>` says what is missing:
++  - `blocked`: the status, with no open bead that blocks it, no due date and
++    no record of what it waits on;
++  - `deferred`: no defer date and no open bead that blocks it; a due date does
++    not count, since nothing calls a deferred bead at one;
++  - `unheld`: in progress, with no assignee and no open bead that blocks it.
++    Phase beads and epics are left out.
++
++  Name the wait, with `bd dep add <bead> <the bead it waits on>`, `bd update
++  <bead> --due <date>` or `bd defer <bead> --until <date>`, or end it: assign
++  the bead, return it to `open`, or close it.
++
++An item is listed once it is older than fifteen minutes, or than
++`WEFORGE_WAKE_QUIET` where the environment sets it as the sweep's order does.
++With nothing to list it says so.
++
++`--json` prints one object: `letters`, each with `id`, `to`, `from`,
++`age_seconds` and `now`, and `waits`, each with `scope`, `id`, `status`,
++`age_seconds`, `slug` and `class`. `from`, `now` and `slug` are `null` where
++there is none.
++
++## What it changes
++
++Nothing. It takes no lock, keeps no state, marks no mail read and mails no one.
++
++## Exit status
++
++`0` done; `1` a read failed; `2` invalid arguments.
+diff --git a/commands/lost/run.sh b/commands/lost/run.sh
+new file mode 100755
+index 0000000..a8f995b
+--- /dev/null
++++ b/commands/lost/run.sh
+@@ -0,0 +1,2 @@
++#!/bin/sh
++exec weforge-wake lost "$@"
+diff --git a/src/bin/wake.rs b/src/bin/wake.rs
+index 2b67b0c..4041ff5 100644
+--- a/src/bin/wake.rs
++++ b/src/bin/wake.rs
+@@ -5,7 +5,7 @@ use std::path::PathBuf;
+ use std::process::ExitCode;
+ 
+ use clap::{Parser, Subcommand};
+-use weforge_method::wake::{Args, Command, Prompt, run, run_prompt};
++use weforge_method::wake::{Args, Command, Prompt, run, run_lost, run_prompt};
+ 
+ #[derive(Parser)]
+ #[command(
+@@ -38,6 +38,12 @@ enum Wake {
+         #[command(subcommand)]
+         command: Asked,
+     },
++    /// List the mail no session will take and the waits that name nothing.
++    Lost {
++        /// Print JSON.
++        #[arg(long)]
++        json: bool,
++    },
+ }
+ 
+ #[derive(Subcommand)]
+@@ -68,6 +74,7 @@ fn main() -> ExitCode {
+         Wake::Closed { due } => (Command::Closed, due),
+         Wake::Sweep => (Command::Sweep, false),
+         Wake::Doctor => (Command::Doctor, false),
++        Wake::Lost { json } => return ExitCode::from(run_lost(json, cli.city, &env) as u8),
+         Wake::Prompt { command } => {
+             let command = match command {
+                 Asked::List { json } => Prompt::List { json },
+diff --git a/src/wake.rs b/src/wake.rs
+index c03b499..f1b74ec 100644
+--- a/src/wake.rs
++++ b/src/wake.rs
+@@ -31,6 +31,7 @@ mod lost;
+ mod prompt;
+ mod wheel;
+ 
++pub use lost::run as run_lost;
+ pub use prompt::{Prompt, run as run_prompt};
+ 
+ use crate::ORDER_MAIL_SENDER;
+diff --git a/src/wake/lost.rs b/src/wake/lost.rs
+index be20f90..5af75b2 100644
+--- a/src/wake/lost.rs
++++ b/src/wake/lost.rs
+@@ -1,20 +1,28 @@
+-//! What is lost: the mail no session takes and the waits that name nothing.
++//! What is lost: the mail no session takes and the waits that name nothing,
++//! and `gc weforge-method lost`, which lists both.
+ //!
+-//! The judgments are functions of the rows the sweep has read. Nothing here
+-//! nudges, forwards, archives or changes anything: the Mayor acts on what it
+-//! reads.
++//! The judgments are functions of the rows the sweep has read, so that the
++//! sweep's cases, which tell the Mayor a count, and the command, which lists
++//! each item, cannot disagree. Nothing here nudges, forwards, archives or
++//! changes anything: the Mayor acts on what it reads.
++//!
++//! The command takes no lock, reads and writes no state of the wake, and mails
++//! no one.
+ 
+ use std::collections::{HashMap, HashSet};
++use std::path::PathBuf;
++use std::time::Instant;
+ 
+-use serde_json::Value;
++use serde_json::{Value, json};
+ 
+ use super::{
+-    Beads, GRACE, Phase, RESTART_AFTER, assigned_to, blocked_by, is_hand_alias, is_unread,
+-    last_active, session_phase, standing_name, text,
++    BUDGET, Beads, Env, Fault, GRACE, Phase, RESTART_AFTER, Wake, assigned_to, blocked_by, city_of,
++    is_hand_alias, is_unread, last_active, quiet_limit, session_phase, standing_name, text,
+ };
+ use crate::channel;
+ use crate::clock::Utc;
+ use crate::wait::Record;
++use crate::workflow::{StoreRead, rig_of};
+ 
+ /// The person's address, whose mail is read at the person's pace and is never
+ /// told of.
+@@ -186,6 +194,16 @@ pub(super) enum Class {
+     Unheld,
+ }
+ 
++impl Class {
++    fn name(self) -> &'static str {
++        match self {
++            Self::Blocked => "blocked",
++            Self::Deferred => "deferred",
++            Self::Unheld => "unheld",
++        }
++    }
++}
++
+ /// A bead whose wait names nothing that can be checked.
+ #[derive(Debug, PartialEq)]
+ pub(super) struct Wait<'a> {
+@@ -322,10 +340,145 @@ pub(super) fn age_words(seconds: u64) -> String {
+     }
+ }
+ 
++/// Run `lost`: 0 done, 1 a read failed, 2 invalid arguments.
++pub fn run(json: bool, city: Option<PathBuf>, env: &Env) -> i32 {
++    let outcome = city_of(city, env).and_then(|city| {
++        let wake = Wake {
++            city: &city,
++            env,
++            deadline: Instant::now() + BUDGET,
++        };
++        list(&wake, json)
++    });
++    match outcome {
++        Ok(()) => 0,
++        Err(Fault::Refused(message)) => {
++            eprintln!("lost: {message}");
++            2
++        }
++        Err(Fault::Failed(message)) => {
++            eprintln!("lost: {message}");
++            1
++        }
++    }
++}
++
++fn list(wake: &Wake<'_>, as_json: bool) -> Result<(), Fault> {
++    let now = Utc::now(wake.env).map_err(|_| "cannot read the current UTC time".to_owned())?;
++    let limit = quiet_limit(wake.env)?;
++    let rigs = crate::rigs::listing_or(wake.city, || wake.json(&["rig", "list", "--json"]))?;
++    let beads = wake.open_beads(&rigs)?;
++    let mail = wake.open_messages()?;
++    let mailboxes = mailboxes(&wake.session_records()?);
++    let letters = letters(&mail, &mailboxes, now, limit)?;
++    let waits = waits(&beads, now, limit)?;
++    let successors = successors(wake, &letters, &mailboxes, &rigs);
++    if as_json {
++        let letters: Vec<Value> = letters
++            .iter()
++            .map(|letter| {
++                json!({"id": letter.id, "to": letter.to, "from": letter.from,
++                    "age_seconds": letter.age, "now": successors.get(letter.to)})
++            })
++            .collect();
++        let waits: Vec<Value> = waits
++            .iter()
++            .map(|wait| {
++                json!({"scope": wait.rig.unwrap_or("city"), "id": wait.id,
++                    "status": wait.status, "age_seconds": wait.age, "slug": wait.slug,
++                    "class": wait.class.name()})
++            })
++            .collect();
++        println!("{}", json!({"letters": letters, "waits": waits}));
++        return Ok(());
++    }
++    if letters.is_empty() && waits.is_empty() {
++        println!("nothing is lost");
++    }
++    for letter in &letters {
++        let successor = successors
++            .get(letter.to)
++            .map(|alias| format!("  now {alias}"))
++            .unwrap_or_default();
++        println!(
++            "letter  {}  to {}  from {}  {}{successor}",
++            letter.id,
++            letter.to,
++            letter.from.unwrap_or("-"),
++            age_words(letter.age)
++        );
++    }
++    for wait in &waits {
++        println!(
++            "wait    {}  {}  {}  {}  {}  {}",
++            wait.rig.unwrap_or("city"),
++            wait.id,
++            wait.status,
++            age_words(wait.age),
++            wait.slug.unwrap_or("-"),
++            wait.class.name()
++        );
++    }
++    Ok(())
++}
++
++/// For each letter addressed to a closed session's ID, the alias that session
++/// had, where an open session holds the alias now. The closed sessions are
++/// read in one call, and one whose record is gone, or a read that fails,
++/// leaves its letters without it.
++fn successors(
++    wake: &Wake<'_>,
++    letters: &[Letter<'_>],
++    mailboxes: &Mailboxes,
++    rigs: &Value,
++) -> HashMap<String, String> {
++    let mut ids: Vec<&str> = letters
++        .iter()
++        .map(|letter| letter.to)
++        .filter(|to| rig_of(to, rigs).is_ok_and(|(store, _)| store.is_none()))
++        .collect();
++    ids.sort_unstable();
++    ids.dedup();
++    if ids.is_empty() {
++        return HashMap::new();
++    }
++    let closed = wake.json(&[
++        "bd",
++        "list",
++        "--json",
++        "-n",
++        "0",
++        "--include-ephemeral",
++        "--type",
++        "session",
++        "--status",
++        "closed",
++        "--id",
++        &ids.join(","),
++    ]);
++    let closed = match closed {
++        Ok(Value::Array(rows)) => rows,
++        Ok(_) => Vec::new(),
++        Err(reason) => {
++            eprintln!("lost: the closed sessions could not be read: {reason}");
++            Vec::new()
++        }
++    };
++    closed
++        .iter()
++        .filter_map(|row| {
++            let alias = text(&row["metadata"], "alias")?;
++            mailboxes
++                .values()
++                .flatten()
++                .any(|held| held == alias)
++                .then(|| Some((text(row, "id")?.to_owned(), alias.to_owned())))?
++        })
++        .collect()
++}
++
+ #[cfg(test)]
+ mod tests {
+-    use serde_json::json;
+-
+     use super::super::Stores;
+     use super::*;
+ 
+diff --git a/tests/lost.rs b/tests/lost.rs
+new file mode 100644
+index 0000000..e12e30b
+--- /dev/null
++++ b/tests/lost.rs
+@@ -0,0 +1,279 @@
++//! `gc weforge-method lost` lists the mail no session will take and the waits
++//! that name nothing. Each scenario runs the program, `weforge-wake lost`, with
++//! the test double linked as `gc` and a temporary city. The judgment itself is
++//! tested beside it, in `src/wake/lost.rs`.
++
++mod support;
++
++use std::fs;
++use std::path::{Path, PathBuf};
++use std::process::{Command, Output};
++
++use serde_json::{Map, Value, json};
++use support::Harness;
++
++const NOW: &str = "2026-11-11T06:00:00Z";
++const BEADS: &str = "open,in_progress,blocked,deferred";
++
++struct LostTest {
++    h: Harness,
++    city: PathBuf,
++    answers: Map<String, Value>,
++}
++
++impl LostTest {
++    /// A city with one rig, whose store holds `beads`, and the open `mail`.
++    fn new(beads: Value, mail: Value) -> Self {
++        let h = Harness::new();
++        h.link("gc");
++        let city = h.root.path().join("city");
++        fs::create_dir(&city).unwrap();
++        let mut t = Self {
++            h,
++            city,
++            answers: Map::new(),
++        };
++        t.answer(
++            &["rig", "list", "--json"],
++            json!({"rigs": [{"name": "weforge", "prefix": "wf", "hq": true},
++                {"name": "weforge-method", "prefix": "wm", "hq": false}]}),
++        );
++        t.answer(
++            &["bd", "list", "--json", "-n", "0", "--status", BEADS],
++            json!([]),
++        );
++        t.answer(
++            &[
++                "bd",
++                "--rig",
++                "weforge-method",
++                "list",
++                "--json",
++                "-n",
++                "0",
++                "--status",
++                BEADS,
++            ],
++            beads,
++        );
++        t.answer(
++            &[
++                "bd", "list", "--json", "-n", "0", "--type", "message", "--status", "open",
++            ],
++            mail,
++        );
++        t.answer(
++            &sessions("open", None),
++            json!([{"id": "wf-wisp-new", "metadata": {"alias": "rig/weforge-method.change",
++                "session_name": "s-wf-wisp-new"}}]),
++        );
++        t
++    }
++
++    fn answer(&mut self, args: &[&str], rows: Value) {
++        let mut full = vec!["--city", self.city.to_str().unwrap()];
++        full.extend_from_slice(args);
++        self.answers.insert(
++            json!(["gc", full]).to_string(),
++            json!([{"stdout": rows.to_string()}]),
++        );
++    }
++
++    fn run(&self, args: &[&str]) -> Output {
++        let fixture = self.h.root.path().join("answers.json");
++        fs::write(&fixture, Value::Object(self.answers.clone()).to_string()).unwrap();
++        let mut env = self.h.env();
++        env.insert("GC_CITY".into(), self.city.display().to_string());
++        env.insert("WEFORGE_NOW".into(), NOW.into());
++        env.insert("STUB_FIXTURE".into(), fixture.display().to_string());
++        env.insert("STUB_LOG".into(), self.h.log.display().to_string());
++        Command::new(
++            Path::new(env!("CARGO_BIN_EXE_weforge-test-double")).with_file_name("weforge-wake"),
++        )
++        .arg("lost")
++        .args(args)
++        .current_dir(&self.city)
++        .env_clear()
++        .envs(env)
++        .output()
++        .unwrap()
++    }
++}
++
++/// The read of the session beads in `status`, of `ids` alone where it names any.
++fn sessions<'a>(status: &'a str, ids: Option<&'a str>) -> Vec<&'a str> {
++    let mut args = vec![
++        "bd",
++        "list",
++        "--json",
++        "-n",
++        "0",
++        "--include-ephemeral",
++        "--type",
++        "session",
++        "--status",
++        status,
++    ];
++    args.extend(ids.into_iter().flat_map(|ids| ["--id", ids]));
++    args
++}
++
++/// A letter to a closed session whose alias another session now holds, one to
++/// an alias no session holds, and a mail the open session can take.
++fn standing() -> LostTest {
++    let mail = |id: &str, to: &str, at: &str| json!({"id": id, "assignee": to, "created_at": at, "metadata": {"from": "mayor"}});
++    let mut t = LostTest::new(
++        json!([{"id": "wm-bare", "status": "blocked", "issue_type": "task",
++            "labels": ["a-change", "member:weforge-method"],
++            "updated_at": "2026-11-11T03:00:00Z"}]),
++        json!([
++            mail("wf-m1", "wf-wisp-old", "2026-11-09T05:00:00Z"),
++            mail("wf-m2", "weforge-method.gone", "2026-11-11T05:00:00Z"),
++            mail("wf-m3", "rig/weforge-method.change", "2026-11-01T05:00:00Z"),
++        ]),
++    );
++    t.answer(
++        &sessions("closed", Some("wf-wisp-old")),
++        json!([{"id": "wf-wisp-old", "metadata": {"alias": "rig/weforge-method.change"}}]),
++    );
++    t
++}
++
++fn success(output: &Output) -> String {
++    assert_eq!(
++        output.status.code(),
++        Some(0),
++        "{}",
++        String::from_utf8_lossy(&output.stderr)
++    );
++    assert!(output.stderr.is_empty());
++    String::from_utf8(output.stdout.clone()).unwrap()
++}
++
++#[test]
++fn each_letter_and_wait_is_listed_with_its_facts() {
++    let t = standing();
++    let out = success(&t.run(&[]));
++    let lines: Vec<Vec<&str>> = out
++        .lines()
++        .map(|line| line.split_whitespace().collect())
++        .collect();
++    assert_eq!(
++        lines,
++        [
++            vec![
++                "letter",
++                "wf-m1",
++                "to",
++                "wf-wisp-old",
++                "from",
++                "mayor",
++                "2d",
++                "now",
++                "rig/weforge-method.change"
++            ],
++            vec![
++                "letter",
++                "wf-m2",
++                "to",
++                "weforge-method.gone",
++                "from",
++                "mayor",
++                "1h"
++            ],
++            vec![
++                "wait",
++                "weforge-method",
++                "wm-bare",
++                "blocked",
++                "3h",
++                "a-change",
++                "blocked"
++            ],
++        ]
++    );
++    // It reads, and writes nothing: no mail, no nudge, no state of the wake.
++    for call in t.h.calls() {
++        let args = call["argv"].as_array().unwrap();
++        assert!(
++            args[2] == "rig" || args.iter().any(|arg| arg == "list"),
++            "{call}"
++        );
++    }
++    assert!(!t.city.join(".gc").exists());
++}
++
++#[test]
++fn the_list_is_json_with_its_flag() {
++    let t = standing();
++    let out = success(&t.run(&["--json"]));
++    assert_eq!(
++        serde_json::from_str::<Value>(&out).unwrap(),
++        json!({
++            "letters": [
++                {"id": "wf-m1", "to": "wf-wisp-old", "from": "mayor",
++                 "age_seconds": 176_400, "now": "rig/weforge-method.change"},
++                {"id": "wf-m2", "to": "weforge-method.gone", "from": "mayor",
++                 "age_seconds": 3_600, "now": null},
++            ],
++            "waits": [
++                {"scope": "weforge-method", "id": "wm-bare", "status": "blocked",
++                 "age_seconds": 10_800, "slug": "a-change", "class": "blocked"},
++            ],
++        })
++    );
++}
++
++#[test]
++fn a_letter_is_listed_where_the_closed_session_cannot_be_read() {
++    let mut t = standing();
++    let mut full = vec!["--city", t.city.to_str().unwrap()];
++    let read = sessions("closed", Some("wf-wisp-old"));
++    full.extend(&read);
++    let key = json!(["gc", full]).to_string();
++    t.answers
++        .insert(key, json!([{"code": 1, "stderr": "store unavailable"}]));
++    let output = t.run(&[]);
++    assert_eq!(output.status.code(), Some(0));
++    let out = String::from_utf8_lossy(&output.stdout);
++    assert!(
++        out.contains("wf-m1") && !out.contains("rig/weforge-method.change"),
++        "{out}"
++    );
++}
++
++#[test]
++fn a_city_with_nothing_lost_lists_nothing() {
++    let t = LostTest::new(json!([]), json!([]));
++    assert_eq!(success(&t.run(&[])).lines().count(), 1);
++    let t = LostTest::new(json!([]), json!([]));
++    assert_eq!(
++        serde_json::from_str::<Value>(&success(&t.run(&["--json"]))).unwrap(),
++        json!({"letters": [], "waits": []})
++    );
++}
++
++#[test]
++fn a_read_that_fails_exits_1_and_no_city_exits_2() {
++    let mut t = LostTest::new(json!([]), json!([]));
++    t.answers.clear();
++    assert_eq!(t.run(&[]).status.code(), Some(1));
++    let output = Command::new(
++        Path::new(env!("CARGO_BIN_EXE_weforge-test-double")).with_file_name("weforge-wake"),
++    )
++    .arg("lost")
++    .env_clear()
++    .envs(t.h.env())
++    .output()
++    .unwrap();
++    assert_eq!(output.status.code(), Some(2));
++}
++
++#[test]
++fn the_command_has_its_help_and_its_launcher() {
++    let command = Path::new(env!("CARGO_MANIFEST_DIR")).join("commands/lost");
++    let help = fs::read_to_string(command.join("help.md")).expect("commands/lost/help.md");
++    assert!(!help.trim().is_empty());
++    let launcher = fs::read_to_string(command.join("run.sh")).expect("commands/lost/run.sh");
++    assert!(launcher.contains("weforge-wake lost"), "{launcher}");
++}

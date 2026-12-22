@@ -1,0 +1,484 @@
+diff --git a/src/wake.rs b/src/wake.rs
+index d0e93c2..4ae6674 100644
+--- a/src/wake.rs
++++ b/src/wake.rs
+@@ -253,6 +253,11 @@ struct State {
+     /// It is no state across runs.
+     #[serde(skip)]
+     not_coming_back: Option<Vec<(String, &'static str)>>,
++    /// The IDs of the sessions the hands' case told of in this run as gone,
++    /// not started or quiet, so that the case of mail left passes them by. It
++    /// is no state across runs.
++    #[serde(skip)]
++    told_hands: HashSet<String>,
+     /// Every address each open session can receive mail at, from the records
+     /// the sessions' case read in this run; `None` where it was skipped, which
+     /// the mail's cases read as no answer. It is no state across runs.
+@@ -569,7 +574,7 @@ type Case = fn(&Wake<'_>, &Sweep, &mut State, &Path) -> Result<bool, String>;
+ /// urgent, each with the seconds its judging may take; their mail is sent
+ /// after every case, in the time the run has left. Their names are the
+ /// outcome's scopes and the keys of the wake's `skips`.
+-const CASES: [(&str, u64, Case); 14] = [
++const CASES: [(&str, u64, Case); 15] = [
+     ("prompts", 20, |wake, sweep, state, path| {
+         wake.prompts(sweep, state, path)
+     }),
+@@ -582,6 +587,9 @@ const CASES: [(&str, u64, Case); 14] = [
+     ("hands", 45, |wake, sweep, state, path| {
+         wake.hands(sweep, state, path)
+     }),
++    ("holder-owed", 20, |wake, sweep, state, path| {
++        wake.holder_owed(sweep, state, path)
++    }),
+     (wheel::CASE, 75, wheel::sweep),
+     ("pool", 20, |wake, sweep, state, path| {
+         wake.pool(sweep, state, path)
+@@ -1698,6 +1706,13 @@ impl Wake<'_> {
+                     .into_iter()
+                     .chain(record.is_none().then_some(HandCase::Uncharged));
+                 for case in faults {
++                    // An uncharged hand is a fault of its charging, and its
++                    // mail is another.
++                    if !matches!(case, HandCase::Uncharged)
++                        && let Some(id) = session.and_then(|session| text(session, "id"))
++                    {
++                        state.told_hands.insert(id.to_owned());
++                    }
+                     // One mail for a hand's case, whatever the number of its
+                     // beads that show it.
+                     if told.insert((alias, case.key())) {
+@@ -2078,6 +2093,85 @@ impl Wake<'_> {
+         Ok(mailed)
+     }
+ 
++    /// Tell the Mayor of each session that holds work, is in no turn and has
++    /// left mail unread for fifteen minutes (`lost::holders`): nothing else
++    /// tells of a wake that did not come. A hand a person works in is left
++    /// out, since its mail waits for the person; a session the sessions' or the
++    /// hands' case told of in this run is passed by, but for a hand with no
++    /// readable charge, which is another fault. The case nudges and wakes no
++    /// one.
++    fn holder_owed(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
++        let (rigs, sessions, beads) = (sweep.rigs()?, sweep.sessions()?, &sweep.beads()?.all);
++        let (run, mail) = (sweep.run()?, sweep.mail()?);
++        let mailboxes = state
++            .mailboxes
++            .clone()
++            .ok_or("the sessions' case did not complete, so the mailboxes were not read")?;
++        let mut mailed = false;
++        for holder in lost::holders(sessions, beads, mail, &mailboxes, sweep.now)? {
++            let session = holder.session;
++            let id = text(session, "id").ok_or("a session has no ID")?;
++            let alias = text(session, "alias");
++            let told = [alias, text(session, "session_name")]
++                .into_iter()
++                .flatten()
++                .any(|name| state.reported.contains(name));
++            if told || state.told_hands.contains(id) {
++                continue;
++            }
++            if let Some(alias) = alias
++                && self.kind_of(alias, session, sessions, beads, rigs, state)?
++                    == Kind::HandWithPerson
++            {
++                continue;
++            }
++            // The slug only names the mail, and a read of it that fails costs
++            // the tell nothing.
++            let slug = holder
++                .bead
++                .and_then(|bead| self.charge_slug(bead, rigs).ok().flatten());
++            let rig = text(session, "rig").unwrap_or("the city");
++            // A session with no alias is named by its rig and its role: its
++            // other names hold its ID.
++            let (who, look) = match alias {
++                Some(alias) => (
++                    format!("Session {alias}"),
++                    format!(
++                        "gc --city {city} mail inbox {alias} and gc --city {city} session peek {alias}",
++                        city = self.city.display()
++                    ),
++                ),
++                None => (
++                    format!(
++                        "A pool worker in {rig} ({})",
++                        text(session, "template").unwrap_or("no template")
++                    ),
++                    format!("gc --city {} session list", self.city.display()),
++                ),
++            };
++            mailed |= self.sweep_mail(
++                &run,
++                state,
++                path,
++                &Mail {
++                    case: "holder-owed",
++                    identity: &format!("{} {}", alias.unwrap_or(id), holder.oldest),
++                    every: Some(SIX_HOURS),
++                    subject: &format!(
++                        "{}: a session in {rig} has left its mail",
++                        slug.as_deref().unwrap_or("wake")
++                    ),
++                    body: &format!(
++                        "{who} holds work, is in no turn, and has left mail unread for {}.\nRead {look}.",
++                        lost::age_words(holder.age)
++                    ),
++                    label: &format!("holder-owed {rig}"),
++                },
++            )?;
++        }
++        Ok(mailed)
++    }
++
+     /// Tell the Mayor that mail stands which no session will take, as one
+     /// condition with a count (`lost::letters`). It clears only by the Mayor's
+     /// act, so it comes back no oftener than every six hours.
+diff --git a/src/wake/lost.rs b/src/wake/lost.rs
+index e06ce6d..276fee8 100644
+--- a/src/wake/lost.rs
++++ b/src/wake/lost.rs
+@@ -8,7 +8,10 @@ use std::collections::{HashMap, HashSet};
+ 
+ use serde_json::Value;
+ 
+-use super::{is_unread, text};
++use super::{
++    GRACE, Phase, RESTART_AFTER, assigned_to, is_hand_alias, is_unread, last_active, session_phase,
++    standing_name, text,
++};
+ use crate::clock::Utc;
+ 
+ /// The person's address, whose mail is read at the person's pace and is never
+@@ -83,6 +86,74 @@ pub(super) fn letters<'a>(
+     Ok(found)
+ }
+ 
++/// A session that holds work and has left its mail.
++#[derive(Debug)]
++pub(super) struct Holder<'a> {
++    pub(super) session: &'a Value,
++    /// The first bead assigned to it; none for a hand that holds none.
++    pub(super) bead: Option<&'a Value>,
++    /// Its oldest unread mail, and that mail's age in seconds.
++    pub(super) oldest: &'a str,
++    pub(super) age: u64,
++}
++
++/// Each open session that is a hand, or is assigned one of `beads`, is not in
++/// a turn, and holds unread mail at least `RESTART_AFTER` seconds old. The
++/// Mayor and the liaison, whose turns the owed case opens, are left out. A
++/// mail counts by its own age, whatever the session has done since: its
++/// activity does not show that it saw the mail. Every sender counts, the
++/// session itself among them.
++pub(super) fn holders<'a>(
++    sessions: &'a [Value],
++    beads: &'a [Value],
++    mail: &'a [Value],
++    mailboxes: &Mailboxes,
++    now: Utc,
++) -> Result<Vec<Holder<'a>>, String> {
++    let mut found = Vec::new();
++    for session in sessions.iter().filter(|row| row["closed"] == false) {
++        if standing_name(session).is_some() || !between_turns(session, now) {
++            continue;
++        }
++        let bead = beads.iter().find(|bead| assigned_to(session, bead));
++        if bead.is_none() && !text(session, "alias").is_some_and(is_hand_alias) {
++            continue;
++        }
++        let Some(addresses) = text(session, "id").and_then(|id| mailboxes.get(id)) else {
++            continue;
++        };
++        let mut oldest: Option<(&str, u64)> = None;
++        for row in mail.iter().filter(|row| is_unread(row)) {
++            if !text(row, "assignee").is_some_and(|to| addresses.iter().any(|held| held == to)) {
++                continue;
++            }
++            let age = age_of(row, "created_at", now).ok_or("a mail has no readable created_at")?;
++            if oldest.is_none_or(|(_, held)| age > held) {
++                oldest = Some((text(row, "id").ok_or("a mail has no ID")?, age));
++            }
++        }
++        if let Some((oldest, age)) = oldest.filter(|(_, age)| *age >= RESTART_AFTER) {
++            found.push(Holder {
++                session,
++                bead,
++                oldest,
++                age,
++            });
++        }
++    }
++    Ok(found)
++}
++
++/// Whether a session is in no turn: asleep or suspended, or live with no
++/// activity for the owed turn's grace. Gas City's `last_active` covers a
++/// command the session runs. One with no readable activity counts as idle.
++fn between_turns(session: &Value, now: Utc) -> bool {
++    let state = text(session, "state");
++    matches!(state, Some("asleep" | "suspended"))
++        || session_phase(state) == Phase::Live
++            && last_active(session).is_none_or(|at| now.since(at).max(0) as u64 > GRACE)
++}
++
+ /// The seconds from the time at `key` to `now`, none where it is no time.
+ fn age_of(row: &Value, key: &str, now: Utc) -> Option<u64> {
+     let at = Utc::parse(text(row, key)?).ok()?;
+@@ -169,4 +240,66 @@ mod tests {
+         let untimed = json!({"id": "m-1", "assignee": "gone"});
+         assert!(letters(&[untimed], &Mailboxes::new(), now(), LIMIT).is_err());
+     }
++
++    /// Whether a session is told of for a mail to its alias made at `at`.
++    fn owing(session: &Value, beads: &[Value], at: &str) -> bool {
++        let id = session["id"].as_str().unwrap();
++        let alias = session["alias"].as_str().unwrap_or(id);
++        let boxes = mailboxes(&[record(id, json!({"alias": session["alias"]}))]);
++        let sessions = [session.clone()];
++        let mail = [mail(alias, at)];
++        !holders(&sessions, beads, &mail, &boxes, now())
++            .unwrap()
++            .is_empty()
++    }
++
++    fn session(alias: &str, state: &str, active: &str) -> Value {
++        json!({"id": "wf-s1", "alias": alias, "state": state, "last_active": active,
++            "closed": false})
++    }
++
++    const HAND: &str = "rig/weforge-method.change";
++    const IDLE: &str = "2026-11-11T05:57:59Z";
++    const LEFT: &str = "2026-11-11T05:45:00Z";
++
++    #[test]
++    fn a_holder_is_told_of_between_turns_for_mail_of_fifteen_minutes() {
++        assert!(owing(&session(HAND, "active", IDLE), &[], LEFT));
++        // Its own activity since does not show that it saw the mail.
++        assert!(owing(
++            &session(HAND, "awake", IDLE),
++            &[],
++            "2026-11-11T05:00:00Z"
++        ));
++        for state in ["asleep", "suspended"] {
++            assert!(
++                owing(&session(HAND, state, NOW), &[], LEFT),
++                "{state} is no turn"
++            );
++        }
++        assert!(!owing(
++            &session(HAND, "active", IDLE),
++            &[],
++            "2026-11-11T05:45:01Z"
++        ));
++        assert!(!owing(
++            &session(HAND, "active", "2026-11-11T05:58:00Z"),
++            &[],
++            LEFT
++        ));
++        for state in ["creating", "drained"] {
++            assert!(!owing(&session(HAND, state, IDLE), &[], LEFT), "{state}");
++        }
++    }
++
++    #[test]
++    fn a_session_that_holds_no_work_is_no_holder_and_neither_is_a_standing_one() {
++        let step = [json!({"id": "wm-1", "status": "open", "assignee": "wf-s1"})];
++        let worker = session("rig/implementer-1", "active", IDLE);
++        assert!(!owing(&worker, &[], LEFT));
++        assert!(owing(&worker, &step, LEFT));
++        for name in ["mayor", "liaison"] {
++            assert!(!owing(&session(name, "active", IDLE), &step, LEFT));
++        }
++    }
+ }
+diff --git a/tests/wake.rs b/tests/wake.rs
+index 87452b8..aaf6b72 100644
+--- a/tests/wake.rs
++++ b/tests/wake.rs
+@@ -4356,22 +4356,26 @@ fn a_failed_shared_read_skips_the_cases_that_need_it() {
+     t.replaced.push((SESSION_LIST.to_vec(), unavailable()));
+     let (output, declared) = run_declaring(&mut t, Some("check-down"));
+     assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
+-    // The session list is read by prompts, owed and hands alone; the checks
+-    // case needs the open mail and mails.
++    // The session list is read by prompts, owed, hands and the mail holders
++    // leave; the checks case needs the open mail and mails.
+     let told = stdout(&output);
+     assert!(told.contains("skipped: prompts: "), "{told}");
+     assert!(told.contains("skipped: owed: "), "{told}");
+     assert!(told.contains("skipped: hands: "), "{told}");
++    assert!(told.contains("skipped: holder-owed: "), "{told}");
+     assert_eq!(
+         told.lines().filter(|l| l.starts_with("skipped:")).count(),
+-        3
++        4
+     );
+     let sends = t.sends();
+     assert_eq!(sends.len(), 1, "{sends:?}");
+     assert_eq!(dedup_of(&sends[0]), wake_key("check-down", "machine"));
+     let declared = declared.expect("a skipped case declares the partial outcome");
+     assert_eq!(declared["outcome"], "partial");
+-    assert_eq!(scopes_of(&declared), ["prompts", "owed", "hands"]);
++    assert_eq!(
++        scopes_of(&declared),
++        ["prompts", "owed", "hands", "holder-owed"]
++    );
+ }
+ 
+ #[test]
+@@ -4406,8 +4410,20 @@ fn every_case_skipped_is_a_skipped_run() {
+     assert_eq!(
+         scopes_of(&declared),
+         [
+-            "prompts", "owed", "sessions", "hands", "pool", "parks", "checks", "dated", "item-due",
+-            "letters", "boot", "meter", "room"
++            "prompts",
++            "owed",
++            "sessions",
++            "hands",
++            "holder-owed",
++            "pool",
++            "parks",
++            "checks",
++            "dated",
++            "item-due",
++            "letters",
++            "boot",
++            "meter",
++            "room"
+         ]
+     );
+     assert_eq!(t.mails(), 0);
+@@ -7783,6 +7799,13 @@ impl SweepTest {
+             "metadata":{"from":"mayor"}, "labels":["thread:t-1"]}));
+     }
+ 
++    /// The hand of `charge`, idle for ten minutes, with a mail left for twenty.
++    fn hand_with_mail(&mut self, works: &str) {
++        self.charge_with("in_progress", works, "2026-11-11T05:00:00Z");
++        self.session("active", "2026-11-11T05:50:00Z");
++        self.mail_for("wf-mail-1", HAND, "2026-11-11T05:40:00Z");
++    }
++
+     /// The keys of the mail the runs sent.
+     fn told(&self) -> Vec<String> {
+         self.sends()
+@@ -7792,6 +7815,108 @@ impl SweepTest {
+     }
+ }
+ 
++const HAND: &str = "weforge-method.loop-in-city-hand";
++
++#[test]
++fn a_hand_that_leaves_its_mail_is_told_to_the_mayor_and_never_nudged() {
++    let mut t = SweepTest::new();
++    t.hand_with_mail("alone");
++    let identity = format!("{HAND} wf-mail-1");
++    t.answer_tell("holder-owed", &identity);
++    success(&t.run(None));
++    assert_eq!(t.told(), [wake_key("holder-owed", &identity)]);
++    let send = &t.sends()[0];
++    assert!(send.iter().any(|arg| arg.contains(HAND)), "{send:?}");
++    assert!(
++        !send.iter().any(|arg| arg.contains("wf-mail-1")),
++        "{send:?}"
++    );
++    // The one nudge is the Mayor's, and nothing wakes or restarts the hand.
++    assert_eq!(t.t.nudges(), [json!({"to":"mayor", "by":"session"})]);
++    assert!(
++        !t.t.calls().iter().any(|call| call[0] == "session"
++            && matches!(call[1].as_str(), "reset" | "wake")
++            || call[0] == "session" && call[1] == "nudge" && call[2] != "mayor"),
++        "{:?}",
++        t.t.calls()
++    );
++    // Closed or not, the same mail is not told again within six hours; a
++    // later one, once the first is read, is.
++    success(&t.run(None));
++    assert_eq!(t.told().len(), 1);
++    t.messages.clear();
++    t.mail_for("wf-mail-2", HAND, "2026-11-11T05:41:00Z");
++    t.answer_tell("holder-owed", &format!("{HAND} wf-mail-2"));
++    success(&t.run(None));
++    assert_eq!(t.told().len(), 2);
++}
++
++#[test]
++fn a_hand_a_person_works_in_keeps_its_mail_for_them() {
++    let mut t = SweepTest::new();
++    t.hand_with_mail("with a person");
++    success(&t.run(None));
++    assert!(t.sends().is_empty(), "{:?}", t.sends());
++}
++
++#[test]
++fn a_hand_with_no_readable_record_is_told_of_beside_its_charge() {
++    let mut t = SweepTest::new();
++    t.hand_with_mail("alone");
++    t.comments.clear();
++    t.beads[0]["comment_count"] = json!(0);
++    t.uncharged = HAND;
++    t.answer_tell("holder-owed", &format!("{HAND} wf-mail-1"));
++    success(&t.run(Some("hand-uncharged")));
++    assert_eq!(t.told().len(), 2, "{:?}", t.told());
++}
++
++#[test]
++fn a_hand_the_hands_case_told_of_is_not_told_again_for_its_mail() {
++    // Quiet past the limit, with mail left as long.
++    let mut t = SweepTest::new();
++    t.hand_with_mail("alone");
++    t.session("active", "2026-11-11T05:30:00Z");
++    success(&t.run(Some("hand-quiet")));
++    assert_eq!(t.told(), [wake_key("hand-quiet", HAND)]);
++}
++
++#[test]
++fn a_hand_waiting_on_a_prompt_is_told_of_for_its_mail_too() {
++    let mut t = SweepTest::new();
++    t.hand_with_mail("alone");
++    t.t.supervisor
++        .pending("city", &[("s-hand", "req-1")], PROMPT_MARKER);
++    t.answer_tell("holder-owed", &format!("{HAND} wf-mail-1"));
++    success(&t.run(Some("prompt")));
++    assert_eq!(t.told().len(), 2, "{:?}", t.told());
++}
++
++#[test]
++fn a_pool_worker_that_leaves_its_mail_is_named_by_its_rig_and_no_id() {
++    let mut t = SweepTest::new();
++    t.sessions = vec![
++        json!({"id":"wf-wisp-w1", "session_name":"implementer-wf-wisp-w1",
++        "template":"weforge-method/superpowers.implementer", "rig":"weforge-method",
++        "closed":false, "state":"active", "last_active":"2026-11-11T05:50:00Z",
++        "created_at":"2026-11-11T05:00:00Z"}),
++    ];
++    t.beads = vec![
++        json!({"id":"wm-step", "status":"in_progress", "assignee":"wf-wisp-w1",
++        "issue_type":"task", "labels":["loop-in-city"], "metadata":{}}),
++    ];
++    t.mail_for("wf-mail-1", "wf-wisp-w1", "2026-11-11T05:40:00Z");
++    t.answer_tell("holder-owed", "wf-wisp-w1 wf-mail-1");
++    success(&t.run(None));
++    let sends = t.sends();
++    assert_eq!(sends.len(), 1, "{sends:?}");
++    assert!(
++        sends[0].iter().any(|arg| arg.contains("weforge-method")),
++        "{sends:?}"
++    );
++    assert!(!sends[0].iter().any(|arg| arg.contains("wf-")), "{sends:?}");
++}
++
+ #[test]
+ fn letters_are_told_as_one_mail_every_six_hours() {
+     let mut t = SweepTest::new();
+@@ -7847,5 +7972,8 @@ fn mail_that_cannot_be_read_skips_the_cases_of_the_mail() {
+     assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
+     let declared = declared.unwrap();
+     let scopes = scopes_of(&declared);
+-    assert!(scopes.contains(&"letters"), "{scopes:?}");
++    assert!(
++        scopes.contains(&"letters") && scopes.contains(&"holder-owed"),
++        "{scopes:?}"
++    );
+ }

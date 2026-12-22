@@ -1,0 +1,224 @@
+diff --git a/docs/adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md b/docs/adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md
+index 2f5d053..291253a 100644
+--- a/docs/adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md
++++ b/docs/adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md
+@@ -10,6 +10,8 @@ Amended 2026-11-13 by [ADR 0027](0027-a-route-s-proof-belongs-to-a-pair-and-is-k
+ 
+ Amended 2026-11-30 by [ADR 0049](0049-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md): the crash wake's order retires, the sweep reads a hand from its bead's assignment and the charge's record in place of the Mayor's metadata, the wake for a finished build keeps its condition order and its cursor with the reason now in the ledger, and one key for a condition replaces a key for each episode.
+ 
++Amended 2026-12-22 by [ADR 0050](0050-mail-no-session-takes-and-a-wait-that-names-nothing-are-told-to-the-mayor-by-the-wake-s-sweep.md): the sweep also tells of mail that a session holding work leaves, of mail no session will take and of a wait that names nothing.
++
+ ## Context
+ 
+ On the night of 9 to 10 November, three failures that were not parks reached
+diff --git a/docs/adr/0037-a-dated-check-carries-its-date-as-the-bead-s-due-date-and-the-wake-s-sweep-calls-it.md b/docs/adr/0037-a-dated-check-carries-its-date-as-the-bead-s-due-date-and-the-wake-s-sweep-calls-it.md
+index d8ef1bc..a0d080f 100644
+--- a/docs/adr/0037-a-dated-check-carries-its-date-as-the-bead-s-due-date-and-the-wake-s-sweep-calls-it.md
++++ b/docs/adr/0037-a-dated-check-carries-its-date-as-the-bead-s-due-date-and-the-wake-s-sweep-calls-it.md
+@@ -8,6 +8,8 @@ Proposed
+ 
+ Amended 2026-12-14 by [ADR 0044](0044-the-liaison-s-items-are-beads-of-a-store-of-its-own-behind-one-command-and-its-note-is-removed.md): The sweep adds a second dated case that calls the liaison at an item's own due time.
+ 
++Amended 2026-12-22 by [ADR 0050](0050-mail-no-session-takes-and-a-wait-that-names-nothing-are-told-to-the-mayor-by-the-wake-s-sweep.md): the sweep's read of the beads takes the deferred ones too and gives them to one case alone, which tells of a deferred bead with no defer date. The dated case still reads none.
++
+ It supersedes and amends no record. It adds a case to the wake's sweep of
+ [ADR 0024](0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md).
+ 
+@@ -77,8 +79,8 @@ date unseen again, the failure this case exists to end.
+ Any bead with a due date that has passed reaches the Mayor, whoever made it.
+ A due date in this city means that someone is to be called on that date.
+ 
+-A deferred bead is outside the sweep's read, which takes open, in-progress
+-and blocked beads, until bd returns it to open. A check that must call on its
++A deferred bead is outside this case, which takes open and blocked beads,
++until bd returns it to open. A check that must call on its
+ date therefore carries a due date and no defer date.
+ 
+ A date given alone is the start of that day. A check whose hour matters is
+diff --git a/docs/adr/0050-mail-no-session-takes-and-a-wait-that-names-nothing-are-told-to-the-mayor-by-the-wake-s-sweep.md b/docs/adr/0050-mail-no-session-takes-and-a-wait-that-names-nothing-are-told-to-the-mayor-by-the-wake-s-sweep.md
+new file mode 100644
+index 0000000..4d7b706
+--- /dev/null
++++ b/docs/adr/0050-mail-no-session-takes-and-a-wait-that-names-nothing-are-told-to-the-mayor-by-the-wake-s-sweep.md
+@@ -0,0 +1,110 @@
++# 50. Mail no session takes, and a wait that names nothing, are told to the Mayor by the wake's sweep
++
++Date: 2026-12-22
++
++## Status
++
++Proposed
++
++It amends [ADR 0024](0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md),
++whose sweep gains three cases, and
++[ADR 0037](0037-a-dated-check-carries-its-date-as-the-bead-s-due-date-and-the-wake-s-sweep-calls-it.md)
++on what the sweep reads of a deferred bead. Its mail takes the form of
++[ADR 0049](0049-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md).
++
++## Context
++
++A city of sessions works by crossings: one session mails another and waits, or
++sets a piece of work aside until something happens. When a crossing is lost,
++nothing errors, and the work stops in silence. The operator asked that someone
++be told, and decided that this change detects and does nothing more: every
++crossing acknowledged, and every wait bounded, is a later change of its own.
++
++The sweep already opened the turn the Mayor or the liaison owes for unread
++mail. Nothing told of three other silences:
++
++- mail that a hand or a pool's worker leaves unread, since a hand that waits
++  on its bead is never quiet and no case read a worker's mail;
++- unread mail whose recipient has gone, since Gas City leaves it where it is
++  and its mail sweep closes only mail that was read;
++- a bead set `blocked` with nothing blocking it, deferred with no date, or in
++  progress with no holder, since nothing in Gas City or bd returns to one.
++
++The operator's standing decision of 28 November 2026 says that only a real
++dependency stops work, so every wait names something that can be checked. The
++reason is that holds outlived their reasons and stalled the city for a week.
++Nothing held the stores to it.
++
++Three other ways were weighed:
++
++- **Reading Gas City's failed nudges.** Gas City withdraws a nudge whose mail
++  was read, so a failed nudge for read mail loses nothing, and a mail sent
++  without one has none to fail. The mail is what is lost, and its own state
++  shows it.
++- **A program, an order or a session of its own.** The sweep already reads
++  every open bead, the sessions and their records, and holds the keys and the
++  time bounds of a watcher's mail. A second reader would repeat them all.
++- **Telling the sender.** The sender of such mail has often gone too, and
++  ADR 0049 puts the judgment with the Mayor.
++
++## Decision
++
++The wake's sweep gains three cases. Each tells the Mayor and none acts: no case
++nudges, wakes, restarts, forwards, archives or changes a bead, since a limit
++alone cannot tell a slow session from a gone one.
++
++- `holder-owed`: a session that is a hand, or is assigned an open, in-progress
++  or blocked bead, is in no turn and has left mail unread for fifteen minutes.
++  The mail counts by its own age, since a session's activity does not show that
++  it saw it, and whoever sent it. A hand a person works in is left out: its
++  mail waits for the person. A session that holds no work is left out too, and
++  its mail is told of once it closes.
++- `letters`: unread mail, older than the sweep's quiet limit, at none of the
++  addresses an open session can receive at, which are Gas City's own: its ID,
++  its alias, its earlier aliases and its runtime name. Mail to `human` is a
++  person's, read at the person's pace, and is not watched.
++- `open-waits`: a bead of any scope, `blocked` or `deferred`, or in progress
++  with no assignee, whose wait names nothing. A wait is named only where a
++  reader that exists watches it: an open bead that blocks it; a due date on a
++  blocked bead, which the dated case reads; a defer date on a deferred one, at
++  which bd returns it; the wait's record of a proposal; an escalation, which
++  the watchdog attends; a workflow's own bead. The values are read, not the
++  presence of a key. Phase beads and epics in progress are left out, since
++  their parts hold their state. Open, unblocked work waits to be taken up,
++  which is the queue's question and not this one.
++
++The first is one mail for each session and its oldest unread mail. The other
++two are one mail each for the whole condition, with a count and no name, since
++the mail is public and what clears them is the Mayor's act. All three repeat no
++oftener than every six hours.
++
++`gc weforge-method lost` lists each letter and each such wait, for the Mayor's
++eyes on the host. The cases and the command use the same functions, so the
++count and the list agree. It writes nothing.
++
++A session that sets a bead aside names its wait in one of these forms. The
++hand's prompt and the Mayor's fragment say so. No other record of a wait is
++kept: two records of one wait come to disagree, and each needs its own reader.
++
++A notice of a restart is of no use once the time it names has come. The act
++that restarts archives the notice's unread copies first, by upstream's archive
++filter on the notice's subject, so that a notice never stands as mail that was
++lost.
++
++## Consequences
++
++The sweep reads the open mail of every recipient once, in place of the Mayor's
++and the liaison's apart, and asks for the deferred beads in the read that gives
++it the open ones, so the three cases add no call to a store. A failed read of
++the mail now skips the owed turns of both standing sessions, where it skipped
++one. Only `open-waits` is given the deferred beads.
++
++None of the three is a core case, so a run that skips one still counts as
++complete for the watchdog.
++
++A bead left `blocked` on nothing by a session that knows what it waits on is
++told of as if it did not. That is the rule's cost, and naming the wait ends it.
++
++Upstream has nothing that reports either thing.
++[The ledger](../upstream/departures.md) says what would retire the cases and
++the command.
+diff --git a/docs/reference.md b/docs/reference.md
+index b2f4586..73b873e 100644
+--- a/docs/reference.md
++++ b/docs/reference.md
+@@ -401,7 +401,18 @@ the mail from others it has left unread for two minutes, so that a mail that
+ arrived during a turn opens a turn once the session is idle. If a later
+ sweep finds the liaison still idle and owing the same mail a turn after
+ 15 minutes, it alerts the Mayor. A fresh session can leave a nudge queued
+-until its first turn. The sweep never restarts the liaison. A bead assigned
++until its first turn. The sweep never restarts the liaison. Three cases tell the
++Mayor of what would otherwise be lost in silence, and act on nothing
++([ADR 0050](adr/0050-mail-no-session-takes-and-a-wait-that-names-nothing-are-told-to-the-mayor-by-the-wake-s-sweep.md)).
++A session that holds work, a hand or any session assigned an open bead, and
++that is in no turn is told of once its unread mail is fifteen minutes old,
++unless a person works in it. Unread mail older than the quiet limit at an
++address no open session can receive at, but a person's, is told as one
++condition with its count, and so are the beads that wait on nothing a reader
++watches: `blocked` or `deferred` with nothing named that ends the wait, or in
++progress with no assignee. Each of the three repeats no oftener than every six
++hours. `gc weforge-method lost` lists that mail and those beads one by one
++([help](../commands/lost/help.md)). A bead assigned
+ to a hand that no session has claimed is reported once the quiet limit has
+ passed, and a bead a hand claimed whose session is closed marks the hand as
+ gone. A hand whose record the sweep cannot read is treated as a person's until
+diff --git a/docs/roadmap.md b/docs/roadmap.md
+index 06c2d24..7869143 100644
+--- a/docs/roadmap.md
++++ b/docs/roadmap.md
+@@ -135,7 +135,11 @@ through merge and delivery.
+   a turn once the session is idle, and restarts a Mayor whose turn has been
+   owed for 15 minutes. It mails the Mayor once for each start of the controller,
+   and `wake-doctor` mails it each failing check of `gc doctor` that bears on
+-  the watch, every 30 minutes. `gc weforge-method prompt` reads and answers a
++  the watch, every 30 minutes. The sweep tells the Mayor of mail that a session
++  holding work leaves unread, of mail no session will take and of work that
++  waits on nothing that can be checked, and acts on none of it; `gc
++  weforge-method lost` lists the last two
++  ([ADR 0050](adr/0050-mail-no-session-takes-and-a-wait-that-names-nothing-are-told-to-the-mayor-by-the-wake-s-sweep.md)). `gc weforge-method prompt` reads and answers a
+   waiting prompt. The Mayor's fragment describes the response and the charge's
+   record ([ADR 0024](adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md), amended by
+   [ADR 0049](adr/0049-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md)).
+diff --git a/docs/upstream/departures.md b/docs/upstream/departures.md
+index a10427c..8415996 100644
+--- a/docs/upstream/departures.md
++++ b/docs/upstream/departures.md
+@@ -49,6 +49,8 @@ with what would retire it.
+ | The operator's channel and its proposals. | An upstream notice to a person that carries options and a default at a deadline. |
+ | The capacity meter, its card and the notice of room. | Upstream reading a subscription's meter. |
+ | The machines' checks arriving as mail. | Nothing foreseen; they are WeForge's machines. |
++| The sweep's mail to the Mayor of what is lost in silence: mail that a session holding work leaves unread, unread mail at an address no open session can receive at, and a bead whose wait names nothing that can be checked ([ADR 0050](../adr/0050-mail-no-session-takes-and-a-wait-that-names-nothing-are-told-to-the-mayor-by-the-wake-s-sweep.md)). Upstream sweeps only read mail, leaves a closed session's mail where it is, and reads neither a `blocked` status with no blocker nor a deferral with no date. | Upstream reporting mail left unread past a bound, and a bead set aside with nothing named that ends the wait. |
++| The command `lost`, which lists that mail and those beads. | An upstream command that lists both. |
+ | The liaison's own item store and the sweep's mail that wakes it when an item's own due time comes ([ADR 0044](../adr/0044-the-liaison-s-items-are-beads-of-a-store-of-its-own-behind-one-command-and-its-note-is-removed.md)). | An upstream store outside the city's work routing, with item records that survive a session and a wake at an item's due time. |
+ 
+ ## Upstream's optional layer not taken
+diff --git a/orders/wake-sweep.toml b/orders/wake-sweep.toml
+index 1dea396..a73ee70 100644
+--- a/orders/wake-sweep.toml
++++ b/orders/wake-sweep.toml
+@@ -10,7 +10,11 @@
+ # once when an open or blocked bead's due date (bd's --due) has come, mails
+ # the liaison once when an item of its own comes due (the Mayor where no
+ # liaison runs), and, in a city with a capacity table, mails once when a
+-# meter reads behind while the queue holds ready work.
++# meter reads behind while the queue holds ready work. It tells the Mayor, and
++# does nothing more, of mail that a session holding work leaves unread for
++# fifteen minutes, of mail no open session can take, and of beads that wait on
++# nothing that can be checked, the last two each as one mail with a count, no
++# oftener than every six hours; gc weforge-method lost lists them.
+ # Each case of the sweep has a budget of its own inside the run's, so that a
+ # slow read skips that case and not the run; a run that skipped a case ends 0
+ # and declares itself partial. The cases only judge; the run sends the mail

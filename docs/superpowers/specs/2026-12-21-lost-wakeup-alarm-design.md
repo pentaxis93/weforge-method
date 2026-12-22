@@ -20,7 +20,10 @@ finding's answer and every answer from silence standing and five changes,
 which are written into this text: restart notices are spent at their time,
 the operator's decision on the gates is recorded, `For the operator` states
 facts, the one-record condition carries its reason, and the completion
-records the sweep's run time.
+records the sweep's run time. Corrected on 2026-12-22 with its plan, by the
+liaison's word of 00:48Z: the deferred beads come in the sweep's one read of
+each scope and are split off as it returns, in place of a read of their own,
+so that the change adds no call to a store.
 
 Sources read: weforge-method at 5ed9f3c3 (including
 `skills/derivation/SKILL.md`, the method followed here); weforge-commons at
@@ -392,10 +395,11 @@ plan lists the issue types the stores hold and leaves out each that is not
 work]. A bead counts once its last update is older than the sweep's quiet
 limit, so that a session setting a bead blocked has time to name its wait.
 
-- **Reads.** Case C reads the deferred beads of every scope in a read of its
-  own. The sweep's read of open beads, which every other case shares
-  (`open_beads`, statuses `open,in_progress,blocked`), is left as it is, so
-  no existing case sees a deferred bead it did not see before.
+- **Reads.** The sweep's read of each scope's open beads, which every other
+  case shares (`open_beads`, statuses `open,in_progress,blocked`), asks for
+  `deferred` too and splits those beads off as it returns. Only case C is
+  given them, so no existing case sees a deferred bead it did not see before,
+  and no call to a store is added.
 - **What.** One mail to the Mayor for the condition, under one fixed key. It
   gives how many such beads, in which scopes (the city, or a rig by name), the
   oldest one's age, and `gc weforge-method lost` to list them. It holds no
@@ -544,8 +548,9 @@ skill later carries the loop, it can cite the ADR (Answered from silence, 14).
   - the command `lost`, retired by an upstream command that lists both.
 - **Readers in weforge-method at 5ed9f3c3.** The review's search gives this
   floor, not a ceiling, for the plan:
-  - *The open beads and the shared reads.* The design leaves `open_beads` and
-    `Beads::all`/`Stores` as they are, which keeps these readers' inputs whole:
+  - *The open beads and the shared reads.* The design leaves what
+    `Beads::all` and `Stores` hold as it is, which keeps these readers' inputs
+    whole:
     `prompts` and its charge reading, `pool`, `hands` with its blocker set and
     the boot report, `parks`, `dated`, `room` with its holds and pipeline, the
     `prompt list` command (`src/wake/prompt.rs`), and the capacity pipeline and
@@ -672,7 +677,7 @@ name and the absence of store IDs. The wording is prose and will be revised.
 
 1. **Part 1, weforge-method.** The work:
    - the three cases;
-   - the open mail read once, and case C's read of deferred beads;
+   - the open mail read once, and the deferred beads split off the shared read;
    - the command `lost` with its help;
    - the Mayor's fragment and the hand's prompt, with the restart notice's
      archive in the fragment and in `docs/delivery.md`;
@@ -758,9 +763,9 @@ resolution, for the liaison's triage):
    date only where `dated` reads it, a defer date on a deferred bead, the
    parsed wait record and the channel's escalation. The tests take the
    reviewer's cases.
-4. **Blocking: isolate the deferred rows; record the readers.** Taken. Case C
-   reads deferred beads in a read of its own, and the shared read is
-   unchanged. The reviewer's readers are in section 8.
+4. **Blocking: isolate the deferred rows; record the readers.** Taken. Only
+   case C is given the deferred beads, and what the shared read gives every
+   other case is unchanged. The reviewer's readers are in section 8.
 5. **Should-fix: the decision record.** Taken where the sources bear it out:
    - the release timing is restored;
    - workflow-deep-dive's dates and reason are given from its epic;
@@ -861,9 +866,9 @@ operator would have answered.
     the host. `prompt` is the precedent.
 11. **No line on the capacity card.** The tells and the listing reach the
     Mayor, and the card can add a count later if the Mayor misses one.
-12. **The open mail read once per run, and case C's own read of deferred
-    beads.** One read keeps the store calls level as the cases grow. The
-    separate read keeps every existing case's input as it is.
+12. **The open mail read once per run, and the deferred beads split off the
+    shared read.** One read keeps the store calls level as the cases grow. The
+    split keeps every existing case's input as it is.
 13. **The unread mail read, not the failed nudge** (section 1).
 14. **No commons sentence.** The forms of a wait are kept in the method's
     texts and its ADR, since the sweep that reads them is the city's. A

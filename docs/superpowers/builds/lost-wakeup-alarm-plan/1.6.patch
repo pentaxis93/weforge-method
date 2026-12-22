@@ -1,0 +1,221 @@
+diff --git a/agents/hand/prompt.template.md b/agents/hand/prompt.template.md
+index 892e632..6e1739e 100644
+--- a/agents/hand/prompt.template.md
++++ b/agents/hand/prompt.template.md
+@@ -46,6 +46,13 @@ A hand writes on the bead its charge names where the work stands, as a note,
+ at each step it finishes, and a session started in its place begins from those
+ notes.
+ 
++A hand that sets its bead aside names what it waits on in a form the wake's
++sweep reads: a blocking edge to the bead it waits on (`gc bd dep add <bead>
++<the bead it waits on>`), or a due date for a time (`gc bd update <bead> --due
++<time>`), at which the Mayor is called. It leaves no bead `blocked` with
++neither, and defers none without `--until`: such a bead stays as it is, and
++nothing returns to it.
++
+ When the charge names a phase bead (one labelled `phase:<name>`), the claim has
+ set it in progress. The hand leaves its close to whoever the loop names.
+ {{- with templateFirst . "hand-design-research" }}
+diff --git a/docs/delivery.md b/docs/delivery.md
+index f0cd9c6..0ee7eae 100644
+--- a/docs/delivery.md
++++ b/docs/delivery.md
+@@ -144,7 +144,11 @@ checkout it names.
+    takes, and gives it back to the command as the deadline. It then opens the
+    planned-restart mark on Babbie, whose window therefore opens five minutes
+    before the restart, with minutes that cover those five, the deploy and the
+-   restart, and deploys five minutes after the broadcast, at the time it named. If the broadcast or the mark came back after
++   restart, and at the time the broadcast named it archives the notice's unread
++   copies, which tell no one anything from then on and would stand as mail no
++   session will take, and deploys. An archive that fails or takes more than a
++   minute does not hold the deploy; `gc weforge-method lost` then lists the
++   copies. If the broadcast or the mark came back after
+    that time, it stops and deploys nothing, since the hands were told a time
+    that has passed, and the operator runs it again. It runs detached, so that
+    Babbie's restart does not end it, and the operator reads its outcome in its
+@@ -167,6 +171,11 @@ checkout it names.
+          [ $w -ge 0 ] || {
+            echo "the mark came back after the announced time: no deploy" >&2; exit 1; }
+          [ $w -eq 0 ] || sleep $w
++         ssh babbie "
++           t=\$(date -u -d @$d +%H:%M:%S)
++           timeout 60 gc --city <city> mail archive --all-recipients \
++             --from mayor --subject-prefix \"restart at \$t UTC:\" --limit 1000 >&2" ||
++           echo "the notice was not archived; the deploy goes on" >&2
+          bin/deploy --skip-checks .#metal-1
+        ' >deploy.log 2>&1 &
+ 
+diff --git a/template-fragments/weforge-method-mayor.template.md b/template-fragments/weforge-method-mayor.template.md
+index 4d43311..f350e47 100644
+--- a/template-fragments/weforge-method-mayor.template.md
++++ b/template-fragments/weforge-method-mayor.template.md
+@@ -319,6 +319,27 @@ update, with the keys the command's help lists, never a bare `--assignee
+   `gc --city <city> session wake <alias>`, which clears its holds. A rate limit
+   is capacity news: read the card. What you cannot remove goes to the operator
+   as a proposal.
++- **A session that leaves its mail.** The wake says that a session which holds
++  work, a hand or a pool's worker, is in no turn and has left mail unread for
++  fifteen minutes: whatever was to wake it for the mail did not. Read what
++  waits with `gc --city <city> mail inbox <alias>` and the session with
++  `gc --city <city> session peek <alias>`, and answer as for a quiet hand, one
++  nudge. A session that has gone is a gone hand. A worker the mail names by
++  its rig and role has no alias; `gc --city <city> session list` shows it.
++- **Mail no session will take.** The wake says how many unread mails stand at
++  addresses no open session answers for, most often a reply to a worker that
++  has since drained. `gc --city <city> weforge-method lost` lists each. Read
++  it with `gc --city <city> mail read <id>`, send on what still matters to
++  whoever holds that work now, and archive the rest with `gc --city <city>
++  mail archive <id>`. The mail comes again every six hours while any stands.
++- **A wait that names nothing.** The wake says how many beads are set aside
++  with nothing named that ends the wait, and the same `lost` lists each. The
++  rule is for this: a bead set aside so stays as it is, and nothing returns to
++  it. A wait is named by an open bead that blocks it, by a due date where the
++  bead is open or blocked, by a defer date where it is deferred, by the wait's
++  record of a proposal, or as an escalation; `lost --help` gives the commands.
++  Name each wait in one of these forms, or end it: assign the bead, return it
++  to open, or close it.
+ - **A park.** A park's mail names the rig, the task, the step and the reason.
+   Remove the cause when the documents allow, and otherwise send a proposal
+   through the third door with `waits` (see Escalation). Then resume in place
+@@ -369,8 +390,9 @@ update, with the keys the command's help lists, never a bare `--assignee
+   check's title, and `bd list --overdue` in that scope lists it. The rule is for
+   this: a date in a bead's prose is read by no one, so a check made that way
+   passes its date unseen. A defer date calls no one either: it only returns the
+-  check to ready, and a deferred bead is outside the sweep's read until it is
+-  open again. A briefing alone waits for your next start. The sweep runs every
++  check to ready, and a due date on a deferred bead is outside the sweep's
++  read until the bead is open again, so a deferred bead is watched by its
++  defer date alone. A briefing alone waits for your next start. The sweep runs every
+   five minutes whatever you are doing. Its mail holds its key while it is open,
+   and reading it leaves it open: a check still due whose mail is closed is
+   mailed again, so answer the check by closing it or giving it its next date.
+@@ -659,10 +681,22 @@ at least 5 minutes before the time it names: `gc --city <city> mail send --all
+ --notify --from mayor -s "restart at <UTC>: <what restarts>" -m "<what
+ restarts, and when>"`. A hand that reads it finishes its step and writes its
+ note. No session has to answer, and nothing is gated on any answer: the restart goes ahead at the time
+-given. A restart of the host is the operator's to run, from a proposal that
++given.
++
++A notice is spent at the time it names. Just before the act that restarts,
++the deploy or the sling, archive its unread copies by that exact time: `gc
++--city <city> mail archive --all-recipients --from mayor --subject-prefix
++"restart at <UTC>:" --limit 1000`. A copy no one has read by then tells no one
++anything, and left in place it stands as mail no session will take. Where the
++restart is called off, say so by a broadcast whose subject opens the same way,
++`restart at <UTC>: called off`, and archive both by the same command at the
++time the notice named.
++
++A restart of the host is the operator's to run, from a proposal that
+ waits. The broadcast leads the commands that proposal gives them, naming the
+ time five minutes on, with the deploy starting at that time, five minutes
+-after the broadcast, in the same command; `docs/delivery.md`'s step 2 gives them. Take your own handoff at
++after the broadcast, in the same command, and archiving the notice's unread
++copies before it; `docs/delivery.md`'s step 2 gives them. Take your own handoff at
+ a seam before the restart, and keep your records current while a build runs
+ whose merge will restart you.
+ {{- end }}
+diff --git a/tests/fragment.rs b/tests/fragment.rs
+index 800d093..2befc01 100644
+--- a/tests/fragment.rs
++++ b/tests/fragment.rs
+@@ -1239,9 +1239,21 @@ fn the_restart_deploy_gives_its_commands_in_decision_25_s_order() {
+ /// and `sleep` stubs that take the time the test gives them. The `ssh` stub
+ /// runs the broadcast's remote script in a subshell, with a `gc` that logs. It returns the
+ /// command's exit status and the log its stubs wrote, whose lines are
+-/// `broadcast <clock> ...`, `mark <clock>`, `sleep <seconds>` and
++/// `broadcast <clock> ...`, `mark <clock>`, `archive <clock> ...`,
++/// `sleep <seconds>` and
+ /// `deploy <clock>`. Nothing is sent, and nothing is deployed.
+ fn run_restart_command(start: u64, broadcast_takes: u64, mark_takes: u64) -> (bool, String) {
++    run_restart(start, broadcast_takes, mark_takes, false)
++}
++
++/// [`run_restart_command`], where the archive of the notice's unread copies
++/// may fail.
++fn run_restart(
++    start: u64,
++    broadcast_takes: u64,
++    mark_takes: u64,
++    archive_fails: bool,
++) -> (bool, String) {
+     let delivery =
+         fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/delivery.md")).unwrap();
+     let body = delivery
+@@ -1256,11 +1268,18 @@ fn run_restart_command(start: u64, broadcast_takes: u64, mark_takes: u64) -> (bo
+         .replace("bin/deploy --skip-checks .#metal-1", "record");
+     assert!(body.contains("record"), "the command gives no deploy");
+     let stubs = r#"
+-gc() { echo "broadcast $(cat "$CLOCK") $*" >>"$LOG"; }
++gc() {
++  case "$*" in
++    *"mail archive"*) echo "archive $(cat "$CLOCK") $*" >>"$LOG"; return "$ARCHIVE_FAILS" ;;
++    *) echo "broadcast $(cat "$CLOCK") $*" >>"$LOG" ;;
++  esac
++}
++timeout() { shift; "$@"; }
+ ssh() {
+   c=$(cat "$CLOCK")
+   case "$*" in
+     *"mail send"*) ( shift; eval "$1" ); took=$BROADCAST_TAKES ;;
++    *"mail archive"*) shift; ( eval "$1" ); return ;;
+     *) echo "mark $c" >>"$LOG"; took=$MARK_TAKES ;;
+   esac
+   echo $((c + took)) >"$CLOCK"
+@@ -1281,6 +1300,7 @@ record() { echo "deploy $(cat "$CLOCK")" >>"$LOG"; }
+         .env("LOG", &log)
+         .env("BROADCAST_TAKES", broadcast_takes.to_string())
+         .env("MARK_TAKES", mark_takes.to_string())
++        .env("ARCHIVE_FAILS", if archive_fails { "1" } else { "0" })
+         .stderr(std::process::Stdio::null())
+         .status()
+         .expect("sh runs");
+@@ -1341,6 +1361,29 @@ fn the_restart_command_deploys_five_minutes_after_the_broadcast() {
+     }
+ }
+ 
++/// At the time the broadcast named, and before the deploy, the command
++/// archives the notice's unread copies by the subject the broadcast gave, and
++/// an archive that fails does not hold the deploy.
++#[test]
++fn the_restart_command_archives_its_notice_at_the_time_it_named() {
++    for fails in [false, true] {
++        let (ok, log) = run_restart(1_795_953_630, 5, 5, fails);
++        assert!(ok, "{log}");
++        let subject = |kind: &str| {
++            let line = log.lines().find(|line| line.starts_with(kind)).unwrap();
++            let named = &line[line.find("restart at ").unwrap()..];
++            named[..named.find("UTC:").unwrap() + 4].to_owned()
++        };
++        assert_eq!(subject("archive"), subject("broadcast"), "{log}");
++        assert_eq!(logged_clock(&log, "archive"), logged_clock(&log, "deploy"));
++        let at = |kind: &str| log.lines().position(|line| line.starts_with(kind)).unwrap();
++        assert!(
++            at("mark") < at("archive") && at("archive") < at("deploy"),
++            "{log}"
++        );
++    }
++}
++
+ /// A planned-restart mark that returns after the announced time deploys
+ /// nothing: the hands were told a time that has passed, and the deploy does not
+ /// start at a later time no one was told.
+@@ -1396,6 +1439,19 @@ fn the_mayor_s_broadcast_subject_names_the_time() {
+     );
+ }
+ 
++/// The Mayor clears what the sweep counts through the listing, and spends a
++/// notice of a restart through upstream's archive filter.
++#[test]
++fn the_fragment_names_the_listing_and_the_archive_of_a_notice() {
++    let text = squash(&read_fragment());
++    for command in [
++        "weforge-method lost",
++        "mail archive --all-recipients --from mayor --subject-prefix \"restart at <UTC>:\"",
++    ] {
++        assert!(text.contains(command), "missing {command:?}");
++    }
++}
++
+ /// Every file under `dir`, found by walking it.
+ fn files_under(dir: &Path) -> Vec<PathBuf> {
+     let mut found = Vec::new();

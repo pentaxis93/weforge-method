@@ -23,6 +23,9 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Print each autonomy setting and the file they are read from: exit 1,
+    /// with every setting off, when the file is invalid.
+    Autonomy,
     /// Say whether the file is valid: exit 0 when it is or is absent, 1 when
     /// it is not, naming each error.
     Check,
@@ -44,7 +47,54 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     };
     match cli.command {
+        Command::Autonomy => autonomy(&city),
         Command::Check => check(&city),
+    }
+}
+
+/// The settings in the table's order, then the file.
+fn autonomy(city: &std::path::Path) -> ExitCode {
+    let read = settings::load(city);
+    let table = read
+        .as_ref()
+        .map(|settings| settings.autonomy.clone())
+        .unwrap_or_default();
+    println!(
+        "merge: {}",
+        if table.merge {
+            "on"
+        } else {
+            "off (the operator merges each proposal)"
+        }
+    );
+    println!(
+        "proposal_deadline: {}",
+        table
+            .proposal_deadline
+            .as_ref()
+            .map_or("off (every proposal waits for the operator)", |deadline| {
+                deadline.text.as_str()
+            })
+    );
+    if table.publish_stores.is_empty() {
+        println!("publish_stores: off (no store is published)");
+    } else {
+        println!("publish_stores: {}", table.publish_stores.join(", "));
+    }
+    match read {
+        Ok(_) => {
+            let file = city.join(settings::FILE);
+            if file.exists() {
+                println!("file: {}", file.display());
+            } else {
+                println!("file: none");
+            }
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            println!("error: {error}");
+            ExitCode::FAILURE
+        }
     }
 }
 

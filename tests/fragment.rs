@@ -900,6 +900,7 @@ fn the_handoff_and_the_briefing_begin_with_the_claim() {
     ];
     let briefing: &[&str] = &[
         r#"The briefing is given on attach and on every start, not mailed. It opens with the card, headed `Capacity · <the card's time>`, then the Room line the Mayor writes, then the program's output. The program prints from `Queues` down; the heading, in the form `Capacity · Sat 14 Nov, 16:05Z` at the time you read it, and Room are yours, and the card is never given without them. Room says whether the city can lift another line and whether a brainstorm can open, each with its reason or the time it changes: `Room lift next: <line>, <why> · brainstorm: <yes or no>, <why>`, or `lift next: none` with its reason when nothing can lift. A brainstorm's room is its provider's points to spare; say when holding the city's own work on that provider can make room, and when that meter projects above `behind` or the meter within it for design is near its cap."#,
+        r#"At every start the lines of `gc weforge-method autonomy` follow the card, before the position header."#,
         r#"The card is given again in a reply when a line's stage, a meter's word or a route has changed, and whenever the operator asks. It is not on every reply. After the card comes a position header: the arc, the lines in flight, their phases, what runs, what waits on whom, and the open proposals first. Each close of a proposal that you made since the last briefing is named in it, with its reason."#,
         r#"Read each closed task's friction notes and carry them into the briefing, including conflicts between Method instructions and step prompts, unavailable tools or skills, unexpected worktrees, and unsatisfied reviews. Include each change's derived position, completed parts and merge evidence, running work, the next part, blockers, and any repository awaiting registration."#,
     ];
@@ -1228,5 +1229,41 @@ fn what_waits_for_the_operator_is_the_city_s_lines() {
     assert!(!text.contains("No step waits for the operator"));
     assert!(text.contains(
         "What waits for the operator, and what does not, is what the city's `[autonomy]` lines say, and nothing else waits for the operator"
+    ));
+}
+
+#[test]
+fn the_fragment_reads_the_autonomy_at_every_start() {
+    let text = squash(&read_fragment());
+    for rule in [
+        "### The factory's autonomy",
+        "`merge`",
+        "`proposal_deadline`",
+        "`publish_stores`",
+        "The programs that perform these acts hold them, whatever you intend",
+        "Read `gc weforge-method autonomy` at every start, and give its lines in the briefing after the card",
+    ] {
+        assert!(text.contains(rule), "missing {rule:?}");
+    }
+    assert!(!text.contains("72 hours by default"));
+}
+
+#[test]
+fn no_session_edits_the_autonomy_table() {
+    let text = squash(&read_fragment());
+    assert!(
+        text.contains(
+            "The table is the operator's alone: no session of the city edits `[autonomy]`"
+        )
+    );
+}
+
+#[test]
+fn the_briefing_gives_the_autonomy_between_the_card_and_the_position() {
+    let text = squash(&read_fragment());
+    let briefing = text.split("### The briefing").nth(1).unwrap();
+    let briefing = briefing.split("### Escalation").next().unwrap();
+    assert!(briefing.contains(
+        "At every start the lines of `gc weforge-method autonomy` follow the card, before the position header."
     ));
 }

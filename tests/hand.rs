@@ -292,3 +292,11 @@ fn the_charge_ends_with_the_slot_for_a_person_s_own_pack() {
         "one blank line, then the next section, follows the slot"
     );
 }
+
+#[test]
+fn a_hand_edits_no_autonomy_line() {
+    let text = squash(&read("agents/hand/prompt.template.md"));
+    assert!(text.contains(
+        "No hand edits the city's `[autonomy]` table in `weforge.toml`, which is the operator's alone."
+    ));
+}

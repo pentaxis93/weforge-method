@@ -142,13 +142,23 @@ the update means to change them. The message is written as when opening.
 
 ## Merge a patch
 
-Merge by fast-forwarding the canonical default branch to the patch head, from
-wherever that head is checked out, such as the patch's worktree:
+Merge through the forge program, which fast-forwards the canonical default
+branch to the patch head and confirms that the patch is recorded as merged. It
+merges the head the patch holds, so read `weforge-forge --repo <worktree> state
+<patch>` first and go on only while that is the head you checked and reviewed:
 
 ```sh
-git push -o no-sync rad "${HEAD}:refs/heads/$TARGET"
+weforge-forge --repo <worktree> merge "$PATCH"
 ```
 
+It merges only where the city's `weforge.toml` sets `[autonomy]`
+`merge = "factory"`. A refusal `operator-merge` ends the run at the proposal:
+report it as waiting for the operator's merge, and try no other way to merge
+it. A refusal `target-moved` means the target has moved. Report any other
+refusal; after an error, read the patch's state before anything else.
+
+The program pushes with `-o no-sync` and announces the merge; where it answers
+`"announced": false`, the merge stands and the seeds may not yet hold it.
 After a merge pushed with `-o no-sync`, announce it with
 `rad sync --announce --replicas 1`, the form `weforge-forge propose` uses.
 Announcing tells only the peers the node is already connected to. A sync
@@ -314,7 +324,7 @@ rad issue label "$ISSUE" --add "$SLUG" --repo "$RID"
 
 Compare the local branch, the patch head, the Radicle target ref and the patch's
 merge record before retrying. If the target already contains the patch head,
-confirm the merge record instead of pushing again, then resolve any issue the
+confirm the merge record instead of merging again, then resolve any issue the
 patch resolves that is still open. If the target contains it but the patch is
 still open, examine the canonical refs to find why the merge was not recorded;
 the patch stays as it is while you do. `rad patch cache` refreshes cached state,

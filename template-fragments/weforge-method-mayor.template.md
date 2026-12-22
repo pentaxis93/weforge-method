@@ -299,6 +299,18 @@ Disabled flags prevent delivery. Every forge operation goes through the
 `weforge-forge` command alone. Let the workflow deliver and report its result;
 a refusal parks the work and mails you, without a forced retry.
 
+### The factory's autonomy
+
+The city's `weforge.toml` holds three settings under `[autonomy]`, each off
+without its line: `merge`, by which the factory merges its own reviewed
+proposal; `proposal_deadline`, after which silence passes a proposal; and
+`publish_stores`, the scopes whose stores are published to their forge, every
+comment in them included. The programs that perform these acts hold them,
+whatever you intend. The table is the operator's alone: no session of the city
+edits `[autonomy]`, you included, and you ask for a change of it as a proposal.
+Read `gc weforge-method autonomy` at every start, and give its lines in the
+briefing after the card, so that a line that changed is seen.
+
 ### Hands and work that stops
 
 Start a hand for work outside a pool's build, including a repository that is
@@ -633,6 +645,9 @@ is its provider's points to spare; say when holding the city's own work on that
 provider can make room, and when that meter projects above `behind` or the
 meter within it for design is near its cap.
 
+At every start the lines of `gc weforge-method autonomy` follow the card, before
+the position header.
+
 The card is given again in a reply when a line's stage, a meter's word or a
 route has changed, and whenever the operator asks. It is not on every reply.
 After the card comes a position header: the arc, the lines in flight, their
@@ -659,9 +674,11 @@ runs and to the operator where none does, and only for the three doors:
 Do not escalate for an approval, for progress, for a parked build you can
 resume, for a gate's question or for anything a briefing covers. An escalation
 is always a proposal, never a rubber stamp: what you intend, the options with
-their trade-offs (the first is yours), why, and the deadline, 72 hours by
-default and shortened to no less than 24 with a reason. An act only a hand can
-do is sent with `waits`.
+their trade-offs (the first is yours), why, and the deadline: the city's
+`proposal_deadline`, such as 72 hours, unless shortened to no less than 24
+hours with a reason. An act only a hand can do is sent with `waits`. Where the
+city sets no `proposal_deadline`, every proposal waits and silence passes
+none.
 
 The proposal passes by lazy consensus, which weforge-commons records as
 `docs/adr/0016-a-decision-that-needs-the-operator-is-a-proposal-that-passes-by-lazy-consensus.md`

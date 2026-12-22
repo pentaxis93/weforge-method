@@ -104,6 +104,17 @@ fn no_variable_sets_an_autonomy_setting() {
         ],
     );
     assert!(out.status.success());
+    let out = autonomy(
+        dir.path(),
+        &[
+            ("WEFORGE_AUTONOMY_MERGE", "factory"),
+            ("WEFORGE_AUTONOMY_PROPOSAL_DEADLINE", "72h"),
+            ("WEFORGE_AUTONOMY_PUBLISH_STORES", "one"),
+            ("WEFORGE_BRIDGE_PUSH", "one"),
+        ],
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(stdout.matches(": off (").count(), 3, "{stdout}");
     // The library reads the file alone: it takes no environment.
     let settings = settings::load(dir.path()).unwrap();
     assert_eq!(settings.autonomy, Default::default());
@@ -247,4 +258,62 @@ fn check_takes_the_city_from_gc_s_variables_and_refuses_none() {
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(2));
+}
+
+/// `autonomy` run for `city` by the pack's command.
+fn autonomy(city: &Path, vars: &[(&str, &str)]) -> Output {
+    let built = Path::new(env!("CARGO_BIN_EXE_weforge-settings"))
+        .parent()
+        .unwrap();
+    let path = format!(
+        "{}:{}",
+        built.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let mut command = Command::new("sh");
+    command
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("commands/autonomy/run.sh"))
+        .env_clear()
+        .env("PATH", path)
+        .env("GC_CITY", city);
+    for (key, value) in vars {
+        command.env(key, value);
+    }
+    command.output().unwrap()
+}
+
+#[test]
+fn the_autonomy_command_prints_each_setting_and_the_file() {
+    const OFF: &str = "merge: off (the operator merges each proposal)\n\
+proposal_deadline: off (every proposal waits for the operator)\n\
+publish_stores: off (no store is published)\n";
+
+    let absent = TempDir::new().unwrap();
+    let out = autonomy(absent.path(), &[]);
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        format!("{OFF}file: none\n")
+    );
+
+    let set = city(
+        "[autonomy]\nmerge = \"factory\"\nproposal_deadline = \"72h\"\npublish_stores = [\"one\", \"two\"]\n",
+    );
+    let out = autonomy(set.path(), &[]);
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        format!(
+            "merge: on\nproposal_deadline: 72h\npublish_stores: one, two\nfile: {}\n",
+            set.path().join("weforge.toml").display()
+        )
+    );
+
+    let invalid = city("[autonomy]\nmerge = \"factory\"\nmrege = 1\n");
+    let out = autonomy(invalid.path(), &[]);
+    assert_eq!(out.status.code(), Some(1));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let error = stdout.strip_prefix(OFF).expect("every setting is off");
+    assert!(error.starts_with("error: "), "{stdout}");
+    assert!(error.contains("[autonomy] mrege"), "{stdout}");
 }

@@ -65,11 +65,15 @@ Run the project's checks on the final tree, and read the final diff against the
 target: it holds the patch's work and nothing else, such as a methodology's
 ignored working files.
 
-Merge by fast-forwarding the target branch to the patch head on the forge,
-pushing from the patch's worktree. If the target has moved, rebase the patch
-onto it, publish the revision through the same section and apply step 2 again. Confirm that the forge
-records the patch as merged. A refused push is a blocker: report it and stop
-before delivery.
+Merge through the forge program, as the radicle skill's "Merge a patch" says:
+read `weforge-forge --repo <worktree> state <patch>`, and while the patch's head
+is the reviewed one run `weforge-forge --repo <worktree> merge <patch>`. If the
+target has moved (`target-moved`), rebase the patch onto it, publish the
+revision through the same section and apply step 2 again. A refusal
+`operator-merge` ends the run at the proposal: report it as waiting for the
+operator's merge, and leave the main checkout, delivery and the hand's close
+undone. Confirm that the forge records the patch as merged. Any other refusal or
+an error is a blocker: report it and stop before delivery.
 
 Once the forge records the patch as merged, bring the main checkout, the first
 entry of `git worktree list`, up to the merged commit: with the target branch

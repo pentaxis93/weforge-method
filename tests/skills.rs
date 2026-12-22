@@ -388,7 +388,6 @@ git() {{ echo "git $*"; }}
 fn radicle_pushes_a_branch_by_its_full_refspec() {
     let text = squashed(&skill("radicle"));
     assert!(text.contains("rad \"${HEAD}:refs/patches\""));
-    assert!(text.contains("rad \"${HEAD}:refs/heads/$TARGET\""));
     assert!(!text.contains("$HEAD:"), "brace refspec variables for zsh");
     assert!(
         !text.contains("$TARGET:"),
@@ -1099,4 +1098,32 @@ fn the_gemini_api_note_is_listed_and_gives_the_route_for_scripts_and_hands() {
             .all(|(file, _)| !file.ends_with("gemini-api.md")),
         "the harness-run rule must not read a weforge-gemini command as a run"
     );
+}
+
+#[test]
+fn ship_and_radicle_merge_through_the_forge_program() {
+    for name in ["radicle", "ship"] {
+        let text = squashed(&skill(name));
+        for required in [
+            "weforge-forge --repo <worktree> merge",
+            "weforge-forge --repo <worktree> state",
+            "`operator-merge`",
+            "waiting for the operator's merge",
+        ] {
+            assert!(text.contains(required), "{name} must say: {required}");
+        }
+        for push in pushes(&skill(name)) {
+            for branch in [
+                "refs/heads/$TARGET",
+                "refs/heads/main",
+                "refs/heads/$DEFAULT",
+            ] {
+                assert!(
+                    !push.contains(branch),
+                    "{name} pushes to a default branch: {push}"
+                );
+            }
+        }
+    }
+    assert!(!squashed(&skill("ship")).contains("Merge by fast-forwarding the target branch"));
 }

@@ -618,6 +618,10 @@ alerts the operator before the liaison could act, and a value the watchdog
 cannot read fails its third condition by naming the variable, with the bound
 then `15m`.
 
+`gc weforge-method autonomy` prints what the city's `weforge.toml` lets the
+factory do without its owner: the merge, the passing of a proposal at silence
+and the publishing of stores, each off without its line.
+
 A city configures the pack in `city.toml` and its settings file, and uses its
 migration command:
 

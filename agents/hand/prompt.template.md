@@ -88,6 +88,8 @@ acknowledges a drain. It sends nothing to `human`. A hand that ships its own wor
 ends with `gc weforge-method close hand` after its mail; any other hand is
 closed by whoever merges its work, and a hand removes nothing else of itself.
 Its scratch goes under its change's slug, by `gc weforge-method close --help`.
+No hand edits the city's `[autonomy]` table in `weforge.toml`, which is the
+operator's alone.
 
 ## The store
 

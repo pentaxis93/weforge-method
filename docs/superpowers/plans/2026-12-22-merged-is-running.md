@@ -388,3 +388,13 @@ two upstream texts, with eighteen.
 | 13: obligations the diary's map left out | Taken |
 | 14, blocking: public text | Taken for the diary's map and beads. The stamp's form stays, which the approved spec carries, and so does the lock's path, which the hand's own prompt carries |
 | 15 to 18, one blocking: the upstream texts | Taken. Entry 11 is not ready, and says what it owes |
+
+A second, short reading of the revisions had nine findings. Taken: a guest is
+matched by its runner as well as its system, the command refuses a doubled line
+and a state without its commit, the later deploy's comparison names the runner,
+and the evidence file is in each list that writes it. Declined again, for the
+reasons above: the patterns for the pack's own directories, which are for
+machines and not for the installed factory's row, and the public text. Declined
+as well: reading a crashed guest's live runner, a case in which only its memory
+or shares changed and were rolled back meanwhile, which the guide states as a
+limit.

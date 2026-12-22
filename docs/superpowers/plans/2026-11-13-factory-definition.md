@@ -920,7 +920,8 @@ reads stand in that task beside the procedure's own. Before the deploy, the
 candidate: weforge-infra locks the operator's configuration at part 19's merge
 or later, since it gives that configuration this repository's revision by an
 override of its own, and the candidate system of Babbie holds `weforge-pin` in
-its `sw/bin`. After it, `gc order history pin` shows a run that began after the
+its `sw/bin` and in the directory of tools its supervisor's unit is given.
+After it, `gc order history pin` shows a run that began after the
 pin moved to a commit without the pack's order, which can only be the city's.
 
 ## Parts, in order
@@ -2398,7 +2399,9 @@ present document, and that the city's own `pin` order moves the pin once the
 installed programs are the head's, read by `weforge-pin --check`. The section
 on readings and deploys names both proofs that a benchmark may resume: in a
 city pinned through `packs.lock`, `weforge-pin --check`'s `level:`; in a city
-of the factory's, `gc weforge-method upgrade --check` with status 0. The
+of the factory's, that `gc supervisor status` answers, that the installed
+`release.toml` names the revision last asked for, and `gc weforge-method
+upgrade --check` with status 0. The
 roadmap's current capabilities gain the factory, the template, the settings
 and the upgrade, and lose the pin's order. `AGENTS.md`'s first
 paragraph names the definition, and its delivery line names the document.
@@ -2467,7 +2470,8 @@ port, the stand-in harness of the spikes as the provider's command), make a
 city in today's form: the Mayor a city agent of its own with the template
 `mayor`, the liaison's named session in `city.toml` with an `env` patch, the
 WeForge pack imported from a copy at the commit WeForge's city is pinned at
-that day, the city's own `pin` order and check, and one running hand. Start a supervisor of the system's Gas City in the
+that day, the city's own `pin`
+order and check as part 18 wrote them, and one running hand. Start a supervisor of the system's Gas City in the
 foreground and let the Mayor, the liaison and the hand become active. Then,
 as Task 8.3 does: save the session list; pin the Mayor and the liaison;
 stop the supervisor; bring the pin to rest; rewrite the city's files to the template's form plus
@@ -2632,14 +2636,17 @@ pin rewrites.
    not restart them for their changed configuration; the Mayor runs these
    steps, and the liaison is the operator's conversation. Task 7.3's
    rehearsal says what the pins hold.
-3. `systemctl --user stop gascity.service`, so that the old supervisor
-   never loads the new files. It ends its orders' processes with it, a run of
-   the `pin` order among them, and starts none again.
+3. Wait until no `weforge-pin` runs (`pgrep -x weforge-pin` finds none), just
+   after a run has ended, since the next is ten minutes away; then `systemctl
+   --user stop gascity.service`, so that the old supervisor never loads the new
+   files. It ends its orders' processes with it and starts none again.
 4. **The pin comes to rest,** with nothing left that could run it beside you.
    Where `pin.json` stands in the pack's state directory of the city, a move
-   was cut after its proposal: `weforge-pin --city ~/cities/weforge` finishes
-   it. A move cut before that has changed nothing but a scratch copy, which
-   goes with `git -C ~/cities/weforge worktree remove --force
+   is unfinished: `weforge-pin --city ~/cities/weforge` finishes it. If a run
+   was cut after all, a moment lies between its proposal and that file: read the
+   city's open proposals for one titled `Move the WeForge packs' pin to ...`,
+   withdraw it, and remove a scratch copy it left with `git -C
+   ~/cities/weforge worktree remove --force
    .gc/worktrees/weforge-pin.<12 hex>`. Close an open task labelled
    `weforge-pin` whose `weforge.pin.case` is `waiting` or `check-failed`, with
    the reason `The cutover ends the pin (factory-definition)`; a route audit it
@@ -2661,16 +2668,19 @@ pin rewrites.
    event, so that no session restarts for the new configuration.
 9. `systemctl --user mask gascity.service`.
 
-The way back undoes the steps that were done, from the last: `systemctl
+The way back undoes the steps that were done, from the last. It reads first how
+far a step that failed had come: a merge on the forge with the checkout not yet
+level, or a unit enabled and not running, is undone for the half that happened.
+In order: `systemctl
 --user unmask gascity.service` after step 9; `systemctl --user disable --now
 weforge-factory.service` after step 7; the tmux server's saved environment
 restored after step 6; the merge reverted, and the checkout brought level with
 the revert, after step 5; the `factory` link removed after step 4, since the
 old files know nothing of it and an upgrade would count the city as the
-factory's by it. Then `systemctl --user start gascity.service`, `gc reload
---soft` at once, and the unpinning of what step 2 pinned and nothing else. Read
-that the supervisor answers, that each session of step 1's list is there, and
-that the city's `pin` order runs again. The
+factory's by it. Then `systemctl --user start gascity.service`, and `gc reload
+--soft` at once. Read that the supervisor answers, that the reload was accepted,
+that each session of step 1's list is there, and that the city's `pin` order
+runs again. Only then unpin what step 2 pinned, and nothing else. The
 reverted files bring back the `pin` order, its check and the Mayor's passage,
 and the program they run is in Babbie's system until parts 9 and 10 are
 deployed, and in the repository until part 20. A
@@ -2956,7 +2966,8 @@ city's own files, until the cutover`, and merge by the Mayor's form for a
 hand's branch. Whoever merges brings the running checkout level and asks for
 `gc reload --soft`, and records its answer and the time. Then, in the running
 city: `gc order show pin` names `~/cities/weforge/orders/pin.toml`; `gc order
-history pin` shows a run that began after that reload; `weforge-pin --check
+history pin` shows a run that began after that reload, whose tracking bead has
+closed as completed; `weforge-pin --check
 --city ~/cities/weforge` prints `level:` or names what it waits for; and `gc
 doctor --check weforge:pin-level` answers, with a warning where the program's
 status is 0 and an order's override sets `PATH`. Gas City's history names no
@@ -3343,8 +3354,8 @@ City's source. Fifteen findings, each checked against the files first.
 Taken:
 
 1. The pin's own merges name their city, where the rule arrives (Task 3.3),
-   for a fresh move and a resumed one. The procedure's pins themselves are
-   change-path's to rewrite and are not touched here.
+   for a fresh move and a resumed one. That the procedure moves
+   weforge-infra's own input is change-path's Part 2, which rewrites that step.
 2. What shows that the city's own order runs, and that the delivery's
    candidate holds the named package (The order; Tasks 18.1 and 19.1).
 3. change-path's plan says what its acceptance reads once the command is gone,
@@ -3373,5 +3384,10 @@ Not taken here:
 - That a reading can name a later commit than the one deployed was weighed in
   `merged-is-running`'s third review and declined, since both commits ask for
   the same system.
+- A second, short reading by the same model found the first round's answers
+  short in the cutover's stop, its way back, the proof of the city's order and
+  what lets a benchmark resume; each is mended above. That Task 5.2's cities
+  still render the pin's passage, until Task 5.6 removes it, stays: no build
+  between the two is delivered.
 - That public text names commits of private repositories was weighed in its
   second review: a hash opens nothing, and the planning store carries them.

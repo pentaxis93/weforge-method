@@ -2,6 +2,7 @@
 mod support;
 
 use std::fs;
+use std::os::unix::fs::symlink;
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
@@ -1031,4 +1032,543 @@ fn settings_valid_reports_an_invalid_file_as_an_error() {
         "{stdout}"
     );
     assert!(stdout.contains("[autonomy] mrege"), "{stdout}");
+}
+
+/// The factory's template as the plan's decisions describe it, the one place
+/// these tests take it from, so that they can later be pointed at the built
+/// template. A city made from it holds the same values written another way, as
+/// `gc init --from` rewrites the files it copies.
+mod template {
+    use std::fs;
+    use std::path::Path;
+
+    pub const PROVIDERS: [&str; 2] = ["claude", "codex"];
+    pub const RIG_IMPORTS: [(&str, &str); 4] = [
+        ("gc", "./factory/packs/gascity/roles"),
+        ("superpowers", "./factory/packs/superpowers"),
+        ("weforge-method", "./factory/packs/weforge-method"),
+        ("weforge-superpowers", "./factory/packs/weforge-superpowers"),
+    ];
+    pub const PACK_IMPORTS: [(&str, &str); 6] = [
+        ("core", "./factory/packs/core"),
+        ("bd", "./factory/packs/bd"),
+        ("gc", "./factory/packs/gascity"),
+        ("superpowers", "./factory/packs/superpowers"),
+        ("weforge-method", "./factory/packs/weforge-method"),
+        ("weforge-superpowers", "./factory/packs/weforge-superpowers"),
+    ];
+
+    /// The `include` list of `provider`'s copy; the first two entries are
+    /// WeForge's.
+    pub fn include(provider: &str) -> [String; 4] {
+        [
+            "factory/defaults/city.toml".into(),
+            format!("factory/defaults/{provider}.toml"),
+            "routes.toml".into(),
+            "overrides.toml".into(),
+        ]
+    }
+
+    pub fn city_toml(provider: &str) -> String {
+        let include = include(provider)
+            .map(|path| format!("\"{path}\""))
+            .join(", ");
+        let mut text = format!(
+            "include = [{include}]\n\n[workspace]\nprovider = \"{provider}\"\n\n\
+             [providers.{provider}]\nbase = \"builtin:{provider}\"\nready_delay_ms = 0\n\n\
+             [defaults.rig.imports]\n"
+        );
+        for (name, source) in RIG_IMPORTS {
+            text += &format!("{name} = {{ source = \"{source}\" }}\n");
+        }
+        text
+    }
+
+    pub fn pack_toml() -> String {
+        let mut text = "[pack]\nname = \"city\"\nschema = 2\n\n\
+                        # An owner's own pack is imported here beside these, by path.\n"
+            .to_string();
+        for (name, source) in PACK_IMPORTS {
+            text += &format!("[imports.{name}]\nsource = \"{source}\"\n");
+        }
+        text
+    }
+
+    /// The installed factory at `factory`: both copies of the template, and
+    /// its packs with the prompts that call the slots.
+    pub fn install(factory: &Path) {
+        for provider in PROVIDERS {
+            let copy = factory.join("template").join(provider);
+            fs::create_dir_all(&copy).unwrap();
+            fs::write(copy.join("city.toml"), city_toml(provider)).unwrap();
+            fs::write(copy.join("pack.toml"), pack_toml()).unwrap();
+        }
+        for (_, source) in PACK_IMPORTS.iter().chain(&RIG_IMPORTS) {
+            let pack = factory.join(source.trim_start_matches("./factory/"));
+            fs::create_dir_all(&pack).unwrap();
+            fs::write(pack.join("pack.toml"), "[pack]\nschema = 2\n").unwrap();
+        }
+        let mayor = factory.join("packs/weforge-method/agents/mayor");
+        fs::create_dir_all(&mayor).unwrap();
+        fs::write(
+            mayor.join("prompt.template.md"),
+            "{{ templateFirst . \"mayor-charter\" }}\n\
+             {{/* a comment calls nothing: {{ template \"only-in-a-comment\" . }} */}}\n\
+             {{- with $facts := templateFirst . \"city-facts\" }}{{ $facts }}{{ end }}\n\
+             {{ templateFirst . (printf \"note-%s\" .ProviderKey) \"weforge-methodology\" }}\n\
+             {{ \"{{\" }} templateFirst is text here }}\n\
+             {{ template \"weforge-method-mayor\" . }}\n",
+        )
+        .unwrap();
+        let fragments = factory.join("packs/weforge-method/template-fragments");
+        fs::create_dir_all(&fragments).unwrap();
+        fs::write(
+            fragments.join("weforge-method-mayor.template.md"),
+            "{{ define \"weforge-method-mayor\" -}}\n\
+             {{- $tool := templateFirst . \"strategy-tool\" }}\n\
+             {{- end }}\n",
+        )
+        .unwrap();
+    }
+}
+
+/// A city made from the template, its `factory` link naming a stand-in
+/// installed factory.
+struct FactoryCity {
+    h: Harness,
+    city: PathBuf,
+}
+
+impl FactoryCity {
+    fn new(provider: &str) -> Self {
+        let h = Harness::new();
+        symlink(
+            env!("CARGO_BIN_EXE_weforge-settings"),
+            h.bin.join("weforge-settings"),
+        )
+        .unwrap();
+        let factory = h.root.path().join("installed");
+        template::install(&factory);
+        let city = h.root.path().join("city");
+        fs::create_dir(&city).unwrap();
+        symlink(&factory, city.join("factory")).unwrap();
+        // `gc init --from` writes the files again: comments are lost, inline
+        // tables become tables of their own and the pack takes the city's name.
+        let rewritten =
+            |text: String| toml::to_string(&text.parse::<toml::Table>().unwrap()).unwrap();
+        fs::write(
+            city.join("city.toml"),
+            rewritten(template::city_toml(provider)),
+        )
+        .unwrap();
+        fs::write(
+            city.join("pack.toml"),
+            rewritten(template::pack_toml().replace("name = \"city\"", "name = \"mine\"")),
+        )
+        .unwrap();
+        Self { h, city }
+    }
+
+    fn write(&self, path: &str, text: &str) {
+        let path = self.city.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+
+    /// Set the value at `keys` of one of the city's TOML files.
+    fn set(&self, file: &str, keys: &[&str], value: impl Into<toml::Value>) {
+        let mut table: toml::Table = fs::read_to_string(self.city.join(file))
+            .unwrap()
+            .parse()
+            .unwrap();
+        let (last, parents) = keys.split_last().unwrap();
+        let mut at = &mut table;
+        for key in parents {
+            at = at
+                .entry(key.to_string())
+                .or_insert_with(|| toml::Value::Table(Default::default()))
+                .as_table_mut()
+                .unwrap();
+        }
+        at.insert(last.to_string(), value.into());
+        self.write(file, &toml::to_string(&table).unwrap());
+    }
+
+    fn command(&self, check: &str) -> Command {
+        let mut command = Command::new(
+            PathBuf::from(ROOT)
+                .join("doctor")
+                .join(check)
+                .join("run.sh"),
+        );
+        command
+            .env_clear()
+            .envs(self.h.env())
+            .env("GC_CITY_PATH", &self.city);
+        command
+    }
+
+    /// The check's exit status and what it printed.
+    fn check(&self, check: &str) -> (i32, String) {
+        let out = self.command(check).output().unwrap();
+        (
+            out.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+        )
+    }
+
+    /// The feature-type check against `gc`'s double: the city `mine` and the
+    /// rig `alpha`, each listing the given beads.
+    fn features(&self, city: Value, rig: Value) -> (i32, String) {
+        if !self.h.bin.join("gc").exists() {
+            self.h.link("gc");
+        }
+        let path = self.city.to_str().unwrap();
+        let rigs = json!({"ok": true, "rigs": [
+            {"name": "mine", "path": path, "hq": true},
+            {"name": "alpha", "path": "/src/alpha", "hq": false},
+        ]});
+        let list = ["list", "--type", "feature", "--all", "--json", "-n", "0"];
+        let mut in_city = vec!["--city", path, "bd"];
+        in_city.extend(list);
+        let mut in_rig = vec!["--city", path, "bd", "--rig", "alpha"];
+        in_rig.extend(list);
+        let mut fixture = Map::new();
+        fixture.insert(
+            key("gc", &["--city", path, "rig", "list", "--json"]),
+            json!([{"stdout": rigs.to_string()}]),
+        );
+        fixture.insert(key("gc", &in_city), json!([city]));
+        fixture.insert(key("gc", &in_rig), json!([rig]));
+        let answers = self.h.root.path().join("answers.json");
+        fs::write(&answers, Value::Object(fixture).to_string()).unwrap();
+        let out = self
+            .command("feature-type")
+            .env("STUB_FIXTURE", &answers)
+            .env("STUB_LOG", &self.h.log)
+            .output()
+            .unwrap();
+        (
+            out.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+        )
+    }
+}
+
+fn beads(rows: &[(&str, &str)]) -> Value {
+    let rows: Vec<Value> = rows
+        .iter()
+        .map(|(id, kind)| json!({"id": id, "issue_type": kind, "status": "open"}))
+        .collect();
+    json!({"stdout": Value::Array(rows).to_string()})
+}
+
+#[test]
+fn a_city_made_from_the_template_passes_the_remainder() {
+    for provider in template::PROVIDERS {
+        let (code, printed) = FactoryCity::new(provider).check("factory-remainder");
+        assert_eq!(code, 0, "{provider}: {printed}");
+        assert_eq!(
+            printed,
+            "the city's copied lines that are WeForge's match the installed template\n"
+        );
+    }
+}
+
+#[test]
+fn a_changed_import_source_is_named() {
+    let city = FactoryCity::new("claude");
+    city.set(
+        "city.toml",
+        &["defaults", "rig", "imports", "weforge-method", "source"],
+        "../weforge-method",
+    );
+    city.set("pack.toml", &["imports", "gc", "source"], "./packs/gascity");
+    let (code, printed) = city.check("factory-remainder");
+    assert_eq!(code, 1, "{printed}");
+    assert_eq!(
+        printed,
+        "2 lines differ from the installed template\n\
+         differs: city.toml defaults.rig.imports.weforge-method.source: \
+         \"../weforge-method\" is not \"./factory/packs/weforge-method\"\n\
+         differs: pack.toml imports.gc.source: \
+         \"./packs/gascity\" is not \"./factory/packs/gascity\"\n"
+    );
+
+    // A line of WeForge's that the city no longer holds is named too.
+    let city = FactoryCity::new("claude");
+    city.set(
+        "city.toml",
+        &["include"],
+        vec!["factory/defaults/city.toml"],
+    );
+    city.write("pack.toml", "[pack]\nname = \"mine\"\nschema = 2\n");
+    let (code, printed) = city.check("factory-remainder");
+    assert_eq!(code, 1, "{printed}");
+    assert!(
+        printed.starts_with("7 lines differ from the installed template\n"),
+        "{printed}"
+    );
+    assert!(
+        printed.contains(
+            "\ndiffers: city.toml include[1]: (absent) is not \"factory/defaults/claude.toml\"\n"
+        ),
+        "{printed}"
+    );
+    assert!(
+        printed.contains(
+            "\ndiffers: pack.toml imports.core.source: (absent) is not \"./factory/packs/core\"\n"
+        ),
+        "{printed}"
+    );
+}
+
+#[test]
+fn a_rig_an_override_an_owner_s_import_and_a_second_provider_s_rows_are_never_named() {
+    let city = FactoryCity::new("claude");
+    let mut include = template::include("claude").to_vec();
+    include.push("mine.toml".into());
+    city.set("city.toml", &["include"], include);
+    city.set(
+        "city.toml",
+        &["defaults", "rig", "imports", "mine", "source"],
+        "./mine",
+    );
+    city.set(
+        "city.toml",
+        &["providers", "codex", "base"],
+        "builtin:codex",
+    );
+    city.set("city.toml", &["providers", "claude", "ready_delay_ms"], 9);
+    city.set("city.toml", &["session", "nudge_poll_interval"], "1m");
+    let rigged = fs::read_to_string(city.city.join("city.toml")).unwrap()
+        + "\n[[rigs]]\nname = \"alpha\"\n[rigs.imports.gc]\nsource = \"./elsewhere\"\n";
+    city.write("city.toml", &rigged);
+    city.set("pack.toml", &["imports", "mine", "source"], "./mine");
+    city.write("overrides.toml", "[daemon]\npatrol_interval = \"5m\"\n");
+    city.write("capacity.toml", "[providers.codex]\nweekly = 1\n");
+    city.write("routes.toml", "[[patches.agent]]\nname = \"a\"\n");
+    city.write("mine.toml", "[orders]\nskip = []\n");
+    let (code, printed) = city.check("factory-remainder");
+    assert_eq!(code, 0, "{printed}");
+}
+
+#[test]
+fn the_codex_copy_is_read_for_a_codex_city() {
+    let city = FactoryCity::new("codex");
+    let (code, printed) = city.check("factory-remainder");
+    assert_eq!(code, 0, "{printed}");
+    city.set(
+        "city.toml",
+        &["include"],
+        template::include("claude").to_vec(),
+    );
+    let (code, printed) = city.check("factory-remainder");
+    assert_eq!(code, 1, "{printed}");
+    assert_eq!(
+        printed,
+        "1 line differs from the installed template\n\
+         differs: city.toml include[1]: \"factory/defaults/claude.toml\" \
+         is not \"factory/defaults/codex.toml\"\n"
+    );
+    // A provider the template has no copy for.
+    city.set("city.toml", &["workspace", "provider"], "gemini");
+    let (code, printed) = city.check("factory-remainder");
+    assert_eq!(code, 1, "{printed}");
+    assert_eq!(
+        printed,
+        "1 line differs from the installed template\n\
+         differs: city.toml workspace.provider: \"gemini\" is not \"claude\" or \"codex\"\n"
+    );
+}
+
+#[test]
+fn no_link_is_named() {
+    let city = FactoryCity::new("claude");
+    fs::remove_file(city.city.join("factory")).unwrap();
+    assert_eq!(
+        city.check("factory-remainder"),
+        (1, "no factory link\n".to_string())
+    );
+    // A link to a factory that is gone is no factory either.
+    symlink(city.h.root.path().join("gone"), city.city.join("factory")).unwrap();
+    assert_eq!(
+        city.check("factory-remainder"),
+        (1, "no factory link\n".to_string())
+    );
+    // Nothing says what is called, so the remainder alone warns of the link.
+    city.write(
+        "template-fragments/facts.template.md",
+        "{{ define \"city-facts\" }}x{{ end }}",
+    );
+    assert_eq!(
+        city.check("template-names"),
+        (
+            0,
+            "no factory link: there is no installed prompt to compare with\n".to_string()
+        )
+    );
+}
+
+#[test]
+fn a_misspelt_city_facts_is_named_uncalled() {
+    let city = FactoryCity::new("claude");
+    city.write(
+        "template-fragments/facts.template.md",
+        "{{- define \"city-fact\" -}}\nOur city.\n{{ template \"city-hosts\" . }}\n{{- end }}\n\
+         {{ define \"city-hosts\" }}{{ if .CityRoot }}x{{ end }}{{ end }}\n\
+         {{ define \"only-in-a-comment\" }}x{{ end }}\n",
+    );
+    // A pack the city imports beside the factory's, and one that pack imports.
+    city.set("pack.toml", &["imports", "mine", "source"], "../mine");
+    city.write("../mine/pack.toml", "[imports.more]\nsource = \"./more\"\n");
+    city.write(
+        "../mine/more/template-fragments/more.template.md",
+        "{{ define \"mayor-charte\" }}x{{ end }}",
+    );
+    let (code, printed) = city.check("template-names");
+    assert_eq!(code, 1, "{printed}");
+    let more = city
+        .h
+        .root
+        .path()
+        .canonicalize()
+        .unwrap()
+        .join("mine/more/template-fragments/more.template.md");
+    assert_eq!(
+        printed,
+        format!(
+            "4 templates nothing calls\n\
+             uncalled: mayor-charte defined in {}\n\
+             uncalled: city-fact defined in template-fragments/facts.template.md\n\
+             uncalled: city-hosts defined in template-fragments/facts.template.md\n\
+             uncalled: only-in-a-comment defined in template-fragments/facts.template.md\n",
+            more.display()
+        )
+    );
+}
+
+#[test]
+fn a_defined_slot_that_a_prompt_calls_passes() {
+    let city = FactoryCity::new("claude");
+    city.write(
+        "template-fragments/facts.template.md",
+        "{{ define \"city-facts\" }}{{ template \"city-hosts\" . }}{{ end }}\n\
+         {{ define \"city-hosts\" }}x{{ end }}\n\
+         {{ define \"weforge-methodology\" }}x{{ end }}\n\
+         {{ define \"appended\" }}x{{ end }}\n\
+         {{ define \"own-helper\" }}x{{ end }}\n",
+    );
+    city.write(
+        "overrides.toml",
+        "[[patches.agent]]\nname = \"a\"\nappend_fragments = [\"appended\"]\n",
+    );
+    // The owner's own pack fills a slot and calls a helper from a prompt of
+    // its own; a factory pack named again by path is still the factory's.
+    city.set("pack.toml", &["imports", "mine", "source"], "./mine");
+    city.write(
+        "mine/pack.toml",
+        "[imports.again]\nsource = \"../factory/packs/weforge-method\"\n",
+    );
+    city.write(
+        "mine/template-fragments/mine.template.md",
+        "{{ define \"mayor-charter\" }}x{{ end }}{{ define \"strategy-tool\" }}x{{ end }}",
+    );
+    city.write(
+        "mine/agents/own/prompt.template.md",
+        "{{ template \"own-helper\" . }}",
+    );
+    assert_eq!(
+        city.check("template-names"),
+        (
+            0,
+            "every template the city and its packs define is called\n".to_string()
+        )
+    );
+    // A pack from a repository is not read, and the check says so.
+    city.set(
+        "pack.toml",
+        &["imports", "away", "source"],
+        "https://example.invalid/away.git",
+    );
+    assert_eq!(
+        city.check("template-names"),
+        (
+            0,
+            "not read: the import away is from https://example.invalid/away.git, not a path\n"
+                .to_string()
+        )
+    );
+}
+
+#[test]
+fn a_feature_typed_bead_is_named_and_an_epic_is_not() {
+    let city = FactoryCity::new("claude");
+    let (code, printed) = city.features(beads(&[]), beads(&[("al-2", "epic")]));
+    assert_eq!(code, 0, "{printed}");
+    assert_eq!(printed, "no scope holds a bead of type feature\n");
+
+    let city = FactoryCity::new("claude");
+    let (code, printed) = city.features(
+        beads(&[("mi-1", "feature")]),
+        beads(&[("al-1", "feature"), ("al-2", "epic")]),
+    );
+    assert_eq!(code, 1, "{printed}");
+    assert_eq!(
+        printed,
+        "2 beads of type feature\n\
+         feature: mine mi-1\n\
+         feature: alpha al-1\n\
+         A feature's record is an epic; a bead of type feature is work the ready list hands out.\n"
+    );
+}
+
+#[test]
+fn each_difference_is_a_warning_and_never_an_error() {
+    // A scope that cannot be read does not hide what another holds.
+    let failed = json!({"stderr": "gc: no store\n", "code": 1});
+    let city = FactoryCity::new("claude");
+    let (code, printed) = city.features(failed.clone(), beads(&[("al-1", "feature")]));
+    assert_eq!(code, 1, "{printed}");
+    assert!(printed.starts_with("1 bead of type feature\n"), "{printed}");
+    assert!(printed.contains("\nunread: mine: "), "{printed}");
+    let city = FactoryCity::new("claude");
+    let (code, printed) = city.features(beads(&[]), failed);
+    assert_eq!(code, 1, "{printed}");
+    assert!(
+        printed.starts_with("weforge-settings feature-type could not run\nunread: alpha: "),
+        "{printed}"
+    );
+
+    // Nor is a city file that cannot be read an error.
+    let city = FactoryCity::new("claude");
+    city.write("city.toml", "include = [\n");
+    for check in ["factory-remainder", "template-names"] {
+        let (code, printed) = city.check(check);
+        assert_eq!(code, 1, "{check}: {printed}");
+        assert!(
+            printed.starts_with("weforge-settings ") && printed.contains("city.toml"),
+            "{check}: {printed}"
+        );
+    }
+
+    for (check, description) in [
+        (
+            "factory-remainder",
+            "The city's copied lines that are WeForge's match the installed template",
+        ),
+        (
+            "template-names",
+            "Every template the city and its packs define is called by a prompt",
+        ),
+        ("feature-type", "No scope holds a bead of type feature"),
+    ] {
+        let directory = PathBuf::from(ROOT).join("doctor").join(check);
+        for file in ["doctor.toml", "help.md", "run.sh"] {
+            assert!(directory.join(file).is_file(), "doctor/{check}/{file}");
+        }
+        let declared: toml::Value =
+            toml::from_str(&fs::read_to_string(directory.join("doctor.toml")).unwrap()).unwrap();
+        assert_eq!(declared["description"].as_str(), Some(description));
+    }
 }

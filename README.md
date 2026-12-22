@@ -100,6 +100,17 @@ and implementation. The [Superpowers integration](methodologies/superpowers/READ
 connects its workflow to the WeForge pack, which carries the change through
 merge and delivery.
 
+Gas City's `gc doctor` runs the packs' checks of a city. Three of them warn
+about what a city holds that an update of the factory cannot reach:
+
+- `weforge-method:factory-remainder` names each line the city copied from the
+  factory's template that now differs from it, or a missing link to the
+  installed factory.
+- `weforge-method:template-names` names each template the city and its own
+  packs define that nothing calls, such as a misspelt one.
+- `weforge-method:feature-type` names each bead of type `feature`; a feature's
+  record is an epic.
+
 Adapting the factory to a second city still takes manual work. We have
 tested it only in ours.
 

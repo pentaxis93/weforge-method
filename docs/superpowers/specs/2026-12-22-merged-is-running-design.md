@@ -13,8 +13,11 @@ the chair. Every answer that would have been theirs is marked so under Answered
 from silence. Reviewed on 2026-12-22 by `gpt-6.2-sol` at high effort, in Codex
 (the run's record shows that model), read-only against the live repositories.
 Its first review, of `889a6107`, found the design approvable after revision,
-with fourteen findings. Its second, of `29cab2d7`, found the revision approvable
-after revision, with eleven. The Outside review says where each went.
+with fourteen findings. Its second, of `29cab2d7`, found the revision
+approvable after revision, with eleven. The liaison approved it at `4a5671a3`
+with three points, which are written into this text. A third, short review read
+the first of them, with eight findings. The Outside review says where each
+went.
 
 Sources read: weforge-method at `b638b5be`, with factory-definition's design
 and plan, workflow-deep-dive's design and plan, and
@@ -48,9 +51,9 @@ After this change:
   text says it.
 - A merge restarts only what it changes. Most merges go live by themselves or by
   one act that touches no other tenant.
-- A change to a city's own configuration shows, before it lands, what it alters
-  and which open sessions it may restart. It lands in the way that restarts the
-  fewest.
+- A change to a city's own configuration shows, before it lands, what it alters,
+  a removed agent or session among it. It lands in the way that restarts the
+  fewest open sessions.
 
 The last matters most in a client's city, where nobody at hand can read a
 configuration.
@@ -142,13 +145,21 @@ neither names the other.
 | What keeps pack and programs level | The `pin` order, which waits | They are installed as one thing |
 
 **This design takes the definition as the destination.** The operator approved
-it whole and for this purpose, and it is on the private city's road. The option
-they declined on 2026-12-20 was a second updater standing beside Babbie's
-system. At its cutover the definition replaces the road for the programs, so
-Babbie has one at every moment. Until then Decision 2 holds as it was given.
-That Decision 2 ends at the cutover is this design's reading and the liaison's,
-and not the operator's word. It is put to them (For the operator, 1), and both
-records say whose it is.
+it whole and for this purpose, and a hosted city runs the factory it installs.
+That Decision 2 of 2026-12-20 ends at the cutover is this design's reading and
+the liaison's, and not the operator's word.
+
+**The hard side of that reading.** The decision's recorded reason was to avoid a
+second update system on Babbie. The definition's timer is one. After the cutover
+the timer updates the factory's programs and the restart deploy goes on updating
+Babbie's system, so Babbie has two, each for its own things. The programs
+themselves have one road at every moment, and that does not meet the reason in
+full. What speaks for the reading all the same: the operator approved the
+definition whole for this purpose, it installs a pack and its programs as one
+thing, and it stops nothing when it updates. The liaison brings the question to
+the operator (For the operator, 1). Their word is needed before the cutover, and
+nothing waits on it until then. Until the cutover Decision 2 holds as it was
+given, and both records say whose the reading is.
 
 **What ends at the cutover and what stays:**
 
@@ -175,29 +186,37 @@ amends it in five points. The Mayor carries them into the tasks already made.
    every restart deploy after it would time out and roll back. The review found
    it, and the Mayor has filed the fix for change-path to make. Until the fix
    is deployed, a deploy that restarts Babbie after the cutover goes by a
-   workstation, as the plan has it now. The cutover itself restarts nothing and
-   need not wait.
-2. **The pin follows by itself until the cutover.** The plan's Part 5 removes the
-   pin program and its order, and has the pin moved by hand from then on. The
-   cutover now stands behind the private city, so that would be weeks of merges,
-   each with an act that is easily forgotten or done out of order. The order and
-   its program are the bridge's and end with it. The code allows this: the program
-   names its state by the city and not by the pack that runs it, and Gas City
-   reads a city's own orders last, so that one replaces a pack's of the same name.
-   So:
-   - *The order moves to this city's own files,* with its doctor check and the
-     Mayor's passage on it, by a hand's small patch that lands before Part 5 is
-     delivered. A city made from the template gets none of the three.
-   - *Part 5 writes the upgrade beside the pin program* and not in its place. The
-     two share the making of a scratch copy. The pack loses its `pin` order, its
-     `pin` command, and its check, and who needs the reading runs `weforge-pin
-     --check` by its name. The program stays in the package that Babbie's system
-     takes, and is left out of the installed factory.
-   - *Until a factory is installed,* the new check for an upgrade that waits
-     reports nothing.
-   - *At the cutover* the city's new files leave the order and the check out. The
-     program's source goes from weforge-method once Parts 9 and 10 are deployed,
-     since until then the way back from the cutover still needs it.
+   workstation, as the plan has it now. The cutover switches
+   supervisors, does not restart Babbie, and need not wait.
+2. **The pin follows by itself until the cutover.** The plan's Part 5 removes
+   the pin program and its order, and has the pin moved by hand from then on.
+   The cutover now stands behind the private city, so that would be weeks of
+   merges, each with an act that is easily forgotten or done out of order. The
+   order and its program are the bridge's and end with it. The code allows
+   this: the program names its state by the city and not by the pack that runs
+   it, and Gas City reads a city's own orders last, so that one replaces a
+   pack's of the same name. So:
+   - *The order moves to this city's own files,* with its check, registered as
+     the city's own, and the Mayor's passage on it. A hand's small patch does
+     it, and the city's order is seen to run before a system that holds Part 5
+     is delivered. A city made from the template gets none of the three.
+   - *Part 5 writes the upgrade beside the pin program* and not in its place.
+     The two share the making of a scratch copy. The pack loses its `pin`
+     order, its `pin` command, and its check. Each text that names the command,
+     in the delivery guide, the benchmark's resume, and change-path's
+     acceptance, then names `weforge-pin --check`.
+   - *The program stays in the package of the pack's programs* and is left out
+     of the installed factory. Part 5 makes the factory the flake's default
+     package, which is the one Babbie's system takes today. So the operator's
+     configuration names the programs' package before that delivery, or the
+     system would lose the pin program and take the factory in its place.
+   - *The new check for an upgrade that waits* reports nothing in a city with no
+     `factory` link, since the profile is installed beside the live city first.
+   - *At the cutover* a pin's move in progress is finished and its waiting task
+     closed, and the city's new files leave the order and the check out. The
+     way back removes the `factory` link and brings them back with the reverted
+     files. The program's source goes from weforge-method once Parts 9 and 10
+     are deployed, since until then the way back still needs it.
 
    Nothing else of the pin changes. It waits for level programs, checks in a
    scratch copy, and opens the route audit as it does today, and change-path's
@@ -289,7 +308,9 @@ generation asks for another system than it booted, or when the runner installed
 for it is not the one recorded at its start. A failed restart, a deploy for the
 next boot, and a change to a guest's memory alone read so. microvm.nix records
 the runner at an ordinary start and not when a crashed guest is brought back, so
-such a guest may read as pending when it is not. That errs the safe way.
+such a guest may read as pending when it is not. That errs the safe way. The
+match is about a guest's system alone. What the host gives it from outside, its
+memory and its shares, is read only through `pending`.
 
 **An activation that is still being confirmed** already matches the new
 revision. So the reading alone never closes a deploy (section 3).
@@ -385,9 +406,10 @@ things.
 
 - *The deploy's own outcome*, of that attempt: the confirmation's record for a
   restart deploy, and the deploy command's own success for any other.
-- *The reading*: each place it names matches a commit of that repository that
-  contains the one named, by ancestry, and is not pending. For code that a
-  machine carries by a pin, that is the line of its `holds`.
+- *The reading*, taken after that outcome: each place it names matches a commit
+  of that repository that contains the one named, by ancestry, and is not
+  pending. For code that a machine carries by a pin, that is the line of its
+  `holds`.
 
 Where the reading cannot answer, because a host is not read yet or a service
 follows its trunk, the check by hand that stands today is the second thing. So
@@ -493,62 +515,54 @@ already reads the city's settings, and it changes nothing.
    content and shown as `changed`. A value is printed only where the proposal's
    own files hold it. Any other, such as one from a pack the city holds
    privately, is named by its key alone.
-3. **Whom it may restart.** It lists the city's open sessions in four groups:
-   - *affected*: its agent, its provider, its named session's entry, a setting
-     of the whole city that sessions are made from, or a file it is made from
-     differs between the copies;
-   - *removed*: its agent or its named session is gone, which no form of reload
-     keeps;
-   - *already due*: its own record says that Gas City has seen it differ from an
-     earlier change and put the restart off;
-   - *unknown*: it carries settings of its own, cannot be matched to an agent,
-     or has no record of what it was started with.
 
 ```text
 alters    agent hand · model: <a> → <b>
           order benchmark · env BENCHMARK: on → off
-affected  6 open sessions: 5 hands, liaison
-due       none
-removed   none
-unknown   1: mayor, which has settings of its own
+removes   agent old-hand
+          named session review
 ```
 
-**It is a reading and not a forecast.** Gas City decides a restart inside its
-controller. It compares what a session would be started with now, that session's
-own overrides included, with a hash kept from when it was started, and then
-weighs whether the session is attached or busy. Two configurations cannot show
-all of that. So the command names whom a change touches, leans toward naming one
-too many, and says what it cannot know. Gas City's `gc start --dry-run` does not
-answer it either, since it lists what a city would start. The exact answer is
-the controller's to give, and the city asks upstream for it: a preview of a
-reload that names the sessions it would restart. When Gas City has one, the
-command prints that and drops its own list.
+A removed agent or named session stands apart, since no form of reload keeps a
+session of it.
+
+**It does not list the open sessions that would restart.** Gas City decides
+that inside its controller, from what each session was started with, that
+session's own settings, and whether it is attached or busy. A list here would
+be a second model of that judgment, kept in step with upstream for good, to
+inform an act that does not depend on it: a soft reload leaves open sessions as
+they are. If soft landings are seen to restart sessions nobody expected, that
+is the reason to build the list, or to press upstream for a preview of a reload
+that names them. The city asks for that preview now. Gas City's `gc start
+--dry-run` is not it, since it lists what a city would start.
 
 **Where it is used.** The pack's text for the Mayor gains one short rule. A
 proposal that changes a city's own files carries the command's output and says
 which decision it carries out. Whoever merges it reads both. The rule comes
-with the command. Until then a city's change is reviewed as it is today. The
-liaison can put it to an owner in a sentence, which is what serves a client.
+with the command, and does not reach what a program of the pack writes itself,
+such as the pin's own proposal. Until then a city's change is reviewed as it is
+today. The liaison can put it to an owner in a sentence, which is what serves a
+client.
 
 **It lands softly.** Gas City has a reload that keeps open sessions on the
 configuration they started with (`gc reload --soft`), and the pack's own tools
 use it. The rule for a city's change is then:
 
-1. Read the effect. A session that would be removed finishes first. A change
-   that Gas City takes only by a restart of its controller goes by that
+1. Read the effect. A session of an agent or a name it removes finishes first. A
+   change that Gas City takes only by a restart of its controller goes by that
    procedure and not by this one.
-2. Write down the affected and unknown sessions with their processes, and which
-   named sessions are pinned already. Pin the others among them, such as the
-   Mayor and the liaison. Gas City does not restart a pinned named session for
-   a changed configuration.
+2. Write down every open session with its process, and which named sessions are
+   pinned already. Pin the city's standing sessions, the Mayor's and the
+   liaison's among them, where they are not. Gas City does not restart a pinned
+   named session for a changed configuration.
 3. Merge, bring the running checkout level, and ask for the soft reload at once.
-4. Read its answer and compare the processes. Then take off the pins this set,
-   and no other.
+4. Read its answer, and compare every open session's process with what was
+   written down. Then take off the pins this set, and no other.
 
 | What step 4 finds | What the Mayor does |
 | --- | --- |
 | Accepted, and the same processes | Nothing more |
-| Refused, or the city does not load | Reverts the change and reloads softly again. The proposal goes back |
+| Refused, or the city does not load | Reverts the change and reloads softly again, with the pins still set. The proposal goes back. If that is refused too, the pins stay and the city is mended as a fault of its own |
 | Accepted with some sessions left out | Asks once more. A session still left out keeps its pin, or is told to hand off, before the rest are unpinned |
 | A session's process is another one | Records it on the change, and reads that the session has taken up its work again |
 
@@ -557,10 +571,10 @@ a reload of its own before the soft one is asked for. Its source orders the two
 in no way. A hand that such a reload reaches can be restarted. A soft reload
 that comes in time cancels a restart already queued. The pin covers named
 sessions and not hands. A hand restarted so begins again from its bead's notes,
-which is what they are for. Where the work of an affected or unknown hand
-should not be interrupted at all, the Mayor lands the change when that hand has
-finished a step and said so. The city asks upstream for a way to have a watched
-change accepted softly, and carries no patch for it.
+which is what they are for. Where a hand's work should not be interrupted at
+all, the Mayor lands the change when that hand has finished a step and said so.
+The city asks upstream for a way to have a watched change accepted softly, and
+carries no patch for it.
 
 ### 6. What was weighed and left
 
@@ -622,10 +636,8 @@ change accepted softly, and carries no patch for it.
   each with the machines it reaches. The operator's `version` line is unchanged.
 - **The effect**: an agent's model, a provider's option, an order's setting, a
   line of the settings file, a prompt's text, a named session given another
-  agent, a removed agent, a removed named session, and a comment alone;
-  a session with settings of its own; one already due; a private value not
-  printed. In a scratch city, sessions that a real controller restarts are
-  compared with the list, and one that is missing from it is a fault to mend.
+  agent, a removed agent, a removed named session, and a comment alone; a
+  private value not printed.
 - **The soft landing**, in a scratch city: the four steps, for a change to each
   of the city's files, one that does not load, and one with a session pinned
   before, with what the reload answered and which sessions kept their
@@ -649,7 +661,8 @@ WeForge's machines, or a count of programs.
   > it along. Whoever wants to know what runs reads, there, the revision that asks
   > for it, and compares that with canonical `main`. No current document, prompt, or
   > instruction states what is deployed. A dated record of a delivery is history
-  > and may.
+  > and may. Where a place cannot be read yet, what proves a delivery is its
+  > record.
   >
   > *Consequences.* A deploy is done when its own outcome is recorded and the
   > reading shows its commit. A new kind of machine or service carries its
@@ -658,9 +671,9 @@ WeForge's machines, or a count of programs.
 
 - **weforge-method**: factory-definition's design and plan (section 1). ADR
   0026, on the card, gains a dated note for the Live block. `docs/delivery.md`
-  names the reading. `docs/upstream/departures.md` records the effect command's
-  own list, with the preview that would retire it, and the two requests to
-  upstream are filed.
+  names the reading. `docs/upstream/departures.md` records the soft landing's
+  four steps, with what would retire them, and the two requests to upstream are
+  filed.
 - **weforge-infra**: change-path's design (section 1), its guides, `AGENTS.md`,
   and the README (sections 2 to 4). The plan's part in that repository holds
   the list of readers: the diary's inbound links, both launchers and the
@@ -684,12 +697,12 @@ WeForge's machines, or a count of programs.
    on `metal-1` and its read seen right there after a deploy. What the diary
    says of the other two hosts goes with Part 5.
 5. **weforge-infra, the reading on the other two hosts.** Small, and optional:
-   without it they read `unread`. *Waits on:* Part 3 merged, and the liaison's
-   word on question 3 below. *Deploys:* those hosts, when their own changes in
-   flight allow.
+   without it they read `unread`. *Waits on:* Part 3 merged. *Deploys:* those
+   hosts, when their own changes in flight allow.
 6. **weforge-infra, each machine its own programs.** *Waits on:* Part 3 merged.
-   *Deploy:* `metal-1`, by the restart deploy, outside the Gazette's hours. It
-   restarts every guest that carried the crate, once.
+   *Deploy:* `metal-1`, outside the Gazette's hours, by the restart deploy, or
+   by a workstation where section 1, point 1, or a protected path asks for it.
+   It restarts every guest that carried the crate, once.
 7. **weforge-method, the Live block.** *Waits on:* factory-definition's Part 3
    and workflow-deep-dive's Part 1, each merged, and Part 3 merged for the
    lines' form. The factory's row comes with factory-definition's Part 5,
@@ -712,13 +725,13 @@ first. The Mayor runs or charges each deploy as its own task.
 - Every host of WeForge carries a stamp, and the reading of `metal-1` and its
   guests has been seen right after a deploy, after the next one, and after a
   rollback in the VM test.
-- weforge-infra's `AGENTS.md` holds no account of what is deployed, no current
-  document says it, and every link to the moved procedure works.
+- No current document says what is deployed on a host whose reading is live, and
+  every link to the moved procedure works.
 - A merge to one guest's program has gone live with no other guest restarted.
 - The card has shown a merge that did not run yet, and then level, with no hand
   between the deploy and the change of the line.
 - A change to the city's files has landed by the four steps with its effect in
-  its proposal, and what became of each affected session is recorded.
+  its proposal, and what became of each open session is recorded.
 - factory-definition's plan and change-path's design each name the other as
   section 1 says.
 
@@ -729,17 +742,17 @@ Each finding was checked against the files before it was answered.
 
 | Finding | Resolution |
 | --- | --- |
-| 1, blocking: the restart deploy's confirmation names a supervisor the cutover retires | Taken. Filed at once as change-path's to mend, with a gate before the cutover (section 1, point 1) |
+| 1, blocking: the restart deploy's confirmation names a supervisor the cutover retires | Taken. Filed at once as change-path's to mend. The restart deploy waits for it after the cutover, and the cutover does not (section 1, point 1) |
 | 2, blocking: a matching system does not prove an activation | Taken. The stamp names its system, the claim is narrowed to a match, `pending` is told apart, and a deploy closes on its own outcome as well |
 | 3, blocking: a guest's kernel line shows what it booted, not its runner | Taken: the claim says so, a differing runner reads as pending, and a guest that is down or came back by itself is tested |
-| 4, blocking: two configurations cannot list every session that restarts | Taken: the command names who is affected, due, removed, and unknown, and no longer claims to be complete. The exact answer is asked of upstream |
+| 4, blocking: two configurations cannot list every session that restarts | Taken, and since the approval the command lists no open sessions. The exact answer is asked of upstream |
 | 5, blocking: nothing orders the soft reload before the watcher's | Taken: the claim is withdrawn, the landing has four steps that end in a check, and the gap is stated |
 | 6: what the Live block can prove | Taken, except the patterns. They stay as an estimate that closes nothing, since without them a machine that seldom changes always reads as behind. The example's `tests` pattern reaches only the top-level directory and not the crate's own tests |
 | 7: a consumer missing, and the counts | Taken: the inventory moves to the plan, the protocol's two programs are two packages, and the count with no stated query is dropped |
 | 8: missed readers of the diary and the package | Taken: sections 3 and 4, and the records |
 | 9: a reading of the operator's decision in settled language | Taken: section 1 says whose reading it is, and so will both records |
 | 10: the interval after Part 5 has no owned order | Taken, and then made needless as the second review's finding 4 says |
-| 11: a second reader of the release file, a rollback past `[live]`, and the reading after a move | Taken: one reader, one more delivery before the line, and an owner for the move |
+| 11: a second reader of the release file, a rollback past `[live]`, and the reading after a move | Taken: one reader, the rollback's target read before the line, and an owner for the move |
 | 12: choices missing from the list, and the lock's two rules | Taken |
 | 13: over-built | Taken for the merge's names, the counted trigger, the figure read afterwards, and the remote reading, which is now optional. The patterns stay, as above |
 | 14, blocking: public text | Taken in part. Examples use made-up places, and the programs of each guest, the arrangement of keys, and the protected files are gone, as are the operator's quoted words. Host names, commands, and commits that weforge-method's and weforge-commons' public documents already carry stay, since both method and records need them. The library record's place stays, since the library's rule asks a spec to name it, and it names no book |
@@ -753,7 +766,7 @@ The second review read the revision at `29cab2d7`, with weforge-infra at
 | 2, blocking: what closes a deploy | Taken: the task names repository, commit, and place, the outcome is that attempt's, and the checks by hand stay wherever the reading cannot answer |
 | 3, blocking: the mended confirmation was made a gate of the cutover | Taken: it is a condition of using the restart deploy afterwards, and the workstation's route stands until then |
 | 4, blocking: the interval before the pin is moved | Taken, and then made needless by the Mayor's point: the pin goes on moving by itself until the cutover (section 1, point 2) |
-| 5, blocking: what the effect compares | Taken: named sessions' entries, the whole city's settings, and the settings file are in, a session with no record is unknown, and a value is printed only where the proposal's own files hold it |
+| 5, blocking: what the effect compares | Taken: named sessions' entries, the whole city's settings, and the settings file are in, and a value is printed only where the proposal's own files hold it. The list it was about is gone since the approval |
 | 6, blocking: a landing with no failure path | Taken: processes and pins written down first, and a table of what step 4 may find |
 | 7: the lines' protocol | Taken: the first line lists the places, `holds` gives lines, the order of the states is set, and a path no pattern names is counted |
 | 8: waits that name their proof | Taken: the lock is in Task 9.1, the diary goes host by host, the rollback's target is read before the `[live]` line, and the proposal rule comes with its command |
@@ -761,20 +774,38 @@ The second review read the revision at `29cab2d7`, with weforge-infra at
 | 10: marks and choices | Taken. That the fix is filed is by the Mayor's mail of 02:51Z |
 | 11, blocking: public text | Taken in part. The reading's command, the hours of the Gazette's day, and what was said of a later move are gone. Commits stay: the method asks a spec to name what it read, a hash opens nothing, and the city's public planning store already carries commits of that repository |
 
+The approval and the third review. The liaison approved the design at
+`4a5671a3` with three points, and the text holds them: the pin follows by
+itself until the cutover, the question on Decision 2 states its hard side, and
+the effect lists no open sessions. The third review read the revision that
+brought in the first of them.
+
+| Finding | Resolution |
+| --- | --- |
+| 1, blocking: Babbie's system would lose the pin program when the flake's default package changes | Taken: the operator's configuration names the programs' package first (section 1, point 2) |
+| 2, blocking: the handoff to the city, and the way back from the cutover | Taken: the city's order is seen to run first, the check is the city's own, each text that names the command changes, and the link goes on the way back |
+| 3, blocking: a guest's runner has no identity in the match | Taken as a limit that the text states. The match is about the system, which is what a merge to a guest changes |
+| 4, blocking: a deploy might close on a generation that was not activated | Declined. A match needs the same system, and a place that runs the system a later commit asks for runs that commit's work. The reading is taken after the attempt's own outcome |
+| 5, blocking: sessions already due, a second failed reload, and the pin's own proposal | The first is gone with the list. The other two are taken |
+| 6, blocking: public text | Declined for the reason given at the second review's finding 11 |
+| 7: the cutover's gate, and Part 6's route | Taken |
+| 8: the diary's end and an optional reading | Taken: it goes host by host, and completion says so |
+
 ## Answered from silence
 
 The designer made each. Those marked **the operator's** are ones they would have
 answered.
 
 1. **The operator's. Decision 2 of 2026-12-20 is read as holding until
-   factory-definition's cutover.** *Reason:* section 1.
+   factory-definition's cutover.** *Reason:* section 1. The liaison brings it to
+   them, and their word is needed before the cutover.
 2. **The operator's. The Live block is in the product, and only an owner's line
    gives it more than the factory itself.** *Reason:* a client needs it as much
    as this city. It reads and never acts, so a released factory still knows no
-   deploy.
+   deploy. The liaison agreed it at the approval.
 3. **The operator's. The fixed reading is also allowed on WeForge's two rented
    hosts, for the one word `standing`.** *Reason:* a session would otherwise ask
-   them with a key that can change them.
+   them with a key that can change them. The liaison agreed it at the approval.
 4. **The stamp is in the deployed profile, against NixOS's convention.**
    *Reason:* section 2.
 5. **change-path's base is not the stamp.** *Reason:* it lags by design.
@@ -793,7 +824,7 @@ answered.
 12. **No guest gets a deploy of its own.** *Reason:* section 4.
 13. **The effect is a verb of the settings program**, built after the upgrade's
     scratch copy exists. *Reason:* built sooner, it would rest on the pin
-    program, which is about to go.
+    program, which ends at the cutover.
 14. **Every proposal that changes a city's own files carries its effect.**
     *Reason:* the reader who needs it most cannot tell when it is needed.
 15. **A city's change lands softly, and a hand may still be restarted.**
@@ -811,12 +842,15 @@ answered.
     program that does not would stop every merge.
 20. **A soft landing that leaves a session out is asked for once more and then
     settled by hand.** *Reason:* a second refusal is not chance.
+21. **The effect does not list the open sessions a change would restart.** The
+    liaison's, at the approval, narrowing the brief's line, which was theirs.
+    *Reason:* section 5.
 
 ## Non-goals
 
 - Any change to the restart deploy, its check, its base, or its protected paths.
-- A second updater on Babbie, or a faster road for the programs before the
-  cutover.
+- An updater on Babbie beside the two that are approved, or a faster road for
+  the programs before the cutover.
 - Moving nixpkgs, or a rhythm for moving it.
 - Deploying anything by itself. The one thing that goes live with no act is the
   factory, by the operator's own timer, as already approved.
@@ -857,16 +891,19 @@ The record lists no corrections.
 
 ## For the operator
 
-Three answers here would have been yours. Each stands until you correct it, and
-nothing waits.
+Three answers here would have been yours. The first is a question the liaison
+brings to you. The other two the liaison has agreed, and you can correct them.
 
-1. **Is your decision of 2026-12-20, that the factory's programs stay in
-   Babbie's system, meant to last only until the factory is installed in the
-   account?** You approved that installation on 2026-11-16, and the question put
-   to you on the 20th did not mention it. Recommended: yes. The restart road
-   then carries the programs for the weeks until the cutover, and afterwards
-   only changes to Babbie itself. Otherwise the cutover, and the private city
-   behind it, would need a new design.
+1. **Does your decision of 2026-12-20, that the factory's programs stay in
+   Babbie's system, last only until the factory is installed in the account?**
+   Its reason was to have no second update system on Babbie. The timer you
+   approved on 2026-11-16 is one: after the cutover it updates the factory's
+   programs, beside the restart deploy, which goes on updating the machine. The
+   question put to you on the 20th did not mention it. Recommended: yes. The
+   timer installs a pack and its programs as one thing and stops nothing when
+   it does, while each merge of a program by the other road restarts Babbie. If
+   no, the cutover, and what stands behind it, needs a new design. Your word is
+   needed before the cutover, and nothing waits on it until then.
 2. **May the factory we release show what is merged and does not run yet?** You
    decided that a released factory knows no deploy. Recommended: yes. It only
    reads, and it shows a client's machines only where the client names them.
@@ -897,7 +934,6 @@ None
 - How a host's `holds` is declared beside each pin.
 - The exact path patterns, and where they are kept so that the layout and they
   change together.
-- Which of Gas City's keys concern no session and may be passed over, found by
-  trial.
+
 - How the Live block orders and shortens its lines when many merges wait.
 - What of the diary moves where, paragraph by paragraph.

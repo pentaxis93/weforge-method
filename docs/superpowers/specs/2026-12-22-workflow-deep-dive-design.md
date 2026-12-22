@@ -13,8 +13,12 @@ operator was not in the chair. Every answer that would have been theirs is
 marked so under Answered from silence. Reviewed on 2026-12-22 by
 `gpt-6.2-sol` at high effort, in Codex (the run's record shows that model),
 read-only against the live repositories; its twelve findings are answered
-under The outside review and the spec is revised to those answers, for the
-liaison's triage and approval.
+under The outside review and the spec is revised to those answers. Approved by
+the liaison on 2026-12-22 (its comment of 01:03Z on the brainstorm's bead),
+read whole at ebe90563, with five points, which are written into this text: a
+suspended hand's wait, what may stop a start for the machine, a pool with a
+banked reset, Docket's program and host left to the operator, and the bound on
+the release's step.
 
 Sources read: weforge-method at 5ed9f3c3 (including
 `skills/derivation/SKILL.md`, the method followed here), with
@@ -102,6 +106,12 @@ decisions in the city's store. Reasons are the operator's unless marked.
   operator's word. A priority decides only which ready work goes first. There
   is no exception for pacing. Reason: that week's stalls came from holds that
   outlived their reasons, and routing and ordering are enough.
+- **Pressing a banked reset** (2026-12-02 23:37Z). It is pressed when the meter
+  reads 99, or before it would expire, whichever is first, and is never lost
+  because the operator was away. Reason: it is free and it expires.
+- **How the city treats the operator's time** (2026-12-09 16:08Z). Nothing asked
+  of them needs an answer sooner than 24 hours. Reason: humans and agents work
+  on different time frames.
 - **Pacing a subscription's burn** (2026-11-22). Each subscription aims to
   land near 100% at its reset, with a margin that is the Mayor's. Capacity is
   steered with the work nobody is waiting on, and work someone attends to
@@ -195,8 +205,9 @@ None: the operator was not in the chair.
 5. **Holds leave the program and the texts.**
 6. **The model table names lines**, and the city takes a line's new release by
    itself.
-7. **Accepted fixes are a place in the queue**, worked by the city's own hands.
-   Docket's program is not deployed and gets no host.
+7. **Accepted fixes are a place in the queue**, worked by the city's own
+   hands. Whether Docket's own program and host are then given up waits for the
+   operator.
 
 ## Design
 
@@ -229,7 +240,8 @@ answers:
   mend it, and when it ends where that is known. The causes are a fixed list:
   the pool took a piece whose effect is not yet seen; every pool it could use
   is spent, kept, or cannot be read; its pair of models has no proof; its kind
-  cannot run on the provider left; no other family can review it.
+  cannot run on the provider left; no other family can review it; the host has
+  no memory for a start (section 4).
 
 The answer names an act and not a state, which is the first half of the
 operator's intent of 2026-12-11. One pure function works it from the table,
@@ -348,7 +360,17 @@ finishes:
 | a hand's part | the same, for a part no rig builds | charge a hand |
 | a part's settling | its merge is recorded and an open task of it is not a deploy | close it, or place the task |
 | a deploy | its deploy task is open and unheld, and what it delivers has merged | place it with the next delivery |
+| a suspended hand | what its bead waits for is met | wake it |
 | a fix batch | section 6 | charge a hand |
+
+**A suspended hand that names its wait is waiting, and not gone.** The sweep
+reads a suspended hand with a claimed bead as gone today. Where its bead names
+an unmet wait, by an edge, `weforge.wait.for`, `weforge.wait.on`, or a due
+date, the `hands` case now passes it over. When the wait is met, waking it is a
+piece at the head of its change's class, and the Mayor is told of it under a
+key of its own at the next run, whatever else is offered. A date is told by the
+`dated` case alone. A suspended hand whose bead names no wait is told of as
+gone, as now, since nothing else would bring anyone back to it.
 
 A brainstorm is never offered: the active pole opens it (weforge-commons ADR
 0027). A dated check is not a piece: the sweep's `dated` case calls it. Two
@@ -406,10 +428,10 @@ cases, at the end of the sweep:
   key, so that a change at the queue's head starts no new wait and no second
   mail. It comes back by ADR 0049's rule while a piece can start.
 - **Overdue.** Pieces ready for a day are one condition of their own, under a
-  fixed key, told once a day whatever stops them: a loaded machine, or a queue
-  in which nothing can start. The mail gives how long the oldest has been
-  ready and what stops it. The sweep's state keeps when it first found each
-  piece ready.
+  fixed key, told once a day whatever stops them: the machine, or a queue in
+  which nothing can start. The mail gives how long the oldest has been ready
+  and what stops it. The sweep's state keeps when it first found each piece
+  ready.
 - **Stranded** changes are one condition under one fixed key, every six hours,
   with their count and the card to read. When lost-wakeup-alarm's case for
   waits lands, whichever change is second folds the two into one, keeping all
@@ -478,10 +500,10 @@ The reserve is not a guarantee. A piece costs what it costs, and work already
 running goes on. `piece` is the most that one piece usually takes, so that a
 start does not by itself spend what is owed. Where running work still carries
 the Mayor's pool below half of what it owes, the card says so. The Mayor then
-suspends idle hands that work alone and wakes them at the reset, while running
-builds finish: its present practice at the wall, now with a reading to act on.
-Where attended work alone would do it, the Mayor tells the liaison, since that
-choice is the operator's.
+suspends idle hands that work alone, with the reset as each bead's due date so
+that the sweep calls for its waking, while running builds finish: its present
+practice at the wall, now with a reading to act on. Where attended work alone
+would do it, the Mayor tells the liaison, since that choice is the operator's.
 
 **Why no projection.** The present figure projects a window's end from past
 spending. Run again over the meters' record, the card's rule missed the
@@ -498,6 +520,17 @@ held, it reads Claude able to take a piece at eleven of twelve readings. At
 17:11Z, after a fast hour, it reads Claude kept. Between 17:16Z and 17:27Z the
 Mayor started five hands on it, on an older figure of room, and suspended them
 by hand at 17:32Z.
+
+**A pool with a banked reset owes nothing until the press.** The operator's
+decision of 2026-12-02 has a banked reset pressed at the wall, or before it
+expires. A reserve would stop the city's work short of the wall and so hold the
+press off. So while a provider's entry in the table names one, as `banked` with
+the time it expires, its `keep` counts as zero and the Mayor's own pool is not
+kept. At the wall the card says that the press is due. The Mayor takes the
+entry out once a reading shows the press, and an entry past its time is not
+read. A press the operator's hand must make is asked of them a day ahead, by
+their decision of 2026-12-09, and on the Mayor's own pool above all, since the
+way into the city closes at that wall until it is made.
 
 **A pool that cannot be read** comes after those that can, and the Mayor's own
 takes nothing then. A gauge that moves only when its harness runs, as Codex's
@@ -518,6 +551,7 @@ The table, with start values:
 
 ```toml
 piece = 5            # points free before the Mayor's own pool takes a piece
+memory_floor = 0.125 # share of the host's memory a start leaves alone
 
 [providers.claude]
 reader = "claude-oauth-usage"
@@ -569,11 +603,29 @@ time, and most of those replace one that ended. The plan reads this again on
 confirmed starts before the rule is switched on.
 
 **The machine.** How many builds the host carries stays the Mayor's to judge
-(ADR 0026). While the benchmark's watch holds a breach (`holding` in its
-`watch.json`), `Next` offers a piece that builds nothing before one that
-builds, within a class, and says that the machine is over its line and what
-runs. It changes the order of work and stops nothing. A build ready for a day
-is told as overdue all the same.
+(ADR 0026), from the card's lines on what runs and on the host. One reading of
+the machine stops a start: the memory the host has available, read as the card
+is read, is below `memory_floor`. Then `Next` says that nothing which starts a
+session or a build can start, with the memory left and what runs. The host has
+no swap, so a start without room for it ends in some process being killed, a
+running one as likely as the new. The reading is live, it ends by itself as
+work ends, and it is a wait on a machine reading that the decision of
+2026-11-28 allows. The floor is a share of the host's memory, an eighth to
+start with, which the city was well clear of on 2026-12-22 with two builds and
+fourteen hands at work.
+
+While it holds, a merge or a settling is still offered, since it starts no
+session. Overdue work is still told. The Mayor may still start a piece, with a
+reason.
+
+The benchmark's watch gives no such reading. Its breach had held without a
+break since 2026-12-20 16:33Z, through a day and a half in which the city
+worked, so a stop on it would have been a hold made by a program. For the same
+reason it does not order the work either: a mark that is always set tells one
+hour from another no better than none. Of its stop rules, the supervisor's
+exits stand for a day to a week after the last, and the stalled tick's limit is
+shorter than the city's ordinary tick under load. Neither is used. The breach
+stays what it is, a mail to the Mayor.
 
 ### 5. The city's models
 
@@ -626,8 +678,13 @@ exists, gains the step:
    harness is a deploy and rides the next one.
 
 A run that stops partway is mended by the next, since the fragment is always
-rendered from `models.json`. One lock covers the step and the command. `gc
-weforge-method policy take <line>` runs the same step at once. With `--back
+rendered from `models.json`. One lock covers the step and the command. If the
+trial turn cannot be made to fit the order's time on the loaded host, the step
+only tells the Mayor that a release is out, and the Mayor runs the command
+below. The step saves one command a release, and nothing more is built to
+rescue it.
+
+`gc weforge-method policy take <line>` runs the same step at once. With `--back
 --reason <text>` it returns the line to the version before and records the
 release it left, which the step then passes over until a later one. That is how
 the Mayor answers a release that fails its first work.
@@ -738,18 +795,19 @@ city existed, and has never been deployed. Its work has since moved to the
 store, and the city has gained a home for each thing it brought: a clock, a
 launcher, a model table, a record. So:
 
-- Docket returns as this lane. Its program is not deployed.
-- It gets no host. What is reserved for one is released.
-- Its repository stays a member, unchanged but for a README that says where
-  its work is done now.
+- Docket's work returns as this lane, which is approved and goes ahead.
+- Whether its program is then given up, and the host reserved for it, is the
+  operator's: they reserved both when its deployment was deferred. This design
+  recommends giving up both (Answered from silence, 1 and 2). Until they say,
+  the program stays undeployed and the reservation stands, as today, and parts
+  9 and 10 wait with no deadline.
+- Its repository stays a member either way. Part 9 is a README that says where
+  its work is done.
 - Its check of a patch's paths and size outside the worker's judgment
   (`crates/docket/src/routing.rs`) is not carried over now, since the lane's
   patches pass a review and the project's checks as every hand's do. If two of
   the lane's fixes are reverted or reopened within a month, it goes into
   `ship` for the lane.
-
-The operator reserved two of these, whether Docket returns and where it runs
-(Answered from silence, 1 and 2).
 
 ### 7. What goes, and what it does to the city's cost
 
@@ -767,15 +825,14 @@ The operator reserved two of these, whether Docket returns and where it runs
   records;
 - the table's old shape: `[groups]`, `route set`, and the code that reads both
   shapes;
-- the versions of models in the city's files;
-- Docket's reserved host.
+- the versions of models in the city's files.
 
 **Added:** the card's first blocks and one flag, one function that works them,
 two keys on beads (`weforge.wait.for` and `weforge.plan.weight`) with two lines
-of a plan's part, keys of the table (`keep`, `piece`, `on`, `deep`, and a
-class's `line`, `suffix`, and `window`), one state file, one step of an
-existing order, and one subcommand, `policy take`. There is no new order,
-program, store, session, or label.
+of a plan's part, keys of the table (`keep`, `piece`, `memory_floor`, `banked`,
+`on`, `deep`, and a class's `line`, `suffix`, and `window`), one state file,
+one step of an existing order, and one subcommand, `policy take`. There is no
+new order, program, store, session, or label.
 
 **The operator's hours.** They stop being the one who finds stranded work,
 which the card shows with its remedy and the sweep tells the Mayor of. A
@@ -793,7 +850,6 @@ it gives the evidence for the size of each plan. `gc weforge-method capacity
 --windows` prints, for each pool, how its last eight windows ended. Where a
 pool ends four in a row with a fifth of it or more unspent while nothing ready
 was waiting, the Mayor puts the smaller plan to the operator as a proposal.
-Releasing Docket's host frees room on a machine and lowers no bill.
 
 ### 8. The Mayor's instructions
 
@@ -854,15 +910,19 @@ In the city's `AGENTS.md`, the paragraph on the brainstorm's gate goes.
 - **The pools**: share at a window's start, middle, and end, below what is
   owed, and past a reset; a spent pool and a spent window within one; the
   Mayor's pool kept, and another pool in the same state not; a table that owes
-  a whole window refused; a standing gauge; a credit pool; one provider alone.
+  a whole window refused; a banked reset named, pressed, and expired; a
+  standing gauge; a credit pool; one provider alone.
 - **The replay**: made-up readings in the shape of 2026-12-10, able to take a
   piece through the standstill and kept after a fast hour.
 - **Gradual change**: a claim counted and a failed sling not; one pool for two
   roles; a gauge that moves and one that does not; a hand that closes at once;
-  each exception; a breach.
+  each exception; the host below its memory floor, with a merge ready and
+  without, and above it again; a standing breach that changes nothing.
 - **The sweep**: one mail while the head of the queue changes; an overdue piece
-  told during a breach; no store ID, title, or figure in any mail; a missing
-  ID looked up once and never again.
+  told while the machine stops starts; a suspended hand with an unmet wait
+  passed over, told once when it is met, and one with no wait told as gone; no
+  store ID, title, or figure in any mail; a missing ID looked up once and never
+  again.
 - **Lines**: each harness's list; an unplaceable identifier; a stale cache; a
   release that runs as another model or with too small a window, and writes
   nothing; a run stopped between the state and the fragment; `--back`, and a
@@ -901,11 +961,12 @@ Each delivery is the Mayor's to charge, by `docs/delivery.md`, and rides the
 next deploy. Each part's live check is named with it.
 
 1. **weforge-method, the queue: an audit and a notifier.** The reading of every
-   epic, the wait's key and command, `derive`'s two lines, the pieces and
-   their order, `Next` in the queue's order with no pool named, `Overdue`,
-   `Stranded`, the `next` case in place of the room cases, the hold's removal,
-   and the fragment's text for these. The card's burn lines and the Room line
-   stay, and the Mayor chooses the pool from them as today.
+   epic, the wait's key and command, `derive`'s two lines, the pieces and their
+   order, `Next` in the queue's order with no pool named, `Overdue`,
+   `Stranded`, the `next` case in place of the room cases, the suspended hand's
+   wait, the hold's removal, and the fragment's text for these. The card's burn
+   lines and the Room line stay, and the Mayor chooses the pool from them as
+   today.
    - Waits on nothing. It is the part that stands alone early.
    - Meets lost-wakeup-alarm's and design-desk's first parts in the same
      files. Whichever is second rebases, and section 9 names the one seam.
@@ -917,9 +978,10 @@ next deploy. Each part's live check is named with it.
    - Waits on part 1's delivery.
    - Live check: no part is stranded for an unrecorded order.
 3. **weforge-method, the pools.** `keep` and `piece`, the ranking, the gradual
-   rule, route choice, `--windows`, the pools' lines in place of the burn
-   lines, the start doors' check, and the fragment's rewrite. The JSON's old
-   `burn` keys are worked as they are now until part 7.
+   rule, the machine's floor, the banked reset, route choice, `--windows`, the
+   pools' lines in place of the burn lines, the start doors' check, and the
+   fragment's rewrite. The JSON's old `burn` keys are worked as they are now
+   until part 7.
    - Waits on part 1's merge and model-policy's part 7's, whose text it edits.
    - The table's `keep` and `piece` may stand in the city's file first, since
      today's program ignores them there. The table's old keys stay until part
@@ -948,8 +1010,9 @@ next deploy. Each part's live check is named with it.
      read a table with none of the old keys.
 8. **weforge-commons, the records**, by a hand of its rig. Waits on part 3's
    merge. Live check: the records on its `main`.
-9. **weforge-docket, the README**, by a hand the Mayor charges. Waits on part
-   2's close. Live check: the README on its `main`.
+9. **weforge-docket, the README**, by a hand the Mayor charges. Waits on the
+   operator's word on Docket, with no deadline. Live check: the README on its
+   `main`.
 10. **weforge-infra, Docket's reserved host released.** Its rig's hand, with
     the next deploy that touches it, and shown gone after. Waits on part 9.
 
@@ -957,8 +1020,9 @@ next deploy. Each part's live check is named with it.
 
 The change is done when, on the operator's city:
 
-- parts 1 to 10 are closed, each with its live check recorded, and the city's
-  pin is level;
+- parts 1 to 8 are closed, each with its live check recorded, and the city's
+  pin is level. Parts 9 and 10 wait on the operator and are no condition of
+  this change;
 - the briefing opens with the card, its first line is an instruction, and the
   Mayor's Room line is gone;
 - for seven days in a row, over completed runs of the sweep, every open change
@@ -1045,11 +1109,14 @@ is on weforge-commons' public list, and nothing of its content is given.
 Each answer is the designer's (this hand's). Those marked **the operator's**
 are ones the operator would have answered.
 
-1. **Docket returns as a lane of the city's queue, and its program is not
-   deployed (the operator's).** Its return was reserved to them. Reason: what
+1. **Docket's program is given up, now that its work returns as a lane of the
+   city's queue (the operator's, and waiting for their word).** The choice was
+   reserved to them, and nothing acts on this answer before they give it.
+   Reason: what
    it was built to do is wanted now, and each thing it brought to do it has
    since gained a home in the city.
-2. **Docket gets no host (the operator's).** Its place was reserved to them. A
+2. **The host reserved for Docket is released (the operator's, and waiting for
+   their word).** As for 1. A
    host of its own would take room and upkeep for work the city's hands can
    do, and an order in the city is ruled out until dispatch keeps up.
 3. **A fix batch goes before a queued P2 or P3 change, after everything at P0
@@ -1093,18 +1160,21 @@ are ones the operator would have answered.
     Mayor's and the liaison's measured share of a week, about a third.
     Gemini's is the Mayor's figure of 2026-12-14. Codex's is the low end of the
     Gazette's use as the Mayor noted it.
-13. **Half an hour after a claim, by the gauge's own time, and two hours at
+13. **The memory floor, an eighth of the host's.** It is far below what an
+    ordinary working day leaves, so that it stops a start only where one would
+    do harm. The Mayor revises it.
+14. **Half an hour after a claim, by the gauge's own time, and two hours at
     most.** The first is the shortest time in which a session has begun to
     spend, and the second is two runs of the meter.
-14. **The mails' rhythm.** The offer after the quiet limit, stranded every six
+15. **The mails' rhythm.** The offer after the quiet limit, stranded every six
     hours, overdue after a day, and nothing ready once a day.
-15. **The program offers and the Mayor starts** (section 1).
-16. **`external:` references and bead gates are not used** (section 2).
-17. **Five findings a batch, one batch at a time, the oldest first.** A batch
+16. **The program offers and the Mayor starts** (section 1).
+17. **`external:` references and bead gates are not used** (section 2).
+18. **Five findings a batch, one batch at a time, the oldest first.** A batch
     is one session's work and one review.
-18. **Docket's check of paths and size is not carried over**, with the
+19. **Docket's check of paths and size is not carried over**, with the
     condition that would bring it.
-19. **capacity-to-spend's headline is not taken.** Its review found seven
+20. **capacity-to-spend's headline is not taken.** Its review found seven
     blocking faults in its figure of points to spend, and the operator's
     intent of 2026-12-11, given after it, asks for an instruction. What is
     taken from it: a reserve that shrinks to the reset, the ends of past
@@ -1169,10 +1239,16 @@ The record lists two corrections to the catalogue.
 
 ## For the operator
 
-Nothing waits on the operator. In the order they matter:
+One choice waits on the operator, with no deadline, and holds up nothing else:
 
-- **Docket** (Answered from silence, 1 and 2) was yours to bring back and to
-  place. The design brings its work back without its program or a host.
+- **Docket** (Answered from silence, 1 and 2). Its work comes back as a lane of
+  the city's queue. Are its own program, and the host reserved for it, given
+  up? The recommendation is to give up both, since the city now has a home for
+  each thing they would do. Keeping them costs the reserved room and a program
+  that ages undeployed.
+
+The rest is answered, for you to correct, in the order it matters:
+
 - **Your way into the city** (4). When Claude has only what the Mayor and the
   liaison need, the city's own work stops starting there. It is the one place
   the design departs from "no exception for pacing".
@@ -1206,7 +1282,9 @@ Nothing waits on the operator. In the order they matter:
   It was read from a run's own output on Claude Code on 2026-12-21.
 - That a Codex turn renews its cached list of models.
 - That the audit's step fits its order's timeout of two minutes with one turn
-  in it, on a loaded host.
+  in it, on a loaded host. Section 5 says what holds if it does not.
+- That an eighth of the host's memory is more than a build or a session takes
+  in its first minutes.
 - That a fragment rendered with a standing session's new model, and reloaded
   softly, leaves that session running until its next fresh start.
 - Every reader of the card's text, of `capacity --json`'s `burn` keys, of the

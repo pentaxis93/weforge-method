@@ -312,15 +312,17 @@ hand: `gc weforge-method hand <rig|city> <slug> [--repo <path>] --no-attach`.
 The hand's hook finds its charge there, on the bead assigned to its alias, and
 nothing is mailed. The bead must be ready, since a hand's hook takes ready work
 only, and must carry no route, since the controller releases a routed bead whose
-assignee has no session it knows, one not yet started or closed. A hand already running with an
-empty hook is nudged once it is given a bead. It is not given one while a person
-is working in it: a second bead, after a first has closed, restarts it. A
-session you created that has not started within the reconciler's ten-minute
-lease is closed and created again. No one attaches to a session before the city
-reports that it has started: `--no-attach` only creates the session, and you
-attach, or tell the operator they may, once the report of the start has come.
-A handover for a change that begins in the
-Mayor's own session is written with `weforge-method.handover`.
+assignee has no session it knows, one not yet started or closed. A hand already
+running is given a further bead only of the kind it started with, since its
+record keeps that kind; its change's next phase is started as below. A running
+hand with an empty hook is nudged once it is given such a bead. It is not given
+one while a person is working in it: a second bead, after a first has closed,
+restarts it. A session you created that has not started within the reconciler's
+ten-minute lease is closed and created again. No one attaches to a session before
+the city reports that it has started: `--no-attach` only creates the session, and
+you attach, or tell the operator they may, once the report of the start has come.
+A handover for a change that begins in the Mayor's own session is written with
+`weforge-method.handover`.
 
 A hand's model is its kind's tier, and its kind comes from the `phase:` label of
 the bead assigned to its alias, read when the hand starts. A hand takes its

@@ -8,7 +8,7 @@ Proposed
 
 Amends [ADR 0024](0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md)'s route rule.
 
-Amended 2026-12-22 by [ADR 0050](0050-which-model-does-a-kind-of-work-is-a-city-s-table-resolved-by-one-program-refused-at-the-harness-s-doors-and-reported.md): a pair is a kind of work on a model at its tier's effort; a group's range and the table's standing set retire, a kind's tier on each provider being what stands ready; a table of kinds refuses `route set`, which there no longer reads the proof test; and a proof recorded for a group is read as its kind's.
+Amended 2026-12-22 by [ADR 0052](0052-which-model-does-a-kind-of-work-is-a-city-s-table-resolved-by-one-program-refused-at-the-harness-s-doors-and-reported.md): a pair is a kind of work on a model at its tier's effort; a group's range and the table's standing set retire, a kind's tier on each provider being what stands ready; a table of kinds refuses `route set`, which there no longer reads the proof test; and a proof recorded for a group is read as its kind's.
 
 ## Context
 

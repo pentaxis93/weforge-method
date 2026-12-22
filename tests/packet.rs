@@ -4569,6 +4569,37 @@ fn the_model_is_read_back() {
                "actual": ["model-mid"], "verified": true})
     );
 
+    // The table asks for the long window with `[1m]`, and the harness's
+    // record names the model that ran without it: the model asked for.
+    let table = fs::read_to_string(repos.city.join("capacity.toml")).unwrap();
+    repos.capacity(&table.replace("\"model-mid\"", "\"model-mid[1m]\""));
+    repos.claude_prints(&canned(
+        &selecting(&[("site", "site/glossary.toml", "rules")]),
+        &["model-mid"],
+    ));
+    let output = repos.build_selected("schema-and-rules", "site", &["site"], &["--strict-model"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        labeled(&output, "selector:"),
+        "model-mid[1m] (verified: model-mid, via claude)"
+    );
+    // Another model beside it, or none named, is not the model asked for.
+    for ran in [&["model-mid", "model-other"][..], &[]] {
+        repos.claude_prints(&canned(
+            &selecting(&[("site", "site/glossary.toml", "rules")]),
+            ran,
+        ));
+        let output =
+            repos.build_selected("schema-and-rules", "site", &["site"], &["--strict-model"]);
+        assert_eq!(
+            output.status.code(),
+            Some(1),
+            "{ran:?}: {}",
+            stderr(&output)
+        );
+    }
+    repos.capacity(&table);
+
     // Another model ran: the summary warns and the manifest says so.
     let wrong = canned(
         &selecting(&[("site", "site/glossary.toml", "rules")]),

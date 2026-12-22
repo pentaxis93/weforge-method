@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use crate::capacity::table::{self, Class, Shape, Table};
+use crate::capacity::table::{self, Class, Shape, Table, same_model};
 use crate::capacity::{self, Env};
 use crate::clock::Utc;
 
@@ -561,7 +561,7 @@ fn model_class(table: &Table, provider: &str, model: &str, allow_claude_id: bool
     table.classes.iter().find_map(|(&class, providers)| {
         providers
             .get(provider)
-            .filter(|entry| entry.id == model)
+            .filter(|entry| same_model(&entry.id, model))
             .map(|_| class)
     })
 }

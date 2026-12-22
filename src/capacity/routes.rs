@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 
 use super::Env;
 use super::harness::{self, Harness};
-use super::table::{Class, Model, Shape, Table};
+use super::table::{Class, Model, Shape, Table, same_model};
 use crate::clock::Utc;
 use crate::policy::fragment::{self as policy_fragment, Providers};
 use crate::process;
@@ -287,7 +287,9 @@ pub fn standing(
             let Some((id, effort)) = id_effort.rsplit_once('@') else {
                 continue;
             };
-            let Some(model) = table.model(id) else {
+            // A proof keeps the form of the id the table had when it was
+            // opened.
+            let Some(model) = table.model_named(id) else {
                 continue;
             };
             // Today's shape reads a pair as its group's, at the group's effort
@@ -333,7 +335,7 @@ pub fn standing(
             if merge.is_none() && proposal.is_none() && !run {
                 continue;
             }
-            let key = (name.to_owned(), id.to_owned());
+            let key = (name.to_owned(), model.id.clone());
             if in_range && newest.get(&key).is_none_or(|old| at > *old) {
                 let mut due = Vec::new();
                 if effort != current_effort {
@@ -644,7 +646,7 @@ fn override_model(city: &Path, provider: &str) -> Result<Option<String>, String>
 
 fn override_check(city: &Path, model: &Model) -> Result<(), String> {
     if let Some(pinned) = override_model(city, &model.provider)?
-        && pinned != model.id
+        && !same_model(&pinned, &model.id)
     {
         return Err(format!(
             "{}'s command override names --model {pinned}; cannot run {}",

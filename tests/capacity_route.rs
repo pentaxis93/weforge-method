@@ -982,6 +982,24 @@ fn prove_opens_its_task_with_its_keys_and_writes_the_rig_s_entries() {
     );
 }
 
+/// A command override that pins the table's model with `[1m]`, which asks for
+/// the long window, pins that model.
+#[test]
+fn an_override_pinning_the_other_form_of_an_id_pins_that_model() {
+    let mut r = Routes::new();
+    fs::write(
+        r.city.join("city.toml"),
+        "[providers.claude]\nresume_command = 'claude --model claude-sonnet-5-5[1m]'\n",
+    )
+    .unwrap();
+    r.reads(json!([]));
+    proof_create(&mut r, "workshop", "implement", "claude-sonnet-5-5");
+    r.run(
+        &["prove", "--rig", "workshop", "implement=claude-sonnet-5-5"],
+        0,
+    );
+}
+
 #[test]
 fn a_proof_of_two_providers_records_both_harnesses() {
     let mut r = Routes::new();
@@ -1796,6 +1814,27 @@ fn in_the_new_shape_a_proof_is_read_as_its_kinds_and_proven_at_the_classes_effor
         review.contains("claude-sonnet-5-5@high  unproven"),
         "{text}"
     );
+}
+
+/// The long window's suffix may come to the table's id or leave it after a
+/// pair was proved.
+#[test]
+fn in_the_new_shape_a_proof_under_the_other_form_of_an_id_proves_the_model() {
+    for (proved, held) in [
+        ("claude-sonnet-5-5[1m]", "claude-sonnet-5-5"),
+        ("claude-sonnet-5-5", "claude-sonnet-5-5[1m]"),
+    ] {
+        let mut r = Routes::kinds();
+        fs::write(
+            r.city.join("capacity.toml"),
+            KINDS_TABLE.replace("\"claude-sonnet-5-5\"", &format!("\"{held}\"")),
+        )
+        .unwrap();
+        r.reads(json!([kind_proof(&format!("implement={proved}@high"))]));
+        let text = r.run(&["show"], 0);
+        let proven = format!("  {held}@high  proven by cccccccccccc");
+        assert!(text.lines().any(|line| line == proven), "{text}");
+    }
 }
 
 #[test]

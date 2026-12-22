@@ -9,6 +9,21 @@ use toml::Spanned;
 
 use crate::policy;
 
+/// Claude Code's suffix on a model id that asks for the long context window.
+/// Its own record of what ran names the model without it.
+const LONG_WINDOW: &str = "[1m]";
+
+/// A model id without the long window's suffix.
+pub fn base_id(id: &str) -> &str {
+    id.strip_suffix(LONG_WINDOW).unwrap_or(id)
+}
+
+/// Whether two ids name one model: they differ at most by the long window's
+/// suffix.
+pub fn same_model(one: &str, other: &str) -> bool {
+    base_id(one) == base_id(other)
+}
+
 /// Model classes in ascending capacity order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -688,10 +703,24 @@ impl Table {
         city.join(&self.dir)
     }
 
+    /// The model the table holds under exactly this id.
     pub fn model(&self, id: &str) -> Option<Model> {
+        self.find_model(|held| held == id)
+    }
+
+    /// The model an id names where the table need not have written it: a
+    /// harness's record, a setting or the configuration may hold either form
+    /// of an id, with the long window's suffix or without. The table's own
+    /// form is taken first. The model returned carries the table's id.
+    pub fn model_named(&self, id: &str) -> Option<Model> {
+        self.model(id)
+            .or_else(|| self.find_model(|held| same_model(held, id)))
+    }
+
+    fn find_model(&self, holds: impl Fn(&str) -> bool) -> Option<Model> {
         self.classes.iter().find_map(|(&class, providers)| {
             providers.iter().find_map(|(provider, model)| {
-                (model.id == id).then(|| Model {
+                holds(&model.id).then(|| Model {
                     id: model.id.clone(),
                     name: model.name.clone(),
                     provider: provider.clone(),

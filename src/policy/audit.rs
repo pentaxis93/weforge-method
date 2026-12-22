@@ -24,7 +24,7 @@ use serde_json::Value;
 use crate::ORDER_MAIL_SENDER;
 use crate::capacity::Env;
 use crate::capacity::readings::{append_lines, load_lines, locked, utc};
-use crate::capacity::table::Table;
+use crate::capacity::table::{Table, same_model};
 use crate::clock::Utc;
 
 use super::fragment::{CODEX_HAND_PROVIDER, HAND_BASE, HAND_PROVIDER};
@@ -340,9 +340,12 @@ fn kind_of(table: &Table, template: &str) -> String {
 }
 
 fn above_model(table: &Table, ran: &str, allowed: &str) -> bool {
-    match (table.model(ran), table.model(allowed)) {
+    if same_model(ran, allowed) {
+        return false;
+    }
+    match (table.model_named(ran), table.model_named(allowed)) {
         (Some(ran), Some(allowed)) => ran.class > allowed.class,
-        _ => ran != allowed,
+        _ => true,
     }
 }
 
@@ -592,7 +595,7 @@ fn extras(table: &Table, alias: &str, kind: &str, turn: &Turn, out: &mut Vec<Str
             .iter()
             .find(|(_, name)| *name == policy.second)
             .map(|(class, _)| *class);
-        let allowed = match (limit, table.model(advisor)) {
+        let allowed = match (limit, table.model_named(advisor)) {
             (Some(limit), Some(model)) => model.class <= limit,
             _ => false,
         };
@@ -702,7 +705,8 @@ fn audit_session(
             }
             continue;
         }
-        if ran.is_some_and(|ran| ran != turn.model) && changed_to != Some(turn.model.as_str()) {
+        let still_changed = changed_to.is_some_and(|to| same_model(to, &turn.model));
+        if ran.is_some_and(|ran| !same_model(ran, &turn.model)) && !still_changed {
             extras(table, alias, &allowed.kind, turn, &mut out);
             out.push(finding(
                 alias,
@@ -712,7 +716,7 @@ fn audit_session(
                 &turn.model,
             ));
             changed_to = Some(&turn.model);
-        } else if changed_to == Some(turn.model.as_str()) {
+        } else if still_changed {
             extras(table, alias, &allowed.kind, turn, &mut out);
         } else {
             compare(table, alias, allowed, turn, &mut out);

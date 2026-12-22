@@ -300,6 +300,70 @@ fn work_that_matches_is_in_order() {
     assert_eq!(report, ["audit: 0 findings, 0 person, 0 unread"]);
 }
 
+/// The city's table asks for the long context window with `[1m]`, and
+/// Claude's record names the model that ran without it: they are one model,
+/// and a model above it or below it is still told apart.
+#[test]
+fn an_id_with_and_without_the_long_window_suffix_is_one_model() {
+    let mut city = City::new();
+    let table = POLICY
+        .replace("\"claude-opus-test\"", "\"claude-opus-test[1m]\"")
+        .replace("\"claude-sonnet-test\"", "\"claude-sonnet-test[1m]\"")
+        .replace("second = \"none\"", "second = \"middleweight\"");
+    fs::write(city.root().join("capacity.toml"), table).unwrap();
+    city.policy(&[applied(
+        APPLIED,
+        AGENT,
+        "claude",
+        "claude-sonnet-test[1m]",
+        "high",
+    )]);
+    let turn = |model: &str| assistant("2026-11-26T09:05:00Z", model, "high");
+
+    // The model let through, with its advisor, and a subagent let through as
+    // a model the table no longer holds.
+    city.lists("same", AGENT, ALIAS, "claude", STARTED);
+    let mut advised = turn("claude-sonnet-test");
+    advised["advisorModel"] = "claude-sonnet-test".into();
+    city.claude(
+        "same",
+        &[
+            advised,
+            turn("claude-sonnet-test[1m]"),
+            turn("claude-sonnet-test"),
+        ],
+    );
+    city.claude_subagent("same", "a", "call-1", &[turn("claude-retired-test")]);
+    city.also(&[agent_line(
+        "same",
+        "call-1",
+        "implement",
+        "claude-retired-test[1m]",
+        "high",
+    )]);
+    let lower = "weforge-method/superpowers.implementer-2";
+    city.lists("lower", AGENT, lower, "claude", STARTED);
+    city.claude("lower", &[turn("claude-haiku-test")]);
+    let higher = "weforge-method/superpowers.implementer-3";
+    city.lists("higher", AGENT, higher, "claude", STARTED);
+    let mut above = turn("claude-opus-test");
+    above["advisorModel"] = "claude-opus-test".into();
+    city.claude("higher", &[above]);
+
+    assert_eq!(
+        city.report(),
+        [
+            format!(
+                "finding: {higher} a second model let through as implement ran claude-opus-test@high"
+            ),
+            format!(
+                "finding: {higher} above its model let through as implement ran claude-opus-test@high"
+            ),
+            "audit: 2 findings, 0 person, 0 unread".to_owned(),
+        ]
+    );
+}
+
 #[test]
 fn a_model_above_and_an_effort_above_are_findings() {
     let mut city = City::new();

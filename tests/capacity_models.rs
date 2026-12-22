@@ -198,6 +198,30 @@ fn a_hidden_codex_model_is_not_newer() {
     t.expect(0, "0 newer, 0 unknown, 0 stale, 0 unreadable\nlevel\n");
 }
 
+/// The model list and the configuration name a model the table holds with
+/// `[1m]`: neither a newer model nor an unknown one. A newer one still is.
+#[test]
+fn a_model_without_the_tables_long_window_suffix_is_not_newer_or_unknown() {
+    let mut t = ModelsCity::new();
+    fs::write(
+        t.city.join("capacity.toml"),
+        TABLE.replace("\"claude-sonnet-5-5\"", "\"claude-sonnet-5-5[1m]\""),
+    )
+    .unwrap();
+    t.expect(0, "0 newer, 0 unknown, 0 stale, 0 unreadable\nlevel\n");
+    // Another id as old as the table's is not newer than it.
+    t.claude(json!({"data": [
+        {"id": "claude-sonnet-5-5", "created_at": "2026-10-01T00:00:00Z"},
+        {"id": "claude-sonnet-5-5-20261001", "created_at": "2026-10-01T00:00:00Z"}
+    ]}));
+    t.expect(0, "0 newer, 0 unknown, 0 stale, 0 unreadable\nlevel\n");
+    t.claude(json!({"data": [
+        {"id": "claude-sonnet-5-5", "created_at": "2026-10-01T00:00:00Z"},
+        {"id": "claude-sonnet-5-6", "created_at": "2026-11-12T00:00:00Z"}
+    ]}));
+    t.expect(1, "1 newer, 0 unknown, 0 stale, 0 unreadable\nnewer: claude sonnet claude-sonnet-5-6 than claude-sonnet-5-5[1m]\n");
+}
+
 #[test]
 fn a_resolved_model_the_table_lacks_is_warned() {
     let mut t = ModelsCity::new();

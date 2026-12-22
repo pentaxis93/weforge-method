@@ -10,7 +10,7 @@ use serde_json::Value;
 
 use super::Env;
 use super::readers::{Failure, claude_get};
-use super::table::Table;
+use super::table::{Table, base_id, same_model};
 use crate::clock::Utc;
 use crate::process::run_bounded;
 
@@ -120,9 +120,9 @@ fn claude_models(table: &Table, body: &str) -> Result<Vec<String>, Failure> {
         if let Some(model) = providers.get("claude")
             && let Some(family) = claude_family(&model.id)
             && let Some((created, id)) = newest.get(family)
-            && *id != model.id
+            && !same_model(id, &model.id)
             && created_by_id
-                .get(model.id.as_str())
+                .get(base_id(&model.id))
                 .is_none_or(|current| created > current)
         {
             lines.push(format!("newer: claude {family} {id} than {}", model.id));
@@ -240,7 +240,7 @@ fn inspect_defaults(
                     if label.chars().any(char::is_control) || model.chars().any(char::is_control) {
                         return Err(Failure::Shape);
                     }
-                    if table.model(model).is_none() {
+                    if table.model_named(model).is_none() {
                         lines.push(format!(
                             "unknown: {label} runs {model}, which the table does not hold"
                         ));

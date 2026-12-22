@@ -299,7 +299,7 @@ fn second_finding(
     id: &str,
     found: &mut Findings,
 ) {
-    let class = table.model(id).map(|model| model.class);
+    let class = table.model_named(id).map(|model| model.class);
     let above = match (class, ceiling) {
         (_, None) => true,
         (None, Some(_)) => true,

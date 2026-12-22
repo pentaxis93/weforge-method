@@ -443,6 +443,9 @@ such agent, or those agents disagree, the research tier of that time is not
 known: a session that falls back to it is `unread`, and so is a session with
 workflow agents to compare with it.
 
+A model id with `[1m]`, which asks for the long context window, and the same
+id without it are one model: a harness's record names what ran without it.
+
 Each line is one of:
 
 ```text

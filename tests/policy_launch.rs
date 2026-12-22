@@ -581,6 +581,24 @@ fn an_agent_whose_provider_cannot_run_its_model_is_a_mismatch() {
 }
 
 #[test]
+fn a_mismatch_is_found_under_either_form_of_an_id() {
+    for (held, set) in [
+        ("claude-sonnet-5-5", "claude-sonnet-5-5[1m]"),
+        ("claude-sonnet-5-5[1m]", "claude-sonnet-5-5"),
+    ] {
+        let text =
+            format!("{TABLE}{LAUNCH}").replace("\"claude-sonnet-5-5\"", &format!("\"{held}\""));
+        let table = load(&text).unwrap();
+        let agents = serde_json::json!([
+            {"Dir": "", "Name": "hand", "Provider": "codex", "OptionDefaults": {"model": set}},
+        ]);
+        let found = fragment::mismatches(&table, &config(agents));
+        assert_eq!(found.len(), 1, "{set}: {found:?}");
+        assert_eq!(found[0].owner, "claude");
+    }
+}
+
+#[test]
 fn a_provider_based_on_a_builtin_the_configuration_does_not_list_rests_on_that_builtin() {
     let table = load(&format!("{TABLE}{LAUNCH}")).unwrap();
     let mut config: Value = serde_json::from_str(&config(serde_json::json!([

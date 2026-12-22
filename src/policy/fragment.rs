@@ -192,7 +192,7 @@ pub fn mismatches(table: &Table, config: &str) -> Vec<Mismatch> {
         let Some(model) = defaults.get("model").and_then(Value::as_str) else {
             continue;
         };
-        let Some(named) = table.model(model) else {
+        let Some(named) = table.model_named(model) else {
             continue;
         };
         if named.provider != harness {

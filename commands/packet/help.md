@@ -50,6 +50,9 @@ boundary: <whether readers outside the cut's reach were found>
 warnings: <none or the warnings>
 ```
 
+The selector's model reads `unverified` where another model ran than the one
+asked for. An id with `[1m]` and the same id without it are one model.
+
 ## Exit status
 
 `0` means the act finished. `1` means the act or one of its calls failed. `2`

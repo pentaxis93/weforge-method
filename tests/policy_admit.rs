@@ -998,6 +998,47 @@ fn bash_checks_only_direct_programs_and_unquoted_separators() {
     }
 }
 
+/// A fork's transcript and a workflow's script name a model without the
+/// `[1m]` the table asks for the long window with: the same model.
+#[test]
+fn the_doors_read_an_id_without_the_long_window_suffix_as_the_tables_model() {
+    let table = POLICY_TABLE
+        .replace("\"claude-opus-5-5\"", "\"claude-opus-5-5[1m]\"")
+        .replace("\"claude-sonnet-5-5\"", "\"claude-sonnet-5-5[1m]\"");
+    let city = City::new();
+    fs::write(city.0.path().join("capacity.toml"), table).unwrap();
+    for (newest, decision) in [("claude-sonnet-5-5", "allow"), ("claude-opus-5-5", "deny")] {
+        let transcript = city.0.path().join("transcript.jsonl");
+        fs::write(
+            &transcript,
+            format!(
+                "{}\n",
+                json!({"type":"assistant", "message":{"model":newest}})
+            ),
+        )
+        .unwrap();
+        let mut event = city.event("claude");
+        event["transcript_path"] = transcript.to_str().unwrap().into();
+        event["tool_input"]["subagent_type"] = "fork".into();
+        let answer = city.answer("claude", Some("liaison"), &event);
+        assert_eq!(answer["permissionDecision"], decision, "{newest}");
+
+        let mut event = city.event("claude");
+        event["tool_name"] = "Workflow".into();
+        event["tool_input"] = json!({"script": format!("agent({{model: '{newest}'}})")});
+        if decision == "allow" {
+            let output = city.run("claude", Some("liaison"), &event);
+            assert!(
+                output.status.success() && output.stdout.is_empty(),
+                "{output:?}"
+            );
+        } else {
+            let answer = city.answer("claude", Some("liaison"), &event);
+            assert_eq!(answer["permissionDecision"], decision, "{newest}");
+        }
+    }
+}
+
 #[test]
 fn workflow_bounds_quoted_literals_and_respects_privileged_callers() {
     for script in ["agent({model: 'opus'})", "agent({effort: \"max\"})"] {

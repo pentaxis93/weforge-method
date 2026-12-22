@@ -18,7 +18,7 @@ use super::config::Config;
 use super::selection::Selection;
 use super::stage::{self, Inputs};
 use super::{Env, PacketError, deps, privacy, scan::read_question};
-use crate::capacity::table::{self, Class, Shape};
+use crate::capacity::table::{self, Class, Shape, same_model};
 use crate::policy::resolve;
 use crate::process::{self, CommandError};
 
@@ -44,7 +44,7 @@ pub struct Readback {
     pub requested: String,
     /// The keys of the reply's `modelUsage`, sorted.
     pub actual: Vec<String>,
-    /// Whether `actual` is exactly `requested`.
+    /// Whether a model ran and each that did is the requested one.
     pub verified: bool,
 }
 
@@ -375,7 +375,7 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Chose
     let (selection, actual) = parse_reply(&output.stdout)?;
     let readback = Readback {
         provider: model.provider,
-        verified: actual == [model.id.clone()],
+        verified: !actual.is_empty() && actual.iter().all(|ran| same_model(ran, &model.id)),
         requested: model.id,
         actual,
     };

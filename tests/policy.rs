@@ -908,6 +908,26 @@ fn check_fails_a_second_model_above_the_tier_second_names() {
 }
 
 #[test]
+fn check_reads_a_second_model_without_the_long_window_suffix_as_the_tables() {
+    let table = check_table("middleweight", r#"["mayor"]"#)
+        .replace("\"claude-sonnet-5-5\"", "\"claude-sonnet-5-5[1m]\"")
+        .replace("\"claude-opus-5-5\"", "\"claude-opus-5-5[1m]\"");
+    let mut city = CheckCity::with(&table, &["mayor"]);
+    city.claude(json!({
+        "args_append": ["review_model=claude-sonnet-5-5"]
+    }));
+    assert_eq!(city.found(0, 0, 0), ["level"]);
+    city.claude(json!({
+        "args_append": ["review_model=claude-opus-5-5"]
+    }));
+    let lines = city.found(2, 0, 1);
+    assert!(
+        lines[0].contains("claude-opus-5-5, above second's tier"),
+        "{lines:?}"
+    );
+}
+
+#[test]
 fn check_reads_a_flag_followed_by_its_model_and_a_quoted_value() {
     let table = check_table("middleweight", r#"["mayor"]"#);
     let mut city = CheckCity::with(&table, &["mayor"]);

@@ -151,13 +151,19 @@ fn a_missing_reason_is_refused_naming_reason() {
 }
 
 #[test]
-fn deadline_hours_outside_24_to_72_is_refused() {
-    for hours in [23, 73] {
-        let input = with(tool_input(), "deadline_hours", json!(hours));
-        let invalid = refused(Proposal::from_tool(&input));
-        assert_eq!(invalid.field, "deadline_hours", "{hours}");
-        assert!(invalid.rule.contains("24"), "{}", invalid.rule);
-    }
+fn deadline_hours_under_24_or_over_the_city_s_deadline_is_refused() {
+    let short = with(tool_input(), "deadline_hours", json!(23));
+    let invalid = refused(Proposal::from_tool(&short));
+    assert_eq!(invalid.field, "deadline_hours");
+    assert!(invalid.rule.contains("24"), "{}", invalid.rule);
+    let long = with(tool_input(), "deadline_hours", json!(73));
+    let invalid = refused(
+        Proposal::from_tool(&long)
+            .unwrap()
+            .under(Some(&line("72h"))),
+    );
+    assert_eq!(invalid.field, "deadline_hours");
+    assert!(invalid.rule.contains("72h"), "{}", invalid.rule);
     let fractional = with(tool_input(), "deadline_hours", json!(48.5));
     assert_eq!(
         refused(Proposal::from_tool(&fractional)).field,
@@ -168,10 +174,31 @@ fn deadline_hours_outside_24_to_72_is_refused() {
 #[test]
 fn a_shortened_deadline_without_its_reason_is_refused() {
     let input = with(tool_input(), "deadline_hours", json!(48));
+    let proposal = Proposal::from_tool(&input).unwrap();
     assert_eq!(
-        refused(Proposal::from_tool(&input)).field,
+        refused(proposal.under(Some(&line("72h")))).field,
         "deadline_reason"
     );
+    // Without the line there is no deadline to shorten, and nothing is refused.
+    let waits = proposal.under(None).unwrap();
+    assert!(waits.waits);
+    assert_eq!(waits.window, Window::None);
+}
+
+#[test]
+fn the_default_window_is_the_city_s_deadline() {
+    let proposal = Proposal::from_tool(&tool_input()).unwrap();
+    for (text, window) in [
+        ("72h", Window::Hours(72)),
+        ("7d", Window::Hours(168)),
+        ("1500m", Window::Hours(25)),
+        ("1530m", Window::Minutes(1530)),
+    ] {
+        assert_eq!(proposal.under(Some(&line(text))).unwrap().window, window);
+    }
+    // Under today's line the proposal is what it was, so it names the same
+    // bead.
+    assert_eq!(proposal.under(Some(&line("72h"))).unwrap(), proposal);
 }
 
 #[test]
@@ -370,8 +397,14 @@ fn the_schema_is_the_tools_input() {
 
     let hours = &properties["deadline_hours"];
     assert_eq!(hours["minimum"], 24);
-    assert_eq!(hours["maximum"], 72);
-    assert_eq!(hours["default"], 72);
+    assert!(
+        hours.get("maximum").is_none(),
+        "the city's line is the most"
+    );
+    assert!(
+        hours.get("default").is_none(),
+        "the city's line is the default"
+    );
 
     let described = |name: &str| {
         properties[name]["description"]
@@ -693,4 +726,19 @@ fn now_without_weforge_now_is_the_system_clock() {
         .as_secs();
     let now = Utc::now(&env(&[])).unwrap();
     assert!(now.0 >= before && now.0 <= before + 5, "{now}");
+}
+
+/// A `proposal_deadline` as the settings file reads it.
+fn line(text: &str) -> weforge_method::settings::Span {
+    let city = tempfile::TempDir::new().unwrap();
+    std::fs::write(
+        city.path().join("weforge.toml"),
+        format!("[autonomy]\nproposal_deadline = \"{text}\"\n"),
+    )
+    .unwrap();
+    weforge_method::settings::load(city.path())
+        .unwrap()
+        .autonomy
+        .proposal_deadline
+        .unwrap()
 }

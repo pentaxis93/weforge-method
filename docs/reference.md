@@ -531,8 +531,10 @@ through the city's standing set
 Agents, orders and builds in a WeForge city write to the Mayor, never to
 `human`, and the Mayor resolves nearly everything. When a decision does need the
 operator, the Mayor sends one escalation: a proposal that says what it intends,
-the options with their trade-offs and why the first is its default, and that
-passes by lazy consensus unless the operator objects by its deadline. The pack
+the options with their trade-offs and why the first is its default. Where the
+city's `weforge.toml` sets `[autonomy] proposal_deadline`, it passes by lazy
+consensus unless the operator objects by its deadline; without that line it
+waits for the operator's answer, and silence passes nothing. The pack
 supplies the channel that carries it. `weforge-channel serve` is the Mayor's MCP
 server, and offers the tool `escalate` to the Mayor's session alone (the
 liaison's session is offered `alert` instead). `escalate` records the proposal
@@ -545,8 +547,9 @@ liaison answers it or rings the operator with `alert`. Where none
 runs, or the mail fails, `escalate` delivers through the carrier as above. `gc
 weforge-method escalate` sends the same proposal from a caller that is not a
 session, for the lifecycle's drill; a hand sends nothing to the operator. A ping
-URL is a secret, read from the file that `WEFORGE_CHANNEL_ESCALATION_PING` names
-and never printed. The Mayor's fragment says when to escalate and how the
+URL is a secret, read from the file that `WEFORGE_CHANNEL_ESCALATION_PING`, or
+else `[channel] escalation_ping` in `weforge.toml`, names, and never printed.
+With neither, the proposal is recorded and nothing is pinged. The Mayor's fragment says when to escalate and how the
 lifecycle runs, and [ADR
 0021](adr/0021-the-mayor-s-interface-is-an-mcp-server-in-the-pack-and-healthchecks-is-its-first-carrier.md)
 records the design.

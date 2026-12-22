@@ -502,3 +502,14 @@ fn the_prompt_says_what_gives_the_liaison_a_turn_and_keeps_no_clock() {
     }
     assert!(!text.contains("nothing on a timer"));
 }
+
+#[test]
+fn a_proposal_has_a_clock_only_where_the_city_sets_one() {
+    let text = read(&directory().join("prompt.template.md"))
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(!text.contains("So a clock runs on every proposal you hold"));
+    assert!(text.contains("Where the city sets no `proposal_deadline`"));
+    assert!(text.contains("each waits for the operator's answer and silence passes none"));
+}

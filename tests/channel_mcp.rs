@@ -222,7 +222,8 @@ fn a_string_id_is_answered_with_the_same_string() {
 
 #[test]
 fn the_mayor_sees_the_escalate_tool_and_its_schema() {
-    let mut server = Server::start(&base_env(Some("mayor")));
+    let (_city, env) = city_with_the_line();
+    let mut server = Server::start(&env);
 
     let answer = server.request("tools/list", json!({}));
 
@@ -270,9 +271,9 @@ fn an_unknown_tool_is_an_error_result_naming_it() {
 
 #[test]
 fn invalid_arguments_are_an_error_result_naming_the_field_and_create_nothing() {
-    let mut env = base_env(Some("mayor"));
     // Nothing is reachable: an invalid proposal is refused before any of it.
-    env.insert("GC_CITY".into(), "/nonexistent/city".into());
+    // The city sets the line, which holds the deadline's floor.
+    let (_city, mut env) = city_with_the_line();
     env.insert(PING.into(), "/nonexistent/ping".into());
     let mut server = Server::start(&env);
 
@@ -309,19 +310,11 @@ fn server_error(answer: &Value) -> Value {
 }
 
 #[test]
-fn a_call_with_no_city_or_no_ping_file_is_an_error_result_naming_what_is_missing() {
+fn a_call_with_no_city_is_an_error_result_naming_what_is_missing() {
     let mut server = Server::start(&base_env(Some("mayor")));
     let answer = server.call("escalate", proposal());
     assert_eq!(answer["result"]["isError"], true);
     assert!(text_of(&answer).contains("GC_CITY"), "{}", text_of(&answer));
-    server.finish();
-
-    let mut env = base_env(Some("mayor"));
-    env.insert("GC_CITY".into(), "/nonexistent/city".into());
-    let mut server = Server::start(&env);
-    let answer = server.call("escalate", proposal());
-    assert_eq!(answer["result"]["isError"], true);
-    assert!(text_of(&answer).contains(PING), "{}", text_of(&answer));
     server.finish();
 }
 
@@ -406,6 +399,11 @@ struct Sending {
 impl Sending {
     fn new() -> Sending {
         let city = RealCity::new();
+        std::fs::write(
+            city.path.join("weforge.toml"),
+            "[autonomy]\nproposal_deadline = \"72h\"\n",
+        )
+        .unwrap();
         let stub = StubEndpoint::new();
         let dir = TempDir::new().unwrap();
         let ping_file = stub.ping_file(dir.path(), SECRET);
@@ -995,4 +993,98 @@ fn the_settings_file_alone_names_the_ping_file_to_the_tool() {
         "{answer}"
     );
     server.finish();
+}
+
+/// A Mayor's environment in a city whose settings file sets
+/// `proposal_deadline`.
+fn city_with_the_line() -> (TempDir, HashMap<String, String>) {
+    let city = TempDir::new().unwrap();
+    std::fs::write(
+        city.path().join("weforge.toml"),
+        "[autonomy]\nproposal_deadline = \"72h\"\n",
+    )
+    .unwrap();
+    let mut env = base_env(Some("mayor"));
+    env.insert("GC_CITY".into(), city.path().display().to_string());
+    (city, env)
+}
+
+#[test]
+fn the_description_says_silence_is_consent_only_with_the_line() {
+    let description = |env: &HashMap<String, String>| {
+        let mut server = Server::start(env);
+        let answer = server.request("tools/list", json!({}));
+        server.finish();
+        answer["result"]["tools"][0]["description"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let (_city, env) = city_with_the_line();
+    let with = description(&env);
+    assert!(with.contains("silence is consent"), "{with}");
+    assert!(with.contains("72h"), "{with}");
+    let without = description(&base_env(Some("mayor")));
+    assert!(without.contains("silence is not consent"), "{without}");
+    assert!(without.contains("waits for the operator"), "{without}");
+    assert!(!without.contains("you proceed"), "{without}");
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn with_no_ping_file_the_tool_records_the_proposal() {
+    let city = RealCity::new();
+    let mut env = base_env(Some("mayor"));
+    env.insert("GC_CITY".into(), city.path.display().to_string());
+    env.insert("HOME".into(), city.path.display().to_string());
+    let mut server = Server::start(&env);
+    let answer = server.call("escalate", proposal());
+    assert_eq!(answer["result"]["isError"], false, "{answer}");
+    let text = text_of(&answer);
+    assert!(
+        text.contains("deadline none (this city sets no proposal_deadline; the proposal waits for the operator)"),
+        "{text}"
+    );
+    assert!(text.ends_with("; recorded"), "{text}");
+    assert_eq!(
+        answer["result"]["structuredContent"]["deadline"],
+        Value::Null
+    );
+    server.finish();
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn without_the_line_the_tool_drops_a_deadline_asked_for() {
+    let city = RealCity::new();
+    let mut env = base_env(Some("mayor"));
+    env.insert("GC_CITY".into(), city.path.display().to_string());
+    env.insert("HOME".into(), city.path.display().to_string());
+    let mut server = Server::start(&env);
+    let mut asked = proposal();
+    asked["deadline_hours"] = json!(12);
+    let answer = server.call("escalate", asked);
+    assert_eq!(answer["result"]["isError"], false, "{answer}");
+    assert!(
+        text_of(&answer).contains("no proposal_deadline"),
+        "{answer}"
+    );
+    server.finish();
+}
+
+#[test]
+fn the_schema_holds_the_floor_only_with_the_line() {
+    let floor = |env: &HashMap<String, String>| {
+        let mut server = Server::start(env);
+        let answer = server.request("tools/list", json!({}));
+        server.finish();
+        answer["result"]["tools"][0]["inputSchema"]["properties"]["deadline_hours"]["minimum"]
+            .clone()
+    };
+    let (_city, env) = city_with_the_line();
+    assert_eq!(floor(&env), json!(24));
+    let bare = TempDir::new().unwrap();
+    let mut env = base_env(Some("mayor"));
+    env.insert("GC_CITY".into(), bare.path().display().to_string());
+    assert_eq!(floor(&env), Value::Null);
 }

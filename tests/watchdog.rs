@@ -77,6 +77,11 @@ impl Watch {
         let carrier_ping = carrier.ping_file(&carrier_dir, "escalation-secret-path");
         let supervisor = Supervisor::new(&root);
         let outcome_file = root.join("outcome.json");
+        fs::write(
+            city.join("weforge.toml"),
+            "[autonomy]\nproposal_deadline = \"72h\"\n",
+        )
+        .unwrap();
         Watch {
             h,
             endpoint,
@@ -1794,4 +1799,21 @@ fn an_invalid_settings_file_is_said_once_and_read_for_nothing() {
         "{}",
         outcome.stderr
     );
+}
+
+#[test]
+fn the_watchdog_reports_no_failure_for_an_unset_ping() {
+    let mut watch = Watch::new();
+    unset(&mut watch, "WEFORGE_WATCHDOG_CITY_PING");
+    unset(&mut watch, "WEFORGE_CHANNEL_ESCALATION_PING");
+    watch.all_hold();
+    let outcome = watch.run();
+    assert_eq!(outcome.code, 0, "{}{}", outcome.stdout, outcome.stderr);
+    assert!(
+        outcome.lines().contains(&"3. The escalations: held"),
+        "{}",
+        outcome.stdout
+    );
+    assert!(!outcome.stderr.contains("is not set"), "{}", outcome.stderr);
+    assert!(watch.pings().is_empty());
 }

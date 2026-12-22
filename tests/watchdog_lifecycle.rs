@@ -160,6 +160,11 @@ impl Life {
         let dead_man_file = dead_man.ping_file(&root.join("dead-man"), DEAD_MAN_SECRET);
         let carrier_file = carrier.ping_file(&root.join("carrier"), CARRIER_SECRET);
         let city = RealCity::new();
+        fs::write(
+            city.path.join("weforge.toml"),
+            "[autonomy]\nproposal_deadline = \"72h\"\n",
+        )
+        .unwrap();
         // The pack's own directory in the city; the order is given the one a
         // pinned cache names, which each move of the pin changes.
         let state = city.path.join(".gc/runtime/packs/weforge-method");
@@ -194,7 +199,7 @@ impl Life {
         self.carrier.answer_always(status);
         let context = Context {
             city: self.city.path.clone(),
-            ping_file: self.carrier_file.clone(),
+            ping_file: Some(self.carrier_file.clone()),
             env: self.city.env.clone(),
             now: now(),
         };
@@ -1534,4 +1539,41 @@ fn an_unreadable_bound_fails_the_condition_naming_it() {
         life.assert_delivered_since(before, &bead);
         life.assert_delivered_by("watchdog", life.clock);
     }
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn the_watchdog_passes_none_without_the_line() {
+    let mut life = Life::new();
+    let asked = proposal(SLUG, "Merge part 1b now.");
+    life.send(&asked, 200);
+    let bead = life.bead_for(SLUG);
+    assert!(bead.meta_time(DEADLINE).is_some());
+    fs::remove_file(life.city.path.join("weforge.toml")).unwrap();
+    let delivered = life.carrier.requests().len();
+
+    // Far past the recorded deadline: no pass mail is in the fixture, and
+    // the reminder says the proposal waits.
+    life.after(30 * 24 * 3600);
+    let outcome = life.run_with_mails(&[], &[]);
+    assert_eq!(outcome.code, 0, "{}{}", outcome.stdout, outcome.stderr);
+    assert_eq!(outcome.escalations(), "3. The escalations: held");
+    let bead = life.bead_for(SLUG);
+    assert!(!bead.metadata.contains_key(PASSED_MAILED_AT));
+    let pings = life.carrier_since(delivered);
+    assert_eq!(pings.len(), 2, "{pings:?}");
+    let reminder = &pings[1].1;
+    assert!(
+        reminder.contains("still waiting for your answer: "),
+        "{reminder}"
+    );
+    assert!(!reminder.contains("consent"), "{reminder}");
+
+    // And again only 72 hours later, as one that waits.
+    life.after(30 * 24 * 3600 + 71 * 3600);
+    life.run_with_mails(&[], &[]);
+    assert_eq!(life.carrier_since(delivered).len(), 2);
+    life.after(30 * 24 * 3600 + 72 * 3600);
+    life.run_with_mails(&[], &[]);
+    assert_eq!(life.carrier_since(delivered).len(), 4);
 }

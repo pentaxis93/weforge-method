@@ -4,17 +4,34 @@ Send the operator a proposal, as the Mayor's `escalate` tool does, from a
 caller that is not a session. This is for the lifecycle's drill and for nothing
 else: a hand sends nothing to the operator. The Mayor sends through its tool.
 
+The city's settings file, `weforge.toml` at its root, names the ping file and
+says whether silence is consent:
+
+```toml
+[autonomy]
+proposal_deadline = "72h"
+
+[channel]
+escalation_ping = "/path/to/a/ping/file"
+```
+
 ```sh
-WEFORGE_CHANNEL_ESCALATION_PING=/run/secrets/pings/mayor-escalation gc weforge-method escalate \
+gc weforge-method escalate \
   --slug <slug> --position <text> --proposal <text> \
   [--option "<label>: <trade-off>"]... [--reason <text>] \
-  [--deadline-hours <24..72> | --deadline-minutes <n>] [--deadline-reason <text>] \
+  [--deadline-hours <n> | --deadline-minutes <n>] [--deadline-reason <text>] \
   [--waits] [--city <path>]
 ```
 
-The ping file's variable is the caller's to set; it names the file that holds
-the escalation check's ping URL. The URL is read from that file, handed to
-`curl` on standard input and never printed.
+`WEFORGE_CHANNEL_ESCALATION_PING`, where set, wins over `escalation_ping`. The
+file holds the escalation check's ping URL, which is read from it, handed to
+`curl` on standard input and never printed. With no ping file the proposal is
+recorded and nothing is pinged.
+
+Silence is consent only where `proposal_deadline` is set. Without that line
+every proposal waits for the operator, what `--deadline-hours` or
+`--deadline-minutes` asks is dropped and never refused, and the watchdog passes
+none.
 
 - `--slug` is the change, as one git branch name with no `/`.
 - `--position` is where the change stands: which part, what stands, what waits.
@@ -24,8 +41,8 @@ the escalation check's ping URL. The URL is read from that file, handed to
   first `: `. The first option is the proposal, the default. Two at least,
   unless `--waits`.
 - `--reason` is why the first option is the default. Required unless `--waits`.
-- `--deadline-hours` is 24 to 72 and defaults to 72. A shorter one needs
-  `--deadline-reason`.
+- `--deadline-hours` is 24 up to the city's `proposal_deadline`, which is its
+  default. A shorter one needs `--deadline-reason`.
 - `--deadline-minutes` is below the tool's 24-hour floor and is used only by
   the operator's decision. It needs `--deadline-reason` and is refused with
   `--deadline-hours` or `--waits`.
@@ -56,12 +73,16 @@ On standard output, one line each:
 ```text
 bead: <id>
 deadline: <UTC time>|none
-delivery: delivered|queued|liaison
+delivery: delivered|queued|liaison|recorded
 ```
+
+Where the city sets no `proposal_deadline`, the second line reads
+`deadline: none (this city sets no proposal_deadline; the proposal waits for
+the operator)`.
 
 ## Exit status
 
-`0` delivered, queued or mailed to the liaison; `1` failed (the ping file, the
+`0` delivered, queued, mailed to the liaison or recorded; `1` failed (the ping file, the
 city's store or the clock), with the reason on standard error; `2` invalid
 arguments or no city. An invalid proposal creates nothing.
 

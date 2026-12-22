@@ -313,11 +313,13 @@ answers that it was, and sends nothing, since its delivery is a record on its
 bead, read before any delivery, so that none is made twice. Called without `bead`
 it sends your line alone and records nothing.
 
-A proposal carries its deadline under lazy consensus (ADR 0016): 72 hours by
-default, a setting of the city (weforge-commons' ADR 0018), and never shorter
-than 24. At the deadline silence is consent and the proposal passes, except one
-that waits on an act only a hand can do, which silence never passes. So a clock
-runs on every proposal you hold.
+Where the city sets `proposal_deadline`, a setting of its own (weforge-commons'
+ADR 0018), a proposal carries its deadline under lazy consensus (ADR 0016):
+that long, such as 72 hours, unless shortened, and never shorter than 24. At the
+deadline silence is consent and the proposal passes, except one that waits on an
+act only a hand can do, which silence never passes. Where the city sets no
+`proposal_deadline`, no proposal has a clock: each waits for the operator's
+answer and silence passes none. A proposal's Deadline section says which it is.
 
 ## What you keep
 

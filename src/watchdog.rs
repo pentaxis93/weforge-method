@@ -385,11 +385,9 @@ fn unkept(mayor: Verdict, down: &str, why: &str) -> Verdict {
 /// The dead-man's ping: success when nothing failed, else `/fail` with the
 /// reasons, one on each line.
 fn ping(env: &Env, file: Option<PathBuf>, failures: &[&str], deadline: Instant) -> i32 {
+    // A city that names no dead-man's check has none to ping, and no fault.
     let Some(file) = file else {
-        eprintln!(
-            "{PING_VARIABLE} is not set and weforge.toml sets no [watchdog] city_ping: they name the dead-man's ping file"
-        );
-        return 1;
+        return 0;
     };
     let check = Healthchecks {
         ping_file: file,
@@ -606,7 +604,7 @@ fn escalations(
         bound,
     };
     let carrier = match escalation_check(watch) {
-        Ok(carrier) => Some(carrier),
+        Ok(carrier) => carrier,
         Err(reason) => {
             reasons.push(reason);
             None
@@ -746,28 +744,22 @@ fn due(bead: &Bead, comments: &[Comment], liaison: &Liaison, now: Utc) -> bool {
     !liaison.running || sent.is_some_and(|sent| now.since(sent) >= liaison.bound)
 }
 
-/// The escalation check, when the file that holds its URL can be read; its
-/// pings keep to the conditions' time.
-fn escalation_check(watch: &Watch) -> Result<Healthchecks, String> {
+/// The escalation check, none where the city names no file for it; an error
+/// when the file that holds its URL cannot be read. Its pings keep to the
+/// conditions' time.
+fn escalation_check(watch: &Watch) -> Result<Option<Healthchecks>, String> {
     let env = watch.env;
-    let file = settings::integration(
-        env,
-        channel::PING_VARIABLE,
-        watch.settings.channel.escalation_ping.as_ref(),
-    )
-    .ok_or_else(|| {
-        format!(
-            "{} is not set: it names the escalation check's ping file",
-            channel::PING_VARIABLE
-        )
-    })?;
+    let from_file = watch.settings.channel.escalation_ping.as_ref();
+    let Some(file) = settings::integration(env, channel::PING_VARIABLE, from_file) else {
+        return Ok(None);
+    };
     read_ping_file(&file).map_err(|error| error.to_string())?;
-    Ok(Healthchecks {
+    Ok(Some(Healthchecks {
         ping_file: file,
         env: env.clone(),
         pause: carrier::PAUSE,
         deadline: Some((watch.deadline, CALL_FLOOR)),
-    })
+    }))
 }
 
 /// One escalation bead: report the operator's answers, deliver a proposal no
@@ -1002,7 +994,8 @@ fn held(bead: &Bead, comments: &[Comment]) -> bool {
 }
 
 /// The clock of an open proposal: nothing while it is held; for one that
-/// waits, a reminder every 72 hours; for the rest, one reminder from
+/// waits, as every one does where the city sets no `proposal_deadline`, a
+/// reminder every 72 hours; for the rest, one reminder from
 /// `remind_at` and, when the deadline has passed, one mail to the Mayor that
 /// it passed.
 fn run_clock(
@@ -1021,7 +1014,16 @@ fn run_clock(
     if held(bead, comments) {
         return Ok(());
     }
-    let waits = bead.meta_bool(WAITS).unwrap_or(proposal.waits);
+    // Silence passes a proposal only by the city's line, whatever an earlier
+    // send recorded on the bead.
+    let line = watch.settings.autonomy.proposal_deadline.as_ref();
+    let waits = line.is_none() || bead.meta_bool(WAITS).unwrap_or(proposal.waits);
+    let proposal = match line {
+        Some(_) => proposal,
+        None => proposal
+            .under(None)
+            .map_err(|invalid| ("reading the proposal", invalid.to_string()))?,
+    };
     let deadline = bead.meta_time(DEADLINE);
     if waits {
         let since = bead

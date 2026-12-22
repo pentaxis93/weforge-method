@@ -9,14 +9,14 @@
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::io::{self, BufRead, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use super::message::{Alert, Proposal, alert_input_schema, input_schema};
+use super::message::{Alert, DEADLINE_FIELDS, Proposal, alert_input_schema, input_schema};
 use super::{Context, PING_VARIABLE, alert, send};
 use crate::clock;
-use crate::settings;
+use crate::settings::{self, Span};
 
 type Env = HashMap<OsString, OsString>;
 
@@ -38,12 +38,50 @@ With bead and in_conversation, you record that you put the proposal to the opera
 Without bead, only your line is sent, for something worth the operator's attention that is no proposal. \
 The line is one to six lines: what is asked and why it needs the operator.";
 
-const TOOL_DESCRIPTION: &str = "Send the operator a proposal under lazy consensus: you intend to do X, and unless the operator objects by the deadline, you proceed. \
-For the three doors only: (1) a real trade-off the spec did not settle, whose wrong answer is costly to undo; \
+const DOORS: &str = "For the three doors only: (1) a real trade-off the spec did not settle, whose wrong answer is costly to undo; \
 (2) a situation the plan did not foresee that stops a change and that you cannot clear yourself; \
 (3) an act only a hand outside the city can do. \
 Not for an approval, progress, a parked build you can resume, a gate's question, or anything a briefing covers. \
 The first option is your proposal and your default. Returns the escalation bead's ID and the deadline.";
+
+/// The city's `proposal_deadline`, or `None` where the environment names no
+/// city.
+fn deadline_line(env: &Env) -> Option<Option<Span>> {
+    env.get(&OsString::from("GC_CITY"))
+        .filter(|city| !city.is_empty())
+        .map(|city| {
+            settings::load_or_report(Path::new(city))
+                .autonomy
+                .proposal_deadline
+        })
+}
+
+/// The tool's input: with no line there is no deadline, so none has a floor.
+fn schema(env: &Env) -> Value {
+    let mut schema = input_schema();
+    if !matches!(deadline_line(env), Some(Some(_)))
+        && let Some(hours) = schema["properties"]["deadline_hours"].as_object_mut()
+    {
+        hours.remove("minimum");
+    }
+    schema
+}
+
+/// The tool's description, which says that silence is consent, and when, only
+/// where the city's `proposal_deadline` is set.
+fn description(env: &Env) -> String {
+    match deadline_line(env).flatten() {
+        Some(line) => format!(
+            "Send the operator a proposal under lazy consensus: you intend to do X, and unless the operator objects by the deadline, you proceed. \
+This city sets proposal_deadline: silence is consent once {} has passed, or sooner where you shorten it with a reason, never under 24 hours. {DOORS}",
+            line.text
+        ),
+        None => format!(
+            "Send the operator a proposal: you intend to do X. \
+This city sets no proposal_deadline, so silence is not consent: every proposal waits for the operator's answer, whatever deadline you give. {DOORS}"
+        ),
+    }
+}
 
 /// Serve until the end of `input`. `env` is the session's environment:
 /// `GC_TEMPLATE` says who it is, `GC_CITY` names the city, and the ping
@@ -135,8 +173,8 @@ fn list(env: &Env) -> Value {
     if is_mayor(env) {
         json!({"tools": [{
             "name": TOOL,
-            "description": TOOL_DESCRIPTION,
-            "inputSchema": input_schema(),
+            "description": description(env),
+            "inputSchema": schema(env),
         }]})
     } else if is_liaison(env) {
         json!({"tools": [{
@@ -179,8 +217,9 @@ fn call(params: &Value, env: &Env) -> Value {
     }
 }
 
-/// What a send needs of the session's environment: the city, the ping file and
-/// the clock, or the tool error that says which is missing.
+/// What a send needs of the session's environment: the city, the clock and the
+/// ping file where one is configured, or the tool error that says which is
+/// missing.
 fn context(env: &Env) -> Result<Context, Value> {
     let non_empty = |name: &str| {
         env.get(&OsString::from(name))
@@ -193,11 +232,7 @@ fn context(env: &Env) -> Result<Context, Value> {
     let city = PathBuf::from(city);
     let settings = settings::load_or_report(&city);
     let from_file = settings.channel.escalation_ping.as_ref();
-    let Some(ping_file) = settings::integration(env, PING_VARIABLE, from_file) else {
-        return Err(tool_error(format!(
-            "{PING_VARIABLE} is not set and weforge.toml sets no [channel] escalation_ping: they name the ping file"
-        )));
-    };
+    let ping_file = settings::integration(env, PING_VARIABLE, from_file);
     let now = clock::now(env).map_err(tool_error)?;
     Ok(Context {
         city,
@@ -227,7 +262,17 @@ fn push_button(arguments: &Value, env: &Env) -> Value {
 }
 
 fn escalate(arguments: &Value, env: &Env) -> Value {
-    let proposal = match Proposal::from_tool(arguments) {
+    // In a city with no line a deadline that is asked for is dropped before it
+    // could be refused.
+    let mut arguments = arguments.clone();
+    if matches!(deadline_line(env), Some(None))
+        && let Some(object) = arguments.as_object_mut()
+    {
+        for field in DEADLINE_FIELDS {
+            object.remove(field);
+        }
+    }
+    let proposal = match Proposal::from_tool(&arguments) {
         Ok(proposal) => proposal,
         Err(invalid) => return tool_error(format!("invalid arguments: {invalid}")),
     };
@@ -247,7 +292,7 @@ fn escalate(arguments: &Value, env: &Env) -> Value {
             "text": format!(
                 "bead {}; deadline {}; {}",
                 receipt.bead,
-                deadline.as_deref().unwrap_or("none"),
+                receipt.deadline_text(),
                 receipt.delivery
             ),
         }],

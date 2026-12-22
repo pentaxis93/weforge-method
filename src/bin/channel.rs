@@ -9,7 +9,7 @@ use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
 use weforge_method::channel::message::{Choice, CommandArgs, Proposal};
-use weforge_method::channel::{Context, Delivery, PING_VARIABLE, mcp, send};
+use weforge_method::channel::{Context, PING_VARIABLE, SendError, mcp, send};
 use weforge_method::{clock, settings};
 
 const ESCALATE_LONG: &str = "\
@@ -17,23 +17,25 @@ Send a proposal to the operator, as the Mayor's `escalate` tool does, from a cal
 
 This is for the lifecycle's drill and for nothing else: a hand sends nothing to the operator. Through gc:
 
-  WEFORGE_CHANNEL_ESCALATION_PING=/run/secrets/pings/mayor-escalation gc weforge-method escalate --slug <slug> ...
+  gc weforge-method escalate --slug <slug> ...
 
-The ping file is the one WEFORGE_CHANNEL_ESCALATION_PING names, else [channel] escalation_ping in the city's weforge.toml. The ping URL is read from the file it names, handed to curl on standard input, and never printed.
+The ping file is the one WEFORGE_CHANNEL_ESCALATION_PING names, else [channel] escalation_ping in the city's weforge.toml; with neither, the proposal is recorded and nothing is pinged. The ping URL is read from the file it names, handed to curl on standard input, and never printed.
 
-The proposal's rules are the tool's: two options at least (the first is the proposal) and a reason unless --waits; a deadline of 24 to 72 hours (72 unless shortened, and shortening needs --deadline-reason); a proposal that waits has no deadline, options or reason needed. --deadline-minutes is below the tool's 24-hour floor and is used only by the operator's decision; it needs --deadline-reason and excludes --deadline-hours and --waits.
+Silence is consent only where the city's weforge.toml sets [autonomy] proposal_deadline: without it every proposal waits for the operator, and a deadline that is asked for is dropped, never refused.
+
+The proposal's rules are the tool's: two options at least (the first is the proposal) and a reason unless --waits; a deadline of the city's proposal_deadline unless shortened, to no less than 24 hours and with --deadline-reason; a proposal that waits has no deadline, options or reason needed. --deadline-minutes is below the tool's 24-hour floor and is used only by the operator's decision; it needs --deadline-reason and excludes --deadline-hours and --waits.
 
 On standard output, one line each:
 
   bead: <id>
   deadline: <UTC time> | none
-  delivery: delivered | queued | liaison
+  delivery: delivered | queued | liaison | recorded
 
-`queued` is a recorded proposal whose ping failed; the watchdog delivers it. `liaison` is a recorded proposal mailed to the running liaison, which settles it or delivers it; nothing was pinged. Asking again for the same proposal makes no second bead, mails the liaison no second time and pings nothing once it was delivered.
+`queued` is a recorded proposal whose ping failed; the watchdog delivers it. `liaison` is a recorded proposal mailed to the running liaison, which settles it or delivers it; nothing was pinged. Asking again for the same proposal makes no second bead, mails the liaison no second time and pings nothing once it was delivered. `recorded` is a proposal recorded in a city that names no ping file.
 
 Exit status:
 
-  0  delivered, queued or mailed to the liaison
+  0  delivered, queued, mailed to the liaison or recorded
   1  failed: the ping file or the city's store, or WEFORGE_NOW
   2  invalid arguments, or no city
 
@@ -83,13 +85,13 @@ struct Escalate {
     /// Why the first option is the default; required unless --waits.
     #[arg(long, value_name = "TEXT")]
     reason: Option<String>,
-    /// Hours until silence is consent, 24 to 72 (default 72).
+    /// Hours until silence is consent, 24 up to the city's proposal_deadline (its default).
     #[arg(long, value_name = "HOURS", allow_negative_numbers = true)]
     deadline_hours: Option<i64>,
     /// Minutes until silence is consent, below the 24-hour floor: by the operator's decision only.
     #[arg(long, value_name = "MINUTES", allow_negative_numbers = true)]
     deadline_minutes: Option<i64>,
-    /// Why the deadline is shortened; required with --deadline-minutes or hours below 72.
+    /// Why the deadline is shortened; required with --deadline-minutes or fewer hours than the city's proposal_deadline.
     #[arg(long, value_name = "TEXT")]
     deadline_reason: Option<String>,
     /// The proposal waits for an act only a hand outside the city can do: no deadline.
@@ -139,42 +141,43 @@ fn escalate(args: Escalate, env: HashMap<OsString, OsString>) -> u8 {
         Ok(options) => options,
         Err(message) => return fail(2, format!("invalid proposal: {message}")),
     };
+    let non_empty = |name: &str| {
+        env.get(&OsString::from(name))
+            .filter(|value| !value.is_empty())
+            .cloned()
+    };
+    let city = args
+        .city
+        .or_else(|| non_empty("GC_CITY").map(PathBuf::from));
+    // In a city with no line a deadline that is asked for is dropped before it
+    // could be refused.
+    let unclocked = city.as_deref().is_some_and(|city| {
+        settings::load_or_report(city)
+            .autonomy
+            .proposal_deadline
+            .is_none()
+    });
     let proposal = match Proposal::from_command(&CommandArgs {
         slug: args.slug,
         position: args.position,
         proposal: args.proposal,
         options,
         reason: args.reason,
-        deadline_hours: args.deadline_hours,
-        deadline_minutes: args.deadline_minutes,
-        deadline_reason: args.deadline_reason,
+        deadline_hours: args.deadline_hours.filter(|_| !unclocked),
+        deadline_minutes: args.deadline_minutes.filter(|_| !unclocked),
+        deadline_reason: args.deadline_reason.filter(|_| !unclocked),
         waits: args.waits,
     }) {
         Ok(proposal) => proposal,
         Err(invalid) => return fail(2, format!("invalid proposal: {invalid}")),
     };
 
-    let non_empty = |name: &str| {
-        env.get(&OsString::from(name))
-            .filter(|value| !value.is_empty())
-            .cloned()
-    };
-    let Some(city) = args
-        .city
-        .or_else(|| non_empty("GC_CITY").map(PathBuf::from))
-    else {
+    let Some(city) = city else {
         return fail(2, "no city: give --city or set GC_CITY");
     };
     let settings = settings::load_or_report(&city);
     let from_file = settings.channel.escalation_ping.as_ref();
-    let Some(ping_file) = settings::integration(&env, PING_VARIABLE, from_file) else {
-        return fail(
-            1,
-            format!(
-                "{PING_VARIABLE} is not set and weforge.toml sets no [channel] escalation_ping: they name the ping file"
-            ),
-        );
-    };
+    let ping_file = settings::integration(&env, PING_VARIABLE, from_file);
     let now = match clock::now(&env) {
         Ok(now) => now,
         Err(error) => return fail(1, error),
@@ -190,20 +193,13 @@ fn escalate(args: Escalate, env: HashMap<OsString, OsString>) -> u8 {
         },
     ) {
         Ok(receipt) => receipt,
+        Err(SendError::Invalid(invalid)) => {
+            return fail(2, format!("invalid proposal: {invalid}"));
+        }
         Err(error) => return fail(1, error),
     };
     println!("bead: {}", receipt.bead);
-    match receipt.deadline {
-        Some(deadline) => println!("deadline: {deadline}"),
-        None => println!("deadline: none"),
-    }
-    println!(
-        "delivery: {}",
-        match receipt.delivery {
-            Delivery::Delivered => "delivered",
-            Delivery::Queued => "queued",
-            Delivery::Liaison => "liaison",
-        }
-    );
+    println!("deadline: {}", receipt.deadline_text());
+    println!("delivery: {}", receipt.delivery);
     0
 }

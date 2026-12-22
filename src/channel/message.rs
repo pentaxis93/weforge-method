@@ -10,12 +10,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::clock::Utc;
+use crate::settings::Span;
 
 /// The most a preview line shows whole, in characters.
 const PREVIEW_LIMIT: usize = 140;
 const DEFAULT_HOURS: i64 = 72;
 const MIN_HOURS: i64 = 24;
-const MAX_HOURS: i64 = 72;
+
+/// The fields by which a caller asks for a deadline.
+pub const DEADLINE_FIELDS: [&str; 3] = ["deadline_hours", "deadline_minutes", "deadline_reason"];
 
 const FIELDS: [&str; 8] = [
     "slug",
@@ -92,6 +95,14 @@ pub struct Proposal {
     pub window: Window,
     pub deadline_reason: Option<String>,
     pub waits: bool,
+    /// The hours the caller asked for, for [`Proposal::under`]; not part of
+    /// the record.
+    #[serde(skip)]
+    pub asked_hours: Option<u32>,
+    /// It waits for the operator's answer because the city sets no
+    /// `proposal_deadline`, not for an act of a hand.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unclocked: bool,
 }
 
 /// The command's arguments, which are the tool's fields plus
@@ -152,6 +163,51 @@ impl Proposal {
         build(&object, args.deadline_minutes)
     }
 
+    /// The proposal as it stands under the city's `proposal_deadline`. With
+    /// the line, the window is its duration unless shortened, which needs a
+    /// reason. Without it, the proposal waits, whatever was asked.
+    pub fn under(&self, line: Option<&Span>) -> Result<Proposal, Invalid> {
+        let mut held = self.clone();
+        let Some(line) = line else {
+            held.unclocked = self.unclocked || !self.waits;
+            held.waits = true;
+            held.window = Window::None;
+            held.deadline_reason = None;
+            return Ok(held);
+        };
+        // Minutes are the operator's own decision, and stand.
+        if !matches!(self.window, Window::Hours(_)) {
+            return Ok(held);
+        }
+        held.window = match self.asked_hours {
+            None if line.secs % 3600 == 0 => Window::Hours((line.secs / 3600) as u32),
+            None => Window::Minutes((line.secs / 60) as u32),
+            Some(hours) => {
+                let secs = u64::from(hours) * 3600;
+                if secs > line.secs {
+                    return Err(Invalid::new(
+                        "deadline_hours",
+                        format!(
+                            "must be {MIN_HOURS} to the city's proposal_deadline, {}",
+                            line.text
+                        ),
+                    ));
+                }
+                if secs < line.secs && self.deadline_reason.is_none() {
+                    return Err(Invalid::new(
+                        "deadline_reason",
+                        format!(
+                            "is required when deadline_hours is shortened below the city's proposal_deadline, {}",
+                            line.text
+                        ),
+                    ));
+                }
+                Window::Hours(hours)
+            }
+        };
+        Ok(held)
+    }
+
     /// The escalation bead's title, which also names a repeated call as the
     /// same proposal.
     pub fn title(&self) -> String {
@@ -206,9 +262,7 @@ pub fn input_schema() -> Value {
             "deadline_hours": {
                 "type": "integer",
                 "minimum": MIN_HOURS,
-                "maximum": MAX_HOURS,
-                "default": DEFAULT_HOURS,
-                "description": "Hours until silence is consent. It is 72 unless shortened, and never shorter than 24 or longer than 72. Not given for a proposal that waits.",
+                "description": "Hours until silence is consent, where the city sets proposal_deadline: that long unless shortened, never under 24 hours nor over it. Not given for a proposal that waits. Where the city sets none, every proposal waits for the operator.",
             },
             "deadline_reason": {
                 "type": "string",
@@ -323,7 +377,9 @@ pub fn render(proposal: &Proposal, rendering: &Rendering<'_>) -> String {
 /// The same message for a reminder, whose preview says the time `left_secs`
 /// left, or that a proposal that waits still waits.
 pub fn render_reminder(proposal: &Proposal, rendering: &Rendering<'_>, left_secs: u64) -> String {
-    let line = if proposal.waits {
+    let line = if proposal.unclocked {
+        preview(proposal, "still waiting for your answer: ", "")
+    } else if proposal.waits {
         preview(proposal, "still waiting on a hand: ", "")
     } else {
         preview(
@@ -405,23 +461,15 @@ fn build(object: &Map<String, Value>, minutes: Option<i64>) -> Result<Proposal, 
                 Window::Minutes(minutes)
             }
             None => {
-                let given = hours.unwrap_or(DEFAULT_HOURS);
-                if !(MIN_HOURS..=MAX_HOURS).contains(&given) {
-                    return Err(Invalid::new(
-                        "deadline_hours",
-                        format!("must be {MIN_HOURS} to {MAX_HOURS}"),
-                    ));
-                }
-                if given != DEFAULT_HOURS && deadline_reason.is_none() {
-                    return Err(Invalid::new(
-                        "deadline_reason",
-                        format!(
-                            "is required when deadline_hours is shortened below {DEFAULT_HOURS}"
-                        ),
-                    ));
-                }
-                // In 24..=72 by the check above.
-                Window::Hours(given as u32)
+                // The most is the city's line, which `Proposal::under` holds;
+                // 72 stands until it does.
+                let given = u32::try_from(hours.unwrap_or(DEFAULT_HOURS))
+                    .ok()
+                    .filter(|hours| i64::from(*hours) >= MIN_HOURS)
+                    .ok_or_else(|| {
+                        Invalid::new("deadline_hours", format!("must be {MIN_HOURS} or more"))
+                    })?;
+                Window::Hours(given)
             }
         }
     };
@@ -435,6 +483,8 @@ fn build(object: &Map<String, Value>, minutes: Option<i64>) -> Result<Proposal, 
         window,
         deadline_reason,
         waits,
+        asked_hours: hours.and_then(|hours| u32::try_from(hours).ok()),
+        unclocked: false,
     })
 }
 
@@ -572,7 +622,9 @@ fn time_left(left_secs: u64) -> String {
 
 /// The preview's end: the deadline and the count.
 fn tail(proposal: &Proposal, rendering: &Rendering<'_>) -> String {
-    let when = if proposal.waits {
+    let when = if proposal.unclocked {
+        "waits for your answer".to_string()
+    } else if proposal.waits {
         "waits on a hand".to_string()
     } else {
         match rendering.deadline {
@@ -636,9 +688,7 @@ fn assemble(line: &str, proposal: &Proposal, rendering: &Rendering<'_>) -> Strin
 fn deadline_section(proposal: &Proposal, rendering: &Rendering<'_>) -> String {
     let mut lines = vec!["Deadline:".to_string()];
     if proposal.waits {
-        lines.push(
-            "None. This waits on a hand outside the city and never passes by silence.".to_string(),
-        );
+        lines.push("None. This waits for the operator and never passes by silence.".to_string());
         return lines.join("\n");
     }
     match rendering.deadline {

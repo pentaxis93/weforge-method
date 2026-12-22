@@ -15,8 +15,10 @@ use std::path::PathBuf;
 
 use crate::clock::Utc;
 use carrier::{Carrier, CarrierError, Healthchecks, PingFileError, read_ping_file};
-use message::{Alert, Proposal, Rendering, render};
+use message::{Alert, Invalid, Proposal, Rendering, render};
 use store::{Bead, Store, StoreError};
+
+use crate::settings;
 
 /// The variable that names the file holding the escalation check's ping URL.
 pub const PING_VARIABLE: &str = "WEFORGE_CHANNEL_ESCALATION_PING";
@@ -54,13 +56,19 @@ pub const CLOSED_BY: &str = "weforge.escalation.closed_by";
 /// The priority of an escalation whose change has no epic.
 const DEFAULT_PRIORITY: u32 = 1;
 
+/// What an answer says of the deadline where the city's settings file sets no
+/// `proposal_deadline`.
+const NO_LINE: &str =
+    "none (this city sets no proposal_deadline; the proposal waits for the operator)";
+
 /// What a send needs from outside the proposal.
 #[derive(Debug, Clone)]
 pub struct Context {
     /// The city: where `bd` runs, and the path the rendering names.
     pub city: PathBuf,
-    /// The file that holds the escalation check's ping URL.
-    pub ping_file: PathBuf,
+    /// The file that holds the escalation check's ping URL; none in a city
+    /// that configures none, where nothing is pinged.
+    pub ping_file: Option<PathBuf>,
     /// The environment of the children: the caller's own, `BEADS_ACTOR` among
     /// it.
     pub env: HashMap<OsString, OsString>,
@@ -76,6 +84,8 @@ pub enum Delivery {
     /// A liaison runs and was mailed the proposal; the channel delivered
     /// nothing, and the liaison settles it or pushes the button.
     Liaison,
+    /// The proposal is recorded, and the city names no ping file.
+    Recorded,
 }
 
 impl fmt::Display for Delivery {
@@ -84,6 +94,7 @@ impl fmt::Display for Delivery {
             Delivery::Delivered => "delivered",
             Delivery::Queued => "queued",
             Delivery::Liaison => "liaison",
+            Delivery::Recorded => "recorded",
         })
     }
 }
@@ -96,6 +107,20 @@ pub struct Receipt {
     /// When silence becomes consent; none for a proposal that waits.
     pub deadline: Option<Utc>,
     pub delivery: Delivery,
+    /// The city sets no `proposal_deadline`, so the proposal waits whatever
+    /// was asked.
+    pub no_line: bool,
+}
+
+impl Receipt {
+    /// What an answer says of the deadline.
+    pub fn deadline_text(&self) -> String {
+        match self.deadline {
+            Some(deadline) => deadline.to_string(),
+            None if self.no_line => NO_LINE.to_string(),
+            None => "none".to_string(),
+        }
+    }
 }
 
 /// Why a send failed before the proposal was recorded and delivered.
@@ -103,6 +128,8 @@ pub struct Receipt {
 pub enum SendError {
     /// The ping file is missing, unreadable or empty; nothing was created.
     PingFile(PingFileError),
+    /// The deadline asked for breaks the city's line; nothing was created.
+    Invalid(Invalid),
     /// The city's store could not be read or written.
     Store(StoreError),
 }
@@ -111,6 +138,7 @@ impl fmt::Display for SendError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             SendError::PingFile(error) => error.fmt(f),
+            SendError::Invalid(invalid) => invalid.fmt(f),
             SendError::Store(error) => write!(f, "the city's store: {error}"),
         }
     }
@@ -132,19 +160,16 @@ impl From<StoreError> for SendError {
 
 /// Send the proposal through Healthchecks, a second between its two pings.
 pub fn send(proposal: &Proposal, context: &Context) -> Result<Receipt, SendError> {
-    let carrier = Healthchecks {
-        ping_file: context.ping_file.clone(),
-        env: context.env.clone(),
-        pause: carrier::PAUSE,
-        deadline: None,
-    };
-    send_with(proposal, context, &carrier)
+    send_with(proposal, context, &healthchecks(context))
 }
 
 /// Send the proposal through `carrier`, in four steps, reporting the first
 /// that fails:
 ///
-/// 1. The ping file is read; a fault here creates nothing.
+/// 1. The city's `proposal_deadline` holds the proposal ([`Proposal::under`]):
+///    without the line it waits, and a deadline that breaks the line creates
+///    nothing. The ping file, where there is one, is then read; a fault here
+///    creates nothing.
 /// 2. The bead: the open escalation of this proposal is reused, else one is
 ///    created, and the metadata not yet set is set.
 /// 3. The liaison, unless the bead says it was pinged or already mailed: when
@@ -154,13 +179,20 @@ pub fn send(proposal: &Proposal, context: &Context) -> Result<Receipt, SendError
 /// 4. The carrier, unless the bead, read again just before, says it was
 ///    pinged meanwhile; on success the record (`pinged_at`, `delivered_by`) is
 ///    set. A ping that fails leaves the bead
-///    and the receipt `queued`.
+///    and the receipt `queued`. With no ping file nothing is pinged, and the
+///    receipt is `recorded`.
 pub fn send_with(
     proposal: &Proposal,
     context: &Context,
     carrier: &dyn Carrier,
 ) -> Result<Receipt, SendError> {
-    read_ping_file(&context.ping_file)?;
+    let line = settings::load_or_report(&context.city)
+        .autonomy
+        .proposal_deadline;
+    let proposal = &proposal.under(line.as_ref()).map_err(SendError::Invalid)?;
+    if let Some(file) = &context.ping_file {
+        read_ping_file(file)?;
+    }
 
     let store = Store::new(&context.city, &context.env);
     let title = proposal.title();
@@ -221,6 +253,7 @@ pub fn send_with(
         bead: id.clone(),
         deadline,
         delivery,
+        no_line: line.is_none(),
     };
     if held.metadata.contains_key(PINGED_AT) {
         return Ok(receipt(Delivery::Delivered));
@@ -257,6 +290,9 @@ pub fn send_with(
         .any(|bead| bead.id == id && bead.metadata.contains_key(PINGED_AT));
     if delivered {
         return Ok(receipt(Delivery::Delivered));
+    }
+    if context.ping_file.is_none() {
+        return Ok(receipt(Delivery::Recorded));
     }
     match carrier.send(&message) {
         Ok(()) => {
@@ -303,6 +339,8 @@ impl fmt::Display for AlertOutcome {
 pub enum AlertError {
     /// The ping file is missing, unreadable or empty; nothing was sent.
     PingFile(PingFileError),
+    /// The city names no ping file; nothing was sent.
+    NoPingFile,
     /// The city's store could not be read or written.
     Store(StoreError),
     /// The ID is not that of an open escalation bead.
@@ -317,6 +355,10 @@ impl fmt::Display for AlertError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             AlertError::PingFile(error) => error.fmt(f),
+            AlertError::NoPingFile => write!(
+                f,
+                "{PING_VARIABLE} is not set and weforge.toml sets no [channel] escalation_ping: there is no ping file to send through"
+            ),
             AlertError::Store(error) => write!(f, "the city's store: {error}"),
             AlertError::NotAnEscalation(id) => {
                 write!(f, "{id} is not an open escalation bead")
@@ -344,15 +386,20 @@ impl From<StoreError> for AlertError {
     }
 }
 
-/// The liaison's button, through Healthchecks.
-pub fn alert(alert: &Alert, context: &Context) -> Result<AlertOutcome, AlertError> {
-    let carrier = Healthchecks {
-        ping_file: context.ping_file.clone(),
+/// Healthchecks through the context's ping file. A context with none sends
+/// nothing, so its carrier is never used.
+fn healthchecks(context: &Context) -> Healthchecks {
+    Healthchecks {
+        ping_file: context.ping_file.clone().unwrap_or_default(),
         env: context.env.clone(),
         pause: carrier::PAUSE,
         deadline: None,
-    };
-    alert_with(alert, context, &carrier)
+    }
+}
+
+/// The liaison's button, through Healthchecks.
+pub fn alert(alert: &Alert, context: &Context) -> Result<AlertOutcome, AlertError> {
+    alert_with(alert, context, &healthchecks(context))
 }
 
 /// Push the button through `carrier`.
@@ -370,8 +417,9 @@ pub fn alert_with(
     context: &Context,
     carrier: &dyn Carrier,
 ) -> Result<AlertOutcome, AlertError> {
+    let ping_file = || context.ping_file.as_ref().ok_or(AlertError::NoPingFile);
     let Some(id) = &alert.bead else {
-        read_ping_file(&context.ping_file)?;
+        read_ping_file(ping_file()?)?;
         carrier
             .send(&alert.message(None))
             .map_err(AlertError::Carrier)?;
@@ -388,7 +436,7 @@ pub fn alert_with(
         return Ok(AlertOutcome::InConversation);
     }
 
-    read_ping_file(&context.ping_file)?;
+    read_ping_file(ping_file()?)?;
     // The first read may be a while old: the watchdog or `escalate` may have
     // delivered since. Read again, and send only when it still holds no
     // `pinged_at`.

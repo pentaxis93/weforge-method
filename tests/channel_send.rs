@@ -546,7 +546,7 @@ impl Carrier for Silent {
 fn context(city: &Path, ping_file: &Path) -> Context {
     Context {
         city: city.to_path_buf(),
-        ping_file: ping_file.to_path_buf(),
+        ping_file: Some(ping_file.to_path_buf()),
         env: HashMap::from([(os("PATH"), std::env::var_os("PATH").unwrap_or_default())]),
         now: now(),
     }
@@ -585,6 +585,7 @@ fn a_delivery_reads_as_a_word() {
     assert_eq!(Delivery::Delivered.to_string(), "delivered");
     assert_eq!(Delivery::Queued.to_string(), "queued");
     assert_eq!(Delivery::Liaison.to_string(), "liaison");
+    assert_eq!(Delivery::Recorded.to_string(), "recorded");
 }
 
 // The send, against a real store and a stub endpoint.
@@ -601,8 +602,10 @@ impl Fixture {
         let dir = TempDir::new().unwrap();
         let stub = StubEndpoint::new();
         let ping_file = stub.ping_file(dir.path(), SECRET);
+        let city = RealCity::new();
+        deadline_line(&city.path, "72h");
         Fixture {
-            city: RealCity::new(),
+            city,
             stub,
             _dir: dir,
             ping_file,
@@ -612,7 +615,7 @@ impl Fixture {
     fn ctx(&self) -> Context {
         Context {
             city: self.city.path.clone(),
-            ping_file: self.ping_file.clone(),
+            ping_file: Some(self.ping_file.clone()),
             env: self.city.env.clone(),
             now: now(),
         }
@@ -870,7 +873,7 @@ fn a_missing_or_empty_ping_file_fails_the_send_and_creates_no_bead() {
     let absent = dir.path().join("absent");
 
     let mut context = fixture.ctx();
-    context.ping_file = absent.clone();
+    context.ping_file = Some(absent.clone());
     let error = send_with(&proposal(), &context, &fixture.carrier()).unwrap_err();
     assert!(matches!(error, SendError::PingFile(_)), "{error:?}");
     assert!(error.to_string().contains(&absent.display().to_string()));
@@ -878,7 +881,7 @@ fn a_missing_or_empty_ping_file_fails_the_send_and_creates_no_bead() {
 
     let empty = dir.path().join("empty");
     write(&empty, "");
-    context.ping_file = empty.clone();
+    context.ping_file = Some(empty.clone());
     let error = send_with(&proposal(), &context, &fixture.carrier()).unwrap_err();
     assert!(error.to_string().contains(&empty.display().to_string()));
     assert!(fixture.store().open_escalations().unwrap().is_empty());
@@ -1245,4 +1248,129 @@ fn the_mail_names_the_change_by_slug_and_carries_no_bead_id() {
         assert!(!arg.contains(&receipt.bead), "the bead ID is in {arg}");
         assert!(!arg.contains(SECRET), "the ping URL is in {arg}");
     }
+}
+
+/// The city's settings file sets `proposal_deadline`.
+fn deadline_line(city: &Path, deadline: &str) {
+    write(
+        &city.join("weforge.toml"),
+        &format!("[autonomy]\nproposal_deadline = \"{deadline}\"\n"),
+    );
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn without_the_line_every_proposal_waits_and_says_so() {
+    let fixture = Fixture::new();
+    fs::remove_file(fixture.city.path.join("weforge.toml")).unwrap();
+    let asked = Proposal::from_tool(&serde_json::json!({
+        "slug": "mayor-channel",
+        "position": "Part 1b is built.",
+        "proposal": "Merge it.",
+        "options": [
+            {"label": "Merge now", "tradeoff": "Unblocks."},
+            {"label": "Wait", "tradeoff": "Costs a day."},
+        ],
+        "reason": "The review found nothing open.",
+        "deadline_hours": 24,
+        "deadline_reason": "The next part waits on it.",
+    }))
+    .unwrap();
+    let receipt = fixture.send(&asked).unwrap();
+    assert_eq!(receipt.deadline, None);
+    assert!(receipt.no_line);
+    assert!(
+        receipt.deadline_text().contains("no proposal_deadline"),
+        "{}",
+        receipt.deadline_text()
+    );
+    let bead = &fixture.store().open_escalations().unwrap()[0];
+    assert_eq!(bead.meta_bool("weforge.escalation.waits"), Some(true));
+    assert!(!bead.metadata.contains_key("weforge.escalation.deadline"));
+    assert!(!bead.metadata.contains_key("weforge.escalation.remind_at"));
+    assert!(
+        !bead.description.contains("consent"),
+        "{}",
+        bead.description
+    );
+    assert!(
+        bead.description.contains("waits for the operator"),
+        "{}",
+        bead.description
+    );
+    let preview = bead.description.lines().next().unwrap();
+    assert!(preview.contains("waits for your answer"), "{preview}");
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn with_the_line_the_deadline_is_the_line_s() {
+    let fixture = Fixture::new();
+    deadline_line(&fixture.city.path, "48h");
+    let receipt = fixture.send(&proposal()).unwrap();
+    assert_eq!(receipt.deadline, Some(now().plus(48 * 3600)));
+    assert!(!receipt.no_line);
+    let bead = &fixture.store().open_escalations().unwrap()[0];
+    assert_eq!(
+        bead.meta_time("weforge.escalation.remind_at"),
+        Some(now().plus(32 * 3600))
+    );
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn the_mayor_shortens_to_no_less_than_24_hours() {
+    let fixture = Fixture::new();
+    let shortened = |hours: i64| {
+        Proposal::from_tool(&serde_json::json!({
+            "slug": "mayor-channel",
+            "position": "Part 1b is built.",
+            "proposal": "Merge it.",
+            "options": [
+                {"label": "Merge now", "tradeoff": "Unblocks."},
+                {"label": "Wait", "tradeoff": "Costs a day."},
+            ],
+            "reason": "The review found nothing open.",
+            "deadline_hours": hours,
+            "deadline_reason": "The next part waits on it.",
+        }))
+    };
+    assert!(shortened(23).is_err());
+    let receipt = fixture.send(&shortened(24).unwrap()).unwrap();
+    assert_eq!(receipt.deadline, Some(now().plus(24 * 3600)));
+    let longer = fixture.send(&shortened(73).unwrap()).unwrap_err();
+    assert!(matches!(longer, SendError::Invalid(_)), "{longer:?}");
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn with_no_ping_file_a_proposal_is_recorded_and_nothing_pings() {
+    let fixture = Fixture::new();
+    let context = Context {
+        ping_file: None,
+        ..fixture.ctx()
+    };
+    let receipt = send(&proposal(), &context).unwrap();
+    assert_eq!(receipt.delivery, Delivery::Recorded);
+    let bead = &fixture.store().open_escalations().unwrap()[0];
+    assert!(!bead.metadata.contains_key("weforge.escalation.pinged_at"));
+    assert!(fixture.stub.requests().is_empty());
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_variable_naming_a_deadline_changes_nothing() {
+    let fixture = Fixture::new();
+    fs::remove_file(fixture.city.path.join("weforge.toml")).unwrap();
+    let mut context = fixture.ctx();
+    for name in [
+        "WEFORGE_AUTONOMY_PROPOSAL_DEADLINE",
+        "WEFORGE_CHANNEL_PROPOSAL_DEADLINE",
+        "proposal_deadline",
+    ] {
+        context.env.insert(os(name), os("72h"));
+    }
+    let receipt = send(&proposal(), &context).unwrap();
+    assert_eq!(receipt.deadline, None);
+    assert!(receipt.no_line);
 }

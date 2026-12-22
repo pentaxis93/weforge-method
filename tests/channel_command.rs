@@ -145,7 +145,10 @@ fn the_launcher_runs_the_program_by_name() {
 const HELP_SAYS: &[&str] = &[
     "lifecycle's drill",
     "a hand sends nothing to the operator",
-    "WEFORGE_CHANNEL_ESCALATION_PING=/run/secrets/pings/mayor-escalation gc weforge-method escalate",
+    "gc weforge-method escalate",
+    "escalation_ping",
+    "weforge.toml",
+    "recorded",
     "--deadline-minutes",
     "24-hour floor",
     "operator's decision",
@@ -197,9 +200,15 @@ fn the_commands_help_md_says_the_same() {
 
 #[test]
 fn arguments_that_break_a_rule_exit_2_naming_the_field() {
-    let caller = Caller::bare()
-        .with("GC_CITY", "/nonexistent/city")
-        .with(PING, "/nonexistent/ping");
+    let caller = Caller::bare().with(PING, "/nonexistent/ping");
+    // A city that sets the deadline's line, which some rules are held by.
+    let city = caller.dir.path().display().to_string();
+    fs::write(
+        caller.dir.path().join("weforge.toml"),
+        "[autonomy]\nproposal_deadline = \"72h\"\n",
+    )
+    .unwrap();
+    let caller = caller.with("GC_CITY", city);
     let cases: Vec<(Vec<&str>, &str)> = vec![
         (
             plus(
@@ -318,14 +327,21 @@ fn no_city_exits_2() {
 }
 
 #[test]
-fn an_unset_ping_variable_exits_1_naming_it() {
-    let caller = Caller::bare().with("GC_CITY", "/nonexistent/city");
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn with_no_ping_file_a_proposal_is_recorded_and_nothing_pings() {
+    let city = RealCity::new();
+    let caller = Caller::bare()
+        .with("GC_CITY", city.path.display().to_string())
+        .with(PING, "")
+        .with("WEFORGE_NOW", NOW);
     let output = caller.run(&proposal());
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert!(stderr(&output).contains(PING), "{}", stderr(&output));
-    assert!(stdout(&output).is_empty());
-    let output = caller.with(PING, "").run(&proposal());
-    assert_eq!(output.status.code(), Some(1), "an empty value is unset");
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    assert_eq!(
+        lines[1],
+        "deadline: none (this city sets no proposal_deadline; the proposal waits for the operator)"
+    );
+    assert_eq!(lines[2], "delivery: recorded");
 }
 
 #[test]
@@ -385,6 +401,11 @@ struct Sending {
 impl Sending {
     fn new() -> Sending {
         let city = RealCity::new();
+        fs::write(
+            city.path.join("weforge.toml"),
+            "[autonomy]\nproposal_deadline = \"72h\"\n",
+        )
+        .unwrap();
         let stub = StubEndpoint::new();
         let dir = TempDir::new().unwrap();
         let ping_file = stub.ping_file(dir.path(), SECRET);
@@ -593,4 +614,42 @@ fn the_settings_file_alone_names_the_ping_file() {
         "{}",
         stderr(&output)
     );
+}
+
+#[test]
+fn the_help_names_no_path_of_a_machine() {
+    let help =
+        fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("commands/escalate/help.md"))
+            .unwrap();
+    assert!(help.contains("escalation_ping"), "{help}");
+    assert!(!help.contains("/run/"), "{help}");
+    let output = Caller::bare().run(&["--help"]);
+    assert!(!stdout(&output).join("\n").contains("/run/"));
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn without_the_line_a_deadline_asked_for_is_dropped_and_refuses_nothing() {
+    for asked in [
+        &["--deadline-hours", "12"][..],
+        &["--deadline-minutes", "0"][..],
+        &["--deadline-hours", "48", "--deadline-minutes", "5"][..],
+        &["--waits", "--deadline-hours", "72"][..],
+    ] {
+        let city = RealCity::new();
+        let caller = Caller::bare()
+            .with("GC_CITY", city.path.display().to_string())
+            .with("WEFORGE_NOW", NOW);
+        let output = caller.run(&plus(&proposal(), asked));
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{asked:?}: {}",
+            stderr(&output)
+        );
+        assert!(
+            stdout(&output)[1].contains("no proposal_deadline"),
+            "{asked:?}"
+        );
+    }
 }

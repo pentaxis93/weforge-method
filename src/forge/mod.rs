@@ -245,8 +245,9 @@ pub fn duration(text: &str) -> Result<Duration> {
         .map_or_else(|| failed(format!("invalid duration: {text}")), Ok)
 }
 
-/// `state`, and with `wait`, read again while `ci` is `pending` and the time
-/// has not passed. The answer is the last reading's.
+/// `state`, and with `wait`, read again while the proposal is neither merged
+/// nor archived, `ci` is `pending` and the time has not passed. The answer is
+/// the last reading's.
 pub fn state_waiting(
     adapter: &dyn Adapter,
     id: &str,
@@ -259,7 +260,9 @@ pub fn state_waiting(
         let left = wait.map_or(Duration::ZERO, |wait| {
             wait.saturating_sub(started.elapsed())
         });
-        if state["ci"] != "pending" || left.is_zero() {
+        // No merge is left for the checks of an ended proposal to gate.
+        let ended = matches!(state["status"].as_str(), Some("merged" | "archived"));
+        if ended || state["ci"] != "pending" || left.is_zero() {
             return Ok(state);
         }
         thread::sleep(POLL.min(left));

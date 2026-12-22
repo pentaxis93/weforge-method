@@ -41,12 +41,13 @@ command, before deciding whether another attempt is eligible:
   and attempt record. Do not retry within the same resume, even when the
   earlier session might have died before executing the merge.
 
-If no attempt marker is present, confirm with `weforge-forge state <id> --wait`,
-given at least 360 seconds as a command, that the proposal still names the
-tested head and CI is `pass` or `none`. A matching
-already merged proposal goes directly to the success path without another
-merge. Missing proposal evidence, changed content, a mismatched head, pending
-or failed CI, or a state error goes to the park handler.
+If no attempt marker is present, read `weforge-forge state <id> --wait`, given
+at least 360 seconds as a command. If it confirms `merged`, a nonempty
+`merged_commit` and the tested proposal head, go directly to the success path
+without another merge; a merged proposal's `ci` is not read. Otherwise confirm
+that the proposal still names the tested head and CI is `pass` or `none`.
+Missing proposal evidence, changed content, a mismatched head, pending or
+failed CI, or a state error goes to the park handler.
 Checks from the project's `AGENTS.md` `Checks:` line must pass on the exact
 final tree; if it changed since `push`, run them again and require current
 review before proceeding. Run each in the foreground and keep your turn

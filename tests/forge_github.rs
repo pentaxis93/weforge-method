@@ -1590,6 +1590,28 @@ fn wait_reports_pending_when_the_duration_passes() {
 }
 
 #[test]
+fn wait_does_not_wait_on_a_merged_or_closed_pull_request() {
+    for name in ["pull-merged.json", "pull-closed.json"] {
+        let mut world = Real::new();
+        let (_, head) = world.proposed();
+        let mut pull = pull_of(name, &head);
+        if name == "pull-merged.json" {
+            world.git(&world.work, &["merge", "-q", "--squash", &head]);
+            world.git(&world.work, &["commit", "-q", "-m", "squash"]);
+            world.publish("refs/heads/main");
+            pull["merge_commit_sha"] = json!(world.head());
+        }
+        let mut running = reading(pull.clone());
+        running.runs = runs(&[run_of(1, "in_progress", None, UPDATED)]);
+        world.reading(&running);
+        // What a second reading would find, were one made.
+        world.reading(&reading(pull));
+        assert_eq!(world.f.ok(&["state", "5", "--wait=30s"])["ci"], "pending");
+        assert_eq!(readings(&world), 1, "{name}");
+    }
+}
+
+#[test]
 fn a_bare_wait_is_not_read_as_a_duration() {
     let mut world = Real::new();
     let (_, head) = world.proposed();

@@ -1378,7 +1378,9 @@ after that move).
 
 Babbie gets no App: its sessions have root there, and it goes away. The main city
 gets its App on the machine it moves to, and the first credentials end with
-Babbie. This task is that move's to schedule.
+Babbie. This task is that move's to schedule: Step 1 is deployed with the new
+machine, before the city starts there; Steps 2 and 3 follow its first boot; and
+Step 4 waits on Step 3 alone.
 
 - [ ] **Step 1: the module.** In weforge-infra, a hand switches Task 3a.2's
   module on for the city's new machine, serving the city's account. The branch

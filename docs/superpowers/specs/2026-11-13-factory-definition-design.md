@@ -1391,8 +1391,8 @@ Superpowers plugin comes before part 1.
 5. *weforge-infra.* An input of its own for the definition, for hosted machines;
    the word in its instructions. A hand.
 6. *weforge-commons.* The five records accepted, each "Amended by" line on
-   the records they amend, and a line on ADRs 0017 and 0019 that names the
-   record which carried out their consequences; CONTRIBUTING kept for
+   the records they amend, and a line on ADR 0017 that names the
+   record which carried out its consequences; CONTRIBUTING kept for
    WeForge's own arrangements and pointed at the skill for the loop, with the
    deploy phase gone; the word in CONTRIBUTING, `AGENTS.md` and the README;
    the README's index. A hand. It follows part 1, whose skill it points to.

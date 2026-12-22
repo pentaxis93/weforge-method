@@ -291,7 +291,8 @@ from the one reader of `release.toml`. Babbie's city has no installed factory an
 never shows that row; its programs show in Babbie's own line, by the pin. The
 row is proved in a test. It is read live on a hosted city after that city's first
 upgrade to a commit that holds this part, `factory-definition`'s Task 21.2 or a
-later one, and the first private city's job waits for none of it. Its plan settles
+later one that the Mayor asks its owner for when that task's commit was older. The
+first private city's job waits for none of it. Its plan settles
 first how the block
 orders and shortens its lines when many merges wait. A commit its rig does not
 hold is `unknown`, as the spec has it, and so is one of a repository that has no

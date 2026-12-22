@@ -947,7 +947,10 @@ on Babbie among it, which reaches a session on Babbie through the pack's prompts
 and nowhere else. So this city holds those rules in its own files first (part
 22), and the delivery's task reads that both kinds of hand still get them. That
 delivery is a task of its own, labelled `deploy`, which part 22 blocks. A delivery
-that brings parts 5 and 6 at once waits on parts 18, 19 and 22 together.
+that brings parts 5 and 6 at once waits on parts 18, 19 and 22 together. Part 19
+can merge at any time, so it rides an earlier restart of Babbie and is live before
+part 5 comes. Should no restart have come between, the candidate's reading above
+shows the same, and the Mayor says whether it is enough.
 
 ## Parts, in order
 
@@ -2736,18 +2739,22 @@ At the end list the account's home again: it is the first listing but for what t
 harnesses keep of their own sessions, and every path in it that the factory placed
 is an entry of the manifest. Name anything else. That a fresh account holds the
 manifest's entries alone is the account check's to show, in its virtual machine.
-Then start the private city again, and read that it answers and its sessions are
-back.
+No process of a scratch city is left (`pgrep -u` read against the first list), and
+nothing of one under `/tmp` or the account's runtime directory. Then start the
+private city again, and read that it answers and its sessions are back.
 
 #### Task 21.2: an upgrade at its owner's command
 
 After the job, choose a later merge to weforge-method's `main` that changes a
 program and the route. Where none also changes Gas City or the unit, a second
-upgrade is read when one does, for the supervisor's restart alone. Its owner, in their conversation with that city, asks for the upgrade
+upgrade is read when one does, for the supervisor's restart alone: the unit is
+back, `gc supervisor status` answers, and the sessions are the same processes. The
+part stays open for it. Its owner, in their conversation with that city, asks for the upgrade
 to that commit, and the city's Mayor runs `gc weforge-method upgrade
 <reference>`, the commit at the factory's address on WeForge's seed. Where the
 machine cannot build it within its bounds, an administrator copies the built
-factory there first. That is recorded as an administrator's act, and the measure
+factory there first and the Mayor runs the command with that store path, which
+skips the build. That is recorded as an administrator's act, and the measure
 below is then not met until an upgrade has needed none. Read: the revision before, from the installed
 `release.toml`; the run's lines to `switched:`; the route audit opened where the
 route changed; the revision after, which is the commit asked for; that the
@@ -3024,11 +3031,8 @@ re-cut on 2026-12-22 with the other plans it touches, and eight of its findings
 were on this one. Taken: part 10 cut to one input that nothing but a hosted
 machine reads; the scratch cities run with the private city stopped; what an
 upgrade must hold to prove its measure; part 22's proof against the pack that
-lacks the rule; the gate of a delivery that holds both parts; and the texts that
-still spoke of the light install and of ADR 0019. Declined: that part 19 be live
-in a restart before the one that brings part 5. The named package and the pack's
-new default arrive in one system, and the delivery reads that candidate before it
-is activated (The order). Declined too: taking the seed's address and the table
+lacks the rule; the gates of a delivery, with part 19 live before part 5 comes; and
+the texts that still spoke of the light install and of ADR 0019. Declined: taking the seed's address and the table
 of beads out, which this plan has carried since it was written.
 
 One outside review, by a fresh reader given the spec, this plan, its build

@@ -26,8 +26,8 @@
 # escalation_ping = "/path/to/a/ping/file"
 
 # [wake]
-# How long a charged hand may be quiet, mail may stay unread and a wait may
-# name nothing that can be checked before the Mayor is told.
+# How long, before the Mayor is told, a charged hand may be quiet, mail may lie
+# at an address no session reads, and a wait may name nothing to check.
 # quiet = "15m"
 # The file holding a read key of the checks service, so that a check that is
 # down is told to the Mayor.

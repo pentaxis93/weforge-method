@@ -66,9 +66,10 @@ printed while the later steps still run:
    stopped on a failure, had a step fail, or left the hand's beads, its
    worktree's directory, its branch or its forge branch in place; and when the
    child could not start it. The mail names the hand, which of these it was,
-   the log and the command that finishes the close, with its `--repo`,
-   `--proposal` or `--discard`, and none of the run's lines. A mail that cannot
-   be sent is said in the log. A run that is killed
+   the log and the command that finishes the close, with its `--repo` (which
+   the close resolves at its start where it has a `..`), `--proposal` or
+   `--discard`, quoted for a shell, and none of the run's lines. A mail that
+   cannot be sent is said in the log. A run that is killed
    mails nothing: what it leaves is for the sweep, which the `left-behind`
    doctor check reads.
 3. Release the hand's beads, once the session is closed or gone. When the

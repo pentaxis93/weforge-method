@@ -8,6 +8,7 @@ mod support;
 
 use std::collections::HashMap;
 use std::fs;
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -1310,12 +1311,17 @@ fn report(how: &str) -> (String, String) {
 
 /// [`report`] of a close that was given `flags`.
 fn report_with(how: &str, flags: &str) -> (String, String) {
+    report_of("rig", ALIAS, how, flags)
+}
+
+/// [`report_with`] of the hand `alias` of `target`.
+fn report_of(target: &str, alias: &str, how: &str, flags: &str) -> (String, String) {
     (
-        format!("close hand rig {SLUG} did not finish"),
+        format!("close hand {target} {SLUG} did not finish"),
         format!(
-            "The close that {ALIAS} ran on itself {how}. Its lines are in \
+            "The close that {alias} ran on itself {how}. Its lines are in \
              .gc/runtime/packs/weforge-method/close-hand-{SLUG}.log under the city. \
-             Finish it from the city with `gc weforge-method close hand rig {SLUG}{flags}`."
+             Finish it from the city with `gc weforge-method close hand {target} {SLUG}{flags}`."
         ),
     )
 }
@@ -2264,4 +2270,174 @@ fn a_rebased_or_squashed_branch_is_proven_by_its_proposal() {
     line_at(&lines, &format!("removed: branch {SLUG}"));
     line_at(&lines, &format!("removed: forge-branch {SLUG}"));
     assert_eq!(f.branches(), ["main"]);
+}
+
+fn the_mayor_s_command_is_quoted_for_a_shell() {
+    let mut f = Fixture::merged();
+    f.rigs();
+    f.default_branch();
+    f.open_session();
+    f.rigs();
+    f.default_branch();
+    f.open_session();
+    f.gc(&["session", "close", ALIAS], "the city is down", 1);
+    f.quiet_watch();
+    f.forge_tail();
+    f.mail_mayor(0);
+    as_the_session(&mut f);
+
+    // The branch is merged, so the proposal is never read.
+    let output = f.run_in(
+        &f.worktree.clone(),
+        &["hand", "rig", SLUG, "--proposal", "it's; $1"],
+    );
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    wait_for_end(lines.last().unwrap().strip_prefix("detached: ").unwrap());
+    assert_eq!(
+        f.mails(),
+        [report_with(
+            "had a step fail and left the beads",
+            r" --proposal 'it'\''s; $1'"
+        )]
+    );
+}
+
+#[test]
+fn a_city_hand_s_relative_repo_is_resolved_before_its_worktree_goes() {
+    let mut f = Fixture::merged();
+    git(
+        &f.repo,
+        &["worktree", "remove", f.worktree.to_str().unwrap()],
+    );
+    let worktrees = f.city.join(".gc/worktrees");
+    fs::create_dir_all(&worktrees).unwrap();
+    let worktree = worktrees.join(format!("weforge-method.{SLUG}"));
+    git(
+        &f.repo,
+        &["worktree", "add", "-q", worktree.to_str().unwrap(), SLUG],
+    );
+    let alias = format!("weforge-method.{SLUG}");
+    let open = json!({"ok": true, "schema_version": "1", "summary": {}, "filters": {},
+        "sessions": [{"id": "s-1", "alias": alias, "closed": false,
+            "work_dir": worktree.display().to_string()}]})
+    .to_string();
+    let list = ["session", "list", "--json", "--state", "all"];
+    // The parent, then the run it hands on.
+    f.default_branch();
+    f.gc(&list, &open, 0);
+    f.default_branch();
+    f.gc(&list, &open, 0);
+    f.gc(&["session", "close", &alias], "the city is down", 1);
+    f.quiet_watch();
+    f.forge_tail();
+    f.mail_mayor(0);
+    f.env.insert("GC_ALIAS".into(), alias.clone());
+    f.env.insert("GC_SESSION_ID".into(), "s-1".into());
+
+    // Through the directory the close removes.
+    let output = f.run_in(
+        &worktree,
+        &["hand", "city", SLUG, "--repo", "../../../../repo"],
+    );
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    wait_for_end(lines.last().unwrap().strip_prefix("detached: ").unwrap());
+    let repo = f.repo_arg();
+    assert_eq!(
+        f.mails(),
+        [report_of(
+            "city",
+            &alias,
+            "had a step fail and left the beads",
+            &format!(" --repo {repo}")
+        )]
+    );
+    assert!(!worktree.exists());
+    assert_eq!(f.branches(), ["main"]);
+}
+
+#[test]
+fn a_run_that_cannot_start_mails_without_the_start_lock() {
+    let mut f = Fixture::merged();
+    fs::write(f.city.join("capacity.toml"), KIND_TABLE).unwrap();
+    f.rigs();
+    f.default_branch();
+    f.open_session();
+    f.mail_mayor(0);
+    as_the_session(&mut f);
+    // A copy of the program, removed while it runs, so that it cannot be run
+    // again; made by another process, so that no child of this one holds it
+    // open for writing.
+    let copies = f.h.root.path().join("copy");
+    fs::create_dir(&copies).unwrap();
+    let program = copies.join("weforge-close");
+    assert!(
+        Command::new("cp")
+            .arg(env!("CARGO_BIN_EXE_weforge-close"))
+            .arg(&program)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let path = format!(
+        "{}:{}:{}",
+        f.h.bin.display(),
+        copies.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    f.env.insert("PATH".into(), path);
+    let slow = |f: &mut Fixture, word: &str, secs: u64| {
+        let (_, answers) = f
+            .answers
+            .iter_mut()
+            .find(|(key, _)| key.contains(word))
+            .unwrap();
+        answers[0]["sleep_secs"] = json!(secs);
+    };
+    slow(&mut f, "\"rig\",\"list\"", 2);
+    slow(&mut f, "\"mail\"", 8);
+    let lock = f
+        .city
+        .join("state/hand-sessions/rig/weforge-method.x/session.lock");
+
+    let output = thread::scope(|scope| {
+        let close = scope.spawn(|| f.run_in(&f.worktree.clone(), &["hand", "rig", SLUG]));
+        let start = Instant::now();
+        while f.calls().is_empty() {
+            assert!(start.elapsed() < Duration::from_secs(20), "no call");
+            thread::sleep(Duration::from_millis(20));
+        }
+        fs::remove_file(&program).unwrap();
+        close.join().unwrap()
+    });
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    let child = lines.last().unwrap().strip_prefix("detached: ").unwrap();
+    let start = Instant::now();
+    while f.mails().is_empty() {
+        assert!(start.elapsed() < Duration::from_secs(20), "no mail");
+        thread::sleep(Duration::from_millis(50));
+    }
+
+    // While the mail is under way, the lock is free.
+    let file = fs::File::open(&lock).unwrap();
+    // SAFETY: the file owns the descriptor for the call.
+    let taken = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
+    assert_eq!(taken, 0, "the start lock is held while the mail is sent");
+    drop(file);
+    wait_for_end(child);
+    assert_eq!(
+        f.mails(),
+        [report("could not start the run that does its steps")]
+    );
+    let log = fs::read_to_string(
+        f.city
+            .join(".gc/runtime/packs/weforge-method/close-hand-x.log"),
+    )
+    .unwrap();
+    assert!(log.contains("close hand: "), "{log}");
+    assert!(f.worktree.exists());
 }

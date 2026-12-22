@@ -10,6 +10,9 @@
 # this, every proposal waits for you.
 # proposal_deadline = "72h"
 # These scopes' stores are published to their forge; without this, none is.
+# This publishes the whole of each named scope, every bead and every comment in
+# it, to the forge's seeds, where others can copy it. Name no scope that holds
+# anything private, such as a private rig's.
 # publish_stores = ["<scope>"]
 
 # [watchdog]

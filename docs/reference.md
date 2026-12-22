@@ -618,12 +618,16 @@ alerts the operator before the liaison could act, and a value the watchdog
 cannot read fails its third condition by naming the variable, with the bound
 then `15m`.
 
-A city configures the pack in `city.toml` and uses its migration command:
+A city configures the pack in `city.toml` and its settings file, and uses its
+migration command:
 
-- Set the comma-separated scopes allowed to publish with `WEFORGE_BRIDGE_PUSH`
-  through `[[orders.overrides]]` with `name = "bridge"` and
-  `[orders.overrides.env]`. Only the scopes it names publish to the forge;
-  every scope still publishes to its hub.
+- Name the scopes to publish to the forge in `weforge.toml` at the city's root,
+  as `publish_stores = ["<scope>"]` under `[autonomy]`. Turning it on publishes
+  the whole of each named scope, every bead and every comment in it, to the
+  forge's seeds, where others can copy it and where it cannot be taken back.
+  Name no scope that holds anything private, such as the scope of a private
+  rig. Without the line no scope is published; every scope still syncs to its
+  own hub on the machine. No environment variable or argument sets it.
 - Keep every scope on Gas City's default proxied transport. The bridge
   publishes a proxied scope alone, through `bd sql` and Dolt's `DOLT_PUSH`,
   and refuses any other. When Dolt cuts a hub's history, the bridge mirrors a

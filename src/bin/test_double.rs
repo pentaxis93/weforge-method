@@ -644,11 +644,22 @@ fn bridge_git(root: &Path, args: &[String], state: &Map<String, Value>) {
             fs::create_dir(work.join(".git"))
                 .unwrap_or_else(|error| die(&format!("FileExistsError: {error}")));
         }
+        ["config", "user.email"] => match var("STUB_GIT_EMAIL") {
+            Some(email) => println!("{email}"),
+            None => exit(1),
+        },
         [
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "Start the planning hub",
+        ]
+        | [
             "-c",
             "user.name=WeForge beads bridge",
             "-c",
-            "user.email=git@pentaxis93.dev",
+            "user.email=beads-bridge@localhost.invalid",
             "commit",
             "-q",
             "--allow-empty",

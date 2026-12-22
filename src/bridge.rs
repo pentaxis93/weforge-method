@@ -7,8 +7,11 @@
 //! own procedures, since proxied mode refuses `bd sync` and `bd dolt push`.
 //! Scopes run one after another, so one scope's failure is reported and the
 //! next still runs. The city already has its hub; rigs acquire theirs before
-//! their first push. `WEFORGE_BRIDGE_PUSH` is a comma-separated allowlist;
-//! empty means no forge pushes. The forge is `weforge-forge` found on `PATH`;
+//! their first push. The scopes pushed to their forge are those `[autonomy]
+//! publish_stores` names in the city's `weforge.toml`, and no others: without
+//! the line, and under an invalid file, no forge push happens. A push publishes
+//! the whole scope, every comment in it, to the forge's seeds.
+//! The forge is `weforge-forge` found on `PATH`;
 //! `WEFORGE_FORGE_CMD` overrides it with one executable path.
 //!
 //! Dolt's git remote cuts a hub's history when it prunes, so a forge's plain
@@ -50,6 +53,7 @@ use crate::clock::{self, Utc};
 use crate::outcome::{self, Outcome};
 use crate::process::{self, CommandError, Output};
 use crate::rigs;
+use crate::settings;
 use crate::supervisor_api::{Readiness, city_ready, skip_for_start};
 use crate::tidy;
 
@@ -64,6 +68,15 @@ const DEFAULT_FORGE: &str = "weforge-forge";
 /// Runs in a row that fail with one fingerprint before the Mayor is mailed.
 const MAIL_AFTER_RUNS: u64 = 3;
 
+/// What `git` is given for a hub's first commit where the person has set no
+/// identity of their own.
+const BRIDGE_IDENTITY: [&str; 4] = [
+    "-c",
+    "user.name=WeForge beads bridge",
+    "-c",
+    "user.email=beads-bridge@localhost.invalid",
+];
+
 /// Every exit status a program may end with and still be inspected by the caller.
 fn any_status() -> Vec<i32> {
     (1..=255).collect()
@@ -77,8 +90,6 @@ pub struct Args {
     /// The city; defaults to `GC_CITY`.
     pub city: Option<PathBuf>,
     pub hubs: PathBuf,
-    /// The scopes to push to their forge; `None` takes `WEFORGE_BRIDGE_PUSH`.
-    pub push: Option<Vec<String>>,
     /// Publish and push nothing: only tidy each scope's Dolt directory, as the
     /// run does after its push.
     pub tidy_only: bool,
@@ -552,18 +563,22 @@ fn ensure_hub_with(env: &Env, name: &str, root: &Path, hubs: &Path) -> Result<()
             &[],
             Streams::Inherit,
         )?;
+        // The person's own git identity, or the bridge's where they have none.
+        let email = cmd(&["git", "config", "user.email"]);
+        let unset = exec(env, seed, &email, &[1], Streams::Captured)?.status != OK;
+        let identity: &[&str] = if unset { &BRIDGE_IDENTITY } else { &[] };
         let commit = cmd(&[
-            "git",
-            "-c",
-            "user.name=WeForge beads bridge",
-            "-c",
-            "user.email=git@pentaxis93.dev",
-            "commit",
-            "-q",
-            "--allow-empty",
-            "-m",
-            "Start the planning hub",
-        ]);
+            &["git"],
+            identity,
+            &[
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                "Start the planning hub",
+            ],
+        ]
+        .concat());
         exec(env, seed, &commit, &[], Streams::Inherit)?;
         let push = cmd(&["git", "push", "-q", &text(&hub), "main"]);
         exec(env, seed, &push, &[], Streams::Inherit)
@@ -1311,21 +1326,6 @@ fn keep_error(
     write_record(&path, &track(env, city, name, error, now, record))
 }
 
-fn push_allowlist(args: &Args, env: &Env) -> HashSet<String> {
-    match &args.push {
-        Some(named) => named.iter().cloned().collect(),
-        None => env
-            .get(OsStr::new("WEFORGE_BRIDGE_PUSH"))
-            .map(|value| value.to_string_lossy().into_owned())
-            .unwrap_or_default()
-            .split(',')
-            .map(str::trim)
-            .filter(|name| !name.is_empty())
-            .map(str::to_string)
-            .collect(),
-    }
-}
-
 /// The stable inode stays in place; the kernel releases its lock on exit.
 fn run_lock(hubs: &Path) -> Result<Option<File>> {
     let directory = hubs
@@ -1424,7 +1424,12 @@ pub fn run(args: Args, env: &Env) -> i32 {
             return cannot_run(&why, &why);
         }
     };
-    let push = push_allowlist(&args, env);
+    // The city's line alone says what is published.
+    let push: HashSet<String> = settings::load_or_report(&city)
+        .autonomy
+        .publish_stores
+        .into_iter()
+        .collect();
     let discovered = match scopes(env, &city) {
         Ok(discovered) => discovered,
         Err(error) => {

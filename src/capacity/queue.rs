@@ -56,6 +56,9 @@ pub struct Known {
     pub builds: BTreeMap<String, String>,
     /// The parts with no open task that were found to have closed ones.
     pub tasks: BTreeSet<String>,
+    /// The parent of a closed bead that a deploy task's edge names, empty
+    /// where it has none.
+    pub parents: BTreeMap<String, String>,
     /// When a question with no lasting answer was last asked, by its key.
     pub asked: BTreeMap<String, Asked>,
 }
@@ -230,6 +233,8 @@ pub struct Piece {
     pub alias: Option<String>,
     pub priority: u64,
     pub class: u8,
+    /// Whether it is a piece of a change in motion.
+    pub in_motion: bool,
     pub since: Option<Utc>,
     /// How many changes' epics are blocked by this piece's.
     pub holds: usize,
@@ -483,7 +488,7 @@ pub fn read(facts: &Facts) -> Queue {
     rows.expedites(&mut queue.pieces);
     rows.wakes(&views, &mut queue.pieces);
     rows.fixes(&mut queue);
-    rows.order(&views, &mut queue.pieces);
+    rows.order(&mut queue.pieces);
     rows.stand(&views, &builds, &derived, &mut queue);
     queue.asks = asks.into_iter().collect();
     queue
@@ -604,6 +609,11 @@ impl<'a> Rows<'a> {
                 }
             }
         }
+        for ask in self.unread_siblings(view) {
+            if !early && self.due(&ask) {
+                asks.insert(ask);
+            }
+        }
         // Without its slug a change's beads are not all known.
         if view.slug.is_none() {
             return;
@@ -618,7 +628,7 @@ impl<'a> Rows<'a> {
         let start = epic_waits_for_nothing && view.labelled();
         let build = view.open_phase(Stage::Build);
         let build_allows = build.is_none_or(|phase| {
-            phase.bead["status"] != "blocked"
+            matches!(phase.bead["status"].as_str(), Some("open" | "in_progress"))
                 && !self
                     .waits(phase.bead)
                     .iter()
@@ -646,7 +656,9 @@ impl<'a> Rows<'a> {
             offer(Kind::Phase, phase.bead, None, None);
         }
 
-        for part in &view.beads.parts {
+        // An early change's parts are not offered.
+        let parts = if early { &[][..] } else { &view.beads.parts };
+        for part in parts {
             let Some(id) = text(part.bead, "id") else {
                 continue;
             };
@@ -670,8 +682,10 @@ impl<'a> Rows<'a> {
                 .any(|task| !has_label(task, "deploy") && self.free(task));
             let merged = wait::is_merged(part.bead);
             let tasks = self.tasks(part);
+            // A build whose part is not known may be any part's of its rig.
+            let held = rig.is_some_and(|rig| builds.unplaced.contains(rig));
             if merged || tasks == Tasks::AllClosed {
-                if !building && !claimed && (open.is_empty() || a_free_task) {
+                if !building && !held && !claimed && (open.is_empty() || a_free_task) {
                     offer(Kind::Settle, part.bead, rig, Some(part.bead));
                 }
                 continue;
@@ -691,7 +705,8 @@ impl<'a> Rows<'a> {
             }
         }
 
-        for deploy in &view.beads.deploys {
+        let deploys = if early { &[][..] } else { &view.beads.deploys };
+        for deploy in deploys {
             if !self.free(deploy) {
                 continue;
             }
@@ -704,9 +719,9 @@ impl<'a> Rows<'a> {
                 Some(part) => {
                     let part_id = text(part.bead, "id").unwrap_or_default();
                     let building = builds.parts.contains(part_id)
-                        || self.rig(part_id).is_some_and(|rig| {
-                            builds.unplaced.contains(rig) && derived.contains(part_id)
-                        });
+                        || self
+                            .rig(part_id)
+                            .is_some_and(|rig| builds.unplaced.contains(rig));
                     if building {
                         false
                     } else if wait::is_merged(part.bead) {
@@ -714,7 +729,7 @@ impl<'a> Rows<'a> {
                     } else {
                         // A delivery's part begins with its deploy task, and
                         // delivers what its order names.
-                        !self.follows_a_sibling(deploy)
+                        self.follows_a_sibling(deploy) == Some(false)
                             && epic_waits_for_nothing
                             && !early
                             && matches!(wait::waits_for(part.bead), Ok(Some(order)) if !order.is_empty())
@@ -744,7 +759,7 @@ impl<'a> Rows<'a> {
         if let Some(phase) = view.open_phase(Stage::Deploy)
             && !early
             && build.is_none()
-            && phase.labelled
+            && view.labelled()
             && all_read
             && view.beads.parts.is_empty()
             && view.beads.deploys.is_empty()
@@ -755,13 +770,44 @@ impl<'a> Rows<'a> {
     }
 
     /// Whether a task has, or had, a blocking edge to a sibling, and so comes
-    /// after its part's own work. An edge to a bead that is not listed may be
-    /// one.
-    fn follows_a_sibling(&self, task: &Value) -> bool {
-        edges(task).any(|(on, _)| match self.bead(on) {
-            Some(other) => parent(task).is_some() && parent(other) == parent(task),
-            None => true,
-        })
+    /// after its part's own work; `None` while an edge's other end has not
+    /// been read.
+    fn follows_a_sibling(&self, task: &Value) -> Option<bool> {
+        let mut unread = false;
+        for (on, _) in edges(task) {
+            let other = match self.bead(on) {
+                Some(row) => Some(parent(row).unwrap_or_default()),
+                // Every bead is listed, so this one is in no scope.
+                None if self.facts.closed && self.facts.unreadable.is_empty() => Some(""),
+                None => self.facts.known.parents.get(on).map(String::as_str),
+            };
+            match other {
+                Some(other) if parent(task) == Some(other) => return Some(true),
+                Some(_) => {}
+                None => unread = true,
+            }
+        }
+        (!unread).then_some(false)
+    }
+
+    /// The questions about the beads that the edges of an unmerged part's
+    /// deploy tasks name and whose parent has not been read.
+    fn unread_siblings(&self, view: &View<'a>) -> Vec<Ask> {
+        if self.facts.closed {
+            return Vec::new();
+        }
+        view.beads
+            .parts
+            .iter()
+            .filter(|part| !wait::is_merged(part.bead))
+            .flat_map(|part| part.tasks.iter().copied())
+            .filter(|task| task["status"] != "closed" && has_label(task, "deploy"))
+            .flat_map(edges)
+            .filter(|(on, _)| {
+                self.bead(on).is_none() && !self.facts.known.parents.contains_key(*on)
+            })
+            .map(|(on, _)| Ask::Bead(on.to_owned()))
+            .collect()
     }
 
     fn piece(
@@ -791,6 +837,7 @@ impl<'a> Rows<'a> {
             alias: None,
             priority: view.priority,
             class: class(view.priority, view.in_motion()),
+            in_motion: view.in_motion(),
             since: None,
             holds: self.held_by(view.id),
         }
@@ -826,6 +873,7 @@ impl<'a> Rows<'a> {
             alias: None,
             priority,
             class: class(priority, true),
+            in_motion: false,
             since: None,
             holds: 0,
         }
@@ -897,6 +945,12 @@ impl<'a> Rows<'a> {
                 Some(view) => self.piece(view, Kind::Wake, bead, self.rig(id), None),
                 None => self.loose_piece(Kind::Wake, bead),
             };
+            // A finding's wake keeps the finding's place.
+            if bead["metadata"]["weforge.stage"] == "expedite" {
+                piece.class = 1;
+            } else if text(bead, "title").is_some_and(|title| title.starts_with(FIX_BATCH)) {
+                piece.class = 4;
+            }
             piece.alias = Some(alias.to_owned());
             pieces.push(piece);
         }
@@ -915,6 +969,7 @@ impl<'a> Rows<'a> {
                     label
                         .strip_prefix("member:")
                         .or_else(|| label.strip_prefix("fixes:"))
+                        .filter(|repository| !repository.is_empty())
                 });
                 let first = named.next()?;
                 named.all(|other| other == first).then_some(first)
@@ -963,14 +1018,10 @@ impl<'a> Rows<'a> {
 
     /// By class, then a wake, then a change in motion, then priority, then the
     /// time ready, then the slug and the part's number.
-    fn order(&self, views: &[View<'a>], pieces: &mut [Piece]) {
+    fn order(&self, pieces: &mut [Piece]) {
         for piece in pieces.iter_mut() {
             piece.since = self.facts.since.get(&piece.key).copied();
         }
-        let in_motion: HashMap<&str, bool> = views
-            .iter()
-            .filter_map(|view| Some((view.slug?, view.in_motion())))
-            .collect();
         pieces.sort_by_cached_key(|piece| {
             let ready = piece.since.or_else(|| {
                 piece
@@ -979,17 +1030,12 @@ impl<'a> Rows<'a> {
                     .and_then(|id| self.bead(id))
                     .and_then(|bead| at(bead, "created_at"))
             });
-            // A piece of no change, an expedite finding or the fix batch, is
-            // in no motion, so priority decides between it and a queued one.
-            let queued = !piece
-                .slug
-                .as_deref()
-                .and_then(|slug| in_motion.get(slug))
-                .is_some_and(|moving| *moving);
             (
                 piece.class,
                 piece.kind != Kind::Wake,
-                queued,
+                // A piece of no change is in no motion, so priority decides
+                // between it and a queued one.
+                !piece.in_motion,
                 piece.priority,
                 ready,
                 piece.slug.clone(),
@@ -1089,6 +1135,7 @@ impl<'a> Rows<'a> {
                         .asked
                         .get(&Ask::Epic((*id).to_owned()).key())
                         .is_some_and(|asked| asked.answer == NoAnswer::None)
+                        && !self.due(&Ask::Epic((*id).to_owned()))
             })
             .count();
     }
@@ -1165,9 +1212,19 @@ impl<'a> Rows<'a> {
         if !unordered.is_empty() {
             findings.push(self.finding(view, Class::Order, ids(&unordered), &unordered));
         }
+        // An early change's parts have no finding.
+        let unjudged: HashSet<Option<&str>> = view
+            .beads
+            .parts
+            .iter()
+            .filter(|_| view.early())
+            .flat_map(|part| std::iter::once(part.bead).chain(part.tasks.iter().copied()))
+            .map(|bead| text(bead, "id"))
+            .collect();
         let broken: Vec<&Value> = open
             .iter()
             .copied()
+            .filter(|bead| !unjudged.contains(&text(bead, "id")))
             .filter(|bead| {
                 self.waits(bead)
                     .iter()
@@ -1200,16 +1257,24 @@ impl<'a> Rows<'a> {
         if unread.is_empty() {
             return false;
         }
+        let named = |bead: &Value| {
+            labels(bead)
+                .filter_map(|label| label.strip_prefix("member:"))
+                .any(|member| unread.iter().any(|name| name == member))
+        };
         unread.iter().any(|name| name == "rigs" || name == "the city")
             || open.iter().any(|bead| {
-                repository_of(bead).is_some_and(|member| unread.iter().any(|name| name == member))
-                    || self
-                        .waits(bead)
-                        .iter()
-                        .any(|wait| matches!(wait, Wait::Unknown(_)))
+                named(bead)
+                    || self.waits(bead).iter().any(|wait| {
+                        matches!(wait, Wait::Unknown(on) if !self.scope_read(on))
+                    })
             })
-            // A change past its plan with no part in sight may have them there.
-            || (!view.early() && view.beads.parts.is_empty())
+            // A change past its plan with no part in sight may have them
+            // there, and a delivery in no part is held until every part is.
+            || (!view.early()
+                && (view.beads.parts.is_empty()
+                    || (view.open_phase(Stage::Build).is_none()
+                        && !view.beads.deploys.is_empty())))
     }
 
     /// Why a change with none of the other findings is stranded.
@@ -1219,7 +1284,8 @@ impl<'a> Rows<'a> {
             .phases
             .iter()
             .all(|phase| phase.bead["status"] == "closed");
-        let no_part = view.beads.parts.is_empty()
+        let no_part = !view.early()
+            && view.beads.parts.is_empty()
             && view
                 .open_phase(Stage::Build)
                 .is_some_and(|phase| phase.bead["status"] == "in_progress");
@@ -1227,7 +1293,7 @@ impl<'a> Rows<'a> {
             Class::NoPart
         } else if no_phase {
             Class::PhasesClosed
-        } else if view.epic["status"] == "deferred" && view.epic["defer_until"].is_null() {
+        } else if view.epic["status"] == "deferred" && at(view.epic, "defer_until").is_none() {
             Class::Deferred
         } else {
             Class::Idle
@@ -1250,19 +1316,21 @@ impl<'a> Rows<'a> {
             Ok(_) if broken => Order::Broken,
             // A delivery's part delivers what its order names, so one that
             // names nothing has not recorded it.
-            Ok(Some(order))
-                if order.is_empty()
-                    && part
-                        .tasks
-                        .iter()
-                        .any(|task| has_label(task, "deploy") && !self.follows_a_sibling(task)) =>
-            {
-                Order::Missing
-            }
+            Ok(Some(order)) if order.is_empty() && self.delivers(part) => Order::Missing,
             Ok(Some(_)) => Order::Recorded,
-            Ok(None) if view.lone(part) => Order::Lone,
+            Ok(None) if view.lone(part) && !self.delivers(part) => Order::Lone,
             Ok(None) => Order::Missing,
         }
+    }
+
+    /// Whether a part begins with a deploy task, and so delivers what its
+    /// order names.
+    fn delivers(&self, part: &Part<'a>) -> bool {
+        part.tasks.iter().any(|task| {
+            task["status"] != "closed"
+                && has_label(task, "deploy")
+                && self.follows_a_sibling(task) == Some(false)
+        })
     }
 
     fn part_orders(&self, view: &View<'a>) -> Vec<PartOrder> {
@@ -1319,9 +1387,12 @@ impl<'a> Rows<'a> {
         if !early {
             for part in &view.beads.parts {
                 let mut open = part.tasks.iter().filter(|task| task["status"] != "closed");
-                // A part with only deploys left waits on them.
-                let deploying =
-                    open.clone().next().is_some() && open.all(|task| has_label(task, "deploy"));
+                // A merged part, or a delivery's, with only deploys left
+                // waits on them. Any other is judged by itself.
+                let deploying = open.clone().next().is_some()
+                    && open.clone().all(|task| has_label(task, "deploy"))
+                    && (wait::is_merged(part.bead)
+                        || open.any(|task| self.follows_a_sibling(task) == Some(false)));
                 if !deploying {
                     steps.push((part.bead, Some(part)));
                 }
@@ -1334,7 +1405,9 @@ impl<'a> Rows<'a> {
                     .find(|part| part.tasks.iter().any(|task| task["id"] == deploy["id"]));
                 let next = match part {
                     // After the part's own work.
-                    Some(part) => wait::is_merged(part.bead) || !self.follows_a_sibling(deploy),
+                    Some(part) => {
+                        wait::is_merged(part.bead) || self.follows_a_sibling(deploy) != Some(true)
+                    }
                     // After every part and the build's phase.
                     None => {
                         build.is_none()
@@ -1357,6 +1430,11 @@ impl<'a> Rows<'a> {
             .filter(|phase| phase.bead["status"] != "closed")
             .min_by_key(|phase| (phase.stage.is_none(), phase.stage));
         match phase {
+            // Its deploy tasks are the steps.
+            Some(phase)
+                if !early
+                    && phase.stage == Some(Stage::Deploy)
+                    && !view.beads.deploys.is_empty() => {}
             Some(phase) if early || view.beads.parts.is_empty() => {
                 steps.push((phase.bead, None));
             }
@@ -1365,7 +1443,7 @@ impl<'a> Rows<'a> {
                 view.beads
                     .loose
                     .iter()
-                    .filter(|bead| !bead["due_at"].is_null())
+                    .filter(|bead| at(bead, "due_at").is_some())
                     .map(|bead| (*bead, None)),
             ),
         }
@@ -1401,6 +1479,11 @@ impl<'a> Rows<'a> {
                 // What has not been looked up is never met.
                 let unread = of_part.is_some_and(|part| {
                     !wait::is_merged(part.bead) && self.tasks(part) == Tasks::Unknown
+                }) || part.is_some_and(|part| {
+                    !wait::is_merged(part.bead)
+                        && part.tasks.iter().any(|task| {
+                            has_label(task, "deploy") && self.follows_a_sibling(task).is_none()
+                        })
                 });
                 shared
                     || waits_outside(bead)
@@ -1466,9 +1549,11 @@ impl<'a> Rows<'a> {
             })
             .collect();
 
+        // A part is a topmost bead that is not closed.
         let ids: HashSet<_> = beads
             .all
             .iter()
+            .filter(|bead| bead["status"] != "closed")
             .filter_map(|bead| text(bead, "id"))
             .collect();
         let mut in_parts = HashSet::new();
@@ -1478,7 +1563,12 @@ impl<'a> Rows<'a> {
             if bead["status"] != "closed"
                 && !has_label(bead, "deploy")
                 && parent(bead).is_none_or(|parent| !ids.contains(parent))
-                && (member(bead) || (city && !self.scopes[0].children(bead).is_empty()))
+                && (member(bead)
+                    || (city
+                        && self.scopes[0]
+                            .children(bead)
+                            .iter()
+                            .any(|child| !is_finding(child))))
             {
                 let tasks: Vec<_> = self
                     .beneath(bead)
@@ -1681,32 +1771,22 @@ impl<'a> Rows<'a> {
             if let Some(was_merged) = self.facts.known.closed.get(on) {
                 return closed(*was_merged);
             }
-            // The store has answered that it holds no such bead.
-            let absent = self
-                .facts
-                .known
-                .asked
-                .get(&Ask::Bead(on.to_owned()).key())
-                .is_some_and(|asked| asked.answer == NoAnswer::None);
-            return Some(if absent {
-                Wait::Broken(on.to_owned())
-            } else {
-                Wait::Unknown(on.to_owned())
-            });
+            return Some(Wait::Unknown(on.to_owned()));
         }
         // Every bead is listed, unless the scope that may hold this one could
         // not be read.
-        let prefix = |id: &str| id.split_once('-').map(|(prefix, _)| prefix.to_owned());
-        let of = prefix(on);
-        let read = self
-            .by_id
-            .keys()
-            .any(|id| prefix(id).is_some() && prefix(id) == of);
-        Some(if read || self.facts.unreadable.is_empty() {
+        Some(if self.scope_read(on) || self.facts.unreadable.is_empty() {
             Wait::Broken(on.to_owned())
         } else {
             Wait::Unknown(on.to_owned())
         })
+    }
+
+    /// Whether a listed bead shares `id`'s prefix, so that its scope was read.
+    fn scope_read(&self, id: &str) -> bool {
+        let prefix = |id: &str| id.split_once('-').map(|(prefix, _)| prefix.to_owned());
+        let of = prefix(id);
+        of.is_some() && self.by_id.keys().any(|held| prefix(held) == of)
     }
 
     /// Open, with no assignee, and with no wait of any kind.

@@ -720,7 +720,7 @@ impl World {
     fn queue(&self) -> Queue {
         let queue = self.queue_once();
         self.accounts_for_every_epic(&queue);
-        if self.closed && self.unreadable.is_empty() {
+        if self.closed && self.unreadable.is_empty() && !self.names_an_absent_bead() {
             let (sweep, swept) = self.swept();
             sweep.accounts_for_every_epic(&swept);
             assert_eq!(swept.pieces, queue.pieces, "the two readers' pieces");
@@ -729,6 +729,18 @@ impl World {
             assert_eq!(swept.outside, queue.outside, "the two readers' outside");
         }
         queue
+    }
+
+    /// Whether a wait names a bead no scope holds, which the card calls broken
+    /// and the sweep cannot, since the store answers alike for such a bead and
+    /// for a read that failed.
+    fn names_an_absent_bead(&self) -> bool {
+        let rows: Vec<&Value> = self.stores.iter().flatten().collect();
+        rows.iter()
+            .filter_map(|row| row["metadata"]["weforge.wait.for"].as_str())
+            .flat_map(|value| value.split([',', ' ', '\n']))
+            .filter_map(|entry| entry.split_once(':'))
+            .any(|(id, _)| !rows.iter().any(|row| row["id"] == id))
     }
 
     /// Each open epic at P0 to P3 with no parent is one change, or counted
@@ -791,6 +803,8 @@ impl World {
                     Ask::Bead(id) => row(id)
                         .map(|row| {
                             sweep.known.closed.insert(id.clone(), is_merged(row));
+                            let parent = row["parent"].as_str().unwrap_or_default();
+                            sweep.known.parents.insert(id.clone(), parent.to_owned());
                         })
                         .is_some(),
                     Ask::Epic(id) => {
@@ -812,11 +826,9 @@ impl World {
                         true
                     }
                     Ask::Tasks(id) => {
-                        let tasks = self
-                            .stores
-                            .iter()
-                            .flatten()
-                            .any(|row| row["parent"] == **id);
+                        let tasks = self.stores.iter().flatten().any(|row| {
+                            row["parent"] == **id && row["metadata"].get("weforge.stage").is_none()
+                        });
                         if tasks {
                             sweep.known.tasks.insert(id.clone());
                         }
@@ -1659,7 +1671,8 @@ fn every_shape_of_open_epic_has_a_state() {
         ),
         (
             "two plans",
-            phases("closed", "open", "open").with([phase("plan-2").label("x").parent("c-s")]),
+            phases("closed", "open", "open")
+                .with([bead("c-s-plan2").label("phase:plan").parent("c-s")]),
             Ready,
             &[],
         ),
@@ -2053,4 +2066,150 @@ fn a_remedy_is_given_for_every_class() {
     ] {
         assert!(!class.name().is_empty() && !class.remedy().is_empty());
     }
+}
+
+#[test]
+fn a_build_whose_part_is_not_known_holds_what_that_rig_could_settle_or_deploy() {
+    // The build's convoy is closed, so nothing says which part it works.
+    let held = |world: World| {
+        let mut world = world.with([bead("a-root")
+            .status("in_progress")
+            .meta("gc.kind", "workflow")
+            .meta("gc.input_convoy_id", "a-gone")]);
+        world.closed = false;
+        world.known.changes.insert("c-s".into());
+        world.known.tasks.insert("a-s1".into());
+        pieces(&world)
+    };
+    let done = close(&close(&building(), "a-s1-t1"), "a-s1-t2");
+    let mut done = close(&done, "a-s1-convoy");
+    done.stores[1].retain(|row| row["status"] != "closed");
+    assert_eq!(held(done), Vec::<String>::new());
+    let merged = alter(&building(), "a-s1", |b| {
+        b.meta("weforge.close.merged_commit", "0123abc")
+    });
+    let merged = merged.with([bead("a-s1-d").label("s").label("deploy").parent("a-s1")]);
+    assert_eq!(held(merged), Vec::<String>::new());
+}
+
+#[test]
+fn nothing_of_an_early_change_s_parts_is_offered_or_judged() {
+    let world = phases("closed", "open", "open").with(derived_part("s", "a", "1"));
+    let done = close(&close(&world, "a-s1-t1"), "a-s1-t2");
+    let merged = alter(&world, "a-s1", |b| {
+        b.meta("weforge.close.merged_commit", "0123abc")
+    })
+    .with([bead("a-s1-d").label("s").label("deploy").parent("a-s1")]);
+    for world in [done, merged] {
+        assert_eq!(pieces(&world), ["plan s -"]);
+    }
+    let waiting = alter(&world, "c-s-plan", |b| b.set("due_at", AHEAD));
+    let broken = alter(&waiting, "a-s1", |b| {
+        b.meta("weforge.wait.for", "a-gone:merged")
+    });
+    assert_eq!(stand(&broken), (State::Waits, vec![]));
+}
+
+#[test]
+fn a_delivery_waits_for_no_bead_outside_its_part() {
+    // Its deploy task also holds an edge to the delivery it rides, now closed.
+    let world = delivery();
+    assert_eq!(pieces(&world), ["deploy s 2"]);
+    // The sweep asks whose child the closed bead was before it offers it.
+    let mut sweep = world.clone();
+    sweep.closed = false;
+    sweep.stores[0].retain(|row| row["status"] != "closed");
+    sweep.known.changes.insert("c-s".into());
+    sweep.known.closed.insert("c-p1".into(), true);
+    assert_eq!(pieces(&sweep), Vec::<String>::new());
+    assert!(sweep.queue().asks.contains(&Ask::Bead("c-ride".into())));
+    sweep.known.parents.insert("c-ride".into(), String::new());
+    assert_eq!(pieces(&sweep), ["deploy s 2"]);
+}
+
+/// A delivery's part whose deploy task rides a closed delivery elsewhere.
+fn delivery() -> World {
+    World::new(change("s")).with([
+        bead("c-p1")
+            .parent("c-s")
+            .label("member:x")
+            .status("closed")
+            .meta("weforge.plan.part", "1")
+            .meta("weforge.close.merged_commit", "0123abc"),
+        bead("c-p2")
+            .parent("c-s")
+            .label("member:city")
+            .meta("weforge.plan.part", "2")
+            .meta("weforge.wait.for", "c-p1:merged"),
+        bead("c-d").parent("c-p2").label("deploy").blocks("c-ride"),
+        bead("c-ride").status("closed"),
+    ])
+}
+
+#[test]
+fn a_part_not_merged_with_only_its_later_deploy_left_is_not_hidden_by_another() {
+    let world = building()
+        .with(derived_part("s", "a", "2"))
+        .with([bead("a-s1-d")
+            .label("s")
+            .label("deploy")
+            .parent("a-s1")
+            .blocks("a-s1-t2")]);
+    let world = close(&close(&world, "a-s1-t1"), "a-s1-t2");
+    let world = alter(&world, "a-s2", |b| b.set("due_at", AHEAD));
+    assert_eq!(stand(&world), (State::Stranded, vec!["idle"]));
+}
+
+#[test]
+fn a_dated_loose_delivery_waits() {
+    let world = phases("closed", "closed", "closed").with([
+        phase("deploy"),
+        bead("c-d")
+            .parent("c-s")
+            .label("deploy")
+            .set("due_at", AHEAD),
+    ]);
+    assert_eq!(stand(&world), (State::Waits, vec![]));
+}
+
+#[test]
+fn a_phase_not_open_or_not_labelled_starts_nothing() {
+    let deferred = alter(&building(), "c-s-build", |b| b.status("deferred"));
+    assert_eq!(pieces(&deferred), Vec::<String>::new());
+    let mislabelled = phases("closed", "closed", "closed").with([
+        phase("deploy"),
+        bead("c-s-bad")
+            .parent("c-s")
+            .label("phase:plan")
+            .label("phase:build"),
+    ]);
+    assert_eq!(pieces(&mislabelled), Vec::<String>::new());
+}
+
+#[test]
+fn an_expedite_finding_takes_no_change_s_motion_and_its_wake_keeps_its_place() {
+    let mut moving = change("m");
+    moving[3] = moving[3].clone().status("in_progress");
+    let world = World::new(planning("p", 0))
+        .with(moving)
+        .with([bead("c-hot")
+            .meta("weforge.stage", "expedite")
+            .set("priority", 3)
+            .label("m")]);
+    assert_eq!(pieces(&world), ["plan p -", "expedite m -"]);
+
+    let hand = "weforge-method.x";
+    let woken = World::new(planning("q", 1))
+        .with([bead("c-hot")
+            .meta("weforge.stage", "expedite")
+            .status("in_progress")
+            .assignee(hand)
+            .set("started_at", OLD)
+            .set("due_at", "2026-12-21T00:00:00Z")])
+        .sessions([session(hand, "suspended")]);
+    assert!(
+        pieces(&woken)[0].starts_with("wake"),
+        "{:?}",
+        pieces(&woken)
+    );
 }

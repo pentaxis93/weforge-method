@@ -15,7 +15,12 @@ four questions on 2026-12-22 19:53Z, recorded below as the liaison's. Every
 other answer that would have been the operator's is marked so under Answered
 from silence. Reviewed on 2026-12-22 by Gemini 4 Neon (High), a model of
 another family, as the run's own record shows it, and revised to the triage
-of that review by the designer (The outside review).
+of that review by the designer (The outside review). Approved by the liaison
+on 2026-12-22, in the operator's part (its mail of 20:21Z, which is on the
+change's epic as well), read at `a6d9acba`, with two answers and four
+changes, which are written into this text and recorded under Decided and
+proposed. That commit is `cfb4972d` since a rebase onto `main` that changed
+no line of it.
 
 Sources, read on 2026-12-22: weforge-method at `6443f104` (`main`), and its
 branch `factory-definition-city` at `05a77f46`; weforge-commons at `5b70b5e`;
@@ -79,16 +84,14 @@ them when they can.
    waits on it (For the operator, 1).
 2. **A question is answered to the liaison in a few words**, and the block
    that sends the operator to a terminal goes (the liaison's answer, 1).
-3. **When the phone rings.** Every item rings once when it is ready, as the
-   decision of 2026-12-22 has alerts go out. The one exception is an item
-   named in a reply to a message of the operator's. In the 16 days measured,
-   11 of 39 items rang and 25 were placed in the conversation without a
-   ring, so this may ring more often than today. The other course is to ring
-   only for an item that carries a date (Answered from silence, 7; For the
-   operator, 2).
+3. **When the phone rings.** An item rings once where it carries a date or
+   where work of the city stands still on it. Every other item waits in the
+   queue without a ring and takes its turn at the end of the liaison's latest
+   message. This is the liaison's answer at approval, in the operator's part
+   (the liaison at approval, 1; For the operator, 2).
 4. **A Mayor that is stuck is restarted even while a terminal is attached to
    it**, unless a key was pressed in that terminal within the last 15
-   minutes (the liaison's answer, 3).
+   minutes (the liaison's answer, 3, and the liaison at approval, 2).
 5. **How an item looks on the phone**: the need, the minutes, and what
    silence does first, the body after (Answered from silence, 1).
 6. **The liaison's notebook keeps no note of the operator's hours or
@@ -332,6 +335,52 @@ change's epic as well.
      or to the operator's absence. The liaison takes the older wording to the
      operator, and the design does not wait for it.
 
+### Answered and changed by the liaison at approval
+
+The liaison approved the spec on 2026-12-22 at 20:21Z, in the operator's
+part, with two answers and four changes. They are the liaison's, for the
+operator to correct, and the text below is written to them.
+
+1. **When the phone rings.** The designer put two courses: every item rings
+   once when it is ready, or only an item with a date rings. The liaison
+   chose neither as put. An item rings when it carries a date, or when city
+   work stands still on it. Every other item does not ring; it waits in the
+   queue and stands at the end of the liaison's latest message. What stands:
+   the 72-hour reminder, the watchdog's direct delivery of what the liaison
+   has not taken, and no second ring. Reason: the decision of 2026-12-22
+   says that an alert is not timed to the operator, because their phone
+   decides what sounds, and does not say that every item is an alert; the
+   decision of 2026-12-21 puts the operator's attention first; and the
+   liaison's prompt already puts a line in the conversation where an alert
+   would otherwise ring. It judges nobody's presence, since both tests are
+   facts of the item. The reading's count of rings shows whether it is right.
+2. **The stuck Mayor.** The narrowed guard is right, and so is leaving the
+   guard as it is today if the plan cannot establish the reading.
+3. **Change: the head of the queue stands at the end of the liaison's latest
+   message, whole, whatever opened the turn.** The design had it named in one
+   line, once when new. The liaison reports that the operator asked for this
+   in its conversation. Reason: they see the last message when they come, so
+   one prepared decision there is one they can answer at once, and a mail
+   that opens a turn would otherwise bury it. It is checked against the
+   stores each time it is given, and an answered one is replaced by the next.
+   One item stands there, never two.
+4. **Change: the item that stands there is one the operator can answer on a
+   phone.** An act that needs a workstation is told once, and then waits in
+   the queue without holding that place, unless its date is near. Reason: the
+   phone is the device an item is written for, by the decision of
+   2026-12-21, so this assumes nothing about where they are.
+5. **Change: no order, and no other work, is suspended from the time an act
+   is queued until it is done.** The design had the Mayor set such a thing at
+   the queueing. Reason: an item may wait for weeks, and a suspension that
+   lasts as long parks the city's work on the operator's timing, which the
+   decision of 2026-11-28 on what may stop work and this design's own
+   principle both exclude. What must hold: while an act waits, the city runs
+   as if it were not there, and what the act must not cross is settled when
+   it starts. If the plan finds a case where that cannot be done, the item
+   says what stands still because of it, and its cause is counted.
+6. **Change: factory-definition's change to the proposal is on `main`**, and
+   the text is brought up to it (sections 3 and 13).
+
 ### Proposed by this design
 
 1. **One test** governs everything the city puts to the operator: it holds
@@ -342,9 +391,9 @@ change's epic as well.
    (section 3).
 4. **An act of the hand is valid whenever it is done**, and the city reads
    its result itself (section 4).
-5. **One queue, one ring.** The operator's queue is the liaison's items to
-   the operator; an item rings once, and never to ask about their state
-   (section 5).
+5. **One queue, and a ring only for what has a date or stops the city.**
+   The operator's queue is the liaison's items to the operator; an item rings
+   at most once, and nothing rings to ask about their state (section 5).
 6. **The city writes no time of theirs.** Times are UTC, read from a record
    in the turn they are written, and the notebook keeps none of the
    operator's hours (section 6).
@@ -657,21 +706,25 @@ act that is a script.
    started only where it was clear of two recorded schedules. Where the
    state forbids it, the act refuses, changes nothing, and says in the city's
    terms when it can be run again. So the item names no hours.
-6. **It gives its own notice, and nothing is arranged for a guessed time.**
-   An act that restarts the city's host already sends the broadcast itself
-   and starts five minutes after it, in one command (`docs/delivery.md`, step
-   2). That stays. What goes is the Mayor asking the liaison beforehand to
-   set down its item, for a restart the operator will run at a time nobody
-   knows: the answer is stale when the act runs. The act's broadcast asks
-   each recipient for a turn as it is sent, and the liaison writes its item
-   records in every turn, so a restart costs it at most the turn in flight, as
-   the Mayor's fragment already says of any restart. What must be set in the
-   city's own files before such an act, such as the suspension of an order by
-   a change to the city's configuration, the Mayor sets when it queues the
-   item and lifts on the act's report. The item's line on what stands still
-   says so, and the act refuses to start where it is not set. Whoever
-   controls the moment gives the notice, and what cannot be done in that
-   moment is held from the queueing on, never timed to a guess.
+6. **It gives its own notice, and nothing is arranged or suspended ahead of
+   it.** An act that restarts the city's host already sends the broadcast
+   itself and starts five minutes after it, in one command
+   (`docs/delivery.md`, step 2). That stays. What goes is the Mayor asking
+   the liaison beforehand to set down its item, for a restart the operator
+   will run at a time nobody knows: the answer is stale when the act runs.
+   The act's broadcast asks each recipient for a turn as it is sent, and the
+   liaison writes its item records in every turn, so a restart costs it at
+   most the turn in flight, as the Mayor's fragment already says of any
+   restart. And while an act waits in the queue, the city runs as if it were
+   not there: no order and no other work is suspended from the queueing on,
+   since an item may wait for weeks (the liaison at approval, 5). What the
+   act must not cross is settled when it starts, by rule 5 and by what the
+   act itself can mark, as it marks a planned restart today. Today's
+   procedure has the Mayor suspend an order by a change to the city's
+   configuration before a deploy; how an act the operator runs settles that
+   at its start is for the plan. If the plan finds a case where it cannot be
+   done, the item says what stands still because of it, and its cause is
+   counted. Whoever controls the moment gives the notice.
 7. **It says what it will interrupt before it changes anything.** At its
    start the act prints what it will stop, read at that moment: the builds
    that hold a lock, and the sessions open on the host. It changes nothing
@@ -710,12 +763,18 @@ the command, and the ordering exist (`gc weforge-method item`). Nothing is
 added but the form of section 3 for the liaison's own items, in their titles
 and first lines.
 
-**When they come.** The operator comes by speaking. The liaison answers what
-they said, as its prompt has it. Then:
+**The head of the queue stands at the end of the liaison's latest message**
+(the liaison at approval, 3 and 4). Whatever opened the turn, a message of
+the operator's or a mail, the liaison's message ends with the one item at the
+head, whole. The operator sees the last message when they come, so one
+prepared decision there is one they can answer at once.
 
-- It names the head of the queue in one line, the ask and the need, when the
-  head is new since its last reply to them, and whenever they ask what waits.
-  It does not repeat the line on every reply.
+- One item stands there, never two. It is checked against the stores each
+  time it is given, and an answered one is replaced by the next.
+- The item that stands there is one the operator can answer on a phone. An
+  act that needs a workstation is told once, when it is queued, and then
+  waits in the queue without holding that place, unless its date is within a
+  day.
 - The head is chosen by the order the prompt already gives: an item whose
   deadline or lapse would otherwise pass, then an item the city is stopped
   on, then the rest. The prompt's second place, "the thing the operator is in
@@ -725,45 +784,42 @@ they said, as its prompt has it. Then:
 - Asked what waits, it gives the whole queue at phone width: one item to two
   lines, the ask, the need, the minutes, and how long it has waited.
 - Not taking an item changes nothing. Nothing in the queue is moved, pressed,
-  or asked again because it was passed over.
+  or reworded because it was passed over. The item at the end is a place and
+  not a reminder.
 
 **Nothing is held back.** An item is queued when it is ready. It is not kept
 for a moment thought better: after a session of theirs, in their morning,
 when they seem free. The specimen of 2026-12-18, an act held "until after" a
 session of the operator's, is the case.
 
-**The ring.** ADR 0028 has every proposal that is the operator's reach their
-phone, and the decision of 2026-12-22 has alerts go out when they are ready,
-since the operator's phone decides what sounds. Inside that:
+**The ring** (the liaison at approval, 1). ADR 0028 has every proposal that
+is the operator's reach them, and the decision of 2026-12-22 has an alert go
+out when it is ready and not at a time chosen for the operator. Neither says
+that every item is an alert. Whether an item rings is read from the item:
 
 1. A proposal the liaison takes as the operator's rings once, in the turn the
-   liaison takes it, through `alert` with the bead. The one exception is a
-   turn that answers a message of the operator's: there the liaison names the
-   item in the reply's last line and records it with `in_conversation`, since
-   the reply is what they are reading. Whether a conversation is "under way"
-   at any other time is not judged.
-2. An item is never rung twice by the liaison. The program holds this
-   already. The watchdog's reminders are ADR 0016's and are unchanged.
-3. A ring that carries no proposal is for what the operator can act on and
+   liaison takes it, through `alert` with the bead, where it carries a date,
+   a deadline or a lapse, or where its own line on what stands still names
+   work of the city that stands still until it is done.
+2. Every other item does not ring. The liaison records it as put in the
+   conversation, with `in_conversation` as today, and it waits in the queue
+   and takes its turn at the end of the liaison's latest message.
+3. An item is never rung twice by the liaison. The program holds this
+   already. The watchdog's reminders and its direct delivery of a proposal
+   the liaison has not taken are ADR 0016's and ADR 0028's and are unchanged.
+4. A ring that carries no proposal is for what the operator can act on and
    what costs more with each hour it waits (library record, 6). Everything
    else is a line in the conversation.
-4. An account never rings.
-5. Nothing rings, and nothing is written, to ask about the operator's state:
+5. An account never rings.
+6. Nothing rings, and nothing is written, to ask about the operator's state:
    whether they are there, when they will be, whether they saw an item.
 
-**What rule 1 costs, said plainly.** Of the 39 proposals, 25 were recorded as
-put in conversation with no ring, and 11 rang. A proposal reaches the liaison
-as mail, in a turn the mail opens, so the exception will seldom apply and
-most items will ring: on the measured count, up to 39 rings in 16 days where
-there were 11. The placing without a ring rested each time on a judgment that
-the operator was reading, which is the guess this change ends, and an item so
-placed and not seen has no ring until its reminder 72 hours on. The rule
-follows the decision of 2026-12-22 as it was given. It is still a cost in the
-operator's attention, which their decision of 2026-12-21 puts first, so the
-choice is named as theirs: the other course is to ring only for an item that
-carries a date, a deadline or a lapse, and to tell every other item when they
-next speak (Answered from silence, 7; For the operator, 2). The reading of
-section 9 counts the rings from the first week.
+Both tests of rule 1 are facts of the item, so no session judges whether the
+operator is reading. Of the 39 proposals, 11 rang and 25 were placed in the
+conversation, each on a judgment that the operator was reading, which is the
+guess this change ends. How many will ring under the rule depends on how many
+carry a date or stop the city's work, and the reading of section 9 counts it
+from the first week.
 
 A queued item is never treated as seen (library record, 1). Its delivery is a
 record of the ring or the line, and says nothing about a reading.
@@ -1007,10 +1063,11 @@ files and line numbers move.
 - "Your mail", the paragraph on a delivery or planned restart: the line is
   left in every case, and a restart the operator's hand controls needs no
   answer in advance (section 7, items 2 and 3).
-- "When a proposal reaches you": the ring's five rules (section 5), and how a
+- "When a proposal reaches you": the ring's rules (section 5), and how a
   few words from the operator become the answer on the bead.
-- "With the operator": the head of the queue, the reworded second place, the
-  queue at phone width, accounts given together (sections 2 and 5).
+- "With the operator": the head of the queue at the end of the latest
+  message, the reworded second place, the queue at phone width, accounts
+  given together (sections 2 and 5).
 - "Fresh starts": the line in every case.
 
 **weforge-method, the Mayor's fragment**
@@ -1126,8 +1183,9 @@ texts and the record.
 The way back at any step is a revert of that part's merge. The fields are
 optional, so a text reverted to the old form still sends.
 
-One effect to watch in the first week is the count of rings (section 5). The
-reading shows it, and the choice between the two courses is the operator's.
+One figure to read in the first week is the count of rings (section 5). The
+rule for the ring is the liaison's answer in the operator's part, and the
+count shows whether it is right.
 
 ### 13. Beside the changes in flight
 
@@ -1198,9 +1256,9 @@ reading shows it, and the choice between the two courses is the operator's.
   "Now" and "as soon as" are too common in honest prose to refuse by pattern,
   and in the fields that tell where a change stands a day word can be honest.
   They stay rules of the text, and the reading counts the day words.
-- **Ringing only for an item that carries a date.** It would ring least. It
-  is left as the other course of a choice that is the operator's, since the
-  decision of 2026-12-22 has alerts go out when they are ready (section 5).
+- **Ringing every item once when it is ready, or only an item with a date.**
+  The designer put both. The liaison chose a rule between them at approval
+  (section 5).
 - **A yes asked by the act before it starts.** The notice an act already
   gives is the time in which it can be stopped, so a prompt would add a step
   and no safety.
@@ -1325,7 +1383,8 @@ it.
 
 ## The outside review
 
-The spec at `915e4115` was reviewed on 2026-12-22 by Gemini 4 Neon (High),
+The spec at `915e4115`, which is `2c829e18` since a rebase onto `main` that
+changed no line of it, was reviewed on 2026-12-22 by Gemini 4 Neon (High),
 run through the Antigravity CLI in its read-only mode. The run's transcript
 names `gemini-4-neon-high` as the model of each of its 34 model records and
 names no other. It read weforge-method at `6443f104` and the branch
@@ -1356,8 +1415,9 @@ The designer checked each finding against the live files before deciding it.
    them one (sections 3 and 13).
 6. **The act's rules** (blocking), in four parts. That a script cannot
    suspend an order, which is a change to the city's configuration:
-   confirmed and taken, the Mayor sets it at the queueing and the act checks
-   it. That no command lists the sessions a person works in: confirmed and
+   confirmed and taken, and then changed by the liaison at approval: nothing
+   is suspended while an act waits, and what it must not cross is settled
+   when it starts. That no command lists the sessions a person works in: confirmed and
    taken, the act lists what it can read and the mark is unverified. That
    many acts are steps at a site and no script: confirmed and taken, the
    rules are split. That the act's notice may not wake the liaison in five
@@ -1392,11 +1452,11 @@ The designer checked each finding against the live files before deciding it.
     longer one.
 12. **Spelling and the serial comma** (minor). Taken, in a pass over the
     whole text.
-13. **Ringing every item makes the queue a push channel** (design). Taken in
-    part. The rule stays, since the decision of 2026-12-22 has alerts go out
-    when they are ready and the other course has the city judge presence or
-    hold an item back. Its cost is now stated with the count, and the choice
-    is named as the operator's with the other course beside it (section 5).
+13. **Ringing every item makes the queue a push channel** (design). The
+    designer kept the rule and named the choice as the operator's. The
+    liaison settled it at approval, in the operator's part: an item rings
+    where it carries a date or the city's work stands still on it (section
+    5).
 14. **Refusing day words is brittle** (design). Taken another way: the
     refusal is held to the ask, where the word is wrong on any other day, and
     the other fields are counted and not refused. It stays a refusal because
@@ -1412,10 +1472,11 @@ city.
 
 ## Answered from silence
 
-Each was answered by the designer, with no one in the chair. Those marked
-*the operator's* are answers the operator would have given, and are theirs to
-correct. The liaison's four answers are not here: they are recorded as the
-liaison's under Decided and proposed.
+Each was answered by the designer, with no one in the chair. The one marked
+*the operator's* is an answer the operator would have given, and is theirs to
+correct. The liaison's answers are not here: they are recorded as the
+liaison's under Decided and proposed, and an item the liaison answered or
+changed at approval says so in its place.
 
 1. *The operator's.* **The look of an item on the phone**: the ask, the
    need, the minutes, why it is theirs, what stands still, and what silence
@@ -1438,14 +1499,11 @@ liaison's under Decided and proposed.
    sentence, and the caller reads the refusal and sends again.
 6. **A lapse is the bead's due date, apart from the deadline.** Reason: the
    dated case and the item list already read it, so no reader is added.
-7. *The operator's.* **Every item rings once when it is ready, and the one
-   exception is a reply to the operator's own message.** Reason: the
-   decision of 2026-12-22 has alerts go out when they are ready, and a reply
-   is the only moment at which a session can observe that they are reading.
-   It may ring more than today (section 5).
-8. **The head of the queue is named once when it is new, and when asked.**
-   Reason: a line on every reply would be the pressing that the queue is
-   meant to end.
+7. **When the phone rings** is no longer answered from silence: the liaison
+   answered it at approval (the liaison at approval, 1).
+8. **Where the head of the queue is given** is no longer answered from
+   silence: the liaison changed it at approval (the liaison at approval, 3
+   and 4).
 9. **Accounts are given together, one line each, and never ring.**
 10. **The reading is a command that nobody is mailed**, read by the liaison
     on request and by the Mayor weekly. Reason: a mailed report is one more
@@ -1488,13 +1546,11 @@ liaison's under Decided and proposed.
 24. **An act that restarts the city's host prints what it will interrupt and
     is stopped within its notice; no prompt is added.** Reason: section 4,
     rule 7.
-25. **What an act needs set in the city's own files is set when the item is
-    queued and lifted on its report.** Reason: a script cannot change the
-    city's configuration, and nothing may be timed to a guess of when the
-    operator acts.
+25. **What an act must not cross** is no longer answered from silence: the
+    liaison changed it at approval (the liaison at approval, 5).
 26. **The stuck Mayor's guard is narrowed to a key pressed within the
     limit.** Reason: it is the one reading that holds the liaison's third
-    condition (section 7, item 6).
+    condition (section 7, item 6). The liaison confirmed it at approval.
 27. **The operator's word on a wait across scopes is named in the waiting
     bead's note until the wait record's key is built.** Reason: the key is
     another change's.
@@ -1556,16 +1612,12 @@ searched. The record lists six corrections to the library's catalog.
    city's view of what still uses it can be wrong. The liaison puts it to the
    operator. Until they answer, such a thing is asked as a word, in one line,
    and nothing else waits on it.
-2. **When the phone rings.** Two courses. The first, which the design takes:
-   every item rings once when it is ready, and an item named in a reply to
-   the operator's own message does not. It follows the decision of
-   2026-12-22 and guesses nothing, and on the measured count it could ring
-   up to 39 times in 16 days where 11 rang. The second: only an item that
-   carries a date rings, and every other item is told when the operator next
-   speaks, with the 72-hour reminder as its only ring. It rings least, and an
-   item with no date that the city is stopped on can wait three days unseen.
-   The designer recommends the first for the first week, with the reading's
-   count of rings as the evidence to choose by.
+2. **When the phone rings.** Answered by the liaison in the operator's part:
+   an item rings once where it carries a date or where work of the city
+   stands still on it, and every other item waits in the queue and stands at
+   the end of the liaison's latest message when its turn comes. The designer
+   had put two other courses, every item once or only an item with a date.
+   The reading's count of rings is the evidence to correct it by.
 3. **The notebook keeps no note of the operator's hours or whereabouts.** It
    is derived from the decision of 2026-12-22, and it narrows a notebook
    that today may hold any subject, so it is named for the operator to see.
@@ -1594,8 +1646,9 @@ searched. The record lists six corrections to the library's catalog.
    the store can show is: when a question is theirs and ready work already
    waits on the design. The present wording was kept by a decision made with
    the operator in the chair, in design-desk, so this design leaves it.
-8. **Answers given in the operator's part**: the liaison's four answers
-   under Decided and proposed, and Answered from silence, 1 and 7.
+8. **Answers given in the operator's part**: the liaison's four answers in
+   the session and its answers and changes at approval, both under Decided
+   and proposed, and Answered from silence, 1.
 
 ## Unverified repository claims (for the plan)
 

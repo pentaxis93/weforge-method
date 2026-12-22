@@ -3,7 +3,7 @@ mod support;
 
 use std::fs;
 use std::os::unix::fs::symlink;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use serde_json::{Map, Value, json};
@@ -1002,6 +1002,59 @@ fn a_city_anchored_prompt_s_fragments_are_the_owner_s() {
     );
 }
 
+/// `doctor/upgrade-waits` run in `city`, with `weforge-upgrade` a stand-in
+/// that says `said` and ends with `status`.
+fn upgrade_waits(city: &Path, said: &str, status: i32) -> Output {
+    let bin = city.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    support::stand_in(
+        &bin.join("weforge-upgrade"),
+        &format!(
+            "echo \"$@\" >> '{}/ran'\necho '{said}'\nexit {status}\n",
+            city.display()
+        ),
+    );
+    Command::new(PathBuf::from(ROOT).join("doctor/upgrade-waits/run.sh"))
+        .env_clear()
+        .env(
+            "PATH",
+            format!(
+                "{}:{}",
+                bin.display(),
+                std::env::var("PATH").unwrap_or_default()
+            ),
+        )
+        .env("GC_CITY_PATH", city)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn upgrade_waits_passes_in_a_city_with_no_factory_link() {
+    let city = tempfile::tempdir().unwrap();
+    let out = upgrade_waits(city.path(), "", 2);
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(first_line(&out), "this city runs no installed factory");
+    assert!(!city.path().join("ran").exists(), "it ran the program");
+}
+
+#[test]
+fn upgrade_waits_names_the_case_target_and_since() {
+    let city = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink("/nowhere", city.path().join("factory")).unwrap();
+    let waits = "waiting: seam at 222222222222 since 2026-11-30T00:00:00Z: ref";
+    let out = upgrade_waits(city.path(), waits, 1);
+    assert_eq!(out.status.code(), Some(1));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains(waits), "{stdout}");
+    assert_eq!(
+        fs::read_to_string(city.path().join("ran")).unwrap().trim(),
+        "--check"
+    );
+    assert_eq!(upgrade_waits(city.path(), "", 0).status.code(), Some(0));
+    assert_eq!(upgrade_waits(city.path(), "no", 101).status.code(), Some(2));
+}
+
 #[test]
 fn settings_valid_reports_an_invalid_file_as_an_error() {
     let built = PathBuf::from(env!("CARGO_BIN_EXE_weforge-settings"));
@@ -1564,6 +1617,7 @@ fn each_difference_is_a_warning_and_never_an_error() {
             "Every template the city and its packs define is called by a prompt",
         ),
         ("feature-type", "No scope holds a bead of type feature"),
+        ("upgrade-waits", "No upgrade of the installed factory waits"),
     ] {
         let directory = PathBuf::from(ROOT).join("doctor").join(check);
         for file in ["doctor.toml", "help.md", "run.sh"] {

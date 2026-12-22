@@ -5891,3 +5891,22 @@ fn stats_keep_recall_and_precision_apart() {
             .any(|line| line.starts_with("packet pkt-20261201-a-01 "))
     );
 }
+
+#[test]
+fn the_pack_commit_is_the_factory_s_in_a_city_with_the_link() {
+    let repos = Repos::new();
+    repos.with_method();
+    let factory = repos.harness.root.path().join("factory");
+    let revision = "f".repeat(40);
+    put(
+        &factory,
+        "share/weforge-factory/release.toml",
+        &format!("revision = \"{revision}\"\n"),
+    );
+    std::os::unix::fs::symlink(&factory, repos.city.join("factory")).unwrap();
+
+    let output = repos.build("schema-and-rules", "site", &["site"], &["--slug", "demo"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(manifest_of(&output)["pack_commit"], revision.as_str());
+}

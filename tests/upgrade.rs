@@ -18,8 +18,8 @@ use std::time::{Duration, Instant};
 use serde_json::{Map, Value, json};
 use support::Harness;
 use weforge_method::upgrade::{
-    Case, Holder, build_failed_description, check_failed_description, mail_body, seam_description,
-    title,
+    Case, Holder, audit_description, audit_title, build_failed_description,
+    check_failed_description, mail_body, rolled_back_description, seam_description, title,
 };
 
 const INSTALLED: &str = "1111111111111111111111111111111111111111";
@@ -379,17 +379,29 @@ impl Fixture {
 
     /// The `bd create` of a task in `city`, and its mail.
     fn creates(&mut self, city: &Path, case: Case, target: &str, description: &str) {
+        self.creates_for(city, case, target, TARGET, description);
+    }
+
+    /// The same, of a task that names `revision`.
+    fn creates_for(
+        &mut self,
+        city: &Path,
+        case: Case,
+        target: &str,
+        revision: &str,
+        description: &str,
+    ) {
         let name = match case {
             Case::Build => "build",
             Case::CheckFailed => "check-failed",
             Case::Seam => "seam",
-            Case::RolledBack => panic!("no upgrade creates {case:?}"),
+            Case::RolledBack => "rolled-back",
         };
-        let title = title(case, TARGET);
+        let title = title(case, revision);
         let mut metadata = json!({
             "weforge.upgrade.case": name,
             "weforge.upgrade.target": target,
-            "weforge.upgrade.revision": TARGET,
+            "weforge.upgrade.revision": revision,
             "weforge.upgrade.since": NOW,
         });
         if case == Case::Seam {
@@ -414,8 +426,12 @@ impl Fixture {
             "{}",
             0,
         );
+        self.mails(city, name, revision, &title);
+    }
+
+    fn mails(&mut self, city: &Path, case: &str, revision: &str, title: &str) {
         let body = mail_body(city, case);
-        let key = format!("weforge.upgrade.{name}.{}", short(TARGET));
+        let key = format!("weforge.upgrade.{case}.{}", short(revision));
         self.gc(
             city,
             &[
@@ -428,13 +444,86 @@ impl Fixture {
                 "--dedup",
                 &key,
                 "-s",
-                &title,
+                title,
                 "-m",
                 &body,
             ],
             "",
             0,
         );
+    }
+
+    /// The route audit opened in `city`, and its mail.
+    fn audits(&mut self, city: &Path, changed: &[&str]) {
+        let changed: Vec<String> = changed.iter().map(|path| path.to_string()).collect();
+        let title = audit_title(TARGET);
+        let description = audit_description(INSTALLED, TARGET, &changed);
+        let metadata = json!({
+            "weforge.upgrade.case": "route-audit",
+            "weforge.upgrade.target": reference(),
+            "weforge.upgrade.revision": TARGET,
+        })
+        .to_string();
+        self.gc(
+            city,
+            &[
+                "bd",
+                "create",
+                "--title",
+                &title,
+                "--labels",
+                "weforge-upgrade,route-audit",
+                "--description",
+                &description,
+                "--metadata",
+                &metadata,
+                "--json",
+            ],
+            "{}",
+            0,
+        );
+        self.mails(city, "route-audit", TARGET, &title);
+    }
+
+    /// A generation before the installed one, of `OTHER`: listed in the
+    /// profile, or held by the program's own root alone.
+    fn previous(&self, listed: bool) -> PathBuf {
+        let previous = self.root.join("store/previous-factory");
+        self.factory(&previous, OTHER);
+        self.candidate_tools(&previous);
+        let profiles = self.profile.parent().unwrap();
+        if listed {
+            fs::remove_file(&self.profile).unwrap();
+            fs::remove_file(profiles.join("weforge-factory-1-link")).unwrap();
+            symlink(&previous, profiles.join("weforge-factory-1-link")).unwrap();
+            symlink(&self.installed, profiles.join("weforge-factory-2-link")).unwrap();
+            symlink("weforge-factory-2-link", &self.profile).unwrap();
+        } else {
+            fs::create_dir_all(self.state()).unwrap();
+            symlink(&previous, self.state().join("previous")).unwrap();
+        }
+        previous
+    }
+
+    /// The previous factory's read of each city's settings.
+    fn reads_settings(&mut self) {
+        for city in [self.alpha.clone(), self.beta.clone()] {
+            let copy = city
+                .join(format!(".gc/worktrees/weforge-upgrade.{}", short(OTHER)))
+                .display()
+                .to_string();
+            self.expect("candidate-settings", &["check", "--city", &copy], "", 0);
+        }
+    }
+
+    /// The profile moved back to `previous`, up to the rolled-back task.
+    fn switches_back(&mut self, previous: &Path) {
+        self.nix_env(&["--set", &previous.display().to_string()], 0);
+        self.roots_previous();
+        self.nix_env(&["--delete-generations", "+2"], 0);
+        let (alpha, beta) = (self.alpha.clone(), self.beta.clone());
+        self.reloads(&alpha, 0);
+        self.reloads(&beta, 0);
     }
 
     fn closes(&mut self, city: &Path, id: &str, reason: &str) {
@@ -1909,4 +1998,313 @@ fn children_run_with_the_profile_s_bin_first() {
             assert!(line.starts_with(&first), "{line}");
         }
     }
+}
+
+/// The rollback's own words.
+fn rolled_back() -> String {
+    format!("rolled-back: {}..{}", short(INSTALLED), short(OTHER))
+}
+
+#[test]
+fn rollback_waits_for_the_seam_then_rolls_back_and_reloads() {
+    let mut f = Fixture::new();
+    let (alpha, beta) = (f.alpha.clone(), f.beta.clone());
+    let previous = f.previous(true);
+    f.begins();
+    f.reads_settings();
+    f.flights(&alpha, json!([workflow("w1", json!({}))]));
+    f.flights(&beta, json!([]));
+    let description = seam_description(INSTALLED, OTHER, &[holder(&alpha, "w1")]);
+    f.creates_for(&alpha, Case::Seam, "--rollback", OTHER, &description);
+
+    let output = f.run(&["--rollback"]);
+
+    exits(&output, 0);
+    assert_eq!(
+        stdout(&output).trim(),
+        format!("waiting: a seam for {}", short(OTHER))
+    );
+    assert!(!f.names().iter().any(|name| name.starts_with("nix-env")));
+
+    f.forget_calls();
+    f.flock();
+    f.tasks(&alpha, json!([task("t1", "seam", "--rollback", OTHER)]));
+    f.tasks(&beta, json!([]));
+    f.reads_settings();
+    f.seam_clear();
+    f.switches_back(&previous);
+    f.closes(&alpha, "t1", &format!("Rolled back to {}", short(OTHER)));
+    let description = rolled_back_description(INSTALLED, OTHER);
+    f.creates_for(
+        &alpha,
+        Case::RolledBack,
+        "--rollback",
+        INSTALLED,
+        &description,
+    );
+
+    let output = f.run(&["--rollback"]);
+
+    exits(&output, 0);
+    assert_eq!(stdout(&output).trim(), rolled_back());
+    let names = f.names();
+    assert_eq!(
+        names[names.len() - 8..],
+        [
+            "nix-env --set",
+            "nix-store",
+            "nix-env --delete-generations",
+            "alpha reload",
+            "beta reload",
+            "alpha bd close",
+            "alpha bd create",
+            "alpha mail send",
+        ],
+        "{names:?}"
+    );
+}
+
+#[test]
+fn rollback_uses_the_program_s_root_when_the_profile_lost_the_generation() {
+    let mut f = Fixture::new();
+    let alpha = f.alpha.clone();
+    let previous = f.previous(false);
+    f.begins();
+    f.reads_settings();
+    f.seam_clear();
+    f.switches_back(&previous);
+    let description = rolled_back_description(INSTALLED, OTHER);
+    f.creates_for(
+        &alpha,
+        Case::RolledBack,
+        "--rollback",
+        INSTALLED,
+        &description,
+    );
+
+    let output = f.run(&["--rollback"]);
+
+    exits(&output, 0);
+    assert_eq!(stdout(&output).trim(), rolled_back());
+    assert_eq!(
+        f.call("nix-env --set")["argv"].as_array().unwrap().last(),
+        Some(&json!(previous))
+    );
+
+    // With neither, there is nothing to go back to.
+    let mut f = Fixture::new();
+    f.begins();
+    let output = f.run(&["--rollback"]);
+    exits(&output, 2);
+    assert!(
+        stderr(&output).contains("no previous generation"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn a_previous_factory_that_cannot_read_a_city_s_settings_is_not_rolled_back_to() {
+    let mut f = Fixture::new();
+    f.previous(true);
+    f.begins();
+    let copy = f
+        .alpha
+        .join(format!(".gc/worktrees/weforge-upgrade.{}", short(OTHER)))
+        .display()
+        .to_string();
+    f.expect(
+        "candidate-settings",
+        &["check", "--city", &copy],
+        "a key it does not know",
+        1,
+    );
+
+    let output = f.run(&["--rollback"]);
+
+    exits(&output, 2);
+    assert!(
+        stderr(&output).contains("a key it does not know"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(!f.names().iter().any(|name| name.starts_with("nix-env")));
+}
+
+#[test]
+fn a_rolled_back_revision_is_not_switched_to_again() {
+    let mut f = Fixture::new();
+    let (alpha, beta) = (f.alpha.clone(), f.beta.clone());
+    f.flock();
+    f.tasks(
+        &alpha,
+        json!([task("t1", "rolled-back", "--rollback", TARGET)]),
+    );
+    f.tasks(&beta, json!([]));
+
+    let output = f.run(&[&reference()]);
+
+    exits(&output, 0);
+    assert_eq!(
+        stdout(&output).trim(),
+        format!("held: rolled-back at {}", short(TARGET))
+    );
+    assert_eq!(f.names(), ["flock", "alpha bd list", "beta bd list"]);
+}
+
+/// A file of the installed factory and the candidate's, as each holds it.
+fn generations(f: &Fixture, path: &str, installed: &str, candidate: &str) {
+    write(&f.installed.join(path), installed);
+    write(&f.candidate.join(path), candidate);
+}
+
+/// A run that switches, with an audit of `changed` in each city where any.
+fn switches_with_audit(mut f: Fixture, changed: &[&str]) -> Fixture {
+    f.begins();
+    f.builds(&reference());
+    f.passes();
+    if !changed.is_empty() {
+        let (alpha, beta) = (f.alpha.clone(), f.beta.clone());
+        f.audits(&alpha, changed);
+        f.audits(&beta, changed);
+    }
+    let output = f.run(&[&reference()]);
+    exits(&output, 0);
+    assert!(
+        stdout(&output).trim().ends_with(&switched()),
+        "{}",
+        stdout(&output)
+    );
+    f
+}
+
+#[test]
+fn a_change_to_the_defaults_is_a_route_change() {
+    let f = Fixture::new();
+    generations(&f, "defaults/routes.toml", "a", "b");
+    generations(&f, "packs/gascity/formulas/same.toml", "a", "a");
+    write(
+        &f.candidate
+            .join("packs/weforge-method/agents/new/agent.toml"),
+        "b",
+    );
+    write(
+        &f.installed
+            .join("packs/weforge-superpowers/template-fragments/gone.md"),
+        "a",
+    );
+
+    let f = switches_with_audit(
+        f,
+        &[
+            "defaults/routes.toml",
+            "packs/weforge-method/agents/new/agent.toml",
+            "packs/weforge-superpowers/template-fragments/gone.md",
+        ],
+    );
+
+    // Each city's audit is open before the seam is looked for.
+    let names = f.names();
+    let at = |name: &str| names.iter().position(|found| found == name).unwrap();
+    assert!(at("beta mail send") < at("alpha rig list"), "{names:?}");
+}
+
+#[test]
+fn a_documents_only_change_opens_none() {
+    let f = Fixture::new();
+    generations(&f, "packs/gascity/README.md", "a", "b");
+    generations(&f, "packs/gascity/template-fragments/x.md", "a", "b");
+    generations(&f, "share/doc/x.md", "a", "b");
+
+    let f = switches_with_audit(f, &[]);
+
+    assert!(!f.names().iter().any(|name| name.contains("create")));
+}
+
+#[test]
+fn a_moved_gascity_packs_or_gas_city_is_a_route_change() {
+    for pin in ["gascity", "gascity_packs"] {
+        let f = Fixture::new();
+        differs(&f, pin);
+        switches_with_audit(f, &[&format!("release.toml: {pin}")]);
+    }
+}
+
+#[test]
+fn a_waiting_run_does_not_open_the_audit_again() {
+    let mut f = Fixture::new();
+    let (alpha, beta) = (f.alpha.clone(), f.beta.clone());
+    generations(&f, "defaults/routes.toml", "a", "b");
+    let audit = |id: &str| task(id, "route-audit", &reference(), TARGET);
+    f.flock();
+    f.tasks(&alpha, json!([audit("a1")]));
+    f.tasks(&beta, json!([audit("a2")]));
+    f.builds(&reference());
+    f.checks_pass();
+    f.flights(&alpha, json!([workflow("w1", json!({}))]));
+    f.flights(&beta, json!([]));
+    let description = seam_description(INSTALLED, TARGET, &[holder(&alpha, "w1")]);
+    f.creates(&alpha, Case::Seam, &reference(), &description);
+
+    waits_for_a_seam(&f.run(&[&reference()]));
+}
+
+#[test]
+fn the_audit_says_what_a_resumed_build_reads() {
+    let text = audit_description(INSTALLED, TARGET, &["defaults/routes.toml".into()]);
+    for said in [
+        short(INSTALLED),
+        short(TARGET),
+        "defaults/routes.toml",
+        "read from a file, and its check",
+        "keeps a prompt that was inlined at its sling",
+    ] {
+        assert!(text.contains(said), "{said}: {text}");
+    }
+}
+
+#[test]
+fn check_names_each_waiting_task_and_changes_nothing() {
+    let mut f = Fixture::new();
+    let (alpha, beta) = (f.alpha.clone(), f.beta.clone());
+    f.tasks(&alpha, json!([task("t1", "seam", &reference(), TARGET)]));
+    f.tasks(
+        &beta,
+        json!([task("a1", "route-audit", &reference(), TARGET)]),
+    );
+
+    let output = f.run(&["--check"]);
+
+    exits(&output, 1);
+    assert_eq!(
+        stdout(&output).trim(),
+        format!(
+            "waiting: seam at {} since 2026-11-30T00:00:00Z: {}",
+            short(TARGET),
+            reference()
+        )
+    );
+    assert_eq!(f.names(), ["alpha bd list", "beta bd list"]);
+
+    f.forget_calls();
+    f.no_tasks();
+    exits(&f.run(&["--check"]), 0);
+
+    // What it cannot read it cannot answer.
+    f.forget_calls();
+    f.gc(
+        &alpha,
+        &[
+            "bd",
+            "list",
+            "--label",
+            "weforge-upgrade",
+            "--status",
+            "open",
+            "--json",
+        ],
+        "",
+        1,
+    );
+    exits(&f.run(&["--check"]), 2);
 }

@@ -1010,6 +1010,50 @@ fn prove_opens_its_task_with_its_keys_and_writes_the_rig_s_entries() {
     );
 }
 
+/// The proof opens only where the pins the program reads are the ones the
+/// expected task names.
+fn prove_with_the_expected_pins(mut r: Routes) {
+    r.reads(json!([]));
+    proof_create(&mut r, "workshop", "implement", "claude-sonnet-5-5");
+    let text = r.run(
+        &["prove", "--rig", "workshop", "implement=claude-sonnet-5-5"],
+        0,
+    );
+    assert!(text.contains("opened: route-proof proof-example"), "{text}");
+}
+
+#[test]
+fn the_pins_are_read_from_the_factory_through_the_link() {
+    let r = Routes::new();
+    let factory = r.h.root.path().join("factory");
+    let release = factory.join("share/weforge-factory");
+    fs::create_dir_all(&release).unwrap();
+    fs::write(
+        release.join("release.toml"),
+        "revision = \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n\
+         gascity_packs = \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"\n",
+    )
+    .unwrap();
+    std::os::unix::fs::symlink(&factory, r.city.join("factory")).unwrap();
+    // A city of the factory's imports by path, with no version to read.
+    fs::write(
+        r.city.join("pack.toml"),
+        "[imports.weforge-method]\nsource = \"./factory/packs/weforge-method\"\n",
+    )
+    .unwrap();
+
+    prove_with_the_expected_pins(r);
+}
+
+#[test]
+fn a_city_with_no_link_reads_pack_toml_with_its_sha_prefix() {
+    let r = Routes::new();
+    let pack = fs::read_to_string(r.city.join("pack.toml")).unwrap();
+    assert!(pack.contains("sha:aaaa"), "{pack}");
+
+    prove_with_the_expected_pins(r);
+}
+
 /// A command override that pins the table's model with `[1m]`, which asks for
 /// the long window, pins that model.
 #[test]

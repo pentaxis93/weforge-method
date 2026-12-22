@@ -1044,9 +1044,17 @@ pub fn not_judged(started: Utc, context: Context, quiet: bool, why: String) -> R
     }
 }
 
-/// The pack's pin: the commit `packs.lock` holds for the city's import of the
-/// pack, or `unknown`.
+/// The pack's pin: the revision of the factory a city's link names, else the
+/// commit `packs.lock` holds for the city's import of the pack, or `unknown`.
 pub(crate) fn pack_pin(city: &Path) -> String {
+    // A city of the factory's has no `packs.lock`.
+    let factory = city.join("factory");
+    if fs::symlink_metadata(&factory).is_ok() {
+        return crate::upgrade::release(&factory)
+            .ok()
+            .and_then(|release| release.get("revision")?.as_str().map(str::to_string))
+            .unwrap_or_else(|| "unknown".into());
+    }
     let read = |name: &str| {
         fs::read_to_string(city.join(name))
             .ok()

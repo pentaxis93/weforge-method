@@ -1087,7 +1087,27 @@ fn created_id(value: Value) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// The pins a route proof records: a city of the factory's names them by the
+/// factory its link names, and a city that imports its packs by `pack.toml`.
 fn pins(city: &Path) -> Result<String, String> {
+    let factory = city.join("factory");
+    if fs::symlink_metadata(&factory).is_ok() {
+        let release = crate::upgrade::release(&factory)
+            .map_err(|_| "cannot read the factory's release.toml")?;
+        let mut pins = Vec::new();
+        for (key, label) in [
+            ("revision", "weforge-method"),
+            ("gascity_packs", "gascity-packs"),
+        ] {
+            let pin = release
+                .get(key)
+                .and_then(toml::Value::as_str)
+                .filter(|pin| pin.len() >= 12 && pin.bytes().all(|b| b.is_ascii_hexdigit()))
+                .ok_or_else(|| format!("invalid pin for {label}"))?;
+            pins.push(format!("{label}:{}", &pin[..12]));
+        }
+        return Ok(pins.join(" "));
+    }
     let text = fs::read_to_string(city.join("pack.toml")).map_err(|_| "cannot read pack.toml")?;
     let pack: toml::Value = toml::from_str(&text).map_err(|_| "cannot parse pack.toml")?;
     let mut pins = Vec::new();

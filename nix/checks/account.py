@@ -1,17 +1,21 @@
 """Hold an account given the factory to what the account contract says.
 
 Run by `account.nix` inside its virtual machine, as the account, in a login
-shell. No settings file, no integration and no harness login exist.
+shell, with the store path of a second build of the factory as its argument. No
+settings file, no integration and no harness login exist.
 """
 
 import json
 import os
 import pathlib
 import re
+import shlex
 import subprocess
+import sys
 import time
 import tomllib
 
+SECOND = pathlib.Path(sys.argv[1])
 HOME = pathlib.Path.home()
 PROFILE = HOME / ".local/state/nix/profiles/weforge-factory"
 CITIES = HOME / "cities"
@@ -23,6 +27,7 @@ CHECKS = [
     "weforge-method:template-names",
     "weforge-method:feature-type",
     "weforge-method:settings-valid",
+    "weforge-method:upgrade-waits",
 ]
 
 
@@ -137,7 +142,8 @@ def make_city(copy):
         )
         with (city / "pack.toml").open("a") as pack:
             pack.write('\n[imports.charter]\nsource = "./charter"\n')
-    # A stand-in provider whose session says where it finds gc.
+    # A stand-in provider whose session says where it finds gc and which
+    # process it is, and runs what the check left for it.
     standin = city / "agents/standin"
     standin.mkdir(parents=True)
     (standin / "agent.toml").write_text('scope = "city"\nprovider = "standin"\n')
@@ -146,7 +152,10 @@ def make_city(copy):
         overrides.write(
             "\n[providers.standin]\n"
             'command = "sh"\n'
-            f'args = ["-c", "command -v gc > /tmp/standin-{copy}; exec sleep 3600"]\n'
+            f'args = ["-c", "command -v gc > /tmp/standin-{copy}; '
+            f'echo $$ >> /tmp/pids-{copy}; '
+            f'if [ -f /tmp/do-{copy} ]; then . /tmp/do-{copy}; fi; '
+            f'exec sleep 3600"]\n'
             'prompt_mode = "none"\n'
             'process_names = ["sh", "sleep"]\n'
         )
@@ -325,6 +334,78 @@ def check_session_after_restart(city):
     expect(now, server, "the tmux server")
 
 
+def stand_ins(city):
+    """The stand-in sessions' processes that still run."""
+    listed = pathlib.Path(f"/tmp/pids-{city.name}").read_text().split()
+    alive = set()
+    for pid in listed:
+        try:
+            if b"sleep" in pathlib.Path(f"/proc/{pid}/cmdline").read_bytes():
+                alive.add(pid)
+        except OSError:
+            pass
+    return alive
+
+
+def upgrade_in_a_session(city, *asked):
+    """`gc weforge-method upgrade`, run by a session of the city."""
+    said = pathlib.Path(f"/tmp/upgraded-{city.name}")
+    said.unlink(missing_ok=True)
+    words = shlex.join(["gc", "weforge-method", "upgrade", *map(str, asked)])
+    do = pathlib.Path(f"/tmp/do-{city.name}")
+    do.write_text(f'{words} > {said} 2>&1; echo "exit $?" >> {said}\n')
+    gc(city, "session", "new", "standin", "--no-attach")
+    wait(
+        "the session's upgrade",
+        lambda: said.exists() and "\nexit " in said.read_text(),
+        900,
+    )
+    do.unlink()
+    print(said.read_text())
+    return said.read_text().splitlines()
+
+
+def check_moved(lines, word, factory):
+    if lines[-1] != "exit 0" or not any(
+        line.startswith(f"{word}: ") for line in lines
+    ):
+        fail(f"the run did not say {word}:\n" + "\n".join(lines))
+    expect(PROFILE.resolve(), factory, f"the profile once {word}")
+
+
+def check_upgrade(cities):
+    """An upgrade to the second build from a session, and the rollback: the
+    sessions that ran before are the same processes after each."""
+    first = PROFILE.resolve()
+    before = {city: stand_ins(city) for city in cities}
+    if not all(before.values()):
+        fail(f"no stand-in session runs: {before}")
+
+    def unchanged(after):
+        # Long enough for the controller to have looked at each session again.
+        time.sleep(90)
+        for city, pids in before.items():
+            if not pids <= stand_ins(city):
+                fail(f"{city.name}'s sessions were replaced {after}")
+
+    check_moved(upgrade_in_a_session(cities[0], SECOND), "switched", SECOND)
+    expect(run("weforge-upgrade", "--check").stdout, "", "what waits once switched")
+    for city in cities:
+        audits = json.loads(
+            gc(city, "bd", "list", "--label", "route-audit", "--json").stdout
+        )
+        if not audits:
+            fail(f"{city.name} holds no route audit of the move")
+    unchanged("by the upgrade")
+
+    check_moved(upgrade_in_a_session(cities[0], "--rollback"), "rolled-back", first)
+    waits = run("weforge-upgrade", "--check", ok=False)
+    expect(waits.returncode, 1, "the status of what waits once rolled back")
+    if "rolled-back" not in waits.stdout:
+        fail(f"no rolled-back task waits: {waits.stdout}")
+    unchanged("by the rollback")
+
+
 def check_home():
     """The account holds what the manifest lists, and the cities."""
     manifest = tomllib.loads(
@@ -372,6 +453,8 @@ for city in (CITIES / "claude", CITIES / "codex"):
     check_refusals(city)
     check_session_after_restart(city)
     print(f"{city.name}: ok")
+check_upgrade([CITIES / "claude", CITIES / "codex"])
+print("upgrade and rollback: ok")
 check_units()
 check_home()
 print("account check: ok")

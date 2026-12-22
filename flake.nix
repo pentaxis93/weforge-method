@@ -147,6 +147,7 @@
           # city from each copy of the template. Not one of `checks`, for its
           # length.
           account-check = pkgs.callPackage ./nix/checks/account.nix {
+            inherit (self.packages.${system}) factory;
             module = self.nixosModules.default;
           };
         }

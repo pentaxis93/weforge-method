@@ -12,15 +12,19 @@
 //! each city then reloads softly, and the supervisor's unit is restarted, as
 //! the run's last act, where Gas City or the unit changed. A build that
 //! fails, a check that fails and a wait for a seam are each recorded in a
-//! task, with one mail to a Mayor, and nothing is switched.
+//! task, with one mail to a Mayor, and nothing is switched. A target that
+//! changes a route opens a `route-audit` task in each city ahead of the
+//! seam. A rollback returns to the previous generation under the same seam
+//! and holds the revision it left, and `--check` says whether a task waits.
 //!
-//! Its lines, one each on standard output: `busy:`, `held:`, `level:`,
-//! `waiting:`, `failed:`, `switched:`, `restarted:` and `restart:`.
+//! Its lines on standard output begin `busy:`, `held:`, `level:`, `waiting:`,
+//! `failed:`, `audit:`, `switched:`, `rolled-back:`, `restarted:` and
+//! `restart:`.
 //!
 //! Exit 0 done, level, busy or waiting recorded; 1 a command failed; 2
 //! refused.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
 use std::io;
@@ -48,6 +52,17 @@ const PROFILE: &str = ".local/state/nix/profiles/weforge-factory";
 
 /// What a built factory says of itself, under its root.
 const RELEASE: &str = "share/weforge-factory/release.toml";
+
+/// The label of a route audit, beside the upgrade's own.
+const AUDIT: &str = "route-audit";
+
+/// What of a pack a step or a gate reads, so that a change in it is a change
+/// of the route.
+const ROUTE: [&str; 4] = ["formulas", "assets", "doctor", "agents"];
+
+/// What a rollback's tasks name as their target, so that the command that
+/// tries it again is the command they were given by.
+const ROLLBACK: &str = "--rollback";
 
 /// The process table a run reads, `/proc` unless this variable names another
 /// directory laid out the same way (the tests fill it).
@@ -91,8 +106,11 @@ pub struct Args {
 pub fn run(args: Args, env: &Env) -> i32 {
     let outcome = match args.request {
         Request::To(reference) => upgrade(&reference, env),
-        Request::Rollback => Err(Stop::Refused("--rollback is not written yet".into())),
-        Request::Check => Err(Stop::Refused("--check is not written yet".into())),
+        Request::Rollback => rollback(env),
+        // What it cannot read it cannot answer, whatever stopped it.
+        Request::Check => check_waits(env).map_err(|stop| match stop {
+            Stop::Failed(message) | Stop::Refused(message) => Stop::Refused(message),
+        }),
     };
     match outcome {
         Ok(status) => status,
@@ -187,6 +205,20 @@ struct Task {
     /// Whether every city's check passed for the target.
     checked: bool,
     description: String,
+    since: String,
+}
+
+/// A move of the profile.
+struct Move<'a> {
+    to: &'a Path,
+    from: &'a str,
+    revision: &'a str,
+    /// The line's first word.
+    line: &'static str,
+    /// What a waiting task's close says before the revision.
+    closes: &'static str,
+    /// The task that keeps a revision from being tried.
+    holds: Option<(Case, Target, String)>,
 }
 
 /// A build in flight, which holds the seam.
@@ -196,6 +228,13 @@ pub struct Holder {
     pub rig: String,
     /// The workflow's root bead.
     pub root: String,
+}
+
+/// What the upgrade finds open in the cities' scopes.
+struct Open {
+    tasks: Vec<Task>,
+    /// Each open route audit: the city's place and the revision it names.
+    audits: Vec<(usize, String)>,
 }
 
 /// The one task that waits, rewritten as the target moves. A task that holds a
@@ -214,12 +253,91 @@ pub fn title(case: Case, revision: &str) -> String {
 }
 
 /// The two lines of a Mayor's mail: the case, and where to read.
-pub fn mail_body(city: &Path, case: Case) -> String {
+pub fn mail_body(city: &Path, case: &str) -> String {
     format!(
-        "{}\nRead gc --city {} bd list --label {LABEL}",
-        case.name(),
+        "{case}\nRead gc --city {} bd list --label {LABEL}",
         city.display()
     )
+}
+
+/// The title of the route audit of a move to `revision`.
+pub fn audit_title(revision: &str) -> String {
+    format!(
+        "weforge: route audit for the factory's move to {}",
+        short(revision)
+    )
+}
+
+/// What the route audit says.
+pub fn audit_description(installed: &str, revision: &str, changed: &[String]) -> String {
+    format!(
+        "The factory's move from {} to {} changes the route. A resumed build reads the new \
+         text of a step's prompt that is read from a file, and its check, and keeps a prompt \
+         that was inlined at its sling. This audit is information for the Mayor: it holds \
+         nothing back.\n\nChanged paths:\n\n{}",
+        short(installed),
+        short(revision),
+        changed.join("\n")
+    )
+}
+
+/// The files beneath `dir`, followed through links, by their paths under `at`.
+fn files(dir: &Path, at: &str, deep: usize, found: &mut BTreeSet<String>) -> io::Result<()> {
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    for entry in entries {
+        let entry = entry?;
+        let path = format!("{at}/{}", entry.file_name().to_string_lossy());
+        if deep < 16 && fs::metadata(entry.path()).is_ok_and(|kind| kind.is_dir()) {
+            files(&entry.path(), &path, deep + 1, found)?;
+        } else {
+            found.insert(path);
+        }
+    }
+    Ok(())
+}
+
+/// Where two generations' routes differ: each file that is in one and not the
+/// other, or holds something else, and each of Gas City's pins that moved.
+fn changed_route(installed: &Path, candidate: &Path) -> Result<Vec<String>, Stop> {
+    let failed = |error: io::Error| Stop::Failed(format!("the route's trees: {error}"));
+    let mut paths = BTreeSet::new();
+    for root in [installed, candidate] {
+        let mut trees = vec!["defaults".to_string()];
+        if let Ok(packs) = fs::read_dir(root.join("packs")) {
+            for pack in packs {
+                let name = pack.map_err(failed)?.file_name();
+                let name = name.to_string_lossy();
+                trees.extend(ROUTE.map(|part| format!("packs/{name}/{part}")));
+                if name == "weforge-superpowers" {
+                    trees.push(format!("packs/{name}/template-fragments"));
+                }
+            }
+        }
+        for tree in trees {
+            files(&root.join(&tree), &tree, 0, &mut paths).map_err(failed)?;
+        }
+    }
+    let mut changed: Vec<String> = paths
+        .into_iter()
+        .filter(|path| {
+            let (old, new) = (
+                fs::read(installed.join(path)),
+                fs::read(candidate.join(path)),
+            );
+            !matches!((old, new), (Ok(old), Ok(new)) if old == new)
+        })
+        .collect();
+    let (old, new) = (release(installed)?, release(candidate)?);
+    for pin in ["gascity", "gascity_packs"] {
+        if old.get(pin) != new.get(pin) {
+            changed.push(format!("release.toml: {pin}"));
+        }
+    }
+    Ok(changed)
 }
 
 fn tail(output: &str) -> String {
@@ -248,6 +366,16 @@ pub fn check_failed_description(check: &str, city: &Path, revision: &str, output
         short(revision),
         city.display(),
         tail(output)
+    )
+}
+
+/// What the task of a rollback says.
+pub fn rolled_back_description(left: &str, revision: &str) -> String {
+    format!(
+        "The factory was rolled back from {} to {}. The revision it left is not switched to again \
+         while this task is open: close it once the cause is mended.",
+        short(left),
+        short(revision)
     )
 }
 
@@ -280,9 +408,16 @@ fn is_revision(word: &str) -> bool {
     version::commit_from(Some(word)) == word && word != "unknown"
 }
 
+/// The `release.toml` of the built factory at `factory`, which may be a link
+/// to it: a profile, or a city's `factory`. Every reader of an installed
+/// factory's pins reads it here.
+pub fn release(factory: &Path) -> Result<toml::Table, Stop> {
+    read_toml(&factory.join(RELEASE))
+}
+
 /// The revision a built factory at `path` says it was made from.
 fn built_revision(path: &Path) -> Option<String> {
-    let release = read_toml(&path.join(RELEASE)).ok()?;
+    let release = release(path).ok()?;
     let revision = release.get("revision")?.as_str()?;
     is_revision(revision).then(|| revision.to_string())
 }
@@ -438,12 +573,14 @@ impl Account {
 
     /// The revision of the installed factory.
     fn installed(&self) -> Result<String, Stop> {
-        let file = self.profile.join(RELEASE);
-        read_toml(&file)?
+        release(&self.profile)?
             .get("revision")
             .and_then(toml::Value::as_str)
             .map(str::to_string)
-            .ok_or_else(|| Stop::Refused(format!("{}: no revision", file.display())))
+            .ok_or_else(|| {
+                let file = self.profile.join(RELEASE);
+                Stop::Refused(format!("{}: no revision", file.display()))
+            })
     }
 
     /// `gc --city <city> ...`, naming no other city or store.
@@ -458,9 +595,10 @@ impl Account {
     }
 
     /// The open tasks of the upgrade in every city's scope.
-    fn tasks(&self, cities: &[City]) -> Result<Vec<Task>, Stop> {
+    fn tasks(&self, cities: &[City]) -> Result<Open, Stop> {
         let env = copy_env(&self.env);
         let mut tasks = Vec::new();
+        let mut audits = Vec::new();
         for (at, city) in cities.iter().enumerate() {
             let listing = self.gc(
                 &env,
@@ -471,6 +609,10 @@ impl Account {
                 .map_err(|error| Stop::Failed(format!("gc bd list in {}: {error}", city.name)))?;
             for bead in listing.as_array().into_iter().flatten() {
                 let field = |name: &str| meta(bead, name).unwrap_or_default().to_string();
+                if meta(bead, "weforge.upgrade.case") == Some(AUDIT) {
+                    audits.push((at, field("weforge.upgrade.revision")));
+                    continue;
+                }
                 let case = Case::ALL
                     .into_iter()
                     .find(|case| meta(bead, "weforge.upgrade.case") == Some(case.name()));
@@ -489,10 +631,11 @@ impl Account {
                         Value::Bool(true)
                     ) || meta(bead, "weforge.upgrade.checked") == Some("true"),
                     description: text(bead, "description").unwrap_or_default().to_string(),
+                    since: field("weforge.upgrade.since"),
                 });
             }
         }
-        Ok(tasks)
+        Ok(Open { tasks, audits })
     }
 
     /// Create a task in the city's scope and mail its Mayor, once.
@@ -532,14 +675,15 @@ impl Account {
                 "--json",
             ],
         )?;
+        self.mail(city, case.name(), &target.revision, &title)
+    }
+
+    /// Mail a city's Mayor of a task, once for its case and revision.
+    fn mail(&self, city: &City, case: &str, revision: &str, title: &str) -> Result<(), Stop> {
         let body = mail_body(&city.path, case);
-        let key = format!(
-            "weforge.upgrade.{}.{}",
-            case.name(),
-            short(&target.revision)
-        );
+        let key = format!("weforge.upgrade.{case}.{}", short(revision));
         self.gc(
-            &env,
+            &copy_env(&self.env),
             city,
             &[
                 "mail",
@@ -551,11 +695,64 @@ impl Account {
                 "--dedup",
                 &key,
                 "-s",
-                &title,
+                title,
                 "-m",
                 &body,
             ],
         )?;
+        Ok(())
+    }
+
+    /// Step 6: where the candidate changes a route, one task in each city's
+    /// scope, ahead of the switch, unless an open one names the revision.
+    fn audit(
+        &self,
+        cities: &[City],
+        open: &Open,
+        installed: &str,
+        target: &Target,
+        candidate: &Path,
+    ) -> Result<(), Stop> {
+        let changed = changed_route(&self.profile, candidate)?;
+        if changed.is_empty() {
+            return Ok(());
+        }
+        let title = audit_title(&target.revision);
+        let description = audit_description(installed, &target.revision, &changed);
+        let metadata = json!({
+            "weforge.upgrade.case": AUDIT,
+            "weforge.upgrade.target": target.reference,
+            "weforge.upgrade.revision": target.revision,
+        })
+        .to_string();
+        for (at, city) in cities.iter().enumerate() {
+            if open.audits.contains(&(at, target.revision.clone())) {
+                continue;
+            }
+            self.gc(
+                &copy_env(&self.env),
+                city,
+                &[
+                    "bd",
+                    "create",
+                    "--title",
+                    &title,
+                    "--labels",
+                    &format!("{LABEL},{AUDIT}"),
+                    "--description",
+                    &description,
+                    "--metadata",
+                    &metadata,
+                    "--json",
+                ],
+            )?;
+            self.mail(city, AUDIT, &target.revision, &title)?;
+            say(&format!(
+                "audit: {} at {}",
+                city.name,
+                short(&target.revision)
+            ));
+        }
         Ok(())
     }
 
@@ -666,6 +863,7 @@ impl Account {
         city: &City,
         candidate: &Path,
         revision: &str,
+        only: Option<&str>,
     ) -> Result<Option<(&'static str, String)>, Stop> {
         let copy = city
             .path
@@ -673,7 +871,7 @@ impl Account {
         let env = copy_env(&self.env);
         remove_worktree(&env, &city.path, &copy);
         let result = make_copy(&env, &city.path, &copy, candidate)
-            .map(|()| check_copy(&env, &copy, candidate));
+            .map(|()| check_copy(&env, &copy, candidate, only));
         stop_processes(&self.env, PROC_VAR, &copy);
         remove_worktree(&env, &city.path, &copy);
         result
@@ -761,24 +959,17 @@ impl Account {
         call(&self.env, &self.state, program, args, &[])
     }
 
-    /// Move the profile to the candidate. Once it has moved, a step that
-    /// fails is said and the rest still run, so that no city is left half
-    /// told and the unit is not left on the old Gas City.
-    fn switch(
-        &self,
-        cities: &[City],
-        tasks: &[Task],
-        installed: &str,
-        target: &Target,
-        candidate: &Path,
-    ) -> Result<i32, Stop> {
+    /// Move the profile to `made.to`. Once it has moved, a step that fails is
+    /// said and the rest still run, so that no city is left half told and the
+    /// unit is not left on the old Gas City.
+    fn switch(&self, cities: &[City], tasks: &[Task], made: Move) -> Result<i32, Stop> {
         let left = fs::canonicalize(&self.profile)
             .map_err(|error| Stop::Failed(format!("{}: {error}", self.profile.display())))?;
-        let before = read_toml(&self.profile.join(RELEASE))?;
-        let after = read_toml(&candidate.join(RELEASE))?;
+        let before = release(&self.profile)?;
+        let after = release(made.to)?;
         self.call(
             "nix-env",
-            &argv!["--profile", &self.profile, "--set", candidate],
+            &argv!["--profile", &self.profile, "--set", made.to],
         )?;
 
         let mut failures = Vec::new();
@@ -813,9 +1004,15 @@ impl Account {
             // Softly: no session restarts for the new configuration.
             tried(self.gc(&env, city, &["reload", "--soft"]).map(drop));
         }
-        let to = short(&target.revision);
-        tried(self.close_waiting(cities, tasks, &format!("Upgraded to {to}")));
-        say(&format!("switched: {}..{to}", short(installed)));
+        let to = short(made.revision);
+        tried(self.close_waiting(cities, tasks, &format!("{} {to}", made.closes)));
+        // The revision a rollback left is held before anything can try it.
+        if let Some((case, target, description)) = &made.holds
+            && let Some(city) = cities.first()
+        {
+            tried(self.create(city, *case, target, description));
+        }
+        say(&format!("{}: {}..{to}", made.line, short(made.from)));
         let _ = fs::remove_file(self.candidate_link());
 
         // The last act: a session that runs this may end with the unit.
@@ -838,6 +1035,65 @@ impl Account {
             "the factory is switched to {to}, and not every step after it passed:\n{}",
             failures.join("\n")
         )))
+    }
+
+    /// Record that the move to `target` waits for a seam.
+    fn wait(
+        &self,
+        cities: &[City],
+        tasks: &[Task],
+        installed: &str,
+        target: &Target,
+        holders: &[Holder],
+    ) -> Result<i32, Stop> {
+        let description = seam_description(installed, &target.revision, holders);
+        if let Some(task) = waiting(tasks) {
+            self.rewrite(cities, task, Case::Seam, target, &description)?;
+        } else {
+            // A build holds the seam, so there is a city to record it in.
+            self.create(&cities[0], Case::Seam, target, &description)?;
+        }
+        say(&format!("waiting: a seam for {}", short(&target.revision)));
+        Ok(0)
+    }
+
+    /// The generation a rollback returns to: the profile's newest one before
+    /// the installed one, and where the profile no longer lists it, the one
+    /// the program's own root holds.
+    fn previous(&self) -> Result<PathBuf, Stop> {
+        let failed =
+            |error: io::Error| Stop::Failed(format!("{}: {error}", self.profile.display()));
+        let installed = fs::canonicalize(&self.profile).map_err(failed)?;
+        let name = self
+            .profile
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy();
+        let number = |link: &OsStr| -> Option<u64> {
+            let link = link.to_str()?;
+            link.strip_prefix(&format!("{name}-"))?
+                .strip_suffix("-link")?
+                .parse()
+                .ok()
+        };
+        let current = fs::read_link(&self.profile).map_err(failed)?;
+        let current = current.file_name().and_then(number);
+        let beside = self.profile.parent().unwrap_or(Path::new("/"));
+        let mut older: Vec<(u64, PathBuf)> = fs::read_dir(beside)
+            .map_err(failed)?
+            .filter_map(Result::ok)
+            .filter_map(|entry| Some((number(&entry.file_name())?, entry.path())))
+            .filter(|(at, _)| current.is_some_and(|current| *at < current))
+            .collect();
+        older.sort();
+        older
+            .into_iter()
+            .rev()
+            .map(|(_, link)| link)
+            .chain([self.state.join("previous")])
+            .filter_map(|link| fs::canonicalize(link).ok())
+            .find(|path| *path != installed)
+            .ok_or_else(|| Stop::Refused("no previous generation to roll back to".into()))
     }
 
     /// Restart the supervisor's unit, which keeps its sessions, and wait for
@@ -935,7 +1191,12 @@ fn make_copy(env: &Env, city: &Path, copy: &Path, candidate: &Path) -> Result<()
 /// The checks in the copy, run with the candidate's own `gc` and settings
 /// program, its `bin` ahead of `PATH` so that a doctor check finds the
 /// target's programs. The first that fails, and its output.
-fn check_copy(env: &Env, copy: &Path, candidate: &Path) -> Option<(&'static str, String)> {
+fn check_copy(
+    env: &Env,
+    copy: &Path,
+    candidate: &Path,
+    only: Option<&str>,
+) -> Option<(&'static str, String)> {
     let env = ahead(env, &candidate.join("bin"));
     let gc = candidate.join("bin/gc");
     let settings = candidate.join("bin/weforge-settings");
@@ -963,11 +1224,14 @@ fn check_copy(env: &Env, copy: &Path, candidate: &Path) -> Option<(&'static str,
             argv!["check", "--city", copy].to_vec(),
         ),
     ];
-    checks.into_iter().find_map(|(name, program, args)| {
-        process::run(program.as_os_str(), &args, copy, &env, &[])
-            .err()
-            .map(|error| (name, error.output))
-    })
+    checks
+        .into_iter()
+        .filter(|(name, ..)| only.is_none_or(|only| only == *name))
+        .find_map(|(name, program, args)| {
+            process::run(program.as_os_str(), &args, copy, &env, &[])
+                .err()
+                .map(|error| (name, error.output))
+        })
 }
 
 /// A run towards `reference`, to the end of its checks.
@@ -985,7 +1249,8 @@ fn upgrade(reference: &str, env: &Env) -> Result<i32, Stop> {
     };
     let cities = account.cities()?;
     let installed = account.installed()?;
-    let tasks = account.tasks(&cities)?;
+    let open = account.tasks(&cities)?;
+    let tasks = &open.tasks;
     let to = short(&target.revision);
 
     let held = tasks.iter().find(|task| {
@@ -997,19 +1262,19 @@ fn upgrade(reference: &str, env: &Env) -> Result<i32, Stop> {
     }
     if installed == target.revision {
         say(&format!("level: {to}"));
-        account.close_waiting(&cities, &tasks, &format!("Upgraded to {to}"))?;
+        account.close_waiting(&cities, tasks, &format!("Upgraded to {to}"))?;
         return Ok(0);
     }
 
     // The task says so once every city's check has passed for its target.
-    let checked = waiting(&tasks).is_some_and(|task| {
+    let checked = waiting(tasks).is_some_and(|task| {
         task.checked && task.target == target.reference && task.revision == target.revision
     });
     let candidate = match account.candidate(&target)? {
         Ok(candidate) => candidate,
         Err(output) => {
             let description = build_failed_description(&installed, &target.revision, &output);
-            if let Some(task) = waiting(&tasks) {
+            if let Some(task) = waiting(tasks) {
                 account.rewrite(&cities, task, Case::Build, &target, &description)?;
             } else if let Some(city) = cities.first() {
                 account.create(city, Case::Build, &target, &description)?;
@@ -1027,13 +1292,13 @@ fn upgrade(reference: &str, env: &Env) -> Result<i32, Stop> {
 
     let unchecked: &[City] = if checked { &[] } else { &cities };
     for city in unchecked {
-        if let Some((check, output)) = account.check(city, &candidate, &target.revision)? {
+        if let Some((check, output)) = account.check(city, &candidate, &target.revision, None)? {
             let description =
                 check_failed_description(check, &city.path, &target.revision, &output);
             account.create(city, Case::CheckFailed, &target, &description)?;
             // The task that waited for this upgrade, or for one it replaces,
             // gives way to the one that holds it.
-            account.close_waiting(&cities, &tasks, &format!("The check failed at {to}"))?;
+            account.close_waiting(&cities, tasks, &format!("The check failed at {to}"))?;
             // A target that is not to be tried needs no root.
             let _ = fs::remove_file(account.candidate_link());
             say(&format!("failed: {check} in {} at {to}", city.name));
@@ -1041,17 +1306,108 @@ fn upgrade(reference: &str, env: &Env) -> Result<i32, Stop> {
         }
     }
 
+    account.audit(&cities, &open, &installed, &target, &candidate)?;
     let holders = account.holders(&cities)?;
     if !holders.is_empty() {
-        let description = seam_description(&installed, &target.revision, &holders);
-        if let Some(task) = waiting(&tasks) {
-            account.rewrite(&cities, task, Case::Seam, &target, &description)?;
-        } else {
-            // A build holds the seam, so there is a city to record it in.
-            account.create(&cities[0], Case::Seam, &target, &description)?;
-        }
-        say(&format!("waiting: a seam for {to}"));
+        return account.wait(&cities, tasks, &installed, &target, &holders);
+    }
+    account.switch(
+        &cities,
+        tasks,
+        Move {
+            to: &candidate,
+            from: &installed,
+            revision: &target.revision,
+            line: "switched",
+            closes: "Upgraded to",
+            holds: None,
+        },
+    )
+}
+
+/// A run back to the generation before the installed one. It is checked only
+/// for reading each city's settings: a factory that ran the city is not held
+/// back from it by what broke since.
+fn rollback(env: &Env) -> Result<i32, Stop> {
+    let account = Account::new(env)?;
+    if fs::metadata(&account.profile).is_err() {
+        return Err(Stop::Refused("no factory installed".into()));
+    }
+    let Some(_lock) = account.lock()? else {
+        say("busy: another upgrade holds the lock");
+        return Ok(0);
+    };
+    let cities = account.cities()?;
+    let installed = account.installed()?;
+    let open = account.tasks(&cities)?;
+    let tasks = &open.tasks;
+    let previous = account.previous()?;
+    let revision = built_revision(&previous)
+        .ok_or_else(|| Stop::Refused(format!("{}: no revision", previous.display())))?;
+    let to = short(&revision);
+    if let Some(task) = tasks
+        .iter()
+        .find(|task| task.case.holds() && task.revision == revision)
+    {
+        say(&format!("held: {} at {to}", task.case.name()));
         return Ok(0);
     }
-    account.switch(&cities, &tasks, &installed, &target, &candidate)
+    for city in &cities {
+        if let Some((check, output)) =
+            account.check(city, &previous, &revision, Some("settings"))?
+        {
+            return Err(Stop::Refused(format!(
+                "the factory at {to} fails the check `{check}` in the city {}, and nothing is \
+                 switched:\n{}",
+                city.name,
+                tail(&output)
+            )));
+        }
+    }
+    let target = Target {
+        reference: ROLLBACK.to_string(),
+        revision: revision.clone(),
+        built: None,
+    };
+    let holders = account.holders(&cities)?;
+    if !holders.is_empty() {
+        return account.wait(&cities, tasks, &installed, &target, &holders);
+    }
+    let held = Target {
+        reference: ROLLBACK.to_string(),
+        revision: installed.clone(),
+        built: None,
+    };
+    let description = rolled_back_description(&installed, &revision);
+    account.switch(
+        &cities,
+        tasks,
+        Move {
+            to: &previous,
+            from: &installed,
+            revision: &revision,
+            line: "rolled-back",
+            closes: "Rolled back to",
+            holds: Some((Case::RolledBack, held, description)),
+        },
+    )
+}
+
+/// What the run that changes nothing says: each open task, and since when.
+fn check_waits(env: &Env) -> Result<i32, Stop> {
+    let account = Account::new(env)?;
+    if fs::metadata(&account.profile).is_err() {
+        return Err(Stop::Refused("no factory installed".into()));
+    }
+    let open = account.tasks(&account.cities()?)?;
+    for task in &open.tasks {
+        say(&format!(
+            "waiting: {} at {} since {}: {}",
+            task.case.name(),
+            short(&task.revision),
+            task.since,
+            task.target
+        ));
+    }
+    Ok(if open.tasks.is_empty() { 0 } else { 1 })
 }

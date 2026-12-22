@@ -1415,3 +1415,23 @@ fn a_lane_read_limit_must_be_finite_and_nonnegative() {
     }
     assert!(Figures::from_toml(&format!("lane_bd_reads_per_minute = 0\n{original}")).is_ok());
 }
+
+#[test]
+fn the_deploy_side_names_the_factory_s_revision_through_the_link() {
+    let city = City::new();
+    city.supervisor(Some("1"));
+    let factory = city.h.root.path().join("factory");
+    let release = factory.join("share/weforge-factory");
+    fs::create_dir_all(&release).unwrap();
+    fs::write(
+        release.join("release.toml"),
+        "revision = \"ffffffffffffffffffffffffffffffffffffffff\"\n",
+    )
+    .unwrap();
+    std::os::unix::fs::symlink(&factory, city.city.join("factory")).unwrap();
+
+    assert!(city.run("claimed-none.json", &["reading"]).status.success());
+
+    let side = kept(&city)["context"]["deploy_side"].to_string();
+    assert!(side.contains("ffffffffffff"), "{side}");
+}

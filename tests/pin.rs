@@ -7,16 +7,18 @@
 
 mod support;
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 
+use regex::Regex;
 use serde_json::{Map, Value, json};
 use support::{Harness, Supervisor};
 use weforge_method::pin::{
-    check_failed_description, check_failed_title, mail_body, merge_refused_description,
-    merge_refused_title, on_route, route_audit_description, route_audit_title, waiting_description,
-    waiting_title,
+    ROUTE_PROGRAM_PATHS, check_failed_description, check_failed_title, mail_body,
+    merge_refused_description, merge_refused_title, on_route, route_audit_description,
+    route_audit_title, waiting_description, waiting_title,
 };
 
 const DATE: &str = "2026-11-14T12:00:00+0000";
@@ -1161,6 +1163,8 @@ fn the_route_is_a_formula_a_prompt_a_check_or_the_worker_role() {
     for path in [
         "docs/delivery.md",
         "src/pin.rs",
+        "src/wake.rs",
+        "src/close/sweep.rs",
         "skills/ship/SKILL.md",
         "template-fragments/weforge-method-mayor.template.md",
         "methodologies/superpowers/README.md",
@@ -2253,4 +2257,179 @@ fn a_new_target_that_already_holds_the_move_is_brought_in_unproposed() {
     assert!(!f.names().contains(&"forge copy propose".to_string()));
     assert_eq!(git(&f.city, &["rev-parse", "HEAD"]), moved);
     assert!(!f.progress_file().exists());
+}
+
+// The route audit and the programs the route runs.
+
+#[test]
+fn a_move_that_changes_only_a_program_a_step_runs_opens_the_audit() {
+    let mut f = Fixture::with(DOCS, DOCS, DOCS);
+    fs::write(f.checkout.join("src/evidence.rs"), "a gate's program").unwrap();
+    git(&f.checkout, &["add", "src/evidence.rs"]);
+    git(
+        &f.checkout,
+        &["commit", "-q", "-m", "Change the gate's program"],
+    );
+    f.head = git(&f.checkout, &["rev-parse", "HEAD"]);
+    let head = f.head.clone();
+    f.answers.clear();
+    f.forge_head(&head);
+    f.installed_build(&head);
+    f.site();
+    f.tasks(json!([]));
+    let commit = f.move_commit();
+    f.move_calls(&commit, "p1");
+    let title = route_audit_title(&f.head);
+    let description =
+        route_audit_description(&["src/evidence.rs".to_string()], &f.pin, &f.head, GASCITY);
+    f.creates(
+        &title,
+        &description,
+        "route-audit",
+        "weforge-pin,route-audit",
+    );
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stdout(&output).contains("opened: route-audit"),
+        "{}",
+        stdout(&output)
+    );
+}
+
+/// Every file under `dir`, at any depth, as text.
+fn texts(dir: &Path, found: &mut Vec<String>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            texts(&path, found);
+        } else {
+            found.push(fs::read_to_string(path).unwrap());
+        }
+    }
+}
+
+/// The files of the crate's module `name`: its own, or, where it is a
+/// directory, each file in it.
+fn module_files(root: &Path, name: &str) -> Vec<String> {
+    let file = format!("src/{name}.rs");
+    if root.join(&file).is_file() {
+        return vec![file];
+    }
+    fs::read_dir(root.join("src").join(name))
+        .unwrap()
+        .map(|entry| {
+            let entry = entry.unwrap().file_name();
+            format!("src/{name}/{}", entry.to_str().unwrap())
+        })
+        .collect()
+}
+
+/// The modules of the crate that `source` names, as `crate::x`,
+/// `weforge_method::x` or in a braced list of either, outside its tests.
+fn modules_named(source: &str) -> BTreeSet<String> {
+    let code = source
+        .split("#[cfg(test)]\nmod ")
+        .next()
+        .unwrap()
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("//"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let lib = include_str!("../src/lib.rs");
+    let named = Regex::new(r"(?:crate|weforge_method)::(\{[^;]*\}|[a-z_]+)").unwrap();
+    let word = Regex::new(r"[a-z_]+").unwrap();
+    named
+        .captures_iter(&code)
+        .flat_map(|found| {
+            word.find_iter(found.get(1).unwrap().as_str())
+                .map(|word| word.as_str().to_string())
+                .collect::<Vec<_>>()
+        })
+        .filter(|name| lib.contains(&format!("pub mod {name};")))
+        .collect()
+}
+
+/// The list the audit reads is kept true here: a step or gate that runs
+/// another program, and a program that comes to use another module, fail this.
+#[test]
+fn the_route_programs_listed_are_those_the_steps_and_gates_run() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut steps = Vec::new();
+    for dir in [
+        "formulas",
+        "assets",
+        "methodologies/superpowers/formulas",
+        "methodologies/superpowers/assets",
+        "methodologies/superpowers/template-fragments",
+    ] {
+        texts(&root.join(dir), &mut steps);
+    }
+    let cargo: toml::Table = include_str!("../Cargo.toml").parse().unwrap();
+    let programs: BTreeMap<&str, &str> = cargo["bin"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|bin| (bin["name"].as_str().unwrap(), bin["path"].as_str().unwrap()))
+        .collect();
+    let by_name = Regex::new(r"(gc weforge-method |\bweforge-)([a-z][a-z-]*)").unwrap();
+    let launched = Regex::new(r"(?m)^exec (weforge-[a-z-]+)").unwrap();
+    let mut expected: BTreeSet<String> = BTreeSet::new();
+    for found in steps.iter().flat_map(|text| by_name.captures_iter(text)) {
+        // A command need not be named for its program: its launcher says it.
+        let launcher = format!("commands/{}/run.sh", &found[2]);
+        let command = found[1].starts_with("gc ");
+        let program = if command {
+            let Ok(script) = fs::read_to_string(root.join(&launcher)) else {
+                continue;
+            };
+            let Some(runs) = launched.captures(&script) else {
+                continue;
+            };
+            runs[1].to_string()
+        } else {
+            format!("weforge-{}", &found[2])
+        };
+        // Named where a step reads what it wrote earlier; no step runs it.
+        if program == "weforge-derive" {
+            continue;
+        }
+        let Some(path) = programs.get(program.as_str()) else {
+            continue;
+        };
+        expected.insert(path.to_string());
+        if command {
+            expected.insert(launcher);
+        }
+    }
+    // What each program does, beside its binary: of `weforge-close`, the steps
+    // run the build's close alone.
+    let own = [
+        "src/evidence.rs",
+        "src/merged.rs",
+        "src/stop.rs",
+        "src/close.rs",
+        "src/close/build.rs",
+    ];
+    expected.extend(own.map(String::from));
+    expected.extend(module_files(root, "forge"));
+    let used: Vec<String> = expected
+        .iter()
+        .filter(|path| path.ends_with(".rs"))
+        .flat_map(|path| modules_named(&fs::read_to_string(root.join(path)).unwrap()))
+        .flat_map(|module| module_files(root, &module))
+        .collect();
+    expected.extend(used);
+
+    let listed: BTreeSet<String> = ROUTE_PROGRAM_PATHS.map(String::from).into();
+    assert_eq!(listed, expected);
+    for path in &listed {
+        assert!(root.join(path).is_file(), "{path} is not a file");
+        assert!(on_route(path), "{path} is the route");
+    }
 }

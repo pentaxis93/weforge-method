@@ -65,8 +65,9 @@ default-rig tables of `city.toml`, to the head, and nothing else. It then runs
 `gc import install`, `gc lint` and `gc doctor` with the two `formulas-win`
 checks, each with an environment that names no city, store or runtime but the
 copy's own. It stops the store processes those checks started for the copy.
-When the move changes a formula, a step's prompt, a check or the worker role, it
-opens a `route-audit` task before the pin moves, naming the files and the pins,
+When the move changes a formula, a step's prompt, a check, the worker role or a
+program a step or gate runs, it opens a `route-audit` task before the pin
+moves, naming the files and the pins,
 as information for the Mayor, which holds no pair back
 ([ADR 0027](0027-a-route-s-proof-belongs-to-a-pair-and-is-kept-standing.md)).
 It then commits the three files, proposes and merges the commit on the city's forge through

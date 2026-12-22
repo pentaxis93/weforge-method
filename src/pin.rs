@@ -64,15 +64,56 @@ const LABEL: &str = "weforge-pin";
 
 /// The directories whose files are the route: a formula, a step's prompt, a
 /// check or the worker role. Under the pack's root and under
-/// `methodologies/superpowers/`.
+/// `methodologies/superpowers/`. The programs they run are listed apart.
 const ROUTE_DIRS: [&str; 4] = ["formulas/", "assets/", "doctor/", "agents/"];
 const SUPERPOWERS: &str = "methodologies/superpowers/";
 /// Under `methodologies/superpowers/` alone: the worker role's fragment. The
 /// pack root's fragments are the Mayor's, not the route.
 const SUPERPOWERS_ROUTE_DIRS: [&str; 1] = ["template-fragments/"];
 
+/// The sources of the programs the route's steps and gates run, which the route
+/// audit reads as it does a changed check: `weforge-forge`,
+/// `weforge-evidence-check`, `weforge-merged-check`, `weforge-stop` and
+/// `weforge-close`, the two commands' launchers, and the modules their code
+/// names. A module named only further down is left out: following every name
+/// reaches most of the crate. `tests/pin.rs` derives this list from the route's
+/// files and the sources, and fails when they part.
+pub const ROUTE_PROGRAM_PATHS: [&str; 28] = [
+    "commands/close/run.sh",
+    "commands/stop/run.sh",
+    "src/bin/close.rs",
+    "src/bin/evidence_check.rs",
+    "src/bin/forge.rs",
+    "src/bin/merged_check.rs",
+    "src/bin/stop.rs",
+    "src/bridge.rs",
+    "src/clock.rs",
+    "src/close.rs",
+    "src/close/build.rs",
+    "src/evidence.rs",
+    "src/forge/github.rs",
+    "src/forge/mod.rs",
+    "src/forge/project.rs",
+    "src/forge/radicle.rs",
+    "src/github_register.rs",
+    "src/github_settings.rs",
+    "src/hand.rs",
+    "src/litter.rs",
+    "src/merged.rs",
+    "src/process.rs",
+    "src/radicle_settings.rs",
+    "src/rigs.rs",
+    "src/settings.rs",
+    "src/stop.rs",
+    "src/version.rs",
+    "src/wait.rs",
+];
+
 /// Whether `path`, relative to the pack's repository, is a file of the route.
 pub fn on_route(path: &str) -> bool {
+    if ROUTE_PROGRAM_PATHS.contains(&path) {
+        return true;
+    }
     match path.strip_prefix(SUPERPOWERS) {
         Some(rest) => ROUTE_DIRS
             .iter()

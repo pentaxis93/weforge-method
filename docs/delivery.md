@@ -211,8 +211,9 @@ checkout it names.
    A merge of the move that the forge refuses, and that the order cannot make
    again by itself, records such a task too; the pin's
    [help](../commands/pin/help.md) says what to look at.
-   A move that changes a formula, step prompt, check or worker role also opens
-   the route audit described below. The pin is moved when
+   A move that changes a formula, step prompt, check, worker role or a program
+   a step or gate runs also opens the route audit described below. The pin is
+   moved when
    `gc weforge-method pin --check` prints `level:`. An order's override in
    `city.toml` that sets `PATH` runs a program ahead of Babbie's; remove it,
    since the pin reads the installed build and the `pin-level` check warns
@@ -278,8 +279,8 @@ over what upstream changed.
 
 A pin bump that brings upstream's own wake order retires the pack's
 `wake-closed` when its replacement arrives, so the city runs one. A pin move
-that changes a formula, step prompt, check or worker role also opens the route
-audit described in
+that changes a formula, step prompt, check, worker role or a program a step or
+gate runs also opens the route audit described in
 [ADR 0024](adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md);
 the `pin` order opens it itself.
 

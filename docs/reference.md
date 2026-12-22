@@ -260,9 +260,10 @@ checks the new pin before the move is proposed and merged through
 `weforge-forge`. When the programs differ, it waits and keeps one task labelled
 `weforge-pin` in the city's scope; when a check fails, the pin stays where it
 was and a task records that. A proposal of the move that the default branch has
-moved past is made again, and one the forge refuses for another reason, but the
-operator's merge, is recorded in a task and not merged again. A move that changes a formula, a prompt, a check or
-the worker role opens a `route-audit` task first. `gc weforge-method pin
+moved past is made again, and one the forge refuses for good is recorded in a
+task and not merged again. A move that
+changes a formula, a prompt, a check, the worker role or a program a step or
+gate runs opens a `route-audit` task first. `gc weforge-method pin
 [--check]` shows why the pin is where it is ([help](../commands/pin/help.md)).
 `gc doctor` runs two checks of the city's state: `weforge-method:pin-level`
 warns when the pin, the head or the installed programs are behind, and

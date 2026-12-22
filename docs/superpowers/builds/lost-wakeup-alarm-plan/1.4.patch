@@ -16,7 +16,7 @@ index 227e06d..b7c15a2 100644
      pub fn read(bead: &Value) -> Record {
          let (record, problems) = Record::parse(bead);
 diff --git a/src/wake.rs b/src/wake.rs
-index f45d416..e5383fd 100644
+index e29ff51..61426e1 100644
 --- a/src/wake.rs
 +++ b/src/wake.rs
 @@ -506,10 +506,13 @@ struct Due {

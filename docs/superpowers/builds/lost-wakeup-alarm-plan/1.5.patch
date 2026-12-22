@@ -1,9 +1,9 @@
 diff --git a/commands/lost/help.md b/commands/lost/help.md
 new file mode 100644
-index 0000000..7eb453c
+index 0000000..c941806
 --- /dev/null
 +++ b/commands/lost/help.md
-@@ -0,0 +1,62 @@
+@@ -0,0 +1,63 @@
 +# List what is lost
 +
 +List the mail no session will take, and the waits that name nothing that can
@@ -49,8 +49,9 @@ index 0000000..7eb453c
 +  `deferred` one with `bd defer <bead> --until <date>`. Or end it: assign an
 +  `unheld` bead to whoever holds it, return any of them to `open`, or close it.
 +
-+An item is listed once it is older than fifteen minutes, or than
-+`WEFORGE_WAKE_QUIET` where the environment sets it as the sweep's order does.
++An item is listed once it is older than the sweep's quiet limit:
++`WEFORGE_WAKE_QUIET` where the environment sets it, or else what `city.toml`
++gives the order `wake-sweep`, or else fifteen minutes.
 +With nothing to list it says so.
 +
 +`--json` prints one object: `letters`, each with `id`, `to`, `from`,
@@ -109,7 +110,7 @@ index 2b67b0c..4041ff5 100644
              let command = match command {
                  Asked::List { json } => Prompt::List { json },
 diff --git a/src/wake.rs b/src/wake.rs
-index e5383fd..ada5e14 100644
+index 61426e1..824848d 100644
 --- a/src/wake.rs
 +++ b/src/wake.rs
 @@ -31,6 +31,7 @@ mod lost;
@@ -121,7 +122,7 @@ index e5383fd..ada5e14 100644
  
  use crate::ORDER_MAIL_SENDER;
 diff --git a/src/wake/lost.rs b/src/wake/lost.rs
-index 65a9d6b..989500a 100644
+index 65a9d6b..b8375c5 100644
 --- a/src/wake/lost.rs
 +++ b/src/wake/lost.rs
 @@ -1,20 +1,28 @@
@@ -177,10 +178,14 @@ index 65a9d6b..989500a 100644
  /// A bead whose wait names nothing that can be checked.
  #[derive(Debug, PartialEq)]
  pub(super) struct Wait<'a> {
-@@ -373,10 +391,147 @@ pub(super) fn age_words(seconds: u64) -> String {
+@@ -373,10 +391,176 @@ pub(super) fn age_words(seconds: u64) -> String {
      }
  }
  
++/// The sweep's order, and the variable that sets its quiet limit.
++const ORDER: &str = "wake-sweep";
++const QUIET: &str = "WEFORGE_WAKE_QUIET";
++
 +/// Run `lost`: 0 done, 1 a read failed, 2 invalid arguments.
 +pub fn run(json: bool, city: Option<PathBuf>, env: &Env) -> i32 {
 +    let outcome = city_of(city, env).and_then(|city| {
@@ -206,7 +211,7 @@ index 65a9d6b..989500a 100644
 +
 +fn list(wake: &Wake<'_>, as_json: bool) -> Result<(), Fault> {
 +    let now = Utc::now(wake.env).map_err(|_| "cannot read the current UTC time".to_owned())?;
-+    let limit = quiet_limit(wake.env)?;
++    let limit = limit_of(wake)?;
 +    let rigs = crate::rigs::listing_or(wake.city, || wake.json(&["rig", "list", "--json"]))?;
 +    let beads = wake.open_beads(&rigs)?;
 +    let mail = wake.open_messages()?;
@@ -264,6 +269,31 @@ index 65a9d6b..989500a 100644
 +        );
 +    }
 +    Ok(whole?)
++}
++
++/// The sweep's own quiet limit: what this environment sets, or what the city's
++/// file gives the sweep's order, which no caller's environment carries, or the
++/// sweep's default.
++fn limit_of(wake: &Wake<'_>) -> Result<u64, String> {
++    let set = std::fs::read_to_string(wake.city.join("city.toml"))
++        .ok()
++        .and_then(|text| text.parse::<toml::Table>().ok())
++        .and_then(|city| {
++            city.get("orders")?
++                .get("overrides")?
++                .as_array()?
++                .iter()
++                .find(|order| order.get("name").and_then(toml::Value::as_str) == Some(ORDER))?
++                .get("env")?
++                .get(QUIET)?
++                .as_str()
++                .map(str::to_owned)
++        });
++    let mut env = wake.env.clone();
++    if let Some(set) = set {
++        env.entry(QUIET.into()).or_insert_with(|| set.into());
++    }
++    quiet_limit(&env)
 +}
 +
 +/// For each letter addressed to a closed session's ID, the alias that session
@@ -329,10 +359,10 @@ index 65a9d6b..989500a 100644
  
 diff --git a/tests/lost.rs b/tests/lost.rs
 new file mode 100644
-index 0000000..3e96279
+index 0000000..511f4b1
 --- /dev/null
 +++ b/tests/lost.rs
-@@ -0,0 +1,310 @@
+@@ -0,0 +1,327 @@
 +//! `gc weforge-method lost` lists the mail no session will take and the waits
 +//! that name nothing. Each scenario runs the program, `weforge-wake lost`, with
 +//! the test double linked as `gc` and a temporary city. The judgment itself is
@@ -606,6 +636,23 @@ index 0000000..3e96279
 +    assert_eq!(output.status.code(), Some(1));
 +    let out = String::from_utf8_lossy(&output.stdout);
 +    assert!(out.contains("wf-m2") && out.contains("wm-bare"), "{out}");
++}
++
++#[test]
++fn the_limit_is_the_one_the_city_gives_the_sweep() {
++    // The younger letter is an hour old, and the wait three.
++    let t = standing();
++    fs::write(
++        t.city.join("city.toml"),
++        "[[orders.overrides]]\nname = \"wake-sweep\"\n\
++         [orders.overrides.env]\nWEFORGE_WAKE_QUIET = \"120m\"\n",
++    )
++    .unwrap();
++    let out = success(&t.run(&[]));
++    assert!(
++        out.contains("wf-m1") && out.contains("wm-bare") && !out.contains("wf-m2"),
++        "{out}"
++    );
 +}
 +
 +#[test]

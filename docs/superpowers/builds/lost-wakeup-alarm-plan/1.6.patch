@@ -17,7 +17,7 @@ index 892e632..6e1739e 100644
  set it in progress. The hand leaves its close to whoever the loop names.
  {{- with templateFirst . "hand-design-research" }}
 diff --git a/docs/delivery.md b/docs/delivery.md
-index f0cd9c6..c34ce57 100644
+index f0cd9c6..2087fe3 100644
 --- a/docs/delivery.md
 +++ b/docs/delivery.md
 @@ -144,7 +144,11 @@ checkout it names.
@@ -39,17 +39,17 @@ index f0cd9c6..c34ce57 100644
           [ $w -eq 0 ] || sleep $w
 +         ssh -o ConnectTimeout=10 -o ServerAliveInterval=10 -o ServerAliveCountMax=3 babbie "
 +           t=\$(date -u -d @$d +%H:%M:%S) &&
-+           timeout 60 gc --city <city> mail archive --all-recipients \
++           timeout --kill-after=10 60 gc --city <city> mail archive --all-recipients \
 +             --from mayor --subject-prefix \"restart at \$t UTC:\" --limit 1000 >&2" ||
 +           echo "the notice was not archived; the deploy goes on" >&2
           bin/deploy --skip-checks .#metal-1
         ' >deploy.log 2>&1 &
  
 diff --git a/template-fragments/weforge-method-mayor.template.md b/template-fragments/weforge-method-mayor.template.md
-index 4d43311..514ad49 100644
+index 4d43311..b26b8de 100644
 --- a/template-fragments/weforge-method-mayor.template.md
 +++ b/template-fragments/weforge-method-mayor.template.md
-@@ -319,6 +319,29 @@ update, with the keys the command's help lists, never a bare `--assignee
+@@ -319,6 +319,33 @@ update, with the keys the command's help lists, never a bare `--assignee
    `gc --city <city> session wake <alias>`, which clears its holds. A rate limit
    is capacity news: read the card. What you cannot remove goes to the operator
    as a proposal.
@@ -57,11 +57,15 @@ index 4d43311..514ad49 100644
 +  work, a hand or a pool's worker, is in no turn and has left mail unread for
 +  fifteen minutes: whatever was to wake it for the mail did not. Read what
 +  waits with `gc --city <city> mail inbox <alias>` and the session with
-+  `gc --city <city> session peek <alias>`, and answer as for a quiet hand, one
-+  nudge. A session that has gone is a gone hand. A hand the sweep also reports
-+  as having no charge it can read may be a person's: write its record first,
-+  and nudge it only where the record says it works alone. A worker the mail names by
-+  its rig and role has no alias; `gc --city <city> session list` shows it.
++  `gc --city <city> session peek <alias>`. An inbox that shows none unread
++  leaves out mail kept under the session's runtime name: take that name from
++  `gc --city <city> session list --json` and read `gc --city <city> bd list
++  --type message --status open --assignee <name>`. Before you nudge a hand,
++  see that the record on its bead says it works alone: one with no record may
++  be a person's, so write the record first. Then answer as for a quiet hand,
++  one nudge. A session that has gone is a gone hand. A worker the mail names by
++  its rig and role has no alias; `gc --city <city> session list`
++  shows it.
 +- **Mail no session will take.** The wake says how many unread mails stand at
 +  addresses no open session answers for, most often a reply to a worker that
 +  has since drained. `gc --city <city> weforge-method lost` lists each. Read
@@ -79,7 +83,7 @@ index 4d43311..514ad49 100644
  - **A park.** A park's mail names the rig, the task, the step and the reason.
    Remove the cause when the documents allow, and otherwise send a proposal
    through the third door with `waits` (see Escalation). Then resume in place
-@@ -369,8 +392,9 @@ update, with the keys the command's help lists, never a bare `--assignee
+@@ -369,8 +396,9 @@ update, with the keys the command's help lists, never a bare `--assignee
    check's title, and `bd list --overdue` in that scope lists it. The rule is for
    this: a date in a bead's prose is read by no one, so a check made that way
    passes its date unseen. A defer date calls no one either: it only returns the
@@ -91,7 +95,7 @@ index 4d43311..514ad49 100644
    five minutes whatever you are doing. Its mail holds its key while it is open,
    and reading it leaves it open: a check still due whose mail is closed is
    mailed again, so answer the check by closing it or giving it its next date.
-@@ -659,10 +683,22 @@ at least 5 minutes before the time it names: `gc --city <city> mail send --all
+@@ -659,10 +687,22 @@ at least 5 minutes before the time it names: `gc --city <city> mail send --all
  --notify --from mayor -s "restart at <UTC>: <what restarts>" -m "<what
  restarts, and when>"`. A hand that reads it finishes its step and writes its
  note. No session has to answer, and nothing is gated on any answer: the restart goes ahead at the time
@@ -117,7 +121,7 @@ index 4d43311..514ad49 100644
  whose merge will restart you.
  {{- end }}
 diff --git a/tests/fragment.rs b/tests/fragment.rs
-index 800d093..6e1c24f 100644
+index 800d093..4341abe 100644
 --- a/tests/fragment.rs
 +++ b/tests/fragment.rs
 @@ -1239,9 +1239,17 @@ fn the_restart_deploy_gives_its_commands_in_decision_25_s_order() {
@@ -150,7 +154,7 @@ index 800d093..6e1c24f 100644
 +    *) echo "broadcast $(cat "$CLOCK") $*" >>"$LOG" ;;
 +  esac
 +}
-+timeout() { shift; "$@"; }
++timeout() { shift 2; "$@"; }
  ssh() {
    c=$(cat "$CLOCK")
    case "$*" in

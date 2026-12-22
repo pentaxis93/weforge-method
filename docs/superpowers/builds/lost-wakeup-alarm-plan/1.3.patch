@@ -1,5 +1,5 @@
 diff --git a/src/wake.rs b/src/wake.rs
-index fc5ad64..f45d416 100644
+index fc5ad64..e29ff51 100644
 --- a/src/wake.rs
 +++ b/src/wake.rs
 @@ -39,6 +39,7 @@ use crate::capacity::{burn, readings, table};
@@ -66,10 +66,10 @@ index fc5ad64..f45d416 100644
          }
          result
      }
-@@ -1702,6 +1713,13 @@ impl Wake<'_> {
-                     .into_iter()
-                     .chain(record.is_none().then_some(HandCase::Uncharged));
-                 for case in faults {
+@@ -1708,6 +1719,13 @@ impl Wake<'_> {
+                         mailed |=
+                             self.hand_mail(&run, state, path, case, Who { alias, slug, rig })?;
+                     }
 +                    // An uncharged hand is a fault of its charging, and its
 +                    // mail is another.
 +                    if !matches!(case, HandCase::Uncharged)
@@ -77,9 +77,9 @@ index fc5ad64..f45d416 100644
 +                    {
 +                        state.told_hands.insert(id.to_owned());
 +                    }
-                     // One mail for a hand's case, whatever the number of its
-                     // beads that show it.
-                     if told.insert((alias, case.key())) {
+                 }
+             }
+         }
 @@ -2082,6 +2100,102 @@ impl Wake<'_> {
          Ok(mailed)
      }
@@ -129,8 +129,8 @@ index fc5ad64..f45d416 100644
 +            // name that only heads the mail, at every run while it stands.
 +            let slug = alias
 +                .filter(|alias| is_hand_alias(alias))
-+                .and_then(|alias| alias.rsplit_once(HAND_PREFIX))
-+                .map(|(_, slug)| slug)
++                .map(|alias| alias.split_once('/').map_or(alias, |(_, name)| name))
++                .and_then(|name| name.strip_prefix(HAND_PREFIX))
 +                .or_else(|| text(&holder.bead?["metadata"], "weforge.publish.slug"));
 +            let rig = text(session, "rig").unwrap_or("the city");
 +            // A session with no alias is named by its rig and its role: its

@@ -192,8 +192,10 @@ counted as before.
   each run.
 - **A name for the mail costs nothing.** `holder-owed` takes the change's slug
   from the hand's alias or from the bead's own row, and asks no store for one.
-  It reads a hand's charge from what the `hands` case has just cached, and so
-  asks for a hand's comments only at a run where that case was skipped.
+  It reads a hand's charge from what the `hands` case has just cached. It asks
+  for a hand's comments only where that case did not: where it was skipped, or
+  where the hand's bead waits on a proposal, and then once for each count of
+  comments, since the record it reads is kept from run to run.
 - **The controller's tick does not wait for the sweep.** Gas City starts an
   exec order in a goroutine of its own and ends its tick without it
   (`launchDispatchOne` in `cmd/gc/order_dispatch.go` at v1.5.1). The sweep
@@ -247,8 +249,8 @@ bead with no readable date does. The command lists the items and exits 1.
 
 Two facts of a run outlast a case that fails after it learned them, beside those
 `Wake::case` keeps today: the addresses, so that the `sessions` case's failing
-second read hides no lost mail, and the hands that were filed a mail, so that a
-`hands` case failing after it filed one does not let a second go out.
+second read hides no lost mail, and the hands a mail was filed for, or stands
+open for, so that a `hands` case failing afterward does not let a second go out.
 
 ### The holder
 
@@ -274,6 +276,11 @@ second read hides no lost mail, and the hands that were filed a mail, so that a
 - **A session with no alias** is named by its rig and its template. Its other
   names hold its ID, and Gas City finds no session by its `agent_name`, so the
   mail points to `gc session list`.
+- **Mail under a runtime name.** Gas City's API reads it and its `mail inbox`
+  does not, whatever name it is given. Its `mail send` keeps mail under the
+  alias or the ID, so such mail comes from the API alone, and none stood on
+  2026-12-22. It counts as the session's, and the Mayor's fragment gives the
+  store's own list as the way to read it.
 
 ### The command
 
@@ -284,9 +291,9 @@ as its present alias, the one a closed recipient had. Those closed sessions are 
 0.4 s for nine), and only where a letter is addressed to an ID. A session whose
 record is gone, or a read that fails, leaves the line without it. `--json`
 prints one object, `letters` and `waits`, each a list of objects with the same
-facts (its help gives the fields). The limit is the sweep's,
-`WEFORGE_WAKE_QUIET`, and fifteen minutes where the caller's environment does
-not set it.
+facts (its help gives the fields). The limit is the sweep's:
+`WEFORGE_WAKE_QUIET` in the caller's environment, or else what `city.toml` gives
+the order `wake-sweep`, or else fifteen minutes.
 
 On the live stores the judgment finds, at 2026-12-22 01:00Z, 23 letters to 22
 recipients, the oldest of 40 days, among them replies to a worker's question,
@@ -367,8 +374,11 @@ review by a model of another family than its authors' has passed.
 
 **Brief:**
 
-**Read first:** this plan's Global Constraints, and its Decisions "The mail"
-and "What the sweep costs"; the spec's Design 6.
+**Read first:** in the plan,
+`docs/superpowers/plans/2026-12-22-lost-wakeup-alarm.md`, its Global
+Constraints, and of its Decisions "The mail" and "What the sweep costs"; in the
+spec, `docs/superpowers/specs/2026-12-21-lost-wakeup-alarm-design.md`, Design
+6.
 
 No behavior is added. `reads()` lists the open mail of every recipient once
 (`open_messages`, by `messages(&[])`) in place of one read for the Mayor and one
@@ -418,8 +428,12 @@ Commit: `Read the open mail of every recipient once in the wake's sweep`.
 
 **Brief:**
 
-**Read first:** this plan's Global Constraints, and its Decisions "The verified
-claims", "The judgments" and "What the sweep costs"; the spec's Design 3 and 6.
+**Read first:** in the plan,
+`docs/superpowers/plans/2026-12-22-lost-wakeup-alarm.md`, its Global
+Constraints, and of its Decisions "The verified claims", "The judgments" and
+"What the sweep costs"; in the spec,
+`docs/superpowers/specs/2026-12-21-lost-wakeup-alarm-design.md`, Design 3 and
+6.
 
 `src/wake/lost.rs` begins with `mailboxes` and `letters` (Decisions, "The
 judgments"). A session's addresses are its ID, its alias, its runtime name and
@@ -473,8 +487,11 @@ Commit: `Tell the Mayor of unread mail that no session will take`.
 
 **Brief:**
 
-**Read first:** this plan's Global Constraints, and its Decisions "The
-judgments" and "The holder"; the spec's Design 2.
+**Read first:** in the plan,
+`docs/superpowers/plans/2026-12-22-lost-wakeup-alarm.md`, its Global
+Constraints, and of its Decisions "The judgments" and "The holder"; in the
+spec, `docs/superpowers/specs/2026-12-21-lost-wakeup-alarm-design.md`, Design
+2.
 
 `holders` finds each open session, but the Mayor and the liaison, that is a
 hand by its alias or is assigned a bead of the shared read (`assigned_to`), is
@@ -532,8 +549,11 @@ Commit: `Tell the Mayor of a session that holds work and leaves its mail`.
 
 **Brief:**
 
-**Read first:** this plan's Global Constraints, and its Decisions "The verified
-claims", "The read" and "The judgments"; the spec's Design 4.
+**Read first:** in the plan,
+`docs/superpowers/plans/2026-12-22-lost-wakeup-alarm.md`, its Global
+Constraints, and of its Decisions "The verified claims", "The read" and "The
+judgments"; in the spec,
+`docs/superpowers/specs/2026-12-21-lost-wakeup-alarm-design.md`, Design 4.
 
 `open_beads` asks each scope for `open,in_progress,blocked,deferred` and splits
 the deferred rows into `Beads::deferred`, by scope, before it fills `all` and
@@ -595,8 +615,11 @@ Commit: `Tell the Mayor of work that waits on nothing that can be checked`.
 
 **Brief:**
 
-**Read first:** this plan's Global Constraints, and its Decisions "The command"
-and "The judgments"; the spec's Design 5.
+**Read first:** in the plan,
+`docs/superpowers/plans/2026-12-22-lost-wakeup-alarm.md`, its Global
+Constraints, and of its Decisions "The command" and "The judgments"; in the
+spec, `docs/superpowers/specs/2026-12-21-lost-wakeup-alarm-design.md`, Design
+5.
 
 `weforge-wake lost [--json]` reads the rigs, the beads, the open mail and the
 session records by the sweep's own functions, judges them with `letters` and
@@ -644,8 +667,11 @@ Commit: `Add the command that lists the mail and the waits that are lost`.
 
 **Brief:**
 
-**Read first:** this plan's Global Constraints, and its Decisions "The verified
-claims" (what was found beside the list) and "The command"; the spec's Design 7.
+**Read first:** in the plan,
+`docs/superpowers/plans/2026-12-22-lost-wakeup-alarm.md`, its Global
+Constraints, and of its Decisions "The verified claims" (what was found beside
+the list) and "The command"; in the spec,
+`docs/superpowers/specs/2026-12-21-lost-wakeup-alarm-design.md`, Design 7.
 
 The Mayor's fragment, under "Hands and work that stops", gains three bullets
 before "A park", each a condition and what the Mayor does with it: a session
@@ -711,8 +737,11 @@ Commit: `Say how a wait is named and a restart's notice spent`.
 
 **Brief:**
 
-**Read first:** this plan's Global Constraints, and all of its Decisions; the
-spec's Design 1 and 8 and "The records".
+**Read first:** in the plan,
+`docs/superpowers/plans/2026-12-22-lost-wakeup-alarm.md`, its Global
+Constraints and all of its Decisions; in the spec,
+`docs/superpowers/specs/2026-12-21-lost-wakeup-alarm-design.md`, Design 1 and 8
+and "The records".
 
 The record, Proposed, holds what the spec's "The records" lists, as it was
 built: the three cases, why none acts, the rule for a wait that names nothing
@@ -779,9 +808,9 @@ jq -rs --arg day "$D" '
 A run that never completed, one that failed or was cut off, is among the runs and
 not among the whole. Take a day once it is over, so that no run of it is still
 going. Gas City rotates the log about weekly: where the log's first event is
-later than the day's start, read the newest archive before it (`zcat
-.gc/events.jsonl.archive-<newest>.gz; cat .gc/events.jsonl` in place of the
-first `cat`).
+later than the day's start, read the newest archive before it, with `{ zcat
+.gc/events.jsonl.archive-<newest>.gz; cat .gc/events.jsonl; }` in place of the
+first `cat .gc/events.jsonl`.
 
 #### Task 2.2: the backlog cleared
 
@@ -829,14 +858,19 @@ its fix, and the task stays open until the case passes.
    a recipient that is an ID.
 5. **A notice spent.** This case needs a restart that was announced by the
    broadcast after the deploy, and waits for the first. Note the notice's exact
-   subject from the Mayor's sent text. After the restart, `gc mail archive
+   subject, and what the archive said when it ran at the restart: its output is
+   in the Mayor's turn, or in `deploy.log` for a restart of the host. The case
+   passes where that archive ran without a fault, and `gc mail archive
    --all-recipients --from mayor --subject-prefix "<the subject to its colon>"
-   --limit 1000 --dry-run` matches nothing. `lost` alone would not show it: it
-   gives no subject, and leaves out a copy whose session is still open.
+   --limit 1000 --dry-run`, run before any other archive of such notices,
+   matches nothing. Where the archive found no unread copy, since every session
+   had read it, say so and take the next restart too. `lost` alone would not
+   show this: it gives no subject, and leaves out a copy whose session is still
+   open.
 6. **Nothing acted.** The probe was not nudged, woken or reset by the sweep:
    the event log shows no such event for it but the check's own.
-7. **The measure after.** Over the first whole day after the deploy, by Task
-   2.1's measure: the share of whole runs is no lower than the day before's.
+7. **The measure after.** Over the first whole day after the deploy, by the measure under "Task 2.1" in
+   `docs/superpowers/plans/2026-12-22-lost-wakeup-alarm.md`: the share of whole runs is no lower than the day before's.
    The median and the 95th percentile are noted beside the day before's, with
    the tick's 95th percentile from the benchmark's watch for both days, since
    the city's load moves all three.
@@ -967,3 +1001,33 @@ plan and patches it read.
 14. **Should-fix: the library's name, and the slug's source.** The slug is taken
     with 5. The library's record is named by its place, as the city's rule for
     every spec and plan has it; no book is named here.
+
+A second review, of the revision at 7d1b8ffa, was made the same day by the same
+model at the same effort, and its report is
+`2026-12-22-lost-wakeup-alarm-review-2.md`. It found findings 1, 3, 6, 9, 10 and
+13 settled and gave these on the rest, with three new:
+
+- **2.** The two logs are read as one group: taken. A run that finds the lock
+  held is not made a skip: Gas City starts no second run of an order while one
+  is open, so only a run by hand can meet the lock.
+- **4.** Taken: case 5 also needs what the archive said when it ran, and is read
+  before another archive can hide it.
+- **5.** Taken in the account of the cost: where the `hands` case passes a
+  hand's bead by, its comments are read once for each count of them, and kept.
+- **7.** Taken for the `hands` case: a hand is marked only once its mail was
+  filed or found open. The `sessions` case's own marks still go when it fails,
+  as they do today for the case after it. Such a run can send two mails of one
+  session, both true.
+- **8.** Taken: the fragment has the record read before a nudge of any hand.
+- **11.** Taken in part: the archive is killed ten seconds after its minute. No
+  bound goes around the ssh itself. What runs behind it is bounded, and a host
+  that stops answering is dropped by its own timeouts.
+- **12.** Declined: the fixture answers the new read alone, so the red test of
+  Task 1.4 fails for the read and for the missing mail together. The judgment
+  has its own tests in the module.
+- **14.** The hand's slug is taken whole from its alias. A build's bead keeps
+  `weforge.publish.slug`, which a program of the pack writes and which every
+  other mail of the sweep reads.
+- **15.** Taken: the fragment gives the lookup for mail under a runtime name.
+- **16.** Taken: the command reads the limit the city gives the sweep.
+- **17.** Taken: each brief names the plan and the spec by path.

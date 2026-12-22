@@ -1,0 +1,15 @@
+{
+  "url": "https://weforge.build",
+  "public": false,
+  "default_permissions": {
+    "contents": "write",
+    "pull_requests": "write",
+    "issues": "write",
+    "workflows": "write",
+    "actions": "read",
+    "statuses": "read",
+    "checks": "read",
+    "metadata": "read",
+    "repository_creation": "write"
+  }
+}

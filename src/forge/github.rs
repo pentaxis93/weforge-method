@@ -326,7 +326,7 @@ fn split_headers(text: &str) -> (Vec<(String, String)>, &str) {
 }
 
 /// Read what `gh api` gave.
-fn read_answer(output: &Output, include: bool) -> Result<Answer> {
+pub(crate) fn read_answer(output: &Output, include: bool) -> Result<Answer> {
     let (headers, body) = if include {
         split_headers(&output.stdout)
     } else {

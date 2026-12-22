@@ -100,6 +100,10 @@ name = "weforge-identity"
 path = "src/bin/identity.rs"
 
 [[bin]]
+name = "weforge-github-register"
+path = "src/bin/github_register.rs"
+
+[[bin]]
 name = "weforge-test-double"
 path = "src/bin/test_double.rs"
 

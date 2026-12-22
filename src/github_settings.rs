@@ -74,6 +74,37 @@ impl Active {
 }
 
 impl Settings {
+    /// `text` as the settings in `file`.
+    pub fn parse(file: &Path, text: &str) -> Result<Settings, SettingsError> {
+        toml::from_str(text).map_err(|error| refuse(file, error.message()))
+    }
+
+    /// The file's text of these settings.
+    pub fn to_toml(&self) -> String {
+        let text = |value: &str| toml::Value::String(value.into()).to_string();
+        let path = |value: &Path| text(&value.to_string_lossy());
+        let mut file = format!("client_id = {}\n", text(&self.client_id));
+        if let Some(id) = self.installation_id {
+            file.push_str(&format!("installation_id = {id}\n"));
+        }
+        file.push_str(&format!(
+            "slug = {}\nbot_login = {}\n",
+            text(&self.slug),
+            text(&self.bot_login)
+        ));
+        if let Some(id) = self.bot_id {
+            file.push_str(&format!("bot_id = {id}\n"));
+        }
+        file.push_str(&format!(
+            "owner_id = {}\nowner_login = {}\nkey_path = {}\ntoken_file = {}\n",
+            self.owner_id,
+            text(&self.owner_login),
+            path(&self.key_path),
+            path(&self.token_file)
+        ));
+        file
+    }
+
     /// The settings in `file`, finished or not, or `None` where there is no
     /// such file.
     pub fn partial(file: &Path) -> Result<Option<Settings>, SettingsError> {
@@ -82,9 +113,7 @@ impl Settings {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(refuse(file, error)),
         };
-        toml::from_str(&text)
-            .map(Some)
-            .map_err(|error| refuse(file, error.message()))
+        Settings::parse(file, &text).map(Some)
     }
 
     /// The settings in `file` of an App that is registered and installed.
@@ -237,6 +266,23 @@ mod tests {
         let home = tmp.path().join("dir");
         fs::create_dir_all(home.join(".config/weforge/github.toml")).unwrap();
         assert!(read(account(&home, None)).is_err());
+    }
+
+    #[test]
+    fn what_is_written_is_read_back() {
+        let file = Path::new("/settings");
+        let mut settings = Settings::parse(file, FILE).unwrap();
+        settings.owner_login = "a \"quoted\" \\ one".into();
+        for installed in [true, false] {
+            if !installed {
+                settings.installation_id = None;
+                settings.bot_id = None;
+            }
+            assert_eq!(
+                Settings::parse(file, &settings.to_toml()),
+                Ok(settings.clone())
+            );
+        }
     }
 
     #[test]

@@ -148,3 +148,49 @@ fn unfinished_settings_are_an_error_that_writes_nothing() {
     assert!(said.contains("the registration is not finished"), "{said}");
     assert_eq!(p.configured(&p.repo, "user.name"), "");
 }
+
+/// Git's own variables, as a hook's environment holds them, name another
+/// configuration than `--repo`'s.
+#[test]
+fn the_identity_goes_into_the_repository_named_whatever_git_s_variables_say() {
+    for variable in ["GIT_DIR", "GIT_CONFIG"] {
+        let p = Project::new(Some("github"));
+        let other = p.root.join("other");
+        p.git(&p.root, &["init", "-q", "other"]);
+        let value = match variable {
+            "GIT_DIR" => other.join(".git"),
+            _ => other.join(".git/config"),
+        };
+        let before = fs::read_to_string(other.join(".git/config")).unwrap();
+        let output = p
+            .command(env!("CARGO_BIN_EXE_weforge-identity"))
+            .arg("--repo")
+            .arg(&p.repo)
+            .env(variable, value)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{variable}: {output:?}");
+        assert_eq!(p.configured(&p.repo, "user.name"), NAME, "{variable}");
+        assert_eq!(p.configured(&p.repo, "user.email"), EMAIL, "{variable}");
+        assert_eq!(
+            fs::read_to_string(other.join(".git/config")).unwrap(),
+            before,
+            "{variable}"
+        );
+    }
+}
+
+#[test]
+fn a_repository_that_is_not_there_is_an_error() {
+    let p = Project::new(Some("github"));
+    let missing = p.root.join("missing");
+    let output = p
+        .command(env!("CARGO_BIN_EXE_weforge-identity"))
+        .arg("--repo")
+        .arg(&missing)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(said.contains(missing.to_str().unwrap()), "{said}");
+}

@@ -265,11 +265,23 @@ def check_bridge(city):
     pathlib.Path(f"{stand_in}.script").write_text(f'printf "%s\\n" "$*" >> {calls}\n')
 
     def pushes():
-        done = gc(
-            city, "order", "run", "bridge", ok=False,
-            env=os.environ | {"WEFORGE_FORGE_CMD": str(stand_in)},
-        )
-        print(done.stdout, done.stderr)
+        # A run that did nothing shows nothing either way, so it is run again:
+        # the bridge orders of the account's cities take one lock, and a run
+        # before the city is ready is skipped. The tries outlast the order's
+        # five minutes.
+        idle = ("another run holds the lock", "the city is not yet ready")
+        for _ in range(150):
+            done = gc(
+                city, "order", "run", "bridge",
+                env=os.environ | {"WEFORGE_FORGE_CMD": str(stand_in)},
+            )
+            printed = done.stdout + done.stderr
+            print(printed)
+            if not any(reason in printed for reason in idle):
+                break
+            time.sleep(2)
+        else:
+            fail("every run of the bridge found its lock held or the city not ready")
         said = calls.read_text() if calls.exists() else ""
         return [line for line in said.splitlines() if "push-ref" in line]
 

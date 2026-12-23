@@ -365,6 +365,8 @@ The spec was revised from facts 11, 13, 14, 15 and 17 (its The revision of
 
 ## Decisions this plan makes
 
+Taken out before the change landed, as more than the factory needs: the mail at an answer that cannot be written (Decision 24), the doctor's reading of a rig only to learn whether the owner's list holds the factory (Decision 25), and the close's mail at its third failing run, which is mailed at its first (Decision 23).
+
 Within the spec and its "Left to the planner and the builder", settled here so
 that every brief can carry them.
 

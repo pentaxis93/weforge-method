@@ -1,4 +1,4 @@
-# 59. A packet is held to the size its reader takes, and names what it leaves out
+# 62. A packet is held to the size its reader takes, and names what it leaves out
 
 Date: 2026-12-23
 

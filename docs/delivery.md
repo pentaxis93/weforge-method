@@ -127,6 +127,14 @@ checkout it names.
    (`gc import install`, `gc lint` or the two `formulas-win` checks, run in a
    scratch copy of the city) leaves the pin where it was and records a task
    labelled `weforge-pin`; fix what the check found in the pack and merge it.
+   In a city of the policy's shape the run also checks the new pack's routes,
+   leads them into the city's routes fragment before the pack moves and runs
+   `policy apply` after it
+   ([ADR 0067](adr/0067-a-move-of-the-pack-leads-the-new-routes-in-ahead-of-it.md)).
+   An apply that fails ends the run with exit 1 and `policy: apply failed`; the
+   pack has moved on the new routes, and the next run applies again. A move
+   that adds an agent may make one command run beside it fail for naming an
+   agent the city lacks; run the command again.
    A merge of the move that the forge refuses, and that the run cannot make
    again by itself, records such a task too. The run leaves the proposal as it
    is, and that head alone while the task is open: settle the proposal on the

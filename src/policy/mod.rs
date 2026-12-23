@@ -16,6 +16,7 @@ pub mod audit;
 pub mod check;
 pub mod fragment;
 pub mod hands;
+pub mod lead;
 pub mod program;
 pub mod record;
 pub mod records;

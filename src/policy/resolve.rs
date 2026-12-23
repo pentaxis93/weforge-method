@@ -161,6 +161,29 @@ pub fn names_fragment(city: &Path, name: &str, fragment: &Path) -> bool {
     canonical(&city.join(name)) == canonical(fragment)
 }
 
+/// Whether `city.toml` of `city` includes any file.
+pub fn includes_any(city: &Path) -> bool {
+    city_toml(city).is_ok_and(|(_, config)| {
+        config
+            .get("include")
+            .and_then(toml::Value::as_array)
+            .is_some_and(|names| !names.is_empty())
+    })
+}
+
+/// Whether `city.toml` of `city` includes the file at `fragment`.
+pub fn includes(city: &Path, fragment: &Path) -> bool {
+    city_toml(city).is_ok_and(|(_, config)| {
+        config
+            .get("include")
+            .and_then(toml::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(toml::Value::as_str)
+            .any(|name| names_fragment(city, name, fragment))
+    })
+}
+
 fn city_toml(city: &Path) -> Result<(PathBuf, toml::Table), String> {
     let path = city.join("city.toml");
     let text = fs::read_to_string(&path)

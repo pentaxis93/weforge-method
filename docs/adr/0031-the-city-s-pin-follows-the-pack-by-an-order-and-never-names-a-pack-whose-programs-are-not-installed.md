@@ -10,6 +10,8 @@ Amends ADR [19](0019-the-weforge-pack-is-the-method-in-the-city.md).
 
 Superseded 2026-12-23 by [ADR 0062](0062-the-factory-is-upgraded-at-its-owner-s-command.md) for a city of an installed factory. A city still pinned through `packs.lock` keeps this rule, with the order in its own files, until it moves.
 
+Amended 2026-12-23 by [ADR 0067](0067-a-move-of-the-pack-leads-the-new-routes-in-ahead-of-it.md): in a city of the policy's shape the move leads the new routes in ahead of the pack, and a failed `policy apply` fails the run.
+
 ## Context
 
 [ADR 0019](0019-the-weforge-pack-is-the-method-in-the-city.md) made delivery the

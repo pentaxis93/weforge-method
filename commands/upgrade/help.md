@@ -42,7 +42,10 @@ A reference that names no revision is refused.
 5. The target is checked in a scratch copy of each city, with the target's own
    programs: `gc lint`, the packs' `formulas-win` checks by `gc doctor`, and
    `weforge-settings check`, so that a target that cannot read a city's settings
-   file is never switched to. A clean git repository is copied as a detached
+   file is never switched to. In a city whose table holds `[policy]` and whose
+   `city.toml` includes the routes fragment, the target's routes are rendered
+   and loaded in the copy too, so that a target on which `policy apply` would
+   fail is never switched to either. A clean git repository is copied as a detached
    worktree, any other city as its files. The city itself is not touched. A check
    that fails leaves a task in that city and one mail to its Mayor, the run says
    `failed:`, and the revision is held while the task is open.
@@ -50,11 +53,23 @@ A reference that names no revision is refused.
 7. The factory is switched only at a seam, when no dispatched build is in flight
    in any city. Otherwise a task records that the upgrade waits, and running the
    command again tries again.
-8. The profile moves to the target and each city reloads softly. Where Gas City,
-   the supervisor's unit, or what the starter and `gc` hand the supervisor
-   changed, the unit is restarted, keeping its sessions. A reload or restart
+8. In each city with routes, the target's are written into the fragment beside
+   the installed ones and reloaded before anything moves, so that no load of
+   the city resolves an agent of the new pack by the old routes. Where they
+   cannot be, nothing is switched.
+9. The profile moves to the target and the new routes are written alone. A city
+   whose table holds `[policy]` then runs `policy apply`, which reloads softly;
+   any other reloads softly. Where Gas City, the supervisor's unit, or what the
+   starter and `gc` hand the supervisor changed, the unit is restarted, keeping
+   its sessions. An apply that fails fails the run. An apply, reload or restart
    that did not happen is made by the next run that names the installed
    revision.
+
+A target that adds an agent may, between the two writes of the fragment, make a
+command run in that city fail for naming an agent the city lacks. Run it again.
+Where a run was killed there, that city does not load until the next run, which
+applies its routes again before it reads anything. By hand,
+`weforge-policy apply --city <city>` does the same.
 
 The tasks are labelled `weforge-upgrade`. Close the task of a failed check for
 the revision to be tried again.
@@ -62,7 +77,8 @@ the revision to be tried again.
 ## Rollback and check
 
 `--rollback` returns to the generation before the installed one, under the same
-seam, and holds the revision it left.
+seam, and holds the revision it left. It checks that generation's settings and
+routes first, and moves the routes as a run does.
 
 `--check` changes nothing. It exits 0 when no upgrade waits, 1 when one does,
 naming its case, target and since when, and 2 when it cannot read them.

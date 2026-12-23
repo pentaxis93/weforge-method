@@ -11,6 +11,8 @@ for a city of an installed factory.
 
 It carries out, for this repository, weforge-commons (`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`), its ADR 0025 on upgrades.
 
+Amended 2026-12-23 by [ADR 0067](0067-a-move-of-the-pack-leads-the-new-routes-in-ahead-of-it.md): in a city of the policy's shape the switch leads the new routes in ahead of the profile and runs `policy apply` after it.
+
 ## Context
 
 [ADR 0031](0031-the-city-s-pin-follows-the-pack-by-an-order-and-never-names-a-pack-whose-programs-are-not-installed.md)

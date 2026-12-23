@@ -54,10 +54,21 @@ pub fn read(
     bare: &str,
     env: &Env,
 ) -> Result<(String, String), String> {
-    let shadow = Shadow::make(city, fragment, bare)?;
-    read_city_for_apply(&shadow.path, env).map_err(|error| {
+    load(city, fragment, bare, env).map_err(|error| {
         format!("the city does not load with the fragment's agent entries left out either: {error}")
     })
+}
+
+/// [`read`] with any text in the fragment's place, and gc's failure as it
+/// stands.
+pub(super) fn load(
+    city: &Path,
+    fragment: &Path,
+    text: &str,
+    env: &Env,
+) -> Result<(String, String), String> {
+    let shadow = Shadow::make(city, fragment, text)?;
+    read_city_for_apply(&shadow.path, env)
 }
 
 /// The shadow while it stands; dropping it removes it.

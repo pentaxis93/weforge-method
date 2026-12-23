@@ -10,7 +10,12 @@
 //! scratch copy of each city with the target's own programs. The profile
 //! moves only at a seam, when no dispatched build is in flight in any city;
 //! each city then reloads softly, and the supervisor's unit is restarted, as
-//! the run's last act, where Gas City or the unit changed. A build that
+//! the run's last act, where Gas City or the unit changed.
+//!
+//! A city of the policy's shape has the new factory's routes checked with the
+//! others and led in ahead of the switch ([`crate::policy::lead`]), and it is
+//! told of the switch by `policy apply`, which writes the fragment and
+//! reloads. A build that
 //! fails, a check that fails and a wait for a seam are each recorded in a
 //! task, with one mail to a Mayor, and nothing is switched. A target that
 //! changes a route opens a `route-audit` task in each city ahead of the
@@ -37,6 +42,7 @@ use serde_json::{Value, json};
 
 use crate::close::{Gc, argv, call, git, meta, say, short, text};
 use crate::hand::Stop;
+use crate::policy::lead;
 use crate::scratch_city::{
     add_worktree, copy_env, read_toml, remove_worktree, stop_processes, write_site,
 };
@@ -94,6 +100,9 @@ const UNFINISHED: &str = "unfinished";
 
 /// Where a copy's rigs are bound, under its `.gc/`.
 const RIGS: &str = "weforge-upgrade-rigs";
+
+/// The name of the check that renders a city's new routes.
+const ROUTES: &str = "routes";
 
 /// The exit status `flock` is told to give for a lock another holds.
 const HELD_ELSEWHERE: i32 = 75;
@@ -234,7 +243,17 @@ struct Move<'a> {
     closes: &'static str,
     /// The task that keeps a revision from being tried.
     holds: Option<(Case, Target, String)>,
+    /// The routes to lead into each city that takes some.
+    routes: &'a Routes,
 }
+
+/// The new factory's routes for each city of the policy's shape, by the city's
+/// directory.
+type Routes = Vec<(PathBuf, String)>;
+
+/// How a city's check of a candidate ended: the routes it will take, or the
+/// check that failed and what it said.
+type Checked = Result<Option<String>, (&'static str, String)>;
 
 /// A build in flight, which holds the seam.
 pub struct Holder {
@@ -901,16 +920,16 @@ impl Account {
             .ok_or_else(|| Stop::Failed("nix build printed no path".into()))
     }
 
-    /// Check the candidate in a scratch copy of the city. `Some` is the check
-    /// that failed and what it said. The copy and its processes are gone when
-    /// this returns.
+    /// Check the candidate in a scratch copy of the city, by every check or by
+    /// those `only` names. The copy and its processes are gone when this
+    /// returns.
     fn check(
         &self,
         city: &City,
         candidate: &Path,
         revision: &str,
-        only: Option<&str>,
-    ) -> Result<Option<(&'static str, String)>, Stop> {
+        only: Option<&[&str]>,
+    ) -> Result<Checked, Stop> {
         // As `gc` and the store's server name it, so that the copy's
         // processes are found where the city's path runs through a link.
         let path = fs::canonicalize(&city.path).unwrap_or_else(|_| city.path.clone());
@@ -925,8 +944,18 @@ impl Account {
                 remove_worktree(&env, &city.path, &left.path());
             }
         }
-        let result = make_copy(&env, &city.path, &copy, candidate)
-            .map(|()| check_copy(&env, &copy, candidate, only));
+        let result = make_copy(&env, &city.path, &copy, candidate).map(|()| {
+            if let Some(failed) = check_copy(&env, &copy, candidate, only) {
+                return Err(failed);
+            }
+            if only.is_some_and(|only| !only.contains(&ROUTES)) {
+                return Ok(None);
+            }
+            // The last check: the routes `apply` would write once the city
+            // runs the candidate, which the candidate's `gc` must load.
+            let env = ahead(&env, &candidate.join("bin"));
+            lead::ahead(&city.path, &copy, &env).map_err(|error| (ROUTES, error))
+        });
         stop_processes(&self.env, PROC_VAR, &copy);
         remove_worktree(&env, &city.path, &copy);
         result
@@ -1023,15 +1052,29 @@ impl Account {
             || SUPERVISED
                 .iter()
                 .any(|key| before.get(*key) != after.get(*key));
+        let led = self.lead(made.routes)?;
         let marker = self.state.join(UNFINISHED);
-        fs::write(&marker, if restart { "restart\n" } else { "reload\n" })
-            .map_err(|error| Stop::Failed(format!("{}: {error}", marker.display())))?;
-        self.call(
-            "nix-env",
-            &argv!["--profile", &self.profile, "--set", made.to],
-        )?;
-
+        let moved = fs::write(&marker, if restart { "restart\n" } else { "reload\n" })
+            .map_err(|error| Stop::Failed(format!("{}: {error}", marker.display())))
+            .and_then(|()| {
+                self.call(
+                    "nix-env",
+                    &argv!["--profile", &self.profile, "--set", made.to],
+                )
+            });
         let mut failures = Vec::new();
+        if let Err(error) = moved {
+            back(led, &mut failures);
+            return Err(match (error, failures.is_empty()) {
+                (error, true) => error,
+                (Stop::Failed(message) | Stop::Refused(message), false) => {
+                    Stop::Failed(format!("{message}\n{}", failures.join("\n")))
+                }
+            });
+        }
+        for led in led {
+            noted(&mut failures, led.settle().map_err(Stop::Failed));
+        }
         // The revision a rollback left is held before anything can try it.
         if let Some((case, target, description)) = &made.holds
             && let Some(city) = cities.first()
@@ -1086,18 +1129,78 @@ impl Account {
         Some(marker.trim() == "restart")
     }
 
+    /// Lead each city's new routes in ahead of the switch. One that cannot be
+    /// led in puts back those that were, and nothing is switched.
+    fn lead(&self, routes: &Routes) -> Result<Vec<lead::Led>, Stop> {
+        let env = copy_env(&self.env);
+        let mut led = Vec::new();
+        for (city, routes) in routes {
+            match lead::lead(city, routes, &env) {
+                Ok(one) => led.push(one),
+                Err(error) => {
+                    let mut failures = vec![format!(
+                        "nothing is switched: the routes of the city {}: {error}",
+                        city.display()
+                    )];
+                    back(led, &mut failures);
+                    return Err(Stop::Failed(failures.join("\n")));
+                }
+            }
+        }
+        Ok(led)
+    }
+
     /// Tell every city of the profile's new generation: softly, so that no
-    /// session restarts for the new configuration.
+    /// session restarts for the new configuration. A city of the policy's
+    /// shape is told by `policy apply`, which writes its fragment from the
+    /// city as it now is and reloads it softly.
+    /// Write again the routes of each city that a run stopped short left led
+    /// in: until then that city may not load, nor its store be read.
+    fn mend(&self, cities: &[City]) -> Result<(), Stop> {
+        let env = copy_env(&self.env);
+        for city in cities.iter().filter(|city| lead::left(&city.path)) {
+            say(&format!("mending: the routes of {}", city.name));
+            let args = argv!["apply", "--city", &city.path];
+            call(&env, &city.path, "weforge-policy", &args, &[])?;
+        }
+        Ok(())
+    }
+
     fn reload(&self, cities: &[City], failures: &mut Vec<String>) -> bool {
         let env = copy_env(&self.env);
         let mut all = true;
         for city in cities {
-            all &= noted(
-                failures,
-                self.gc(&env, city, &["reload", "--soft"]).map(drop),
-            );
+            let told = if lead::has_policy(&city.path) {
+                let args = argv!["apply", "--city", &city.path];
+                call(&env, &city.path, "weforge-policy", &args, &[]).map(drop)
+            } else {
+                self.gc(&env, city, &["reload", "--soft"]).map(drop)
+            };
+            all &= noted(failures, told);
         }
         all
+    }
+
+    /// The candidate failed a city's check: hold the revision in a task, which
+    /// takes the place of the one that waited.
+    fn fails(
+        &self,
+        cities: &[City],
+        own: &[Task],
+        city: &City,
+        target: &Target,
+        (check, output): (&str, String),
+    ) -> Result<i32, Stop> {
+        let to = short(&target.revision);
+        let description = check_failed_description(check, &city.path, &target.revision, &output);
+        self.create(city, Case::CheckFailed, target, &description)?;
+        // The task that waited for this upgrade, or for one it replaces, gives
+        // way to the one that holds it.
+        self.close_waiting(cities, own, &format!("The check failed at {to}"))?;
+        // A target that is not to be tried needs no root.
+        let _ = fs::remove_file(self.candidate_link());
+        say(&format!("failed: {check} in {} at {to}", city.name));
+        Ok(0)
     }
 
     /// Restart the unit where the switch owes it, and mark the switch finished
@@ -1195,6 +1298,13 @@ impl Account {
     }
 }
 
+/// Put back the routes led into each city whose switch did not happen.
+fn back(led: Vec<lead::Led>, failures: &mut Vec<String>) {
+    for led in led {
+        noted(failures, led.back().map_err(Stop::Failed));
+    }
+}
+
 /// Whether a step after a switch passed, keeping what one that failed said.
 fn noted(failures: &mut Vec<String>, outcome: Result<(), Stop>) -> bool {
     let done = outcome.is_ok();
@@ -1286,7 +1396,7 @@ fn check_copy(
     env: &Env,
     copy: &Path,
     candidate: &Path,
-    only: Option<&str>,
+    only: Option<&[&str]>,
 ) -> Option<(&'static str, String)> {
     let env = ahead(env, &candidate.join("bin"));
     let gc = candidate.join("bin/gc");
@@ -1317,7 +1427,7 @@ fn check_copy(
     ];
     checks
         .into_iter()
-        .filter(|(name, ..)| only.is_none_or(|only| only == *name))
+        .filter(|(name, ..)| only.is_none_or(|only| only.contains(name)))
         .find_map(|(name, program, args)| {
             process::run(program.as_os_str(), &args, copy, &env, &[])
                 .err()
@@ -1340,6 +1450,8 @@ fn upgrade(reference: &str, env: &Env) -> Result<i32, Stop> {
     };
     let cities = account.cities()?;
     let installed = installed_revision(&account.profile)?;
+    // Before the first read of a store, which loads the city.
+    account.mend(&cities)?;
     let open = account.tasks(&cities)?;
     let tasks = &open.tasks;
     let to = short(&target.revision);
@@ -1395,19 +1507,12 @@ fn upgrade(reference: &str, env: &Env) -> Result<i32, Stop> {
         }
     };
 
+    let mut routes = Routes::new();
     let unchecked: &[City] = if checked { &[] } else { &cities };
     for city in unchecked {
-        if let Some((check, output)) = account.check(city, &candidate, &target.revision, None)? {
-            let description =
-                check_failed_description(check, &city.path, &target.revision, &output);
-            account.create(city, Case::CheckFailed, &target, &description)?;
-            // The task that waited for this upgrade, or for one it replaces,
-            // gives way to the one that holds it.
-            account.close_waiting(&cities, &own, &format!("The check failed at {to}"))?;
-            // A target that is not to be tried needs no root.
-            let _ = fs::remove_file(account.candidate_link());
-            say(&format!("failed: {check} in {} at {to}", city.name));
-            return Ok(0);
+        match account.check(city, &candidate, &target.revision, None)? {
+            Ok(found) => routes.extend(found.map(|found| (city.path.clone(), found))),
+            Err(failed) => return account.fails(&cities, &own, city, &target, failed),
         }
     }
 
@@ -1415,6 +1520,16 @@ fn upgrade(reference: &str, env: &Env) -> Result<i32, Stop> {
     let holders = account.holders(&cities)?;
     if !holders.is_empty() {
         return account.wait(&cities, tasks, &installed, &target, &holders);
+    }
+    // A target checked by an earlier run has no routes from this one.
+    let unrouted = cities
+        .iter()
+        .filter(|city| checked && lead::has_policy(&city.path));
+    for city in unrouted {
+        match account.check(city, &candidate, &target.revision, Some(&[ROUTES]))? {
+            Ok(found) => routes.extend(found.map(|found| (city.path.clone(), found))),
+            Err(failed) => return account.fails(&cities, &own, city, &target, failed),
+        }
     }
     account.switch(
         &cities,
@@ -1426,13 +1541,15 @@ fn upgrade(reference: &str, env: &Env) -> Result<i32, Stop> {
             line: "switched",
             closes: "Upgraded to",
             holds: None,
+            routes: &routes,
         },
     )
 }
 
 /// A run back to the generation before the installed one. It is checked only
-/// for reading each city's settings: a factory that ran the city is not held
-/// back from it by what broke since.
+/// for reading each city's settings and for the routes each city of the
+/// policy's shape would take: a factory that ran the city is not held back
+/// from it by what broke since.
 fn rollback(env: &Env) -> Result<i32, Stop> {
     let account = Account::new(env)?;
     if fs::metadata(&account.profile).is_err() {
@@ -1444,6 +1561,8 @@ fn rollback(env: &Env) -> Result<i32, Stop> {
     };
     let cities = account.cities()?;
     let installed = installed_revision(&account.profile)?;
+    // Before the first read of a store, which loads the city.
+    account.mend(&cities)?;
     let open = account.tasks(&cities)?;
     let tasks = &open.tasks;
     let previous = account.previous()?;
@@ -1456,16 +1575,18 @@ fn rollback(env: &Env) -> Result<i32, Stop> {
         say(&format!("held: {} at {to}", task.case.name()));
         return Ok(0);
     }
+    let mut routes = Routes::new();
     for city in &cities {
-        if let Some((check, output)) =
-            account.check(city, &previous, &revision, Some("settings"))?
-        {
-            return Err(Stop::Refused(format!(
-                "the factory at {to} fails the check `{check}` in the city {}, and nothing is \
-                 switched:\n{}",
-                city.name,
-                tail(&output)
-            )));
+        match account.check(city, &previous, &revision, Some(&["settings", ROUTES]))? {
+            Ok(found) => routes.extend(found.map(|found| (city.path.clone(), found))),
+            Err((check, output)) => {
+                return Err(Stop::Refused(format!(
+                    "the factory at {to} fails the check `{check}` in the city {}, and nothing \
+                     is switched:\n{}",
+                    city.name,
+                    tail(&output)
+                )));
+            }
         }
     }
     let target = Target {
@@ -1493,6 +1614,7 @@ fn rollback(env: &Env) -> Result<i32, Stop> {
             line: "rolled-back",
             closes: "Rolled back to",
             holds: Some((Case::RolledBack, held, description)),
+            routes: &routes,
         },
     )
 }

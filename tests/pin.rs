@@ -1081,8 +1081,12 @@ fn a_move_in_a_city_of_the_new_shape_runs_policy_apply_after_it() {
     let (f, output) = moved_with_table("[policy]\nspeed = \"standard\"\nsecond = \"none\"\n");
 
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert!(stdout(&output).starts_with("moved:"), "{}", stdout(&output));
-    assert!(stdout(&output).contains("policy: applied"));
+    // The apply is a step of the move, so the move is said after it.
+    assert!(
+        stdout(&output).starts_with("policy: applied\nmoved:"),
+        "{}",
+        stdout(&output)
+    );
     let tools = tools(&f);
     assert_eq!(
         tools
@@ -1118,7 +1122,7 @@ fn a_move_in_a_city_of_todays_shape_does_not_run_policy_apply() {
 }
 
 #[test]
-fn a_policy_apply_that_fails_is_said_and_does_not_undo_the_move() {
+fn a_policy_apply_that_fails_stops_the_move_until_a_run_applies_it() {
     let mut f = Fixture::with(BASE, DOCS, DOCS);
     f.h.link("weforge-policy");
     fs::write(
@@ -1140,9 +1144,16 @@ fn a_policy_apply_that_fails_is_said_and_does_not_undo_the_move() {
 
     let output = f.run(&[]);
 
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert!(stdout(&output).contains("policy: apply failed"));
+    assert_eq!(output.status.code(), Some(1), "{}", stdout(&output));
+    assert!(
+        stderr(&output).contains("policy: apply failed"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(!stdout(&output).contains("moved:"), "{}", stdout(&output));
     assert_eq!(git(&f.city, &["rev-parse", "HEAD"]), commit);
+    let progress = fs::read_to_string(f.progress_file()).unwrap();
+    assert!(progress.contains("\"step\":\"level\""), "{progress}");
 }
 
 #[test]

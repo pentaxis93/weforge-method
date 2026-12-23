@@ -43,7 +43,8 @@ to a smaller size, for a reader with a smaller window; a larger one is refused
 with exit status `2`. With no tokenizer at hand, the estimate counts four bytes
 of ASCII as a token and every other character as one.
 
-A packet over its size carries what fits. The rules, the enforcing code and the
+A packet over its size carries what fits. There a file that more than one slice
+names is carried once, under the slice the order below reaches first. The rules, the enforcing code and the
 direct hits are taken first; within each, in the plan's order: by rank, then
 what the plan chose before what the program restored. A cut with `--no-model`
 takes the rules, the files the question names, the enforcing code, the reading

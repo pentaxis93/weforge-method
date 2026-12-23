@@ -6041,6 +6041,48 @@ fn the_size_takes_the_direct_hits_first_and_then_the_plans_order() {
 }
 
 #[test]
+fn a_file_two_slices_name_is_carried_once_and_never_also_left_out() {
+    let repos = Repos::new();
+    repos.with_method();
+    // About 10,000 tokens.
+    put(&repos.site, "big/a.md", &"word ".repeat(8_000));
+    commit_all(&repos.site, "Add a file");
+    repos.question("What does `big/a.md` decide?\n");
+    repos.scanned("schema-and-rules", "site", &["site"], &[]);
+    repos.write_stores();
+    // The scan holds the file as a direct hit under another slice.
+    let plan = ranked(&[("big/a.md", 1)]);
+    let big = site_file("big/a.md");
+
+    let whole = repos.assemble(&repos.out(), &plan, "site", &[]);
+    assert_eq!(whole.status.code(), Some(0), "{}", stderr(&whole));
+    let carried = |manifest: &Value, key: &str| {
+        named_under(manifest, key)
+            .into_iter()
+            .filter(|file| *file == big)
+            .count()
+    };
+    // A cut that fits holds it under both.
+    assert_eq!(carried(&manifest_of(&whole), "files"), 2);
+
+    // Room for the file once, and not twice.
+    let limit = estimated(&parts_of(&whole)) - 5_000;
+    let cut = repos.assemble(
+        &repos.out(),
+        &plan,
+        "site",
+        &["--max-tokens", &limit.to_string()],
+    );
+    assert_eq!(cut.status.code(), Some(0), "{}", stderr(&cut));
+    let manifest = manifest_of(&cut);
+    assert_eq!(carried(&manifest, "files"), 1);
+    assert_eq!(carried(&manifest, "left_out"), 0);
+    let text = parts_of(&cut).concat();
+    assert_eq!(text.matches("=== FILE: site:big/a.md").count(), 1);
+    assert!(!text.contains("### Left out"));
+}
+
+#[test]
 fn the_size_counts_a_character_that_is_not_ascii_as_a_token() {
     let repos = Repos::new();
     repos.with_method();

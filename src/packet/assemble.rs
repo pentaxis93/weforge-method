@@ -757,6 +757,28 @@ fn priority(
     (later, file.rank, file.restored, class, file.position)
 }
 
+/// One entry to a file and the lines taken of it, whatever slices named it: the
+/// one the taking order reaches first, in its place in the packet.
+fn once(files: Vec<Taken>, direct: &BTreeSet<(&str, &str)>, plan_given: bool) -> Vec<Taken> {
+    let mut order: Vec<usize> = (0..files.len()).collect();
+    order.sort_by_key(|&at| priority(&files[at], direct, plan_given));
+    let mut seen = BTreeSet::new();
+    let mut keep = vec![false; files.len()];
+    for at in order {
+        let file = &files[at];
+        keep[at] = seen.insert((
+            file.repo.as_str(),
+            file.path.as_str(),
+            file.lines.as_deref(),
+        ));
+    }
+    let mut keep = keep.into_iter();
+    files
+        .into_iter()
+        .filter(|_| keep.next() == Some(true))
+        .collect()
+}
+
 /// The files that fit the size, and those left out of it, each in the packet's
 /// order. A file is taken when the packet still holds it, in the order
 /// `priority` gives; one that does not fit is named as left out, and the next
@@ -774,11 +796,7 @@ fn fit(
         .map(|hit| (hit.repo.as_str(), hit.path.as_str()))
         .collect();
     let front = packet.front_tokens();
-    // What a file costs when it is left out, and when it is carried.
-    let left: Vec<u64> = files
-        .iter()
-        .map(|file| est_tokens(&file.left_line()))
-        .collect();
+    // What a file costs when it is carried.
     let whole: u64 = front.iter().map(|(_, tokens)| tokens).sum::<u64>()
         + files
             .iter()
@@ -788,6 +806,13 @@ fn fit(
     if whole <= max {
         return Ok((files, Vec::new()));
     }
+    // Over the size, nothing is spent twice and nothing carried is named unseen.
+    let files = once(files, &direct, plan_given);
+    // What a file costs when it is left out.
+    let left: Vec<u64> = files
+        .iter()
+        .map(|file| est_tokens(&file.left_line()))
+        .collect();
     let listed = est_tokens(&packet.left_out_heading()) + left.iter().sum::<u64>();
     let mut total = front.iter().map(|(_, tokens)| tokens).sum::<u64>() + listed;
     if total > max {

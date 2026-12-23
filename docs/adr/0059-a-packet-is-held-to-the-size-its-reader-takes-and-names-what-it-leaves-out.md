@@ -38,7 +38,9 @@ the host and leans high for text that is not ASCII.
 The selector still orders and does not cut. The program takes files in that
 order until the size is reached: the rules, the enforcing code and the direct
 hits before anything else, so that a direct hit is now carried or named, never
-dropped unsaid. A file that does not fit is listed as left out in the packet,
+dropped unsaid. Over the size, a file that more than one slice names is taken once, so
+that the size is not spent twice on it and nothing carried is also listed as
+unseen. A file that does not fit is listed as left out in the packet,
 where the designer reads it, and in the manifest, and the summary says that the
 packet was held to its size and names the largest sources. A cut that is over
 its size before any file is refused.

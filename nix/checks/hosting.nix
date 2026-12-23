@@ -110,8 +110,15 @@ testers.runNixOSTest {
 
 
     def nobody_logged_in():
-        sessions = machine.succeed("loginctl list-sessions --no-legend")
-        assert "alpha" not in sessions, sessions
+        # The account's own manager is listed too, as a session of its class.
+        # The columns are the session, uid, user, seat, leader and class.
+        rows = machine.succeed("loginctl list-sessions --no-legend").splitlines()
+        logins = [
+            row
+            for row in map(str.split, rows)
+            if row[2] == "alpha" and not row[5].startswith("manager")
+        ]
+        assert not logins, logins
 
 
     def started_by_itself():
@@ -182,7 +189,8 @@ testers.runNixOSTest {
         machine.succeed(f"systemd-run --unit=alpha-sleep --uid=alpha --working-directory={HOME} sleep 31002")
         machine.succeed(
             f"systemd-run --unit=alpha-tmux --uid=alpha --working-directory={HOME} "
-            f"--property=Type=forking {PROFILE}/bin/tmux -L mine new-session -d sleep 31003"
+            f"--property=Type=forking {PROFILE}/bin/tmux -L mine new-session -d "
+            "/run/current-system/sw/bin/sleep 31003"
         )
         for pattern in (sleeper(31002), sleeper(31003)):
             machine.wait_until_succeeds(f"pgrep -u alpha -f '{pattern}'")

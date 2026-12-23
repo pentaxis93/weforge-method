@@ -696,6 +696,15 @@ fn an_appended_fragment_that_fails_is_named_without_its_source() {
             "gc: inject_fragment \"owner-rules\": template not found\n".to_owned(),
             "owner-rules",
         ),
+        // Go's %q escapes a quote, and a name may be empty.
+        (
+            "gc: inject_fragment \"a\\\"b\": template not found\n".to_owned(),
+            "a\\\"b",
+        ),
+        (
+            "gc: inject_fragment \"\": template not found\n".to_owned(),
+            "not found",
+        ),
         (
             format!("gc: inject_fragment \"strategy-tool\": template: prompt:1: {SOURCE_MARKER}\n"),
             "strategy-tool (zz-own)",
@@ -725,6 +734,7 @@ fn a_template_that_reads_a_value_only_a_start_sets_is_named_as_unchecked() {
         &check.own_pack,
         "template-fragments/own.template.md",
         "{{ define \"strategy-tool\" }}{{ if .WorkDir }}{{ template \"missing\" . }}{{ end }}x{{ end }}\n\
+         {{ define \"other\" }}{{ .DefaultBranch }}{{ end }}\n\
          A sentence that says .Branch outside an action.\n",
     );
     let out = check.run("", 0);
@@ -734,6 +744,8 @@ fn a_template_that_reads_a_value_only_a_start_sets_is_named_as_unchecked() {
         assert!(text.contains(name), "missing {name}: {text}");
     }
     assert!(!text.contains(".Branch"), "{text}");
+    // gc prime fills the default branch, so it is not among them.
+    assert!(!text.contains(".DefaultBranch"), "{text}");
 }
 
 #[test]

@@ -19,7 +19,7 @@ const SLOTS: [&str; 4] = [
 
 /// A value only a start sets, read inside a template's action.
 static START_VALUE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\{\{[^}]*?\.(WorkDir|Branch|DefaultBranch)\b").unwrap());
+    LazyLock::new(|| Regex::new(r"\{\{[^}]*?\.(WorkDir|Branch)\b").unwrap());
 
 struct Pack {
     binding: String,
@@ -145,7 +145,8 @@ fn check(city: Option<&Path>, env: &Env) -> Result<(i32, Vec<String>), String> {
     let shared = Regex::new(r#"^gc: shared template "([^"]+)""#).unwrap();
     let prompt = Regex::new(r#"^gc: prompt template "([^"]+)""#).unwrap();
     let executing = Regex::new(r#"executing "([^"]+)""#).unwrap();
-    let appended = Regex::new(r#"^gc: inject_fragment "([^"]+)": (template not found$)?"#).unwrap();
+    let appended =
+        Regex::new(r#"^gc: inject_fragment "((?:[^"\\]|\\.)*)": (template not found$)?"#).unwrap();
     // A configured prompt can live outside agents/mayor/. Its diagnostic gives
     // the actual path; scan those siblings too before resolving file names.
     for line in output.stderr.lines() {

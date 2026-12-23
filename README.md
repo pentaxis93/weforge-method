@@ -198,16 +198,16 @@ It begins the record of what your tool has been served with
   prompt's unrendered text, on an appended fragment that is missing or fails,
   and on a suspended city, whose prompt it cannot render. It warns where your
   pack and a factory pack define one name. It renders as `gc prime` does,
-  outside a session, so a value only a start sets, such as `.WorkDir`, is empty:
-  it warns of your template that reads one and does not check what depends on
-  it.
+  outside a session, so what only a start sets, such as `.WorkDir`, is empty and
+  what depends on it is not checked; the check warns of your template that names
+  `.WorkDir` or `.Branch`.
 - **The check renders the Mayor's prompt alone.** After changing
   `strategy-tool` or `liaison-charter`, render the liaison's prompt with
   `gc prime --strict liaison`. After changing `hand-design-research`, render
   each hand template your city starts, with
-  `gc prime --strict <rig>/weforge-method.hand` and
-  `gc prime --strict <rig>/weforge-method.hand-codex`. Read each command's
-  standard error.
+  `gc prime --strict weforge-method.hand` and
+  `gc prime --strict weforge-method.hand-codex` for the city's hands, and the
+  same names after `<rig>/` for a rig's. Read each command's standard error.
 
 The template names, the place each is rendered and the strategy hooks' names
 and meanings are the factory's public interface: a released name keeps its

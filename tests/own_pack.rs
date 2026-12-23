@@ -192,10 +192,9 @@ fn the_readme_says_how_to_render_every_prompt_the_check_does_not() {
             continue;
         }
         others += 1;
-        let command = Regex::new(&format!(
-            r"`gc prime --strict (?:<rig>/weforge-method\.)?{name}`"
-        ))
-        .unwrap();
+        // The city's own agent: a city with no rig can run the command.
+        let command =
+            Regex::new(&format!(r"`gc prime --strict (?:weforge-method\.)?{name}`")).unwrap();
         assert!(command.is_match(&readme), "no command renders {name}");
     }
     assert!(others > 0);

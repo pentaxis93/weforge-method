@@ -40,7 +40,9 @@ def prompt(agent="mayor"):
     diagnostics = [
         line
         for line in done.stderr.splitlines()
-        if line.startswith(("gc: shared template ", "gc: prompt template "))
+        if line.startswith(
+            ("gc: shared template ", "gc: prompt template ", "gc: inject_fragment ")
+        )
     ]
     if diagnostics:
         fail(f"{agent}: a template failed:\n" + "\n".join(diagnostics))
@@ -136,8 +138,9 @@ def checks():
         fail(f"with the example the doctor check exits {code}: {printed}")
     if entry not in "\n".join(prompt("liaison")):
         fail("the liaison's prompt does not hold the entry")
-    # Every prompt the README says to render after a change renders whole.
-    named = re.findall(r"`gc prime --strict (?:<rig>/)?([\w.-]+)`", readme)
+    # Each command the README gives to render a prompt finds its agent and
+    # renders it: the city's own, since this city has no rig.
+    named = re.findall(r"`gc prime --strict ([\w.-]+)`", readme)
     if len(named) != 3:
         fail(f"the README names {named} to render")
     for agent in named:

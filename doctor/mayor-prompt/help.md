@@ -16,10 +16,11 @@ A fragment appended to the Mayor's prompt, by `append_fragments` or its like,
 that is missing or fails to render is left out by Gas City. The check names it
 and fails.
 
-The check renders as `gc prime` does outside a session. `.WorkDir`, `.Branch`
-and `.DefaultBranch` are set by a start, so a passage of a person's template
-that depends on one is not rendered here; the check warns, naming the binding,
-the file and the value. It renders the Mayor's prompt alone: the liaison's and
+The check renders as `gc prime` does outside a session. `.WorkDir` and
+`.Branch` are set by a start, so what depends on one is not checked. As a
+reminder, the check warns of a person's template that names either in an
+action, giving the binding, the file and the value; it does not see one reached
+another way, as by `index`. It renders the Mayor's prompt alone: the liaison's and
 the hands' prompts render a person's templates too.
 
 A template that does not parse drops its definitions. The charter or entry

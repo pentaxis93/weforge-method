@@ -1702,3 +1702,247 @@ fn each_difference_is_a_warning_and_never_an_error() {
         assert_eq!(declared["description"].as_str(), Some(description));
     }
 }
+
+/// A city of one rig, `wm`, whose stores and forge are files that shell
+/// stand-ins read, for the check `waits-watchable`.
+struct Waits {
+    harness: Harness,
+    city: PathBuf,
+    rig: PathBuf,
+    d: PathBuf,
+}
+
+impl Waits {
+    fn new() -> Self {
+        let harness = Harness::new();
+        let root = harness.root.path();
+        let (city, rig, d) = (root.join("city"), root.join("rig"), root.join("fake"));
+        for dir in [&city, &rig, &d] {
+            fs::create_dir(dir).unwrap();
+        }
+        let listed = json!({"rigs": [
+            {"name": "hq", "path": city, "prefix": "hq", "hq": true},
+            {"name": "wm", "path": rig, "prefix": "wm", "hq": false},
+        ]});
+        fs::write(d.join("rigs"), listed.to_string()).unwrap();
+        let dir = d.display().to_string();
+        let gc = format!(
+            r#"shift 2
+case "$*" in
+  "rig list --json") cat '{dir}/rigs' ;;
+  "bd --rig wm list --all --has-metadata-key "*) cat '{dir}/list' ;;
+  *" list --all --has-metadata-key "*) echo '[]' ;;
+  *) exit 99 ;;
+esac
+"#
+        );
+        let forge = format!(
+            r#"printf '%s\n' "$*" >>'{dir}/forge'
+cat '{dir}/owner'
+"#
+        );
+        support::stand_in(&harness.bin.join("gc"), &gc);
+        support::stand_in(&harness.bin.join("weforge-forge"), &forge);
+        support::stand_in(&harness.bin.join("rad"), "echo did:key:z6MkFactory\n");
+        let waits = Self {
+            harness,
+            city,
+            rig,
+            d,
+        };
+        waits.listed(&[]);
+        waits.owner("ok", "ok");
+        waits.named(&["did:key:z6MkOwner"]);
+        waits
+    }
+
+    /// The waits of the rig's scope, one for each repository.
+    fn listed(&self, repositories: &[&str]) {
+        let beads: Vec<Value> = repositories
+            .iter()
+            .enumerate()
+            .map(|(at, repository)| {
+                json!({"id": format!("wm-{at}"), "metadata": {
+                    "weforge.wait.proposal": "p",
+                    "weforge.wait.repository": repository,
+                }})
+            })
+            .collect();
+        fs::write(self.d.join("list"), Value::Array(beads).to_string()).unwrap();
+    }
+
+    fn owner(&self, merge: &str, word: &str) {
+        let answer = json!({"owner": {"merge": merge, "word": word}});
+        fs::write(self.d.join("owner"), answer.to_string()).unwrap();
+    }
+
+    fn named(&self, dids: &[&str]) {
+        let settings = format!("owner_dids = {}\n", json!(dids));
+        fs::write(self.d.join("radicle.toml"), settings).unwrap();
+    }
+
+    fn merge_line(&self) {
+        let line = "[autonomy]\nmerge = \"factory\"\n";
+        fs::write(self.city.join("weforge.toml"), line).unwrap();
+    }
+
+    fn check(&self, exit: i32) -> String {
+        let _ = fs::remove_file(self.d.join("forge"));
+        let built = Path::new(env!("CARGO_BIN_EXE_weforge-wait"))
+            .parent()
+            .unwrap();
+        let mut env = self.harness.env();
+        let path = env["PATH"].clone();
+        env.insert("PATH".into(), format!("{path}:{}", built.display()));
+        let out = Command::new(PathBuf::from(ROOT).join("doctor/waits-watchable/run.sh"))
+            .env_clear()
+            .envs(env)
+            .env("GC_CITY_PATH", &self.city)
+            .env("WEFORGE_RADICLE_SETTINGS", self.d.join("radicle.toml"))
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(exit), "{out:?}");
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    }
+
+    /// The calls of the forge at the last run.
+    fn reads(&self) -> Vec<String> {
+        fs::read_to_string(self.d.join("forge"))
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    }
+}
+
+/// The detail line that names `case`.
+fn finding<'a>(printed: &'a str, case: &str) -> &'a str {
+    printed
+        .lines()
+        .skip(1)
+        .find(|line| line.contains(case))
+        .unwrap_or_else(|| panic!("no {case} in {printed}"))
+}
+
+#[test]
+fn waits_watchable_refuses_a_list_holding_the_factory() {
+    let waits = Waits::new();
+    waits.merge_line();
+    waits.listed(&["/repo"]);
+    waits.owner("ok", "owner-is-factory");
+
+    let printed = waits.check(2);
+
+    assert!(
+        finding(&printed, "owner-is-factory").contains("/repo"),
+        "{printed}"
+    );
+}
+
+#[test]
+fn waits_watchable_refuses_the_factory_in_a_list_no_repository_is_read_for() {
+    let waits = Waits::new();
+    waits.merge_line();
+    waits.named(&["did:key:z6MkOwner", "did:key:z6MkFactory"]);
+
+    let printed = waits.check(2);
+
+    finding(&printed, "owner_dids");
+    assert!(waits.reads().is_empty(), "{:?}", waits.reads());
+}
+
+#[test]
+fn waits_watchable_warns_of_an_empty_list_where_a_proposal_waits() {
+    let waits = Waits::new();
+    waits.merge_line();
+    waits.listed(&["/repo"]);
+    waits.named(&[]);
+    waits.owner("ok", "owner-unnamed");
+
+    let printed = waits.check(1);
+
+    assert!(
+        finding(&printed, "radicle: ").contains("owner_dids"),
+        "{printed}"
+    );
+    assert!(
+        finding(&printed, "owner-unnamed").contains("/repo"),
+        "{printed}"
+    );
+}
+
+#[test]
+fn waits_watchable_names_a_repository_whose_owner_cannot_merge() {
+    let waits = Waits::new();
+    waits.merge_line();
+    waits.listed(&["/repo", "/repo"]);
+    waits.owner("owner-not-delegate", "ok");
+
+    let printed = waits.check(1);
+
+    assert!(
+        finding(&printed, "owner-not-delegate").contains("/repo"),
+        "{printed}"
+    );
+    assert_eq!(waits.reads(), ["--repo /repo default-branch --owner"]);
+}
+
+#[test]
+fn waits_watchable_names_a_listed_device_the_node_would_not_hold() {
+    let waits = Waits::new();
+    waits.merge_line();
+    waits.listed(&["/repo"]);
+    waits.owner("ok", "device-not-held");
+
+    let printed = waits.check(1);
+
+    assert!(
+        finding(&printed, "device-not-held").contains("/repo"),
+        "{printed}"
+    );
+}
+
+#[test]
+fn waits_watchable_reads_every_rig_where_the_owner_merges() {
+    let waits = Waits::new();
+    waits.owner("owner-not-delegate", "ok");
+
+    let printed = waits.check(1);
+
+    let rig = waits.rig.display().to_string();
+    assert!(
+        finding(&printed, "owner-not-delegate").contains(&rig),
+        "{printed}"
+    );
+
+    // Where the factory merges, a rig with no wait is not read.
+    waits.merge_line();
+    waits.check(0);
+    assert!(waits.reads().is_empty(), "{:?}", waits.reads());
+}
+
+#[test]
+fn waits_watchable_names_a_factory_node_no_longer_a_delegate() {
+    let waits = Waits::new();
+    waits.listed(&["/repo"]);
+    waits.merge_line();
+    waits.owner("ok", "factory-not-delegate");
+
+    let printed = waits.check(1);
+
+    assert!(
+        finding(&printed, "factory-not-delegate").contains("/repo"),
+        "{printed}"
+    );
+}
+
+#[test]
+fn waits_watchable_passes_a_city_with_no_wait() {
+    let waits = Waits::new();
+
+    waits.check(0);
+
+    let declared =
+        fs::read_to_string(Path::new(ROOT).join("doctor/waits-watchable/doctor.toml")).unwrap();
+    assert!(declared.contains("description = "), "{declared}");
+}

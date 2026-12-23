@@ -62,11 +62,63 @@ struct Kept {
 }
 
 /// One wait as the stores list it.
-struct Waiting {
+pub(crate) struct Waiting {
     store: Option<String>,
-    rig: String,
+    pub(crate) rig: String,
     id: String,
-    bead: Value,
+    pub(crate) bead: Value,
+}
+
+/// What the stores list.
+pub(crate) struct Listing {
+    /// The beads that carry a wait's record in every store that answered.
+    pub(crate) waits: Vec<Waiting>,
+    /// Each rig whose store did not answer, with why.
+    pub(crate) skipped: Vec<(String, String)>,
+}
+
+/// List the waits of every store.
+pub(crate) fn listed(wake: &Wake, rigs: &Value) -> Result<Listing, String> {
+    let mut waits = Vec::new();
+    let mut skipped = Vec::new();
+    for rig in rigs["rigs"]
+        .as_array()
+        .ok_or("gc rig list did not return rigs")?
+    {
+        let name = rig["name"].as_str().ok_or("rig has no name")?;
+        let hq = rig["hq"].as_bool() == Some(true);
+        let store = (!hq).then_some(name);
+        let mut args = workflow::bd(store);
+        args.extend([
+            "list",
+            "--all",
+            "--has-metadata-key",
+            wait::PROPOSAL,
+            "--json",
+            "-n",
+            "0",
+        ]);
+        let rig = if hq { "the city" } else { name };
+        match wake.json(&args) {
+            Ok(Value::Array(beads)) => {
+                waits.extend(beads.into_iter().filter_map(|bead| {
+                    Some(Waiting {
+                        store: store.map(String::from),
+                        rig: rig.to_string(),
+                        id: bead["id"].as_str()?.to_string(),
+                        bead,
+                    })
+                }));
+            }
+            other => {
+                let reason = other
+                    .err()
+                    .unwrap_or_else(|| "bd list did not return a list".into());
+                skipped.push((rig.to_string(), reason));
+            }
+        }
+    }
+    Ok(Listing { waits, skipped })
 }
 
 /// What a repository's `default-branch --owner` says of its owner.
@@ -162,7 +214,11 @@ impl Patrol<'_> {
         let rigs = crate::rigs::listing_or(self.wake.city, || {
             self.wake.json(&["rig", "list", "--json"])
         })?;
-        let (mut waits, mut whole) = self.list(&rigs)?;
+        let Listing { mut waits, skipped } = listed(&self.wake, &rigs)?;
+        for (rig, reason) in &skipped {
+            println!("skipped: the waits of {rig}: {reason}");
+        }
+        let mut whole = skipped.is_empty();
         if whole {
             let listed = |id: &String| waits.iter().any(|wait| &wait.id == id);
             kept.read.retain(|id, _| listed(id));
@@ -194,52 +250,6 @@ impl Patrol<'_> {
             .map_err(|error| format!("cannot save the patrol's state: {error}"))?;
         }
         Ok(whole)
-    }
-
-    /// The beads that carry a wait's record in every store, and whether every
-    /// store answered.
-    fn list(&self, rigs: &Value) -> Result<(Vec<Waiting>, bool), String> {
-        let mut waits = Vec::new();
-        let mut whole = true;
-        for rig in rigs["rigs"]
-            .as_array()
-            .ok_or("gc rig list did not return rigs")?
-        {
-            let name = rig["name"].as_str().ok_or("rig has no name")?;
-            let hq = rig["hq"].as_bool() == Some(true);
-            let store = (!hq).then_some(name);
-            let mut args = workflow::bd(store);
-            args.extend([
-                "list",
-                "--all",
-                "--has-metadata-key",
-                wait::PROPOSAL,
-                "--json",
-                "-n",
-                "0",
-            ]);
-            let rig = if hq { "the city" } else { name };
-            match self.wake.json(&args) {
-                Ok(Value::Array(beads)) => {
-                    waits.extend(beads.into_iter().filter_map(|bead| {
-                        Some(Waiting {
-                            store: store.map(String::from),
-                            rig: rig.to_string(),
-                            id: bead["id"].as_str()?.to_string(),
-                            bead,
-                        })
-                    }));
-                }
-                other => {
-                    let reason = other
-                        .err()
-                        .unwrap_or_else(|| "bd list did not return a list".into());
-                    println!("skipped: the waits of {rig}: {reason}");
-                    whole = false;
-                }
-            }
-        }
-        Ok((waits, whole))
     }
 
     fn forge(&self, repository: &str, rest: &[&str]) -> Result<Value, String> {

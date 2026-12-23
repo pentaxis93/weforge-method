@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{ArgGroup, Parser, Subcommand};
-use weforge_method::wait::{AnswerArgs, Args, OrderArgs, run, run_answer, run_order};
+use weforge_method::wait::{AnswerArgs, Args, OrderArgs, run, run_answer, run_check, run_order};
 
 #[derive(Parser)]
 #[command(
@@ -64,6 +64,13 @@ enum Verb {
         #[arg(long, value_name = "PATH")]
         city: Option<PathBuf>,
     },
+    /// Say what keeps a waiting proposal from being watched or its owner's
+    /// word from being read: the doctor's check `waits-watchable`.
+    Check {
+        /// The city whose stores and settings are read.
+        #[arg(long, value_name = "PATH")]
+        city: PathBuf,
+    },
 }
 
 fn main() -> ExitCode {
@@ -106,6 +113,7 @@ fn main() -> ExitCode {
             },
             &env,
         ),
+        Verb::Check { city } => run_check(&city, &env),
     };
     ExitCode::from(status as u8)
 }

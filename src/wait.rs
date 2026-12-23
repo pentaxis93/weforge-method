@@ -32,7 +32,7 @@
 //!
 //! Exit 0 done or level; 1 a command failed; 2 refused, before any write.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -42,10 +42,13 @@ use serde_json::Value;
 
 use crate::clock::Utc;
 use crate::close::{Env, argv, call, find_city, git, meta, say, text};
+use crate::forge::project::{self, Forge};
+use crate::forge::{Radicle, owners};
 use crate::hand::Stop;
-use crate::waits::{read_line, slug_of};
+use crate::radicle_settings;
+use crate::waits::{Listing, listed, read_line, slug_of};
 use crate::wake::{MAYOR, Wake};
-use crate::workflow::{self, rig_of};
+use crate::workflow::{self, StoreRead, rig_of};
 
 pub const PROPOSAL: &str = "weforge.wait.proposal";
 pub const REPOSITORY: &str = "weforge.wait.repository";
@@ -601,6 +604,164 @@ fn one_line(message: &str, env: &Env) -> String {
         Some(home) if home.len() > 1 => line.replace(home, "~"),
         _ => line.to_string(),
     }
+}
+
+/// The check's time, inside the minute `gc doctor` gives it, so that a
+/// repository not reached is named here.
+const CHECK_TIME: Duration = Duration::from_secs(50);
+const READING_BOUND: Duration = Duration::from_secs(30);
+
+/// Run `check`, the doctor's `waits-watchable`: print what keeps a waiting
+/// proposal from being watched or its owner's word from being read, and give
+/// 0 where nothing does, 1 where something does, and 2 where the owner's list
+/// holds the factory's identity or the check cannot be made.
+pub fn run_check(city: &Path, env: &Env) -> i32 {
+    let checked = std::path::absolute(city)
+        .map_err(|error| error.to_string())
+        .and_then(|city| check(&city, env));
+    let checked = match checked {
+        Ok(checked) => checked,
+        Err(message) => {
+            say(&format!("the waits could not be checked: {message}"));
+            return 2;
+        }
+    };
+    let waits = checked.waits;
+    if checked.findings.is_empty() {
+        say(&format!(
+            "nothing keeps a proposal from being watched ({waits} waiting, {} repositories read)",
+            checked.read
+        ));
+        return 0;
+    }
+    say(&format!(
+        "{} finding(s) keep a proposal from being watched or its owner's word from being read",
+        checked.findings.len()
+    ));
+    for finding in &checked.findings {
+        say(finding);
+    }
+    if checked.error { 2 } else { 1 }
+}
+
+/// What the check found.
+struct Checked {
+    /// One line each.
+    findings: Vec<String>,
+    /// Whether the owner's list holds the factory's identity.
+    error: bool,
+    waits: usize,
+    /// The repositories whose owner reading was asked for.
+    read: usize,
+}
+
+fn check(city: &Path, env: &Env) -> Result<Checked, String> {
+    let wake = Wake {
+        city,
+        env,
+        deadline: Instant::now() + CHECK_TIME,
+    };
+    let rigs = crate::rigs::listing_or(city, || wake.json(&["rig", "list", "--json"]))?;
+    let Listing { waits, skipped } = listed(&wake, &rigs)?;
+    let mut findings: Vec<String> = skipped
+        .iter()
+        .map(|(rig, reason)| format!("{rig}: unread: its waits could not be listed: {reason}"))
+        .collect();
+
+    let mut repositories = BTreeSet::new();
+    let mut on_radicle = false;
+    for waiting in &waits {
+        match Record::parse(&waiting.bead).0.repository {
+            Some(repository) => {
+                on_radicle |= matches!(project::resolve(&repository, None), Ok(Forge::Radicle));
+                repositories.insert(repository);
+            }
+            None => findings.push(format!(
+                "{}: unread: a wait there records no repository",
+                waiting.rig
+            )),
+        }
+    }
+    // Where the owner merges, a proposal may wait in any rig's repository. A
+    // file that does not parse sets no line, and `settings-valid` names it.
+    let factory_merges = crate::settings::load(city).is_ok_and(|settings| settings.autonomy.merge);
+    if !factory_merges {
+        for rig in rigs["rigs"].as_array().into_iter().flatten() {
+            let Some(path) = text(rig, "path").filter(|_| rig["hq"] != true) else {
+                continue;
+            };
+            match project::resolve(Path::new(path), None) {
+                Ok(Forge::Radicle) => {
+                    repositories.insert(PathBuf::from(path));
+                }
+                Ok(_) => {}
+                Err(error) => findings.push(format!("{path}: unread: {error}")),
+            }
+        }
+    }
+
+    let mut error = false;
+    for repository in &repositories {
+        let shown = repository.display();
+        let args = argv!["--repo", repository, "default-branch", "--owner"];
+        let answer = wake
+            .call("weforge-forge", &args, None, READING_BOUND)
+            .and_then(|output| {
+                serde_json::from_str::<Value>(&output)
+                    .map_err(|_| "weforge-forge did not return JSON".into())
+            });
+        let answer = match answer {
+            Ok(answer) => answer,
+            Err(reason) => {
+                findings.push(format!("{shown}: unread: {}", one_line(&reason, env)));
+                continue;
+            }
+        };
+        let mut cases: Vec<&str> = ["merge", "word"]
+            .iter()
+            .map(|name| answer["owner"][name].as_str().unwrap_or("unread"))
+            .filter(|case| *case != "ok")
+            .collect();
+        cases.dedup();
+        for case in cases {
+            error |= case == "owner-is-factory";
+            findings.push(format!("{shown}: {case}"));
+        }
+    }
+
+    // The list itself. One that holds the factory's identity is refused
+    // whether or not a repository was read; an empty one matters where a
+    // proposal waits there.
+    match radicle_settings::read_owner_dids() {
+        Ok(dids) if dids.is_empty() => {
+            if on_radicle {
+                findings.push(
+                    "radicle: its settings list no owner_dids, and a proposal waits".to_string(),
+                );
+            }
+        }
+        Ok(dids) => match Radicle::new(city).and_then(|radicle| radicle.factory_did()) {
+            Ok(factory) if owners(&dids, &factory).holds_factory => {
+                error = true;
+                findings.push(
+                    "radicle: owner-is-factory: owner_dids holds the factory's own DID".to_string(),
+                );
+            }
+            Ok(_) => {}
+            Err(reason) => findings.push(format!(
+                "radicle: unread: {}",
+                one_line(&reason.to_string(), env)
+            )),
+        },
+        Err(reason) => findings.push(format!("radicle: {reason}")),
+    }
+
+    Ok(Checked {
+        findings,
+        error,
+        waits: waits.len(),
+        read: repositories.len(),
+    })
 }
 
 /// Run `record`; the status is its exit code.

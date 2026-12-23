@@ -534,6 +534,12 @@ fn a_clocked_proposal_without_the_line_says_its_silence_is_only_suspended() {
         "{text}"
     );
     assert!(text.contains("2026-11-10 18:00 UTC"), "{text}");
+    // The watchdog passes on a run, and not over an answer that waits.
+    assert!(!text.contains("at once"), "{text}");
+    assert!(
+        text.contains("unless an answer waits for the Mayor"),
+        "{text}"
+    );
     // Recorded with no line, it has no deadline to come back.
     let text = render(&proposal, &rendering(None, 1));
     assert!(text.contains("never passes by silence"), "{text}");

@@ -352,12 +352,14 @@ proposal's text promises a silence that its incomplete record cannot keep, it
 sends the line alone and records nothing. `weforge-channel serve` offers it to
 the liaison alone.
 
-A change's brainstorm hand cuts the packet its design starts from, and the
-liaison the packet a morning formulation starts from, with `weforge-packet`,
-run as `gc weforge-method packet`
+A change's brainstorm hand cuts the packet of a design that goes to a designer
+outside the host, and the liaison the packet a morning formulation starts
+from, with `weforge-packet`, run as `gc weforge-method packet`
 ([ADR 0048](adr/0048-the-liaison-cuts-a-packet-by-a-program-and-one-confined-selector.md)).
-Its mechanics, which pin each repository's commit, inventory its tracked files, pair
-a rule with its enforcer, find the readers of a renamed name, carry the standing
+A design derived in the city has no packet, since its designer reads the
+repositories itself. The program's mechanics, which pin each repository's
+commit, inventory its tracked files, pair a rule with its enforcer, find the
+readers of a renamed name, carry the standing
 decisions whole with store IDs redacted, gate every file by default-deny and
 write the packet, its manifest and a ledger line, run without a model. One
 read-only selector, on the model the city's `capacity.toml` gives the `research`

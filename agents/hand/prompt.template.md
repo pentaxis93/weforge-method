@@ -84,6 +84,12 @@ What you write for a page crosses to its reader, the last receiver of all, who
 has only the page. Before it ships, read it as someone who never saw your
 charge, and write again any sentence that only the charge explains.
 
+{{ template "weforge-method-nothing-checks-itself" . }}
+
+{{ template "weforge-method-reason-sets-reach" . }}
+
+{{ template "weforge-method-unequal-clocks" . }}
+
 ## What a hand keeps
 
 The bead's notes alone survive an unexpected end. On mail titled `context cycle`,

@@ -1,42 +1,69 @@
-//! The pack states the Sovereignty Boundary once, as one shared fragment, and
-//! its form for a person once, as a second; the liaison's prompt, the Mayor's
-//! fragment and the hand's prompt render the first and then the second, each
-//! with a part of its own after them, and no other text of the pack repeats
-//! either. These tests check that machinery and the pointers at the two
-//! passages, and never the passages' words, so that a revision of the words
-//! breaks none of them.
+//! The pack states the Sovereignty Boundary, its form for a person and the
+//! three relationships beside it once each, in five shared fragments. The
+//! liaison's prompt, the Mayor's fragment and the hand's prompt render the
+//! boundary and its form for a person, then a part of their own, then the three
+//! relationships, and no other text of the pack repeats any of them. These
+//! tests check that machinery and the pointers at the five passages, and never
+//! the passages' words, so that a revision of the words breaks none of them.
 
 use regex::Regex;
 use std::fs;
 use std::path::Path;
 
-/// One of the two shared passages: its file and its template's name.
+/// One of the five shared passages.
 struct Passage {
+    /// The fragment's file.
     source: &'static str,
+    /// Its template's name.
     name: &'static str,
+    /// The day the operator approved the passage's thinking, from the record of
+    /// that approval. A later approval changes it here and in the comment.
+    approved: &'static str,
+    /// Its heading, marks included. A heading is a name, as a template's is:
+    /// pointers land on it, so it is held here and changed only on purpose.
+    heading: &'static str,
 }
 
 const BOUNDARY: Passage = Passage {
     source: "template-fragments/weforge-method-what-and-how.template.md",
     name: "weforge-method-what-and-how",
+    approved: "2026-12-14",
+    heading: "## The Sovereignty Boundary",
 };
 const PERSON: Passage = Passage {
     source: "template-fragments/weforge-method-to-a-person.template.md",
     name: "weforge-method-to-a-person",
+    approved: "2026-12-14",
+    heading: "### When the receiver is a person",
 };
-const PASSAGES: [&Passage; 2] = [&BOUNDARY, &PERSON];
+const CHECKS: Passage = Passage {
+    source: "template-fragments/weforge-method-nothing-checks-itself.template.md",
+    name: "weforge-method-nothing-checks-itself",
+    approved: "2026-12-17",
+    heading: "## Nothing checks itself",
+};
+const REASON: Passage = Passage {
+    source: "template-fragments/weforge-method-reason-sets-reach.template.md",
+    name: "weforge-method-reason-sets-reach",
+    approved: "2026-12-17",
+    heading: "## A reason sets the reach",
+};
+const CLOCKS: Passage = Passage {
+    source: "template-fragments/weforge-method-unequal-clocks.template.md",
+    name: "weforge-method-unequal-clocks",
+    approved: "2026-12-17",
+    heading: "## Unequal clocks",
+};
+/// The passages in the order a prompt renders them: the boundary and its form
+/// for a person, then the three relationships.
+const PASSAGES: [&Passage; 5] = [&BOUNDARY, &PERSON, &CHECKS, &REASON, &CLOCKS];
 
-/// The boundary's heading is a name, as its template's is: every pointer at
-/// the passage lands on it, so it is held here and changed only on purpose.
-const BOUNDARY_HEADING: &str = "## The Sovereignty Boundary";
 const HAND: &str = "agents/hand/prompt.template.md";
 const HAND_CODEX: &str = "agents/hand-codex/prompt.template.md";
 const LIAISON: &str = "agents/liaison/prompt.template.md";
 const MAYOR: &str = "template-fragments/weforge-method-mayor.template.md";
 const HANDOVER: &str = "skills/handover/SKILL.md";
-/// The day the operator approved the two passages, from the record of that
-/// approval. A later approval changes it here and in the two comments.
-const APPROVED: &str = "2026-12-14";
+const NOTEBOOK: &str = "skills/notebook/SKILL.md";
 /// The pack's text that sessions read, where a passage could be repeated.
 const PACK_TEXT: &[&str] = &[
     "AGENTS.md",
@@ -231,8 +258,18 @@ fn pair() -> String {
     format!("{}\n\n{}\n\n", BOUNDARY.call(), PERSON.call())
 }
 
+/// The three relationships' calls as every renderer lays them out, with a
+/// blank line between each and the next.
+fn topology_calls() -> String {
+    PASSAGES[2..]
+        .iter()
+        .map(|passage| passage.call())
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
 /// A renderer's own part: the text under the third-level heading that
-/// directly follows the two calls, to the next second-level heading.
+/// directly follows the pair of calls, to the first relationship's call.
 fn own_part(path: &str) -> String {
     let text = read(path);
     let (_, after) = text
@@ -242,7 +279,18 @@ fn own_part(path: &str) -> String {
         after.starts_with("### "),
         "{path}: its own part does not follow the two passages under a heading of its own"
     );
-    let own = after.split("\n## ").next().unwrap();
+    let marker = format!("\n{}", PASSAGES[2].call());
+    let (own, _) = after
+        .split_once(&marker)
+        .unwrap_or_else(|| panic!("{path}: the first topology call is missing"));
+    assert!(
+        !own.contains("\n## "),
+        "{path}: a section interrupts the layout"
+    );
+    assert!(
+        own.ends_with('\n') && !own.ends_with("\n\n"),
+        "{path}: expected one blank line before the first topology call"
+    );
     let body = own.split_once('\n').map_or("", |(_, body)| body);
     assert!(!body.trim().is_empty(), "{path}: its own part is empty");
     own.to_string()
@@ -271,6 +319,20 @@ fn each_passage_is_one_named_template() {
             "{}: more than one define",
             passage.source
         );
+        for mark in ["{{- /*", "*/ -}}"] {
+            assert_eq!(
+                text.matches(mark).count(),
+                1,
+                "{}: not one {mark:?}",
+                passage.source
+            );
+        }
+        assert_eq!(
+            passage.heading_line(),
+            passage.heading,
+            "{} does not keep its heading",
+            passage.source
+        );
         // No action of any kind stands in the passage itself, so it renders
         // whole wherever it is called.
         assert!(
@@ -279,22 +341,27 @@ fn each_passage_is_one_named_template() {
             passage.source
         );
     }
-    assert_eq!(
-        BOUNDARY.heading_line(),
-        BOUNDARY_HEADING,
-        "the boundary does not keep its heading"
-    );
-    assert!(
-        PERSON.heading_line().starts_with("### "),
-        "the form for a person does not open as a part of the boundary's section"
-    );
+    for passage in &PASSAGES[2..] {
+        assert_eq!(
+            passage.headings().len(),
+            1,
+            "{} holds a heading beside its own",
+            passage.source
+        );
+    }
 }
 
 #[test]
 fn each_comment_assigns_approval_to_thinking_and_wording_to_revision() {
     for passage in PASSAGES {
         let comment = squash(&passage.comment()).to_lowercase();
-        for concept in ["operator", "thinking", APPROVED, "approve", "wording"] {
+        for concept in [
+            "operator",
+            "thinking",
+            passage.approved,
+            "approve",
+            "wording",
+        ] {
             assert!(
                 comment.contains(concept),
                 "{}: the comment lacks {concept:?}",
@@ -312,7 +379,7 @@ fn each_comment_assigns_approval_to_thinking_and_wording_to_revision() {
 }
 
 #[test]
-fn four_texts_render_the_two_passages_once_each_and_in_order() {
+fn four_texts_render_the_five_passages_once_each_and_in_order() {
     let mut renderers = Vec::new();
     for (path, text) in pack_files() {
         for passage in PASSAGES {
@@ -325,12 +392,11 @@ fn four_texts_render_the_two_passages_once_each_and_in_order() {
             }
         }
         let counts = PASSAGES.map(|passage| passage.calls(&text));
-        if counts == [0, 0] {
+        if counts.iter().all(|&count| count == 0) {
             continue;
         }
         assert_eq!(
-            counts,
-            [1, 1],
+            counts, [1; 5],
             "{path} does not render each passage exactly once"
         );
         assert!(
@@ -396,7 +462,7 @@ fn the_liaison_renders_the_passages_after_its_opening() {
     );
     let first = opening.split("\n\n").next().unwrap();
     assert!(
-        squash(first).contains(&format!("`{BOUNDARY_HEADING}`")),
+        squash(first).contains(&format!("`{}`", BOUNDARY.heading)),
         "the opening's first paragraph does not point at the boundary by its heading"
     );
     let own = own_part(LIAISON);
@@ -406,8 +472,11 @@ fn the_liaison_renders_the_passages_after_its_opening() {
     );
     let after = text.split_once(own.as_str()).unwrap().1;
     assert!(
-        after.starts_with("\n## The operator's part\n"),
-        "the operator's part does not follow the liaison's own part"
+        after.starts_with(&format!(
+            "\n{}\n\n## The operator's part\n",
+            topology_calls()
+        )),
+        "the three relationships and then the next section do not follow the own part"
     );
 }
 
@@ -428,8 +497,8 @@ fn the_mayor_s_fragment_opens_with_the_passages() {
     );
     let after = text.split_once(own.as_str()).unwrap().1;
     assert!(
-        after.starts_with("\n## Your WeForge role\n"),
-        "the Mayor's role does not follow its own part"
+        after.starts_with(&format!("\n{}\n\n## Your WeForge role\n", topology_calls())),
+        "the three relationships and then the next section do not follow the own part"
     );
 }
 
@@ -458,10 +527,14 @@ fn the_hand_renders_the_passages_between_its_charge_and_what_it_keeps() {
         "the claim does not come before the passages"
     );
     let own = own_part(HAND);
+    assert!(
+        own.starts_with("### At a hand's crossings\n"),
+        "the hand's own part does not follow the passages"
+    );
     let after = text.split_once(own.as_str()).unwrap().1;
     assert!(
-        after.starts_with("\n## What a hand keeps\n"),
-        "what a hand keeps does not follow the hand's own part"
+        after.starts_with(&format!("\n{}\n\n## What a hand keeps\n", topology_calls())),
+        "the three relationships and then the next section do not follow the own part"
     );
     // The Codex hand reads the same prompt, as `tests/pack.rs` holds.
     assert_eq!(read(HAND_CODEX), text, "the two hands' prompts differ");
@@ -473,6 +546,11 @@ fn every_pointer_names_a_place_the_passages_hold() {
     let mayor = read(MAYOR);
     let hand = read(HAND);
     let handover = read(HANDOVER);
+    let notebook = read(NOTEBOOK);
+    let fragments = PASSAGES[2..]
+        .iter()
+        .map(|passage| (passage.source, read(passage.source), passage.body()))
+        .collect::<Vec<_>>();
     // The skill's introduction, above its first section, is where it points.
     let introduction = handover.split("\n## ").next().unwrap().to_string();
     let opening = liaison
@@ -484,33 +562,54 @@ fn every_pointer_names_a_place_the_passages_hold() {
         .unwrap()
         .to_string();
 
-    // The places that point at the boundary by its heading. A skill names it
-    // without marks, since its reader's prompt gives the heading its level.
+    // The places that point at a passage by its heading. The handover skill
+    // names it without marks, since its reader's prompt gives the heading its
+    // level.
     for (place, text, pointer) in [
         (
             "the liaison's opening",
             opening.clone(),
-            format!("`{BOUNDARY_HEADING}`"),
+            format!("`{}`", BOUNDARY.heading),
         ),
         (
             "the liaison's mail",
             section(&liaison, "## Your mail"),
-            format!("`{BOUNDARY_HEADING}`"),
+            format!("`{}`", BOUNDARY.heading),
         ),
         (
             "what the liaison answers and brings",
             section(&liaison, "## What you answer and what you bring"),
-            format!("`{BOUNDARY_HEADING}`"),
+            format!("`{}`", BOUNDARY.heading),
         ),
         (
             "the Mayor's section on the liaison",
             section(&mayor, "### The liaison"),
-            format!("`{BOUNDARY_HEADING}`"),
+            format!("`{}`", BOUNDARY.heading),
         ),
         (
             "the handover skill",
             introduction.clone(),
             format!("`{}`", BOUNDARY.heading()),
+        ),
+        (
+            "what the liaison does with a decision and a rule",
+            section(&liaison, "## The operator's intent and decisions"),
+            format!("`{}`", REASON.heading_line()),
+        ),
+        (
+            "the liaison's take-up",
+            section(&liaison, "### The check is the take-up"),
+            format!("`{}`", CHECKS.heading_line()),
+        ),
+        (
+            "the notebook's duty to disagree",
+            section(&notebook, "## Against agreeing too easily"),
+            format!("`{}`", CHECKS.heading_line()),
+        ),
+        (
+            "the passage on unequal clocks",
+            CLOCKS.body(),
+            format!("`{}`", PERSON.heading_line()),
         ),
     ] {
         assert!(
@@ -527,7 +626,7 @@ fn every_pointer_names_a_place_the_passages_hold() {
     // Headings and labels are read from the fragments, so the check rests on
     // no wording.
     let span = Regex::new(r"`([^`]+)`").unwrap();
-    for (place, file, text) in [
+    let mut places = vec![
         ("the liaison's opening", &liaison, opening),
         (
             "the liaison's mail",
@@ -548,7 +647,26 @@ fn every_pointer_names_a_place_the_passages_hold() {
         ("the Mayor's own part", &mayor, own_part(MAYOR)),
         ("the hand's own part", &hand, own_part(HAND)),
         ("the handover skill", &handover, introduction),
-    ] {
+        (
+            "what the liaison does with a decision and a rule",
+            &liaison,
+            section(&liaison, "## The operator's intent and decisions"),
+        ),
+        (
+            "the liaison's take-up",
+            &liaison,
+            section(&liaison, "### The check is the take-up"),
+        ),
+        (
+            "the notebook's duty to disagree",
+            &notebook,
+            section(&notebook, "## Against agreeing too easily"),
+        ),
+    ];
+    for (source, file, body) in &fragments {
+        places.push((*source, file, body.clone()));
+    }
+    for (place, file, text) in places {
         let text = squash(&text);
         for sentence in text.split(". ") {
             let names: Vec<&str> = span
@@ -573,7 +691,7 @@ fn every_pointer_names_a_place_the_passages_hold() {
                             .iter()
                             .any(|line| line.as_str() == name))
                             || file.contains(&format!("\n{name}\n")),
-                        "{place} names the heading {name:?}, which neither passage nor its own file holds"
+                        "{place} names the heading {name:?}, which no passage and not its own file holds"
                     );
                 } else if !named.is_empty()
                     && name.starts_with(char::is_uppercase)

@@ -14,6 +14,7 @@ MAYOR=template-fragments/weforge-method-mayor.template.md
 HAND=agents/hand/prompt.template.md
 BOUNDARY_CALL='^{{ template "weforge-method-what-and-how" \. }}$'
 PERSON_CALL='^{{ template "weforge-method-to-a-person" \. }}$'
+TOPOLOGY_CALL='^{{ template "weforge-method-nothing-checks-itself" \. }}$'
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 sed -n '/^## The wording$/,/^## The trial$/p' "$SPEC" |
@@ -33,8 +34,9 @@ paragraphs() {
         sed -e 's/@PARAGRAPH@/\n/g' |
         sed -e 's/^ *//' -e 's/ *$//' -e 's/  */ /g' -e '/^$/d'
 }
-# A caller's own part: from the call of the form for a person to its next section.
-own() { sed -n "/$PERSON_CALL/,/^## /p" "$1" | sed '1d;$d'; }
+# A caller's own part: from the call of the form for a person to the first call
+# of the relationships beside the boundary, or to its next section.
+own() { sed -n "/$PERSON_CALL/,/$TOPOLOGY_CALL\|^## /p" "$1" | sed '1d;$d'; }
 bad=0
 same() {
     diff -q "$1" "$2" > /dev/null || { echo "$3"; bad=1; }

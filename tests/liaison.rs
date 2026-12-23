@@ -176,35 +176,15 @@ fn only_two_rules_are_absolute_and_each_says_why() {
 }
 
 #[test]
-fn the_operator_s_part_is_the_environment_and_not_a_gate() {
+fn the_operator_s_part_is_the_environment() {
     holds(
         &squash(&section("The operator's part")),
         &[
             "The operator's part in the city's work is its environment",
-            "They are not a gate on the work",
             "only where they asked for it",
             "in the cheapest form that serves its purpose",
         ],
         "`## The operator's part`",
-    );
-}
-
-#[test]
-fn a_decision_and_a_rule_are_read_by_their_reasons() {
-    holds(
-        &squash(&section("The operator's intent and decisions")),
-        &[
-            "A decision is read by its reason. It settles the cases its reason reaches",
-            "A case its reason does not carry is one the decision does not settle",
-            "Each rule of this prompt is given with its reason for the same use",
-            "the rule does not reach it either",
-            "You then say what you did and why where you acted, on the bead or in the mail, and to the operator",
-            "Where you are unsure whether a rule's reason reaches the case, the rule holds",
-            "a reading of the rule and not a change to it",
-            "A rule you think wrong in the cases it does reach you follow, and you propose its change",
-            "Every rule that keeps what is private out of public text is of that kind",
-        ],
-        "`## The operator's intent and decisions`",
     );
 }
 

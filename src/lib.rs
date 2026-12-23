@@ -39,6 +39,7 @@ pub mod tidy;
 pub mod upgrade;
 pub mod version;
 pub mod wait;
+pub mod waits;
 pub mod wake;
 pub mod watchdog;
 pub mod workflow;

@@ -132,7 +132,7 @@ const CURSOR_STANDS_AFTER: u64 = 15 * 60;
 const SCRATCH_CHECK: &str = "scratch-share";
 const SCRATCH_TELL_AT: u64 = 70;
 /// The names of the sessions the wake mails.
-const MAYOR: &str = "mayor";
+pub(crate) const MAYOR: &str = "mayor";
 const LIAISON: &str = "liaison";
 
 /// Which order is running.
@@ -2921,7 +2921,7 @@ impl Wake<'_> {
         }))
     }
 
-    fn sweep_key(&self, case: &str, identity: &str) -> Result<String, String> {
+    pub(crate) fn sweep_key(&self, case: &str, identity: &str) -> Result<String, String> {
         let digest = self.sweep_digest(identity)?;
         Ok(format!("weforge.wake.{case}.{digest}"))
     }
@@ -3304,7 +3304,7 @@ impl Wake<'_> {
 
     /// Nudge the Mayor for a sent mail that gc did not nudge for, unless the
     /// mail was a duplicate the Mayor has read.
-    fn follow(&self, sent: &Value, label: &str) -> Result<(), String> {
+    pub(crate) fn follow(&self, sent: &Value, label: &str) -> Result<(), String> {
         if sent["notified"] == true {
             return Ok(());
         }
@@ -3688,7 +3688,7 @@ impl Wake<'_> {
     }
 
     /// Run a child within both its own bound and the remaining order budget.
-    fn call(
+    pub(crate) fn call(
         &self,
         program: &str,
         args: &[OsString],
@@ -3735,7 +3735,7 @@ impl Wake<'_> {
             .map_err(|_| "gc did not return JSON".into())
     }
 
-    fn gc(&self, args: &[&str]) -> Result<String, String> {
+    pub(crate) fn gc(&self, args: &[&str]) -> Result<String, String> {
         self.gc_within(args, CALL_BOUND)
     }
 

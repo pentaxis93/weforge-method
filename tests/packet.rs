@@ -6127,6 +6127,15 @@ fn a_pattern_the_matcher_cannot_read_is_named_and_the_rest_of_the_reply_is_used(
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     let manifest = manifest_of(&output);
     assert!(named_under(&manifest, "files").contains(&site_file("tools/site/src/other.rs")));
+    // The ledger's line counts them and, as with the files, lists none.
+    let line: Value = serde_json::from_str(
+        fs::read_to_string(repos.ledger().join("packets.jsonl"))
+            .unwrap()
+            .trim(),
+    )
+    .unwrap();
+    assert_eq!(line["unreadable_count"], 2);
+    assert!(line.get("unreadable").is_none());
     let warnings = labeled(&output, "warnings:");
     for pattern in ["site:site/wheel/[1-4]-*.toml", "site:site/{unclosed"] {
         assert!(warnings.contains(pattern), "{pattern}: {warnings}");
@@ -6301,4 +6310,73 @@ fn a_scan_and_its_standing_decisions_name_no_private_repository_on_a_public_cut(
         packet.contains("Move it to [private repository]."),
         "{packet}"
     );
+}
+
+#[test]
+fn a_bracket_or_an_open_brace_does_not_get_a_path_past_the_gate() {
+    let (repos, config) = gate_fixture();
+    let env = gate_env(&repos, None);
+    for path in [
+        ".env/{unclosed",
+        "a/.env/[0-9]*",
+        "keys/[a-z]*.pem",
+        "vault/[a-z]*",
+        "docs/[draft].md",
+    ] {
+        let asked = plan("site", &[("site", path)]);
+        match gate(&repos, &config, &env, "site", &["site"], &[], &asked) {
+            Err(error @ PacketError::Refused(_)) => {
+                assert_eq!(error.exit_code(), 3, "{path}: {error}");
+            }
+            other => panic!("{path}: expected a refusal, got {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_private_name_is_not_hidden_by_a_longer_one_or_made_by_an_id() {
+    let repos = Repos::new();
+    repos.with_method();
+    let base = repos.harness.root.path().display().to_string();
+    reconfigure(
+        &repos,
+        &format!("derivation_method_file = \"{base}/pkgs/method/derivation.md\""),
+        &format!(
+            "[repos.secret-ops]\npath = \"{base}/secret-ops\"\npublic = false\n\
+             [repos.infra-config]\npath = \"{base}/infra-config\"\npublic = false\n"
+        ),
+    );
+    // `infra-config` does not end at a word here, `infra` does.
+    repos.question("What of infra-configs?\n");
+    let output = repos.build("schema-and-rules", "site", &["site"], &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let packet = parts_of(&output).concat();
+    assert!(
+        packet.contains("What of [private repository]-configs?"),
+        "{packet}"
+    );
+
+    // A slug that the packet's id would spell as a private name.
+    for slug in ["secret_ops", "secret ops"] {
+        repos.write_stores();
+        let output = repos.build("schema-and-rules", "site", &["site"], &["--slug", slug]);
+        assert_eq!(output.status.code(), Some(3), "{slug}: {}", stderr(&output));
+    }
+    // A destination nothing classifies counts as public, and names it.
+    repos.write_stores();
+    let output = repos.scan("schema-and-rules", "my-infra-dest", &["site"], &[]);
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+}
+
+#[test]
+fn a_scans_history_of_a_repository_outside_the_cut_is_refused() {
+    let repos = Repos::new();
+    repos.with_method();
+    let mut scan = repos.scanned("schema-and-rules", "site", &["site"], &[]);
+    scan["history"] = json!([{"repo": "infra", "lines": ["abc1234 Fix the layout"]}]);
+    fs::write(repos.out(), scan.to_string()).unwrap();
+    repos.write_stores();
+    let output = repos.assemble(&repos.out(), &ranked(&[("docs/site.md", 1)]), "site", &[]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(!repos.ledger().exists());
 }

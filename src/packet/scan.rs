@@ -163,8 +163,12 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<PathB
     let question = read_question(&args.question)?;
     let dest = config.dest(&args.dest);
     let veil = privacy::Veil::new(config, &dest);
-    // The slug is written into ids and file names, which cannot be templated.
-    args.slug.iter().try_for_each(|slug| veil.check(slug))?;
+    // The slug is written into ids and file names, and the destination's name
+    // into the scan, none of which can be templated.
+    veil.check(&dest.name)?;
+    args.slug
+        .iter()
+        .try_for_each(|slug| veil.check_slug(slug))?;
     let named = args
         .repos
         .iter()

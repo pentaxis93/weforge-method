@@ -38,38 +38,42 @@ pub const PRIVATE_NAME: &str = "[private repository]";
 /// cut to a private destination has no name to withhold.
 #[derive(Debug, Clone)]
 pub struct Veil {
-    /// The names to withhold, or `None` when there are none.
-    private: Option<Regex>,
+    /// The names to withhold.
+    private: Vec<Regex>,
     /// The public names, so that one holding a private name stays whole.
-    public: Option<Regex>,
+    public: Vec<Regex>,
 }
 
-/// One pattern of `names`, whatever their case, the longest first.
-fn any_of(mut names: Vec<String>) -> Option<Regex> {
-    names.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
+/// A pattern for each of `names`, whatever its case.
+fn patterns(mut names: Vec<String>) -> Vec<Regex> {
+    names.sort();
     names.dedup();
-    let escaped: Vec<String> = names.iter().map(|name| regex::escape(name)).collect();
-    (!escaped.is_empty()).then(|| {
-        Regex::new(&format!("(?i)(?:{})", escaped.join("|")))
-            .expect("escaped names are a valid pattern")
-    })
+    names
+        .iter()
+        .map(|name| {
+            Regex::new(&format!("(?i){}", regex::escape(name)))
+                .expect("an escaped name is a valid pattern")
+        })
+        .collect()
 }
 
-/// Where `names` stand in `text` as words of their own: no letter or digit
-/// runs into either end.
-fn words(names: &Regex, text: &str) -> Vec<(usize, usize)> {
+/// Where any of `names` stands in `text` as a word of its own, no letter or
+/// digit running into either end. Each name is looked for by itself, so that a
+/// longer one that does not end at a word hides no shorter one.
+fn words(names: &[Regex], text: &str) -> Vec<(usize, usize)> {
     let joins = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
     let mut found = Vec::new();
-    let mut from = 0;
-    while let Some(hit) = names.find_at(text, from) {
-        let (start, end) = (hit.start(), hit.end());
-        if !joins(text[..start].chars().next_back()) && !joins(text[end..].chars().next()) {
-            found.push((start, end));
-            from = end;
-        } else {
+    for name in names {
+        let mut from = 0;
+        while let Some(hit) = name.find_at(text, from) {
+            let (start, end) = (hit.start(), hit.end());
+            if !joins(text[..start].chars().next_back()) && !joins(text[end..].chars().next()) {
+                found.push((start, end));
+            }
             from = start + text[start..].chars().next().map_or(1, char::len_utf8);
         }
     }
+    found.sort_unstable();
     found
 }
 
@@ -96,28 +100,35 @@ impl Veil {
         }
         private.retain(|name| !public.iter().any(|open| open.eq_ignore_ascii_case(name)));
         Veil {
-            private: any_of(private),
-            public: any_of(public),
+            private: patterns(private),
+            public: patterns(public),
         }
     }
 
     /// The names still to be withheld in `text`.
     fn found(&self, text: &str) -> Vec<(usize, usize)> {
-        let Some(private) = &self.private else {
-            return Vec::new();
-        };
-        let whole = self
-            .public
-            .as_ref()
-            .map_or_else(Vec::new, |public| words(public, text));
-        words(private, text)
-            .into_iter()
-            .filter(|&(start, end)| {
-                !whole
-                    .iter()
-                    .any(|&(from, to)| from <= start && end <= to && to - from > end - start)
-            })
-            .collect()
+        let whole = words(&self.public, text);
+        let mut found: Vec<(usize, usize)> = Vec::new();
+        for (start, end) in words(&self.private, text) {
+            let shielded = whole
+                .iter()
+                .any(|&(from, to)| from <= start && end <= to && to - from > end - start);
+            if shielded {
+                continue;
+            }
+            // Two names that overlap are withheld as one run.
+            match found.last_mut() {
+                Some(last) if start < last.1 => last.1 = last.1.max(end),
+                _ => found.push((start, end)),
+            }
+        }
+        found
+    }
+
+    /// `check` for a slug, as written and as an id spells it.
+    pub fn check_slug(&self, slug: &str) -> Result<(), PacketError> {
+        self.check(slug)?;
+        self.check(&super::ledger::id_name(slug))
     }
 
     /// `text` with every withheld name templated.
@@ -542,6 +553,25 @@ pub struct Resolved {
     pub lines: Option<String>,
 }
 
+/// Whether `path`, which named no tracked file, is a pattern the matcher
+/// cannot read rather than a path that is not there: it leaves a brace open, or
+/// holds a character class beside a glob's own marks or with a range or a
+/// negation in it. A bracket in an ordinary path, as `[draft]`, is neither.
+fn unreadable(path: &str) -> bool {
+    if is_glob(path) && Glob::new(path).is_err() {
+        return true;
+    }
+    path.split('[').skip(1).any(|rest| {
+        rest.split_once(']').is_some_and(|(class, _)| {
+            !class.is_empty()
+                && !class.contains('/')
+                && (is_glob(path)
+                    || class.starts_with(['!', '^'])
+                    || class.as_bytes().windows(3).any(|three| three[1] == b'-'))
+        })
+    })
+}
+
 /// A pattern of the plan that the matcher cannot read, and so did not.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Unread {
@@ -568,7 +598,8 @@ fn is_glob(path: &str) -> bool {
 /// an app-reachable file outside its allow-list and boundary), and an item that
 /// names no tracked file. A pattern the matcher cannot read, with a brace left
 /// open or a character class it takes for the brackets themselves, reads
-/// nothing: it is given back by name and the rest of the plan is resolved.
+/// nothing: it is given back by name and the rest of the plan is resolved,
+/// unless what it spells is itself refused.
 pub fn resolve(
     config: &Config,
     admitted: &Admitted,
@@ -595,28 +626,38 @@ pub fn resolve(
                 member.name
             )));
         }
-        let left_aside = || Unread {
-            repo: member.name.clone(),
-            pattern: item.path.clone(),
+        let matcher = if glob {
+            Glob::new(&item.path).ok()
+        } else {
+            None
         };
-        let paths: Vec<&str> = if glob {
-            let Ok(matcher) = Glob::new(&item.path) else {
-                unread.push(left_aside());
-                continue;
-            };
-            repo.files
+        let paths: Vec<&str> = match &matcher {
+            Some(matcher) => repo
+                .files
                 .iter()
                 .map(|file| file.path.as_str())
                 .filter(|path| matcher.is_match(path))
-                .collect()
-        } else {
-            repo.has(&item.path)
+                .collect(),
+            None if glob => Vec::new(),
+            None => repo
+                .has(&item.path)
                 .then_some(item.path.as_str())
                 .into_iter()
-                .collect()
+                .collect(),
         };
-        if paths.is_empty() && item.path.contains('[') {
-            unread.push(left_aside());
+        if paths.is_empty() && unreadable(&item.path) {
+            // The secret patterns and the never-read places hold for what
+            // the pattern spells, as for a path.
+            if let Some(rule) = admitted.forbidden(member, &item.path) {
+                return Err(refuse(format!(
+                    "an item of {} is refused by {rule}",
+                    member.name
+                )));
+            }
+            unread.push(Unread {
+                repo: member.name.clone(),
+                pattern: item.path.clone(),
+            });
             continue;
         }
         if paths.is_empty() {

@@ -1151,6 +1151,8 @@ impl Packet<'_> {
         let object = line.as_object_mut().expect("a manifest is an object");
         object.remove("files");
         object.remove("left_out");
+        object.remove("unreadable");
+        object.insert("unreadable_count".into(), json!(self.unread.len()));
         object.insert("left_out_count".into(), json!(self.left_out.len()));
         object.insert("files_count".into(), json!(self.files.len()));
         object.insert("bytes".into(), json!(self.bytes()));
@@ -1245,7 +1247,9 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
     // whoever brought the name in: the caller, a store or the selector. The
     // scan and the plan may be made by hand, so every text is templated here.
     let veil = privacy::Veil::new(config, &dest);
-    scan.slug.iter().try_for_each(|slug| veil.check(slug))?;
+    scan.slug
+        .iter()
+        .try_for_each(|slug| veil.check_slug(slug))?;
     let question = veil.template(&question);
     let decisions_given = decisions_given.map(|text| veil.template(&text));
     let standing = veil.template(&standing);
@@ -1253,6 +1257,17 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
         for line in &mut entry.lines {
             *line = veil.template(line);
         }
+    }
+    // A history's heading is written into the packet: it names a repository
+    // of the cut or nothing.
+    if scan
+        .history
+        .iter()
+        .any(|entry| !scan.repos.iter().any(|repo| repo.name == entry.repo))
+    {
+        return Err(PacketError::Failed(
+            "scan.json is not valid: a history is of a repository that is not of the cut".into(),
+        ));
     }
     let named = scan
         .repos
@@ -1368,6 +1383,7 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
     }
     decisions_given
         .iter()
+        .chain(scan.history.iter().flat_map(|entry| &entry.lines))
         .try_for_each(|text| veil.check(text))?;
     let mut told = packet.manifest("", &[], notes.as_deref());
     for key in ["files", "left_out"] {

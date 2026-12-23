@@ -81,8 +81,8 @@ sling or its first hand's charge.
 **Brainstorm.** A fresh session starts from the handover brief, which the
 session that had the conversation wrote. It ends at the approved spec on the
 slug's branch in the home, with the epic's brief rewritten to match. A spec is
-approved once a model of another family than its author's has reviewed it and
-each finding is triaged. The operator approves a spec they shape; the liaison
+approved once it has passed [the elegance gate](#the-elegance-gate), a model of
+another family than its author's has reviewed it and each finding is triaged. The operator approves a spec they shape; the liaison
 approves the spec of a brainstorm it carried as the operator's envoy. The
 brainstorm's session closes its phase bead with the spec's commit in the
 reason.
@@ -90,7 +90,7 @@ reason.
 **Plan.** A fresh session in the home writes the plan, its parts, one for each
 repository, and each part's tasks. `gc weforge-method derive <plan> --part
 <n>` makes a part's beads from the plan, at the epic's priority. The Mayor
-approves the plan when its review passes, and closes the plan's phase bead once
+approves the plan when it has passed the elegance gate and its review, and closes the plan's phase bead once
 the approved plan is merged and every part's beads are made. Nothing of a
 feature is slung while its plan bead is open.
 
@@ -111,12 +111,59 @@ gc weforge-method wait <part> --for <bead>:merged
 gc weforge-method wait <part> --for-none
 ```
 
+## The elegance gate
+
+Later sessions copy the work we keep and multiply it, so nothing is kept unless
+it deserves to exist and is as small and plain as its purpose allows. The gate
+only takes away. A model of another family than the author's holds it, and the
+author does not overrule it: where they hold that a cut would hurt money,
+private data or an act that cannot be undone, the Mayor decides from both
+reasons.
+
+**At the design**, of a spec and of its plan, it asks whether the thing should
+exist, and how big it deserves to be. The design says what it is worth to a
+person or to the city, and about what size that worth earns. What would cost
+more to build and keep than to go without is taken out, however true the need.
+
+**At the review**, before anyone asks what is wrong or missing, it asks whether
+this is the simplest form that does the job. Before you open the code, say from
+its purpose alone what would be lost without it, what already bounds that loss,
+and the least thing that would do the job, with about how many lines it takes.
+Then read the code with what calls it. What it holds beyond your least thing
+earns its place piece by piece, or goes; that it is planned, written or tested
+earns nothing.
+
+1. Do without it. A guard whose failure would cost little goes, and so does a
+   second guard behind one that holds, a case nobody has met, an option nobody
+   sets, and another way to do what the code base, the standard library or a
+   tool already does.
+2. Write the least that does the job and reads plainly. Dense is not small.
+3. Keep every test that proves something a person relies on. One that proves
+   the code's shape, proves a thing twice or guards a piece that went, goes.
+4. Drop the comment or document that repeats the code or tells its history.
+
+Then make the smaller form yourself, as one commit in a worktree of your own,
+with the checks it touches passing, and say what went and why, and why each
+large piece stayed. Where no cut is worth its work, say that the work stands.
+Where it should not exist, or trimming would leave it several times your least
+thing, trim nothing: it goes back to the design with your least thing written
+out, and is reviewed no further.
+
+A factory's build meets the gate in its code review. A hand has it held on its
+branch before it ships or asks for the merge, by a run that may write
+(`weforge-method.harnesses`), and takes the smaller form in.
+
+**A review that asks what is missing** leaves a true gap open, with its reason,
+where its cure costs more than the gap would. Money, private data and acts that
+cannot be undone are always guarded, once.
+
 ## Merge and close
 
-A part's work is proposed on the forge its project names, checked and
-reviewed. The operator merges it, unless the city lets the factory. The step
-that confirms a merge removes the worktrees, branches and working files the
-work left: publish for a part it built, and whoever merges a hand's branch.
+A part's work is proposed on the forge its project names, and passes the
+elegance gate, its checks and its review before it merges. The operator merges
+it, unless the city lets the factory. The step that confirms a merge removes the
+worktrees, branches and working files the work left: publish for a part it
+built, and whoever merges a hand's branch.
 
 | Record | Closed by | When, and with what reason |
 | --- | --- | --- |

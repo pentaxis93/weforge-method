@@ -34,8 +34,9 @@ Kind: delivery. The canonical home is `rad:z2LuffJQq988nTwt4xePkdaD8kpYE` on
 Radicle, as `seed.weforge.build` serves it. GitHub holds a read-only mirror of
 `main` and the tags, which only the mirror writes.
 
-A change lands by a patch to `main`, once `nix flake check` passes and a model
-of another family than its author's has reviewed it.
+A change lands by a patch to `main`, once it has passed the elegance gate
+([the loop](skills/loop/SKILL.md)), `nix flake check` passes and a model of
+another family than its author's has reviewed it.
 
 Work is saved once it is on `main` there, or in an open patch there that says
 when it lands. A change still in work is on its branch there, owned by an open

@@ -36,18 +36,15 @@ review will check, and the reviewer checks what the derivation promised.
 Three failures shaped this method, and each part below guards against at
 least one of them.
 
-- **A designer asserts what the repository has not established.** It names a
-  file, a function, a count or an ADR's number that it never read, because
-  the name is plausible. The plan then builds on a fact nobody checked.
-- **A designer working from a snapshot reopens settled designs.** Its sources
-  were read at a commit, and what it does not see, or sees only in an older
-  form, it redesigns. A decision already made is made again, differently.
+- **A designer asserts what the repository has not established**: a file, a
+  function, a count or an ADR's number that it never read, because the name is
+  plausible. The plan then builds on a fact nobody checked.
+- **A designer working from a snapshot reopens settled designs.** What it does
+  not see, or sees only in an older form, it redesigns.
 - **A design elaborates a shape that nobody questioned.** Its brief names a
-  solution where it should name a need, the designer builds the solution out,
-  and the review and the approval measure the spec against the brief. Each
-  reader keeps the frame it was handed, so nobody asks what the problem is or
-  whether a smaller change would meet it, and the city builds more than the
-  problem needs and maintains it from then on.
+  solution where it should name a need, and each reader keeps the frame it was
+  handed, so the city builds more than the problem needs and maintains it from
+  then on.
 
 ## What may go where
 
@@ -154,10 +151,8 @@ text; and the operator's standing decisions. Head each source with its
 repository, its path and the commit it was read at. A source that is a
 concept, a summary or an earlier draft is marked as such.
 
-What the designer does not get, it cannot respect: a rule without the code
-that enforces it, a reader of a renamed path, an ADR's real history.
-Completeness comes before brevity. Context cannot prevent what comes from the
-designer's own drafting, and the review exists for that.
+What the designer does not get, it cannot respect, so completeness comes before
+brevity.
 
 ## 2. The derivation
 
@@ -323,9 +318,10 @@ wording of a text, accounts to be published) its own place inside `Design` or
 beside it.
 
 1. **Intent**: the problem the feature solves and what solving it is for, in
-   terms a reader new to it can follow, and the smallest change that would
-   solve it. Where the design is larger than that change, say why, with what
-   its new machinery costs to maintain and its life cycle.
+   terms a reader new to it can follow, what that is worth to a person or to
+   the city, and the smallest change that would solve it. Where the design is
+   larger than that change, say why, with what its new machinery costs to
+   maintain and its life cycle.
 2. **Decided and proposed**, keeping apart what is the operator's and what
    is the design's:
    - **Decided by the operator before this session**: each decision with its
@@ -387,14 +383,17 @@ is not the review, and you run it again or ask the Mayor.
 
 **The reviewer** checks, in this order of weight:
 
-1. **The brief, before the spec.** Before you open the spec, say from the
-   brief and the live repositories what the problem is, whether it is the
-   real one, and the smallest design that would meet it. Then read the spec
-   and say how much larger its design is. The checks below measure the spec
-   against the brief, and a review that does only that inherits the brief's
-   frame. A requirement of the brief that names a shape where an outcome was
-   meant, or a design larger than the smallest with no reason given, is a
-   finding, and a problem that is not the real one is a blocking one.
+1. **The elegance gate at the design: should this exist, and how big does it
+   deserve to be?** Before you open the spec, say from the brief and the live
+   repositories what the problem is, whether it is the real one, what solving
+   it is worth to a person or to the city, and the smallest design that would
+   meet it. Then read the spec, and write out what goes from it, and what
+   stands in its place, to bring it to that design. A guard whose failure
+   would cost less than its keep goes, however true the danger. The checks
+   below measure the spec against the brief, and a review that does only that
+   inherits the brief's frame. A requirement that names a shape where an
+   outcome was meant is a finding, and a problem that is not the real one, or
+   not worth its solving, is a blocking one.
 2. **Every claim against the live files.** A claim about the repository that
    no file supports and no `[unverified]` mark admits is a finding.
 3. **Every reader of what the design changes.** Search the repositories and
@@ -428,7 +427,8 @@ or search and could not, which the review does not clear; your account of the
 problem and of the smallest design that meets it; and the numbered findings,
 each with its severity (blocking, should-fix or minor), the spec's section,
 the evidence as a file and line or a command's output, a proposed fix, and
-whether you verified it.
+whether you verified it. Where a fix would cost more than the gap it closes,
+say so and leave the gap open.
 
 ## 5. Triage and approval
 
@@ -436,8 +436,10 @@ Whoever prepared the design, in the city its desk, triages the review. Check
 each finding against its evidence before deciding it, whether the live
 repository, the session's record or the brief, since a review is itself an
 account and is checked like any other. Each finding is taken, taken another
-way with the reason, or declined with the reason. A finding that raises a
-question of the operator's sends it to them (part 1). Where you take a
+way with the reason, or declined with the reason. What the elegance gate takes
+out is not yours to keep: where you hold that a cut would hurt money, private
+data or an act that cannot be undone, the Mayor decides from both reasons. A
+finding that raises a question of the operator's sends it to them (part 1). Where you take a
 finding that the brief frames the wrong problem, correct the brief and have
 the design derived again: a spec derived from the wrong problem carries it in
 every section.

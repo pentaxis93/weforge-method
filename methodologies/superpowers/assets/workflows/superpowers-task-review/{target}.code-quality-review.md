@@ -8,8 +8,11 @@ in a Claude session or
 `${GC_RIG_ROOT:-$GC_DIR}/.agents/skills/superpowers.subagent-driven-development/code-quality-reviewer-prompt.md`
 in a Codex session, `$GC_RIG_ROOT` being the root of the session's rig, even
 when the session starts in a task's worktree, and `$GC_DIR` the directory a
-session in no rig started in, and search for it nowhere else. Review
-maintainability, test quality, simplicity, integration risk, and whether the
+session in no rig started in, and search for it nowhere else. Ask first,
+of each piece and each test, whether the task could do without it or with less,
+as "The elegance gate" of the `weforge-method.loop` skill beside that one says
+of the review, and make the least form a required finding. Then review
+maintainability, test quality, integration risk, and whether the
 task result is clean enough to move to the next implementation bead.
 
 If the spec compliance report still requires changes, do not perform a full

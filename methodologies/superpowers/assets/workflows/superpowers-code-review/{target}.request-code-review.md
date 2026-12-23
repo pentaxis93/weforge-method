@@ -34,6 +34,16 @@ cites against bytes it can read. So write the same bytes also to
 `producer.attempt` gives it. Never change or remove another attempt's copy. The
 paths this lane records in metadata stay the report's own, never the copy's.
 
+## The elegance gate
+
+Before the rest of the review, do what the section of this name in
+`${GC_RIG_ROOT:-$GC_DIR}/.agents/skills/weforge-method.loop/SKILL.md` says of
+the review. Commit the smaller form in a detached worktree at the head under
+review, remove the worktree, name the commit as a required finding, and review
+that form. On a retry, hold the gate on what the repair added. Park work that
+goes back to its design, as this prompt's end says, with `elegance-gate` for
+the class.
+
 Read the code-review context from workflow root metadata
 `gc.build.code_review_context_path`. Write the implementation review report to
 workflow root metadata path `gc.build.code_review_report_path`, which should be

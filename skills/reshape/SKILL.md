@@ -45,11 +45,9 @@ published elsewhere, so settle the boundary before rewriting history that it
 affects, and continue other preparation meanwhile. Stage only the selected work,
 leaving unrelated staged, unstaged and untracked changes as they are.
 
-Some operations need temporary copies, such as a backup ref or a bundle. Delete
-them once the operation is verified, or once the original state is restored
-after a failure, and in any case before reshape returns. Git's own history and
-reflogs record the rewrite, and ordinary comparisons in review explain it. Keep
-an archive only when the caller asks for one.
+Delete any temporary copy, such as a backup ref or a bundle, before reshape
+returns, unless the caller asks for an archive. Git's own reflogs record the
+rewrite.
 
 ## Assess the complete work
 
@@ -59,10 +57,9 @@ its consumers and operational paths. Look beyond the files already touched: when
 the selected work needs a repair in another maintained file to be complete, make
 it.
 
-Judge the result first by its completeness against its purpose, then by the
-correctness, clarity, architecture and economy that support it. Add, remove,
-rewrite or restructure source and documentation where that improves the selected
-work, and resolve routine in-scope improvements, checks, documentation and
+Add, remove, rewrite or restructure source and documentation where that improves
+the selected work, leave out what [the elegance gate](../loop/SKILL.md) has taken
+out of it, and resolve routine in-scope improvements, checks, documentation and
 commits before returning. A change to the intended outcome, or an expansion of
 scope, is reported rather than made, while independent preparation continues.
 
@@ -87,14 +84,9 @@ Where the selected work includes consequential documentation, invoke
 [weforge-method.documentation](../documentation/SKILL.md) with the selected
 material, the reader or maintainer tasks, the changes allowed, the technical
 sources and what you need back, in ordinary language.
-`/weforge-method.documentation` improves the selection, and `improve` says so
-explicitly; `assess`, or a request for findings only, returns findings without
-edits. Always give it a target, so its default target never widens reshape's
-selection. Judge whether the explanation helps readers see why the work
-matters, reason about the system and accomplish their tasks; accuracy is
-necessary but not enough. Reshape remains responsible for resolving or
-reporting each consequential finding it returns. When the documentation skill
-is unavailable, say so and apply reshape's own judgment to the explanation.
+Always give it a target, so its default target never widens reshape's
+selection. Reshape remains responsible for resolving or reporting each
+consequential finding it returns.
 
 Write for the users and maintainers of the finished system. Regenerate each
 affected prose section as a whole, stating the current design directly and

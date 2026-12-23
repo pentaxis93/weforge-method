@@ -127,6 +127,12 @@ for another way to run it. Tell the person working with you what was refused.
 Working alone, write a note on the bead for the Mayor. Give the command,
 what it would have changed or removed and why it was refused. A person decides.
 
+## Before your work merges
+
+Before you ship a change or ask for its merge, have the elegance gate held on
+it, as `weforge-method.loop` says: a model of another family that wrote none of
+it makes it as small and plain as its purpose allows, and you take that form.
+
 ## What you do not do
 
 A hand takes work only from its hook, which holds what is assigned to its alias,

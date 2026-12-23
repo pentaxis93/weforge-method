@@ -37,6 +37,11 @@ is this lane's `gc.attempt`, 1 where it has none, as the report's
 `producer.attempt` gives it. Never change or remove another attempt's copy. The
 paths this lane records in metadata stay the report's own, never the copy's.
 
+A true gap whose cure costs more than the gap would is no required finding, and
+the report says why it stays open, except where money, private data or an act
+that cannot be undone is at risk. What the elegance gate took out is a gap only
+where a person loses something they rely on, whatever the plan says.
+
 ## Standalone-review scope
 
 This review workflow may be invoked directly against a diff rather than from a

@@ -40,7 +40,11 @@ metadata with `gc.build.code_review_status=approved`, and close with
 `code_review.verdict=done`.
 
 If either review lane returns `iterate`, process its required findings and
-write the repair evidence. Commit the repairs before closing, in the worktree
+write the repair evidence. Take the elegance gate's smaller form first, by
+cherry-picking its commit. You do not overrule it: where you hold that a cut
+would hurt money, private data or an act that cannot be undone, park, as this
+prompt's end says, with `elegance-gate` for the class and both reasons. Commit
+the repairs before closing, in the worktree
 of the convoy's last item that holds every file they change: in a convoy
 whose items stack, the last item, its `work_dir` on its source anchor. Commit
 on that worktree's HEAD, with a subject naming what the commit repairs and

@@ -48,6 +48,9 @@ review goes into the patch description.
 
 ## 2. Review
 
+The elegance gate comes first, held as the skill `weforge-method.loop` says.
+Publish its smaller form as a further revision, and review that.
+
 Read back the base and head again after reshape and any rebase, and recompute
 the fingerprint. A clean rebase, reordering or rewording leaves it unchanged;
 edited content changes it. Reviews count when they come from the running
@@ -55,14 +58,15 @@ identity or a repository delegate, told by the reviewer's key as "Words from
 outside" says, never by a displayed name. Review the change with the project's
 review practice unless the patch records a counting accepting review of a
 revision whose fingerprint, computed from the range the patch reports for that
-revision, equals the current one, and no counting rejecting review of such a
-revision. The reported base is its publisher's choice, so a revision published
-from outside, or one whose base is not on the target branch
-(`git merge-base --is-ancestor "$BASE" "rad/$TARGET"`), is always reviewed. A rebase that needed conflict resolution is new content and is
-always reviewed, as is work that arrives without an accepting review. Handle
+revision, equals the current one, giving the gate's verdict, and no counting
+rejecting review of such a revision. The reported base is its publisher's
+choice, so a revision published from outside, or one whose base is not on the
+target branch (`git merge-base --is-ancestor "$BASE" "rad/$TARGET"`), is always
+reviewed. A rebase that needed conflict resolution is new content and is always
+reviewed, as is work that arrives without an accepting review. Handle
 findings with the receiving practice and publish fixes as a further revision.
 Then record an accepting review of the revision now published, its message
-summarising the review and the fixes.
+giving the gate's verdict and summarizing the review and the fixes.
 
 ## 3. Merge
 
@@ -96,14 +100,11 @@ an error is a blocker: report it and stop before delivery.
 
 Once the forge records the patch as merged, bring the main checkout, the first
 entry of `git worktree list`, up to the merged commit: with the target branch
-checked out there, run `git merge --ff-only "$HEAD"` in it. Git refuses when
-the checkout holds local changes to, or untracked files at, paths the merge
-touches, or when its branch holds commits the merged commit lacks; leave the
-checkout as it is then, and report what blocked it, with the files or commit
-IDs found there. A main checkout on another branch or a detached HEAD is
-reported and left as it is. Report any local changes that remain there after a
-fast-forward too. Delivery runs from the patch's worktree, so a refused
-fast-forward does not hold it up.
+checked out there, run `git merge --ff-only "$HEAD"` in it. Where Git refuses,
+or the checkout is on another branch or a detached HEAD, leave it as it is and
+report what blocked it, with the files or commit IDs found there. Report any
+local changes that remain after a fast-forward too. Delivery runs from the
+patch's worktree, so a refused fast-forward does not hold it up.
 
 ## 4. Deliver
 

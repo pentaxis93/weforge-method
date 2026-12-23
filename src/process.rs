@@ -42,6 +42,21 @@ impl fmt::Display for CommandError {
 
 impl std::error::Error for CommandError {}
 
+/// The command that runs `program` with exactly `env`. `bd` sends usage
+/// metrics unless it is told not to, and keeps their marks in the home of
+/// whoever ran it, so a program that runs it itself hands it the default the
+/// factory's `gc` hands on, where the environment says nothing.
+fn command(program: &OsStr, env: &HashMap<OsString, OsString>) -> Command {
+    let mut command = Command::new(program);
+    command.env_clear().envs(env);
+    if Path::new(program).file_name() == Some(OsStr::new("bd"))
+        && !env.contains_key(OsStr::new("DO_NOT_TRACK"))
+    {
+        command.env("DO_NOT_TRACK", "1");
+    }
+    command
+}
+
 /// Run `program` in `cwd` with exactly `env` (nothing is inherited) and return
 /// its output when its status is 0 or one of `allowed`. A program that cannot
 /// be started, or is killed by a signal, is an error with status -1.
@@ -53,11 +68,9 @@ pub fn run(
     allowed: &[i32],
 ) -> Result<Output, CommandError> {
     let name = program.to_string_lossy().into_owned();
-    let result = Command::new(program)
+    let result = command(program, env)
         .args(args)
         .current_dir(cwd)
-        .env_clear()
-        .envs(env)
         .output()
         .map_err(|error| CommandError {
             program: name.clone(),
@@ -98,11 +111,9 @@ pub fn run_streaming(
         status: -1,
         output: error.to_string(),
     };
-    let mut child = Command::new(program)
+    let mut child = command(program, env)
         .args(args)
         .current_dir(cwd)
-        .env_clear()
-        .envs(env)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -198,11 +209,9 @@ pub fn run_bounded(
     let timed_out = || failed(format!("timed out after {}s", timeout.as_secs_f64()));
     let deadline = Instant::now() + timeout;
 
-    let mut child = Command::new(program)
+    let mut child = command(program, env)
         .args(args)
         .current_dir(cwd)
-        .env_clear()
-        .envs(env)
         .process_group(0)
         .stdin(if stdin.is_some() {
             Stdio::piped()
@@ -305,11 +314,9 @@ pub fn run_lines(
     mut line: impl FnMut(&str) -> ControlFlow<()>,
 ) -> Result<Lines, CommandError> {
     let deadline = Instant::now() + timeout;
-    let mut child = Command::new(program)
+    let mut child = command(program, env)
         .args(args)
         .current_dir(cwd)
-        .env_clear()
-        .envs(env)
         .process_group(0)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -430,11 +437,9 @@ pub fn start(
     cwd: &Path,
     env: &HashMap<OsString, OsString>,
 ) -> Result<Started, CommandError> {
-    let mut child = Command::new(program)
+    let mut child = command(program, env)
         .args(args)
         .current_dir(cwd)
-        .env_clear()
-        .envs(env)
         .process_group(0)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -484,11 +489,9 @@ pub fn run_attached(
     env: &HashMap<OsString, OsString>,
 ) -> Result<i32, CommandError> {
     let name = program.to_string_lossy().into_owned();
-    let status = Command::new(program)
+    let status = command(program, env)
         .args(args)
         .current_dir(cwd)
-        .env_clear()
-        .envs(env)
         .status()
         .map_err(|error| CommandError {
             program: name.clone(),

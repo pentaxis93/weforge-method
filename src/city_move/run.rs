@@ -168,6 +168,10 @@ fn command_timeout(
     let diagnostic = make()?;
     let deadline = Instant::now() + budget;
     let mut command = Command::new(tool);
+    // `bd` run here, and not by `gc`, keeps its metrics off as `gc` hands it.
+    if tool == "bd" && std::env::var_os("DO_NOT_TRACK").is_none() {
+        command.env("DO_NOT_TRACK", "1");
+    }
     for (key, _) in std::env::vars_os() {
         let text = key.to_string_lossy();
         if ["GC_", "BEADS_", "GIT_"]

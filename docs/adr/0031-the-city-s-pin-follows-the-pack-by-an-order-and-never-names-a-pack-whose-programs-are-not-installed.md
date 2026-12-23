@@ -125,3 +125,10 @@ pruned later by the sweep ([ADR 0030](0030-what-merged-work-leaves-is-removed-by
 The installed path and the program paths are stated in
 [the delivery procedure](../delivery.md), and a program that moves outside them
 is a path the pin does not watch.
+
+## Note, 2026-12-23 (change-path)
+
+The deploy that levels the programs now runs from Babbie, by weforge-infra's
+restart deploy, which Babbie's next boot confirms or the host rolls back
+([the delivery procedure](../delivery.md), step 2). "Deploy from a workstation",
+above, holds for a change to weforge-infra's protected paths and for recovery.

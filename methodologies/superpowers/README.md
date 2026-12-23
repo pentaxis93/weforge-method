@@ -66,11 +66,9 @@ pack ships.
   session's skill directory names `superpowers.subagent-driven-development`.
   The two copies name each file by that path, under
   `${GC_RIG_ROOT:-$GC_DIR}/.claude/skills/` for Claude and
-  `${GC_RIG_ROOT:-$GC_DIR}/.agents/skills/` for Codex, the only change besides
-  the context path's words and the parking paragraph. The skills are
+  `${GC_RIG_ROOT:-$GC_DIR}/.agents/skills/` for Codex. The skills are
   materialized in the rig's root, which `$GC_RIG_ROOT` names in a rig's
-  session; Gas City 1.5.1 started a worker there, and main starts it in the
-  task's worktree, which holds none. `$GC_DIR`, the directory the session
+  session, and not in the task's worktree. `$GC_DIR`, the directory the session
   started in, is the root only in a session in no rig.
 - **The root-record shadow.** Three steps of the continuation must record a
   key on the workflow root, where a gate or a later step reads it, and their
@@ -141,15 +139,18 @@ pack ships.
   to scratch, `superpowers-development/verify-test-passes.md` records the
   verified work with an empty commit on a clean base. This leaves the same
   ancestry check in force for every item, including the last.
+- **The elegance gate.** Upstream's reviews ask what is wrong or missing. The
+  copies of the convoy review's three prompts and the task review's
+  `{target}.code-quality-review.md` also hold
+  [the gate](../../skills/loop/SKILL.md#the-elegance-gate), which asks what can
+  go: the reviewer makes the smaller form and the fix lane takes it.
 - **The repair-commit shadow.** The convoy review's fix lane repairs the
   findings and says nothing of committing them, while publish proposes the
-  head of the convoy's last item and nothing else, and finalize fails a build whose
-  approved repairs are uncommitted. The pack copies the prompt,
+  head of the convoy's last item and nothing else. The pack copies the prompt,
   `superpowers-code-review/{target}.process-code-review.md` under
   `assets/workflows/`, telling the lane to commit its repairs on the head of
-  the convoy's last item that holds the files, in a stacked convoy its last
-  item, and to name the commit in its summary, as the only change besides the
-  attempt copy and the parking paragraph.
+  the convoy's last item that holds the files and to name the commit in its
+  summary.
 - **The retry-lane shadow.** On a retry the convoy review's two reviewer
   lanes read the previous fix lane's summary, finding that lane by the step id
   `write-report.process-code-review`, which is Superpowers' standalone review's.
@@ -158,19 +159,15 @@ pack ships.
   baseline. The pack copies both prompts,
   `superpowers-code-review/{target}.request-code-review.md` and
   `{target}.gap-analysis-review.md` under `assets/workflows/`, naming the
-  loop's own process lane, as the only change besides the attempt copy and the
-  parking paragraph.
+  loop's own process lane.
 - **The attempt copy.** Each attempt of the convoy review's loop writes its
   three lanes' reports, `implementation-review-report.md`,
   `gap-analysis-report.md`, and `review-fix-summary.md`, to the same paths,
   while a fix summary, a later review, and the final report cite an earlier
   attempt's hash, and publish's preflight refuses a hash whose bytes it cannot
-  read. Each of the three copies adds a paragraph, in the reviewers' retry
-  section and before the fix lane's two outcomes, telling its lane to write the
-  same bytes also to `<name>.attempt-<attempt>.md` beside the report, by the
-  lane's `gc.attempt`, and never to change another attempt's copy. Preflight
-  verifies a cited hash against those copies when the file at its path has
-  since been rewritten.
+  read. Each of the three copies tells its lane to write the same bytes also to
+  `<name>.attempt-<attempt>.md` beside the report, against which preflight
+  verifies a cited hash when the file at its path has since been rewritten.
 - **The parking paragraph.** The ten prompts that run commands—the item
   lane's three, the task review's four, and the convoy review's three—append
   the same paragraph. A failure outside the code parks the step in bd's

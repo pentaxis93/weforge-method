@@ -137,14 +137,17 @@ earns nothing.
    second guard behind one that holds, a case nobody has met, an option nobody
    sets, and another way to do what the code base, the standard library or a
    tool already does.
-2. Write the least that does the job and reads plainly. Dense is not small.
+2. Write the least that does the job and reads plainly. Dense is not small, and
+   the same code arranged another way is no cut.
 3. Keep every test that proves something a person relies on. One that proves
    the code's shape, proves a thing twice or guards a piece that went, goes.
-4. Drop the comment or document that repeats the code or tells its history.
+4. Drop the comment or document that repeats the code or tells its history, and
+   keep the reason that the code cannot show.
 
 Then make the smaller form yourself, as one commit in a worktree of your own,
 with the checks it touches passing, and say what went and why, and why each
-large piece stayed. Where no cut is worth its work, say that the work stands.
+large piece stayed. Where no cut is worth its work, say that the work stands,
+and leave it as it is.
 Where it should not exist, or trimming would leave it several times your least
 thing, trim nothing: it goes back to the design with your least thing written
 out, and is reviewed no further.

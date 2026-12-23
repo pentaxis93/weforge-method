@@ -44,8 +44,9 @@ an agent reached for `git show`, which misses a file not yet committed
 A run that writes code takes `-s workspace-write`, since the read-only sandbox
 cannot edit. In escapewheel.org's hands of 2026-12-06 and 07, on codex-cli
 0.167.0, that sandbox could not run the repository's build or tests, three
-times over (reported). The caller therefore runs the checks itself, after the
-run and before it accepts the work, and names the run's effort as for a review.
+times over (reported). On 2026-12-23, on 0.177.1, it refused the Nix daemon and,
+in a linked worktree, a commit. The caller therefore commits and runs the checks
+itself before it accepts the work, and names the run's effort as for a review.
 
 ## Models
 

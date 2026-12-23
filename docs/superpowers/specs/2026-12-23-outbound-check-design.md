@@ -39,13 +39,15 @@ project's check on exactly what it was handed, and then sends that itself.
 **1. The check is named by its place:** the executable `checks/<id>/check`
 under the sender's home, `/var/lib/weforge-github-send`, mode 0700, `<id>`
 the number GitHub gives the repository, the project's list beside it. Git
-finds a hook the same way, by a path the pusher cannot write. For each
-request the sender asks GitHub for the repository by the request's name and
-takes the answer's `id`, which a rename or a name used again does not carry
-to another repository's check; it asks again just before it sends. Without
-an executable there, nothing is sent. Turned down: the city's `weforge.toml`
-and the project's `.weforge/config.toml`, which a session can edit; the
-machine's Nix declaration, whose store every account reads.
+finds a hook the same way, by a path the pusher cannot write. The hand that
+deploys the machine places it, through the deploy's own admin login; no
+session of a city can. For each request the sender asks GitHub for the
+repository by the request's name and takes the answer's `id`, which a rename
+or a name used again does not carry to another repository's check; it asks
+again just before it sends. Without an executable there, nothing is sent.
+Turned down: the city's `weforge.toml` and the project's
+`.weforge/config.toml`, which a session can edit; the machine's Nix
+declaration, whose store every account reads.
 
 **2. The calling contract is git's `pre-receive`, with one mode added.**
 
@@ -127,7 +129,8 @@ registration first ask a token with `contents`, `pull_requests`, `issues`,
 the sessions' file only where the answer's own `permissions` name nothing
 above `read`; a run that cannot removes that file. Then they write today's
 token to `token` in the sender's directory, 0440, of the sender's group,
-and leave a mark in the minter's home. With the mark and without the file
+where its answer grants nothing that was not asked, and leave a mark in the
+minter's home. With the mark and without the file
 they refuse to mint, so that a declaration rolled back stops the factory and
 does not open it. With neither they do what they do today. The adapter,
 where the file exists, hands every write to the socket and makes none
@@ -135,11 +138,18 @@ itself. Turned down: the directory's own existence, which a failed boot step
 would turn into no sender; a flag on the minter's unit, which the
 registration, run by hand, would not get.
 
-**8. The App reaches a protected repository only behind the sender:**
-installed there after the sender is on, one run of the minter has written
-both tokens, an hour has passed since (the life of the last token a session
-could write with), the city's account holds no other credential for GitHub,
-and the drill's proofs are recorded.
+**8. The sender stands before the App.** On a machine whose first
+generation with a minter also holds the sender, the sender is on, and shown
+to send nothing, before the App is registered, so no session there ever
+holds a token that writes: there is nothing to drain and nothing to wait
+for. One installation then names the scratch repository and the chosen one
+together. A repository gets nothing sent until its check stands, and the
+chosen one's rig stays suspended until the drill's proofs are recorded. Only
+a machine whose sessions have held a token that writes goes the longer way:
+the sender switched on, one run of the minter that began afterwards writing
+both tokens, an hour from its end (that token's life), no other credential
+in the city's account, and only then a protected repository added to the
+installation.
 
 ## What it holds against, and what it does not
 
@@ -153,16 +163,22 @@ rules, as calling `gh` does today.
 
 It does not hold against:
 
-- **root and the owner's login on the host**, which read everything, may
-  hold a credential of their own, and can activate a generation of the
-  machine from before the sender;
-- **the owner's own acts on GitHub**: a repository renamed in the instant of
-  a write, an Actions token or a workflow's secret that writes;
+- **root and the deploy's admin login**, which read everything, may hold a
+  credential of their own, and can activate a generation of the machine from
+  before the sender; on a machine of Decision 8's first kind no generation
+  has a minter without it;
 - **another credential in the city's account**, whose absence is a standing
   condition of the machine;
 - **content the check does not recognize**: a session that sets out to encode
-  or split a text defeats a list, also through a pushed workflow, a checked
-  file, that rebuilds or fetches the text when GitHub runs it;
+  or split a text defeats any list;
+- **GitHub's automation**: what a workflow fetches or publishes is either
+  content the check passed or content that had already left the host another
+  way, so it opens no first way out. A pushed workflow is checked and
+  reviewed like any other file, and the sender may push one. Two settings of
+  a protected repository stand beside this as conditions: Actions' own token
+  set to read, and no secret in a workflow;
+- **a repository renamed, or its name given to another, in the instant of a
+  write**: the sender's socket is stopped before either is done;
 - **what GitHub held when the push was checked**, a closed pull request's
   commits and a ref deleted a moment later among it: it was public;
 - **probing**: refusals answer whether a text is on the list, and the

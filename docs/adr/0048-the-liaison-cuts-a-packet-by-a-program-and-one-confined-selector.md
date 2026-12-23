@@ -99,7 +99,10 @@ destination is classified in `packets.toml` under the same default: one not
 declared private, and one not classified at all, counts as public, and a
 cut to it refuses private material. Naming a destination reads nothing of it.
 The reason given for a private item is a template of its slice and kind, never
-the selector's words.
+the selector's words. On a public destination, no text the program writes names
+a repository that is not declared public, whoever brought the name in: the name
+is templated, and a cut in which one would remain is refused. The public files
+a packet carries are left as they are, since what they name is public already.
 
 The selector runs on a read-confined harness, inside a staged workspace made
 for the cut. The workspace holds the scan, each admitted repository's tracked

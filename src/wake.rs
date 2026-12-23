@@ -275,6 +275,12 @@ struct State {
     /// the boot's case reads as no answer. It is no state across runs.
     #[serde(skip)]
     unsessioned: Option<Vec<String>>,
+    /// The aliases of the hands that wait on their owner and have no session,
+    /// as the hands' case read them in this run, for the boot's report, which
+    /// reads them only where `unsessioned` says the case completed. It is no
+    /// state across runs.
+    #[serde(skip)]
+    owner_unsessioned: Vec<String>,
     /// The IDs of the beads of suspended hands that the hands' case judged in
     /// this run by the waits they name, so that the dated case passes them by;
     /// `None` where it was skipped. It is no state across runs.
@@ -1513,11 +1519,11 @@ impl Wake<'_> {
         for name in failing {
             failed.push(format!("gc doctor's check {name} fails."));
         }
-        let (subject, body) = if failed.is_empty() {
+        let (subject, mut body) = if failed.is_empty() {
             (
                 "wake: the city started, and the check after the start is clean".to_owned(),
                 format!(
-                    "The controller started at {started}, and the check after the start is clean: the Mayor and the liaison run, every hand's bead has a session, no session is in quarantine or failing to start, and gc doctor's checks of the store, the sessions and the orders pass."
+                    "The controller started at {started}, and the check after the start is clean: the Mayor and the liaison run, every hand's bead has a session or names its wait, no session is in quarantine or failing to start, and gc doctor's checks of the store, the sessions and the orders pass."
                 ),
             )
         } else {
@@ -1532,6 +1538,13 @@ impl Wake<'_> {
                 ),
             )
         };
+        // No check failed by these: the Mayor starts such a hand again when its
+        // Remote Control is wanted.
+        for alias in &state.owner_unsessioned {
+            body.push_str(&format!(
+                "\nHand {alias} waits on its owner and has no session; start it again with --no-attach to restore Remote Control."
+            ));
+        }
         // The start is reported once its mail is sent or found already
         // there; a report filed and not yet sent leaves it for the next run.
         let filed = self.mail_for_start(
@@ -1714,9 +1727,11 @@ impl Wake<'_> {
     /// and of each whose charge it cannot read, as a fault of the charging. A
     /// hand is found by the beads assigned to its alias, and each case is
     /// judged on each of them, by the record `charge::record` reads on that
-    /// bead for its assignee. A bead whose proposal
-    /// waits for its owner is no hand's bead, and a hand that holds only such
-    /// beads is passed over by every case. A bead that waits on what the store
+    /// bead for its assignee. A bead whose wait's record names what it waits
+    /// on, a proposal or whom its hand waits on, is no hand's bead, and a hand
+    /// that holds only such beads is passed over by every case; one that waits
+    /// on its owner and has no session is kept for the boot's report. A bead
+    /// that waits on what the store
     /// records, an open bead that blocks it or its own blocked status, makes
     /// its hand waiting rather than quiet, and leaves the other cases as they
     /// are.
@@ -1730,6 +1745,7 @@ impl Wake<'_> {
         // Each hand's beads, in the order the sweep reads them, and every
         // alias a bead is assigned to, waiting or not.
         let mut hands: Vec<(&str, Vec<&Value>)> = Vec::new();
+        let mut owner_unsessioned: Vec<String> = Vec::new();
         let mut assigned = HashSet::new();
         let mut cache = HashMap::new();
         for bead in beads {
@@ -1738,11 +1754,18 @@ impl Wake<'_> {
             };
             assigned.insert(alias);
             let id = text(bead, "id").ok_or("a hand's bead has no ID")?;
-            // A hand whose proposal waits for its owner holds nothing, and the
+            // A hand whose bead's record names its wait holds nothing, and the
             // sweep reports it neither quiet nor gone. What the sweep read of
             // the bead outlasts the wait. The record's problems are the
             // patrol's to report.
-            if wait::Record::parse(bead).0.waits() {
+            let record = wait::Record::parse(bead).0;
+            if record.waits() {
+                if record.on == Some(wait::On::Owner)
+                    && hand_session(sessions, alias).is_none()
+                    && !owner_unsessioned.iter().any(|held| held == alias)
+                {
+                    owner_unsessioned.push(alias.to_owned());
+                }
                 if let Some(read) = state.charges.get(id) {
                     cache.insert(id.to_owned(), read.clone());
                 }
@@ -1944,6 +1967,7 @@ impl Wake<'_> {
         }
         state.charges = cache;
         state.unsessioned = Some(unsessioned);
+        state.owner_unsessioned = owner_unsessioned;
         state.judged = Some(judged);
         Ok(mailed)
     }

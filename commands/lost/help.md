@@ -40,6 +40,9 @@ feature  <slug or epic ID>  <class>  <parts or ->  <remedy>
   - `unheld`: in progress, with no assignee and no open bead that blocks it.
     Phase beads and epics are left out.
 
+  A hand's wait (`gc weforge-method wait --on`) names a wait only on a bead
+  with an assignee, since the sweep reads it from the beads a hand holds.
+
   A bead whose `weforge.wait.for` names a bead that can still end, one not
   closed, is not listed. An entry that is broken, one closed without the merge
   it waits for or held by no scope, names nothing.

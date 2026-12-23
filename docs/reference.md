@@ -447,7 +447,9 @@ records no other mark of a charge. A hand that works alone and waits on what the
 an open bead that blocks its bead, an unmet entry of its bead's
 `weforge.wait.for` or its bead's blocked status, is waiting, not
 quiet, so that the Mayor answers a wait on a person once, by recording it; a
-bead whose proposal waits for its owner is reported by no case. A suspended
+bead whose proposal waits for its owner, or whose record says that its hand
+waits on its owner or the liaison (`gc weforge-method wait --on`), is reported
+by no case. A suspended
 hand whose beads name their waits is told of by no case while one is unmet, and
 once all are met the Mayor is told that it can be woken. It also tells
 a waiting prompt to its owner, the Mayor's for a session that works alone and the liaison's otherwise, and reports a session

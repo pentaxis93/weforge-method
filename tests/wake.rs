@@ -10008,3 +10008,119 @@ fn the_mail_of_a_proposal_carries_no_store_id() {
         assert!(!words.contains("wm-"), "{words}");
     }
 }
+
+/// A hand's bead that says it waits on `on`, blocked, as a hand sets it aside.
+fn waits_on(t: &mut SweepTest, on: &str) {
+    t.charge("blocked");
+    t.beads[0]["started_at"] = json!("2026-11-11T05:10:00Z");
+    t.beads[0]["metadata"]["weforge.wait.on"] = json!(on);
+}
+
+#[test]
+fn a_hand_that_waits_on_its_owner_or_the_liaison_is_told_of_by_no_case() {
+    // Live and idle past the quiet limit, then with no session. The bead is
+    // old enough for the case of waits that name nothing, which passes it by.
+    for on in ["owner", "liaison"] {
+        for live in [true, false] {
+            let mut t = SweepTest::new();
+            waits_on(&mut t, on);
+            t.beads[0]["updated_at"] = json!("2026-11-10T05:00:00Z");
+            if live {
+                t.session("active", "2026-11-11T05:00:00Z");
+            }
+            for now in ["2026-11-11T06:00:00Z", "2026-11-12T06:00:00Z"] {
+                t.now = now.into();
+                success(&t.run(None));
+            }
+            assert_eq!(t.mails(), 0, "{on} {live}: {:?}", t.sends());
+        }
+    }
+}
+
+#[test]
+fn a_hand_s_wait_that_cannot_be_read_leaves_the_hand_to_the_sweep() {
+    let mut t = SweepTest::new();
+    waits_on(&mut t, "somebody");
+
+    success(&t.run(Some("hand-gone")));
+
+    assert_eq!(t.mails(), 1);
+}
+
+#[test]
+fn a_blocked_hand_with_a_due_time_ahead_is_told_of_by_no_case() {
+    let mut t = SweepTest::new();
+    t.charge("blocked");
+    t.session("active", "2026-11-11T05:00:00Z");
+    t.beads[0]["due_at"] = json!("2026-11-11T07:00:00Z");
+
+    success(&t.run(None));
+
+    assert_eq!(t.mails(), 0);
+}
+
+#[test]
+fn a_blocked_hand_with_a_due_time_passed_is_called_by_its_date() {
+    let due = "2026-11-11T05:45:00Z";
+    let mut t = SweepTest::new();
+    t.charge("blocked");
+    t.session("active", "2026-11-11T05:00:00Z");
+    t.beads[0]["due_at"] = json!(due);
+    t.answer_tell("check-due", &format!("wm-charge {due}"));
+
+    success(&t.run(None));
+
+    assert_eq!(
+        t.told(),
+        [wake_key("check-due", &format!("wm-charge {due}"))]
+    );
+}
+
+#[test]
+fn the_start_s_report_names_a_hand_that_waits_on_its_owner_and_reads_clean() {
+    let alias = "weforge-method.loop-in-city-hand";
+    for (on, named) in [("owner", true), ("liaison", false)] {
+        let mut t = SweepTest::new();
+        waits_on(&mut t, on);
+        standing_running(&mut t, &["mayor", "liaison"]);
+        log_events(&t, &[(1, STARTED, "")]);
+        t.also.push("boot".into());
+
+        success(&t.run(None));
+
+        assert_eq!(t.mails(), 1, "{on}");
+        let sends = t.sends();
+        let send = mail_for(&sends, "boot", BOOT_START);
+        let subject = &send[send.iter().position(|arg| arg == "-s").unwrap() + 1];
+        assert!(subject.contains("clean"), "{on}: {subject}");
+        let body = boot_report(&t, BOOT_START);
+        assert!(!body.contains("every hand's bead has a session,"), "{body}");
+        assert_eq!(body.contains(alias), named, "{on}: {body}");
+        assert_eq!(body.contains("--no-attach"), named, "{on}: {body}");
+    }
+}
+
+#[test]
+fn a_design_that_waits_on_its_owner_is_offered_to_no_one() {
+    // A change in its brainstorm, its phase's bead held by a hand that has no
+    // session and waits on its owner: no case tells the Mayor to open it.
+    let mut t = next_test();
+    t.city_beads = city_change("a-change", "brainstorm");
+    let phase = &mut t.city_beads[1];
+    phase["status"] = json!("blocked");
+    phase["assignee"] = json!("weforge-method.a-change");
+    phase["started_at"] = json!("2026-11-11T05:00:00Z");
+    phase["updated_at"] = json!("2026-11-10T05:00:00Z");
+    phase["metadata"]["weforge.wait.on"] = json!("owner");
+
+    for now in ["2026-11-11T06:00:00Z", "2026-11-12T06:30:00Z"] {
+        t.now = now.into();
+        success(&t.run(None));
+    }
+
+    assert!(
+        t.sends().iter().all(|send| send[2] != "mayor"),
+        "{:?}",
+        t.sends()
+    );
+}

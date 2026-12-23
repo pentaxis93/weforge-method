@@ -271,9 +271,9 @@ impl Record {
     }
 
     /// Whether the record names what the bead waits on: a proposal its owner
-    /// has to answer.
+    /// has to answer, or whom the hand that holds it waits on.
     pub fn waits(&self) -> bool {
-        self.proposal.is_some()
+        self.proposal.is_some() || self.on.is_some()
     }
 
     /// [`Record::parse`], saying each problem on standard error.

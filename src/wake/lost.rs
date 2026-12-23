@@ -352,7 +352,9 @@ fn class_of(bead: &Value) -> Option<Class> {
 /// - a workflow's root or step, which the pool and the parks cases read;
 /// - on a deferred bead, the date at which bd returns it to open; nothing else
 ///   returns a deferred bead;
-/// - on a bead in another status, the wait's record; in the city's scope an
+/// - on a bead in another status, the wait's record, where a hand's wait names
+///   one only on a held bead, since the sweep reads it from a hand's beads; in
+///   the city's scope an
 ///   escalation with its proposal, which the watchdog attends; and on a
 ///   blocked bead a due date, which the dated case reads.
 fn names_its_wait(bead: &Value, in_city: bool, live: &HashSet<&str>) -> bool {
@@ -371,7 +373,12 @@ fn names_its_wait(bead: &Value, in_city: bool, live: &HashSet<&str>) -> bool {
         && labels(bead).any(|label| label == "escalation")
         && text(metadata, channel::PROPOSAL)
             .is_some_and(|held| serde_json::from_str::<channel::message::Proposal>(held).is_ok());
-    escalation || Record::parse(bead).0.waits() || bead["status"] == "blocked" && dated("due_at")
+    let record = Record::parse(bead).0;
+    let held = text(bead, "assignee").is_some();
+    escalation
+        || record.proposal.is_some()
+        || record.on.is_some() && held
+        || bead["status"] == "blocked" && dated("due_at")
 }
 
 fn labels(bead: &Value) -> impl Iterator<Item = &str> {
@@ -868,6 +875,17 @@ mod tests {
                 Class::Blocked,
             ),
             ("blocked", json!({"due_at": "soon"}), Class::Blocked),
+            // No hand holds it, so no sweep reads its wait.
+            (
+                "blocked",
+                json!({"metadata": {"weforge.wait.on": "owner"}}),
+                Class::Blocked,
+            ),
+            (
+                "in_progress",
+                json!({"metadata": {"weforge.wait.on": "liaison"}}),
+                Class::Unheld,
+            ),
             ("deferred", json!({}), Class::Deferred),
             // Nothing calls a deferred bead at its due date.
             (
@@ -903,6 +921,14 @@ mod tests {
             (
                 "blocked",
                 json!({"metadata": {"weforge.wait.proposal": "p-1"}}),
+            ),
+            (
+                "blocked",
+                json!({"assignee": "rig/hand", "metadata": {"weforge.wait.on": "owner"}}),
+            ),
+            (
+                "blocked",
+                json!({"assignee": "rig/hand", "metadata": {"weforge.wait.on": "liaison"}}),
             ),
             ("blocked", json!({"metadata": {"gc.root_bead_id": "wm-r"}})),
             ("in_progress", json!({"metadata": {"gc.kind": "workflow"}})),

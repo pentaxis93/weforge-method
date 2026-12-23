@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use support::{Harness, Supervisor};
+use weforge_method::bridge::fnv1a;
 
 const PUSH: &str = "CALL DOLT_PUSH('origin', 'main')";
 /// The bridge's clock for a run, and the two runs after it.
@@ -818,6 +819,17 @@ impl Bridge {
                 .join(format!("{}.git", Self::name(root)))
                 .display()
         )
+    }
+
+    /// The hub the bridge makes for a city that declares none, and what the
+    /// city's `sync.remote` then holds.
+    fn made_hub(&self) -> (PathBuf, String) {
+        let path = self.city.display().to_string();
+        let hub = self
+            .hubs
+            .join(format!("weforge-city-{}.git", fnv1a(&path)));
+        let remote = format!("git+file://{}", hub.display());
+        (hub, remote)
     }
 
     fn set_mode(&self, root: &Path, mode: &str) {
@@ -2038,10 +2050,10 @@ fn a_city_with_no_hub_gets_one_and_its_pass_ends_whole() {
     b.set_remote(&b.city, "", None);
     let ran = b.ok(&[]);
     assert_eq!(b.declared(), None, "{}", ran.report());
-    let remote = b.own_hub(&b.city);
+    let (hub, remote) = b.made_hub();
     assert_eq!(b.state(&b.city)["sync.remote"], remote.as_str());
     assert_eq!(b.state(&b.city)["origin"], remote.as_str());
-    assert!(b.hubs.join("weforge.git/refs/dolt/data").is_file());
+    assert!(hub.join("refs/dolt/data").is_file());
 
     // The next pass finds the hub declared and sets nothing up again.
     fs::remove_file(&b.harness.log).unwrap();
@@ -2070,7 +2082,28 @@ fn a_city_hub_whose_first_push_failed_is_declared_by_a_later_pass() {
     assert_eq!(b.state(&b.city)["sync.remote"], "");
     let ran = b.ok(&[]);
     assert_eq!(b.declared(), None, "{}", ran.report());
-    assert_eq!(b.state(&b.city)["sync.remote"], b.own_hub(&b.city).as_str());
+    assert_eq!(b.state(&b.city)["sync.remote"], b.made_hub().1.as_str());
+}
+
+#[test]
+fn a_new_city_leaves_the_hub_another_scope_has_by_its_name() {
+    // Another city's rig, or a city elsewhere, is also called weforge.
+    let b = Bridge::new();
+    b.set_remote(&b.city, "", None);
+    let theirs = b.hubs.join("weforge.git");
+    fs::create_dir_all(theirs.join("refs/heads")).unwrap();
+    fs::create_dir_all(theirs.join("refs/dolt")).unwrap();
+    fs::write(theirs.join("refs/heads/main"), "their-seed").unwrap();
+    fs::write(theirs.join("refs/dolt/data"), "their-history").unwrap();
+
+    let ran = b.ok(&[]);
+
+    assert_eq!(b.declared(), None, "{}", ran.report());
+    assert_eq!(b.state(&b.city)["sync.remote"], b.made_hub().1.as_str());
+    assert_eq!(
+        fs::read_to_string(theirs.join("refs/dolt/data")).unwrap(),
+        "their-history"
+    );
 }
 
 #[test]
@@ -2088,7 +2121,7 @@ fn an_undeclared_origin_of_the_city_s_own_is_neither_replaced_nor_pushed_to() {
     assert_eq!(b.state(&b.city)["origin"], "git+file:///repository-forge");
     assert!(!b.has("bd", &b.city, &["sql", PUSH]));
     assert!(b.calls(Some("forge"), None).is_empty());
-    assert!(!b.hubs.join("weforge.git").exists());
+    assert!(!b.made_hub().0.exists());
 }
 
 #[test]

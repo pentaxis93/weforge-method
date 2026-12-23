@@ -8,11 +8,12 @@
 //! Scopes run one after another, so one scope's failure is reported and the
 //! next still runs. Rigs acquire their hubs before their first push. The city
 //! keeps the hub it declares; one that declares no `sync.remote` and has no
-//! origin but its own hub, as a city made from the factory's template, gets
-//! its hub as a rig does. The scopes pushed to their forge are those `[autonomy]
-//! publish_stores` names in the city's `weforge.toml`, and no others: without
-//! the line, and under an invalid file, no forge push happens. A push publishes
-//! the whole scope, every comment in it, to the forge's seeds.
+//! origin but the hub made for it, as a city made from the factory's template,
+//! is given one as a rig is, named by the city's path as well as its name, so
+//! that it is no other scope's. The scopes pushed to their forge are those
+//! `[autonomy] publish_stores` names in the city's `weforge.toml`, and no
+//! others: without the line, and under an invalid file, no forge push happens.
+//! A push publishes the whole scope, every comment in it, to the forge's seeds.
 //! The forge is `weforge-forge` found on `PATH`;
 //! `WEFORGE_FORGE_CMD` overrides it with one executable path.
 //!
@@ -647,11 +648,14 @@ fn sync_scope_with(
     if remote.is_empty()
         && let Some(hubs) = own_hubs
     {
-        let (_, own) = hub_of(name, hubs);
+        // A rig's hub is named for the rig alone, and so may another city be
+        // named: the path keeps this one out of every other scope's hub.
+        let made = format!("{name}-city-{}", fnv1a(&text(root)));
+        let (_, own) = hub_of(&made, hubs);
         // An origin at its own hub is a setup that stopped before it declared
         // it. Any other origin is someone's, and is left as it is.
         if current.is_empty() || current == own {
-            ensure_hub_with(env, name, root, hubs)?;
+            ensure_hub_with(env, &made, root, hubs)?;
             (remote, current) = (own.clone(), own);
         }
     }

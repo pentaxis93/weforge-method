@@ -16,6 +16,8 @@ import time
 import tomllib
 
 SECOND = pathlib.Path(sys.argv[1])
+# tests/fixtures/stand-in.sh, which runs the script beside the link it is run by.
+STAND_IN = pathlib.Path(sys.argv[2])
 HOME = pathlib.Path.home()
 PROFILE = HOME / ".local/state/nix/profiles/weforge-factory"
 CITIES = HOME / "cities"
@@ -258,8 +260,8 @@ def check_bridge(city):
     rig = f"rig-{city.name}"
     calls = pathlib.Path(f"/tmp/forge-calls-{city.name}")
     stand_in = pathlib.Path(f"/tmp/forge-stand-in-{city.name}")
-    stand_in.write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> {calls}\n')
-    stand_in.chmod(0o755)
+    stand_in.symlink_to(STAND_IN)
+    pathlib.Path(f"{stand_in}.script").write_text(f'printf "%s\\n" "$*" >> {calls}\n')
 
     def pushes():
         done = gc(

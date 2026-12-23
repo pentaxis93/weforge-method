@@ -930,18 +930,17 @@ restart is called off, say so by a broadcast whose subject opens the same way,
 `restart at <UTC>: called off`, and archive both by the same command at the
 time the notice named.
 
-A restart of the city's machine is yours to run, from that machine, by the
-restart deploy of `docs/delivery.md`'s step 2: `bin/deploy --restart
---prepare` first, then the broadcast and the planned-restart mark
-(`--planned-restart`), and at the time given `bin/deploy --restart`, which the
-machine's next boot confirms or its host rolls back. The step's one command
-does all of this, the broadcast and the notice's archive included, so send
-neither by hand. Run it at a seam of the builds under way, and hold no ready
-change back for a batch. Its policy check refuses a change to a protected path.
-That change, and recovery, are the operator's at a workstation, from a proposal
-that waits, with the commands step 2 gives. Until a workstation's deploy has
-advanced the check's base past that change, your later restart deploys are
-refused too, a dependency you name in your wait. Take your own handoff at a
-seam before the restart, and keep your records current while a build runs whose
-merge will restart you.
+A restart of the city's host is yours to run, and it follows the procedure the
+city's own documents give. The rule is for this: the restart stops every
+session of the city, yours among them, and a change merged and waiting to be
+deployed should wait on no one's hand. Have whatever can refuse or fail ahead
+of the restart done before anyone is told. Then announce it by the broadcast
+above and open the planned-restart mark, and at the time the notice names, and
+not before, archive its unread copies and restart. Where the procedure's own
+command does any of these, do not also do it by hand. Run it at a seam of the
+builds under way, and hold no ready change back for a batch. What the procedure
+leaves to the operator goes to them in a proposal that waits, with the commands
+it gives, and where that holds back your later restarts, your wait names it.
+Take your own handoff at a seam before the restart, and keep your records
+current while a build runs whose merge will restart you.
 {{- end }}

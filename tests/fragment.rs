@@ -971,21 +971,27 @@ fn the_mayor_announces_a_planned_restart_with_the_broadcast() {
     );
 }
 
-/// The Mayor's passage on a restart of the city's machine gives the restart
-/// deploy's commands in the order the procedure runs them.
+/// The Mayor's passage on a restart of the city's host keeps the rule and its
+/// reason, and leaves the commands to the procedure that city's documents give.
 #[test]
-fn the_mayor_runs_a_restart_of_the_city_s_machine_by_the_restart_deploy() {
+fn the_mayor_runs_a_restart_of_the_city_s_host_by_the_city_s_own_procedure() {
     let liaison = section(&read_fragment(), "The liaison");
-    let mut rest = liaison.as_str();
-    for command in [
-        "bin/deploy --restart --prepare",
-        "--planned-restart",
-        "bin/deploy --restart",
+    let rule = liaison
+        .split_once("A restart of the city's host is yours to run")
+        .expect("the liaison's section has no rule on a restart of the city's host")
+        .1;
+    for part in [
+        "the procedure the city's own documents give",
+        "The rule is for this",
+        "before anyone is told",
+        "broadcast",
+        "planned-restart mark",
+        "at the time the notice names",
     ] {
-        rest = rest
-            .split_once(command)
-            .unwrap_or_else(|| panic!("the liaison's section lacks `{command}` in its order"))
-            .1;
+        assert!(rule.contains(part), "missing {part:?}");
+    }
+    for of_one_host in ["bin/", "--restart", "delivery.md"] {
+        assert!(!rule.contains(of_one_host), "names {of_one_host:?}");
     }
 }
 
@@ -1029,15 +1035,21 @@ fn the_restart_deploy_gives_its_commands_in_decision_25_s_order() {
         .split_once("nohup sh -c '\n")
         .expect("step 2 gives no command for a workstation")
         .1;
-    for (command, mut order) in [
+    for (command, order) in [
         (
             babbie.as_str(),
-            vec!["bin/deploy --restart --prepare", "mail send --all"],
+            &[
+                "bin/deploy --restart --prepare",
+                "mail send --all",
+                "--planned-restart",
+                "bin/deploy --restart",
+            ][..],
         ),
-        (workstation, vec!["mail send --all"]),
+        (
+            workstation,
+            &["mail send --all", "--planned-restart", "bin/deploy"][..],
+        ),
     ] {
-        order.push("--planned-restart");
-        order.push("bin/deploy");
         let mut rest = command;
         for part in order {
             rest = rest

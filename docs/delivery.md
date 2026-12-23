@@ -55,7 +55,7 @@ checkout it names.
 
    Check the result with `tests/run --check guest-babbie`, outside a reading
    under [Readings, deploys and lane changes](#readings-deploys-and-lane-changes)
-   above. Commit and deliver it as weforge-infra's own procedure directs, and
+   below. Commit and deliver it as weforge-infra's own procedure directs, and
    run the full `tests/run` on the merged commit. Then deploy that commit to
    `.#metal-1`, of which Babbie is a guest, from Babbie, following that
    section's checks before and after.
@@ -66,7 +66,7 @@ checkout it names.
    back ("The restart deploy" in weforge-infra's `docs/operations.md`). The
    Mayor runs it at a seam of the builds under way, letting those publish
    first, and holds no ready change back for a batch. It suspends the
-   `benchmark` order and confirms the reading's lock free, as the section above
+   `benchmark` order and confirms the reading's lock free, as the section below
    says, then mails the liaison with `--notify` and waits for it to set down its
    item. Then, from weforge-infra's checkout at the merged commit, it starts
    this command, detached from its session so that the restart does not end it:
@@ -137,7 +137,7 @@ checkout it names.
       the notice was not archived, archive it now, by the time the `prepared:`
       line names, with the command its prompt gives.
    2. Run [Verification](#verification) below.
-   3. Resume the `benchmark` order as the section above says, once
+   3. Resume the `benchmark` order as the section below says, once
       `weforge-pin --check --city <city>` prints `level:`.
    4. Run the seed's check where the deploy changed the seed, and start
       Gazette's day where the deploy cut it, both as weforge-infra's
@@ -204,7 +204,7 @@ checkout it names.
 
    Once Babbie is back, the Mayor confirms the installed
    build by [Verification](#verification) below and resumes the `benchmark`
-   order as the section above says. Where a protected change was deployed, the
+   order as the section below says. Where a protected change was deployed, the
    Mayor asks the operator for the log's `base` line, and the wait on that
    change ends only at `base: <commit>`. "Deploy and roll back" in
    weforge-infra's `docs/operations.md` gives the procedure.

@@ -32,17 +32,13 @@ These alternatives were declined:
 ## Decision
 
 The program holds every packet to an estimated number of tokens for the whole
-of it and to a number of files, which its help states. The estimate is made on
-the host and leans high for text that is not ASCII.
-
-The selector still orders and does not cut. The program takes files in that
-order until the size is reached: the rules, the enforcing code and the direct
-hits before anything else, so that a direct hit is now carried or named, never
-dropped unsaid. A file that more than one slice names is taken once, so that the
-size is not spent twice on it and nothing carried is also listed as unseen. A file that does not fit is listed as left out in the packet,
-where the designer reads it, and in the manifest, and the summary says that the
-packet was held to its size. A cut that is over
-its size before any file is refused.
+of it and to a number of files. The estimate is made on the host and leans high
+for text that is not ASCII. The selector still orders and does not cut: the
+program takes files in that order until the size is reached, the rules, the
+enforcing code and the direct hits before anything else. A file that does not
+fit is named as left out, to the designer and in the manifest, so that a direct
+hit is carried or named, never dropped unsaid. A cut that is over its size
+before any file is refused. The command's help states the numbers and the order.
 
 ## Consequences
 

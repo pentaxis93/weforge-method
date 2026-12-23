@@ -37,31 +37,27 @@ path, and a repository `packets.toml` does not classify is denied.
 
 ## The size of a packet
 
-A packet is held to what the app that reads it takes: an estimated 200,000
-tokens for the whole of it, in at most ten files. With no tokenizer at hand,
-the estimate counts four bytes of ASCII as a token and every other character as
-one.
-
-A file that more than one slice names is carried once, under the slice the order
-below reaches first. A packet over its size carries what fits. The rules, the
-enforcing code and the direct hits are taken first; within each, in the plan's
-order: by rank, then
-what the plan chose before what the program restored. A cut with `--no-model`
-takes the rules, the files the question names, the enforcing code, the reading
-lists and the readers in that order. A file that does not fit is named under
-`### Left out` in the packet and in the manifest's `left_out`, the next one is
-tried, and the summary's `warnings:` line says how much is left out. A packet over its size with no file at all, from its
-brief, method and standing decisions, is refused with exit status `3`. So is a
-`--max-file-bytes` that would cut more than ten files, with exit status `2`.
+A packet is held to an estimated 200,000 tokens, what the app that reads it
+takes, in at most ten files; four bytes of ASCII count as a token and every
+other character as one. A file that more than one slice names is carried once.
+Over the size, the rules, the enforcing code and the direct hits are taken
+first, then the rest in the plan's order; a cut with `--no-model` takes the
+rules, the files the question names, the enforcing code, the reading lists and
+the readers. A file that does not fit is named under `### Left out` in the
+packet and in the manifest's `left_out`, and the summary's `warnings:` line says
+how much is left out. A packet over its size before any file is refused with
+exit status `3`, and a `--max-file-bytes` that would cut more than ten files with
+exit status `2`.
 
 ## A selection the program cannot use
 
 A glob of a selection reads `*`, `**`, `?` and `{a,b,c}`. A pattern the program
 cannot read, with a brace left open or a character class, is left aside: the
-summary's `warnings:` line names it, and the rest of the selection is used. One that spells a path the privacy rules refuse
-refuses the cut all the same. Where a cut fails after the selector has
-answered, its reply is kept in `refused-replies/` beside the ledger, readable
-by its owner alone, and the error says where.
+summary's `warnings:` line names it, and the rest of the selection is used. One
+that spells a path the privacy rules refuse refuses the cut all the same. Where
+a cut fails after the selector has answered, its reply is kept in
+`refused-replies/` beside the ledger, readable by its owner alone, and the error
+says where.
 
 ## Names on a public destination
 

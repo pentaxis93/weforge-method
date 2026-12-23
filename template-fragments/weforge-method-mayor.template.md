@@ -795,8 +795,8 @@ state. Mail it no
 progress. It reads the stores.
 
 A change it asks you to open comes with its brief in the mail. Make the epic
-from that brief. Where you serve strategy hooks, serve `change-opened` for it
-at your next seam, as for a change that has its epic already.
+from that brief.{{ if $tool }} Where you serve strategy hooks, serve `change-opened` for it
+at your next seam, as for a change that has its epic already.{{ end }}
 
 A proposal goes through `escalate` as before. Where a liaison runs it reaches
 the liaison first. A proposal is answered by whoever can see the truth of it

@@ -279,13 +279,13 @@ impl Taken {
         est_tokens(&self.text)
     }
 
-    /// `<repo>:<path>`, with the lines taken when not the whole file.
-    fn named(&self) -> String {
-        let lines = self
-            .lines
-            .as_ref()
-            .map_or_else(String::new, |lines| format!(" (lines {lines})"));
-        format!("{}:{}{lines}", self.repo, one_line(&self.path))
+    /// The path on one line, with the lines taken when not the whole file.
+    fn path_taken(&self) -> String {
+        let mut path = one_line(&self.path);
+        if let Some(lines) = &self.lines {
+            path += &format!(" (lines {lines})");
+        }
+        path
     }
 
     /// The file between its delimiters.
@@ -302,10 +302,7 @@ impl Taken {
 
     /// The file's row of the manifest table.
     fn row(&self, number: usize) -> String {
-        let mut path = one_line(&self.path);
-        if let Some(lines) = &self.lines {
-            path += &format!(" (lines {lines})");
-        }
+        let mut path = self.path_taken();
         if self.dirty {
             path += " [dirty working tree]";
         }
@@ -322,8 +319,9 @@ impl Taken {
     /// The file's line in the packet's list of what it leaves out.
     fn left_line(&self) -> String {
         format!(
-            "- {} [{}] (est. {} tokens)\n",
-            self.named(),
+            "- {}:{} [{}] (est. {} tokens)\n",
+            self.repo,
+            self.path_taken(),
             self.slice.name(),
             self.est_tokens()
         )
@@ -881,15 +879,14 @@ fn repin(
     Ok(pinned)
 }
 
-/// The plan, through the gate, and every direct hit it lacks, restored. The
-/// second resolution also holds the patterns of both that could not be read.
+/// The plan, through the gate, and every direct hit it lacks, restored.
 fn resolve_items(
     config: &Config,
     admitted: &Admitted,
     pinned: &[Pinned],
     scan: &ScanFile,
     plan: &Selection,
-) -> Result<(Vec<Resolved>, Resolution), PacketError> {
+) -> Result<(Resolution, Resolution), PacketError> {
     let resolved = privacy::resolve(config, admitted, pinned, plan)?;
     let have: BTreeSet<(&str, &str, Slice)> = resolved
         .items
@@ -902,7 +899,7 @@ fn resolve_items(
         .filter(|hit| !have.contains(&(hit.repo.as_str(), hit.path.as_str(), hit.slice)))
         .map(hit_item)
         .collect();
-    let mut restored = privacy::resolve(
+    let restored = privacy::resolve(
         config,
         admitted,
         pinned,
@@ -911,9 +908,7 @@ fn resolve_items(
             ..plan.clone()
         },
     )?;
-    let unread: BTreeSet<Unread> = resolved.unread.into_iter().chain(restored.unread).collect();
-    restored.unread = unread.into_iter().collect();
-    Ok((resolved.items, restored))
+    Ok((resolved, restored))
 }
 
 /// The method of a design kind, before any file is read. A formulation has no
@@ -1209,7 +1204,7 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
         .filter_map(|repo| admitted.member(&repo.name).map(|member| (member, repo)))
         .collect();
     let mut files = Vec::new();
-    for (items, was_restored) in [(&resolved, false), (&restored.items, true)] {
+    for (items, was_restored) in [(&resolved.items, false), (&restored.items, true)] {
         for item in items {
             files.push(take(item, was_restored, &members, args.strict_clean)?);
         }
@@ -1218,8 +1213,8 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
         file.reason = veil.template(&file.reason);
     }
     let notes = plan.notes.as_deref().map(|notes| veil.template(notes));
-    let unread: Vec<Unread> = restored
-        .unread
+    let unread: BTreeSet<Unread> = resolved.unread.into_iter().chain(restored.unread).collect();
+    let unread: Vec<Unread> = unread
         .into_iter()
         .map(|item| Unread {
             pattern: veil.template(&item.pattern),

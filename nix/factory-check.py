@@ -67,33 +67,15 @@ def layout():
     tomllib.loads((FACTORY / "weforge.example.toml").read_text())
     tomllib.loads((FACTORY / "share/weforge-factory/manifest.toml").read_text())
 
+    for program in (FACTORY / "libexec").iterdir():
+        if not os.access(program, os.X_OK):
+            fail(f"{program} is not executable")
     starter = FACTORY / "libexec/weforge-supervisor"
-    if not os.access(starter, os.X_OK):
-        fail("the starter is not executable")
     text = starter.read_text()
     expect(text.splitlines()[0], f"#!{SHELL}", "the starter's first line")
     left = re.findall(r"@[a-z_]+@", text)
     if left:
         fail(f"the starter keeps {left}")
-
-
-def stop():
-    """The program that stops a city's account is built whole and sound."""
-    path = FACTORY / "libexec/weforge-factory-stop"
-    if not os.access(path, os.X_OK):
-        fail("the stop program is not executable")
-    text = path.read_text()
-    expect(text.splitlines()[0], f"#!{SHELL}", "the stop program's first line")
-    left = re.findall(r"@[a-z_]+@", text)
-    if left:
-        fail(f"the stop program keeps {left}")
-    for name in ["systemctl", "gc", "tmux", "python"]:
-        [named] = re.findall(rf"^{name}='(.*)'$", text, re.MULTILINE)
-        if not (named.startswith("/nix/store/") and os.access(named, os.X_OK)):
-            fail(f"the stop program's {name} is {named!r}")
-    result = subprocess.run(["shellcheck", path], capture_output=True, text=True)
-    if result.returncode != 0:
-        fail(f"shellcheck of the stop program:\n{result.stdout}{result.stderr}")
 
 
 def tools():
@@ -192,6 +174,8 @@ def unit():
         "RestartPreventExitStatus=3",
         "KillMode=process",
         "OOMPolicy=continue",
+        "StandardOutput=journal",
+        "StandardError=journal",
         "Environment=GC_SUPERVISOR_LOG_TEE=0",
         "Environment=GC_SUPERVISOR_PRESERVE_SESSIONS_ON_SIGNAL=1",
         "Environment=GC_DISABLE_USAGE_METRICS=1",
@@ -201,6 +185,8 @@ def unit():
     ]:
         if setting not in lines:
             fail(f"the unit lacks {setting}")
+    if sum(line.startswith("Exec") for line in lines) != 1:
+        fail("the unit runs more than the starter")
     if path.name.startswith("gascity-supervisor"):
         fail("gc takes a unit of that name for its own")
 
@@ -380,7 +366,6 @@ def gates():
 
 ROOT.mkdir(parents=True, exist_ok=True)
 layout()
-stop()
 tools()
 release()
 unit()

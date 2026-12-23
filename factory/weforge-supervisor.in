@@ -12,10 +12,7 @@ if [ "${1-}" = --in-login-shell ]; then
     # These named a planning store of an older install; gc gives each scope's
     # sessions their own.
     unset BEADS_DIR BEADS_DOLT_SERVER_MODE BEADS_DOLT_SERVER_PORT
-    # An account's shell need not know Nix, and the upgrade and a worker's
-    # build call its tools by name. The machine's own Nix is used, after what
-    # the account has; a directory that is not there adds nothing.
-    PATH=$profile/bin:$PATH:/run/current-system/sw/bin:/nix/var/nix/profiles/default/bin
+    PATH=$profile/bin:$PATH
     export PATH
     exec "$profile/bin/gc" supervisor run
 fi

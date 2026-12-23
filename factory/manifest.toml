@@ -25,7 +25,7 @@ kind = "link"
 made_by = "install"
 removed_by = "uninstall"
 kept = "no"
-why = "The supervisor's unit, linked from the profile. A stop of the unit leaves the cities' sessions, stores and tmux server running; the factory's libexec/weforge-factory-stop, run as the account, stops them all."
+why = "The supervisor's unit, linked from the profile. A stop of the unit leaves the cities' sessions, stores and tmux server running; the factory's libexec/weforge-factory-stop, run as the account in place of that stop, stops them all."
 
 [[entry]]
 path = "~/.config/systemd/user/default.target.wants/weforge-factory.service"

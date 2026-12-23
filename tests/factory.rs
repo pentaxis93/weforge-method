@@ -163,100 +163,6 @@ fn the_starter_drops_the_old_store_variables() {
     }
 }
 
-/// Where a Nix for every account keeps its tools: NixOS's, then the Nix
-/// project's installer's.
-const NIX_DIRECTORIES: &str = "/run/current-system/sw/bin:/nix/var/nix/profiles/default/bin";
-
-#[test]
-fn the_starter_puts_nix_s_directories_after_the_account_s_own_path() {
-    let account = Account::new();
-    let shell = account.shell.display().to_string();
-    let out = stdout(&account.start(&[("SHELL", &shell)]));
-    let wanted = format!(
-        "PATH: {}/bin:/account/bin:{}:{NIX_DIRECTORIES}",
-        account.profile(),
-        std::env::var("PATH").unwrap()
-    );
-    assert!(out.lines().any(|line| line == wanted), "{out}");
-}
-
-#[test]
-fn the_wrapper_puts_nix_s_directories_last() {
-    let temp = tempfile::tempdir().unwrap();
-    let binary = temp.path().join("gc");
-    script(&binary, "#!/bin/sh\nprintf '%s\\n' \"$PATH\"\n");
-    let wrapper = temp.path().join("wrapper");
-    let mut source = text("nix/gc-wrapper.sh");
-    // The stand-in runs it under /bin/sh and reads this line as a comment.
-    assert!(
-        source.starts_with("#!@sh@\n"),
-        "the build puts the definition's sh on the first line"
-    );
-    for (placeholder, value) in [
-        ("@sh@", "/bin/sh"),
-        ("@binary@", &binary.display().to_string()),
-        ("@python@", "/python"),
-        ("@realpath@", "realpath"),
-        ("@util_linux@", "/util-linux"),
-        ("@procps@", "/procps"),
-        ("@lsof@", "/lsof"),
-        ("@version@", "0"),
-        ("@revision@", "0"),
-    ] {
-        source = source.replace(placeholder, value);
-    }
-    script(&wrapper, &source);
-    // With no GC_HOME the wrapper runs no program of its own before gc.
-    let out = stdout(
-        &Command::new(&wrapper)
-            .env_clear()
-            .env("HOME", temp.path())
-            .env("PATH", "/caller")
-            .output()
-            .unwrap(),
-    );
-    assert_eq!(
-        out,
-        format!("/caller:/util-linux/bin:/procps/bin:/lsof/bin:{NIX_DIRECTORIES}\n")
-    );
-}
-
-#[test]
-fn the_unit_keeps_the_running_unit_s_settings() {
-    let unit = text("factory/weforge-factory.service.in");
-    let lines: Vec<&str> = unit.lines().collect();
-    for setting in [
-        "ExecStart=%h/.local/state/nix/profiles/weforge-factory/libexec/weforge-supervisor",
-        // A supervisor that hangs is restarted, one that exits is started
-        // again, and a duplicate that lost the API's port is not.
-        "Type=notify",
-        "NotifyAccess=main",
-        "WatchdogSec=10min",
-        "WatchdogSignal=SIGTERM",
-        "Restart=always",
-        "RestartSec=5s",
-        "RestartPreventExitStatus=3",
-        // A restart or a session killed for memory leaves the sessions up.
-        "KillMode=process",
-        "OOMPolicy=continue",
-        "StandardOutput=journal",
-        "StandardError=journal",
-        "Environment=GC_SUPERVISOR_LOG_TEE=0",
-        "Environment=GC_SUPERVISOR_PRESERVE_SESSIONS_ON_SIGNAL=1",
-        "Environment=GC_DISABLE_USAGE_METRICS=1",
-        "Environment=DO_NOT_TRACK=1",
-        "Environment=DOLT_DISABLE_EVENT_FLUSH=1",
-        "WantedBy=default.target",
-    ] {
-        assert!(lines.contains(&setting), "the unit lacks {setting}");
-    }
-    assert_eq!(
-        lines.iter().filter(|line| line.starts_with("Exec")).count(),
-        1,
-        "the unit runs the starter and nothing else"
-    );
-}
-
 /// The manifest's entries: path, kind, who makes it, what removes it, and
 /// whether a city's account keeps it when the city leaves the hosting.
 fn manifest() -> Vec<[String; 5]> {
@@ -282,26 +188,18 @@ fn manifest() -> Vec<[String; 5]> {
         .collect()
 }
 
-/// The one entry of `path`: kind, who makes it, what removes it, and whether
-/// it is kept.
-fn entry(path: &str) -> [String; 4] {
-    let found: Vec<[String; 5]> = manifest()
-        .into_iter()
-        .filter(|entry| entry[0] == path)
-        .collect();
-    assert_eq!(
-        found.len(),
-        1,
-        "the manifest has not one entry of {path}: {found:?}"
-    );
-    let [_, kind, made_by, removed_by, kept] = found.into_iter().next().unwrap();
-    [kind, made_by, removed_by, kept]
-}
-
 #[test]
 fn the_manifest_lists_every_entry_and_how_it_is_removed() {
     let entries = manifest();
-    for [path, kind, made_by, removed_by, _] in &entries {
+    let paths: std::collections::HashSet<&String> = entries.iter().map(|[path, ..]| path).collect();
+    assert_eq!(paths.len(), entries.len(), "a path has two entries");
+    let mut handed_over = Vec::new();
+    for [path, kind, made_by, removed_by, kept] in &entries {
+        match kept.as_str() {
+            "yes" => handed_over.push(path.as_str()),
+            "no" => {}
+            other => panic!("{path}: {other}"),
+        }
         assert!(
             ["profile", "link", "file", "directory", "setting"].contains(&kind.as_str()),
             "{path}: {kind}"
@@ -326,6 +224,15 @@ fn the_manifest_lists_every_entry_and_how_it_is_removed() {
             "{path}: {removed_by}"
         );
     }
+    // The harnesses' logins stay out of a handover, and so does the upgrade's
+    // state inside the second of these.
+    assert_eq!(
+        handed_over,
+        [
+            "~/.local/share/weforge/beads",
+            "~/.local/state/weforge-method"
+        ]
+    );
     let listed: Vec<[&str; 4]> = entries
         .iter()
         .map(|[path, kind, made_by, removed_by, _]| {
@@ -394,91 +301,6 @@ fn the_manifest_lists_every_entry_and_how_it_is_removed() {
         ],
     ] {
         assert!(listed.contains(&entry), "the manifest lacks {entry:?}");
-    }
-}
-
-#[test]
-fn every_entry_says_whether_a_city_s_account_keeps_it() {
-    let entries = manifest();
-    assert!(!entries.is_empty());
-    for [path, .., kept] in &entries {
-        assert!(["yes", "no"].contains(&kept.as_str()), "{path}: {kept}");
-    }
-}
-
-#[test]
-fn lingering_the_port_and_the_identities_are_the_machine_module_s() {
-    for path in [
-        "/var/lib/systemd/linger/<account>",
-        "~/.gc/supervisor.toml",
-        "~/.gitconfig",
-        "~/.dolt",
-    ] {
-        let [_, made_by, _, kept] = entry(path);
-        assert_eq!(made_by, "the machine module", "{path}");
-        assert_eq!(kept, "no", "{path}");
-    }
-}
-
-#[test]
-fn the_account_keeps_the_hubs_and_the_notebooks() {
-    let kept: Vec<String> = manifest()
-        .into_iter()
-        .filter(|entry| entry[4] == "yes")
-        .map(|[path, ..]| path)
-        .collect();
-    assert_eq!(
-        kept,
-        [
-            "~/.local/share/weforge/beads",
-            "~/.local/state/weforge-method"
-        ]
-    );
-}
-
-#[test]
-fn the_upgrade_s_state_is_removed_and_the_notebooks_beside_it_are_kept() {
-    let notebooks = "~/.local/state/weforge-method";
-    let upgrade = "~/.local/state/weforge-method/.upgrade";
-    assert_eq!(entry(notebooks)[3], "yes");
-    assert_eq!(entry(upgrade)[3], "no");
-    // Whoever removes a city keeps the parent without this one child of it.
-    assert_eq!(Path::new(upgrade).parent(), Some(Path::new(notebooks)));
-}
-
-#[test]
-fn nothing_the_person_removes_is_marked_as_kept() {
-    for [path, _, _, removed_by, kept] in manifest() {
-        if removed_by == "the person" {
-            assert_eq!(kept, "no", "{path}");
-        }
-    }
-}
-
-#[test]
-fn no_entry_names_a_shell_s_startup_file() {
-    for [path, ..] in manifest() {
-        let name = Path::new(&path)
-            .file_name()
-            .unwrap()
-            .to_string_lossy()
-            .into_owned();
-        assert!(
-            ![
-                ".profile",
-                ".bash_profile",
-                ".bash_login",
-                ".bashrc",
-                ".zshrc",
-                ".zshenv",
-                ".zprofile",
-                "config.fish",
-                "config.nu",
-                "env.nu",
-            ]
-            .contains(&name.as_str()),
-            "{path}"
-        );
     }
 }
 

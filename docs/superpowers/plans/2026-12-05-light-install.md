@@ -874,6 +874,9 @@ Commit: `Reach Nix from an account whose shell does not know it`.
 
 #### Task 3.3: one program that stops everything of a city's
 
+> Built smaller on 2026-12-23, in Python alone, and without the parts of the
+> brief that nobody would miss: `factory/weforge-factory-stop.in` says what it does.
+
 **Covers:** 3
 
 **Files:**

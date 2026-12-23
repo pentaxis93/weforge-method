@@ -59,9 +59,7 @@ let
   # it is for whoever runs the machine, and `weforge-stop` in bin stops a build.
   stop = runCommand "weforge-factory-stop" { } ''
     substitute ${source + "/factory/weforge-factory-stop.in"} "$out" \
-      --replace-fail '@sh@' '${runtimeShell}' \
       --replace-fail '@systemctl@' '${systemd}/bin/systemctl' \
-      --replace-fail '@gc@' '${tools.gc}/bin/gc' \
       --replace-fail '@tmux@' '${tools.tmux}/bin/tmux' \
       --replace-fail '@python@' '${tools.python}/bin/python3' \
       --replace-fail '@proc@' '/proc' \

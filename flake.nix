@@ -253,10 +253,7 @@
         factory =
           pkgs.runCommand "weforge-factory-check"
             {
-              nativeBuildInputs = [
-                pkgs.shellcheck
-                pkgs.systemd
-              ];
+              nativeBuildInputs = [ pkgs.systemd ];
             }
             ''
               ${tools.python}/bin/python3 ${./nix/factory-check.py} \

@@ -1,5 +1,7 @@
 //! The Gas City pack shares the root with the Method's hand-session packages.
 
+mod support;
+
 use std::fs;
 use std::path::Path;
 
@@ -1461,7 +1463,6 @@ struct SeriesRoutine {
 
 impl SeriesRoutine {
     fn new() -> Self {
-        use std::os::unix::fs::PermissionsExt;
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
         fs::create_dir_all(root.join("nix/gascity-main")).unwrap();
@@ -1488,8 +1489,8 @@ impl SeriesRoutine {
                 .unwrap(),
         )
         .unwrap();
-        fs::write(
-            root.join("bin/nix"),
+        support::stand_in(
+            &root.join("bin/nix"),
             r#"#!/bin/sh
 set -eu
 printf '%s\n' "$@" >> "$FIXTURE_ROOT/calls"
@@ -1504,9 +1505,7 @@ case "$1" in
   *) exit 2 ;;
 esac
 "#,
-        )
-        .unwrap();
-        fs::set_permissions(root.join("bin/nix"), fs::Permissions::from_mode(0o755)).unwrap();
+        );
         Self { temp }
     }
 
@@ -1810,8 +1809,8 @@ fn series_suites_keep_the_shell_when_bd_is_removed_from_path() {
     let checkout = routine.checkout();
     // Inspect the actual suite environment at the Nix boundary. A suite test
     // removes every bd directory, so no such directory may also contain sh.
-    fs::write(
-        bin.join("nix"),
+    support::stand_in(
+        &bin.join("nix"),
         r#"#!/bin/sh
 set -eu
 [ "$1" = shell ]
@@ -1828,8 +1827,7 @@ command -v bd >/dev/null
 sh -c ':'
 cat "$FIXTURE_ROOT/go.json"
 "#,
-    )
-    .unwrap();
+    );
     fs::copy(
         Path::new(ROOT).join("tests/fixtures/gascity-series/pass.json"),
         routine.path().join("go.json"),
@@ -1852,8 +1850,8 @@ fn series_suites_bound_whole_packages_at_sixty_minutes() {
         routine.path().join("go.json"),
     )
     .unwrap();
-    fs::write(
-        routine.path().join("bin/nix"),
+    support::stand_in(
+        &routine.path().join("bin/nix"),
         r#"#!/bin/sh
 set -eu
 previous=
@@ -1868,8 +1866,7 @@ if [ "$bounded" != true ]; then
 fi
 cat "$FIXTURE_ROOT/go.json"
 "#,
-    )
-    .unwrap();
+    );
     for line in ["release", "main"] {
         for verb in ["base-test", "test"] {
             let output = routine.run(&["--line", line, verb, checkout.to_str().unwrap()]);
@@ -1892,8 +1889,8 @@ printf 'runtime\n' >> "$FIXTURE_ROOT/runtime-calls"
 "#,
     )
     .unwrap();
-    fs::write(
-        routine.path().join("bin/nix"),
+    support::stand_in(
+        &routine.path().join("bin/nix"),
         r#"#!/bin/sh
 set -eu
 [ "$1" = shell ]
@@ -1915,8 +1912,7 @@ $test_exec sh "$FIXTURE_ROOT/runtime-test"
 cat "$FIXTURE_ROOT/go.json"
 exit "$(cat "$FIXTURE_ROOT/go.status")"
 "#,
-    )
-    .unwrap();
+    );
     fs::copy(
         Path::new(ROOT).join("tests/fixtures/gascity-series/pass.json"),
         routine.path().join("go.json"),

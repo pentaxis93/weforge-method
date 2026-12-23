@@ -107,7 +107,6 @@ fn sweep_names_no_kind_in_a_city_of_todays_shape() {
 /// `capacity.toml` is `table`, or which has none; `policy` is whether that
 /// gives the hand command a policy, and so whether it needs `--kind`.
 fn reminds_then_resumes(table: Option<&str>, policy: bool) {
-    use std::os::unix::fs::PermissionsExt;
     use std::process::Command;
 
     let temp = tempfile::tempdir().unwrap();
@@ -159,9 +158,7 @@ fn reminds_then_resumes(table: Option<&str>, policy: bool) {
     let bin = city.join("bin");
     fs::create_dir(&bin).unwrap();
     let script = |name: &str, body: &str| {
-        let path = bin.join(name);
-        fs::write(&path, format!("#!/bin/sh\nset -eu\n{body}")).unwrap();
-        fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+        crate::stand_in::stand_in(&bin.join(name), &format!("#!/bin/sh\nset -eu\n{body}"));
     };
     script(
         "tar",

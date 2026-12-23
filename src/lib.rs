@@ -44,6 +44,10 @@ pub mod watchdog;
 pub mod workflow;
 pub mod workspace;
 
+#[cfg(test)]
+#[path = "../tests/support/stand_in.rs"]
+mod stand_in;
+
 /// The `--from` of every mail the pack's orders send: the bridge's, the
 /// watchdog's and the wake's. An order runs in no session, and `gc mail send`
 /// takes as a sender only `human`, `controller`, an open session or a configured

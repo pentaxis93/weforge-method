@@ -4,8 +4,10 @@
 //! signals a process. The built program is held by
 //! `checks.x86_64-linux.factory`.
 
+mod support;
+
 use std::fs;
-use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -30,8 +32,7 @@ const DOWN: &str = "inactive dead 0 0";
 
 fn script(path: &Path, body: &str) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, body).unwrap();
-    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    support::stand_in(path, body);
 }
 
 fn found(program: &str) -> PathBuf {

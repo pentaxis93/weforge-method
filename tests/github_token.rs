@@ -376,8 +376,7 @@ fn malformed_settings_are_an_alarm() {
 fn an_openssl_that_reads_nothing_is_said_of_the_key() {
     let dir = tempfile::tempdir().unwrap();
     let openssl = dir.path().join("openssl");
-    fs::write(&openssl, "#!/bin/sh\nexit 1\n").unwrap();
-    fs::set_permissions(&openssl, fs::Permissions::from_mode(0o755)).unwrap();
+    support::stand_in(&openssl, "#!/bin/sh\nexit 1\n");
     let key = dir.path().join("app-key.pem");
     fs::write(&key, "not a key").unwrap();
     let env = HashMap::from([(OsString::from("PATH"), dir.path().into())]);

@@ -1,6 +1,8 @@
 //! Running a program that streams, read a line at a time, and what a
 //! program is run with.
 
+mod support;
+
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::ops::ControlFlow;
@@ -103,17 +105,12 @@ fn a_stream_faster_than_its_reader_still_ends_at_its_time() {
 
 #[test]
 fn bd_is_run_with_its_metrics_off_unless_the_environment_says_otherwise() {
-    use std::os::unix::fs::PermissionsExt;
-
     let dir = tempfile::tempdir().unwrap();
     for name in ["bd", "other"] {
-        let script = dir.path().join(name);
-        std::fs::write(
-            &script,
+        support::stand_in(
+            &dir.path().join(name),
             "#!/bin/sh\nprintf '%s\\n' \"${DO_NOT_TRACK-unset}\"\n",
-        )
-        .unwrap();
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        );
     }
     let bare = HashMap::new();
     // An explicitly empty value is the account's own word, as `gc` takes it.

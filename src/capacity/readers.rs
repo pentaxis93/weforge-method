@@ -1002,15 +1002,10 @@ mod tests {
         )
         .unwrap();
         for program in ["curl", "agy"] {
-            let path = bin.join(program);
-            fs::write(
-                &path,
-                format!("#!/bin/sh\n: > '{}/{program}'\n", marks.display()),
-            )
-            .unwrap();
-            let mut permissions = fs::metadata(&path).unwrap().permissions();
-            std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
-            fs::set_permissions(&path, permissions).unwrap();
+            crate::stand_in::stand_in(
+                &bin.join(program),
+                &format!("#!/bin/sh\n: > '{}/{program}'\n", marks.display()),
+            );
         }
         let env: Env = [
             ("HOME".into(), home.path().into()),

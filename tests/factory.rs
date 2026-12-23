@@ -2,8 +2,9 @@
 //! its unit and the account contract. The layout of the built factory and the
 //! scripts it ships are held by `checks.x86_64-linux.factory`.
 
+mod support;
+
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -17,8 +18,7 @@ fn text(path: &str) -> String {
 
 fn script(path: &Path, body: &str) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, body).unwrap();
-    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    support::stand_in(path, body);
 }
 
 /// An account's home with a factory at the profile's path, a `gc` that prints
@@ -187,6 +187,11 @@ fn the_wrapper_puts_nix_s_directories_last() {
     script(&binary, "#!/bin/sh\nprintf '%s\\n' \"$PATH\"\n");
     let wrapper = temp.path().join("wrapper");
     let mut source = text("nix/gc-wrapper.sh");
+    // The stand-in runs it under /bin/sh and reads this line as a comment.
+    assert!(
+        source.starts_with("#!@sh@\n"),
+        "the build puts the definition's sh on the first line"
+    );
     for (placeholder, value) in [
         ("@sh@", "/bin/sh"),
         ("@binary@", &binary.display().to_string()),

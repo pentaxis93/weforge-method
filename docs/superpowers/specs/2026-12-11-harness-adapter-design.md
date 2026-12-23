@@ -21,7 +21,8 @@ their own list of conversations.
 Where this section and the text below differ, this section holds; the rest is
 the record it was cut from. It is written after the elegance gate sent part 1
 of ten back to design: its branch adds 5,158 lines under `src/` and 3,425
-under `tests/`. For the liaison's approval.
+under `tests/`. The liaison and the Mayor approved it to be built on
+2026-12-23, with three changes to the text, which it holds.
 
 ### What was asked, and what it is worth
 
@@ -56,8 +57,8 @@ its own.
    build and a hand wait on the wake, and a standing session also lacks
    declared tools and the context advisory. No program: part 1 was to start
    from a seat check of about 600 lines of source and 350 of tests, and such a
-   check prints what we write into it. What is lost: a build moved before the
-   wake is proved is not refused.
+   check prints what we write into it. A build moved before the wake is proved
+   is not refused, and the table says so.
 2. **The card's meter readings, as now.** Nothing.
 3. **A new version of a harness: what stopped holding.** `route show` marks a
    proof due when the version it reads differs from the one recorded. Where
@@ -81,9 +82,10 @@ its own.
 | 1. Interface, Antigravity's city half | The `agy` name and the seat table. Nothing of the branch `harness-adapter-part-1` merges. |
 | 3. City keys and effort | One stanza of `city.toml`: Antigravity's `effort` option declared to write no flag, so that an override naming an effort adds none. A bad start can silently take agy's saved default, so the model is read from the run. |
 | 5. Antigravity's session half | The one real work. An idle agy session is woken: diagnosed in a scratch city, then patched in the series. For the alert: Gas City projects no tool server for agy, which takes one from a plugin in the session's directory. Try the agent's `overlay_dir`, which copies files there, and patch only if that fails. Neither is sized. |
+| A print run leaves the list | A print run of the city's in Antigravity is taken out of the operator's list of conversations once its record is read; its files stay. The step stands beside the command that reads the model. Sessions stay in the list for now. |
 | 6. The Antigravity hand | A template on the Claude hand's prompt. The hand command and `weforge-launch` learn agy: map it to `antigravity` and pass the resolved model. As now, a charge with a person stays on Claude, and a hand keeps its provider for its life. |
 | 10. Proof | Below. |
-| 2, 4, 7, 8, 9 | Fall: the commons record, with the contract; `prove`, since `route prove` records a pair; the Claude and Codex adapters; the doctor check; the record of what ran and publish's check. |
+| 2, 4, 7, 8, 9 | Not built in this form, open with the operator and unscheduled until they have spoken: the commons record, `prove`, the Claude and Codex adapters, the doctor check, the record of what ran with publish's check. The small form does not wait for them. |
 
 ### Proof
 
@@ -103,17 +105,23 @@ during a circle, and the operator's sign-in goes in no guest.
 Nothing changes a reading of the meter or the card, so a city that names no
 Antigravity model is read as before.
 
-### What falls that was decided
+### What the operator decided that this form does not build
 
-Principles 4 and 6 hold. Line counts are of pieces as written on
-`harness-adapter-part-1`.
+Line counts are of pieces as written on `harness-adapter-part-1`. These are
+not struck: they are open with the operator, to whom the liaison takes them.
+
+| Decision | What it was | What this form lacks | What it costs to build |
+| --- | --- | --- | --- |
+| Principles 1 to 3 | One contract, an adapter for each harness, no special case | Harness names stay in the pack's code, and a fourth harness edits each place | Most of the branch, and parts 2, 4, 7 and 8 |
+| Principle 5, with the liaison's choice of use attributed by bead and a daily line for each standing session | Each run reports its model, meter share and how it fared | No record of value by subscription | Part 9; about 970 lines of run and record so far |
+
+Principles 4 and 6 hold.
+
+### What falls
 
 | Decided by | What it was | What is lost | What keeping it costs |
 | --- | --- | --- | --- |
-| Operator, 2026-12-11 | A city run in Antigravity leaves the operator's list of conversations once its record is written; its files stay | City runs, print or session, stay in the list | About 50 lines for print runs; sessions also need part 9's pass |
-| Operator, principles 1 to 3 | One contract, an adapter for each harness, no special case | Harness names stay in the pack's code, and a fourth harness edits each place | Most of the branch, and parts 2, 4, 7 and 8 |
-| Operator, principle 5; the liaison, use attributed by bead and a daily line for each standing session | Each run reports its model, meter share and how it fared | No record of value by subscription | Part 9, not built; about 970 lines of run and record so far |
-| The design, for the operator's decision of 2026-12-10 to use Antigravity's Claude models | That allowance on the card | Its quota is not on the card | Due with the first route that draws on it |
+| The design, for the operator's decision of 2026-12-10 to use Antigravity's Claude models | That allowance on the card | Its quota is not on the card; the models stay in use | Due with the first route that draws on it |
 | Envoy | A line naming what a harness cannot give is refused where written | Beyond the two refusals, a bad move fails or stalls at first use, and is seen | The check and its declarations, about 1,200 lines |
 | Envoy | Publish fails a build whose review does not count | Whoever counts the review holds the rule | Part 9 |
 | The design | A hand starts on the harness named at its start, else the city's | The kind's line decides | A flag, a default and their checks |
@@ -124,11 +132,9 @@ A factory runs on the harness its user chooses. A harness is the program that
 runs a model as a coding agent: Claude Code, Codex, or Antigravity, whose
 command is `agy`. The operator holds harness independence as an architectural
 principle of WeForge. Going deep into Claude Code made the work faster, and
-left Codex, and Antigravity above all, less well served. This change puts a
-clean adapter layer between WeForge and the harnesses, built the way the forge
-adapter layer is built, so that moving a role from one harness to another is
-one line of a city's settings and the role works there as well as where it
-left.
+left Codex, and Antigravity above all, less well served. This change makes
+moving a role from one harness to another one line of a city's settings, with
+the role working there as well as where it left.
 
 Why now: the city is bound by Claude's and Codex's capacity, while the
 operator's Antigravity subscription sits largely idle beyond the crafting
@@ -144,12 +150,11 @@ the capacity table, `antigravity` in `city.toml`, `agy` on the command line)
 and nothing relates them.
 
 When the change is done, a build's roles move to Antigravity, and back, by the
-route line the Mayor already uses; a hand starts on the harness named at its
-start; and each has what the other two harnesses give it: mail into its turns,
-its skills, declared tools such as the alert, a capacity meter and a route. A
-line that names what a harness cannot give is refused where it is written.
-What ran is read from the harness's own record after the run, and a review
-counts only where that record shows a model of another family.
+line of the city's table; a hand that works alone starts there by the same
+line; and each has what the other two harnesses give it: mail into its turns,
+its skills, the alert, a capacity meter and a route. A review counts only where
+the run's own record shows a model of another family. The form is the one in
+[the revision above](#revision-of-2026-12-23-the-small-form).
 
 ## The operator's decisions
 
@@ -1252,7 +1257,9 @@ recovery's reopening of a step and choice of a fallback route.
 - The route tool's reading command that writes, and a build's worker reading
   the comments on its step: findings of their own, the second the same on
   every harness.
-- A fourth harness. The contract leaves room for one, and none is built.
+- A fourth harness.
+- One harness contract with an adapter for each, and the record of what ran:
+  not built in this form, and open with the operator.
 
 ## Constraints
 

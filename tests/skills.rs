@@ -1228,3 +1228,72 @@ fn the_design_desk_skill_is_present_under_its_name() {
         "harnesses must name claude.md"
     );
 }
+
+#[test]
+fn the_design_desk_closes_its_bead_as_its_last_act() {
+    let text = skill("design-desk");
+    let close = text
+        .split_once("\n## 9. Approval and the close\n")
+        .unwrap()
+        .1;
+    let close = close.split_once("\n## ").unwrap().0;
+    let order = close.split_once("in this order").unwrap().1;
+    // Each numbered step with its continuation lines.
+    let mut steps: Vec<String> = Vec::new();
+    for line in order.lines() {
+        match line.split_once(". ") {
+            Some((n, rest)) if n.parse::<u32>().is_ok() => steps.push(rest.to_owned()),
+            _ => {
+                if let Some(step) = steps.last_mut() {
+                    step.push(' ');
+                    step.push_str(line);
+                }
+            }
+        }
+    }
+    let steps: Vec<String> = steps.iter().map(|step| squashed(step)).collect();
+    // A close can start the hand fresh, so whatever follows it may never run.
+    let last = steps.last().unwrap();
+    assert!(last.starts_with("Close `<bead>`"), "last step: {last}");
+    for owed in [
+        "remove its worktree under the scratch",
+        "outcome mail to `mayor`",
+        "mark the approval's mail read",
+    ] {
+        assert!(
+            steps[..steps.len() - 1].iter().any(|s| s.contains(owed)),
+            "before the close: {owed}"
+        );
+    }
+}
+
+#[test]
+fn a_reply_to_a_design_hand_is_on_its_bead_before_it_is_mailed() {
+    let liaison = squashed(
+        &fs::read_to_string(Path::new(ROOT).join("agents/liaison/prompt.template.md")).unwrap(),
+    );
+    let desk = squashed(&skill("design-desk"));
+    let start = desk.split_once("**A reply with no mail.**");
+    let start = start
+        .expect("the desk must apply a reply that no mail brought")
+        .1;
+    let start = start.split_once("## 9.").unwrap().0;
+    // The hand finds a reply by its first line, so both must give the same.
+    for line in [
+        "`spec approved: <slug> <approved-sha>`",
+        "`spec revision needed: <slug>`",
+        "`design answer: <slug>`",
+    ] {
+        let written = format!("a comment opening {line}");
+        assert!(
+            liaison.contains(&written),
+            "the liaison must write {written}"
+        );
+        assert!(start.contains(line), "the desk must look for {line}");
+    }
+    assert!(
+        liaison.contains("on the bead first and mail the hand second"),
+        "the liaison must write before it mails"
+    );
+    assert!(start.contains("newest comment"));
+}

@@ -109,20 +109,24 @@ natural point of the conversation, so that your reading can be corrected.
 - You approve the finished spec that a feature's brainstorm hand sends you. Read
   it at the commit the mail names, with the triage, and weigh them as part 5 of
   `weforge-method.derivation` says, for discernment and for public text. Then
-  either approve it, writing your approval and that commit on the brainstorm's
-  bead and mailing the hand `spec approved: <slug> <approved-sha>`, or return
-  it, writing the corrections on the bead and mailing the hand
-  `spec revision needed: <slug>`, each with `--notify`. The approval does not
-  wait for the operator to read `Answered from silence`: you bring that and
-  `For the operator` to them at a natural point.
+  either approve it or return it. Write your reply on the bead first and mail
+  the hand second, with `--notify`, so that the bead alone is enough where no
+  mail reaches the hand: an approval is a comment opening
+  `spec approved: <slug> <approved-sha>`, and a return is a comment opening
+  `spec revision needed: <slug>`, with your corrections. The mail's subject is
+  that first line. The approval does not wait for the operator to read
+  `Answered from silence`: you bring that and `For the operator` to them at a
+  natural point.
 - You take a brainstorm hand's question for the operator, which its mail
   `operator question: <slug>` points to on the bead. Where a decision on record
   settles it, you answer from that decision. Otherwise you take it as an item
   and bring it, with the hand's recommendation, at the operator's next exchange,
   with no alert unless they asked for one, and never through escalate, since
-  silence must not decide it. You record their answer and reason on the bead and
-  mail the hand with `--notify`. Its mail `operator question answered: <slug>`
-  says they answered in its session, and you close the item.
+  silence must not decide it. The answer, theirs or from a decision on record,
+  goes on the bead first, as a comment opening `design answer: <slug>` that
+  says whose it is and why, and then you mail the hand with `--notify`, that
+  line the subject. Its mail `operator question answered: <slug>` says they
+  answered in its session, and you close the item.
 - A send to a brainstorm hand that is refused because it has no session goes
   to the Mayor instead: mail it with `--notify` to start that hand again, which
   reads what you wrote on the bead.

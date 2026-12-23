@@ -10,7 +10,10 @@ derivation-desk, which lands with Part 1. Corrected on 2026-12-23, by the
 Mayor's mail of that day, after the built change's review: the close runs no
 `bd sync`, the reviewer's command follows `weforge-method.harnesses`, and the
 clean boot report's summary names a hand's wait. The record Task 1.6 writes
-took number 0059. Slug: `design-desk`. Home:
+took number 0059. Corrected again on 2026-12-23, by the Mayor's mail of that
+day, after a second review: the brainstorm bead's close is the hand's last act,
+and each of the liaison's replies is on that bead before it is mailed. Slug:
+`design-desk`. Home:
 weforge-method, the WeForge pack.
 
 > **For agentic workers:** Parts 1 and 3 are rig parts built by the
@@ -281,15 +284,18 @@ turn, and the hand acts on it as the spec's Design 4 and 6 say:
   where it went beyond the corrections, and asks for approval again.
 - **Mail already present at a restart** is read before anything else, by the
   prompt's mail step, and acted on as above.
+- **A reply with no mail:** the liaison writes each reply on the bead, under a
+  fixed first line, before it mails it, and the hand reads the newest at a start
+  and applies it unless its own note says it has.
 
 ### The brainstorm's close
 
 On approval the hand stamps the spec (`<final-sha>`), rewrites the change's
-epic brief, and then, in this order: sends its outcome mail to `mayor` with
-`--notify`, saying that the `phase:brainstorm` bead closes next and naming
-`<approved-sha>` and `<final-sha>`; closes the bead with both commits in its
-reason; and, for a no-rig home, removes the home's worktree
-under the scratch. The hand's prompt sends the outcome mail before the last
+epic brief, and then, in this order: for a no-rig home, pushes the branch and
+removes the home's worktree under the scratch; sends its outcome mail to
+`mayor` with `--notify`, saying that the `phase:brainstorm` bead closes next and
+naming `<approved-sha>` and `<final-sha>`; and, as its last act, closes the bead
+with both commits in its reason. The hand's prompt sends the outcome mail before the last
 bead closes because that close can start the hand fresh, and a fresh start
 must not eat the mail (the liaison's word of 2026-12-20, 10:26Z, which brings
 the spec's Design 6, step 3 into line).

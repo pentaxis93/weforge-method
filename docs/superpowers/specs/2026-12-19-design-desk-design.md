@@ -18,7 +18,11 @@ question and the triage. Corrected on 2026-12-23, by the Mayor's mail of that
 day, after the built change's review: the close runs no `bd sync`, since the
 bridge publishes the store and proxied mode refuses the command; the reviewer's
 command follows `skills/harnesses`; and the clean start report's summary says
-that every hand's bead has a session or names its wait.
+that every hand's bead has a session or names its wait. Corrected again on
+2026-12-23, by the Mayor's mail of that day, after a second review: the close of
+the brainstorm's bead is the hand's last act, and each of the liaison's replies
+stands on that bead, under a fixed first line, before it is mailed, where the
+hand reads it at a start.
 
 Sources read at commits 8c38f373 (weforge-method, including
 `skills/derivation/SKILL.md`), f494d4c7 (weforge-commons), 21434796
@@ -731,9 +735,10 @@ no commit has to name its own hash.
    <date> at <approved-sha>` to the spec's `Status:` line and commits that one
    change (`<final-sha>`), rewrites the change's epic brief in the city's scope
    from the approved spec (home, ordered parts, completion condition, the
-   spec's path on its branch), closes the `phase:brainstorm` bead with `<final-sha>`
-   and `<approved-sha>` in its reason, and sends its outcome
-   mail to `mayor` with `--notify`, which opens planning.
+   spec's path on its branch), sends its outcome mail to `mayor` with
+   `--notify`, which opens planning, and, as its last act, closes the
+   `phase:brainstorm` bead with `<final-sha>` and `<approved-sha>` in its
+   reason.
 
 ### 7. The session record
 

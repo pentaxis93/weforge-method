@@ -261,15 +261,22 @@ where the question cannot be put so, stop and ask the Mayor.
 Every way back to you is mail with `--notify` that opens your turn, or the
 operator's own message:
 
-- **The answer through the liaison:** the liaison records it and its reason on
-  `<bead>` and mails you. Clear the wait, set `--status in_progress`, and go
-  on from the answer.
+- **The answer through the liaison:** the liaison writes it and its reason on
+  `<bead>`, in a comment opening `design answer: <slug>`, and then mails you.
+  Clear the wait, set `--status in_progress`, and go on from the answer.
 - **The answer in your session first:** record the decision and its reason on
   `<bead>`, clear the wait, and mail `liaison`
   (`operator question answered: <slug>`), so that it closes its item.
 - **Approval** and **revision** are in section 9.
 - **Mail already present at a restart** is read before anything else, and acted
   on the same way.
+- **A reply with no mail.** The liaison writes each reply on `<bead>` before it
+  mails it, and a send to a hand with no session is refused. So at every start
+  read the newest comment there that opens `spec approved: <slug>
+  <approved-sha>`, `spec revision needed: <slug>`, or `design answer: <slug>`.
+  Unless a later note of yours says you have applied it, apply it as one that
+  came by mail. Once you have applied a reply, however it reached you, say so
+  on `<bead>` in a note that names its first line.
 
 ## 9. Approval and the close
 
@@ -289,18 +296,23 @@ corrections, and ask for approval again.
 
 On `spec approved: <slug> <approved-sha>`, check the SHA against the commit
 you sent. Where they differ, put it back to the liaison and stamp nothing.
-Where they match, clear the wait and close the brainstorm in this order:
+Where they match, clear the wait and close the brainstorm in this order,
+taking each step only where it is not already done:
 
 1. Append `Approved by the liaison on <date> at <approved-sha>` to the spec's
    `Status:` line and commit that one change (`<final-sha>`).
 2. Rewrite the change's epic brief in the city's scope from the approved spec:
    home, ordered parts, completion condition, and the spec's path on its
    branch.
-3. Send your outcome mail to `mayor` with `--notify`, saying that the
+3. For a home no rig holds, push the branch to the home's forge and remove its
+   worktree under the scratch.
+4. Send your outcome mail to `mayor` with `--notify`, saying that the
    `phase:brainstorm` bead closes next and naming `<approved-sha>` and
-   `<final-sha>`. It goes before the close, which can start you fresh.
-4. Close `<bead>` with both commits in its reason.
-5. For a home no rig holds, remove its worktree under the scratch.
+   `<final-sha>`.
+5. Note on `<bead>` that you have applied the approval and sent that mail, and
+   mark the approval's mail read, where one woke you.
+6. Close `<bead>` with both commits in its reason. It is your last act: a close
+   can start you fresh, and whatever you still owed would then not be done.
 
 ## 10. The session record
 

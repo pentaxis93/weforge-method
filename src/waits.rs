@@ -3,11 +3,13 @@
 //!
 //! An open proposal waits. A merged one is closed with `weforge-close build`
 //! where a build made it, and mailed; a declined one is mailed. A proposal the
-//! patrol cannot read, an owner who cannot merge and a close that fails are
-//! each mailed once, for as long as the case holds. The mail always goes out
-//! before the write that would stop it, so that a run cut short is repeated by
-//! the next. The one thing kept outside the record is when each wait was last
-//! read, which orders the reading.
+//! patrol cannot read, an owner who cannot merge and a close that fails at
+//! three runs in a row are each mailed once, for as long as the case holds.
+//! The mail always goes out before the write that would stop it, so that a run
+//! cut short is repeated by the next. Outside the record the patrol keeps only
+//! when each wait was last read, which orders the reading, and how many runs
+//! in a row a close has failed; a lost file costs the order and delays that
+//! mail.
 //!
 //! Exit 0 done; 1 something failed, after every other wait was read; 2 no city.
 
@@ -17,6 +19,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::clock::Utc;
@@ -40,9 +43,20 @@ const LOCK_WAIT: Duration = Duration::from_secs(5);
 /// A shorter limit than [`BUDGET`], in seconds, for a city that sets one.
 const LIMIT: &str = "WEFORGE_WAKE_WAITS_SECONDS";
 const STATE: &str = "wake-waits.json";
+/// What a mail calls a feature whose slug cannot be read.
+const UNNAMED: &str = "an unnamed feature";
+/// How many runs in a row a close fails before it is mailed.
+const FAILED_RUNS: u32 = 3;
 
-/// When each wait was last read, by its bead.
-type Read = BTreeMap<String, String>;
+/// What the patrol keeps outside the records, each by the wait's bead.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Kept {
+    /// When the wait was last read.
+    read: BTreeMap<String, String>,
+    /// The runs in a row at which its close has failed.
+    failed: BTreeMap<String, u32>,
+}
 
 /// One wait as the stores list it.
 struct Waiting {
@@ -119,7 +133,7 @@ impl Patrol<'_> {
             return Ok(true);
         };
         let path = dir.join(STATE);
-        let mut read: Read = fs::read(&path)
+        let mut kept: Kept = fs::read(&path)
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default();
@@ -128,29 +142,34 @@ impl Patrol<'_> {
         })?;
         let (mut waits, mut whole) = self.list(&rigs)?;
         if whole {
-            read.retain(|id, _| waits.iter().any(|wait| &wait.id == id));
+            let listed = |id: &String| waits.iter().any(|wait| &wait.id == id);
+            kept.read.retain(|id, _| listed(id));
+            kept.failed.retain(|id, _| listed(id));
         }
-        waits.sort_by(|a, b| (read.get(&a.id), &a.id).cmp(&(read.get(&b.id), &b.id)));
+        waits.sort_by(|a, b| (kept.read.get(&a.id), &a.id).cmp(&(kept.read.get(&b.id), &b.id)));
         let mut owners = HashMap::new();
         for waiting in &waits {
             if !self.has(READ_ROOM) {
-                println!("stopped: the run's time is spent; the rest are read first next run");
+                println!("stopped: limit; the waits not reached are read first next run");
                 break;
             }
-            match self.turn(waiting, &rigs, &mut owners) {
+            match self.turn(waiting, &rigs, &mut owners, &mut kept.failed) {
                 Ok(Turn::Later) => continue,
-                Ok(Turn::Read) => {}
+                Ok(Turn::Read) => println!("read: {}", waiting.id),
                 Err(reason) => {
                     println!("failed: {}: {reason}", waiting.id);
                     whole = false;
                 }
             }
             let now = Utc::now(self.wake.env).map_err(|_| "cannot read the current UTC time")?;
-            read.insert(waiting.id.clone(), now.to_string());
+            kept.read.insert(waiting.id.clone(), now.to_string());
             let staged = path.with_extension("json.tmp");
-            fs::write(&staged, serde_json::to_vec(&read).expect("times serialize"))
-                .and_then(|()| fs::rename(&staged, &path))
-                .map_err(|error| format!("cannot save the patrol's state: {error}"))?;
+            fs::write(
+                &staged,
+                serde_json::to_vec(&kept).expect("the state serializes"),
+            )
+            .and_then(|()| fs::rename(&staged, &path))
+            .map_err(|error| format!("cannot save the patrol's state: {error}"))?;
         }
         Ok(whole)
     }
@@ -214,6 +233,7 @@ impl Patrol<'_> {
         waiting: &Waiting,
         rigs: &Value,
         owners: &mut HashMap<String, Option<String>>,
+        failed: &mut BTreeMap<String, u32>,
     ) -> Result<Turn, String> {
         let record = Record::read(&waiting.bead);
         let Some(proposal) = record.proposal.clone() else {
@@ -230,6 +250,7 @@ impl Patrol<'_> {
             proposal: &proposal,
             record: &record,
             reported: record.reported.clone(),
+            failed,
         };
         let repository = record.repository.as_deref().and_then(|path| path.to_str());
         let state = repository
@@ -282,6 +303,7 @@ impl Patrol<'_> {
                 if record.declined.is_none() {
                     at.tell(
                         "declined",
+                        "archived",
                         "Proposal declined",
                         "It was closed unmerged, and nothing is removed. Read what its owner wrote there: where that does not say what they want, hold the feature and ask for their word.",
                     )?;
@@ -310,6 +332,7 @@ struct At<'a> {
     record: &'a Record,
     /// The cases reported, as this run has left them.
     reported: Vec<String>,
+    failed: &'a mut BTreeMap<String, u32>,
 }
 
 impl At<'_> {
@@ -335,24 +358,32 @@ impl At<'_> {
             .collect();
         match labels[..] {
             [label] => label.to_string(),
-            _ => "an unnamed feature".into(),
+            _ => UNNAMED.into(),
         }
     }
 
-    /// Mail the Mayor of `case`, keyed by the proposal and the case, so that
-    /// a repeat is one mail while the first is open.
-    fn tell(&self, case: &str, headline: &str, rest: &str) -> Result<(), String> {
+    /// Mail the Mayor of `case`, keyed by the proposal, the case and `what` it
+    /// reports, so that a repeat is one mail while the first is open.
+    fn tell(&self, case: &str, what: &str, headline: &str, rest: &str) -> Result<(), String> {
         let wake = &self.patrol.wake;
         let slug = self.slug();
         let rig = &self.waiting.rig;
-        let key = wake.sweep_key(&format!("wait-{case}"), self.proposal)?;
+        let identity = format!("{}\n{case}\n{what}", self.proposal);
+        let key = wake.sweep_key(&format!("waits.{case}"), &identity)?;
         let subject = format!("{headline}: {slug} in {rig}");
+        let mut list = workflow::bd(self.waiting.store.as_deref()).join(" ");
+        list.push_str(" list --all");
+        match slug.as_str() {
+            UNNAMED => list.push_str(&format!(" --has-metadata-key {}", wait::PROPOSAL)),
+            slug => list.push_str(&format!(" --label {slug}")),
+        }
         let body = format!(
-            "The proposal of {slug} in {rig}, {}, waits for its owner.\n{rest}",
-            self.proposal
+            "This is the proposal of {slug} in {rig}, {}.\n{rest}\nRead gc --city {} {list}.",
+            self.proposal,
+            wake.city.display()
         );
         let sent = wake.send(MAYOR, &key, &subject, &body)?;
-        let label = format!("wait-{case} {slug}");
+        let label = format!("waits {case} {slug}");
         wake.follow(&sent, &label)?;
         println!("mailed: {label}");
         Ok(())
@@ -367,7 +398,15 @@ impl At<'_> {
             .collect();
         let mut full = workflow::bd(self.waiting.store.as_deref());
         full.extend(args.iter().map(String::as_str));
-        self.patrol.wake.gc(&full).map(drop)
+        self.patrol.wake.gc(&full)?;
+        let id = &self.waiting.id;
+        for (key, _) in set {
+            println!("recorded: {id} {key}");
+        }
+        for key in unset {
+            println!("removed: {id} {key}");
+        }
+        Ok(())
     }
 
     fn holds(&self, case: &str) -> bool {
@@ -381,7 +420,7 @@ impl At<'_> {
         if self.holds(case) {
             return Ok(());
         }
-        self.tell(case, headline, rest)?;
+        self.tell(case, "", headline, rest)?;
         self.reported.push(format!("{case}@{}", self.patrol.now()?));
         self.update(&[(wait::REPORTED, self.reported.join(" "))], &[])
     }
@@ -434,8 +473,10 @@ impl At<'_> {
         let close = patrol.wake.call("weforge-close", &args, None, bound);
         let part = patrol.wake.show(&self.waiting.id, self.rigs)?;
         if part["status"] == "closed" {
+            println!("closed: {}", self.waiting.id);
             self.tell(
                 "merged",
+                commit,
                 "Merged by its owner",
                 "Its owner merged it, and the part is closed. Close what the merge completes and sling what is next.",
             )?;
@@ -451,10 +492,12 @@ impl At<'_> {
                         .iter()
                         .any(|verb| line.strip_prefix(verb) == Some(marked.as_str()))
                 });
+                self.failed.remove(&self.waiting.id);
                 self.clear("close-failed")?;
                 if left_open {
                     self.tell(
-                        "unsettled",
+                        "merged-unsettled",
+                        commit,
                         "Merged with work left out",
                         "Its owner merged it, and a round's work is not in the merge, so the part stays open. Settle that work, then remove the wait's record.",
                     )?;
@@ -463,11 +506,15 @@ impl At<'_> {
             }
             Err(reason) => {
                 println!("failed: close of {}: {reason}", self.waiting.id);
-                self.report(
-                    "close-failed",
-                    "Close failed at an owner's merge",
-                    "Its owner merged it, and gc weforge-method close build fails. The patrol runs it again every run; read why on the wake-waits order's output.",
-                )?;
+                let runs = self.failed.entry(self.waiting.id.clone()).or_default();
+                *runs = runs.saturating_add(1);
+                if *runs >= FAILED_RUNS {
+                    self.report(
+                        "close-failed",
+                        "Close failed at an owner's merge",
+                        "Its owner merged it, and gc weforge-method close build has failed at three runs in a row. The patrol runs it again every run; read why on the wake-waits order's output.",
+                    )?;
+                }
             }
         }
         Ok(Turn::Read)

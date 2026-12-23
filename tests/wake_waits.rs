@@ -243,14 +243,37 @@ fn a_failed_close_is_retried_and_not_mailed_unsettled() {
         "recorded: part wm-part weforge.close.merged_commit\n",
         1,
     );
+    // Twice it is retried with nothing said; the third failure is mailed.
+    for _ in 0..2 {
+        let calls = p.run(0);
+        assert!(calls.iter().any(|call| call.starts_with("close ")));
+        assert!(
+            mails(&calls).is_empty() && writes(&calls).is_empty(),
+            "{calls:?}"
+        );
+    }
     let calls = p.run(0);
     mailed(&calls, "Close failed at an owner's merge");
+    at(&calls, "--set-metadata weforge.wait.reported=close-failed@");
     assert!(
         !calls
             .iter()
             .any(|call| call.contains("weforge.wait.merged"))
     );
-    assert!(calls.iter().any(|call| call.starts_with("close ")));
+}
+
+#[test]
+fn a_close_that_succeeds_starts_the_count_again() {
+    let p = Patrol::new();
+    p.built(&[]);
+    p.state("merged");
+    p.close("open", "", 1);
+    p.run(0);
+    p.run(0);
+    p.close("open", "", 0);
+    p.run(0);
+    p.close("open", "", 1);
+    assert!(mails(&p.run(0)).is_empty());
 }
 
 #[test]
@@ -261,12 +284,14 @@ fn a_close_that_keeps_failing_is_mailed_once() {
     p.state("merged");
     p.close("open", "", 1);
     p.file("after", fs::read_to_string(p.d.join("part")).unwrap());
-    let calls = p.run(0);
-    assert!(calls.iter().any(|call| call.starts_with("close ")));
-    assert!(
-        mails(&calls).is_empty() && writes(&calls).is_empty(),
-        "{calls:?}"
-    );
+    for _ in 0..3 {
+        let calls = p.run(0);
+        assert!(calls.iter().any(|call| call.starts_with("close ")));
+        assert!(
+            mails(&calls).is_empty() && writes(&calls).is_empty(),
+            "{calls:?}"
+        );
+    }
 }
 
 #[test]
@@ -424,9 +449,8 @@ fn the_least_recently_read_goes_first_and_the_limit_stops_the_run() {
             .output()
             .unwrap();
         assert!(output.status.success(), "{output:?}");
-        let times: serde_json::Map<String, Value> =
-            serde_json::from_slice(&fs::read(&state).unwrap()).unwrap();
-        times.keys().cloned().collect()
+        let kept: Value = serde_json::from_slice(&fs::read(&state).unwrap()).unwrap();
+        kept["read"].as_object().unwrap().keys().cloned().collect()
     };
     assert_eq!(read(), ["wm-part"]);
     assert_eq!(read(), ["wm-part", "wm-second"]);
@@ -452,9 +476,14 @@ fn no_mail_carries_a_store_id() {
         p.state(status);
         p.owner(merge);
         p.close("open", "", 1);
-        let calls = p.run(0);
+        // A failed close is mailed at its third run.
+        let calls: Vec<String> = (0..3).flat_map(|_| p.run(0)).collect();
         let mail = mails(&calls)[0];
         assert!(!mail.contains("wm-"), "{mail}");
+        assert!(
+            mail.contains(" bd --rig weforge-method list --all --label a-feature."),
+            "{mail}"
+        );
     }
 }
 

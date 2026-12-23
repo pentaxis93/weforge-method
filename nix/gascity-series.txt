@@ -5,5 +5,4 @@ antigravity-skills
 antigravity-session
 ready-blockers
 orders-lane
-retention-batch
 demand-reads

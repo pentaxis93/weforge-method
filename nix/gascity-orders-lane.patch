@@ -20,10 +20,16 @@ upstream's order of publication before staging. Upstream's test of the
 superseded reload has no target here and is dropped, as are its edits to
 config.go's comment on max_dispatches_per_tick, the generated schema, the
 documentation and the Bazel files.
+
+The lane runs the retention watchdog beside a reload, which upstream's
+form lets check one config's backups and then prune through the handles a
+newer config published. The watchdog now takes the config and the store
+handles together, under the lock they are published under, so the backup
+check, the sweep's scopes and the handles agree.
 ---
- cmd/gc/api_state.go                        |   6 +-
- cmd/gc/city_runtime.go                     | 287 ++++++---
- cmd/gc/city_runtime_test.go                | 124 +---
+ cmd/gc/api_state.go                        |  15 +-
+ cmd/gc/city_runtime.go                     | 326 ++++++----
+ cmd/gc/city_runtime_test.go                | 173 +++---
  cmd/gc/class_store.go                      |   7 +-
  cmd/gc/fs_pressure.go                      |  11 +-
  cmd/gc/fs_pressure_test.go                 |  11 +-
@@ -35,17 +41,40 @@ documentation and the Bazel files.
  cmd/gc/orders_lane_fs_pressure_test.go     | 135 ++++
  cmd/gc/orders_lane_test.go                 | 686 +++++++++++++++++++++
  cmd/gc/route_recovery_lane_test.go         |  62 ++
- 14 files changed, 1790 insertions(+), 221 deletions(-)
+ 14 files changed, 1885 insertions(+), 223 deletions(-)
  create mode 100644 cmd/gc/orders_lane.go
  create mode 100644 cmd/gc/orders_lane_cadence_test.go
  create mode 100644 cmd/gc/orders_lane_fs_pressure_test.go
  create mode 100644 cmd/gc/orders_lane_test.go
 
 diff --git a/cmd/gc/api_state.go b/cmd/gc/api_state.go
-index ead4f93df4878f38a6149789007bc8e16bb40a78..dc91391d7029840f2a535fc15cdfcbe960cc0658 100644
+index ead4f93df4878f38a6149789007bc8e16bb40a78..0f2842ec89f48a68520874d46817753d8e66b113 100644
 --- a/cmd/gc/api_state.go
 +++ b/cmd/gc/api_state.go
-@@ -3017,9 +3017,9 @@ func (cs *controllerState) ServiceRegistry() workspacesvc.Registry {
+@@ -8,6 +8,7 @@ import (
+ 	"fmt"
+ 	"io"
+ 	"log"
++	"maps"
+ 	"net/url"
+ 	"os"
+ 	"path/filepath"
+@@ -1636,6 +1637,14 @@ func (cs *controllerState) CityBeadStore() beads.Store {
+ 	return cs.cityBeadStore
+ }
+ 
++// storeSnapshot returns the config with the city and rig store handles
++// published with it, read under one lock. A reload swaps them together.
++func (cs *controllerState) storeSnapshot() (*config.City, beads.Store, map[string]beads.Store) {
++	cs.mu.RLock()
++	defer cs.mu.RUnlock()
++	return cs.cfg, cs.cityBeadStore, maps.Clone(cs.beadStores)
++}
++
+ // ScopedStoreLike implements api.State. See the interface doc comment for
+ // the contract; scopedStoreLike (cmd/gc/scoped_store.go) does the actual
+ // unwrap-and-rebuild work, reusing the same credential/env resolution as
+@@ -3017,9 +3026,9 @@ func (cs *controllerState) ServiceRegistry() workspacesvc.Registry {
  //
  // The adapter builds a fresh, detached memoryOrderDispatcher per delivery from the
  // CURRENT cfg (read under the hot-reload lock) so a webhook dispatch reflects a
@@ -59,7 +88,7 @@ index ead4f93df4878f38a6149789007bc8e16bb40a78..dc91391d7029840f2a535fc15cdfcbe9
  // writes the tracking bead, and launches dispatchOne — so a per-delivery instance
  // is byte-equivalent to a long-lived one, and the order's own timeout bounds the
 diff --git a/cmd/gc/city_runtime.go b/cmd/gc/city_runtime.go
-index f89b7e2fe7ef504dd043edb6b465a7c03693874c..8073f22236d881a759e2727427a5027b2fd344f6 100644
+index f89b7e2fe7ef504dd043edb6b465a7c03693874c..2535e5915d4437259c4e24659c3bd99500654537 100644
 --- a/cmd/gc/city_runtime.go
 +++ b/cmd/gc/city_runtime.go
 @@ -24,7 +24,6 @@ import (
@@ -96,7 +125,7 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..8073f22236d881a759e2727427a5027b
  	orderSweepWatchdogLast             time.Time
  	orderTrackingRetentionWatchdogLast time.Time
  	nudgeMailSweepWatchdogLast         time.Time
-@@ -161,6 +179,11 @@ type CityRuntime struct {
+@@ -161,8 +179,16 @@ type CityRuntime struct {
  	poolDeathHandlers map[string]poolDeathInfo
  	suspendedNames    map[string]bool
  
@@ -107,8 +136,13 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..8073f22236d881a759e2727427a5027b
 +	// controller goroutine writes them.
  	standaloneCityStore beads.Store // non-nil when API disabled; for chat auto-suspend
  	standaloneRigStores map[string]beads.Store
++	// standaloneStoresCfg is the config the two handles above were published
++	// with.
++	standaloneStoresCfg *config.City
  
-@@ -537,12 +560,13 @@ func (cr *CityRuntime) run(ctx context.Context) {
+ 	// storageRoutes is the opened non-work storage binding this process
+ 	// resolved once at boot, or nil for every city that authors no [storage]
+@@ -537,12 +563,13 @@ func (cr *CityRuntime) run(ctx context.Context) {
  	// Open standalone city bead store when controllerState is unavailable.
  	// When controllerState is present, it manages the cached city store.
  	if cr.cs == nil && cityRoot != "" {
@@ -120,11 +154,11 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..8073f22236d881a759e2727427a5027b
 +			cityStore = store
  		}
 -		cr.standaloneRigStores = buildStandaloneRigStores(cr.cfg, cr.cityPath, cr.stderr)
-+		cr.setStandaloneStores(cityStore, buildStandaloneRigStores(cr.cfg, cr.cityPath, cr.stderr))
++		cr.setStandaloneStores(cr.cfg, cityStore, buildStandaloneRigStores(cr.cfg, cr.cityPath, cr.stderr))
  	}
  
  	// Record bead store health metric.
-@@ -668,6 +692,18 @@ func (cr *CityRuntime) run(ctx context.Context) {
+@@ -668,6 +695,18 @@ func (cr *CityRuntime) run(ctx context.Context) {
  	if ctx.Err() != nil {
  		return
  	}
@@ -143,7 +177,7 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..8073f22236d881a759e2727427a5027b
  
  	// Recover ready work whose canonical pool route was lost or never written
  	// (gc.run_target set, gc.routed_to empty) before session reconciliation, so a
-@@ -1205,10 +1241,10 @@ func (cr *CityRuntime) tick(
+@@ -1205,10 +1244,10 @@ func (cr *CityRuntime) tick(
  			// #3206 defense-in-depth: a manual reload's reply is already final
  			// here unless soft-reload acceptance will amend it from
  			// post-reconcile state. For every other manual reload, send the
@@ -158,7 +192,7 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..8073f22236d881a759e2727427a5027b
  			// completeManualReload() is idempotent, so soft Applied/NoChange
  			// reloads still reply after applySoftReloadAcceptance. This
  			// condition is the exact negation of the soft-acceptance guard
-@@ -1246,16 +1282,26 @@ func (cr *CityRuntime) tick(
+@@ -1246,16 +1285,26 @@ func (cr *CityRuntime) tick(
  		return
  	}
  
@@ -194,7 +228,7 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..8073f22236d881a759e2727427a5027b
  
  	// Re-route ready work whose canonical pool route was lost or never written
  	// (gc.run_target set, gc.routed_to empty), so the autoscaler — which keys on
-@@ -1512,34 +1558,35 @@ func (cr *CityRuntime) tick(
+@@ -1512,34 +1561,35 @@ func (cr *CityRuntime) tick(
  	tickCompleted = true
  }
  
@@ -252,7 +286,7 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..8073f22236d881a759e2727427a5027b
  	}
  }
  
-@@ -1559,28 +1606,27 @@ func (cr *CityRuntime) replaceOrderDispatcher(next orderDispatcher) {
+@@ -1559,28 +1609,27 @@ func (cr *CityRuntime) replaceOrderDispatcher(next orderDispatcher) {
  	cr.od = next
  }
  
@@ -292,7 +326,7 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..8073f22236d881a759e2727427a5027b
  	if summary != "unchanged" {
  		fmt.Fprintf(cr.stderr, "%s: orders reloaded: %s\n", cr.logPrefix, summary) //nolint:errcheck // best-effort stderr
  	}
-@@ -1633,13 +1679,16 @@ func orderSetChangeSummary(oldOrders, newOrders []orders.Order) string {
+@@ -1633,13 +1682,16 @@ func orderSetChangeSummary(oldOrders, newOrders []orders.Order) string {
  	return strings.Join(parts, "; ")
  }
  
@@ -311,19 +345,24 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..8073f22236d881a759e2727427a5027b
  	defer closeOpened()
  	if len(stores) == 0 {
  		if storeErr != nil && cr.stderr != nil {
-@@ -1686,8 +1735,9 @@ func bulkDeleteMaxAge(_ *config.City) time.Duration {
+@@ -1686,18 +1738,22 @@ func bulkDeleteMaxAge(_ *config.City) time.Duration {
  // runOrderTrackingRetentionWatchdog deletes closed order-tracking beads that
  // are past their TTL (defaulting to 7d) and beyond the retain-10 floor, at
  // most once every orderTrackingRetentionWatchdogInterval. It deletes at most
 -// orderTrackingRetentionWatchdogDeleteBudget beads per invocation.
 -func (cr *CityRuntime) runOrderTrackingRetentionWatchdog(now time.Time) {
 +// orderTrackingRetentionWatchdogDeleteBudget beads per invocation. The orders
-+// lane runs it with its pass's config snapshot.
++// lane runs it with its pass's config snapshot, and it prunes by the config
++// its store handles were published with: the backup check, the sweep scopes
++// and the handles then agree across a reload.
 +func (cr *CityRuntime) runOrderTrackingRetentionWatchdog(cfg *config.City, now time.Time) {
  	if !cr.orderTrackingRetentionWatchdogLast.IsZero() &&
  		now.Sub(cr.orderTrackingRetentionWatchdogLast) < orderTrackingRetentionWatchdogInterval {
  		return
-@@ -1697,7 +1747,7 @@ func (cr *CityRuntime) runOrderTrackingRetentionWatchdog(now time.Time) {
+ 	}
+ 	cr.orderTrackingRetentionWatchdogLast = now
++	cfg, cityStore, rigStores := cr.configWithStores(cfg)
+ 
  	// The cityPath guard is a test affordance: real controllers always set it,
  	// so the backup-age check below always runs in production.
  	if cr.cityPath != "" {
@@ -332,16 +371,16 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..8073f22236d881a759e2727427a5027b
  			if cr.stderr != nil {
  				fmt.Fprintf(cr.stderr, "%s: order-tracking retention watchdog: skipping bulk delete — %s\n", cr.logPrefix, reason) //nolint:errcheck // best-effort stderr
  			}
-@@ -1705,7 +1755,7 @@ func (cr *CityRuntime) runOrderTrackingRetentionWatchdog(now time.Time) {
+@@ -1705,7 +1761,7 @@ func (cr *CityRuntime) runOrderTrackingRetentionWatchdog(now time.Time) {
  		}
  	}
  
 -	stores, _, closeOpened, storeErr := cr.orderTrackingSweepStores()
-+	stores, _, closeOpened, storeErr := cr.orderTrackingSweepStores(cfg)
++	stores, _, closeOpened, storeErr := cr.orderTrackingSweepStoresOn(cfg, cityStore, rigStores)
  	defer closeOpened()
  	if len(stores) == 0 {
  		if storeErr != nil && cr.stderr != nil {
-@@ -1714,7 +1764,7 @@ func (cr *CityRuntime) runOrderTrackingRetentionWatchdog(now time.Time) {
+@@ -1714,7 +1770,7 @@ func (cr *CityRuntime) runOrderTrackingRetentionWatchdog(now time.Time) {
  		return
  	}
  
@@ -350,7 +389,7 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..8073f22236d881a759e2727427a5027b
  	deleted, sweepErr := sweepClosedOrderTrackingRetentionAcrossStoresBounded(
  		stores, now, policy, nil, orderTrackingRetentionWatchdogDeleteBudget)
  	if err := errors.Join(storeErr, sweepErr); err != nil && cr.stderr != nil {
-@@ -1777,17 +1827,22 @@ func warnIfClosedOrderTrackingBacklogLarge(stores []beads.Store, stderr io.Write
+@@ -1777,17 +1833,22 @@ func warnIfClosedOrderTrackingBacklogLarge(stores []beads.Store, stderr io.Write
  	fmt.Fprintf(stderr, "gc start: %s closed order-tracking beads detected — retention watchdog will prune automatically (7d TTL default; configure: [beads.policies.order_tracking].delete_after_close). For immediate cleanup: gc order sweep-tracking\n", countStr) //nolint:errcheck // best-effort stderr
  }
  
@@ -378,7 +417,7 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..8073f22236d881a759e2727427a5027b
  	if nudgeStore.Store == nil || mailStore.Store == nil {
  		return
  	}
-@@ -1804,7 +1859,7 @@ func (cr *CityRuntime) runNudgeMailSweepWatchdog(now time.Time) {
+@@ -1804,7 +1865,7 @@ func (cr *CityRuntime) runNudgeMailSweepWatchdog(now time.Time) {
  	}
  	statePtr := &nudgeState
  
@@ -387,18 +426,32 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..8073f22236d881a759e2727427a5027b
  	result, sweepErr := sweepStaleNudgeMail(nudgeStore, mailStore, statePtr, now, nudgeMailSweepDefaultNudgeTTL, mailTTL, nudgeMailSweepWatchdogCloseBudget)
  	if sweepErr != nil && cr.stderr != nil {
  		fmt.Fprintf(cr.stderr, "%s: nudge-mail-sweep watchdog: %v\n", cr.logPrefix, sweepErr) //nolint:errcheck // best-effort stderr
-@@ -1815,8 +1870,8 @@ func (cr *CityRuntime) runNudgeMailSweepWatchdog(now time.Time) {
+@@ -1815,15 +1876,20 @@ func (cr *CityRuntime) runNudgeMailSweepWatchdog(now time.Time) {
  	}
  }
  
 -func (cr *CityRuntime) orderTrackingSweepStores() ([]beads.Store, []orderTrackingSweepTarget, func(), error) { //nolint:unparam // targets slice returned for callers that need sweep scope metadata; current call sites discard it
 -	targets := orderTrackingSweepTargetsForConfig(cr.cityPath, cr.cfg)
+-	rigStores := cr.rigBeadStores()
 +func (cr *CityRuntime) orderTrackingSweepStores(cfg *config.City) ([]beads.Store, []orderTrackingSweepTarget, func(), error) { //nolint:unparam // targets slice returned for callers that need sweep scope metadata; current call sites discard it
++	return cr.orderTrackingSweepStoresOn(cfg, cr.cityBeadStore(), cr.rigBeadStores())
++}
++
++// orderTrackingSweepStoresOn is orderTrackingSweepStores over the handles the
++// caller already holds. A scope with no handle is opened from cfg.
++func (cr *CityRuntime) orderTrackingSweepStoresOn(cfg *config.City, cityStore beads.Store, rigStores map[string]beads.Store) ([]beads.Store, []orderTrackingSweepTarget, func(), error) { //nolint:unparam // as above
 +	targets := orderTrackingSweepTargetsForConfig(cr.cityPath, cfg)
- 	rigStores := cr.rigBeadStores()
  	var freshlyOpened []beads.Store
  	stores, err := orderTrackingSweepStoresFromTargets(targets, func(sweepTarget orderTrackingSweepTarget) (beads.Store, error) {
-@@ -1843,7 +1898,7 @@ func (cr *CityRuntime) orderTrackingSweepStores() ([]beads.Store, []orderTrackin
+ 		var store beads.Store
+ 		switch sweepTarget.target.ScopeKind {
+ 		case "city":
+-			store = cr.cityBeadStore()
++			store = cityStore
+ 		case "rig":
+ 			store = rigStores[sweepTarget.target.RigName]
+ 		}
+@@ -1843,7 +1909,7 @@ func (cr *CityRuntime) orderTrackingSweepStores() ([]beads.Store, []orderTrackin
  	// no watchdog able to see it. The binding comes from the routes this process
  	// opened at boot, never a second resolution, so nothing here is closed by
  	// closeOpened — the runtime owns that handle for its whole life.
@@ -407,7 +460,7 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..8073f22236d881a759e2727427a5027b
  	closeOpened := func() {
  		for _, s := range freshlyOpened {
  			_ = closeBeadStoreHandle(s) //nolint:errcheck // best-effort
-@@ -2250,31 +2305,6 @@ func (cr *CityRuntime) reloadConfigTraced(
+@@ -2250,31 +2316,6 @@ func (cr *CityRuntime) reloadConfigTraced(
  
  	cr.wg = newWispGCForConfig(nextCfg)
  
@@ -439,7 +492,7 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..8073f22236d881a759e2727427a5027b
  	cr.serviceStateMu.Lock()
  	cr.cfg = nextCfg
  	cr.sp = nextSp
-@@ -2292,6 +2322,31 @@ func (cr *CityRuntime) reloadConfigTraced(
+@@ -2292,6 +2333,31 @@ func (cr *CityRuntime) reloadConfigTraced(
  	if cr.cs != nil {
  		cr.cs.updateFromRuntime(nextCfg, nextSp, result.Revision)
  	}
@@ -471,7 +524,7 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..8073f22236d881a759e2727427a5027b
  	if cr.svc != nil {
  		if err := cr.svc.Reload(); err != nil {
  			appendWarning(fmt.Sprintf("service reload: %v", err))
-@@ -2301,14 +2356,16 @@ func (cr *CityRuntime) reloadConfigTraced(
+@@ -2301,14 +2367,16 @@ func (cr *CityRuntime) reloadConfigTraced(
  	if cr.cs == nil {
  		// Refresh standalone city store for auto-suspend.
  		// Also recovers from nil → non-nil when bd becomes available after startup.
@@ -487,11 +540,11 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..8073f22236d881a759e2727427a5027b
 +			cityStore = s
  		}
 -		cr.standaloneRigStores = buildStandaloneRigStores(nextCfg, cr.cityPath, cr.stderr)
-+		cr.setStandaloneStores(cityStore, buildStandaloneRigStores(nextCfg, cr.cityPath, cr.stderr))
++		cr.setStandaloneStores(nextCfg, cityStore, buildStandaloneRigStores(nextCfg, cr.cityPath, cr.stderr))
  	}
  
  	// Rebuild convergence scopes against the reloaded config so rigs added,
-@@ -3552,6 +3609,8 @@ func (cr *CityRuntime) controlDispatcherTick(ctx context.Context) {
+@@ -3552,6 +3620,8 @@ func (cr *CityRuntime) controlDispatcherTick(ctx context.Context) {
  }
  
  func (cr *CityRuntime) ensureManagedDoltPublishedForTick() {
@@ -500,7 +553,7 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..8073f22236d881a759e2727427a5027b
  	healthFn := cr.managedDoltHealth
  	if healthFn == nil {
  		healthFn = healthBeadsProvider
-@@ -3629,6 +3688,8 @@ func (cr *CityRuntime) cityBeadStore() beads.Store {
+@@ -3629,6 +3699,8 @@ func (cr *CityRuntime) cityBeadStore() beads.Store {
  	if cr.cs != nil {
  		return cr.cs.CityBeadStore()
  	}
@@ -509,7 +562,7 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..8073f22236d881a759e2727427a5027b
  	return cr.standaloneCityStore
  }
  
-@@ -3638,9 +3699,23 @@ func (cr *CityRuntime) rigBeadStores() map[string]beads.Store {
+@@ -3638,9 +3710,47 @@ func (cr *CityRuntime) rigBeadStores() map[string]beads.Store {
  		delete(stores, cr.cityName)
  		return stores
  	}
@@ -523,17 +576,41 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..8073f22236d881a759e2727427a5027b
 +// recovery, completions, detached orphans) read them off the controller
 +// goroutine, so an unlocked swap on reload would race those reads. The rig
 +// map is replaced whole, never mutated in place.
-+func (cr *CityRuntime) setStandaloneStores(city beads.Store, rigs map[string]beads.Store) {
++func (cr *CityRuntime) setStandaloneStores(cfg *config.City, city beads.Store, rigs map[string]beads.Store) {
 +	cr.serviceStateMu.Lock()
++	cr.standaloneStoresCfg = cfg
 +	cr.standaloneCityStore = city
 +	cr.standaloneRigStores = rigs
 +	cr.serviceStateMu.Unlock()
 +}
 +
++// configWithStores returns the store handles together with the config they
++// were published with, or cfg where no config was published with them. A pass
++// on the orders lane holds a config snapshot that a reload can outrun, so
++// work that checks something about a config's scopes and then deletes through
++// a handle must take both from here.
++func (cr *CityRuntime) configWithStores(cfg *config.City) (*config.City, beads.Store, map[string]beads.Store) {
++	var published *config.City
++	var city beads.Store
++	var rigs map[string]beads.Store
++	if cr.cs != nil {
++		published, city, rigs = cr.cs.storeSnapshot()
++		delete(rigs, cr.cityName)
++	} else {
++		cr.serviceStateMu.RLock()
++		published, city, rigs = cr.standaloneStoresCfg, cr.standaloneCityStore, cr.standaloneRigStores
++		cr.serviceStateMu.RUnlock()
++	}
++	if published != nil {
++		cfg = published
++	}
++	return cfg, city, rigs
++}
++
  func (cr *CityRuntime) loadSessionBeadSnapshot() *sessionBeadSnapshot {
  	sessionBeads, _ := cr.loadSessionBeadSnapshotWithPartial()
  	return sessionBeads
-@@ -4187,14 +4262,24 @@ func (cr *CityRuntime) shutdown() {
+@@ -4187,14 +4297,24 @@ func (cr *CityRuntime) shutdown() {
  		if cr.forceStopRequested() {
  			gracefulTimeout = 0
  		}
@@ -566,7 +643,7 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..8073f22236d881a759e2727427a5027b
  		running, listErr := cr.sp.ListRunning("")
  		if listErr != nil {
 diff --git a/cmd/gc/city_runtime_test.go b/cmd/gc/city_runtime_test.go
-index 456e2d055cd6896bc2f1dbd6ea3560cd03fd55da..16b969acda0b1e9c672bf595d31bbd3929c3f4e1 100644
+index 456e2d055cd6896bc2f1dbd6ea3560cd03fd55da..8b3bde267b65d98b903e2764f349752ef0e29fa9 100644
 --- a/cmd/gc/city_runtime_test.go
 +++ b/cmd/gc/city_runtime_test.go
 @@ -1118,8 +1118,12 @@ func TestCityRuntimeTickPreflightsManagedDoltBeforeSessionSnapshot(t *testing.T)
@@ -845,6 +922,62 @@ index 456e2d055cd6896bc2f1dbd6ea3560cd03fd55da..16b969acda0b1e9c672bf595d31bbd39
  
  	if got := stderrBuf.String(); strings.Contains(got, "skipping bulk delete") {
  		t.Fatalf("stderr = %q, want no skip with a fresh backup", got)
+@@ -7484,6 +7414,55 @@ func TestOrderTrackingRetentionWatchdog_PrunesWhenBackupFresh(t *testing.T) {
+ 	}
+ }
+ 
++// A reload between the lane's config snapshot and the watchdog's store lookup
++// can point a rig's name at another store. The backup that counts is that
++// store's.
++func TestOrderTrackingRetentionWatchdog_ChecksTheBackupOfTheStoresItPrunes(t *testing.T) {
++	for _, withState := range []bool{true, false} {
++		t.Run(fmt.Sprintf("controllerState=%v", withState), func(t *testing.T) {
++			now := time.Date(2026, 6, 7, 12, 0, 0, 0, time.UTC)
++			cr, rigStore, stderrBuf := seedRetentionWatchdogCity(t, now, time.Hour)
++			cr.standaloneCityStore = nil
++
++			rigAt := func(backupAge time.Duration) *config.City {
++				dir := t.TempDir()
++				backupDir := filepath.Join(dir, ".beads", "backup")
++				if err := os.MkdirAll(backupDir, 0o755); err != nil {
++					t.Fatalf("MkdirAll(%s): %v", backupDir, err)
++				}
++				state := fmt.Sprintf(`{"timestamp":%q}`, now.Add(-backupAge).Format(time.RFC3339))
++				if err := os.WriteFile(filepath.Join(backupDir, "backup_state.json"), []byte(state), 0o644); err != nil {
++					t.Fatalf("write backup_state.json: %v", err)
++				}
++				return &config.City{
++					Workspace: config.Workspace{Name: "test-city"},
++					Rigs:      []config.Rig{{Name: "work", Path: dir}},
++				}
++			}
++			before := rigAt(time.Hour)
++			after := rigAt(48 * time.Hour)
++			rigs := map[string]beads.Store{"work": rigStore}
++			cityStore := beads.NewMemStore()
++			if withState {
++				cr.cs = &controllerState{cfg: after, cityName: cr.cityName, cityBeadStore: cityStore, beadStores: rigs}
++			} else {
++				cr.setStandaloneStores(after, cityStore, rigs)
++			}
++
++			cr.runOrderTrackingRetentionWatchdog(before, now)
++
++			for _, id := range []string{"guard-00", "guard-01"} {
++				if _, err := rigStore.Get(id); err != nil {
++					t.Fatalf("%s was pruned on another store's backup: %v", id, err)
++				}
++			}
++			if got := stderrBuf.String(); !strings.Contains(got, "skipping bulk delete") {
++				t.Fatalf("stderr = %q, want 'skipping bulk delete'", got)
++			}
++		})
++	}
++}
++
+ func TestWarnIfClosedOrderTrackingBacklogLarge_SilentAtThreshold(t *testing.T) {
+ 	// 100 closed beads: at the threshold, no warning (fires only when > 100).
+ 	seed := make([]beads.Bead, 100)
 diff --git a/cmd/gc/class_store.go b/cmd/gc/class_store.go
 index 72abab1e27cc4c2e3079467e2a9f63a25c84c47a..948dcdccdc4bb53784857662b94c3be30bfaa074 100644
 --- a/cmd/gc/class_store.go

@@ -11,9 +11,11 @@ each bd ready read then ran bd show for the closed blockers of its rows.
 The fingerprint's legs and the default scale demand's store groups are now
 read side by side; the fingerprint still hashes them in plan order. The
 reads of one demand snapshot share a memo of the closed blockers' work
-outcomes (ReadyQuery.Blockers), so each is looked up once. The memo ends
-with the load, so the next tick reads every blocker again and a changed
-outcome is seen then. Open and missing blockers are never kept.
+outcomes (ReadyQuery.Blockers). Only an outcome that removes no row is
+kept. A blocker closed as blocked is looked up on every read, as is an open
+or missing one, so the memo can keep a row one load longer and never removes
+one: a pool worker drained for one read without its row is not spared when
+the row returns. The memo ends with the load.
 ---
  cmd/gc/blocker_memo.go              |  52 +++++++
  cmd/gc/build_desired_state.go       |  18 ++-
@@ -21,10 +23,10 @@ outcome is seen then. Open and missing blockers are never kept.
  cmd/gc/demand_reads.go              |  40 ++++++
  cmd/gc/demand_reads_test.go         | 201 ++++++++++++++++++++++++++++
  internal/beads/bdstore.go           |  40 +++++-
- internal/beads/blocker_memo.go      |  53 ++++++++
- internal/beads/blocker_memo_test.go | 148 ++++++++++++++++++++
+ internal/beads/blocker_memo.go      |  61 +++++++++
+ internal/beads/blocker_memo_test.go | 170 +++++++++++++++++++++++
  internal/beads/query.go             |   3 +
- 9 files changed, 583 insertions(+), 16 deletions(-)
+ 9 files changed, 613 insertions(+), 16 deletions(-)
  create mode 100644 cmd/gc/blocker_memo.go
  create mode 100644 cmd/gc/demand_reads.go
  create mode 100644 cmd/gc/demand_reads_test.go
@@ -154,10 +156,10 @@ index a888cbc971ae551f9d21995287bf102e3a1d76e0..41253e857ca0611fe1d07e1f45289ea8
  	return e.rows, e.err
  }
 diff --git a/cmd/gc/city_runtime.go b/cmd/gc/city_runtime.go
-index 8073f22236d881a759e2727427a5027b2fd344f6..8167f2afa99469e46502848652bcba216c87b5a7 100644
+index 2535e5915d4437259c4e24659c3bd99500654537..9940ec1e98df017776d56785a2e4814febabeaca 100644
 --- a/cmd/gc/city_runtime.go
 +++ b/cmd/gc/city_runtime.go
-@@ -3822,6 +3822,9 @@ func (cr *CityRuntime) loadDemandSnapshot(
+@@ -3857,6 +3857,9 @@ func (cr *CityRuntime) loadDemandSnapshot(
  	trigger string,
  	configChanged bool,
  ) runtimeDemandSnapshot {
@@ -167,7 +169,7 @@ index 8073f22236d881a759e2727427a5027b2fd344f6..8167f2afa99469e46502848652bcba21
  	sessionFingerprint := sessionBeadSnapshotFingerprint(sessionBeads)
  	readyDemandFingerprint := ""
  	refresh := cr.shouldRefreshDemandSnapshot(trigger, configChanged, sessionFingerprint)
-@@ -3966,31 +3969,50 @@ func (cr *CityRuntime) readyDemandSnapshotFingerprint() string {
+@@ -4001,31 +4004,50 @@ func (cr *CityRuntime) readyDemandSnapshotFingerprint() string {
  		_, _ = io.WriteString(h, err.Error())
  		return fmt.Sprintf("%x", h.Sum64())
  	}
@@ -556,13 +558,17 @@ index 7ac1517f726ff085ec96e2f53d9661111bea90a6..d4c4180af0319482c584b0c1e7592f47
  // This must not go through List: List filters IDs Go-side only (see
 diff --git a/internal/beads/blocker_memo.go b/internal/beads/blocker_memo.go
 new file mode 100644
-index 0000000000000000000000000000000000000000..f578ef8773589f3dc468878dbe0afeb1c471a590
+index 0000000000000000000000000000000000000000..eaa46c7a2ca5aafe38d9ba6cffc676411319a763
 --- /dev/null
 +++ b/internal/beads/blocker_memo.go
-@@ -0,0 +1,53 @@
+@@ -0,0 +1,61 @@
 +package beads
 +
-+import "sync"
++import (
++	"sync"
++
++	"github.com/gastownhall/gascity/internal/beadmeta"
++)
 +
 +// BlockerMemo holds the work outcome of blockers that ready reads have found
 +// closed, so that several reads of the same stores look each one up once. A
@@ -570,11 +576,13 @@ index 0000000000000000000000000000000000000000..f578ef8773589f3dc468878dbe0afeb1
 +// reading the blocker back, which costs a bd process for each read; the
 +// controller's demand pass makes several reads of the same frontier in a row.
 +//
-+// The caller owns the memo and passes it in ReadyQuery.Blockers. It holds what
-+// was true when first read, so a memo must not outlive one decision: a blocker
-+// reopened and closed again with another outcome is only seen by a later memo.
-+// Only closed blockers are kept. An open or missing blocker is looked up again
-+// every time.
++// The caller owns the memo and passes it in ReadyQuery.Blockers. Only a closed
++// blocker whose outcome removes no row is kept. A blocker closed as blocked,
++// which removes its dependents, is looked up again on every read, as is an open
++// or missing one. So a memo can keep a row that a fresh lookup would remove,
++// where a kept blocker's outcome has since become blocked, and never removes
++// one. It must still not outlive one decision, since a later memo is what sees
++// that change.
 +//
 +// A nil *BlockerMemo remembers nothing. It is safe for concurrent use.
 +type BlockerMemo struct {
@@ -602,8 +610,10 @@ index 0000000000000000000000000000000000000000..f578ef8773589f3dc468878dbe0afeb1
 +	return outcome, ok
 +}
 +
++// rememberClosed keeps a closed blocker's outcome unless it is the one that
++// removes the blocker's dependents from a ready read.
 +func (m *BlockerMemo) rememberClosed(store *BdStore, id, outcome string) {
-+	if m == nil {
++	if m == nil || outcome == beadmeta.WorkOutcomeBlocked {
 +		return
 +	}
 +	m.mu.Lock()
@@ -615,10 +625,10 @@ index 0000000000000000000000000000000000000000..f578ef8773589f3dc468878dbe0afeb1
 +}
 diff --git a/internal/beads/blocker_memo_test.go b/internal/beads/blocker_memo_test.go
 new file mode 100644
-index 0000000000000000000000000000000000000000..73d2e326d5db9a64eb31680c3c1008a18c7d46b9
+index 0000000000000000000000000000000000000000..4f63581a6d7c7c57ad84da0d63bc54c10a647320
 --- /dev/null
 +++ b/internal/beads/blocker_memo_test.go
-@@ -0,0 +1,148 @@
+@@ -0,0 +1,170 @@
 +package beads_test
 +
 +import (
@@ -693,18 +703,40 @@ index 0000000000000000000000000000000000000000..73d2e326d5db9a64eb31680c3c1008a1
 +}
 +
 +func TestBdStoreReadyBlockerMemoLooksAClosedBlockerUpOnce(t *testing.T) {
-+	for outcome, want := range map[string][]string{"blocked": {}, "": {"bd-dependent"}} {
++	for _, outcome := range []string{"", "shipped", "no-op"} {
 +		bd := oneClosedBlocker(outcome)
 +		s := beads.NewBdStore("/city", bd.run)
 +		memo := beads.NewBlockerMemo()
 +		for range 3 {
-+			if got := readyIDs(t, s, memo); !slices.Equal(got, want) {
-+				t.Fatalf("outcome %q: Ready() = %v, want %v", outcome, got, want)
++			if got := readyIDs(t, s, memo); !slices.Equal(got, []string{"bd-dependent"}) {
++				t.Fatalf("outcome %q: Ready() = %v, want the dependent", outcome, got)
 +			}
 +		}
 +		if len(bd.shows) != 1 {
 +			t.Fatalf("outcome %q: blocker lookups = %v, want one for three reads", outcome, bd.shows)
 +		}
++	}
++}
++
++// Only an outcome of blocked removes a row, so it is never served from a memo:
++// what a memo holds can then not turn demand into none.
++func TestBdStoreReadyBlockerMemoLooksABlockedBlockerUpEveryRead(t *testing.T) {
++	bd := oneClosedBlocker("blocked")
++	s := beads.NewBdStore("/city", bd.run)
++	memo := beads.NewBlockerMemo()
++	for range 3 {
++		if got := readyIDs(t, s, memo); len(got) != 0 {
++			t.Fatalf("Ready() = %v, want the dependent held", got)
++		}
++	}
++	if len(bd.shows) != 3 {
++		t.Fatalf("blocker lookups = %v, want one for each of three reads", bd.shows)
++	}
++
++	bd.outcome["bd-blocker"] = "shipped"
++
++	if got := readyIDs(t, s, memo); !slices.Equal(got, []string{"bd-dependent"}) {
++		t.Fatalf("Ready() = %v, want the corrected outcome seen by the same memo", got)
 +	}
 +}
 +
@@ -758,12 +790,12 @@ index 0000000000000000000000000000000000000000..73d2e326d5db9a64eb31680c3c1008a1
 +// Two stores can hold different beads under one ID, so what one store said
 +// answers only for it.
 +func TestBdStoreReadyBlockerMemoIsKeptPerStore(t *testing.T) {
-+	blocked, satisfied := oneClosedBlocker("blocked"), oneClosedBlocker("")
++	satisfied, blocked := oneClosedBlocker(""), oneClosedBlocker("blocked")
 +	memo := beads.NewBlockerMemo()
-+	if got := readyIDs(t, beads.NewBdStore("/city", blocked.run), memo); len(got) != 0 {
-+		t.Fatalf("first store Ready() = %v, want the dependent held", got)
++	if got := readyIDs(t, beads.NewBdStore("/city", satisfied.run), memo); !slices.Equal(got, []string{"bd-dependent"}) {
++		t.Fatalf("first store Ready() = %v, want the dependent", got)
 +	}
-+	if got := readyIDs(t, beads.NewBdStore("/rig", satisfied.run), memo); !slices.Equal(got, []string{"bd-dependent"}) {
++	if got := readyIDs(t, beads.NewBdStore("/rig", blocked.run), memo); len(got) != 0 {
 +		t.Fatalf("second store Ready() = %v, want its own blocker's answer", got)
 +	}
 +}

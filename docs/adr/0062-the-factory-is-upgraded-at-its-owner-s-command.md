@@ -1,4 +1,4 @@
-# 60. The factory is upgraded at its owner's command
+# 62. The factory is upgraded at its owner's command
 
 Date: 2026-12-23
 
@@ -14,7 +14,7 @@ for a city of an installed factory.
 [ADR 0031](0031-the-city-s-pin-follows-the-pack-by-an-order-and-never-names-a-pack-whose-programs-are-not-installed.md)
 had an order move a city's pin to the pack's head by itself. A city of an
 installed factory has no pin
-([ADR 0058](0058-the-weforge-pack-is-installed-with-the-factory-it-runs-on-and-a-city-imports-it-by-path.md)),
+([ADR 0060](0060-the-weforge-pack-is-installed-with-the-factory-it-runs-on-and-a-city-imports-it-by-path.md)),
 and a released factory that changed on a schedule would change without its
 owner's act. The profile and the supervisor are also the account's and not a
 city's, so one switch moves every city there.

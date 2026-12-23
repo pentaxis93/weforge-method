@@ -12,7 +12,7 @@ Amended 2026-11-09 by [ADR 0022](0022-the-weforge-pack-names-no-methodology-and-
 
 Amended 2026-11-15 by [ADR 0031](0031-the-city-s-pin-follows-the-pack-by-an-order-and-never-names-a-pack-whose-programs-are-not-installed.md): the city's pin moves by an order, `weforge-pin`, to the pack's head once the installed programs are the head's, and never names a pack whose programs are not installed.
 
-Amended 2026-12-23 by [ADR 0058](0058-the-weforge-pack-is-installed-with-the-factory-it-runs-on-and-a-city-imports-it-by-path.md): the factory holds the packs beside their programs, and a city of an installed factory imports them by path, with no entry in `packs.lock`.
+Amended 2026-12-23 by [ADR 0060](0060-the-weforge-pack-is-installed-with-the-factory-it-runs-on-and-a-city-imports-it-by-path.md): the factory holds the packs beside their programs, and a city of an installed factory imports them by path, with no entry in `packs.lock`.
 
 ## Context
 

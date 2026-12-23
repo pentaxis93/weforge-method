@@ -12,7 +12,7 @@ Amended 2026-11-12: the bridge owns its hubs' maintenance, one run at a time.
 
 Amended 2026-12-22 by [ADR 0054](0054-every-forge-operation-goes-through-the-forge-contract-to-the-forge-a-project-names.md): the forge the bridge publishes to is the one the scope's repository names, and a hub on GitHub is leased there by git.
 
-Amended 2026-12-23 by [ADR 0059](0059-a-city-s-integrations-and-its-autonomy-are-set-in-its-own-settings-file-and-the-program-that-performs-an-act-holds-its-cautious-default.md): the bridge publishes the scopes the city's `weforge.toml` names, and no argument or variable names one.
+Amended 2026-12-23 by [ADR 0061](0061-a-city-s-integrations-and-its-autonomy-are-set-in-its-own-settings-file-and-the-program-that-performs-an-act-holds-its-cautious-default.md): the bridge publishes the scopes the city's `weforge.toml` names, and no argument or variable names one.
 
 ## Context
 

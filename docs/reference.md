@@ -63,7 +63,7 @@ records that the step that confirms a merge removes what the work left, by
 that a city pinned through `packs.lock` has its pin follow the pack by an order
 and never name a pack whose programs are not installed. A city of an installed
 factory has no pin: its factory is upgraded at its owner's command
-([ADR 0060](adr/0060-the-factory-is-upgraded-at-its-owner-s-command.md)).
+([ADR 0062](adr/0062-the-factory-is-upgraded-at-its-owner-s-command.md)).
 
 `weforge-method.ship` carries a patch that a hand opens the rest of the way: it
 tidies the patch's history, has the change reviewed where needed, merges it on

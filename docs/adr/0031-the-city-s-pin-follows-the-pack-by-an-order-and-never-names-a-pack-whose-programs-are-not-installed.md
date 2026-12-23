@@ -8,7 +8,7 @@ Proposed
 
 Amends ADR [19](0019-the-weforge-pack-is-the-method-in-the-city.md).
 
-Superseded 2026-12-23 by [ADR 0060](0060-the-factory-is-upgraded-at-its-owner-s-command.md) for a city of an installed factory. A city still pinned through `packs.lock` keeps this rule, with the order in its own files, until it moves.
+Superseded 2026-12-23 by [ADR 0062](0062-the-factory-is-upgraded-at-its-owner-s-command.md) for a city of an installed factory. A city still pinned through `packs.lock` keeps this rule, with the order in its own files, until it moves.
 
 ## Context
 

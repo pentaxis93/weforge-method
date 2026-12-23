@@ -40,7 +40,7 @@ merge and delivery.
   the Nix store. A NixOS module gives a named account the same. It is built and
   checked on x86-64 Linux alone
   ([README](../README.md#install-the-factory),
-  [ADR 0058](adr/0058-the-weforge-pack-is-installed-with-the-factory-it-runs-on-and-a-city-imports-it-by-path.md)).
+  [ADR 0060](adr/0060-the-weforge-pack-is-installed-with-the-factory-it-runs-on-and-a-city-imports-it-by-path.md)).
 - The city template, one copy for Claude and one for Codex: `gc init --from`
   makes a city that holds only its owner's choices and imports everything
   WeForge decides through its `factory` link, with the Mayor's prompt in the
@@ -51,12 +51,12 @@ merge and delivery.
   nothing, publishes no issue store and takes no decision from its owner's
   silence.
   `gc weforge-method autonomy` prints the settings
-  ([ADR 0059](adr/0059-a-city-s-integrations-and-its-autonomy-are-set-in-its-own-settings-file-and-the-program-that-performs-an-act-holds-its-cautious-default.md)).
+  ([ADR 0061](adr/0061-a-city-s-integrations-and-its-autonomy-are-set-in-its-own-settings-file-and-the-program-that-performs-an-act-holds-its-cautious-default.md)).
 - The upgrade at its owner's command: `gc weforge-method upgrade` checks a
   revision in a scratch copy of each of the account's cities, waits for a seam
   between builds, switches the profile and rolls back to the generation before,
   and nothing else moves an installed factory
-  ([ADR 0060](adr/0060-the-factory-is-upgraded-at-its-owner-s-command.md)).
+  ([ADR 0062](adr/0062-the-factory-is-upgraded-at-its-owner-s-command.md)).
 - A person's own pack: a city's owner imports a pack of their own, whose
   charter opens the Mayor's prompt and whose strategy tool the Mayor serves at
   seven strategy hooks from the stores, with `gc weforge-method strategy`, the

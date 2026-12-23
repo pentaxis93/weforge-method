@@ -1,4 +1,4 @@
-# 58. The WeForge pack is installed with the factory it runs on, and a city imports it by path
+# 60. The WeForge pack is installed with the factory it runs on, and a city imports it by path
 
 Date: 2026-12-23
 
@@ -58,7 +58,7 @@ A pack and its programs cannot disagree, since one switch installs both.
 A path import is read live at every load, through the link, so a switch moves
 every city of the account at once, under any build that is running. The switch is
 therefore made only when no build is in flight
-([ADR 0060](0060-the-factory-is-upgraded-at-its-owner-s-command.md)). A session
+([ADR 0062](0062-the-factory-is-upgraded-at-its-owner-s-command.md)). A session
 reads the new text of the files it has at once, and keeps its prompt until it
 starts again.
 

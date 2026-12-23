@@ -1066,7 +1066,6 @@ fn scan_pins_every_repository() {
             &repos.commons
         };
         assert_eq!(repo["commit"], git(path, &["rev-parse", "HEAD"]), "{name}");
-        assert_eq!(repo["branch"], "main", "{name}");
         assert_eq!(repo["public"], true, "{name}");
     }
     let site = pinned.iter().find(|r| r["name"] == "site").unwrap();
@@ -1108,7 +1107,6 @@ fn the_inventory_holds_tracked_files_alone() {
     let repos = Repos::new();
     let pinned = Pinned::read(&repos.env(), "site", &repos.site, &Reach::Public).unwrap();
     assert_eq!(pinned.commit, git(&repos.site, &["rev-parse", "HEAD"]));
-    assert_eq!(pinned.branch, "main");
     assert!(pinned.dirty.is_empty());
 
     let held = paths(&pinned);
@@ -6369,6 +6367,8 @@ fn a_scan_and_its_standing_decisions_name_no_private_repository_on_a_public_cut(
     repos.with_method();
     put(&repos.site, "tools/push.sh", "#!/bin/sh\nexec push infra\n");
     commit_all(&repos.site, "Add a push");
+    // A branch may be named for the private repository too.
+    git(&repos.site, &["checkout", "-q", "-b", "move-to-infra"]);
     let scan = repos.scanned(
         "rename-or-cutover",
         "site",
@@ -6385,7 +6385,7 @@ fn a_scan_and_its_standing_decisions_name_no_private_repository_on_a_public_cut(
         whys.contains(&"incoming reader of [private repository]"),
         "{whys:?}"
     );
-    assert!(!whys.iter().any(|why| why.contains("infra")), "{whys:?}");
+    assert!(!scan.to_string().contains("infra"), "{scan}");
 
     // A decisions file that names it, as a scan made by hand might give.
     let standing = repos

@@ -373,7 +373,6 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<PathB
                 json!({
                     "name": repo.name,
                     "commit": repo.commit,
-                    "branch": repo.branch,
                     "public": !member.private,
                     "target": member.target,
                     "dirty": repo.dirty,

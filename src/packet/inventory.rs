@@ -38,7 +38,6 @@ pub struct Pinned {
     pub name: String,
     pub path: PathBuf,
     pub commit: String,
-    pub branch: String,
     /// The tracked paths with uncommitted changes that are in the inventory.
     pub dirty: Vec<String>,
     pub files: Vec<Entry>,
@@ -47,21 +46,8 @@ pub struct Pinned {
 impl Pinned {
     /// Pin `path` and inventory it under `reach`.
     pub fn read(env: &Env, name: &str, path: &Path, reach: &Reach) -> Result<Pinned, PacketError> {
-        let text =
-            |output: super::git::Output| String::from_utf8_lossy(&output.stdout).trim().to_string();
-        let commit = text(git(env, path, &["rev-parse", "HEAD"], None, &[])?);
-        let branch = text(git(
-            env,
-            path,
-            &["symbolic-ref", "--short", "-q", "HEAD"],
-            None,
-            &[1],
-        )?);
-        let branch = if branch.is_empty() {
-            "detached".to_string()
-        } else {
-            branch
-        };
+        let head = git(env, path, &["rev-parse", "HEAD"], None, &[])?;
+        let commit = String::from_utf8_lossy(&head.stdout).trim().to_string();
 
         let tree = git(
             env,
@@ -101,7 +87,6 @@ impl Pinned {
             name: name.to_string(),
             path: path.to_path_buf(),
             commit,
-            branch,
             dirty,
             files,
         })

@@ -355,7 +355,7 @@ fn widen(
         }
         if let Some(repos) = scan["repos"].as_array_mut() {
             repos.push(json!({
-                "name": pinned.name, "commit": pinned.commit, "branch": pinned.branch,
+                "name": pinned.name, "commit": pinned.commit,
                 "public": !member.private, "target": member.target,
                 "dirty": pinned.dirty, "files": pinned.files.len(),
             }));

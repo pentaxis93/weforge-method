@@ -937,11 +937,11 @@ restart deploy of `docs/delivery.md`'s step 2: `bin/deploy --restart
 machine's next boot confirms or its host rolls back. The step's one command
 does all of this, the broadcast and the notice's archive included, so send
 neither by hand. Run it at a seam of the builds under way, and hold no ready
-change back for a batch. Its policy check
-refuses a change to a protected path. That change, and recovery, are the
-operator's at a workstation, from a proposal that waits, with the commands step
-2 gives. Until that deploy has run, your later restart deploys are refused too,
-a dependency you name in your wait. Take your own handoff at a seam before the
-restart, and keep your records current while a build runs whose merge will
-restart you.
+change back for a batch. Its policy check refuses a change to a protected path.
+That change, and recovery, are the operator's at a workstation, from a proposal
+that waits, with the commands step 2 gives. Until a workstation's deploy has
+advanced the check's base past that change, your later restart deploys are
+refused too, a dependency you name in your wait. Take your own handoff at a
+seam before the restart, and keep your records current while a build runs whose
+merge will restart you.
 {{- end }}

@@ -1050,9 +1050,11 @@ fn the_restart_deploy_gives_its_commands_in_decision_25_s_order() {
 
 /// Babbie's restart command, run as written, with stand-ins for every program
 /// it names that acts: `setsid`, `flock`, `bin/deploy`, `gc`,
-/// `weforge-benchmark`, `logger`, `date` and `sleep`. `bin/deploy --restart
-/// --prepare` exits `prepared`; the broadcast and the mark take the time given,
-/// by a clock the stand-ins keep; the notice's archive `works` or `fails`.
+/// `weforge-benchmark`, `logger`, `git`, `date` and `sleep`. `bin/deploy
+/// --restart --prepare` exits `prepared`; the broadcast and the mark take the
+/// time given, by a clock the stand-ins keep; the notice's archive `works` or
+/// `fails`, or in `moved` works while the checkout's `HEAD` has moved since the
+/// broadcast.
 /// Returns the exit status and the log, one act to a line. Nothing is sent,
 /// and nothing is deployed.
 fn run_restart_from_babbie(
@@ -1081,6 +1083,7 @@ fn run_restart_from_babbie(
                 .to_owned(),
         ),
         ("sleep", advance("$1")),
+        ("git", "cat \"$HEAD_FILE\"".to_owned()),
         (
             "weforge-benchmark",
             format!(
@@ -1093,15 +1096,15 @@ fn run_restart_from_babbie(
             "gc",
             format!(
                 "case \"$*\" in\n\
-                 *'mail send'*) {}\n {} ;;\n\
-                 *'mail archive'*)\n \
+                 *'mail send'*) {}\n {}\n [ \"$ARCHIVE\" != moved ] || echo other >\"$HEAD_FILE\" ;;\n\
+                 *'mail archive'*)\n all=$*\n \
                  while [ $# -gt 0 ] && [ \"$1\" != --subject-prefix ]; do shift; done\n \
                  case \"$2\" in 'restart at '??:??:??' UTC:') ;; *) exit 2 ;; esac\n \
-                 {}\n [ \"$ARCHIVE\" = works ] ;;\n\
+                 {}\n [ \"$ARCHIVE\" != fails ] ;;\n\
                  *) exit 2 ;;\nesac",
                 log("broadcast $(cat \"$CLOCK\") $*"),
                 advance("BROADCAST_TAKES"),
-                log("archive $(cat \"$CLOCK\") $2"),
+                log("archive $(cat \"$CLOCK\") $all"),
             ),
         ),
     ] {
@@ -1119,6 +1122,8 @@ fn run_restart_from_babbie(
     );
     let clock = dir.path().join("clock");
     let acts = dir.path().join("acts");
+    let head = dir.path().join("head");
+    fs::write(&head, "prepared\n").unwrap();
     fs::write(&clock, "1795953630").unwrap();
     fs::write(&acts, "").unwrap();
     let command = restart_command_from_babbie()
@@ -1134,6 +1139,7 @@ fn run_restart_from_babbie(
         .env("REAL_PATH", &real)
         .env("CLOCK", &clock)
         .env("LOG", &acts)
+        .env("HEAD_FILE", &head)
         .env("PREPARED", prepared.to_string())
         .env("BROADCAST_TAKES", broadcast_takes.to_string())
         .env("MARK_TAKES", mark_takes.to_string())
@@ -1202,7 +1208,9 @@ fn the_restart_from_babbie_prepares_announces_marks_and_then_activates() {
         // prepared candidate is activated.
         assert!(act(&log, "broadcast").contains("restart at 12:05:30 UTC: Babbie"));
         assert!(act(&log, "archive").starts_with("archive 1795953930 "));
-        assert!(act(&log, "archive").ends_with(" restart at 12:05:30 UTC:"));
+        assert!(act(&log, "archive").contains(" --city /city mail archive "));
+        assert!(act(&log, "archive").contains(" --subject-prefix restart at 12:05:30 UTC: "));
+        assert!(act(&log, "note prepared:").contains("12:05:30"));
         assert!(act(&log, "activate").starts_with("activate 1795953930 "));
     }
 }
@@ -1239,8 +1247,26 @@ fn the_restart_from_babbie_deploys_nothing_after_a_late_notice_or_mark() {
         let kinds = kinds(&log);
         assert_eq!(kinds.contains(&"mark".to_owned()), marked, "{log:?}");
         assert_eq!(kinds.last().unwrap(), "note late", "{log:?}");
-        assert!(!kinds.contains(&"activate".to_owned()), "{log:?}");
+        assert_eq!(deploys(&log), ["prepare"], "{log:?}");
     }
+}
+
+/// The acts of `bin/deploy` in a log.
+fn deploys(log: &[String]) -> Vec<String> {
+    let mut acts = kinds(log);
+    acts.retain(|act| ["prepare", "activate", "plain"].contains(&act.as_str()));
+    acts
+}
+
+/// A checkout that moved since the preparation deploys nothing: the second
+/// `bin/deploy` would clear and build another commit than the one prepared,
+/// which no one has checked.
+#[test]
+fn the_restart_from_babbie_deploys_nothing_from_a_checkout_that_moved() {
+    let (status, log) = run_restart_from_babbie(0, 0, 0, "moved");
+    assert_eq!(status, Some(1), "{log:?}");
+    assert_eq!(kinds(&log).last().unwrap(), "note moved", "{log:?}");
+    assert_eq!(deploys(&log), ["prepare"], "{log:?}");
 }
 
 /// The documented restart command, run with a clock the test sets and `ssh`

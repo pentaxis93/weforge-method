@@ -150,11 +150,13 @@ current file.
    root, with `weforge.publish.worktree`, `weforge.publish.base`, and
    `weforge.publish.tested_commit` naming the worktree, base, and full head.
    A failed check or content needing a new review parks without publication.
-   Then, where `github-mirrors` is on `PATH`, scan each assembled or rebuilt
-   delivery worktree for secrets before it can merge:
+   Then, where `github-mirrors` is on `PATH`, scan the same final tree for
+   secrets before it can merge, on every run of this step, whether its delivery
+   worktree was assembled, rebuilt or reused:
    `github-mirrors scan --worktree <weforge.publish.worktree> --base
-   <weforge.publish.base>`. Record the command, its exit status and its output,
-   which names locations only, beside the checks' with the tested commit.
+   <weforge.publish.base> --head <weforge.publish.tested_commit>`. Record the
+   command, its exit status and its output, which names locations only, beside
+   the checks' with the tested commit.
    Exit 0 passes: the range is clean, or the repository is not mirrored.
    Exit 10 parks without publication, as `scan_finding`: a finding is a
    secret, which must not merge, or a false positive, whose allowance must

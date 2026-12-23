@@ -70,16 +70,17 @@ Run the project's checks on the final tree, and read the final diff against the
 target: it holds the patch's work and nothing else, such as a methodology's
 ignored working files.
 
-Where `github-mirrors` is on `PATH`, scan that tree for secrets before the
-merge, against the target branch's head, fetched just before:
-`github-mirrors scan --worktree <worktree> --base "rad/$TARGET"`. Where the
-target has moved off the patch, rebase and publish as below first, since the
-scan refuses a base its head does not contain. Its output names locations only
-and may be recorded. Exit 0 passes: the range is clean, or the repository is
-not mirrored. Exit 10 is a blocker: a finding is a secret, which must not
-merge, or a false positive, whose allowance must land in the scanner's
-configuration first. Any other exit is a blocker too, a scanner failure.
-Report a blocker and stop before the merge. Where `github-mirrors` is not on
+Where `github-mirrors` is on `PATH`, scan for secrets before the merge the
+commit the merge will name, the reviewed head, against the target branch's
+head, fetched just before:
+`github-mirrors scan --worktree <worktree> --base "rad/$TARGET" --head
+<reviewed head>`. Where the target has moved off the patch, rebase and publish
+as below first, since the scan refuses a base its head does not contain. Its
+output names locations only and may be recorded. Exit 0 passes: the range is
+clean, or the repository is not mirrored. Exit 10 is a blocker: a finding is a
+secret, which must not merge, or a false positive, whose allowance must land in
+the scanner's configuration first. Any other exit is a blocker too, a scanner
+failure. Report a blocker and stop before the merge. Where `github-mirrors` is not on
 `PATH`, say in the report that the scan was skipped.
 
 Merge through the forge program, as the radicle skill's "Merge a patch" says:

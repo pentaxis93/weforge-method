@@ -77,11 +77,11 @@ checkout it names.
          export GC_CITY=<city>
          note() { logger -t weforge-restart-deploy "$1 $(date -u +%Y-%m-%dT%H:%M:%SZ)"; }
          late() { [ "$(date -u +%s)" -le "$d" ] || { note "late: $1, no deploy"; exit 1; }; }
-         s=0; bin/deploy --restart --prepare --skip-checks .#metal-1 || s=$?
+         s=0; c=$(git rev-parse HEAD); bin/deploy --restart --prepare --skip-checks .#metal-1 || s=$?
          if [ $s -eq 4 ]; then note "plain: the guest keeps running"; exec bin/deploy --skip-checks .#metal-1; fi
          [ $s -eq 0 ] || { note "refused: $s"; exit $s; }
-         note prepared
          d=$(($(date -u +%s) + 300)); t=$(date -u -d @$d +%H:%M:%S)
+         note "prepared: the notice names $t UTC"
          gc --city "$GC_CITY" mail send --all --notify --from mayor \
              -s "restart at $t UTC: Babbie" \
              -m "Babbie restarts at $t UTC: finish your step and write your note"
@@ -92,6 +92,7 @@ checkout it names.
          timeout --kill-after=10 60 gc --city "$GC_CITY" mail archive --all-recipients \
              --from mayor --subject-prefix "restart at $t UTC:" --limit 1000 ||
              note "the notice was not archived"
+         [ "$(git rev-parse HEAD)" = "$c" ] || { note "moved: the checkout left $c, no deploy"; exit 1; }
          note activation
          bin/deploy --restart --skip-checks .#metal-1 || { s=$?; note "failed: $s"; exit $s; }
        ' </dev/null >/var/mnt/scratch/restart-deploy/<UTC>.log 2>&1
@@ -100,21 +101,30 @@ checkout it names.
    covers the notice's five, the deploy, the restart, the confirmation window
    and the settle period. The command holds the heavy-run lock throughout, and
    prepares the candidate before anyone is told: the check of protected paths,
-   the guard and the build. Where Babbie keeps running, it runs the plain deploy
-   and nothing else. Where the preparation is refused or fails, it gives no
-   notice. Otherwise it broadcasts the time five minutes on, opens the
+   the guard and the build. Where Babbie keeps running, it runs the plain
+   deploy and nothing else. Where the preparation is refused or fails, it gives
+   no notice. Otherwise it broadcasts the time five minutes on, opens the
    planned-restart mark, and at that time archives the notice's unread copies
    and activates the candidate it prepared. A broadcast or a mark that returns
-   after that time deploys nothing.
+   after that time deploys nothing, and so does a checkout that has moved since
+   the preparation, whose new commit no one has checked or prepared.
+
+   A restart may still be coming after the `activation` note, or after a
+   `failed:` one that followed it, since a connection lost at the launch leaves
+   the host's activation running. While the marker,
+   `~/.local/state/weforge/restart-deploy/pending.json`, stands and its
+   `confirm_by` is ahead, the Mayor neither calls the restart off, resumes the
+   order nor runs the command again.
 
    Where Babbie does not restart, after the plain deploy, a refusal, a late
    broadcast or mark, a step that failed or a command that did not start, the
    Mayor reads the log and `journalctl -t weforge-restart-deploy`, resumes the
    `benchmark` order at once and tells the liaison why. After the plain deploy
    it runs [Verification](#verification). Otherwise it calls off a notice that
-   went out, by a broadcast as its prompt says, puts right what a refusal's `to
-   proceed:` names and runs the command again. A refusal that says to deploy
-   from a workstation is met as below.
+   went out, by a broadcast as its prompt says (where the time it named has
+   passed, it archives the notice's unread copies first), puts right what a
+   refusal's `to proceed:` names and runs the command again. A refusal that
+   says to deploy from a workstation is met as below.
 
    After a restart, each step is the Mayor's, in its new session, in this order:
 
@@ -123,7 +133,9 @@ checkout it names.
       and what the boots after it found, `journalctl --user -t
       weforge-restart-confirm`: `confirmed:`, or `rolled back:`, `unhealthy:`,
       `expired:` or `host:`. A deploy not confirmed is recorded as it happened,
-      and the Mayor finds why before running it again.
+      and the Mayor finds why before running it again. Where the journal says
+      the notice was not archived, archive it now, by the time the `prepared:`
+      line names, with the command its prompt gives.
    2. Run [Verification](#verification) below.
    3. Resume the `benchmark` order as the section above says, once
       `weforge-pin --check --city <city>` prints `level:`.
@@ -138,10 +150,13 @@ checkout it names.
    Babbie, which refuses where Babbie would restart. One that restarts Babbie
    runs from Oreb or Mani by the operator's hand, as does any deploy whose
    refusal says so, and recovery, as weforge-infra's `docs/recovery.md` says;
-   no session logs into those machines. Either way, until a deploy from a
-   workstation has run, the city's later restart deploys are refused too, a
-   dependency the Mayor names in its wait. For the restart, the Mayor escalates
-   the deploy as a proposal that waits, with the commands for the operator to
+   no session logs into those machines. Either way, the city's later restart
+   deploys are refused too until a deploy from a workstation has advanced the
+   check's base past the change, which it says as `base: <commit>`;
+   `base not advanced:` leaves them refused. The Mayor names that dependency in
+   its wait.
+   For the restart, the Mayor escalates the deploy as a proposal that waits,
+   with the commands for the operator to
    copy, in the order native-watch's Decision 25 sets. The Mayor has asked the
    liaison first. The operator runs them as one command on the workstation, from
    weforge-infra, so that nothing waits on the operator's hand between the
@@ -189,8 +204,10 @@ checkout it names.
 
    Once Babbie is back, the Mayor confirms the installed
    build by [Verification](#verification) below and resumes the `benchmark`
-   order as the section above says. "Deploy and roll back" in weforge-infra's
-   `docs/operations.md` gives the procedure.
+   order as the section above says. Where a protected change was deployed, the
+   Mayor asks the operator for the log's `base` line, and the wait on that
+   change ends only at `base: <commit>`. "Deploy and roll back" in
+   weforge-infra's `docs/operations.md` gives the procedure.
 3. The city's pin moves by itself. The city's own `pin` order runs
    `weforge-pin`, which moves the pin in `packs.lock` to the head of the default
    branch once the installed programs are the head's, as the opening section

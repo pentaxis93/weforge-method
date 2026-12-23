@@ -757,8 +757,9 @@ fn priority(
     (later, file.rank, file.restored, class, file.position)
 }
 
-/// One entry to a file and the lines taken of it, whatever slices named it: the
-/// one the taking order reaches first, in its place in the packet.
+/// One entry to a file and the text taken of it, whatever slices named it and
+/// however they named its lines: the one the taking order reaches first, in its
+/// place in the packet.
 fn once(files: Vec<Taken>, direct: &BTreeSet<(&str, &str)>, plan_given: bool) -> Vec<Taken> {
     let mut order: Vec<usize> = (0..files.len()).collect();
     order.sort_by_key(|&at| priority(&files[at], direct, plan_given));
@@ -766,11 +767,7 @@ fn once(files: Vec<Taken>, direct: &BTreeSet<(&str, &str)>, plan_given: bool) ->
     let mut keep = vec![false; files.len()];
     for at in order {
         let file = &files[at];
-        keep[at] = seen.insert((
-            file.repo.as_str(),
-            file.path.as_str(),
-            file.lines.as_deref(),
-        ));
+        keep[at] = seen.insert((file.repo.as_str(), file.path.as_str(), file.text.as_str()));
     }
     let mut keep = keep.into_iter();
     files
@@ -796,18 +793,23 @@ fn fit(
         .map(|hit| (hit.repo.as_str(), hit.path.as_str()))
         .collect();
     let front = packet.front_tokens();
-    // What a file costs when it is carried.
-    let whole: u64 = front.iter().map(|(_, tokens)| tokens).sum::<u64>()
-        + files
-            .iter()
-            .enumerate()
-            .map(|(number, file)| est_tokens(&file.block()) + est_tokens(&file.row(number + 1)))
-            .sum::<u64>();
-    if whole <= max {
+    // What the packet costs with every one of these files carried.
+    let whole = |files: &[Taken]| -> u64 {
+        front.iter().map(|(_, tokens)| tokens).sum::<u64>()
+            + files
+                .iter()
+                .enumerate()
+                .map(|(number, file)| est_tokens(&file.block()) + est_tokens(&file.row(number + 1)))
+                .sum::<u64>()
+    };
+    if whole(&files) <= max {
         return Ok((files, Vec::new()));
     }
     // Over the size, nothing is spent twice and nothing carried is named unseen.
     let files = once(files, &direct, plan_given);
+    if whole(&files) <= max {
+        return Ok((files, Vec::new()));
+    }
     // What a file costs when it is left out.
     let left: Vec<u64> = files
         .iter()

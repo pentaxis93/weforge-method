@@ -6080,6 +6080,58 @@ fn a_file_two_slices_name_is_carried_once_and_never_also_left_out() {
     let text = parts_of(&cut).concat();
     assert_eq!(text.matches("=== FILE: site:big/a.md").count(), 1);
     assert!(!text.contains("### Left out"));
+    // The copy kept is the one the taking order reaches first: the plan's.
+    let slice = |manifest: &Value| {
+        manifest["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|file| file["path"] == "big/a.md")
+            .unwrap()["slice"]
+            .clone()
+    };
+    assert_eq!(slice(&manifest), "domain-concept");
+
+    let held_to = |plan: &Value, limit: u64| {
+        let limit = limit.to_string();
+        let output = repos.assemble(&repos.out(), plan, "site", &["--max-tokens", &limit]);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        let manifest = manifest_of(&output);
+        assert_eq!(carried(&manifest, "files"), 1, "{manifest}");
+        assert_eq!(named_under(&manifest, "left_out"), [], "{manifest}");
+        let text = parts_of(&output).concat();
+        assert_eq!(text.matches("=== FILE: site:big/a.md").count(), 1);
+        assert!(!text.contains("### Left out"));
+    };
+    // The smallest limit at which the file under one slice alone is carried
+    // with everything else.
+    let mut solo = plan.clone();
+    solo["items"][0]["slice"] = "changed-target".into();
+    let fits = |limit: u64| {
+        let limit = limit.to_string();
+        let output = repos.assemble(&repos.out(), &solo, "site", &["--max-tokens", &limit]);
+        output.status.success() && named_under(&manifest_of(&output), "left_out").is_empty()
+    };
+    let once = estimated(&parts_of(&cut));
+    let (mut short, mut enough) = (once - 5_000, once + 5_000);
+    while enough - short > 1 {
+        let middle = short.midpoint(enough);
+        if fits(middle) {
+            enough = middle;
+        } else {
+            short = middle;
+        }
+    }
+    // What fits once every file is taken once is carried: no room is kept for
+    // a list of files left out.
+    held_to(&plan, enough);
+    // A range that is the whole file is the same lines.
+    let mut ranged = plan.clone();
+    ranged["items"].as_array_mut().unwrap().push(json!(
+        {"repo": "site", "path": "big/a.md", "slice": "reading-list", "rank": 1,
+         "reason": "Named.", "lines": "1-1"}
+    ));
+    held_to(&ranged, enough + 5_000);
 }
 
 #[test]

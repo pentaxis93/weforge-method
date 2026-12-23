@@ -135,15 +135,13 @@ pub enum Stage {
     Brainstorm,
     Plan,
     Build,
-    Deploy,
 }
 
 impl Stage {
-    const ALL: [(Stage, &'static str, &'static str); 4] = [
+    const ALL: [(Stage, &'static str, &'static str); 3] = [
         (Stage::Brainstorm, "brainstorm", "Brainstorm: "),
         (Stage::Plan, "plan", "Plan: "),
         (Stage::Build, "build", "Build: "),
-        (Stage::Deploy, "deploy", "Deploy: "),
     ];
 }
 
@@ -766,16 +764,6 @@ impl<'a> Rows<'a> {
                     part.map(|part| part.bead),
                 );
             }
-        }
-        if let Some(phase) = view.open_phase(Stage::Deploy)
-            && !early
-            && build.is_none()
-            && all_read
-            && view.beads.parts.is_empty()
-            && view.beads.deploys.is_empty()
-            && self.free(phase.bead)
-        {
-            offer(Kind::Deploy, phase.bead, None, None);
         }
     }
 
@@ -1490,11 +1478,6 @@ impl<'a> Rows<'a> {
             .filter(|phase| phase.bead["status"] != "closed")
             .min_by_key(|phase| (phase.stage.is_none(), phase.stage));
         match phase {
-            // Its deploy tasks are the steps.
-            Some(phase)
-                if !early
-                    && phase.stage == Some(Stage::Deploy)
-                    && !view.beads.deploys.is_empty() => {}
             Some(phase) if early || view.beads.parts.is_empty() => {
                 steps.push((phase.bead, None));
             }
@@ -1594,6 +1577,9 @@ impl<'a> Rows<'a> {
             if let Some(phase) = phase_of(child) {
                 phase_ids.insert(text(child, "id"));
                 beads.phases.push(phase);
+            } else if retired_phase(child) {
+                // It is no bead of the change, though what lies beneath is.
+                phase_ids.insert(text(child, "id"));
             }
         }
         let mut found = self.beneath(epic);
@@ -1995,15 +1981,39 @@ pub fn taken_up(bead: &Value) -> bool {
     }
 }
 
+/// The names a bead's `phase:` labels give.
+fn phase_labels(bead: &Value) -> Vec<&str> {
+    labels(bead)
+        .filter_map(|label| label.strip_prefix("phase:"))
+        .collect()
+}
+
+/// Whether a bead with no `phase:` label can stand for a phase by its title.
+fn titled(bead: &Value) -> bool {
+    bead["issue_type"] == "task" && !member(bead) && !has_label(bead, "deploy")
+}
+
+/// Whether a child of a change's epic is left from the fourth phase, deploy,
+/// which a change no longer has. Nothing reads it, as the pipeline reads none;
+/// one labelled `deploy` is a deploy task and is read as that.
+fn retired_phase(bead: &Value) -> bool {
+    !has_label(bead, "deploy")
+        && match phase_labels(bead)[..] {
+            ["deploy"] => true,
+            [] => {
+                titled(bead) && text(bead, "title").is_some_and(|it| it.starts_with("Deploy: "))
+            }
+            _ => false,
+        }
+}
+
 /// The phase a child of a change's epic stands for: by its `phase:` label, or,
 /// for a task with no `member:` or `deploy` label, by how its title opens.
 fn phase_of(bead: &Value) -> Option<PhaseBead<'_>> {
-    let named: Vec<_> = labels(bead)
-        .filter_map(|label| label.strip_prefix("phase:"))
-        .collect();
-    let (stage, labelled) = match named[..] {
+    let (stage, labelled) = match phase_labels(bead)[..] {
+        ["deploy"] => return None,
         [] => {
-            if bead["issue_type"] != "task" || member(bead) || has_label(bead, "deploy") {
+            if !titled(bead) {
                 return None;
             }
             let title = text(bead, "title")?;

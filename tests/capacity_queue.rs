@@ -979,7 +979,7 @@ fn a_derived_part_is_built_until_one_condition_fails() {
         (
             "a phase bead has no label",
             base.clone()
-                .with([bead("c-s-d").title("Deploy: s").parent("c-s")]),
+                .with([bead("c-s-d").title("Build: s").parent("c-s")]),
         ),
         (
             "a phase bead has two",
@@ -1246,10 +1246,6 @@ fn a_deploy_task_waits_for_what_it_delivers() {
         "a part closed without a merge holds nothing"
     );
 
-    // The deploy's phase, with no part and no deploy task.
-    let phase = close(&World::new(change("s")), "c-s-build")
-        .with([bead("c-s-deploy").label("phase:deploy").parent("c-s")]);
-    assert_eq!(deploys(&phase), ["deploy s -"]);
 }
 
 #[test]
@@ -1574,18 +1570,42 @@ fn the_other_kinds_stop_where_one_condition_fails() {
         "a claim beneath is live"
     );
 
-    let deploying = close(&World::new(change("s")), "c-s-build")
-        .with([bead("c-s-deploy").label("phase:deploy").parent("c-s")]);
-    let held = alter(&deploying, "c-s-deploy", |b| b.assignee("x"));
+    let deploying = close(&World::new(change("s")), "c-s-build").with([bead("c-d")
+        .parent("c-s")
+        .label("deploy")]);
+    assert_eq!(pieces(&deploying), ["deploy s -"]);
+    assert_eq!(deploying.queue().pieces[0].beads, ["c-d"]);
+    let held = alter(&deploying, "c-d", |b| b.assignee("x"));
     assert_eq!(pieces(&held), Vec::<String>::new());
-    let with_part = deploying.clone().with([bead("c-part")
+    let with_part = deploying.with([bead("c-part")
         .parent("c-s")
         .label("member:x")
         .status("blocked")]);
     assert_eq!(pieces(&with_part), Vec::<String>::new());
-    let with_task = deploying.with([bead("c-d").parent("c-s").label("deploy")]);
-    assert_eq!(pieces(&with_task), ["deploy s -"]);
-    assert_eq!(with_task.queue().pieces[0].beads, ["c-d"]);
+}
+
+/// A change has three phases. A `phase:deploy` bead is left from the fourth,
+/// and only the deploy tasks a city files are work.
+#[test]
+fn a_phase_deploy_bead_is_read_by_nothing() {
+    let without = phases("closed", "closed", "closed");
+    for retired in [
+        phase("deploy"),
+        phase("deploy").status("in_progress"),
+        bead("c-s-deploy").title("Deploy: s").parent("c-s"),
+    ] {
+        let with = without.clone().with([retired]);
+        assert_eq!(stand(&with), (State::Stranded, vec!["phases-closed"]));
+        assert_eq!(with.queue().pieces, []);
+        assert_eq!(with.queue().findings[0].beads, without.queue().findings[0].beads);
+    }
+    // A deploy task beneath one is the change's own, as any other is.
+    let tasked = without.with([
+        phase("deploy"),
+        bead("c-d").parent("c-s-deploy").label("deploy"),
+    ]);
+    assert_eq!(pieces(&tasked), ["deploy s -"]);
+    assert_eq!(tasked.queue().pieces[0].beads, ["c-d"]);
 }
 
 // The state of every open change, and what strands it.
@@ -1688,18 +1708,6 @@ fn every_shape_of_open_epic_has_a_state() {
             World::new([change("s").remove(0), phase("build")]),
             Ready,
             &[],
-        ),
-        (
-            "deploy open",
-            phases("closed", "closed", "closed").with([phase("deploy")]),
-            Ready,
-            &[],
-        ),
-        (
-            "deploy in progress",
-            phases("closed", "closed", "closed").with([phase("deploy").status("in_progress")]),
-            Stranded,
-            &["idle"],
         ),
         (
             "a phase the loop does not use",
@@ -1870,7 +1878,9 @@ fn a_wait_hides_only_what_it_holds() {
     let outside = alter(&chained.with([other]), "c-s-plan", |b| b.blocks("c-other"));
     assert_eq!(stand(&outside), (State::Waits, vec![]));
     // The last step has a date and the first waits for nothing.
-    let late = phases("closed", "in_progress", "open").with([phase("deploy").set("due_at", AHEAD)]);
+    let late = alter(&phases("closed", "in_progress", "open"), "c-s-build", |b| {
+        b.set("due_at", AHEAD)
+    });
     assert_eq!(stand(&late), (State::Stranded, vec!["idle"]));
     // One part waits outside and another has no order.
     let mixed = building().with(derived_part("s", "a", "2"));
@@ -2104,8 +2114,8 @@ fn a_change_with_a_mislabelled_phase_offers_no_piece_of_any_kind() {
             .label("phase:build")])
     };
     let settled = close(&close(&building(), "a-s1-t1"), "a-s1-t2");
-    let delivered = phases("closed", "closed", "closed")
-        .with([phase("deploy"), bead("c-d").parent("c-s").label("deploy")]);
+    let delivered =
+        phases("closed", "closed", "closed").with([bead("c-d").parent("c-s").label("deploy")]);
     for world in [settled, delivered] {
         assert_eq!(pieces(&world).len(), 1);
         assert_eq!(pieces(&twice(&world)), Vec::<String>::new());
@@ -2234,13 +2244,10 @@ fn a_stranded_change_s_finding_holds_the_beads_it_stands_on() {
 
 #[test]
 fn a_dated_loose_delivery_waits() {
-    let world = phases("closed", "closed", "closed").with([
-        phase("deploy"),
-        bead("c-d")
-            .parent("c-s")
-            .label("deploy")
-            .set("due_at", AHEAD),
-    ]);
+    let world = phases("closed", "closed", "closed").with([bead("c-d")
+        .parent("c-s")
+        .label("deploy")
+        .set("due_at", AHEAD)]);
     assert_eq!(stand(&world), (State::Waits, vec![]));
 }
 
@@ -2249,7 +2256,7 @@ fn a_phase_not_open_or_not_labelled_starts_nothing() {
     let deferred = alter(&building(), "c-s-build", |b| b.status("deferred"));
     assert_eq!(pieces(&deferred), Vec::<String>::new());
     let mislabelled = phases("closed", "closed", "closed").with([
-        phase("deploy"),
+        bead("c-d").parent("c-s").label("deploy"),
         bead("c-s-bad")
             .parent("c-s")
             .label("phase:plan")

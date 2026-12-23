@@ -2124,14 +2124,14 @@ fn row(id: &str, title: &str, extra: Value) -> Value {
     row
 }
 
-/// The change `s`'s epic and its four phases at `statuses`, `-` for none.
-fn change(statuses: [&str; 4]) -> Vec<Value> {
+/// The change `s`'s epic and its three phases at `statuses`, `-` for none.
+fn change(statuses: [&str; 3]) -> Vec<Value> {
     let mut rows = vec![row(
         "city-zz0",
         "A change",
         json!({"issue_type": "epic", "labels": ["s"]}),
     )];
-    for (at, (name, status)) in ["brainstorm", "plan", "build", "deploy"]
+    for (at, (name, status)) in ["brainstorm", "plan", "build"]
         .into_iter()
         .zip(statuses)
         .enumerate()
@@ -2252,13 +2252,13 @@ fn the_first_piece_comes_with_the_command_that_finds_it() {
     let rig = " --rig workshop";
 
     check(
-        &change(["closed", "open", "open", "-"]),
+        &change(["closed", "open", "open"]),
         &[],
         "plan",
         city.list("", " --label s --label phase:plan"),
     );
     // A plan's phase whose merge was read is settled.
-    let mut merged = change(["closed", "in_progress", "open", "-"]);
+    let mut merged = change(["closed", "in_progress", "open"]);
     merged[2]["metadata"] = json!({"weforge.wait.proposal": "p",
         "weforge.wait.merged": "a".repeat(40)});
     check(
@@ -2268,12 +2268,12 @@ fn the_first_piece_comes_with_the_command_that_finds_it() {
         city.list("", " --label s --label phase:plan"),
     );
     check(
-        &change(["closed", "closed", "open", "-"]),
+        &change(["closed", "closed", "open"]),
         &[],
         "phase",
         city.list("", " --label s --label phase:build"),
     );
-    let building = change(["closed", "closed", "open", "-"]);
+    let building = change(["closed", "closed", "open"]);
     check(
         &building,
         &rig_part(),
@@ -2320,14 +2320,8 @@ fn the_first_piece_comes_with_the_command_that_finds_it() {
         "deploy",
         city.list(rig, " --label s --label deploy"),
     );
-    check(
-        &change(["closed", "closed", "closed", "open"]),
-        &[],
-        "deploy",
-        city.list("", " --label s --label phase:deploy"),
-    );
     // A deploy task with neither the change's slug nor its label to filter by.
-    let mut task = change(["closed", "closed", "closed", "-"]);
+    let mut task = change(["closed", "closed", "closed"]);
     task.push(row(
         "city-zz7",
         "Deliver it",
@@ -2358,7 +2352,7 @@ fn the_first_piece_comes_with_the_command_that_finds_it() {
         ),
     );
     city.sessions(json!([{"alias": "weforge-method.s", "state": "suspended", "closed": false}]));
-    let mut waiting = change(["closed", "closed", "in_progress", "-"]);
+    let mut waiting = change(["closed", "closed", "in_progress"]);
     waiting.push(row(
         "city-zz7",
         "Held",
@@ -2381,7 +2375,7 @@ fn the_first_piece_comes_with_the_command_that_finds_it() {
 fn a_table_of_kinds_assigns_a_part_s_route_before_it_is_derived() {
     let city = CardCity::new();
     fs::write(city.city.join("capacity.toml"), kinds_table()).unwrap();
-    city.scopes(&change(["closed", "closed", "open", "-"]), &rig_part());
+    city.scopes(&change(["closed", "closed", "open"]), &rig_part());
 
     let (kind, by) = city.next();
 
@@ -2399,7 +2393,7 @@ fn a_table_of_kinds_assigns_a_part_s_route_before_it_is_derived() {
 #[test]
 fn nothing_ready_is_said() {
     let city = CardCity::new();
-    city.scopes(&change(["open", "open", "open", "-"]), &[]);
+    city.scopes(&change(["open", "open", "open"]), &[]);
 
     let text = successful(city.peek(&[]));
 
@@ -2461,7 +2455,7 @@ fn a_piece_the_sweep_found_a_day_ago_is_overdue() {
 #[test]
 fn a_finding_comes_with_its_remedy_and_parts_of_a_class_share_an_entry() {
     let city = CardCity::new();
-    let mut rows = change(["closed", "closed", "open", "-"]);
+    let mut rows = change(["closed", "closed", "open"]);
     for n in [1, 2] {
         rows.push(row(
             &format!("city-zz{}", n + 6),
@@ -2498,7 +2492,7 @@ fn a_finding_comes_with_its_remedy_and_parts_of_a_class_share_an_entry() {
 #[test]
 fn every_part_of_an_entry_is_named_and_like_names_are_counted() {
     let city = CardCity::new();
-    let mut rows = change(["closed", "closed", "open", "-"]);
+    let mut rows = change(["closed", "closed", "open"]);
     // Two parts with neither a number nor a repository, each known for a part
     // by its task, and two parts that read alike.
     for (n, labels) in [
@@ -2543,7 +2537,7 @@ fn every_part_of_an_entry_is_named_and_like_names_are_counted() {
 #[test]
 fn an_epic_with_two_plain_labels_is_named_by_its_title_on_the_card_alone() {
     let city = CardCity::new();
-    let mut rows = change(["closed", "closed", "open", "-"]);
+    let mut rows = change(["closed", "closed", "open"]);
     rows[0]["labels"] = json!(["s", "t"]);
     rows[0]["title"] = "The unnamed change".into();
     city.scopes(&rows, &[]);
@@ -2560,7 +2554,7 @@ fn an_epic_with_two_plain_labels_is_named_by_its_title_on_the_card_alone() {
 #[test]
 fn the_queue_prints_no_store_id() {
     let city = CardCity::new();
-    let mut rows = change(["closed", "closed", "open", "-"]);
+    let mut rows = change(["closed", "closed", "open"]);
     rows.push(row(
         "city-zz7",
         "A part",
@@ -2584,7 +2578,7 @@ fn the_queue_prints_no_store_id() {
 #[test]
 fn a_session_list_that_fails_is_named_and_the_blocks_still_print() {
     let city = CardCity::new();
-    city.scopes(&change(["closed", "open", "open", "-"]), &[]);
+    city.scopes(&change(["closed", "open", "open"]), &[]);
     city.answer(
         &["session", "list", "--json"],
         json!({"code": 1, "stderr": "no"}),

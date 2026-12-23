@@ -929,17 +929,10 @@ fn by(card: &Card, piece: &Piece) -> Vec<String> {
             "then close a merged part as `Merged as <commit>`, or place its open task".into(),
             "for a part with no merge on record, find what became of its work first".into(),
         ],
-        Kind::Deploy => {
-            let label = if carries("phase:deploy") {
-                phase("deploy")
-            } else {
-                Some("deploy".to_owned())
-            };
-            vec![
-                find(city, piece, &[slug, label]),
-                "then place it with the next delivery".into(),
-            ]
-        }
+        Kind::Deploy => vec![
+            find(city, piece, &[slug, Some("deploy".to_owned())]),
+            "then place it with the next delivery".into(),
+        ],
         Kind::Wake => vec![format!(
             "gc --city {} session wake {}",
             quoted(&city.to_string_lossy()),

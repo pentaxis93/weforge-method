@@ -9,8 +9,8 @@ Home: weforge-method, with one task in weforge-infra
 Status: derived alone on 2026-12-23 from the Mayor's charge and the finding it
 names, against weforge-method at 9d07cf25. It amends
 `2026-11-11-github-adapter-design.md` and is built by parts 11 and 12 of
-`docs/superpowers/plans/2026-11-12-github-adapter.md`. Reviewed that day by a
-model of another family (The outside review).
+`docs/superpowers/plans/2026-11-12-github-adapter.md`, whose "The review's
+round" records its reviews by a model of another family.
 
 ## Intent
 
@@ -37,40 +37,40 @@ project's check on exactly what it was handed, and then sends that itself.
 
 ## Decisions
 
-**1. The check is named by its place:** the executable
-`checks/<owner>/<name>/check` under the sender's home,
-`/var/lib/weforge-github-send`, mode 0700, the names in lower case, the
-project's list beside it. Git finds a hook the same way, by a path the pusher
-cannot write. Without an executable there, nothing is sent to that
-repository. Before each request the sender asks GitHub for the repository by
-the request's name and goes on only where the `full_name` answered is that
-name, so that an old name of a renamed repository reaches no check but its
-own. Turned down: the city's `weforge.toml` and the project's
+**1. The check is named by its place:** the executable `checks/<id>/check`
+under the sender's home, `/var/lib/weforge-github-send`, mode 0700, `<id>`
+the number GitHub gives the repository, the project's list beside it. Git
+finds a hook the same way, by a path the pusher cannot write. For each
+request the sender asks GitHub for the repository by the request's name and
+takes the answer's `id`, which a rename or a name used again does not carry
+to another repository's check. Without an executable there, nothing is
+sent. Turned down: the city's `weforge.toml` and the project's
 `.weforge/config.toml`, which a session can edit; the machine's Nix
-declaration, whose store every account reads.
+declaration, whose store every account reads; the repository's name.
 
 **2. The calling contract is git's `pre-receive`, with one mode added.**
 
 - `check push`: standard input is `<old> SP <new> SP <ref> LF`, forty zeros
   for a ref created or deleted, in a git repository (`GIT_DIR` and the object
-  variables set) where `<new>` is readable and everything GitHub holds is
-  under `refs/github/`. What is new is `git rev-list --objects <new> --not
-  --glob='refs/github/*'`: commits and tags, whose messages they are; trees,
-  whose entries are every file's name; and files, of every commit on the way
-  and not the tip's alone. The path beside an object is a hint only.
+  variables set) where `<new>`, a commit, is readable and everything GitHub
+  held when the sender last asked is under `refs/github/`. What is new is
+  `git rev-list --objects <new> --not --glob='refs/github/*'`: commits, with
+  their messages; trees, whose entries are every file's name; and files, of
+  every commit on the way and not the tip's alone. The path beside an object
+  is a hint only.
 - `check text <field>`: standard input is the value's bytes, for every field
   of a call (Decision 5).
 - Exit 0 sends. Exit 1 refuses. Any other exit, a signal, a program that
-  cannot be started, input it did not take whole, and one still running after
+  cannot be started and one still running after
   `WEFORGE_OUTBOUND_CHECK_TIMEOUT` seconds (120 unset) are a failure. Neither
   sends anything.
 
 Departure: a hook's output reaches the pusher. The check's goes to
 `/dev/null` and is never captured, since a match printed would land in a
 session's transcript. The sender's answer names the part refused (`the push`,
-`title`), and its journal the time, the repository, the kind and the verdict;
-a ref's name is content. A check keeps its list out of its children's
-arguments, which every account reads in `/proc`.
+`title`), and its journal the time, the repository's number, the kind and the
+verdict; a ref's name is content. A check keeps its list out of its
+children's arguments, which every account reads in `/proc`.
 
 **3. The sender is an account beside the minter, reached by a socket.**
 `weforge-github-send.socket` listens on `/run/weforge-github-send/socket`
@@ -83,8 +83,9 @@ way to run one program as another account, which gains nothing under
 repository with the check as its real hook*, the convention, whose refs
 would be a second state to hold equal to GitHub's.
 
-**4. The request** is one JSON line of at most 1 MiB holding the repository
-and exactly one of three, then for a push the pack to the end of the stream:
+**4. The request** is one JSON line of at most 1 MiB, no key twice, holding
+the repository and exactly one of three; after a push comes the pack, to the
+end of the stream:
 
 ```json
 {"repository": "<owner>/<name>", "push": {"ref": "refs/…", "new": "<sha>", "lease": null | "" | "<sha>"}}
@@ -92,9 +93,10 @@ and exactly one of three, then for a push the pack to the end of the stream:
 {"repository": "<owner>/<name>", "call": {"method": "POST", "path": "repos/…", "fields": [["title", "…"]]}}
 ```
 
-The answer is one JSON line: the child's `status`, `stdout` and `stderr`, the
-token taken out, which the adapter classifies as today; or `{"refused":
-"outbound-check", "message"}`; or `{"error"}`.
+The answer is one JSON line: `{"status", "stdout", "stderr"}` of the child
+that sent, the token taken out, which the adapter turns back into what git or
+`gh` would have given it; or `{"refused": "outbound-check", "message"}`; or
+`{"error"}`.
 
 **5. The calls are a closed table,** not a relay, since GitHub's API writes
 files from encoded text: `POST repos/<o>/<r>/pulls` (`title`, `head`, `base`,
@@ -109,32 +111,39 @@ its row with its task.
 `<new>`. Under a lock the sender fetches GitHub's refs into a mirror of its
 own (`+refs/*:refs/github/*`), takes the pack with `git index-pack --stdin
 --strict` into a quarantine directory as `receive-pack` does, requires
-`<new>^{commit}`, runs the check, and pushes `<new>:<ref>` from that
-quarantine; then removes it. The name is the content's hash, the objects are
-where no session can write, and no checkout of a session's is opened: git's
-manual calls most commands unsafe in an untrusted `.git` and advises taking
-untrusted objects by a push into quarantine (tried with git 2.54). A text is
-held in memory between the check and `gh`. The mirror is a cache. Sending
-only what GitHub lacks is left for later.
+`<new>` to be a commit, runs the check, and pushes `<new>:<ref>` from that
+quarantine, following no redirect; then removes it. The name is the
+content's hash, the objects are where no session can write, and no checkout
+of a session's is opened: git's manual calls most commands unsafe in an
+untrusted `.git` and advises taking untrusted objects by a push into
+quarantine (tried with git 2.54). A text is held in memory between the check
+and `gh`. The mirror tells the sender what GitHub holds without fetching it
+whole at every push; it is a cache. Sending only what GitHub lacks is left
+for later.
 
 **7. Two tokens.** GitHub's call for an installation token takes
 `permissions`; its page says the token cannot exceed the App's and may hold
 fewer. The machine's module writes `/etc/weforge/github-send`, one line
 naming the sender's directory. Where that file exists, the minter and the
 registration first ask a token with `contents`, `pull_requests`, `issues`,
-`actions`, `statuses`, `checks` and `metadata` at `read`, write it to the
-sessions' file only where the answer's own `permissions` hold no `write`, and
-remove that file where they cannot; then they write the token of today to
-`token` in the sender's directory, 0440, of the sender's group. A directory
-that is missing is an error after the first. Without the file they do what
-they do today. The adapter, where the file exists, hands every write to the
-socket and never makes one itself. Turned down: the directory's own
-existence, which a failed boot step would turn into no sender; a flag on the
-minter's unit, which the registration, run by hand, would not get.
+`actions`, `statuses`, `checks` and `metadata` at `read`, and write it to
+the sessions' file only where the answer's own `permissions` name nothing
+above `read`; a run that cannot do so removes that file. Then they write
+the token of today to `token` in the sender's directory, 0440, of the
+sender's group, and leave a mark in the minter's home. With the mark and
+without the file they refuse to mint, so that a declaration rolled back
+stops the factory and does not open it; root removes the mark to remove the
+sender. With neither they do what they do today. The adapter, where the file
+exists, hands every write to the socket and never makes one itself. Turned
+down: the directory's own existence, which a failed boot step would turn
+into no sender; a flag on the minter's unit, which the registration, run by
+hand, would not get.
 
 **8. The App reaches a protected repository only behind the sender.** It is
-installed there after the sender is on and an hour has passed, the life of
-the last token a session could write with.
+installed there after the sender is on, one run of the minter has written
+both tokens, an hour has passed since, the life of the last token a session
+could write with, and the city's account is found to hold no other
+credential for GitHub.
 
 ## What it holds against, and what it does not
 
@@ -148,16 +157,16 @@ the socket directly passes the same check; it skips the adapter's other rules
 
 It does not hold against:
 
-- **root and the owner's login on the host**, which read everything, may hold
-  a credential of their own, and can switch the sender off;
-- **another credential in the city's account** (a stored login, an SSH key):
-  the drill looks for none;
+- **root and the owner's login on the host**, which read everything and may
+  hold a credential of their own;
+- **another credential in the city's account** (a stored login, an SSH key),
+  whose absence is a standing condition of the machine;
 - **content the check does not recognize**: a session that sets out to encode
-  or split a text defeats a list;
-- **what GitHub writes from what it holds**: a merge's message, and whatever
-  a pushed workflow, itself a checked file, does when it runs;
-- **what GitHub already holds**, a closed pull request's commits among it,
-  which is not checked again;
+  or split a text defeats a list, also through a pushed workflow, a checked
+  file, that rebuilds the text when GitHub runs it;
+- **what GitHub held when the push was checked**, a closed pull request's
+  commits and a ref deleted a moment later among it: it was public, and is
+  not checked again;
 - **probing**: refusals answer whether a text is on the list, and the
   journal's count of them is the trace;
 - **the network elsewhere**, and what a `GET` carries in its path, a branch's
@@ -173,32 +182,14 @@ unchecked places a check that passes.
 ## What the drill shows
 
 On the scratch repository, with a check whose list is one made-up word: a
-push refused for a file, a file's name, a commit message and a branch's name,
-with no ref at GitHub after each; a pull request refused for its title and
-its body; a session's own `git push` and `gh api` write refused by GitHub;
-the sender's token, the check and the list unreadable from the city's
-account; a check removed, and one that outlives its time, each sending
-nothing; the word absent from the journal and every answer; the drill's own
-deliveries made through the sender.
+push refused for a file, a file's name, a commit message and a branch's name;
+a pull request refused for its title and its body; a session's own write
+refused by GitHub; the sender's token, the check and the list out of the
+city's account's reach; a check that cannot run sending nothing; and the word
+in no answer and no journal (the plan's Task 12.2).
 
 ## Non-goals
 
-A check for Radicle or of what a session reads. `create-repository` with a
-sender, refused until a later design. Revoking tokens. Limits on probing.
-
-## The outside review
-
-On 2026-12-23 `codex exec`, read-only, on the model its run's record names,
-read the first draft with the plan's part: not approvable, fifteen findings.
-Taken: the App kept off a protected repository until the sender is on
-(Decision 8); a declared file in place of a directory's existence, the
-answer's permissions read, the sessions' file removed at a failure (7); every
-field checked, so that a merge and a close also ask (5); the repository's
-name confirmed (1); names read from trees, and `<new>` a commit (2, 6); the
-lock taken first; outputs never captured; one operation and exact fields (4,
-5); whole history in place of exclusions and a retry (6); no ordering of the
-socket on the minter; and the plan's part split so that its tasks derive.
-Answered and not taken: binding a push to the old value GitHub held, since
-the check is of content and the caller's lease stays the caller's; limits on
-probing and a check of reads, which are named as not held against; dropping
-the `workflows` permission, left to the project's owner in the plan.
+A check for Radicle or of what a session reads. Pushing a tag.
+`create-repository` with a sender, refused until a later design. Revoking
+tokens. Limits on probing.

@@ -67,8 +67,8 @@ without the line goes on waiting (though a repeat asking a deadline the line
 refuses fails and says why), and one recorded with it waits while the line is
 gone, its text saying so when it is sent and naming the deadline that holds
 again if the line is put back. A bead an interrupted call left without its
-record is not sent with a promise of silence while there is no line, and a
-repeat completes it. Where the line is gone and open proposals differ only in
+record or deadline is not sent with a promise of silence, and a repeat
+completes it. Where the line is gone and open proposals differ only in
 the deadlines they were recorded with, which is meant cannot be told: the
 command fails, names them and creates nothing, and closing all but one settles
 it. A repeat mails the liaison no second time and pings nothing once the

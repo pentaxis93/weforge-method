@@ -1415,9 +1415,13 @@ fn a_half_made_bead_is_never_delivered_promising_silence() {
     life.store()
         .create(&asked.title(), SLUG, 1, &stored)
         .unwrap();
-    fs::remove_file(life.city.path.join("weforge.toml")).unwrap();
 
-    // With no record there is nothing true to render: nothing is sent.
+    // With no record nothing can keep that promise: nothing is sent, with the
+    // city's line set or without it, and the delivery stays pending.
+    life.run_with_mails(&[], &[]);
+    assert_eq!(life.carrier_since(0), vec![]);
+    assert!(life.bead_for(SLUG).meta_time(PINGED_AT).is_none());
+    fs::remove_file(life.city.path.join("weforge.toml")).unwrap();
     life.run_with_mails(&[], &[]);
     assert_eq!(life.carrier_since(0), vec![]);
 

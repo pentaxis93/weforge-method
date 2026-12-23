@@ -1498,6 +1498,57 @@ fn a_half_made_bead_is_not_sent_promising_silence_once_the_line_is_gone() {
 
 #[test]
 #[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn with_the_line_set_a_clocked_text_goes_only_with_its_record_and_deadline() {
+    let fixture = Fixture::new();
+    let button = |id: &str| {
+        let pushed = Alert {
+            line: "This needs you.".into(),
+            bead: Some(id.to_string()),
+            in_conversation: false,
+        };
+        let outcome = alert_with(&pushed, &fixture.ctx(), &fixture.carrier()).unwrap();
+        assert_eq!(outcome, AlertOutcome::LineAlone);
+        assert_eq!(last_sent(&fixture), "From the liaison: This needs you.");
+        let beads = fixture.store().open_escalations().unwrap();
+        let bead = beads.iter().find(|bead| bead.id == id).unwrap();
+        assert!(!bead.metadata.contains_key("weforge.escalation.pinged_at"));
+    };
+
+    // As if the call died between the bead's creation and its metadata.
+    let asked = merge(None);
+    let stored = render(
+        &asked,
+        &Rendering {
+            deadline: Some(now().plus(72 * 3600)),
+            open: 1,
+            city: &fixture.city.path,
+        },
+    );
+    let half = fixture
+        .store()
+        .create(&asked.title(), "mayor-channel", 1, &stored)
+        .unwrap();
+    button(&half);
+
+    // A record with no deadline gives the watchdog nothing to pass it by.
+    fixture.city.close(&half, "the next one is meant");
+    fixture.stub.answer_always(500);
+    let queued = fixture.send(&asked).unwrap();
+    fixture.city.bd_as(
+        "channel-test",
+        &[
+            "update",
+            &queued.bead,
+            "--unset-metadata",
+            "weforge.escalation.deadline",
+        ],
+    );
+    fixture.stub.answer_always(200);
+    button(&queued.bead);
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
 fn with_the_line_the_deadline_is_the_line_s() {
     let fixture = Fixture::new();
     deadline_line(&fixture.city.path, "48h");

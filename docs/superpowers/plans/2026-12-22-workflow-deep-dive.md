@@ -211,10 +211,11 @@ and the status `open` is named as such.
 - A **change** is an epic of the city's scope with no parent, not closed, at P0
   to P3, that has a phase bead or has had one. A **phase bead** is a child that
   has a `phase:` label, or a task with no `member:` or `deploy` label whose
-  title opens with `Brainstorm: `, `Plan: `, or `Build: `. A bead labelled
-  `phase:deploy`, or such a task titled `Deploy: `, is left from a fourth phase:
-  it is no phase bead and no bead of the change, though what lies beneath it is.
-  Every other such epic is **outside** the loop and is only counted.
+  title opens with `Brainstorm: `, `Plan: `, or `Build: `. A child whose one
+  `phase:` label is `phase:deploy`, or such a task titled `Deploy: `, is no
+  phase bead: unless it is labelled `deploy`, it is left from a fourth phase and
+  is no bead of the change, though what lies beneath it is. Every other such
+  epic is **outside** the loop and is only counted.
 - Its **slug** is the epic's one label without a colon. Without exactly one,
   the change has the finding `slug-label` and offers no piece.
 - Its beads are the epic's descendants in the city's scope, and in a rig's

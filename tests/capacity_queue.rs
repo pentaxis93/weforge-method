@@ -1661,6 +1661,12 @@ fn a_loose_deploy_waits_with_its_change_and_a_stuck_one_is_not_told_to_close() {
         pieces(&alter(&unplanned, "c-s", |b| b.blocks("c-d"))),
         ["plan s -"]
     );
+    let unbuilt =
+        phases("closed", "closed", "open").with([bead("c-d").parent("c-s").label("deploy")]);
+    assert_eq!(
+        pieces(&alter(&unbuilt, "c-s", |b| b.blocks("c-d"))),
+        ["phase s -"]
+    );
     let parted = building().with([bead("c-d").parent("c-s").label("deploy")]);
     let offered = pieces(&parted);
     assert!(!offered.is_empty());

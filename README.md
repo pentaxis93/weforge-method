@@ -124,8 +124,11 @@ Codex alone. No other system has been tried.
 
 These steps are for whoever builds the definition themselves. On WeForge's
 hosting a city is declared through the flake's machine module instead,
-`nixosModules.default`, whose `weforge.factory.accounts` gives a named account
-the factory (weforge-commons' ADRs 45 and 47 say what that hosting is for).
+`nixosModules.default`: its `weforge.factory.city` declares the machine's one
+city, makes its account and gives it the factory, while
+`weforge.factory.accounts` gives the factory to accounts a machine already has
+([ADR 0057](docs/adr/0057-the-machine-module-declares-a-machine-s-one-city-and-writes-in-its-account-only-what-is-absent.md);
+weforge-commons' ADRs 45 and 47 say what that hosting is for).
 
 You need x86-64 Linux with systemd, Nix with flakes turned on, and a git
 identity.

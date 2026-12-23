@@ -216,7 +216,6 @@ name is a major version
 ([ADR 0028](docs/adr/0028-a-person-s-own-pack-is-served-at-named-templates-and-strategy-hooks-and-the-factory-interprets-none-of-it.md)).
 Anything else your pack carries, such as agents, formulas or orders, is yours
 to keep working across upgrades.
-||||||| parent of 52205db5 (Ship one program that stops everything of a city's account and nothing else)
 
 ## Stopping a city
 

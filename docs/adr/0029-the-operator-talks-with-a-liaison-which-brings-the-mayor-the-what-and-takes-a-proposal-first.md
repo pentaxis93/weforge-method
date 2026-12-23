@@ -7,6 +7,7 @@ Date: 2026-11-15
 Proposed
 
 Amended 2026-12-14 by [ADR 0044](0044-the-liaison-s-items-are-beads-of-a-store-of-its-own-behind-one-command-and-its-note-is-removed.md): The liaison chooses and takes its own fresh starts at a boundary, and leave-note captures work in motion as items.
+Amended 2026-12-23 by [ADR 0056](0056-the-liaison-the-mayor-and-the-hands-render-the-sovereignty-boundary-and-its-form-for-a-person.md): the rule of the what and the how, with the courses declined for it, is recorded there, and the hand's prompt renders it too.
 
 Amends [ADR 0021](0021-the-mayor-s-interface-is-an-mcp-server-in-the-pack-and-healthchecks-is-its-first-carrier.md):
 a proposal reaches the liaison before the carrier where a liaison is
@@ -44,16 +45,6 @@ recorded with their reasons on the beads they concern. The spec is
 `docs/superpowers/specs/2026-11-16-operator-intent-design.md`. It is recorded
 here, beside the decision it refines, because the liaison is the session where
 it matters most.
-
-The operator decided on 2026-11-17, for the change `sovereignty-boundary`, that
-the rule of the what and the how is stated once, in one short passage that the
-liaison's prompt and the Mayor's both render, and that it holds at every
-crossing between sessions, a mail and a bead as much as a handover. Their
-reason: a solid discipline at that boundary multiplies the force of a system
-with many handoffs, since an error at one crossing stays there instead of
-compounding down the chain. The rule had been written in six places, each in
-its own words, and its one test ran only on a handover, so a how could cross in
-an ordinary mail unchecked.
 
 The operator decided on 2026-12-02, for the change `reasons-not-rules`, who
 answers a question and what their own part in the city is. They hold no
@@ -110,15 +101,6 @@ For each decision the other course was weighed and declined:
   sentence of it.
 - *A context advisory for the liaison,* as the Mayor has. A person already
   manages a session's context in their own way.
-- *The rule of the what and the how kept in one owner's charter.* The rule
-  is what keeps a session with no tool to dispatch from dispatching by mail,
-  for any owner.
-- *The test of the what and the how kept in the handover skill alone.* It
-  runs only when a handover is written, and every other crossing goes
-  unchecked.
-- *The rule carried with the apparatus of the operator's older governance
-  system,* its catalogue of failure modes and its corpus of principles. The
-  rule's essence is light, and the apparatus made that system cumbersome.
 
 ## Decision
 
@@ -147,7 +129,8 @@ operator meant, the liaison answers for it and corrects it. Each prompt states
 its session's ownership in that session's own terms.
 
 **The liaison brings the Mayor the what,** by the rule of the what and the
-how stated once below. The operator is the liaison's positive pole, and the
+how, which [ADR 0056](0056-the-liaison-the-mayor-and-the-hands-render-the-sovereignty-boundary-and-its-form-for-a-person.md)
+records. The operator is the liaison's positive pole, and the
 liaison is the Mayor's. The liaison's mail explains the operator's intent so
 that the Mayor can think from the same ground, and the Mayor acts on it as on
 the operator's intent; where a mail names a path or asks for what the city's
@@ -159,21 +142,9 @@ manner. A decision and a rule are both read by their reasons: each reaches the
 cases its reason reaches, and carried past them it binds as a rule nobody
 decided.
 
-**The rule of the what and the how is stated once,** in one passage of the
-pack, `The Sovereignty Boundary`, that the liaison's prompt and the Mayor's
-both render, since those are the two sessions that write charges for others.
-It sets out the operator's thinking, approved by them on 2026-11-19. A change
-to that thinking is theirs to approve. Its wording serves the thinking and is
-improved like any text. It holds the division and its reason, that the receiver
-plans the path when it does the work, with the live system in front of it,
-and that the what includes the facts the sender sees and the receiver cannot;
-that it recurs at every crossing and every scale, the operator's with an
-agent as much as one session's with another; how each side works across it,
-the sender testing each line by cutting it, the receiver planning from the
-live system, and either bringing a collision with the what back to its owner;
-and that it breaks by intrusion or by abdication, on either side. Each prompt
-keeps only what is particular to its session and puts the sender's test to
-every line it sends.
+**The rule of the what and the how is stated once,** in the passage of the pack
+that [ADR 0056](0056-the-liaison-the-mayor-and-the-hands-render-the-sovereignty-boundary-and-its-form-for-a-person.md)
+records, with the sessions whose prompts render it.
 
 **Operational power is the Mayor's.** The liaison dispatches nothing, files no
 work, starts no session, serves no strategy hook and has no `escalate` tool.

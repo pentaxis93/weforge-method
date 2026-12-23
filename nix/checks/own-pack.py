@@ -33,11 +33,17 @@ def run(*args, ok=True, cwd=None):
     return done
 
 
-def prompt():
-    """The Mayor's prompt as a start would render it, with nothing amiss."""
-    done = run("gc", "--city", str(CITY), "prime", "--strict", "mayor")
-    if "template" in done.stderr:
-        fail(f"a template failed:\n{done.stderr}")
+def prompt(agent="mayor"):
+    """An agent's prompt as a start would render it, with nothing amiss."""
+    done = run("gc", "--city", str(CITY), "prime", "--strict", agent)
+    # Gas City exits 0 past a template that fails, and says so in these lines.
+    diagnostics = [
+        line
+        for line in done.stderr.splitlines()
+        if line.startswith(("gc: shared template ", "gc: prompt template "))
+    ]
+    if diagnostics:
+        fail(f"{agent}: a template failed:\n" + "\n".join(diagnostics))
     return done.stdout.splitlines()
 
 
@@ -126,9 +132,8 @@ def checks():
     code, printed = doctor()
     if code != 0:
         fail(f"with the example the doctor check exits {code}: {printed}")
-    liaison = run("gc", "--city", str(CITY), "prime", "--strict", "liaison")
-    if "template" in liaison.stderr or entry not in liaison.stdout:
-        fail(f"the liaison's prompt does not hold the entry:\n{liaison.stderr}")
+    if entry not in "\n".join(prompt("liaison")):
+        fail("the liaison's prompt does not hold the entry")
 
     # Each faulty pack, in the example's place: the check's first line names the
     # failure.

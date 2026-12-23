@@ -170,7 +170,7 @@ After a merge pushed with `-o no-sync`, announce it with
 Announcing tells only the peers the node is already connected to. A sync
 that fetches can connect to public seeds from the node's routing table.
 On a node whose policy keeps it out of sessions with public peers, use
-announcement-only sync for these steps. Babbie's node has that policy. On
+announcement-only sync for these steps. On
 other nodes, follow the city's peer policy for fetching.
 
 If the target has moved, rebase the patch onto it and publish a new revision
@@ -319,7 +319,7 @@ by a decision or a comment is closed at once with `--closed`, as above.
 
 An issue that a feature answers carries the feature's slug as a label. The
 slug is short, usually two or three words in kebab case, and names the feature
-in every tool, as weforge-commons ADR 0008 records. Keep the reporter's
+in every tool. Keep the reporter's
 description as written:
 
 ```sh

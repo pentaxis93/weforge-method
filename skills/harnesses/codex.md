@@ -1,6 +1,6 @@
 # codex, the Codex CLI
 
-The facts here were checked on codex-cli 0.177.1 on Babbie on 2026-12-21, from
+The facts here were checked on codex-cli 0.177.1 on 2026-12-21, from
 its installed help, its saved settings and runs that failed before any turn,
 unless a fact gives an older version or is marked as reported, with the
 session that reported it.

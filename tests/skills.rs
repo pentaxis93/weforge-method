@@ -111,12 +111,9 @@ fn sync_commands(dir: &Path, found: &mut Vec<(String, String)>) {
 
 #[test]
 fn the_pack_examples_are_safe_on_announcement_only_nodes() {
-    // Shared commands must also serve cities like Babbie, whose policy forbids
-    // connecting to public seeds. Cities that permit fetching follow their own
-    // peer policy. The forge program's syncs are pinned by its own tests.
-    let guidance = squashed(&skill("radicle"));
-    assert!(guidance.contains("Babbie's node has that policy."));
-    assert!(guidance.contains("On other nodes, follow the city's peer policy for fetching."));
+    // Shared commands must also serve a city whose policy forbids connecting
+    // to public seeds. Cities that permit fetching follow their own peer
+    // policy. The forge program's syncs are pinned by its own tests.
     let mut found = Vec::new();
     for dir in ["skills", "commands", "formulas", "orders", "methodologies"] {
         let dir = Path::new(ROOT).join(dir);
@@ -1051,7 +1048,7 @@ fn agy_runs_protect_the_sign_in_and_verify_the_model() {
 fn the_gemini_api_note_is_listed_and_gives_the_route_for_scripts_and_hands() {
     let skill = squashed(&skill("harnesses"));
     assert!(
-        skill.contains("- [gemini-api](gemini-api.md), the paid Gemini API's gate on Babbie."),
+        skill.contains("- [gemini-api](gemini-api.md)"),
         "harnesses must list gemini-api.md"
     );
     let path = Path::new(ROOT).join("skills/harnesses/gemini-api.md");

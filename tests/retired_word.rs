@@ -7,27 +7,11 @@
 //!
 //! Records keep their words: docs/ is not read.
 
-use std::fs;
-use std::path::Path;
+mod shipped;
 
 use regex::Regex;
 
-const ROOT: &str = env!("CARGO_MANIFEST_DIR");
-
-/// What the pack and the Superpowers integration ship as text.
-const SHIPPED: [&str; 11] = [
-    "agents",
-    "assets",
-    "commands",
-    "doctor",
-    "factory",
-    "formulas",
-    "methodologies/superpowers",
-    "orders",
-    "overlay",
-    "skills",
-    "template-fragments",
-];
+use shipped::{Flat, plain, printed};
 
 /// The phrases in which "change" was the term. Each is matched without regard to
 /// case, on word boundaries, and across a line's wrap.
@@ -119,45 +103,6 @@ const ALLOWED: &[(&str, &str)] = &[
     ("src/own_pack/state.rs", "change-closed"),
 ];
 
-/// A text as one line, and the line of the file each of its bytes came from.
-struct Flat {
-    text: String,
-    lines: Vec<(usize, usize)>,
-}
-
-impl Flat {
-    fn new() -> Self {
-        Self {
-            text: String::new(),
-            lines: Vec::new(),
-        }
-    }
-
-    /// Append one line of the file's text, its indentation dropped, so that a
-    /// phrase that wraps reads as it is read.
-    fn push(&mut self, line: usize, text: &str) {
-        let text = text.trim();
-        if text.is_empty() {
-            return;
-        }
-        self.lines.push((self.text.len(), line));
-        self.text.push_str(text);
-        self.text.push(' ');
-    }
-
-    /// End what was appended, so that no phrase is read across two literals.
-    fn stop(&mut self) {
-        if !self.text.is_empty() {
-            self.text.push_str("| ");
-        }
-    }
-
-    fn line(&self, offset: usize) -> usize {
-        let after = self.lines.partition_point(|(start, _)| *start <= offset);
-        self.lines[after.saturating_sub(1)].1
-    }
-}
-
 fn word(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_'
 }
@@ -193,135 +138,19 @@ fn found(flat: &Flat, patterns: &[(&str, Regex)]) -> Vec<(usize, String)> {
     hits
 }
 
-fn plain(source: &str) -> Flat {
-    let mut flat = Flat::new();
-    for (index, line) in source.lines().enumerate() {
-        flat.push(index + 1, line);
-    }
-    flat
-}
-
-/// The text a Rust source prints: its string literals, and in a file that
-/// declares a command line the `///` comments, which are its help. An item under
-/// `#[cfg(test)]` is not read.
-fn printed(source: &str) -> Flat {
-    let help = source.contains("clap::") || source.contains("derive(Parser");
-    let bytes = source.as_bytes();
-    let mut flat = Flat::new();
-    let mut at = 0;
-    let mut line = 1;
-    // Set by the attribute, and cleared once the item it marks has passed.
-    let mut test = false;
-    let mut depth = 0usize;
-    while at < bytes.len() {
-        let rest = &source[at..];
-        let mut literal: Option<(usize, usize)> = None;
-        let next = if rest.starts_with("//") {
-            let end = rest.find('\n').map_or(bytes.len(), |end| at + end);
-            if help && !test && rest.starts_with("///") {
-                flat.push(line, &source[at + 3..end]);
-            }
-            end
-        } else if rest.starts_with("/*") {
-            rest.find("*/").map_or(bytes.len(), |end| at + end + 2)
-        } else if rest.starts_with("#[cfg(test)]") {
-            test = true;
-            at + "#[cfg(test)]".len()
-        } else if rest.starts_with("r\"") || rest.starts_with("r#") {
-            let hashes = rest[1..].bytes().take_while(|byte| *byte == b'#').count();
-            let open = 2 + hashes;
-            if rest.as_bytes().get(1 + hashes) == Some(&b'"') {
-                let close = format!("\"{}", "#".repeat(hashes));
-                let length = rest[open..].find(&close).expect("a raw string closes");
-                literal = Some((at + open, at + open + length));
-                at + open + length + close.len()
-            } else {
-                at + 1
-            }
-        } else if bytes[at] == b'"' {
-            let mut end = at + 1;
-            while bytes[end] != b'"' {
-                end += if bytes[end] == b'\\' { 2 } else { 1 };
-            }
-            literal = Some((at + 1, end));
-            end + 1
-        } else if bytes[at] == b'\'' {
-            // A character, or a lifetime, which has no closing quote.
-            let mut chars = rest[1..].chars();
-            match (chars.next(), chars.next()) {
-                (Some('\\'), _) => at + 3 + rest[3..].find('\'').expect("a character closes") + 1,
-                (Some(one), Some('\'')) => at + one.len_utf8() + 2,
-                _ => at + 1,
-            }
-        } else {
-            if test {
-                match bytes[at] {
-                    b'{' => depth += 1,
-                    b'}' => {
-                        depth -= 1;
-                        test = depth > 0;
-                    }
-                    b';' if depth == 0 => test = false,
-                    _ => {}
-                }
-            }
-            at + rest.chars().next().map_or(1, char::len_utf8)
-        };
-        if let Some((start, end)) = literal
-            && !test
-        {
-            for (offset, part) in source[start..end].split('\n').enumerate() {
-                let part = part.trim_end_matches('\\').replace("\\n", " ");
-                flat.push(line + offset, &part);
-            }
-            flat.stop();
-        }
-        line += source[at..next].matches('\n').count();
-        at = next;
-    }
-    flat
-}
-
-fn check(path: &Path, patterns: &[(&str, Regex)], failures: &mut Vec<String>) {
-    let name = path
-        .strip_prefix(ROOT)
-        .expect("under the root")
-        .to_str()
-        .expect("a UTF-8 path")
-        .to_owned();
-    if path.is_dir() {
-        if name == "methodologies/superpowers/docs" {
-            return;
-        }
-        for entry in fs::read_dir(path).expect("a directory") {
-            check(&entry.expect("an entry").path(), patterns, failures);
-        }
-        return;
-    }
-    let Ok(source) = fs::read_to_string(path) else {
-        return;
-    };
-    let flat = if name.ends_with(".rs") {
-        printed(&source)
-    } else {
-        plain(&source)
-    };
-    for (line, phrase) in found(&flat, patterns) {
-        let allowed = ALLOWED
-            .iter()
-            .any(|(file, text)| *file == name && phrase == *text);
-        if !allowed {
-            failures.push(format!("{name}:{line}: {phrase}"));
-        }
-    }
-}
-
 #[test]
 fn the_retired_term_stands_in_no_shipped_text_and_no_printed_string() {
     let patterns = patterns();
     let mut failures = Vec::new();
-    for root in SHIPPED.iter().chain(&["pack.toml", "src"]) {
-        check(&Path::new(ROOT).join(root), &patterns, &mut failures);
+    for file in shipped::files() {
+        for (line, phrase) in found(&file.flat, &patterns) {
+            let allowed = ALLOWED
+                .iter()
+                .any(|(name, text)| *name == file.name && phrase == *text);
+            if !allowed {
+                failures.push(format!("{}:{line}: {phrase}", file.name));
+            }
+        }
     }
     failures.sort();
     assert!(

@@ -1,6 +1,6 @@
 # claude, the Claude Code CLI
 
-Checked on Claude Code 2.1.322 on Babbie, 2026-12-21, from its installed help
+Checked on Claude Code 2.1.322, 2026-12-21, from its installed help
 and print-mode runs on Claude Haiku 5.5.
 
 ## A print-mode run

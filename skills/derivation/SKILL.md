@@ -304,7 +304,7 @@ A model of another family than the designer's reviews the spec, at the tier
 a spec's review takes, routed by the city's capacity like any other work. A
 model's family is who made it, so a review by a harness that serves several
 families counts as another family's only where the run's own record shows
-the model that ran, not the one requested (weforge-commons ADR 0040). A mind
+the model that ran, not the one requested. A mind
 that does not share the designer's frame catches what the designer cannot see
 in its own work.
 
@@ -378,7 +378,6 @@ does not wait for that reading: a correction that comes later is made in the
 spec, or in the work the spec has reached by then.
 
 The approval is recorded beside the spec, with the commit it approves, and the
-feature then goes on as weforge-commons' `CONTRIBUTING.md` says a brainstorm
-ends: the approved spec on the feature's branch in its home, the brief on the
+feature then goes on as `weforge-method.loop` says a brainstorm ends: the approved spec on the feature's branch in its home, the brief on the
 feature's epic rewritten to match it, and the design's phase closed with the
 spec's commit.

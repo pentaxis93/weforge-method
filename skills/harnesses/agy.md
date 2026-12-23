@@ -1,6 +1,6 @@
 # agy, the Antigravity CLI
 
-The facts here were checked on agy 1.5.20 on Babbie, each on the date it
+The facts here were checked on agy 1.5.20, each on the date it
 gives; a fact marked as reported rests on the session named and has not been
 checked again. The pack's build turns off agy's own updates
 (`AGY_CLI_DISABLE_AUTO_UPDATE`), so the version moves only with the pack. agy
@@ -8,12 +8,12 @@ keeps its state under `~/.gemini/antigravity-cli/`: `settings.json` holds the
 saved settings, `brain/<conversation id>/` each conversation's artifacts and
 transcript, and `cli.log` links to the latest run's log.
 
-## Before a run on Babbie
+## Before a run
 
-Use the host's `agy` wrapper, which the nix-config builds. It sets
+Use the host's `agy` wrapper where it has one that sets
 `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true` for every run, a review included; keep
-that setting when invoking the binary directly or on another host. Babbie has
-no keyring service, and on 2026-12-07 a print run that refreshed the hourly
+that setting when invoking the binary directly. It matters on a host with no
+keyring service: on 2026-12-07, on such a host, a print run that refreshed the hourly
 access token failed to save it to the keyring and emptied the shared sign-in
 file to `{"token":null}`. Every agy process was then signed out
 ("not authenticated, trying silent auth") until the operator signed in again,
@@ -175,7 +175,7 @@ parentheses, as it saved them on 2026-12-03 under that day's names:
 }
 ```
 
-Without the key the defaults hold; Babbie's `settings.json` has none.
+Without the key the defaults hold.
 
 `--settings` sets them for one run, without the picker and without saving.
 The values are display names as `agy models` prints them, `XHigh` included. A
@@ -316,7 +316,7 @@ An interactive start in a folder `trustedWorkspaces` does not name stops at
 "Do you trust the contents of this project?", and agy loads the folder's
 `.agents/hooks.json` only after it is answered (`cli.log`: `loaded 0 named
 hooks` before, `loaded 3 named hooks from 1 hooks.json file(s)` after). The
-trust is of the exact directory: a trusted parent, `/var/home/pentaxis93`
+trust is of the exact directory: a trusted parent, the account's home
 among them, does not cover a folder below it. Answering writes the folder
 into the operator's `settings.json`.
 

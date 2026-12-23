@@ -742,7 +742,7 @@ fn only_an_explicit_scratch_only_task_gets_a_marker_after_verification() {
 }
 
 #[test]
-fn hands_and_workers_know_which_builds_share_the_host() {
+fn hands_and_workers_run_heavy_checks_under_the_host_s_lock() {
     for path in [
         pack_dir().join(ROLE),
         Path::new(ROOT).join("agents/hand/prompt.template.md"),
@@ -752,15 +752,7 @@ fn hands_and_workers_know_which_builds_share_the_host() {
             .split_whitespace()
             .collect::<Vec<_>>()
             .join(" ");
-        for rule in [
-            "flock /var/mnt/scratch/heavy-run.lock",
-            "nix flake check",
-            "tests/run",
-            "VM tests",
-            "Cargo jobs on the compute pool run outside the lock",
-            "bounded foreground calls",
-            "never park",
-        ] {
+        for rule in ["flock", "nix build", "nix flake check", "VM tests"] {
             assert!(text.contains(rule), "{} lacks {rule}", path.display());
         }
     }

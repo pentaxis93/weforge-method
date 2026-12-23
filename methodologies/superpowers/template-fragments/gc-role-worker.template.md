@@ -68,12 +68,11 @@ because what it waits on is busy. A lock timeout makes queued work look like
 a failed check. The lock is released when its holder exits. The watchdog
 handles a job that hangs while holding it. See WeForge Method ADR 0041.
 
-On Babbie, protect the build host's memory by running one heavy job at a
-time. Use `flock /var/mnt/scratch/heavy-run.lock <command>` for `nix build`,
-`nix flake check`, VM tests, `tests/run` and `bin/check` when it runs Nix.
-Lock the outer command once. Cargo jobs on the compute pool run outside the
-lock unless the charge explicitly includes them. Include the lock in the script
-above and wait in bounded foreground calls for the whole job.
+Where the host's or the project's instructions name a lock for heavy checks,
+run `nix build`, `nix flake check`, VM tests and the project's other heavy
+checks under it, with `flock` on the file they give. Lock the outer command
+once. Include the lock in the script above and wait in bounded foreground calls
+for the whole job.
 
 ## Close
 

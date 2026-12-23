@@ -301,7 +301,7 @@ what an earlier step handled:
     A slug is a label of two words or more in kebab case, lowercase letters
     and digits joined by single hyphens, so neither `member:<repository>` nor
     a one-word label such as `archive` is one; a label of that shape on an
-    epic is taken for the slug it is by weforge-commons' convention, so an
+    epic is taken for the slug it is by the loop's convention (`weforge-method.loop`), so an
     environment's own directory on scratch takes a one-word name. The slug is
     live, and owns its entries without removing them, while any bead of any
     type carrying it is open, in progress or blocked, and while a hand session

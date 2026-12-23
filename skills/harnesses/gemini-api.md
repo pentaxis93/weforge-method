@@ -1,8 +1,8 @@
-# gemini-api, the paid Gemini API's gate on Babbie
+# gemini-api, the paid Gemini API behind its gate
 
 Reported, not yet shown by the live CLI: every fact here comes from the
-design of 2026-12-18 (`gemini-api-credits`, weforge-infra), checked on no
-installed version, because `weforge-gemini` reaches Babbie with that design's
+design of 2026-12-18 (`gemini-api-credits`), checked on no
+installed version, because `weforge-gemini` reaches a host with that design's
 deploy. Where `weforge-gemini --help` or `weforge-gemini status` differs, the
 installed program is right: check a fact a run depends on, and change this
 file by a change to WeForge Method with how the difference was established and
@@ -12,7 +12,7 @@ This is the Gemini API paid for by the monthly Google Cloud credits of the
 operator's subscription and a small prepay. It is not a harness Gas City
 starts: it has no entry in the city's agent configuration, takes no coding-agent
 work, and is reached by the `weforge-gemini` client, which talks to a gate on
-Babbie. The gate holds the API key, which no session reads, prints or copies,
+the host. The gate holds the API key, which no session reads, prints or copies,
 and keeps a ledger of every call. Its credit appears on the capacity card as
 the Gemini API row.
 
@@ -68,8 +68,8 @@ weforge-gemini generate \
 ```
 
 A review is by a model of another family and counts as that family's only where
-the run's own record shows the model that ran, not the model requested
-(weforge-commons, ADR 0040). `--receipt` writes that record: read
+the run's own record shows the model that ran, not the model requested.
+`--receipt` writes that record: read
 `model_version`, Google's returned `modelVersion`, from the file, and name it in
 the review's report. `weforge-gemini receipt <request_id>` prints the same
 record later. `model_requested` is what was asked for and is not the record.
@@ -142,7 +142,7 @@ The gate's caps at the design: US$1.50 for one call, US$2.00 over 10 minutes and
 US$15.00 over 24 hours, 15 requests a minute, 4 at once, a request body of
 4 MiB, 8192 output tokens by default and 32768 at most, and a timeout of 180
 seconds by default and 300 at most. A session cannot raise one; a change to a
-cap is a deploy of weforge-infra. `weforge-gemini status` does not print the
+cap is a deploy of the gate. `weforge-gemini status` does not print the
 caps. The deployed gate's `/etc/weforge/gemini-api.toml` holds the static
 values in force, and where it differs from this paragraph, it is right.
 

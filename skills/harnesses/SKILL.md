@@ -20,7 +20,7 @@ by a command a session runs:
 - [agy](agy.md), the Antigravity CLI.
 - [codex](codex.md), the Codex CLI.
 - [claude](claude.md), the Claude Code CLI.
-- [gemini-api](gemini-api.md), the paid Gemini API's gate on Babbie.
+- [gemini-api](gemini-api.md), the paid Gemini API behind its gate.
 
 Before a run, read the file of the harness it uses, whole, and before a call
 through the paid Gemini API, `gemini-api.md`.
@@ -43,7 +43,8 @@ through the paid Gemini API, `gemini-api.md`.
   ```
 
   These two follow `gc weforge-method policy --help`, which has the rest; they
-  were not run here, since Babbie's city had no `[policy]` on 2026-12-21.
+  were not run here, since the city they were checked in had no `[policy]` on
+  2026-12-21.
   Where the table holds none the hook is silent, and a session launches the
   harness directly, in the forms its file gives. agy is launched directly in
   either case.
@@ -77,8 +78,7 @@ through the paid Gemini API, `gemini-api.md`.
 - Run a review in the harness's read-only mode, from the checkout under review.
   A review is by a model of another family than its author's, and counts as
   that family's only where the run's own record shows the model that ran, not
-  the model requested, as weforge-commons (`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`)
-  records in ADR 0040. The review's report names the model its record shows.
+  the model requested. The review's report names the model its record shows.
 - Wait on a run by its process id, or start it in the shell tool's background
   mode and let its end notify you. Never wait with
   `while pgrep -f "<the run's command>"`: the waiting shell's own command line

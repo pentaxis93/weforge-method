@@ -281,7 +281,7 @@ claude = { tier = "heavyweight" }
 codex = { tier = "heavyweight", effort = "medium" }
 
 [launch.agents]         # an agent no kind lists whose route differs
-"weforge-internal.field-notes" = { tier = "middleweight" }
+"my-pack.field-notes" = { tier = "middleweight" }
 ```
 
 A provider's launch default is its `[launch.providers]` route, the class's

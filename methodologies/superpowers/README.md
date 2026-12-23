@@ -115,8 +115,8 @@ pack ships.
   session. The copy has it run each command in the foreground, and wait in the
   foreground, by bounded commands, for one that outlasts its tool's limit
   ([ADR 0041](../../docs/adr/0041-a-pool-worker-keeps-its-turn-while-a-command-runs-and-the-wake-tells-only-of-unattended-work.md)).
-  On Babbie it also names the lock for memory-intensive builds and excludes
-  remote Cargo jobs from that queue. The copy reaches every role that includes the
+  It also has a worker run heavy builds under the lock that the host's or the
+  project's instructions name. The copy reaches every role that includes the
   fragment, the reviewers among them, and no other prompt. Gascity's stable override interface names asset and
   formula shadowing, not fragments, so this copy relies on Gas City's loader
   order above rather than on the gascity pack's promise.

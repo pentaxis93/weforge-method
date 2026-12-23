@@ -12,10 +12,8 @@
 //! each city then reloads softly, and the supervisor's unit is restarted, as
 //! the run's last act, where Gas City or the unit changed.
 //!
-//! A city of the policy's shape has the new factory's routes checked with the
-//! others and led in ahead of the switch ([`crate::policy::lead`]), and it is
-//! told of the switch by `policy apply`, which writes the fragment and
-//! reloads. A build that
+//! A city of the policy's shape has the new factory's routes led in ahead of
+//! the switch ([`crate::policy::lead`]) and applied after it. A build that
 //! fails, a check that fails and a wait for a seam are each recorded in a
 //! task, with one mail to a Mayor, and nothing is switched. A target that
 //! changes a route opens a `route-audit` task in each city ahead of the
@@ -1150,10 +1148,6 @@ impl Account {
         Ok(led)
     }
 
-    /// Tell every city of the profile's new generation: softly, so that no
-    /// session restarts for the new configuration. A city of the policy's
-    /// shape is told by `policy apply`, which writes its fragment from the
-    /// city as it now is and reloads it softly.
     /// Write again the routes of each city that a run stopped short left led
     /// in: until then that city may not load, nor its store be read.
     fn mend(&self, cities: &[City]) -> Result<(), Stop> {
@@ -1166,6 +1160,10 @@ impl Account {
         Ok(())
     }
 
+    /// Tell every city of the profile's new generation: softly, so that no
+    /// session restarts for the new configuration. A city of the policy's
+    /// shape is told by `policy apply`, which writes its fragment from the
+    /// city as it now is and reloads it softly.
     fn reload(&self, cities: &[City], failures: &mut Vec<String>) -> bool {
         let env = copy_env(&self.env);
         let mut all = true;
@@ -1522,10 +1520,12 @@ fn upgrade(reference: &str, env: &Env) -> Result<i32, Stop> {
         return account.wait(&cities, tasks, &installed, &target, &holders);
     }
     // A target checked by an earlier run has no routes from this one.
-    let unrouted = cities
-        .iter()
-        .filter(|city| checked && lead::has_policy(&city.path));
+    let unrouted: &[City] = if checked { &cities } else { &[] };
     for city in unrouted {
+        // A table that cannot be read stops the switch, as it stops a check.
+        if !lead::leads(&city.path).map_err(Stop::Failed)? {
+            continue;
+        }
         match account.check(city, &candidate, &target.revision, Some(&[ROUTES]))? {
             Ok(found) => routes.extend(found.map(|found| (city.path.clone(), found))),
             Err(failed) => return account.fails(&cities, &own, city, &target, failed),

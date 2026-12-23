@@ -42,10 +42,8 @@ A reference that names no revision is refused.
 5. The target is checked in a scratch copy of each city, with the target's own
    programs: `gc lint`, the packs' `formulas-win` checks by `gc doctor`, and
    `weforge-settings check`, so that a target that cannot read a city's settings
-   file is never switched to. In a city whose table holds `[policy]` and whose
-   `city.toml` includes the routes fragment, the target's routes are rendered
-   and loaded in the copy too, so that a target on which `policy apply` would
-   fail is never switched to either. A clean git repository is copied as a detached
+   file is never switched to. In a city with routes, the target's are rendered
+   and loaded in the copy too. A clean git repository is copied as a detached
    worktree, any other city as its files. The city itself is not touched. A check
    that fails leaves a task in that city and one mail to its Mayor, the run says
    `failed:`, and the revision is held while the task is open.
@@ -53,10 +51,8 @@ A reference that names no revision is refused.
 7. The factory is switched only at a seam, when no dispatched build is in flight
    in any city. Otherwise a task records that the upgrade waits, and running the
    command again tries again.
-8. In each city with routes, the target's are written into the fragment beside
-   the installed ones and reloaded before anything moves, so that no load of
-   the city resolves an agent of the new pack by the old routes. Where they
-   cannot be, nothing is switched.
+8. In each city with routes, the target's are led into the fragment before
+   anything moves. Where they cannot be, nothing is switched.
 9. The profile moves to the target and the new routes are written alone. A city
    whose table holds `[policy]` then runs `policy apply`, which reloads softly;
    any other reloads softly. Where Gas City, the supervisor's unit, or what the

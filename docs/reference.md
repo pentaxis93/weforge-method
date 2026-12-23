@@ -564,8 +564,7 @@ runs at, after any move and under any open proof. In the new shape `policy apply
 writes `routes.toml` with an entry for every agent the city lists at its kind's tier, and what every
 session of a provider is given at its start, reloads softly, and records what each agent runs at for the audit. The owner runs
 it after editing the table. The pin and the upgrade run it after each move of the
-pack, and lead the new pack's routes into the fragment before the move, so that
-no load of the city resolves an agent of the new pack by the old routes
+pack, and lead the new pack's routes in ahead of the move
 ([ADR 0067](adr/0067-a-move-of-the-pack-leads-the-new-routes-in-ahead-of-it.md)).
 `gc weforge-method hand` takes the kind from the bead's phase or `--kind`.
 A hand working alone starts on the kind's provider. A hand working with

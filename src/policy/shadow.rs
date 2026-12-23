@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use crate::capacity::Env;
 
-use super::program::read_city_for_apply;
+use super::program::{gc_apply, read_city_for_apply};
 use super::resolve;
 
 /// The file in the shadow that holds the fragment's provider sections alone,
@@ -54,21 +54,21 @@ pub fn read(
     bare: &str,
     env: &Env,
 ) -> Result<(String, String), String> {
-    load(city, fragment, bare, env).map_err(|error| {
+    let shadow = Shadow::make(city, fragment, bare)?;
+    read_city_for_apply(&shadow.path, env).map_err(|error| {
         format!("the city does not load with the fragment's agent entries left out either: {error}")
     })
 }
 
-/// [`read`] with any text in the fragment's place, and gc's failure as it
-/// stands.
-pub(super) fn load(
+/// `gc config show --json` of `city` with `whole` in the fragment's place.
+pub(super) fn config(
     city: &Path,
     fragment: &Path,
-    text: &str,
+    whole: &str,
     env: &Env,
-) -> Result<(String, String), String> {
-    let shadow = Shadow::make(city, fragment, text)?;
-    read_city_for_apply(&shadow.path, env)
+) -> Result<String, String> {
+    let shadow = Shadow::make(city, fragment, whole)?;
+    gc_apply(&shadow.path, env, &["config", "show", "--json"]).map(|output| output.stdout)
 }
 
 /// The shadow while it stands; dropping it removes it.

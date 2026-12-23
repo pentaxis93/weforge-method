@@ -1547,6 +1547,33 @@ fn a_checked_target_goes_straight_to_the_seam() {
     assert!(!f.names().iter().any(|name| name.starts_with("candidate")));
 }
 
+/// Its routes would not be led in ahead of the switch.
+#[test]
+fn a_checked_target_is_not_switched_to_past_a_table_that_cannot_be_read() {
+    let mut f = Fixture::new();
+    let (alpha, beta) = (f.alpha.clone(), f.beta.clone());
+    write(&beta.join("city.toml"), "include = [\"routes.toml\"]\n");
+    write(&beta.join("capacity.toml"), "[policy\n");
+    let mut waits = task("t1", "seam", &reference(), TARGET);
+    waits["metadata"]["weforge.upgrade.checked"] = json!(true);
+    f.flock();
+    f.tasks(&alpha, json!([waits]));
+    f.tasks(&beta, json!([]));
+    f.builds(&reference());
+    f.seam_clear();
+
+    let output = f.run(&[&reference()]);
+
+    exits(&output, 1);
+    assert!(
+        stderr(&output).contains("capacity.toml"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(!f.names().iter().any(|name| name.contains("--set")));
+    assert_eq!(fs::canonicalize(&f.profile).unwrap(), f.installed);
+}
+
 #[test]
 fn a_new_target_is_built_checked_in_each_city_and_switched_once() {
     let mut f = Fixture::new();

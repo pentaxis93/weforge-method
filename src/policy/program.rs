@@ -445,7 +445,7 @@ pub(super) fn gc(city: &Path, env: &Env, args: &[&str]) -> Result<Output, String
 const APPLY_READ: Duration = Duration::from_secs(300);
 
 /// `gc` for `apply`, bounded by [`APPLY_READ`].
-fn gc_apply(city: &Path, env: &Env, args: &[&str]) -> Result<Output, String> {
+pub(super) fn gc_apply(city: &Path, env: &Env, args: &[&str]) -> Result<Output, String> {
     gc_bounded(city, env, args, APPLY_READ).map_err(|error| error.to_string())
 }
 
@@ -535,18 +535,9 @@ fn apply_fragment(table: &Table, city: &Path, env: &Env) -> Result<(), String> {
     let state = routes::load(&dir)?;
     let path = routes::fragment_path(city, &dir);
     let workspace = resolve::city_provider(city)?;
-    let declares = resolve::city_declares(city, &path)?;
-    let orphaned = orphaned_patches(table, city, &path, &declares)?;
-    if !orphaned.is_empty() {
-        return Err(format!(
-            "the city's files patch provider {}, which the fragment declares only while \
-             capacity.toml names its models, so the city would not load; name its models \
-             in the table or remove the patch; the fragment is not written",
-            orphaned.join(" and ")
-        ));
-    }
+    let declares = declares(table, city, &path)?;
     let mut mended = false;
-    let (config, listed) = match read_city_for_apply(city, env) {
+    let read = match read_city_for_apply(city, env) {
         Ok(read) => read,
         Err(error) if error.contains(LACKS) => {
             // Every command that loads the city fails on the stale entry,
@@ -563,16 +554,11 @@ fn apply_fragment(table: &Table, city: &Path, env: &Env) -> Result<(), String> {
         }
         Err(error) => return Err(error),
     };
-    let providers = Providers::from_config(&workspace, &config)?;
-    let listing = parse_listing(&listed)?;
-    let ambiguous = ambiguous_roles(table, &listing);
-    if !ambiguous.is_empty() {
-        for ambiguity in &ambiguous {
-            eprintln!("policy: {ambiguity}");
-        }
-        return Err("the fragment is not written".into());
-    }
-    let whole = fragment::render(table, &state, &listing, &providers)?;
+    let Rendered {
+        whole,
+        providers,
+        listing,
+    } = render(table, &state, &workspace, &read)?;
     let held = fragment::applied(table, &state, &listing, &providers)?;
     let starts = fragment::starts(table, &providers)?;
     // The fragment as it stood, the stale one in a mend, which goes back
@@ -625,23 +611,10 @@ fn apply_fragment(table: &Table, city: &Path, env: &Env) -> Result<(), String> {
             mismatched.len()
         ));
     }
-    let lost: Vec<String> = fragment::floor_gaps(&whole, &loaded)
-        .into_iter()
-        .map(|gap| {
-            eprintln!(
-                "policy: the configuration gives provider {} model {} and effort {}, not the \
-                 fragment's launch default of model {} and effort {}, so an agent the fragment does \
-                 not name starts there: {}",
-                gap.provider,
-                gap.given.0,
-                gap.given.1,
-                gap.floor.0,
-                gap.floor.1,
-                floor_cause(&gap.provider, &declares)
-            );
-            gap.provider
-        })
-        .collect();
+    let lost = floor_lost(&whole, &loaded, &declares);
+    for lost in &lost {
+        eprintln!("policy: {lost}");
+    }
     if mended {
         println!("mended: the fragment named an agent the configuration lacks");
     }
@@ -770,6 +743,75 @@ pub(crate) fn soft_reload(city: &Path, env: &Env) -> Result<(Output, Utc), Strin
         eprintln!("policy: {why}, so the soft reload is asked for again");
         thread::sleep(RELOAD_PAUSE);
     }
+}
+
+/// The providers the city's own files declare, for a city whose files patch no
+/// provider the fragment would not declare.
+pub(super) fn declares(
+    table: &Table,
+    city: &Path,
+    fragment_path: &Path,
+) -> Result<Vec<resolve::Declared>, String> {
+    let declares = resolve::city_declares(city, fragment_path)?;
+    let orphaned = orphaned_patches(table, city, fragment_path, &declares)?;
+    if orphaned.is_empty() {
+        return Ok(declares);
+    }
+    Err(format!(
+        "the city's files patch provider {}, which the fragment declares only while \
+         capacity.toml names its models, so the city would not load; name its models \
+         in the table or remove the patch; the fragment is not written",
+        orphaned.join(" and ")
+    ))
+}
+
+/// The whole fragment for a city, and what it was rendered from.
+pub(super) struct Rendered {
+    pub(super) whole: String,
+    providers: Providers,
+    listing: Vec<String>,
+}
+
+/// Render the whole fragment from what [`read_city_for_apply`] read.
+pub(super) fn render(
+    table: &Table,
+    state: &routes::State,
+    workspace: &str,
+    (config, listed): &(String, String),
+) -> Result<Rendered, String> {
+    let providers = Providers::from_config(workspace, config)?;
+    let listing = parse_listing(listed)?;
+    let ambiguous = ambiguous_roles(table, &listing);
+    if !ambiguous.is_empty() {
+        let mut lines: Vec<String> = ambiguous.iter().map(ToString::to_string).collect();
+        lines.push("the fragment is not written".to_owned());
+        return Err(lines.join("\n"));
+    }
+    Ok(Rendered {
+        whole: fragment::render(table, state, &listing, &providers)?,
+        providers,
+        listing,
+    })
+}
+
+/// What the loaded configuration lacks of the launch defaults `whole` gives.
+pub(super) fn floor_lost(whole: &str, loaded: &str, declares: &[resolve::Declared]) -> Vec<String> {
+    fragment::floor_gaps(whole, loaded)
+        .into_iter()
+        .map(|gap| {
+            format!(
+                "the configuration gives provider {} model {} and effort {}, not the \
+                 fragment's launch default of model {} and effort {}, so an agent the fragment does \
+                 not name starts there: {}",
+                gap.provider,
+                gap.given.0,
+                gap.given.1,
+                gap.floor.0,
+                gap.floor.1,
+                floor_cause(&gap.provider, declares)
+            )
+        })
+        .collect()
 }
 
 /// Why the configuration does not give `provider` the fragment's floor, as

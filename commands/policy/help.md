@@ -204,8 +204,7 @@ owner of the city runs `apply`
 after editing the table, after a pack update adds or removes an agent, and when
 `check` says the fragment is out of date. In a city of the new shape,
 `weforge-upgrade`, and in a city still pinned through `packs.lock` the program
-of its own pin order, runs it after each move of the pack, having led the new
-pack's routes into the fragment before the move.
+of its own pin order, runs it after each move of the pack.
 It lists the city's agents, writes one entry for each, naming its provider,
 model and effort, and reloads softly: a kind's role at its kind's model and
 effort, and any other agent at its launch route (see Launch routes). The

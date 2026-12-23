@@ -1,21 +1,9 @@
 //! The routes of a pack a city is about to move to, led in ahead of the move,
 //! so that no load of the city resolves an agent of the new pack by the old
-//! routes. `weforge-pin` and `weforge-upgrade` move packs under running cities
-//! and share this.
-//!
-//! The routes cannot change in the same step as the pack, and Gas City reads
-//! the fragment before it expands the packs. So a move goes in three steps.
-//! [`ahead`] renders the new pack's routes in a scratch copy that holds it,
-//! and loads them there: what `apply` would fail on is found before anything
-//! moves. [`lead`] writes, just before the move, the new routes with, ahead of
-//! them, the old entries for the agents they do not name. A later entry stands
-//! over an earlier one and an entry for an agent the configuration lacks fails
-//! the whole load, so either pack loads with every agent routed or does not
-//! load at all. It then asks for a reload, whose answer means every load the
-//! controller began on the old fragment has ended. [`Led::settle`] writes the
-//! new routes alone once the pack has moved. A run killed in between leaves a
-//! fragment that [`left`] tells, and `apply` writes the routes of the pack the
-//! city then has.
+//! routes. [ADR 0067](../../docs/adr/0067-a-move-of-the-pack-leads-the-new-routes-in-ahead-of-it.md)
+//! gives the steps and what each holds against. A mover calls [`ahead`] on a
+//! scratch copy that holds the new pack, [`lead`] just before the move, and
+//! [`Led::settle`] or [`Led::back`] after it.
 
 use std::fs::{self, File};
 use std::io;
@@ -27,19 +15,14 @@ use crate::capacity::{self, Env};
 
 use super::fragment::{self, Providers};
 use super::program::{self, LACKS};
-use super::{ambiguous_roles, resolve, shadow};
+use super::{resolve, shadow};
 
 /// The comment that opens a fragment led in ahead of a move, and tells one a
 /// run left behind.
 const LED: &str = "# Led in ahead of a move of the pack: until the move ends, this routes both\n\
                    # packs' agents.\n";
 
-/// The comment over the old entries in a fragment led in ahead of a move.
-const BEFORE: &str = "# The entries from before the move for agents the new routes do not name.\n";
-
-/// Whether the city's table holds `[policy]`, or why it cannot be said: a
-/// move made past a table that cannot be read would leave the old routes over
-/// the new pack in silence.
+/// Whether the city's table holds `[policy]`, or why it cannot be said.
 fn policy(city: &Path) -> Result<bool, String> {
     let path = city.join("capacity.toml");
     let text = match fs::read_to_string(&path) {
@@ -60,6 +43,13 @@ pub fn has_policy(city: &Path) -> bool {
     policy(city).unwrap_or(false)
 }
 
+/// Whether a move leads new routes into `city`: its table holds `[policy]` and
+/// its `city.toml` includes a file. A table that cannot be read is an error, since
+/// a move past it would leave the old routes over the new pack in silence.
+pub fn leads(city: &Path) -> Result<bool, String> {
+    Ok(resolve::includes_any(city) && policy(city)?)
+}
+
 /// Whether the fragment of `city` is still one led in ahead of a move, which
 /// a run stopped short left there.
 pub fn left(city: &Path) -> bool {
@@ -71,12 +61,10 @@ pub fn left(city: &Path) -> bool {
 }
 
 /// The routes `apply` would write for `city` once it runs the pack `copy`
-/// holds: `city`'s table and state over the configuration and agents `copy`
-/// loads, and loaded there. `None` for a city with no routes to lead: one
-/// with no policy, or whose `city.toml` includes no fragment. An error is
+/// holds, loaded there. `None` for a city with no routes to lead. An error is
 /// what `apply` would fail on after the move.
 pub fn ahead(city: &Path, copy: &Path, env: &Env) -> Result<Option<String>, String> {
-    if !resolve::includes_any(city) || !policy(city)? {
+    if !leads(city)? {
         return Ok(None);
     }
     let table = table::load(city)?;
@@ -85,10 +73,11 @@ pub fn ahead(city: &Path, copy: &Path, env: &Env) -> Result<Option<String>, Stri
     let fragment = routes::fragment_path(city, &dir);
     // The copy's `city.toml` names the fragment its own way: a relative name
     // is the copy's file, an absolute one the running city's.
-    let own = fragment.strip_prefix(city).ok().map(|rest| copy.join(rest));
-    let Some(named) = own
+    let own = fragment
+        .strip_prefix(city)
+        .map_or_else(|_| fragment.clone(), |rest| copy.join(rest));
+    let Some(named) = [own, fragment]
         .into_iter()
-        .chain([fragment.clone()])
         .find(|path| resolve::includes(copy, path))
     else {
         return Ok(None);
@@ -96,44 +85,18 @@ pub fn ahead(city: &Path, copy: &Path, env: &Env) -> Result<Option<String>, Stri
     // A shadow that a killed run left beside this copy is this program's own.
     let _ = fs::remove_dir_all(shadow::path(copy)?);
 
+    let declares = program::declares(&table, copy, &named)?;
     let workspace = resolve::city_provider(copy)?;
-    let declares = resolve::city_declares(copy, &named)?;
-    let orphaned = program::orphaned_patches(&table, copy, &named, &declares)?;
-    if !orphaned.is_empty() {
-        return Err(format!(
-            "the city's files patch provider {}, which the fragment would not declare",
-            orphaned.join(" and ")
-        ));
-    }
     let bare = fragment::render(&table, &state, &[], &Providers::new(&workspace, []))?;
-    let (config, listed) = shadow::read(copy, &named, &bare, env)?;
-    let providers = Providers::from_config(&workspace, &config)?;
-    let listing = program::parse_listing(&listed)?;
-    let ambiguous = ambiguous_roles(&table, &listing);
-    if !ambiguous.is_empty() {
-        let found: Vec<String> = ambiguous.iter().map(ToString::to_string).collect();
-        return Err(found.join("\n"));
-    }
-    let whole = fragment::render(&table, &state, &listing, &providers)?;
-
-    let loaded = shadow::load(copy, &named, &whole, env)
-        .map_err(|error| format!("the new routes do not load with the new pack: {error}"))?
-        .0;
+    let read = shadow::read(copy, &named, &bare, env)?;
+    let whole = program::render(&table, &state, &workspace, &read)?.whole;
+    let loaded = shadow::config(copy, &named, &whole, env)
+        .map_err(|error| format!("the new routes do not load with the new pack: {error}"))?;
     let mut wrong: Vec<String> = fragment::mismatches(&table, &loaded)
         .iter()
         .map(ToString::to_string)
         .collect();
-    wrong.extend(
-        fragment::floor_gaps(&whole, &loaded)
-            .into_iter()
-            .map(|gap| {
-                format!(
-                    "provider {} would lack the fragment's launch default: {}",
-                    gap.provider,
-                    program::floor_cause(&gap.provider, &declares)
-                )
-            }),
-    );
+    wrong.extend(program::floor_lost(&whole, &loaded, &declares));
     if wrong.is_empty() {
         Ok(Some(whole))
     } else {
@@ -163,7 +126,7 @@ pub fn lead(city: &Path, routes: &str, env: &Env) -> Result<Led, String> {
     let path = routes::fragment_path(&city, &dir);
     let previous = fs::read(&path).ok();
     let held = previous.as_deref().map(String::from_utf8_lossy);
-    routes::atomic(&path, transition(held.as_deref(), routes).as_bytes())?;
+    routes::atomic(&path, transition(held.as_deref(), routes)?.as_bytes())?;
     let led = Led {
         city,
         env: env.clone(),
@@ -228,142 +191,90 @@ fn answered(error: &str) -> bool {
             .any(|known| error.contains(known))
 }
 
-/// Where each agent entry of `fragment` begins, with the comment over it.
-fn entry_starts(fragment: &str) -> Vec<usize> {
+/// The agent entries of a fragment, in order.
+fn entries(fragment: &toml::Table) -> &[toml::Value] {
     fragment
-        .match_indices("\n[[patches.agent]]")
-        .map(|(at, _)| {
-            let above = fragment[..at].rfind('\n').map_or(0, |line| line + 1);
-            if fragment[above..at].starts_with('#') {
-                above
-            } else {
-                at + 1
-            }
-        })
-        .collect()
+        .get("patches")
+        .and_then(|patches| patches.get("agent"))
+        .and_then(toml::Value::as_array)
+        .map_or(&[], Vec::as_slice)
 }
 
-/// The agent entries of `fragment`, each with the comment over it.
-fn entries_of(fragment: &str) -> impl Iterator<Item = &str> {
-    let starts = entry_starts(fragment);
-    let ends: Vec<usize> = starts
-        .iter()
-        .skip(1)
-        .copied()
-        .chain([fragment.len()])
-        .collect();
-    starts
-        .into_iter()
-        .zip(ends)
-        .map(|(start, end)| &fragment[start..end])
-}
-
-/// The rig and name an entry patches, where it can be read.
-fn patched(entry: &str) -> Option<(Option<String>, String)> {
-    let table: toml::Table = entry.parse().ok()?;
-    let patch = table.get("patches")?.get("agent")?.get(0)?;
-    let text = |key| patch.get(key).and_then(toml::Value::as_str);
-    Some((text("rig").map(str::to_owned), text("name")?.to_owned()))
+/// The rig and name an entry patches.
+fn patched(entry: &toml::Value) -> [Option<&toml::Value>; 2] {
+    ["rig", "name"].map(|key| entry.get(key))
 }
 
 /// `routes`, with ahead of its entries those of `previous` for what it does
 /// not name. An old entry for what it does name is left out, so that no key of
 /// it stays under the new one.
-fn transition(previous: Option<&str>, routes: &str) -> String {
-    let named: Vec<_> = entries_of(routes).filter_map(patched).collect();
-    let kept: Vec<&str> = previous
-        .into_iter()
-        .flat_map(entries_of)
-        .filter(|entry| patched(entry).is_none_or(|agent| !named.contains(&agent)))
-        .map(str::trim_end)
+fn transition(previous: Option<&str>, routes: &str) -> Result<String, String> {
+    let mut led: toml::Table = routes
+        .parse()
+        .map_err(|error| format!("the new routes: {error}"))?;
+    // A fragment that is not TOML routes no agent.
+    let previous: toml::Table = previous
+        .and_then(|text| text.parse().ok())
+        .unwrap_or_default();
+    let new = entries(&led);
+    let named: Vec<_> = new.iter().map(patched).collect();
+    let both: Vec<toml::Value> = entries(&previous)
+        .iter()
+        .filter(|entry| !named.contains(&patched(entry)))
+        .chain(new)
+        .cloned()
         .collect();
-    if kept.is_empty() {
-        return format!("{LED}{routes}");
-    }
-    let at = entry_starts(routes)
-        .first()
-        .copied()
-        .unwrap_or(routes.len());
-    let (head, new) = routes.split_at(at);
-    format!("{LED}{head}{BEFORE}{}\n\n{new}", kept.join("\n\n"))
+    led.entry("patches")
+        .or_insert_with(|| toml::Table::new().into())
+        .as_table_mut()
+        .ok_or("the new routes: patches is not a table")?
+        .insert("agent".to_owned(), both.into());
+    let text = toml::to_string(&led).map_err(|error| format!("the new routes: {error}"))?;
+    Ok(format!("{LED}{text}"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn entry(label: &str, name: &str, model: &str) -> String {
-        format!(
-            "\n# {label}\n[[patches.agent]]\nname = \"{name}\"\n\
-             option_defaults = {{ model = \"{model}\" }}\n"
-        )
-    }
-
-    /// The names and models of the fragment's entries, in order.
-    fn entries(text: &str) -> Vec<(String, String)> {
-        let table: toml::Table = toml::from_str(text).unwrap();
-        table["patches"]["agent"]
-            .as_array()
-            .unwrap()
+    /// What `transition` leads in for each agent, in order, as `rig/name model`.
+    fn led(previous: &str, routes: &str) -> (String, Vec<String>) {
+        let text = transition(Some(previous), routes).unwrap();
+        let table: toml::Table = text.parse().unwrap();
+        let said = |value: Option<&toml::Value>| {
+            value
+                .and_then(toml::Value::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        };
+        let agents = entries(&table)
             .iter()
-            .map(|patch| {
-                (
-                    patch["name"].as_str().unwrap().to_owned(),
-                    patch["option_defaults"]["model"]
-                        .as_str()
-                        .unwrap()
-                        .to_owned(),
-                )
+            .map(|entry| {
+                let [rig, name] = patched(entry).map(said);
+                let model = said(entry["option_defaults"].get("model"));
+                format!("{rig}/{name} {model}")
             })
-            .collect()
+            .collect();
+        (text, agents)
     }
 
     #[test]
     fn only_the_old_entries_the_new_routes_do_not_name_are_led_in_ahead_of_them() {
-        let providers = |model: &str| {
+        let entry = |name: &str, model: &str| {
             format!(
-                "# header\n\n[providers.claude]\nbase = \"builtin:claude\"\n\
-                 option_defaults = {{ model = \"{model}\" }}\n"
+                "[[patches.agent]]\nname = \"{name}\"\noption_defaults = {{ model = \"{model}\" }}\n"
             )
         };
-        let old = providers("old") + &entry("launch", "mayor", "a") + &entry("review", "gone", "b");
-        let new = providers("new") + &entry("launch", "mayor", "c") + &entry("plan", "added", "d");
-        let led = transition(Some(&old), &new);
-        let pairs = |list: &[(&str, &str)]| {
-            list.iter()
-                .map(|(name, model)| (name.to_string(), model.to_string()))
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(
-            entries(&led),
-            pairs(&[("gone", "b"), ("mayor", "c"), ("added", "d")])
-        );
-        assert!(led.contains("model = \"new\"") && !led.contains("model = \"old\""));
-        assert!(led.starts_with(LED));
+        let in_rig = |name, model| entry(name, model).replace("name =", "rig = \"r\"\nname =");
+        let old = entry("mayor", "a") + &entry("gone", "b") + &in_rig("mayor", "c");
+        let new = entry("mayor", "d") + &entry("added", "e");
+
+        let (text, agents) = led(&old, &new);
+
+        assert!(text.starts_with(LED));
+        assert_eq!(agents, ["/gone b", "r/mayor c", "/mayor d", "/added e"]);
         // Led in again over itself, as after a run stopped short.
-        assert_eq!(entries(&transition(Some(&led), &new)), entries(&led));
-    }
-
-    #[test]
-    fn an_old_entry_of_a_rig_s_own_is_kept_beside_the_new_entry_of_the_name() {
-        let old = "# header\n".to_owned()
-            + &entry("assigned", "implementer", "a").replace("name =", "rig = \"r\"\nname =");
-        let new = "# header\n".to_owned() + &entry("review", "implementer", "c");
-        assert_eq!(
-            entries(&transition(Some(&old), &new))
-                .iter()
-                .map(|(_, model)| model.as_str())
-                .collect::<Vec<_>>(),
-            ["a", "c"]
-        );
-    }
-
-    #[test]
-    fn a_fragment_with_no_entry_to_keep_leads_the_new_routes_marked_as_led() {
-        let new = "# header\n".to_owned() + &entry("launch", "mayor", "c");
-        let marked = format!("{LED}{new}");
-        assert_eq!(transition(Some("# header\n"), &new), marked);
-        assert_eq!(transition(None, &new), marked);
+        assert_eq!(led(&text, &new).1, agents);
     }
 
     #[test]

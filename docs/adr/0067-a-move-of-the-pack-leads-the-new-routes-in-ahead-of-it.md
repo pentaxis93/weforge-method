@@ -40,30 +40,25 @@ move, in `weforge-pin` and in `weforge-upgrade`, a rollback and an upgrade alike
 
 1. In a scratch copy that holds the new pack, the new routes are rendered and
    loaded as `apply` would load them. What `apply` would fail on moves nothing.
-2. Just before the move, the fragment is written with the new routes and,
-   ahead of their entries, the old entries for agents they do not name, and a
-   soft reload is asked for. Its answer means no load the controller began on
-   the old fragment is still running.
+2. Just before the move, the fragment is written with the new routes and, ahead
+   of their entries, the old entries for agents they do not name. A soft reload
+   is asked for: its answer means no load begun on the old fragment still runs.
 3. The pack moves. The new routes are then written alone, or, where the move
    failed, the old fragment is put back.
 4. `apply` runs. Where it fails the move fails: it is not reported as done.
 
-A run killed between the writes leaves a fragment that says it was led in. The
-pin resumes its move, and the upgrade's next run, before it reads any store,
-runs `apply`, which writes the routes of the pack the city then has.
+A run killed between the writes leaves a fragment that says it was led in, and
+the next run of either program ends in an `apply`.
 
 ## Consequences
 
 A load the controller makes resolves every agent with a route of the pack it
-loads, or of the move, or fails aloud. A command's own load that read the
-fragment before the transition was written and expands the packs after the move
-is outside this: Gas City reads the two apart, and nothing holds a command back.
+loads, or of the move, or fails aloud. Nothing holds back a command that read the
+fragment before step 2 and expands the packs after the move.
 
-A move that adds an agent has a short time, from the write of the transition
-fragment until the pack has moved, in which the old pack does not load: the
-fragment patches an agent it lacks. The controller keeps its configuration, and
-a command run then fails and is to be run again. Gas City offers no way to
-write an entry that applies only where its agent is.
+A move that adds an agent has a short time, between the two writes, in which the
+old pack does not load. The controller keeps its configuration, and a command run
+then fails and is to be run again.
 
 A move that drops an agent the fragment routes fails the check of the scratch
 copy, which loads the old fragment with the new pack, and nothing moves. That

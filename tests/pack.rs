@@ -279,10 +279,19 @@ fn the_documents_name_every_program_the_package_installs() {
 
     let readme = fs::read_to_string(Path::new(ROOT).join("docs/reference.md")).unwrap();
     let delivery = fs::read_to_string(Path::new(ROOT).join("docs/delivery.md")).unwrap();
-    let verification = delivery
+    // The installed factory's check of its own profile.
+    let verified: Vec<&str> = delivery
+        .split_once("\n## Verification\n")
+        .expect("docs/delivery.md has no Verification section")
+        .1
         .lines()
-        .find(|line| line.trim_start().starts_with("command -v "))
-        .expect("docs/delivery.md has no `command -v` line");
+        .find_map(|line| line.trim_start().strip_prefix("command -v "))
+        .expect("docs/delivery.md's Verification has no `command -v` line")
+        .split_whitespace()
+        .collect();
+    // The factory's expression takes this one program out of its bin.
+    let factory = fs::read_to_string(Path::new(ROOT).join("nix/factory.nix")).unwrap();
+    assert!(factory.contains("rm \"$out/bin/weforge-pin\""));
     for program in programs {
         assert!(
             readme.contains(program),
@@ -292,9 +301,10 @@ fn the_documents_name_every_program_the_package_installs() {
             delivery.contains(program),
             "docs/delivery.md omits {program}"
         );
-        assert!(
-            verification.contains(program),
-            "docs/delivery.md's `command -v` line omits {program}"
+        assert_eq!(
+            verified.contains(&program),
+            program != "weforge-pin",
+            "docs/delivery.md's `command -v` line, on {program}"
         );
     }
 }

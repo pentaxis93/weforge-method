@@ -1,28 +1,27 @@
 # Delivering WeForge Method
 
-WeForge Method is delivered in two places: Babbie's system, which holds the
-pack's twenty-seven Rust programs, and the weforge city, which holds the pack.
-A merge to `main` is delivered when pentaxis93-nix-config's `weforge-method`
-input names it, Babbie has been rebuilt from it, and the city's pin in
-`packs.lock` has
-moved to a commit compatible with the installed build.
+WeForge Method is delivered as the factory: one Nix profile of an account,
+`~/.local/state/nix/profiles/weforge-factory`, holding Gas City, `bd`, Dolt, the
+harnesses, their tools, the packs, the programs and the city template at one
+revision of this repository. A merge to `main` is delivered to an account when
+its installed factory is at a revision that holds it, and only its owner's
+command moves it. One city still takes the pack and the programs another way,
+[until the cutover](#until-the-cutover).
 
-The programs are `weforge-forge`, `weforge-bridge`, `weforge-merged-check`,
-`weforge-move-parts`, `weforge-hand`, `weforge-stop`, `weforge-close`,
-`weforge-channel`, `weforge-watchdog`, `weforge-wake`, `weforge-derive`,
-`weforge-evidence-check`, `weforge-capacity`, `weforge-pin`,
-`weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
-`weforge-benchmark`, `weforge-city-move`, `weforge-packet`, `weforge-item`,
-`weforge-settings`, `weforge-github-token`, `weforge-identity`,
-`weforge-github-register` and `weforge-upgrade`,
-built from this repository's flake package `weforge-method`.
-The pack's orders, commands and gate call them by name on `PATH`, so a pack
-commit and an installed build must agree on the programs' contracts. Babbie also
-writes the environment's `~/.config/weforge/workspace.toml` ([ADR
-0012](adr/0012-an-environment-configures-where-scratch-and-worktrees-go.md));
-delivery does not place it. Its `scratch` is read by the close's sweep and
-the wake's doctor run
-([ADR 0039](adr/0039-a-closed-change-s-scratch-is-removed-and-a-filling-share-is-told.md)).
+## Until the cutover
+
+*2026-12-23.* Until WeForge's city moves to WeForge's hosting, it runs the pack
+pinned through `packs.lock`, and its programs as Babbie, the machine it runs on,
+has them installed by the procedure below. The city's own `pin` order moves the
+pin once the installed programs are the head's, and `weforge-pin --check` says
+which is behind. A merge is delivered there when pentaxis93-nix-config's
+`weforge-method` input names it, Babbie has been rebuilt from it, and the pin
+has moved to a commit compatible with the installed build.
+
+Babbie's system takes the [programs](#programs) from this repository's flake
+package `weforge-method`. The pack's orders, commands and gate call them by name
+on `PATH`, so a pack commit and an installed build must agree on the programs'
+contracts.
 
 A city still pinned through `packs.lock`, as the weforge city is until it moves
 to an installed factory, runs `weforge-pin` from an order of its own files; the
@@ -35,98 +34,7 @@ and the head under `src/`, `Cargo.toml`, `Cargo.lock`, `flake.nix`,
 `flake.lock`, `nix/` and `rust-toolchain.toml`, the constant `PROGRAM_PATHS` in
 `src/pin.rs`. A build that prints no commit differs.
 
-What the pack holds for a [person's own pack](../README.md#a-persons-own-pack),
-the Mayor's section on the strategy tool, the doctor check `mayor-prompt` and
-the example under `assets/own-pack/`, reaches a city with the pack, and a Mayor
-reads it at its next start. An owner's own pack, imported by a path, needs no
-delivery: a change to it reaches the Mayor at its next start.
-
-## Starting Wheel entries
-
-After the Wheel's entry routine and craft are on canonical main,
-enable the Wheel case of the city sweep by adding the following to the
-existing `wake-sweep` order's environment override. Use absolute paths.
-
-```toml
-WEFORGE_WAKE_WHEEL_REPO = "/path/to/the/Wheel/checkout"
-WEFORGE_WAKE_WORKINGS_REPO = "/path/to/the/circle/checkout"
-```
-
-Use the circle's own checkout, where its pushes update
-`refs/remotes/origin/main`. The sweep reads that committed ref. It
-runs neither a fetch nor a checkout there. Babbie's inward archive
-directory is `/var/lib/device-tasks/sealing/in`. A test city can set
-`WEFORGE_WAKE_SEALING_INBOX` to an isolated inbox.
-
-Finish any manual entry hands before enabling the case. Check the inward
-directory and confirm that each archive still there is unclaimed and due
-to start an entry. Resolve any leftover from a manual hand before
-enabling. Verify the first sealing after the pin moves. If the Field Notes are open at arrival,
-the liaison receives a reminder. After the operator's committed close
-and the wear close, look for one `wheel-entry` bead with a charge for the
-exact archive and casting, and its city hand. After a repeat sweep the
-same bead and hand hold the work. Live verification and notice remain
-the entry hand's steps.
-
-## A machine that works on GitHub
-
-A machine on which a factory works on GitHub needs `gh`, `openssl` and `curl`,
-the minter `weforge-github-token` run by a timer as an account of its own, and
-the factory's settings for GitHub in the workers' account. The minter's unit and
-its account need `curl` on their path: the calls made with the App's JWT are
-`curl`'s. weforge-infra's module
-declares them. `weforge-github-register` writes the settings and the key, once,
-as the minter's account.
-
-## Readings, deploys and lane changes
-
-A reading judges one configuration. Its deploy side names `gc version`'s
-first line, the pack's pin and the lane read from the supervisor's environment.
-The reading records that side at its start and at its end; if it changed, the
-reading is kept, marked not judged. A deploy, a lane change, a move of the
-pack's pin and a restart's start-up completion sweep must therefore settle
-before the next reading begins.
-
-Before a deploy or a lane change, the Mayor suspends the `benchmark` order so
-that its trigger cannot start a reading during the change. In the city's
-`city.toml`, set `WEFORGE_BENCHMARK = "off"` in the `[orders.overrides.env]`
-table of the `[[orders.overrides]]` entry named `benchmark`. This also turns
-off the order's watch and its stop-rule reports until the order is resumed.
-On Babbie, set `GC_CITY` to the city's path, or pass `--city <city>` to each
-benchmark command. Confirm that no reading holds the lock
-at `<city>/.gc/runtime/packs/weforge-method/benchmark/lock`: a lock naming a
-live process means a reading still runs; a stale file alone does not. The lock
-and this section's commands are on Babbie, where the city runs, even when the
-deploy itself runs on a workstation. An ordinary change waits for the reading
-to end, so it can judge the configuration it started with.
-
-Once the lock is free, mark the planned restart just before it happens:
-
-    weforge-benchmark watch --planned-restart <minutes>
-
-The window starts when this command runs. Choose enough minutes to cover the
-restart, so the watch keeps it out of the supervisor's unexpected-exit count.
-
-A stop rule's action does not wait for a reading. Stop it on Babbie with
-`weforge-benchmark reading --stop`, with the city set as above. The reading
-keeps its samples, marked not judged with the note `stopped`, and releases its
-lock. Confirm that release before changing the configuration; sending the
-signal alone does not mean the reading has finished.
-
-Resume the order by setting `WEFORGE_BENCHMARK = "on"` in that same table once
-the supervisor is up, its start-up completion sweep has ended and
-`weforge-pin --check --city <city>` prints `level:`. These checks keep
-start-up work and a pending pin move out of the next reading. The order's next
-run then takes the new side's reading.
-
-The heavy work of a rebase, its suite, build and scratch city, and
-weforge-infra's VM tests on metal-1 never run while a reading runs: their load
-would enter the figures used to judge the city. The Mayor schedules that work
-and chooses the rebase's day so its deploy does not fall on the week's other
-readings. Run heavy work detached, as the deploy procedure below does for its
-deploy, and read its log, so it can finish after the launching session ends.
-
-## Procedure
+### Procedure
 
 Delivery follows the merge, as ship's final step. Run each command from the
 checkout it names.
@@ -230,7 +138,200 @@ checkout it names.
    `city.toml` that sets `PATH` runs a program ahead of Babbie's; remove it,
    which `weforge-pin --check` names, since the pin reads the installed build.
 
-A Gas City bump takes the counts before it is deployed. In a scratch city
+### Babbie's readings and programs
+
+[Readings, deploys and lane changes](#readings-deploys-and-lane-changes) holds
+for every deploy of this city. Its commands run on Babbie, where the city runs,
+even when the deploy itself runs on a workstation, and weforge-infra's VM tests
+on metal-1 are heavy work that waits for a reading to end. Run the deploy
+detached, as step 2 does.
+
+To verify a delivery, confirm on Babbie that the programs are installed, by the
+line under [Verification](#verification) with `weforge-pin` added. Then confirm
+the installed build is the merged commit: `weforge-forge --version` prints
+`weforge-forge <commit>`, and the commit is the merged commit (`unknown` is a
+build that does not know its commit, and the pin treats it as differing). Run it
+from `/run/current-system/sw/bin`, the build the pin reads. Then confirm the
+city runs the new pack: once the `pin` order has moved the pin, `packs.lock`
+names the merged commit or a later head, and the order is listed once in
+`gc --city <city> order list`. Run `weforge-pin --check --city <city>`: it prints
+`level:` when the pin, the head and the installed programs agree, and names the
+one that is behind when they do not.
+
+### Starting Wheel entries
+
+After the Wheel's entry routine and craft are on canonical main,
+enable the Wheel case of the city sweep by adding the following to the
+existing `wake-sweep` order's environment override. Use absolute paths.
+
+```toml
+WEFORGE_WAKE_WHEEL_REPO = "/path/to/the/Wheel/checkout"
+WEFORGE_WAKE_WORKINGS_REPO = "/path/to/the/circle/checkout"
+```
+
+Use the circle's own checkout, where its pushes update
+`refs/remotes/origin/main`. The sweep reads that committed ref. It
+runs neither a fetch nor a checkout there. Babbie's inward archive
+directory is `/var/lib/device-tasks/sealing/in`. A test city can set
+`WEFORGE_WAKE_SEALING_INBOX` to an isolated inbox.
+
+Finish any manual entry hands before enabling the case. Check the inward
+directory and confirm that each archive still there is unclaimed and due
+to start an entry. Resolve any leftover from a manual hand before
+enabling. Verify the first sealing after the pin moves. If the Field Notes are open at arrival,
+the liaison receives a reminder. After the operator's committed close
+and the wear close, look for one `wheel-entry` bead with a charge for the
+exact archive and casting, and its city hand. After a repeat sweep the
+same bead and hand hold the work. Live verification and notice remain
+the entry hand's steps.
+
+## Install
+
+The [README](../README.md#install-the-factory) gives the steps by hand, from
+building `factory` at a revision to making a city. On WeForge's hosting the
+flake's `nixosModules.default` gives a named account the factory instead. A
+first install sets the profile:
+
+    factory=$(nix build --no-link --print-out-paths '<the factory's address>?rev=<commit>#factory')
+    nix-env --profile ~/.local/state/nix/profiles/weforge-factory --set "$factory"
+
+What an install places outside the Nix store, and what removes each thing, is
+listed in [`factory/manifest.toml`](../factory/manifest.toml), installed as
+`share/weforge-factory/manifest.toml`.
+
+## Upgrade
+
+The owner moves an installed factory with one command, run in a city, giving it
+the revision:
+
+    gc weforge-method upgrade '<the factory's address>?rev=<commit>'
+
+No order runs it, no file names a target, and nothing in the factory looks for a
+newer version. No file in a city changes. The [command's
+help](../commands/upgrade/help.md) gives the forms of a revision, the output and
+the exit status. A run takes the account's one lock and then:
+
+- **Checks** the target, built from the revision, in a scratch copy of each of
+  the account's factory cities, with the target's own programs, before anything
+  moves. A build or a check that fails is recorded in a task and mailed to a
+  Mayor, and nothing is switched.
+- **Audits the route.** A target that changes a formula, a step's prompt, a
+  check or a role opens a `route-audit` task in each city.
+- **Waits for a seam.** The profile is switched only when no dispatched build is
+  in flight in any of the account's factory cities; a build stopped at its
+  proposal for the owner's merge does not hold it, nor do a hand's session and
+  the Mayor's. Otherwise a task labelled `weforge-upgrade` records that the
+  upgrade waits, and the Mayor makes a seam by starting no new build, in the way
+  its instructions give, and runs the command again.
+- **Switches** the profile and reloads each city softly, so that no session
+  restarts for the new configuration. A session reads the new text of the files
+  it already had at once, and its new prompt and skills at its next start.
+- **Restarts** the supervisor's unit only where Gas City, the unit, or what the
+  starter and `gc` hand the supervisor changed, keeping the sessions.
+
+`gc weforge-method upgrade --check` says whether an upgrade waits, and the
+doctor's check `weforge-method:upgrade-waits` warns of one.
+
+**Rollback.** `gc weforge-method upgrade --rollback` returns to the generation
+before the installed one, under the same seam, and holds the revision it left.
+The profile keeps the installed generation and the one before it.
+
+An upgrade trusts the revision it is given: there is no release yet and no
+signature to verify, so whoever runs the command chooses the commit.
+
+## Programs
+
+The programs are `weforge-forge`, `weforge-bridge`, `weforge-merged-check`,
+`weforge-move-parts`, `weforge-hand`, `weforge-stop`, `weforge-close`,
+`weforge-channel`, `weforge-watchdog`, `weforge-wake`, `weforge-derive`,
+`weforge-evidence-check`, `weforge-capacity`, `weforge-pin`,
+`weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
+`weforge-benchmark`, `weforge-city-move`, `weforge-packet`, `weforge-item`,
+`weforge-settings`, `weforge-github-token`, `weforge-identity`,
+`weforge-github-register` and `weforge-upgrade`,
+built from this repository's flake package `weforge-method`. The installed
+factory holds them in its profile's `bin`, all but `weforge-pin`, which only a
+city pinned through `packs.lock` runs. The pack's orders, commands and gate
+call the programs by name, so a factory installs the two together and they
+cannot disagree.
+
+An account's `~/.config/weforge/workspace.toml` ([ADR
+0012](adr/0012-an-environment-configures-where-scratch-and-worktrees-go.md))
+belongs to its owner or its machine, and delivery does not place it. Its
+`scratch` is read by the close's sweep and the wake's doctor run
+([ADR 0039](adr/0039-a-closed-change-s-scratch-is-removed-and-a-filling-share-is-told.md)).
+
+What the pack holds for a [person's own pack](../README.md#a-persons-own-pack),
+the Mayor's section on the strategy tool, the doctor check `mayor-prompt` and
+the example under `assets/own-pack/`, reaches a city with the pack, and a Mayor
+reads it at its next start. An owner's own pack, imported by a path, needs no
+delivery: a change to it reaches the Mayor at its next start.
+
+## A machine that works on GitHub
+
+A machine on which a factory works on GitHub needs `gh`, `openssl` and `curl`,
+the minter `weforge-github-token` run by a timer as an account of its own, and
+the factory's settings for GitHub in the workers' account. The minter's unit and
+its account need `curl` on their path: the calls made with the App's JWT are
+`curl`'s. The machine's own configuration
+declares them. `weforge-github-register` writes the settings and the key, once,
+as the minter's account.
+
+## Readings, deploys and lane changes
+
+A reading judges one configuration. Its deploy side names `gc version`'s
+first line, the pack's pin and the lane read from the supervisor's environment.
+The reading records that side at its start and at its end; if it changed, the
+reading is kept, marked not judged. A deploy, a lane change, a move of the
+pack's pin and a restart's start-up completion sweep must therefore settle
+before the next reading begins.
+
+Before a deploy or a lane change, the Mayor suspends the `benchmark` order so
+that its trigger cannot start a reading during the change. In the city's
+`city.toml`, set `WEFORGE_BENCHMARK = "off"` in the `[orders.overrides.env]`
+table of the `[[orders.overrides]]` entry named `benchmark`. This also turns
+off the order's watch and its stop-rule reports until the order is resumed.
+Set `GC_CITY` to the city's path, or pass `--city <city>` to each
+benchmark command. Confirm that no reading holds the lock
+at `<city>/.gc/runtime/packs/weforge-method/benchmark/lock`: a lock naming a
+live process means a reading still runs; a stale file alone does not. The lock
+and this section's commands are on the machine the city runs on, even when
+a deploy is run from another. An ordinary change waits for the reading
+to end, so it can judge the configuration it started with.
+
+Once the lock is free, mark the planned restart just before it happens:
+
+    weforge-benchmark watch --planned-restart <minutes>
+
+The window starts when this command runs. Choose enough minutes to cover the
+restart, so the watch keeps it out of the supervisor's unexpected-exit count.
+
+A stop rule's action does not wait for a reading. Stop it on the city's machine
+with `weforge-benchmark reading --stop`, with the city set as above. The reading
+keeps its samples, marked not judged with the note `stopped`, and releases its
+lock. Confirm that release before changing the configuration; sending the
+signal alone does not mean the reading has finished.
+
+Resume the order by setting `WEFORGE_BENCHMARK = "on"` in that same table once
+the supervisor is up, its start-up completion sweep has ended and what was
+delivered is seen to be in place. The proof depends on how the city takes the
+pack. In a city pinned through `packs.lock`, `weforge-pin --check --city <city>`
+prints `level:`. In a city of an installed factory, `gc supervisor status`
+answers, the installed `share/weforge-factory/release.toml` names the revision
+last asked for, and `gc weforge-method upgrade --check` exits 0. These checks
+keep start-up work and a pending move out of the next reading. The order's next
+run then takes the new side's reading.
+
+The heavy work of a rebase, its suite, build and scratch city, and the virtual
+machine checks never run on the machine a reading judges while it runs: their
+load would enter the figures. The Mayor schedules that work and chooses the
+rebase's day so its deploy does not fall on the week's other readings. Run heavy
+work detached and read its log, so it can finish after the launching session
+ends.
+
+## Moving what the factory is built from
+
+A Gas City bump takes the counts before it is delivered. In a scratch city
 (`gc init`, which holds no copy of a store) on the new build, with its
 supervisor running, make the benchmark's session once and run the counts:
 
@@ -292,8 +393,9 @@ A pin bump that brings upstream's own wake order retires the pack's
 `wake-closed` when its replacement arrives, so the city runs one. A pin move
 that changes a formula, step prompt, check, worker role or a program a step or
 gate runs also opens the route audit described in
-[ADR 0024](adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md);
-the city's `pin` order opens it itself.
+[ADR 0024](adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md).
+An upgrade opens it in each city's scope, and a pinned city's `pin` order opens
+it in that city's.
 
 ### The weekly rebase
 
@@ -358,7 +460,8 @@ of the [design's proving](superpowers/specs/2026-11-22-gc-main-lane-design.md#th
 Run the others as well where the week's diff touches what they test, each
 judged on the diff's files.
 
-Deliver the week as any other change, by the Procedure above and under
+Deliver the week as any other merge, by [Upgrade](#upgrade), or for the city
+[until the cutover](#until-the-cutover) by its procedure, and under
 [Readings, deploys and lane changes](#readings-deploys-and-lane-changes).
 The benchmark's triggered reading of the new side is then judged twice: against
 the previous side, and against R2, the stage 2 reading kept in `docs/evidence/`
@@ -578,26 +681,24 @@ the order in which the Mayor posts them.
 
 ## Verification
 
-On Babbie, confirm that the programs are installed:
+In a login shell of the account, confirm that the programs are installed:
 
-    command -v weforge-forge weforge-bridge weforge-merged-check weforge-move-parts weforge-hand weforge-stop weforge-close weforge-channel weforge-watchdog weforge-wake weforge-derive weforge-evidence-check weforge-capacity weforge-pin weforge-policy weforge-launch weforge-own-pack weforge-wait weforge-benchmark weforge-city-move weforge-packet weforge-item weforge-settings weforge-github-token weforge-identity weforge-github-register weforge-upgrade
+    command -v weforge-forge weforge-bridge weforge-merged-check weforge-move-parts weforge-hand weforge-stop weforge-close weforge-channel weforge-watchdog weforge-wake weforge-derive weforge-evidence-check weforge-capacity weforge-policy weforge-launch weforge-own-pack weforge-wait weforge-benchmark weforge-city-move weforge-packet weforge-item weforge-settings weforge-github-token weforge-identity weforge-github-register weforge-upgrade
 
-Every name prints a path. Then confirm the installed build is the merged
-commit: `weforge-forge --version` prints `weforge-forge <commit>`, and the
-commit is the merged commit (`unknown` is a build that does not know its commit,
-and the pin treats it as differing). Run it from `/run/current-system/sw/bin`,
-the build the pin reads. Then confirm the city runs the new pack: once the
-`pin` order has moved the pin, `packs.lock` names the merged commit or a later
-head, and the order is listed once in `gc --city <city> order list`. Run
-`weforge-pin --check --city <city>`: it prints `level:` when the pin, the
-head and the installed programs agree, and names the one that is behind when
-they do not. `gc doctor --check weforge-method:left-behind` is a check of the
-city's state: an error while `gc weforge-method close sweep` would remove
-something merged work left, and a warning for what the sweep only lists.
+Every name prints a path in the profile's `bin`. The installed factory leaves
+`weforge-pin` out: a city pinned through `packs.lock` takes it from the flake's
+package `weforge-method`. Then confirm the installed revision. `gc version`
+prints Gas City's version and then `weforge-factory <version> <revision>`, and
+the revision is the merged commit or a later one (`unknown` is a build that does
+not know its commit). `gc supervisor status` answers, and `gc weforge-method
+upgrade --check` exits 0 with nothing printed. `gc doctor --check
+weforge-method:left-behind` is a check of the city's state: an error while `gc
+weforge-method close sweep` would remove something merged work left, and a
+warning for what the sweep only lists.
 
 Run `gc weforge-method derive --help` from the city: it must print the
 [derive command's help](../commands/derive/help.md). This checks that the pack
-exposes the command as well as the system providing its program.
+exposes the command as well as the factory providing its program.
 
 Run `gc weforge-method capacity --help` from the city: it must print the
 [capacity command's help](../commands/capacity/help.md), exposing the card
@@ -667,7 +768,8 @@ names the channel, `weforge-channel`. A city that turns the liaison off sets
 `suspended = true` in a patch of the agent, and the session is then absent from
 the list.
 
-The watchdog's first run is the proof of the channel's configuration. Its
+Where a city names its ping files, the watchdog's first run is the proof of the
+channel's configuration. Its
 output names its four conditions, and it pings the `city-healthy` check up when
 all hold, and down with the reasons when one does not, which reaches the
 operator's phone through Healthchecks. The first run also pings

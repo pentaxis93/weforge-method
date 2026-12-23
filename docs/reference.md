@@ -47,7 +47,7 @@ the [command's help](../commands/derive/help.md) describes the form, reruns and
 refusals. Plans approved before this change keep their committed inputs.
 
 The build's working files stay outside the checkout. Publish rewrites its final
-report as the change's evidence, naming the change by slug, and
+report as the feature's evidence, naming the feature by slug, and
 `weforge-evidence-check` rejects any remaining store ID before a proposal is
 made. Publish commits the checked report last at
 `docs/evidence/<YYYY-MM>-<slug>.md`, with a numbered suffix when the name is
@@ -60,8 +60,10 @@ at a seam.
 records that the step that confirms a merge removes what the work left, by
 `weforge-close`, and
 [ADR 0031](adr/0031-the-city-s-pin-follows-the-pack-by-an-order-and-never-names-a-pack-whose-programs-are-not-installed.md)
-that the city's pin follows the pack by an order and never names a pack whose
-programs are not installed.
+that a city pinned through `packs.lock` has its pin follow the pack by an order
+and never name a pack whose programs are not installed. A city of an installed
+factory has no pin: its factory is upgraded at its owner's command
+([ADR 0060](adr/0060-the-factory-is-upgraded-at-its-owner-s-command.md)).
 
 `weforge-method.ship` carries a patch that a hand opens the rest of the way: it
 tidies the patch's history, has the change reviewed where needed, merges it on
@@ -71,7 +73,11 @@ the forge and delivers it.
 
 The pack's root holds `pack.toml`, which imports nothing, `agents/`,
 `formulas/`, `orders/`, `commands/` and `assets/`, and its skills are in
-`skills/`. A city imports a committed checkout through its `pack.toml`:
+`skills/`. A city made from the factory's template imports the pack by path,
+through its `factory` link to the installed factory, with no version and no
+entry in `packs.lock`. A city that follows the pack by a pin instead, as
+WeForge's own does until it moves, imports a committed checkout through its
+`pack.toml`:
 
 ```toml
 [imports.weforge-method]
@@ -148,9 +154,10 @@ A rig's own imports are a higher formula layer than the city's packs, and a
 rig's `gc` import carries the gascity pack's formulas with it, so a city
 imports the pack into each rig beside `gc`. A city that works with Superpowers
 gives each rig four imports: `gc`, `superpowers`, `weforge-method` and
-`weforge-superpowers`. The last two come from one checkout at one commit, and
-the integration's source is the checkout's `methodologies/superpowers`
-directory:
+`weforge-superpowers`. In a city made from the template, `gc rig add` writes
+all four, by path through the `factory` link. In a pinned city the last two come
+from one checkout at one commit, and the integration's source is the checkout's
+`methodologies/superpowers` directory:
 
 ```toml
 [[rigs]]
@@ -188,7 +195,7 @@ without its alias. Both templates start through
 `<slug> · city`. Codex offers terminal attachment through
 `gc session attach <alias>`. `close hand` ends the hand's
 work and releases every unclosed bead assigned to its alias, open, unassigned
-and routed nowhere. Its `work_dir` is the change's worktree, named
+and routed nowhere. Its `work_dir` is the feature's worktree, named
 `weforge-method.<slug>`, under the rig's
 `worktrees` link or the city's `.gc/worktrees` link. The posture these sessions work under
 is weforge-commons' ADR 0015 (`docs/adr/0015-weforge-s-sessions-are-autonomous-and-the-mayor-is-their-executive.md`
@@ -205,7 +212,7 @@ The command starts one for you:
 
     gc weforge-method hand <rig|city> <slug> [--repo <path>] [--no-attach]
 
-It makes the change's worktree on a branch named for the slug, from the forge's
+It makes the feature's worktree on a branch named for the slug, from the forge's
 head when the branch is new, and reuses a worktree or branch that already
 exists. It then starts the hand session in that worktree with the slug as its
 alias, or attaches to an open session that has the alias, and prints the
@@ -218,10 +225,10 @@ details and exit codes.
 
 Nothing is left behind when work merges ([ADR
 0030](adr/0030-what-merged-work-leaves-is-removed-by-the-step-that-confirms-the-merge.md)).
-`weforge-close`, run as `gc weforge-method close`, removes what a change's
+`weforge-close`, run as `gc weforge-method close`, removes what a feature's
 merged work left, and removes only what it can prove is merged or empty. It
 lists what it leaves and why, and removes work that will never merge only with
-`--discard`, after a decision someone has recorded on the change's bead; no
+`--discard`, after a decision someone has recorded on the feature's bead; no
 timer, name or age decides that work is finished.
 
     gc weforge-method close hand <rig|city> <slug> [--repo <path>] [--proposal <id>] [--discard]
@@ -237,7 +244,7 @@ closes the convoy, and closes the part, or records the merge on it while a task
 of it is open. publish's pointers run it as their last act, and `ship` ends a
 hand's work with `close hand`. `close sweep` removes what merged work already
 left on the machine, found through the forge's `branches`, and what a closed
-change keeps under the environment's scratch directory, and the sweep's
+feature keeps under the environment's scratch directory, and the sweep's
 `--dry-run` changes nothing. When a rig is removed, run `gc rig remove <rig>`
 and then `gc weforge-method close sweep`, which removes what the rig's scope
 left running. The [command's help](../commands/close/help.md) holds the details,
@@ -253,12 +260,14 @@ It writes the proposal, the repository and the time where the bead holds no
 record, adds the head, and changes nothing else, so a second run writes nothing.
 The [command's help](../commands/wait/help.md) holds the details and exit codes.
 
+An installed factory moves at its owner's command alone, by `gc weforge-method
+upgrade` ([help](../commands/upgrade/help.md), [delivery](delivery.md#upgrade)).
 A city still pinned through `packs.lock` has its pin follow the pack by itself
 ([ADR
 0031](adr/0031-the-city-s-pin-follows-the-pack-by-an-order-and-never-names-a-pack-whose-programs-are-not-installed.md)).
 The pack ships no order, command or check of it: such a city runs `weforge-pin`
 from an order of its own, and the installed factory leaves the program out.
-When the programs installed on Babbie are the head of the default branch's, it
+When the programs installed on its machine are the default branch's head's, it
 moves the pin in `packs.lock` to the head, in a scratch copy of the city that
 installs, lints and checks the new pin before the move is proposed and merged
 through `weforge-forge`. When the programs differ, it waits and keeps one task
@@ -322,7 +331,7 @@ to take `/weforge-method.fresh-start`. The operator may also call it. The
 command asks for a restart after reading the store and finding no item in
 hand, so the next liaison can begin from the item's record. The skill
 `weforge-method.handover` is read by the session
-writing a change's handover, whether the liaison or the Mayor, and says what a
+writing a feature's handover, whether the liaison or the Mayor, and says what a
 handover holds. The skill `weforge-method.derivation` is the method by which a
 design whose principles are settled is derived, reviewed and approved
 ([ADR 0046](adr/0046-the-derivation-method-has-one-home-a-skill-of-the-pack-and-what-carries-a-design-to-its-designer-carries-it-whole.md)),
@@ -464,7 +473,7 @@ address no open session can receive at, but a person's, is told as one
 condition with its count, and so are the beads that wait on nothing a reader
 watches: `blocked` or `deferred` with nothing named that ends the wait, or in
 progress with no assignee. The same mail counts the queue's findings, the
-changes that nothing will move as they stand. Each of the three repeats no
+features that nothing will move as they stand. Each of the three repeats no
 oftener than every six hours. `gc weforge-method lost` lists that mail, those
 beads and those findings one by one ([help](../commands/lost/help.md)). A bead assigned
 to a hand that no session has claimed is reported once the quiet limit has
@@ -489,13 +498,13 @@ a departure the city keeps, with its reason and what would retire it in
 [ADR 0049](adr/0049-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md)).
 
 The queue of work is what the sweep and the capacity card both read. The
-program reads every open change at P0 to P3 from the planning stores and works
+program reads every open feature at P0 to P3 from the planning stores and works
 out what can start: ready means that a piece of work can start now, with
 nothing it waits for left unmet. The order between a plan's parts is a wait
 recorded on the part, in the key `weforge.wait.for`, which `gc weforge-method
 derive` writes from the plan and `gc weforge-method wait --for` writes by hand
 ([help](../commands/wait/help.md)). A part with no recorded order is not
-offered. A change that nothing will move as it stands is named as stranded,
+offered. A feature that nothing will move as it stands is named as stranded,
 with its remedy. Nothing is held: a piece that should wait has something it
 waits for. The program offers and the Mayor starts
 ([ADR 0055](adr/0055-ready-means-startable-and-no-open-change-is-passed-over.md)).
@@ -509,7 +518,7 @@ is told by the case of the hands and is no offer.
 The Mayor reads the city's work and subscriptions' burn with `gc weforge-method
 capacity`, the capacity card ([help](../commands/capacity/help.md)). It opens
 with the next piece and the command that starts it, then the pieces left a day
-or more, the stranded changes with their remedies and a count of changes by
+or more, the stranded features with their remedies and a count of features by
 state. It reads each provider's meter as it runs and
 shows any meter it cannot read now as of its last reading's time, or as
 missing where it has none. The
@@ -694,8 +703,12 @@ then `15m`.
 factory do without its owner: the merge, the passing of a proposal at silence
 and the publishing of stores, each off without its line.
 
-A city configures the pack in `city.toml` and its settings file, and uses its
-migration command:
+In a city made from the template, the factory's defaults already set the
+orders' recipients and skip the remotes patrol, the pack declares the Mayor's
+channel, and `weforge.toml` names the ping files and sets the autonomy settings
+([README](../README.md#what-it-does-without-you)). A city pinned through
+`packs.lock` configures the pack in `city.toml` and its settings file, as
+follows. Both use the migration command:
 
 - Name the scopes to publish to the forge in `weforge.toml` at the city's root,
   as `publish_stores = ["<scope>"]` under `[autonomy]`. Turning it on publishes
@@ -759,12 +772,13 @@ migration command:
 
 ## Install
 
-The environment installs the programs, and the city imports the pack.
-pentaxis93-nix-config takes this repository's flake as its `weforge-method`
-input and installs the package `weforge-method`, which puts all twenty-seven programs
-on Babbie's system `PATH`. The city pins the pack in `pack.toml` and
-`packs.lock` as above. weforge-method is public and registered with
-seed.weforge.build.
+The factory is this repository's flake: one environment holding Gas City, `bd`,
+Dolt, the harnesses, their tools, the packs, the programs and the city template
+at one revision. An account installs it as a profile of its own, by hand as the
+[README](../README.md#install-the-factory) gives it, or through the flake's
+`nixosModules.default`. A city is made from its template and imports the packs
+through its `factory` link.
 
-The [delivery procedure](delivery.md) covers how a merge reaches Babbie and
-the city. The [roadmap](roadmap.md) describes where the project is heading.
+The [delivery procedure](delivery.md) covers how a merge reaches an installed
+factory, and the city that still takes the pack by its pin. The
+[roadmap](roadmap.md) describes where the project is heading.

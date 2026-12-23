@@ -1,14 +1,16 @@
 # Project instructions
 
-WeForge Method is the WeForge pack: the Gas City pack by which a city works
-the WeForge way, from an idea, through design and implementation, to a change
-merged on the forge the project names, Radicle for this repository, and
-delivered. It connects upstream methodologies
-to the forge and the project's delivery target, and supplies the practices that
-carry an open patch to delivery. Its skills and
-documents are read at the moment someone acts on them, so they are plain, exact
-and usable there. A change is good when work in WeForge projects goes better
-because of it.
+This repository is the one definition of WeForge's factory: a Nix flake that
+pins Gas City, its tools and the coding agents, ships the packs and their
+programs, and holds the template a city is made from. WeForge Method is its
+pack: the Gas City pack by which a city works the WeForge way, from an idea,
+through design and implementation, to a feature merged on the forge the project
+names, Radicle for this repository, and delivered. It connects upstream
+methodologies to the forge and the project's delivery target, and supplies the
+practices that carry an open patch to delivery. Its skills and documents are
+read at the moment someone acts on them, so they are plain, exact and usable
+there. A change to it is good when work in WeForge projects goes better because
+of it.
 
 Architecture decisions are recorded in [docs/adr/](docs/adr/). A change that
 meets [ADR 0001](docs/adr/0001-record-architecture-decisions.md)'s test adds an
@@ -22,7 +24,9 @@ capabilities.
 Checks: `nix flake check`. The [Superpowers integration](methodologies/superpowers/README.md)
 is a second pack in this repository, and `nix flake check` runs its tests.
 
-Delivery target and procedure: [docs/delivery.md](docs/delivery.md).
+Delivery target and procedure: an account's installed factory, moved by its
+owner's command, in [docs/delivery.md](docs/delivery.md), which holds the other
+route WeForge's own city takes until it moves.
 
 ## Branches
 
@@ -49,10 +53,11 @@ WeForge's sessions start through the weforge city on Babbie, and a person's
 session is the hand, which this pack declares at the city and in every rig. It
 takes its charge from its hook and never drains.
 `gc weforge-method hand <rig|city> <slug> [--repo <path>] [--no-attach]` makes
-the change's worktree and starts the hand there; its help is
+the feature's worktree and starts the hand there; its help is
 [commands/hand/help.md](commands/hand/help.md). `gc session new claude` in
 `~/cities/weforge` and `gc session new <rig>/claude` start the core pack's pool
 worker, which claims routed work, runs it and drains; it is not a person's
 session. The city gives a session the WeForge pack's skills and its scope in the
-planning store; weforge-commons' CONTRIBUTING.md
-(`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`) says how the work runs.
+planning store. The skill [`weforge-method.loop`](skills/loop/SKILL.md) says how
+the work runs, and weforge-commons' CONTRIBUTING.md
+(`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`) holds WeForge's own arrangements.

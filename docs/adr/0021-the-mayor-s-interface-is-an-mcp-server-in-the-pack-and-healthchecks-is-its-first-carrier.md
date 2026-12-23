@@ -8,6 +8,8 @@ Proposed
 
 Amended 2026-11-15 by [ADR 0029](0029-the-operator-talks-with-a-liaison-which-brings-the-mayor-the-what-and-takes-a-proposal-first.md): a proposal reaches a running liaison before the carrier.
 
+Amended 2026-12-23 by [ADR 0059](0059-a-city-s-integrations-and-its-autonomy-are-set-in-its-own-settings-file-and-the-program-that-performs-an-act-holds-its-cautious-default.md): the channel reads its ping file from the city's settings, records a proposal without one, and takes silence as consent only where the city sets a deadline.
+
 ## Context
 
 Every escalation the pack and Gas City made went to `human`, an inbox no

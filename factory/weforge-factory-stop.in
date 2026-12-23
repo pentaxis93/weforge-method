@@ -29,15 +29,16 @@ die() {
     if [ -n "$started" ]; then
         started=
         # As it was found. A plain stop keeps the sessions for another run.
-        act "$systemctl" --user stop "$unit" </dev/null >/dev/null 2>&1 || :
+        act "$systemctl" --user stop "$unit" </dev/null >/dev/null 2>&1 ||
+            warn "$unit could not be stopped again and may still be starting; stop it with systemctl --user stop."
     fi
     warn "$*"
     exit 1
 }
 trap 'die "This run was interrupted."' HUP INT TERM
 
-# Time, which sh cannot tell: every wait ends at a deadline, and no program
-# called here outlasts one.
+# Time, which sh cannot tell: every wait ends at a deadline, and a program
+# called here is ended a moment after one at the latest.
 after() { "$python" -I -c 'import sys, time; print(time.monotonic() + float(sys.argv[1]))' "$1"; }
 pause() { "$python" -I -c 'import sys, time; time.sleep(0.2); sys.exit(time.monotonic() >= float(sys.argv[1]))' "$deadline"; }
 bound='
@@ -51,6 +52,9 @@ except subprocess.TimeoutExpired:
 '
 # A question, answered by the current deadline.
 probe() { "$python" -I -c "$bound" "$deadline" "$@"; }
+# A question to tmux, which has a few seconds of its own: no answer is told
+# apart from no server, and must not come of a wait that is nearly over.
+ask() { "$python" -I -c "$bound" "$(after "$((wait < 5 ? wait : 5))")" "$@"; }
 # An act, which has the program's whole wait.
 act() { "$python" -I -c "$bound" "$(after "$wait")" "$@"; }
 
@@ -221,17 +225,18 @@ for name in sorted(os.listdir(proc)):
 
 # tmux keeps a socket in TMUX_TMPDIR, or in /tmp where that is empty, and the
 # supervisor's sessions may have had the runtime directory there.
+# 0 for a server on the socket, 1 for none, 2 where tmux did not answer.
 serves() {
     for directory in "${TMUX_TMPDIR-}" "$XDG_RUNTIME_DIR" ""; do
         status=0
         (
             TMUX_TMPDIR=$directory
             export TMUX_TMPDIR
-            probe "$tmux" -L "$1" list-sessions
+            ask "$tmux" -L "$1" list-sessions
         ) </dev/null >/dev/null 2>&1 || status=$?
-        # A server that does not answer is there all the same.
         case $status in
-        0 | 124) return 0 ;;
+        0) return 0 ;;
+        124) return 2 ;;
         esac
     done
     return 1
@@ -240,9 +245,13 @@ serves() {
 # What of the cities still runs, a line for each.
 left() {
     while IFS= read -r socket; do
-        if [ -n "$socket" ] && serves "$socket"; then
-            say "a tmux server on the socket $socket"
-        fi
+        [ -n "$socket" ] || continue
+        status=0
+        serves "$socket" || status=$?
+        case $status in
+        0) say "a tmux server on the socket $socket" ;;
+        2) say "no answer from tmux on the socket $socket" ;;
+        esac
     done <<EOF
 $sockets
 EOF
@@ -270,8 +279,10 @@ $state
 EOF
 }
 
+# Asked of the manager, not waited for: the wait that calls this sees it done.
 halt() {
-    act "$systemctl" --user stop "$unit" </dev/null || die "$unit could not be stopped."
+    probe "$systemctl" --user stop --no-block "$unit" </dev/null ||
+        die "$unit could not be stopped."
 }
 
 # Waiting to be started again: nothing runs, and a stop cancels the start.
@@ -313,7 +324,8 @@ running() {
 # The unit is ready before the supervisor has taken up its cities, and an
 # interrupt then would leave the sessions of those it had not reached. The
 # watchdog first hears from a supervisor after that pass, so a sign from the
-# same one, after it was first seen, says it is past.
+# same one, after it was first seen, says it is past. gc must name that process
+# as the one that answers it, and the unit must still run it afterwards.
 taken_up() {
     look
     [ "$active" = active ] || return 1
@@ -322,14 +334,24 @@ taken_up() {
         ready=$beat
         return 1
     fi
-    [ "$beat" != "$ready" ] && probe "$gc" supervisor status </dev/null >/dev/null 2>&1
+    [ "$beat" != "$ready" ] || return 1
+    answer=$(probe "$gc" supervisor status </dev/null 2>/dev/null) || return 1
+    case $answer in
+    *"(PID $watched)"*) ;;
+    *) return 1 ;;
+    esac
+    look
+    [ "$active" = active ] && [ "$main" = "$watched" ]
 }
 
+# One wait for the whole of it.
 take_up() {
     until_done running || return 1
     watched=$main
     ready=$beat
-    until_done taken_up
+    until taken_up; do
+        pause || return 1
+    done
 }
 
 ended() {
@@ -360,14 +382,17 @@ until_done settled || gave_up "$unit to settle"
 ran=1
 case $active in
 active | reloading)
-    # One that is stuck is interrupted all the same; what it leaves is found
-    # below.
-    take_up ||
-        warn "Heard nothing from the supervisor in $wait seconds; interrupting it all the same."
+    take_up || gave_up "the supervisor to answer and to take up its cities"
     interrupt
     ;;
 *)
     found=$(left) || die "The account's processes cannot be read."
+    case $found in
+    *"no answer from tmux"*)
+        printf '%s\n' "$found" >&2
+        die "Whether anything was left running is not known, so nothing was started; see to this account's tmux and run this again."
+        ;;
+    esac
     if [ -n "$found" ]; then
         # A plain stop left them: the supervisor that takes them up again can
         # end them.

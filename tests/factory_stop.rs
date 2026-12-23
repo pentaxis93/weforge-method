@@ -18,6 +18,8 @@ const PARENT: u32 = 9_000_001;
 const GRANDPARENT: u32 = 9_000_002;
 
 const KILL: &str = "systemctl --user kill --signal=SIGINT --kill-whom=main weforge-factory.service";
+/// The stop a wait asks for, and the one that puts back a unit it started.
+const HALT: &str = "systemctl --user stop --no-block weforge-factory.service";
 const STOP: &str = "systemctl --user stop weforge-factory.service";
 const START: &str = "systemctl --user start --no-block weforge-factory.service";
 
@@ -60,7 +62,8 @@ impl Account {
         let head = format!("#!/bin/sh\nPATH='{path}'\nS='{state}'\n");
 
         // The unit is one line of `unit`, and `shown` the last that was asked
-        // for; each `show` moves it on to the next line of `next`. An interrupt queues `on-kill`, and ends what `ends`
+        // for; each `show` moves it on to the next line of `next`. In `on-kill`
+        // the word PID is the process that was interrupted. An interrupt queues `on-kill`, and ends what `ends`
         // names, as the supervisor's own stop does. A start queues `on-start`.
         script(
             &root.join("tools/systemctl"),
@@ -83,7 +86,9 @@ show)
     ;;
 kill)
     cp "$S/shown" "$S/killed-at"
-    queue "$S/on-kill"
+    read -r _ _ pid _ < "$S/shown"
+    sed "s/PID/$pid/" "$S/on-kill" > "$S/queued"
+    queue "$S/queued"
     while read -r path; do rm -rf "$path"; done < "$S/ends"
     ;;
 stop)
@@ -96,10 +101,17 @@ esac
 "#
             ),
         );
+        // `gc supervisor status` names the unit's process, or the one `gc-pid`
+        // holds.
         script(
             &root.join("tools/gc"),
             &format!(
-                "{head}printf 'gc %s\\n' \"$*\" >> \"$S/calls\"\nexit \"$(cat \"$S/gc-exit\")\"\n"
+                r#"{head}printf 'gc %s\n' "$*" >> "$S/calls"
+read -r _ _ pid _ < "$S/shown"
+[ ! -e "$S/gc-pid" ] || pid=$(cat "$S/gc-pid")
+printf 'Supervisor is running (PID %s)\n' "$pid"
+exit "$(cat "$S/gc-exit")"
+"#
             ),
         );
         // A server is a file `tmux-<socket>`, which holds the start of the
@@ -135,7 +147,7 @@ exit 1
         // waiting to be started again unless the unit is stopped.
         account.set(
             "on-kill",
-            "deactivating stop-sigterm 100 6\ndeactivating stop-sigterm 100 6\n\
+            "deactivating stop-sigterm PID 6\ndeactivating stop-sigterm PID 6\n\
              activating auto-restart 0 6\n",
         );
         // Ready before its cities are taken up: the watchdog hears of that pass.
@@ -313,8 +325,8 @@ fn an_active_supervisor_is_interrupted_once_and_the_program_waits() {
     assert_eq!(account.count(START), 0);
     // It waits until the supervisor has exited, and then keeps the unit from
     // starting it again.
-    assert!(account.at(KILL) < account.at(STOP));
-    let shows = account.calls()[account.at(KILL)..account.at(STOP)]
+    assert!(account.at(KILL) < account.at(HALT));
+    let shows = account.calls()[account.at(KILL)..account.at(HALT)]
         .iter()
         .filter(|line| line.starts_with("systemctl --user show "))
         .count();
@@ -342,15 +354,21 @@ fn a_running_supervisor_is_interrupted_only_once_it_is_past_its_first_pass() {
     succeeded(&account.stop());
     assert_eq!(account.get("killed-at").trim(), "active running 300 10");
 
-    // One that gives no sign is interrupted all the same, and it is said.
-    let account = Account::new();
-    account.build(3);
-    account.alpha();
-    account.unit(RUNNING);
-    let output = account.stop();
-    succeeded(&output);
-    assert!(err(&output).contains("3 seconds"), "{}", err(&output));
-    assert_eq!(account.count(KILL), 1);
+    // One that gives no sign, or whose answer comes from another process, is
+    // not interrupted.
+    for answers_as in [None, Some("999")] {
+        let account = Account::new();
+        account.build(3);
+        account.alpha();
+        match answers_as {
+            None => account.unit(RUNNING),
+            Some(pid) => account.set("gc-pid", pid),
+        }
+        let said = failed(&account.stop());
+        assert!(said.contains("3 seconds"), "{said}");
+        assert_eq!(account.count(KILL), 0);
+        assert_eq!(account.count(STOP) + account.count(HALT), 0);
+    }
 }
 
 #[test]
@@ -395,7 +413,7 @@ fn a_supervisor_waiting_to_be_started_again_is_held_down() {
     account.alpha();
     account.unit("activating auto-restart 0 3");
     succeeded(&account.stop());
-    assert_eq!(account.count(STOP), 1);
+    assert_eq!(account.count(HALT), 1);
     assert_eq!(account.count(KILL), 0);
 }
 
@@ -565,16 +583,25 @@ fn a_wait_that_runs_out_exits_1() {
     assert!(account.at(START) < account.at(STOP));
     assert_eq!(account.get("unit").trim(), DOWN);
 
-    // A tmux that answers no one does not hold the program, and counts as a
-    // server left.
+    // A tmux that answers no one does not hold the program.
     let account = Account::new();
     account.build(3);
     account.alpha();
     account.set("hangs", "");
     let began = std::time::Instant::now();
     let said = failed(&account.stop());
-    assert!(said.contains("tmux server"), "{said}");
+    assert!(said.contains("no answer from tmux"), "{said}");
     assert!(began.elapsed().as_secs() < 40, "{:?}", began.elapsed());
+
+    // Nor does it start a factory that is down, on no more than that.
+    let account = Account::new();
+    account.build(3);
+    account.alpha();
+    account.unit(DOWN);
+    account.set("hangs", "");
+    let said = failed(&account.stop());
+    assert!(said.contains("nothing was started"), "{said}");
+    assert_eq!(account.count(START), 0);
 }
 
 #[test]
@@ -582,9 +609,12 @@ fn gc_stop_is_never_called() {
     for unit in [RUNNING, DOWN] {
         let account = Account::new();
         let city = account.alpha();
-        account.set("unit", unit);
+        if unit == DOWN {
+            account.unit(DOWN);
+        }
         account.of_the_supervisor(9_100_001, &city);
         succeeded(&account.stop());
+        assert_eq!(account.count(START), usize::from(unit == DOWN));
         for call in account.calls() {
             if call.starts_with("gc ") {
                 assert_eq!(call, "gc supervisor status");

@@ -99,7 +99,9 @@ twenty-seven programs built from the crate at the repository root. The flake's
 package `weforge-method` installs all twenty-seven. Its `postInstall` removes
 only the test double, so a program the crate declares needs no change to the
 flake. `nix flake check` builds the crate and runs all
-its tests. A plain `cargo test` skips those that need `bd` and Dolt as ignored,
+its tests, with cargo-nextest from one queue across the test binaries, two
+tests to each build core; [`.config/nextest.toml`](../.config/nextest.toml)
+says which start first and which run alone. A plain `cargo test` skips those that need `bd` and Dolt as ignored,
 and they run only where the flake puts both on `PATH`: under `nix flake check`,
 or as `cargo test -- --include-ignored` inside `nix develop`. On Babbie a
 `cargo` outside the dev shell hands the build to a compute host that has neither

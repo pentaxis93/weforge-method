@@ -337,6 +337,37 @@ pub fn run_silent(
     status.code().ok_or("a signal ended it")
 }
 
+/// Run `program` in `cwd` with exactly `env`, what is left of `input` streamed
+/// to its standard input and both its outputs discarded unread, and give
+/// whether it exited 0. A program that closes its input early is judged by its
+/// status; an input that cannot be read is an error.
+pub fn run_fed(
+    program: &OsStr,
+    args: &[OsString],
+    cwd: &Path,
+    env: &HashMap<OsString, OsString>,
+    input: &mut dyn Read,
+) -> Result<bool, &'static str> {
+    let mut child = command(program, env)
+        .args(args)
+        .current_dir(cwd)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| "it could not be started")?;
+    let mut pipe = child.stdin.take().expect("piped standard input");
+    let copied = std::io::copy(input, &mut pipe);
+    drop(pipe);
+    let status = child.wait().map_err(|_| "it could not be waited for")?;
+    match copied {
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => {}
+        Err(_) => return Err("its input could not be copied"),
+    }
+    Ok(status.success())
+}
+
 /// How a program read by [`run_lines`] came to an end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ended {

@@ -839,3 +839,614 @@ fn as_the_sender_s_account_a_place_named_by_the_environment_is_refused() {
         assert_eq!(place_named(Some("someone"), &env(name)), None);
     }
 }
+
+// The pushes, over real git: a bare repository stands for GitHub.
+
+/// The address the sender's git reaches.
+const ADDRESS: &str = "https://github.com/octo-owner/scratch.git";
+const ZEROS: &str = "0000000000000000000000000000000000000000";
+
+/// What precedes the verb of each of the sender's git calls that reaches
+/// GitHub.
+const OPTIONS: [&str; 16] = [
+    "-c",
+    "credential.helper=",
+    "-c",
+    "credential.helper=!gh auth git-credential",
+    "-c",
+    "core.askPass=",
+    "-c",
+    "protocol.allow=never",
+    "-c",
+    "protocol.https.allow=always",
+    "-c",
+    "http.extraHeader=",
+    "-c",
+    "core.hooksPath=/dev/null",
+    "-c",
+    "http.followRedirects=false",
+];
+
+fn real_git() -> PathBuf {
+    std::env::split_paths(&std::env::var_os("PATH").unwrap())
+        .map(|dir| dir.join("git"))
+        .find(|git| git.is_file())
+        .expect("git on PATH")
+}
+
+struct Pushes {
+    s: Sender,
+    remote: PathBuf,
+    work: PathBuf,
+    /// The git calls that named GitHub, two files each.
+    reached: PathBuf,
+}
+
+impl Pushes {
+    /// `main` on GitHub holds one commit, which the work tree made, and the
+    /// check writes down what it can read and passes.
+    fn new() -> Pushes {
+        let s = Sender::new();
+        let root = s.h.root.path().canonicalize().unwrap();
+        let remote = root.join("remote.git");
+        let work = root.join("work");
+        let reached = root.join("reached");
+        for dir in [&remote, &work, &reached] {
+            fs::create_dir(dir).unwrap();
+        }
+        stand_in(
+            &s.h.bin.join("git"),
+            &format!(
+                r#"case "$*" in *github.com*)
+  n=$(ls '{reached}' | grep -c args)
+  printf '%s\n' "$@" > '{reached}'/$n.args
+  printf '%s' "$GH_TOKEN" > '{reached}'/$n.token ;;
+esac
+if [ "$1" = -c ] && [ "$2" = "credential.helper=" ]; then
+  shift {options}
+  n=$#; i=0
+  while [ $i -lt $n ]; do
+    a=$1; shift
+    [ "$a" = '{ADDRESS}' ] && a='{remote}'
+    set -- "$@" "$a"; i=$((i+1))
+  done
+fi
+if [ -e '{unlisted}' ] && [ "$1 $2 $3" = "rev-list --objects --quiet" ]; then
+  exit 128
+fi
+exec '{git}' "$@"
+"#,
+                unlisted = root.join("unlisted").display(),
+                options = OPTIONS.len(),
+                reached = reached.display(),
+                remote = remote.display(),
+                git = real_git().display(),
+            ),
+        );
+        let p = Pushes {
+            s,
+            remote,
+            work,
+            reached,
+        };
+        p.git(&p.remote, &["init", "-q", "--bare", "-b", "main"]);
+        p.git(&p.work, &["init", "-q", "-b", "main"]);
+        p.commit("base", "base");
+        p.publish("refs/heads/main");
+        p.reads("exit 0");
+        p
+    }
+
+    fn git(&self, dir: &std::path::Path, args: &[&str]) -> String {
+        let out = self.git_output(dir, args, b"");
+        assert!(out.status.success(), "git {args:?}: {out:?}");
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    fn git_output(
+        &self,
+        dir: &std::path::Path,
+        args: &[&str],
+        input: &[u8],
+    ) -> std::process::Output {
+        let mut child = Command::new(real_git())
+            .arg("-C")
+            .arg(dir)
+            .args(["-c", "user.name=Test", "-c", "user.email=test@example.com"])
+            .args(args)
+            .env("HOME", self.s.h.root.path())
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("git runs");
+        child.stdin.take().unwrap().write_all(input).unwrap();
+        child.wait_with_output().expect("git runs")
+    }
+
+    /// A commit in the work tree that adds `name` holding `text`.
+    fn commit(&self, name: &str, text: &str) -> String {
+        fs::write(self.work.join(name), text).unwrap();
+        self.git(&self.work, &["add", name]);
+        self.git(&self.work, &["commit", "-q", "-m", name]);
+        self.head()
+    }
+
+    fn head(&self) -> String {
+        self.git(&self.work, &["rev-parse", "HEAD"])
+    }
+
+    /// Put the work tree's head at `r` on GitHub.
+    fn publish(&self, r: &str) {
+        let remote = self.remote.to_str().unwrap();
+        self.git(&self.work, &["push", "-q", remote, &format!("+HEAD:{r}")]);
+    }
+
+    /// What GitHub holds at `r`, empty where it holds nothing.
+    fn at(&self, r: &str) -> String {
+        self.git(&self.remote, &["for-each-ref", "--format=%(objectname)", r])
+    }
+
+    fn mirror(&self) -> PathBuf {
+        self.s.home.join(format!("mirror/{ID}.git"))
+    }
+
+    /// Whether the mirror's own objects hold `name`.
+    fn mirrored(&self, name: &str) -> bool {
+        self.git_output(&self.mirror(), &["cat-file", "-e", name], b"")
+            .status
+            .success()
+    }
+
+    fn quarantines(&self) -> Vec<String> {
+        fs::read_dir(self.mirror().join("objects"))
+            .map(|entries| {
+                entries
+                    .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+                    .filter(|name| name.starts_with("incoming-"))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// Put in place a check that writes down what it is asked and what it can
+    /// read of it, and then does `then`.
+    fn reads(&self, then: &str) {
+        let asked = self.s.asked.display();
+        stand_in(
+            &self.s.check_file(ID),
+            &format!(
+                r#"n=$(ls '{asked}' | grep -c args)
+echo "$*" > '{asked}'/$n.args
+cat > '{asked}'/$n.input
+env | grep '^GIT_' > '{asked}'/$n.env
+read -r old new ref < '{asked}'/$n.input
+git rev-list --objects "$new" --not --glob='refs/github/*' 2>/dev/null > '{asked}'/$n.list
+cut -d' ' -f1 '{asked}'/$n.list | git cat-file --batch 2>/dev/null > '{asked}'/$n.batch
+git ls-tree -r "$new" 2>/dev/null > '{asked}'/$n.tree
+{then}
+"#
+            ),
+        );
+    }
+
+    /// What the check's `n`th asking wrote down as `part`.
+    fn read(&self, n: usize, part: &str) -> String {
+        String::from_utf8_lossy(
+            &fs::read(self.s.asked.join(format!("{n}.{part}"))).unwrap_or_default(),
+        )
+        .into_owned()
+    }
+
+    /// The pack git makes of `revs`, one a line.
+    fn pack_of(&self, revs: &[&str]) -> Vec<u8> {
+        let input = revs.join("\n") + "\n";
+        let out = self.git_output(
+            &self.work,
+            &["pack-objects", "--revs", "--stdout", "-q"],
+            input.as_bytes(),
+        );
+        assert!(out.status.success(), "{out:?}");
+        out.stdout
+    }
+
+    /// A pack of exactly `objects`.
+    fn pack_exactly(&self, objects: &[&str]) -> Vec<u8> {
+        let input = objects.join("\n") + "\n";
+        let out = self.git_output(
+            &self.work,
+            &["pack-objects", "--stdout", "-q"],
+            input.as_bytes(),
+        );
+        assert!(out.status.success(), "{out:?}");
+        out.stdout
+    }
+
+    /// Send the push of `new` to `r`, with `pack` after its line.
+    fn push_pack(&mut self, r: &str, new: &str, lease: Option<&str>, pack: &[u8]) -> Sent {
+        self.s.numbered();
+        let request = json!({"repository": REPOSITORY,
+            "push": {"ref": r, "new": new, "lease": lease}});
+        let mut input = format!("{request}\n").into_bytes();
+        input.extend_from_slice(pack);
+        self.s.send_bytes(&input)
+    }
+
+    /// Send the push of `new` to `r` with its whole history, as the adapter
+    /// does.
+    fn push(&mut self, r: &str, new: &str, lease: Option<&str>) -> Sent {
+        let pack = self.pack_of(&[new]);
+        self.push_pack(r, new, lease, &pack)
+    }
+
+    fn delete(&mut self, r: &str, lease: &str) -> Sent {
+        self.s.numbered();
+        self.s
+            .send(&json!({"repository": REPOSITORY, "delete": {"ref": r, "lease": lease}}))
+    }
+}
+
+/// The exit status of the program that sent.
+fn status(sent: &Sent) -> i64 {
+    sent.reply["status"]
+        .as_i64()
+        .unwrap_or_else(|| panic!("nothing was sent: {}", sent.answer))
+}
+
+fn nothing_sent(p: &Pushes, sent: &Sent, r: &str) {
+    assert!(sent.reply["error"].is_string(), "{}", sent.answer);
+    assert_eq!(p.at(r), "", "{}", sent.answer);
+    assert!(p.quarantines().is_empty(), "{:?}", p.quarantines());
+}
+
+#[test]
+fn a_push_is_checked_in_quarantine_and_sent_from_it() {
+    let mut p = Pushes::new();
+    let new = p.commit("added", "added text");
+    let tree = p.git(&p.work, &["rev-parse", "HEAD^{tree}"]);
+    let blob = p.git(&p.work, &["rev-parse", "HEAD:added"]);
+    let sent = p.push("refs/heads/topic", &new, None);
+    assert_eq!(status(&sent), 0, "{}", sent.answer);
+    assert_eq!(p.read(0, "args"), "push\n");
+    assert_eq!(
+        p.read(0, "input"),
+        format!("{ZEROS} {new} refs/heads/topic\n")
+    );
+    let list = p.read(0, "list");
+    for object in [&new, &tree, &blob] {
+        assert!(list.contains(object.as_str()), "{object}: {list}");
+    }
+    assert!(p.read(0, "batch").contains("added text"));
+    assert_eq!(p.at("refs/heads/topic"), new);
+    assert!(!p.mirrored(&new), "the mirror took the objects");
+    assert!(p.quarantines().is_empty(), "{:?}", p.quarantines());
+    assert_eq!(
+        sent.journal,
+        format!("weforge-github-send: repository {ID}, push, passed\n")
+    );
+    // A second push of the same ref names what GitHub holds there.
+    let next = p.commit("next", "next");
+    let sent = p.push("refs/heads/topic", &next, None);
+    assert_eq!(status(&sent), 0, "{}", sent.answer);
+    assert_eq!(
+        p.read(1, "input"),
+        format!("{new} {next} refs/heads/topic\n")
+    );
+    assert_eq!(p.at("refs/heads/topic"), next);
+}
+
+#[test]
+fn a_refused_push_leaves_nothing_at_github_or_in_the_mirror() {
+    let mut p = Pushes::new();
+    let new = p.commit("added", "added text");
+    p.reads("exit 1");
+    let sent = p.push("refs/heads/topic", &new, None);
+    assert_eq!(
+        sent.reply,
+        json!({"refused": "outbound-check", "message": "the project's check refused the push"}),
+        "{}",
+        sent.answer
+    );
+    assert_eq!(p.at("refs/heads/topic"), "");
+    assert!(!p.mirrored(&new));
+    assert!(p.quarantines().is_empty());
+    assert!(
+        sent.journal.ends_with("push, refused\n"),
+        "{}",
+        sent.journal
+    );
+}
+
+#[test]
+fn the_check_can_read_a_file_that_a_later_commit_of_the_push_removed() {
+    let mut p = Pushes::new();
+    p.commit("gone", "text that was removed");
+    p.git(&p.work, &["rm", "-q", "gone"]);
+    p.git(&p.work, &["commit", "-q", "-m", "remove it"]);
+    let new = p.head();
+    let sent = p.push("refs/heads/topic", &new, None);
+    assert_eq!(status(&sent), 0, "{}", sent.answer);
+    assert!(p.read(0, "batch").contains("text that was removed"));
+}
+
+#[test]
+fn the_check_can_read_both_names_of_two_files_alike() {
+    let mut p = Pushes::new();
+    fs::write(p.work.join("first-name"), "alike").unwrap();
+    fs::write(p.work.join("second-name"), "alike").unwrap();
+    p.git(&p.work, &["add", "first-name", "second-name"]);
+    p.git(&p.work, &["commit", "-q", "-m", "two"]);
+    let new = p.head();
+    let sent = p.push("refs/heads/topic", &new, None);
+    assert_eq!(status(&sent), 0, "{}", sent.answer);
+    let tree = p.read(0, "tree");
+    assert!(
+        tree.contains("first-name") && tree.contains("second-name"),
+        "{tree}"
+    );
+}
+
+#[test]
+fn what_github_holds_is_not_listed_as_new() {
+    let mut p = Pushes::new();
+    let base = p.head();
+    let held = p.git(&p.work, &["rev-parse", "HEAD:base"]);
+    let new = p.commit("added", "added text");
+    let sent = p.push("refs/heads/topic", &new, None);
+    assert_eq!(status(&sent), 0, "{}", sent.answer);
+    let list = p.read(0, "list");
+    assert!(list.contains(&new), "{list}");
+    assert!(!list.contains(&base) && !list.contains(&held), "{list}");
+}
+
+#[test]
+fn only_the_commit_the_check_was_given_is_pushed_though_the_pack_holds_more() {
+    let mut p = Pushes::new();
+    let new = p.commit("added", "added text");
+    p.git(&p.work, &["checkout", "-q", "-b", "other", "main~1"]);
+    let other = p.commit("unasked", "nobody was asked about this");
+    let pack = p.pack_of(&[&new, &other]);
+    let sent = p.push_pack("refs/heads/topic", &new, None, &pack);
+    assert_eq!(status(&sent), 0, "{}", sent.answer);
+    assert_eq!(p.at("refs/heads/topic"), new);
+    let there = p.git_output(&p.remote, &["cat-file", "-e", &other], b"");
+    assert!(!there.status.success(), "GitHub got what was not asked");
+}
+
+#[test]
+fn a_broken_pack_and_one_whose_commit_or_parent_neither_it_nor_the_mirror_holds_send_nothing() {
+    let mut p = Pushes::new();
+    let parent = p.commit("first", "first");
+    let new = p.commit("second", "second");
+    let whole = p.pack_of(&[&new]);
+    let tree = p.git(&p.work, &["rev-parse", "HEAD^{tree}"]);
+    let objects: Vec<String> = p
+        .git(&p.work, &["ls-tree", "-r", "HEAD"])
+        .lines()
+        .filter_map(|line| line.split_whitespace().nth(2).map(String::from))
+        .collect();
+    let mut without_parent: Vec<&str> = objects.iter().map(String::as_str).collect();
+    without_parent.extend([new.as_str(), tree.as_str()]);
+    let cases = [
+        ("nothing", Vec::new()),
+        ("no pack", b"not a pack at all".to_vec()),
+        ("cut short", whole[..whole.len() - 30].to_vec()),
+        ("another commit's", p.pack_of(&["main~2"])),
+        ("without its parent", p.pack_exactly(&without_parent)),
+    ];
+    assert_ne!(parent, new);
+    for (name, pack) in cases {
+        let sent = p.push_pack("refs/heads/topic", &new, None, &pack);
+        assert!(sent.reply["error"].is_string(), "{name}: {}", sent.answer);
+        assert_eq!(p.at("refs/heads/topic"), "", "{name}");
+        assert!(p.quarantines().is_empty(), "{name}");
+        assert!(p.s.askings().is_empty(), "{name}: the check was asked");
+    }
+}
+
+#[test]
+fn a_pack_that_leaves_out_what_the_mirror_holds_is_still_checked_whole() {
+    let mut p = Pushes::new();
+    // A branch GitHub held, which the mirror fetched, and which is gone.
+    p.git(&p.work, &["checkout", "-q", "-b", "deleted"]);
+    let held = p.commit("once-public", "once public");
+    p.publish("refs/heads/deleted");
+    p.git(&p.work, &["checkout", "-q", "-b", "topic", "main"]);
+    let first = p.commit("first", "first");
+    assert_eq!(status(&p.push("refs/heads/topic", &first, None)), 0);
+    assert!(p.mirrored(&held));
+    p.git(&p.remote, &["update-ref", "-d", "refs/heads/deleted"]);
+    p.git(&p.work, &["checkout", "-q", "deleted"]);
+    let new = p.commit("on-top", "on top");
+    let exclude = format!("^{held}");
+    let pack = p.pack_of(&[&new, &exclude]);
+    let sent = p.push_pack("refs/heads/again", &new, None, &pack);
+    assert_eq!(status(&sent), 0, "{}", sent.answer);
+    // What GitHub holds no longer is new again, whoever sent it here.
+    let list = p.read(1, "list");
+    assert!(list.contains(&held), "{list}");
+    assert!(p.read(1, "batch").contains("once public"));
+    assert_eq!(p.at("refs/heads/again"), new);
+}
+
+#[test]
+fn a_new_that_is_a_tag_a_tree_or_a_file_is_an_error() {
+    let mut p = Pushes::new();
+    let commit = p.commit("added", "added text");
+    p.git(&p.work, &["tag", "-a", "-m", "a tag's words", "v1"]);
+    let tag = p.git(&p.work, &["rev-parse", "v1"]);
+    let tree = p.git(&p.work, &["rev-parse", "HEAD^{tree}"]);
+    let blob = p.git(&p.work, &["rev-parse", "HEAD:added"]);
+    assert_ne!(tag, commit);
+    for new in [tag, tree, blob] {
+        let pack = p.pack_of(&[&commit, &new]);
+        let sent = p.push_pack("refs/tags/v1", &new, None, &pack);
+        nothing_sent(&p, &sent, "refs/tags/v1");
+        assert!(p.s.askings().is_empty(), "{new}");
+    }
+}
+
+#[test]
+fn the_check_runs_with_git_dir_and_the_quarantine_s_variables() {
+    let mut p = Pushes::new();
+    let new = p.commit("added", "added text");
+    assert_eq!(status(&p.push("refs/heads/topic", &new, None)), 0);
+    let env = p.read(0, "env");
+    let value = |name: &str| {
+        env.lines()
+            .find_map(|line| line.strip_prefix(&format!("{name}=")))
+            .unwrap_or_else(|| panic!("{name}: {env}"))
+            .to_string()
+    };
+    let mirror = p.mirror().display().to_string();
+    assert_eq!(value("GIT_DIR"), mirror);
+    assert!(
+        value("GIT_OBJECT_DIRECTORY").starts_with(&format!("{mirror}/objects/incoming-")),
+        "{env}"
+    );
+    assert_eq!(
+        value("GIT_ALTERNATE_OBJECT_DIRECTORIES"),
+        format!("{mirror}/objects")
+    );
+}
+
+#[test]
+fn a_lease_on_absence_and_a_stale_lease_answer_as_git_does() {
+    let mut p = Pushes::new();
+    let base = p.head();
+    let new = p.commit("added", "added text");
+    let sent = p.push("refs/heads/topic", &new, Some(""));
+    assert_eq!(status(&sent), 0, "{}", sent.answer);
+    // There now, so a lease on its absence is stale.
+    p.git(&p.work, &["checkout", "-q", "-b", "other", &base]);
+    let other = p.commit("other", "other");
+    for lease in [Some(""), Some(base.as_str())] {
+        let sent = p.push("refs/heads/topic", &other, lease);
+        assert_ne!(status(&sent), 0, "{}", sent.answer);
+        let stderr = sent.reply["stderr"].as_str().unwrap();
+        assert!(stderr.contains("stale info"), "{stderr}");
+        assert_eq!(p.at("refs/heads/topic"), new);
+    }
+    // Without a lease git refuses what is no descendant.
+    let sent = p.push("refs/heads/topic", &other, None);
+    assert_ne!(status(&sent), 0, "{}", sent.answer);
+    let stderr = sent.reply["stderr"].as_str().unwrap();
+    assert!(stderr.contains("rejected"), "{stderr}");
+    // And with the lease that holds, it replaces.
+    let sent = p.push("refs/heads/topic", &other, Some(&new));
+    assert_eq!(status(&sent), 0, "{}", sent.answer);
+    assert_eq!(p.at("refs/heads/topic"), other);
+}
+
+#[test]
+fn a_deletion_is_checked_by_its_ref_and_leased() {
+    let mut p = Pushes::new();
+    let new = p.commit("added", "added text");
+    p.publish("refs/heads/topic");
+    p.reads("exit 1");
+    let sent = p.delete("refs/heads/topic", &new);
+    assert_eq!(
+        sent.reply,
+        json!({"refused": "outbound-check", "message": "the project's check refused the deletion"}),
+        "{}",
+        sent.answer
+    );
+    assert_eq!(p.at("refs/heads/topic"), new);
+    p.reads("exit 0");
+    let sent = p.delete("refs/heads/topic", &p.head().replace(&new[..4], "0000"));
+    assert_ne!(status(&sent), 0, "{}", sent.answer);
+    assert_eq!(p.at("refs/heads/topic"), new);
+    let sent = p.delete("refs/heads/topic", &new);
+    assert_eq!(status(&sent), 0, "{}", sent.answer);
+    assert_eq!(p.at("refs/heads/topic"), "");
+    let last = 2;
+    assert_eq!(
+        p.read(last, "input"),
+        format!("{new} {ZEROS} refs/heads/topic\n")
+    );
+    assert!(p.quarantines().is_empty());
+    assert!(
+        sent.journal.ends_with("delete, passed\n"),
+        "{}",
+        sent.journal
+    );
+}
+
+#[test]
+fn a_quarantine_a_dead_run_left_is_removed_by_the_next() {
+    let mut p = Pushes::new();
+    let new = p.commit("added", "added text");
+    assert_eq!(status(&p.push("refs/heads/topic", &new, None)), 0);
+    let left = p.mirror().join("objects/incoming-1/pack");
+    fs::create_dir_all(&left).unwrap();
+    fs::write(left.join("tmp_pack_x"), "half a pack").unwrap();
+    let next = p.commit("next", "next");
+    assert_eq!(status(&p.push("refs/heads/topic", &next, None)), 0);
+    assert!(p.quarantines().is_empty(), "{:?}", p.quarantines());
+}
+
+#[test]
+fn a_failed_check_sends_nothing_and_removes_the_quarantine() {
+    for then in ["exit 2", "kill -KILL $$", "sleep 30"] {
+        let mut p = Pushes::new();
+        p.s.env
+            .insert("WEFORGE_OUTBOUND_CHECK_TIMEOUT".into(), "2".into());
+        let new = p.commit("added", "added text");
+        p.reads(then);
+        let sent = p.push("refs/heads/topic", &new, None);
+        nothing_sent(&p, &sent, "refs/heads/topic");
+    }
+}
+
+#[test]
+fn a_push_whose_new_objects_git_cannot_list_is_not_put_to_the_check() {
+    let mut p = Pushes::new();
+    let new = p.commit("added", "added text");
+    fs::write(p.s.h.root.path().join("unlisted"), "").unwrap();
+    let sent = p.push("refs/heads/topic", &new, None);
+    nothing_sent(&p, &sent, "refs/heads/topic");
+    assert!(p.s.askings().is_empty(), "the check was asked");
+}
+
+#[test]
+fn a_refused_ref_s_name_is_not_in_the_journal() {
+    let mut p = Pushes::new();
+    let new = p.commit("added", "added text");
+    p.reads("exit 1");
+    for (kind, sent) in [
+        ("push", p.push("refs/heads/a-made-up-word", &new, None)),
+        ("delete", p.delete("refs/heads/a-made-up-word", &new)),
+    ] {
+        assert_eq!(sent.reply["refused"], "outbound-check", "{}", sent.answer);
+        assert!(!sent.journal.contains("made-up"), "{}", sent.journal);
+        assert!(!sent.answer.contains("made-up"), "{}", sent.answer);
+        assert!(sent.journal.contains(kind), "{}", sent.journal);
+    }
+}
+
+#[test]
+fn every_git_call_that_reaches_github_carries_decision_9_s_options_no_redirect_and_the_sender_s_token()
+ {
+    let mut p = Pushes::new();
+    let new = p.commit("added", "added text");
+    assert_eq!(status(&p.push("refs/heads/topic", &new, None)), 0);
+    assert_eq!(status(&p.delete("refs/heads/topic", &new)), 0);
+    let calls: Vec<(Vec<String>, String)> = (0..)
+        .map_while(|n| {
+            let args = fs::read_to_string(p.reached.join(format!("{n}.args"))).ok()?;
+            let token = fs::read_to_string(p.reached.join(format!("{n}.token"))).ok()?;
+            Some((args.lines().map(String::from).collect(), token))
+        })
+        .collect();
+    let verbs: Vec<&str> = calls
+        .iter()
+        .map(|(args, _)| args[OPTIONS.len()].as_str())
+        .collect();
+    assert_eq!(verbs, ["fetch", "push", "fetch", "push"]);
+    for (args, token) in &calls {
+        assert_eq!(args[..OPTIONS.len()], OPTIONS, "{args:?}");
+        assert_eq!(token, TOKEN);
+    }
+}

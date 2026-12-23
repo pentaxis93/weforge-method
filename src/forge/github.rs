@@ -57,7 +57,7 @@ const GIVEN: [(&str, &str); 8] = [
 ];
 
 /// What precedes the verb of every git command that reaches GitHub.
-const REMOTE_OPTIONS: [&str; 14] = [
+pub(crate) const REMOTE_OPTIONS: [&str; 14] = [
     "-c",
     "credential.helper=",
     "-c",

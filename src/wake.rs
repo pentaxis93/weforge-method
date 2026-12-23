@@ -3708,6 +3708,19 @@ impl Wake<'_> {
         allowed: &[i32],
         bound: Duration,
     ) -> Result<String, String> {
+        self.output(program, args, input, allowed, bound)
+            .map(|output| output.stdout)
+    }
+
+    /// [`Self::call_allowing`], with the child's status and both its streams.
+    pub(crate) fn output(
+        &self,
+        program: &str,
+        args: &[OsString],
+        input: Option<&[u8]>,
+        allowed: &[i32],
+        bound: Duration,
+    ) -> Result<process::Output, String> {
         let left = self.deadline.saturating_duration_since(Instant::now());
         if left.is_zero() {
             return Err("the wake's time ran out".into());
@@ -3721,7 +3734,6 @@ impl Wake<'_> {
             input,
             bound.min(left),
         )
-        .map(|output| output.stdout)
         .map_err(|error| match gc_error(program, &error) {
             Some(line) => format!("gc exited {}: {line}", error.status),
             None => error.to_string(),

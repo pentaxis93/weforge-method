@@ -788,20 +788,46 @@ fn a_list_with_the_factory_reads_no_comments_and_says_so_once() {
 }
 
 #[test]
-fn comments_that_cannot_be_read_are_mailed_once_and_end_no_record() {
+fn a_merge_is_mailed_though_the_comments_cannot_be_read_and_ends_no_record() {
     let p = Patrol::new();
     p.built(&[]);
     p.state("merged");
     p.close("closed", "closed: part wm-part\n", 0);
     fs::remove_file(p.d.join("comments")).unwrap();
     let calls = p.run(1);
-    mailed(&calls, "Proposal cannot be read");
+    let sent = mails(&calls);
+    assert_eq!(sent.len(), 2, "{calls:?}");
+    assert!(sent[0].contains("-s Merged by its owner"), "{}", sent[0]);
+    assert!(
+        sent[1].contains("-s Proposal cannot be read"),
+        "{}",
+        sent[1]
+    );
     assert!(!calls.iter().any(|call| call.contains("--unset-metadata")));
-    // Read again, the close is mailed and the record ends.
+    // Neither is said again, and once the entries are read the record ends
+    // with no second merge mail.
+    let held = format!("{} {}", reported("merged"), reported("unreadable"));
+    p.built(&[("weforge.wait.reported", &held)]);
+    p.close("closed", "gone: part wm-part\n", 0);
+    assert!(mails(&p.run(1)).is_empty());
     p.written(&[]);
     let calls = p.run(0);
-    mailed(&calls, "Merged by its owner");
+    assert!(mails(&calls).is_empty(), "{calls:?}");
     at(&calls, "--unset-metadata weforge.wait.proposal");
+}
+
+#[test]
+fn a_part_closed_by_hand_is_not_taken_for_the_close_s_verdict() {
+    let p = Patrol::new();
+    p.built(&[]);
+    p.state("merged");
+    // The part reads closed, and the close fails before it says so.
+    p.close("closed", "", 1);
+    let calls = p.run(0);
+    assert!(
+        mails(&calls).is_empty() && writes(&calls).is_empty(),
+        "{calls:?}"
+    );
 }
 
 #[test]
@@ -818,6 +844,8 @@ fn what_was_written_before_a_merge_is_mailed_before_the_record_ends() {
     assert!(sent[1].contains("-s Merged by its owner"));
     assert!(at(&calls, "build wm-root") < at(&calls, " comments "));
     assert!(at(&calls, "weforge.wait.read=") < at(&calls, "--unset-metadata"));
+    // The entries this run recorded go with the record.
+    at(&calls, "--unset-metadata weforge.wait.read");
 }
 
 #[test]

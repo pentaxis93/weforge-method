@@ -1356,6 +1356,24 @@ fn run_again_it_writes_nothing_and_says_the_same() {
 }
 
 #[test]
+fn a_part_closed_with_no_record_takes_none_again() {
+    let mut f = Fixture::merged();
+    f.env.insert("WEFORGE_NOW".into(), NOW.into());
+    f.read_proposed();
+    // The wait has ended: the part is closed and its record removed. A build's
+    // root closing late must not write the record back.
+    f.show_part("closed");
+    f.state("open");
+
+    let output = f.run(&["build", ROOT, "--rig", RIG]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let mut expected = f.proposed_calls();
+    expected.push(f.forge_call(&["state", PROPOSAL, "--fetch"]));
+    assert_eq!(f.calls(), expected);
+}
+
+#[test]
 fn a_proposal_merged_before_the_close_keeps_its_record_and_closes() {
     let mut f = Fixture::merged();
     f.env.insert("WEFORGE_NOW".into(), NOW.into());

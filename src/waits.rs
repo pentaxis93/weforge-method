@@ -36,8 +36,9 @@ type Env = HashMap<OsString, OsString>;
 
 /// The run's limit, within the order's own: it allows one close.
 const BUDGET: Duration = Duration::from_secs(210);
-/// What must be left to begin a wait, and to begin a close.
-const READ_ROOM: Duration = Duration::from_secs(30);
+/// What must be left to begin a wait, so that none begins after 150 seconds of
+/// the run, and to begin a close.
+const READ_ROOM: Duration = Duration::from_secs(60);
 const CLOSE_ROOM: Duration = Duration::from_secs(150);
 /// What a close leaves for the mail that follows it.
 const AFTER_CLOSE: Duration = Duration::from_secs(30);
@@ -50,6 +51,9 @@ const STATE: &str = "wake-waits.json";
 const UNNAMED: &str = "an unnamed feature";
 /// How many runs in a row a close fails before it is mailed.
 const FAILED_RUNS: u32 = 3;
+/// The mail of a build's merge that closed its part.
+const MERGED: &str = "Merged by its owner";
+const MERGED_AND_CLOSED: &str = "Its owner merged it, and the part is closed. Close what the merge completes and sling what is next.";
 
 /// What the patrol keeps outside the records, each by the wait's bead.
 #[derive(Default, Serialize, Deserialize)]
@@ -339,25 +343,35 @@ impl Patrol<'_> {
         // The word's two cases, and what was written there. Both come before
         // the end of a record, which would take the entries with it.
         let listed_factory = at.word(owner.word.as_deref())?;
-        if !listed_factory && let Err(reason) = at.notice(repository) {
-            if self.left().is_zero() {
-                return Ok(Turn::Later);
+        let noticed = if listed_factory {
+            Ok(false)
+        } else {
+            at.notice(repository)
+        };
+        let recorded = match noticed {
+            Ok(recorded) => recorded,
+            Err(reason) => {
+                if self.left().is_zero() {
+                    return Ok(Turn::Later);
+                }
+                // The verdict is told whether or not the entries can be read;
+                // the record stays for them.
+                if matches!(verdict, Verdict::Closed(..)) {
+                    at.report("merged", MERGED, MERGED_AND_CLOSED)?;
+                }
+                at.unreadable()?;
+                return Err(reason);
             }
-            at.unreadable()?;
-            return Err(reason);
-        }
+        };
         at.clear("unreadable")?;
         match verdict {
             Verdict::Later => return Ok(Turn::Later),
             Verdict::Waits => {}
             Verdict::Closed(part, commit) => {
-                at.tell(
-                    "merged",
-                    &commit,
-                    "Merged by its owner",
-                    "Its owner merged it, and the part is closed. Close what the merge completes and sling what is next.",
-                )?;
-                at.remove(&part)?;
+                if !at.holds("merged") {
+                    at.tell("merged", &commit, MERGED, MERGED_AND_CLOSED)?;
+                }
+                at.remove(&part, recorded)?;
             }
         }
         Ok(Turn::Read)
@@ -537,8 +551,8 @@ impl At<'_> {
 
     /// Mail what was written on the proposal that is not the factory's, that
     /// counts or is the owner's, and that the record does not hold; then
-    /// record it.
-    fn notice(&self, repository: &str) -> Result<(), String> {
+    /// record it, and say whether anything was recorded.
+    fn notice(&self, repository: &str) -> Result<bool, String> {
         let answer = self
             .patrol
             .forge(repository, &["comments", self.proposal])?;
@@ -559,13 +573,13 @@ impl At<'_> {
         }
         entries.retain(|(key, _)| !self.record.read.contains(key));
         if entries.is_empty() {
-            return Ok(());
+            return Ok(false);
         }
         // Read the record again: the Mayor may have answered since the listing.
         let held = Record::read(&self.patrol.wake.show(&self.waiting.id, self.rigs)?).read;
         entries.retain(|(key, _)| !held.contains(key));
         if entries.is_empty() {
-            return Ok(());
+            return Ok(false);
         }
         let owner = entries.iter().any(|(_, owner)| *owner);
         let mut keys: Vec<String> = entries.into_iter().map(|(key, _)| key).collect();
@@ -584,7 +598,8 @@ impl At<'_> {
                 keys.join(" ")
             ),
         )?;
-        self.update(&[(wait::READ, wait::with_members(&held, &keys))], &[])
+        self.update(&[(wait::READ, wait::with_members(&held, &keys))], &[])?;
+        Ok(true)
     }
 
     /// Forget a case that no longer holds, so that its return is mailed.
@@ -633,51 +648,71 @@ impl At<'_> {
         } else {
             bound
         };
-        let close = patrol.wake.call("weforge-close", &args, None, bound);
-        let part = patrol.wake.show(&self.waiting.id, self.rigs)?;
-        if part["status"] == "closed" {
-            println!("closed: {}", self.waiting.id);
+        let (lines, failure) =
+            match patrol
+                .wake
+                .output("weforge-close", &args, None, &[1, 2], bound)
+            {
+                Ok(close) => {
+                    let failure = (close.status != 0).then(|| {
+                        format!(
+                            "weforge-close exited {}: {}",
+                            close.status,
+                            close.stderr.trim()
+                        )
+                    });
+                    (close.stdout, failure)
+                }
+                Err(reason) => (String::new(), Some(reason)),
+            };
+        // The close's own words for the part, matched whole. They decide, and
+        // never the part's status alone, which a hand may have set.
+        let waiting = self.waiting;
+        let says = |verb: &str, rest: &str| {
+            let wanted = format!("{verb}: part {}{rest}", waiting.id);
+            lines.lines().any(|line| line == wanted)
+        };
+        if says("closed", "") || says("gone", "") {
+            println!("closed: {}", waiting.id);
+            self.failed.remove(&waiting.id);
+            let part = patrol.wake.show(&waiting.id, self.rigs)?;
             return Ok(Verdict::Closed(part, commit.to_string()));
         }
-        match close {
-            Ok(lines) => {
-                // The close's own words for a part it leaves to a round.
-                let marked = format!("part {} weforge.close.merged_commit", self.waiting.id);
-                let left_open = lines.lines().any(|line| {
-                    ["recorded: ", "gone: "]
-                        .iter()
-                        .any(|verb| line.strip_prefix(verb) == Some(marked.as_str()))
-                });
-                self.failed.remove(&self.waiting.id);
-                self.clear("close-failed")?;
-                if left_open {
-                    self.tell(
-                        "merged-unsettled",
-                        commit,
-                        "Merged with work left out",
-                        "Its owner merged it, and a round's work is not in the merge, so the part stays open. Settle that work, then remove the wait's record.",
-                    )?;
-                    self.update(&[(wait::MERGED, commit.to_string())], &[])?;
-                }
+        if let Some(reason) = failure {
+            println!("failed: close of {}: {reason}", waiting.id);
+            let runs = self.failed.entry(waiting.id.clone()).or_default();
+            *runs = runs.saturating_add(1);
+            if *runs >= FAILED_RUNS {
+                self.report(
+                    "close-failed",
+                    "Close failed at an owner's merge",
+                    "Its owner merged it, and gc weforge-method close build has failed at three runs in a row. The patrol runs it again every run; read why on the wake-waits order's output.",
+                )?;
             }
-            Err(reason) => {
-                println!("failed: close of {}: {reason}", self.waiting.id);
-                let runs = self.failed.entry(self.waiting.id.clone()).or_default();
-                *runs = runs.saturating_add(1);
-                if *runs >= FAILED_RUNS {
-                    self.report(
-                        "close-failed",
-                        "Close failed at an owner's merge",
-                        "Its owner merged it, and gc weforge-method close build has failed at three runs in a row. The patrol runs it again every run; read why on the wake-waits order's output.",
-                    )?;
-                }
-            }
+            return Ok(Verdict::Waits);
+        }
+        self.failed.remove(&waiting.id);
+        self.clear("close-failed")?;
+        // The close's words for a part it leaves to a round.
+        let rest = " weforge.close.merged_commit";
+        if says("recorded", rest) || says("gone", rest) {
+            self.tell(
+                "merged-unsettled",
+                commit,
+                "Merged with work left out",
+                "Its owner merged it, and a round's work is not in the merge, so the part stays open. Settle that work, then remove the wait's record.",
+            )?;
+            self.update(&[(wait::MERGED, commit.to_string())], &[])?;
         }
         Ok(Verdict::Waits)
     }
 
-    /// End the wait: every key of the record that the bead holds.
-    fn remove(&self, bead: &Value) -> Result<(), String> {
+    /// End the wait: every key of the record that the bead held when it was
+    /// read, or that this run has written since.
+    fn remove(&self, bead: &Value, recorded: bool) -> Result<(), String> {
+        let written = |key: &str| {
+            (key == wait::READ && recorded) || (key == wait::REPORTED && !self.reported.is_empty())
+        };
         let held: Vec<&str> = [
             wait::PROPOSAL,
             wait::REPOSITORY,
@@ -691,7 +726,7 @@ impl At<'_> {
             wait::UNANSWERED,
         ]
         .into_iter()
-        .filter(|key| bead["metadata"].get(key).is_some())
+        .filter(|key| bead["metadata"].get(key).is_some() || written(key))
         .collect();
         self.update(&[], &held)
     }

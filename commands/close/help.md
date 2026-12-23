@@ -160,8 +160,9 @@ each key only where the part holds none, so that a record a hand wrote first
 keeps its time and its heads. An open proposal then ends the command with
 `waits: part <part>: proposal <id>`, exit 0, and nothing removed: the record is
 all a build that waits leaves. Run again, it writes nothing more and says the
-same. A merged proposal goes on to the steps below, and the record stays for the
-patrol. A forge that cannot be read fails the command as it always has, with
+same. A part already closed that holds no record gets none: its wait has ended,
+and a build's root closing late does not start it again. A merged proposal goes
+on to the steps below, and the record stays for the patrol. A forge that cannot be read fails the command as it always has, with
 the record left standing. A build that did not record `proposed` writes no
 record, and an open proposal there is refused as above.
 

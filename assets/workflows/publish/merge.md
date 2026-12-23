@@ -80,10 +80,11 @@ Never clear the marker on an error or refusal.
 Run `weforge-forge merge <id> --head <tested commit>` once and inspect its
 exit status:
 
-- On exit 3, read the JSON `refused` reason, record
-  `weforge.forge.merge.refused=<reason>`, and use the park handler.
-  `ci-pending`, `ci-failed`, `head-moved` and `blocked` are refusals as any
-  other; record the `message` that comes with `blocked` beside it.
+- On exit 3, read the JSON `refused` reason and record
+  `weforge.forge.merge.refused=<reason>`. Every reason but `operator-merge`,
+  which the next item takes, uses the park handler: `ci-pending`, `ci-failed`,
+  `head-moved` and `blocked` among them. Record the `message` that comes with
+  `blocked` beside it.
 - A refusal `operator-merge` says that the city does not let the factory merge.
   On a Radicle project, the default where the delivery worktree's
   `.weforge/config.toml` names no forge, it is the one refusal that does not

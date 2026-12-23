@@ -6,10 +6,11 @@ silence, so this check names each one.
 It reads `weforge-forge default-branch --owner` once for every repository
 where a proposal waits and, in a city whose `weforge.toml` sets no `merge =
 "factory"`, for every rig's repository on Radicle, since any of them may hold
-a proposal for its owner. It also reads `owner_dids` from `radicle.toml`: a
-list that holds the factory's own DID is named even where no repository is
-read, and an empty one where a proposal waits on Radicle. Each line names the
-repository, or `radicle` for the list, and what is wrong:
+a proposal for its owner. It also reads `owner_dids` from `radicle.toml`:
+where that list is not empty and no repository was read, it reads one rig's to
+learn whether the list holds the factory's own DID, and where it is empty and a
+proposal waits on Radicle it says so. Each line names the repository, or
+`radicle` for the list, and what is wrong:
 
 | Case | What is wrong, and what mends it |
 | --- | --- |

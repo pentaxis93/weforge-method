@@ -472,6 +472,11 @@ fn leave_record(
     }
     let bead = gc.show(part)?;
     let record = Record::read(&bead);
+    // A closed part with no record has had its wait ended. A build's root
+    // closing late must not write it back, or the merge would be told again.
+    if record.proposal.is_none() && bead["status"] == "closed" {
+        return Ok((bead, vec![tested.to_string()]));
+    }
     let since = clock::now(env).map_err(|error| Stop::Failed(error.to_string()))?;
     let mut writes = record.writes(proposal, repo, &since, tested)?;
     if record.build.is_none() {

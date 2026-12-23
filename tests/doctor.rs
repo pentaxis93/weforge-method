@@ -1743,7 +1743,6 @@ cat '{dir}/owner'
         );
         support::stand_in(&harness.bin.join("gc"), &gc);
         support::stand_in(&harness.bin.join("weforge-forge"), &forge);
-        support::stand_in(&harness.bin.join("rad"), "echo did:key:z6MkFactory\n");
         let waits = Self {
             harness,
             city,
@@ -1840,15 +1839,18 @@ fn waits_watchable_refuses_a_list_holding_the_factory() {
 }
 
 #[test]
-fn waits_watchable_refuses_the_factory_in_a_list_no_repository_is_read_for() {
+fn waits_watchable_refuses_the_factory_in_a_list_where_nothing_waits() {
     let waits = Waits::new();
     waits.merge_line();
-    waits.named(&["did:key:z6MkOwner", "did:key:z6MkFactory"]);
+    // Only a repository's reading tells the factory from its owner, so one
+    // rig's is made, and nothing else it says is reported.
+    waits.owner("owner-not-delegate", "owner-is-factory");
 
     let printed = waits.check(2);
 
-    finding(&printed, "owner_dids");
-    assert!(waits.reads().is_empty(), "{:?}", waits.reads());
+    finding(&printed, "owner-is-factory");
+    assert!(!printed.contains("owner-not-delegate"), "{printed}");
+    assert_eq!(waits.reads().len(), 1, "{:?}", waits.reads());
 }
 
 #[test]
@@ -1915,8 +1917,10 @@ fn waits_watchable_reads_every_rig_where_the_owner_merges() {
         "{printed}"
     );
 
-    // Where the factory merges, a rig with no wait is not read.
+    // Where the factory merges, a rig with no wait is not read for its merge.
+    // With no owner listed, there is nothing else to read it for.
     waits.merge_line();
+    waits.named(&[]);
     waits.check(0);
     assert!(waits.reads().is_empty(), "{:?}", waits.reads());
 }

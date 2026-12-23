@@ -83,11 +83,21 @@
           beads.bd
           beads.dolt
         ];
+        # The tests mostly wait, on their stand-ins, on bd and Dolt and on their
+        # own time budgets, so nextest runs every test of every binary from one
+        # queue, two to each build core. .config/nextest.toml says which start
+        # first and which run alone.
+        useNextest = true;
         cargoTestFlags = [
-          "--"
-          "--include-ignored"
+          "--run-ignored"
+          "all"
         ];
-        preCheck = "export HOME=$TMPDIR";
+        preCheck = ''
+          export HOME=$TMPDIR
+          NIX_BUILD_CORES=$((2 * NIX_BUILD_CORES))
+        '';
+        # nextest runs no documentation tests.
+        postCheck = "cargo test --doc --offline --release --target ${pkgs.stdenv.hostPlatform.rust.rustcTargetSpec}";
         postInstall = "rm $out/bin/weforge-test-double";
         meta.mainProgram = "weforge-forge";
         meta.license = pkgs.lib.licenses.mit;

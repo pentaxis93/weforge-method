@@ -1,0 +1,18 @@
+# How `nix flake check` runs the tests (flake.nix), and `cargo nextest run`.
+nextest-version = "0.9.100"
+
+[profile.default]
+# A failing run names every failure, at the end as well as where it happened.
+fail-fast = false
+failure-output = "immediate-final"
+final-status-level = "slow"
+
+# The binaries whose tests wait longest start first, so that no long wait
+# starts last and holds the run open alone.
+[[profile.default.overrides]]
+filter = "binary(=watchdog_lifecycle) | binary(=wake) | binary(=watchdog)"
+priority = 60
+
+[[profile.default.overrides]]
+filter = "binary(=item) | binary(=channel_send) | binary(=move_parts) | binary(=city_move_run) | binary(=channel_command)"
+priority = 40

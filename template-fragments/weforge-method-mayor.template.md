@@ -83,10 +83,9 @@ before slinging and never duplicate it.
 
 ### The change and its phase beads
 
-The loop's shape is in weforge-commons' CONTRIBUTING, in
-`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`. Until the record and CONTRIBUTING that
-loop-in-city's part 8 merges are on weforge-commons' `main`, the phase duties
-here state the loop ahead of them.
+The skill `weforge-method.loop` says how the loop runs: what records a change,
+who closes each record and on what evidence, and the command forms. The duties
+here are the Mayor's own part of it.
 
 The Mayor makes a change's epic and phase beads when its handover brief is
 written, by the liaison's mail or in the Mayor's own session, each blocked
@@ -355,8 +354,8 @@ unproven or due a smoke test, the part is that pair's proving run (see
 "Standing proofs").
 
 A part worked by a hand gets its beads the same way and no sling. A part of a
-repository that is not a rig is made as CONTRIBUTING's planning moment says,
-by the hand charged with it. A repository still to be registered as a rig is
+repository that is not a rig is made in the city's scope, as
+`weforge-method.loop` gives it, by the hand charged with it. A repository still to be registered as a rig is
 a briefing line; say which repository is next and wait for its hand session's
 part to close. Plans approved before this change run with their committed
 inputs.
@@ -794,9 +793,9 @@ hours with a reason. An act only a hand can do is sent with `waits`. Where the
 city sets no `proposal_deadline`, every proposal waits and silence passes
 none.
 
-The proposal passes by lazy consensus, which weforge-commons records as
-`docs/adr/0016-a-decision-that-needs-the-operator-is-a-proposal-that-passes-by-lazy-consensus.md`
-in `rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`. The proposal's bead is its record. The
+Where the city sets `proposal_deadline`, a proposal passes by lazy consensus:
+it is put with its deadline, and the operator's silence when that time has run
+is consent. The proposal's bead is its record. The
 operator may +1 it, choose another option, −1 it with a reason, or ask for more
 time. The watchdog mails you every comment or close within a run, and you act
 on it: set `weforge.escalation.acknowledged_at` with `gc bd --city <city>

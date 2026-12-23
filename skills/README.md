@@ -7,6 +7,7 @@ projects, and one that any documentation work can use
 
 | Skill | Invocation | Purpose |
 |---|---|---|
+| `weforge-method.loop` | found by its description | How a feature runs in a city: its records, who closes each, and how its work is found, claimed and filed |
 | `weforge-method.ship` | `/weforge-method.ship <patch or release>` | Carry an open patch through reshape, review, merge, and delivery |
 | `weforge-method.reshape` | `/weforge-method.reshape [selected work]` | Bring selected work to coherent history and maintained explanation |
 | `weforge-method.radicle` | found by its description | Open, update, read back, and merge Radicle patches, delete those that will not be merged, and request and resolve changes through issues |
@@ -28,7 +29,7 @@ and `receiving-code-review`.
 
 Gas City installs the skills from the pack under the import name. The pack does
 not serve the Codex harness. A city that imports `weforge-method` gives its
-sessions `weforge-method.ship`, `weforge-method.reshape`,
+sessions `weforge-method.loop`, `weforge-method.ship`, `weforge-method.reshape`,
 `weforge-method.radicle`, `weforge-method.documentation`,
 `weforge-method.notebook`, `weforge-method.items`, `weforge-method.leave-note`,
 `weforge-method.fresh-start`, `weforge-method.handover`,

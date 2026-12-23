@@ -77,7 +77,7 @@ fn the_prompt_names_the_hands_duties() {
         "context cycle",
         "gc handoff \"HANDOFF:",
         "gc bd --city {{ .CityRoot }}",
-        "CONTRIBUTING.md",
+        "weforge-method.loop",
         "$GC_ALIAS",
         "where it would become text",
         "by its slug",
@@ -299,4 +299,97 @@ fn a_hand_edits_no_autonomy_line() {
     assert!(text.contains(
         "No hand edits the city's `[autonomy]` table in `weforge.toml`, which is the operator's alone."
     ));
+}
+
+#[test]
+fn the_hand_s_prompt_cites_the_loop_skill_and_no_radicle_id() {
+    let text = read("agents/hand/prompt.template.md");
+    assert!(text.contains("`weforge-method.loop`"));
+    assert!(!text.contains("rad:z"));
+    assert!(!text.contains("CONTRIBUTING"));
+}
+
+/// Both hand bindings, rendered by Gas City's own renderer from the pack as a
+/// city imports it, at the city and in a rig: the claim is the first act, and
+/// the prompt names the loop's skill, which the pack holds.
+#[test]
+fn both_hand_bindings_render_the_claim_first_and_name_the_loop_skill() {
+    let pack = env!("CARGO_MANIFEST_DIR");
+    let shared = Path::new(pack).join("agents/hand-codex/prompt.template.md");
+    assert_eq!(
+        fs::read_link(shared).unwrap(),
+        Path::new("../hand/prompt.template.md")
+    );
+    assert!(Path::new(pack).join("skills/loop/SKILL.md").is_file());
+
+    let fixture = tempfile::tempdir().unwrap();
+    let city = fixture.path().join("city");
+    let rig = fixture.path().join("rig");
+    fs::create_dir_all(city.join(".gc")).unwrap();
+    fs::create_dir_all(&rig).unwrap();
+    fs::write(
+        city.join("pack.toml"),
+        format!(
+            "[pack]\nname = \"fixture\"\nschema = 2\n\n[imports.weforge-method]\nsource = {pack:?}\n"
+        ),
+    )
+    .unwrap();
+    fs::write(
+        city.join("city.toml"),
+        format!(
+            "[workspace]\nprovider = \"claude\"\n\n[providers.claude]\nbase = \"builtin:claude\"\n\n[providers.codex]\nbase = \"builtin:codex\"\n\n[[rigs]]\nname = \"rig\"\n\n[rigs.imports.weforge-method]\nsource = {pack:?}\n"
+        ),
+    )
+    .unwrap();
+    fs::write(
+        city.join(".gc/site.toml"),
+        format!("workspace_name = \"fixture\"\n\n[[rig]]\nname = \"rig\"\npath = {rig:?}\n"),
+    )
+    .unwrap();
+
+    for binding in ["hand", "hand-codex"] {
+        for agent in [
+            format!("weforge-method.{binding}"),
+            format!("rig/weforge-method.{binding}"),
+        ] {
+            let out = std::process::Command::new("gc")
+                .arg("--city")
+                .arg(&city)
+                .args(["prime", "--strict", &agent])
+                .env_clear()
+                .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+                .env("HOME", fixture.path())
+                .env("GC_HOME", fixture.path().join("gc"))
+                .output();
+            let out = match out {
+                Ok(out) => out,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    assert!(
+                        std::env::var_os("NIX_BUILD_TOP").is_none(),
+                        "the package's check has no gc to render the hand's prompt"
+                    );
+                    eprintln!("skipped: no gc on PATH to render the hand's prompt");
+                    return;
+                }
+                Err(error) => panic!("gc did not run: {error}"),
+            };
+            let printed = String::from_utf8_lossy(&out.stdout);
+            assert!(
+                out.status.success() && !printed.contains("{{"),
+                "gc cannot render {agent}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            assert!(
+                printed.contains(&format!("gc bd --city {}", city.display())),
+                "{agent}: the city's path is not rendered"
+            );
+            let claim = printed.find("gc hook --claim --json").unwrap();
+            for later in ["gc bd show", "gc mail", "weforge-method.loop"] {
+                let at = printed
+                    .find(later)
+                    .unwrap_or_else(|| panic!("{agent}: missing {later}"));
+                assert!(claim < at, "{agent}: {later} comes before the claim");
+            }
+        }
+    }
 }

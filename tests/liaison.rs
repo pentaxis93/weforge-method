@@ -9,9 +9,6 @@ use toml::Table;
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 const CHARTER_LINE: &str =
     r#"{{- with templateFirst . "liaison-charter" }}{{ . }}{{ "\n\n" }}{{- end -}}"#;
-const COMMONS_ID: &str = "rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY";
-const DOORS_RECORD: &str =
-    "0016-a-decision-that-needs-the-operator-is-a-proposal-that-passes-by-lazy-consensus";
 
 fn directory() -> PathBuf {
     Path::new(ROOT).join("agents").join("liaison")
@@ -303,11 +300,6 @@ fn the_prompt_defines_the_three_doors() {
     ];
     let answer = squash(&section("What you answer and what you bring"));
     holds(&answer, &doors, "`## What you answer and what you bring`");
-    holds(
-        &answer,
-        &[DOORS_RECORD],
-        "`## What you answer and what you bring`",
-    );
     holds(&mayor(), &doors, "the Mayor's fragment");
 }
 
@@ -408,8 +400,7 @@ fn the_prompt_names_its_commands_tool_and_standing_bead() {
         "`standing-decision`",
         "weforge: the operator's standing decisions",
         "gc weforge-method capacity",
-        "CONTRIBUTING.md",
-        COMMONS_ID,
+        "weforge-method.loop",
     ] {
         assert!(text.contains(phrase), "the prompt lacks: {phrase}");
     }
@@ -426,9 +417,14 @@ fn the_prompt_names_no_tool_host_person_or_path() {
     for part in [".ts.net", "/home/", "/var/", "/run/secrets", "~/"] {
         assert!(!text.contains(part), "the prompt names: {part}");
     }
-    for found in Regex::new(r"rad:\w+").unwrap().find_iter(&text) {
-        assert_eq!(found.as_str(), COMMONS_ID, "only the commons' ID is named");
-    }
+}
+
+#[test]
+fn the_liaison_s_prompt_cites_the_loop_skill_and_no_radicle_id() {
+    let text = prompt();
+    assert!(text.contains("`weforge-method.loop`"));
+    assert!(!text.contains("rad:z"));
+    assert!(!text.contains("CONTRIBUTING"));
 }
 
 #[test]

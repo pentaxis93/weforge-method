@@ -1,0 +1,235 @@
+---
+name: loop
+description: Use when reading, finding, claiming, filing, closing or syncing a feature's work, or when making a feature's epic, phase beads, parts or tasks.
+---
+
+# The loop
+
+How a feature runs in a city: what records it, who works and closes each
+record, and how a session finds and files work. In the commands, `<city>` is
+the city's directory.
+
+## A feature and its record
+
+A feature is one piece of work, from an idea to its merge, named by one slug.
+Its record is in the city's planning store, which is
+[Beads](https://github.com/gastownhall/beads): an epic, with its phase beads,
+its parts and their tasks. Git holds its spec, plan, patches and evidence. A
+session asks the store what is ready and who holds what, and does not rebuild
+that picture from the repositories.
+
+A feature's record is an epic. The store's bead type `feature` is something
+else: it marks one bead as new functionality, and a bead of that type is work
+that the ready list hands out.
+
+The store has one scope for the city and one for each rig. The city's scope
+keeps every feature's epic, and a rig's scope keeps that repository's part and
+tasks. No parent or blocking edge crosses scopes; the slug joins them.
+
+| Scope | From anywhere | From a checkout |
+| --- | --- | --- |
+| The city's | `gc bd --city <city>` | |
+| A rig's | `gc --city <city> bd --rig <rig>` | `gc bd` in the rig's checkout |
+
+## The home and the parts
+
+Every feature has one home repository, where most of it lands. The home holds
+its spec, plan and evidence, so a feature whose substance is private has a
+private home. The brainstorm confirms the home.
+
+A feature lands in one or more repositories, and each landing is a part: what
+its patches to that repository deliver, usually one patch. A part is an epic,
+since it holds that repository's tasks and is not itself work to claim. It is
+labelled `member:<repository>` and carries the slug. Its description says in
+full what it changes there and what completes it, so that someone who cannot
+read the home can work the part and judge it done. A part of a rig's
+repository is in that rig's scope; any other part is in the city's scope,
+beneath the feature's epic.
+
+A part builds in one stacked worktree, so its tasks form one chain, each
+blocked by the one before. Work that can run in parallel goes in separate
+parts.
+
+## Intent: the feature is opened
+
+A feature arrives as a slug from the operator's conversation with the liaison
+or the Mayor, from an issue, or as work a session notices. The Mayor makes its
+epic and phase beads when its handover brief is written:
+
+```sh
+gc bd --city <city> create "<title>" -t epic -l <slug> -p <N> -d "<brief>"
+gc bd --city <city> create "<title>: brainstorm" --parent <epic> -l phase:brainstorm -p <N>
+gc bd --city <city> create "<title>: plan" --parent <epic> -l phase:plan -p <N>
+gc bd --city <city> create "<title>: build" --parent <epic> -l phase:build -p <N>
+gc bd --city <city> dep add <plan> <brainstorm>
+gc bd --city <city> dep add <build> <plan>
+```
+
+A feature has three phases, brainstorm, plan and build, or only those its work
+needs. The epic's description is the feature's brief: the request, the home,
+the parts in each repository and their order, the completion condition and the
+spec's path on its branch, each filled in as the design settles it. A feature
+that waits on another is linked to it with `dep add <this epic> <other epic>`,
+and one opened from an issue carries the issue as the epic's external
+reference.
+
+## The three phases
+
+A phase bead goes to in progress when its work starts: the brainstorm's and
+the plan's by their hand's claim, the build's by the Mayor at the first part's
+sling or its first hand's charge.
+
+**Brainstorm.** A fresh session starts from the handover brief, which the
+session that had the conversation wrote. It ends at the approved spec on the
+slug's branch in the home, with the epic's brief rewritten to match. A spec is
+approved once a model of another family than its author's has reviewed it and
+each finding is triaged. The operator approves a spec they shape; the liaison
+approves the spec of a brainstorm it carried as the operator's envoy. The
+brainstorm's session closes its phase bead with the spec's commit in the
+reason.
+
+**Plan.** A fresh session in the home writes the plan, its parts, one for each
+repository, and each part's tasks. `gc weforge-method derive <plan> --part
+<n>` makes a part's beads from the plan, at the epic's priority. The Mayor
+approves the plan when its review passes, and closes the plan's phase bead once
+the approved plan is merged and every part's beads are made. Nothing of a
+feature is slung while its plan bead is open.
+
+**Build.** The Mayor slings a part's tasks to the pool, or charges a hand with
+them. A session claims each task as it starts and closes it as it completes:
+
+```sh
+bd update <task> --claim
+bd close <task> --reason "<what was done>"
+```
+
+`gc weforge-method derive` writes the order between parts as a wait. For a part
+the plan says nothing of, record what it waits for, or that it waits for
+nothing, since a part with no record is not offered:
+
+```sh
+gc weforge-method wait <part> --for <bead>:merged
+gc weforge-method wait <part> --for-none
+```
+
+## Merge and close
+
+A part's work is proposed on the forge its project names, checked and
+reviewed. The factory merges it only where the city's `weforge.toml` sets
+`merge = "factory"`; otherwise the operator merges it. The step that confirms a
+merge removes the worktrees, branches and working files the work left: publish
+for a part it built, and whoever merges a hand's branch.
+
+| Record | Closed by | When, and with what reason |
+| --- | --- | --- |
+| Task | The session that did it | Its work is done: what was done |
+| Part | Publish, or whoever merges its branch | Merged with no task open: `Merged as <commit>` |
+| Build's phase bead | The Mayor | Every part with the slug is closed, in every scope |
+| Epic | The Mayor | The completion condition is met: the path of the committed evidence |
+
+A part with a task still open at its merge stays open, and `bd` refuses to
+close it. Whoever merged it records the commit on the part as
+`weforge.close.merged_commit`, which is what a later part's wait reads, and
+whoever closes the last task closes the part with `Merged as <commit>`.
+
+The Mayor checks the epic's completion condition against the build's final
+report, which publish commits under the slug. Once the epic is closed, the
+Mayor recommends the feature to lift next.
+
+## Decisions on the way
+
+The approved spec is the decision, and everything after it follows from that
+approval: no later step holds finished work for a formal one. A session that
+meets a decision the spec does not settle takes it to the Mayor. What the
+Mayor cannot settle it puts in a proposal, with `escalate`. Where the city
+sets `proposal_deadline`, a proposal passes at the operator's silence when
+that time has run; otherwise it waits for an answer. `gc weforge-method
+autonomy` prints what the city lets the factory do without the operator.
+
+A proposal reaches the liaison first where one runs. A question is answered by
+whoever can see its truth best: the liaison answers from a decision on record,
+or by its own judgment on what the system shows, and records whose answer it
+is. What only the operator can decide goes to them.
+
+## Finding, claiming and filing work
+
+A session given a charge works it, and a hand takes only what its hook holds.
+A session told a slug finds the epic and reads its brief, then its
+repository's part and the part's ready tasks:
+
+```sh
+gc bd --city <city> list --label <slug> -t epic --no-parent
+gc --city <city> bd --rig <rig> list --label <slug> --label member:<repository>
+gc --city <city> bd --rig <rig> ready --parent <part> --exclude-type epic
+```
+
+A session a person asks what to take lists the ready work, in one scope with
+`bd ready --exclude-type epic` or across every scope with `gc --city <city>
+ready`, proposes what it would take and why, and claims once the person agrees.
+
+File work the moment it is noticed, linked to the work that revealed it. In the
+part's scope, work of this feature is a task of the part, and other work stands
+alone:
+
+```sh
+bd create "<title>" --parent <part> --no-inherit-labels -l <slug> --deps discovered-from:<id> -p <N>
+bd create "<title>" --deps discovered-from:<id> -p 3
+```
+
+A part and its tasks made by hand have these forms, the first in a rig and the
+second for a repository that is not one:
+
+```sh
+gc --city <city> bd --rig <rig> create "<title>" -t epic -l <slug> -l member:<repository> -p <N> -d "<the part and what completes it>"
+gc bd --city <city> create "<title>" -t epic --parent <epic> -l member:<repository> -p <N> -d "<the part and what completes it>"
+bd create "<title>" --parent <part> --no-inherit-labels -l <slug> -p <N>
+bd dep add <later task> <earlier task>
+```
+
+A write reaches the store as it is made, and the pack's bridge order syncs the
+stores, so a session runs no sync. It checks a claim, a close or any other
+write by reading the bead back with `bd show <id>` in the scope it wrote to.
+
+## Priority
+
+Priority orders the queue and nothing else. The Mayor takes the lowest number
+first.
+
+| Priority | Meaning | Who sets it |
+| --- | --- | --- |
+| P0 | Broken and preempting everything | The operator, or a session at once, saying so |
+| P1 | On the route to the next milestone | The Mayor, by the route the operator set |
+| P2 | Beside the route | The Mayor or the operator |
+| P3 | Filed and waiting | The default for a new epic or standalone bead |
+| P4 | Parked | The operator |
+
+Every bead under an epic carries the epic's priority. `bd` gives a new bead P2
+unless told otherwise, so every bead is created with its priority named. When a
+feature's priority changes, its epic and open beads move together, in the
+city's scope and in each rig's scope that holds a part:
+
+```sh
+gc bd --city <city> list --label <slug> -n 0 --json | jq -r '.[].id' |
+  xargs -I{} gc bd --city <city> update {} -p <N>
+```
+
+## The slug
+
+The slug is the one name by which a feature is pointed at in Git, on the forge
+and in every record. It is short, usually two or three words in kebab case,
+and pairs the feature's subject with its point, as `public-planning` does. It
+names the thing: not its state, not its place in a larger unit, and not an
+action on an object such as `fix-labels`. Slugs are one flat namespace, unique
+across every repository the city works in.
+
+It is chosen when the feature is first named, at the latest in its brainstorm,
+and does not change once it is in Git. It appears, unchanged, in:
+
+- the branch's name and the worktree's, in every repository with a part;
+- the stem of the spec's and plan's file names, after the date, and a `Slug:`
+  line in the spec's header;
+- a label on the epic, on each part and on each task;
+- a label on each issue the feature answers, with a comment saying it was
+  taken up under that slug.
+
+Public text names a feature by its slug and never by a bead's ID.

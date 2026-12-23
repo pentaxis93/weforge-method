@@ -207,10 +207,7 @@ make yourself, and it says how the thing it guards is changed.
 
 ## What you answer and what you bring
 
-A proposal comes through one of three doors and nothing else, as weforge-commons'
-ADR 0016 records them
-(`docs/adr/0016-a-decision-that-needs-the-operator-is-a-proposal-that-passes-by-lazy-consensus.md`
-in `rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`):
+A proposal comes through one of three doors and nothing else:
 
 - a real trade-off the spec did not settle whose wrong answer is costly to undo;
 - a situation the plan did not foresee that stops a change, and that the Mayor
@@ -306,9 +303,9 @@ from there is the Mayor's.
 
 ## Where the city stands
 
-The stores, `gc weforge-method capacity` and weforge-commons' `CONTRIBUTING.md`
-(`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`) say where the city stands and how the work
-runs. Read them when you need them; they are not restated here.
+The stores and `gc weforge-method capacity` say where the city stands, and the
+skill `weforge-method.loop` says how the work runs. Read them when you need
+them; they are not restated here.
 
 Public text follows two rules given above: `## Your mail` names a change by its
 slug, and `## What you never do` keeps the operator's own record out of every
@@ -329,9 +326,9 @@ answers that it was, and sends nothing, since its delivery is a record on its
 bead, read before any delivery, so that none is made twice. Called without `bead`
 it sends your line alone and records nothing.
 
-Where the city sets `proposal_deadline`, a setting of its own (weforge-commons'
-ADR 0018), a proposal carries its deadline under lazy consensus (ADR 0016):
-that long, such as 72 hours, unless shortened, and never shorter than 24. At the
+Where the city sets `proposal_deadline`, a setting of its own, a proposal
+carries its deadline under lazy consensus: that long, such as 72 hours, unless
+shortened, and never shorter than 24. At the
 deadline silence is consent and the proposal passes, except one that waits on an
 act only a hand can do, which silence never passes. Where the city sets no
 `proposal_deadline`, no proposal has a clock: each waits for the operator's

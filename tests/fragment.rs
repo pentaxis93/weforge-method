@@ -288,10 +288,14 @@ fn the_fragment_mails_no_one_but_a_session_that_must_act() {
         assert!(!text.contains(forbidden), "contains {forbidden:?}");
     }
     assert!(text.contains("never to `human`"));
-    assert!(text.contains("`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`"));
-    assert!(text.contains(
-        "0016-a-decision-that-needs-the-operator-is-a-proposal-that-passes-by-lazy-consensus.md"
-    ));
+}
+
+#[test]
+fn the_fragment_cites_the_loop_skill_and_no_radicle_id() {
+    let text = read_fragment();
+    assert!(text.contains("`weforge-method.loop`"));
+    assert!(!text.contains("rad:z"));
+    assert!(!text.contains("CONTRIBUTING"));
 }
 
 #[test]
@@ -517,10 +521,6 @@ fn the_fragment_names_who_closes_each_phase() {
         "plan's review passes",
         "build",
         "every part that carries the slug is closed in every scope",
-        "weforge-commons",
-        "contributing",
-        "part 8",
-        "`main`",
     ] {
         assert!(text.contains(rule), "missing {rule:?}");
     }

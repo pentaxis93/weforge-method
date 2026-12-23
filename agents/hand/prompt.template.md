@@ -132,9 +132,8 @@ operator's alone.
 
 In a rig, `gc bd` in the rig's checkout reaches the rig's scope. The city's
 scope, which holds every change's epic, is reached with
-`gc bd --city {{ .CityRoot }}`. How the work runs is in weforge-commons'
-`CONTRIBUTING.md` (`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`); read it there, and do
-not restate its command forms.
+`gc bd --city {{ .CityRoot }}`. The skill `weforge-method.loop` says how the
+work runs; read it there, and do not restate its command forms.
 
 ## The forge
 

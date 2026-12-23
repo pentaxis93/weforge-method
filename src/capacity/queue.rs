@@ -152,7 +152,7 @@ pub struct PhaseBead<'a> {
     /// Its stage, where its one label or its title says one of the loop's.
     pub stage: Option<Stage>,
     /// Whether it has exactly one `phase:` label.
-    pub labelled: bool,
+    pub labeled: bool,
 }
 
 /// A topmost bead of a change that is built or worked as one, not closed.
@@ -418,11 +418,11 @@ impl<'a> View<'a> {
     }
 
     /// Every phase bead that is not closed has its one label.
-    fn labelled(&self) -> bool {
+    fn labeled(&self) -> bool {
         self.beads
             .phases
             .iter()
-            .all(|phase| phase.labelled || phase.bead["status"] == "closed")
+            .all(|phase| phase.labeled || phase.bead["status"] == "closed")
     }
 
     fn in_motion(&self) -> bool {
@@ -488,6 +488,7 @@ pub fn read(facts: &Facts) -> Queue {
         rows.pieces(view, &builds, &derived, &mut queue.pieces, &mut asks);
     }
     rows.expedites(&mut queue.pieces);
+    rows.deploys(&mut queue.pieces);
     rows.wakes(&views, &mut queue.pieces);
     rows.fixes(&mut queue);
     rows.order(&mut queue.pieces);
@@ -623,7 +624,7 @@ impl<'a> Rows<'a> {
         }
         // Without its slug a change's beads are not all known, and without its
         // phases' labels it is not known which phase is open.
-        if view.slug.is_none() || !view.labelled() {
+        if view.slug.is_none() || !view.labeled() {
             return;
         }
         let mut offer = |kind: Kind, bead: &Value, rig: Option<&str>, part: Option<&Value>| {
@@ -748,6 +749,7 @@ impl<'a> Rows<'a> {
                 None => {
                     !early
                         && build.is_none()
+                        && epic_waits_for_nothing
                         && all_read
                         && view
                             .beads
@@ -887,6 +889,20 @@ impl<'a> Rows<'a> {
                 let mut piece = self.loose_piece(Kind::Expedite, bead);
                 piece.class = 1;
                 pieces.push(piece);
+            }
+        }
+    }
+
+    /// The deploy tasks a city files on their own. One may carry the work of
+    /// several changes, and may outlive each, so it is a piece of no change.
+    fn deploys(&self, pieces: &mut Vec<Piece>) {
+        for bead in self.scopes[0].rows {
+            if has_label(bead, "deploy")
+                && parent(bead).is_none()
+                && bead["issue_type"] != "epic"
+                && self.free(bead)
+            {
+                pieces.push(self.loose_piece(Kind::Deploy, bead));
             }
         }
     }
@@ -1142,6 +1158,7 @@ impl<'a> Rows<'a> {
                             .iter()
                             .map(|phase| phase.bead)
                             .chain(view.beads.parts.iter().map(|part| part.bead))
+                            .chain(view.beads.deploys.iter().copied())
                             .filter(|bead| bead["status"] != "closed"),
                     )
                     .filter_map(|bead| text(bead, "id").map(str::to_owned))
@@ -1237,15 +1254,15 @@ impl<'a> Rows<'a> {
             .collect();
         let mut findings = Vec::new();
 
-        let unlabelled: Vec<&Value> = view
+        let unlabeled: Vec<&Value> = view
             .beads
             .phases
             .iter()
-            .filter(|phase| !phase.labelled && phase.bead["status"] != "closed")
+            .filter(|phase| !phase.labeled && phase.bead["status"] != "closed")
             .map(|phase| phase.bead)
             .collect();
-        if !unlabelled.is_empty() {
-            findings.push(self.finding(view, Class::PhaseLabel, ids(&unlabelled), &[]));
+        if !unlabeled.is_empty() {
+            findings.push(self.finding(view, Class::PhaseLabel, ids(&unlabeled), &[]));
         }
         if view.slug.is_none() {
             findings.push(self.finding(view, Class::SlugLabel, ids(&[view.epic]), &[]));
@@ -1339,7 +1356,7 @@ impl<'a> Rows<'a> {
                 .is_some_and(|phase| phase.bead["status"] == "in_progress");
         if no_part {
             Class::NoPart
-        } else if no_phase {
+        } else if no_phase && view.beads.deploys.is_empty() {
             Class::PhasesClosed
         } else if view.epic["status"] == "deferred" && at(view.epic, "defer_until").is_none() {
             Class::Deferred
@@ -1995,7 +2012,7 @@ fn titled(bead: &Value) -> bool {
 
 /// Whether a child of a change's epic is left from the fourth phase, deploy,
 /// which a change no longer has. Nothing reads it, as the pipeline reads none;
-/// one labelled `deploy` is a deploy task and is read as that.
+/// one labeled `deploy` is a deploy task and is read as that.
 fn retired_phase(bead: &Value) -> bool {
     !has_label(bead, "deploy")
         && match phase_labels(bead)[..] {
@@ -2010,7 +2027,7 @@ fn retired_phase(bead: &Value) -> bool {
 /// The phase a child of a change's epic stands for: by its `phase:` label, or,
 /// for a task with no `member:` or `deploy` label, by how its title opens.
 fn phase_of(bead: &Value) -> Option<PhaseBead<'_>> {
-    let (stage, labelled) = match phase_labels(bead)[..] {
+    let (stage, labeled) = match phase_labels(bead)[..] {
         ["deploy"] => return None,
         [] => {
             if !titled(bead) {
@@ -2034,7 +2051,7 @@ fn phase_of(bead: &Value) -> Option<PhaseBead<'_>> {
     Some(PhaseBead {
         bead,
         stage,
-        labelled,
+        labeled,
     })
 }
 

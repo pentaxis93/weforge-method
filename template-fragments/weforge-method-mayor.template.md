@@ -161,7 +161,8 @@ naming what is ready. Never stop a running build for it; a build stopped at
 its proposal for the operator does not hold the seam. Then run `gc
 weforge-method upgrade` with what the waiting task names in
 `weforge.upgrade.target`, and take up lifting again. While you pause, say in
-Room that the city is paused for an upgrade.
+Room that the city is paused for an upgrade. The wake's mail that work is
+ready still comes; leave it open until you lift again.
 
 After a switch an open session has the new text of every skill and file it
 already had, and gets the new prompt and new skills at its next start, and a

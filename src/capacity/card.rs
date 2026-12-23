@@ -810,6 +810,7 @@ fn subject(piece: &Piece) -> String {
         (Some(slug), _) => slug.clone(),
         (None, Kind::Expedite) => "an expedite finding".to_owned(),
         (None, Kind::Fixes) => "fixes".to_owned(),
+        (None, Kind::Deploy) => "a deploy".to_owned(),
         (None, _) => "a bead with no one slug".to_owned(),
     };
     match &piece.part {

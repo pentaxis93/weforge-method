@@ -316,7 +316,7 @@ fn a_phase_is_read_by_its_label_or_its_title() {
         let phases: Vec<_> = beads
             .phases
             .iter()
-            .map(|p| (p.bead["id"].as_str().unwrap(), p.stage, p.labelled))
+            .map(|p| (p.bead["id"].as_str().unwrap(), p.stage, p.labeled))
             .collect();
         assert_eq!(
             phases,
@@ -1608,6 +1608,37 @@ fn a_phase_deploy_bead_is_read_by_nothing() {
     assert_eq!(tasked.queue().pieces[0].beads, ["c-d"]);
 }
 
+/// A deploy task of the city's scope may carry several changes and outlive
+/// each, so one with no parent is a piece of its own.
+#[test]
+fn a_deploy_task_filed_on_its_own_is_offered() {
+    let own = bead("c-deploy").label("deploy").label("s").label("t");
+    let world = phases("closed", "closed", "closed").with([own]);
+    assert_eq!(pieces(&world), ["deploy - -"]);
+    assert_eq!(world.queue().pieces[0].beads, ["c-deploy"]);
+    for held in [
+        alter(&world, "c-deploy", |b| b.set("due_at", AHEAD)),
+        alter(&world, "c-deploy", |b| b.assignee("x")),
+        alter(&world, "c-deploy", |b| b.status("closed")),
+    ] {
+        assert_eq!(pieces(&held), Vec::<String>::new());
+    }
+}
+
+#[test]
+fn a_loose_deploy_waits_with_its_change_and_a_stuck_one_is_not_told_to_close() {
+    let world = phases("closed", "closed", "closed").with([bead("c-d")
+        .parent("c-s")
+        .label("deploy")]);
+    assert_eq!(pieces(&world), ["deploy s -"]);
+    let deferred = alter(&world, "c-s", |b| b.status("deferred"));
+    assert_eq!(pieces(&deferred), Vec::<String>::new());
+
+    let stuck = alter(&world, "c-d", |b| b.status("blocked"));
+    assert_eq!(stand(&stuck), (State::Stranded, vec!["idle"]));
+    assert!(stuck.queue().findings[0].beads.iter().any(|id| id == "c-d"));
+}
+
 // The state of every open change, and what strands it.
 
 /// The one change's state and its findings' words.
@@ -2105,7 +2136,7 @@ fn a_build_whose_part_is_not_known_holds_what_that_rig_could_settle_or_deploy() 
 }
 
 #[test]
-fn a_change_with_a_mislabelled_phase_offers_no_piece_of_any_kind() {
+fn a_change_with_a_mislabeled_phase_offers_no_piece_of_any_kind() {
     // With two labels the program cannot tell which phase is open.
     let twice = |world: &World| {
         world.clone().with([bead("c-s-bad")
@@ -2252,17 +2283,17 @@ fn a_dated_loose_delivery_waits() {
 }
 
 #[test]
-fn a_phase_not_open_or_not_labelled_starts_nothing() {
+fn a_phase_not_open_or_not_labeled_starts_nothing() {
     let deferred = alter(&building(), "c-s-build", |b| b.status("deferred"));
     assert_eq!(pieces(&deferred), Vec::<String>::new());
-    let mislabelled = phases("closed", "closed", "closed").with([
+    let mislabeled = phases("closed", "closed", "closed").with([
         bead("c-d").parent("c-s").label("deploy"),
         bead("c-s-bad")
             .parent("c-s")
             .label("phase:plan")
             .label("phase:build"),
     ]);
-    assert_eq!(pieces(&mislabelled), Vec::<String>::new());
+    assert_eq!(pieces(&mislabeled), Vec::<String>::new());
 }
 
 #[test]

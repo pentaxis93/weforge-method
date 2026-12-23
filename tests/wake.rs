@@ -9715,7 +9715,7 @@ fn a_live_hand_with_an_entry_not_met_is_not_quiet() {
 // changes, in one mail.
 
 /// The change `two-slugs`, whose epic has two plain labels: one finding.
-fn mislabelled() -> Vec<Value> {
+fn mislabeled() -> Vec<Value> {
     let mut beads = city_change("two-slugs", "build");
     beads[0]["labels"] = json!(["two-slugs", "and-another"]);
     beads
@@ -9738,7 +9738,7 @@ fn findings_and_waits_are_told_together_in_one_mail() {
     let bare = json!({"id":"wm-bare", "status":"blocked", "issue_type":"task",
         "updated_at":"2026-11-10T05:00:00Z"});
     let mut t = SweepTest::new();
-    t.city_beads = mislabelled();
+    t.city_beads = mislabeled();
     let body = open_waits_body(t).unwrap();
     assert!(
         body.starts_with(
@@ -9757,7 +9757,7 @@ fn findings_and_waits_are_told_together_in_one_mail() {
     );
 
     let mut t = SweepTest::new();
-    t.city_beads = mislabelled();
+    t.city_beads = mislabeled();
     t.beads.push(bare);
     let body = open_waits_body(t).unwrap();
     assert!(

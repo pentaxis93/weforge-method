@@ -67,6 +67,25 @@ let
     };
   grouped = declaredWith { users.users.alpha.extraGroups = [ "wheel" ]; };
   listed = declaredWith { users.groups.wheel.members = [ "alpha" ]; };
+  regrouped = declaredWith { users.users.alpha.group = lib.mkForce "wheel"; };
+
+  # A service that puts the account it serves in its readers' group, as the
+  # GitHub App's minter does.
+  served = {
+    users.groups.readers.members = [ "alpha" ];
+  };
+  admitted = machine {
+    imports = [
+      (declare { allowedGroups = [ "readers" ]; })
+      served
+    ];
+  };
+  # A name in the list is refused where its group carries a right, whether or
+  # not the city is in it.
+  admits = group: settings: says (declaredWith {
+    imports = [ settings ];
+    weforge.factory.city.allowedGroups = [ group ];
+  }) [ "allowedGroups" group "administrator" ];
 
   config = declared.config;
   account = config.users.users.alpha;
@@ -134,7 +153,48 @@ assert holds "a city whose name would leave the factory's directory is not refus
   says (machine (declare { name = ".."; })) [ "weforge.factory.city.name" ]
 );
 assert holds "a city put in another group is not refused" (
-  says grouped [ "its own group alone" ] && says listed [ "its own group alone" ]
+  lib.all (m: says m [ "wheel" "allowedGroups does not name" ]) [
+    grouped
+    listed
+    regrouped
+  ]
+  && says (declaredWith served) [ "readers" "allowedGroups does not name" ]
+);
+assert holds "a city in a group its declaration names is refused: ${toString (refusals admitted)}" (
+  refusals admitted == [ ]
+  && lib.elem "alpha" admitted.config.users.groups.readers.members
+  && admitted.config.users.users.alpha.extraGroups == [ ]
+);
+assert holds "a group named beside the one the city is in lets that one in" (
+  says (machine {
+    imports = [
+      (declare { allowedGroups = [ "reader" ]; })
+      served
+    ];
+  }) [ "readers" "allowedGroups does not name" ]
+);
+assert holds "an administrator's group can be named" (
+  lib.all (group: admits group { }) [
+    "wheel"
+    "root"
+    "disk"
+    "docker"
+    "podman"
+    "incus-admin"
+  ]
+  && admits "operators" {
+    users.groups.operators = { };
+    security.sudo.extraRules = [
+      {
+        groups = [ "operators" ];
+        commands = [ "ALL" ];
+      }
+    ];
+  }
+  && admits "builders" {
+    users.groups.builders = { };
+    nix.settings.trusted-users = [ "@builders" ];
+  }
 );
 assert holds "a city named for a group another module declares is not refused" (
   says (machine {

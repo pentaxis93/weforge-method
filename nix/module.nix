@@ -47,6 +47,39 @@ let
     fi
   '';
 
+  # The groups that carry an administrator's right: NixOS's own, those whose
+  # members reach a root service, and any this configuration's sudo, doas or Nix
+  # settings trust. A right given in text of their own, or by polkit, is not
+  # seen here.
+  administrators =
+    lib.attrNames config.ids.gids
+    ++ [
+      "admin"
+      "incus-admin"
+      "lxd"
+      "podman"
+      "sudo"
+    ]
+    ++ lib.concatMap (rule: rule.groups or [ ]) (
+      config.security.sudo.extraRules
+      ++ config.security.sudo-rs.extraRules
+      ++ config.security.doas.extraRules
+    )
+    ++ map (lib.removePrefix "@") (
+      lib.filter (lib.hasPrefix "@") config.nix.settings.trusted-users
+    );
+
+  # What the configuration puts the city's account in, beside its own group.
+  otherGroups =
+    lib.optional (config.users.users.${city.name}.group != city.name) config.users.users.${city.name}.group
+    ++ lib.attrNames (
+      lib.filterAttrs (_: group: lib.elem city.name group.members) (
+        removeAttrs config.users.groups [ city.name ]
+      )
+    );
+  unnamed = lib.subtractLists city.allowedGroups otherGroups;
+  forbidden = lib.intersectLists city.allowedGroups administrators;
+
   # The accounts' install, for the city: what the account leaves where the
   # factory's files go costs a line and not the machine's switch.
   cityInstall = pkgs.writeShellScript "weforge-factory-install-city" ''
@@ -174,6 +207,17 @@ in
             default = 8372;
             description = "The port of the city's supervisor.";
           };
+          allowedGroups = lib.mkOption {
+            type = lib.types.listOf lib.types.str;
+            default = [ ];
+            example = [ "weforge-github-token" ];
+            description = ''
+              The groups beside its own that the city's account may be in,
+              where this configuration puts it in them. Naming a group here
+              does not put the account in it. A group that carries an
+              administrator's right cannot be named.
+            '';
+          };
           git = identity "the city's git";
           dolt = identity "the city's Dolt";
         };
@@ -183,7 +227,8 @@ in
     description = ''
       The machine's one city. The module declares its account, a system account
       with its home at /var/lib/weforge-factory/<name>, closed to others, no
-      password, no other group and lingering on, and gives it the factory as
+      password, no group but its own and any `allowedGroups` names, and lingering
+      on, and gives it the factory as
       `accounts` does. In the account it names the supervisor's port in
       ~/.gc/supervisor.toml and sets the git and Dolt identities, each only
       where the account has none, so that a rebuild leaves what the account
@@ -262,11 +307,12 @@ in
           message = "weforge.factory.city.name is \"${city.name}\", which this configuration or NixOS already gives to a group or keeps for an account, and it may hold an administrator's right: give the city another name.";
         }
         {
-          assertion =
-            !(lib.any (group: lib.elem city.name group.members) (
-              lib.attrValues (removeAttrs config.users.groups [ city.name ])
-            ));
-          message = "This configuration puts the city's account ${city.name} in a group besides its own: a city's account is in its own group alone.";
+          assertion = unnamed == [ ];
+          message = "This configuration puts the city's account ${city.name} in ${lib.concatStringsSep ", " unnamed}, which weforge.factory.city.allowedGroups does not name: name it there if the city is to have it, or take the account out of it.";
+        }
+        {
+          assertion = forbidden == [ ];
+          message = "weforge.factory.city.allowedGroups names ${lib.concatStringsSep ", " forbidden}, which carries an administrator's right or is one of NixOS's own: take it out of the list, since a city's account is in no such group.";
         }
         {
           assertion = city.port >= 1024;

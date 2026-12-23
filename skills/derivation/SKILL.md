@@ -11,8 +11,8 @@ principles and decisions, the rules the repositories keep and the code that
 enforces them. One session can derive those details in a single pass, more
 consistently than a conversation can, and bring the operator only the few
 questions that are really theirs. A model of another family then reviews the
-spec against the live repositories, and whoever approves the spec triages
-that review.
+spec against the live repositories, whoever prepared the design triages that
+review, and the spec is approved.
 
 This is the method's one text. Whatever carries a design's context to its
 designer carries this text whole, whether a packet pasted into an app that
@@ -21,12 +21,20 @@ names no model: the designer is whatever model the operator has chosen for
 the work, and the same method serves a designer working with the operator in
 the chair and one working alone.
 
-The method has four parts, each for whoever does it: the readiness test, for
+Each part of the method is for whoever does it: the readiness test, for
 whoever prepares the design; the derivation and the spec's form, for the
-designer; the review, for the reviewer and whoever briefs it; and the triage,
-for whoever approves the spec. Read all of it whatever your part, since each
-part is shaped by the others. The designer writes knowing what the review
-will check, and the reviewer checks what the derivation promised.
+designer; the review, for the reviewer and whoever briefs it; the triage, for
+whoever prepared the design; and the approval, for the spec's approver. In
+the city, each design has a desk: the hand, a session with one charge, that
+the city starts for the change's brainstorm. The desk prepares the design,
+briefs its review, and triages it, so that each design moves on its own and
+the liaison's conversation stays free for the operator. The liaison, the
+session through which the operator talks with the city, approves the finished
+spec, since a spec binds the city. This text is the method; how the desk
+carries out its part in the city is the skill `weforge-method.design-desk`.
+Read all of it whatever your part, since each part is shaped by the others.
+The designer writes knowing what the review will check, and the reviewer
+checks what the derivation promised.
 
 ## What the runs taught it to guard
 
@@ -39,45 +47,60 @@ least one of them.
 - **A designer working from a snapshot reopens settled designs.** Its sources
   were read at a commit, and what it does not see, or sees only in an older
   form, it redesigns. A decision already made is made again, differently.
-- **A session is prepared where no open question is the operator's.** Every
-  question left open is a how, which the feature's own sessions settle, so the
-  operator's time is spent where nothing is theirs to decide.
+- **A design elaborates a shape that nobody questioned.** Its brief names a
+  solution where it should name a need, the designer builds the solution out,
+  and the review and the approval measure the spec against the brief. Each
+  reader keeps the frame it was handed, so nobody asks what the problem is or
+  whether a smaller change would meet it, and the city builds more than the
+  problem needs and maintains it from then on.
 
 ## 1. Is the design ready for derivation?
 
-Whoever prepares the design (the liaison, or the Mayor for a feature that
-begins in its own session) tests it before anything goes to a designer. The
-test has two sides: the first decides whether the design can be derived at
-all, and the second decides who sits in the chair while it is.
+Whoever prepares the design, in the city its desk, tests it before anything
+goes to a designer.
 
 **Its principles are settled.** You can state each principle the design rests
 on, with its source: a decision of the operator's with its date and reason, a
-standing decision, an ADR, or a rule a repository keeps. The operator agrees
-with them as you state them. Where the operator is still circling a
-principle, the design is not ready: it stays in their own chair or in the
-liaison's conversation until the principle settles. Derivation projects
+standing decision, an ADR, or a rule a repository keeps. A principle you can
+cite no source for, or one the operator is still weighing, is not settled,
+and the design is not ready: the principle is a question for the operator,
+and nothing goes to a designer until they answer it. Derivation projects
 settled principle; it cannot settle a principle, and a designer asked to will
 fill the gap with its own default and present it as the operator's intent.
 
-**At least one open question is the operator's.** A question is theirs when two
-competent engineers could legitimately disagree on it, when it is a choice
-with a genuine trade-off, or when its answer defines who the project is.
-Every other open question is a how, which derivation answers.
+**You know which open questions are the operator's.** A question is theirs
+when two competent engineers could legitimately disagree on it, when it is a
+choice with a genuine trade-off, or when its answer defines who the project
+is. Every other open question is a how, which derivation answers.
 
-The two sides give the design its route, and the brief names it:
+A question that is theirs, and that no decision of theirs settles, goes to
+the operator and waits for their answer, whether it arises at this test, in
+the derivation, or in the triage, and however long the answer takes. Outside
+the designer's session it is put to them in the desk's own session where they
+are in it, and through the liaison otherwise. Nobody answers it by a guess,
+and their silence does not answer it, since an answer given in their name is
+built on as their intent. Only that design waits.
 
-- **With the operator in the chair**, when at least one open question is
-  theirs.
-- **Alone, as the feature's own work**, when every open question is a how. No
-  session with the operator is called: a session of the feature derives the
-  design by this method with no one in the chair (see [With no one in the
-  chair](#with-no-one-in-the-chair)).
-- **Alone, in a pinch**, when a question is the operator's but their time
-  will not come before the design holds up work that waits on it. The same
-  session runs in the city as a hand, with no one in the chair.
+The brief names the design's route:
 
-Whatever the route, the spec is reviewed and approved in the same way, and
-its approver is whoever approves a derived spec (part 5).
+- **With the operator in the chair**, whenever the operator can carry the
+  design to its designer and its spec back, even where every open question is
+  a how. A designer the operator carries a design to works outside the city
+  and draws on none of its capacity, and where no question is theirs the
+  operator's part is only the carrying.
+- **With no one in the chair, in a pinch**, when the design holds up work
+  that waits on it and the operator's time will not come first. A session of
+  the city derives the design by this method and asks no one (see [With no
+  one in the chair](#with-no-one-in-the-chair)). The pinch is not the desk's
+  to call: the Mayor calls it, since it dispatches the city's work and sees
+  what waits behind the design.
+
+A design that cannot be derived without sources that may not leave the city
+is derived there, by a session that reads the live repositories itself. That
+is not a pinch: the operator's questions still go to the operator.
+
+Whatever the route, the spec is reviewed, triaged, and approved in the same
+way (parts 4 and 5).
 
 A design whose principles are settled goes to its designer with a brief and
 its sources.
@@ -89,6 +112,16 @@ decisions with the date and reason of each, what is left open for
 derivation, what you saw that the design needs, the output and where it will
 be filed, the route, and what is not this design's. Say which open questions
 you judge to be the operator's.
+
+State what must be true as outcomes, and name no shape: no mechanism,
+component, or structure that would bring an outcome about. A designer builds
+out the shape it is handed, and every reader after it measures the spec
+against the brief, so a shape the brief names is never weighed against a
+smaller one. Where a shape is itself decided, give it as that decision, with
+its source. Carry each of the operator's decisions as an understanding of its
+reason, not as an authority to obey: a designer that holds a decision's words
+without their reason restates them to suit its design, and drifts from what
+was decided.
 
 **The sources** are what the design must obey and what it changes, read from
 the live repositories: the rules and the code that enforces each one; the
@@ -123,6 +156,26 @@ earlier draft, and over anything you remember about the project. Your
 sources are evidence of the repositories at the commits they name, and
 nothing later: what changed since is unknown to you. Note the commit each
 source was read at, since your spec's header carries them.
+
+### Ground the question before you design
+
+Defining the problem is most of the work of a design, so say what you take
+the question to be before you derive anything:
+
+- the problem, in your own words, and what solving it is for;
+- how it connects to what exists, and the reason behind each requirement;
+- whether each requirement is an outcome or already names a shape, and for a
+  shape, the outcome it serves;
+- the smallest change to what already exists that would solve the problem,
+  and for any new machinery, what it costs to maintain and its life cycle.
+
+With the operator in the chair, give them this grounding and stop until they
+confirm or correct it. A correction is a decision of theirs made in the
+session: record it as one, saying that no question was put and what the
+grounding had assumed. State what you take for granted, the obvious included.
+A baseline stated here is corrected in one turn, while one carried unstated
+into the design is caught only by the review, if at all, and costs a revised
+spec.
 
 ### Settled ground stays settled
 
@@ -223,15 +276,16 @@ American English.
 
 ### With no one in the chair
 
-When you derive alone, because no open question is the operator's or because
-the operator cannot come before the design holds up work that waits on it, you
-ask no one. Answer any question that would have been the operator's with your
-recommendation and its reason, and list it under `Answered from silence`
-marked as one the operator would have answered, so that they can read it and
-correct it later. Whoever approves the spec may answer it differently, and the
-spec then records that answer as the approver's. On the pinch route, say in
-`For the operator` which of these were theirs, so that they see them first.
-Write `For the operator` all the same, saying "None" where nothing is theirs.
+When you derive in a pinch, because the operator cannot come before the
+design holds up work that waits on it, you ask no one. Ground the question
+all the same: nobody corrects the grounding before you design, so the spec's
+`Intent` is where the review and the approver first meet it. Answer any
+question that would have been the operator's with your recommendation and its
+reason, and list it under `Answered from silence` marked as one the operator
+would have answered, so that they can read it and correct it later. Whoever
+approves the spec may answer it differently, and the spec then records that
+answer as the approver's. Say in `For the operator` which of these were
+theirs, so that they see them first, or "None" where none was.
 
 ### Write for where the spec lands
 
@@ -264,8 +318,10 @@ them. Give a section the brief's output asks for (drafted ADRs, the exact
 wording of a text, accounts to be published) its own place inside `Design` or
 beside it.
 
-1. **Intent**: what the feature achieves and why, in terms a reader new to it
-   can follow.
+1. **Intent**: the problem the feature solves and what solving it is for, in
+   terms a reader new to it can follow, and the smallest change that would
+   solve it. Where the design is larger than that change, say why, with what
+   its new machinery costs to maintain and its life cycle.
 2. **Decided and proposed**, keeping apart what is the operator's and what
    is the design's:
    - **Decided by the operator before this session**: each decision with its
@@ -300,37 +356,51 @@ record shows it, the commits it read, and each finding with its resolution.
 
 ## 4. The review
 
-A model of another family than the designer's reviews the spec, at the tier
-a spec's review takes, routed by the city's capacity like any other work. A
-model's family is who made it, so a review by a harness that serves several
-families counts as another family's only where the run's own record shows
-the model that ran, not the one requested. A mind
-that does not share the designer's frame catches what the designer cannot see
-in its own work.
+A model of another family than the designer's reviews the spec. A model's
+family is who made it, so a review by a harness that serves several families
+counts as another family's only where the run's own record shows the model
+that ran, not the one requested. A mind that does
+not share the designer's frame catches what the designer cannot see in its
+own work, the baselines its grounding never stated among them.
+
+The review is routed like any other work of the city. Whoever briefs it
+chooses only the reviewer's provider: the one the city's route gives a spec's
+review, or another where that one is of the designer's family. The model and
+the effort come from the city's model policy, the one place that sets them.
+Where more than one provider is left to choose from, or none, the briefer
+asks the Mayor, since the city's meters are the Mayor's to read.
 
 The review reads the live repositories, not the designer's sources, since
 the sources are the snapshot whose gaps the review exists to find. It is
 read-only, and it changes no file.
 
-**Whoever briefs it** gives the reviewer the spec, the brief, the operator's
-decisions as recorded (the standing decisions among them), the session's own
-record where one exists (an export of the conversation, say), the
-repositories to read with their paths and the commits to read them at, and
-what may be read but not quoted: a private repository or record that the
-report, which may become public, must name only in general terms. Ask for the
-report as the run's final answer.
+**Whoever briefs it**, in the city the design's desk, gives the reviewer the
+spec, the brief, the operator's decisions as recorded (the standing decisions
+among them), the session's own record where one exists (an export of the
+conversation, say), the repositories to read with their paths and the commits
+to read them at, and what may be read but not quoted: a private repository or
+record that the report, which may become public, must name only in general
+terms. Ask for the report as the run's final answer, and when the run ends,
+check its record for the model that ran before you read its report.
 
 **The reviewer** checks, in this order of weight:
 
-1. **Every claim against the live files.** A claim about the repository that
+1. **The brief, before the spec.** Say in your own words what the problem
+   is and whether it is the real one, what the smallest design is that would
+   meet it, and how much larger the spec's design is. The checks below
+   measure the spec against the brief, and a review that does only that
+   inherits the brief's frame. A problem that is not the real one, a
+   requirement of the brief that names a shape where an outcome was meant, or
+   a design larger than the smallest with no reason given, is a finding.
+2. **Every claim against the live files.** A claim about the repository that
    no file supports and no `[unverified]` mark admits is a finding.
-2. **Every reader of what the design changes.** Search the repositories and
+3. **Every reader of what the design changes.** Search the repositories and
    the host you may read for readers of each name, path and format the design
    renames, moves or removes. A reader the design misses is a finding, and the
    list the review gives is a floor for the plan, not a ceiling. Report a
    reader in a private source in general terms, and say what you could not
    search.
-3. **Every decision's record against the decision.** Compare each decision
+4. **Every decision's record against the decision.** Compare each decision
    made before the session with its source, and each decision made in it with
    the session's record where you were given one. A record that says more
    than the option chosen, drops a condition, gives a reason that was not
@@ -339,39 +409,53 @@ report as the run's final answer.
    finding. Without the session's record, check each decision against its
    own question and options and against the brief, and say which parts you
    could not verify. The operator is not asked to confirm or reconstruct it.
-4. **Settled ground.** A design that reopens a settled decision, redesigns
+5. **Settled ground.** A design that reopens a settled decision, redesigns
    what a design in flight covers, or rests on a source the live repository
    has since changed, is a finding.
-5. **Answered from silence.** A choice that rests on no decision and is
+6. **Answered from silence.** A choice that rests on no decision and is
    missing from the list, or a question that was the operator's answered
    without them and not marked as such, is a finding.
-6. **Buildability.** Could a plan be written from the spec without guessing?
+7. **Buildability.** Could a plan be written from the spec without guessing?
    A part with no completion, a test that would freeze prose, or a step that
    names no owner, is a finding.
-7. **Public text.** In a public home: a store ID, private material, a
+8. **Public text.** In a public home: a store ID, private material, a
    personal detail of the operator's or a named library book is a finding.
 
 The report's first line is `Reviewed by <the model, as the run's record
 shows it>`. A verdict follows (approvable, approvable after revision, or not
-approvable), then the numbered findings, each with its severity (blocking,
+approvable), then your account of the problem and of the smallest design
+that meets it, then the numbered findings, each with its severity (blocking,
 should-fix or minor), the spec's section, the evidence as a file and line or
 a command's output, a proposed fix, and whether the reviewer verified it.
 
 ## 5. Triage and approval
 
-Whoever approves the spec (the liaison, for a design derived with the
-operator or as their envoy) checks each finding against the live repository
-before deciding it, since a review is itself an account and is checked like
-any other. Each finding is taken, taken another way with the reason, or
-declined with the reason.
+Whoever prepared the design, in the city its desk, triages the review. Check
+each finding against the live repository before deciding it, since a review
+is itself an account and is checked like any other. Each finding is taken,
+taken another way with the reason, or declined with the reason. A finding
+that raises a question which is the operator's sends that question to them
+(part 1).
 
-The spec is then revised to the triage, by the designer or by whoever holds
-the spec. Where the spec and the triage differ, the triage governs, and the
-spec as filed must not contradict it. A revision that changes the design
-beyond what the findings asked is reviewed again.
+Then revise the spec to the triage, writing every change into the spec's
+body: the spec as filed is the whole design, and no list of exceptions beside
+it governs it. A revision that changes the design beyond what the findings
+asked is reviewed again, by a model of another family than the designer's and
+than your own, since you are now an author of what is reviewed.
+
+Whoever approves the spec, in the city the liaison, grounds the approval in
+the design's purpose. Before weighing how the spec solves the problem, state
+the problem and the smallest design that would meet it. Then weigh the spec
+by what it is for, how it connects to what exists, what it will cost to
+maintain, and how long it will live. A spec larger than the smallest design
+says why, and you judge that reason; one that does not say why goes back to
+the desk. Everything the city builds must be kept working for its whole life,
+so a design is weighed by that cost and not by its build alone. Read the
+triage with the spec, then approve the spec at the commit you read, or
+return it to the desk with what to correct.
 
 The operator's decisions in the session stand as the spec records them, and
-the approver does not ask them to confirm. The operator's part after the
+nobody asks the operator to confirm them. The operator's part after the
 session is to read `Answered from silence` and `For the operator` when they
 can, and to correct what they would have answered otherwise. The approval
 does not wait for that reading: a correction that comes later is made in the

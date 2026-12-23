@@ -114,14 +114,17 @@ fn offered() -> BTreeSet<String> {
 #[test]
 fn the_readme_states_every_template_and_every_hook() {
     let readme = section("README.md", README_SECTION);
-    let (templates, hooked) = readme
+    let (templates, _) = readme
         .split_once("\n### The strategy hooks\n")
         .expect("the hooks' heading");
     assert_eq!(
         listed(templates, ROW).into_iter().collect::<BTreeSet<_>>(),
         offered()
     );
-    assert_eq!(listed(hooked, ROW), hooks());
+    assert_eq!(
+        listed(&section("README.md", "### The strategy hooks"), ROW),
+        hooks()
+    );
     let help = section("commands/strategy/help.md", "## What is owed");
     assert_eq!(listed(&help, r"(?m)^- `([a-z-]+)`[:,]"), hooks());
 }
@@ -195,7 +198,9 @@ fn the_example_s_tool_says_how_it_is_kept_for_every_hook() {
     let tool = read(&format!("{EXAMPLE}/{file}"));
     let first = tool.split("\n## ").nth(1).expect("the file has a section");
     let (heading, body) = first.split_once('\n').unwrap();
-    assert!(entry.contains(heading), "the entry names {heading:?}");
+    // The entry may wrap the heading it names.
+    let unwrapped = entry.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(unwrapped.contains(heading), "the entry names {heading:?}");
 
     // Each rule is a list item that opens with the hook's name.
     let rule = Regex::new(r"(?m)^- `([a-z-]+)`:").unwrap();

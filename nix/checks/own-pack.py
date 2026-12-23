@@ -26,8 +26,8 @@ def fail(message):
     raise SystemExit(f"own-pack check: {message}")
 
 
-def run(*args, ok=True):
-    done = subprocess.run(args, capture_output=True, text=True, timeout=600)
+def run(*args, ok=True, cwd=None):
+    done = subprocess.run(args, capture_output=True, text=True, timeout=600, cwd=cwd)
     if ok and done.returncode != 0:
         fail(f"{' '.join(map(str, args))} exited {done.returncode}:\n{done.stdout}{done.stderr}")
     return done
@@ -83,7 +83,9 @@ def checks():
     if not hooks:
         fail("the fragment's table names no strategy hook")
     source = (weforge / "agents/mayor/prompt.template.md").read_text()
-    upstream = next(line for line in source.splitlines() if not line.startswith("{{"))
+    # The prompt's own comments run over several lines.
+    source = re.sub(r"\{\{-?\s*/\*.*?\*/\s*-?\}\}", "", source, flags=re.S)
+    upstream = next(line for line in source.splitlines() if line and not line.startswith("{{"))
 
     # No pack of an owner's: upstream's template opens the prompt and nothing
     # of the feature is in it.
@@ -104,8 +106,14 @@ def checks():
     def imported(source):
         pack.write_text(f'{made}\n[imports.own-pack]\nsource = "{source}"\n')
 
-    # The example imported by its absolute path, as an owner imports a copy.
-    imported(example)
+    # An owner's copy, made by the README's command from the city's directory,
+    # outside the city, where the doctor check reads it as the owner's.
+    copy = ROOT / "my-pack"
+    run("cp", "-rL", "--no-preserve=mode", "factory/packs/weforge-method/assets/own-pack",
+        str(copy), cwd=CITY)
+    if not os.access(copy / "strategy.md", os.W_OK):
+        fail("the copy of the example cannot be written")
+    imported(copy)
     lines = prompt()
     if lines[:3] != [charter, "", upstream]:
         fail(f"with the example the prompt opens with {lines[:3]!r}")
@@ -163,6 +171,11 @@ def running():
 
 
 def stop_stores():
+    pack = CITY / "pack.toml"
+    if pack.exists():
+        # Gas City cannot stop a city that an absent import keeps from loading.
+        text = pack.read_text().split("\n[imports.own-pack]\n")[0]
+        pack.write_text(text)
     if (CITY / "city.toml").exists():
         run("gc", "--city", str(CITY), "stop", ok=False)
     deadline = time.monotonic() + 30

@@ -21,7 +21,7 @@ pkgs.runCommand "weforge-own-pack-check" { } ''
   export GC_DISABLE_USAGE_METRICS=1
   export DO_NOT_TRACK=1
   export DOLT_DISABLE_EVENT_FLUSH=1
-  export PATH="${tools.gc}/bin:${tools.bd}/bin:${tools.dolt}/bin:${tools.jq}/bin:${tools.git}/bin:${tools.tmux}/bin:${tools.toolset}/bin:${tools.claude}/bin:${tools.codex}/bin:${package}/bin"
+  export PATH="${tools.gc}/bin:${tools.bd}/bin:${tools.dolt}/bin:${tools.jq}/bin:${tools.git}/bin:${tools.tmux}/bin:${tools.toolset}/bin:${pkgs.coreutils}/bin:${tools.claude}/bin:${tools.codex}/bin:${package}/bin"
   ${tools.python}/bin/python3 ${./own-pack.py} \
     ${packs} ${template} ${defaults} ${../../tests/fixtures/own-pack} "$test_root/work"
   touch "$out"

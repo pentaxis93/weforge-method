@@ -42,9 +42,10 @@ tokens for the whole of it, in at most ten files. With no tokenizer at hand,
 the estimate counts four bytes of ASCII as a token and every other character as
 one.
 
-A packet over its size carries what fits. There a file that more than one slice
-names is carried once, under the slice the order below reaches first. The rules, the enforcing code and the
-direct hits are taken first; within each, in the plan's order: by rank, then
+A file that more than one slice names is carried once, under the slice the order
+below reaches first. A packet over its size carries what fits. The rules, the
+enforcing code and the direct hits are taken first; within each, in the plan's
+order: by rank, then
 what the plan chose before what the program restored. A cut with `--no-model`
 takes the rules, the files the question names, the enforcing code, the reading
 lists and the readers in that order. A file that does not fit is named under

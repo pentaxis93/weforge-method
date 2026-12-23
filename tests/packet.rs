@@ -3498,8 +3498,12 @@ fn a_file_named_by_a_path_and_by_a_glob_is_in_the_packet_once() {
             .filter(|file| file["path"] == wanted && file["slice"] == "decision-history")
             .collect::<Vec<_>>()
     };
-    // The other file of the glob sorts between the two ranks of the named one.
-    assert_eq!(in_history("docs/adr/0001-a.md").len(), 1);
+    // The other file of the glob is carried once too, under whichever slice.
+    let other = files
+        .iter()
+        .filter(|file| file["path"] == "docs/adr/0001-a.md")
+        .count();
+    assert_eq!(other, 1);
     let named = in_history(path);
     assert_eq!(named.len(), 1, "{named:?}");
     assert_eq!(named[0]["rank"], 1);
@@ -4519,19 +4523,16 @@ fn direct_hits_survive_the_selection() {
     let manifest: Value =
         serde_json::from_slice(&fs::read(labeled(&output, "manifest:")).unwrap()).unwrap();
     let files = manifest["files"].as_array().unwrap();
-    // Every direct hit of every repository is in the manifest.
-    for (repo, path, slice) in &hits {
+    // Every direct hit of every repository is in the manifest, once, under
+    // whichever of its slices.
+    for (repo, path, _) in &hits {
         let file = files
             .iter()
-            .find(|file| {
-                file["repo"] == repo.as_str()
-                    && file["path"] == path.as_str()
-                    && file["slice"] == slice.as_str()
-            })
-            .unwrap_or_else(|| panic!("{repo}:{path} [{slice}] was lost to the selection"));
+            .find(|file| file["repo"] == repo.as_str() && file["path"] == path.as_str())
+            .unwrap_or_else(|| panic!("{repo}:{path} was lost to the selection"));
         // What the selector named is its own; every other hit was restored.
-        let named = repo == "site" && path == "site/glossary.toml" && slice == "rules";
-        assert_eq!(file["restored"], !named, "{repo}:{path} [{slice}]");
+        let named = repo == "site" && path == "site/glossary.toml";
+        assert_eq!(file["restored"], !named, "{repo}:{path}");
     }
 }
 

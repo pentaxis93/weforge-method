@@ -278,8 +278,6 @@ struct Taken {
     text: String,
     bytes: u64,
     sha256: String,
-    /// Where the plan named it, the restored hits after the plan's items.
-    position: usize,
 }
 
 impl Taken {
@@ -444,7 +442,6 @@ fn take(
         bytes: embedded.len() as u64,
         sha256: sha256_hex(&embedded),
         text: String::from_utf8_lossy(&embedded).into_owned(),
-        position: 0,
     })
 }
 
@@ -717,15 +714,15 @@ impl Packet<'_> {
 }
 
 /// Where a file stands in the taking: the rules, the enforcing code and the
-/// direct hits first; in each group by the plan's rank, what the plan chose
-/// before what was restored, and then in the plan's order. A cut without a
-/// model has no order of its own, so the rules, what the question names, the
-/// enforcing code, the reading lists and the readers follow one another.
+/// direct hits first; in each group by the plan's rank, and what the plan chose
+/// before what was restored. A cut without a model has no order of its own, so
+/// the rules, what the question names, the enforcing code, the reading lists and
+/// the readers follow one another.
 fn priority(
     file: &Taken,
     direct: &BTreeSet<(&str, &str)>,
     plan_given: bool,
-) -> (bool, u8, bool, u8, usize) {
+) -> (bool, u8, bool, u8) {
     let later = !(matches!(file.slice, Slice::Rules | Slice::EnforcingCode)
         || direct.contains(&(file.repo.as_str(), file.path.as_str())));
     let class = match file.slice {
@@ -739,26 +736,28 @@ fn priority(
         Slice::DomainConcept => 6,
         Slice::LiveState => 7,
     };
-    (later, file.rank, file.restored, class, file.position)
+    (later, file.rank, file.restored, class)
 }
 
-/// One entry to a file and the text taken of it, whatever slices named it and
-/// however they named its lines: the one the taking order reaches first, in its
-/// place in the packet.
-fn once(files: Vec<Taken>, direct: &BTreeSet<(&str, &str)>, plan_given: bool) -> Vec<Taken> {
-    let mut order: Vec<usize> = (0..files.len()).collect();
-    order.sort_by_key(|&at| priority(&files[at], direct, plan_given));
-    let mut seen = BTreeSet::new();
-    let mut keep = vec![false; files.len()];
-    for at in order {
-        let file = &files[at];
-        keep[at] = seen.insert((file.repo.as_str(), file.path.as_str(), file.text.as_str()));
-    }
-    let mut keep = keep.into_iter();
-    files
-        .into_iter()
-        .filter(|_| keep.next() == Some(true))
-        .collect()
+/// Put `files` in the order they are taken, one entry to a slice of a file and
+/// one to a text of it: the one the order reaches first.
+fn take_once(files: &mut Vec<Taken>, direct: &BTreeSet<(&str, &str)>, plan_given: bool) {
+    // The sort is stable, so the plan's order breaks a tie.
+    files.sort_by_key(|file| priority(file, direct, plan_given));
+    let mut slices = BTreeSet::new();
+    let mut texts = BTreeSet::new();
+    files.retain(|file| {
+        let new_slice = slices.insert((file.repo.clone(), file.path.clone(), file.slice));
+        let new_text = texts.insert((file.repo.clone(), file.path.clone(), file.sha256.clone()));
+        new_slice && new_text
+    });
+}
+
+/// The packet's order: by slice, then rank, then path.
+fn in_packet_order(files: &mut [Taken]) {
+    files.sort_by(|a, b| {
+        (a.slice, a.rank, &a.repo, &a.path).cmp(&(b.slice, b.rank, &b.repo, &b.path))
+    });
 }
 
 /// The files that fit the size, and those left out of it, each in the packet's
@@ -767,7 +766,7 @@ fn once(files: Vec<Taken>, direct: &BTreeSet<(&str, &str)>, plan_given: bool) ->
 /// is tried. A packet that is over its size with no file at all is refused.
 fn fit(
     packet: &Packet,
-    files: Vec<Taken>,
+    mut files: Vec<Taken>,
     plan_given: bool,
 ) -> Result<(Vec<Taken>, Vec<Taken>), PacketError> {
     let max = PACKET_TOKENS;
@@ -777,62 +776,47 @@ fn fit(
         .iter()
         .map(|hit| (hit.repo.as_str(), hit.path.as_str()))
         .collect();
+    take_once(&mut files, &direct, plan_given);
     let front = packet.front_tokens();
-    // What the packet costs with every one of these files carried.
-    let whole = |files: &[Taken]| -> u64 {
-        front.iter().map(|(_, tokens)| tokens).sum::<u64>()
-            + files
-                .iter()
-                .enumerate()
-                .map(|(number, file)| est_tokens(&file.block()) + est_tokens(&file.row(number + 1)))
-                .sum::<u64>()
-    };
-    if whole(&files) <= max {
-        return Ok((files, Vec::new()));
-    }
-    // Over the size, nothing is spent twice and nothing carried is named unseen.
-    let files = once(files, &direct, plan_given);
-    if whole(&files) <= max {
-        return Ok((files, Vec::new()));
-    }
-    // What a file costs when it is left out.
-    let left: Vec<u64> = files
+    let front_total: u64 = front.iter().map(|(_, tokens)| tokens).sum();
+    // What each file costs carried.
+    let costs: Vec<u64> = files
         .iter()
-        .map(|file| est_tokens(&file.left_line()))
+        .map(|file| est_tokens(&file.block()) + est_tokens(&file.row(files.len())))
         .collect();
-    let listed = est_tokens(&packet.left_out_heading()) + left.iter().sum::<u64>();
-    let mut total = front.iter().map(|(_, tokens)| tokens).sum::<u64>() + listed;
-    if total > max {
-        let sections = front
-            .iter()
-            .map(|(name, tokens)| format!("{name} {tokens}"))
-            .collect::<Vec<_>>()
-            .join(", ");
-        return Err(refuse(format!(
-            "the packet is est. {total} tokens before any file, over the {max} it is held to: {sections}, the list of files left out {listed}"
-        )));
-    }
-    let mut order: Vec<usize> = (0..files.len()).collect();
-    order.sort_by_key(|&at| priority(&files[at], &direct, plan_given));
-    let mut carried = vec![false; files.len()];
-    for at in order {
-        let file = &files[at];
-        let cost = est_tokens(&file.block()) + est_tokens(&file.row(files.len()));
-        if total - left[at] + cost <= max {
-            total = total - left[at] + cost;
-            carried[at] = true;
-        }
-    }
-    let mut taken = Vec::new();
     let mut left_out = Vec::new();
-    for (file, carried) in files.into_iter().zip(carried) {
-        if carried {
-            taken.push(file);
-        } else {
-            left_out.push(file);
+    if front_total + costs.iter().sum::<u64>() > max {
+        // And what it costs named as left out.
+        let lines: Vec<u64> = files
+            .iter()
+            .map(|file| est_tokens(&file.left_line()))
+            .collect();
+        let listed = est_tokens(&packet.left_out_heading()) + lines.iter().sum::<u64>();
+        let mut total = front_total + listed;
+        if total > max {
+            let sections = front
+                .iter()
+                .map(|(name, tokens)| format!("{name} {tokens}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            return Err(refuse(format!(
+                "the packet is est. {total} tokens before any file, over the {max} it is held to: {sections}, the list of files left out {listed}"
+            )));
         }
+        let mut taken = Vec::new();
+        for ((file, cost), line) in files.into_iter().zip(costs).zip(lines) {
+            if total - line + cost <= max {
+                total = total - line + cost;
+                taken.push(file);
+            } else {
+                left_out.push(file);
+            }
+        }
+        files = taken;
     }
-    Ok((taken, left_out))
+    in_packet_order(&mut files);
+    in_packet_order(&mut left_out);
+    Ok((files, left_out))
 }
 
 /// What the summary says of a cut held to its size: how much is left out, and
@@ -1040,19 +1024,6 @@ fn load_method(
         sha256: sha256_hex(&bytes),
         text: String::from_utf8_lossy(&bytes).into_owned(),
     }))
-}
-
-/// One file to a `(repo, path, slice)`, the lowest rank and the selected before
-/// the restored, then in the packet's order: by slice, then rank, then path.
-fn order(files: &mut Vec<Taken>) {
-    files.sort_by(|a, b| {
-        (a.slice, &a.repo, &a.path, a.rank, a.restored)
-            .cmp(&(b.slice, &b.repo, &b.path, b.rank, b.restored))
-    });
-    files.dedup_by(|b, a| a.repo == b.repo && a.path == b.path && a.slice == b.slice);
-    files.sort_by(|a, b| {
-        (a.slice, a.rank, &a.repo, &a.path).cmp(&(b.slice, b.rank, &b.repo, &b.path))
-    });
 }
 
 /// The names of the packet's parts: one packet file, or a numbered file each.
@@ -1307,12 +1278,9 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
     let mut files = Vec::new();
     for (items, was_restored) in [(&resolved, false), (&restored.items, true)] {
         for item in items {
-            let mut file = take(item, was_restored, &members, args.strict_clean)?;
-            file.position = files.len();
-            files.push(file);
+            files.push(take(item, was_restored, &members, args.strict_clean)?);
         }
     }
-    order(&mut files);
     for file in &mut files {
         file.reason = veil.template(&file.reason);
     }
@@ -1434,21 +1402,26 @@ mod tests {
             text: String::new(),
             bytes: 0,
             sha256: String::new(),
-            position: 0,
         }
     }
 
     #[test]
     fn a_file_named_twice_in_a_slice_is_kept_once_at_its_lowest_rank() {
+        // The text stands for the lines taken.
+        let with = |path, slice, rank, restored, text: &str| Taken {
+            sha256: text.into(),
+            ..taken("r", path, slice, rank, restored)
+        };
         let mut files = vec![
-            taken("r", "a.md", Slice::Rules, 2, false),
-            taken("r", "b.md", Slice::Rules, 2, false),
-            taken("r", "c.md", Slice::Rules, 1, false),
-            taken("r", "b.md", Slice::Rules, 1, true),
-            taken("r", "a.md", Slice::ReadingList, 3, false),
-            taken("r", "b.md", Slice::Rules, 1, false),
+            with("a.md", Slice::Rules, 2, false, "1-2"),
+            with("b.md", Slice::Rules, 2, false, "whole"),
+            with("c.md", Slice::Rules, 1, false, "whole"),
+            with("b.md", Slice::Rules, 1, true, "whole"),
+            with("a.md", Slice::ReadingList, 3, false, "whole"),
+            with("b.md", Slice::Rules, 1, false, "1-2"),
         ];
-        order(&mut files);
+        take_once(&mut files, &BTreeSet::new(), true);
+        in_packet_order(&mut files);
         let got: Vec<(&str, Slice, u8, bool)> = files
             .iter()
             .map(|file| (file.path.as_str(), file.slice, file.rank, file.restored))

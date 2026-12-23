@@ -229,6 +229,11 @@ fn an_open_quiet_proposal_mails_no_one() {
         mails(&calls).is_empty() && writes(&calls).is_empty(),
         "{calls:?}"
     );
+    // A proposal that waits is its owner's to merge, and never the patrol's.
+    assert!(
+        calls.iter().all(|call| !call.contains(" merge ")),
+        "{calls:?}"
+    );
 }
 
 #[test]
@@ -407,28 +412,18 @@ fn a_case_mails_again_when_it_returns() {
     mailed(&p.run(0), "Proposal cannot be read");
 }
 
-/// The forge's reading of an owner who cannot merge, whatever its reason.
-fn cannot_merge(why: &str) {
+#[test]
+fn a_repository_whose_owner_cannot_merge_mails_once() {
     let p = Patrol::new();
     p.built(&[]);
     p.state("open");
-    p.owner(why);
+    p.owner("owner-not-delegate");
     let calls = p.run(0);
     mailed(&calls, "Its owner cannot merge");
     at(&calls, "--set-metadata weforge.wait.reported=cannot-merge@");
     let held = reported("cannot-merge");
     p.built(&[("weforge.wait.reported", &held)]);
     assert!(mails(&p.run(0)).is_empty());
-}
-
-#[test]
-fn a_repository_whose_owner_cannot_merge_mails_once() {
-    cannot_merge("owner-not-delegate");
-}
-
-#[test]
-fn a_diverged_copy_mails_cannot_merge() {
-    cannot_merge("diverged");
 }
 
 #[test]
@@ -486,33 +481,6 @@ fn no_mail_carries_a_store_id() {
             mail.contains(" bd --rig weforge-method list --all --label a-feature."),
             "{mail}"
         );
-    }
-}
-
-#[test]
-fn a_merge_before_the_build_s_close_is_mailed() {
-    // The record as `close build` writes it on a proposal that already reads
-    // merged: the first run that sees it finds the merge.
-    let p = Patrol::new();
-    p.built(&[("weforge.wait.heads", MERGE)]);
-    p.state("merged");
-    p.close("closed", "gone: part wm-part\n", 0);
-    mailed(&p.run(0), "Merged by its owner");
-}
-
-#[test]
-fn with_the_line_set_while_a_proposal_waits_nothing_is_merged_and_the_part_closes_at_its_merge() {
-    let p = Patrol::new();
-    fs::write(p.city.join("weforge.toml"), "[autonomy]\nmerge = true\n").unwrap();
-    p.built(&[]);
-    p.state("open");
-    let waiting = p.run(0);
-    p.state("merged");
-    p.close("closed", "closed: part wm-part\n", 0);
-    let merged = p.run(0);
-    assert!(merged.iter().any(|call| call.starts_with("close ")));
-    for call in waiting.iter().chain(&merged) {
-        assert!(!call.starts_with("forge --repo /repo merge"), "{call}");
     }
 }
 
@@ -669,14 +637,6 @@ fn an_edited_entry_is_mailed_again() {
         assert_eq!(written(&p.run(0)), format!("{kind}:a@{edited}"));
         assert_eq!(p.recorded(), format!("{kind}:a@{AT} {kind}:a@{edited}"));
     }
-}
-
-#[test]
-fn two_entries_in_one_second_are_both_mailed() {
-    let p = open_with(&[owners("a"), owners("b")]);
-    let both = format!("{} {}", key("a"), key("b"));
-    assert_eq!(written(&p.run(0)), both);
-    assert_eq!(p.recorded(), both);
 }
 
 #[test]

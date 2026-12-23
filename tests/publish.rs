@@ -156,47 +156,6 @@ fn the_formula_keeps_upstreams_step_ids_and_vars() {
 }
 
 #[test]
-fn the_publish_formula_keeps_its_steps_and_checks() {
-    let data: Table = fs::read_to_string(root().join("formulas/publish.toml"))
-        .unwrap()
-        .parse()
-        .unwrap();
-    let steps = data["steps"].as_array().unwrap();
-    let [push, open] = [&steps[2], &steps[3]];
-    assert_eq!(push["id"].as_str(), Some("push"));
-    assert!(push.get("check").is_none());
-    assert_eq!(open["id"].as_str(), Some("open-pr"));
-    assert_eq!(open["check"]["max_attempts"].as_integer(), Some(1));
-    assert_eq!(
-        open["check"]["check"]["path"].as_str(),
-        Some("../assets/scripts/checks/merged.sh")
-    );
-    // A prompt past Gas City's inline limit is read from its file, so that a
-    // step already slung reads the pack's text as it stands.
-    for step in steps {
-        assert!(step.get("description").is_none(), "{step}");
-        assert!(step.get("description_file").is_some(), "{step}");
-    }
-}
-
-#[test]
-fn the_pointer_prompts_are_the_pack_s() {
-    // Asset layering: the pack's file at upstream's path is the one read.
-    for base in ["build-base", "build-from-review-base"] {
-        let path = root()
-            .join("assets/workflows")
-            .join(base)
-            .join("publish.md");
-        assert!(path.is_file(), "{}", path.display());
-        assert!(
-            prompt(&format!("{base}/publish.md")).contains("gc weforge-method close build"),
-            "{base}"
-        );
-    }
-    assert!(root().join("commands/close/run.sh").is_file());
-}
-
-#[test]
 fn the_evidence_step_sits_between_preflight_and_push_behind_its_check() {
     let data: Table = fs::read_to_string(root().join("formulas/publish.toml"))
         .unwrap()

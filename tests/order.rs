@@ -193,10 +193,10 @@ fn the_closed_order_runs_the_wake_on_a_condition() {
     assert_wake_condition_order("wake-closed.toml", "closed");
 }
 
-#[test]
-fn the_sweep_order_runs_on_a_five_minute_cooldown() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("orders/wake-sweep.toml");
-    let text = fs::read_to_string(path).expect("sweep wake order is missing");
+/// Check a five minute order of the wake, and give its text.
+fn assert_wake_cooldown_order(command: &str) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("orders/wake-{command}.toml"));
+    let text = fs::read_to_string(path).expect("wake order is missing");
     let data: Table = text.parse().unwrap();
     let order = data["order"].as_table().unwrap();
     assert_eq!(order.len(), 6);
@@ -205,7 +205,21 @@ fn the_sweep_order_runs_on_a_five_minute_cooldown() {
     assert_eq!(order["trigger"].as_str(), Some("cooldown"));
     assert_eq!(order["interval"].as_str(), Some("5m"));
     assert_eq!(order["timeout"].as_str(), Some("4m"));
-    assert_eq!(order["exec"].as_str(), Some("weforge-wake sweep"));
+    assert_eq!(
+        order["exec"].as_str(),
+        Some(format!("weforge-wake {command}").as_str())
+    );
+    text
+}
+
+#[test]
+fn the_waits_order_runs_the_patrol_on_a_five_minute_cooldown() {
+    assert_wake_cooldown_order("waits");
+}
+
+#[test]
+fn the_sweep_order_runs_on_a_five_minute_cooldown() {
+    let text = assert_wake_cooldown_order("sweep");
     for phrase in [
         "weforge.toml",
         "WEFORGE_WAKE_QUIET",
@@ -213,21 +227,6 @@ fn the_sweep_order_runs_on_a_five_minute_cooldown() {
     ] {
         assert!(text.contains(phrase));
     }
-}
-
-#[test]
-fn the_waits_order_runs_the_patrol_on_a_five_minute_cooldown() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("orders/wake-waits.toml");
-    let text = fs::read_to_string(path).expect("waits wake order is missing");
-    let data: Table = text.parse().unwrap();
-    let order = data["order"].as_table().unwrap();
-    assert_eq!(order.len(), 6);
-    assert_eq!(order["scope"].as_str(), Some("city"));
-    assert_eq!(order["no_work_gate"].as_bool(), Some(true));
-    assert_eq!(order["trigger"].as_str(), Some("cooldown"));
-    assert_eq!(order["interval"].as_str(), Some("5m"));
-    assert_eq!(order["timeout"].as_str(), Some("4m"));
-    assert_eq!(order["exec"].as_str(), Some("weforge-wake waits"));
 }
 
 #[test]

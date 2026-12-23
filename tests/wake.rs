@@ -9867,19 +9867,7 @@ fn proposed_root(id: &str, caller: Option<&str>) -> Value {
 
 /// The Mayor's mail of a proposal, whatever its words.
 fn proposed_mail(t: &mut WakeTest) {
-    use std::io::Write;
-    let mut hash = Command::new("sha256sum")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    hash.stdin
-        .take()
-        .unwrap()
-        .write_all(WAITING_PROPOSAL.as_bytes())
-        .unwrap();
-    let hash = String::from_utf8(hash.wait_with_output().unwrap().stdout).unwrap();
-    let dedup = format!("weforge.wake.closed.proposed.{}", &hash[..12]);
+    let dedup = wake_key("closed.proposed", WAITING_PROPOSAL);
     t.answer(
         &[
             "mail",

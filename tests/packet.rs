@@ -5971,9 +5971,8 @@ fn a_cut_past_200_000_tokens_is_held_to_it_and_says_what_it_left_out() {
     assert_eq!(named_under(&manifest, "left_out"), [big]);
     assert_eq!(left[0]["est_tokens"], 225_000);
     assert_eq!(left[0]["slice"], "changed-target");
-    assert_eq!(left[0]["reason"], "over the packet's size");
 
-    // The designer is told, and the summary names the largest sources.
+    // The designer is told, and so is who cut it.
     let text = parts.concat();
     assert!(text.contains("### Left out"), "{text}");
     assert!(
@@ -5984,11 +5983,7 @@ fn a_cut_past_200_000_tokens_is_held_to_it_and_says_what_it_left_out() {
     // What did fit is carried: the small files after the large one too.
     assert!(named_under(&manifest, "files").contains(&site_file("AGENTS.md")));
     let warnings = labeled(&output, "warnings:");
-    for words in [
-        "200000 tokens",
-        "1 file(s)",
-        "site:site/big.md (est. 225000)",
-    ] {
+    for words in ["200000 tokens", "1 file(s) of est. 225000"] {
         assert!(warnings.contains(words), "{words}: {warnings}");
     }
 }
@@ -6098,7 +6093,7 @@ fn a_size_that_cannot_be_kept_is_refused() {
     repos.question(&"word ".repeat(170_000));
     let output = repos.build("schema-and-rules", "site", &["site"], &[]);
     assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
-    for words in ["200000", "standing decisions", "method"] {
+    for words in ["200000", "before any file"] {
         assert!(
             stderr(&output).contains(words),
             "{words}: {}",

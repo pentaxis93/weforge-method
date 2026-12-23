@@ -44,12 +44,6 @@ const PACKET_FILES: usize = 10;
 /// and the digits of the id and of the header's totals.
 const TOKEN_RESERVE: u64 = 200;
 
-/// Why a file that did not fit is left out.
-const OVER_SIZE: &str = "over the packet's size";
-
-/// How many of the largest files the summary of a cut held to its size names.
-const LARGEST_NAMED: usize = 5;
-
 /// An estimate of `text`'s tokens, with no tokenizer at hand: four bytes of
 /// ASCII to a token, and every other character one of its own, since a script
 /// such as Devanagari, or a letter with a diacritic, takes far more tokens for
@@ -658,24 +652,6 @@ impl Packet<'_> {
         text
     }
 
-    /// The estimate of each section a packet with no file holds.
-    fn front_tokens(&self) -> [(&'static str, u64); 5] {
-        let id = "pkt-00000000";
-        [
-            (
-                "header and question",
-                est_tokens(&self.header(id)) + est_tokens(&self.question_section()),
-            ),
-            ("method", est_tokens(&self.method_section())),
-            ("manifest headings", est_tokens(&self.manifest_section())),
-            ("standing decisions", est_tokens(&self.standing_section())),
-            (
-                "scope note",
-                est_tokens(&self.boundary_note()) + TOKEN_RESERVE,
-            ),
-        ]
-    }
-
     /// The packet's text, in parts: part 1 holds the header and the manifest
     /// table, and every block goes whole into a part.
     fn parts(&self, id: &str) -> Vec<String> {
@@ -769,7 +745,6 @@ fn fit(
     mut files: Vec<Taken>,
     plan_given: bool,
 ) -> Result<(Vec<Taken>, Vec<Taken>), PacketError> {
-    let max = PACKET_TOKENS;
     let direct: BTreeSet<(&str, &str)> = packet
         .scan
         .direct
@@ -777,35 +752,29 @@ fn fit(
         .map(|hit| (hit.repo.as_str(), hit.path.as_str()))
         .collect();
     take_once(&mut files, &direct, plan_given);
-    let front = packet.front_tokens();
-    let front_total: u64 = front.iter().map(|(_, tokens)| tokens).sum();
+    // The packet rendered with no file, under a stand-in id.
+    let front = est_tokens(&packet.parts("pkt-00000000").concat()) + TOKEN_RESERVE;
     // What each file costs carried.
     let costs: Vec<u64> = files
         .iter()
         .map(|file| est_tokens(&file.block()) + est_tokens(&file.row(files.len())))
         .collect();
     let mut left_out = Vec::new();
-    if front_total + costs.iter().sum::<u64>() > max {
+    if front + costs.iter().sum::<u64>() > PACKET_TOKENS {
         // And what it costs named as left out.
         let lines: Vec<u64> = files
             .iter()
             .map(|file| est_tokens(&file.left_line()))
             .collect();
-        let listed = est_tokens(&packet.left_out_heading()) + lines.iter().sum::<u64>();
-        let mut total = front_total + listed;
-        if total > max {
-            let sections = front
-                .iter()
-                .map(|(name, tokens)| format!("{name} {tokens}"))
-                .collect::<Vec<_>>()
-                .join(", ");
+        let mut total = front + est_tokens(&packet.left_out_heading()) + lines.iter().sum::<u64>();
+        if total > PACKET_TOKENS {
             return Err(refuse(format!(
-                "the packet is est. {total} tokens before any file, over the {max} it is held to: {sections}, the list of files left out {listed}"
+                "the packet is est. {total} tokens before any file, over the {PACKET_TOKENS} it is held to"
             )));
         }
         let mut taken = Vec::new();
         for ((file, cost), line) in files.into_iter().zip(costs).zip(lines) {
-            if total - line + cost <= max {
+            if total - line + cost <= PACKET_TOKENS {
                 total = total - line + cost;
                 taken.push(file);
             } else {
@@ -819,41 +788,15 @@ fn fit(
     Ok((files, left_out))
 }
 
-/// What the summary says of a cut held to its size: how much is left out, and
-/// the largest files the plan asked for. A file of a private repository is told
-/// by its slice and repository, not its path.
-fn size_warning(
-    files: &[Taken],
-    left_out: &[Taken],
-    repos: &[ScanRepo],
-    max: u64,
-) -> Option<String> {
-    if left_out.is_empty() {
-        return None;
-    }
-    let mut largest: Vec<&Taken> = files.iter().chain(left_out).collect();
-    largest.sort_by_key(|file| std::cmp::Reverse(file.est_tokens()));
-    let largest: Vec<String> = largest
-        .into_iter()
-        .take(LARGEST_NAMED)
-        .map(|file| {
-            let public = repos
-                .iter()
-                .any(|repo| repo.name == file.repo && repo.public);
-            let name = if public {
-                file.named()
-            } else {
-                format!("a {} file of {}", file.slice.name(), file.repo)
-            };
-            format!("{name} (est. {})", file.est_tokens())
-        })
-        .collect();
-    Some(format!(
-        "held to {max} tokens: {} file(s) of est. {} tokens are left out and listed in the packet and its manifest; the largest sources are {}",
-        left_out.len(),
-        left_out.iter().map(Taken::est_tokens).sum::<u64>(),
-        largest.join(", ")
-    ))
+/// What the summary says of a cut held to its size.
+fn size_warning(left_out: &[Taken]) -> Option<String> {
+    (!left_out.is_empty()).then(|| {
+        format!(
+            "held to {PACKET_TOKENS} tokens: {} file(s) of est. {} tokens are left out and listed in the packet and its manifest",
+            left_out.len(),
+            left_out.iter().map(Taken::est_tokens).sum::<u64>()
+        )
+    })
 }
 
 /// What the summary says of the patterns the matcher could not read: each by
@@ -1103,7 +1046,7 @@ impl Packet<'_> {
                 json!({
                     "repo": file.repo, "path": file.path, "slice": file.slice.name(),
                     "rank": file.rank, "lines": file.lines,
-                    "est_tokens": file.est_tokens(), "reason": OVER_SIZE,
+                    "est_tokens": file.est_tokens(),
                 })
             })
             .collect();
@@ -1336,7 +1279,7 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
     };
     warnings.extend(args.readback.as_ref().and_then(Readback::warning));
     warnings.extend(unread_warning(&unread, &scan.repos));
-    warnings.extend(size_warning(&files, &left_out, &scan.repos, PACKET_TOKENS));
+    warnings.extend(size_warning(&left_out));
     let selector = match &args.readback {
         Some(readback) => readback.line(),
         None if plan_given => "a plan was given (its model is not checked here)".to_string(),

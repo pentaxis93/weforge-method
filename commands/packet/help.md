@@ -50,8 +50,7 @@ what the plan chose before what the program restored. A cut with `--no-model`
 takes the rules, the files the question names, the enforcing code, the reading
 lists and the readers in that order. A file that does not fit is named under
 `### Left out` in the packet and in the manifest's `left_out`, the next one is
-tried, and the summary's `warnings:` line says how much is left out and names
-the largest sources. A packet over its size with no file at all, from its
+tried, and the summary's `warnings:` line says how much is left out. A packet over its size with no file at all, from its
 brief, method and standing decisions, is refused with exit status `3`. So is a
 `--max-file-bytes` that would cut more than ten files, with exit status `2`.
 

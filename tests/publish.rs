@@ -988,3 +988,16 @@ fn every_propose_names_the_branch_and_every_merge_the_tested_head() {
         assert!(command.contains("--head"), "{command}");
     }
 }
+
+#[test]
+fn the_final_tree_is_scanned_for_secrets_before_it_merges() {
+    for relative in [
+        "assets/workflows/publish/propose.md",
+        "skills/ship/SKILL.md",
+    ] {
+        let text = squash(&root().join(relative));
+        for rule in ["github-mirrors scan --worktree", "Exit 10"] {
+            assert!(text.contains(rule), "{relative} lacks {rule}");
+        }
+    }
+}

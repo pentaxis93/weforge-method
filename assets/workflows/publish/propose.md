@@ -150,6 +150,17 @@ current file.
    root, with `weforge.publish.worktree`, `weforge.publish.base`, and
    `weforge.publish.tested_commit` naming the worktree, base, and full head.
    A failed check or content needing a new review parks without publication.
+   Then, where `github-mirrors` is on `PATH`, scan each assembled or rebuilt
+   delivery worktree for secrets before it can merge:
+   `github-mirrors scan --worktree <weforge.publish.worktree> --base
+   <weforge.publish.base>`. Record the command, its exit status and its output,
+   which names locations only, beside the checks' with the tested commit.
+   Exit 0 passes: the range is clean, or the repository is not mirrored.
+   Exit 10 parks without publication, as `scan_finding`: a finding is a
+   secret, which must not merge, or a false positive, whose allowance must
+   land in the scanner's configuration first. Any other exit parks without
+   publication as a scanner failure, `scan_failed`. Where `github-mirrors` is
+   not on `PATH`, record the scan as skipped.
 5. Write a sanitized title and body from the final report. Name the feature by
    its part's slug label from `weforge.publish.slug`, with tests, remaining
    risk, and rollback notes where relevant. Include that slug in the title

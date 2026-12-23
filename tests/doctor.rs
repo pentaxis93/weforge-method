@@ -728,27 +728,6 @@ fn an_empty_prompt_is_an_incomplete_check() {
 }
 
 #[test]
-fn a_template_that_reads_a_value_only_a_start_sets_is_named_as_unchecked() {
-    let check = MayorPrompt::new();
-    check.write(
-        &check.own_pack,
-        "template-fragments/own.template.md",
-        "{{ define \"strategy-tool\" }}{{ if .WorkDir }}{{ template \"missing\" . }}{{ end }}x{{ end }}\n\
-         {{ define \"other\" }}{{ .DefaultBranch }}{{ end }}\n\
-         A sentence that says .Branch outside an action.\n",
-    );
-    let out = check.run("", 0);
-    let text = printed(&out);
-    assert_eq!(out.status.code(), Some(1), "{text}");
-    for name in ["zz-own", "own.template.md", ".WorkDir"] {
-        assert!(text.contains(name), "missing {name}: {text}");
-    }
-    assert!(!text.contains(".Branch"), "{text}");
-    // gc prime fills the default branch, so it is not among them.
-    assert!(!text.contains(".DefaultBranch"), "{text}");
-}
-
-#[test]
 fn a_shared_name_warns_naming_both_bindings() {
     let check = MayorPrompt::new();
     check.fixture("collide", "method.template.md");
@@ -1467,17 +1446,6 @@ fn a_rig_an_override_an_owner_s_import_and_a_second_provider_s_rows_are_never_na
     city.write("mine.toml", "[orders]\nskip = []\n");
     let (code, printed) = city.check("factory-remainder");
     assert_eq!(code, 0, "{printed}");
-}
-
-#[test]
-fn an_owner_s_import_is_never_named_by_factory_remainder() {
-    for provider in template::PROVIDERS {
-        let city = FactoryCity::new(provider);
-        let source = city.h.root.path().join("my-pack").display().to_string();
-        city.set("pack.toml", &["imports", "own-pack", "source"], source);
-        let (code, printed) = city.check("factory-remainder");
-        assert_eq!(code, 0, "{provider}: {printed}");
-    }
 }
 
 #[test]

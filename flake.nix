@@ -265,7 +265,7 @@
               touch "$out"
             '';
         # Each copy of the template makes a city that lints, loads WeForge's
-        # defaults and takes its owner's overrides.
+        # defaults and takes its owner's overrides and own pack.
         template = pkgs.runCommand "weforge-template-check" { } ''
           test_root="$TMPDIR/template"
           mkdir -p "$test_root"/{home,gc,runtime,tmux,tmp,work}
@@ -280,13 +280,10 @@
           export DOLT_DISABLE_EVENT_FLUSH=1
           export PATH="${tools.gc}/bin:${tools.bd}/bin:${tools.dolt}/bin:${tools.jq}/bin:${tools.git}/bin:${tools.tmux}/bin:${tools.toolset}/bin:${tools.claude}/bin:${tools.codex}/bin:${package}/bin"
           ${tools.python}/bin/python3 ${./nix/template-check.py} \
-            ${packs} ${city.template} ${city.defaults} "$test_root/work"
+            ${packs} ${city.template} ${city.defaults} \
+            ${./tests/fixtures/own-pack} ${./README.md} "$test_root/work"
           touch "$out"
         '';
-        own-pack = import ./nix/checks/own-pack.nix {
-          inherit pkgs tools package packs;
-          inherit (city) template defaults;
-        };
         pins = pkgs.runCommand "weforge-pins" { } ''
           pins_tmp="$TMPDIR"
           export HOME="$pins_tmp/home"

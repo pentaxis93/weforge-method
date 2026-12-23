@@ -2,19 +2,21 @@
 
 Run by `checks.x86_64-linux.template` with the factory's gc, bd, dolt and
 WeForge programs on PATH. The arguments are the built packs, template and
-defaults, and a directory to work in.
+defaults, the faulty packs of the doctor check's tests, the README, and a
+directory to work in.
 """
 
 import json
 import math
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import time
 import tomllib
 
-PACKS, TEMPLATE, DEFAULTS, ROOT = (pathlib.Path(arg) for arg in sys.argv[1:])
+PACKS, TEMPLATE, DEFAULTS, FAULTY, README, ROOT = (pathlib.Path(arg) for arg in sys.argv[1:])
 FACTORY = ROOT / "factory"
 CITIES = []
 # The longest a burst of every clock-driven order at once may take to clear.
@@ -254,6 +256,71 @@ def check_overrides(city):
     overrides.write_text(kept[1])
 
 
+def check_own_pack(city):
+    """What a person's own pack changes in the prompts, and what the doctor's
+    check says of a faulty one."""
+    pack_toml, overrides = city / "pack.toml", city / "overrides.toml"
+    kept = pack_toml.read_text(), overrides.read_text()
+
+    def imported(source):
+        pack_toml.write_text(f'{kept[0]}\n[imports.my-pack]\nsource = "{source}"\n')
+
+    def prompt(agent):
+        done = gc(city, "prime", "--strict", agent)
+        # Gas City exits 0 past a template that fails, and says so here.
+        if re.search(r"^gc: (shared|prompt) template |^gc: inject_fragment ", done.stderr, re.M):
+            fail(f"{agent}: a template failed:\n{done.stderr}")
+        return done.stdout
+
+    def doctor(code, words, what):
+        done = run("weforge-own-pack", "check", "--city", str(city), ok=False)
+        if done.returncode != code or words not in done.stdout:
+            fail(f"{what}: the check exits {done.returncode}, wanted {code}: {done.stdout}")
+
+    def defined(name):
+        text = (copy / f"template-fragments/{name}.template.md").read_text()
+        return re.search(r"\{\{-? define .*? -?\}\}(.*?)\{\{-? end", text, re.S)[1].strip()
+
+    bare = prompt("mayor")
+    doctor(0, "", "with no pack")
+
+    # A copy made by the README's own commands, from the city's directory.
+    readme = README.read_text().split("\n## A person's own pack\n", 1)[1].split("\n## ", 1)[0]
+    commands = re.search(r"```sh\n(.*?)```", readme, re.S)[1]
+    copy = pathlib.Path(run("sh", "-euc", f'cd "{city}"\n{commands}').stdout.strip())
+    if not os.access(copy / "strategy.md", os.W_OK):
+        fail(f"the README's commands made no copy the account can write: {copy}")
+    imported(copy)
+    charter, entry = defined("mayor-charter"), defined("strategy-tool")
+    if charter in bare or entry in bare:
+        fail("with no pack the Mayor's prompt holds the example's text")
+    mayor = prompt("mayor")
+    if not mayor.startswith(charter) or entry not in mayor:
+        fail("the Mayor's prompt does not open with the charter and hold the tool's entry")
+    if entry not in prompt("liaison"):
+        fail("the liaison's prompt does not hold the tool's entry")
+    for agent in re.findall(r"`gc prime --strict ([\w.-]+)`", readme):
+        prompt(agent)
+    doctor(0, "", "with the example")
+
+    for name, code, words in (
+        ("noparse", 2, "template does not parse: charter.template.md (my-pack)"),
+        ("norender", 2, "prompt render failed: "),
+        ("collide", 1, "my-pack defines weforge-method-mayor, which weforge-method defines"),
+    ):
+        imported(FAULTY / name)
+        doctor(code, words, name)
+    imported(city / "absent")
+    doctor(2, "", "with an import that is not there")
+    pack_toml.write_text(kept[0])
+    overrides.write_text(kept[1] + '\n[agent_defaults]\nappend_fragments = ["absent-rules"]\n')
+    doctor(2, "appended fragment not found: absent-rules", "with an absent fragment")
+    overrides.write_text(kept[1])
+    gc(city, "suspend")
+    doctor(2, "incomplete", "with the city suspended")
+    gc(city, "resume")
+
+
 def check_copy(provider):
     city = ROOT / provider
     city.mkdir()
@@ -276,6 +343,8 @@ def check_copy(provider):
     check_capacity(city, loaded["Orders"], 60)
     check_overrides(city)
     check_route_tool(city, provider)
+    if provider == "claude":
+        check_own_pack(city)
 
     unlinked = ROOT / f"{provider}-unlinked"
     CITIES.append(unlinked)

@@ -58,9 +58,7 @@ merge and delivery.
   and nothing else moves an installed factory
   ([ADR 0062](adr/0062-the-factory-is-upgraded-at-its-owner-s-command.md)).
 - A person's own pack: a city's owner imports a pack of their own, whose
-  charter opens the Mayor's prompt and whose strategy tool the Mayor serves at
-  seven strategy hooks from the stores, with `gc weforge-method strategy`, the
-  doctor check `mayor-prompt` and an example to copy
+  charter opens the Mayor's prompt and whose strategy tool the Mayor serves
   ([README](../README.md#a-persons-own-pack),
   [ADR 0028](adr/0028-a-person-s-own-pack-is-served-at-named-templates-and-strategy-hooks-and-the-factory-interprets-none-of-it.md)).
 - A GitHub adapter of the forge contract, built and not yet proven against

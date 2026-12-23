@@ -309,10 +309,9 @@ times, from what the city's stores recorded:
 | `feature-closed` | A feature was closed against its completion condition |
 | `position` | A line moved from one stage of the pipeline to another |
 
-Your tool's own instructions say what is done at each, and the factory
-interprets none of them. Where they say nothing of a strategy hook, there is
-nothing to do. The city never waits for your tool: what cannot be served stays
-owed.
+Your tool's own instructions say what is done at each, and where they say nothing
+there is nothing to do. The city never waits for your tool: what cannot be served
+stays owed (`gc weforge-method strategy --help`).
 
 ### Make one and enable it
 
@@ -356,16 +355,10 @@ It begins the record of what your tool has been served with
 - **A name of the factory's replaces or is replaced.** Choose a binding other
   than `core`, `bd`, `gc`, `superpowers`, `weforge-method` and
   `weforge-superpowers`, and template names of your own beside the four above.
-- **A template that fails.** Run `gc doctor` after changing your pack. Its
-  check `weforge-method:mayor-prompt` renders the Mayor's prompt. It fails on a
-  template that does not parse, which Gas City would otherwise drop without a
-  sign, on a render that fails, after which the Mayor would start on the
-  prompt's unrendered text, on an appended fragment that is missing or fails,
-  and on a suspended city, whose prompt it cannot render. It warns where your
-  pack and a factory pack define one name. It renders as `gc prime` does,
-  outside a session, so what only a start sets, such as `.WorkDir`, is empty and
-  what depends on it is not checked; the check warns of your template that names
-  `.WorkDir` or `.Branch`.
+- **A template that fails.** Gas City drops one that does not parse without a
+  sign. Run `gc doctor` after changing your pack: its check
+  `weforge-method:mayor-prompt` renders the Mayor's prompt, names what failed,
+  and warns where your pack and a factory pack define one name.
 - **The check renders the Mayor's prompt alone.** After changing
   `strategy-tool` or `liaison-charter`, render the liaison's prompt with
   `gc prime --strict liaison`. After changing `hand-design-research`, render

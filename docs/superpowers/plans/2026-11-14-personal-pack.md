@@ -656,6 +656,9 @@ Commit: subject `Add the mayor-prompt check, which renders the Mayor's prompt as
 
 #### Task 1.6: the example pack, the template's comment and the checks of a city
 
+> The own-pack check is part of the template check since 2026-12-23, which makes
+> the same city.
+
 **Covers:** 6
 
 **Files:**

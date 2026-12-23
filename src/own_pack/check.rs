@@ -7,7 +7,6 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
-use std::sync::LazyLock;
 use std::time::Duration;
 
 const SLOTS: [&str; 4] = [
@@ -16,10 +15,6 @@ const SLOTS: [&str; 4] = [
     "city-facts",
     "weforge-methodology",
 ];
-
-/// A value only a start sets, read inside a template's action.
-static START_VALUE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\{\{[^}]*?\.(WorkDir|Branch)\b").unwrap());
 
 struct Pack {
     binding: String,
@@ -31,8 +26,6 @@ struct Fragment {
     path: PathBuf,
     pack: usize,
     names: BTreeSet<String>,
-    /// The values it reads that only a start sets.
-    start_values: BTreeSet<String>,
 }
 
 pub(super) fn run(city: Option<&Path>, env: &Env) -> i32 {
@@ -226,16 +219,6 @@ fn check(city: Option<&Path>, env: &Env) -> Result<(i32, Vec<String>), String> {
             }
         }
     }
-    // This render is no start's: what only a start sets is empty in it.
-    for owner in fragments.iter().filter(|f| !packs[f.pack].factory) {
-        for value in &owner.start_values {
-            let file = owner.path.file_name().unwrap_or_default().to_string_lossy();
-            warnings.insert(format!(
-                "{}'s {file} reads .{value}, which only a start sets: what depends on it is not checked",
-                packs[owner.pack].binding,
-            ));
-        }
-    }
     if warnings.is_empty() {
         let mut lines = vec![format!(
             "the Mayor's prompt renders whole ({} packs)",
@@ -372,16 +355,7 @@ fn scan(
             .captures_iter(&text)
             .map(|c| c[1].to_owned())
             .collect();
-        let start_values = START_VALUE
-            .captures_iter(&text)
-            .map(|c| c[1].to_owned())
-            .collect();
-        fragments.push(Fragment {
-            path,
-            pack,
-            names,
-            start_values,
-        });
+        fragments.push(Fragment { path, pack, names });
     }
     Ok(())
 }

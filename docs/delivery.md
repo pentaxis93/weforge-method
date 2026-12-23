@@ -396,11 +396,8 @@ belongs to its owner or its machine, and delivery does not place it. Its
 `scratch` is read by the close's sweep and the wake's doctor run
 ([ADR 0039](adr/0039-a-closed-change-s-scratch-is-removed-and-a-filling-share-is-told.md)).
 
-What the pack holds for a [person's own pack](../README.md#a-persons-own-pack),
-the Mayor's section on the strategy tool, the doctor check `mayor-prompt` and
-the example under `assets/own-pack/`, reaches a city with the pack, and a Mayor
-reads it at its next start. An owner's own pack, imported by a path, needs no
-delivery: a change to it reaches the Mayor at its next start.
+An owner's [own pack](../README.md#a-persons-own-pack), imported by a path, needs
+no delivery: a change to it reaches the Mayor at its next start.
 
 ## A machine that works on GitHub
 

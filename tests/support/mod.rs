@@ -462,3 +462,65 @@ impl Supervisor {
         ("GET".to_string(), format!("/v0/city/{name}/health"))
     }
 }
+
+/// Where a test's `weforge-github-send` runs, and what it is given.
+pub struct SenderPlace {
+    pub home: PathBuf,
+    /// Holds the token that writes and the socket.
+    pub dir: PathBuf,
+    /// The answers of its `gh`, as the double reads them.
+    pub fixtures: PathBuf,
+    pub env: HashMap<String, String>,
+}
+
+impl SenderPlace {
+    /// A sender under `root` whose `token` is current at its time, with `h`'s
+    /// programs first on its `PATH` and its calls logged in `h`'s log.
+    pub fn new(h: &Harness, root: &Path, token: &str) -> SenderPlace {
+        let home = root.join("sender-home");
+        let dir = root.join("send");
+        for made in [&home, &dir] {
+            fs::create_dir(made).unwrap();
+        }
+        let token_file = format!("{token}\n2026-11-12T01:00:00Z\n");
+        fs::write(dir.join("token"), token_file).unwrap();
+        let declared = root.join("github-send");
+        fs::write(&declared, format!("{}\n", dir.display())).unwrap();
+        let fixtures = root.join("handed.json");
+        let mut env = h.env();
+        for (name, value) in [
+            ("STUB_LOG", h.log.display().to_string()),
+            ("STUB_FIXTURE", fixtures.display().to_string()),
+            ("STUB_TOKEN", token.to_string()),
+            ("WEFORGE_GITHUB_SEND", declared.display().to_string()),
+            ("WEFORGE_GITHUB_SEND_HOME", home.display().to_string()),
+            ("WEFORGE_NOW", "2026-11-12T00:00:00Z".to_string()),
+        ] {
+            env.insert(name.into(), value);
+        }
+        SenderPlace {
+            home,
+            dir,
+            fixtures,
+            env,
+        }
+    }
+}
+
+/// The lines of a git stand-in by which a call the sender makes of GitHub, at
+/// `address` after `options` arguments, is made of `remote` instead.
+pub fn at_remote(options: usize, address: &str, remote: &Path) -> String {
+    format!(
+        r#"if [ "$1" = -c ] && [ "$2" = "credential.helper=" ]; then
+  shift {options}
+  n=$#; i=0
+  while [ $i -lt $n ]; do
+    a=$1; shift
+    [ "$a" = '{address}' ] && a='{remote}'
+    set -- "$@" "$a"; i=$((i+1))
+  done
+fi
+"#,
+        remote = remote.display()
+    )
+}

@@ -1,28 +1,11 @@
 //! The sender: the one way a session's write reaches GitHub on a machine that
-//! has one.
-//!
-//! It runs once for each connection, as an account of its own, which alone
-//! reads the token that writes, the projects' checks and their lists. It takes
-//! one request of one JSON line, runs the check of the repository the request
-//! names on every byte it would send, and then sends those bytes itself. A
-//! request it cannot read, a call outside its table and a check that cannot say
-//! yes each send nothing. What a check prints is never read, and neither an
-//! answer nor the journal quotes the request.
-//!
-//! The check is `checks/<id>/check` under the sender's home, `<id>` the number
-//! GitHub gives the repository, which a rename or a name used again does not
-//! carry to another repository's check. It is asked `text <field>` with a
-//! value's bytes on its standard input, and `push` as git asks a `pre-receive`
-//! hook. Exit 0 sends, exit 1 refuses, and anything else is a failure.
-//!
-//! A push comes as a pack after the request's line. It is taken into a
-//! quarantine beside a mirror of what GitHub holds, checked there and pushed
-//! from there, and the quarantine is then removed. No checkout of a session's
-//! is opened.
+//! has one. It takes one request a connection, runs the project's check on
+//! every byte it would send and sends those bytes itself, or nothing. What a
+//! check prints is never read, and neither an answer nor the journal quotes the
+//! request. `docs/delivery.md` says how a check is placed and asked.
 
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
-use std::fmt;
 use std::fs;
 use std::io::{self, BufRead, Read};
 use std::os::fd::AsRawFd;
@@ -30,12 +13,10 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use serde::Deserialize;
-use serde::de::{self, Deserializer, MapAccess, SeqAccess, Visitor};
-use serde_json::{Map, Value, json};
+use serde_json::json;
 
 use crate::clock::Utc;
-use crate::forge::github::{self, Answer, Field, read_answer};
+use crate::forge::github::{self, Answer, Field, Lease, SenderRequest, read_answer};
 use crate::forge::{self, check_ref, is_full_sha};
 use crate::github_token::{send_dir, send_token_file};
 use crate::process::{self, Output};
@@ -45,7 +26,7 @@ use crate::process::{self, Output};
 pub const HOME_VARIABLE: &str = "WEFORGE_GITHUB_SEND_HOME";
 
 /// The seconds a check is given.
-pub const TIMEOUT_VARIABLE: &str = "WEFORGE_OUTBOUND_CHECK_TIMEOUT";
+const TIMEOUT_VARIABLE: &str = "WEFORGE_OUTBOUND_CHECK_TIMEOUT";
 const TIMEOUT: u64 = 120;
 
 /// The account the sender runs as, which takes no place from its environment.
@@ -54,45 +35,21 @@ const ACCOUNT: &str = "weforge-github-send";
 /// The most bytes of a request's line.
 const LINE: usize = 1 << 20;
 
-/// One request: what to send, and to which repository.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Request {
-    /// `new` to the ref `r`; `lease` as git's: none, on the ref's absence
-    /// (`Some(None)`) or on the commit it holds.
-    Push {
-        repository: String,
-        r: String,
-        new: String,
-        lease: Option<Option<String>>,
-    },
-    Delete {
-        repository: String,
-        r: String,
-        lease: String,
-    },
-    Call {
-        repository: String,
-        method: String,
-        path: String,
-        fields: Vec<(String, String)>,
-    },
-}
-
-impl Request {
+impl SenderRequest {
     /// Its kind, as the journal names it.
     fn kind(&self) -> &'static str {
         match self {
-            Request::Push { .. } => "push",
-            Request::Delete { .. } => "delete",
-            Request::Call { .. } => "call",
+            SenderRequest::Push { .. } => "push",
+            SenderRequest::Delete { .. } => "delete",
+            SenderRequest::Call { .. } => "call",
         }
     }
 
     fn repository(&self) -> &str {
         match self {
-            Request::Push { repository, .. }
-            | Request::Delete { repository, .. }
-            | Request::Call { repository, .. } => repository,
+            SenderRequest::Push { repository, .. }
+            | SenderRequest::Delete { repository, .. }
+            | SenderRequest::Call { repository, .. } => repository,
         }
     }
 }
@@ -125,89 +82,9 @@ impl Reply {
     }
 }
 
-/// What the check said.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Verdict {
-    Pass,
-    Refused,
-    /// It said neither, for this reason.
-    Failed(&'static str),
-}
-
-/// A JSON value in which no object holds a key twice.
-struct Once(Value);
-
-impl<'de> Deserialize<'de> for Once {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Once, D::Error> {
-        struct Read;
-        impl<'de> Visitor<'de> for Read {
-            type Value = Once;
-
-            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str("a JSON value with no key twice")
-            }
-            fn visit_bool<E>(self, value: bool) -> Result<Once, E> {
-                Ok(Once(value.into()))
-            }
-            fn visit_i64<E>(self, value: i64) -> Result<Once, E> {
-                Ok(Once(value.into()))
-            }
-            fn visit_u64<E>(self, value: u64) -> Result<Once, E> {
-                Ok(Once(value.into()))
-            }
-            fn visit_f64<E>(self, value: f64) -> Result<Once, E> {
-                Ok(Once(value.into()))
-            }
-            fn visit_str<E>(self, value: &str) -> Result<Once, E> {
-                Ok(Once(value.into()))
-            }
-            fn visit_unit<E>(self) -> Result<Once, E> {
-                Ok(Once(Value::Null))
-            }
-            fn visit_seq<A: SeqAccess<'de>>(self, mut list: A) -> Result<Once, A::Error> {
-                let mut values = Vec::new();
-                while let Some(Once(value)) = list.next_element()? {
-                    values.push(value);
-                }
-                Ok(Once(values.into()))
-            }
-            fn visit_map<A: MapAccess<'de>>(self, mut entries: A) -> Result<Once, A::Error> {
-                let mut object = Map::new();
-                while let Some((key, Once(value))) = entries.next_entry::<String, Once>()? {
-                    if object.insert(key, value).is_some() {
-                        return Err(de::Error::custom("a key twice"));
-                    }
-                }
-                Ok(Once(object.into()))
-            }
-        }
-        deserializer.deserialize_any(Read)
-    }
-}
-
-/// `value`, an object with exactly `keys`.
-fn object<'a>(value: &'a Value, keys: &[&str], part: &str) -> Result<&'a Value, String> {
-    let holds = value.as_object().is_some_and(|object| {
-        object.len() == keys.len() && keys.iter().all(|key| object.contains_key(*key))
-    });
-    if holds {
-        Ok(value)
-    } else {
-        Err(format!("{part} does not hold exactly its keys"))
-    }
-}
-
-fn text(value: &Value, part: &str) -> Result<String, String> {
-    value
-        .as_str()
-        .map(String::from)
-        .ok_or_else(|| format!("{part} is no string"))
-}
-
-fn sha(value: &Value, part: &str) -> Result<String, String> {
-    let sha = text(value, part)?;
-    if is_full_sha(&sha) {
-        Ok(sha)
+fn sha(sha: &str, part: &str) -> Result<(), String> {
+    if is_full_sha(sha) {
+        Ok(())
     } else {
         Err(format!("{part} is no full commit SHA"))
     }
@@ -217,18 +94,16 @@ const NO_TAG: &str = "the sender pushes and deletes no tag";
 
 /// The ref a push or a deletion writes: a full name, and no tag's, since the
 /// check's design sends none.
-fn reference(value: &Value) -> Result<String, String> {
-    let r = text(value, "the ref")?;
-    check_ref(&r).map_err(|_| "the ref is not a ref's full name")?;
+fn reference(r: &str) -> Result<(), String> {
+    check_ref(r).map_err(|_| "the ref is not a ref's full name")?;
     if r.split('/').nth(1) == Some("tags") {
         return Err(NO_TAG.into());
     }
-    Ok(r)
+    Ok(())
 }
 
 /// `<owner>/<name>`, as GitHub allows them.
-fn repository(value: &Value) -> Result<String, String> {
-    let named = text(value, "the repository")?;
+fn repository(named: &str) -> Result<(), String> {
     let part = |part: &str| {
         !["", ".", ".."].contains(&part)
             && part
@@ -239,71 +114,33 @@ fn repository(value: &Value) -> Result<String, String> {
         .split_once('/')
         .is_some_and(|(owner, name)| part(owner) && part(name))
     {
-        Ok(named)
+        Ok(())
     } else {
         Err("the repository is not <owner>/<name>".into())
     }
 }
 
-/// The request `line` holds. No error quotes it.
-pub fn parse(line: &str) -> Result<Request, String> {
-    let Once(request) = serde_json::from_str(line)
-        .map_err(|_| "the request is not one JSON value with no key twice")?;
-    let named: Vec<&str> = ["push", "delete", "call"]
-        .into_iter()
-        .filter(|operation| request.get(operation).is_some())
-        .collect();
-    let [operation] = named[..] else {
-        return Err("the request names no operation, or more than one".into());
-    };
-    object(&request, &["repository", operation], "the request")?;
-    let repository = repository(&request["repository"])?;
-    let body = &request[operation];
-    Ok(match operation {
-        "push" => {
-            let push = object(body, &["ref", "new", "lease"], "the push")?;
-            let lease = match &push["lease"] {
-                Value::Null => None,
-                Value::String(lease) if lease.is_empty() => Some(None),
-                lease => Some(Some(sha(lease, "the lease")?)),
-            };
-            Request::Push {
-                repository,
-                r: reference(&push["ref"])?,
-                new: sha(&push["new"], "new")?,
-                lease,
+/// The request `line` holds, its repository, ref and commits as they must be.
+/// No error quotes it.
+fn parse(line: &str) -> Result<SenderRequest, String> {
+    let request: SenderRequest =
+        serde_json::from_str(line).map_err(|_| "the request is none the sender takes")?;
+    repository(request.repository())?;
+    match &request {
+        SenderRequest::Push { r, new, lease, .. } => {
+            reference(r)?;
+            sha(new, "new")?;
+            if let Lease::Held(held) = lease {
+                sha(held, "the lease")?;
             }
         }
-        "delete" => {
-            let delete = object(body, &["ref", "lease"], "the deletion")?;
-            Request::Delete {
-                repository,
-                r: reference(&delete["ref"])?,
-                lease: sha(&delete["lease"], "the lease")?,
-            }
+        SenderRequest::Delete { r, lease, .. } => {
+            reference(r)?;
+            sha(lease, "the lease")?;
         }
-        _ => {
-            let call = object(body, &["method", "path", "fields"], "the call")?;
-            let fields = call["fields"]
-                .as_array()
-                .ok_or("the fields are no list")?
-                .iter()
-                .map(|field| match field.as_array().map(Vec::as_slice) {
-                    Some([name, value]) => Ok((
-                        text(name, "a field's name")?,
-                        text(value, "a field's value")?,
-                    )),
-                    _ => Err("a field is not a name and a value".to_string()),
-                })
-                .collect::<Result<_, String>>()?;
-            Request::Call {
-                repository,
-                method: text(&call["method"], "the method")?,
-                path: text(&call["path"], "the path")?,
-                fields,
-            }
-        }
-    })
+        SenderRequest::Call { .. } => {}
+    }
+    Ok(request)
 }
 
 /// The row of a call in the table, or an error outside it, which names the
@@ -359,25 +196,6 @@ pub fn row(
 
 fn check_file(home: &Path, id: u64) -> PathBuf {
     home.join(format!("checks/{id}/check"))
-}
-
-/// Run `<home>/checks/<id>/check` with `mode` as its arguments.
-pub fn check(
-    home: &Path,
-    id: u64,
-    mode: &[&str],
-    input: &[u8],
-    env: &HashMap<OsString, OsString>,
-    timeout: Duration,
-) -> Verdict {
-    let args: Vec<OsString> = mode.iter().map(OsString::from).collect();
-    let program = check_file(home, id);
-    match process::run_silent(program.as_os_str(), &args, home, env, input, timeout) {
-        Ok(0) => Verdict::Pass,
-        Ok(1) => Verdict::Refused,
-        Ok(_) => Verdict::Failed("it exited with neither 0 nor 1"),
-        Err(why) => Verdict::Failed(why),
-    }
 }
 
 /// The variable by which the sender's own account would take a place from its
@@ -490,8 +308,33 @@ impl Sender {
         env
     }
 
-    /// Ask the check about one ref's change in `mirror`: nothing where it
-    /// passes, the answer where it does not.
+    /// Run `<home>/checks/<id>/check` with `mode` as its arguments and ask it
+    /// about `part`: nothing where it passes, the answer where it refuses.
+    fn check(
+        &self,
+        id: u64,
+        mode: &[&str],
+        input: &[u8],
+        env: &HashMap<OsString, OsString>,
+        part: &str,
+    ) -> Result<Option<Reply>, String> {
+        let args: Vec<OsString> = mode.iter().map(OsString::from).collect();
+        let program = check_file(&self.home, id);
+        let program = program.as_os_str();
+        let why = match process::run_silent(program, &args, &self.home, env, input, self.timeout) {
+            Ok(0) => return Ok(None),
+            Ok(1) => {
+                let refused = format!("the project's check refused {part}");
+                return Ok(Some(Reply::Refused(refused)));
+            }
+            Ok(_) => "it exited with neither 0 nor 1",
+            Err(why) => why,
+        };
+        Err(format!("the project's check failed on {part}: {why}"))
+    }
+
+    /// Ask the check about one ref's change in `mirror`, as [`Sender::check`]
+    /// does.
     fn check_update(
         &self,
         mirror: &Mirror,
@@ -515,20 +358,7 @@ impl Sender {
         }
         let [old, new, r] = update;
         let line = format!("{old} {new} {r}\n");
-        match check(
-            &self.home,
-            id,
-            &["push"],
-            line.as_bytes(),
-            &env,
-            self.timeout,
-        ) {
-            Verdict::Pass => Ok(None),
-            Verdict::Refused => Ok(Some(Reply::Refused(format!(
-                "the project's check refused {part}"
-            )))),
-            Verdict::Failed(why) => Err(format!("the project's check failed on {part}: {why}")),
-        }
+        self.check(id, &["push"], line.as_bytes(), &env, part)
     }
 
     /// Take the pack left of `input`, check the push in quarantine and send it
@@ -539,7 +369,7 @@ impl Sender {
         id: u64,
         r: &str,
         new: &str,
-        lease: Option<Option<&str>>,
+        lease: &Lease,
         input: &mut dyn BufRead,
     ) -> Result<Reply, String> {
         let mirror = Mirror::open(self, repository, id)?;
@@ -564,8 +394,11 @@ impl Sender {
             return Ok(refused);
         }
         self.same(repository, id)?;
-        let lease =
-            lease.map(|held| format!("--force-with-lease={r}:{}", held.unwrap_or_default()));
+        let lease = match lease {
+            Lease::None => None,
+            Lease::Absent => Some(format!("--force-with-lease={r}:")),
+            Lease::Held(held) => Some(format!("--force-with-lease={r}:{held}")),
+        };
         let update = format!("{new}:{r}");
         let mut args = vec!["push"];
         args.extend(lease.as_deref());
@@ -602,16 +435,8 @@ impl Sender {
         let env = self.check_env(repository, id);
         for (name, value) in fields {
             let mode = ["text", name];
-            match check(&self.home, id, &mode, value.as_bytes(), &env, self.timeout) {
-                Verdict::Pass => {}
-                Verdict::Refused => {
-                    return Ok(Reply::Refused(format!(
-                        "the project's check refused {name}"
-                    )));
-                }
-                Verdict::Failed(why) => {
-                    return Err(format!("the project's check failed on {name}: {why}"));
-                }
+            if let Some(refused) = self.check(id, &mode, value.as_bytes(), &env, name)? {
+                return Ok(refused);
             }
         }
         self.same(repository, id)?;
@@ -834,22 +659,19 @@ fn take(
         ));
     }
     match &request {
-        Request::Call {
+        SenderRequest::Call {
             repository,
             method,
             path,
             fields,
         } => sender.call(repository, id, method, path, fields),
-        Request::Push {
+        SenderRequest::Push {
             repository,
             r,
             new,
             lease,
-        } => {
-            let lease = lease.as_ref().map(Option::as_deref);
-            sender.push(repository, id, r, new, lease, input)
-        }
-        Request::Delete {
+        } => sender.push(repository, id, r, new, lease, input),
+        SenderRequest::Delete {
             repository,
             r,
             lease,

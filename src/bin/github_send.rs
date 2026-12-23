@@ -1,7 +1,5 @@
-//! `weforge-github-send`: the factory's sender. It runs once for each
-//! connection to its socket, which is its standard input and output, takes
-//! one request, runs the project's check on what it was handed and then sends
-//! that itself, or nothing.
+//! `weforge-github-send`: the factory's sender, run once for each connection
+//! to its socket, which is its standard input and output.
 
 use std::io::{self, Write};
 use std::process::ExitCode;

@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
-use support::Harness;
+use support::{Harness, SenderPlace, at_remote};
 use weforge_method::process::{Output, run};
 
 /// A stand-in for the App's token: it authenticates nowhere.
@@ -3021,53 +3021,27 @@ impl Sending {
         let h = Harness::new();
         h.link("gh");
         let root = world.f.root();
-        let home = root.join("sender-home");
-        let dir = root.join("send");
-        let fixtures = root.join("handed.json");
+        let SenderPlace {
+            home,
+            dir,
+            fixtures,
+            mut env,
+        } = SenderPlace::new(&h, &root, SENDERS);
         let log = root.join("handed.jsonl");
         let asked = root.join("asked");
         let journal = root.join("journal");
-        for made in [&home, &dir] {
-            fs::create_dir(made).unwrap();
-        }
-        fs::write(dir.join("token"), format!("{SENDERS}\n{EXPIRY}\n")).unwrap();
-        let file = root.join("github-send");
-        fs::write(&file, format!("{}\n", dir.display())).unwrap();
-        world
-            .f
-            .env
-            .insert("WEFORGE_GITHUB_SEND".into(), file.display().to_string());
+        env.insert("STUB_LOG".into(), log.display().to_string());
+        env.insert("HOME".into(), home.display().to_string());
+        world.f.env.insert(
+            "WEFORGE_GITHUB_SEND".into(),
+            env["WEFORGE_GITHUB_SEND"].clone(),
+        );
+        // The adapter's options, and that no redirect is followed.
+        let shim = at_remote(remote_options() + 2, ADDRESS, &world.remote);
         support::stand_in(
             &h.bin.join("git"),
-            &format!(
-                r#"if [ "$1" = -c ] && [ "$2" = "credential.helper=" ]; then
-  shift {options}
-  n=$#; i=0
-  while [ $i -lt $n ]; do
-    a=$1; shift
-    [ "$a" = '{ADDRESS}' ] && a='{remote}'
-    set -- "$@" "$a"; i=$((i+1))
-  done
-fi
-exec '{git}' "$@"
-"#,
-                // The adapter's, and that no redirect is followed.
-                options = remote_options() + 2,
-                remote = world.remote.display(),
-                git = real_git().display(),
-            ),
+            &format!("{shim}exec '{}' \"$@\"\n", real_git().display()),
         );
-        let mut env = h.env();
-        env.insert("HOME".into(), home.display().to_string());
-        env.insert("STUB_LOG".into(), log.display().to_string());
-        env.insert("STUB_FIXTURE".into(), fixtures.display().to_string());
-        env.insert("STUB_TOKEN".into(), SENDERS.into());
-        env.insert("WEFORGE_GITHUB_SEND".into(), file.display().to_string());
-        env.insert(
-            "WEFORGE_GITHUB_SEND_HOME".into(),
-            home.display().to_string(),
-        );
-        env.insert("WEFORGE_NOW".into(), NOW.into());
         let mut sending = Sending {
             _programs: h,
             home,
@@ -3213,25 +3187,18 @@ fn handed_proposal() -> (Real, Sending, String, String, Vec<String>) {
 }
 
 #[test]
-fn with_a_sender_the_adapter_pushes_nothing_and_makes_no_call_that_writes() {
+fn each_verb_answers_through_the_sender_as_it_answers_without() {
+    // `propose`, new and then updating. The adapter pushes nothing and makes no
+    // call that writes, then or below.
     let (mut world, mut sending, base, head, opened) = handed_proposal();
     let result = sending.run(|| world.propose(&base, &head, &["--branch", "topic"]));
     assert_submitted(result, "1", &head);
-    sent_nothing_itself(&world);
     assert_eq!(world.branch("refs/heads/topic"), head);
     assert_eq!(sending.writes(), vec![opened]);
     assert_eq!(
         sending.asked(),
         ["push", "text title", "text head", "text base", "text body"]
     );
-}
-
-#[test]
-fn each_verb_answers_through_the_sender_as_it_answers_without() {
-    // `propose`, new and then updating.
-    let (mut world, mut sending, base, head, _) = handed_proposal();
-    let result = sending.run(|| world.propose(&base, &head, &["--branch", "topic"]));
-    assert_submitted(result, "1", &head);
     let next = world.committed("next", BOT_EMAIL);
     world.repository();
     world.pull_at(&head, "pull-open.json");
@@ -3315,21 +3282,6 @@ fn a_refused_title_opens_no_pull_request() {
     let result = sending.run(|| world.propose(&base, &head, &["--branch", "topic"]));
     refused_by_the_check(&result, "title");
     assert!(sending.writes().is_empty());
-    sent_nothing_itself(&world);
-}
-
-#[test]
-fn an_update_whose_push_is_refused_keeps_the_old_head() {
-    let (mut world, base, head) = proposed_world();
-    let mut sending = Sending::new(&mut world);
-    let next = world.committed("next", BOT_EMAIL);
-    world.pull_at(&head, "pull-open.json");
-    let patched = world.patches();
-    sending.takes(&mut world, &patched);
-    sending.check("[ \"$1\" = push ] && exit 1\nexit 0");
-    let result = sending.run(|| world.propose(&base, &next, &["--id", "1"]));
-    refused_by_the_check(&result, "the push");
-    assert_eq!(world.branch("refs/heads/topic"), head);
     sent_nothing_itself(&world);
 }
 

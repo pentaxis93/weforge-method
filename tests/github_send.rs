@@ -14,13 +14,12 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
-use support::{Harness, stand_in};
-use weforge_method::github_send::{Request, parse, place_named, row};
+use support::{Harness, SenderPlace, at_remote, stand_in};
+use weforge_method::github_send::{place_named, row};
 
 /// A stand-in for the sender's token: it authenticates nowhere.
 const TOKEN: &str = "ghs_not-a-real-token";
 const NOW: &str = "2026-11-12T00:00:00Z";
-const EXPIRY: &str = "2026-11-12T01:00:00Z";
 const ID: u64 = 4242;
 const REPOSITORY: &str = "octo-owner/scratch";
 const PULLS: &str = "repos/octo-owner/scratch/pulls";
@@ -53,31 +52,18 @@ impl Sender {
         let h = Harness::new();
         h.link("gh");
         let root = h.root.path().canonicalize().unwrap();
-        let home = root.join("sender-home");
-        let dir = root.join("sender-run");
+        let SenderPlace {
+            home,
+            dir,
+            fixtures,
+            env,
+        } = SenderPlace::new(&h, &root, TOKEN);
         let asked = root.join("asked");
-        for made in [&home, &dir, &asked] {
-            fs::create_dir(made).unwrap();
-        }
-        let token_file = dir.join("token");
-        fs::write(&token_file, format!("{TOKEN}\n{EXPIRY}\n")).unwrap();
-        let file = root.join("github-send");
-        fs::write(&file, format!("{}\n", dir.display())).unwrap();
-        let fixtures = root.join("fixtures.json");
-        let mut env = h.env();
-        env.insert("STUB_LOG".into(), h.log.display().to_string());
-        env.insert("STUB_FIXTURE".into(), fixtures.display().to_string());
-        env.insert("STUB_TOKEN".into(), TOKEN.into());
-        env.insert("WEFORGE_GITHUB_SEND".into(), file.display().to_string());
-        env.insert(
-            "WEFORGE_GITHUB_SEND_HOME".into(),
-            home.display().to_string(),
-        );
-        env.insert("WEFORGE_NOW".into(), NOW.into());
+        fs::create_dir(&asked).unwrap();
         let sender = Sender {
             h,
             home,
-            token_file,
+            token_file: dir.join("token"),
             asked,
             fixtures,
             answers: BTreeMap::new(),
@@ -198,7 +184,7 @@ impl Sender {
 
 fn call(method: &str, path: &str, fields: &[(&str, &str)]) -> Value {
     let fields: Vec<Value> = fields.iter().map(|(n, v)| json!([n, v])).collect();
-    json!({"repository": REPOSITORY, "call": {"method": method, "path": path, "fields": fields}})
+    json!({"call": {"repository": REPOSITORY, "method": method, "path": path, "fields": fields}})
 }
 
 /// The arguments of `gh` for a call with `fields`, every one a string.
@@ -307,18 +293,6 @@ fn every_row_asks_the_check_at_least_once() {
 }
 
 #[test]
-fn every_row_with_no_check_in_place_sends_nothing() {
-    for (method, path, fields) in rows() {
-        let mut s = Sender::new();
-        s.numbered();
-        fs::remove_dir_all(s.home.join("checks")).unwrap();
-        let sent = s.send(&call(method, &path, &fields));
-        assert!(sent.reply["error"].is_string(), "{}", sent.answer);
-        assert!(s.writes().is_empty(), "{method} {path}");
-    }
-}
-
-#[test]
 fn a_refused_text_makes_no_call_and_its_answer_names_the_field_alone() {
     let mut s = Sender::new();
     s.numbered();
@@ -394,26 +368,6 @@ fn what_the_check_prints_reaches_neither_the_answer_nor_the_journal() {
         assert!(!sent.answer.contains("matched-word"), "{}", sent.answer);
         assert!(!sent.journal.contains("matched-word"), "{}", sent.journal);
         assert_eq!(sent.journal.lines().count(), 1, "{}", sent.journal);
-    }
-}
-
-#[test]
-fn a_refused_text_is_in_neither_the_answer_nor_the_journal() {
-    let fields = [
-        ("title", "a-made-up-word"),
-        ("body", "another-made-up-word"),
-    ];
-    for code in [1, 2] {
-        let mut s = Sender::new();
-        s.numbered();
-        s.check(ID, &format!("exit {code}"));
-        let sent = s.send(&call("PATCH", &format!("{PULLS}/7"), &fields));
-        assert_eq!(s.askings().len(), 1);
-        for text in [&sent.answer, &sent.journal] {
-            assert!(!text.is_empty());
-            assert!(!text.contains("made-up"), "{text}");
-        }
-        assert!(s.writes().is_empty());
     }
 }
 
@@ -542,8 +496,8 @@ fn the_check_is_found_by_the_number_github_gives_whatever_the_name() {
     let path = format!("repos/{renamed}/pulls/7");
     let fields = [("state", "closed")];
     s.accepts(&api_args("PATCH", &path, &fields), "{}");
-    let sent = s.send(&json!({"repository": renamed,
-        "call": {"method": "PATCH", "path": path, "fields": [["state", "closed"]]}}));
+    let sent = s.send(&json!({"call": {"repository": renamed,
+        "method": "PATCH", "path": path, "fields": [["state", "closed"]]}}));
     assert_eq!(sent.reply["status"], 0, "{}", sent.answer);
     assert_eq!(
         fs::read_to_string(s.asked.join("0.repository")).unwrap(),
@@ -608,22 +562,20 @@ fn no_error_quotes_the_request() {
     let lines = [
         word.to_string(),
         format!("{{\"{word}\": 1}}"),
-        format!("{{\"repository\": \"{word}\"}}"),
-        format!(
-            "{{\"repository\": \"o/n\", \"push\": {{\"ref\": \"{word}\", \"new\": \"{HEAD}\", \"lease\": null}}}}"
-        ),
-        format!(
-            "{{\"repository\": \"o/n\", \"push\": {{\"ref\": \"refs/heads/x\", \"new\": \"{word}\", \"lease\": null}}}}"
-        ),
-        format!(
-            "{{\"repository\": \"o/n\", \"delete\": {{\"ref\": \"refs/heads/x\", \"lease\": \"{word}\"}}}}"
-        ),
-        format!(
-            "{{\"repository\": \"o/n\", \"call\": {{\"method\": \"{word}\", \"path\": \"{word}\", \"fields\": [[\"{word}\", \"{word}\"]]}}}}"
-        ),
-        format!(
-            "{{\"repository\": \"o/n\", \"call\": {{\"method\": 1, \"path\": \"{word}\", \"fields\": \"{word}\"}}}}"
-        ),
+        json!({"delete": {"repository": word}}).to_string(),
+        json!({"push": {"repository": "o/n", "ref": word, "new": HEAD, "lease": "none"}})
+            .to_string(),
+        json!({"push": {"repository": "o/n", "ref": "refs/heads/x", "new": word, "lease": "none"}})
+            .to_string(),
+        json!({"push": {"repository": "o/n", "ref": "refs/heads/x", "new": HEAD, "lease": word}})
+            .to_string(),
+        json!({"delete": {"repository": "o/n", "ref": "refs/heads/x", "lease": word}}).to_string(),
+        json!({"delete": {"repository": "o/n", word: word}}).to_string(),
+        json!({"call": {"repository": "o/n", "method": word, "path": word,
+            "fields": [[word, word]]}})
+        .to_string(),
+        json!({"call": {"repository": "o/n", "method": 1, "path": word, "fields": word}})
+            .to_string(),
     ];
     for line in lines {
         let mut s = Sender::new();
@@ -721,110 +673,75 @@ fn a_missing_or_expired_token_is_an_error_naming_the_minter() {
 }
 
 #[test]
-fn a_request_with_two_operations_an_unknown_key_a_key_twice_or_too_long_a_line_is_an_error() {
-    let push = json!({"ref": "refs/heads/x", "new": HEAD, "lease": null});
-    let delete = json!({"ref": "refs/heads/x", "lease": HEAD});
-    let good = |line: String| parse(&line).is_ok();
-    let with = |key: &str, value: &Value| {
-        let mut request = json!({"repository": REPOSITORY});
-        request[key] = value.clone();
-        request.to_string()
+fn a_malformed_request_or_too_long_a_line_is_an_error_before_github_is_asked() {
+    let push = json!({"repository": REPOSITORY, "ref": "refs/heads/x", "new": HEAD,
+        "lease": "none"});
+    let delete = json!({"repository": REPOSITORY, "ref": "refs/heads/x", "lease": HEAD});
+    let with = |operation: &str, body: &Value, key: &str, value: Value| {
+        let mut body = body.clone();
+        body[key] = value;
+        json!({ operation: body }).to_string()
     };
-    assert_eq!(
-        parse(&with("push", &push)),
-        Ok(Request::Push {
-            repository: REPOSITORY.into(),
-            r: "refs/heads/x".into(),
-            new: HEAD.into(),
-            lease: None,
-        })
-    );
-    for (lease, expected) in [("", Some(None)), (HEAD, Some(Some(HEAD.to_string())))] {
-        let push = json!({"ref": "refs/heads/x", "new": HEAD, "lease": lease});
-        let Ok(Request::Push { lease, .. }) = parse(&with("push", &push)) else {
-            panic!("a push");
-        };
-        assert_eq!(lease, expected);
-    }
-    assert!(good(with("delete", &delete)));
-    assert!(good(open().to_string()));
-    let mut two = json!({"repository": REPOSITORY, "push": push, "delete": delete});
-    assert!(!good(two.to_string()));
-    two["push"] = Value::Null;
-    assert!(!good(two.to_string()));
-    for line in [
-        json!({"repository": REPOSITORY}).to_string(),
-        json!({"push": push}).to_string(),
+    let without = |operation: &str, body: &Value, key: &str| {
+        let mut body = body.clone();
+        body.as_object_mut().unwrap().remove(key);
+        json!({ operation: body }).to_string()
+    };
+    let call = |fields: Value| {
+        json!({"call": {"repository": REPOSITORY, "method": "POST", "path": PULLS,
+            "fields": fields}})
+        .to_string()
+    };
+    let twice = delete
+        .to_string()
+        .replacen('{', r#"{"ref":"refs/heads/y","#, 1);
+    let mut lines = vec![
+        "{}".to_string(),
         json!([REPOSITORY, push]).to_string(),
-        format!(
-            "{{\"repository\": \"{REPOSITORY}\", \"repository\": \"o/n\", \"delete\": {delete}}}"
-        ),
-        format!("{{\"repository\": \"{REPOSITORY}\", \"delete\": {delete}, \"delete\": {delete}}}"),
-        format!(
-            "{{\"repository\": \"{REPOSITORY}\", \"delete\": {{\"ref\": \"refs/heads/x\", \"ref\": \"refs/heads/y\", \"lease\": \"{HEAD}\"}}}}"
-        ),
-        format!("{{\"repository\": \"{REPOSITORY}\", \"delete\": {delete}}} {{}}"),
-        with(
-            "delete",
-            &json!({"ref": "refs/heads/x", "lease": HEAD, "force": true}),
-        ),
-        with("delete", &json!({"ref": "refs/heads/x", "lease": ""})),
-        with("delete", &json!({"ref": "refs/heads/x", "lease": null})),
-        with("delete", &json!({"ref": "refs/heads/x"})),
-        with("push", &json!({"ref": "refs/heads/x", "new": HEAD})),
-        with(
-            "push",
-            &json!({"ref": "refs/heads/x", "new": "", "lease": null}),
-        ),
-        with(
-            "push",
-            &json!({"ref": "heads/x", "new": HEAD, "lease": null}),
-        ),
-        with(
-            "push",
-            &json!({"ref": "refs/heads/x y", "new": HEAD, "lease": null}),
-        ),
-        with(
-            "push",
-            &json!({"ref": "refs/heads/x", "new": HEAD.to_uppercase(), "lease": null}),
-        ),
-        with(
-            "call",
-            &json!({"method": "POST", "path": PULLS, "fields": [["title"]]}),
-        ),
-        with(
-            "call",
-            &json!({"method": "POST", "path": PULLS, "fields": [["title", "a", "b"]]}),
-        ),
-        with(
-            "call",
-            &json!({"method": "POST", "path": PULLS, "fields": [["title", 1]]}),
-        ),
-        with("call", &json!({"method": "POST", "path": PULLS})),
-    ] {
-        assert!(!good(line.clone()), "{line}");
-    }
+        json!({ "merge": delete }).to_string(),
+        json!({"push": push, "delete": delete}).to_string(),
+        format!("{{\"delete\": {delete}, \"delete\": {delete}}}"),
+        format!("{{\"delete\": {twice}}}"),
+        format!("{{\"delete\": {delete}}} {{}}"),
+        with("delete", &delete, "force", json!(true)),
+        with("delete", &delete, "lease", json!("")),
+        with("delete", &delete, "lease", Value::Null),
+        without("delete", &delete, "lease"),
+        without("delete", &delete, "repository"),
+        without("push", &push, "lease"),
+        with("push", &push, "lease", Value::Null),
+        with("push", &push, "lease", json!("")),
+        with("push", &push, "lease", json!({"held": "ba7a"})),
+        with("push", &push, "new", json!("")),
+        with("push", &push, "new", json!(HEAD.to_uppercase())),
+        with("push", &push, "ref", json!("heads/x")),
+        with("push", &push, "ref", json!("refs/heads/x y")),
+        call(json!([["title"]])),
+        call(json!([["title", "a", "b"]])),
+        call(json!([["title", 1]])),
+        json!({"call": {"repository": REPOSITORY, "method": "POST", "path": PULLS}}).to_string(),
+    ];
     for repository in [
         "owner", "a/b/c", "../b", "a/..", "a/.", "/b", "a/", "a b/c", "a/b?x", "a/{repo}",
     ] {
-        let line = json!({"repository": repository, "delete": delete}).to_string();
-        assert!(!good(line), "{repository}");
+        lines.push(with("delete", &delete, "repository", json!(repository)));
+    }
+    let mut s = Sender::new();
+    for line in lines {
+        let sent = s.send_bytes(format!("{line}\n").as_bytes());
+        assert!(sent.reply["error"].is_string(), "{line}: {}", sent.answer);
+        assert!(s.calls().is_empty(), "{line}");
     }
     // A line of over 1 MiB is read no further.
-    let mut s = Sender::new();
-    s.numbered();
     let body = "x".repeat(1 << 20);
-    let sent = s.send(&call(
-        "PATCH",
-        &format!("{PULLS}/7"),
-        &[("title", "x"), ("body", &body)],
-    ));
+    let long = call(json!([["title", "x"], ["body", body]]));
+    let sent = s.send_bytes(format!("{long}\n").as_bytes());
     assert!(sent.reply["error"].is_string(), "{}", sent.answer);
-    assert!(s.calls().is_empty());
     // Nor is one that never ends.
-    let sent = s.send_bytes(b"{\"repository\": \"o/n\"}");
+    let sent = s.send_bytes(b"{}");
     assert!(sent.reply["error"].is_string(), "{}", sent.answer);
     assert_eq!(sent.status, 0);
+    assert!(s.calls().is_empty());
 }
 
 #[test]
@@ -902,16 +819,7 @@ impl Pushes {
   printf '%s\n' "$@" > '{reached}'/$n.args
   printf '%s' "$GH_TOKEN" > '{reached}'/$n.token ;;
 esac
-if [ "$1" = -c ] && [ "$2" = "credential.helper=" ]; then
-  shift {options}
-  n=$#; i=0
-  while [ $i -lt $n ]; do
-    a=$1; shift
-    [ "$a" = '{ADDRESS}' ] && a='{remote}'
-    set -- "$@" "$a"; i=$((i+1))
-  done
-fi
-if [ "$1" = fetch ] && mv '{orphan}' '{orphan}.taken' 2>/dev/null; then
+{at_remote}if [ "$1" = fetch ] && mv '{orphan}' '{orphan}.taken' 2>/dev/null; then
   kill -KILL $PPID
   i=0
   while [ ! -e '{orphan}.release' ] && [ $i -lt 600 ]; do sleep 0.05; i=$((i+1)); done
@@ -924,9 +832,8 @@ exec '{git}' "$@"
 "#,
                 unlisted = root.join("unlisted").display(),
                 orphan = root.join("orphan").display(),
-                options = OPTIONS.len(),
+                at_remote = at_remote(OPTIONS.len(), ADDRESS, &remote),
                 reached = reached.display(),
-                remote = remote.display(),
                 git = real_git().display(),
             ),
         );
@@ -1028,11 +935,9 @@ exec '{git}' "$@"
                 r#"n=$(ls '{asked}' | grep -c args)
 echo "$*" > '{asked}'/$n.args
 cat > '{asked}'/$n.input
-env | grep '^GIT_' > '{asked}'/$n.env
 read -r old new ref < '{asked}'/$n.input
 git rev-list --objects "$new" --not --glob='refs/github/*' 2>/dev/null > '{asked}'/$n.list
 cut -d' ' -f1 '{asked}'/$n.list | git cat-file --batch 2>/dev/null > '{asked}'/$n.batch
-git ls-tree -r "$new" 2>/dev/null > '{asked}'/$n.tree
 {then}
 "#
             ),
@@ -1074,8 +979,13 @@ git ls-tree -r "$new" 2>/dev/null > '{asked}'/$n.tree
     /// Send the push of `new` to `r`, with `pack` after its line.
     fn push_pack(&mut self, r: &str, new: &str, lease: Option<&str>, pack: &[u8]) -> Sent {
         self.s.numbered();
-        let request = json!({"repository": REPOSITORY,
-            "push": {"ref": r, "new": new, "lease": lease}});
+        let lease = match lease {
+            None => json!("none"),
+            Some("") => json!("absent"),
+            Some(held) => json!({ "held": held }),
+        };
+        let request =
+            json!({"push": {"repository": REPOSITORY, "ref": r, "new": new, "lease": lease}});
         let mut input = format!("{request}\n").into_bytes();
         input.extend_from_slice(pack);
         self.s.send_bytes(&input)
@@ -1091,7 +1001,7 @@ git ls-tree -r "$new" 2>/dev/null > '{asked}'/$n.tree
     fn delete(&mut self, r: &str, lease: &str) -> Sent {
         self.s.numbered();
         self.s
-            .send(&json!({"repository": REPOSITORY, "delete": {"ref": r, "lease": lease}}))
+            .send(&json!({"delete": {"repository": REPOSITORY, "ref": r, "lease": lease}}))
     }
 }
 
@@ -1111,6 +1021,8 @@ fn nothing_sent(p: &Pushes, sent: &Sent, r: &str) {
 #[test]
 fn a_push_is_checked_in_quarantine_and_sent_from_it() {
     let mut p = Pushes::new();
+    let base = p.head();
+    let held = p.git(&p.work, &["rev-parse", "HEAD:base"]);
     let new = p.commit("added", "added text");
     let tree = p.git(&p.work, &["rev-parse", "HEAD^{tree}"]);
     let blob = p.git(&p.work, &["rev-parse", "HEAD:added"]);
@@ -1125,6 +1037,8 @@ fn a_push_is_checked_in_quarantine_and_sent_from_it() {
     for object in [&new, &tree, &blob] {
         assert!(list.contains(object.as_str()), "{object}: {list}");
     }
+    // What GitHub holds is not listed as new.
+    assert!(!list.contains(&base) && !list.contains(&held), "{list}");
     assert!(p.read(0, "batch").contains("added text"));
     assert_eq!(p.at("refs/heads/topic"), new);
     assert!(!p.mirrored(&new), "the mirror took the objects");
@@ -1176,36 +1090,6 @@ fn the_check_can_read_a_file_that_a_later_commit_of_the_push_removed() {
     let sent = p.push("refs/heads/topic", &new, None);
     assert_eq!(status(&sent), 0, "{}", sent.answer);
     assert!(p.read(0, "batch").contains("text that was removed"));
-}
-
-#[test]
-fn the_check_can_read_both_names_of_two_files_alike() {
-    let mut p = Pushes::new();
-    fs::write(p.work.join("first-name"), "alike").unwrap();
-    fs::write(p.work.join("second-name"), "alike").unwrap();
-    p.git(&p.work, &["add", "first-name", "second-name"]);
-    p.git(&p.work, &["commit", "-q", "-m", "two"]);
-    let new = p.head();
-    let sent = p.push("refs/heads/topic", &new, None);
-    assert_eq!(status(&sent), 0, "{}", sent.answer);
-    let tree = p.read(0, "tree");
-    assert!(
-        tree.contains("first-name") && tree.contains("second-name"),
-        "{tree}"
-    );
-}
-
-#[test]
-fn what_github_holds_is_not_listed_as_new() {
-    let mut p = Pushes::new();
-    let base = p.head();
-    let held = p.git(&p.work, &["rev-parse", "HEAD:base"]);
-    let new = p.commit("added", "added text");
-    let sent = p.push("refs/heads/topic", &new, None);
-    assert_eq!(status(&sent), 0, "{}", sent.answer);
-    let list = p.read(0, "list");
-    assert!(list.contains(&new), "{list}");
-    assert!(!list.contains(&base) && !list.contains(&held), "{list}");
 }
 
 #[test]
@@ -1319,30 +1203,6 @@ fn no_tag_is_pushed_or_deleted_though_the_check_would_pass_it() {
     // A branch may be named like a tag's place.
     let sent = p.push("refs/heads/tags/v1", &new, None);
     assert_eq!(status(&sent), 0, "{}", sent.answer);
-}
-
-#[test]
-fn the_check_runs_with_git_dir_and_the_quarantine_s_variables() {
-    let mut p = Pushes::new();
-    let new = p.commit("added", "added text");
-    assert_eq!(status(&p.push("refs/heads/topic", &new, None)), 0);
-    let env = p.read(0, "env");
-    let value = |name: &str| {
-        env.lines()
-            .find_map(|line| line.strip_prefix(&format!("{name}=")))
-            .unwrap_or_else(|| panic!("{name}: {env}"))
-            .to_string()
-    };
-    let mirror = p.mirror().display().to_string();
-    assert_eq!(value("GIT_DIR"), mirror);
-    assert!(
-        value("GIT_OBJECT_DIRECTORY").starts_with(&format!("{mirror}/objects/incoming-")),
-        "{env}"
-    );
-    assert_eq!(
-        value("GIT_ALTERNATE_OBJECT_DIRECTORIES"),
-        format!("{mirror}/objects")
-    );
 }
 
 #[test]

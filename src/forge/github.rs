@@ -17,6 +17,7 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 
 use regex::Regex;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{
@@ -86,6 +87,42 @@ pub(crate) struct Update<'a> {
     /// The lease: none, on the ref's absence (`Some(None)`) or on the commit
     /// it holds.
     pub lease: Option<Option<&'a str>>,
+}
+
+/// What the sender is asked, one line of JSON: the adapter writes it and the
+/// sender reads it.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase", deny_unknown_fields)]
+pub(crate) enum SenderRequest {
+    Push {
+        repository: String,
+        #[serde(rename = "ref")]
+        r: String,
+        new: String,
+        lease: Lease,
+    },
+    Delete {
+        repository: String,
+        #[serde(rename = "ref")]
+        r: String,
+        lease: String,
+    },
+    Call {
+        repository: String,
+        method: String,
+        path: String,
+        fields: Vec<(String, String)>,
+    },
+}
+
+/// What a push to the sender is leased on: nothing, the ref's absence or the
+/// commit it holds.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Lease {
+    None,
+    Absent,
+    Held(String),
 }
 
 /// One field of a REST call: a string, or a boolean or number.
@@ -724,21 +761,36 @@ impl GitHub {
             return self.git_remote(&args);
         };
         let repository = format!("{}/{}", self.owner, self.name);
+        let r = update.r.to_string();
         let (request, new) = match update.new {
             Some(new) => {
                 // The object the name names, a tag's own where it is a tag, so
                 // that the sender refuses what is no commit.
                 let new = self.git(&["rev-parse", "--verify", "--end-of-options", new])?;
-                let lease = update.lease.map(Option::unwrap_or_default);
-                let push = json!({"ref": update.r, "new": new, "lease": lease});
-                (json!({"repository": repository, "push": push}), Some(new))
+                let lease = match update.lease {
+                    None => Lease::None,
+                    Some(None) => Lease::Absent,
+                    Some(Some(held)) => Lease::Held(held.into()),
+                };
+                let push = SenderRequest::Push {
+                    repository,
+                    r,
+                    new: new.clone(),
+                    lease,
+                };
+                (push, Some(new))
             }
             None => {
                 let Some(Some(lease)) = update.lease else {
                     return failed("a deletion takes the commit it deletes");
                 };
-                let delete = json!({"ref": update.r, "lease": lease});
-                (json!({"repository": repository, "delete": delete}), None)
+                let lease = lease.into();
+                let delete = SenderRequest::Delete {
+                    repository,
+                    r,
+                    lease,
+                };
+                (delete, None)
             }
         };
         let output = self.hand(&socket, &request, new.as_deref())?;
@@ -755,34 +807,34 @@ impl GitHub {
     /// Hand the sender a call that writes.
     fn hand_call(&self, socket: &Path, request: &Request) -> Result<Output> {
         // The sender's table has strings alone.
-        let fields: Vec<[&str; 2]> = request
+        let fields = request
             .fields
             .iter()
             .map(|field| match field {
-                Field::Str(name, value) | Field::Raw(name, value) => [name.as_str(), value],
+                Field::Str(name, value) | Field::Raw(name, value) => (name.clone(), value.clone()),
             })
             .collect();
-        let call = json!({"method": request.method, "path": request.path, "fields": fields});
-        let repository = format!("{}/{}", self.owner, self.name);
-        self.hand(
-            socket,
-            &json!({"repository": repository, "call": call}),
-            None,
-        )
+        let call = SenderRequest::Call {
+            repository: format!("{}/{}", self.owner, self.name),
+            method: request.method.into(),
+            path: request.path.clone(),
+            fields,
+        };
+        self.hand(socket, &call, None)
     }
 
     /// Send the sender one request, after its line the pack of the history of
     /// `pack` where one is given, and give what the program that sent gave. A
     /// refusal of the project's check is `outbound-check`; the sender's own
     /// error is one here too, unless the installation lacks the repository.
-    fn hand(&self, socket: &Path, request: &Value, pack: Option<&str>) -> Result<Output> {
+    fn hand(&self, socket: &Path, request: &SenderRequest, pack: Option<&str>) -> Result<Output> {
         let at = socket.display();
         let mut stream = UnixStream::connect(socket).map_err(|error| {
             ForgeError::Failed(format!("the sender at {at} cannot be reached: {error}"))
         })?;
         // A sender that answers before it has read everything closes its end,
         // and the write fails: its answer is what says why.
-        let written = stream.write_all(format!("{request}\n").as_bytes());
+        let written = stream.write_all(format!("{}\n", json!(request)).as_bytes());
         let mut packed = Ok(());
         if let (Ok(()), Some(new)) = (written, pack) {
             let args = ["pack-objects", "--revs", "--stdout", "-q"].map(OsString::from);

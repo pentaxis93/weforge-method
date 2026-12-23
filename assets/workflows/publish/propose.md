@@ -182,6 +182,31 @@ rig's repository, delivery worktree, new base and tested commit for `open-pr`.
 Proposing alone is not terminal publication: only the merged check can certify
 `gc.build.publish_status=published` and `gc.build.publish_action=push_pr`.
 
+## Record the build's review on the proposal
+
+The proposal is what its owner reads before merging, so in every city it
+carries the factory's review itself, and not only a description of it. Where the
+city's factory does not merge, the merged check ends the build only at a
+proposal that carries it. Record it after each `propose`, new or with `--id`:
+
+1. Write the review's summary into a body file: the review section of the
+   checked evidence file at `weforge.publish.evidence_path`, saying who reviewed
+   the build and with what result, with no planning-store identifier.
+2. Read `weforge-forge state <id>` and require its `head` to be the tested
+   commit. Fingerprint the change over the `base..head` it reports, as `ship`
+   does, so that a later reader computes the same value:
+   `git diff -U0 --no-color --no-ext-diff <base> <head> | grep -v -e '^@@' -e '^index ' | sha256sum | cut -c1-64`,
+   run in the delivery worktree.
+3. Run `weforge-forge review <id> --head <tested commit> --verdict accept
+   --fingerprint <fingerprint> --body-file <summary-file>` with the delivery
+   worktree as `--repo`.
+
+Where a known proposal is reused with no `propose` call, a review written before
+may already be there, and a review cannot be changed once written: run
+`weforge-forge reviews <id>` first, and record one only where no review that
+counts accepts the tested commit. A refusal or an error of `review` or
+`reviews` parks this step, as a refused `propose` does.
+
 ## Every refusal or error parks this step
 
 On any refusal or error above, record `gc.build.publish_status=parked`,

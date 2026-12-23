@@ -156,6 +156,47 @@ fn the_formula_keeps_upstreams_step_ids_and_vars() {
 }
 
 #[test]
+fn the_publish_formula_keeps_its_steps_and_checks() {
+    let data: Table = fs::read_to_string(root().join("formulas/publish.toml"))
+        .unwrap()
+        .parse()
+        .unwrap();
+    let steps = data["steps"].as_array().unwrap();
+    let [push, open] = [&steps[2], &steps[3]];
+    assert_eq!(push["id"].as_str(), Some("push"));
+    assert!(push.get("check").is_none());
+    assert_eq!(open["id"].as_str(), Some("open-pr"));
+    assert_eq!(open["check"]["max_attempts"].as_integer(), Some(1));
+    assert_eq!(
+        open["check"]["check"]["path"].as_str(),
+        Some("../assets/scripts/checks/merged.sh")
+    );
+    // A prompt past Gas City's inline limit is read from its file, so that a
+    // step already slung reads the pack's text as it stands.
+    for step in steps {
+        assert!(step.get("description").is_none(), "{step}");
+        assert!(step.get("description_file").is_some(), "{step}");
+    }
+}
+
+#[test]
+fn the_pointer_prompts_are_the_pack_s() {
+    // Asset layering: the pack's file at upstream's path is the one read.
+    for base in ["build-base", "build-from-review-base"] {
+        let path = root()
+            .join("assets/workflows")
+            .join(base)
+            .join("publish.md");
+        assert!(path.is_file(), "{}", path.display());
+        assert!(
+            prompt(&format!("{base}/publish.md")).contains("gc weforge-method close build"),
+            "{base}"
+        );
+    }
+    assert!(root().join("commands/close/run.sh").is_file());
+}
+
+#[test]
 fn the_evidence_step_sits_between_preflight_and_push_behind_its_check() {
     let data: Table = fs::read_to_string(root().join("formulas/publish.toml"))
         .unwrap()
@@ -585,7 +626,6 @@ fn a_failed_or_unmerged_publish_closes_the_pointers_step_failed() {
             "passed over a failed drain",
             "an exec gate that failed after the merge prompt completed",
             "Close this step with `gc.outcome=fail`",
-            "Never close this step with `gc.outcome=pass` unless a confirmed merge is recorded",
             "use the handler below without launching the helper",
         ] {
             assert!(text.contains(rule), "{relative}: {rule}");
@@ -606,7 +646,6 @@ fn a_parked_helper_is_no_outcome_to_the_pointer() {
             "`gc.build.publish_status=parked` and `gc.build.publish_action=failed`",
             "a park is neither success nor failure here",
             "Keep this step open while the helper root is open, through any park",
-            "On helper failure, its root closed without a confirmed merge",
             "a helper whose root closed failed",
             "A parked helper, its root open, has no outcome yet and never takes this handler",
         ] {
@@ -667,7 +706,6 @@ fn a_disabled_publication_over_a_passing_build_closes_passing() {
     for relative in ["build-base/publish.md", "build-from-review-base/publish.md"] {
         let text = prompt(relative);
         for rule in [
-            "of a required or attempted publication that is not a confirmed merge",
             "a slug or handoff that cannot be established",
             "or both actions were disabled and finalize recorded a passing build",
         ] {

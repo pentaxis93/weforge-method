@@ -61,12 +61,18 @@ still open: call it again, through any park, however long it takes. Exit 2
 means the root could not be read, which is no outcome of the helper: find
 why, and call it again once the root reads.
 
-Only after helper success and a passing merge check, copy
-`weforge.forge.propose.id`, `weforge.forge.propose.revision`, and
-`weforge.forge.merge.merged_commit` to the build root and this step. Record
+A helper that succeeds ended in one of two ways, and `gc.build.publish_reason`
+on its root says which: `merged`, the factory merged the proposal; or
+`proposed`, the city's factory does not merge and the reviewed proposal waits
+for its owner. Both are success. Only after helper success and a passing merge
+check, copy `weforge.forge.propose.id` and `weforge.forge.propose.revision` to
+the build root and this step, and, where the helper merged,
+`weforge.forge.merge.merged_commit`. Record
 `gc.build.publish_status=published`, `gc.build.publish_action=push_pr`,
-`gc.build.push_status=pushed`, `gc.build.pr_status=merged`,
-`gc.build.publish_reason=merged`, `gc.build.publish_remote_status`,
+`gc.build.push_status=pushed`,
+`gc.build.pr_status=<merged, or opened where the proposal waits>`,
+`gc.build.publish_reason=<merged or proposed, as the helper root records>`,
+`gc.build.publish_remote_status`,
 `gc.build.publish_recorded_at=<UTC timestamp>`, and
 `gc.build.publish_artifact_path=<publish result artifact path>` in both places.
 
@@ -76,9 +82,12 @@ record its standard output on the build root as `weforge.close.output` and its
 exit status as `weforge.close.status`. A close that fails or exits nonzero is
 recorded the same way and never changes this step's passing close. Run the close once: a
 recorded `weforge.close.status` means it ran, and this step never runs the close
-again.
+again. For a helper that ended at `proposed` the command closes nothing: it
+writes the wait's record on the part and prints `waits:`, and this step closes
+passing as it does after a merge.
 
-On helper failure, its root closed without a confirmed merge, copy its
+On helper failure, its root closed with neither a confirmed merge nor a passing
+end at `proposed`, copy its
 refusal or error and use the handler below, which
 also covers an exec gate that failed after the merge prompt completed. Never
 run or relaunch the merge. Close only after the action or blocked reason and
@@ -87,7 +96,7 @@ all outputs are recorded in both places.
 ## Every failure closes this step failed
 
 Use this handler for every outcome of a required or attempted publication that
-is not a confirmed merge: a blocked, failed, or repairable continuation, with
+is neither a confirmed merge nor a proposal that waits for its owner: a blocked, failed, or repairable continuation, with
 publication enabled or not; a continuation that passed over a failed drain; a
 slug or handoff that cannot be established; a helper whose root closed failed;
 and an exec gate that failed after the merge prompt completed. A passing build
@@ -118,7 +127,7 @@ metadata, so this step must carry the failure.
    `weforge.forge.merge.refusal_mail_sent=true` on the helper root when one
    exists.
 3. Close this step with `gc.outcome=fail`, after the records above. Never close
-   this step with `gc.outcome=pass` unless a confirmed merge is recorded in
-   both places, or both actions were disabled and finalize recorded a passing
+   this step with `gc.outcome=pass` unless a confirmed merge, or the helper's
+   end at `proposed`, is recorded in both places, or both actions were disabled and finalize recorded a passing
    build with every drain passed, whose explicit no-op is the passing close.
    Leave a failed merge parked; never run or relaunch it.

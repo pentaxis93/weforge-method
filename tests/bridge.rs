@@ -825,9 +825,7 @@ impl Bridge {
     /// city's `sync.remote` then holds.
     fn made_hub(&self) -> (PathBuf, String) {
         let path = self.city.display().to_string();
-        let hub = self
-            .hubs
-            .join(format!("weforge-city-{}.git", fnv1a(&path)));
+        let hub = self.hubs.join(format!("weforge-city-{}.git", fnv1a(&path)));
         let remote = format!("git+file://{}", hub.display());
         (hub, remote)
     }

@@ -399,8 +399,8 @@ since a hand's prompt does not hold it; the charge, the hand's notes and its
 closing mail name changes by slug and strategy hooks by name, and hold
 nothing of the tool, no word of its content and no identifier of its own;
 on the hand's closing mail, record what it served with `gc weforge-method
-strategy served <key>...`, with no `--through`, and unset the charge's two
-keys on the standing bead. Give the tool changes by slug and strategy hooks
+strategy served <key>...`, with no `--through`, and close the hand with `gc
+weforge-method close hand`, which returns the standing bead open. Give the tool changes by slug and strategy hooks
 by name, never a key or a store ID.
 The city never waits for the tool: if it cannot be reached, open the change
 from what the operator said, record nothing as served, say once in the
@@ -417,7 +417,7 @@ once in the table, in the spec's order); `the_section_runs_the_command_at_every_
 (`strategy owed`, `strategy start`, `strategy served`, `--through`);
 `the_section_serves_change_opened_in_both_states`;
 `the_section_lets_a_hand_read_it_with_gc_prime_mayor`;
-`a_hand_s_serving_is_recorded_and_its_charge_unset`;
+`a_hand_s_serving_is_recorded_and_the_hand_closed`;
 `the_tool_is_given_slugs_and_hook_names_never_a_store_id`;
 `the_city_never_waits_for_the_tool`;
 `nothing_the_tool_holds_is_copied_into_the_city_s_scope`;
@@ -1100,7 +1100,7 @@ Taken:
    normalised lexically, under `<city>/factory/` (Decisions "The doctor
    check"; Task 1.5's test of a linked factory).
 5. A hand charged with a serving had no path: the Mayor records the hand's
-   serving with `served <key>...` and no `--through` and unsets the charge,
+   serving with `served <key>...` and no `--through` and closes the hand,
    and a mail from a hand charged on the standing bead is not listed
    (Decisions "The strategy hooks' records"; Task 1.1).
 6. Nothing kept store IDs out of the tool: the section says to give the

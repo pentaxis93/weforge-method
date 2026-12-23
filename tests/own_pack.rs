@@ -3,7 +3,7 @@
 //! own, so nothing here asserts them: the tests read the names it shares with
 //! the factory and what it must never hold.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -57,20 +57,114 @@ fn definitions() -> BTreeMap<String, String> {
     found
 }
 
-/// The strategy hooks, as the Mayor's fragment holds their table.
-fn hooks() -> Vec<String> {
-    let fragment = read("template-fragments/weforge-method-mayor.template.md");
-    let (_, section) = fragment
-        .split_once("### The operator's strategy tool")
-        .expect("the fragment's section");
-    let section = section.split("\n### ").next().unwrap();
-    let row = Regex::new(r"(?m)^\| `([a-z-]+)` \|").unwrap();
-    let hooks: Vec<String> = row
-        .captures_iter(section)
+/// The text of `path` from `heading` to the next heading of its level or above.
+fn section(path: &str, heading: &str) -> String {
+    let text = read(path);
+    let (_, after) = text
+        .split_once(&format!("\n{heading}\n"))
+        .unwrap_or_else(|| panic!("{path}: no {heading:?}"));
+    let level = heading.split(' ').next().unwrap().len();
+    let next = Regex::new(&format!(r"(?m)^#{{1,{level}}} ")).unwrap();
+    let end = next.find(after).map_or(after.len(), |found| found.start());
+    after[..end].to_owned()
+}
+
+/// The names each table row or list item of `text` opens with, as `opening`
+/// captures them.
+fn listed(text: &str, opening: &str) -> Vec<String> {
+    let found: Vec<String> = Regex::new(opening)
+        .unwrap()
+        .captures_iter(text)
         .map(|captured| captured[1].to_owned())
         .collect();
-    assert!(!hooks.is_empty(), "the fragment's table names no hook");
-    hooks
+    assert!(!found.is_empty(), "nothing listed: {text}");
+    found
+}
+
+const ROW: &str = r"(?m)^\| `([a-z-]+)` \|";
+
+/// The strategy hooks, as the Mayor's fragment holds their table.
+fn hooks() -> Vec<String> {
+    let fragment = "template-fragments/weforge-method-mayor.template.md";
+    listed(&section(fragment, "### The operator's strategy tool"), ROW)
+}
+
+const README_SECTION: &str = "## A person's own pack";
+
+/// The templates the factory's prompts offer a person's pack: every name they
+/// call for, those a city's facts and its methodology fill aside.
+fn offered() -> BTreeSet<String> {
+    let call = Regex::new(r#"templateFirst \. "([a-z-]+)""#).unwrap();
+    let mut prompts = vec!["template-fragments/weforge-method-mayor.template.md".to_owned()];
+    for agent in fs::read_dir(Path::new(ROOT).join("agents")).unwrap() {
+        let name = agent.unwrap().file_name().into_string().unwrap();
+        prompts.push(format!("agents/{name}/prompt.template.md"));
+    }
+    prompts
+        .iter()
+        .flat_map(|prompt| {
+            call.captures_iter(&read(prompt))
+                .map(|captured| captured[1].to_owned())
+                .collect::<Vec<_>>()
+        })
+        .filter(|name| !["city-facts", "weforge-methodology"].contains(&name.as_str()))
+        .collect()
+}
+
+#[test]
+fn the_readme_states_every_template_and_every_hook() {
+    let readme = section("README.md", README_SECTION);
+    let (templates, hooked) = readme
+        .split_once("\n### The strategy hooks\n")
+        .expect("the hooks' heading");
+    assert_eq!(
+        listed(templates, ROW).into_iter().collect::<BTreeSet<_>>(),
+        offered()
+    );
+    assert_eq!(listed(hooked, ROW), hooks());
+    let help = section("commands/strategy/help.md", "## What is owed");
+    assert_eq!(listed(&help, r"(?m)^- `([a-z-]+)`[:,]"), hooks());
+}
+
+#[test]
+fn the_readme_s_way_to_enable_a_pack_is_the_factory_s() {
+    let readme = section("README.md", README_SECTION);
+    // The import it shows is by an absolute path.
+    let block = Regex::new(r"(?ms)^ *```toml\n(.*?)^ *```").unwrap();
+    let table: toml::Table = block.captures(&readme).expect("a TOML block")[1]
+        .parse()
+        .unwrap();
+    let imports = table["imports"].as_table().unwrap();
+    assert_eq!(imports.len(), 1);
+    for import in imports.values() {
+        let source = import["source"].as_str().unwrap();
+        assert!(Path::new(source).is_absolute(), "{source}");
+    }
+    // It copies the example from where the installed factory holds it.
+    assert!(readme.contains(&format!("factory/packs/weforge-method/{EXAMPLE} ")));
+    // The check and the command it names are the pack's.
+    assert!(readme.contains("`weforge-method:mayor-prompt`"));
+    assert!(Path::new(ROOT).join("doctor/mayor-prompt/run.sh").is_file());
+    assert!(readme.contains("`gc weforge-method strategy start`"));
+    assert!(Path::new(ROOT).join("commands/strategy/run.sh").is_file());
+}
+
+#[test]
+fn the_template_s_comment_names_the_readme_s_section() {
+    let template = read("factory/template/pack.toml");
+    let comment: String = template
+        .lines()
+        .filter_map(|line| line.strip_prefix("# "))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let title = README_SECTION.strip_prefix("## ").unwrap();
+    assert!(comment.contains(&format!("\"{title}\"")), "{comment}");
+    section("README.md", README_SECTION);
+}
+
+#[test]
+fn the_readme_s_section_names_no_tool_host_or_person() {
+    assert_names_nothing_of_one_installation("README.md", &section("README.md", README_SECTION));
 }
 
 #[test]

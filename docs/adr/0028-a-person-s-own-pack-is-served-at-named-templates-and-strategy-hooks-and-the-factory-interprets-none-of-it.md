@@ -116,6 +116,12 @@ gains a doctor check that renders the prompt as a start would and fails on
 either. It warns when a pack other than the factory's defines a template
 name of the factory's.
 
+An import whose directory is absent stops the city's configuration from
+loading before the pack's check can run; Gas City's own check of the
+configuration reports it, and the README tells an owner to remove the import
+before moving or removing their pack. The program is `weforge-own-pack` and the
+doctor check `mayor-prompt`.
+
 A strategy tool lags the city until the Mayor's next seam, and a change to a
 pack's charter or entry reaches the Mayor at its next start.
 

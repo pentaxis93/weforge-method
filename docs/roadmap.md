@@ -33,6 +33,12 @@ through merge and delivery.
 
 ## Current capabilities
 
+- A person's own pack: a city's owner imports a pack of their own, whose
+  charter opens the Mayor's prompt and whose strategy tool the Mayor serves at
+  seven strategy hooks from the stores, with `gc weforge-method strategy`, the
+  doctor check `mayor-prompt` and an example to copy
+  ([README](../README.md#a-persons-own-pack),
+  [ADR 0028](adr/0028-a-person-s-own-pack-is-served-at-named-templates-and-strategy-hooks-and-the-factory-interprets-none-of-it.md)).
 - A GitHub adapter of the forge contract, built and not yet proven against
   GitHub: a project that names GitHub is proposed, checked, waited for and
   merged as a pull request by the factory's own App, registered with

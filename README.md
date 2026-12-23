@@ -114,6 +114,99 @@ about what a city holds that an update of the factory cannot reach:
 Adapting the factory to a second city still takes manual work. We have
 tested it only in ours.
 
+## A person's own pack
+
+You can give the factory two things of your own: what you want its sessions to
+know from you, and the tool in which you keep what you make of the work. Both go
+in a pack of your own, an ordinary Gas City pack that your city imports beside
+the factory's. A pack may take any of these templates and leave the rest, and
+each renders nothing where no pack defines it. A city with no such pack is whole.
+
+| Template | What it holds | Where it is rendered |
+| --- | --- | --- |
+| `mayor-charter` | Your own words to the Mayor | First in the Mayor's prompt |
+| `strategy-tool` | What your strategy tool is, how it is reached and where its instructions are | In the Mayor's section on your tool, and in the liaison's prompt |
+| `liaison-charter` | Your own words to the liaison, the session you talk with | First in the liaison's prompt |
+| `hand-design-research` | What a hand, a session for one piece of work, consults when it designs | At the end of every hand's charge |
+
+### The strategy hooks
+
+With `strategy-tool` defined, the Mayor serves your tool at each of these
+times, from what the city's stores recorded:
+
+| Strategy hook | What happened in the city |
+| --- | --- |
+| `change-opened` | The Mayor made a change's epic and its phase beads |
+| `spec-approved` | A brainstorm ended at its approved spec |
+| `plan-approved` | A plan was approved and its parts' beads made |
+| `decision` | A call was made that binds later work |
+| `course-changed` | Something the plans did not foresee stopped, reordered, deferred or dropped a change |
+| `change-closed` | A change was closed against its completion condition |
+| `position` | A line moved from one stage of the pipeline to another |
+
+Your tool's own instructions say what is done at each, and the factory
+interprets none of them. Where they say nothing of a strategy hook, there is
+nothing to do. The city never waits for your tool: what cannot be served stays
+owed.
+
+### Make one and enable it
+
+1. From your city's directory, copy the example, a charter of one line and a
+   strategy tool that is one Markdown file, to a directory of your own:
+
+   ```sh
+   cp -rL --no-preserve=mode factory/packs/weforge-method/assets/own-pack /srv/my-pack
+   ```
+
+   The city's account must be able to read the directory, and to write in it
+   where your tool is a file the Mayor keeps.
+
+2. Edit the copy. Put your words in the charter, and say in the entry what your
+   tool is; the example's `strategy.md` says how that file is kept. Delete a
+   template you do not want.
+
+3. Import it in the city's own `pack.toml`, by its absolute path:
+
+   ```toml
+   [imports.my-pack]
+   source = "/srv/my-pack"
+   ```
+
+4. Run `gc doctor`.
+
+The import is yours: no upgrade rewrites it, and removing it turns the pack
+off. The Mayor reads it, and every later change to the pack, at its next start.
+It begins the record of what your tool has been served with
+`gc weforge-method strategy start`.
+
+### What can go wrong
+
+- **A directory that is not there stops the whole city from loading.** Remove
+  the import before you move or remove your pack. Gas City's own `gc doctor`
+  reports the failed load.
+- **A path other than an absolute one does not travel.** `~` is not expanded,
+  and a relative path does not resolve in a copy of the city.
+- **A name of the factory's replaces or is replaced.** Choose a binding other
+  than `core`, `bd`, `gc`, `superpowers`, `weforge-method` and
+  `weforge-superpowers`, and template names of your own beside the four above.
+- **A template that fails.** Run `gc doctor` after changing your pack. Its
+  check `weforge-method:mayor-prompt` renders the Mayor's prompt as a start
+  would. It fails on a template that does not parse, which Gas City would
+  otherwise drop without a sign, and on a render that fails, after which the
+  Mayor would start on the prompt's unrendered text. It warns where your pack
+  and a factory pack define one name. It renders the Mayor's prompt alone, so
+  after changing `liaison-charter` or `hand-design-research`, render that
+  prompt with `gc prime --strict liaison` or
+  `gc prime --strict <rig>/weforge-method.hand` and read its standard error.
+
+The template names, the place each is rendered and the strategy hooks' names
+and meanings are the factory's public interface: a released name keeps its
+meaning, a new strategy hook is a minor version, and renaming or removing a
+name is a major version
+([ADR 0028](docs/adr/0028-a-person-s-own-pack-is-served-at-named-templates-and-strategy-hooks-and-the-factory-interprets-none-of-it.md)).
+Anything else your pack carries, such as agents, formulas or orders, is yours
+to keep working across upgrades.
+
 ## Planned
 
 The [installation design](docs/superpowers/specs/2026-12-04-light-install-design.md)

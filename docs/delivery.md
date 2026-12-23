@@ -35,6 +35,12 @@ and the head under `src/`, `Cargo.toml`, `Cargo.lock`, `flake.nix`,
 `flake.lock`, `nix/` and `rust-toolchain.toml`, the constant `PROGRAM_PATHS` in
 `src/pin.rs`. A build that prints no commit differs.
 
+What the pack holds for a [person's own pack](../README.md#a-persons-own-pack),
+the Mayor's section on the strategy tool, the doctor check `mayor-prompt` and
+the example under `assets/own-pack/`, reaches a city with the pack, and a Mayor
+reads it at its next start. An owner's own pack, imported by a path, needs no
+delivery: a change to it reaches the Mayor at its next start.
+
 ## Starting Wheel entries
 
 After the Wheel's entry routine and craft are on canonical main,

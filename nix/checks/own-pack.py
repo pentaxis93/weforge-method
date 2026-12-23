@@ -118,6 +118,9 @@ def checks():
     code, printed = doctor()
     if code != 0:
         fail(f"with the example the doctor check exits {code}: {printed}")
+    liaison = run("gc", "--city", str(CITY), "prime", "--strict", "liaison")
+    if "template" in liaison.stderr or entry not in liaison.stdout:
+        fail(f"the liaison's prompt does not hold the entry:\n{liaison.stderr}")
 
     # Each faulty pack, in the example's place: the check's first line names the
     # failure.
@@ -131,6 +134,15 @@ def checks():
         first = (printed.splitlines() or [""])[0]
         if code != wanted or not first.startswith(named):
             fail(f"{name}: the doctor check exits {code}, wanted {wanted}: {printed}")
+    # An import whose directory is absent stops the city's load, before the
+    # doctor check can render anything.
+    imported(CITY / "absent")
+    done = run("gc", "--city", str(CITY), "prime", "--strict", "mayor", ok=False)
+    if done.returncode == 0:
+        fail("gc prime loads a city whose import's directory is absent")
+    code, printed = doctor()
+    if code != 2:
+        fail(f"with an absent import the doctor check exits {code}: {printed}")
     pack.write_text(made)
     print("own-pack: ok")
 

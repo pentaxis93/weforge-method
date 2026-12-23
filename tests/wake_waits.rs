@@ -260,7 +260,7 @@ fn a_merge_that_leaves_the_part_open_mails_unsettled_and_marks_merged() {
 }
 
 #[test]
-fn a_failed_close_is_retried_and_not_mailed_unsettled() {
+fn a_failed_close_is_mailed_once_and_retried() {
     let p = Patrol::new();
     p.built(&[]);
     p.state("merged");
@@ -269,15 +269,6 @@ fn a_failed_close_is_retried_and_not_mailed_unsettled() {
         "recorded: part wm-part weforge.close.merged_commit\n",
         1,
     );
-    // Twice it is retried with nothing said; the third failure is mailed.
-    for _ in 0..2 {
-        let calls = p.run(0);
-        assert!(calls.iter().any(|call| call.starts_with("close ")));
-        assert!(
-            mails(&calls).is_empty() && writes(&calls).is_empty(),
-            "{calls:?}"
-        );
-    }
     let calls = p.run(0);
     mailed(&calls, "Close failed at an owner's merge");
     at(&calls, "--set-metadata weforge.wait.reported=close-failed@");
@@ -286,38 +277,17 @@ fn a_failed_close_is_retried_and_not_mailed_unsettled() {
             .iter()
             .any(|call| call.contains("weforge.wait.merged"))
     );
-}
-
-#[test]
-fn a_close_that_succeeds_starts_the_count_again() {
-    let p = Patrol::new();
-    p.built(&[]);
-    p.state("merged");
-    p.close("open", "", 1);
-    p.run(0);
-    p.run(0);
-    p.close("open", "", 0);
-    p.run(0);
-    p.close("open", "", 1);
-    assert!(mails(&p.run(0)).is_empty());
-}
-
-#[test]
-fn a_close_that_keeps_failing_is_mailed_once() {
-    let p = Patrol::new();
+    // The record holds the case: the close runs again, and no one is told.
     let held = reported("close-failed");
     p.built(&[("weforge.wait.reported", &held)]);
-    p.state("merged");
     p.close("open", "", 1);
     p.file("after", fs::read_to_string(p.d.join("part")).unwrap());
-    for _ in 0..3 {
-        let calls = p.run(0);
-        assert!(calls.iter().any(|call| call.starts_with("close ")));
-        assert!(
-            mails(&calls).is_empty() && writes(&calls).is_empty(),
-            "{calls:?}"
-        );
-    }
+    let calls = p.run(0);
+    assert!(calls.iter().any(|call| call.starts_with("close ")));
+    assert!(
+        mails(&calls).is_empty() && writes(&calls).is_empty(),
+        "{calls:?}"
+    );
 }
 
 #[test]
@@ -476,7 +446,7 @@ fn the_least_recently_read_goes_first_and_the_limit_stops_the_run() {
             .unwrap();
         assert!(output.status.success(), "{output:?}");
         let kept: Value = serde_json::from_slice(&fs::read(&state).unwrap()).unwrap();
-        kept["read"].as_object().unwrap().keys().cloned().collect()
+        kept.as_object().unwrap().keys().cloned().collect()
     };
     assert_eq!(read(), ["wm-part"]);
     assert_eq!(read(), ["wm-part", "wm-second"]);
@@ -502,8 +472,7 @@ fn no_mail_carries_a_store_id() {
         p.state(status);
         p.owner(merge);
         p.close("open", "", 1);
-        // A failed close is mailed at its third run.
-        let calls: Vec<String> = (0..3).flat_map(|_| p.run(0)).collect();
+        let calls = p.run(0);
         let mail = mails(&calls)[0];
         assert!(!mail.contains("wm-"), "{mail}");
         assert!(
@@ -824,10 +793,8 @@ fn a_part_closed_by_hand_is_not_taken_for_the_close_s_verdict() {
     // The part reads closed, and the close fails before it says so.
     p.close("closed", "", 1);
     let calls = p.run(0);
-    assert!(
-        mails(&calls).is_empty() && writes(&calls).is_empty(),
-        "{calls:?}"
-    );
+    mailed(&calls, "Close failed at an owner's merge");
+    assert!(!calls.iter().any(|call| call.contains("--unset-metadata")));
 }
 
 #[test]

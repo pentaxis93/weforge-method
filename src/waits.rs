@@ -6,13 +6,12 @@
 //! proposal's state, what its owner, or another who counts, has written there
 //! and the record has not taken notice of is mailed, and then recorded; none
 //! of its text is. A proposal the patrol cannot read, an owner who cannot
-//! merge, an owner's word it cannot read and a close that fails at three runs
-//! in a row are each mailed once, for as long as the case holds.
+//! merge, an owner's word it cannot read and a close that fails are each
+//! mailed once, for as long as the case holds.
 //! The mail always goes out before the write that would stop it, so that a run
 //! cut short is repeated by the next. Outside the record the patrol keeps only
-//! when each wait was last read, which orders the reading, and how many runs
-//! in a row a close has failed; a lost file costs the order and delays that
-//! mail.
+//! when each wait was last read, which orders the reading; a lost file costs
+//! the order.
 //!
 //! Exit 0 done; 1 something failed, after every other wait was read; 2 no city.
 
@@ -22,7 +21,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::clock::Utc;
@@ -49,21 +47,9 @@ const LIMIT: &str = "WEFORGE_WAKE_WAITS_SECONDS";
 const STATE: &str = "wake-waits.json";
 /// What a mail calls a feature whose slug cannot be read.
 const UNNAMED: &str = "an unnamed feature";
-/// How many runs in a row a close fails before it is mailed.
-const FAILED_RUNS: u32 = 3;
 /// The mail of a build's merge that closed its part.
 const MERGED: &str = "Merged by its owner";
 const MERGED_AND_CLOSED: &str = "Its owner merged it, and the part is closed. Close what the merge completes and sling what is next.";
-
-/// What the patrol keeps outside the records, each by the wait's bead.
-#[derive(Default, Serialize, Deserialize)]
-#[serde(default)]
-struct Kept {
-    /// When the wait was last read.
-    read: BTreeMap<String, String>,
-    /// The runs in a row at which its close has failed.
-    failed: BTreeMap<String, u32>,
-}
 
 /// One wait as the stores list it.
 pub(crate) struct Waiting {
@@ -211,7 +197,8 @@ impl Patrol<'_> {
             return Ok(true);
         };
         let path = dir.join(STATE);
-        let mut kept: Kept = fs::read(&path)
+        // When each wait was last read, by its bead.
+        let mut read: BTreeMap<String, String> = fs::read(&path)
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default();
@@ -225,17 +212,16 @@ impl Patrol<'_> {
         let mut whole = skipped.is_empty();
         if whole {
             let listed = |id: &String| waits.iter().any(|wait| &wait.id == id);
-            kept.read.retain(|id, _| listed(id));
-            kept.failed.retain(|id, _| listed(id));
+            read.retain(|id, _| listed(id));
         }
-        waits.sort_by(|a, b| (kept.read.get(&a.id), &a.id).cmp(&(kept.read.get(&b.id), &b.id)));
+        waits.sort_by(|a, b| (read.get(&a.id), &a.id).cmp(&(read.get(&b.id), &b.id)));
         let mut owners = HashMap::new();
         for waiting in &waits {
             if !self.has(READ_ROOM) {
                 println!("stopped: limit; the waits not reached are read first next run");
                 break;
             }
-            match self.turn(waiting, &rigs, &mut owners, &mut kept.failed) {
+            match self.turn(waiting, &rigs, &mut owners) {
                 Ok(Turn::Later) => continue,
                 Ok(Turn::Read) => println!("read: {}", waiting.id),
                 Err(reason) => {
@@ -244,11 +230,11 @@ impl Patrol<'_> {
                 }
             }
             let now = Utc::now(self.wake.env).map_err(|_| "cannot read the current UTC time")?;
-            kept.read.insert(waiting.id.clone(), now.to_string());
+            read.insert(waiting.id.clone(), now.to_string());
             let staged = path.with_extension("json.tmp");
             fs::write(
                 &staged,
-                serde_json::to_vec(&kept).expect("the state serializes"),
+                serde_json::to_vec(&read).expect("the state serializes"),
             )
             .and_then(|()| fs::rename(&staged, &path))
             .map_err(|error| format!("cannot save the patrol's state: {error}"))?;
@@ -269,7 +255,6 @@ impl Patrol<'_> {
         waiting: &Waiting,
         rigs: &Value,
         owners: &mut HashMap<String, Owner>,
-        failed: &mut BTreeMap<String, u32>,
     ) -> Result<Turn, String> {
         let record = Record::read(&waiting.bead);
         let Some(proposal) = record.proposal.clone() else {
@@ -282,7 +267,6 @@ impl Patrol<'_> {
             proposal: &proposal,
             record: &record,
             reported: record.reported.clone(),
-            failed,
         };
         let repository = record.repository.as_deref().and_then(|path| path.to_str());
         let state = repository
@@ -443,7 +427,6 @@ struct At<'a> {
     record: &'a Record,
     /// The cases reported, as this run has left them.
     reported: Vec<String>,
-    failed: &'a mut BTreeMap<String, u32>,
 }
 
 impl At<'_> {
@@ -674,24 +657,18 @@ impl At<'_> {
         };
         if says("closed", "") || says("gone", "") {
             println!("closed: {}", waiting.id);
-            self.failed.remove(&waiting.id);
             let part = patrol.wake.show(&waiting.id, self.rigs)?;
             return Ok(Verdict::Closed(part, commit.to_string()));
         }
         if let Some(reason) = failure {
             println!("failed: close of {}: {reason}", waiting.id);
-            let runs = self.failed.entry(waiting.id.clone()).or_default();
-            *runs = runs.saturating_add(1);
-            if *runs >= FAILED_RUNS {
-                self.report(
-                    "close-failed",
-                    "Close failed at an owner's merge",
-                    "Its owner merged it, and gc weforge-method close build has failed at three runs in a row. The patrol runs it again every run; read why on the wake-waits order's output.",
-                )?;
-            }
+            self.report(
+                "close-failed",
+                "Close failed at an owner's merge",
+                "Its owner merged it, and gc weforge-method close build failed. The patrol runs it again every run; read why on the wake-waits order's output.",
+            )?;
             return Ok(Verdict::Waits);
         }
-        self.failed.remove(&waiting.id);
         self.clear("close-failed")?;
         // The close's words for a part it leaves to a round.
         let rest = " weforge.close.merged_commit";

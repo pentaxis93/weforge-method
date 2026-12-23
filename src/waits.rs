@@ -397,7 +397,7 @@ impl Patrol<'_> {
     }
 }
 
-/// The change's slug: the build's where a build made the proposal. A root that
+/// The feature's slug: the build's where a build made the proposal. A root that
 /// cannot be read costs a mail its name, never the mail.
 pub(crate) fn slug_of(wake: &Wake, record: &Record, bead: &Value, rigs: &Value) -> String {
     let built = match &record.build {

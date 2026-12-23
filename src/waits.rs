@@ -562,7 +562,7 @@ impl At<'_> {
             return Ok(false);
         }
         // Read the record again: the Mayor may have answered since the listing.
-        let held = Record::read(&self.patrol.wake.show(&self.waiting.id, self.rigs)?).read;
+        let held = self.read_now()?;
         entries.retain(|(key, _)| !held.contains(key));
         if entries.is_empty() {
             return Ok(false);
@@ -584,8 +584,17 @@ impl At<'_> {
                 keys.join(" ")
             ),
         )?;
+        // And once more, under the lock `answer` takes: the mail took time.
+        let _lock = wait::lock_read(self.patrol.wake.city)?;
+        let held = self.read_now()?;
         self.update(&[(wait::READ, wait::with_members(&held, &keys))], &[])?;
         Ok(true)
+    }
+
+    /// The entries the record holds as read, as its store has them now.
+    fn read_now(&self) -> Result<Vec<String>, String> {
+        let bead = self.patrol.wake.show(&self.waiting.id, self.rigs)?;
+        Ok(Record::read(&bead).read)
     }
 
     /// Forget a case that no longer holds, so that its return is mailed.

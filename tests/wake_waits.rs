@@ -56,6 +56,7 @@ case "$3" in
   state) [ -f '{dir}/state' ] || exit 1; cat '{dir}/state' ;;
   default-branch) cat '{dir}/owner' ;;
   comments) [ -f '{dir}/comments' ] || exit 1; cat '{dir}/comments' ;;
+  comment) echo '{{"id":"c-9"}}' ;;
 esac
 "#
         );
@@ -838,6 +839,56 @@ fn no_mail_carries_an_entry_s_text() {
         assert!(!mails(&calls).is_empty(), "{calls:?}");
         for mail in mails(&calls) {
             assert!(!mail.contains(TEXT) && !mail.contains("wm-"), "{mail}");
+        }
+    }
+}
+
+#[test]
+fn an_answer_written_while_the_patrol_records_is_kept() {
+    // The Mayor answers `a` while the patrol mails `b`, or while it writes
+    // that `b` is read.
+    for stalls_at in ["mail send", " update wm-part "] {
+        let p = open_with(&[owners("b")]);
+        let dir = p.d.display();
+        // The part as its store holds it, with what was last written as read;
+        // the first call that matches `stall` takes its time.
+        let held = part("wm-part", "open", &[("weforge.wait.read", "READ")]);
+        p.file("held", json!([held]).to_string());
+        let gc = p.h.bin.join("gc");
+        let script = fs::read_to_string(support::stand_in_script(&gc)).unwrap();
+        stand_in(
+            &gc,
+            &format!(
+                r#"if [ -f '{dir}/stall' ]; then
+  case "$*" in *"$(cat '{dir}/stall')"*) rm '{dir}/stall'; : >'{dir}/stalled'; sleep 3 ;; esac
+fi
+case "$*" in *" update wm-part "*)
+  for arg; do case "$arg" in weforge.wait.read=*) sed "s|READ|${{arg#*=}}|" '{dir}/held' >'{dir}/part' ;; esac; done ;;
+esac
+{script}"#
+            ),
+        );
+        p.file("stall", stalls_at);
+        p.file("body", "Done.\n");
+        let mut patrol = p.command().spawn().unwrap();
+        while !p.d.join("stalled").exists() {
+            assert!(patrol.try_wait().unwrap().is_none(), "{stalls_at}");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let mut answer = Command::new(env!("CARGO_BIN_EXE_weforge-wait"));
+        answer
+            .args(["answer", "wm-part", "--body-file"])
+            .arg(p.d.join("body"))
+            .args(["--entries", &key("a")])
+            .env_clear()
+            .envs(p.h.env())
+            .env("GC_CITY", &p.city);
+        assert!(answer.status().unwrap().success(), "{stalls_at}");
+        assert!(patrol.wait().unwrap().success(), "{stalls_at}");
+
+        let held = fs::read_to_string(p.d.join("part")).unwrap();
+        for id in ["a", "b"] {
+            assert!(held.contains(&key(id)), "{stalls_at}: {held}");
         }
     }
 }

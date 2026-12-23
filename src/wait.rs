@@ -40,6 +40,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::ffi::{OsStr, OsString};
 use std::fmt;
+use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -49,8 +50,9 @@ use crate::clock::Utc;
 use crate::close::{Env, argv, call, find_city, git, meta, say, text};
 use crate::forge::project::{self, Forge};
 use crate::hand::Stop;
+use crate::state;
 use crate::waits::{Listing, listed, owner};
-use crate::wake::Wake;
+use crate::wake::{Wake, lock};
 use crate::workflow::{self, StoreRead, rig_of};
 
 pub const PROPOSAL: &str = "weforge.wait.proposal";
@@ -486,6 +488,18 @@ pub fn update_args(bead: &str, set: &[(&str, String)], unset: &[&str]) -> Vec<Os
         args.push((*key).into());
     }
     args
+}
+
+/// How long a run waits for the other's read and write of the entries read.
+const READ_WAIT: Duration = Duration::from_secs(60);
+
+/// The lock under which `answer` and the patrol each read [`READ`] and write it
+/// whole, so that neither drops what the other added.
+pub(crate) fn lock_read(city: &Path) -> Result<File, String> {
+    let dir = state::city_dir(city);
+    fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
+    lock(&dir.join("wait-read.lock"), READ_WAIT)?
+        .ok_or_else(|| "the lock on the entries read stayed held".into())
 }
 
 /// What `record` was asked for.
@@ -992,6 +1006,7 @@ impl<'a> Scopes<'a> {
     /// Add the entries an answer covered to what `bead`'s record has read, and
     /// forget an earlier answer that could not be written.
     fn answered(&mut self, bead: &str, entries: &[String]) -> Result<(), Stop> {
+        let _lock = lock_read(&self.city).map_err(Stop::Failed)?;
         // Read again: the patrol may have recorded entries since.
         let held = self.reread(bead)?;
         let read = with_members(&Record::read(&held).read, entries);

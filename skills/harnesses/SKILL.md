@@ -75,7 +75,8 @@ through the paid Gemini API, `gemini-api.md`.
   file is the copy again, byte for byte; where anything else differs, someone
   else has changed the file meanwhile, so it takes out its own change alone and
   says so to whoever gave the word.
-- Run a review in the harness's read-only mode, from the checkout under review.
+- Run a review in the harness's read-only mode, from the checkout under review,
+  except the elegance gate's on code, which writes in a worktree of its own.
   A review is by a model of another family than its author's, and counts as
   that family's only where the run's own record shows the model that ran, not
   the model requested. The review's report names the model its record shows.

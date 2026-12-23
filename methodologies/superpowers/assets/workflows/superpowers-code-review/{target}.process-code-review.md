@@ -26,32 +26,34 @@ as coverage statuses. Include `rationale: <why this id is not covered>` on
 every non-`covered` coverage row. The Markdown coverage table remains ID/status
 only; the rationale belongs in YAML front matter.
 
-Keep each attempt's summary. A later attempt of this loop writes its summary to
-the same path, while this attempt's hash may already stand in a later review or
-the final report, and publish verifies every hash the trail cites against bytes
-it can read. So write the same bytes also to
-`<artifact_root>/review-fix-summary.attempt-<attempt>.md`, where `<attempt>` is
-this lane's `gc.attempt`, 1 where it has none. Never change or remove another
-attempt's copy. The paths this lane records in metadata stay the summary's own,
-never the copy's.
+Keep each attempt's summary, since publish verifies every hash the trail cites
+against bytes it can read: write the same bytes also to
+`<artifact_root>/review-fix-summary.attempt-<attempt>.md`, where
+`<attempt>` is this lane's `gc.attempt`, 1 where it has none. Never change or
+remove another attempt's copy. The paths this lane records in metadata stay the
+summary's own, never the copy's.
 
 If both review lanes approve, perform a no-op pass, update workflow root
 metadata with `gc.build.code_review_status=approved`, and close with
 `code_review.verdict=done`.
 
 If either review lane returns `iterate`, process its required findings and
-write the repair evidence. Take the elegance gate's smaller form first, by
-cherry-picking its commit. You do not overrule it: where you hold that a cut
-would hurt money, private data or an act that cannot be undone, park, as this
-prompt's end says, with `elegance-gate` for the class and both reasons. Commit
-the repairs before closing, in the worktree
+write the repair evidence. Commit the repairs before closing, in the worktree
 of the convoy's last item that holds every file they change: in a convoy
 whose items stack, the last item, its `work_dir` on its source anchor. Commit
 on that worktree's HEAD, with a subject naming what the commit repairs and
 no store ID, and name the commit in the review-fix summary. Publish proposes
-the last item's head and nothing else, so an uncommitted repair never
-reaches the proposal, and a repair committed in an earlier item's worktree
-breaks the stack of the items after it. Even when the repair and focused tests pass, update
+the last item's head and nothing else.
+
+Where the implementation review names a smaller form's commit, cherry-pick it
+in that worktree before any other repair, list in the summary what it took out,
+and drop a finding on what is gone. You do not overrule it: where you hold that
+a cut would hurt money, private data or an act that cannot be undone, and no
+comment on the claimed bead gives the Mayor's decision, write both reasons in
+one and park as this prompt's end says, with `elegance-gate` in place of its
+six classes.
+
+Even when the repair and focused tests pass, update
 workflow root metadata with `gc.build.code_review_status=draft` and close with
 `code_review.verdict=iterate`: the next attempt must independently re-review
 the repaired implementation. This lane must not self-approve its own remediation.

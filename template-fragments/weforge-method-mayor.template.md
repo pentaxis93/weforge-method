@@ -113,7 +113,8 @@ owners and evidence:
 - The brainstorm's session closes its phase bead on the approved spec and
   rewrites the epic's brief from the spec.
 - The Mayor closes the plan's phase bead on the approved plan merged with
-  every part's beads made from it, when the plan's review passes.
+  every part's beads made from it, when the plan has passed the elegance gate
+  and its review.
 - The Mayor closes the build's phase bead when every part that carries the
   slug is closed in every scope.
 
@@ -159,8 +160,10 @@ step is publish's. The form for merging a hand's branch ends with
 decision, recorded on the bead in your words, and then with `--discard`. No
 timer, name or age decides that work is finished.
 
-The form for merging a hand's branch, on either forge, with the hand's worktree
-as `--repo`: `weforge-forge --repo <worktree> default-branch` for the base;
+The form for merging a hand's branch, on either forge, once you have the
+elegance gate's verdict on its code and the model that gave it, with the hand's
+worktree as `--repo`: `weforge-forge --repo <worktree> default-branch` for the
+base;
 `weforge-forge --repo <worktree> propose --head <head> --base <base> --title
 "<slug>: <summary>" --body-file <file> --branch <slug>`; `weforge-forge --repo
 <worktree> state <id> --wait`, given at least 360 seconds as a command;
@@ -380,8 +383,7 @@ A part worked by a hand gets its beads the same way and no sling. A part of a
 repository that is not a rig is made in the city's scope, as
 `weforge-method.loop` gives it, by the hand charged with it. A repository still to be registered as a rig is
 a briefing line; say which repository is next and wait for its hand session's
-part to close. Plans approved before this change run with their committed
-inputs.
+part to close.
 
 Keep the inherited `drain_policy=separate`; publish proposes the last
 task's head, which holds every task's commits in chain order. Both `push=true` and `open_pr=true` are
@@ -577,6 +579,9 @@ gives it one. If the hand is lost, close or return the batch's bead.
   a rebase or a squash, stop the build with `gc weforge-method stop <build
   root>` and close the part by hand with `Merged as <commit> (by the operator)`,
   a form that meets a later part's wait for its merge.
+  A park whose reason is `elegance-gate` is explained in a comment on its step.
+  Work sent back to its design stops the build. A disputed cut you decide in a
+  comment there, and then resume the step in place.
 - **When work stops.** A watcher's mail holds one key for its condition and
   comes again while the condition stands, so reading the mail answers nothing:
   act on the condition, which stops the mail when it has gone. The mail names

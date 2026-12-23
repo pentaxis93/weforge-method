@@ -134,13 +134,11 @@ be filed, the route, and what is not this design's. Say which open questions
 you judge to be the operator's.
 
 State what must be true as outcomes, and name no shape: no mechanism,
-component, or structure that would bring an outcome about. A designer builds
-out the shape it is handed, so a shape the brief names is never weighed
-against a smaller one. Where a shape is itself decided, give it as that
-decision, with its source. Carry each of the operator's decisions as an
-understanding of its reason, not as an authority to obey: a designer that
-holds a decision's words without their reason restates them to suit its
-design, and drifts from what was decided.
+component, or structure that would bring an outcome about. Where a shape is
+itself decided, give it as that decision, with its source. Carry each of the
+operator's decisions as an understanding of its reason, not as an authority to
+obey: a designer that holds a decision's words without their reason restates
+them to suit its design, and drifts from what was decided.
 
 **The sources** are what the design must obey and what it changes, read from
 the live repositories: the rules and the code that enforces each one; the
@@ -282,9 +280,7 @@ it. The list must be complete, because the operator reads it rather than the
 whole spec, and it stays complete through every revision: a choice that a
 triage or an approver adds or replaces enters it too. What goes wrong in a
 derived design is rarely the derivation. It is a gap the record is silent on,
-filled with the designer's own default and taken for the operator's intent,
-as when British spelling, the designer's habit, entered a site written in
-American English.
+filled with the designer's own default and taken for the operator's intent.
 
 ### With no one in the chair
 
@@ -354,12 +350,10 @@ record shows it, the commits it read, and each finding with its resolution.
 ## 4. The review
 
 A model of another family than the designer's reviews the spec, a model's
-family being who made it. A mind that does not
-share the designer's frame catches what the designer cannot see in its own
-work, the baselines its grounding never stated among them. The review reads
-the live repositories as they stand when it runs, not the designer's sources
-or the commits the spec's header names, since those are the snapshot whose
-gaps the review exists to find. It is read-only.
+family being who made it. The review reads the live repositories as they stand
+when it runs, not the designer's sources or the commits the spec's header
+names, since those are the snapshot whose gaps the review exists to find. It is
+read-only.
 
 **Whoever briefs it**, in the city the design's desk, chooses only the
 reviewer's provider: the one the city's route gives a spec's review, or
@@ -383,17 +377,15 @@ is not the review, and you run it again or ask the Mayor.
 
 **The reviewer** checks, in this order of weight:
 
-1. **The elegance gate at the design: should this exist, and how big does it
-   deserve to be?** Before you open the spec, say from the brief and the live
-   repositories what the problem is, whether it is the real one, what solving
-   it is worth to a person or to the city, and the smallest design that would
-   meet it. Then read the spec, and write out what goes from it, and what
-   stands in its place, to bring it to that design. A guard whose failure
-   would cost less than its keep goes, however true the danger. The checks
-   below measure the spec against the brief, and a review that does only that
-   inherits the brief's frame. A requirement that names a shape where an
-   outcome was meant is a finding, and a problem that is not the real one, or
-   not worth its solving, is a blocking one.
+1. **The elegance gate: should this exist, and how big does it deserve to
+   be?** Before you open the spec, say from the brief and the live repositories
+   what the real problem is, what solving it is worth to a person or to the
+   city, and the smallest design that would meet it. Then read the spec, and
+   write out what goes from it, and what takes its place, to reach that
+   design; a guard whose failure would cost less than its keep goes. The checks
+   below measure the spec against the brief, and inherit its frame. A
+   requirement that names a shape where an outcome was meant is a finding, and
+   a problem that is not real, or not worth solving, is a blocking one.
 2. **Every claim against the live files.** A claim about the repository that
    no file supports and no `[unverified]` mark admits is a finding.
 3. **Every reader of what the design changes.** Search the repositories and
@@ -435,14 +427,15 @@ say so and leave the gap open.
 Whoever prepared the design, in the city its desk, triages the review. Check
 each finding against its evidence before deciding it, whether the live
 repository, the session's record or the brief, since a review is itself an
-account and is checked like any other. Each finding is taken, taken another
-way with the reason, or declined with the reason. What the elegance gate takes
-out is not yours to keep: where you hold that a cut would hurt money, private
-data or an act that cannot be undone, the Mayor decides from both reasons. A
-finding that raises a question of the operator's sends it to them (part 1). Where you take a
-finding that the brief frames the wrong problem, correct the brief and have
-the design derived again: a spec derived from the wrong problem carries it in
-every section.
+account and is checked like any other. Each finding is taken, taken another way
+with the reason, or declined with the reason. What the elegance gate takes out
+is not yours to keep: where you hold that a cut would hurt money, private data
+or an act that cannot be undone, the Mayor decides from both reasons. A finding
+that raises a question of the operator's sends it to them (part 1). Where you
+take a finding that the brief frames the wrong problem, correct the brief and
+have the design derived again: a spec derived from the wrong problem carries it
+in every section. Where you take one that the problem is not worth solving, put
+it to the approver and stop.
 
 Then revise the spec to the triage, writing every change into the spec's
 body: the spec as filed is the whole design, and no list of exceptions beside

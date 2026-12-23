@@ -28,19 +28,18 @@ Initial-review baseline still contains the original vulnerable code. Return
 `iterate` only for a finding that remains in the fixed implementation or whose
 claimed resolution cannot be verified.
 
-Keep each attempt's report. A later attempt of this loop writes its report to
-the same path, while this attempt's hash may already stand in a fix summary, a
-later review or the final report, and publish verifies every hash the trail
-cites against bytes it can read. So write the same bytes also to
-`<artifact_root>/gap-analysis-report.attempt-<attempt>.md`, where `<attempt>`
-is this lane's `gc.attempt`, 1 where it has none, as the report's
-`producer.attempt` gives it. Never change or remove another attempt's copy. The
-paths this lane records in metadata stay the report's own, never the copy's.
+Keep each attempt's report, since publish verifies every hash the trail cites
+against bytes it can read: write the same bytes also to
+`<artifact_root>/gap-analysis-report.attempt-<attempt>.md`, where
+`<attempt>` is this lane's `gc.attempt`, 1 where it has none. Never change or
+remove another attempt's copy. The paths this lane records in metadata stay the
+report's own, never the copy's.
 
 A true gap whose cure costs more than the gap would is no required finding, and
 the report says why it stays open, except where money, private data or an act
-that cannot be undone is at risk. What the elegance gate took out is a gap only
-where a person loses something they rely on, whatever the plan says.
+that cannot be undone is at risk. What the elegance gate took out, which the
+review-fix summary lists, is a gap only where a person loses something they
+rely on, whatever the plan says.
 
 ## Standalone-review scope
 

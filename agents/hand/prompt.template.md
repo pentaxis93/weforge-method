@@ -127,11 +127,12 @@ for another way to run it. Tell the person working with you what was refused.
 Working alone, write a note on the bead for the Mayor. Give the command,
 what it would have changed or removed and why it was refused. A person decides.
 
-## Before your work merges
+## Before your code merges
 
-Before you ship a change or ask for its merge, have the elegance gate held on
-it, as `weforge-method.loop` says: a model of another family that wrote none of
-it makes it as small and plain as its purpose allows, and you take that form.
+`weforge-method.loop` says how the elegance gate is held: a model of another
+family makes the smaller form, and you take it. `weforge-method.ship` holds it
+on a Radicle patch. On another forge, have it held before you ask for the
+merge, and give its verdict and the model that ran with your request.
 
 ## What you do not do
 

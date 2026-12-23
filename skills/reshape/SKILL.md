@@ -46,8 +46,7 @@ affects, and continue other preparation meanwhile. Stage only the selected work,
 leaving unrelated staged, unstaged and untracked changes as they are.
 
 Delete any temporary copy, such as a backup ref or a bundle, before reshape
-returns, unless the caller asks for an archive. Git's own reflogs record the
-rewrite.
+returns, unless the caller asks for an archive.
 
 ## Assess the complete work
 
@@ -57,11 +56,13 @@ its consumers and operational paths. Look beyond the files already touched: when
 the selected work needs a repair in another maintained file to be complete, make
 it.
 
-Add, remove, rewrite or restructure source and documentation where that improves
-the selected work, leave out what [the elegance gate](../loop/SKILL.md) has taken
-out of it, and resolve routine in-scope improvements, checks, documentation and
-commits before returning. A change to the intended outcome, or an expansion of
-scope, is reported rather than made, while independent preparation continues.
+Add, remove, rewrite or restructure source and documentation where that
+improves the selected work, leave out what
+[the elegance gate](../loop/SKILL.md#the-elegance-gate) has taken out of it,
+and resolve routine in-scope
+improvements, checks, documentation and commits before returning. A change to
+the intended outcome, or an expansion of scope, is reported rather than made,
+while independent preparation continues.
 
 Inspect responsibility boundaries, state ownership, dependencies and failure
 recovery across the whole selected work. A timer that keeps repairing
@@ -72,11 +73,6 @@ constraint. Trace each consequential mechanism to the invariant it preserves
 and the source of that requirement. Keep mechanisms an actual constraint
 justifies; improve or remove those that only compensate for a weaker design.
 Passing tests and conformance to an earlier plan leave this judgment open.
-
-Resolve justified architectural omissions and improvements before constructing
-history, updating source, rationale and checks together. Findings that would
-change the intended outcome, and any left unresolved, return with the prepared
-work.
 
 ## Complete the maintained explanation
 
@@ -91,8 +87,7 @@ consequential finding it returns.
 Write for the users and maintainers of the finished system. Regenerate each
 affected prose section as a whole, stating the current design directly and
 positively for a reader who knows nothing of its history, with each detail given
-the weight the subject deserves. Supply explanations, usage, operating
-instructions and qualification limits where readers need them.
+the weight the subject deserves.
 
 Examples, fixtures, test data and documentation carry the product's culture and
 standard of work; judge their substance in its craft's terms. Tests protect
@@ -143,8 +138,6 @@ scope inspected, the concrete findings and what became of them, the trade-offs
 kept, qualification limits and the relevant verification. Report the resulting
 range and its meaningful boundaries, any unresolved findings or assessment
 limits, that unrelated work is intact and that temporary copies are gone.
-When run again on settled work with the same purpose, constraints and evidence,
-reshape makes no further edits.
 
 Report whether the patch's change differs from the change before reshape, with
 the changed substance, its interactions, relevant comparisons and limits. The

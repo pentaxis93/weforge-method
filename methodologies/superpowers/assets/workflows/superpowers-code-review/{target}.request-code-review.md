@@ -25,24 +25,25 @@ Initial-review baseline still contains the original vulnerable code. Return
 `iterate` only for a finding that remains in the fixed implementation or whose
 claimed resolution cannot be verified.
 
-Keep each attempt's report. A later attempt of this loop writes its report to
-the same path, while this attempt's hash may already stand in a fix summary, a
-later review or the final report, and publish verifies every hash the trail
-cites against bytes it can read. So write the same bytes also to
+Keep each attempt's report, since publish verifies every hash the trail cites
+against bytes it can read: write the same bytes also to
 `<artifact_root>/implementation-review-report.attempt-<attempt>.md`, where
-`<attempt>` is this lane's `gc.attempt`, 1 where it has none, as the report's
-`producer.attempt` gives it. Never change or remove another attempt's copy. The
-paths this lane records in metadata stay the report's own, never the copy's.
+`<attempt>` is this lane's `gc.attempt`, 1 where it has none. Never change or
+remove another attempt's copy. The paths this lane records in metadata stay the
+report's own, never the copy's.
 
 ## The elegance gate
 
 Before the rest of the review, do what the section of this name in
-`${GC_RIG_ROOT:-$GC_DIR}/.agents/skills/weforge-method.loop/SKILL.md` says of
-the review. Commit the smaller form in a detached worktree at the head under
-review, remove the worktree, name the commit as a required finding, and review
-that form. On a retry, hold the gate on what the repair added. Park work that
-goes back to its design, as this prompt's end says, with `elegance-gate` for
-the class.
+`weforge-method.loop/SKILL.md`, under `.agents/skills/` or `.claude/skills/` of
+`${GC_RIG_ROOT:-$GC_DIR}`, says of the review. Where you make a smaller form,
+make, check and review it in a detached worktree at the current head, on a
+retry the prior repair's; commit it there, name the commit as a required
+finding, and remove the worktree. On a retry, hold the gate on what the repair
+added, and leave what the gap analysis or the Mayor, in a comment on a step,
+asked to keep. Where the work goes back to its design, write why and your form
+in a comment on the claimed bead, and park as this prompt's end says, with
+`elegance-gate` in place of its six classes.
 
 Read the code-review context from workflow root metadata
 `gc.build.code_review_context_path`. Write the implementation review report to

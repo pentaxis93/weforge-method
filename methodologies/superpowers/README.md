@@ -140,10 +140,10 @@ pack ships.
   verified work with an empty commit on a clean base. This leaves the same
   ancestry check in force for every item, including the last.
 - **The elegance gate.** Upstream's reviews ask what is wrong or missing. The
-  copies of the convoy review's three prompts and the task review's
-  `{target}.code-quality-review.md` also hold
-  [the gate](../../skills/loop/SKILL.md#the-elegance-gate), which asks what can
-  go: the reviewer makes the smaller form and the fix lane takes it.
+  copies of the convoy review's three prompts also hold
+  [the gate](../../skills/loop/SKILL.md#the-elegance-gate): the reviewer makes
+  the smaller form and the fix lane takes it. The task review's
+  `{target}.code-quality-review.md` asks what can go, as an ordinary finding.
 - **The repair-commit shadow.** The convoy review's fix lane repairs the
   findings and says nothing of committing them, while publish proposes the
   head of the convoy's last item and nothing else. The pack copies the prompt,
@@ -177,9 +177,6 @@ pack ships.
   removes the cause and resumes the step in place, keeping the worktree and
   the stages that passed. A reviewer parks a verification failure outside
   the code instead of recording it as a finding.
-  Every command runs in the task's worktree: a scratch copy elsewhere loses
-  the repository's own files, its `rust-toolchain.toml` among them, and a
-  failure there is the copy's, run again in the worktree before any park.
   [ADR 0023](../../docs/adr/0023-a-failure-outside-the-code-parks-the-work-and-a-park-resumes-in-place.md)
   records the rule and the resume.
 - **A doctor check,** `weforge-superpowers:formulas-win`. In every rig it reads

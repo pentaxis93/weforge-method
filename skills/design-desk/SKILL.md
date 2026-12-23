@@ -137,8 +137,8 @@ stopped hand.
 - **On a background run**, a review or a pinch derivation:
   `gc bd --city <city> update <bead> --status blocked --due <time>`, the run's
   bound plus 15 minutes, with no wait key.
-- **On the Mayor's word on a reviewer's provider:** as for a background run,
-  with a due time of 24 hours.
+- **On the Mayor's word**, on a reviewer's provider or a disputed cut: as for a
+  background run, with a due time of 24 hours.
 
 When a wait ends, before anything else in the turn, run
 `gc weforge-method wait <bead> --off` or
@@ -219,9 +219,11 @@ Nor is a run that exited other than 0 or left its report incomplete.
 
 1. Check each finding against its evidence before you decide it, the live
    files, the session's record, or the brief: taken, taken another way with the
-   reason, or declined with the reason. Where you take a finding that the brief
-   frames the wrong problem, correct the brief and have the design derived
-   again, with a further session record.
+   reason, or declined with the reason, which a cut of the elegance gate never
+   is: a dispute over one goes to the Mayor, as part 5 of the derivation skill
+   says. Where you take a finding that the brief frames the wrong problem,
+   correct the brief and have the design derived again, with a further session
+   record.
 2. Never reopen, or ask the operator to confirm, a decision recorded in the
    derivation session.
 3. Revise the spec to the triage, writing every change into its body, so that

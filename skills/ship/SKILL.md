@@ -48,9 +48,6 @@ review goes into the patch description.
 
 ## 2. Review
 
-The elegance gate comes first, held as the skill `weforge-method.loop` says.
-Publish its smaller form as a further revision, and review that.
-
 Read back the base and head again after reshape and any rebase, and recompute
 the fingerprint. A clean rebase, reordering or rewording leaves it unchanged;
 edited content changes it. Reviews count when they come from the running
@@ -63,7 +60,9 @@ rejecting review of such a revision. The reported base is its publisher's
 choice, so a revision published from outside, or one whose base is not on the
 target branch (`git merge-base --is-ancestor "$BASE" "rad/$TARGET"`), is always
 reviewed. A rebase that needed conflict resolution is new content and is always
-reviewed, as is work that arrives without an accepting review. Handle
+reviewed, as is work that arrives without an accepting review. Where review
+runs, hold [the elegance gate](../loop/SKILL.md#the-elegance-gate) first,
+publish its smaller form as a further revision, and review that. Handle
 findings with the receiving practice and publish fixes as a further revision.
 Then record an accepting review of the revision now published, its message
 giving the gate's verdict and summarizing the review and the fixes.

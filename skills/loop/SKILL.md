@@ -82,17 +82,17 @@ sling or its first hand's charge.
 session that had the conversation wrote. It ends at the approved spec on the
 slug's branch in the home, with the epic's brief rewritten to match. A spec is
 approved once it has passed [the elegance gate](#the-elegance-gate), a model of
-another family than its author's has reviewed it and each finding is triaged. The operator approves a spec they shape; the liaison
-approves the spec of a brainstorm it carried as the operator's envoy. The
-brainstorm's session closes its phase bead with the spec's commit in the
-reason.
+another family than its author's has reviewed it and each finding is triaged.
+The operator approves a spec they shape; the liaison approves the spec of a
+brainstorm it carried as the operator's envoy. The brainstorm's session closes
+its phase bead with the spec's commit in the reason.
 
 **Plan.** A fresh session in the home writes the plan, its parts, one for each
-repository, and each part's tasks. `gc weforge-method derive <plan> --part
-<n>` makes a part's beads from the plan, at the epic's priority. The Mayor
-approves the plan when it has passed the elegance gate and its review, and closes the plan's phase bead once
-the approved plan is merged and every part's beads are made. Nothing of a
-feature is slung while its plan bead is open.
+repository, and each part's tasks. `gc weforge-method derive <plan> --part <n>`
+makes a part's beads from the plan, at the epic's priority. The Mayor approves
+the plan when it has passed the elegance gate and its review, and closes the
+plan's phase bead once the approved plan is merged and every part's beads are
+made. Nothing of a feature is slung while its plan bead is open.
 
 **Build.** The Mayor slings a part's tasks to the pool, or charges a hand with
 them. A session claims each task as it starts and closes it as it completes:
@@ -122,39 +122,40 @@ reasons.
 
 **At the design**, of a spec and of its plan, it asks whether the thing should
 exist, and how big it deserves to be. The design says what it is worth to a
-person or to the city, and about what size that worth earns. What would cost
-more to build and keep than to go without is taken out, however true the need.
+person or to the city, and what size that earns. What would cost more to build
+and keep than to go without is taken out, however true the need. The review of
+the spec or plan holds the gate, reading only, and its author makes the cuts.
 
 **At the review**, before anyone asks what is wrong or missing, it asks whether
-this is the simplest form that does the job. Before you open the code, say from
-its purpose alone what would be lost without it, what already bounds that loss,
-and the least thing that would do the job, with about how many lines it takes.
-Then read the code with what calls it. What it holds beyond your least thing
-earns its place piece by piece, or goes; that it is planned, written or tested
-earns nothing.
+this is the simplest form that does the job. Before you open the code, write
+down who uses the thing and what they need of it, what would be lost without
+it and what already bounds that loss, and the form you would build from
+nothing, with about how many lines it takes. Then read the code and its
+callers. What it holds beyond your form earns its place piece by piece, or
+goes; that it is planned, written or tested earns nothing.
 
-1. Do without it. A guard whose failure would cost little goes, and so does a
-   second guard behind one that holds, a case nobody has met, an option nobody
-   sets, and another way to do what the code base, the standard library or a
-   tool already does.
-2. Write the least that does the job and reads plainly. Dense is not small, and
-   the same code arranged another way is no cut.
-3. Keep every test that proves something a person relies on. One that proves
-   the code's shape, proves a thing twice or guards a piece that went, goes.
-4. Drop the comment or document that repeats the code or tells its history, and
+1. Do without the guard whose failure would cost little, the second guard
+   behind one that holds, the case nobody has met, the option nobody sets, and
+   whatever the code base, the standard library or a tool already does.
+2. Write the least that reads plainly. Dense is not small, and the same code
+   arranged another way is no cut.
+3. Keep every test of something a person relies on. A test of the code's shape,
+   a second proof, and a test of a piece that went, go.
+4. Drop comments and documents that repeat the code or tell its history, and
    keep the reason that the code cannot show.
 
 Then make the smaller form yourself, as one commit in a worktree of your own,
 with the checks it touches passing, and say what went and why, and why each
 large piece stayed. Where no cut is worth its work, say that the work stands,
-and leave it as it is.
-Where it should not exist, or trimming would leave it several times your least
-thing, trim nothing: it goes back to the design with your least thing written
-out, and is reviewed no further.
+and leave it as it is. Where it should not exist, or trimming would leave it
+several times your form, trim nothing: it goes back to the design with your
+form written out, and is reviewed no further.
 
-A factory's build meets the gate in its code review. A hand has it held on its
-branch before it ships or asks for the merge, by a run that may write
-(`weforge-method.harnesses`), and takes the smaller form in.
+A factory's build meets the gate in its code review, and a Radicle patch in
+`weforge-method.ship`. Any other hand has it held on its branch before it asks
+for the merge. A hand makes the worktree, starts the run there so that it may
+write (`weforge-method.harnesses`), and runs the checks and commits where the
+run could not.
 
 **A review that asks what is missing** leaves a true gap open, with its reason,
 where its cure costs more than the gap would. Money, private data and acts that

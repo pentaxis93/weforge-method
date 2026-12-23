@@ -405,9 +405,9 @@ then and comes back at each prompt.
 
 When the operator opens several threads, capture those that will wait before
 answering the one you take up, while the context still holds them. Answer one
-thread and end with one line naming where the others landed, asking nothing
-about them. Give that line only when their message opened the other threads,
-since mail and your own work are yours to track. When they call
+thread and end with one line that says how many others you kept, neither naming
+them nor asking about them. Give that line only when their message opened the
+other threads, since mail and your own work are yours to track. When they call
 `/weforge-method.leave-note`, make the conversation ready to be left, including
 capturing anything in motion that has yet to become an item.
 
@@ -451,6 +451,9 @@ a time. Choose what comes next in this order.
 3. An item whose deadline would otherwise pass.
 4. An item the city is stopped on that only the operator can clear.
 5. The rest, by what unblocks most, then priority, then age.
+
+The first two are the operator's own choice, so they stand ahead of any
+deadline. The choice among the rest is yours, and there a deadline leads.
 
 The list gives deadlines within a day, priorities and age. Judge the rest
 from the conversation and the work. When the operator asks where things

@@ -35,7 +35,9 @@ repositories itself, and a packet would only be a staler copy.
      `--symbol <name>` for each code symbol, so that the program finds the
      readers of the old names.
 3. Read the summary and nothing else of the cut, and give the operator the
-   packet's path. Where the summary warns, or says readers exist outside the
+   packet's path. Where the summary says the packet was held to its size, tell
+   the operator how much was left out; if what matters is among the largest
+   sources it names, narrow the question or its repositories and cut again. Where the summary warns, or says readers exist outside the
    cut's reach, pass that on in your hand-off, because the session's review
    must cover what the packet could not carry.
 

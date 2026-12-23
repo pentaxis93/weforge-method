@@ -116,6 +116,8 @@ enum Act {
         strict_model: bool,
         #[arg(long, value_name = "N")]
         max_file_bytes: Option<u64>,
+        #[arg(long, value_name = "N")]
+        max_tokens: Option<u64>,
         #[arg(long, value_name = "DIR")]
         out: Option<PathBuf>,
     },
@@ -139,6 +141,8 @@ enum Act {
         strict_clean: bool,
         #[arg(long, value_name = "N")]
         max_file_bytes: Option<u64>,
+        #[arg(long, value_name = "N")]
+        max_tokens: Option<u64>,
         #[arg(long, value_name = "DIR")]
         out: Option<PathBuf>,
     },
@@ -284,8 +288,10 @@ fn run(cli: Cli, env: &Env) -> Result<(), PacketError> {
             strict_clean,
             strict_model,
             max_file_bytes,
+            max_tokens,
             out,
         } => {
+            assemble::size(max_tokens)?;
             // The scan's files live in a directory of the cut's own, which is
             // removed when the cut ends, failed or not.
             let work = assemble::Workdir::new(&city, "build")?;
@@ -356,6 +362,7 @@ fn run(cli: Cli, env: &Env) -> Result<(), PacketError> {
                     active_working,
                     strict_clean,
                     max_file_bytes,
+                    max_tokens,
                     out,
                 },
             )?;
@@ -374,6 +381,7 @@ fn run(cli: Cli, env: &Env) -> Result<(), PacketError> {
             active_working,
             strict_clean,
             max_file_bytes,
+            max_tokens,
             out,
         } => {
             let summary = assemble::run(
@@ -391,6 +399,7 @@ fn run(cli: Cli, env: &Env) -> Result<(), PacketError> {
                     active_working,
                     strict_clean,
                     max_file_bytes,
+                    max_tokens,
                     out,
                 },
             )?;

@@ -5910,3 +5910,205 @@ fn the_pack_commit_is_the_factory_s_in_a_city_with_the_link() {
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     assert_eq!(manifest_of(&output)["pack_commit"], revision.as_str());
 }
+
+/// The estimate the program holds a packet to: a token for every four bytes of
+/// ASCII and one for every other character.
+fn estimated(parts: &[String]) -> u64 {
+    parts
+        .iter()
+        .map(|part| {
+            let ascii = part.bytes().filter(u8::is_ascii).count() as u64;
+            ascii.div_ceil(4) + part.chars().filter(|c| !c.is_ascii()).count() as u64
+        })
+        .sum()
+}
+
+/// The `(repo, path)` pairs under `key` of the manifest.
+fn named_under(manifest: &Value, key: &str) -> Vec<(String, String)> {
+    manifest[key]
+        .as_array()
+        .unwrap_or_else(|| panic!("no {key} in {manifest}"))
+        .iter()
+        .map(|file| {
+            (
+                file["repo"].as_str().unwrap().to_string(),
+                file["path"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect()
+}
+
+fn site_file(path: &str) -> (String, String) {
+    ("site".to_string(), path.to_string())
+}
+
+/// A plan that lands in `site` and takes `items` as domain concepts, each with
+/// its rank.
+fn ranked(items: &[(&str, u8)]) -> Value {
+    let items: Vec<Value> = items
+        .iter()
+        .map(|(path, rank)| {
+            json!({"repo": "site", "path": path, "slice": "domain-concept",
+                   "rank": rank, "reason": "Named."})
+        })
+        .collect();
+    json!({"schema": 1, "dest": "site", "items": items})
+}
+
+#[test]
+fn a_cut_past_200_000_tokens_is_held_to_it_and_says_what_it_left_out() {
+    let repos = Repos::new();
+    repos.with_method();
+    put(&repos.site, "site/big.md", &"word ".repeat(180_000));
+    commit_all(&repos.site, "Add a large file");
+    repos.question("What does `site/big.md` decide?\n");
+
+    let output = repos.build("schema-and-rules", "site", &["site"], &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let parts = parts_of(&output);
+    assert!(estimated(&parts) <= 200_000, "{}", estimated(&parts));
+
+    let manifest = manifest_of(&output);
+    let big = site_file("site/big.md");
+    assert!(!named_under(&manifest, "files").contains(&big));
+    let left = manifest["left_out"].as_array().unwrap();
+    assert_eq!(named_under(&manifest, "left_out"), [big]);
+    assert_eq!(left[0]["est_tokens"], 225_000);
+    assert_eq!(left[0]["slice"], "changed-target");
+    assert_eq!(left[0]["reason"], "over the packet's size");
+
+    // The designer is told, and the summary names the largest sources.
+    let text = parts.concat();
+    assert!(text.contains("### Left out"), "{text}");
+    assert!(
+        text.contains("- site:site/big.md [changed-target]"),
+        "{text}"
+    );
+    assert!(!text.contains("=== FILE: site:site/big.md"));
+    // What did fit is carried: the small files after the large one too.
+    assert!(named_under(&manifest, "files").contains(&site_file("AGENTS.md")));
+    let warnings = labeled(&output, "warnings:");
+    for words in [
+        "200000 tokens",
+        "1 file(s)",
+        "site:site/big.md (est. 225000)",
+    ] {
+        assert!(warnings.contains(words), "{words}: {warnings}");
+    }
+}
+
+#[test]
+fn the_size_takes_the_direct_hits_first_and_then_the_plans_order() {
+    let repos = Repos::new();
+    repos.with_method();
+    // About 10,000 tokens each.
+    for name in ["a", "b", "c"] {
+        put(
+            &repos.site,
+            &format!("big/{name}.md"),
+            &"word ".repeat(8_000),
+        );
+    }
+    commit_all(&repos.site, "Add three files");
+    repos.scanned("schema-and-rules", "site", &["site"], &[]);
+    repos.write_stores();
+    let plan = ranked(&[("big/c.md", 3), ("big/a.md", 2), ("big/b.md", 3)]);
+
+    let whole = repos.assemble(&repos.out(), &plan, "site", &[]);
+    assert_eq!(whole.status.code(), Some(0), "{}", stderr(&whole));
+    let manifest = manifest_of(&whole);
+    assert!(named_under(&manifest, "left_out").is_empty());
+    assert!(!parts_of(&whole).concat().contains("### Left out"));
+    let hits: Vec<_> = named_under(&manifest, "files")
+        .into_iter()
+        .filter(|(_, path)| !path.starts_with("big/"))
+        .collect();
+    assert!(!hits.is_empty());
+
+    // Room for two of the three: rank 2 first, then the plan's first at rank 3.
+    let limit = estimated(&parts_of(&whole)) - 6_000;
+    let cut = repos.assemble(
+        &repos.out(),
+        &plan,
+        "site",
+        &["--max-tokens", &limit.to_string()],
+    );
+    assert_eq!(cut.status.code(), Some(0), "{}", stderr(&cut));
+    let manifest = manifest_of(&cut);
+    assert_eq!(named_under(&manifest, "left_out"), [site_file("big/b.md")]);
+    let files = named_under(&manifest, "files");
+    for hit in &hits {
+        assert!(files.contains(hit), "{hit:?}");
+    }
+    assert!(estimated(&parts_of(&cut)) <= limit);
+}
+
+#[test]
+fn the_size_counts_a_character_that_is_not_ascii_as_a_token() {
+    let repos = Repos::new();
+    repos.with_method();
+    // 250,000 characters of three bytes: 187,500 tokens by the bytes.
+    put(&repos.site, "site/sanskrit.md", &"ॐ".repeat(250_000));
+    commit_all(&repos.site, "Add a text");
+    repos.question("Read `site/sanskrit.md`.\n");
+    let output = repos.build("schema-and-rules", "site", &["site"], &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let manifest = manifest_of(&output);
+    assert_eq!(
+        named_under(&manifest, "left_out"),
+        [site_file("site/sanskrit.md")]
+    );
+    assert_eq!(manifest["left_out"][0]["est_tokens"], 250_000);
+}
+
+#[test]
+fn a_size_that_cannot_be_kept_is_refused_and_the_limit_only_lowers() {
+    let repos = Repos::new();
+    repos.with_method();
+    let output = repos.build(
+        "schema-and-rules",
+        "site",
+        &["site"],
+        &["--max-tokens", "50"],
+    );
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    for words in ["50", "standing decisions", "method"] {
+        assert!(
+            stderr(&output).contains(words),
+            "{words}: {}",
+            stderr(&output)
+        );
+    }
+    repos.assert_nothing_written("a size under the front matter");
+
+    repos.write_stores();
+    let output = repos.build(
+        "schema-and-rules",
+        "site",
+        &["site"],
+        &["--max-tokens", "200001"],
+    );
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(stderr(&output).contains("200000"), "{}", stderr(&output));
+    repos.assert_nothing_written("a size over the limit");
+}
+
+#[test]
+fn a_packet_is_at_most_ten_files() {
+    let repos = Repos::new();
+    repos.with_method();
+    for number in 0..12 {
+        put(&repos.site, &format!("many/{number:02}.md"), "One.\n");
+    }
+    commit_all(&repos.site, "Add twelve files");
+    repos.question("Read `many/*.md`.\n");
+    let output = repos.build(
+        "schema-and-rules",
+        "site",
+        &["site"],
+        &["--max-file-bytes", "1"],
+    );
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(stderr(&output).contains("10"), "{}", stderr(&output));
+    repos.assert_nothing_written("more than ten parts");
+}

@@ -361,6 +361,8 @@ decisions whole with store IDs redacted, gate every file by default-deny and
 write the packet, its manifest and a ledger line, run without a model. One
 read-only selector, on the model the city's `capacity.toml` gives the `research`
 kind and run in a staged workspace on a read-confined harness, does the judgment.
+A packet is held to the size its reader takes, and names what it leaves out
+([ADR 0059](adr/0059-a-packet-is-held-to-the-size-its-reader-takes-and-names-what-it-leaves-out.md)).
 `packet audit`, `packet miss` and `packet stats` count what a packet left out
 apart from what it carried for nothing, and `packet miss close` closes a miss as
 fixed only on a checked rerun or a passing test. The skill `weforge-method.packet`

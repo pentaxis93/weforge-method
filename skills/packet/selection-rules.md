@@ -39,7 +39,11 @@ commit. A file that is not here is not yours to read or to select.
 3. **Order by relatedness; do not cut.** Select every file the question
    needs, and give each one a slice and a rank. Select whole files. Give a
    `lines` range only for a generated or very large file where the whole adds
-   only noise.
+   only noise. The program holds the packet to its reader's size: it takes the
+   rules, the enforcing code and the direct hits first, then the rest, each in
+   your rank and then in the order you list them, and names what does not fit
+   as left out. So rank strictly, and within a rank list what the question
+   needs most first.
 4. **Answer with the selection and nothing else.** Your whole reply is one
    fenced `json` block in the schema below. Do not copy any file's contents
    into it.

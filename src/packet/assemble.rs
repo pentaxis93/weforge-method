@@ -35,6 +35,42 @@ const BOUNDARY_FLAG: &str = "out-of-reach incoming readers detected (details wit
 /// in every part's size.
 const LABEL_RESERVE: usize = 24;
 
+/// What the app that reads a packet takes: an estimated number of tokens for
+/// the whole of it, well inside the reader's window, in at most so many files.
+pub const PACKET_TOKENS: u64 = 200_000;
+pub const PACKET_FILES: usize = 10;
+
+/// Reserved in the size for what the estimate is made without: the part labels,
+/// and the digits of the id and of the header's totals.
+const TOKEN_RESERVE: u64 = 200;
+
+/// Why a file that did not fit is left out.
+const OVER_SIZE: &str = "over the packet's size";
+
+/// How many of the largest files the summary of a cut held to its size names.
+const LARGEST_NAMED: usize = 5;
+
+/// An estimate of `text`'s tokens, with no tokenizer at hand: four bytes of
+/// ASCII to a token, and every other character one of its own, since a script
+/// such as Devanagari, or a letter with a diacritic, takes far more tokens for
+/// its bytes than plain text does.
+fn est_tokens(text: &str) -> u64 {
+    let ascii = text.bytes().filter(u8::is_ascii).count() as u64;
+    let other = text.chars().filter(|c| !c.is_ascii()).count() as u64;
+    ascii.div_ceil(4) + other
+}
+
+/// The size a cut is held to: the app's, or a smaller one `--max-tokens` asks
+/// for. A larger one is refused here, before anything is run for the cut.
+pub fn size(max_tokens: Option<u64>) -> Result<u64, PacketError> {
+    match max_tokens {
+        Some(asked) if asked > PACKET_TOKENS => Err(PacketError::Usage(format!(
+            "--max-tokens only lowers the size a packet is held to, {PACKET_TOKENS}"
+        ))),
+        asked => Ok(asked.unwrap_or(PACKET_TOKENS)),
+    }
+}
+
 /// What a cut asks `assemble` for.
 pub struct Args {
     pub scan: PathBuf,
@@ -49,6 +85,8 @@ pub struct Args {
     pub active_working: Option<String>,
     pub strict_clean: bool,
     pub max_file_bytes: Option<u64>,
+    /// A size under `PACKET_TOKENS` to hold the packet to.
+    pub max_tokens: Option<u64>,
     pub out: Option<PathBuf>,
 }
 
@@ -253,11 +291,63 @@ struct Taken {
     text: String,
     bytes: u64,
     sha256: String,
+    /// Where the plan named it, the restored hits after the plan's items.
+    position: usize,
 }
 
 impl Taken {
     fn est_tokens(&self) -> u64 {
-        self.bytes.div_ceil(4)
+        est_tokens(&self.text)
+    }
+
+    /// `<repo>:<path>`, with the lines taken when not the whole file.
+    fn named(&self) -> String {
+        let lines = self
+            .lines
+            .as_ref()
+            .map_or_else(String::new, |lines| format!(" (lines {lines})"));
+        format!("{}:{}{lines}", self.repo, one_line(&self.path))
+    }
+
+    /// The file between its delimiters.
+    fn block(&self) -> String {
+        format!(
+            "=== FILE: {repo}:{path} @ {sha} [{slice}] ===\n{text}=== END FILE: {repo}:{path} ===\n\n",
+            repo = self.repo,
+            path = self.path,
+            sha = short(&self.commit),
+            slice = self.slice.name(),
+            text = with_newline(&self.text),
+        )
+    }
+
+    /// The file's row of the manifest table.
+    fn row(&self, number: usize) -> String {
+        let mut path = one_line(&self.path);
+        if let Some(lines) = &self.lines {
+            path += &format!(" (lines {lines})");
+        }
+        if self.dirty {
+            path += " [dirty working tree]";
+        }
+        format!(
+            "| {number} | {} | {path} | {} | {} | {} | {} |\n",
+            self.repo,
+            short(&self.commit),
+            self.slice.name(),
+            self.est_tokens(),
+            one_line(&self.reason)
+        )
+    }
+
+    /// The file's line in the packet's list of what it leaves out.
+    fn left_line(&self) -> String {
+        format!(
+            "- {} [{}] (est. {} tokens)\n",
+            self.named(),
+            self.slice.name(),
+            self.est_tokens()
+        )
     }
 }
 
@@ -367,6 +457,7 @@ fn take(
         bytes: embedded.len() as u64,
         sha256: sha256_hex(&embedded),
         text: String::from_utf8_lossy(&embedded).into_owned(),
+        position: 0,
     })
 }
 
@@ -411,6 +502,9 @@ struct Packet<'a> {
     method: Option<&'a MethodText>,
     selector: Option<&'a Readback>,
     files: &'a [Taken],
+    /// What the size left out, in the packet's order.
+    left_out: &'a [Taken],
+    max_tokens: u64,
     max_file_bytes: Option<u64>,
 }
 
@@ -501,26 +595,24 @@ impl Packet<'_> {
         text += "| # | Repo | Path | Commit | Slice | Est. tokens | Why it is here |\n";
         text += "|---|------|------|--------|-------|-------------|----------------|\n";
         for (number, file) in self.files.iter().enumerate() {
-            let mut path = one_line(&file.path);
-            if let Some(lines) = &file.lines {
-                path += &format!(" (lines {lines})");
-            }
-            if file.dirty {
-                path += " [dirty working tree]";
-            }
-            text += &format!(
-                "| {} | {} | {} | {} | {} | {} | {} |\n",
-                number + 1,
-                file.repo,
-                path,
-                short(&file.commit),
-                file.slice.name(),
-                file.est_tokens(),
-                one_line(&file.reason)
-            );
+            text += &file.row(number + 1);
         }
         text.push('\n');
+        if !self.left_out.is_empty() {
+            text += &self.left_out_heading();
+            for file in self.left_out {
+                text += &file.left_line();
+            }
+            text.push('\n');
+        }
         text
+    }
+
+    fn left_out_heading(&self) -> String {
+        format!(
+            "### Left out\n\nThe packet is held to an estimated {} tokens. These files did not fit and you have not seen them; ask for any the question needs.\n\n",
+            self.max_tokens
+        )
     }
 
     fn standing_section(&self) -> String {
@@ -546,20 +638,7 @@ impl Packet<'_> {
     }
 
     fn file_blocks(&self) -> Vec<String> {
-        let mut blocks: Vec<String> = self
-            .files
-            .iter()
-            .map(|file| {
-                format!(
-                    "=== FILE: {repo}:{path} @ {sha} [{slice}] ===\n{text}=== END FILE: {repo}:{path} ===\n\n",
-                    repo = file.repo,
-                    path = file.path,
-                    sha = short(&file.commit),
-                    slice = file.slice.name(),
-                    text = with_newline(&file.text),
-                )
-            })
-            .collect();
+        let mut blocks: Vec<String> = self.files.iter().map(Taken::block).collect();
         let heading = "## 6. Repository Files\n\n";
         match blocks.first_mut() {
             Some(first) => first.insert_str(0, heading),
@@ -593,6 +672,24 @@ impl Packet<'_> {
         text += "Mark any claim the files of the manifest do not support `[unverified]`.\n";
         text += "List any material you ask for during the session, in the spec, under a heading \"Mid-session asks\".\n";
         text
+    }
+
+    /// The estimate of each section a packet with no file holds.
+    fn front_tokens(&self) -> [(&'static str, u64); 5] {
+        let id = "pkt-00000000";
+        [
+            (
+                "header and question",
+                est_tokens(&self.header(id)) + est_tokens(&self.question_section()),
+            ),
+            ("method", est_tokens(&self.method_section())),
+            ("manifest headings", est_tokens(&self.manifest_section())),
+            ("standing decisions", est_tokens(&self.standing_section())),
+            (
+                "scope note",
+                est_tokens(&self.boundary_note()) + TOKEN_RESERVE,
+            ),
+        ]
     }
 
     /// The packet's text, in parts: part 1 holds the header and the manifest
@@ -630,6 +727,135 @@ impl Packet<'_> {
             .map(|(index, blocks)| format!("Part {} of {count}\n\n{}", index + 1, blocks.concat()))
             .collect()
     }
+}
+
+/// Where a file stands in the taking: the rules, the enforcing code and the
+/// direct hits first; in each group by the plan's rank, what the plan chose
+/// before what was restored, and then in the plan's order. A cut without a
+/// model has no order of its own, so the rules, what the question names, the
+/// enforcing code, the reading lists and the readers follow one another.
+fn priority(
+    file: &Taken,
+    direct: &BTreeSet<(&str, &str)>,
+    plan_given: bool,
+) -> (bool, u8, bool, u8, usize) {
+    let later = !(matches!(file.slice, Slice::Rules | Slice::EnforcingCode)
+        || direct.contains(&(file.repo.as_str(), file.path.as_str())));
+    let class = match file.slice {
+        _ if plan_given => 0,
+        Slice::Rules => 0,
+        Slice::ChangedTarget => 1,
+        Slice::EnforcingCode => 2,
+        Slice::ReadingList => 3,
+        Slice::OutsideReaders => 4,
+        Slice::DecisionHistory => 5,
+        Slice::DomainConcept => 6,
+        Slice::LiveState => 7,
+    };
+    (later, file.rank, file.restored, class, file.position)
+}
+
+/// The files that fit the size, and those left out of it, each in the packet's
+/// order. A file is taken when the packet still holds it, in the order
+/// `priority` gives; one that does not fit is named as left out, and the next
+/// is tried. A packet that is over its size with no file at all is refused.
+fn fit(
+    packet: &Packet,
+    files: Vec<Taken>,
+    plan_given: bool,
+) -> Result<(Vec<Taken>, Vec<Taken>), PacketError> {
+    let max = packet.max_tokens;
+    let direct: BTreeSet<(&str, &str)> = packet
+        .scan
+        .direct
+        .iter()
+        .map(|hit| (hit.repo.as_str(), hit.path.as_str()))
+        .collect();
+    let front = packet.front_tokens();
+    // What a file costs when it is left out, and when it is carried.
+    let left: Vec<u64> = files
+        .iter()
+        .map(|file| est_tokens(&file.left_line()))
+        .collect();
+    let whole: u64 = front.iter().map(|(_, tokens)| tokens).sum::<u64>()
+        + files
+            .iter()
+            .enumerate()
+            .map(|(number, file)| est_tokens(&file.block()) + est_tokens(&file.row(number + 1)))
+            .sum::<u64>();
+    if whole <= max {
+        return Ok((files, Vec::new()));
+    }
+    let listed = est_tokens(&packet.left_out_heading()) + left.iter().sum::<u64>();
+    let mut total = front.iter().map(|(_, tokens)| tokens).sum::<u64>() + listed;
+    if total > max {
+        let sections = front
+            .iter()
+            .map(|(name, tokens)| format!("{name} {tokens}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        return Err(refuse(format!(
+            "the packet is est. {total} tokens before any file, over the {max} it is held to: {sections}, the list of files left out {listed}"
+        )));
+    }
+    let mut order: Vec<usize> = (0..files.len()).collect();
+    order.sort_by_key(|&at| priority(&files[at], &direct, plan_given));
+    let mut carried = vec![false; files.len()];
+    for at in order {
+        let file = &files[at];
+        let cost = est_tokens(&file.block()) + est_tokens(&file.row(files.len()));
+        if total - left[at] + cost <= max {
+            total = total - left[at] + cost;
+            carried[at] = true;
+        }
+    }
+    let mut taken = Vec::new();
+    let mut left_out = Vec::new();
+    for (file, carried) in files.into_iter().zip(carried) {
+        if carried {
+            taken.push(file);
+        } else {
+            left_out.push(file);
+        }
+    }
+    Ok((taken, left_out))
+}
+
+/// What the summary says of a cut held to its size: how much is left out, and
+/// the largest files the plan asked for. A file of a private repository is told
+/// by its slice and repository, not its path.
+fn size_warning(
+    files: &[Taken],
+    left_out: &[Taken],
+    repos: &[ScanRepo],
+    max: u64,
+) -> Option<String> {
+    if left_out.is_empty() {
+        return None;
+    }
+    let mut largest: Vec<&Taken> = files.iter().chain(left_out).collect();
+    largest.sort_by_key(|file| std::cmp::Reverse(file.est_tokens()));
+    let largest: Vec<String> = largest
+        .into_iter()
+        .take(LARGEST_NAMED)
+        .map(|file| {
+            let public = repos
+                .iter()
+                .any(|repo| repo.name == file.repo && repo.public);
+            let name = if public {
+                file.named()
+            } else {
+                format!("a {} file of {}", file.slice.name(), file.repo)
+            };
+            format!("{name} (est. {})", file.est_tokens())
+        })
+        .collect();
+    Some(format!(
+        "held to {max} tokens: {} file(s) of est. {} tokens are left out and listed in the packet and its manifest; the largest sources are {}",
+        left_out.len(),
+        left_out.iter().map(Taken::est_tokens).sum::<u64>(),
+        largest.join(", ")
+    ))
 }
 
 /// The `scan`'s decisions file, beside `scan.json`, by its name alone.
@@ -856,6 +1082,17 @@ impl Packet<'_> {
                    "commit": method.commit, "sha256": method.sha256,
                    "dirty": method.dirty})
         });
+        let left_out: Vec<Value> = self
+            .left_out
+            .iter()
+            .map(|file| {
+                json!({
+                    "repo": file.repo, "path": file.path, "slice": file.slice.name(),
+                    "rank": file.rank, "lines": file.lines,
+                    "est_tokens": file.est_tokens(), "reason": OVER_SIZE,
+                })
+            })
+            .collect();
         json!({
             "schema": 1, "packet": id, "cut_at": self.cut_at, "kind": self.kind.name(),
             "slug": self.scan.slug, "dest": self.dest, "dest_public": self.dest_public,
@@ -867,6 +1104,7 @@ impl Packet<'_> {
             "repos": repos, "method": method,
             "selector": self.selector.map_or(Value::Null, Readback::to_json),
             "files": files, "parts": names, "notes": notes,
+            "max_tokens": self.max_tokens, "left_out": left_out,
         })
     }
 
@@ -875,6 +1113,8 @@ impl Packet<'_> {
         let mut line = manifest.clone();
         let object = line.as_object_mut().expect("a manifest is an object");
         object.remove("files");
+        object.remove("left_out");
+        object.insert("left_out_count".into(), json!(self.left_out.len()));
         object.insert("files_count".into(), json!(self.files.len()));
         object.insert("bytes".into(), json!(self.bytes()));
         object.insert("est_tokens".into(), json!(self.est_tokens()));
@@ -933,6 +1173,7 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
             PacketError::Failed("scan.json is not valid: its kind is not one of the four".into())
         })?;
     let row = *Matrix::load(&pack_dir(env)?)?.row(kind);
+    let max_tokens = size(args.max_tokens)?;
     if scan.dest != args.dest {
         return Err(refuse("the scan's dest is not this cut's --dest"));
     }
@@ -990,7 +1231,9 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
     let mut files = Vec::new();
     for (items, was_restored) in [(&resolved, false), (&restored, true)] {
         for item in items {
-            files.push(take(item, was_restored, &members, args.strict_clean)?);
+            let mut file = take(item, was_restored, &members, args.strict_clean)?;
+            file.position = files.len();
+            files.push(file);
         }
     }
     order(&mut files);
@@ -1018,8 +1261,16 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
         standing: &standing,
         method: method.as_ref(),
         selector: args.readback.as_ref(),
-        files: &files,
+        files: &[],
+        left_out: &[],
+        max_tokens,
         max_file_bytes: args.max_file_bytes,
+    };
+    let (files, left_out) = fit(&packet, files, plan_given)?;
+    let packet = Packet {
+        files: &files,
+        left_out: &left_out,
+        ..packet
     };
     let dirty = files.iter().filter(|file| file.dirty).count()
         + usize::from(method.as_ref().is_some_and(|method| method.dirty));
@@ -1028,6 +1279,7 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
         count => vec![format!("{count} file(s) marked [dirty working tree]")],
     };
     warnings.extend(args.readback.as_ref().and_then(Readback::warning));
+    warnings.extend(size_warning(&files, &left_out, &scan.repos, max_tokens));
     let selector = match &args.readback {
         Some(readback) => readback.line(),
         None if plan_given => "a plan was given (its model is not checked here)".to_string(),
@@ -1035,6 +1287,14 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
     };
     let out_dir = args.out.clone().unwrap_or_else(|| config.out_dir.clone());
     let manifests = config.dir.join("manifests");
+
+    // Told before the ledger is touched, so a refusal writes nothing.
+    let count = packet.parts(&format!("pkt-{date}-{name}-000")).len();
+    if count > PACKET_FILES {
+        return Err(PacketError::Usage(format!(
+            "--max-file-bytes would cut the packet into {count} files, over the {PACKET_FILES} the app takes: give a larger one"
+        )));
+    }
 
     ledger::record(&config.dir, &date, &name, |id| {
         let parts = packet.parts(id);
@@ -1066,6 +1326,7 @@ mod tests {
             text: String::new(),
             bytes: 0,
             sha256: String::new(),
+            position: 0,
         }
     }
 

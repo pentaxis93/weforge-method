@@ -16,9 +16,9 @@ stops every act with exit status `2`.
   scans the repositories and writes `scan.json`.
 - `packet deps --repo <name-or-path>... [--dest <repo>] [--allow-private <repo>]... <pattern>...`
   searches for the readers of each pattern in other repositories.
-- `packet build --question <file|-> --kind <kind> --dest <repo> [--slug <slug>] [--repo <name-or-path>]... [--rename <token>]... [--symbol <token>]... [--allow-private <repo>]... [--active-working <name>] [--decisions <file>] [--provider <name>] [--no-model] [--strict-clean] [--strict-model] [--max-file-bytes <n>] [--out <dir>]`
+- `packet build --question <file|-> --kind <kind> --dest <repo> [--slug <slug>] [--repo <name-or-path>]... [--rename <token>]... [--symbol <token>]... [--allow-private <repo>]... [--active-working <name>] [--decisions <file>] [--provider <name>] [--no-model] [--strict-clean] [--strict-model] [--max-file-bytes <n>] [--max-tokens <n>] [--out <dir>]`
   scans, selects and assembles a packet in one act.
-- `packet assemble --plan <selection.json> --scan <scan.json> --question <file|-> --dest <repo> [--decisions <file>] [--allow-private <repo>]... [--active-working <name>] [--strict-clean] [--max-file-bytes <n>] [--out <dir>]`
+- `packet assemble --plan <selection.json> --scan <scan.json> --question <file|-> --dest <repo> [--decisions <file>] [--allow-private <repo>]... [--active-working <name>] [--strict-clean] [--max-file-bytes <n>] [--max-tokens <n>] [--out <dir>]`
   assembles a packet from a selection someone else made.
 - `packet audit <packet-id> --spec <file>`
   checks a finished spec against the packet it came from.
@@ -34,6 +34,25 @@ Use one of `design-change`, `schema-and-rules`, `rename-or-cutover` or
 `formulation` for `<kind>`. `--dest` names the repository where the design's
 output lands. A repository is named by its name in `packets.toml` or by its
 path, and a repository `packets.toml` does not classify is denied.
+
+## The size of a packet
+
+A packet is held to what the app that reads it takes: an estimated 200,000
+tokens for the whole of it, in at most ten files. `--max-tokens <n>` holds it
+to a smaller size, for a reader with a smaller window; a larger one is refused
+with exit status `2`. With no tokenizer at hand, the estimate counts four bytes
+of ASCII as a token and every other character as one.
+
+A packet over its size carries what fits. The rules, the enforcing code and the
+direct hits are taken first; within each, in the plan's order: by rank, then
+what the plan chose before what the program restored. A cut with `--no-model`
+takes the rules, the files the question names, the enforcing code, the reading
+lists and the readers in that order. A file that does not fit is named under
+`### Left out` in the packet and in the manifest's `left_out`, the next one is
+tried, and the summary's `warnings:` line says how much is left out and names
+the largest sources. A packet over its size with no file at all, from its
+brief, method and standing decisions, is refused with exit status `3`. So is a
+`--max-file-bytes` that would cut more than ten files, with exit status `2`.
 
 ## What build prints
 

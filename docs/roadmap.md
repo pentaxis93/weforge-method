@@ -89,7 +89,9 @@ merge and delivery.
   enforcers, finds the readers of renamed names, gates every file by default-deny
   and the output's destination, and has one read-only selector, on the model
   `capacity.toml` gives the `research` kind, widen the selection from a staged
-  workspace. Every cut is logged with its manifest. `packet audit`, `packet miss`
+  workspace. A packet is held to the size the reading app takes, the rules,
+  their enforcing code and the direct hits first, and it names what it leaves
+  out. Every cut is logged with its manifest. `packet audit`, `packet miss`
   and `packet stats` count recall misses apart from precision waste, sliced by
   material and traced to the steps that caused them, and `packet miss close`
   closes a miss as fixed only on a checked rerun or a passing test.

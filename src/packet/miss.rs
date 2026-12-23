@@ -35,7 +35,7 @@ pub const MATERIALS: [&str; 7] = [
     "live-state",
 ];
 /// The steps of the builder a miss can be put down to.
-pub const CAUSES: [&str; 11] = [
+pub const CAUSES: [&str; 12] = [
     "scan:inventory",
     "scan:rule-enforcer",
     "scan:deps",
@@ -45,6 +45,7 @@ pub const CAUSES: [&str; 11] = [
     "select:judgment",
     "select:matrix",
     "assemble:privacy",
+    "assemble:size",
     "config:packets",
     "caller:brief",
 ];
@@ -625,6 +626,17 @@ fn file_item(item: &str) -> Option<(&str, &str)> {
     .then_some((repo, path))
 }
 
+/// Whether the rerun left the miss's item out for the packet's size.
+fn left_for_size(item: &str, manifest: &Value) -> bool {
+    file_item(item).is_some_and(|(repo, path)| {
+        manifest["left_out"].as_array().is_some_and(|files| {
+            files
+                .iter()
+                .any(|file| file["repo"] == repo && file["path"] == path)
+        })
+    })
+}
+
 /// Whether the rerun's manifest holds the miss's item.
 fn holds(item: &str, manifest: &Value) -> Option<bool> {
     if item == OUT_OF_REACH {
@@ -655,6 +667,11 @@ fn check_rerun(
             return Err(refuse("the rerun's manifest does not hold the miss's item"));
         }
         (false, true) => return Err(refuse("the rerun's manifest still holds the miss's item")),
+        (false, false) if left_for_size(&miss.item, manifest) => {
+            return Err(refuse(
+                "the rerun left the miss's item out for its size only, so it was still selected",
+            ));
+        }
         _ => {}
     }
     let includes = |what: &str, value: &Value| -> Result<(), PacketError> {

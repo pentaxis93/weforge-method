@@ -47,11 +47,20 @@ let
     fi
   '';
 
-  # The groups that carry an administrator's right: NixOS's own, those whose
-  # members reach a root service, and any this configuration's sudo, doas or Nix
-  # settings trust. A right given in text of their own, or by polkit, is not
-  # seen here.
-  administrators =
+  # The structured settings that give an administrator's right by name. Text of
+  # the configuration's own, polkit, and who owns a privileged socket or wrapper
+  # are not read.
+  rules =
+    config.security.sudo.extraRules
+    ++ config.security.sudo-rs.extraRules
+    ++ config.security.doas.extraRules;
+  trusted = config.nix.settings.trusted-users;
+  trustedGroups = map (lib.removePrefix "@") (lib.filter (lib.hasPrefix "@") trusted);
+  ruledGroups = lib.concatMap (rule: rule.groups or [ ]) rules ++ trustedGroups;
+
+  # The groups that carry such a right: NixOS's own, those whose members reach a
+  # root service, and any the settings above name.
+  carrying =
     lib.attrNames config.ids.gids
     ++ [
       "admin"
@@ -60,25 +69,29 @@ let
       "podman"
       "sudo"
     ]
-    ++ lib.concatMap (rule: rule.groups or [ ]) (
-      config.security.sudo.extraRules
-      ++ config.security.sudo-rs.extraRules
-      ++ config.security.doas.extraRules
-    )
-    ++ map (lib.removePrefix "@") (
-      lib.filter (lib.hasPrefix "@") config.nix.settings.trusted-users
+    ++ ruledGroups;
+  # The system calls a group by its `name`, which need not be its key's.
+  administrators =
+    carrying
+    ++ lib.mapAttrsToList (_: group: group.name) (
+      lib.filterAttrs (key: _: lib.elem key carrying) config.users.groups
     );
 
+  # Whether those settings name the city's account or its own group, which bear
+  # one name. To Nix, "*" is every account.
+  cityRuled =
+    lib.elem city.name (ruledGroups ++ lib.concatMap (rule: rule.users or [ ]) rules ++ trusted)
+    || lib.elem "*" trusted;
+
   # What the configuration puts the city's account in, beside its own group.
-  otherGroups =
-    lib.optional (config.users.users.${city.name}.group != city.name) config.users.users.${city.name}.group
-    ++ lib.attrNames (
-      lib.filterAttrs (_: group: lib.elem city.name group.members) (
-        removeAttrs config.users.groups [ city.name ]
-      )
-    );
+  otherGroups = lib.remove city.name (
+    [ config.users.users.${city.name}.group ]
+    ++ map (group: group.name) (
+      lib.filter (group: lib.elem city.name group.members) (lib.attrValues config.users.groups)
+    )
+  );
   unnamed = lib.subtractLists city.allowedGroups otherGroups;
-  forbidden = lib.intersectLists city.allowedGroups administrators;
+  forbidden = lib.intersectLists administrators city.allowedGroups;
 
   # The accounts' install, for the city: what the account leaves where the
   # factory's files go costs a line and not the machine's switch.
@@ -213,9 +226,15 @@ in
             example = [ "weforge-github-token" ];
             description = ''
               The groups beside its own that the city's account may be in,
-              where this configuration puts it in them. Naming a group here
-              does not put the account in it. A group that carries an
-              administrator's right cannot be named.
+              where this configuration puts it in them, each by the group's
+              `name`. Naming a group here does not put the account in it.
+
+              A group is refused here as carrying an administrator's right
+              where it is one of NixOS's own, one whose members reach a root
+              service, or one that a sudo, sudo-rs or doas rule or Nix's
+              trusted users name. A right given by a polkit rule, by sudoers
+              or doas text of your own, or by the group's owning a privileged
+              socket or wrapper is not seen: do not name such a group here.
             '';
           };
           git = identity "the city's git";
@@ -233,6 +252,13 @@ in
       ~/.gc/supervisor.toml and sets the git and Dolt identities, each only
       where the account has none, so that a rebuild leaves what the account
       changed. A machine runs one city, so `accounts` is then empty.
+
+      The city's account is to have no administrator's right. A configuration
+      is refused where a sudo, sudo-rs or doas rule or Nix's trusted users name
+      the account or its own group, or where Nix trusts "*". A right given to
+      either by a polkit rule, by sudoers or doas text of your own, or by
+      owning a privileged socket or wrapper is not seen: give them none. A sudo
+      rule made for every account, `ALL`, is not refused either.
     '';
   };
 
@@ -300,6 +326,9 @@ in
         {
           assertion =
             !(config.ids.uids ? ${city.name} || config.ids.gids ? ${city.name})
+            && lib.all (key: key == city.name || config.users.groups.${key}.name != city.name) (
+              lib.attrNames config.users.groups
+            )
             && lib.all (
               definition:
               toString definition.file == toString ./module.nix || !(definition.value ? ${city.name})
@@ -313,6 +342,10 @@ in
         {
           assertion = forbidden == [ ];
           message = "weforge.factory.city.allowedGroups names ${lib.concatStringsSep ", " forbidden}, which carries an administrator's right or is one of NixOS's own: take it out of the list, since a city's account is in no such group.";
+        }
+        {
+          assertion = !cityRuled;
+          message = "This configuration gives the city's account ${city.name}, or its own group, an administrator's right in a sudo, sudo-rs or doas rule or in nix.settings.trusted-users, where \"*\" is every account: take it out of the rule or the list, since a city's account has no such right.";
         }
         {
           assertion = city.port >= 1024;

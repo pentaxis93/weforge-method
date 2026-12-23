@@ -87,6 +87,17 @@ let
     weforge.factory.city.allowedGroups = [ group ];
   }) [ "allowedGroups" group "administrator" ];
 
+  # A group the system calls by another name than its key.
+  renamed =
+    allowed:
+    declaredWith {
+      users.groups.readers = {
+        name = "operators";
+        members = [ "alpha" ];
+      };
+      weforge.factory.city.allowedGroups = [ allowed ];
+    };
+
   config = declared.config;
   account = config.users.users.alpha;
   refusals = m: map (a: a.message) (lib.filter (a: !a.assertion) m.config.assertions);
@@ -172,6 +183,50 @@ assert holds "a group named beside the one the city is in lets that one in" (
       served
     ];
   }) [ "readers" "allowedGroups does not name" ]
+);
+assert holds "a group is let in by its key, which is not its name" (
+  says (renamed "readers") [ "operators" "allowedGroups does not name" ]
+);
+assert holds "a group named by its name is refused: ${toString (refusals (renamed "operators"))}" (
+  refusals (renamed "operators") == [ ]
+);
+assert holds "an administrator's group can be named by a name of its own" (
+  admits "admins" { users.groups.wheel.name = "admins"; }
+);
+assert holds "a right given to the city's account or its group is not refused" (
+  lib.all (settings: says (declaredWith settings) [ "alpha" "take it out of the rule" ]) [
+    {
+      security.sudo.extraRules = [
+        {
+          users = [ "alpha" ];
+          commands = [ "ALL" ];
+        }
+      ];
+    }
+    {
+      security.sudo.extraRules = [
+        {
+          groups = [ "alpha" ];
+          commands = [ "ALL" ];
+        }
+      ];
+    }
+    {
+      security.sudo-rs.extraRules = [
+        {
+          users = [ "alpha" ];
+          commands = [ "ALL" ];
+        }
+      ];
+    }
+    { security.doas.extraRules = [ { groups = [ "alpha" ]; } ]; }
+    { nix.settings.trusted-users = [ "alpha" ]; }
+    { nix.settings.trusted-users = [ "@alpha" ]; }
+    { nix.settings.trusted-users = [ "*" ]; }
+  ]
+);
+assert holds "a city named for the name of another module's group is not refused" (
+  says (declaredWith { users.groups.keepers.name = "alpha"; }) [ "alpha" "another name" ]
 );
 assert holds "an administrator's group can be named" (
   lib.all (group: admits group { }) [

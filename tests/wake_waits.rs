@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use serde_json::{Value, json};
-use support::{Harness, stand_in};
+use support::{Harness, Supervisor, stand_in};
 
 const PROPOSAL: &str = "33dc1b7f45f58baa0f809156acb2c6cf745c73d0";
 const MERGE: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -70,6 +70,9 @@ exit "$(cat '{dir}/status' 2>/dev/null || echo 0)"
         stand_in(&h.bin.join("gc"), &gc);
         stand_in(&h.bin.join("weforge-forge"), &forge);
         stand_in(&h.bin.join("weforge-close"), &close);
+        // Nothing answers at the supervisor's address, so no run asks the one of
+        // the machine it runs on.
+        Supervisor::new(&d).gone();
         let patrol = Self { h, city, d };
         patrol.owner("ok");
         patrol.written(&[]);
@@ -146,7 +149,10 @@ exit "$(cat '{dir}/status' 2>/dev/null || echo 0)"
         );
         let mut env = self.h.env();
         env.insert("GC_CITY".into(), self.city.display().to_string());
-        env.insert("GC_HOME".into(), self.d.display().to_string());
+        env.insert(
+            "GC_HOME".into(),
+            self.d.join("gc-home").display().to_string(),
+        );
         command.arg("waits").env_clear().envs(env);
         command
     }

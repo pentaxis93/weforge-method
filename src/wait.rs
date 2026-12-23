@@ -50,8 +50,8 @@ use crate::close::{Env, argv, call, find_city, git, meta, say, text};
 use crate::forge::project::{self, Forge};
 use crate::hand::Stop;
 use crate::radicle_settings;
-use crate::waits::{Listing, listed, read_line, slug_of};
-use crate::wake::{MAYOR, Wake};
+use crate::waits::{Listing, listed};
+use crate::wake::Wake;
 use crate::workflow::{self, StoreRead, rig_of};
 
 pub const PROPOSAL: &str = "weforge.wait.proposal";
@@ -533,9 +533,6 @@ struct Unwritten {
     refused: bool,
 }
 
-/// The time the mail of an answer not written is given, with its nudge.
-const MAIL_ROOM: Duration = Duration::from_secs(150);
-
 /// Run `answer`; the status is its exit code.
 pub fn run_answer(args: AnswerArgs, env: &Env) -> i32 {
     status(answer(&args, env))
@@ -585,11 +582,14 @@ fn answer(args: &AnswerArgs, env: &Env) -> Result<(), Stop> {
             })
         }
         Err(unwritten) => {
-            scopes.unanswered(&args.bead, proposal, &unwritten)?;
-            let message = format!(
-                "the answer was not written: {}: {}",
-                unwritten.reason, unwritten.message
-            );
+            // The note is what the capacity card shows.
+            let note = format!("{}: {}", unwritten.reason, unwritten.message);
+            let message = format!("the answer was not written: {note}");
+            scopes
+                .update(&args.bead, &[(UNANSWERED, note)], &[])
+                .map_err(|error| {
+                    Stop::Failed(format!("{message}; nor was the note of it: {error}"))
+                })?;
             Err(if unwritten.refused {
                 Stop::Refused(message)
             } else {
@@ -1065,66 +1065,6 @@ impl<'a> Scopes<'a> {
             &[]
         };
         self.update(bead, &[(READ, read)], unset)
-    }
-
-    /// Record on `bead` that an answer could not be written, and mail the Mayor
-    /// where it held no such note. The mail goes before the note that would
-    /// stop it, so that a lost write costs a second mail and not the only one.
-    fn unanswered(
-        &mut self,
-        bead: &str,
-        proposal: &str,
-        unwritten: &Unwritten,
-    ) -> Result<(), Stop> {
-        let held = self.reread(bead)?;
-        let record = Record::read(&held);
-        if record.unanswered.is_none() {
-            self.mail_unanswered(bead, proposal, &record, &held, &unwritten.reason)
-                .map_err(|error| {
-                    Stop::Failed(format!(
-                        "the answer was not written ({}: {}), and the mail of it failed: {error}",
-                        unwritten.reason, unwritten.message
-                    ))
-                })?;
-        }
-        let note = format!("{}: {}", unwritten.reason, unwritten.message);
-        self.update(bead, &[(UNANSWERED, note)], &[])
-    }
-
-    fn mail_unanswered(
-        &self,
-        bead: &str,
-        proposal: &str,
-        record: &Record,
-        held: &Value,
-        reason: &str,
-    ) -> Result<(), String> {
-        let wake = Wake {
-            city: &self.city,
-            env: self.env,
-            deadline: Instant::now() + MAIL_ROOM,
-        };
-        let (store, rig) = rig_of(bead, &self.rigs)?;
-        let slug = slug_of(&wake, record, held, &self.rigs);
-        let digest = wake.sweep_digest(&format!("{bead}\n{reason}"))?;
-        let body = format!(
-            "This is the proposal of {slug} in {rig}, {proposal}.\n\
-             The factory's answer there could not be written ({reason}), and its entries are not \
-             recorded as answered. The bead's {UNANSWERED} says why: mend that, and answer again \
-             with gc weforge-method answer.\n{}",
-            read_line(&self.city, store, &slug)
-        );
-        let sent = wake.send(
-            MAYOR,
-            &format!("weforge.wait.unanswered.{digest}"),
-            &format!("Answer not written: {slug} in {rig}"),
-            &body,
-        )?;
-        // The mail is sent; a nudge that fails leaves it unread, not lost.
-        if let Err(error) = wake.follow(&sent, &format!("unanswered {slug}")) {
-            eprintln!("wait: {error}");
-        }
-        Ok(())
     }
 
     /// Check that `bead` may wait for `entries`, and say what recording it

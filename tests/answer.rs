@@ -40,7 +40,6 @@ case "$*" in
   "rig list --json") echo '{{"rigs":[{{"name":"weforge-method","prefix":"wm","hq":false}}]}}' ;;
   *" show wm-part --json") cat '{dir}/part' ;;
   *" update wm-part "*) [ -f '{dir}/refuse' ] && exit 1; exit 0 ;;
-  "mail send "*) [ -f '{dir}/unsent' ] && exit 1; echo '{{"id":"notice","notified":true}}' ;;
   *) : ;;
 esac
 "#
@@ -81,7 +80,6 @@ exit "$(cat '{dir}/status')"
         let part = json!([{
             "id": "wm-part",
             "status": "open",
-            "labels": ["a-feature"],
             "metadata": metadata,
         }]);
         self.file("part", part.to_string());
@@ -128,13 +126,6 @@ exit "$(cat '{dir}/status')"
     }
 }
 
-fn mails(calls: &[String]) -> Vec<&String> {
-    calls
-        .iter()
-        .filter(|call| call.starts_with("gc mail send "))
-        .collect()
-}
-
 fn writes(calls: &[String]) -> Vec<&String> {
     calls
         .iter()
@@ -166,16 +157,15 @@ fn the_entries_are_added_only_once_the_comment_is_written() {
         writes[0]
     );
     assert!(!writes[0].contains("unanswered"), "{}", writes[0]);
-    assert!(mails(&calls).is_empty(), "{calls:?}");
     assert_eq!(String::from_utf8_lossy(&output.stdout), "answered: c-9\n");
 }
 
 #[test]
-fn a_refusal_gone_adds_nothing_records_unanswered_and_mails() {
+fn a_refusal_adds_nothing_and_records_unanswered() {
     let answer = Answer::new();
     answer.forge(json!({"refused": "gone"}), 3);
 
-    let (_, calls) = answer.answer(NEW, 2);
+    let (output, calls) = answer.answer(NEW, 2);
 
     let writes = writes(&calls);
     assert_eq!(writes.len(), 1, "{calls:?}");
@@ -185,15 +175,10 @@ fn a_refusal_gone_adds_nothing_records_unanswered_and_mails() {
         writes[0]
     );
     assert!(!writes[0].contains("weforge.wait.read"), "{}", writes[0]);
-    assert_eq!(mails(&calls).len(), 1, "{calls:?}");
+    let said = String::from_utf8_lossy(&output.stderr);
     assert!(
-        mails(&calls)[0].contains("a-feature in weforge-method"),
-        "{calls:?}"
-    );
-    // The mail goes before the note that would stop it.
-    assert!(
-        at(&calls, "mail send") < at(&calls, " update "),
-        "{calls:?}"
+        said.contains("the answer was not written: gone: "),
+        "{said}"
     );
 }
 
@@ -213,37 +198,6 @@ fn a_failure_of_the_forge_s_write_does_the_same() {
         "{}",
         writes[0]
     );
-    assert_eq!(mails(&calls).len(), 1, "{calls:?}");
-}
-
-#[test]
-fn a_second_failure_of_the_same_kind_mails_nothing_more() {
-    let answer = Answer::new();
-    answer.waits(&[("weforge.wait.unanswered", "gone: it is gone")]);
-    answer.forge(json!({"refused": "gone"}), 3);
-
-    let (_, calls) = answer.answer(NEW, 2);
-
-    assert!(mails(&calls).is_empty(), "{calls:?}");
-    let writes = writes(&calls);
-    assert_eq!(writes.len(), 1, "{calls:?}");
-    assert!(
-        writes[0].contains("weforge.wait.unanswered=gone: "),
-        "{}",
-        writes[0]
-    );
-    assert!(!writes[0].contains("weforge.wait.read"), "{}", writes[0]);
-}
-
-#[test]
-fn a_mail_that_fails_leaves_no_note_so_the_next_failure_mails() {
-    let answer = Answer::new();
-    answer.forge(json!({"refused": "gone"}), 3);
-    answer.file("unsent", "");
-
-    let (_, calls) = answer.answer(NEW, 1);
-
-    assert!(writes(&calls).is_empty(), "{calls:?}");
 }
 
 #[test]
@@ -320,16 +274,4 @@ fn the_note_names_no_home_path() {
         "{calls:?}"
     );
     assert!(at(&calls, "cannot read ~/.radicle/keys") > 0);
-}
-
-#[test]
-fn the_mail_carries_no_store_id() {
-    let answer = Answer::new();
-    answer.forge(json!({"error": "no bead wm-other here"}), 1);
-
-    let (_, calls) = answer.answer(NEW, 1);
-
-    let mails = mails(&calls);
-    assert_eq!(mails.len(), 1, "{calls:?}");
-    assert!(!mails[0].contains("wm-"), "{}", mails[0]);
 }

@@ -399,7 +399,7 @@ impl Patrol<'_> {
 
 /// The feature's slug: the build's where a build made the proposal. A root that
 /// cannot be read costs a mail its name, never the mail.
-pub(crate) fn slug_of(wake: &Wake, record: &Record, bead: &Value, rigs: &Value) -> String {
+fn slug_of(wake: &Wake, record: &Record, bead: &Value, rigs: &Value) -> String {
     let built = match &record.build {
         Some(build) => wake
             .show(build, rigs)
@@ -424,7 +424,7 @@ pub(crate) fn slug_of(wake: &Wake, record: &Record, bead: &Value, rigs: &Value) 
 
 /// How a mail says to read the line of `slug`, whose wait is in `store`, with
 /// no store ID.
-pub(crate) fn read_line(city: &Path, store: Option<&str>, slug: &str) -> String {
+fn read_line(city: &Path, store: Option<&str>, slug: &str) -> String {
     let mut list = workflow::bd(store).join(" ");
     list.push_str(" list --all");
     match slug {

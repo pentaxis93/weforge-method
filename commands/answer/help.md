@@ -32,11 +32,9 @@ command.
 ## An answer that cannot be written
 
 Where the forge refuses the comment or the write fails, the entries are not
-recorded. The command writes `weforge.wait.unanswered` on the bead as
-`<reason>: <message>`, the reason being the forge's refusal or `failed`, so
-that the card can say an answer could not be written. Where the bead held no
-such note, it first mails the Mayor. A mail that cannot be sent leaves no
-note, so that the next failure mails.
+recorded, and the command says why. It writes `weforge.wait.unanswered` on the
+bead as `<reason>: <message>`, the reason being the forge's refusal or
+`failed`, so that the card can say an answer could not be written.
 
 Where the comment is written and the record is not, the run fails and says
 so: running it again would write a second comment, so add the entries with
@@ -51,4 +49,4 @@ answered: <comment id>
 `0` the comment is written and its entries recorded; `1` a command failed;
 `2` a refusal: a malformed key, an empty or unreadable answer, a bead with no
 proposal that waits, all before any write, or the forge's refusal of the
-comment, after the note and the mail.
+comment, after the note.

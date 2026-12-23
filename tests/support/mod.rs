@@ -73,6 +73,12 @@ impl Harness {
             .collect();
         let path = std::env::var("PATH").unwrap_or_default();
         env.insert("PATH".into(), format!("{}:{path}", self.bin.display()));
+        // A file that is absent, so that no test reads the sender of the
+        // machine it runs on.
+        env.insert(
+            "WEFORGE_GITHUB_SEND".into(),
+            self.root.path().join("no-sender").display().to_string(),
+        );
         env
     }
 }

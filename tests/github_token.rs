@@ -12,11 +12,15 @@ use std::process::Command;
 use serde_json::{Value, json};
 use support::Harness;
 use weforge_method::clock::Utc;
-use weforge_method::github_token::{PERMISSIONS, curl_config, jwt, mint_body};
+use weforge_method::github_token::{
+    PERMISSIONS, READ_PERMISSIONS, curl_config, jwt, mint_body, place_named, within,
+};
 use weforge_method::process::{Output, run};
 
 /// A stand-in for an installation's token: it authenticates nowhere.
 const TOKEN: &str = "ghs_not-a-real-token";
+/// The stand-in for the token that reads alone.
+const READ_TOKEN: &str = "ghs_not-a-real-reading-token";
 const NOW: &str = "2026-11-12T00:00:00Z";
 const EXPIRY: &str = "2026-11-12T01:00:00Z";
 
@@ -227,7 +231,7 @@ fn the_token_is_asked_for_with_the_app_s_permissions_and_no_more() {
         "workflows": "write", "actions": "read", "statuses": "read",
         "checks": "read", "metadata": "read", "repository_creation": "write",
     }});
-    let body: Value = serde_json::from_str(&mint_body()).unwrap();
+    let body: Value = serde_json::from_str(&mint_body(&PERMISSIONS)).unwrap();
     assert_eq!(body, expected);
     assert!(
         !PERMISSIONS
@@ -251,7 +255,7 @@ fn the_token_is_asked_for_with_the_app_s_permissions_and_no_more() {
             "POST",
             "app/installations/880001/access_tokens",
             Some("<secret>"),
-            Some(&mint_body()),
+            Some(&mint_body(&PERMISSIONS)),
         )
     );
     let request = calls[0]["stdin"].as_str().unwrap();
@@ -385,4 +389,464 @@ fn an_openssl_that_reads_nothing_is_said_of_the_key() {
         error,
         format!("openssl could not sign with the key {}", key.display())
     );
+}
+
+/// GitHub's answer to a token call: `token`, with `permissions` as its grants.
+fn granted(token: &str, permissions: &Value) -> String {
+    let answer = json!({"token": token, "expires_at": EXPIRY, "permissions": permissions});
+    format!("{answer}\n201")
+}
+
+fn grants_of(asked: &[(&str, &str)]) -> Value {
+    Value::Object(
+        asked
+            .iter()
+            .map(|(name, level)| (name.to_string(), json!(level)))
+            .collect(),
+    )
+}
+
+fn read_answer() -> String {
+    granted(READ_TOKEN, &grants_of(&READ_PERMISSIONS))
+}
+
+fn write_answer() -> String {
+    granted(TOKEN, &grants_of(&PERMISSIONS))
+}
+
+impl Minter {
+    /// A minter on a machine with a sender, and the sender's directory.
+    fn with_sender() -> (Minter, PathBuf) {
+        let mut m = Minter::new();
+        let dir = m
+            .token_file
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .join("send");
+        fs::create_dir(&dir).unwrap();
+        m.names_sender(&format!("{}\n", dir.display()));
+        (m, dir)
+    }
+
+    /// Write the file that says this machine has a sender.
+    fn names_sender(&mut self, text: &str) {
+        let file = self.home.parent().unwrap().join("github-send");
+        fs::write(&file, text).unwrap();
+        self.env
+            .insert("WEFORGE_GITHUB_SEND".into(), file.display().to_string());
+    }
+
+    fn both(&self) {
+        self.answers(&[(0, &read_answer(), ""), (0, &write_answer(), "")]);
+    }
+
+    /// Leave a token that writes where the sessions read, as a machine that
+    /// had no sender would have.
+    fn old_token(&self) {
+        fs::write(&self.token_file, format!("ghs_old\n{EXPIRY}\n")).unwrap();
+        fs::set_permissions(&self.token_file, fs::Permissions::from_mode(0o440)).unwrap();
+    }
+
+    fn mark(&self) -> PathBuf {
+        self.home.join("key/sender-required")
+    }
+
+    fn asked(&self) -> Vec<Value> {
+        self.h
+            .calls()
+            .iter()
+            .map(|call| {
+                let request = call["stdin"].as_str().unwrap();
+                let data = request
+                    .lines()
+                    .find_map(|line| line.strip_prefix("data = \""))
+                    .and_then(|line| line.strip_suffix('"'))
+                    .expect("a body");
+                let body: Value = serde_json::from_str(&data.replace("\\\"", "\"")).unwrap();
+                body["permissions"].clone()
+            })
+            .collect()
+    }
+}
+
+fn mode(file: &Path) -> u32 {
+    fs::metadata(file).unwrap().permissions().mode() & 0o777
+}
+
+#[test]
+fn with_a_sender_the_sessions_token_is_asked_for_read_alone() {
+    let (m, _) = Minter::with_sender();
+    m.both();
+    let output = m.run();
+    assert_eq!(output.status, 0, "{}", output.stderr);
+    assert_eq!(output.stdout, format!("{EXPIRY}\n"));
+    assert_eq!(
+        m.asked(),
+        [grants_of(&READ_PERMISSIONS), grants_of(&PERMISSIONS)]
+    );
+    assert!(READ_PERMISSIONS.iter().all(|(_, level)| *level == "read"));
+    assert_eq!(
+        fs::read_to_string(&m.token_file).unwrap(),
+        format!("{READ_TOKEN}\n{EXPIRY}\n")
+    );
+    assert_eq!(mode(&m.token_file), 0o440);
+    // One JWT for both.
+    let requests: Vec<String> =
+        m.h.calls()
+            .iter()
+            .map(|call| {
+                call["stdin"]
+                    .as_str()
+                    .unwrap()
+                    .lines()
+                    .find(|line| line.starts_with("header = \"Authorization"))
+                    .unwrap()
+                    .to_string()
+            })
+            .collect();
+    assert_eq!(requests, ["header = \"Authorization: Bearer <secret>\""; 2]);
+    m.assert_no_secret(&output);
+}
+
+#[test]
+fn with_a_sender_its_token_is_asked_for_with_the_app_s_permissions_and_is_0440() {
+    let (m, dir) = Minter::with_sender();
+    m.both();
+    let output = m.run();
+    assert_eq!(output.status, 0, "{}", output.stderr);
+    let file = dir.join("token");
+    assert_eq!(
+        fs::read_to_string(&file).unwrap(),
+        format!("{TOKEN}\n{EXPIRY}\n")
+    );
+    assert_eq!(mode(&file), 0o440);
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+    m.assert_no_secret(&output);
+}
+
+#[test]
+fn an_answer_that_grants_a_write_or_names_no_permissions_is_not_given_to_the_sessions() {
+    let mut wider = grants_of(&READ_PERMISSIONS);
+    wider["contents"] = json!("write");
+    let mut extra = grants_of(&READ_PERMISSIONS);
+    extra["workflows"] = json!("read");
+    let mut unknown = grants_of(&READ_PERMISSIONS);
+    unknown["metadata"] = json!("owner");
+    for permissions in [
+        wider,
+        extra,
+        unknown,
+        json!({}),
+        json!([]),
+        Value::Null,
+        json!("read"),
+    ] {
+        let (m, dir) = Minter::with_sender();
+        m.old_token();
+        m.answers(&[
+            (0, &granted(TOKEN, &permissions), ""),
+            (0, &write_answer(), ""),
+        ]);
+        let output = m.run();
+        assert_eq!(output.status, 1, "{permissions}");
+        assert!(output.stdout.is_empty());
+        assert!(!m.token_file.exists(), "{permissions}");
+        assert!(!dir.join("token").exists(), "{permissions}");
+        assert!(!m.mark().exists());
+        assert_eq!(m.h.calls().len(), 1);
+        m.assert_no_secret(&output);
+    }
+    // And the rule itself.
+    let grants = |permissions: Value| json!({"permissions": permissions});
+    assert!(within(
+        &grants(json!({"contents": "read"})),
+        &READ_PERMISSIONS
+    ));
+    assert!(within(&grants(json!({"contents": "read"})), &PERMISSIONS));
+    assert!(within(&grants(grants_of(&PERMISSIONS)), &PERMISSIONS));
+    assert!(!within(
+        &grants(json!({"contents": "write"})),
+        &READ_PERMISSIONS
+    ));
+    assert!(!within(&grants(json!({"contents": "admin"})), &PERMISSIONS));
+    assert!(!within(
+        &grants(json!({"administration": "read"})),
+        &PERMISSIONS
+    ));
+    assert!(!within(&json!({}), &PERMISSIONS));
+}
+
+#[test]
+fn a_run_that_fails_at_the_signing_the_call_the_answer_or_the_write_leaves_the_sessions_no_file() {
+    // The signing.
+    let (m, _) = Minter::with_sender();
+    m.old_token();
+    fs::remove_file(&m.key).unwrap();
+    let output = m.run();
+    assert_eq!(output.status, 1);
+    assert!(!m.token_file.exists());
+
+    // The call, and its answer's reading.
+    for answer in [
+        (7, "\n000", "curl: (7) cannot reach GitHub\n"),
+        (0, "not JSON\n201", ""),
+        (0, "{}\n201", ""),
+        (0, "", ""),
+    ] {
+        let (m, _) = Minter::with_sender();
+        m.old_token();
+        m.answers(&[answer]);
+        let output = m.run();
+        assert_eq!(output.status, 1, "{answer:?}");
+        assert!(!m.token_file.exists(), "{answer:?}");
+        m.assert_no_secret(&output);
+    }
+
+    // The write: a name whose file beside it is too long to be made.
+    let (mut m, _) = Minter::with_sender();
+    m.token_file = m.token_file.with_file_name("t".repeat(253));
+    m.settings(Some(880001));
+    m.old_token();
+    m.both();
+    let output = m.run();
+    assert_eq!(output.status, 1);
+    assert!(
+        output.stderr.contains("the token file"),
+        "{}",
+        output.stderr
+    );
+    assert!(!m.token_file.exists());
+    assert_eq!(m.h.calls().len(), 1);
+
+    // A registration not finished mints nothing, and leaves nothing either.
+    let (m, _) = Minter::with_sender();
+    m.old_token();
+    m.settings(None);
+    let output = m.run();
+    assert_eq!(output.status, 0, "{}", output.stderr);
+    assert!(!m.token_file.exists());
+    assert!(m.h.calls().is_empty());
+}
+
+#[test]
+fn the_sender_s_token_is_not_written_where_its_answer_grants_what_was_not_asked() {
+    let mut wider = grants_of(&PERMISSIONS);
+    wider["administration"] = json!("write");
+    let mut higher = grants_of(&PERMISSIONS);
+    higher["checks"] = json!("write");
+    for permissions in [wider, higher, json!({})] {
+        let (m, dir) = Minter::with_sender();
+        fs::write(dir.join("token"), "ghs_before\n").unwrap();
+        m.answers(&[
+            (0, &read_answer(), ""),
+            (0, &granted(TOKEN, &permissions), ""),
+        ]);
+        let output = m.run();
+        assert_eq!(output.status, 1, "{permissions}");
+        assert_eq!(
+            fs::read_to_string(dir.join("token")).unwrap(),
+            "ghs_before\n"
+        );
+        assert_eq!(
+            fs::read_to_string(&m.token_file).unwrap(),
+            format!("{READ_TOKEN}\n{EXPIRY}\n")
+        );
+        assert!(!m.mark().exists());
+        m.assert_no_secret(&output);
+    }
+}
+
+#[test]
+fn the_mark_is_left_once_both_tokens_are_written() {
+    let (m, _) = Minter::with_sender();
+    m.both();
+    assert_eq!(m.run().status, 0);
+    assert!(m.mark().is_file());
+    // A run over a mark that stands is no error.
+    m.both();
+    let output = m.run();
+    assert_eq!(output.status, 0, "{}", output.stderr);
+    assert!(m.mark().is_file());
+}
+
+#[test]
+fn as_the_minter_s_account_a_place_named_by_the_environment_is_refused() {
+    let env =
+        |name: &str, value: &str| HashMap::from([(OsString::from(name), OsString::from(value))]);
+    for name in [
+        "WEFORGE_GITHUB_SETTINGS",
+        "WEFORGE_GITHUB_HOME",
+        "WEFORGE_GITHUB_SEND",
+    ] {
+        for value in ["/elsewhere", ""] {
+            assert_eq!(
+                place_named(Some("weforge-github"), &env(name, value)),
+                Some(name)
+            );
+            // Where the account cannot be told, it may be the minter's.
+            assert_eq!(place_named(None, &env(name, value)), Some(name));
+        }
+        assert_eq!(place_named(Some("someone"), &env(name, "/elsewhere")), None);
+    }
+    assert_eq!(
+        place_named(Some("weforge-github"), &env("WEFORGE_NOW", "x")),
+        None
+    );
+}
+
+#[test]
+fn with_the_mark_and_without_the_file_nothing_is_minted() {
+    let (mut m, _) = Minter::with_sender();
+    m.both();
+    assert_eq!(m.run().status, 0);
+    let before = fs::read(&m.token_file).unwrap();
+    m.env.insert(
+        "WEFORGE_GITHUB_SEND".into(),
+        m.home.join("absent").display().to_string(),
+    );
+    let calls = m.h.calls().len();
+    let output = m.run();
+    assert_eq!(output.status, 1);
+    assert!(
+        output.stderr.contains(&m.mark().display().to_string()),
+        "{}",
+        output.stderr
+    );
+    assert!(output.stderr.contains("root removes"), "{}", output.stderr);
+    assert_eq!(m.h.calls().len(), calls);
+    assert_eq!(fs::read(&m.token_file).unwrap(), before);
+    // Removed, the machine has no sender any more.
+    fs::remove_file(m.mark()).unwrap();
+    m.grants(TOKEN);
+    assert_eq!(m.run().status, 0);
+}
+
+#[test]
+fn a_refused_first_call_removes_the_sessions_file_and_writes_neither() {
+    let (m, dir) = Minter::with_sender();
+    m.old_token();
+    let body = json!({"message": "Bad credentials"});
+    m.answers(&[(0, &format!("{body}\n401"), ""), (0, &write_answer(), "")]);
+    let output = m.run();
+    assert_eq!(output.status, 1);
+    assert!(
+        output.stderr.contains("Bad credentials"),
+        "{}",
+        output.stderr
+    );
+    assert!(!m.token_file.exists());
+    assert!(!dir.join("token").exists());
+    assert!(!m.mark().exists());
+    assert_eq!(m.h.calls().len(), 1);
+    m.assert_no_secret(&output);
+}
+
+#[test]
+fn a_refused_second_call_leaves_the_sessions_the_token_that_reads() {
+    let (m, dir) = Minter::with_sender();
+    let body = json!({"message": "Bad credentials"});
+    m.answers(&[(0, &read_answer(), ""), (0, &format!("{body}\n422"), "")]);
+    let output = m.run();
+    assert_eq!(output.status, 1);
+    assert!(
+        output.stderr.contains("Bad credentials"),
+        "{}",
+        output.stderr
+    );
+    assert_eq!(
+        fs::read_to_string(&m.token_file).unwrap(),
+        format!("{READ_TOKEN}\n{EXPIRY}\n")
+    );
+    assert!(!dir.join("token").exists());
+    assert!(!m.mark().exists());
+    m.assert_no_secret(&output);
+}
+
+#[test]
+fn a_sender_s_directory_that_is_missing_is_an_error_after_the_first() {
+    let (m, dir) = Minter::with_sender();
+    fs::remove_dir(&dir).unwrap();
+    m.both();
+    let output = m.run();
+    assert_eq!(output.status, 1);
+    assert!(
+        output.stderr.contains(&dir.display().to_string()),
+        "{}",
+        output.stderr
+    );
+    assert_eq!(
+        fs::read_to_string(&m.token_file).unwrap(),
+        format!("{READ_TOKEN}\n{EXPIRY}\n")
+    );
+    assert!(!m.mark().exists());
+    m.assert_no_secret(&output);
+}
+
+#[test]
+fn a_file_that_names_no_directory_is_an_error_and_mints_nothing() {
+    for text in ["", "\n", "relative/dir\n", "/one\n/two\n", " \n"] {
+        let (mut m, _) = Minter::with_sender();
+        m.names_sender(text);
+        m.old_token();
+        let output = m.run();
+        assert_eq!(output.status, 1, "{text:?}");
+        assert!(output.stderr.contains("github-send"), "{}", output.stderr);
+        assert!(m.h.calls().is_empty(), "{text:?}");
+        assert!(!m.token_file.exists(), "{text:?}");
+    }
+    // One that cannot be read: a directory in its place, and a link that
+    // leads nowhere.
+    let (mut m, _) = Minter::with_sender();
+    let file = m.home.parent().unwrap().join("github-send");
+    fs::remove_file(&file).unwrap();
+    fs::create_dir(&file).unwrap();
+    m.env
+        .insert("WEFORGE_GITHUB_SEND".into(), file.display().to_string());
+    assert_eq!(m.run().status, 1);
+    fs::remove_dir(&file).unwrap();
+    std::os::unix::fs::symlink("/nonexistent/github-send", &file).unwrap();
+    assert_eq!(m.run().status, 1);
+    assert!(m.h.calls().is_empty());
+}
+
+#[test]
+fn a_sender_s_directory_that_is_the_sessions_own_is_refused() {
+    let (mut m, _) = Minter::with_sender();
+    let run = m.token_file.parent().unwrap().to_path_buf();
+    let link = run.parent().unwrap().join("by-another-name");
+    std::os::unix::fs::symlink(&run, &link).unwrap();
+    for dir in [&run, &link] {
+        m.names_sender(&format!("{}\n", dir.display()));
+        m.old_token();
+        m.both();
+        let output = m.run();
+        assert_eq!(output.status, 1);
+        assert!(m.h.calls().is_empty());
+        assert!(!m.token_file.exists());
+    }
+}
+
+#[test]
+fn with_neither_file_nor_mark_one_token_is_minted_with_today_s_body() {
+    let m = Minter::new();
+    m.grants(TOKEN);
+    assert_eq!(m.run().status, 0);
+    let calls = m.h.calls();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(
+        calls[0]["stdin"],
+        curl_config(
+            "POST",
+            "app/installations/880001/access_tokens",
+            Some("<secret>"),
+            Some(&mint_body(&PERMISSIONS)),
+        )
+    );
+    assert_eq!(
+        fs::read_to_string(&m.token_file).unwrap(),
+        format!("{TOKEN}\n{EXPIRY}\n")
+    );
+    assert!(!m.mark().exists());
 }

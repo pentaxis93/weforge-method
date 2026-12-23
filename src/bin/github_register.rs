@@ -17,6 +17,7 @@ use weforge_method::clock::Utc;
 use weforge_method::github_register::{self, Args, Auth, Call, Places, Reply, World};
 use weforge_method::github_token::{
     CURL_ARGS, HOME_VARIABLE, child_env, curl_config, curl_reply, jwt, minter_home,
+    refuse_named_places, send_dir,
 };
 use weforge_method::process;
 
@@ -354,6 +355,10 @@ impl World for Real {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
+    if let Err(error) = refuse_named_places() {
+        eprintln!("weforge-github-register: {error}");
+        return ExitCode::from(1);
+    }
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         eprintln!("weforge-github-register runs at a terminal; run it in one.");
         return ExitCode::from(1);
@@ -377,7 +382,14 @@ fn main() -> ExitCode {
         Some(_) => home.join("run/token"),
         None => PathBuf::from(TOKEN_FILE),
     };
-    let places = Places::new(&home, token_file);
+    let mut places = Places::new(&home, token_file);
+    places.send = match send_dir() {
+        Ok(send) => send,
+        Err(error) => {
+            eprintln!("weforge-github-register: {error}");
+            return ExitCode::from(1);
+        }
+    };
     let args = Args {
         owner: cli.owner,
         name: cli.name,

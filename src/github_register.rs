@@ -15,7 +15,10 @@ use serde_json::{Map, Value, json};
 use crate::clock::Utc;
 use crate::forge::github::{Answer, Request, read_answer};
 use crate::github_settings::Settings;
-use crate::github_token::{mint_body, token_of};
+use crate::github_token::{
+    PERMISSIONS, READ_PERMISSIONS, Token, WIDER, apart, mint_body, send_token_file, sender_gone,
+    token_of, within,
+};
 use crate::process::Output;
 
 /// The pack's manifest, which `name`, `description` and `redirect_url` are
@@ -50,6 +53,10 @@ pub struct Places {
     pub state: PathBuf,
     pub settings: PathBuf,
     pub token_file: PathBuf,
+    /// The sender's directory, where the machine has one.
+    pub send: Option<PathBuf>,
+    /// The mark that this machine has minted with a sender.
+    pub mark: PathBuf,
 }
 
 impl Places {
@@ -60,6 +67,8 @@ impl Places {
             state: home.join("key/registration.json"),
             settings: home.join("public/github.toml"),
             token_file,
+            send: None,
+            mark: crate::github_token::mark(home),
         }
     }
 }
@@ -212,6 +221,9 @@ fn register(world: &mut dyn World, places: &Places, args: &Args) -> Result<(), S
             .all(|b| b.is_ascii_alphanumeric() || b == b'-')
     {
         return Err(format!("{login} is no GitHub login"));
+    }
+    if places.send.is_none() && world.read(&places.mark)?.is_some() {
+        return Err(sender_gone(&places.mark));
     }
     let settings = settings_in(world, places)?;
     let key = world.read(&places.key)?.is_some();
@@ -604,28 +616,7 @@ fn install(world: &mut dyn World, places: &Places, mut settings: Settings) -> Re
         settings.installation_id = Some(id);
         write_settings(world, places, &settings)?;
     }
-    let installation = settings.installation_id.unwrap_or_default();
-    let jwt = world.jwt(&settings.client_id, &places.key)?;
-    let reply = world.call(&Call {
-        method: "POST",
-        path: format!("app/installations/{installation}/access_tokens"),
-        auth: Auth::Jwt(jwt.clone()),
-        body: Some(mint_body()),
-        paginate: false,
-    })?;
-    let token = token_of(&reply.body)
-        .filter(|_| reply.status / 100 == 2)
-        .ok_or_else(|| {
-            format!(
-                "GitHub gave no token: {} (HTTP {}). Run this again.",
-                reply.body["message"]
-                    .as_str()
-                    .unwrap_or("no message")
-                    .replace(&jwt, "<secret>"),
-                reply.status
-            )
-        })?;
-    replace(world, &places.token_file, &token.lines(), 0o440)?;
+    let token = tokens(world, places, &settings)?;
     let mut list = get("installation/repositories".into(), Auth::Token(token.token));
     list.paginate = true;
     let reply = world.call(&list)?;
@@ -648,6 +639,70 @@ fn install(world: &mut dyn World, places: &Places, mut settings: Settings) -> Re
         world.print(name);
     }
     Ok(())
+}
+
+/// Mint the installation's token and leave it where it is read; give the one
+/// the sessions read. With a sender they read one that only reads, and the one
+/// that writes is left for the sender alone.
+fn tokens(world: &mut dyn World, places: &Places, settings: &Settings) -> Result<Token, Stop> {
+    let installation = settings.installation_id.unwrap_or_default();
+    let ask = |world: &mut dyn World, jwt: &str, permissions: &[(&str, &str)]| {
+        let reply = world.call(&Call {
+            method: "POST",
+            path: format!("app/installations/{installation}/access_tokens"),
+            auth: Auth::Jwt(jwt.to_string()),
+            body: Some(mint_body(permissions)),
+            paginate: false,
+        })?;
+        let token = token_of(&reply.body)
+            .filter(|_| reply.status / 100 == 2)
+            .ok_or_else(|| {
+                format!(
+                    "GitHub gave no token: {} (HTTP {}). Run this again.",
+                    reply.body["message"]
+                        .as_str()
+                        .unwrap_or("no message")
+                        .replace(jwt, "<secret>"),
+                    reply.status
+                )
+            })?;
+        Ok::<_, Stop>((token, reply.body))
+    };
+    let Some(dir) = &places.send else {
+        let jwt = world.jwt(&settings.client_id, &places.key)?;
+        let (token, _) = ask(world, &jwt, &PERMISSIONS)?;
+        replace(world, &places.token_file, &token.lines(), 0o440)?;
+        return Ok(token);
+    };
+    let mut sessions = || {
+        apart(dir, &places.token_file)?;
+        let jwt = world.jwt(&settings.client_id, &places.key)?;
+        let (token, body) = ask(world, &jwt, &READ_PERMISSIONS)?;
+        if !within(&body, &READ_PERMISSIONS) {
+            return Err(WIDER.to_string());
+        }
+        replace(world, &places.token_file, &token.lines(), 0o440)?;
+        Ok((jwt, token))
+    };
+    let (jwt, read) = match sessions() {
+        Ok(done) => done,
+        Err(why) => {
+            // What stands where the sessions read may be a token that writes.
+            if !matches!(world.read(&places.token_file), Ok(None)) {
+                world.remove(&places.token_file)?;
+            }
+            return Err(why);
+        }
+    };
+    let (write, body) = ask(world, &jwt, &PERMISSIONS)?;
+    if !within(&body, &PERMISSIONS) {
+        return Err(WIDER.into());
+    }
+    replace(world, &send_token_file(dir), &write.lines(), 0o440)?;
+    if world.read(&places.mark)?.is_none() {
+        world.write(&places.mark, "", 0o400)?;
+    }
+    Ok(read)
 }
 
 /// The arguments of `gh api` for `call`.

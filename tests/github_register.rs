@@ -21,7 +21,7 @@ use weforge_method::clock::Utc;
 use weforge_method::github_register::{
     Args, Auth, Call, Places, Reply, World, encode, link, manifest, run,
 };
-use weforge_method::github_token::PERMISSIONS;
+use weforge_method::github_token::{PERMISSIONS, READ_PERMISSIONS};
 
 /// Stand-ins: none of them authenticates anywhere. A key's header is written in
 /// two parts, since the public mirror's secret scan holds on a whole one.
@@ -38,14 +38,17 @@ const NEW_KEY: &str = concat!(
 );
 const JWT: &str = "not.a-real.jwt";
 const TOKEN: &str = "ghs_not-a-real-token";
+/// The stand-in for the token that reads alone.
+const READ_TOKEN: &str = "ghs_not-a-real-reading-token";
 const CLIENT_SECRET: &str = "not-a-real-client-secret";
 const WEBHOOK_SECRET: &str = "not-a-real-webhook-secret";
-const SECRETS: [&str; 7] = [
+const SECRETS: [&str; 8] = [
     CODE,
     "not-a-real-key",
     "not-a-real-new-key",
     JWT,
     TOKEN,
+    READ_TOKEN,
     CLIENT_SECRET,
     WEBHOOK_SECRET,
 ];
@@ -124,6 +127,14 @@ struct Github {
     exchange_breaks: bool,
     /// The status the minting is refused with.
     mint_fails: Option<u16>,
+    /// The machine has a sender.
+    sender: bool,
+    /// The bodies of the minting calls, and what each is to be answered with
+    /// in place of the grants it asked for.
+    asked: Vec<Value>,
+    grants: VecDeque<(u16, Option<Value>)>,
+    /// The token the list of repositories is asked with.
+    listed_with: Option<String>,
 }
 
 impl Github {
@@ -183,7 +194,9 @@ impl Github {
         };
         // A run is a process of its own, which holds nothing yet.
         self.held = None;
-        run(self, &places(), &args)
+        let mut places = places();
+        places.send = self.sender.then(|| PathBuf::from("/send"));
+        run(self, &places, &args)
     }
 
     fn assert_no_secret_said(&self) {
@@ -322,17 +335,26 @@ impl World for Github {
                     return reply(status, json!({"message": format!("Refused {JWT}")}));
                 }
                 let body: Value = serde_json::from_str(call.body.as_deref().unwrap()).unwrap();
-                assert_eq!(
-                    body["permissions"].as_object().unwrap().len(),
-                    PERMISSIONS.len()
-                );
+                let asked = body["permissions"].clone();
+                self.asked.push(asked.clone());
+                let reads = asked.as_object().unwrap().len() == READ_PERMISSIONS.len();
+                assert!(reads || asked.as_object().unwrap().len() == PERMISSIONS.len());
+                let (status, grants) = self.grants.pop_front().unwrap_or((201, None));
+                if status != 201 {
+                    return reply(status, json!({"message": format!("Refused {JWT}")}));
+                }
+                let token = if reads { READ_TOKEN } else { TOKEN };
                 reply(
                     201,
-                    json!({"token": TOKEN, "expires_at": "2026-11-12T01:00:00Z"}),
+                    json!({"token": token, "expires_at": "2026-11-12T01:00:00Z",
+                           "permissions": grants.unwrap_or(asked)}),
                 )
             }
             "installation/repositories" => {
-                assert!(call.auth == Auth::Token(TOKEN.into()) && call.paginate);
+                assert!(call.paginate);
+                let token = if self.sender { READ_TOKEN } else { TOKEN };
+                assert!(call.auth == Auth::Token(token.into()));
+                self.listed_with = Some(token.into());
                 reply(
                     200,
                     json!([{"repositories": [{"full_name": "Octo/one"}]},
@@ -821,6 +843,271 @@ fn a_key_without_settings_is_an_error_that_changes_nothing() {
     assert!(said.contains("/minter/key/app-key.pem"), "{said}");
     assert!(said.contains("/minter/public/github.toml"), "{said}");
     assert!(github.changes.is_empty() && github.calls.is_empty());
+}
+
+fn token_lines(token: &str) -> String {
+    format!("{token}\n2026-11-12T01:00:00Z\n")
+}
+
+fn sender_token() -> PathBuf {
+    PathBuf::from("/send/token")
+}
+
+fn grants_of(asked: &[(&str, &str)]) -> Value {
+    Value::Object(
+        asked
+            .iter()
+            .map(|(name, level)| (name.to_string(), json!(level)))
+            .collect(),
+    )
+}
+
+/// A registration that stands whole on a machine with a sender that was added
+/// after it, so that the sessions still have the token that writes.
+fn sender_added() -> Github {
+    let mut github = registered();
+    github.sender = true;
+    github.asked.clear();
+    github.listed_with = None;
+    github
+}
+
+#[test]
+fn with_a_sender_the_registration_leaves_two_tokens_and_lists_with_the_one_that_reads() {
+    let mut github = Github::new();
+    github.sender = true;
+    assert_eq!(github.run(), 0, "{:?}", github.said);
+    assert_eq!(
+        github.asked,
+        [grants_of(&READ_PERMISSIONS), grants_of(&PERMISSIONS)]
+    );
+    assert_eq!(
+        github.file(&places().token_file),
+        Some(token_lines(READ_TOKEN).as_str())
+    );
+    assert_eq!(
+        github.file(&sender_token()),
+        Some(token_lines(TOKEN).as_str())
+    );
+    assert_eq!(github.files[&places().token_file].1, 0o440);
+    assert_eq!(github.files[&sender_token()].1, 0o440);
+    assert_eq!(github.listed_with.as_deref(), Some(READ_TOKEN));
+    assert!(github.file(&places().mark).is_some());
+    let said = github.said.join("\n");
+    assert!(said.contains("Octo/one"), "{said}");
+    github.assert_no_secret_said();
+    // Run again over the mark, which is written once.
+    github.changes.clear();
+    assert_eq!(github.run(), 0, "{:?}", github.said);
+    assert!(
+        github
+            .changes
+            .iter()
+            .all(|change| !matches!(change, Change::Write(path, _) if *path == places().mark))
+    );
+}
+
+#[test]
+fn with_a_sender_a_registration_whose_first_call_fails_leaves_the_sessions_no_file() {
+    let mut wider = grants_of(&READ_PERMISSIONS);
+    wider["contents"] = json!("write");
+    for grant in [(401, None), (201, Some(wider)), (201, Some(json!({})))] {
+        let mut github = sender_added();
+        github.grants = VecDeque::from([grant.clone()]);
+        assert_eq!(github.run(), 1, "{grant:?}");
+        assert!(github.file(&places().token_file).is_none(), "{grant:?}");
+        assert!(github.file(&sender_token()).is_none());
+        assert!(github.file(&places().mark).is_none());
+        assert_eq!(github.asked.len(), 1);
+        assert!(github.listed_with.is_none());
+        github.assert_no_secret_said();
+    }
+    // A key that cannot sign for the mint, and a call that does not return.
+    let mut github = sender_added();
+    github.mint_fails = Some(500);
+    assert_eq!(github.run(), 1);
+    assert!(github.file(&places().token_file).is_none());
+}
+
+#[test]
+fn with_a_sender_a_registration_whose_second_call_fails_leaves_the_sender_s_file() {
+    let mut wider = grants_of(&PERMISSIONS);
+    wider["administration"] = json!("write");
+    for grant in [(422, None), (201, Some(wider)), (201, Some(json!({})))] {
+        let mut github = sender_added();
+        github
+            .files
+            .insert(sender_token(), ("ghs_before\n".into(), 0o440));
+        github.grants = VecDeque::from([(201, None), grant.clone()]);
+        assert_eq!(github.run(), 1, "{grant:?}");
+        assert_eq!(github.file(&sender_token()), Some("ghs_before\n"));
+        assert_eq!(
+            github.file(&places().token_file),
+            Some(token_lines(READ_TOKEN).as_str())
+        );
+        assert!(github.file(&places().mark).is_none());
+        github.assert_no_secret_said();
+    }
+}
+
+#[test]
+fn with_the_mark_and_without_the_sender_the_registration_mints_nothing() {
+    let mut github = sender_added();
+    assert_eq!(github.run(), 0, "{:?}", github.said);
+    github.sender = false;
+    github.said.clear();
+    github.changes.clear();
+    github.calls.clear();
+    assert_eq!(github.run(), 1);
+    assert!(github.changes.is_empty() && github.calls.is_empty());
+    let said = github.said.join("\n");
+    assert!(said.contains("/minter/key/sender-required"), "{said}");
+    assert!(said.contains("root removes"), "{said}");
+}
+
+#[test]
+fn without_a_sender_the_registration_makes_one_call_with_today_s_permissions() {
+    let github = registered_from_the_start();
+    assert_eq!(github.asked, [grants_of(&PERMISSIONS)]);
+    assert!(github.file(&places().mark).is_none());
+}
+
+#[test]
+fn with_a_sender_whose_directory_is_the_sessions_own_nothing_is_minted() {
+    let mut github = sender_added();
+    let mut places = places();
+    places.send = Some(PathBuf::from("/run"));
+    let args = Args {
+        owner: "Octo".into(),
+        name: None,
+        replace_key: false,
+    };
+    assert_eq!(run(&mut github, &places, &args), 1);
+    assert!(github.asked.is_empty());
+    assert!(github.file(&places.token_file).is_none());
+}
+
+/// The program reads the sender's directory from the file the variable names,
+/// as the minter does.
+#[test]
+fn the_program_leaves_two_tokens_where_the_machine_has_a_sender() {
+    let h = Harness::new();
+    for tool in ["curl", "gh", "openssl"] {
+        h.link(tool);
+    }
+    let root = h.root.path().canonicalize().unwrap();
+    let home = root.join("minter");
+    for dir in ["key", "public", "run", "send"] {
+        fs::create_dir_all(home.join(dir)).unwrap();
+    }
+    let key = home.join("key/app-key.pem");
+    fs::write(&key, KEY).unwrap();
+    fs::write(
+        home.join("public/github.toml"),
+        format!(
+            "client_id = \"Iv23liSCRATCH\"\ninstallation_id = 880001\nslug = \"octo-weforge\"\n\
+             bot_login = \"octo-weforge[bot]\"\nbot_id = 990001\nowner_id = 770001\n\
+             owner_login = \"Octo\"\nkey_path = \"{}\"\ntoken_file = \"{}\"\n",
+            key.display(),
+            home.join("run/token").display()
+        ),
+    )
+    .unwrap();
+    let granted = |token: &str, asked: &[(&str, &str)]| {
+        let answer = json!({"token": token, "expires_at": "2026-11-12T01:00:00Z",
+                            "permissions": grants_of(asked)});
+        json!({"stdout": format!("{answer}\n201")})
+    };
+    let mut fixture = serde_json::Map::new();
+    let mut answer = |key: (&str, Value), answers: Vec<Value>| {
+        fixture.insert(serde_json::to_string(&key).unwrap(), Value::Array(answers));
+    };
+    // The App's own word on the key, then the two tokens.
+    answer(
+        ("curl", json!(["-q", "--config", "-"])),
+        vec![
+            json!({"stdout": "{\"client_id\": \"Iv23liSCRATCH\"}\n200"}),
+            granted(READ_TOKEN, &READ_PERMISSIONS),
+            granted(TOKEN, &PERMISSIONS),
+        ],
+    );
+    answer(
+        (
+            "openssl",
+            json!(["dgst", "-sha256", "-sign", key.display().to_string()]),
+        ),
+        vec![json!({"stdout": "signature"}); 2],
+    );
+    answer(
+        (
+            "gh",
+            json!([
+                "api",
+                "-X",
+                "GET",
+                "installation/repositories",
+                "--paginate",
+                "--slurp"
+            ]),
+        ),
+        vec![json!({"stdout": "[{\"repositories\": [{\"full_name\": \"Octo/one\"}]}]"})],
+    );
+    let fixtures = root.join("fixtures.json");
+    fs::write(&fixtures, Value::Object(fixture).to_string()).unwrap();
+    let sender = root.join("github-send");
+    fs::write(&sender, format!("{}\n", home.join("send").display())).unwrap();
+
+    let mut env = h.env();
+    env.insert("STUB_LOG".into(), h.log.display().to_string());
+    env.insert("STUB_FIXTURE".into(), fixtures.display().to_string());
+    env.insert("STUB_TOKEN".into(), READ_TOKEN.into());
+    env.insert("WEFORGE_GITHUB_HOME".into(), home.display().to_string());
+    env.insert("WEFORGE_GITHUB_SEND".into(), sender.display().to_string());
+    let (master, slave) = terminal();
+    let stdio = || Stdio::from(slave.try_clone().unwrap());
+    let mut child = Command::new(env!("CARGO_BIN_EXE_weforge-github-register"))
+        .arg("Octo")
+        .env_clear()
+        .envs(&env)
+        .stdin(stdio())
+        .stdout(stdio())
+        .stderr(stdio())
+        .spawn()
+        .expect("the registration ran");
+    drop(slave);
+    let mut said = Vec::new();
+    let mut reading = master.try_clone().unwrap();
+    let reader = thread::spawn(move || {
+        let mut chunk = [0; 1024];
+        while let Ok(n) = reading.read(&mut chunk) {
+            if n == 0 {
+                break;
+            }
+            said.extend_from_slice(&chunk[..n]);
+        }
+        String::from_utf8_lossy(&said).into_owned()
+    });
+    let status = child.wait().unwrap();
+    let said = reader.join().unwrap();
+    assert_eq!(status.code(), Some(0), "{said}");
+    assert_eq!(
+        fs::read_to_string(home.join("run/token")).unwrap(),
+        token_lines(READ_TOKEN)
+    );
+    assert_eq!(
+        fs::read_to_string(home.join("send/token")).unwrap(),
+        token_lines(TOKEN)
+    );
+    assert!(home.join("key/sender-required").is_file());
+    let listed = h
+        .calls()
+        .into_iter()
+        .find(|call| call["tool"] == "gh")
+        .expect("the list");
+    assert_eq!(listed["auth"]["token_matches"], true);
+    for secret in SECRETS {
+        assert!(!said.contains(secret), "{secret} in {said}");
+    }
 }
 
 /// A terminal: its two ends.

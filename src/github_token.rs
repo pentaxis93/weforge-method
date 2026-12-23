@@ -7,12 +7,16 @@
 //! header on its standard input, since GitHub takes a JWT as a bearer alone,
 //! which `gh` does not send. So neither the key, the JWT nor the token is ever
 //! on a command line, and nothing prints one.
+//!
+//! On a machine with a sender it asks two tokens: one that only reads, for
+//! the sessions, and then the one that writes, for the sender's account.
+//!
 //! The registration uses the same JWT and the same minting.
 
 use std::collections::HashMap;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::io::Write;
+use std::io::{self, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -21,6 +25,7 @@ use serde_json::{Value, json};
 
 use crate::clock::Utc;
 use crate::forge::{self, github};
+use crate::github_settings;
 use crate::process::Output;
 
 /// What a token is asked for: the App's permissions, and no more should the
@@ -36,6 +41,187 @@ pub const PERMISSIONS: [(&str, &str); 9] = [
     ("metadata", "read"),
     ("repository_creation", "write"),
 ];
+
+/// What the sessions' token is asked for where the machine has a sender:
+/// every read the App has, and no write.
+pub const READ_PERMISSIONS: [(&str, &str); 7] = [
+    ("contents", "read"),
+    ("pull_requests", "read"),
+    ("issues", "read"),
+    ("actions", "read"),
+    ("statuses", "read"),
+    ("checks", "read"),
+    ("metadata", "read"),
+];
+
+/// The variable that names another file than [`SEND_FILE`].
+pub const SEND_VARIABLE: &str = "WEFORGE_GITHUB_SEND";
+
+/// The file a machine with a sender has: one line naming its directory.
+pub const SEND_FILE: &str = "/etc/weforge/github-send";
+
+/// The account the minter runs as, which takes no place from its
+/// environment.
+const MINTER_ACCOUNT: &str = "weforge-github";
+
+/// What is said of a token that is not within what was asked for.
+pub const WIDER: &str = "GitHub's token grants more than was asked of it, or does not say \
+                         what it grants; it is not kept";
+
+/// The sender's directory: the one line of the file [`SEND_VARIABLE`] names,
+/// else of [`SEND_FILE`]. `None` where there is no such file. A file that is
+/// there and cannot be read, or whose text is not one absolute path, is an
+/// error, so that nothing is taken for a machine without a sender that may
+/// have one.
+pub fn send_dir() -> Result<Option<PathBuf>, String> {
+    let file = std::env::var_os(SEND_VARIABLE)
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| SEND_FILE.into());
+    let failed = |why: String| format!("the file {}: {why}", file.display());
+    // A link that leads nowhere is there all the same.
+    match fs::symlink_metadata(&file) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(failed(error.to_string())),
+        Ok(_) => {}
+    }
+    let text = fs::read_to_string(&file).map_err(|error| failed(error.to_string()))?;
+    let line = text.strip_suffix('\n').unwrap_or(&text);
+    if line.contains('\n') || !line.starts_with('/') {
+        return Err(failed(
+            "it names no directory: one line, an absolute path".into(),
+        ));
+    }
+    Ok(Some(line.into()))
+}
+
+/// The sender's token file, in its directory.
+pub fn send_token_file(dir: &Path) -> PathBuf {
+    dir.join("token")
+}
+
+/// That the sender's directory is not where the sessions read their token,
+/// by whatever name, so that the token that writes is never left there.
+pub fn apart(dir: &Path, sessions: &Path) -> Result<(), String> {
+    let real = |path: &Path| fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let theirs = sessions.parent().unwrap_or(Path::new("/"));
+    if real(dir) == real(theirs) {
+        return Err(format!(
+            "the sender's directory {} is where the sessions read their token",
+            dir.display()
+        ));
+    }
+    Ok(())
+}
+
+/// Whether a token call's answer names its grants and each is one that was
+/// asked, at no higher level: `permissions` an object, not empty, every name
+/// in `asked` and its level `asked`'s or below.
+pub fn within(body: &Value, asked: &[(&str, &str)]) -> bool {
+    let rank = |level: &str| match level {
+        "read" => Some(1),
+        "write" => Some(2),
+        "admin" => Some(3),
+        _ => None,
+    };
+    let Some(granted) = body["permissions"].as_object() else {
+        return false;
+    };
+    !granted.is_empty()
+        && granted.iter().all(|(name, level)| {
+            let given = level.as_str().and_then(rank);
+            let wanted = asked
+                .iter()
+                .find(|(asked, _)| asked == name)
+                .and_then(|(_, level)| rank(level));
+            matches!((given, wanted), (Some(given), Some(wanted)) if given <= wanted)
+        })
+}
+
+/// The mark that this machine has minted with a sender, in the minter's home.
+pub fn mark(home: &Path) -> PathBuf {
+    home.join("key/sender-required")
+}
+
+/// Whether the mark is there. One that cannot be looked for may be.
+pub fn marked(home: &Path) -> Result<bool, String> {
+    let mark = mark(home);
+    match fs::symlink_metadata(&mark) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(format!("the mark {}: {error}", mark.display())),
+    }
+}
+
+/// What is said where the mark is there and the sender is not.
+pub fn sender_gone(mark: &Path) -> String {
+    format!(
+        "this machine has minted with a sender ({}) and says no longer that it has one; \
+         nothing is minted. To remove the sender, root removes that file",
+        mark.display()
+    )
+}
+
+/// Leave the mark, where it is not there yet.
+pub fn leave_mark(home: &Path) -> Result<(), String> {
+    let mark = mark(home);
+    let leave = || -> io::Result<()> {
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o400)
+            .open(&mark)
+        {
+            Ok(file) => file.sync_all()?,
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => return Ok(()),
+            Err(error) => return Err(error),
+        }
+        // The name too is on the disk.
+        fs::File::open(mark.parent().unwrap_or(home))?.sync_all()
+    };
+    leave().map_err(|error| format!("the mark {}: {error}", mark.display()))
+}
+
+/// Take away the token the sessions read, so that a run that cannot give them
+/// one that only reads leaves them none.
+pub fn withdraw(token_file: &Path) -> Result<(), String> {
+    match fs::remove_file(token_file) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(format!(
+            "the token file {} could not be removed: {error}",
+            token_file.display()
+        )),
+    }
+}
+
+/// The variable by which the minter's own account would take a place from its
+/// environment, where one is set. An account that cannot be told may be it.
+pub fn place_named(
+    account: Option<&str>,
+    env: &HashMap<OsString, OsString>,
+) -> Option<&'static str> {
+    if account.is_some_and(|name| name != MINTER_ACCOUNT) {
+        return None;
+    }
+    [github_settings::VARIABLE, HOME_VARIABLE, SEND_VARIABLE]
+        .into_iter()
+        .find(|name| env.contains_key(OsStr::new(name)))
+}
+
+/// Refuse to start where the minter's own account would take a place from its
+/// environment.
+pub fn refuse_named_places() -> Result<(), String> {
+    let account = forge::passwd().map(|(_, name)| name);
+    let env = std::env::vars_os().collect();
+    match place_named(account.as_deref(), &env) {
+        Some(name) => Err(format!(
+            "{name} is set, and the account {MINTER_ACCOUNT} takes no place from its \
+             environment; unset it"
+        )),
+        None => Ok(()),
+    }
+}
 
 /// How long before now a JWT says it was issued, against a slow clock here,
 /// and how long after now it expires.
@@ -139,9 +325,9 @@ pub fn jwt(
     Ok(format!("{input}.{}", base64url(&signed.stdout)))
 }
 
-/// The body of the call that mints a token.
-pub fn mint_body() -> String {
-    let permissions: serde_json::Map<String, Value> = PERMISSIONS
+/// The body of the call that mints a token with `permissions`.
+pub fn mint_body(permissions: &[(&str, &str)]) -> String {
+    let permissions: serde_json::Map<String, Value> = permissions
         .iter()
         .map(|(name, level)| (name.to_string(), json!(level)))
         .collect();

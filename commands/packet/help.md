@@ -39,11 +39,11 @@ path, and a repository `packets.toml` does not classify is denied.
 
 A packet is held to an estimated 200,000 tokens, what the app that reads it
 takes, in at most ten files; four bytes of ASCII count as a token and every
-other character as one. A file that more than one slice names is carried once.
-Over the size, the rules, the enforcing code and the direct hits are taken
-first, then the rest in the plan's order; a cut with `--no-model` takes the
-rules, the files the question names, the enforcing code, the reading lists and
-the readers. A file that does not fit is named under `### Left out` in the
+other character as one. The same text of a file is carried once, however many
+slices name it. Over the size, the rules, the enforcing code and the direct hits
+are taken first, then the rest, each group by the plan's rank and order; a cut
+with `--no-model` takes the rules, the files the question names, the enforcing
+code, the reading lists and the readers. A file that does not fit is named under `### Left out` in the
 packet and in the manifest's `left_out`, and the summary's `warnings:` line says
 how much is left out. A packet over its size before any file is refused with
 exit status `3`, and a `--max-file-bytes` that would cut more than ten files with

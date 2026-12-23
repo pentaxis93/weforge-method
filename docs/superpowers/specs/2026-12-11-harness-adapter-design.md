@@ -16,6 +16,108 @@ on 2026-12-11 at 17:45 UTC, after the third review and after the operator
 decided the one answer that two reviews asked be theirs, on a city run and
 their own list of conversations.
 
+## Revision of 2026-12-23: the small form
+
+Where this section and the text below differ, this section holds; the rest is
+the record it was cut from. It is written after the elegance gate sent part 1
+of ten back to design: its branch adds 5,158 lines under `src/` and 3,425
+under `tests/`. For the liaison's approval.
+
+### What was asked, and what it is worth
+
+The operator's decision on what counts as done: "a city role is moved to
+Antigravity by one line of the city's settings and does its work there with
+what the other two harnesses give it: mail into its turns, its skills, the
+alert, a capacity meter and a route." And it is moved back. The worth is the
+Antigravity subscription's idle capacity while Claude and Codex bind the city.
+That earns the line and what a role needs to keep working there, not a layer of
+its own.
+
+### What `main` already does
+
+- The line is `provider = "antigravity"` under `[kinds.<kind>]` in
+  `capacity.toml`, applied by `gc weforge-method policy apply`. It sets the
+  kind's route once the city has that provider and a model at the kind's tier,
+  and the same line moves it back. A rig's standing assignment or an open
+  proof comes before it. WeForge's city has review and critique on it, and
+  reviewers there have been reported to stall.
+- No effort is written beside a model whose name carries one.
+- Two moves are refused: a kind tied to a provider with no model at its tier,
+  and a hand of a kind whose provider has no hand template.
+- The release series supplies skills, Gas City's hooks deliver mail at a turn,
+  and the card reads Gemini's quota.
+- Codex has its hand.
+
+### The needs, and the least that meets each
+
+1. **Before a route moves: can this harness serve this seat, and what is
+   missing.** A short table in `weforge-method.harnesses`: each seat shown to
+   work or its known gaps, the version, how to check again. On Antigravity a
+   build and a hand wait on the wake, and a standing session also lacks
+   declared tools and the context advisory. No program: part 1 was to start
+   from a seat check of about 600 lines of source and 350 of tests, and such a
+   check prints what we write into it. What is lost: a build moved before the
+   wake is proved is not refused.
+2. **The card's meter readings, as now.** Nothing.
+3. **A new version of a harness: what stopped holding.** `route show` marks a
+   proof due when the version it reads differs from the one recorded. Where
+   `city.toml` names no command for Antigravity, it runs `antigravity`; the
+   program is `agy`, so it warns that it cannot read it. Fix that name. The
+   table says what to check again.
+4. **A review counts only where another family ran it, read from the run's own
+   transcript.** `weforge-method.harnesses` holds the rule and, for agy, the
+   command. For a build on Antigravity the Mayor counts it by hand before
+   publication: take the build session's conversation id, read its transcript
+   and the reviewer's own record, and count the review only if the families
+   differ. Print mode gives an id; how to find an interactive session's is
+   settled in the trial. The city ties review and critique to Antigravity, so
+   for the trial the Mayor picks a reviewer that is not Gemini. Publish
+   records the review it is given and refuses none.
+
+### The ten parts
+
+| Part | In the small form |
+| --- | --- |
+| 1. Interface, Antigravity's city half | The `agy` name and the seat table. Nothing of the branch `harness-adapter-part-1` merges. |
+| 3. City keys and effort | One stanza of `city.toml`: Antigravity's `effort` option declared to write no flag, so that an override naming an effort adds none. A bad start can silently take agy's saved default, so the model is read from the run. |
+| 5. Antigravity's session half | The one real work. An idle agy session is woken: diagnosed in a scratch city, then patched in the series. For the alert: Gas City projects no tool server for agy, which takes one from a plugin in the session's directory. Try the agent's `overlay_dir`, which copies files there, and patch only if that fails. Neither is sized. |
+| 6. The Antigravity hand | A template on the Claude hand's prompt. The hand command and `weforge-launch` learn agy: map it to `antigravity` and pass the resolved model. As now, a charge with a person stays on Claude, and a hand keeps its provider for its life. |
+| 10. Proof | Below. |
+| 2, 4, 7, 8, 9 | Fall: the commons record, with the contract; `prove`, since `route prove` records a pair; the Claude and Codex adapters; the doctor check; the record of what ran and publish's check. |
+
+### Proof
+
+- **A build.** The Mayor names the Gemini model at the tier in the city's
+  table, changes `implement`'s provider line and applies it. A fresh session,
+  in a rig with no standing assignment, builds a real part with mail in a turn,
+  its skills, and a nudge that wakes it, and the review counts. The line is
+  restored and the next session starts where it did before. `route prove` and
+  `route proved` record the pair with its version and the part's proposal.
+- **A hand.** One charge alone on Antigravity, and its next back on Claude.
+- **The alert.** A session on Antigravity in a scratch city, holding the
+  alert's tool, rings a test target.
+
+Each run stays inside a budget stated from Gemini's meter first, none starts
+during a circle, and the operator's sign-in goes in no guest.
+
+Nothing changes a reading of the meter or the card, so a city that names no
+Antigravity model is read as before.
+
+### What falls that was decided
+
+Principles 4 and 6 hold. Line counts are of pieces as written on
+`harness-adapter-part-1`.
+
+| Decided by | What it was | What is lost | What keeping it costs |
+| --- | --- | --- | --- |
+| Operator, 2026-12-11 | A city run in Antigravity leaves the operator's list of conversations once its record is written; its files stay | City runs, print or session, stay in the list | About 50 lines for print runs; sessions also need part 9's pass |
+| Operator, principles 1 to 3 | One contract, an adapter for each harness, no special case | Harness names stay in the pack's code, and a fourth harness edits each place | Most of the branch, and parts 2, 4, 7 and 8 |
+| Operator, principle 5; the liaison, use attributed by bead and a daily line for each standing session | Each run reports its model, meter share and how it fared | No record of value by subscription | Part 9, not built; about 970 lines of run and record so far |
+| The design, for the operator's decision of 2026-12-10 to use Antigravity's Claude models | That allowance on the card | Its quota is not on the card | Due with the first route that draws on it |
+| Envoy | A line naming what a harness cannot give is refused where written | Beyond the two refusals, a bad move fails or stalls at first use, and is seen | The check and its declarations, about 1,200 lines |
+| Envoy | Publish fails a build whose review does not count | Whoever counts the review holds the rule | Part 9 |
+| The design | A hand starts on the harness named at its start, else the city's | The kind's line decides | A flag, a default and their checks |
+
 ## Intent
 
 A factory runs on the harness its user chooses. A harness is the program that

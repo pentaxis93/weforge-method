@@ -158,7 +158,7 @@ testers.runNixOSTest {
             "for p in $ids; do "
             "if cwd=$(readlink /proc/$p/cwd) && args=$(tr '\\0\\n' '\\t ' < /proc/$p/cmdline); "
             "then printf '%s\\t%s\\t%s\\n' $p \"$cwd\" \"$args\"; "
-            "elif [ -e /proc/$p ] && ! grep -qs '^State:.Z' /proc/$p/status; "
+            "elif ! grep -qs '^State:.Z' /proc/$p/status && [ -e /proc/$p ]; "
             "then echo \"process $p could not be read\" >&2; exit 1; fi; done"
         )
         return [

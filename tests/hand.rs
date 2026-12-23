@@ -383,6 +383,22 @@ fn both_hand_bindings_render_the_claim_first_and_name_the_loop_skill() {
                 printed.contains(&format!("gc bd --city {}", city.display())),
                 "{agent}: the city's path is not rendered"
             );
+            // What a city renders holds no machine's path of the pack's and
+            // no pointer to a file an installed factory does not ship.
+            let given = printed
+                .replace(&fixture.path().display().to_string(), "")
+                .replace(pack, "");
+            for name in [
+                "/var/mnt/",
+                "/var/home/",
+                "/home/",
+                "/run/secrets",
+                "babbie",
+                "rad:z",
+                "CONTRIBUTING",
+            ] {
+                assert!(!given.contains(name), "{agent}: renders {name:?}");
+            }
             let claim = printed.find("gc hook --claim --json").unwrap();
             for later in ["gc bd show", "gc mail", "weforge-method.loop"] {
                 let at = printed

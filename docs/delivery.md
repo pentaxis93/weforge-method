@@ -193,7 +193,12 @@ flake's `nixosModules.default` gives a named account the factory instead. A
 first install sets the profile:
 
     factory=$(nix build --no-link --print-out-paths '<the factory's address>?rev=<commit>#factory')
-    nix-env --profile ~/.local/state/nix/profiles/weforge-factory --set "$factory"
+    profile=$HOME/.local/state/nix/profiles/weforge-factory
+    mkdir -p "$(dirname "$profile")"
+    [ -e "$profile" ] || nix-env --profile "$profile" --set "$factory"
+
+A profile that is already there is left as it is, and moves by the
+[upgrade](#upgrade) alone.
 
 What an install places outside the Nix store, and what removes each thing, is
 listed in [`factory/manifest.toml`](../factory/manifest.toml), installed as
@@ -318,8 +323,11 @@ delivered is seen to be in place. The proof depends on how the city takes the
 pack. In a city pinned through `packs.lock`, `weforge-pin --check --city <city>`
 prints `level:`. In a city of an installed factory, `gc supervisor status`
 answers, the installed `share/weforge-factory/release.toml` names the revision
-last asked for, and `gc weforge-method upgrade --check` exits 0. These checks
-keep start-up work and a pending move out of the next reading. The order's next
+last asked for, `gc weforge-method upgrade --check` exits 0, and `gc
+weforge-method upgrade` of that same address prints `level:` and exits 0. The
+last run also finishes a restart or a reload that the switch could not, which
+`--check` does not report. These checks keep start-up work and a pending move
+out of the next reading. The order's next
 run then takes the new side's reading.
 
 The heavy work of a rebase, its suite, build and scratch city, and the virtual

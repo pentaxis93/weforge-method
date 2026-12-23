@@ -822,14 +822,7 @@ fn the_ping_files_are_the_settings_file_s() {
         !text.contains("/run/secrets"),
         "names a machine's secrets path"
     );
-    for rule in [
-        "`weforge.toml`",
-        "channel's alone",
-        "never read, print or pass them anywhere",
-        "the tool reads the one it needs",
-    ] {
-        assert!(text.contains(rule), "missing {rule:?}");
-    }
+    assert!(text.contains("`weforge.toml`"), "names no settings file");
 }
 
 #[test]

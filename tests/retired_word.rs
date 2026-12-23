@@ -22,7 +22,8 @@ const PHRASES: &[&str] = &[
     "change epics?'?s?",
     "(one|city|merged|closed|city-scope) change epic",
     "change-(opened|closed)",
-    "(strategy owed \\[?|owed |nothing\\. `)--change",
+    "--change",
+    "changes? in flight",
     "`--slug` is the change",
     "change (brief|line)",
     "(delivered|fixed|assembled) change",
@@ -42,7 +43,8 @@ const PHRASES: &[&str] = &[
     "(of|strands) (a|each|the|every) change (that|is|was|or|derives|keeps)",
     "(of the|of a) change[.,;]",
     "(of the|of a) change (is|was|derives)",
-    "(of the) change\\\\n",
+    // A heading that ends a printed string.
+    "of the change *\\|",
     "of each change that",
     "(a|the|each) change (has|ends|keeps|adds|achieves|writes|works|derives|whose)",
     "(a|one) change that (has|is|a part)",
@@ -170,6 +172,19 @@ fn a_phrase_is_found_across_a_wrap_and_the_ordinary_word_is_not() {
         found(&plain(wrapped), &patterns),
         [(1, "open change".to_owned())]
     );
+}
+
+#[test]
+fn an_option_a_build_under_way_and_a_heading_are_found() {
+    let patterns = patterns();
+    for (source, phrase) in [
+        ("Ask before a change in flight.\n", "change in flight"),
+        ("  --change <slug>  Narrow to one.\n", "--change"),
+    ] {
+        assert_eq!(found(&plain(source), &patterns), [(1, phrase.to_owned())]);
+    }
+    let heading = "const H: &str = \"## Beads of the change\\n\\n\";\n";
+    assert_eq!(found(&printed(heading), &patterns).len(), 1);
 }
 
 #[test]

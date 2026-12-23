@@ -136,8 +136,14 @@ identity.
 
    ```sh
    factory=$(nix build --no-link --print-out-paths '<the factory's address>?rev=<commit>#factory')
-   nix-env --profile ~/.local/state/nix/profiles/weforge-factory --set "$factory"
+   profile=$HOME/.local/state/nix/profiles/weforge-factory
+   mkdir -p "$(dirname "$profile")"
+   [ -e "$profile" ] || nix-env --profile "$profile" --set "$factory"
    ```
+
+   These steps are for a first install. They leave a profile that is already
+   there as it is, since an installed factory is moved by the
+   [upgrade](#upgrade) alone.
 
 2. Link the supervisor's unit, enable it, start it, and let it run while you
    are logged out.
@@ -196,9 +202,11 @@ your own; for GitHub, see [Working on GitHub](#working-on-github).
 
 ### What it does without you
 
-A city made from the template merges nothing, publishes nothing and takes no
-decision from your silence. To change that, or to connect the factory to your
-phone, copy the example of the settings file and uncomment the lines you want:
+A city made from the template merges nothing, publishes no issue store and
+takes no decision from your silence. Its work still reaches each project's
+forge: it pushes branches and opens proposals there, for you to merge. To
+change the three settings below, or to connect the factory to your phone, copy
+the example of the settings file and uncomment the lines you want:
 
 ```sh
 cd ~/my-city

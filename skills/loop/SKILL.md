@@ -192,8 +192,9 @@ write by reading the bead back with `bd show <id>` in the scope it wrote to.
 
 ## Priority
 
-Priority orders the queue and nothing else. The Mayor takes the lowest number
-first.
+Priority orders the queue and nothing else. The queue takes P0 first, then P1,
+then the features already in motion, and only then the rest; within each it
+goes by the lower number. The Mayor takes the piece at its head.
 
 | Priority | Meaning | Who sets it |
 | --- | --- | --- |
@@ -206,7 +207,9 @@ first.
 Every bead under an epic carries the epic's priority. `bd` gives a new bead P2
 unless told otherwise, so every bead is created with its priority named. When a
 feature's priority changes, its epic and open beads move together, in the
-city's scope and in each rig's scope that holds a part:
+city's scope and in each rig's scope that holds a part. The command below is
+the city's; run it again for each such rig, with `--rig <rig>` on both of its
+`gc bd` calls:
 
 ```sh
 gc bd --city <city> list --label <slug> -n 0 --json | jq -r '.[].id' |

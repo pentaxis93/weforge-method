@@ -44,8 +44,9 @@ gc weforge-method derive <plan> --part <n> [--city <path>] [--dry-run]
 
 The part's repository must be a rig in that city. Upstream's script creates
 beads in a rig's scope alone; the command refuses a repository that is not a
-rig. The Mayor charges a hand with such a part through the planning moment
-in CONTRIBUTING instead.
+rig. The Mayor charges a hand with such a part instead, and its beads are made
+by the forms the skill `weforge-method.loop` gives for a repository that is not
+a rig.
 
 ## What it does
 

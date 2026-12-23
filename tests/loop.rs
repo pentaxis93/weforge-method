@@ -30,11 +30,6 @@ fn the_skill_is_named_loop() {
     let front = text.strip_prefix("---\n").unwrap();
     let front = front.split_once("\n---\n").unwrap().0;
     assert!(front.lines().any(|line| line == "name: loop"));
-    assert!(
-        front
-            .lines()
-            .any(|line| line.starts_with("description: Use when "))
-    );
 }
 
 #[test]

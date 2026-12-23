@@ -48,7 +48,8 @@ merge and delivery.
 - The city's settings file, `weforge.toml`: its integrations, each off without
   a file, and its autonomy, each setting off without its line and held by the
   program that performs the act, so that a city made from the template merges
-  nothing, publishes nothing and takes no decision from its owner's silence.
+  nothing, publishes no issue store and takes no decision from its owner's
+  silence.
   `gc weforge-method autonomy` prints the settings
   ([ADR 0059](adr/0059-a-city-s-integrations-and-its-autonomy-are-set-in-its-own-settings-file-and-the-program-that-performs-an-act-holds-its-cautious-default.md)).
 - The upgrade at its owner's command: `gc weforge-method upgrade` checks a
@@ -104,8 +105,9 @@ merge and delivery.
   runs upstream's bead creation script unmodified, puts the tasks beneath the
   part and prints the convoy and sling variables. Build files stay under the
   rig's worktrees directory at `weforge-build.<slug>.<part number>/`. A part
-  must be a rig's; a hand takes a non-rig part through CONTRIBUTING's planning
-  moment. Earlier approved plans retain their committed inputs.
+  must be a rig's; a hand takes a non-rig part, its beads made by the forms of
+  the skill `weforge-method.loop`. Earlier approved plans retain their committed
+  inputs.
 - Published evidence: publish rewrites the final report by slug, gates it with
   `weforge-evidence-check` against store IDs from every city scope, and commits
   it last under `docs/evidence/` by month and slug. The build's other working

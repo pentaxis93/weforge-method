@@ -44,9 +44,10 @@ pub struct State {
     pub changes: BTreeMap<String, Change>,
 }
 
-/// A served key under the hook names a record may still hold, under today's.
-/// Without it a record served under an old name would be listed as owed again.
-fn current_key(key: &str) -> String {
+/// A key under a hook's old name, under today's. A record may still hold one,
+/// and a session that listed its hooks before an upgrade may serve one after
+/// it. Without this the hook would be listed as owed again.
+pub(crate) fn current_key(key: &str) -> String {
     let mut parts = key.splitn(3, ':');
     match (parts.next(), parts.next(), parts.next()) {
         (Some(target), Some("change-opened"), Some(record)) => {

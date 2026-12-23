@@ -514,6 +514,10 @@ fn served(
             available.entry(hook.key.clone()).or_insert(hook);
         }
     }
+    let renamed = |list: &[String]| -> Vec<String> {
+        list.iter().map(|key| state::current_key(key)).collect()
+    };
+    let (keys, pass) = (&renamed(keys), &renamed(pass));
     let requested: BTreeSet<_> = keys.iter().chain(pass).map(String::as_str).collect();
     let mut selected = BTreeMap::new();
     let mut output = Vec::new();

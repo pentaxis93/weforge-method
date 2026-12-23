@@ -87,8 +87,8 @@ review, triage, session record, and approval.
    with its commit; the standing decisions' record whole, with store IDs
    redacted; and no private material or personal detail.
 3. Send its files to the operator's phone:
-   `tailscale file cp <packet-file>... <target>:`. The target is named in
-   weforge-internal's `operations/`; read it there, and write it into no
+   `tailscale file cp <packet-file>... <target>:`. `<city>/AGENTS.md` says
+   where the target is named; read it there, and write it into no
    bead, mail, commit, or file of a public repository.
 4. Note on `<bead>` the packet's name, its pinned commits, and its path, so
    that the operator can also open it from a workstation.

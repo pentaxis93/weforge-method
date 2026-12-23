@@ -63,12 +63,24 @@ open the feature.
 
 The handover reaches the hand that begins the feature as the hand's charge,
 through the charge's record on the bead the work belongs to, which the Mayor
-writes when it opens the feature. Where the handover is in the strategy tool,
-the record's third line is `Charge: with the person`; otherwise the brief the
-mail carries is the charge, and the third line is `Charge: below`. For a
-brainstorm the record says `Works: with a person`. The operator opens the hand
-by its name in Remote Control and speaks, and needs no line from the Mayor to
-begin it.
+writes when it opens the feature.
+
+A design's brainstorm is charged `Works: alone` and `Charge: below`: its
+principles are settled, and its hand derives the design by
+`weforge-method.design-desk`, whether or not the operator ever enters its
+session. The charge's text is:
+
+```text
+Design-desk brainstorm for <slug> (home: <repo>). Follow `weforge-method.design-desk`.
+The feature's public brief and the operator's decisions are on the feature's epic in the city's scope.
+```
+
+`Works: with a person` stays for a hand where the operator shapes principles
+not yet settled. Where that handover is in the strategy tool, the record's
+third line is `Charge: with the person`; otherwise the brief the mail carries
+is the charge, and the third line is `Charge: below`. The operator opens the
+hand by its name in Remote Control and speaks, and needs no line from the Mayor
+to begin it.
 
 The record's form, as the pack states it once:
 

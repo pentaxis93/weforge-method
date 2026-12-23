@@ -9,8 +9,17 @@ A packet is one plain-text file of the repositories' live files, which a
 session outside the city's host reads as its eyes: that session cannot open
 the repositories. The program `gc weforge-method packet` cuts it outside your
 context, so that only a summary of about ten lines reaches you and your
-conversation stays the operator's. `gc weforge-method packet --help` is the
+conversation stays on its work. `gc weforge-method packet --help` is the
 program's help; this skill says when and why to run it, not each flag.
+
+## Who cuts
+
+The liaison, or a change's brainstorm hand. The brainstorm hand cuts the packets
+of change designs, audits them, and logs their misses, as
+`weforge-method.design-desk` says; the daily circle's formulations stay the
+liaison's. A change design's packet goes to the Gemini app, so cut it to a
+public `--dest` and never with `--allow-private`. A design on the in-city route
+has no packet at all.
 
 ## When to cut
 
@@ -72,7 +81,7 @@ repositories is triaged:
 
 ## The formulation recipe
 
-Before the program, you kept a recipe of your own for a morning formulation.
+This part is the liaison's. Before the program, you kept a recipe of your own for a morning formulation.
 It retires through your own comparison, because no other session reads your
 notebook. On the first formulation cut with `packet build`, compare the
 packet's manifest with what your recipe calls for. Record each item the recipe

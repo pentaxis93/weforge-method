@@ -58,10 +58,12 @@ model by name. Before it makes anything it finds the kind:
    phase now gives, the command refuses and names `gc session close <alias>`;
    after the close, running the command again starts the hand on the new kind
    in the same worktree.
-2. The open bead assigned to the alias, in the city's store and, for a rig's
-   hand, in the rig's too, gives the kind by its `phase:<name>`
-   label: `brainstorm` is `design`, `plan` is `plan`, `build` is `implement`,
-   `deploy` is `deploy`. Two or more beads are refused, even one in each store. With no bead, or a
+2. The bead assigned to the alias that is open, in progress, or blocked, in the
+   city's store and, for a rig's hand, in the rig's too, gives the kind by its
+   `phase:<name>` label: `brainstorm` is `design`, `plan` is `plan`, `build` is
+   `implement`, `deploy` is `deploy`. A blocked bead counts, so that a hand
+   restarted while its work waits keeps its kind and its charge's `Works:`.
+   Two or more beads are refused, even one in each store. With no bead, or a
    bead with another phase or none, `--kind` is needed; without it the command
    refuses and starts nothing.
 3. A `--kind` beyond `research`, `implement`, `review` and `critique` is taken

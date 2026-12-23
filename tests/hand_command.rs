@@ -765,8 +765,8 @@ impl Fixture {
         .unwrap();
     }
 
-    /// The stores' answer to the open beads assigned to the rig hand's alias:
-    /// these in the rig's, and none in the city's.
+    /// The stores' answer to the beads a rig hand's alias holds, open, in
+    /// progress or blocked: these in the rig's, and none in the city's.
     fn beads(&mut self, beads: Value) {
         self.beads_in(true, beads);
         self.beads_in(false, json!([]));
@@ -788,7 +788,7 @@ impl Fixture {
             "--assignee",
             "rig/weforge-method.x",
             "--status",
-            "open,in_progress",
+            "open,in_progress,blocked",
             "--json",
             "-n",
             "0",
@@ -954,6 +954,64 @@ fn each_of_the_four_phases_gives_its_kind() {
         let kind = line.split(' ').nth(1).unwrap();
         assert_eq!(f.hands()["rig/weforge-method.x"]["kind"], kind, "{phase}");
     }
+}
+
+#[test]
+fn a_blocked_brainstorm_keeps_its_kind_and_its_charge_s_provider() {
+    let mut f = Fixture::new();
+    f.policy_city();
+    let table = POLICY_TABLE.replace(
+        "tier = \"premium\"\nprovider = \"claude\"",
+        "tier = \"premium\"\nprovider = \"codex\"",
+    );
+    fs::write(f.city.join("capacity.toml"), table).unwrap();
+    f.rigs();
+    f.sessions(json!([]));
+    f.beads(json!([{
+        "id": "wm-1", "status": "blocked", "labels": ["phase:brainstorm"], "comment_count": 1
+    }]));
+    let comments = json!([{
+        "created_at": "2026-11-20T00:00:00Z",
+        "text": "Charge for rig/weforge-method.x\nWorks: alone\nCharge: below\nDesign it."
+    }]);
+    f.gc(
+        &["bd", "--rig", "rig", "comments", "wm-1", "--json"],
+        &comments.to_string(),
+        0,
+    );
+    f.forge_head();
+    f.session_new("rig/weforge-method.hand-codex", true);
+
+    let output = f.run(&["rig", SLUG, "--no-attach"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stdout(&output).contains(&"kind: design premium gpt-6-astra@high".to_string()),
+        "{:?}",
+        stdout(&output)
+    );
+    let record = f.hands();
+    let entry = &record["rig/weforge-method.x"];
+    assert_eq!(entry["kind"], "design", "{record}");
+    assert_eq!(entry["works"], "alone", "{record}");
+}
+
+#[test]
+fn a_blocked_bead_and_another_are_two_charges_and_are_refused() {
+    let mut f = Fixture::new();
+    f.policy_city();
+    f.rigs();
+    f.sessions(json!([]));
+    f.beads(json!([
+        {"id": "wm-1", "status": "blocked", "labels": ["phase:brainstorm"]},
+        bead("wm-2", &["phase:plan"])
+    ]));
+
+    let output = f.run(&["rig", SLUG, "--no-attach"]);
+
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(stderr(&output).contains("2 beads"), "{}", stderr(&output));
+    made_nothing(&f);
 }
 
 #[test]

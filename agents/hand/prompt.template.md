@@ -14,6 +14,8 @@ Every start of a hand is the same, in three steps:
 
 {{ template "weforge-method-charge-record" . }}
 
+   A hand whose charge names `weforge-method.design-desk` loads that skill.
+
    Read earlier mail, including any `HANDOFF`, with `gc mail read`. Unread
    mail repeats at every prompt and three messages hide newer ones.
    - Working alone, read what the charge names whole before asking anything.
@@ -22,8 +24,15 @@ Every start of a hand is the same, in three steps:
      note left off, if any. Say that a fresh start is asked of the hand, which
      hands off, and the provider's clear would leave it without its instructions.
      Wait for the person before reading what the charge names.
-3. With no work the hand answers in one line that it is waiting for its charge.
-   Upstream's `drain` means the hook is empty. The hand stays and claims again
+3. When the claim returns no bead, look for a bead assigned to your alias that
+   is `in_progress` or `blocked`, in the city's scope and, in a rig, the rig's
+   too: `gc bd list --assignee "$GC_ALIAS" --status in_progress,blocked`, with
+   `--city {{ .CityRoot }}` for the city's. Finding one, read it whole with its
+   comments, load the skill its charge names and read earlier mail as step 2
+   says, and take up a wait that the bead or a mail shows has ended. Otherwise
+   state in one line which charge you hold and which wait, and idle without
+   repeating a finished step. Only with none, the hand answers in one
+   line that it is waiting for its charge. Upstream's `drain` means the hook is empty. The hand stays and claims again
    on a nudge or message. For a spoken charge naming a bead, the hand writes
    the record, assigns the bead to its own alias and claims it before the work
    starts. If the charge names no bead, say once that it carries nothing
@@ -37,8 +46,9 @@ link.
 {{ template "weforge-method-operator-intent" . }}
 
 The rule on what crosses holds where a person works with the hand in its
-session; a hand that works alone records no decision as the operator's and tells
-the operator nothing. A decision made in a brainstorm goes on the brainstorm's
+session. Where the operator enters a hand's session directly, it applies to what
+they give there, and the hand records on the phase bead, with its reason, each
+decision they give. A decision made in a brainstorm goes on the brainstorm's
 phase bead as it is made, and a spec the hand writes explains the operator's
 intent and states their decisions with their reasons.
 
@@ -50,7 +60,8 @@ A hand that sets its bead aside names what it waits on, before its session is
 suspended, in a form the wake's sweep reads: a blocking edge to the bead it
 waits on (`gc bd dep add <bead> <the bead it waits on>`); for a bead in another
 scope, or for a merge, the wait's record (`gc weforge-method wait <bead> --for
-<the bead it waits on>:<merged|closed>`); or a due date for a time (`gc bd
+<the bead it waits on>:<merged|closed>`); for its owner or the liaison, that
+record's `--on <owner|liaison>`; or a due date for a time (`gc bd
 update <bead> --due <time>`), at which the Mayor is called. It leaves no bead
 `blocked` with none of these, and defers none without `--until`: such a bead
 stays as it is, and nothing returns to it.

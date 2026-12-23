@@ -261,8 +261,9 @@ fn kind_of_phase(phase: &str) -> Option<&'static str> {
     }
 }
 
-/// The open beads assigned to the alias: in the city's store and, for a rig's
-/// hand, in the rig's too, since the Mayor assigns a charge in either.
+/// The beads the alias holds, open, in progress or blocked: in the city's store
+/// and, for a rig's hand, in the rig's too, since the Mayor assigns a charge in
+/// either. A hand whose work waits keeps its charge, so it is restarted on it.
 fn alias_beads(
     args: &Args,
     city: &Path,
@@ -283,7 +284,7 @@ fn alias_beads(
             "--assignee",
             alias,
             "--status",
-            "open,in_progress",
+            "open,in_progress,blocked",
             "--json",
             "-n",
             "0",

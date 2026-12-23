@@ -208,9 +208,9 @@ fn the_rule_s_reach_for_a_hand_is_its_own_sentence() {
     let charge = squash(charge.split("\n## ").next().unwrap());
     for duty in [
         "holds where a person works with the hand in its session",
-        "a hand that works alone records no decision",
-        "as the operator's",
-        "tells the operator nothing",
+        "enters a hand's session directly",
+        "records on the phase bead",
+        "each decision they give",
         "the brainstorm's phase bead",
         "explains",
         "operator's intent",
@@ -222,6 +222,22 @@ fn the_rule_s_reach_for_a_hand_is_its_own_sentence() {
     assert!(
         charge.contains("a spec you write") || charge.contains("a spec the hand writes"),
         "missing the spec the hand writes"
+    );
+}
+
+#[test]
+fn a_hand_looks_for_the_bead_it_holds_and_knows_the_design_desk() {
+    let text = read("agents/hand/prompt.template.md");
+    let charge = text.split_once("## Your charge").unwrap().1;
+    let charge = charge.split("\n## ").next().unwrap();
+    let search = squash(charge.split_once("\n3. ").unwrap().1);
+    let search = search.split("The hand owns the work").next().unwrap();
+    for status in ["in_progress", "blocked"] {
+        assert!(search.contains(status), "step 3 must search {status}");
+    }
+    assert!(
+        squash(&text).contains("weforge-method.design-desk"),
+        "the prompt must name the design desk's skill"
     );
 }
 

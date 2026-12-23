@@ -104,6 +104,13 @@ testers.runNixOSTest {
         return machine.succeed(f"pgrep -u {user} -f {shlex.quote(pattern)}").split()
 
 
+    def gone(user, pattern):
+        # pgrep's status 1 is its word that nothing matched; any other but that
+        # is no evidence that nothing runs.
+        status, found = machine.execute(f"pgrep -u {user} -f {shlex.quote(pattern)}")
+        assert status == 1, (pattern, status, found)
+
+
     def sleeper(seconds):
         # The sleep itself, not what names it on its command line.
         return f"^[^ ]*sleep {seconds}$"
@@ -143,11 +150,16 @@ testers.runNixOSTest {
         """The account's processes that work in the city or name it."""
         # A line for each: its pid, its working directory and its arguments.
         # The matching is done here, since the driver's shell fails a pipeline
-        # whose reader has stopped early.
+        # whose reader has stopped early. pgrep's status 1 alone says that the
+        # account has none, and a process that cannot be read is passed over
+        # only once it has gone, or is a zombie.
         listed = machine.succeed(
-            "for p in $(pgrep -u alpha); do "
-            "printf '%s\\t%s\\t' $p \"$(readlink /proc/$p/cwd || true)\"; "
-            "cat /proc/$p/cmdline 2>/dev/null | tr '\\0\\n' '\\t ' || true; echo; done"
+            "ids=$(pgrep -u alpha) || [ $? = 1 ]; "
+            "for p in $ids; do "
+            "if cwd=$(readlink /proc/$p/cwd) && args=$(tr '\\0\\n' '\\t ' < /proc/$p/cmdline); "
+            "then printf '%s\\t%s\\t%s\\n' $p \"$cwd\" \"$args\"; "
+            "elif [ -e /proc/$p ] && ! grep -qs '^State:.Z' /proc/$p/status; "
+            "then echo \"process $p could not be read\" >&2; exit 1; fi; done"
         )
         return [
             line
@@ -223,7 +235,7 @@ testers.runNixOSTest {
         )
         assert f"Stopped the city at {CITY}." in said, said
         for pattern in ("supervisor run", "dolt sql-server", sleeper(31001)):
-            machine.fail(f"pgrep -u alpha -f '{pattern}'")
+            gone("alpha", pattern)
         machine.fail(alpha("tmux -L alpha list-sessions"))
         left = of_the_city()
         assert not left, left
@@ -320,7 +332,8 @@ testers.runNixOSTest {
         assert held() == changed, held()
         city_answers()
         machine.wait_until_succeeds("test -n \"$(ss -ltnH 'sport = :19999')\"", timeout=600)
+        # One listing is judged, and an empty one shows nobody's port.
         holders = machine.succeed("ss -ltnHe 'sport = :19999'").splitlines()
-        assert all(f"uid:{uid} " in row for row in holders), holders
+        assert holders and all(f"uid:{uid} " in row for row in holders), holders
   '';
 }

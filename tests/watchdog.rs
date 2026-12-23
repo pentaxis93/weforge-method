@@ -1680,7 +1680,7 @@ fn a_store_id_in_a_failure_is_not_mailed() {
             "order.failed",
             ts,
             "gate-sweep:rig:weforge-method",
-            "exec tracking bead wf-wisp-1twam label failed: closing wm-qmf1m: dolt down",
+            "exec tracking bead wf-wisp-abcde label failed: closing wm-fghij: dolt down",
         );
     }
     let city = watch.city.display().to_string();

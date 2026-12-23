@@ -1543,7 +1543,7 @@ mod tests {
 
     #[test]
     fn what_a_failure_said_loses_the_warnings_and_store_ids() {
-        let message = "order timeout of 5m0s exceeded: context deadline exceeded: named_session \"mayor\": mode \"always\" with wake_mode \"fresh\" on template \"mayor\" starts a fresh provider session after every drain; use only for a deliberate restart-per-cycle actor\n\nexec tracking bead wf-wisp-1twam label failed: dolt down";
+        let message = "order timeout of 5m0s exceeded: context deadline exceeded: named_session \"mayor\": mode \"always\" with wake_mode \"fresh\" on template \"mayor\" starts a fresh provider session after every drain; use only for a deliberate restart-per-cycle actor\n\nexec tracking bead wf-wisp-abcde label failed: dolt down";
         assert_eq!(
             said(message, None),
             "order timeout of 5m0s exceeded: context deadline exceeded:\nexec tracking bead label failed: dolt down"
@@ -1551,7 +1551,7 @@ mod tests {
         let ids = Regex::new(r"\b(?:wf|wm)-(?:wisp-)?[a-z0-9]+(?:\.[0-9]+)*\b").unwrap();
         assert_eq!(
             said(
-                "closing wf-wisp-1twam failed; wm-abcde.2 is \"wm-qmf1m\"",
+                "closing wf-wisp-abcde failed; wm-abcde.2 is \"wm-fghij\"",
                 Some(&ids)
             ),
             "closing a bead failed; a bead is \"a bead\""

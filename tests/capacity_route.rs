@@ -2069,7 +2069,7 @@ fn in_the_new_shape_show_lists_each_convoy_kind_and_an_assignment() {
     let mut r = Routes::kinds();
     r.state(json!({"assignments": {"alpha": {
         "implement": "codex", "review": "claude", "upkeep": "claude",
-        "part": "wm-86r61", "at": "2026-11-24T12:00:00Z"
+        "part": "wm-abcde", "at": "2026-11-24T12:00:00Z"
     }}}));
     r.reads(json!([]));
     let text = r.run(&["show"], 0);

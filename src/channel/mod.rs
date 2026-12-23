@@ -587,7 +587,7 @@ pub(crate) fn text_to_send(
     city: &Path,
 ) -> Option<String> {
     let record = recorded(bead);
-    let untrue = bead.description.contains(message::CONSENT)
+    let untrue = message::promises_silence(&bead.description)
         && (line.is_none() || record.as_ref().is_some_and(|record| record.waits));
     if !untrue {
         return Some(bead.description.clone());

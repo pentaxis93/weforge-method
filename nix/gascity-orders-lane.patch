@@ -37,8 +37,8 @@ between beads when the city shuts down, which run() waits for. Neither the
 startup dispatch nor a lane pass runs them.
 ---
  cmd/gc/api_state.go                           |  15 +-
- cmd/gc/city_runtime.go                        | 338 ++++---
- cmd/gc/city_runtime_test.go                   | 200 +++--
+ cmd/gc/city_runtime.go                        | 338 +++++--
+ cmd/gc/city_runtime_test.go                   | 200 ++--
  cmd/gc/class_store.go                         |   7 +-
  cmd/gc/fs_pressure.go                         |  11 +-
  cmd/gc/fs_pressure_test.go                    |  11 +-
@@ -46,14 +46,14 @@ startup dispatch nor a lane pass runs them.
  cmd/gc/nudge_mail_sweep_test.go               |   6 +-
  cmd/gc/order_dispatch.go                      |  21 +-
  cmd/gc/order_dispatch_orders_store_test.go    |   6 +-
- cmd/gc/orders_lane.go                         | 529 +++++++++++
+ cmd/gc/orders_lane.go                         | 538 +++++++++++
  cmd/gc/orders_lane_cadence_test.go            | 178 ++++
  cmd/gc/orders_lane_fs_pressure_test.go        | 135 +++
- cmd/gc/orders_lane_test.go                    | 828 ++++++++++++++++++
+ cmd/gc/orders_lane_test.go                    | 888 ++++++++++++++++++
  cmd/gc/route_recovery_lane_test.go            |  62 ++
  internal/mail/beadmail/beadmail.go            |   8 +-
  .../mail/beadmail/beadmail_sweep_stop_test.go |  30 +
- 17 files changed, 2167 insertions(+), 231 deletions(-)
+ 17 files changed, 2236 insertions(+), 231 deletions(-)
  create mode 100644 cmd/gc/orders_lane.go
  create mode 100644 cmd/gc/orders_lane_cadence_test.go
  create mode 100644 cmd/gc/orders_lane_fs_pressure_test.go
@@ -1278,10 +1278,10 @@ index 21b789943412d59d32447ce1e58263bd71d598c2..8f79e9c1f975445743fdf2e77e02708d
  		t.Fatalf("resolving the watchdog sweep stores: %v", err)
 diff --git a/cmd/gc/orders_lane.go b/cmd/gc/orders_lane.go
 new file mode 100644
-index 0000000000000000000000000000000000000000..a388bb71ad774503a41f3cf98a6b933c297ac2ce
+index 0000000000000000000000000000000000000000..7d7de71805c3f696dc5e791c6c3581939598f835
 --- /dev/null
 +++ b/cmd/gc/orders_lane.go
-@@ -0,0 +1,529 @@
+@@ -0,0 +1,538 @@
 +package main
 +
 +import (
@@ -1671,19 +1671,28 @@ index 0000000000000000000000000000000000000000..a388bb71ad774503a41f3cf98a6b933c
 +	interval := cr.serviceConfigSnapshot().Daemon.PatrolIntervalDuration()
 +	cr.historyStopped = func() bool { return ctx.Err() != nil }
 +	done := make(chan struct{})
++	// The city's patrol ticker refuses an interval that is not positive, inside
++	// the city's own recovery. A panic here, on a goroutine of its own, would end
++	// the supervisor and every city in it.
++	if interval <= 0 {
++		close(done)
++		return done
++	}
 +	go func() {
 +		defer close(done)
 +		ticker := time.NewTicker(interval)
 +		defer ticker.Stop()
 +		skips := 0
 +		for {
-+			// Housekeeping waits out FS pressure, but not for ever.
-+			if status, ok := currentFSPressureStatus(cr.stderr); ok && status.High && skips < maxConsecutiveFSPressureSkips {
-+				skips++
-+			} else {
++			cr.safeTick(func() {
++				// Housekeeping waits out FS pressure, but not for ever.
++				if status, ok := currentFSPressureStatus(cr.stderr); ok && status.High && skips < maxConsecutiveFSPressureSkips {
++					skips++
++					return
++				}
 +				skips = 0
-+				cr.safeTick(func() { cr.runHistoryWatchdogs(ctx) }, "history-watchdogs")
-+			}
++				cr.runHistoryWatchdogs(ctx)
++			}, "history-watchdogs")
 +			select {
 +			case <-ctx.Done():
 +				return
@@ -2138,10 +2147,10 @@ index 0000000000000000000000000000000000000000..c553a34d3e5eeac182ae13a70ac7ff9e
 +}
 diff --git a/cmd/gc/orders_lane_test.go b/cmd/gc/orders_lane_test.go
 new file mode 100644
-index 0000000000000000000000000000000000000000..ac3f4e8756fa53de691edab00de6b3ffa79b8096
+index 0000000000000000000000000000000000000000..6a1e941ddc846960bd81060c718569217c32384e
 --- /dev/null
 +++ b/cmd/gc/orders_lane_test.go
-@@ -0,0 +1,828 @@
+@@ -0,0 +1,888 @@
 +package main
 +
 +import (
@@ -2332,6 +2341,66 @@ index 0000000000000000000000000000000000000000..ac3f4e8756fa53de691edab00de6b3ff
 +	if got := store.deletes.Load(); got != 1 {
 +		t.Fatalf("deletes = %d, want 1: the one in hand when shutdown began", got)
 +	}
++}
++
++// The nudge-mail sweep is one of the two history watchdogs.
++func TestHistoryWatchdogsSweepNudgeMail(t *testing.T) {
++	cr, _, _ := seedRetentionWatchdogCity(t, time.Now(), time.Hour)
++	now := time.Now()
++	store := beads.NewMemStoreFrom(100, []beads.Bead{
++		nudgeSeed("nudge-stale", "nudge-s", now.Add(-nudgeMailSweepDefaultNudgeTTL-time.Minute)),
++		mailSeed("mail-stale", now.Add(-nudgeMailSweepDefaultMailTTL-time.Minute)),
++	}, nil)
++	cr.standaloneCityStore = store
++
++	cr.runHistoryWatchdogs(context.Background())
++
++	for _, id := range []string{"nudge-stale", "mail-stale"} {
++		bead, err := store.Get(id)
++		if err != nil {
++			t.Fatal(err)
++		}
++		if bead.Status != "closed" {
++			t.Fatalf("%s status = %q after the history watchdogs, want closed", id, bead.Status)
++		}
++	}
++}
++
++// An order whose tracking bead was left open does not fire until it is closed,
++// so the startup dispatch closes it before it dispatches.
++func TestStartupDispatchClosesStaleTrackingFirst(t *testing.T) {
++	t.Setenv(fsPressureThresholdEnv, "100")
++	cr, _, _ := seedRetentionWatchdogCity(t, time.Now(), time.Hour)
++	store := beads.NewMemStoreFrom(100, []beads.Bead{{
++		ID:        "left-open",
++		Title:     "order:guard",
++		Status:    "open",
++		Type:      "task",
++		CreatedAt: time.Now().Add(-time.Hour),
++		Labels:    []string{"order-run:guard", labelOrderTracking},
++		Ephemeral: true,
++	}}, nil)
++	cr.standaloneCityStore = store
++	var atDispatch string
++	cr.od = &recordingOrderDispatcher{onDispatch: func(context.Context, string, time.Time) {
++		if bead, err := store.Get("left-open"); err == nil {
++			atDispatch = bead.Status
++		}
++	}}
++
++	cr.dispatchOrders(context.Background(), cr.cityPath)
++
++	if atDispatch != "closed" {
++		t.Fatalf("stale tracking bead status at the first dispatch = %q, want closed", atDispatch)
++	}
++}
++
++// The city's own patrol ticker refuses a zero interval inside its recovery. The
++// history goroutine must not panic on it, which would end the supervisor.
++func TestHistoryWatchdogsDoNotStartOnAZeroPatrolInterval(t *testing.T) {
++	cr, _, _ := seedRetentionWatchdogCity(t, time.Now(), time.Hour)
++	cr.cfg.Daemon.PatrolInterval = "0s"
++	awaitClose(t, cr.startHistoryWatchdogs(context.Background()), "the history watchdogs on a zero patrol interval")
 +}
 +
 +type heldDeleteStore struct {

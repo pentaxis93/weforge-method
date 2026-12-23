@@ -1265,6 +1265,13 @@ fn the_design_desk_closes_its_bead_as_its_last_act() {
             "before the close: {owed}"
         );
     }
+    // A hand stopped short of the close must find the approval still to apply.
+    assert!(
+        steps[..steps.len() - 1]
+            .iter()
+            .all(|s| !s.contains("applied the approval")),
+        "no step may record the approval as applied while the bead is open"
+    );
 }
 
 #[test]
@@ -1296,4 +1303,5 @@ fn a_reply_to_a_design_hand_is_on_its_bead_before_it_is_mailed() {
         "the liaison must write before it mails"
     );
     assert!(start.contains("newest comment"));
+    assert!(start.contains("An approval is applied only when `<bead>` is closed"));
 }

@@ -286,7 +286,8 @@ turn, and the hand acts on it as the spec's Design 4 and 6 say:
   prompt's mail step, and acted on as above.
 - **A reply with no mail:** the liaison writes each reply on the bead, under a
   fixed first line, before it mails it, and the hand reads the newest at a start
-  and applies it unless its own note says it has.
+  and applies it unless its own note says it has; an approval is applied only
+  when the bead is closed.
 
 ### The brainstorm's close
 

@@ -275,8 +275,10 @@ operator's own message:
   read the newest comment there that opens `spec approved: <slug>
   <approved-sha>`, `spec revision needed: <slug>`, or `design answer: <slug>`.
   Unless a later note of yours says you have applied it, apply it as one that
-  came by mail. Once you have applied a reply, however it reached you, say so
-  on `<bead>` in a note that names its first line.
+  came by mail. An approval is applied only when `<bead>` is closed, so while
+  the bead is open, finish the close (section 9). Once you have applied a
+  revision or an answer, or put back an approval whose SHA differs, however it
+  reached you, say so on `<bead>` in a note that names its first line.
 
 ## 9. Approval and the close
 
@@ -309,8 +311,8 @@ taking each step only where it is not already done:
 4. Send your outcome mail to `mayor` with `--notify`, saying that the
    `phase:brainstorm` bead closes next and naming `<approved-sha>` and
    `<final-sha>`.
-5. Note on `<bead>` that you have applied the approval and sent that mail, and
-   mark the approval's mail read, where one woke you.
+5. Note on `<bead>` that you have sent that mail, and mark the approval's mail
+   read, where one woke you.
 6. Close `<bead>` with both commits in its reason. It is your last act: a close
    can start you fresh, and whatever you still owed would then not be done.
 

@@ -167,7 +167,15 @@ and `-c` or `--config` settings for `model`, `model_reasoning_effort` or
 Name the work's kind instead of supplying those settings.
 
 Before replacing itself with the harness, `run` records the model, effort,
-kind, provider and move in `policy.jsonl`. It gives Claude the research floor,
+kind, provider and move in `policy.jsonl`, with an id for this run. The harness
+inherits the id as `WEFORGE_POLICY_RUN`, and the resolver's `session` hook
+writes it on the line of the session the harness begins. A Claude run that
+begins a session in print mode (`-p` or `--print`) is also given `--session-id`,
+and its `run` line names that session as `harness_session`, so that the two
+are joined where the directory's settings run no hook. A `--session-id` of the
+caller's own is recorded as given. A run that takes a session up again, with
+`--continue`, `--resume`, `--from-pr` or `--teleport`, is given none. `audit`
+joins a run to its session by these. `run` gives Claude the research floor,
 short names and policy switches. Codex receives the research floor, speed
 setting, pack hooks and agent types, and `--dangerously-bypass-hook-trust` so
 those hooks can run. That flag also lets project hooks in the session's
@@ -433,10 +441,26 @@ is that thread's, never the agent's.
 
 What a session may run is, first, what the launcher let it start as: the kind, model
 and effort of the `run` line it wrote, a move the Mayor made included. That
-covers a hand and a second harness a session started with `policy run`, which
-carries its parent's alias, template and Gas City id, so a `run` line belongs
-to the session whose `session` line follows it, and a parent is never held to
-the line of a harness it started later. Failing that, a hand is held to what
+covers a hand and a second harness that `policy run` started, from a session,
+a plain shell or a systemd unit. A `run` line with an id belongs to one
+session: the one it names as `harness_session`, or else the session of its
+provider whose `session` line first carries its id. Where neither shows one,
+as for a Claude run that resumed a session in a directory with no hook, the
+line covers nothing, and no other session is held to it. A run that resumes a
+session covers the turns from its own time on, until another run of that
+session, and a change of model between two runs is not a change inside the
+session. A hook may write a `session` line again, as at a compaction, and that
+never gives a session a run.
+
+A `run` line with no id, written by an earlier release, is joined by what it
+does name. It belongs to the first session of its alias and provider whose
+first `session` line was written in the two minutes after it, in its working
+directory where it names one; a `run` line of an alias on Codex, which may
+start elsewhere with `-C`, may belong to one in another directory. A later
+`session` line of a session already begun claims no run. A hand's `run` line
+is joined by its alias. So no line lends its allowance to a second session.
+
+Failing that, a hand is held to what
 the `applied` line gave the agents of its recorded kind on its provider, and is
 `unread` where that line shows no agent of that kind, or its agents disagree, or
 the Mayor moved the hand, since the move cannot then be told from today's
@@ -461,12 +485,15 @@ id without it are one model: a harness's record names what ran without it.
 Each line is one of:
 
 ```text
-finding: <alias> <what> let through as <kind> ran <model>@<effort>
+finding: <alias> <what> let through as <kind> ran <model>@<effort> (read from <source>)
 person: <alias> changed to <model>
 unread: <alias>
 ```
 
-`<what>` is `above its model`, `above its effort`, `a second model` (an
+`<source>` is `session <key>` for the session's own turns, or `agent <id> of
+session <key>` for an agent it started, the key and the id being those the
+harness's records are named by; where several agents ran the same thing, the
+line names the first and says how many more there are. `<what>` is `above its model`, `above its effort`, `a second model` (an
 advisor where `second = "none"`), `a faster tier` (a speed or service tier
 other than standard where `speed = "standard"`), `a change inside the session`
 (a new model with no `switch` line) or `nothing`, for an agent no line let
@@ -488,9 +515,9 @@ city has no policy yet.
 
 `--mail` tells the Mayor, once for each `finding:` line, with `gc mail send
 mayor`; the mail names the session, the kind it was let through as and the model
-that ran. It then records the session's key with the line in `audit-mailed.jsonl`,
-beside `moves.jsonl`, and a finding of that session recorded there is never
-mailed again. An alias is used again after its session closes, so two sessions of
+that ran. It then records the session's key with the line, without its `read
+from` source, in `audit-mailed.jsonl`, beside `moves.jsonl`, and a finding of
+that session recorded there is never mailed again. An alias is used again after its session closes, so two sessions of
 one alias that ran the same thing are each mailed once. A line an earlier audit
 recorded without a session stands for the sessions that had started when it was
 mailed and for no later one. A `person:` or `unread:` line

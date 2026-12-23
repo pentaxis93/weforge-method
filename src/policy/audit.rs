@@ -13,8 +13,12 @@
 //! known loaded, from its write to its reload's answer and a harness's boot
 //! after, is `unread`. A session that ran in the window and whose start, key or harness
 //! record is not found is `unread`, never a finding.
+//!
+//! What `policy run` let through is joined to what ran by `Runs`: a `run` line
+//! stands for the one session its harness started or took up, never for
+//! another that only shares its alias or directory.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
@@ -42,8 +46,11 @@ pub struct Entry {
     /// The harness's key of the session.
     pub session: String,
     pub started: Utc,
-    /// The finding's line, as it is printed.
+    /// The finding's line, as it is printed, with what it was read from.
     pub line: String,
+    /// The finding without what it was read from, which is what tells it
+    /// from another and is recorded once mailed.
+    pub finding: String,
 }
 
 /// The audit's lines and the count of each kind.
@@ -261,7 +268,8 @@ fn read_by_line(policy: &[Value], row: &Keyless, accounted: &HashSet<String>) ->
 /// come from a start the controller made on the configuration before it: the
 /// harness writes the line once it is running, and Gas City starts sessions
 /// apart from its tick, a start taking up to half a minute in the scratch
-/// city's readings.
+/// city's readings. It is also the longest a harness's boot is read as taking
+/// after a `run` line with no id (`starts_it`).
 const BOOT_GRACE: u64 = 120;
 
 /// Whether `start` falls in an `applied` line's window, when a session may
@@ -357,12 +365,11 @@ fn above_effort(ran: &str, allowed: &str) -> bool {
     }
 }
 
-/// The session whose `session` line a `run` line leads to: the first of the
-/// same alias and provider at or after it. The launcher writes its `run` line
-/// before the harness it starts writes that harness's `session` line, so a
-/// second harness's `run` line is the one that harness began under, though it
-/// carries the alias, template and Gas City id of the session that started it.
-fn owner<'a>(policy: &'a [Value], run: &Value) -> Option<&'a str> {
+/// The session whose `session` line a hand's `run` line leads to: the first of
+/// the same alias and provider at or after it. The launcher writes its line
+/// before the harness it starts writes that harness's `session` line. A
+/// conversation a `policy run` began is that run's and never the launcher's.
+fn owner<'a>(policy: &'a [Value], began: &HashSet<&str>, run: &Value) -> Option<&'a str> {
     let when = at(run)?;
     policy
         .iter()
@@ -372,47 +379,205 @@ fn owner<'a>(policy: &'a [Value], run: &Value) -> Option<&'a str> {
                 && line["provider"] == run["provider"]
         })
         .filter_map(|line| Some((at(line).filter(|&at| at >= when)?, text(&line["session"])?)))
+        .filter(|&(_, key)| !began.contains(key))
         .min_by_key(|&(at, _)| at)
         .map(|(_, key)| key)
 }
 
-/// What the launcher let a session start as: the `run` line it wrote for it.
-/// The line holds the kind, model and effort the launcher resolved, a move
-/// the Mayor made included, so that nothing is stepped on a ladder afterwards
-/// and a kind no role lists is as plain as any. It is the allowance of a hand
-/// and of a second harness a session started, which `policy run` starts with
-/// the kind it was given.
+/// Whether a `run` line with no id can be what began the conversation whose
+/// first `session` line, written at `began`, is `line`. Such a line says only
+/// who ran it, where and when, so it is read as beginning a conversation new
+/// within a harness's boot of it, by the same caller on the same provider.
+fn starts_it(run: &Value, written: Utc, line: &Value, began: Utc) -> bool {
+    run["alias"] == line["alias"]
+        && run["provider"] == line["provider"]
+        && written <= began
+        && began.0 - written.0 <= BOOT_GRACE
+        && (run["work_dir"].is_null()
+            || run["work_dir"] == line["work_dir"]
+            // Codex's `-C` starts the conversation in another directory than
+            // the run's, so there a caller with a name is taken at its name.
+            || (run["provider"] == "codex" && !run["alias"].is_null()))
+}
+
+/// Which sessions the `run` lines of the log stand for.
 ///
-/// A line belongs to the session whose `session` line follows it (`owner`),
-/// where there is one. A hand Gas City lists is found by Gas City's id for it
-/// in the line, the newest of its own, since the launcher runs after Gas City
-/// lists the session; any session is found by its alias on its provider, the
-/// newest line it owns. A line a later harness owns is not the starting
-/// session's, though it carries that session's id, and a session the launcher
-/// did not start has no line.
-fn launched_as(policy: &[Value], session: &Session, hand: bool) -> Option<Allowed> {
-    let runs = || {
-        policy
-            .iter()
-            .filter(|line| line["door"] == "run" && line["provider"] == session.provider.as_str())
-    };
-    let by_id = session.id.as_deref().filter(|_| hand).and_then(|id| {
-        runs()
-            .filter(|line| line["session"] == id)
-            .filter(|line| owner(policy, line).is_none_or(|key| key == session.key))
-            .max_by_key(|line| (line["hand"] == true, at(line)))
-    });
-    let line = by_id.or_else(|| {
-        runs()
-            .filter(|line| line["alias"] == session.alias.as_str())
-            .filter(|line| owner(policy, line) == Some(session.key.as_str()))
-            .max_by_key(|line| (hand && line["hand"] == true, at(line)))
-    })?;
+/// `policy run` gives its line an id. Where the line names the harness's
+/// session (`harness_session`, Claude's), the line is that session's; else it
+/// is the session whose `session` line first carries the id back. A harness
+/// started below that one inherits the id and is not first, so it gets
+/// nothing by it.
+///
+/// A line with no id is the launcher's for a hand, marked `hand` and read by
+/// `owner`, or was written before `policy run` gave ids. One of the latter is
+/// read as beginning at most one conversation (`starts_it`), and a
+/// conversation as begun by at most one line: the newest before it, one in
+/// its own directory first. A line that began none lets no session run
+/// anything.
+#[derive(Default)]
+struct Runs<'a> {
+    /// The lines with an id, by the session each stands for, oldest first.
+    named: HashMap<&'a str, Vec<&'a Value>>,
+    /// The sessions whose conversation one of those lines began.
+    began: HashSet<&'a str>,
+    /// For each older `policy run` line, by its place in the log, the session
+    /// it is read as beginning.
+    older: HashMap<usize, &'a str>,
+}
+
+impl<'a> Runs<'a> {
+    fn new(policy: &'a [Value]) -> Self {
+        // Each conversation's first `session` line, and the first that
+        // carries each run's id.
+        let mut firsts: HashMap<&'a str, (Utc, &'a Value)> = HashMap::new();
+        let mut reports: HashMap<&'a str, (Utc, &'a Value)> = HashMap::new();
+        for line in policy.iter().filter(|line| line["door"] == "session") {
+            let (Some(when), Some(key)) = (at(line), text(&line["session"])) else {
+                continue;
+            };
+            let first = firsts.entry(key).or_insert((when, line));
+            if when < first.0 {
+                *first = (when, line);
+            }
+            if let Some(id) = text(&line["run"]) {
+                let report = reports.entry(id).or_insert((when, line));
+                if when < report.0 {
+                    *report = (when, line);
+                }
+            }
+        }
+
+        let mut runs = Self::default();
+        let mut older: Vec<(usize, Utc, &'a Value)> = Vec::new();
+        for (index, run) in policy.iter().enumerate() {
+            if run["door"] != "run" {
+                continue;
+            }
+            let Some(written) = at(run) else {
+                continue;
+            };
+            let Some(id) = text(&run["run"]) else {
+                if run["hand"] != true {
+                    older.push((index, written, run));
+                }
+                continue;
+            };
+            let key = text(&run["harness_session"]).or_else(|| {
+                reports
+                    .get(id)
+                    .filter(|(_, line)| line["provider"] == run["provider"])
+                    .and_then(|&(_, line)| text(&line["session"]))
+            });
+            let Some(key) = key else {
+                continue;
+            };
+            runs.named.entry(key).or_default().push(run);
+            if firsts.get(key).is_some_and(|(_, line)| line["run"] == id) {
+                runs.began.insert(key);
+            }
+        }
+        for lines in runs.named.values_mut() {
+            lines.sort_by_key(|line| at(line));
+        }
+
+        let mut begun: Vec<(Utc, &'a str, &'a Value)> = firsts
+            .into_iter()
+            .filter(|(_, (_, line))| line["run"].is_null())
+            .map(|(key, (when, line))| (when, key, line))
+            .collect();
+        begun.sort_by_key(|&(when, key, _)| (when, key));
+        for (when, key, line) in begun {
+            let nearest = older
+                .iter()
+                .filter(|(index, written, run)| {
+                    !runs.older.contains_key(index) && starts_it(run, *written, line, when)
+                })
+                .max_by_key(|(_, written, run)| (run["work_dir"] == line["work_dir"], *written));
+            if let Some(&(index, ..)) = nearest {
+                runs.older.insert(index, key);
+            }
+        }
+        runs
+    }
+
+    /// The session a `run` line with no id is read as: a hand's, the
+    /// launcher's own, or an older `policy run`'s.
+    fn reader(&self, policy: &'a [Value], index: usize, line: &Value) -> Option<&'a str> {
+        if line["hand"] == true {
+            owner(policy, &self.began, line)
+        } else {
+            self.older.get(&index).copied()
+        }
+    }
+
+    /// What the run that began the conversation let it run, where one did.
+    fn began_as(&self, key: &str) -> Option<Allowed> {
+        if !self.began.contains(key) {
+            return None;
+        }
+        allowed_by(self.named.get(key)?.first()?)
+    }
+}
+
+/// The kind, model and effort a `run` line holds.
+fn allowed_by(line: &Value) -> Option<Allowed> {
     Some(Allowed {
         kind: text(&line["kind"])?.to_owned(),
         model: text(&line["model"])?.to_owned(),
         effort: text(&line["effort"])?.to_owned(),
     })
+}
+
+/// What the launcher let a session start as, by the `run` lines with no id:
+/// the launcher's for a hand, and older ones of `policy run`. The line holds
+/// the kind, model and effort resolved, a move the Mayor made included, so
+/// that nothing is stepped on a ladder afterwards and a kind no role lists is
+/// as plain as any. A line with an id is read by `Runs` alone.
+///
+/// A hand Gas City lists is found by Gas City's id for it in the line, the
+/// launcher's newest first, since the launcher runs after Gas City lists the
+/// session. A second harness a hand started carries that id too: its line is
+/// not the hand's where it is read as beginning another session, or where it
+/// has no mark of the launcher's and was written after the hand's conversation
+/// began. Any session is found by the lines read as its own (`Runs::reader`).
+fn launched_as<'a>(
+    policy: &'a [Value],
+    runs: &Runs<'a>,
+    session: &Session,
+    hand: bool,
+) -> Option<Allowed> {
+    let lines = || {
+        policy.iter().enumerate().filter(|(_, line)| {
+            line["door"] == "run"
+                && line["run"].is_null()
+                && line["provider"] == session.provider.as_str()
+        })
+    };
+    let rank = |line: &Value| (hand && line["hand"] == true, at(line));
+    let before_it = |line: &Value| {
+        session
+            .start
+            .is_none_or(|start| at(line).is_none_or(|when| when <= start))
+    };
+    let by_id = session.id.as_deref().filter(|_| hand).and_then(|id| {
+        lines()
+            .filter(|(_, line)| line["session"] == id)
+            .filter(|&(index, line)| {
+                runs.reader(policy, index, line)
+                    .is_none_or(|key| key == session.key)
+            })
+            .map(|(_, line)| line)
+            .filter(|line| line["hand"] == true || before_it(line))
+            .max_by_key(|line| rank(line))
+    });
+    let line = by_id.or_else(|| {
+        lines()
+            .filter(|&(index, line)| runs.reader(policy, index, line) == Some(session.key.as_str()))
+            .map(|(_, line)| line)
+            .filter(|line| line["hand"] != true || line["alias"] == session.alias.as_str())
+            .max_by_key(|line| rank(line))
+    })?;
+    allowed_by(line)
 }
 
 /// The one model and effort the agents of `applied` that `listed` accepts held
@@ -529,15 +694,16 @@ fn ran_under_policy(policy: &[Value], last: Option<Utc>, cutoff: Utc) -> bool {
 /// else a hand's kind as the line held it, else its agent's entry in the line,
 /// else its provider's launch default, or the research tier, as the line held
 /// it.
-fn allowed_for(
+fn allowed_for<'a>(
     table: &Table,
     city: &Path,
-    policy: &[Value],
+    policy: &'a [Value],
+    runs: &Runs<'a>,
     applied: &Value,
     session: &Session,
 ) -> Result<Standing, String> {
     let hand = is_hand_template(&session.template);
-    if let Some(allowed) = launched_as(policy, session, hand) {
+    if let Some(allowed) = launched_as(policy, runs, session, hand) {
         return Ok(Standing::Allowed(allowed));
     }
     if hand
@@ -657,6 +823,7 @@ fn admitted(policy: &[Value], parent: &str, join: &Join) -> Option<Allowed> {
 struct Context<'a> {
     table: &'a Table,
     policy: &'a [Value],
+    runs: &'a Runs<'a>,
     cutoff: Utc,
 }
 
@@ -674,10 +841,21 @@ fn audit_session(
     let Context {
         table,
         policy,
+        runs,
         cutoff,
     } = *context;
     let alias = session.alias.as_str();
+    // The runs that took this conversation up, each from when it was written.
+    let later: Vec<(Utc, Allowed)> = runs
+        .named
+        .get(session.key.as_str())
+        .into_iter()
+        .flatten()
+        .filter_map(|line| Some((at(line)?, allowed_by(line)?)))
+        .collect();
     let mut out: Vec<String> = Vec::new();
+    // What each line of `out` was read from, line for line.
+    let mut from: Vec<String> = Vec::new();
     let mut switches: Vec<(Utc, String)> = policy
         .iter()
         .filter(|line| line["door"] == "switch" && line["session"] == session.key.as_str())
@@ -687,7 +865,21 @@ fn audit_session(
     let mut previous: Option<&str> = None;
     let mut changed_to: Option<&str> = None;
     let mut person = false;
+    let mut under: Option<usize> = None;
     for turn in &record.turns {
+        let run = later
+            .iter()
+            .rposition(|(written, _)| turn.at.is_none_or(|when| when >= *written));
+        if under != run {
+            // Another run's harness took the conversation up, on its own
+            // kind's model: that is no change inside the session.
+            under = run;
+            (previous, changed_to) = (None, None);
+        }
+        let allowed = match run {
+            Some(index) => &later[index].1,
+            None => allowed,
+        };
         let ran = previous.replace(&turn.model);
         if turn.at.is_some_and(|when| when < cutoff) {
             continue;
@@ -722,6 +914,7 @@ fn audit_session(
             compare(table, alias, allowed, turn, &mut out);
         }
     }
+    from.resize(out.len(), format!("session {}", session.key));
     let mut unread = false;
     for child in &record.children {
         let admitted = match &child.join {
@@ -745,24 +938,42 @@ fn audit_session(
                 }
             }
         }
+        from.resize(
+            out.len(),
+            format!("agent {} of session {}", child.id, session.key),
+        );
     }
     if unread {
         report.unread += 1;
         report.lines.push(format!("unread: {alias}"));
     }
-    let mut seen = HashSet::new();
-    for line in out {
-        if seen.insert(line.clone()) {
-            if line.starts_with(FINDING) {
-                report.findings += 1;
-                report.entries.push(Entry {
-                    session: session.key.clone(),
-                    started: start,
-                    line: line.clone(),
-                });
-            }
-            report.lines.push(line);
+    // One of each line, with everything it was read from.
+    let mut said: Vec<(String, Vec<String>)> = Vec::new();
+    for (line, source) in out.into_iter().zip(from) {
+        match said.iter_mut().find(|(known, _)| *known == line) {
+            Some((_, sources)) if !sources.contains(&source) => sources.push(source),
+            Some(_) => (),
+            None => said.push((line, vec![source])),
         }
+    }
+    for (line, sources) in said {
+        if !line.starts_with(FINDING) {
+            report.lines.push(line);
+            continue;
+        }
+        let more = match sources.len() - 1 {
+            0 => String::new(),
+            others => format!(" and {others} more"),
+        };
+        let named = format!("{line} (read from {}{more})", sources[0]);
+        report.findings += 1;
+        report.entries.push(Entry {
+            session: session.key.clone(),
+            started: start,
+            line: named.clone(),
+            finding: line,
+        });
+        report.lines.push(named);
     }
     Ok(())
 }
@@ -806,9 +1017,11 @@ pub fn run(table: &Table, city: &Path, env: &Env, since: u64) -> Result<Report, 
     let cutoff = Utc(now.0.saturating_sub(since));
     let policy = record::read(&table.dir(city)).map_err(|error| error.to_string())?;
     let mut report = Report::default();
+    let runs = Runs::new(&policy);
     let context = Context {
         table,
         policy: &policy,
+        runs: &runs,
         cutoff,
     };
     let (sessions, keyless) = sessions(city, env, &policy)?;
@@ -858,7 +1071,12 @@ pub fn run(table: &Table, city: &Path, env: &Env, since: u64) -> Result<Report, 
             accounted.insert(session.key.clone());
             continue;
         };
-        let allowed = match allowed_for(table, city, &policy, applied, &session)? {
+        // A conversation a `policy run` began was let through by its line.
+        let standing = match runs.began_as(&session.key) {
+            Some(allowed) => Standing::Allowed(allowed),
+            None => allowed_for(table, city, &policy, &runs, applied, &session)?,
+        };
+        let allowed = match standing {
             Standing::Unknown => {
                 if ran {
                     unread(&mut report, &mut accounted, &session);
@@ -900,8 +1118,8 @@ pub fn run(table: &Table, city: &Path, env: &Env, since: u64) -> Result<Report, 
 
 /// What the audit mailed, one line for each finding, in `audit-mailed.jsonl`
 /// beside the file of moves. A finding is the session it was found in, what
-/// was found and what ran, which is its line with the session's key. A record
-/// of an earlier audit holds the line alone.
+/// was found and what ran, which is its line, without what it was read from,
+/// with the session's key. A record of an earlier audit holds the line alone.
 #[derive(Debug, Serialize, Deserialize)]
 struct Mailed {
     #[serde(with = "utc")]
@@ -921,7 +1139,7 @@ const FINDING: &str = "finding: ";
 fn mailed_before(records: &[Mailed], entry: &Entry) -> bool {
     records
         .iter()
-        .filter(|record| record.finding == entry.line)
+        .filter(|record| record.finding == entry.finding)
         .any(|record| match &record.session {
             Some(session) => *session == entry.session,
             None => entry.started <= record.at,
@@ -957,7 +1175,7 @@ pub fn mail(
             let record = Mailed {
                 at: now,
                 session: Some(entry.session.clone()),
-                finding: entry.line.clone(),
+                finding: entry.finding.clone(),
             };
             append_lines(path, std::slice::from_ref(&record))?;
             mailed.push(record);
@@ -969,7 +1187,7 @@ pub fn mail(
 }
 
 /// Mail the Mayor one finding. The dedup key is the session's key with the
-/// line, so that a run that stops between the send and the record does not
+/// finding, so that a run that stops between the send and the record does not
 /// send it twice, and another session of the same alias is not taken for it.
 fn send(city: &Path, env: &Env, entry: &Entry) -> Result<(), String> {
     let line = entry.line.as_str();
@@ -983,7 +1201,7 @@ fn send(city: &Path, env: &Env, entry: &Entry) -> Result<(), String> {
          or with nothing that let it through. A finding that keeps coming back is a seam \
          in the pack or a reason to change the table."
     );
-    let dedup = format!("weforge.policy-audit:{}:{line}", entry.session);
+    let dedup = format!("weforge.policy-audit:{}:{}", entry.session, entry.finding);
     program::gc(
         city,
         env,

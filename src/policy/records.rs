@@ -48,6 +48,8 @@ pub enum Join {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Child {
+    /// The agent's own id: what its file or its rollout is named by.
+    pub id: String,
     pub join: Join,
     /// The session or thread that started the agent, whose `agent` line let
     /// it through: the session's key for Claude's agents, and for Codex the
@@ -160,6 +162,7 @@ pub fn claude(home: &Path, key: &str) -> io::Result<Option<Record>> {
                 .and_then(|body| serde_json::from_str::<Value>(&body).ok())
                 .and_then(|meta| text(&meta["toolUseId"]));
             record.children.push(Child {
+                id: agent_id(&agent),
                 join: Join::Call(call.unwrap_or_default()),
                 parent: key.to_owned(),
                 turns: claude_turns(&agent)?,
@@ -168,6 +171,7 @@ pub fn claude(home: &Path, key: &str) -> io::Result<Option<Record>> {
         for run in listing(&subagents.join("workflows"))? {
             for agent in agent_files(&run)? {
                 record.children.push(Child {
+                    id: agent_id(&agent),
                     join: Join::Workflow,
                     parent: key.to_owned(),
                     turns: claude_turns(&agent)?,
@@ -177,6 +181,15 @@ pub fn claude(home: &Path, key: &str) -> io::Result<Option<Record>> {
         return Ok(Some(record));
     }
     Ok(None)
+}
+
+/// The id in the name of an `agent-<id>.jsonl` file.
+fn agent_id(path: &Path) -> String {
+    path.file_stem()
+        .and_then(OsStr::to_str)
+        .and_then(|name| name.strip_prefix("agent-"))
+        .unwrap_or_default()
+        .to_owned()
 }
 
 /// The `agent-*.jsonl` files of a directory, in name order.
@@ -344,6 +357,7 @@ pub fn codex(
         let child_lines = lines(&path)?;
         let copied = held.get(&parent).cloned().unwrap_or_default();
         record.children.push(Child {
+            id: id.clone(),
             join: Join::Task(join),
             parent: parent.clone(),
             turns: codex_turns_of(&child_lines, &copied),

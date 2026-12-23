@@ -54,6 +54,7 @@ impl City {
                 &h.bin.join(provider),
                 r#"
 printf '%s\n' "$@" > "$RUN_ARGV"
+printf '%s' "${WEFORGE_POLICY_RUN-}" > "$RUN_ID"
 printf '%s\n' "${CLAUDE_CODE_SUBAGENT_MODEL-}" "${CLAUDE_CODE_SUBAGENT_EFFORT-}" "${ANTHROPIC_DEFAULT_SONNET_MODEL-}" "${ANTHROPIC_DEFAULT_OPUS_MODEL-}" "${CLAUDE_CODE_DISABLE_FAST_MODE-}" "${CLAUDE_CODE_DISABLE_ADVISOR_TOOL-}" > "$RUN_ENV"
 exit 7
 "#,
@@ -73,7 +74,8 @@ exit 7
             .env("GC_SESSION_ID", "run-session")
             .env("WEFORGE_NOW", "2026-11-22T20:00:00Z")
             .env("RUN_ARGV", self.h.root.path().join("argv"))
-            .env("RUN_ENV", self.h.root.path().join("env"));
+            .env("RUN_ENV", self.h.root.path().join("env"))
+            .env("RUN_ID", self.h.root.path().join("run-id"));
         if let Some(alias) = alias {
             cmd.env("GC_ALIAS", alias);
         }
@@ -85,6 +87,9 @@ exit 7
             .lines()
             .map(str::to_owned)
             .collect()
+    }
+    fn run_id(&self) -> String {
+        fs::read_to_string(self.h.root.path().join("run-id")).unwrap()
     }
     fn records(&self) -> Vec<Value> {
         fs::read_to_string(self.h.root.path().join("state/policy.jsonl"))
@@ -382,4 +387,78 @@ fn run_ignores_a_lapsed_move() {
             .unwrap()
             .contains("lapsed")
     );
+}
+
+#[test]
+fn each_run_has_an_id_that_its_line_and_its_harness_are_given() {
+    let mut ids = Vec::new();
+    for provider in ["claude", "claude", "codex"] {
+        let city = City::new();
+        let output = city.run("implement", provider, None, &["-c", "x=1"]);
+        assert_eq!(output.status.code(), Some(7), "{provider}: {output:?}");
+        let line = city.records().remove(0);
+        let id = line["run"].as_str().expect("the line holds the run's id");
+        assert_eq!(city.run_id(), id, "{provider}: the harness inherits it");
+        ids.push(id.to_owned());
+    }
+    assert_eq!(ids.len(), 3);
+    assert!(
+        ids[0] != ids[1] && ids[1] != ids[2] && ids[0] != ids[2],
+        "{ids:?}"
+    );
+}
+
+#[test]
+fn a_claude_print_run_is_told_the_session_id_its_line_names() {
+    let city = City::new();
+    let output = city.run("review", "claude", None, &["-p", "hello"]);
+    assert_eq!(output.status.code(), Some(7), "{output:?}");
+    let line = city.records().remove(0);
+    let id = line["run"].as_str().unwrap();
+    assert_eq!(line["harness_session"], id);
+    assert_eq!(
+        &city.argv()[4..],
+        ["--session-id", id, "-p", "hello"],
+        "after the policy's options and before the caller's arguments"
+    );
+    // Claude takes a UUID.
+    assert_eq!(
+        id.split('-').map(str::len).collect::<Vec<_>>(),
+        [8, 4, 4, 4, 12]
+    );
+}
+
+#[test]
+fn a_session_id_is_given_only_to_a_claude_print_run_that_begins_one() {
+    const OWN: &str = "11111111-2222-4333-8444-555555555555";
+    let joined = format!("--session-id={OWN}");
+    for (provider, arguments, named) in [
+        ("claude", vec!["-p", "hi", "--resume", "abc"], None),
+        ("claude", vec!["-p", "hi", "--continue"], None),
+        ("claude", vec!["-pc", "hi"], None),
+        ("claude", vec!["hi"], None),
+        ("claude", vec!["-p", "--session-id", OWN], Some(OWN)),
+        ("claude", vec!["-p", joined.as_str()], Some(OWN)),
+        ("codex", vec!["exec", "hi"], None),
+    ] {
+        let city = City::new();
+        let output = city.run("review", provider, None, &arguments);
+        assert_eq!(output.status.code(), Some(7), "{arguments:?}: {output:?}");
+        let line = city.records().remove(0);
+        assert_eq!(
+            line.get("harness_session").and_then(Value::as_str),
+            named,
+            "{provider} {arguments:?}"
+        );
+        // Nothing is added: the caller's arguments end the harness's.
+        let argv = city.argv();
+        assert_eq!(&argv[argv.len() - arguments.len()..], arguments);
+        assert_eq!(
+            argv.iter()
+                .filter(|argument| argument.starts_with("--session-id"))
+                .count(),
+            usize::from(named.is_some()),
+            "{argv:?}"
+        );
+    }
 }

@@ -15,7 +15,9 @@ use crate::capacity::{self, Env};
 use crate::clock::Utc;
 
 use super::resolve::{self, Resolved};
-use super::{EFFORTS, KINDS, SHORT_NAMES, may_give, privileged, record, short_name, tier_name};
+use super::{
+    EFFORTS, KINDS, RUN_ID_ENV, SHORT_NAMES, may_give, privileged, record, short_name, tier_name,
+};
 
 const CODEX_EFFORTS: [&str; 7] = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
 
@@ -256,6 +258,9 @@ fn evaluate(
             line["provider"] = env_text(env, "GC_PROVIDER")
                 .map(Value::from)
                 .unwrap_or(Value::Null);
+            if let Some(run) = env_text(env, RUN_ID_ENV) {
+                line["run"] = run.into();
+            }
             (None, line)
         }
         _ => return Ok(None),

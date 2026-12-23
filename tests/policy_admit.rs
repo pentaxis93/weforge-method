@@ -1584,3 +1584,34 @@ fn a_refusal_decided_after_the_bound_is_not_recorded_as_refused() {
         }
     }
 }
+
+#[test]
+fn a_session_line_carries_the_run_its_harness_was_started_under() {
+    let event = json!({"hook_event_name":"SessionStart", "session_id":"thread",
+        "model":"gpt-6.1-terra", "cwd":"/test/project"});
+    for provider in ["claude", "codex"] {
+        let city = City::new();
+        let mut command = city.command(provider, None);
+        command.env("WEFORGE_POLICY_RUN", "run-1");
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(event.to_string().as_bytes())
+            .unwrap();
+        let output = child.wait_with_output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        // A session no run started carries none.
+        let output = city.run(provider, None, &event);
+        assert!(output.status.success(), "{output:?}");
+        let records = city.records();
+        assert_eq!(records[0]["run"], "run-1", "{provider}");
+        assert!(records[1].get("run").is_none(), "{provider}: {records:?}");
+    }
+}

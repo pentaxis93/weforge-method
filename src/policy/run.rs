@@ -1,7 +1,8 @@
 //! Start a second harness with the city's model, effort and session defaults.
 
 use std::ffi::{OsStr, OsString};
-use std::io;
+use std::fs;
+use std::io::{self, Read};
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::Command;
@@ -11,7 +12,7 @@ use crate::capacity::table::Table;
 use crate::clock::Utc;
 
 use super::resolve::{self, Resolved};
-use super::{SHORT_NAMES, codex_policy_args, may_give, quote, record};
+use super::{RUN_ID_ENV, SHORT_NAMES, codex_policy_args, may_give, quote, record};
 
 /// Validate and audit the launch, then replace this process with the harness.
 pub fn run(
@@ -29,6 +30,13 @@ pub fn run(
     may_give(env, kind)?;
     let alias = env.get(OsStr::new("GC_ALIAS"));
     let now = Utc::now(env).map_err(|error| error.to_string())?;
+    // The audit joins the line written here to the one session this starts:
+    // by the Claude session's id where this can know it before the start, else
+    // by this id, which the harness's `session` line carries back.
+    let id = run_id().map_err(|error| format!("cannot give this run an id: {error}"))?;
+    let session = (provider == "claude")
+        .then(|| claude_session(arguments, &id))
+        .flatten();
     let prepare = |moved: Option<&record::PendingMove>| -> Result<_, String> {
         let resolved = resolve::resolve(
             table,
@@ -38,9 +46,17 @@ pub fn run(
             moved.map(|m| m.direction),
         )?;
         let mut command = launch(table, city, env, &resolved)?;
+        command.env(RUN_ID_ENV, &id);
+        if let Some((session, true)) = &session {
+            command.args(["--session-id", session.as_str()]);
+        }
         command.args(arguments);
-        let line = record::run_line(env, now, &resolved, moved.map(|m| m.direction))
+        let mut line = record::run_line(env, now, &resolved, moved.map(|m| m.direction))
             .map_err(|error| error.to_string())?;
+        line["run"] = id.as_str().into();
+        if let Some((session, _)) = &session {
+            line["harness_session"] = session.as_str().into();
+        }
         Ok((command, line))
     };
     let dir = table.dir(city);
@@ -65,6 +81,53 @@ pub fn run(
         record::append(&dir, &[line], now).map_err(|error| error.to_string())?;
     }
     Err(format!("cannot start {provider}: {}", command.exec()))
+}
+
+/// A new version 4 UUID, the shape `claude --session-id` takes.
+fn run_id() -> io::Result<String> {
+    let mut bytes = [0_u8; 16];
+    fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+    Ok(format!(
+        "{}-{}-{}-{}-{}",
+        &hex[..8],
+        &hex[8..12],
+        &hex[12..16],
+        &hex[16..20],
+        &hex[20..]
+    ))
+}
+
+/// The id of the Claude session these arguments start, where it is known before
+/// the start, and whether Claude must be told it with `--session-id`: the one
+/// the arguments name themselves, else, for a print run that continues no
+/// conversation, `id`. Codex takes no id, so none is known for it.
+fn claude_session(arguments: &[OsString], id: &str) -> Option<(String, bool)> {
+    let words: Vec<&str> = arguments
+        .iter()
+        .map(|argument| argument.to_str().unwrap_or_default())
+        .take_while(|&word| word != "--")
+        .collect();
+    let named = words.iter().enumerate().find_map(|(at, word)| {
+        let rest = word.strip_prefix("--session-id")?;
+        match rest {
+            "" => words.get(at + 1).copied(),
+            _ => rest.strip_prefix('='),
+        }
+    });
+    if let Some(named) = named {
+        return Some((named.to_owned(), false));
+    }
+    let continues = words.iter().any(|word| {
+        let flag = word.split('=').next().unwrap_or(word);
+        ["--continue", "--resume", "--from-pr", "--teleport"].contains(&flag)
+            // `-c` and `-r`, alone or among other short flags.
+            || (word.starts_with('-') && !word.starts_with("--") && word.contains(['c', 'r']))
+    });
+    let prints = words.iter().any(|&word| word == "-p" || word == "--print");
+    (prints && !continues).then(|| (id.to_owned(), true))
 }
 
 fn validate_arguments(provider: &str, arguments: &[OsString]) -> Result<(), String> {

@@ -158,6 +158,11 @@ pub const SHORT_NAMES: [(Class, &str); 4] = [
     (Class::Lightweight, "haiku"),
 ];
 
+/// The variable `policy run` gives the harness it starts: the id of the `run`
+/// line it started under. The harness's hooks inherit it, and `admit` writes
+/// it on the harness's `session` lines, by which the audit joins the two.
+pub const RUN_ID_ENV: &str = "WEFORGE_POLICY_RUN";
+
 /// The hand templates, whose kind comes from the charge.
 pub const HAND: &str = "weforge-method.hand";
 pub const CODEX_HAND: &str = "weforge-method.hand-codex";

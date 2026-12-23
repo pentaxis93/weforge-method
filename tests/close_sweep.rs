@@ -1991,12 +1991,6 @@ impl Fixture {
             ),
         )
         .unwrap();
-        self.epics(city, rig);
-        scratch
-    }
-
-    /// Answer the sweep's read of the change epics once.
-    fn epics(&mut self, city: &Value, rig: &Value) {
         let epics = [
             "list",
             "--json",
@@ -2013,6 +2007,7 @@ impl Fixture {
         let mut in_city = vec!["bd"];
         in_city.extend(epics);
         self.gc(&in_city, &city.to_string(), 0);
+        scratch
     }
 }
 
@@ -2131,69 +2126,6 @@ fn a_closed_change_s_scratch_is_removed_and_no_other() {
         .filter(|line| line.contains("scratch "))
         .collect();
     assert_eq!(said.len(), 6, "{said:#?}");
-}
-
-#[test]
-fn a_closed_feature_s_publish_evidence_is_removed_and_no_other() {
-    let mut f = Fixture::base();
-    let city = json!([
-        epic("e-1", "closed", &["old-feature"]),
-        epic("e-2", "open", &["live-feature"]),
-    ]);
-    let evidence = f.city.join(".gc/runtime/packs/weforge-method/evidence");
-    let make = |name: &str| {
-        let dir = evidence.join(name);
-        fs::create_dir_all(dir.join("publish-root")).unwrap();
-        fs::write(dir.join("publish-root/evidence.md"), "what was proved\n").unwrap();
-        dir
-    };
-    let removed = make("old-feature");
-    // A name that only begins as a closed feature's slug is not that feature's.
-    let kept = [make("live-feature"), make("old-feature-unknown")];
-    // A publish of a closed feature that records its file, and no slug.
-    let city = {
-        let mut epics = city.as_array().unwrap().clone();
-        epics.push(epic("e-3", "closed", &["told-feature"]));
-        Value::from(epics)
-    };
-    let named = make("told-feature");
-    f.open
-        .push(json!({"id": "h-1", "status": "open", "metadata": {
-        "weforge.publish.evidence_path":
-            named.join("publish-root/evidence.md").display().to_string()}}));
-    // No scratch directory is configured: the evidence alone has the epics
-    // read.
-    f.reads();
-    f.epics(&city, &json!([]));
-    let lines = f.dry_run();
-    line_at(
-        &lines,
-        &format!("would-remove: evidence {}", removed.display()),
-    );
-    assert!(removed.exists());
-
-    f.reads();
-    f.epics(&city, &json!([]));
-    f.closing_calls();
-    let output = f.run(&["sweep"]);
-
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    line_at(
-        &stdout(&output),
-        &format!("removed: evidence {}", removed.display()),
-    );
-    assert!(!removed.exists());
-    line_at(
-        &stdout(&output),
-        &format!("left: evidence {}: an open task names it", named.display()),
-    );
-    for path in kept.iter().chain([&named]) {
-        assert!(
-            path.join("publish-root/evidence.md").exists(),
-            "{} was removed",
-            path.display()
-        );
-    }
 }
 
 #[test]

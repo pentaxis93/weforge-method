@@ -280,7 +280,7 @@ merge and delivery.
   packet to the operator and its spec back, has the spec reviewed by a model of
   another family, triages the review and brings the spec to the liaison for
   approval, so that a design waits on no one else's conversation
-  ([ADR 0059](adr/0059-each-change-s-brainstorm-hand-is-its-design-s-desk-and-the-liaison-keeps-the-approval.md)).
+  ([ADR 0064](adr/0064-each-change-s-brainstorm-hand-is-its-design-s-desk-and-the-liaison-keeps-the-approval.md)).
   `gc weforge-method wait --on` records its wait on the operator or the
   liaison.
 - What the city has learned about running a coding harness's CLI, agy and

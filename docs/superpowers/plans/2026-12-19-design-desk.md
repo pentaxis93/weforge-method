@@ -10,7 +10,7 @@ derivation-desk, which lands with Part 1. Corrected on 2026-12-23, by the
 Mayor's mail of that day, after the built change's review: the close runs no
 `bd sync`, the reviewer's command follows `weforge-method.harnesses`, and the
 clean boot report's summary names a hand's wait. The record Task 1.6 writes
-took number 0059. Corrected again on 2026-12-23, by the Mayor's mail of that
+took number 0064. Corrected again on 2026-12-23, by the Mayor's mail of that
 day, after a second review: the brainstorm bead's close is the hand's last act,
 and each of the liaison's replies is on that bead before it is mailed. Slug:
 `design-desk`. Home:

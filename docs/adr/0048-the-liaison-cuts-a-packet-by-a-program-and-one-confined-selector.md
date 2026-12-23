@@ -7,7 +7,7 @@ Date: 2026-12-19
 Proposed
 
 Amended by
-[ADR 0059](0059-each-change-s-brainstorm-hand-is-its-design-s-desk-and-the-liaison-keeps-the-approval.md),
+[ADR 0064](0064-each-change-s-brainstorm-hand-is-its-design-s-desk-and-the-liaison-keeps-the-approval.md),
 which moves the cutting of a change design's packet from the liaison to the
 change's brainstorm hand.
 

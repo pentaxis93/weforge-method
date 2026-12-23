@@ -40,7 +40,8 @@ fn found(program: &str) -> PathBuf {
 }
 
 /// An account: its home, the processes the program reads, and stand-ins whose
-/// state is files of `state`.
+/// state is files of `state`. A wait of the program's lasts 20 seconds here,
+/// which no test that succeeds comes near.
 struct Account {
     _temp: TempDir,
     root: PathBuf,
@@ -58,8 +59,8 @@ impl Account {
         let path = std::env::var("PATH").unwrap();
         let head = format!("#!/bin/sh\nPATH='{path}'\nS='{state}'\n");
 
-        // The unit is one line of `unit`; each `show` moves it on to the next
-        // line of `next`. An interrupt queues `on-kill`, and ends what `ends`
+        // The unit is one line of `unit`, and `shown` the last that was asked
+        // for; each `show` moves it on to the next line of `next`. An interrupt queues `on-kill`, and ends what `ends`
         // names, as the supervisor's own stop does. A start queues `on-start`.
         script(
             &root.join("tools/systemctl"),
@@ -72,6 +73,7 @@ queue() {{
 case $2 in
 show)
     read -r active sub main beat < "$S/unit"
+    cp "$S/unit" "$S/shown"
     printf 'ActiveState=%s\nSubState=%s\nMainPID=%s\nWatchdogTimestampMonotonic=%s\n' \
         "$active" "$sub" "$main" "$beat"
     if [ -s "$S/next" ]; then
@@ -80,7 +82,7 @@ show)
     fi
     ;;
 kill)
-    cp "$S/unit" "$S/killed-at"
+    cp "$S/shown" "$S/killed-at"
     queue "$S/on-kill"
     while read -r path; do rm -rf "$path"; done < "$S/ends"
     ;;
@@ -100,52 +102,41 @@ esac
                 "{head}printf 'gc %s\\n' \"$*\" >> \"$S/calls\"\nexit \"$(cat \"$S/gc-exit\")\"\n"
             ),
         );
+        // A server is a file `tmux-<socket>`, which holds the start of the
+        // one TMUX_TMPDIR it is found under, or nothing for any. The file
+        // `hangs` makes it answer no one.
         script(
             &root.join("tools/tmux"),
             &format!(
-                "{head}printf 'tmux %s [%s]\\n' \"$*\" \"$TMUX_TMPDIR\" >> \"$S/calls\"\n\
-                 [ -e \"$S/tmux-$2\" ]\n"
+                r#"{head}printf 'tmux %s [%s]\n' "$*" "$TMUX_TMPDIR" >> "$S/calls"
+[ ! -e "$S/hangs" ] || exec sleep 60
+[ -e "$S/tmux-$2" ] || exit 1
+only=$(cat "$S/tmux-$2")
+case $TMUX_TMPDIR in "$only"*) exit 0 ;; esac
+exit 1
+"#
             ),
         );
 
         let program = root.join("weforge-factory-stop");
-        let source = fs::read_to_string(Path::new(ROOT).join("factory/weforge-factory-stop.in"))
-            .expect("factory/weforge-factory-stop.in");
-        assert!(
-            source.starts_with("#!@sh@\n"),
-            "the build puts the definition's sh on the first line"
-        );
-        let mut built = source;
-        for (placeholder, value) in [
-            ("@sh@", "/bin/sh".to_string()),
-            (
-                "@systemctl@",
-                root.join("tools/systemctl").display().to_string(),
-            ),
-            ("@gc@", root.join("tools/gc").display().to_string()),
-            ("@tmux@", root.join("tools/tmux").display().to_string()),
-            ("@python@", found("python3").display().to_string()),
-            ("@proc@", root.join("proc").display().to_string()),
-            ("@wait@", "2".to_string()),
-        ] {
-            assert!(built.contains(placeholder), "no {placeholder}");
-            built = built.replace(placeholder, &value);
-        }
-        script(&program, &built);
-
         let account = Self {
             _temp: temp,
             root,
             program,
         };
+        account.build(20);
+        // A running supervisor, whose watchdog hears from it again.
         account.set("unit", RUNNING);
-        account.set("next", "");
+        account.set(
+            "next",
+            "active running 100 5\nactive running 100 5\nactive running 100 6\n",
+        );
         // The unit restarts on any exit, so an interrupted supervisor is
         // waiting to be started again unless the unit is stopped.
         account.set(
             "on-kill",
-            "deactivating stop-sigterm 100 5\ndeactivating stop-sigterm 100 5\n\
-             activating auto-restart 0 5\n",
+            "deactivating stop-sigterm 100 6\ndeactivating stop-sigterm 100 6\n\
+             activating auto-restart 0 6\n",
         );
         // Ready before its cities are taken up: the watchdog hears of that pass.
         account.set(
@@ -157,6 +148,37 @@ esac
         account.set("gc-exit", "0");
         account.set("calls", "");
         account
+    }
+
+    /// The program built from its template, each of its waits `seconds`.
+    fn build(&self, seconds: u32) {
+        let source = fs::read_to_string(Path::new(ROOT).join("factory/weforge-factory-stop.in"))
+            .expect("factory/weforge-factory-stop.in");
+        assert!(
+            source.starts_with("#!@sh@\n"),
+            "the build puts the definition's sh on the first line"
+        );
+        let tool = |name: &str| self.root.join("tools").join(name).display().to_string();
+        let mut built = source;
+        for (placeholder, value) in [
+            ("@sh@", "/bin/sh".to_string()),
+            ("@systemctl@", tool("systemctl")),
+            ("@gc@", tool("gc")),
+            ("@tmux@", tool("tmux")),
+            ("@python@", found("python3").display().to_string()),
+            ("@proc@", self.root.join("proc").display().to_string()),
+            ("@wait@", seconds.to_string()),
+        ] {
+            assert!(built.contains(placeholder), "no {placeholder}");
+            built = built.replace(placeholder, &value);
+        }
+        script(&self.program, &built);
+    }
+
+    /// The unit as it stands, with nothing to come.
+    fn unit(&self, state: &str) {
+        self.set("unit", state);
+        self.set("next", "");
     }
 
     fn set(&self, name: &str, text: &str) {
@@ -301,10 +323,41 @@ fn an_active_supervisor_is_interrupted_once_and_the_program_waits() {
 }
 
 #[test]
+fn a_running_supervisor_is_interrupted_only_once_it_is_past_its_first_pass() {
+    // It may have started a moment ago: the sign after the one first seen says
+    // that it has taken up its cities.
+    let account = Account::new();
+    account.alpha();
+    succeeded(&account.stop());
+    assert_eq!(account.get("killed-at").trim(), "active running 100 6");
+
+    // A supervisor that replaces the one first seen is watched from the start.
+    let account = Account::new();
+    account.alpha();
+    account.set(
+        "next",
+        "active running 100 5\nactive running 100 5\nactive running 300 9\n\
+         active running 300 10\n",
+    );
+    succeeded(&account.stop());
+    assert_eq!(account.get("killed-at").trim(), "active running 300 10");
+
+    // One that gives no sign is interrupted all the same, and it is said.
+    let account = Account::new();
+    account.build(3);
+    account.alpha();
+    account.unit(RUNNING);
+    let output = account.stop();
+    succeeded(&output);
+    assert!(err(&output).contains("3 seconds"), "{}", err(&output));
+    assert_eq!(account.count(KILL), 1);
+}
+
+#[test]
 fn a_plain_stop_that_left_programs_is_started_and_interrupted() {
     let account = Account::new();
     let city = account.alpha();
-    account.set("unit", DOWN);
+    account.unit(DOWN);
     account.of_the_supervisor(9_100_001, &city);
     succeeded(&account.stop());
     assert!(account.at(START) < account.at(KILL));
@@ -317,7 +370,7 @@ fn a_plain_stop_that_left_programs_is_started_and_interrupted() {
     // A tmux server alone, too, is something left.
     let account = Account::new();
     account.alpha();
-    account.set("unit", DOWN);
+    account.unit(DOWN);
     account.set("tmux-alpha", "");
     let ends = account.root.join("state/tmux-alpha");
     account.set("ends", &format!("{}\n", ends.display()));
@@ -329,7 +382,7 @@ fn a_plain_stop_that_left_programs_is_started_and_interrupted() {
 fn a_city_that_runs_nothing_is_left_as_it_is() {
     let account = Account::new();
     let city = account.alpha();
-    account.set("unit", DOWN);
+    account.unit(DOWN);
     let said = succeeded(&account.stop());
     assert!(said.contains(&city.display().to_string()), "{said}");
     assert_eq!(account.count(START), 0);
@@ -340,7 +393,7 @@ fn a_city_that_runs_nothing_is_left_as_it_is() {
 fn a_supervisor_waiting_to_be_started_again_is_held_down() {
     let account = Account::new();
     account.alpha();
-    account.set("unit", "activating auto-restart 0 3");
+    account.unit("activating auto-restart 0 3");
     succeeded(&account.stop());
     assert_eq!(account.count(STOP), 1);
     assert_eq!(account.count(KILL), 0);
@@ -350,7 +403,7 @@ fn a_supervisor_waiting_to_be_started_again_is_held_down() {
 fn a_supervisor_still_starting_is_let_take_up_its_cities() {
     let account = Account::new();
     account.alpha();
-    account.set("unit", "activating start 100 0");
+    account.unit("activating start 100 0");
     account.set(
         "next",
         "activating start 100 0\nactive running 100 1\nactive running 100 1\n\
@@ -432,8 +485,9 @@ fn a_named_socket_is_read_from_the_city_s_settings() {
         "workspace_name = \"from-site\"\n",
     );
     account.register(&[&city]);
-    // A server the supervisor's stop did not end.
-    account.set("tmux-named", "");
+    // A server the supervisor's stop did not end, kept in the account's
+    // runtime directory.
+    account.set("tmux-named", "/run/user/");
     let said = failed(&account.stop());
     assert!(said.contains("named"), "{said}");
     assert!(account.asked_tmux("named"));
@@ -443,6 +497,22 @@ fn a_named_socket_is_read_from_the_city_s_settings() {
     let calls = account.get("calls");
     assert!(calls.contains("tmux -L named list-sessions []"), "{calls}");
     assert!(calls.contains("tmux -L named list-sessions [/run/user/"), "{calls}");
+}
+
+#[test]
+fn the_name_a_city_is_registered_under_names_its_socket() {
+    let account = Account::new();
+    let city = account.city("alpha", "", "workspace_name = \"from-site\"\n");
+    let registry = format!(
+        "[[cities]]\npath = \"{}\"\nname = \"alias\"\n",
+        city.display()
+    );
+    fs::write(account.root.join("home/.gc/cities.toml"), registry).unwrap();
+    account.set("tmux-alias", "");
+    let said = failed(&account.stop());
+    assert!(said.contains("socket alias"), "{said}");
+    // A gc run by hand names it by the city's own name.
+    assert!(account.asked_tmux("from-site"));
 }
 
 #[test]
@@ -475,20 +545,36 @@ fn the_socket_falls_back_to_the_workspace_name_and_then_the_directory() {
 #[test]
 fn a_wait_that_runs_out_exits_1() {
     let account = Account::new();
+    account.build(3);
     account.alpha();
-    account.set("on-kill", "deactivating stop-sigterm 100 5\n");
+    account.set("on-kill", "deactivating stop-sigterm 100 6\n");
     let said = failed(&account.stop());
-    assert!(said.contains("2 seconds") && said.contains("to stop"), "{said}");
+    assert!(said.contains("3 seconds") && said.contains("to stop"), "{said}");
 
-    // A supervisor that was started again and never answers.
+    // A supervisor that was started again and never answers is stopped again,
+    // so that nothing is left starting it.
     let account = Account::new();
+    account.build(3);
     let city = account.alpha();
-    account.set("unit", DOWN);
+    account.unit(DOWN);
     account.set("gc-exit", "1");
     account.of_the_supervisor(9_100_001, &city);
     let said = failed(&account.stop());
-    assert!(said.contains("2 seconds") && said.contains("answer"), "{said}");
+    assert!(said.contains("3 seconds") && said.contains("answer"), "{said}");
     assert_eq!(account.count(KILL), 0);
+    assert!(account.at(START) < account.at(STOP));
+    assert_eq!(account.get("unit").trim(), DOWN);
+
+    // A tmux that answers no one does not hold the program, and counts as a
+    // server left.
+    let account = Account::new();
+    account.build(3);
+    account.alpha();
+    account.set("hangs", "");
+    let began = std::time::Instant::now();
+    let said = failed(&account.stop());
+    assert!(said.contains("tmux server"), "{said}");
+    assert!(began.elapsed().as_secs() < 40, "{:?}", began.elapsed());
 }
 
 #[test]
@@ -509,11 +595,16 @@ fn gc_stop_is_never_called() {
 
 #[test]
 fn the_cities_are_read_before_anything_is_stopped() {
-    // What cannot be read is named, and nothing is stopped.
-    for broken in ["home/.gc/cities.toml", "srv/alpha/city.toml"] {
+    // What cannot be read is named, and nothing is stopped. A name that
+    // would break the lines the program reads is such a thing.
+    for (broken, text) in [
+        ("home/.gc/cities.toml", "[[cities]\n"),
+        ("srv/alpha/city.toml", "[[cities]\n"),
+        ("srv/alpha/city.toml", "[session]\nsocket = \"a\\tb\"\n"),
+    ] {
         let account = Account::new();
         account.alpha();
-        fs::write(account.root.join(broken), "[[cities]\n").unwrap();
+        fs::write(account.root.join(broken), text).unwrap();
         let said = failed(&account.stop());
         assert!(said.contains(broken), "{said}");
         assert_eq!(account.calls(), Vec::<String>::new());
@@ -538,9 +629,21 @@ fn the_cities_are_read_before_anything_is_stopped() {
 }
 
 #[test]
-fn an_account_with_no_registry_has_its_supervisor_stopped() {
+fn a_registry_that_is_not_there_stops_nothing() {
+    // After a plain stop a lost registry would leave nothing to check by.
     let account = Account::new();
-    let said = succeeded(&account.stop());
+    let said = failed(&account.stop());
     assert!(said.contains("cities.toml"), "{said}");
-    assert_eq!(account.count(KILL), 1);
+    assert_eq!(account.calls(), Vec::<String>::new());
+}
+
+#[test]
+fn a_second_run_beside_the_first_stops_nothing() {
+    let account = Account::new();
+    account.alpha();
+    let first = fs::File::open(account.root.join("home/.gc")).unwrap();
+    first.lock().unwrap();
+    let said = failed(&account.stop());
+    assert!(said.contains("Another run"), "{said}");
+    assert_eq!(account.calls(), Vec::<String>::new());
 }

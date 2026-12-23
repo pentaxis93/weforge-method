@@ -16,13 +16,43 @@ tmux='@tmux@'
 python='@python@'
 proc='@proc@'
 wait=@wait@
+# For what these start in turn: gc asks systemctl by name where the
+# supervisor's socket does not answer. The caller's PATH is replaced.
+PATH=${systemctl%/*}
+export PATH
 
 say() { printf '%s\n' "$*"; }
+warn() { printf 'weforge-factory-stop: %s\n' "$*" >&2; }
+# Whether this run started the unit and has not yet brought it down.
+started=
 die() {
-    printf 'weforge-factory-stop: %s\n' "$*" >&2
+    if [ -n "$started" ]; then
+        started=
+        # As it was found. A plain stop keeps the sessions for another run.
+        act "$systemctl" --user stop "$unit" </dev/null >/dev/null 2>&1 || :
+    fi
+    warn "$*"
     exit 1
 }
-pause() { "$python" -I -c 'import time; time.sleep(0.2)'; }
+trap 'die "This run was interrupted."' HUP INT TERM
+
+# Time, which sh cannot tell: every wait ends at a deadline, and no program
+# called here outlasts one.
+after() { "$python" -I -c 'import sys, time; print(time.monotonic() + float(sys.argv[1]))' "$1"; }
+pause() { "$python" -I -c 'import sys, time; time.sleep(0.2); sys.exit(time.monotonic() >= float(sys.argv[1]))' "$deadline"; }
+bound='
+import subprocess, sys, time
+
+try:
+    limit = max(float(sys.argv[1]) - time.monotonic(), 1.0)
+    sys.exit(subprocess.run(sys.argv[2:], timeout=limit).returncode)
+except subprocess.TimeoutExpired:
+    sys.exit(124)
+'
+# A question, answered by the current deadline.
+probe() { "$python" -I -c "$bound" "$deadline" "$@"; }
+# An act, which has the program's whole wait.
+act() { "$python" -I -c "$bound" "$(after "$wait")" "$@"; }
 
 # The supervisor the unit runs has its home here, so gc is asked about it.
 unset GC_HOME
@@ -33,20 +63,24 @@ export XDG_RUNTIME_DIR
 # So that nothing started here has a city as its working directory.
 cd /
 
-# What to check is read before anything is stopped. One line for each city,
-# "city<TAB>socket<TAB>path", and one for each of its rigs, "rig<TAB>path".
-# A tmux socket is named as Gas City names it.
+# What to check is read before anything is stopped, one line each:
+# "city<TAB>path", "socket<TAB>name" and "rig<TAB>path". Gas City names a
+# city's tmux socket by [session] socket. Where that is not set, the supervisor
+# names it by the name the city is registered under, and a gc run by hand by
+# the city's own name, so both are checked.
 reader='
 import os, sys, tomllib
 
 def fail(path, why):
     sys.exit(f"weforge-factory-stop: {path} cannot be read ({why}), so nothing was stopped.")
 
-def read(path):
+def read(path, needed=False):
     try:
         with open(path, "rb") as file:
             return tomllib.load(file)
-    except FileNotFoundError:
+    except FileNotFoundError as error:
+        if needed:
+            fail(path, error.strerror)
         return {}
     except (OSError, ValueError) as error:
         fail(path, error)
@@ -61,23 +95,36 @@ def tables(path, data, key):
         fail(path, f"{key} is not a list of tables")
     return found
 
+def plain(path, value):
+    if any(mark in value for mark in "\t\n\0"):
+        fail(path, f"{value!r} holds a tab or a line end")
+    return value
+
 def place(path, value):
-    value = os.path.normpath(value)
-    if not os.path.isabs(value) or value == "/" or "\t" in value or "\n" in value:
+    value = plain(path, os.path.normpath(value))
+    if not os.path.isabs(value) or value == "/":
         fail(path, f"{value!r} is no path of a city or a rig")
     return value
 
 registry = sys.argv[1]
-for row in tables(registry, read(registry), "cities"):
+for row in tables(registry, read(registry, needed=True), "cities"):
     if not word(row, "path"):
         fail(registry, "a city has no path")
     city = place(registry, row["path"])
     settings = os.path.join(city, "city.toml")
     local = os.path.join(city, ".gc", "site.toml")
     config, site = read(settings), read(local)
-    socket = (word(config.get("session"), "socket") or word(site, "workspace_name")
-              or word(config.get("workspace"), "name") or os.path.basename(city))
-    print("city", socket, city, sep="\t")
+    print("city", city, sep="\t")
+    socket = word(config.get("session"), "socket")
+    if socket:
+        sockets = [plain(settings, socket)]
+    else:
+        own = (word(site, "workspace_name") or word(config.get("workspace"), "name")
+               or os.path.basename(city))
+        alias = word(row, "name") or own
+        sockets = dict.fromkeys([plain(registry, alias), plain(city, own)])
+    for name in sockets:
+        print("socket", name, sep="\t")
     for rig in tables(local, site, "rig"):
         if word(rig, "path"):
             print("rig", place(local, os.path.join(city, rig["path"])), sep="\t")
@@ -88,24 +135,32 @@ tab=$(printf '\t')
 cities=
 sockets=
 paths=
-while IFS=$tab read -r kind first second; do
+while IFS=$tab read -r kind value; do
     case $kind in
     city)
-        sockets="$sockets$first
+        cities="$cities$value
 "
-        cities="$cities$second
+        paths="$paths$value
 "
-        paths="$paths$second
+        ;;
+    socket)
+        sockets="$sockets$value
 "
         ;;
     rig)
-        paths="$paths$first
+        paths="$paths$value
 "
         ;;
     esac
 done <<EOF
 $listed
 EOF
+
+# One run at a time: a second interrupt makes the supervisor exit where it
+# stands. The lock is held for as long as this shell is.
+exec 9<"$HOME/.gc"
+"$python" -I -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)' 2>/dev/null ||
+    die "Another run of this program is at work on this account; wait for it to end."
 
 # The account's own processes that work in a city or a rig, or name one on
 # their command line, apart from this program and what it descends from.
@@ -168,9 +223,16 @@ for name in sorted(os.listdir(proc)):
 # supervisor's sessions may have had the runtime directory there.
 serves() {
     for directory in "${TMUX_TMPDIR-}" "$XDG_RUNTIME_DIR" ""; do
-        if TMUX_TMPDIR=$directory "$tmux" -L "$1" list-sessions </dev/null >/dev/null 2>&1; then
-            return 0
-        fi
+        status=0
+        (
+            TMUX_TMPDIR=$directory
+            export TMUX_TMPDIR
+            probe "$tmux" -L "$1" list-sessions
+        ) </dev/null >/dev/null 2>&1 || status=$?
+        # A server that does not answer is there all the same.
+        case $status in
+        0 | 124) return 0 ;;
+        esac
     done
     return 1
 }
@@ -189,7 +251,7 @@ EOF
 
 # The unit's state, substate, main process and last sign to its watchdog.
 look() {
-    state=$("$systemctl" --user show -p ActiveState -p SubState -p MainPID \
+    state=$(probe "$systemctl" --user show -p ActiveState -p SubState -p MainPID \
         -p WatchdogTimestampMonotonic "$unit" </dev/null) ||
         die "The account's service manager cannot be asked about $unit."
     active=
@@ -209,7 +271,7 @@ EOF
 }
 
 halt() {
-    "$systemctl" --user stop "$unit" </dev/null || die "$unit could not be stopped."
+    act "$systemctl" --user stop "$unit" </dev/null || die "$unit could not be stopped."
 }
 
 # Waiting to be started again: nothing runs, and a stop cancels the start.
@@ -220,16 +282,16 @@ held_back() {
     return 1
 }
 
-# Wait until the command given succeeds, for at most the program's wait.
+# Try the command given until it succeeds, for at most the program's wait.
 until_done() {
-    awaited=$1
-    shift
-    tries=$((wait * 5))
+    deadline=$(after "$wait")
     until "$@"; do
-        [ "$tries" -gt 0 ] || die "Waited $wait seconds for $awaited; look at the journal of $unit and run this again."
-        tries=$((tries - 1))
-        pause
+        pause || return 1
     done
+}
+
+gave_up() {
+    die "Waited $wait seconds for $1; look at the journal of $unit and run this again."
 }
 
 settled() {
@@ -250,17 +312,24 @@ running() {
 
 # The unit is ready before the supervisor has taken up its cities, and an
 # interrupt then would leave the sessions of those it had not reached. The
-# watchdog first hears from it after that pass.
+# watchdog first hears from a supervisor after that pass, so a sign from the
+# same one, after it was first seen, says it is past.
 taken_up() {
     look
-    [ "$active" = active ] && [ "$beat" != "$ready" ] &&
-        "$gc" supervisor status </dev/null >/dev/null 2>&1
+    [ "$active" = active ] || return 1
+    if [ "$main" != "$watched" ]; then
+        watched=$main
+        ready=$beat
+        return 1
+    fi
+    [ "$beat" != "$ready" ] && probe "$gc" supervisor status </dev/null >/dev/null 2>&1
 }
 
 take_up() {
-    until_done "$unit to run" running
+    until_done running || return 1
+    watched=$main
     ready=$beat
-    until_done "the supervisor to answer and to take up its cities" taken_up
+    until_done taken_up
 }
 
 ended() {
@@ -279,21 +348,22 @@ ended() {
 # Once: a second interrupt makes the supervisor exit where it stands.
 interrupt() {
     interrupted=$main
-    "$systemctl" --user kill --signal=SIGINT --kill-whom=main "$unit" </dev/null ||
+    act "$systemctl" --user kill --signal=SIGINT --kill-whom=main "$unit" </dev/null ||
         die "The supervisor of $unit could not be interrupted."
-    until_done "the supervisor to stop" ended
+    until_done ended || gave_up "the supervisor to stop"
+    started=
 }
 
+deadline=$(after "$wait")
 look
-starting=
-if [ "$active" = activating ] && ! held_back; then
-    starting=1
-fi
-until_done "$unit to settle" settled
+until_done settled || gave_up "$unit to settle"
 ran=1
 case $active in
 active | reloading)
-    [ -z "$starting" ] || take_up
+    # One that is stuck is interrupted all the same; what it leaves is found
+    # below.
+    take_up ||
+        warn "Heard nothing from the supervisor in $wait seconds; interrupting it all the same."
     interrupt
     ;;
 *)
@@ -301,9 +371,10 @@ active | reloading)
     if [ -n "$found" ]; then
         # A plain stop left them: the supervisor that takes them up again can
         # end them.
-        "$systemctl" --user start --no-block "$unit" </dev/null ||
+        started=1
+        act "$systemctl" --user start --no-block "$unit" </dev/null ||
             die "$unit could not be started to stop what it left running."
-        take_up
+        take_up || gave_up "the supervisor to answer and to take up its cities"
         interrupt
     else
         ran=
@@ -312,12 +383,11 @@ active | reloading)
 esac
 
 # What the supervisor ended may take a moment to be gone.
-tries=$((wait < 10 ? wait * 5 : 50))
+deadline=$(after "$((wait < 5 ? wait : 5))")
 while :; do
     found=$(left) || die "The account's processes cannot be read."
-    [ -n "$found" ] && [ "$tries" -gt 0 ] || break
-    tries=$((tries - 1))
-    pause
+    [ -n "$found" ] || break
+    pause || break
 done
 if [ -n "$found" ]; then
     printf '%s\n' "$found" >&2

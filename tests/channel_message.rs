@@ -521,6 +521,25 @@ fn the_deadline_section_says_when_for_how_long_and_that_silence_is_consent() {
 }
 
 #[test]
+fn a_clocked_proposal_without_the_line_says_its_silence_is_only_suspended() {
+    let proposal = Proposal::from_tool(&tool_input())
+        .unwrap()
+        .under(None)
+        .unwrap();
+    let text = render(&proposal, &rendering(Some(deadline()), 1));
+    assert!(!text.contains("never passes"), "{text}");
+    assert!(!text.contains("consent"), "{text}");
+    assert!(
+        text.contains("while this city sets no proposal_deadline"),
+        "{text}"
+    );
+    assert!(text.contains("2026-11-10 18:00 UTC"), "{text}");
+    // Recorded with no line, it has no deadline to come back.
+    let text = render(&proposal, &rendering(None, 1));
+    assert!(text.contains("never passes by silence"), "{text}");
+}
+
+#[test]
 fn a_waiting_proposal_says_it_waits_and_has_no_deadline() {
     let proposal = Proposal::from_tool(&waiting_input()).unwrap();
     let text = render(&proposal, &rendering(None, 2));

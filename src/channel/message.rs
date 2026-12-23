@@ -12,6 +12,9 @@ use serde_json::{Map, Value, json};
 use crate::clock::Utc;
 use crate::settings::Span;
 
+/// The sentence of a rendering by which silence passes its proposal.
+pub(crate) const CONSENT: &str = "Silence by then is consent: the Mayor proceeds with the proposal.";
+
 /// The most a preview line shows whole, in characters.
 const PREVIEW_LIMIT: usize = 140;
 const DEFAULT_HOURS: i64 = 72;
@@ -123,7 +126,9 @@ pub struct CommandArgs {
 /// What the rendering needs from outside the proposal.
 #[derive(Debug, Clone, Copy)]
 pub struct Rendering<'a> {
-    /// When silence becomes consent; none for a proposal that waits.
+    /// When silence becomes consent; none for a proposal that waits, unless it
+    /// was clocked before the city's `proposal_deadline` was taken out: then
+    /// the deadline it keeps, which its text names as not running.
     pub deadline: Option<Utc>,
     /// Open escalations, this one included.
     pub open: usize,
@@ -703,7 +708,16 @@ fn assemble(line: &str, proposal: &Proposal, rendering: &Rendering<'_>) -> Strin
 fn deadline_section(proposal: &Proposal, rendering: &Rendering<'_>) -> String {
     let mut lines = vec!["Deadline:".to_string()];
     if proposal.waits {
-        lines.push("None. This waits for the operator and never passes by silence.".to_string());
+        match rendering.deadline.filter(|_| proposal.unclocked) {
+            // The watchdog passes it by the kept deadline once a line is set.
+            Some(kept) => lines.push(format!(
+                "None while this city sets no proposal_deadline: this waits for the operator, and silence does not pass it.\nSet again, the line brings back the recorded deadline, {}: silence passes it then, or at once where that time has gone by.",
+                utc_text(kept)
+            )),
+            None => lines.push(
+                "None. This waits for the operator and never passes by silence.".to_string(),
+            ),
+        }
         return lines.join("\n");
     }
     match rendering.deadline {
@@ -720,7 +734,7 @@ fn deadline_section(proposal: &Proposal, rendering: &Rendering<'_>) -> String {
     if let Some(reason) = &proposal.deadline_reason {
         lines.push(format!("Shortened because: {reason}"));
     }
-    lines.push("Silence by then is consent: the Mayor proceeds with the proposal.".to_string());
+    lines.push(CONSENT.to_string());
     lines.join("\n")
 }
 

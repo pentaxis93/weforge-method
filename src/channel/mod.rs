@@ -291,10 +291,13 @@ pub fn send_with(
     if held.metadata.contains_key(LIAISON_MAILED_AT) {
         return Ok(receipt(Delivery::Liaison));
     }
+    // With the line taken out, a clocked proposal keeps its deadline on the
+    // bead, and the text names it as not running.
+    let kept = held.meta_time(DEADLINE).filter(|_| proposal.unclocked);
     let message = render(
         proposal,
         &Rendering {
-            deadline,
+            deadline: deadline.or(kept),
             open: open.len() + usize::from(created),
             city: &context.city,
         },
@@ -345,6 +348,9 @@ pub enum AlertOutcome {
     /// The alert went through the carrier; on a proposal's bead, `liaison`
     /// is recorded as its deliverer.
     Delivered,
+    /// The liaison's line went without the bead's text, which promises what
+    /// will not happen and cannot be rendered again; nothing was recorded.
+    LineAlone,
     /// The proposal was put to the operator in conversation; recorded, and
     /// nothing was sent.
     InConversation,
@@ -356,6 +362,9 @@ impl fmt::Display for AlertOutcome {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             AlertOutcome::Delivered => f.write_str("delivered"),
+            AlertOutcome::LineAlone => f.write_str(
+                "sent your line alone, not the proposal: its record is incomplete and its text says silence passes it, which nothing will",
+            ),
             AlertOutcome::InConversation => {
                 f.write_str("recorded as put to the operator in conversation")
             }
@@ -440,8 +449,10 @@ pub fn alert(alert: &Alert, context: &Context) -> Result<AlertOutcome, AlertErro
 /// says when and by whom; one put to the operator in conversation is recorded
 /// as delivered and nothing is sent; any other is read again immediately
 /// before the carrier, sent with the line above it, and then recorded
-/// (`pinged_at`, `delivered_by = liaison`) at once. No comment is written:
-/// the record is metadata alone.
+/// (`pinged_at`, `delivered_by = liaison`) at once. Where nothing of the bead
+/// may be sent ([`text_to_send`]), the line goes alone and nothing is
+/// recorded, so that the proposal is still delivered once its record is
+/// complete. No comment is written: the record is metadata alone.
 pub fn alert_with(
     alert: &Alert,
     context: &Context,
@@ -479,8 +490,11 @@ pub fn alert_with(
         .proposal_deadline;
     let text = text_to_send(&bead, line.as_ref(), open, &context.city);
     carrier
-        .send(&alert.message(Some(&text)))
+        .send(&alert.message(text.as_deref()))
         .map_err(AlertError::Carrier)?;
+    if text.is_none() {
+        return Ok(AlertOutcome::LineAlone);
+    }
     record(&store, &bead.id, context, "liaison").map_err(|error| match error {
         AlertError::Store(error) => AlertError::Unrecorded(error),
         other => other,
@@ -579,23 +593,31 @@ pub(crate) fn recorded(bead: &Bead) -> Option<Proposal> {
     serde_json::from_str(&bead.meta_text(PROPOSAL)?).ok()
 }
 
-/// What an open proposal's bead may be sent as now. Its stored text stands
-/// unless it was clocked and the city sets no `proposal_deadline`: the text
-/// then says silence passes it and nothing will, so it is rendered again from
-/// the record, as one that waits.
-pub(crate) fn text_to_send(bead: &Bead, line: Option<&Span>, open: usize, city: &Path) -> String {
-    let waiting = recorded(bead)
-        .filter(|record| line.is_none() && !record.waits)
-        .and_then(|record| record.under(None).ok());
-    match waiting {
-        Some(proposal) => render(
-            &proposal,
-            &Rendering {
-                deadline: None,
-                open,
-                city,
-            },
-        ),
-        None => bead.description.clone(),
+/// What an open proposal's bead may be sent as now, or nothing. Its stored
+/// text stands unless it says silence passes the proposal and the watchdog
+/// will not pass it: the city sets no `proposal_deadline`, or the record says
+/// it waits. It is then rendered again from the record, as one that waits.
+/// With no record to render it from, and no line, none of it is sent; the
+/// watchdog fails its condition on such a bead.
+pub(crate) fn text_to_send(
+    bead: &Bead,
+    line: Option<&Span>,
+    open: usize,
+    city: &Path,
+) -> Option<String> {
+    let record = recorded(bead);
+    let untrue = bead.description.contains(message::CONSENT)
+        && (line.is_none() || record.as_ref().is_some_and(|record| record.waits));
+    if !untrue {
+        return Some(bead.description.clone());
     }
+    let waiting = record?.under(None).ok()?;
+    Some(render(
+        &waiting,
+        &Rendering {
+            deadline: bead.meta_time(DEADLINE),
+            open,
+            city,
+        },
+    ))
 }

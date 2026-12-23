@@ -22,7 +22,9 @@ use weforge_method::channel::message::{
     Alert, Choice, CommandArgs, Proposal, Rendering, Window, render,
 };
 use weforge_method::channel::store::Store;
-use weforge_method::channel::{Context, Delivery, Receipt, SendError, alert_with, send, send_with};
+use weforge_method::channel::{
+    AlertOutcome, Context, Delivery, Receipt, SendError, alert_with, send, send_with,
+};
 use weforge_method::clock::Utc;
 
 const SECRET: &str = "s3cr3t-ping-key";
@@ -1349,6 +1351,9 @@ fn repeated_after_the_line_is_taken_out_it_is_the_open_one_and_waits() {
     let sent = last_sent(&fixture);
     assert!(!sent.contains("consent"), "{sent}");
     assert!(sent.contains("waits for the operator"), "{sent}");
+    // The watchdog passes it by this deadline if the line is put back.
+    assert!(!sent.contains("never passes"), "{sent}");
+    assert!(sent.contains("2026-11-08 18:00 UTC"), "{sent}");
 }
 
 #[test]
@@ -1462,6 +1467,48 @@ fn the_button_promises_no_silence_once_the_line_is_gone() {
     );
     assert!(!sent.contains("consent"), "{sent}");
     assert!(sent.contains("waits for the operator"), "{sent}");
+    assert!(!sent.contains("never passes"), "{sent}");
+    assert!(sent.contains("2026-11-10 18:00 UTC"), "{sent}");
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_half_made_bead_is_not_sent_promising_silence_once_the_line_is_gone() {
+    let fixture = Fixture::new();
+    // As if the call died between the bead's creation and its metadata.
+    let asked = merge(None);
+    let stored = render(
+        &asked,
+        &Rendering {
+            deadline: Some(now().plus(72 * 3600)),
+            open: 1,
+            city: &fixture.city.path,
+        },
+    );
+    let id = fixture
+        .store()
+        .create(&asked.title(), "mayor-channel", 1, &stored)
+        .unwrap();
+    fs::remove_file(fixture.city.path.join("weforge.toml")).unwrap();
+
+    let pushed = Alert {
+        line: "This needs you.".into(),
+        bead: Some(id.clone()),
+        in_conversation: false,
+    };
+    let outcome = alert_with(&pushed, &fixture.ctx(), &fixture.carrier()).unwrap();
+
+    assert_eq!(outcome, AlertOutcome::LineAlone);
+    assert_eq!(last_sent(&fixture), "From the liaison: This needs you.");
+    let bead = &fixture.store().open_escalations().unwrap()[0];
+    assert!(!bead.metadata.contains_key("weforge.escalation.pinged_at"));
+
+    // A repeat completes the record and sends a text that is true.
+    let again = fixture.send(&asked).unwrap();
+    assert_eq!(again.bead, id);
+    assert_eq!(again.delivery, Delivery::Delivered);
+    let sent = last_sent(&fixture);
+    assert!(!sent.contains("consent"), "{sent}");
 }
 
 #[test]

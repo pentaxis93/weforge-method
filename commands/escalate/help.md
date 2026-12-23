@@ -63,14 +63,17 @@ with the message) and records the ping and `escalate` as its deliverer on the
 bead. Whether a liaison runs is read from the city's session list; a reading
 that fails is no liaison. A proposal asked for again is the same bead, also
 where `proposal_deadline` has since been taken out or put in: one recorded
-without the line goes on waiting, also where the repeat asks more than the line
-now allows, and one recorded with it waits while the line is gone, its text
-saying so when it is sent. Where the line is gone and open proposals differ
-only in the deadlines they were recorded with, which is meant cannot be told:
-the command fails, names them and creates nothing, and closing all but one
-settles it. A repeat mails the liaison no second time and pings nothing once
-the proposal was delivered. A ping that fails after the bead exists leaves the
-proposal `queued`: the watchdog delivers it.
+without the line goes on waiting, also where the repeat asks more than the
+line now allows, and one recorded with it waits while the line is gone, its
+text saying so when it is sent and naming the deadline that holds again if the
+line is put back. A bead an interrupted call left without its record is not
+sent with a promise of silence while there is no line, and a repeat completes
+it. Where the line is gone and open proposals differ only in the deadlines
+they were recorded with, which is meant cannot be told: the command fails,
+names them and creates nothing, and closing all but one settles it. A repeat
+mails the liaison no second time and pings nothing once the proposal was
+delivered. A ping that fails after the bead exists leaves the proposal
+`queued`: the watchdog delivers it.
 
 ## Output
 

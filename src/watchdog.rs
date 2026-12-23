@@ -841,9 +841,8 @@ fn attend(
                 false
             }
         };
-        if undelivered {
-            let line = watch.settings.autonomy.proposal_deadline.as_ref();
-            let text = channel::text_to_send(bead, line, open, watch.city);
+        let line = watch.settings.autonomy.proposal_deadline.as_ref();
+        if undelivered && let Some(text) = channel::text_to_send(bead, line, open, watch.city) {
             match carrier.send(&text) {
                 Ok(()) => {
                     if let Err(error) = store.set_metadata(
@@ -1054,7 +1053,9 @@ fn run_clock(
             .or_else(|| bead.meta_time(SENT_AT))
             .ok_or(("reading the time it was sent", "it has none".into()))?;
         if watch.now.since(since) >= WAITING_REMINDER_SECS {
-            remind(watch, store, carrier, bead, &proposal, None, open, 0)?;
+            // A deadline kept from before the line was taken out is named.
+            let kept = deadline.filter(|_| proposal.unclocked);
+            remind(watch, store, carrier, bead, &proposal, kept, open, 0)?;
         }
         return Ok(());
     }

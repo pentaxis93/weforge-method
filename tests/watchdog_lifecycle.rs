@@ -15,7 +15,9 @@ use std::time::Duration;
 use serde_json::{Map, Value, json};
 use support::{Harness, RealCity, StubEndpoint, Supervisor};
 use weforge_method::channel::carrier::Healthchecks;
-use weforge_method::channel::message::{Choice, CommandArgs, Proposal, Rendering, render_reminder};
+use weforge_method::channel::message::{
+    Choice, CommandArgs, Proposal, Rendering, render, render_reminder,
+};
 use weforge_method::channel::store::{Bead, Store};
 use weforge_method::channel::{
     ACKNOWLEDGED_AT, CLOSED_BY, Context, DEADLINE, DELIVERED_BY, Delivery, LIAISON_MAILED_AT,
@@ -1376,6 +1378,69 @@ fn without_the_line_a_clocked_proposal_is_delivered_as_one_that_waits() {
     assert!(delivered.contains("waits for your answer"), "{delivered}");
     assert!(delivered.contains("waits for the operator"), "{delivered}");
     life.assert_delivered_by("watchdog", life.clock);
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn without_the_line_a_clocked_proposal_s_reminder_names_the_deadline_it_keeps() {
+    let mut life = Life::new();
+    life.send(&proposal(SLUG, "Merge part 1b now."), 200);
+    fs::remove_file(life.city.path.join("weforge.toml")).unwrap();
+    let before = life.carrier.requests().len();
+
+    life.after(73 * HOUR);
+    assert_held(&life.run_with_mails(&[], &[]));
+
+    let pings = life.carrier_since(before);
+    assert_eq!(pings.len(), 2, "{pings:?}");
+    let reminder = &pings[1].1;
+    assert!(!reminder.contains("never passes"), "{reminder}");
+    assert!(!reminder.contains("consent"), "{reminder}");
+    assert!(reminder.contains("2026-11-10 18:00 UTC"), "{reminder}");
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_half_made_bead_is_never_delivered_promising_silence() {
+    let mut life = Life::new();
+    let asked = proposal(SLUG, "Merge part 1b now.");
+    let stored = render(
+        &asked,
+        &Rendering {
+            deadline: Some(now().plus(72 * HOUR)),
+            open: 1,
+            city: &life.city.path,
+        },
+    );
+    life.store()
+        .create(&asked.title(), SLUG, 1, &stored)
+        .unwrap();
+    fs::remove_file(life.city.path.join("weforge.toml")).unwrap();
+
+    // With no record there is nothing true to render: nothing is sent.
+    life.run_with_mails(&[], &[]);
+    assert_eq!(life.carrier_since(0), vec![]);
+
+    // A repeat completes it as one that waits, with its stored text as it
+    // was, and a line set again does not bring that promise back.
+    life.send(&asked, 500);
+    deadline_line(&life);
+    let before = life.carrier.requests().len();
+    assert_held(&life.run_expecting(&[]));
+    let pings = life.carrier_since(before);
+    assert_eq!(pings.len(), 2, "{pings:?}");
+    let delivered = &pings[1].1;
+    assert!(!delivered.contains("consent"), "{delivered}");
+    assert!(delivered.contains("never passes by silence"), "{delivered}");
+}
+
+/// The city's line, as `Life::new` sets it.
+fn deadline_line(life: &Life) {
+    fs::write(
+        life.city.path.join("weforge.toml"),
+        "[autonomy]\nproposal_deadline = \"72h\"\n",
+    )
+    .unwrap();
 }
 
 /// The comment `author` leaves on the proposal, and the report the watchdog

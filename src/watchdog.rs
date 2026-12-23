@@ -751,7 +751,8 @@ fn liaison_bound(env: &Env, from_file: Option<OsString>) -> Result<i64, String> 
 }
 
 /// Whether the watchdog delivers an open proposal that no one has delivered:
-/// not when the operator or the liaison has commented since it was sent; else
+/// not when the operator or the liaison has commented since it was sent, the
+/// second of the send included; else
 /// at once when no liaison runs, and when one runs once the proposal is as old
 /// as the bound. A proposal of no readable `sent_at` has no age, so a running
 /// liaison keeps it.
@@ -760,7 +761,7 @@ fn due(bead: &Bead, comments: &[Comment], liaison: &Liaison, now: Utc) -> bool {
     let after = sent.unwrap_or(Utc(0));
     if comments
         .iter()
-        .any(|comment| is_operator(comment) && comment.created_at > after)
+        .any(|comment| is_operator(comment) && comment.created_at >= after)
     {
         return false;
     }
@@ -904,13 +905,15 @@ fn report(
     slug: &str,
     comments: &[Comment],
 ) -> Result<(), (&'static str, String)> {
-    let after = bead
-        .meta_time(REPORTED_THROUGH)
-        .or_else(|| bead.meta_time(SENT_AT))
-        .unwrap_or(Utc(0));
+    let reported = bead.meta_time(REPORTED_THROUGH);
+    let sent = bead.meta_time(SENT_AT).unwrap_or(Utc(0));
+    let after = reported.unwrap_or(sent);
+    // Times are whole seconds: while nothing is reported, a comment in the
+    // second the proposal was sent is news.
+    let news = |at: Utc| reported.map_or(at >= sent, |through| at > through);
     let mut events: Vec<Event> = comments
         .iter()
-        .filter(|comment| is_operator(comment) && comment.created_at > after)
+        .filter(|comment| is_operator(comment) && news(comment.created_at))
         .map(|comment| Event {
             at: comment.created_at,
             kind: format!("comment by {}", comment.author),
@@ -1004,17 +1007,26 @@ fn mail_mayor(
 }
 
 /// Whether the operator has spoken since the Mayor last looked: a comment
-/// newer than `acknowledged_at`, or than `sent_at` when nothing was
+/// newer than `acknowledged_at`, or no older than `sent_at` when nothing was
 /// acknowledged. While it holds, the operator is neither reminded nor passed
 /// over.
+///
+/// Times are whole seconds, so a comment in the second of the acknowledgement
+/// may have come before it or after. It holds until the run that reports it
+/// has ended (`bead` is as that run found it), and no longer: held for as long
+/// as the two are equal, an acknowledgement written in the reply's own second
+/// would never let the proposal go on.
 fn held(bead: &Bead, comments: &[Comment]) -> bool {
-    let after = bead
-        .meta_time(ACKNOWLEDGED_AT)
-        .or_else(|| bead.meta_time(SENT_AT))
-        .unwrap_or(Utc(0));
-    comments
-        .iter()
-        .any(|comment| is_operator(comment) && comment.created_at > after)
+    let mut theirs = comments.iter().filter(|comment| is_operator(comment));
+    let Some(seen) = bead.meta_time(ACKNOWLEDGED_AT) else {
+        let sent = bead.meta_time(SENT_AT).unwrap_or(Utc(0));
+        return theirs.any(|comment| comment.created_at >= sent);
+    };
+    let reported = bead.meta_time(REPORTED_THROUGH);
+    theirs.any(|comment| {
+        let at = comment.created_at;
+        at > seen || (at == seen && reported < Some(at))
+    })
 }
 
 /// The clock of an open proposal: nothing while it is held; for one that

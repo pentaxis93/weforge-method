@@ -21,7 +21,7 @@ use weforge_method::channel::message::{
 use weforge_method::channel::store::{Bead, Store};
 use weforge_method::channel::{
     ACKNOWLEDGED_AT, CLOSED_BY, Context, DEADLINE, DELIVERED_BY, Delivery, LIAISON_MAILED_AT,
-    PASSED_MAILED_AT, PINGED_AT, REMIND_AT, REMINDED_AT, REPORTED_THROUGH, send_with,
+    PASSED_MAILED_AT, PINGED_AT, REMIND_AT, REMINDED_AT, REPORTED_THROUGH, SENT_AT, send_with,
 };
 use weforge_method::clock::Utc;
 
@@ -997,6 +997,53 @@ fn an_operators_comment_newer_than_the_acknowledgement_holds_the_pass() {
         life.bead_for(SLUG).meta_time(PASSED_MAILED_AT),
         Some(now().plus(74 * HOUR))
     );
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_comment_in_the_second_of_the_send_holds_the_proposal_and_is_reported() {
+    let mut life = Life::new();
+    life.send(&proposal(SLUG, "Merge part 1b now."), 500);
+    let before = life.carrier.requests().len();
+    let report = answered_by(&life, "pentaxis93", "Give me a day.");
+    let bead = life.bead_for(SLUG);
+    let at = report.events[0].0.to_string();
+    life.store()
+        .set_metadata(&bead.id, &[(SENT_AT, &at)])
+        .unwrap();
+
+    life.after(73 * HOUR);
+    assert_held(&life.run_expecting(&[&report]));
+    life.assert_undelivered(before);
+    assert!(life.bead_for(SLUG).meta_time(PASSED_MAILED_AT).is_none());
+
+    // Reported once, and held until the Mayor acknowledges it.
+    life.after(74 * HOUR);
+    assert_held(&life.run_with_mails(&[], &[]));
+    life.assert_undelivered(before);
+    assert!(life.bead_for(SLUG).meta_time(PASSED_MAILED_AT).is_none());
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_comment_in_the_second_of_the_acknowledgement_holds_the_pass_once() {
+    let mut life = Life::new();
+    life.send(&proposal(SLUG, "Merge part 1b now."), 200);
+    let report = answered_by(&life, "pentaxis93", "Give me a day.");
+    let bead = life.bead_for(SLUG);
+    let seen = report.events[0].0.to_string();
+    life.store()
+        .set_metadata(&bead.id, &[(ACKNOWLEDGED_AT, &seen)])
+        .unwrap();
+
+    life.after(73 * HOUR);
+    assert_held(&life.run_with_mails(&[&report], &[]));
+    assert!(life.bead_for(SLUG).meta_time(PASSED_MAILED_AT).is_none());
+
+    // The report is out: the equal second holds nothing any longer.
+    life.after(74 * HOUR);
+    let passed = life.passed(&bead, "Merge part 1b now.");
+    assert_held(&life.run_with_mails(&[], &[&passed]));
 }
 
 #[test]

@@ -352,8 +352,9 @@ proposal's text promises a silence that its incomplete record cannot keep, it
 sends the line alone and records nothing. `weforge-channel serve` offers it to
 the liaison alone.
 
-The liaison cuts the packet a design or a morning formulation starts from
-with `weforge-packet`, run as `gc weforge-method packet`
+A change's brainstorm hand cuts the packet its design starts from, and the
+liaison the packet a morning formulation starts from, with `weforge-packet`,
+run as `gc weforge-method packet`
 ([ADR 0048](adr/0048-the-liaison-cuts-a-packet-by-a-program-and-one-confined-selector.md)).
 Its mechanics, which pin each repository's commit, inventory its tracked files, pair
 a rule with its enforcer, find the readers of a renamed name, carry the standing
@@ -368,7 +369,7 @@ marked public.
 `packet audit`, `packet miss` and `packet stats` count what a packet left out
 apart from what it carried for nothing, and `packet miss close` closes a miss as
 fixed only on a checked rerun or a passing test. The skill `weforge-method.packet`
-says how the liaison cuts a packet and counts its misses, and the
+says how a packet is cut and its misses are counted, and the
 [command's help](../commands/packet/help.md) holds the acts and exit codes. The
 city's `packets.toml` holds its repositories, their privacy and the file the
 derivation method is read from.

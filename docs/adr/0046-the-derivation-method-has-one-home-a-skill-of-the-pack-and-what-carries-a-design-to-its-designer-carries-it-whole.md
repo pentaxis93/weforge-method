@@ -13,10 +13,9 @@ made, a design whose principles are settled is derived in one session, with
 the operator answering only the questions that are theirs, and its spec is
 reviewed by a model of another family against the live repositories before
 the liaison approves it. The designer works in an app that cannot read the
-city's repositories, so the liaison sends it a packet: the brief, the
-sources, and the instruction to derive what can be derived and to list every
-answer that rests on no decision. In a pinch the same session runs in the
-city as a hand.
+city's repositories, so it is sent a packet: the brief, the sources, and the
+instruction to derive what can be derived and to list every answer that rests
+on no decision. In a pinch the same session runs in the city as a hand.
 
 The method existed only inside those packets. The liaison wrote it afresh
 into each one, so each run's designer read a different text, and what one
@@ -76,6 +75,6 @@ configuration names the file and its packets carry it.
   any change is, and reaches every later run.
 - Specs derived by the method share one form, including the `Mid-session
   asks` list that the packet builder reads to count what its packets missed.
-- The liaison's packets stop carrying their own rewrite of the method once a
+- A design's packet stops carrying its own rewrite of the method once a
   packet builder carries this file, which this change leaves to that
   builder.

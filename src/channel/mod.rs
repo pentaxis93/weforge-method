@@ -176,9 +176,8 @@ pub fn send(proposal: &Proposal, context: &Context) -> Result<Receipt, SendError
 ///
 /// 1. The city's `proposal_deadline` holds the proposal ([`Proposal::under`]):
 ///    without the line it waits, and a deadline that breaks the line creates
-///    nothing, though it still finds the proposal if that is open from when
-///    the city had no line. The ping file, where there is one, is then read; a
-///    fault here creates nothing.
+///    nothing. The ping file, where there is one, is then read; a fault here
+///    creates nothing.
 /// 2. The bead: the open escalation of this proposal is reused, whether or not
 ///    the city's `proposal_deadline` was set when it was recorded, else one is
 ///    created, and the metadata not yet set is set. One recorded with no line
@@ -202,14 +201,7 @@ pub fn send_with(
     let line = settings::load_or_report(&context.city)
         .autonomy
         .proposal_deadline;
-    // What the line refuses may be open already, recorded when there was none.
-    let (proposal, refused) = match proposal.under(line.as_ref()) {
-        Ok(held) => (held, None),
-        Err(invalid) => (
-            proposal.under(None).map_err(SendError::Invalid)?,
-            Some(invalid),
-        ),
-    };
+    let proposal = proposal.under(line.as_ref()).map_err(SendError::Invalid)?;
     if let Some(file) = &context.ping_file {
         read_ping_file(file)?;
     }
@@ -219,12 +211,6 @@ pub fn send_with(
     let json = serde_json::to_string(&proposal).expect("a proposal is JSON");
 
     let open = store.open_escalations()?;
-    if let Some(invalid) = refused
-        && !titled(&open, &proposal, &title)
-            .any(|bead| bead.meta_text(PROPOSAL).as_ref() == Some(&json))
-    {
-        return Err(SendError::Invalid(invalid));
-    }
     let existing = open_bead_of(&open, &proposal, &title, &json)?.cloned();
     // A proposal recorded with no line waits for the operator's answer, and
     // the watchdog holds it to that when the city sets one.
@@ -545,35 +531,27 @@ fn blank(id: String) -> Bead {
     }
 }
 
-/// The open beads of the proposal's slug and title.
-fn titled<'a>(
-    open: &'a [Bead],
-    proposal: &Proposal,
-    title: &str,
-) -> impl Iterator<Item = &'a Bead> {
-    open.iter()
-        .filter(move |bead| bead.title == title && bead.labels.contains(&proposal.slug))
-}
-
 /// The open bead that is this proposal's: one of the same slug and title whose
-/// recorded proposal, if it has one yet, is the same; failing that, one that
-/// recorded it under the other setting of the city's `proposal_deadline`. An
-/// error when those that did so differ, since which is meant cannot be told:
-/// with no line, neither face passes on the deadline that would say.
+/// recorded proposal is the same; failing that, one that recorded it under the
+/// other setting of the city's `proposal_deadline`; failing that, one that has
+/// no record yet. An error when those of the other setting differ, since which
+/// is meant cannot be told: with no line, neither face passes on the deadline
+/// that would say.
 fn open_bead_of<'a>(
     open: &'a [Bead],
     proposal: &Proposal,
     title: &str,
     json: &str,
 ) -> Result<Option<&'a Bead>, SendError> {
-    let same = titled(open, proposal, title).find(|bead| {
-        bead.meta_text(PROPOSAL)
-            .is_none_or(|recorded| recorded == json)
-    });
+    let titled = || {
+        open.iter()
+            .filter(|bead| bead.title == title && bead.labels.contains(&proposal.slug))
+    };
+    let same = titled().find(|bead| bead.meta_text(PROPOSAL).as_deref() == Some(json));
     if same.is_some() {
         return Ok(same);
     }
-    let across: Vec<&Bead> = titled(open, proposal, title)
+    let across: Vec<&Bead> = titled()
         .filter(|bead| {
             recorded(bead).is_some_and(|record| proposal.is_across_the_line_from(&record))
         })
@@ -585,7 +563,10 @@ fn open_bead_of<'a>(
         let beads = across.iter().map(|bead| bead.id.clone()).collect();
         return Err(SendError::Ambiguous(beads));
     }
-    Ok(across.first().copied())
+    Ok(across
+        .first()
+        .copied()
+        .or_else(|| titled().find(|bead| bead.meta_text(PROPOSAL).is_none())))
 }
 
 /// The proposal the bead records; none where it has none that reads.

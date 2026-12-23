@@ -5,6 +5,11 @@ use std::path::{Path, PathBuf};
 
 use regex::Regex;
 
+#[path = "support/stand_in.rs"]
+mod stand_in;
+
+use stand_in::stand_in;
+
 fn read_fragment() -> String {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("template-fragments/weforge-method-mayor.template.md");
@@ -966,37 +971,258 @@ fn the_mayor_announces_a_planned_restart_with_the_broadcast() {
     );
 }
 
-/// Step 2 of `docs/delivery.md` gives a deploy that restarts Babbie in
-/// Decision 25's order: the broadcast, the planned-restart mark, then the
-/// detached deploy.
-#[test]
-fn the_restart_deploy_gives_its_commands_in_decision_25_s_order() {
+/// Step 2 of `docs/delivery.md`.
+fn delivery_step_2() -> String {
     let delivery =
         fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/delivery.md")).unwrap();
-    let step = delivery
+    delivery
         .split_once("\n2. ")
         .expect("docs/delivery.md has no step 2")
         .1
         .split("\n3. ")
         .next()
-        .unwrap();
-    let find = |command: &str| {
-        step.find(command)
-            .unwrap_or_else(|| panic!("step 2 gives no `{command}` command"))
-    };
-    let broadcast = find("mail send --all");
-    let mark = find("weforge-benchmark watch --planned-restart");
-    let deploy = step
-        .rfind("bin/deploy")
-        .expect("step 2 gives no deploy command");
-    assert!(
-        broadcast < mark,
-        "the broadcast comes before the planned-restart mark"
+        .unwrap()
+        .to_owned()
+}
+
+/// The command step 2 gives for a restart run from Babbie itself, from its
+/// `setsid` to the end of its redirection.
+fn restart_command_from_babbie() -> String {
+    let step = delivery_step_2();
+    let start = step
+        .find("setsid -f nohup flock")
+        .expect("step 2 gives no detached command for Babbie");
+    let command = &step[start..];
+    let end = command
+        .find(".log 2>&1")
+        .expect("Babbie's command does not end in its log");
+    command[..end + ".log 2>&1".len()].to_owned()
+}
+
+/// Step 2 of `docs/delivery.md` gives a deploy that restarts Babbie in
+/// Decision 25's order, from Babbie and from a workstation: the broadcast, the
+/// planned-restart mark, then the deploy. From Babbie the candidate is
+/// prepared before the broadcast.
+#[test]
+fn the_restart_deploy_gives_its_commands_in_decision_25_s_order() {
+    let babbie = restart_command_from_babbie();
+    let step = delivery_step_2();
+    let workstation = step
+        .split_once("nohup sh -c '\n")
+        .expect("step 2 gives no command for a workstation")
+        .1;
+    for (command, mut order) in [
+        (
+            babbie.as_str(),
+            vec!["bin/deploy --restart --prepare", "mail send --all"],
+        ),
+        (workstation, vec!["mail send --all"]),
+    ] {
+        order.push("--planned-restart");
+        order.push("bin/deploy");
+        let mut rest = command;
+        for part in order {
+            rest = rest
+                .split_once(part)
+                .unwrap_or_else(|| panic!("no `{part}` in its order: {command}"))
+                .1;
+        }
+    }
+}
+
+/// Babbie's restart command, run as written, with stand-ins for every program
+/// it names that acts: `setsid`, `flock`, `bin/deploy`, `gc`,
+/// `weforge-benchmark`, `logger`, `date` and `sleep`. `bin/deploy --restart
+/// --prepare` exits `prepared`; the broadcast and the mark take the time given,
+/// by a clock the stand-ins keep; the notice's archive `works` or `fails`.
+/// Returns the exit status and the log, one act to a line. Nothing is sent,
+/// and nothing is deployed.
+fn run_restart_from_babbie(
+    prepared: i32,
+    broadcast_takes: u64,
+    mark_takes: u64,
+    archive: &str,
+) -> (Option<i32>, Vec<String>) {
+    let dir = tempfile::tempdir().unwrap();
+    let stubs = dir.path().join("stubs");
+    let bin = dir.path().join("bin");
+    fs::create_dir_all(&stubs).unwrap();
+    fs::create_dir_all(&bin).unwrap();
+    let advance = |by: &str| format!("echo $(($(cat \"$CLOCK\") + {by})) >\"$CLOCK\"");
+    let log = |line: &str| format!("echo \"{line}\" >>\"$LOG\"");
+    for (name, script) in [
+        (
+            "setsid",
+            "[ \"$1\" != -f ] || shift\nexec \"$@\"".to_owned(),
+        ),
+        ("flock", format!("{}\nshift\nexec \"$@\"", log("lock $1"))),
+        ("logger", log("note $3")),
+        (
+            "date",
+            "[ \"$*\" = '-u +%s' ] && exec cat \"$CLOCK\"\nPATH=$REAL_PATH\nexec date \"$@\""
+                .to_owned(),
+        ),
+        ("sleep", advance("$1")),
+        (
+            "weforge-benchmark",
+            format!(
+                "{}\n{}",
+                log("mark $(cat \"$CLOCK\") $*"),
+                advance("MARK_TAKES")
+            ),
+        ),
+        (
+            "gc",
+            format!(
+                "case \"$*\" in\n\
+                 *'mail send'*) {}\n {} ;;\n\
+                 *'mail archive'*)\n \
+                 while [ $# -gt 0 ] && [ \"$1\" != --subject-prefix ]; do shift; done\n \
+                 case \"$2\" in 'restart at '??:??:??' UTC:') ;; *) exit 2 ;; esac\n \
+                 {}\n [ \"$ARCHIVE\" = works ] ;;\n\
+                 *) exit 2 ;;\nesac",
+                log("broadcast $(cat \"$CLOCK\") $*"),
+                advance("BROADCAST_TAKES"),
+                log("archive $(cat \"$CLOCK\") $2"),
+            ),
+        ),
+    ] {
+        stand_in(&stubs.join(name), &script);
+    }
+    stand_in(
+        &bin.join("deploy"),
+        &format!(
+            "case \"$*\" in\n\
+             *--prepare*) kind=prepare status=$PREPARED ;;\n\
+             *--restart*) kind=activate status=0 ;;\n\
+             *) kind=plain status=0 ;;\nesac\n{}\nexit $status",
+            log("$kind $(cat \"$CLOCK\") $*")
+        ),
     );
-    assert!(
-        mark < deploy,
-        "the detached deploy comes after the planned-restart mark"
+    let clock = dir.path().join("clock");
+    let acts = dir.path().join("acts");
+    fs::write(&clock, "1795953630").unwrap();
+    fs::write(&acts, "").unwrap();
+    let command = restart_command_from_babbie()
+        .replace("<city>", "/city")
+        .replace("<minutes>", "30")
+        .replace("/var/mnt/scratch/restart-deploy/<UTC>.log", "out.log");
+    let real = std::env::var("PATH").unwrap_or_default();
+    let status = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(&command)
+        .current_dir(dir.path())
+        .env("PATH", format!("{}:{real}", stubs.display()))
+        .env("REAL_PATH", &real)
+        .env("CLOCK", &clock)
+        .env("LOG", &acts)
+        .env("PREPARED", prepared.to_string())
+        .env("BROADCAST_TAKES", broadcast_takes.to_string())
+        .env("MARK_TAKES", mark_takes.to_string())
+        .env("ARCHIVE", archive)
+        .status()
+        .expect("sh runs");
+    let acts = fs::read_to_string(&acts)
+        .unwrap()
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    (status.code(), acts)
+}
+
+/// The acts of a log, by their first word, a journal note's by its first two.
+fn kinds(log: &[String]) -> Vec<String> {
+    log.iter()
+        .map(|line| {
+            let mut words = line.split(' ');
+            let first = words.next().unwrap();
+            match first {
+                "note" => format!("note {}", words.next().unwrap().trim_end_matches(':')),
+                _ => first.to_owned(),
+            }
+        })
+        .collect()
+}
+
+fn act<'a>(log: &'a [String], kind: &str) -> &'a str {
+    log.iter()
+        .find(|line| line.starts_with(&format!("{kind} ")))
+        .unwrap_or_else(|| panic!("no {kind}: {log:?}"))
+}
+
+#[test]
+fn the_restart_from_babbie_prepares_announces_marks_and_then_activates() {
+    for archive in ["works", "fails"] {
+        let (status, log) = run_restart_from_babbie(0, 60, 60, archive);
+        assert_eq!(status, Some(0), "{log:?}");
+        assert_eq!(
+            kinds(&log),
+            [
+                "lock",
+                "prepare",
+                "note prepared",
+                "broadcast",
+                "note broadcast",
+                "mark",
+                "note mark",
+                "archive",
+            ]
+            .into_iter()
+            .chain((archive == "fails").then_some("note the"))
+            .chain(["note activation", "activate"])
+            .collect::<Vec<_>>(),
+            "{log:?}"
+        );
+        assert_eq!(act(&log, "lock"), "lock /var/mnt/scratch/heavy-run.lock");
+        assert!(act(&log, "prepare").ends_with(" --restart --prepare --skip-checks .#metal-1"));
+        assert!(act(&log, "activate").ends_with(" --restart --skip-checks .#metal-1"));
+        for kind in ["broadcast", "mark"] {
+            assert!(act(&log, kind).contains("--city /city "), "{log:?}");
+        }
+        // The notice goes out at 1795953630, 12:00:30 UTC, and names the time
+        // five minutes on, at which its unread copies are archived and the
+        // prepared candidate is activated.
+        assert!(act(&log, "broadcast").contains("restart at 12:05:30 UTC: Babbie"));
+        assert!(act(&log, "archive").starts_with("archive 1795953930 "));
+        assert!(act(&log, "archive").ends_with(" restart at 12:05:30 UTC:"));
+        assert!(act(&log, "activate").starts_with("activate 1795953930 "));
+    }
+}
+
+#[test]
+fn the_restart_from_babbie_deploys_plainly_where_babbie_keeps_running() {
+    let (status, log) = run_restart_from_babbie(4, 0, 0, "works");
+    assert_eq!(status, Some(0), "{log:?}");
+    assert_eq!(
+        kinds(&log),
+        ["lock", "prepare", "note plain", "plain"],
+        "{log:?}"
     );
+    assert!(act(&log, "plain").ends_with(" --skip-checks .#metal-1"));
+    assert!(!act(&log, "plain").contains("--restart"));
+}
+
+#[test]
+fn the_restart_from_babbie_gives_no_notice_when_the_preparation_is_refused() {
+    for refused in [3, 1] {
+        let (status, log) = run_restart_from_babbie(refused, 0, 0, "works");
+        assert_eq!(status, Some(refused), "{log:?}");
+        assert_eq!(kinds(&log), ["lock", "prepare", "note refused"], "{log:?}");
+    }
+}
+
+/// A broadcast or a mark that returns after the announced time deploys
+/// nothing: the hands were told a time that has passed.
+#[test]
+fn the_restart_from_babbie_deploys_nothing_after_a_late_notice_or_mark() {
+    for (broadcast_takes, mark_takes, marked) in [(400, 0, false), (60, 600, true)] {
+        let (status, log) = run_restart_from_babbie(0, broadcast_takes, mark_takes, "works");
+        assert_eq!(status, Some(1), "{log:?}");
+        let kinds = kinds(&log);
+        assert_eq!(kinds.contains(&"mark".to_owned()), marked, "{log:?}");
+        assert_eq!(kinds.last().unwrap(), "note late", "{log:?}");
+        assert!(!kinds.contains(&"activate".to_owned()), "{log:?}");
+    }
 }
 
 /// The documented restart command, run with a clock the test sets and `ssh`

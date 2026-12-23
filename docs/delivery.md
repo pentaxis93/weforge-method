@@ -308,11 +308,13 @@ A machine that holds one has, beside the minter:
 - in the city's account, a token that can only read. Every push, deletion and
   call that writes goes to the socket.
 
-No tag is pushed or deleted there: the sender refuses a ref under `refs/tags/`,
-a lightweight tag's as an annotated one's, and a ref `<r>` for which GitHub
-advertises `refs/tags/<r>`, such as `refs/tags/refs/heads/<branch>` beside a
-branch's name, which git would take for it. Either is refused before the check
-is asked anything.
+No tag is pushed or deleted there. The sender refuses `refs/tags` and every ref
+under it, a lightweight tag's as an annotated one's. It also refuses a ref `<r>`
+for which GitHub advertises `refs/tags/<r>` when the sender fetches, such as
+`refs/tags/refs/heads/<branch>` for a branch's name, which git would take `<r>`
+for. Either is refused before the check is asked anything. A tag of the second
+shape appearing between the fetch and the push would not be seen: that rests on
+GitHub, which lets no tag name [begin with `refs/`](https://docs.github.com/en/get-started/using-git/dealing-with-special-characters-in-branch-and-tag-names#restrictions-on-names-in-github).
 
 **Placing a check.** The hand that deploys the machine places it, through the
 deploy's own admin login; no session of a city can. The check is the executable

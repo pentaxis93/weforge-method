@@ -913,10 +913,8 @@ if [ "$1" = -c ] && [ "$2" = "credential.helper=" ]; then
 fi
 if [ "$1" = fetch ] && mv '{orphan}' '{orphan}.taken' 2>/dev/null; then
   kill -KILL $PPID
-  : > "$GIT_DIR/orphan.lock"
-  sleep 3
-  if [ -e "$GIT_DIR/orphan.lock" ]; then echo kept; else echo removed; fi > '{orphan}.lock'
-  rm -f "$GIT_DIR/orphan.lock"
+  i=0
+  while [ ! -e '{orphan}.release' ] && [ $i -lt 600 ]; do sleep 0.05; i=$((i+1)); done
   exit 0
 fi
 if [ -e '{unlisted}' ] && [ "$1 $2 $3" = "rev-list --objects --quiet" ]; then
@@ -1445,9 +1443,9 @@ fn the_locks_a_killed_run_left_in_the_mirror_stop_no_later_push() {
     assert_eq!(p.at("refs/heads/topic"), next);
 }
 
-/// A git that writes the mirror may outlive the sender that started it. The
-/// next sender waits for it, and takes none of its lock files for a dead
-/// run's.
+/// A git that writes the mirror may outlive the sender that started it, and
+/// holds the mirror's lock until it ends, so that no later sender takes its
+/// lock files for a dead run's.
 #[test]
 fn a_git_that_outlives_its_sender_keeps_the_mirror_locked() {
     let mut p = Pushes::new();
@@ -1458,12 +1456,18 @@ fn a_git_that_outlives_its_sender_keeps_the_mirror_locked() {
     let next = p.commit("next", "next");
     let killed = p.push("refs/heads/topic", &next, None);
     assert_eq!(killed.answer, "", "the sender was not killed");
+    // The orphan runs until it is released.
+    let lock = fs::File::open(p.mirror().with_extension("lock")).unwrap();
+    let held = lock.try_lock();
+    fs::write(orphan.with_extension("release"), "").unwrap();
+    assert!(
+        matches!(held, Err(fs::TryLockError::WouldBlock)),
+        "{held:?}"
+    );
+    lock.lock().unwrap();
+    drop(lock);
     let sent = p.push("refs/heads/topic", &next, None);
     assert_eq!(status(&sent), 0, "{}", sent.answer);
-    // What the orphan saw of its lock file as it ended, which it wrote before
-    // the next sender could have the mirror.
-    let saw = fs::read_to_string(orphan.with_extension("lock")).unwrap_or_default();
-    assert_eq!(saw, "kept\n");
 }
 
 /// The mirror's lock is for the programs that write it: what a check leaves

@@ -387,20 +387,22 @@ fn a_real_hub_missing_its_dolt_object_during_seed_names_the_hub_and_ref() {
     fs::write(hub.join("refs/dolt/data"), missing).unwrap();
 
     let city = b.city.display().to_string();
+    let city_hub = b.own_hub(&b.city);
     let mut answers = serde_json::Map::new();
-    for (tool, args, answer, count) in [
+    // The city, asked first, declares its hub; rig1 declares none.
+    for (tool, args, replies) in [
         (
             "gc",
             vec!["--city", &city, "rig", "list", "--json"],
-            json!({"stdout":json!({"rigs":[{"name":"rig1","path":b.rig1,"hq":false}]}).to_string()}),
-            1,
+            vec![
+                json!({"stdout":json!({"rigs":[{"name":"rig1","path":b.rig1,"hq":false}]}).to_string()}),
+            ],
         ),
-        ("bd", COMMIT.to_vec(), json!({}), 1),
+        ("bd", COMMIT.to_vec(), vec![json!({})]),
         (
             "bd",
             vec!["config", "get", "sync.remote"],
-            json!({"stdout":""}),
-            2,
+            vec![json!({"stdout":city_hub}), json!({"stdout":""})],
         ),
         (
             "bd",
@@ -409,13 +411,15 @@ fn a_real_hub_missing_its_dolt_object_during_seed_names_the_hub_and_ref() {
                 "--json",
                 "SELECT url FROM dolt_remotes WHERE name = 'origin'",
             ],
-            json!({"stdout":"[]"}),
-            2,
+            vec![
+                json!({"stdout":json!([{"url":city_hub}]).to_string()}),
+                json!({"stdout":"[]"}),
+            ],
         ),
     ] {
         answers.insert(
             serde_json::to_string(&(tool, args)).unwrap(),
-            json!(vec![answer; count]),
+            json!(replies),
         );
     }
     let fixture = b.base.join("answers.json");
@@ -510,6 +514,7 @@ fn a_real_hub_missing_main_during_setup_names_the_hub_and_ref() {
         ],
     );
     let remote = b.own_hub(&b.rig2);
+    let city_hub = b.own_hub(&b.city);
     let city = b.city.display().to_string();
     let mut answers = serde_json::Map::new();
     for (tool, args, replies) in [
@@ -526,7 +531,7 @@ fn a_real_hub_missing_main_during_setup_names_the_hub_and_ref() {
             "bd",
             vec!["config", "get", "sync.remote"],
             vec![
-                json!({"stdout":""}),
+                json!({"stdout":city_hub}),
                 json!({"stdout":""}),
                 json!({"stdout":remote}),
                 json!({"stdout":remote}),
@@ -540,7 +545,7 @@ fn a_real_hub_missing_main_during_setup_names_the_hub_and_ref() {
                 "SELECT url FROM dolt_remotes WHERE name = 'origin'",
             ],
             vec![
-                json!({"stdout":"[]"}),
+                json!({"stdout":json!([{"url":city_hub}]).to_string()}),
                 json!({"stdout":"[]"}),
                 json!({"stdout":json!([{"url":remote}]).to_string()}),
                 json!({"stdout":json!([{"url":remote}]).to_string()}),
@@ -2024,6 +2029,88 @@ fn refuses_a_hub_that_is_not_a_local_repository() {
     assert!(!b.has("bd", &b.city, &["sql", PUSH]));
     assert!(b.calls(Some("forge"), None).is_empty());
     assert!(b.has("bd", &b.rig2, &["sql", PUSH]));
+}
+
+#[test]
+fn a_city_with_no_hub_gets_one_and_its_pass_ends_whole() {
+    // A city made from the factory's template declares no hub for its own scope.
+    let b = Bridge::new();
+    b.set_remote(&b.city, "", None);
+    let ran = b.ok(&[]);
+    assert_eq!(b.declared(), None, "{}", ran.report());
+    let remote = b.own_hub(&b.city);
+    assert_eq!(b.state(&b.city)["sync.remote"], remote.as_str());
+    assert_eq!(b.state(&b.city)["origin"], remote.as_str());
+    assert!(b.hubs.join("weforge.git/refs/dolt/data").is_file());
+
+    // The next pass finds the hub declared and sets nothing up again.
+    fs::remove_file(&b.harness.log).unwrap();
+    b.ok(&[]);
+    assert_eq!(b.declared(), None);
+    assert!(!b.calls(None, Some(&b.city)).iter().any(|call| {
+        let args = args_of(call).join(" ");
+        args.starts_with("init") || args.contains("DOLT_REMOTE") || args.starts_with("config set")
+    }));
+}
+
+#[test]
+fn a_city_hub_whose_first_push_failed_is_declared_by_a_later_pass() {
+    // The failed pass leaves the origin at the hub and sync.remote unset.
+    let b = Bridge::new();
+    b.set_remote(&b.city, "", None);
+    let failures = json!({"weforge": {format!("sql {PUSH}"): 1}});
+    b.run_bridge(&[], failures, &[]);
+    assert_eq!(
+        b.declared_scopes(),
+        [(
+            "weforge".to_string(),
+            "bd exited 1: injected failure".to_string()
+        )]
+    );
+    assert_eq!(b.state(&b.city)["sync.remote"], "");
+    let ran = b.ok(&[]);
+    assert_eq!(b.declared(), None, "{}", ran.report());
+    assert_eq!(b.state(&b.city)["sync.remote"], b.own_hub(&b.city).as_str());
+}
+
+#[test]
+fn an_undeclared_origin_of_the_city_s_own_is_neither_replaced_nor_pushed_to() {
+    let b = Bridge::new();
+    b.set_remote(&b.city, "", Some("git+file:///repository-forge"));
+    b.pushing().ok(&[]);
+    assert_eq!(
+        b.declared_scopes(),
+        [(
+            "weforge".to_string(),
+            "bridge: sync.remote is unset".to_string()
+        )]
+    );
+    assert_eq!(b.state(&b.city)["origin"], "git+file:///repository-forge");
+    assert!(!b.has("bd", &b.city, &["sql", PUSH]));
+    assert!(b.calls(Some("forge"), None).is_empty());
+    assert!(!b.hubs.join("weforge.git").exists());
+}
+
+#[test]
+fn a_city_hub_that_was_declared_and_is_gone_is_not_made_again() {
+    let b = Bridge::new();
+    let hub = b.hubs.join("weforge.git").display().to_string();
+    let gone = format!("-C {hub} config --local --get gc.auto");
+    b.run_bridge(&[], json!({"weforge": {gone: 128}}), &[]);
+    assert_eq!(
+        b.declared(),
+        Some(json!({
+            "outcome": "partial",
+            "reason": "1 of 3 scopes failed",
+            "scopes": [{"scope": "weforge", "reason": "git exited 128: injected failure"}],
+        }))
+    );
+    assert!(
+        !b.calls(Some("git"), Some(&b.city))
+            .iter()
+            .any(|call| args_of(call).first() == Some(&"init"))
+    );
+    assert!(!b.hubs.join("weforge.git").exists());
 }
 
 #[test]

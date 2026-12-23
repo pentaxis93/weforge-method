@@ -601,12 +601,14 @@ fn bridge_bd(root: &Path, args: &[String], state: &mut Map<String, Value>) {
         .filter(|s| !s.is_empty());
     match a.as_slice() {
         ["config", "get", "sync.remote"] => {
+            // An unset key is not an empty line: bd says so in words, and exits 0.
             println!(
                 "{}",
                 state
                     .get("sync.remote")
                     .and_then(Value::as_str)
-                    .unwrap_or("")
+                    .filter(|remote| !remote.is_empty())
+                    .unwrap_or("sync.remote (not set in config.yaml)")
             );
         }
         ["config", "set", "sync.remote", value, ..] => {

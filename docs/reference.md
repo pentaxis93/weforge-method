@@ -699,6 +699,11 @@ migration command:
   Name no scope that holds anything private, such as the scope of a private
   rig. Without the line no scope is published; every scope still syncs to its
   own hub on the machine. No environment variable or argument sets it.
+- The bridge makes the hubs: each rig's, and the city's own where the city's
+  store sets no `sync.remote` and has no origin but that hub, as in a city new
+  from the factory's template. A city store that sets no `sync.remote` and has
+  any other origin fails its scope, and the bridge leaves the origin as it is.
+  A hub the city has declared is never made again.
 - Keep every scope on Gas City's default proxied transport. The bridge
   publishes a proxied scope alone, through `bd sql` and Dolt's `DOLT_PUSH`,
   and refuses any other. When Dolt cuts a hub's history, the bridge mirrors a

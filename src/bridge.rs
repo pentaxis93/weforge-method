@@ -6,8 +6,10 @@
 //! Every scope must be proxied, and is published through `bd sql` with Dolt's
 //! own procedures, since proxied mode refuses `bd sync` and `bd dolt push`.
 //! Scopes run one after another, so one scope's failure is reported and the
-//! next still runs. The city already has its hub; rigs acquire theirs before
-//! their first push. The scopes pushed to their forge are those `[autonomy]
+//! next still runs. Rigs acquire their hubs before their first push. The city
+//! keeps the hub it declares; one that declares no `sync.remote` and has no
+//! origin but its own hub, as a city made from the factory's template, gets
+//! its hub as a rig does. The scopes pushed to their forge are those `[autonomy]
 //! publish_stores` names in the city's `weforge.toml`, and no others: without
 //! the line, and under an invalid file, no forge push happens. A push publishes
 //! the whole scope, every comment in it, to the forge's seeds.
@@ -293,10 +295,16 @@ fn require_proxied(root: &Path) -> Result<()> {
     }
 }
 
+/// The store's `sync.remote`, empty when none is set.
 fn sync_remote(env: &Env, root: &Path) -> Result<String> {
     let command = cmd(&["bd", "config", "get", "sync.remote"]);
     let got = exec(env, root, &command, &[], Streams::Stdout)?;
-    Ok(got.stdout.trim().to_string())
+    let remote = got.stdout.trim();
+    // For an unset key bd says so in words, and exits 0.
+    if remote.starts_with("sync.remote (not set") {
+        return Ok(String::new());
+    }
+    Ok(remote.to_string())
 }
 
 fn commit_configuration(env: &Env, root: &Path) -> Result<()> {
@@ -523,14 +531,20 @@ impl Drop for TempDir {
     }
 }
 
-/// Give a rig the hub of its own, then point its origin and `sync.remote` at it.
+/// What a scope's origin and `sync.remote` hold for its hub under `hubs`.
+fn hub_of(name: &str, hubs: &Path) -> (PathBuf, String) {
+    let hub = hubs.join(format!("{name}.git"));
+    let remote = format!("git+{}", file_uri(&hub));
+    (hub, remote)
+}
+
+/// Give a scope the hub of its own, then point its origin and `sync.remote` at it.
 pub fn ensure_hub(name: &str, root: &Path, hubs: &Path) -> Result<()> {
     ensure_hub_with(&process_env(), name, root, hubs)
 }
 
 fn ensure_hub_with(env: &Env, name: &str, root: &Path, hubs: &Path) -> Result<()> {
-    let hub = hubs.join(format!("{name}.git"));
-    let remote = format!("git+{}", file_uri(&hub));
+    let (hub, remote) = hub_of(name, hubs);
     let current = origin(env, root)?;
     if sync_remote(env, root)? == remote && current == remote {
         return Ok(());
@@ -614,13 +628,33 @@ pub enum Ended {
 /// Publish one scope to its hub and, when `push`, its hub's Dolt ref to the forge.
 /// A refused hub push is an error, as is any other failure.
 pub fn sync_scope(city: &Path, name: &str, root: &Path, push: bool) -> Result<Ended> {
-    sync_scope_with(&process_env(), city, name, root, push)
+    sync_scope_with(&process_env(), city, name, root, push, None)
 }
 
-fn sync_scope_with(env: &Env, city: &Path, name: &str, root: &Path, push: bool) -> Result<Ended> {
+/// `own_hubs` is given for the city alone: where to make its hub when it has
+/// declared none. A rig has had `ensure_hub_with` before it comes here.
+fn sync_scope_with(
+    env: &Env,
+    city: &Path,
+    name: &str,
+    root: &Path,
+    push: bool,
+    own_hubs: Option<&Path>,
+) -> Result<Ended> {
     commit_configuration(env, root)?;
-    let remote = sync_remote(env, root)?;
-    let current = origin(env, root)?;
+    let mut remote = sync_remote(env, root)?;
+    let mut current = origin(env, root)?;
+    if remote.is_empty()
+        && let Some(hubs) = own_hubs
+    {
+        let (_, own) = hub_of(name, hubs);
+        // An origin at its own hub is a setup that stopped before it declared
+        // it. Any other origin is someone's, and is left as it is.
+        if current.is_empty() || current == own {
+            ensure_hub_with(env, name, root, hubs)?;
+            (remote, current) = (own.clone(), own);
+        }
+    }
     if remote.is_empty() {
         return failed("sync.remote is unset");
     }
@@ -1449,10 +1483,12 @@ pub fn run(args: Args, env: &Env) -> i32 {
     for (index, (name, root)) in discovered.iter().enumerate() {
         let ended = require_proxied(root)
             .and_then(|()| {
+                // The city is first; its hub is made only where it declares none.
+                let own_hubs = (index == 0).then_some(hubs.as_path());
                 if index > 0 {
                     ensure_hub_with(env, name, root, &hubs)?;
                 }
-                sync_scope_with(env, &city, name, root, push.contains(name))
+                sync_scope_with(env, &city, name, root, push.contains(name), own_hubs)
             })
             // Failing to keep the record is the scope's own failure.
             .and_then(|ended| keep(env, root, &ended).map(|()| ended));

@@ -133,10 +133,11 @@ impl Direct {
         self.add(repo, path, slice, &why);
     }
 
-    fn to_json(&self) -> Vec<Value> {
+    fn to_json(&self, veil: &privacy::Veil) -> Vec<Value> {
         self.0
             .iter()
             .map(|((repo, path, slice), why)| {
+                let why = veil.template(why);
                 json!({"repo": repo, "path": path, "slice": slice, "why": why})
             })
             .collect()
@@ -161,6 +162,9 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<PathB
     deps::check(&patterns)?;
     let question = read_question(&args.question)?;
     let dest = config.dest(&args.dest);
+    let veil = privacy::Veil::new(config, &dest);
+    // The slug is written into ids and file names, which cannot be templated.
+    args.slug.iter().try_for_each(|slug| veil.check(slug))?;
     let named = args
         .repos
         .iter()
@@ -310,13 +314,17 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<PathB
         .map(|member| member.path.as_path())
         .collect();
     let context = beads::render(env, city, &listing, args.slug.as_deref(), &targets)?;
-    let context = redactor.redact(&context);
+    let context = veil.template(&redactor.redact(&context));
     redactor.check(&context)?;
+    veil.check(&context)?;
     // A commit subject may carry a store ID as well.
     let history: Vec<Value> = history
         .into_iter()
         .map(|(repo, lines)| {
-            let lines: Vec<String> = lines.iter().map(|line| redactor.redact(line)).collect();
+            let lines: Vec<String> = lines
+                .iter()
+                .map(|line| veil.template(&redactor.redact(line)))
+                .collect();
             lines.iter().try_for_each(|line| redactor.check(line))?;
             Ok(json!({"repo": repo, "lines": lines}))
         })
@@ -382,7 +390,7 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<PathB
         "packets_toml_sha256": config.sha256,
         "packets_toml_clean": clean,
         "repos": repos,
-        "direct": direct.to_json(),
+        "direct": direct.to_json(&veil),
         "rule_pairs": rule_pairs
             .iter()
             .map(|(repo, pair)| json!({
@@ -445,6 +453,12 @@ mod tests {
         }
     }
 
+    fn test_config() -> Config {
+        let city = tempfile::tempdir().unwrap();
+        fs::write(city.path().join("packets.toml"), "dir = \"/l\"\n").unwrap();
+        Config::load(city.path(), None).unwrap()
+    }
+
     #[test]
     fn a_direct_hit_is_kept_once_with_its_smallest_reason() {
         let mut direct = Direct::default();
@@ -452,7 +466,9 @@ mod tests {
         direct.add("r", "a.rs", "enforcing-code", "enforcer (hop 1)");
         direct.add("r", "a.rs", "enforcing-code", "enforcer (hop 2)");
         direct.add("r", "a.rs", "changed-target", "named by the question");
-        let hits = direct.to_json();
+        let config = test_config();
+        let dest = config.dest("unknown");
+        let hits = direct.to_json(&privacy::Veil::new(&config, &dest));
         assert_eq!(hits.len(), 2);
         let why: Vec<&str> = hits
             .iter()

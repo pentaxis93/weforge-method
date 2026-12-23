@@ -321,6 +321,11 @@ fn widen(
             .as_array()
             .is_some_and(|items| items.iter().any(matches))
     };
+    let veil = admitted
+        .dest
+        .as_ref()
+        .map(|dest| privacy::Veil::new(config, dest));
+    let veil = veil.ok_or_else(|| unusable("the cut has no destination"))?;
     for reader in &readers.hits {
         let same = |hit: &Value| {
             hit["repo"] == reader.repo.as_str()
@@ -330,13 +335,13 @@ fn widen(
         if held(&scan, "direct", &same) {
             continue;
         }
-        let why = privacy::reason(
+        let why = veil.template(&privacy::reason(
             config,
             &reader.repo,
             "outside-readers",
             &reader.path,
             &format!("incoming reader of {}", reader.pattern),
-        );
+        ));
         if let Some(direct) = scan["direct"].as_array_mut() {
             direct.push(json!({
                 "repo": reader.repo, "path": reader.path,

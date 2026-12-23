@@ -14,6 +14,9 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
+use regex::Regex;
+use serde_json::Value;
+
 use super::config::{ALLOW_LISTED_FILE, Classified, Config, Dest, Repo};
 use super::inventory::{Pinned, Reach};
 use super::selection::{Selection, Slice};
@@ -22,6 +25,134 @@ use crate::packet::glob::Glob;
 
 fn refuse(message: impl Into<String>) -> PacketError {
     PacketError::Refused(message.into())
+}
+
+/// What stands for the name of a repository not marked public.
+pub const PRIVATE_NAME: &str = "[private repository]";
+
+/// The names a cut to a public destination may not write: of every repository
+/// `packets.toml` does not mark public, its configured name and its directory's.
+/// Whoever brought one into a text the program writes, the selector, the caller
+/// or a store, it is templated, and a text that still holds one is refused.
+/// Public files are carried as they are: what they name is public already. A
+/// cut to a private destination has no name to withhold.
+#[derive(Debug, Clone)]
+pub struct Veil {
+    /// The names to withhold, or `None` when there are none.
+    private: Option<Regex>,
+    /// The public names, so that one holding a private name stays whole.
+    public: Option<Regex>,
+}
+
+/// One pattern of `names`, whatever their case, the longest first.
+fn any_of(mut names: Vec<String>) -> Option<Regex> {
+    names.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
+    names.dedup();
+    let escaped: Vec<String> = names.iter().map(|name| regex::escape(name)).collect();
+    (!escaped.is_empty()).then(|| {
+        Regex::new(&format!("(?i)(?:{})", escaped.join("|")))
+            .expect("escaped names are a valid pattern")
+    })
+}
+
+/// Where `names` stand in `text` as words of their own: no letter or digit
+/// runs into either end.
+fn words(names: &Regex, text: &str) -> Vec<(usize, usize)> {
+    let joins = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+    let mut found = Vec::new();
+    let mut from = 0;
+    while let Some(hit) = names.find_at(text, from) {
+        let (start, end) = (hit.start(), hit.end());
+        if !joins(text[..start].chars().next_back()) && !joins(text[end..].chars().next()) {
+            found.push((start, end));
+            from = end;
+        } else {
+            from = start + text[start..].chars().next().map_or(1, char::len_utf8);
+        }
+    }
+    found
+}
+
+impl Veil {
+    pub fn new(config: &Config, dest: &Dest) -> Veil {
+        let mut private = Vec::new();
+        let mut public = Vec::new();
+        let repos = config
+            .repos
+            .iter()
+            .map(|(name, entry)| (name, &entry.path, entry.public));
+        let reachable = config
+            .app_reachable
+            .iter()
+            .map(|(name, entry)| (name, &entry.path, false));
+        for (name, path, is_public) in repos.chain(reachable) {
+            let directory = path.file_name().map(|name| name.to_string_lossy());
+            let names = if is_public { &mut public } else { &mut private };
+            names.push(name.clone());
+            names.extend(directory.map(|name| name.into_owned()));
+        }
+        if !dest.public {
+            private.clear();
+        }
+        private.retain(|name| !public.iter().any(|open| open.eq_ignore_ascii_case(name)));
+        Veil {
+            private: any_of(private),
+            public: any_of(public),
+        }
+    }
+
+    /// The names still to be withheld in `text`.
+    fn found(&self, text: &str) -> Vec<(usize, usize)> {
+        let Some(private) = &self.private else {
+            return Vec::new();
+        };
+        let whole = self
+            .public
+            .as_ref()
+            .map_or_else(Vec::new, |public| words(public, text));
+        words(private, text)
+            .into_iter()
+            .filter(|&(start, end)| {
+                !whole
+                    .iter()
+                    .any(|&(from, to)| from <= start && end <= to && to - from > end - start)
+            })
+            .collect()
+    }
+
+    /// `text` with every withheld name templated.
+    pub fn template(&self, text: &str) -> String {
+        let mut out = String::with_capacity(text.len());
+        let mut at = 0;
+        for (start, end) in self.found(text) {
+            out.push_str(&text[at..start]);
+            out.push_str(PRIVATE_NAME);
+            at = end;
+        }
+        out.push_str(&text[at..]);
+        out
+    }
+
+    /// Refuse a text that holds a withheld name. The message does not repeat it.
+    pub fn check(&self, text: &str) -> Result<(), PacketError> {
+        if self.found(text).is_empty() {
+            Ok(())
+        } else {
+            Err(refuse(
+                "a text of a public cut would name a repository packets.toml does not mark public",
+            ))
+        }
+    }
+
+    /// `check` for every string of `value`, its keys aside.
+    pub fn check_value(&self, value: &Value) -> Result<(), PacketError> {
+        match value {
+            Value::String(text) => self.check(text),
+            Value::Array(items) => items.iter().try_for_each(|item| self.check_value(item)),
+            Value::Object(fields) => fields.values().try_for_each(|item| self.check_value(item)),
+            _ => Ok(()),
+        }
+    }
 }
 
 /// Whether `path`, relative to its repository, is one the built-in secret

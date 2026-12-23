@@ -63,6 +63,18 @@ rest of the selection is used. Where a cut fails after the selector has
 answered, its reply is kept in `refused-replies/` beside the ledger, readable
 by its owner alone, and the error says where.
 
+## Names on a public destination
+
+On a public destination, the name of every repository `packets.toml` does not
+mark public reads `[private repository]` in everything the program writes: the
+brief, the operator's and standing decisions, the commit chronology, each
+file's reason, the selector's notes and patterns, and the summary. It does not
+matter who brought the name in. A name is matched as a word, whatever its
+case, by the repository's name in `packets.toml` and by its directory's. A
+slug that names one is refused with exit status `3`, and so is a cut in which
+a name would still be written. The public files a packet carries, and their
+paths, are as they are in their repositories.
+
 ## What build prints
 
 `build` prints a short summary and nothing of the packet's body:

@@ -6169,3 +6169,136 @@ fn a_reply_the_cut_refuses_is_kept_beside_the_ledger() {
     );
     assert!(!repos.ledger().join("packets.jsonl").exists());
 }
+
+/// `text` without the files it carries, which are public already.
+fn outside_the_files(text: &str) -> String {
+    let mut kept = String::new();
+    let mut inside = false;
+    for line in text.lines() {
+        inside |= line.starts_with("=== FILE: ");
+        if !inside {
+            kept.push_str(line);
+            kept.push('\n');
+        }
+        inside &= !line.starts_with("=== END FILE: ");
+    }
+    kept
+}
+
+#[test]
+fn a_public_cut_names_no_private_repository_whoever_brought_the_name() {
+    let repos = Repos::new();
+    repos.with_method();
+    // A public file that reads the private repository's name.
+    put(&repos.site, "tools/push.sh", "#!/bin/sh\nexec push infra\n");
+    commit_all(&repos.site, "Add a push");
+    repos.question("How should the site reach Infra and the infrastructure?\n");
+    let mut selection = selecting(&[("site", "site/glossary.toml", "rules")]);
+    selection["items"][0]["reason"] = json!("It is what workings reads.");
+    selection["items"].as_array_mut().unwrap().push(
+        json!({"repo": "site", "path": "infra/[1-3].md", "slice": "domain-concept",
+                     "rank": 2, "reason": "Named."}),
+    );
+    selection["extra_dep_patterns"] = json!(["infra"]);
+    selection["notes"] = json!("Read infra and workings as well.");
+    repos.claude_prints(&canned(&selection, &["model-mid"]));
+
+    let output = repos.build_selected("schema-and-rules", "site", &["site"], &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let manifest = manifest_of(&output);
+    assert_eq!(manifest["dest_public"], true);
+    // The reader the selector's own pattern found is carried, without the name.
+    let reader = manifest["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|file| file["path"] == "tools/push.sh")
+        .unwrap_or_else(|| panic!("{manifest}"));
+    assert_eq!(reader["reason"], "incoming reader of [private repository]");
+
+    let told = format!(
+        "{}{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        outside_the_files(&parts_of(&output).concat()),
+        fs::read_to_string(repos.ledger().join("packets.jsonl")).unwrap()
+    );
+    let mut written = manifest.clone();
+    for file in written["files"].as_array_mut().unwrap() {
+        file.as_object_mut().unwrap().remove("path");
+    }
+    for (label, text) in [("told", told), ("manifest", written.to_string())] {
+        // The temporary directory's own path is no name of a repository.
+        let text = text
+            .replace(&repos.harness.root.path().display().to_string(), "")
+            .to_lowercase()
+            .replace("infrastructure", "");
+        for name in ["infra", "workings"] {
+            assert!(!text.contains(name), "{label} names {name}: {text}");
+        }
+    }
+    // A longer word that only holds the name is left as it is.
+    assert!(parts_of(&output).concat().contains("the infrastructure?"));
+}
+
+#[test]
+fn a_private_name_in_the_slug_is_refused_and_a_private_cut_keeps_names() {
+    let repos = Repos::new();
+    repos.with_method();
+    let output = repos.build(
+        "schema-and-rules",
+        "site",
+        &["site"],
+        &["--slug", "infra-move"],
+    );
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    assert!(!repos.ledger().exists());
+
+    repos.write_stores();
+    repos.question("How should the site reach infra?\n");
+    let output = repos.build("schema-and-rules", "infra", &["site"], &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(parts_of(&output).concat().contains("reach infra?"));
+}
+
+#[test]
+fn a_scan_and_its_standing_decisions_name_no_private_repository_on_a_public_cut() {
+    let repos = Repos::new();
+    repos.with_method();
+    put(&repos.site, "tools/push.sh", "#!/bin/sh\nexec push infra\n");
+    commit_all(&repos.site, "Add a push");
+    let scan = repos.scanned(
+        "rename-or-cutover",
+        "site",
+        &["site"],
+        &["--rename", "infra"],
+    );
+    let whys: Vec<&str> = scan["direct"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|hit| hit["why"].as_str().unwrap())
+        .collect();
+    assert!(
+        whys.contains(&"incoming reader of [private repository]"),
+        "{whys:?}"
+    );
+    assert!(!whys.iter().any(|why| why.contains("infra")), "{whys:?}");
+
+    // A decisions file that names it, as a scan made by hand might give.
+    let standing = repos
+        .harness
+        .root
+        .path()
+        .join(scan["decisions"].as_str().unwrap());
+    let mut text = fs::read_to_string(&standing).unwrap();
+    text.push_str("\nMove it to infra.\n");
+    fs::write(&standing, text).unwrap();
+    repos.write_stores();
+    let output = repos.assemble(&repos.out(), &ranked(&[("docs/site.md", 1)]), "site", &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let packet = parts_of(&output).concat();
+    assert!(
+        packet.contains("Move it to [private repository]."),
+        "{packet}"
+    );
+}

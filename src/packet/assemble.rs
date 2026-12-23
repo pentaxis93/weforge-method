@@ -1200,7 +1200,7 @@ impl Packet<'_> {
 
 /// Run `assemble` and give the cut's summary.
 pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summary, PacketError> {
-    let scan = read_scan(&args.scan)?;
+    let mut scan = read_scan(&args.scan)?;
     let kind = Kind::ALL
         .into_iter()
         .find(|kind| kind.name() == scan.kind)
@@ -1239,6 +1239,19 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
 
     // What the cut may read, admitted again.
     let dest = config.dest(&args.dest);
+    // What the program writes of a public cut names no private repository,
+    // whoever brought the name in: the caller, a store or the selector. The
+    // scan and the plan may be made by hand, so every text is templated here.
+    let veil = privacy::Veil::new(config, &dest);
+    scan.slug.iter().try_for_each(|slug| veil.check(slug))?;
+    let question = veil.template(&question);
+    let decisions_given = decisions_given.map(|text| veil.template(&text));
+    let standing = veil.template(&standing);
+    for entry in &mut scan.history {
+        for line in &mut entry.lines {
+            *line = veil.template(line);
+        }
+    }
     let named = scan
         .repos
         .iter()
@@ -1272,6 +1285,17 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
         }
     }
     order(&mut files);
+    for file in &mut files {
+        file.reason = veil.template(&file.reason);
+    }
+    let notes = plan.notes.as_deref().map(|notes| veil.template(notes));
+    let unread: Vec<Unread> = unread
+        .into_iter()
+        .map(|item| Unread {
+            pattern: veil.template(&item.pattern),
+            repo: item.repo,
+        })
+        .collect();
 
     let now = crate::clock::now(env)
         .map_err(|error| PacketError::Failed(format!("the clock: {error}")))?;
@@ -1333,10 +1357,28 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
         )));
     }
 
+    // Templated above; refused here, before anything is written, should a
+    // name be left in the brief or anywhere in the manifest but a public
+    // file's own path.
+    for text in [&question, &standing] {
+        veil.check(text)?;
+    }
+    decisions_given
+        .iter()
+        .try_for_each(|text| veil.check(text))?;
+    let mut told = packet.manifest("", &[], notes.as_deref());
+    for key in ["files", "left_out"] {
+        for file in told[key].as_array_mut().into_iter().flatten() {
+            file.as_object_mut().map(|file| file.remove("path"));
+        }
+    }
+    told.as_object_mut().map(|told| told.remove("method"));
+    veil.check_value(&told)?;
+
     ledger::record(&config.dir, &date, &name, |id| {
         let parts = packet.parts(id);
         let names = part_names(id, parts.len());
-        let manifest = packet.manifest(id, &names, plan.notes.as_deref());
+        let manifest = packet.manifest(id, &names, notes.as_deref());
         let manifest_path = write_cut(&out_dir, &manifests, id, &parts, &names, &manifest)?;
         let first = out_dir.join(&names[0]);
         let line = packet.ledger_line(&manifest, &manifest_path, &first);

@@ -295,7 +295,7 @@ as the minter's account.
 
 A public project may place a private check of its own before everything its
 city writes to its GitHub repository
-([the record](adr/0056-what-a-city-writes-to-github-passes-the-project-s-own-check-in-an-account-the-sessions-are-not.md)).
+([the record](adr/0059-what-a-city-writes-to-github-passes-the-project-s-own-check-in-an-account-the-sessions-are-not.md)).
 A machine that holds one has, beside the minter:
 
 - the account `weforge-github-send`, home `/var/lib/weforge-github-send`, mode

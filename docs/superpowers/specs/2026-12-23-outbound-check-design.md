@@ -6,11 +6,11 @@ Slug: `github-adapter` (its parts 11 and 12)
 
 Home: weforge-method, with one task in weforge-infra
 
-Status: derived alone on 2026-12-23 from the Mayor's charge of that day and the
-finding it names, against weforge-method at 9d07cf25 and weforge-infra's
-minter module. It amends `2026-11-11-github-adapter-design.md` and is built by
-parts 11 and 12 of `docs/superpowers/plans/2026-11-12-github-adapter.md`.
-Reviewed that day by a model of another family (The outside review).
+Status: derived alone on 2026-12-23 from the Mayor's charge and the finding it
+names, against weforge-method at 9d07cf25. It amends
+`2026-11-11-github-adapter-design.md` and is built by parts 11 and 12 of
+`docs/superpowers/plans/2026-11-12-github-adapter.md`. Reviewed that day by a
+model of another family (The outside review).
 
 ## Intent
 
@@ -31,10 +31,9 @@ Three accounts on the city's machine, where there were two:
 - the **city's account**, where every session runs, reads a token that can
   only read.
 
-A session's `weforge-forge` does all it does today except the writes. Each
-write (a push, a leased deletion, a call that is not a `GET`) it hands to the
-sender over a socket; the sender runs the project's check on exactly what it
-was handed, and then sends that itself.
+A session's `weforge-forge` hands each write (a push, a leased deletion, a
+call that is not a `GET`) to the sender over a socket; the sender runs the
+project's check on exactly what it was handed, and then sends that itself.
 
 ## Decisions
 
@@ -80,10 +79,9 @@ systemd starts the program once per connection, and it ends with its answer.
 No daemon of the factory's stands. Turned down: *the minter's own account*,
 which would parse a session's bytes beside the App's key; *`sudo`*, the usual
 way to run one program as another account, which gains nothing under
-`no_new_privs`, is left off the sessions' path on purpose, and carries the
-caller's directory and limits into the sender; *a gate repository with the
-check as its real hook*, the convention, whose refs would be a second state
-to hold equal to GitHub's.
+`no_new_privs` and is left off the sessions' path on purpose; *a gate
+repository with the check as its real hook*, the convention, whose refs
+would be a second state to hold equal to GitHub's.
 
 **4. The request** is one JSON line of at most 1 MiB holding the repository
 and exactly one of three, then for a push the pack to the end of the stream:
@@ -115,9 +113,9 @@ own (`+refs/*:refs/github/*`), takes the pack with `git index-pack --stdin
 quarantine; then removes it. The name is the content's hash, the objects are
 where no session can write, and no checkout of a session's is opened: git's
 manual calls most commands unsafe in an untrusted `.git` and advises taking
-untrusted objects by a push into quarantine. Tried with git 2.54. A text is
-held in memory between the check and `gh`. The mirror is a cache of what
-GitHub holds. Sending only what GitHub lacks is left for later.
+untrusted objects by a push into quarantine (tried with git 2.54). A text is
+held in memory between the check and `gh`. The mirror is a cache. Sending
+only what GitHub lacks is left for later.
 
 **7. Two tokens.** GitHub's call for an installation token takes
 `permissions`; its page says the token cannot exceed the App's and may hold
@@ -133,8 +131,6 @@ they do today. The adapter, where the file exists, hands every write to the
 socket and never makes one itself. Turned down: the directory's own
 existence, which a failed boot step would turn into no sender; a flag on the
 minter's unit, which the registration, run by hand, would not get.
-`WEFORGE_GITHUB_SEND` names another file, and `WEFORGE_GITHUB_SEND_HOME`
-another home, for tests alone.
 
 **8. The App reaches a protected repository only behind the sender.** It is
 installed there after the sender is on and an hour has passed, the life of
@@ -170,9 +166,9 @@ It does not hold against:
 ## Without a check
 
 A machine whose module declares no sender has no file, one token and no
-socket; every program runs the code it runs today and the present tests pass
-unchanged. With a sender, every write of every repository goes through it. An
-owner who wants one repository there unchecked places a check that passes.
+socket, and the present tests pass unchanged. With a sender, every write of
+every repository goes through it; an owner who wants one repository there
+unchecked places a check that passes.
 
 ## What the drill shows
 
@@ -192,4 +188,17 @@ sender, refused until a later design. Revoking tokens. Limits on probing.
 
 ## The outside review
 
-To be recorded.
+On 2026-12-23 `codex exec`, read-only, on the model its run's record names,
+read the first draft with the plan's part: not approvable, fifteen findings.
+Taken: the App kept off a protected repository until the sender is on
+(Decision 8); a declared file in place of a directory's existence, the
+answer's permissions read, the sessions' file removed at a failure (7); every
+field checked, so that a merge and a close also ask (5); the repository's
+name confirmed (1); names read from trees, and `<new>` a commit (2, 6); the
+lock taken first; outputs never captured; one operation and exact fields (4,
+5); whole history in place of exclusions and a retry (6); no ordering of the
+socket on the minter; and the plan's part split so that its tasks derive.
+Answered and not taken: binding a push to the old value GitHub held, since
+the check is of content and the caller's lease stays the caller's; limits on
+probing and a check of reads, which are named as not held against; dropping
+the `workflows` permission, left to the project's owner in the plan.

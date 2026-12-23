@@ -113,11 +113,29 @@ pub(crate) fn listed(wake: &Wake, rigs: &Value) -> Result<Listing, String> {
 
 /// What a repository's `default-branch --owner` says of its owner.
 #[derive(Clone, Default)]
-struct Owner {
+pub(crate) struct Owner {
     /// Whether they can merge there.
-    merge: Option<String>,
+    pub(crate) merge: Option<String>,
     /// Whether their word is read there.
-    word: Option<String>,
+    pub(crate) word: Option<String>,
+}
+
+/// One `weforge-forge` call on `repository`, and what it answered.
+fn forge(wake: &Wake, repository: &Path, rest: &[&str]) -> Result<Value, String> {
+    let mut args: Vec<OsString> = vec!["--repo".into(), repository.into()];
+    args.extend(rest.iter().map(OsString::from));
+    let output = wake.call("weforge-forge", &args, None, FORGE_BOUND)?;
+    serde_json::from_str(&output).map_err(|_| "weforge-forge did not return JSON".into())
+}
+
+/// The repository's owner, as the forge reads them.
+pub(crate) fn owner(wake: &Wake, repository: &Path) -> Result<Owner, String> {
+    let answer = forge(wake, repository, &["default-branch", "--owner"])?;
+    let case = |name: &str| answer["owner"][name].as_str().map(String::from);
+    Ok(Owner {
+        merge: case("merge"),
+        word: case("word"),
+    })
 }
 
 /// What the forge's verdict leaves of a wait.
@@ -242,13 +260,6 @@ impl Patrol<'_> {
         Ok(whole)
     }
 
-    fn forge(&self, repository: &str, rest: &[&str]) -> Result<Value, String> {
-        let mut args: Vec<OsString> = vec!["--repo".into(), repository.into()];
-        args.extend(rest.iter().map(OsString::from));
-        let output = self.wake.call("weforge-forge", &args, None, FORGE_BOUND)?;
-        serde_json::from_str(&output).map_err(|_| "weforge-forge did not return JSON".into())
-    }
-
     /// Read one wait's proposal and act on it.
     fn turn(
         &self,
@@ -270,7 +281,9 @@ impl Patrol<'_> {
         };
         let repository = record.repository.as_deref().and_then(|path| path.to_str());
         let state = repository
-            .and_then(|repository| self.forge(repository, &["state", &proposal]).ok())
+            .and_then(|repository| {
+                forge(&self.wake, Path::new(repository), &["state", &proposal]).ok()
+            })
             .filter(|state| {
                 matches!(
                     state["status"].as_str(),
@@ -287,7 +300,8 @@ impl Patrol<'_> {
         };
         let owner = owners
             .entry(repository.to_string())
-            .or_insert_with(|| self.owner(repository))
+            // A reading that fails says nothing; the next run makes it again.
+            .or_insert_with(|| owner(&self.wake, Path::new(repository)).unwrap_or_default())
             .clone();
         let verdict = match state["status"].as_str() {
             Some("open") => {
@@ -359,19 +373,6 @@ impl Patrol<'_> {
             }
         }
         Ok(Turn::Read)
-    }
-
-    /// The repository's owner, as the forge reads them; nothing where the
-    /// reading fails, which the next run makes again.
-    fn owner(&self, repository: &str) -> Owner {
-        let Ok(answer) = self.forge(repository, &["default-branch", "--owner"]) else {
-            return Owner::default();
-        };
-        let case = |name: &str| answer["owner"][name].as_str().map(String::from);
-        Owner {
-            merge: case("merge"),
-            word: case("word"),
-        }
     }
 
     fn now(&self) -> Result<String, String> {
@@ -536,9 +537,11 @@ impl At<'_> {
     /// counts or is the owner's, and that the record does not hold; then
     /// record it, and say whether anything was recorded.
     fn notice(&self, repository: &str) -> Result<bool, String> {
-        let answer = self
-            .patrol
-            .forge(repository, &["comments", self.proposal])?;
+        let answer = forge(
+            &self.patrol.wake,
+            Path::new(repository),
+            &["comments", self.proposal],
+        )?;
         let mut entries = Vec::new();
         for entry in answer["entries"]
             .as_array()

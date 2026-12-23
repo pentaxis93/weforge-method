@@ -1751,7 +1751,6 @@ cat '{dir}/owner'
         };
         waits.listed(&[]);
         waits.owner("ok", "ok");
-        waits.named(&["did:key:z6MkOwner"]);
         waits
     }
 
@@ -1775,11 +1774,6 @@ cat '{dir}/owner'
         fs::write(self.d.join("owner"), answer.to_string()).unwrap();
     }
 
-    fn named(&self, dids: &[&str]) {
-        let settings = format!("owner_dids = {}\n", json!(dids));
-        fs::write(self.d.join("radicle.toml"), settings).unwrap();
-    }
-
     fn merge_line(&self) {
         let line = "[autonomy]\nmerge = \"factory\"\n";
         fs::write(self.city.join("weforge.toml"), line).unwrap();
@@ -1797,7 +1791,6 @@ cat '{dir}/owner'
             .env_clear()
             .envs(env)
             .env("GC_CITY_PATH", &self.city)
-            .env("WEFORGE_RADICLE_SETTINGS", self.d.join("radicle.toml"))
             .output()
             .unwrap();
         assert_eq!(out.status.code(), Some(exit), "{out:?}");
@@ -1839,41 +1832,6 @@ fn waits_watchable_refuses_a_list_holding_the_factory() {
 }
 
 #[test]
-fn waits_watchable_refuses_the_factory_in_a_list_where_nothing_waits() {
-    let waits = Waits::new();
-    waits.merge_line();
-    // Only a repository's reading tells the factory from its owner, so one
-    // rig's is made, and nothing else it says is reported.
-    waits.owner("owner-not-delegate", "owner-is-factory");
-
-    let printed = waits.check(2);
-
-    finding(&printed, "owner-is-factory");
-    assert!(!printed.contains("owner-not-delegate"), "{printed}");
-    assert_eq!(waits.reads().len(), 1, "{:?}", waits.reads());
-}
-
-#[test]
-fn waits_watchable_warns_of_an_empty_list_where_a_proposal_waits() {
-    let waits = Waits::new();
-    waits.merge_line();
-    waits.listed(&["/repo"]);
-    waits.named(&[]);
-    waits.owner("ok", "owner-unnamed");
-
-    let printed = waits.check(1);
-
-    assert!(
-        finding(&printed, "radicle: ").contains("owner_dids"),
-        "{printed}"
-    );
-    assert!(
-        finding(&printed, "owner-unnamed").contains("/repo"),
-        "{printed}"
-    );
-}
-
-#[test]
 fn waits_watchable_names_a_repository_whose_owner_cannot_merge() {
     let waits = Waits::new();
     waits.merge_line();
@@ -1890,21 +1848,6 @@ fn waits_watchable_names_a_repository_whose_owner_cannot_merge() {
 }
 
 #[test]
-fn waits_watchable_names_a_listed_device_the_node_would_not_hold() {
-    let waits = Waits::new();
-    waits.merge_line();
-    waits.listed(&["/repo"]);
-    waits.owner("ok", "device-not-held");
-
-    let printed = waits.check(1);
-
-    assert!(
-        finding(&printed, "device-not-held").contains("/repo"),
-        "{printed}"
-    );
-}
-
-#[test]
 fn waits_watchable_reads_every_rig_where_the_owner_merges() {
     let waits = Waits::new();
     waits.owner("owner-not-delegate", "ok");
@@ -1917,36 +1860,13 @@ fn waits_watchable_reads_every_rig_where_the_owner_merges() {
         "{printed}"
     );
 
-    // Where the factory merges, a rig with no wait is not read for its merge.
-    // With no owner listed, there is nothing else to read it for.
+    // Where the factory merges, a rig with no wait is not read.
     waits.merge_line();
-    waits.named(&[]);
     waits.check(0);
     assert!(waits.reads().is_empty(), "{:?}", waits.reads());
 }
 
 #[test]
-fn waits_watchable_names_a_factory_node_no_longer_a_delegate() {
-    let waits = Waits::new();
-    waits.listed(&["/repo"]);
-    waits.merge_line();
-    waits.owner("ok", "factory-not-delegate");
-
-    let printed = waits.check(1);
-
-    assert!(
-        finding(&printed, "factory-not-delegate").contains("/repo"),
-        "{printed}"
-    );
-}
-
-#[test]
 fn waits_watchable_passes_a_city_with_no_wait() {
-    let waits = Waits::new();
-
-    waits.check(0);
-
-    let declared =
-        fs::read_to_string(Path::new(ROOT).join("doctor/waits-watchable/doctor.toml")).unwrap();
-    assert!(declared.contains("description = "), "{declared}");
+    Waits::new().check(0);
 }

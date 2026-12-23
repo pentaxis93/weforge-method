@@ -352,12 +352,7 @@ fn the_manifest_lists_every_entry_and_how_it_is_removed() {
             "the machine module",
             "uninstall",
         ],
-        [
-            "~/.gitconfig",
-            "file",
-            "the machine module",
-            "uninstall",
-        ],
+        ["~/.gitconfig", "file", "the machine module", "uninstall"],
         [
             "~/.local/share/weforge/beads",
             "directory",

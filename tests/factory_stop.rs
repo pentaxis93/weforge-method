@@ -310,7 +310,13 @@ fn succeeded(output: &Output) -> String {
 }
 
 fn failed(output: &Output) -> String {
-    assert_eq!(output.status.code(), Some(1), "{}{}", out(output), err(output));
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "{}{}",
+        out(output),
+        err(output)
+    );
     err(output)
 }
 
@@ -437,7 +443,10 @@ fn what_is_left_is_named_and_not_killed() {
     let city = account.alpha();
     let left = account.process(9_100_002, 1, &city.join("deep"), &["/bin/editor"]);
     let said = failed(&account.stop());
-    assert!(said.contains("9100002") && said.contains("editor"), "{said}");
+    assert!(
+        said.contains("9100002") && said.contains("editor"),
+        "{said}"
+    );
     assert!(said.contains(&city.display().to_string()), "{said}");
     assert!(left.exists());
     assert_eq!(account.count(KILL), 1);
@@ -514,7 +523,10 @@ fn a_named_socket_is_read_from_the_city_s_settings() {
     // names, which on NixOS can be the account's runtime directory.
     let calls = account.get("calls");
     assert!(calls.contains("tmux -L named list-sessions []"), "{calls}");
-    assert!(calls.contains("tmux -L named list-sessions [/run/user/"), "{calls}");
+    assert!(
+        calls.contains("tmux -L named list-sessions [/run/user/"),
+        "{calls}"
+    );
 }
 
 #[test]
@@ -567,7 +579,10 @@ fn a_wait_that_runs_out_exits_1() {
     account.alpha();
     account.set("on-kill", "deactivating stop-sigterm 100 6\n");
     let said = failed(&account.stop());
-    assert!(said.contains("3 seconds") && said.contains("to stop"), "{said}");
+    assert!(
+        said.contains("3 seconds") && said.contains("to stop"),
+        "{said}"
+    );
 
     // A supervisor that was started again and never answers is stopped again,
     // so that nothing is left starting it.
@@ -578,7 +593,10 @@ fn a_wait_that_runs_out_exits_1() {
     account.set("gc-exit", "1");
     account.of_the_supervisor(9_100_001, &city);
     let said = failed(&account.stop());
-    assert!(said.contains("3 seconds") && said.contains("answer"), "{said}");
+    assert!(
+        said.contains("3 seconds") && said.contains("answer"),
+        "{said}"
+    );
     assert_eq!(account.count(KILL), 0);
     assert!(account.at(START) < account.at(STOP));
     assert_eq!(account.get("unit").trim(), DOWN);

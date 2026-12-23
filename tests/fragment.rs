@@ -971,6 +971,24 @@ fn the_mayor_announces_a_planned_restart_with_the_broadcast() {
     );
 }
 
+/// The Mayor's passage on a restart of the city's machine gives the restart
+/// deploy's commands in the order the procedure runs them.
+#[test]
+fn the_mayor_runs_a_restart_of_the_city_s_machine_by_the_restart_deploy() {
+    let liaison = section(&read_fragment(), "The liaison");
+    let mut rest = liaison.as_str();
+    for command in [
+        "bin/deploy --restart --prepare",
+        "--planned-restart",
+        "bin/deploy --restart",
+    ] {
+        rest = rest
+            .split_once(command)
+            .unwrap_or_else(|| panic!("the liaison's section lacks `{command}` in its order"))
+            .1;
+    }
+}
+
 /// Step 2 of `docs/delivery.md`.
 fn delivery_step_2() -> String {
     let delivery =

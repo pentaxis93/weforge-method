@@ -3286,6 +3286,50 @@ fn a_run_that_takes_a_session_up_again_covers_its_turns_from_then_on() {
     }
 }
 
+#[test]
+fn a_resume_s_allowance_ends_at_a_later_launch_that_no_run_made() {
+    // An implement thread is taken up by a review, which exits, and then by a
+    // launch outside `policy run`, whose hook writes a line with no id. That
+    // launch's turn is the implement thread's again, not the review's.
+    let city = City::new();
+    city.policy(&[
+        applied_launches(),
+        shell_run(
+            "2026-11-26T09:00:00Z",
+            "/work",
+            "implement",
+            "gpt-middle-test",
+            Some("run-1"),
+        ),
+        shell_thread("thread-1", "2026-11-26T09:00:05Z", "/work", Some("run-1")),
+        shell_run(
+            "2026-11-26T10:00:00Z",
+            "/work",
+            "review",
+            "gpt-heavy-test",
+            Some("run-2"),
+        ),
+        shell_thread("thread-1", "2026-11-26T10:00:05Z", "/work", Some("run-2")),
+        shell_thread("thread-1", "2026-11-26T11:00:00Z", "/work", None),
+    ]);
+    thread_ran(
+        &city,
+        "thread-1",
+        &[
+            ("2026-11-26T09:05:00Z", "gpt-middle-test"),
+            ("2026-11-26T10:05:00Z", "gpt-heavy-test"),
+            ("2026-11-26T11:05:00Z", "gpt-heavy-test"),
+        ],
+    );
+    assert_eq!(
+        city.report(),
+        [
+            "finding: thread-1 above its model let through as implement ran gpt-heavy-test@high",
+            "audit: 1 findings, 0 person, 0 unread",
+        ]
+    );
+}
+
 /// What `policy run` wrote when a session named `alias` tried a run in a
 /// directory with no hook, so that the harness left no line of its own.
 fn hookless_run(at: &str, alias: &str, dir: &str, id: Option<&str>) -> Value {

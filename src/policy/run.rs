@@ -37,6 +37,10 @@ pub fn run(
     let session = (provider == "claude")
         .then(|| claude_session(arguments, &id))
         .flatten();
+    // The harness's hooks find the city by `GC_CITY` alone, so they are given
+    // the one this run resolved, as `--city` may have named it.
+    let exported = std::path::absolute(city)
+        .map_err(|error| format!("cannot resolve {}: {error}", city.display()))?;
     let prepare = |moved: Option<&record::PendingMove>| -> Result<_, String> {
         let resolved = resolve::resolve(
             table,
@@ -46,7 +50,7 @@ pub fn run(
             moved.map(|m| m.direction),
         )?;
         let mut command = launch(table, city, env, &resolved)?;
-        command.env(RUN_ID_ENV, &id);
+        command.env(RUN_ID_ENV, &id).env("GC_CITY", &exported);
         if let Some((session, true)) = &session {
             command.args(["--session-id", session.as_str()]);
         }

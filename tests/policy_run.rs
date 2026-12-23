@@ -147,6 +147,34 @@ fn claude_run_sets_model_effort_environment_and_records_before_exec() {
 }
 
 #[test]
+fn a_city_named_from_a_plain_shell_reaches_the_harness_s_hook() {
+    for provider in ["claude", "codex"] {
+        let city = City::new();
+        stand_in(
+            &city.h.bin.join(provider),
+            r#"
+printf '{"hook_event_name":"SessionStart","session_id":"thread-1"}' | "$HOOK" admit
+"#,
+        );
+        // No `GC_` name is set, and the city is named relative to the shell.
+        let output = Command::new(env!("CARGO_BIN_EXE_weforge-policy"))
+            .args(["--city", ".", "run", "review", "--provider", provider])
+            .current_dir(city.h.root.path())
+            .env_clear()
+            .env("PATH", &city.h.bin)
+            .env("HOOK", env!("CARGO_BIN_EXE_weforge-policy"))
+            .env("WEFORGE_NOW", "2026-11-22T20:00:00Z")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{provider}: {output:?}");
+        let lines = city.records();
+        assert_eq!(lines.len(), 2, "{provider}: {output:?}");
+        assert_eq!(lines[1]["door"], "session", "{provider}");
+        assert_eq!(lines[1]["run"], lines[0]["run"], "{provider}");
+    }
+}
+
+#[test]
 fn codex_run_places_policy_options_before_exec_and_stages_hooks_and_agent_types() {
     let city = City::new();
     let output = city.run("implement", "codex", Some("liaison"), &["exec", "hi"]);

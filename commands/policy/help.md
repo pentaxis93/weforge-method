@@ -168,14 +168,16 @@ Name the work's kind instead of supplying those settings.
 
 Before replacing itself with the harness, `run` records the model, effort,
 kind, provider and move in `policy.jsonl`, with an id for this run. The harness
-inherits the id as `WEFORGE_POLICY_RUN`, and the resolver's `session` hook
-writes it on the line of the session the harness begins. A Claude run that
+inherits the id as `WEFORGE_POLICY_RUN`, and the city as `GC_CITY`, whether
+`--city` or the caller's `GC_CITY` named it; the resolver's `session` hook
+writes the id on the lines of the session the harness runs. A Claude run that
 begins a session in print mode (`-p` or `--print`) is also given `--session-id`,
-and its `run` line names that session as `harness_session`, so that the two
-are joined where the directory's settings run no hook. A `--session-id` of the
-caller's own is recorded as given. A run that takes a session up again, with
-`--continue`, `--resume`, `--from-pr` or `--teleport`, is given none. `audit`
-joins a run to its session by these. `run` gives Claude the research floor,
+and its `run` line names that session as `harness_session`, so that the line
+is that session's and no other's whether or not a hook runs. That does not make
+`audit` read a session it cannot discover. A `--session-id` of the caller's own
+is recorded as given. A run that takes a session up again, with `--continue`,
+`--resume`, `--from-pr` or `--teleport`, is given none. `audit` joins a run to
+its session by these. `run` gives Claude the research floor,
 short names and policy switches. Codex receives the research floor, speed
 setting, pack hooks and agent types, and `--dangerously-bypass-hook-trust` so
 those hooks can run. That flag also lets project hooks in the session's
@@ -442,23 +444,34 @@ is that thread's, never the agent's.
 What a session may run is, first, what the launcher let it start as: the kind, model
 and effort of the `run` line it wrote, a move the Mayor made included. That
 covers a hand and a second harness that `policy run` started, from a session,
-a plain shell or a systemd unit. A `run` line with an id belongs to one
-session: the one it names as `harness_session`, or else the session of its
-provider whose `session` line first carries its id. Where neither shows one,
-as for a Claude run that resumed a session in a directory with no hook, the
-line covers nothing, and no other session is held to it. A run that resumes a
-session covers the turns from its own time on, until another run of that
-session, and a change of model between two runs is not a change inside the
-session. A hook may write a `session` line again, as at a compaction, and that
-never gives a session a run.
+a plain shell or a systemd unit.
 
-A `run` line with no id, written by an earlier release, is joined by what it
-does name. It belongs to the first session of its alias and provider whose
-first `session` line was written in the two minutes after it, in its working
-directory where it names one; a `run` line of an alias on Codex, which may
-start elsewhere with `-C`, may belong to one in another directory. A later
-`session` line of a session already begun claims no run. A hand's `run` line
-is joined by its alias. So no line lends its allowance to a second session.
+A `run` line with an id belongs to one session: the one it names as
+`harness_session`, or else the session of its provider whose `session` line is
+the first to carry its id, whether the hook wrote that line at a start or at a
+compaction. Where neither shows one, as for a Claude run that resumed a
+session in a directory with no hook, the line covers nothing, and no other
+session is held to it. A run that resumes a session covers the turns from its
+own time on, until another run of that session or a `session` line of it with
+no id, which the hook of a launch that no run made writes; the turns after
+that line are held to what the session may run without the resume. A change of
+model where a run takes the session up, or where its allowance ends, is not a
+change inside the session.
+
+A `run` line with no id is the launcher's for a hand, or one that `policy run`
+wrote in an earlier release. For the latter, `audit` takes the sessions in the
+order of their first `session` lines and gives each the newest such line not
+yet taken that could have begun it: one of its alias and provider, written in
+the two minutes before that first line, one in its own working directory before
+one elsewhere. A line naming another directory is taken only for a Codex run of
+a caller with an alias, which may start elsewhere with `-C`. A later `session`
+line of a session, as at a compaction, takes no line. The launcher's line for a
+hand is read as the line of the first session of its alias and provider with a
+`session` line at or after it, among those no run with an id began. For a hand
+Gas City lists, `audit` first looks for a `run` line with no id carrying the
+hand's Gas City id, the launcher's newest first: not one read as another
+session's, nor one without the launcher's mark written after the hand's
+conversation began.
 
 Failing that, a hand is held to what
 the `applied` line gave the agents of its recorded kind on its provider, and is
@@ -478,6 +491,29 @@ changes no finding of a session that started before it. Where the line shows no
 such agent, or those agents disagree, the research tier of that time is not
 known: a session that falls back to it is `unread`, and so is a session with
 workflow agents to compare with it.
+
+`audit` discovers a session only through Gas City's listing or a `session`
+line. A harness that Gas City does not list and whose hook wrote no line, as in
+a directory without the pack's hooks, is not read and is counted on no line,
+even where a `run` line names it. Its other limits:
+
+- Where a run's own harness wrote no `session` line and the run names no
+  `harness_session`, a harness started below it inherits the id, and the first
+  such line it writes takes the run's kind.
+- Where the first `session` line of a conversation is a resume's, as when the
+  launch that began it ran no hook, the resume reads as its beginning, and the
+  turns before it are held to the resume's kind.
+- Of two `run` lines with no id that could have begun one session and are
+  alike in directory, the newest is taken, though its harness may have failed
+  to start and the other be the one that reported.
+- A conversation a run began keeps that run's kind in later launches that no
+  run made.
+- A later launch that no run made and that runs no hook leaves a resume's
+  allowance in force. A launch still running beside a resume, on the same
+  session, ends it by any `session` line it writes, as at a compaction.
+- A session that started before the first `applied` line is left out, whatever
+  run resumed it later, and after a `switch` line a session's turns are
+  reported only as `person:`, a later resume's among them.
 
 A model id with `[1m]`, which asks for the long context window, and the same
 id without it are one model: a harness's record names what ran without it.

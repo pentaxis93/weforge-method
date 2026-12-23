@@ -14,9 +14,8 @@
 //! after, is `unread`. A session that ran in the window and whose start, key or harness
 //! record is not found is `unread`, never a finding.
 //!
-//! What `policy run` let through is joined to what ran by `Runs`: a `run` line
-//! stands for the one session its harness started or took up, never for
-//! another that only shares its alias or directory.
+//! What `policy run` let through is joined to what ran by `Runs`, which reads
+//! a `run` line as one session's at most.
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
@@ -405,8 +404,8 @@ fn starts_it(run: &Value, written: Utc, line: &Value, began: Utc) -> bool {
 /// `policy run` gives its line an id. Where the line names the harness's
 /// session (`harness_session`, Claude's), the line is that session's; else it
 /// is the session whose `session` line first carries the id back. A harness
-/// started below that one inherits the id and is not first, so it gets
-/// nothing by it.
+/// started below that one inherits the id and, where that one wrote its line,
+/// is not first, so it gets nothing by it.
 ///
 /// A line with no id is the launcher's for a hand, marked `hand` and read by
 /// `owner`, or was written before `policy run` gave ids. One of the latter is
@@ -845,14 +844,29 @@ fn audit_session(
         cutoff,
     } = *context;
     let alias = session.alias.as_str();
-    // The runs that took this conversation up, each from when it was written.
-    let later: Vec<(Utc, Allowed)> = runs
+    // The runs that took this conversation up, each from when it was written,
+    // and, with none, each `session` line with no run's id: a launch that no
+    // run made, which ends a run's allowance from then on.
+    let mut later: Vec<(Utc, Option<Allowed>)> = runs
         .named
         .get(session.key.as_str())
         .into_iter()
         .flatten()
-        .filter_map(|line| Some((at(line)?, allowed_by(line)?)))
+        .filter_map(|line| Some((at(line)?, Some(allowed_by(line)?))))
         .collect();
+    later.extend(
+        policy
+            .iter()
+            .filter(|line| {
+                line["door"] == "session"
+                    && line["session"] == session.key.as_str()
+                    && line["run"].is_null()
+            })
+            .filter_map(|line| Some((at(line)?, None))),
+    );
+    // At one time the run is the later: its line is written before its harness
+    // starts.
+    later.sort_by_key(|(when, run)| (*when, run.is_some()));
     let mut out: Vec<String> = Vec::new();
     // What each line of `out` was read from, line for line.
     let mut from: Vec<String> = Vec::new();
@@ -869,17 +883,17 @@ fn audit_session(
     for turn in &record.turns {
         let run = later
             .iter()
-            .rposition(|(written, _)| turn.at.is_none_or(|when| when >= *written));
+            .rposition(|(written, _)| turn.at.is_none_or(|when| when >= *written))
+            .filter(|&index| later[index].1.is_some());
         if under != run {
-            // Another run's harness took the conversation up, on its own
-            // kind's model: that is no change inside the session.
+            // Another harness took the conversation up, on its own model:
+            // that is no change inside the session.
             under = run;
             (previous, changed_to) = (None, None);
         }
-        let allowed = match run {
-            Some(index) => &later[index].1,
-            None => allowed,
-        };
+        let allowed = run
+            .and_then(|index| later[index].1.as_ref())
+            .unwrap_or(allowed);
         let ran = previous.replace(&turn.model);
         if turn.at.is_some_and(|when| when < cutoff) {
             continue;

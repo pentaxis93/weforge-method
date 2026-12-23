@@ -1,21 +1,24 @@
-# The city sets where the operator is reached in city.toml:
-# [[orders.overrides]]
-# name = "watchdog"
-# [orders.overrides.env]
-# WEFORGE_WATCHDOG_CITY_PING = "/run/secrets/pings/city-healthy"
-# WEFORGE_CHANNEL_ESCALATION_PING = "/run/secrets/pings/mayor-escalation"
-# WEFORGE_WATCHDOG_LIAISON_BOUND = "15m"
-# The first names the file that holds the dead-man's check; the second, the
-# escalation check the watchdog delivers a queued proposal to. The third is
-# how long a running liaison has to take a proposal before the watchdog
-# delivers it: <n>s, <n>m or <n>h, 15m when unset. It applies only while a
-# liaison runs; with none, the watchdog delivers at once. A bound under the
-# wake's ten minutes alerts the operator before the liaison could act.
-# WEFORGE_WATCHDOG_SWEEP_LIMIT = "60m" is how long the wake's sweep may go
-# without a completed run of its core cases before the watchdog's fourth
-# condition fails: <n>m, 60m when unset. A sweep that has stopped leaves the
-# Mayor's other signals unwatched, so a limit shorter than the sweep's own
-# worst gaps pages the operator for what the Mayor can mend.
+# The city says where the operator is reached in its settings file,
+# weforge.toml at its root:
+# [watchdog]
+# city_ping = "/path/to/a/ping/file"
+# liaison_bound = "15m"
+# [channel]
+# escalation_ping = "/path/to/a/ping/file"
+# The first names the file that holds the dead-man's check; the second, how
+# long a running liaison has to take a proposal before the watchdog delivers
+# it: <n>s, <n>m or <n>h, 15m when unset. It applies only while a liaison runs;
+# with none, the watchdog delivers at once. A bound under the wake's ten
+# minutes alerts the operator before the liaison could act. The third names the
+# file of the escalation check the watchdog delivers a queued proposal to.
+# WEFORGE_WATCHDOG_CITY_PING, WEFORGE_WATCHDOG_LIAISON_BOUND and
+# WEFORGE_CHANNEL_ESCALATION_PING, where set, win over the file.
+# WEFORGE_WATCHDOG_SWEEP_LIMIT = "60m", set by an override of this order, is
+# how long the wake's sweep may go without a completed run of its core cases
+# before the watchdog's fourth condition fails: <n>m, 60m when unset. A sweep
+# that has stopped leaves the Mayor's other signals unwatched, so a limit
+# shorter than the sweep's own worst gaps pages the operator for what the Mayor
+# can mend.
 [order]
 scope = "city"
 no_work_gate = true

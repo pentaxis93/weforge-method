@@ -548,9 +548,6 @@ fn the_fragment_hands_off_at_a_seam_and_records_the_context_trial() {
         "memory",
         "the why",
         "read the stores, read the note, give the briefing",
-        "first week",
-        "context at each handoff and after each fresh briefing",
-        "comment on the arc's epic",
     ] {
         assert!(text.contains(rule), "missing {rule:?}");
     }
@@ -564,7 +561,7 @@ fn the_strategy_section_is_rendered_only_when_a_pack_defines_the_tool() {
         .split_once(opening)
         .expect("missing the strategy-tool conditional");
     assert!(before.contains("### The handoff\n"));
-    assert!(before.ends_with("briefing, as a comment on the arc's epic.\n"));
+    assert!(before.ends_with("reads the stores again.\n"));
     let (strategy, _) = conditional
         .split_once("\n{{- end }}\n\n### The briefing\n")
         .expect("the strategy conditional must end before The briefing");
@@ -819,16 +816,29 @@ fn the_fragment_names_no_person_device_or_pane() {
 }
 
 #[test]
-fn the_fragment_keeps_ping_files_with_the_channel() {
+fn the_ping_files_are_the_settings_file_s() {
     let text = squash(&read_fragment());
+    assert!(
+        !text.contains("/run/secrets"),
+        "names a machine's secrets path"
+    );
     for rule in [
-        "/run/secrets/pings/",
+        "`weforge.toml`",
         "channel's alone",
         "never read, print or pass them anywhere",
         "the tool reads the one it needs",
     ] {
         assert!(text.contains(rule), "missing {rule:?}");
     }
+}
+
+#[test]
+fn the_fragment_has_no_first_week_rule() {
+    assert!(
+        !squash(&read_fragment())
+            .to_lowercase()
+            .contains("first week")
+    );
 }
 
 /// The text of one section, up to the next heading, squashed.
@@ -910,7 +920,7 @@ fn the_handoff_begins_with_the_claim() {
     let text = read_fragment();
     let handoff: &[&str] = &[
         r#"A seam is a moment when nothing is in the Mayor's own hands for any change; a build running in the city is not in its hands, since its state is in the store. At the advisory's first line a handoff is due and the Mayor takes the next seam. At the second it is overdue and it takes the next point at which nothing of its own is half-done. Nothing forces a handoff, and never in the middle of an exchange with the operator: say a seam is due and take it when the exchange ends."#,
-        r#"Before a handoff whatever is not yet a record becomes one. The stores hold the position, the claims, the proposals and the decisions; the handoff's note (`gc handoff`) only what is in motion and where its record is; memory the why, the lessons and the operator's standing rules. Every start is the same: run `gc hook --claim --json` first, so that work slung to the Mayor in upstream's way is found, then read the stores, read the note, give the briefing. A mail titled `context cycle` from the Mayor itself means its context was compacted: it runs `gc prime` and reads the stores again. For its first week under the rule the Mayor records its context at each handoff and after each fresh briefing, as a comment on the arc's epic."#,
+        r#"Before a handoff whatever is not yet a record becomes one. The stores hold the position, the claims, the proposals and the decisions; the handoff's note (`gc handoff`) only what is in motion and where its record is; memory the why, the lessons and the operator's standing rules. Every start is the same: run `gc hook --claim --json` first, so that work slung to the Mayor in upstream's way is found, then read the stores, read the note, give the briefing. A mail titled `context cycle` from the Mayor itself means its context was compacted: it runs `gc prime` and reads the stores again."#,
     ];
     let section = section(&text, "The handoff");
     // The conditional starts after the handoff's prose and before the next heading.

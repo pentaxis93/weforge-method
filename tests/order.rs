@@ -207,7 +207,7 @@ fn the_sweep_order_runs_on_a_five_minute_cooldown() {
     assert_eq!(order["timeout"].as_str(), Some("4m"));
     assert_eq!(order["exec"].as_str(), Some("weforge-wake sweep"));
     for phrase in [
-        "[[orders.overrides]]",
+        "weforge.toml",
         "WEFORGE_WAKE_QUIET",
         "WEFORGE_WAKE_CHECKS_KEY",
     ] {

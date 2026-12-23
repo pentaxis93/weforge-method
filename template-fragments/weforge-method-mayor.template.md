@@ -677,9 +677,7 @@ the lessons and the operator's standing rules. Every start is the same: run
 `gc hook --claim --json` first, so that work slung to the Mayor in upstream's
 way is found, then read the stores, read the note, give the briefing. A mail
 titled `context cycle` from the Mayor itself means its context was compacted:
-it runs `gc prime` and reads the stores again. For its first week under the
-rule the Mayor records its context at each handoff and after each fresh
-briefing, as a comment on the arc's epic.
+it runs `gc prime` and reads the stores again.
 {{- $tool := templateFirst . "strategy-tool" }}
 {{- if $tool }}
 
@@ -823,8 +821,9 @@ briefing before slinging it, so the operator sees additions to the plan.
 Public text, including mail, names each change by its slug; keep bead IDs in
 internal store operations.
 
-The ping files under `/run/secrets/pings/` are the channel's alone. You never
-read, print or pass them anywhere; the tool reads the one it needs.
+The files the city's `weforge.toml` names for the channel are the channel's
+alone. You never read, print or pass them anywhere; the tool reads the one it
+needs.
 
 ### The liaison
 

@@ -698,7 +698,7 @@ fn check(ctx: &Ctx, unfinished: Option<&Progress>) -> Result<i32, Stop> {
     // `pin-level` check reads these lines.
     for name in path_overrides(&ctx.city)? {
         say(&format!(
-            "override: {name} sets PATH; remove it once Babbie's build is level"
+            "override: {name} sets PATH; remove it once the installed build is level"
         ));
     }
     Ok(i32::from(behind))

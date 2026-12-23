@@ -1,10 +1,9 @@
-# loop-in-city: the city sets the sweep's quiet limit and optional checks key
-# file in city.toml:
-# [[orders.overrides]]
-# name = "wake-sweep"
-# [orders.overrides.env]
-# WEFORGE_WAKE_QUIET = "15m"
-# WEFORGE_WAKE_CHECKS_KEY = "/run/secrets/<name>"
+# The city sets the sweep's quiet limit and optional checks key file in its
+# settings file, weforge.toml at its root:
+# [wake]
+# quiet = "15m"
+# checks_key = "/path/to/a/key/file"
+# WEFORGE_WAKE_QUIET and WEFORGE_WAKE_CHECKS_KEY, where set, win over the file.
 # The sweep also opens an owed turn of an idle standing session (the Mayor or
 # the liaison) that has left mail from others unread past two minutes, mails
 # once when an open or blocked bead's due date (bd's --due) has come, and mails

@@ -141,15 +141,13 @@ registration, run by hand, would not get.
 **8. The sender stands before the App.** On a machine whose first
 generation with a minter also holds the sender, the sender is on, and shown
 to send nothing, before the App is registered, so no session there ever
-holds a token that writes: there is nothing to drain and nothing to wait
-for. One installation then names the scratch repository and the chosen one
-together. A repository gets nothing sent until its check stands, and the
-chosen one's rig stays suspended until the drill's proofs are recorded. Only
-a machine whose sessions have held a token that writes goes the longer way:
-the sender switched on, one run of the minter that began afterwards writing
-both tokens, an hour from its end (that token's life), no other credential
-in the city's account, and only then a protected repository added to the
-installation.
+holds a token that writes. One installation then names the scratch
+repository and the chosen one; a repository gets nothing sent until its
+check stands, and the chosen one's rig stays suspended until the drill's
+proofs are recorded. A machine whose sessions have held a token that writes
+goes the longer way: the sender on, one later run of the minter writing both
+tokens, an hour from its end (that token's life), no other credential in the
+city's account, and only then a protected repository added.
 
 ## What it holds against, and what it does not
 
@@ -173,10 +171,10 @@ It does not hold against:
   or split a text defeats any list;
 - **GitHub's automation**: what a workflow fetches or publishes is either
   content the check passed or content that had already left the host another
-  way, so it opens no first way out. A pushed workflow is checked and
-  reviewed like any other file, and the sender may push one. Two settings of
-  a protected repository stand beside this as conditions: Actions' own token
-  set to read, and no secret in a workflow;
+  way, so it opens no first way out; a pushed workflow is checked and
+  reviewed like any other file. Two settings of a protected repository are
+  conditions beside it: Actions' own token set to read, no secret in a
+  workflow;
 - **a repository renamed, or its name given to another, in the instant of a
   write**: by rule the sender's socket is stopped, and its running instances
   ended, before either is done;
@@ -198,7 +196,7 @@ session's goes through it; a repository an owner wants unchecked gets a check th
 With a check whose list is one made-up word (the plan's Task 12.2): pushes
 and texts refused for each kind of content, a session's own write refused by
 GitHub, the sender's files out of the city's account's reach, a check that
-cannot run sending nothing, and the word in no answer and no journal.
+cannot run sending nothing, the word in no answer and no journal.
 
 ## Non-goals
 

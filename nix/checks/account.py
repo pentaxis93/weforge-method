@@ -61,12 +61,12 @@ def gc(city, *args, **kwargs):
     return run("gc", "--city", city, *args, **kwargs)
 
 
-def wait(what, ready, seconds=300):
+def wait(what, ready, seconds=300, every=2):
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         if ready():
             return
-        time.sleep(2)
+        time.sleep(every)
     print(run("journalctl", "--user", "-u", UNIT, "-n", "200", ok=False).stdout)
     fail(f"{what} did not happen in {seconds} s")
 
@@ -313,10 +313,26 @@ def tmux(city, *args, **kwargs):
     return run(PROFILE / "bin/tmux", "-L", city.name, *args, **kwargs)
 
 
+def end_tmux_server(city):
+    """Kill the city's tmux server, where one answers, and see its process gone.
+
+    `kill-server` returns before the server has exited, and until it has, the
+    server still listens and closes every new client, which says `server
+    exited unexpectedly`.
+    """
+    asked = tmux(city, "display-message", "-p", "#{pid}", ok=False)
+    tmux(city, "kill-server", ok=False)
+    if asked.returncode == 0:
+        server = pathlib.Path("/proc", asked.stdout.strip())
+        # Looked for often: the supervisor, which still runs, may start a
+        # server of its own once this one has gone.
+        wait("the killed tmux server's exit", lambda: not server.exists(), every=0.01)
+
+
 def check_session_after_restart(city):
     """A session started after a restart, with the tmux server kept, finds the
     factory's gc."""
-    tmux(city, "kill-server", ok=False)
+    end_tmux_server(city)
     kept = {
         name: os.environ[name]
         for name in ("HOME", "USER", "TMUX_TMPDIR", "XDG_RUNTIME_DIR", "TERM")

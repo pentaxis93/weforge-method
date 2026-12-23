@@ -1,8 +1,10 @@
-//! Read-only publish gate: the recorded proposal is merged, as the forge says.
+//! Read-only publish gate: the recorded proposal is merged, as the forge says,
+//! or waits for its owner where the city's factory does not merge.
 
 use std::process::ExitCode;
 
-use weforge_method::{bridge, merged, version};
+use weforge_method::merged::{self, Passed};
+use weforge_method::{bridge, version};
 
 fn main() -> ExitCode {
     let mut arguments = std::env::args_os().skip(1);
@@ -13,8 +15,14 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     match merged::check(&bridge::current_env()) {
-        Ok(()) => {
-            println!("proposal merged; publish gate passed");
+        Ok(passed) => {
+            println!(
+                "{}; publish gate passed",
+                match passed {
+                    Passed::Merged => "proposal merged",
+                    Passed::Proposed => "proposal waits for its owner",
+                }
+            );
             ExitCode::SUCCESS
         }
         Err(message) => {

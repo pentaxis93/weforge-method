@@ -820,6 +820,14 @@ fn publish(name: &str, args: &[String]) {
         println!("{result}");
         exit_with(data.get("gc_code").and_then(Value::as_i64).unwrap_or(0));
     }
+    if matches!(a.as_slice(), ["--repo", _, "reviews", arg] if *arg == PROPOSAL) {
+        println!("{}", data["reviews"]);
+        exit_with(
+            data.get("reviews_code")
+                .and_then(Value::as_i64)
+                .unwrap_or(0),
+        );
+    }
     if !matches!(a.as_slice(), ["--repo", _, "state", arg] if *arg == PROPOSAL) {
         exit(99);
     }

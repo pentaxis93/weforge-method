@@ -312,3 +312,115 @@ fn runs_from_a_whitelist_path_holding_only_the_programs() {
         .collect();
     assert_eq!(forge.len(), 1);
 }
+
+impl Case {
+    /// A build that ended at its proposal, in a city with no settings file:
+    /// the proposal open at the tested commit, with an accepting review of it
+    /// that counts.
+    fn proposed() -> Case {
+        let mut case = Case::new();
+        let city = case.harness.root.path().display().to_string();
+        case.env.insert("GC_CITY".into(), city);
+        case.root_metadata()["gc.build.publish_reason"] = json!("proposed");
+        case.data["state"] = json!({"status": "open", "head": COMMIT,
+                                    "merged_commit": null, "ci": "none"});
+        case.data["reviews"] = json!({"reviews": [review("accept", COMMIT, true)]});
+        case
+    }
+
+    fn settings(&self, text: &str) {
+        fs::write(self.harness.root.path().join("weforge.toml"), text).expect("settings");
+    }
+}
+
+fn review(verdict: &str, head: &str, counts: bool) -> Value {
+    json!({"verdict": verdict, "head": head, "fingerprint": null,
+           "author": "did:key:zFactory", "counts": counts})
+}
+
+#[test]
+fn a_proposed_build_passes_in_a_city_without_the_line() {
+    let mut case = Case::proposed();
+    for ci in ["none", "pass"] {
+        case.data["state"]["ci"] = json!(ci);
+        let result = case.run_check();
+        assert!(
+            result.status.success(),
+            "{ci}: {}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&result.stdout),
+            "proposal waits for its owner; publish gate passed\n"
+        );
+    }
+    // A file that sets other things leaves the merge to the owner.
+    case.settings("[wake]\nquiet = \"15m\"\n");
+    case.passes();
+}
+
+#[test]
+fn a_proposed_build_fails_in_a_city_with_the_line() {
+    let mut case = Case::proposed();
+    case.settings("[autonomy]\nmerge = \"factory\"\n");
+    case.fails("the factory merges here");
+    // No city, no line to read: nothing says the merge is the owner's.
+    case.settings("");
+    case.passes();
+    case.env.remove("GC_CITY");
+    case.fails("no city");
+}
+
+#[test]
+fn a_proposed_build_fails_with_no_review_that_counts() {
+    let mut case = Case::proposed();
+    for reviews in [
+        json!([]),
+        json!([review("accept", COMMIT, false)]),
+        json!([review("reject", COMMIT, true)]),
+        json!([review("accept", &"b".repeat(40), true)]),
+    ] {
+        case.data["reviews"] = json!({ "reviews": reviews });
+        case.fails(&reviews.to_string());
+    }
+    for answer in [json!({}), json!({"reviews": "none"}), Value::Null] {
+        case.data["reviews"] = answer.clone();
+        case.fails(&answer.to_string());
+    }
+    case.data["reviews"] = json!({"reviews": [review("accept", COMMIT, true)]});
+    case.data["reviews_code"] = json!(1);
+    case.fails("reviews exits 1");
+}
+
+#[test]
+fn a_proposed_build_fails_at_another_head_or_failing_checks() {
+    let mut case = Case::proposed();
+    case.data["state"]["head"] = json!("b".repeat(40));
+    case.fails("another head");
+    case.data["state"]["head"] = json!(COMMIT);
+    for ci in [json!("fail"), json!("pending"), json!(""), Value::Null] {
+        case.data["state"]["ci"] = ci.clone();
+        case.fails(&ci.to_string());
+    }
+    case.data["state"]["ci"] = json!("none");
+    case.data["state"]["status"] = json!("archived");
+    case.fails("archived");
+    // The case is the record's: an open proposal no root calls proposed fails.
+    case.data["state"]["status"] = json!("open");
+    case.passes();
+    case.root_metadata()["gc.build.publish_reason"] = json!("merged");
+    case.fails("not proposed");
+}
+
+#[test]
+fn an_invalid_settings_file_fails_the_proposed_case() {
+    let case = Case::proposed();
+    for text in [
+        "[autonomy]\nmerge = \"always\"\n",
+        "[autonomy]\nmerg = \"factory\"\n",
+        "not toml",
+    ] {
+        case.settings(text);
+        case.fails(text);
+    }
+}

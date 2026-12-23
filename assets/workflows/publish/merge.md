@@ -1,4 +1,5 @@
-This is `publish` step `open-pr`, which merges the delivered feature. Read the
+This is `publish` step `open-pr`, which merges the delivered feature, or ends
+the build at its reviewed proposal where its owner merges. Read the
 helper root's `weforge.forge.propose.id`, `weforge.publish.tested_commit`,
 `weforge.publish.repository`, `weforge.publish.worktree`,
 `weforge.publish.caller_root`, `weforge.publish.part`, and
@@ -19,15 +20,21 @@ delivery worktree, which holds the exact final tree.
 
 ## Recover before considering a merge
 
-Read `weforge.forge.merge.attempted` on the helper root before doing any merge
+Where the helper root records `gc.build.publish_reason=proposed`, the build has
+already ended at its proposal: leave the helper root's records as they are, run
+no merge, and close this iteration with success. The exec check reads the
+proposal and the city's line itself.
+
+Otherwise read `weforge.forge.merge.attempted` on the helper root before doing any merge
 work. Once recorded, this marker is never cleared or reset. Its presence
 means a merge may already have run, including when no result was recorded.
 Read `weforge-forge state <id> --wait`, given at least 360 seconds as a
 command, before deciding whether another attempt is eligible:
 
-- If it confirms `merged`, a nonempty `merged_commit` and the tested proposal
-  head, use that confirmed merge in the success path below. A merged
-  proposal's `ci` is not read.
+- If it confirms `merged` with a nonempty `merged_commit`, use that confirmed
+  merge in the success path below. Neither its head nor its `ci` is read: the
+  forge says whether a proposal merged, and an owner may merge it by hand, at
+  any head, in any city.
 - An open proposal whose current revision's head is
   `weforge.publish.tested_commit` may be merged once more only when the helper
   root's `weforge.publish.resumed_at` is newer than
@@ -35,16 +42,17 @@ command, before deciding whether another attempt is eligible:
   checks, review and CI conditions below. A missing or invalid timestamp
   does not authorize a retry. Record the new attempt's time before merging:
   one attempt per resume replaces one attempt ever.
-- A head that is not the tested commit is a park. Every other state, including
+- An open proposal whose head is not the tested commit is a park. Every other
+  state, including
   a state error, an archived proposal, missing evidence, no newer resume, or
   pending/failed CI, uses the park handler below. Keep every earlier refusal
   and attempt record. Do not retry within the same resume, even when the
   earlier session might have died before executing the merge.
 
 If no attempt marker is present, read `weforge-forge state <id> --wait`, given
-at least 360 seconds as a command. If it confirms `merged`, a nonempty
-`merged_commit` and the tested proposal head, go directly to the success path
-without another merge; a merged proposal's `ci` is not read. Otherwise confirm
+at least 360 seconds as a command. If it confirms `merged` with a nonempty
+`merged_commit`, go directly to the success path without another merge; neither
+the merged proposal's head nor its `ci` is read. Otherwise confirm
 that the proposal still names the tested head and CI is `pass` or `none`.
 Missing proposal evidence, changed content, a mismatched head, pending or
 failed CI, or a state error goes to the park handler.
@@ -76,13 +84,10 @@ exit status:
   `weforge.forge.merge.refused=<reason>`, and use the park handler.
   `ci-pending`, `ci-failed`, `head-moved` and `blocked` are refusals as any
   other; record the `message` that comes with `blocked` beside it.
-- A refusal `operator-merge` says that the city does not let the factory merge:
-  the build stops at its reviewed proposal. It takes the park handler as every
-  refusal does, and keeps `weforge.forge.merge.refused=operator-merge` on the
-  helper root. Its mail's subject says that the proposal of `<slug>` waits for
-  the operator's merge, with the proposal in the body. After the operator's
-  merge, a resume finds the merged proposal through the recovery path above, as
-  for any merge.
+- A refusal `operator-merge` is the one refusal that does not park. It says that
+  the city does not let the factory merge, so the reviewed proposal waits for
+  its owner, and waiting is not a failure. Take [End the build at its
+  proposal](#end-the-build-at-its-proposal).
 - On exit 1, any other nonzero exit, invalid output, or a missing
   `merged_commit`, record the error and use the park handler.
   This includes a merge the forge could not confirm.
@@ -91,6 +96,24 @@ exit status:
   longer read. A state error or any unconfirmed result uses the park handler.
   Do not run the merge again to obtain confirmation. Record the result's
   `announced` as `weforge.forge.merge.announced`.
+
+## End the build at its proposal
+
+In one `gc bd update` of the helper workflow root, so that no reader finds half
+of it, record `weforge.forge.merge.refused=operator-merge`,
+`gc.build.publish_status=published`, `gc.build.publish_action=push_pr`,
+`gc.build.publish_reason=proposed`,
+`gc.build.publish_recorded_at=<UTC timestamp>` and
+`gc.build.publish_artifact_path=<publish result artifact path>`, and record the
+same on the iteration. Write the publish result under the workflow artifact
+root, including the proposal, the tested commit, the check evidence and that
+the proposal waits for the operator's merge, for the waiting build pointer.
+
+Then close this iteration with success. Set no step `blocked`, count no park and
+send no mail: the wake reports a waiting proposal once, from the root that
+closes. The exec check passes this end only where the city's `weforge.toml`
+sets no `merge = "factory"`, the proposal reads open at the tested commit with
+`ci` `pass` or `none`, and a review that counts accepts that commit.
 
 ## Every terminal failure parks and notifies once
 
@@ -158,7 +181,8 @@ input convoy here.
 
 Close this iteration with success only after recording the evidence. The exec
 check `assets/scripts/checks/merged.sh` independently reads the helper root and
-requires a recorded proposal and tested commit, and reads the proposal merged
-with a nonempty merged commit, whatever head it merged at. Its
+requires a recorded proposal and tested commit, and either the proposal merged
+with a nonempty merged commit, whatever head it merged at, or the end at
+`proposed` as above. Its
 `max_attempts = 1` makes a failed gate terminal; an agent's claimed success alone
 cannot close the step as passing.

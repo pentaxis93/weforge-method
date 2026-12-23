@@ -1,6 +1,8 @@
-//! Read-only publish gate: the proposal the workflow root records is merged,
-//! as the forge says, whatever head it merged at and whatever its checks did.
-//! The module also says whether a commit is proven merged.
+//! Read-only publish gate. It passes in two cases and no other: the proposal
+//! the workflow root records is merged, as the forge says, whatever head it
+//! merged at and whatever its checks did; or the build ended at its proposal,
+//! which waits for its owner. The module also says whether a commit is proven
+//! merged.
 //!
 //! The dispatcher supplies the iteration (`GC_BEAD_ID`), not the root. The forge
 //! is `WEFORGE_FORGE_CMD`, one executable path and never a shell command string,
@@ -12,7 +14,7 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
-use crate::process;
+use crate::{process, settings};
 
 const DEFAULT_FORGE: &str = "weforge-forge";
 
@@ -130,8 +132,57 @@ pub fn proven(env: &Env, repo: &Path, merged: &Merged, default_head: &str, commi
     holds(env, repo, &merged.head, commit) || holds(env, repo, default_head, commit)
 }
 
+/// Why the gate passed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Passed {
+    /// The forge says the proposal merged.
+    Merged,
+    /// The build ended at its reviewed proposal, which waits for its owner.
+    Proposed,
+}
+
+/// Whether an open proposal is one the build may end at. A wait begins only on
+/// a proposal the factory would itself have merged, in a city whose owner
+/// merges, so that no session closes the step where the factory merges or at a
+/// proposal nobody reviewed. The city's line is read as `weforge-forge merge`
+/// reads it: from the city `GC_CITY` names, by the settings' own loader.
+fn waits_for_owner(
+    env: &Env,
+    state: &Value,
+    tested: &str,
+    reviews: impl FnOnce() -> Result<Value, String>,
+) -> Result<(), String> {
+    let city = env
+        .get(OsStr::new("GC_CITY"))
+        .filter(|city| !city.is_empty())
+        .ok_or("there is no city to read the merge line of: GC_CITY is not set")?;
+    let city = settings::load(Path::new(city))
+        .map_err(|error| format!("the city's settings file is invalid: {error}"))?;
+    if city.autonomy.merge {
+        return Err("the city's factory merges, so no proposal waits for an owner".into());
+    }
+    let text = |key: &str| state.get(key).and_then(Value::as_str);
+    if text("status") != Some("open") || text("head") != Some(tested) {
+        return Err("the proposal is not open at the tested commit".into());
+    }
+    if !matches!(text("ci"), Some("pass" | "none")) {
+        return Err("the proposal's checks have not passed".into());
+    }
+    let accepted = reviews()?["reviews"]
+        .as_array()
+        .ok_or("the forge gave no list of reviews")?
+        .iter()
+        .any(|review| {
+            review["counts"] == true && review["verdict"] == "accept" && review["head"] == tested
+        });
+    if !accepted {
+        return Err("no review that counts accepts the tested commit".into());
+    }
+    Ok(())
+}
+
 /// Check the gate for the bead `GC_BEAD_ID` names; `Err` carries the message.
-pub fn check(env: &Env) -> Result<(), String> {
+pub fn check(env: &Env) -> Result<Passed, String> {
     let bead_id = env
         .get(OsStr::new("GC_BEAD_ID"))
         .map(|id| id.to_string_lossy().into_owned())
@@ -158,7 +209,9 @@ pub fn check(env: &Env) -> Result<(), String> {
         .ok_or("workflow root has no recorded proposal")?
         .to_string();
     // The publish records the tested commit; a root without one is no publish's.
-    nonempty(&root, "weforge.publish.tested_commit").ok_or("workflow root has no tested commit")?;
+    let tested = nonempty(&root, "weforge.publish.tested_commit")
+        .ok_or("workflow root has no tested commit")?
+        .to_string();
     // Read the forge from the repository the merge step uses; gc runs this
     // check in the rig's checkout, which is the default.
     let repository = match root.get("weforge.publish.repository") {
@@ -175,10 +228,16 @@ pub fn check(env: &Env) -> Result<(), String> {
     if !state.is_object() {
         return Err("forge state must be an object".into());
     }
-    if merged(&state).is_none() {
+    if merged(&state).is_some() {
+        return Ok(Passed::Merged);
+    }
+    if nonempty(&root, "gc.build.publish_reason") != Some("proposed") {
         return Err("proposal is not merged, or the forge names no merge commit".into());
     }
-    Ok(())
+    waits_for_owner(env, &state, &tested, || {
+        read_json(env, &forge, &["--repo", &repository, "reviews", &proposal])
+    })?;
+    Ok(Passed::Proposed)
 }
 
 #[cfg(test)]

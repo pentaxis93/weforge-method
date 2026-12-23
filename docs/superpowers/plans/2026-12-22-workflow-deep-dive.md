@@ -300,6 +300,11 @@ scope could not be read.
   is left. The close of the build's phase is the Mayor's word that its parts
   are done, so a part closed without a merge holds nothing back.
 
+Outside a merged part, a deploy is also held while its epic is not open or in
+progress, or waits for anything but the change's own deploy tasks. An epic may
+wait for a deploy to close, and that wait holds no deploy. A deploy task with
+no parent in the city's scope is of no change: it is offered when it is free.
+
 A deploy is offered as soon as this holds. The Mayor often batches deliveries,
 and placing one means recording the delivery it rides, with an edge, `wait
 --for`, or a due date. It then waits, and no figure for how long a batch may
@@ -332,11 +337,12 @@ head of its change's class.
 A **next step** is a part or a deploy task of a change that is not early, or
 the first phase not closed where the change is early or has no part, that is
 not a piece and waits on no other open bead of its own change. It **waits
-outside** where it, its epic, or the build's phase waits for an owner, a date,
-a bead that is not the change's own, or an entry not yet read; where all its
-free-standing tasks do; or where its rig is busy. Where no phase is left, the
-next steps are the loose beads with a due date. So a date on a late step hides
-nothing: the step that must move first is judged by itself.
+outside** where it, its epic, or, once the change is not early, the build's
+phase waits for an owner, a date, a bead that is not the change's own, or an
+entry not yet read; where all its free-standing tasks do; or where its rig is
+busy. Where no phase is left, the next steps are the loose beads with a due
+date. So a date on a late step hides nothing: the step that must move first is
+judged by itself.
 
 **The findings.**
 
@@ -348,7 +354,7 @@ nothing: the step that must move first is judged by itself.
 | `wait-broken` | an entry of any bead of the change is broken | always |
 | `unreadable` | a scope that holds beads of the change could not be read | always |
 | `no-part` | the build's phase is in progress and no part is left | where the change is stranded |
-| `phases-closed` | no phase is left | where the change is stranded |
+| `phases-closed` | no phase is left and no deploy task is open | where the change is stranded |
 | `deferred` | the epic is deferred with no defer date | where the change is stranded |
 | `idle` | anything else | where the change is stranded |
 

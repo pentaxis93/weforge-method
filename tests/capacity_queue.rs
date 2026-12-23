@@ -1220,6 +1220,9 @@ fn a_deploy_task_waits_for_what_it_delivers() {
         b.meta("weforge.close.merged_commit", "0123abc")
     });
     assert_eq!(deploys(&met), ["deploy s 2"]);
+    // The epic may wait for the deploy to close; that holds no deploy.
+    let gated = alter(&met, "c-s", |b| b.blocks("c-d"));
+    assert_eq!(deploys(&gated), ["deploy s 2"]);
 
     // In no part: every part, after the build's phase.
     let loose = World::new(change("s"))
@@ -1617,6 +1620,9 @@ fn a_deploy_task_filed_on_its_own_is_offered() {
     let world = phases("closed", "closed", "closed").with([own]);
     assert_eq!(pieces(&world), ["deploy - -"]);
     assert_eq!(world.queue().pieces[0].beads, ["c-deploy"]);
+    // Its one label is no change's slug.
+    let lone = phases("closed", "closed", "closed").with([bead("c-deploy").label("deploy")]);
+    assert_eq!(pieces(&lone), ["deploy - -"]);
     for held in [
         alter(&world, "c-deploy", |b| b.set("due_at", AHEAD)),
         alter(&world, "c-deploy", |b| b.assignee("x")),
@@ -1633,6 +1639,16 @@ fn a_loose_deploy_waits_with_its_change_and_a_stuck_one_is_not_told_to_close() {
     assert_eq!(pieces(&world), ["deploy s -"]);
     let deferred = alter(&world, "c-s", |b| b.status("deferred"));
     assert_eq!(pieces(&deferred), Vec::<String>::new());
+    // An epic that waits for its own deploys to close holds none of them.
+    let gated = alter(&world, "c-s", |b| b.blocks("c-d"));
+    assert_eq!(pieces(&gated), ["deploy s -"]);
+    let two = gated.with([bead("c-d2").parent("c-s").label("deploy")]);
+    let both = alter(&two, "c-s", |b| b.blocks("c-d2"));
+    assert_eq!(both.queue().pieces.len(), 2);
+    // A wait on anything else still does.
+    let other = both.with([bead("c-other")]);
+    let held = alter(&other, "c-s", |b| b.blocks("c-other"));
+    assert_eq!(pieces(&held), Vec::<String>::new());
 
     let stuck = alter(&world, "c-d", |b| b.status("blocked"));
     assert_eq!(stand(&stuck), (State::Stranded, vec!["idle"]));
@@ -1908,7 +1924,12 @@ fn a_wait_hides_only_what_it_holds() {
     // The first step waits on another change's bead.
     let outside = alter(&chained.with([other]), "c-s-plan", |b| b.blocks("c-other"));
     assert_eq!(stand(&outside), (State::Waits, vec![]));
-    // One step has a date and another waits for nothing.
+    // The last step has a date and the first waits for nothing.
+    let late = alter(&phases("closed", "in_progress", "open"), "c-s-build", |b| {
+        b.set("due_at", AHEAD)
+    });
+    assert_eq!(stand(&late), (State::Stranded, vec!["idle"]));
+    // Of two deploys, one has a date and the other waits for nothing.
     let late = phases("closed", "closed", "closed").with([
         bead("c-d1").parent("c-s").label("deploy").status("blocked"),
         bead("c-d2")

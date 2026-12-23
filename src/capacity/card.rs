@@ -931,7 +931,13 @@ fn by(card: &Card, piece: &Piece) -> Vec<String> {
             "for a part with no merge on record, find what became of its work first".into(),
         ],
         Kind::Deploy => vec![
-            find(city, piece, &[slug, Some("deploy".to_owned())]),
+            // One filed on its own has no slug and is found by its title: its
+            // label also lists the deploys that wait.
+            if slug.is_some() {
+                find(city, piece, &[slug, Some("deploy".to_owned())])
+            } else {
+                find(city, piece, &[])
+            },
             "then place it with the next delivery".into(),
         ],
         Kind::Wake => vec![format!(

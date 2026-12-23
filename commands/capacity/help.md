@@ -62,11 +62,14 @@ A piece is one start, or one act of the Mayor's:
 | `hand-part` | the same for a part no convoy tracks, which a hand builds |
 | `phase` | the build's phase is free and no part is left or made yet |
 | `settle` | a part's work is merged or its tasks are all closed, or a plan's merge has been read |
-| `deploy` | a deploy task is free and what it delivers has merged, or one filed on its own in the city's scope waits for nothing |
+| `deploy` | a deploy task is free and what it delivers has merged, or one filed on its own in the city's scope is free |
 | `wake` | every wait is met that a suspended hand names on the beads it has taken up |
 | `fixes` | accepted findings wait and no fix batch is open |
 
 A bead is free when it is `open`, has no assignee, and waits for nothing.
+A change's deploy that is not in a merged part also waits while its epic is
+not `open` or `in_progress`, or waits for anything but the change's own deploy
+tasks.
 `build` names the plan and, in a city whose table names kinds, the part, which
 the command before it prints. The order is by class, then changes in motion
 before queued ones, then priority, then the time ready. The classes are the
@@ -96,7 +99,7 @@ The findings and their remedies:
 | `wait-broken` | a wait names a bead that closed unmerged, or that no scope holds | name the right bead, or decide what follows |
 | `unreadable` | a scope that may hold beads of the change was not read | read the scope the card names |
 | `no-part` | the build's phase is in progress and no part of it is | close the phase on its merges, or make the parts the plan names |
-| `phases-closed` | every phase is closed and no dated check is open | close the epic on its evidence, or file the follow-up with its date |
+| `phases-closed` | every phase is closed, and no deploy task or dated check is open | close the epic on its evidence, or file the follow-up with its date |
 | `deferred` | the epic is deferred with no date | give it a date, or a wait |
 | `idle` | nothing of the change is worked, ready, or waiting | start its next piece, or record what it waits for |
 

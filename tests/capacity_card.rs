@@ -2328,6 +2328,26 @@ fn the_first_piece_comes_with_the_command_that_finds_it() {
         json!({"parent": "city-zz0", "labels": ["deploy"]}),
     ));
     check(&task, &[], "deploy", city.list("", " --label deploy"));
+    // One filed on its own is found by its title, since its label also lists
+    // the deploys that wait.
+    let filed = [
+        row(
+            "city-zz5",
+            "Deliver the pins",
+            json!({"labels": ["deploy"]}),
+        ),
+        row(
+            "city-zz6",
+            "Deliver the rest",
+            json!({"labels": ["deploy"], "due_at": "2099-01-01T00:00:00Z"}),
+        ),
+    ];
+    check(
+        &filed,
+        &[],
+        "deploy",
+        city.list("", " --title 'Deliver the pins'"),
+    );
     check(
         &[],
         &[row(

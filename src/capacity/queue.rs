@@ -631,9 +631,15 @@ impl<'a> Rows<'a> {
             pieces.push(self.piece(view, kind, bead, rig, part));
         };
         let own = view.own();
-        let epic_waits_for_nothing =
-            matches!(view.epic["status"].as_str(), Some("open" | "in_progress"))
-                && self.waits(view.epic).is_empty();
+        let epic_open = matches!(view.epic["status"].as_str(), Some("open" | "in_progress"));
+        let epic_waits = self.waits(view.epic);
+        let epic_waits_for_nothing = epic_open && epic_waits.is_empty();
+        // An epic may wait for its deploys to close, which holds none of them.
+        let epic_allows_deploys = epic_open
+            && epic_waits.iter().all(|wait| {
+                matches!(wait, Wait::Edge(on) | Wait::Entry(on)
+                    if view.beads.deploys.iter().any(|d| text(d, "id") == Some(on.as_str())))
+            });
         let build = view.open_phase(Stage::Build);
         let build_allows = build.is_none_or(|phase| {
             matches!(phase.bead["status"].as_str(), Some("open" | "in_progress"))
@@ -740,7 +746,7 @@ impl<'a> Rows<'a> {
                         // A delivery's part begins with its deploy task, and
                         // delivers what its order names.
                         self.follows_a_sibling(deploy) == Some(false)
-                            && epic_waits_for_nothing
+                            && epic_allows_deploys
                             && !early
                             && matches!(wait::waits_for(part.bead), Ok(Some(order)) if !order.is_empty())
                             && self.free(part.bead)
@@ -749,7 +755,7 @@ impl<'a> Rows<'a> {
                 None => {
                     !early
                         && build.is_none()
-                        && epic_waits_for_nothing
+                        && epic_allows_deploys
                         && all_read
                         && view
                             .beads
@@ -902,7 +908,10 @@ impl<'a> Rows<'a> {
                 && bead["issue_type"] != "epic"
                 && self.free(bead)
             {
-                pieces.push(self.loose_piece(Kind::Deploy, bead));
+                let mut piece = self.loose_piece(Kind::Deploy, bead);
+                // None of its labels names its one change.
+                piece.slug = None;
+                pieces.push(piece);
             }
         }
     }
@@ -1434,7 +1443,10 @@ impl<'a> Rows<'a> {
         let own = view.own();
         let early = view.early();
         let build = view.open_phase(Stage::Build);
-        let shared: Vec<Wait> = [Some(view.epic), build.map(|phase| phase.bead)]
+        // Until the plan is approved the build is a later step, so what it
+        // waits for is not the change's wait.
+        let built = build.filter(|_| !early).map(|phase| phase.bead);
+        let shared: Vec<Wait> = [Some(view.epic), built]
             .into_iter()
             .flatten()
             .flat_map(|bead| self.waits(bead))

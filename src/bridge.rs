@@ -21,8 +21,10 @@
 //! push is then refused as `target-moved`. The bridge records what each
 //! accepted push published, and on such a refusal mirrors the hub: it asks the
 //! scope's Dolt server whether the newly pushed history holds what it last
-//! published, then replaces the forge's ref under a lease on that commit. A
-//! refusal it cannot resolve fails the scope and mails the Mayor once.
+//! published, then replaces the forge's ref under a lease on that commit. On
+//! Radicle the forge reads the ref and replaces it in two steps, so the bridge
+//! must be the ref's one writer; its lock holds that on one host. A refusal it
+//! cannot resolve fails the scope and mails the Mayor once.
 //!
 //! Any other failure of a scope is printed, and the bridge fingerprints it and
 //! keeps the fingerprint in the scope's record with the count of runs that
@@ -193,7 +195,7 @@ fn exec(
     }
     let output = process::run(OsStr::new(&command[0]), &args, root, &child_env, allowed)?;
     if streams != Streams::Captured {
-        eprint!("{}", output.stderr);
+        eprint!("{}", redact(&output.stderr));
     }
     flush();
     Ok(output)
@@ -321,7 +323,7 @@ fn commit_configuration(env: &Env, root: &Path) -> Result<()> {
         .into());
     }
     if !committed.stdout.is_empty() {
-        print!("{}", committed.stdout);
+        print!("{}", redact(&committed.stdout));
         flush();
     }
     Ok(())
@@ -880,8 +882,8 @@ impl<'a> Publication<'a> {
             &any_status(),
             Streams::Captured,
         )?;
-        print!("{}", pushed.stdout);
-        eprint!("{}", pushed.stderr);
+        print!("{}", redact(&pushed.stdout));
+        eprint!("{}", redact(&pushed.stderr));
         flush();
         match pushed.status {
             OK => Ok(Pushed::Accepted),

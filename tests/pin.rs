@@ -245,10 +245,12 @@ impl Fixture {
         self.gc_in(&city, args, stdout, code);
     }
 
-    /// `weforge-forge merge <proposal>` in `repo`, naming the city.
-    fn forge_merge(&mut self, repo: &Path, proposal: &str, stdout: &str) {
+    /// `weforge-forge merge <proposal>` in `repo`, naming the commit proposed
+    /// and the city.
+    fn forge_merge(&mut self, repo: &Path, proposal: &str, head: &str, answer: &Value, code: i64) {
         let city = self.city.display().to_string();
-        self.forge_at(repo, &["merge", proposal, "--city", &city], stdout, 0);
+        let args = ["merge", proposal, "--head", head, "--city", &city];
+        self.forge_at(repo, &args, &answer.to_string(), code);
     }
 
     fn forge_at(&mut self, repo: &Path, rest: &[&str], stdout: &str, code: i64) {
@@ -443,7 +445,9 @@ impl Fixture {
         self.forge_merge(
             &copy,
             proposal,
-            &json!({"merged_commit": commit}).to_string(),
+            commit,
+            &json!({"merged_commit": commit}),
+            0,
         );
         self.gc(&["import", "install"], "", 0);
     }
@@ -1426,7 +1430,7 @@ fn an_unfinished_move_is_resumed_and_never_proposed_twice() {
     let commit = merged_move(&f);
     write_progress(&f, "proposed", "", &commit);
     let city = f.city.clone();
-    f.forge_merge(&city, "p1", &json!({"merged_commit": commit}).to_string());
+    f.forge_merge(&city, "p1", &commit, &json!({"merged_commit": commit}), 0);
     f.gc(&["import", "install"], "", 0);
     f.tasks(json!([]));
 
@@ -1470,7 +1474,7 @@ fn a_move_finished_by_resuming_runs_policy_apply_after_the_install() {
     let commit = merged_move(&f);
     write_progress(&f, "proposed", "", &commit);
     let city = f.city.clone();
-    f.forge_merge(&city, "p1", &json!({"merged_commit": commit}).to_string());
+    f.forge_merge(&city, "p1", &commit, &json!({"merged_commit": commit}), 0);
     f.gc(&["import", "install"], "", 0);
     f.tasks(json!([]));
 
@@ -1815,7 +1819,7 @@ fn a_resumed_move_names_its_city_to_the_merge() {
     let commit = merged_move(&f);
     write_progress(&f, "proposed", "", &commit);
     let city = f.city.clone();
-    f.forge_merge(&city, "p1", &json!({"merged_commit": commit}).to_string());
+    f.forge_merge(&city, "p1", &commit, &json!({"merged_commit": commit}), 0);
     f.gc(&["import", "install"], "", 0);
     f.tasks(json!([]));
     let output = f.run(&[]);
@@ -1845,16 +1849,12 @@ fn city_default(f: &mut Fixture, head: &str) {
     f.forge_at(&city, &["default-branch"], &answer, 0);
 }
 
-/// `merge p1` in the city refused as `reason`.
+/// `merge p1` in the city, at the recorded commit, refused as `reason`.
 fn refuses_merge(f: &mut Fixture, reason: &str) {
-    let city = f.city.clone();
-    let city_arg = city.display().to_string();
-    f.forge_at(
-        &city,
-        &["merge", "p1", "--city", &city_arg],
-        &json!({"refused": reason}).to_string(),
-        3,
-    );
+    let recorded = fs::read_to_string(f.progress_file()).unwrap();
+    let recorded: Value = serde_json::from_str(&recorded).unwrap();
+    let (city, head) = (f.city.clone(), recorded["city_commit"].as_str().unwrap());
+    f.forge_merge(&city, "p1", head, &json!({"refused": reason}), 3);
 }
 
 fn proposal_state(f: &mut Fixture, status: &str, head: &str, merged: Option<&str>) {
@@ -2054,23 +2054,15 @@ fn a_proposal_revised_by_another_is_left_as_it_is() {
 }
 
 #[test]
-fn another_s_revision_that_cannot_be_merged_on_a_moved_target_is_left() {
+fn another_s_revision_is_neither_merged_nor_deleted() {
     let mut f = Fixture::with(BASE, DOCS, DOCS);
     let proposed = merged_move(&f);
     write_progress(&f, "proposed", "", &proposed);
     let moved = main_moves(&mut f, "other.txt", "another change");
-    // The checkout lacks their commit, so git fails the push with no refusal.
-    let city = f.city.clone();
-    let city_arg = city.display().to_string();
-    f.forge_at(
-        &city,
-        &["merge", "p1", "--city", &city_arg],
-        r#"{"error": "src refspec does not match any"}"#,
-        1,
-    );
+    refuses_merge(&mut f, "head-moved");
     proposal_state(&mut f, "open", &"a".repeat(40), None);
     city_default(&mut f, &moved);
-    holds(&mut f, "target-moved");
+    holds(&mut f, "head-moved");
     let task = f.task("t1", "merge-refused", &f.head.clone());
     f.tasks(json!([task]));
 
@@ -2182,13 +2174,7 @@ fn a_proposal_that_waits_for_the_operator_or_failed_to_merge_is_kept() {
         let proposed = merged_move(&f);
         write_progress(&f, "proposed", "", &proposed);
         let city = f.city.clone();
-        let city_arg = city.display().to_string();
-        f.forge_at(
-            &city,
-            &["merge", "p1", "--city", &city_arg],
-            &answer.to_string(),
-            code,
-        );
+        f.forge_merge(&city, "p1", &proposed, &answer, code);
         proposal_state(&mut f, "open", &proposed, None);
         let base = f.city_head.clone();
         city_default(&mut f, &base);

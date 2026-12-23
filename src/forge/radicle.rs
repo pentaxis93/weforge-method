@@ -1248,7 +1248,8 @@ impl Radicle {
     /// Push `r` to the forge. With a lease, replace it even when the push is not
     /// a fast-forward, but only while the forge's storage still holds the leased
     /// commit: Radicle's remote helper does not list such refs, so git's own
-    /// lease cannot see them.
+    /// lease cannot see them. The read and the push are two steps, and a push
+    /// made between them is lost: such a ref has one writer.
     fn push_ref(&self, r: &str, lease: Option<&str>) -> Result<Value> {
         check_ref(r)?;
         let Some(lease) = lease else {

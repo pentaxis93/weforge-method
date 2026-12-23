@@ -767,7 +767,7 @@ fn resume(ctx: &Ctx, mut progress: Progress) -> Result<(), Stop> {
         }
     }
     if progress.step == "proposed" {
-        progress.merged_commit = match merge(ctx, &progress.proposal) {
+        progress.merged_commit = match merge(ctx, &progress) {
             Ok(commit) => commit,
             Err(unmerged) => match settle(ctx, &progress, unmerged.refused.as_deref())? {
                 Settled::Merged(commit) => commit,
@@ -801,14 +801,24 @@ struct Unmerged {
     error: Stop,
 }
 
-/// Merge the recorded proposal and read the merged commit.
-fn merge(ctx: &Ctx, proposal: &str) -> Result<String, Unmerged> {
+/// Merge the recorded proposal, at the commit this program proposed and no
+/// other, and read the merged commit.
+fn merge(ctx: &Ctx, progress: &Progress) -> Result<String, Unmerged> {
     let failed = |error| Unmerged {
         refused: None,
         error,
     };
     // A run by hand may have no `GC_CITY`, so the merge is told its city.
-    let args = argv!["--repo", &ctx.city, "merge", proposal, "--city", &ctx.city];
+    let args = argv![
+        "--repo",
+        &ctx.city,
+        "merge",
+        &progress.proposal,
+        "--head",
+        &progress.city_commit,
+        "--city",
+        &ctx.city
+    ];
     // Exit 3 is the forge's refusal, with its reason.
     let output = call(ctx.env, &ctx.city, "weforge-forge", &args, &[3]).map_err(failed)?;
     let answer: Value = serde_json::from_str(&output.stdout)
@@ -884,8 +894,6 @@ fn settle(ctx: &Ctx, progress: &Progress, refused: Option<&str>) -> Result<Settl
         // Refusals that say not yet: the operator's merge, checks still running.
         Some("operator-merge" | "ci-pending") => Ok(Settled::Kept),
         Some(reason) => held(reason),
-        // Another's head that the checkout lacks fails in git, unrefused.
-        None if moved => held("target-moved"),
         None => Ok(Settled::Kept),
     }
 }
@@ -1295,6 +1303,8 @@ fn in_copy(
     let merge = [
         OsStr::new("merge"),
         OsStr::new(&proposal),
+        OsStr::new("--head"),
+        OsStr::new(&commit),
         OsStr::new("--city"),
         ctx.city.as_os_str(),
     ];

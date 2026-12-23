@@ -1740,6 +1740,10 @@ fn a_urls_userinfo_never_reaches_the_record_the_declaration_or_the_mail() {
         every_run.push_str(&ran.report());
         every_run.push_str(&fs::read_to_string(&b.outcome).unwrap());
     }
+    // The forge's own output is printed too.
+    let ran = b.pushing().with_forge(&[], forge_error(message));
+    assert!(ran.stdout.contains("https://forge.example/x.git/"));
+    every_run.push_str(&ran.report());
     let record = fs::read_to_string(Bridge::record_file(&b.city)).unwrap();
     let mails = serde_json::to_string(&b.mails()).unwrap();
     assert_eq!(b.mails().len(), 1);

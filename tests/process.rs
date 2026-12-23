@@ -144,11 +144,15 @@ fn bd_is_run_with_its_metrics_off_unless_the_environment_says_otherwise() {
 
 /// The program stops the one that waits for it, ends after its own time and
 /// only then lets the waiting go on, as a waiter that is late by itself would
-/// find it: an exit of 0, seen too late, is no pass.
+/// find it: an exit of 0, seen too late, is no pass. What lets it go on waits
+/// until the program has exited, so that the waiter never finds it running.
 #[test]
 fn a_silent_program_that_ends_after_its_time_is_a_failure_however_late_it_is_seen() {
     let env: HashMap<OsString, OsString> = std::env::vars_os().collect();
-    let script = "kill -STOP $PPID; sleep 0.2; (sleep 0.1; kill -CONT $PPID) & exit 0";
+    // The program is a zombie once it has exited, its waiter being stopped.
+    let script = "kill -STOP $PPID; sleep 0.2; \
+        (while read -r _ _ state _ </proc/$$/stat && [ \"$state\" != Z ]; do sleep 0.01; done; \
+        kill -CONT $PPID) & exit 0";
     let verdict = run_silent(
         OsStr::new("/bin/sh"),
         &["-c".into(), script.into()],

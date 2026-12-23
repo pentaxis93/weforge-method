@@ -25,6 +25,7 @@ use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs;
 use std::io::{self, BufRead, Read};
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -212,13 +213,15 @@ fn sha(value: &Value, part: &str) -> Result<String, String> {
     }
 }
 
+const NO_TAG: &str = "the sender pushes and deletes no tag";
+
 /// The ref a push or a deletion writes: a full name, and no tag's, since the
 /// check's design sends none.
 fn reference(value: &Value) -> Result<String, String> {
     let r = text(value, "the ref")?;
     check_ref(&r).map_err(|_| "the ref is not a ref's full name")?;
     if r.split('/').nth(1) == Some("tags") {
-        return Err("the sender pushes and deletes no tag".into());
+        return Err(NO_TAG.into());
     }
     Ok(r)
 }
@@ -497,6 +500,10 @@ impl Sender {
         update: [&str; 3],
         part: &str,
     ) -> Result<Option<Reply>, String> {
+        // Git takes a branch's full name for a tag GitHub advertises under it.
+        if mirror.held(&format!("refs/tags/{}", update[2]))? != ZEROS {
+            return Err(NO_TAG.into());
+        }
         let mut env = self.check_env(repository, id);
         for name in [
             "GIT_DIR",
@@ -620,8 +627,9 @@ impl Sender {
 /// A commit's name that stands for none, as git writes it to a hook.
 const ZEROS: &str = "0000000000000000000000000000000000000000";
 
-/// The sender's mirror of one repository, locked for as long as this lives,
-/// and the quarantine that holds what a push brought, which goes with it.
+/// The sender's mirror of one repository, locked for as long as this or a git
+/// it started lives, and the quarantine that holds what a push brought, which
+/// goes with it.
 struct Mirror {
     dir: PathBuf,
     quarantine: PathBuf,
@@ -630,7 +638,7 @@ struct Mirror {
     remote: HashMap<OsString, OsString>,
     /// The environment of every other git, without the token.
     local: HashMap<OsString, OsString>,
-    _lock: fs::File,
+    lock: fs::File,
 }
 
 impl Drop for Mirror {
@@ -669,7 +677,7 @@ impl Mirror {
             address: format!("https://github.com/{repository}.git"),
             remote,
             local,
-            _lock: lock,
+            lock,
         };
 
         made(&dir)?;
@@ -710,10 +718,28 @@ impl Mirror {
         Ok(mirror)
     }
 
+    /// Run `program`, which starts one git, with the descriptor of the
+    /// mirror's lock handed on to it. The lock then holds while that git or
+    /// anything it started lives, although the sender is gone, and no other
+    /// program the sender starts is given it.
+    fn locked<T>(&self, program: impl FnOnce() -> T) -> Result<T, String> {
+        let hand = |flags: libc::c_int| {
+            // SAFETY: fcntl(2) sets a flag of a descriptor that `lock` holds open.
+            match unsafe { libc::fcntl(self.lock.as_raw_fd(), libc::F_SETFD, flags) } {
+                -1 => Err("the mirror's lock could not be handed on".to_string()),
+                _ => Ok(()),
+            }
+        };
+        hand(0)?;
+        let ran = program();
+        hand(libc::FD_CLOEXEC)?;
+        Ok(ran)
+    }
+
     /// What a git command that stays in the mirror says, where it succeeds.
     fn git(&self, args: &[&str]) -> Result<String, String> {
         let owned: Vec<OsString> = args.iter().map(OsString::from).collect();
-        process::run(OsStr::new("git"), &owned, &self.dir, &self.local, &[])
+        self.locked(|| process::run(OsStr::new("git"), &owned, &self.dir, &self.local, &[]))?
             .map(|output| output.stdout.trim().to_string())
             .map_err(|_| format!("git {} failed on what was handed over", args[0]))
     }
@@ -728,14 +754,15 @@ impl Mirror {
             .map(OsString::from)
             .collect();
         let all: Vec<i32> = (1..=255).collect();
-        process::run(OsStr::new("git"), &owned, &self.dir, &self.remote, &all)
+        self.locked(|| process::run(OsStr::new("git"), &owned, &self.dir, &self.remote, &all))?
             .map_err(|_| "git could not run".into())
     }
 
     /// Take the pack that is left of `input` into the quarantine.
     fn take_pack(&self, input: &mut dyn BufRead) -> Result<(), String> {
         let args = ["index-pack", "--stdin", "--strict"].map(OsString::from);
-        match process::run_fed(OsStr::new("git"), &args, &self.dir, &self.local, input) {
+        let program = OsStr::new("git");
+        match self.locked(|| process::run_fed(program, &args, &self.dir, &self.local, input))? {
             Ok(true) => Ok(()),
             _ => Err("the pack could not be taken".into()),
         }
@@ -758,9 +785,10 @@ impl Mirror {
     }
 }
 
-/// Remove git's lock files under `dir`, which only a run that died in one of
-/// git's writes can have left: the caller holds the mirror's own lock. No
-/// ref's name ends so.
+/// Remove git's lock files under `dir`, which only a git that died in one of
+/// its writes can have left: the caller holds the mirror's own lock, which
+/// every git that writes there holds as long as it lives. No ref's name ends
+/// so.
 fn unlock(dir: &Path) -> io::Result<()> {
     for entry in fs::read_dir(dir)? {
         let entry = entry?;

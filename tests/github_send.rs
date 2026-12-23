@@ -911,12 +911,21 @@ if [ "$1" = -c ] && [ "$2" = "credential.helper=" ]; then
     set -- "$@" "$a"; i=$((i+1))
   done
 fi
+if [ "$1" = fetch ] && mv '{orphan}' '{orphan}.taken' 2>/dev/null; then
+  kill -KILL $PPID
+  : > "$GIT_DIR/orphan.lock"
+  sleep 3
+  if [ -e "$GIT_DIR/orphan.lock" ]; then echo kept; else echo removed; fi > '{orphan}.lock'
+  rm -f "$GIT_DIR/orphan.lock"
+  exit 0
+fi
 if [ -e '{unlisted}' ] && [ "$1 $2 $3" = "rev-list --objects --quiet" ]; then
   exit 128
 fi
 exec '{git}' "$@"
 "#,
                 unlisted = root.join("unlisted").display(),
+                orphan = root.join("orphan").display(),
                 options = OPTIONS.len(),
                 reached = reached.display(),
                 remote = remote.display(),
@@ -1434,6 +1443,63 @@ fn the_locks_a_killed_run_left_in_the_mirror_stop_no_later_push() {
     let sent = p.push("refs/heads/topic", &next, None);
     assert_eq!(status(&sent), 0, "{}", sent.answer);
     assert_eq!(p.at("refs/heads/topic"), next);
+}
+
+/// A git that writes the mirror may outlive the sender that started it. The
+/// next sender waits for it, and takes none of its lock files for a dead
+/// run's.
+#[test]
+fn a_git_that_outlives_its_sender_keeps_the_mirror_locked() {
+    let mut p = Pushes::new();
+    let new = p.commit("added", "added text");
+    assert_eq!(status(&p.push("refs/heads/topic", &new, None)), 0);
+    let orphan = p.s.h.root.path().canonicalize().unwrap().join("orphan");
+    fs::write(&orphan, "").unwrap();
+    let next = p.commit("next", "next");
+    let killed = p.push("refs/heads/topic", &next, None);
+    assert_eq!(killed.answer, "", "the sender was not killed");
+    let sent = p.push("refs/heads/topic", &next, None);
+    assert_eq!(status(&sent), 0, "{}", sent.answer);
+    // What the orphan saw of its lock file as it ended, which it wrote before
+    // the next sender could have the mirror.
+    let saw = fs::read_to_string(orphan.with_extension("lock")).unwrap_or_default();
+    assert_eq!(saw, "kept\n");
+}
+
+/// The mirror's lock is for the programs that write it: what a check leaves
+/// running holds no repository locked.
+#[test]
+fn the_check_is_not_handed_the_mirror_s_lock() {
+    let mut p = Pushes::new();
+    let new = p.commit("added", "added text");
+    let listed = p.s.asked.join("descriptors");
+    p.reads(&format!("ls -l /proc/$$/fd > '{}'", listed.display()));
+    assert_eq!(status(&p.push("refs/heads/topic", &new, None)), 0);
+    let listed = fs::read_to_string(listed).unwrap();
+    assert!(listed.contains("->"), "{listed}");
+    assert!(!listed.contains(&format!("{ID}.lock")), "{listed}");
+}
+
+/// Git takes a branch's full name for a tag GitHub advertises under it, where
+/// it holds one, so neither a push nor a deletion of that name is made.
+#[test]
+fn a_branch_name_github_advertises_as_a_tag_is_neither_pushed_nor_deleted() {
+    let mut p = Pushes::new();
+    let held = p.head();
+    let tag = "refs/tags/refs/heads/topic";
+    p.publish(tag);
+    let new = p.commit("added", "added text");
+    let answer = json!({"error": "the sender pushes and deletes no tag"});
+    for lease in [None, Some(held.as_str())] {
+        let sent = p.push("refs/heads/topic", &new, lease);
+        assert_eq!(sent.reply, answer, "{}", sent.answer);
+    }
+    let sent = p.delete("refs/heads/topic", &held);
+    assert_eq!(sent.reply, answer, "{}", sent.answer);
+    assert_eq!(p.at(tag), held);
+    assert_eq!(p.at("refs/heads/topic"), "");
+    assert!(p.s.askings().is_empty(), "the check was asked");
+    assert!(p.quarantines().is_empty(), "{:?}", p.quarantines());
 }
 
 #[test]

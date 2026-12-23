@@ -309,7 +309,10 @@ A machine that holds one has, beside the minter:
   call that writes goes to the socket.
 
 No tag is pushed or deleted there: the sender refuses a ref under `refs/tags/`,
-a lightweight tag's as an annotated one's, before it asks the check anything.
+a lightweight tag's as an annotated one's, and a ref `<r>` for which GitHub
+advertises `refs/tags/<r>`, such as `refs/tags/refs/heads/<branch>` beside a
+branch's name, which git would take for it. Either is refused before the check
+is asked anything.
 
 **Placing a check.** The hand that deploys the machine places it, through the
 deploy's own admin login; no session of a city can. The check is the executable

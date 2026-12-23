@@ -38,8 +38,10 @@ read, and every write goes to `weforge-github-send`, which runs as an account
 of its own, runs the project's check on exactly what it was handed, and sends
 that itself or nothing. A push is taken as a pack into quarantine, checked
 there and pushed from there. No tag is pushed or deleted, the design naming
-none. The calls are a closed table, and a verb that writes adds its row. What
-the check prints is never read. A machine without a sender behaves as before.
+none: the sender refuses a ref under `refs/tags/`, and a ref `<r>` for which
+GitHub advertises `refs/tags/<r>`, which git would take `<r>` for. The calls
+are a closed table, and a verb that writes adds its row. What the check prints
+is never read. A machine without a sender behaves as before.
 
 The contract between the pack and a machine's module:
 

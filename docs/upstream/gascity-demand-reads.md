@@ -20,9 +20,10 @@ was 39% of the tick, a mean of 19 s when rebuilt. Read at `main` `53a7596e`
 
 With the pack's build on a copy of the city's stores (2026-12-23), loading the
 demand snapshot took a mean of 9.2 and 6.4 s a tick in two runs without the
-pack's tick patches, and 2.9 and 2.8 s in two runs with them. The build timed
-kept every closed blocker's outcome, `blocked` among them. The host was busy
-with other work, and the figures do not isolate this patch.
+pack's tick patches, and 2.9 and 2.8 s in two runs with three of them: this one,
+order dispatch off the tick, and a batched retention delete since withdrawn. The
+build timed kept every closed blocker's outcome, `blocked` among them. The host
+was busy with other work, and the figures do not isolate this patch.
 
 ## Reproduction
 
@@ -57,8 +58,10 @@ each read and has to keep doing so from the goroutines.
 > `readyDemandSnapshotFingerprint` and `defaultScaleCheckCountsAndDemand` issue
 > one ready read per store, one after another, and each `BdStore.Ready` looks up
 > its closed blockers again. On a city with seven bd stores the demand snapshot
-> was 39% of the tick. The stores are independent, and a blocker closed a moment
-> ago with an outcome other than `blocked` does not need a second lookup within
-> one snapshot. We carry a patch against v1.5.1 that reads the stores
-> concurrently and shares a per-snapshot memo of those outcomes through
-> `ReadyQuery`; we can rebase it onto `main` if the shape suits you.
+> was 39% of the tick. A blocker closed a moment ago with an outcome other than
+> `blocked` does not need a second lookup within one snapshot. We carry a patch
+> against v1.5.1 that reads the stores concurrently and shares a per-snapshot
+> memo of those outcomes through `ReadyQuery`. Stores read at once are sampled
+> in no fixed order, so work moved between them during a load can be missed until
+> the next; we accept that. We can rebase the patch onto `main` if the shape
+> suits you.

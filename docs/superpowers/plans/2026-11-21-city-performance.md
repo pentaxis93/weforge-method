@@ -1244,6 +1244,12 @@ baseline.
 
 #### Task 3.2: the retention watchdog's deletes, batched
 
+Withdrawn from the release series on 2026-12-23, before it was delivered: with
+order dispatch off the tick the deletes no longer hold it, a review found the
+batch never ran behind the watchdog's store wrapper, and a delete cannot be
+undone. A batched delete is a later change of its own, with the full guard run
+on each ID before it is deleted. The text below is the plan as written.
+
 **Covers:** 2, 6
 
 **Files:**

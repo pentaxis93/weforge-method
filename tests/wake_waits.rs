@@ -40,6 +40,10 @@ case "$*" in
   *" list --all --has-metadata-key "*) cat '{dir}/list' ;;
   *" show wm-part --json") cat '{dir}/part' ;;
   *" show wm-second --json") cat '{dir}/part' ;;
+  *" update wm-part "*)
+    [ -f '{dir}/drop' ] && exit 0
+    [ -f '{dir}/refuse' ] && exit 1
+    for arg; do case "$arg" in weforge.wait.read=*) printf '%s' "${{arg#*=}}" >'{dir}/read' ;; esac; done ;;
   *" show wm-root --json") echo '[{{"id":"wm-root","metadata":{{"weforge.publish.slug":"a-feature"}}}}]' ;;
   "mail send "*) echo '{{"id":"notice","notified":true}}' ;;
   *) : ;;
@@ -51,6 +55,7 @@ esac
 case "$3" in
   state) [ -f '{dir}/state' ] || exit 1; cat '{dir}/state' ;;
   default-branch) cat '{dir}/owner' ;;
+  comments) [ -f '{dir}/comments' ] || exit 1; cat '{dir}/comments' ;;
 esac
 "#
         );
@@ -66,6 +71,7 @@ exit "$(cat '{dir}/status' 2>/dev/null || echo 0)"
         stand_in(&h.bin.join("weforge-close"), &close);
         let patrol = Self { h, city, d };
         patrol.owner("ok");
+        patrol.written(&[]);
         patrol
     }
 
@@ -95,7 +101,27 @@ exit "$(cat '{dir}/status' 2>/dev/null || echo 0)"
     }
 
     fn owner(&self, merge: &str) {
-        self.file("owner", json!({"owner": {"merge": merge}}).to_string());
+        self.file(
+            "owner",
+            json!({"owner": {"merge": merge, "word": "ok"}}).to_string(),
+        );
+    }
+
+    fn word(&self, word: &str) {
+        self.file(
+            "owner",
+            json!({"owner": {"merge": "ok", "word": word}}).to_string(),
+        );
+    }
+
+    /// What the forge gives of the proposal's comments and reviews.
+    fn written(&self, entries: &[Value]) {
+        self.file("comments", json!({"entries": entries}).to_string());
+    }
+
+    /// The entries the last write that reached the store recorded.
+    fn recorded(&self) -> String {
+        fs::read_to_string(self.d.join("read")).unwrap_or_default()
     }
 
     /// What the close leaves of the part, says and exits with.
@@ -511,5 +537,312 @@ fn with_the_line_set_while_a_proposal_waits_nothing_is_merged_and_the_part_close
     assert!(merged.iter().any(|call| call.starts_with("close ")));
     for call in waiting.iter().chain(&merged) {
         assert!(!call.starts_with("forge --repo /repo merge"), "{call}");
+    }
+}
+
+/// One entry as `comments` gives it, its text a mark that no mail may carry.
+fn entry(id: &str, factory: bool, counts: bool, owner: bool) -> Value {
+    json!({
+        "kind": "comment", "id": id, "author": "did:key:z6Mk", "at": AT, "version": AT,
+        "text": TEXT, "verdict": null, "path": null, "line": null,
+        "factory": factory, "counts": counts, "owner": owner,
+    })
+}
+
+fn owners(id: &str) -> Value {
+    entry(id, false, true, true)
+}
+
+const AT: &str = "2026-12-01T10:00:00.000Z";
+const TEXT: &str = "please-rename-the-flag";
+
+fn key(id: &str) -> String {
+    format!("comment:{id}@{AT}")
+}
+
+/// The keys the one `written` mail of a run names.
+fn written(calls: &[String]) -> String {
+    let mail = mailed(calls, "Written on a proposal");
+    assert!(!mail.contains(TEXT), "{mail}");
+    let (_, rest) = mail
+        .split_once("New: ")
+        .expect("the mail names its entries");
+    let (keys, _) = rest.split_once(" Read gc ").expect("how to read the line");
+    keys.to_string()
+}
+
+/// The dedup key of a mail.
+fn dedup(mail: &str) -> &str {
+    let (_, rest) = mail.split_once("--dedup ").expect("a dedup key");
+    rest.split_whitespace().next().unwrap()
+}
+
+/// A proposal open with `entries` written there, on a build's wait.
+fn open_with(entries: &[Value]) -> Patrol {
+    let p = Patrol::new();
+    p.built(&[]);
+    p.state("open");
+    p.written(entries);
+    p
+}
+
+#[test]
+fn an_owner_s_entry_mails_then_is_recorded() {
+    let p = open_with(&[owners("a")]);
+    let calls = p.run(0);
+    assert_eq!(written(&calls), key("a"));
+    assert!(mails(&calls)[0].contains("Its owner wrote there."));
+    let recorded = at(&calls, "--set-metadata weforge.wait.read=");
+    assert!(at(&calls, "mail send") < recorded, "{calls:?}");
+    assert_eq!(p.recorded(), key("a"));
+}
+
+#[test]
+fn a_delegate_s_entry_is_mailed() {
+    let p = open_with(&[entry("a", false, true, false)]);
+    let calls = p.run(0);
+    assert_eq!(written(&calls), key("a"));
+    assert!(mails(&calls)[0].contains("start no round at it"));
+}
+
+#[test]
+fn a_second_owner_device_not_a_delegate_is_mailed() {
+    let p = open_with(&[entry("a", false, false, true)]);
+    assert_eq!(written(&p.run(0)), key("a"));
+}
+
+#[test]
+fn a_stranger_s_entry_mails_no_one() {
+    let p = open_with(&[entry("a", false, false, false)]);
+    let calls = p.run(0);
+    assert!(
+        mails(&calls).is_empty() && writes(&calls).is_empty(),
+        "{calls:?}"
+    );
+}
+
+#[test]
+fn a_proposal_with_only_publish_s_review_wakes_no_one() {
+    let mut review = entry("r", true, true, false);
+    review["kind"] = json!("review");
+    review["verdict"] = json!("accept");
+    let p = open_with(&[review]);
+    let calls = p.run(0);
+    assert!(
+        mails(&calls).is_empty() && writes(&calls).is_empty(),
+        "{calls:?}"
+    );
+}
+
+#[test]
+fn a_reply_quoting_a_review_record_is_mailed() {
+    // Its author is not the factory's, whatever its text says.
+    let mut reply = owners("b");
+    reply["text"] = json!(format!(
+        "Review: accept, at {MERGE}, fingerprint sha256:{}.",
+        "0".repeat(64)
+    ));
+    let p = open_with(&[entry("a", true, true, false), reply]);
+    assert_eq!(written(&p.run(0)), key("b"));
+}
+
+#[test]
+fn an_entry_written_during_a_round_is_mailed_though_the_round_s_review_came_after() {
+    let mut review = entry("r", true, true, false);
+    review["kind"] = json!("review");
+    review["at"] = json!("2026-12-02T10:00:00.000Z");
+    review["version"] = review["at"].clone();
+    let p = Patrol::new();
+    p.built(&[("weforge.wait.read", &key("a"))]);
+    p.state("open");
+    p.written(&[owners("a"), owners("during"), review]);
+    assert_eq!(written(&p.run(0)), key("during"));
+}
+
+#[test]
+fn an_entry_the_mayor_answered_is_not_mailed() {
+    let p = Patrol::new();
+    p.built(&[("weforge.wait.read", &key("a"))]);
+    p.state("open");
+    p.written(&[owners("a")]);
+    let calls = p.run(0);
+    assert!(
+        mails(&calls).is_empty() && writes(&calls).is_empty(),
+        "{calls:?}"
+    );
+    // One answered between the listing and the read is left too.
+    p.built(&[]);
+    p.file(
+        "part",
+        json!([part("wm-part", "open", &[("weforge.wait.read", &key("a"))])]).to_string(),
+    );
+    assert!(mails(&p.run(0)).is_empty());
+}
+
+#[test]
+fn an_edited_entry_is_mailed_again() {
+    let edited = "2026-12-01T11:00:00.000Z";
+    for kind in ["comment", "review"] {
+        let mut entry = owners("a");
+        entry["kind"] = json!(kind);
+        entry["version"] = json!(edited);
+        let p = Patrol::new();
+        p.built(&[("weforge.wait.read", &format!("{kind}:a@{AT}"))]);
+        p.state("open");
+        p.written(&[entry]);
+        assert_eq!(written(&p.run(0)), format!("{kind}:a@{edited}"));
+        assert_eq!(p.recorded(), format!("{kind}:a@{AT} {kind}:a@{edited}"));
+    }
+}
+
+#[test]
+fn two_entries_in_one_second_are_both_mailed() {
+    let p = open_with(&[owners("a"), owners("b")]);
+    let both = format!("{} {}", key("a"), key("b"));
+    assert_eq!(written(&p.run(0)), both);
+    assert_eq!(p.recorded(), both);
+}
+
+#[test]
+fn a_burst_between_two_runs_mails_once() {
+    let p = open_with(&[owners("a")]);
+    p.run(0);
+    p.built(&[("weforge.wait.read", &p.recorded())]);
+    p.written(&[owners("a"), owners("b"), owners("c"), owners("d")]);
+    let calls = p.run(0);
+    assert_eq!(
+        written(&calls),
+        format!("{} {} {}", key("b"), key("c"), key("d"))
+    );
+    p.built(&[("weforge.wait.read", &p.recorded())]);
+    assert!(mails(&p.run(0)).is_empty());
+}
+
+#[test]
+fn a_run_cut_short_between_the_mail_and_the_record_mails_once_while_the_first_is_open() {
+    let p = open_with(&[owners("a")]);
+    // The write fails, as where the run ends before it is made.
+    p.file("refuse", "");
+    let first = p.run(1);
+    assert_eq!(p.recorded(), "");
+    let second = p.run(1);
+    // The same key, which the open mail folds.
+    assert_eq!(dedup(mails(&first)[0]), dedup(mails(&second)[0]));
+}
+
+#[test]
+fn a_lost_write_costs_no_entry() {
+    // The patrol's write after its mail is lost: the entry is mailed again,
+    // and with it what was written meanwhile.
+    let p = open_with(&[owners("a")]);
+    p.file("drop", "");
+    assert_eq!(written(&p.run(0)), key("a"));
+    assert_eq!(written(&p.run(0)), key("a"));
+    fs::remove_file(p.d.join("drop")).unwrap();
+    p.written(&[owners("a"), owners("b")]);
+    assert_eq!(written(&p.run(0)), format!("{} {}", key("a"), key("b")));
+    // The Mayor's write for `b` is lost, leaving the record as the patrol
+    // had it before: `b` is mailed again, and nothing goes unmailed.
+    p.built(&[("weforge.wait.read", &key("a"))]);
+    assert_eq!(written(&p.run(0)), key("b"));
+}
+
+#[test]
+fn an_owner_unnamed_reads_and_mails_and_says_so_once() {
+    let p = open_with(&[entry("a", false, true, false)]);
+    p.word("owner-unnamed");
+    let calls = p.run(0);
+    let sent = mails(&calls);
+    assert_eq!(sent.len(), 2, "{calls:?}");
+    assert!(sent[0].contains("-s Its owner's word is not read: a-feature"));
+    assert!(sent[1].contains("-s Written on a proposal: a-feature"));
+    at(
+        &calls,
+        "--set-metadata weforge.wait.reported=owner-unnamed@",
+    );
+    let held = reported("owner-unnamed");
+    p.built(&[
+        ("weforge.wait.reported", &held),
+        ("weforge.wait.read", &key("a")),
+    ]);
+    assert!(mails(&p.run(0)).is_empty());
+    p.word("ok");
+    at(&p.run(0), "--unset-metadata weforge.wait.reported");
+}
+
+#[test]
+fn a_list_with_the_factory_reads_no_comments_and_says_so_once() {
+    let p = open_with(&[owners("a")]);
+    p.word("owner-is-factory");
+    let calls = p.run(0);
+    mailed(&calls, "Its owner's word is not read");
+    assert!(!calls.iter().any(|call| call.contains(" comments ")));
+    let held = reported("owner-is-factory");
+    p.built(&[("weforge.wait.reported", &held)]);
+    for word in ["owner-is-factory", "unread"] {
+        p.word(word);
+        let calls = p.run(0);
+        assert!(mails(&calls).is_empty(), "{calls:?}");
+        assert!(!calls.iter().any(|call| call.contains(" comments ")));
+    }
+}
+
+#[test]
+fn comments_that_cannot_be_read_are_mailed_once_and_end_no_record() {
+    let p = Patrol::new();
+    p.built(&[]);
+    p.state("merged");
+    p.close("closed", "closed: part wm-part\n", 0);
+    fs::remove_file(p.d.join("comments")).unwrap();
+    let calls = p.run(1);
+    mailed(&calls, "Proposal cannot be read");
+    assert!(!calls.iter().any(|call| call.contains("--unset-metadata")));
+    // Read again, the close is mailed and the record ends.
+    p.written(&[]);
+    let calls = p.run(0);
+    mailed(&calls, "Merged by its owner");
+    at(&calls, "--unset-metadata weforge.wait.proposal");
+}
+
+#[test]
+fn what_was_written_before_a_merge_is_mailed_before_the_record_ends() {
+    let p = Patrol::new();
+    p.built(&[]);
+    p.state("merged");
+    p.close("closed", "closed: part wm-part\n", 0);
+    p.written(&[owners("a")]);
+    let calls = p.run(0);
+    let sent = mails(&calls);
+    assert_eq!(sent.len(), 2, "{calls:?}");
+    assert!(sent[0].contains(&key("a")));
+    assert!(sent[1].contains("-s Merged by its owner"));
+    assert!(at(&calls, "build wm-root") < at(&calls, " comments "));
+    assert!(at(&calls, "weforge.wait.read=") < at(&calls, "--unset-metadata"));
+}
+
+#[test]
+fn the_owner_s_answer_on_a_merged_proposal_is_mailed() {
+    let p = Patrol::new();
+    p.built(&[("weforge.wait.merged", MERGE)]);
+    p.state("merged");
+    p.written(&[owners("a")]);
+    let calls = p.run(0);
+    assert_eq!(written(&calls), key("a"));
+    assert!(!calls.iter().any(|call| call.starts_with("close ")));
+}
+
+#[test]
+fn no_mail_carries_an_entry_s_text() {
+    let p = Patrol::new();
+    for status in ["open", "archived", "merged"] {
+        p.built(&[]);
+        p.state(status);
+        p.close("closed", "closed: part wm-part\n", 0);
+        p.written(&[owners("a")]);
+        let calls = p.run(0);
+        assert!(!mails(&calls).is_empty(), "{calls:?}");
+        for mail in mails(&calls) {
+            assert!(!mail.contains(TEXT) && !mail.contains("wm-"), "{mail}");
+        }
     }
 }

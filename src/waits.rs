@@ -2,9 +2,12 @@
 //! forge says.
 //!
 //! An open proposal waits. A merged one is closed with `weforge-close build`
-//! where a build made it, and mailed; a declined one is mailed. A proposal the
-//! patrol cannot read, an owner who cannot merge and a close that fails at
-//! three runs in a row are each mailed once, for as long as the case holds.
+//! where a build made it, and mailed; a declined one is mailed. Whatever the
+//! proposal's state, what its owner, or another who counts, has written there
+//! and the record has not taken notice of is mailed, and then recorded; none
+//! of its text is. A proposal the patrol cannot read, an owner who cannot
+//! merge, an owner's word it cannot read and a close that fails at three runs
+//! in a row are each mailed once, for as long as the case holds.
 //! The mail always goes out before the write that would stop it, so that a run
 //! cut short is repeated by the next. Outside the record the patrol keeps only
 //! when each wait was last read, which orders the reading, and how many runs
@@ -64,6 +67,25 @@ struct Waiting {
     rig: String,
     id: String,
     bead: Value,
+}
+
+/// What a repository's `default-branch --owner` says of its owner.
+#[derive(Clone, Default)]
+struct Owner {
+    /// Whether they can merge there.
+    merge: Option<String>,
+    /// Whether their word is read there.
+    word: Option<String>,
+}
+
+/// What the forge's verdict leaves of a wait.
+enum Verdict {
+    Waits,
+    /// The part is closed at this merge commit, and the wait's record is to
+    /// end.
+    Closed(Value, String),
+    /// Its close needs more time than the run has left.
+    Later,
 }
 
 /// What became of a wait in this run.
@@ -232,17 +254,13 @@ impl Patrol<'_> {
         &self,
         waiting: &Waiting,
         rigs: &Value,
-        owners: &mut HashMap<String, Option<String>>,
+        owners: &mut HashMap<String, Owner>,
         failed: &mut BTreeMap<String, u32>,
     ) -> Result<Turn, String> {
         let record = Record::read(&waiting.bead);
         let Some(proposal) = record.proposal.clone() else {
             return Ok(Turn::Read);
         };
-        // A merge that left the part open has been told; the Mayor settles it.
-        if record.merged.is_some() {
-            return Ok(Turn::Read);
-        }
         let mut at = At {
             patrol: self,
             waiting,
@@ -266,29 +284,19 @@ impl Patrol<'_> {
             if self.left().is_zero() {
                 return Ok(Turn::Later);
             }
-            at.report(
-                "unreadable",
-                "Proposal cannot be read",
-                "The forge gives no state for it, so it is not being watched. Read why; where the proposal is gone for good, settle it as one declined with nothing said.",
-            )?;
+            at.unreadable()?;
             return Ok(Turn::Read);
         };
-        at.clear("unreadable")?;
-        match state["status"].as_str() {
+        let owner = owners
+            .entry(repository.to_string())
+            .or_insert_with(|| self.owner(repository))
+            .clone();
+        let verdict = match state["status"].as_str() {
             Some("open") => {
                 if record.declined.is_some() {
                     at.update(&[], &[wait::DECLINED])?;
                 }
-                let merge = owners
-                    .entry(repository.to_string())
-                    .or_insert_with(|| {
-                        let answer = self
-                            .forge(repository, &["default-branch", "--owner"])
-                            .ok()?;
-                        answer["owner"]["merge"].as_str().map(String::from)
-                    })
-                    .clone();
-                match merge.as_deref() {
+                match owner.merge.as_deref() {
                     Some("ok") => at.clear("cannot-merge")?,
                     None | Some("unread") => {}
                     Some(_) => at.report(
@@ -297,6 +305,7 @@ impl Patrol<'_> {
                         "It waits on an owner who cannot merge it. gc doctor names the repository and what it lacks.",
                     )?,
                 }
+                Verdict::Waits
             }
             Some("archived") => {
                 at.clear("cannot-merge")?;
@@ -310,10 +319,51 @@ impl Patrol<'_> {
                     let now = self.now()?;
                     at.update(&[(wait::DECLINED, now)], &[])?;
                 }
+                Verdict::Waits
             }
-            _ => return at.merged(state["merged_commit"].as_str()),
+            // A merge that left the part open has been told; the Mayor
+            // settles it.
+            _ if record.merged.is_some() => Verdict::Waits,
+            _ => at.merged(state["merged_commit"].as_str())?,
+        };
+        // The word's two cases, and what was written there. Both come before
+        // the end of a record, which would take the entries with it.
+        let listed_factory = at.word(owner.word.as_deref())?;
+        if !listed_factory && let Err(reason) = at.notice(repository) {
+            if self.left().is_zero() {
+                return Ok(Turn::Later);
+            }
+            at.unreadable()?;
+            return Err(reason);
+        }
+        at.clear("unreadable")?;
+        match verdict {
+            Verdict::Later => return Ok(Turn::Later),
+            Verdict::Waits => {}
+            Verdict::Closed(part, commit) => {
+                at.tell(
+                    "merged",
+                    &commit,
+                    "Merged by its owner",
+                    "Its owner merged it, and the part is closed. Close what the merge completes and sling what is next.",
+                )?;
+                at.remove(&part)?;
+            }
         }
         Ok(Turn::Read)
+    }
+
+    /// The repository's owner, as the forge reads them; nothing where the
+    /// reading fails, which the next run makes again.
+    fn owner(&self, repository: &str) -> Owner {
+        let Ok(answer) = self.forge(repository, &["default-branch", "--owner"]) else {
+            return Owner::default();
+        };
+        let case = |name: &str| answer["owner"][name].as_str().map(String::from);
+        Owner {
+            merge: case("merge"),
+            word: case("word"),
+        }
     }
 
     fn now(&self) -> Result<String, String> {
@@ -425,6 +475,98 @@ impl At<'_> {
         self.update(&[(wait::REPORTED, self.reported.join(" "))], &[])
     }
 
+    /// Mail that the proposal cannot be read, once while it cannot.
+    fn unreadable(&mut self) -> Result<(), String> {
+        self.report(
+            "unreadable",
+            "Proposal cannot be read",
+            "The forge does not give its state or what is written on it, so it is not being watched. Read why; where the proposal is gone for good, settle it as one declined with nothing said.",
+        )
+    }
+
+    /// Report or forget the cases of an owner's word that is not read, and say
+    /// whether the owner's list holds the factory's identity, under which
+    /// nothing written there is read, since the two could not be told apart.
+    fn word(&mut self, word: Option<&str>) -> Result<bool, String> {
+        match word {
+            None | Some("unread") => return Ok(self.holds("owner-is-factory")),
+            Some("owner-unnamed") => {
+                self.clear("owner-is-factory")?;
+                self.report(
+                    "owner-unnamed",
+                    "Its owner's word is not read",
+                    "The factory's settings name no owner for its forge, so what is written there is mailed, but none of it is taken as the owner's word, and nothing starts a round until the owner is named. gc doctor names what to set.",
+                )?;
+            }
+            Some("owner-is-factory") => {
+                self.clear("owner-unnamed")?;
+                self.report(
+                    "owner-is-factory",
+                    "Its owner's word is not read",
+                    "The factory's settings list the factory's own identity as its owner's, so what is written there is not read at all. Its state is still watched. gc doctor names what to set.",
+                )?;
+                return Ok(true);
+            }
+            Some(_) => {
+                self.clear("owner-unnamed")?;
+                self.clear("owner-is-factory")?;
+            }
+        }
+        Ok(false)
+    }
+
+    /// Mail what was written on the proposal that is not the factory's, that
+    /// counts or is the owner's, and that the record does not hold; then
+    /// record it.
+    fn notice(&self, repository: &str) -> Result<(), String> {
+        let answer = self
+            .patrol
+            .forge(repository, &["comments", self.proposal])?;
+        let mut entries = Vec::new();
+        for entry in answer["entries"]
+            .as_array()
+            .ok_or("weforge-forge gave no entries")?
+        {
+            if entry["factory"] == true || (entry["counts"] != true && entry["owner"] != true) {
+                continue;
+            }
+            let part = |name: &str| entry[name].as_str().unwrap_or_default();
+            let key = wait::entry_key(part("kind"), part("id"), part("version"));
+            if wait::entry(&key).is_none() {
+                return Err("weforge-forge gave an entry with no kind, id or version".into());
+            }
+            entries.push((key, entry["owner"] == true));
+        }
+        entries.retain(|(key, _)| !self.record.read.contains(key));
+        if entries.is_empty() {
+            return Ok(());
+        }
+        // Read the record again: the Mayor may have answered since the listing.
+        let held = Record::read(&self.patrol.wake.show(&self.waiting.id, self.rigs)?).read;
+        entries.retain(|(key, _)| !held.contains(key));
+        if entries.is_empty() {
+            return Ok(());
+        }
+        let owner = entries.iter().any(|(_, owner)| *owner);
+        let mut keys: Vec<String> = entries.into_iter().map(|(key, _)| key).collect();
+        keys.sort();
+        let who = if owner {
+            "Its owner wrote there."
+        } else {
+            "Someone with authority there wrote, who is not named as its owner: answer it, and start no round at it."
+        };
+        self.tell(
+            "written",
+            &keys.join(" "),
+            "Written on a proposal",
+            &format!(
+                "{who} Read it with weforge-forge comments, and answer what asks for an answer.\nNew: {}",
+                keys.join(" ")
+            ),
+        )?;
+        self.update(&[(wait::READ, wait::with_members(&held, &keys))], &[])
+    }
+
     /// Forget a case that no longer holds, so that its return is mailed.
     fn clear(&mut self, case: &str) -> Result<(), String> {
         if !self.holds(case) {
@@ -440,10 +582,11 @@ impl At<'_> {
     }
 
     /// Act on a proposal the forge reads merged.
-    fn merged(&mut self, commit: Option<&str>) -> Result<Turn, String> {
+    fn merged(&mut self, commit: Option<&str>) -> Result<Verdict, String> {
         let commit = commit
             .filter(|commit| wait::is_commit(commit))
             .ok_or("the forge names no merge commit")?;
+        self.clear("cannot-merge")?;
         let Some(build) = self.record.build.clone() else {
             // No build made it, so there is nothing to close; the record is
             // the Mayor's to remove.
@@ -452,11 +595,11 @@ impl At<'_> {
                 "Merged by its owner",
                 "Its owner merged it. No build made it, so nothing was closed: close what the merge completes, sling what is next, and remove the wait's record.",
             )?;
-            return Ok(Turn::Read);
+            return Ok(Verdict::Waits);
         };
         let patrol = self.patrol;
         if !patrol.has(CLOSE_ROOM) {
-            return Ok(Turn::Later);
+            return Ok(Verdict::Later);
         }
         let args: Vec<OsString> = vec![
             "--city".into(),
@@ -474,14 +617,7 @@ impl At<'_> {
         let part = patrol.wake.show(&self.waiting.id, self.rigs)?;
         if part["status"] == "closed" {
             println!("closed: {}", self.waiting.id);
-            self.tell(
-                "merged",
-                commit,
-                "Merged by its owner",
-                "Its owner merged it, and the part is closed. Close what the merge completes and sling what is next.",
-            )?;
-            self.remove(&part)?;
-            return Ok(Turn::Read);
+            return Ok(Verdict::Closed(part, commit.to_string()));
         }
         match close {
             Ok(lines) => {
@@ -517,7 +653,7 @@ impl At<'_> {
                 }
             }
         }
-        Ok(Turn::Read)
+        Ok(Verdict::Waits)
     }
 
     /// End the wait: every key of the record that the bead holds.

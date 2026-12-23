@@ -7,9 +7,12 @@ mod support;
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
 use std::fs;
+use std::io::{self, BufRead, BufReader, Write};
+use std::os::fd::OwnedFd;
 use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
 use support::Harness;
@@ -1000,7 +1003,7 @@ impl Real {
   case "$1" in
     fetch)
       # A merge's commit lands once the merge was asked for.
-      if [ -e '{land}' ] && grep -q '"PUT"' '{calls}'; then
+      if [ -e '{land}' ] && grep -qs '"PUT"' '{calls}' '{handed}'; then
         rm '{land}'
         '{git}' -C '{remote}' update-ref refs/heads/main refs/heads/landed
       fi ;;
@@ -1026,6 +1029,7 @@ exec '{git}' "$@"
                 reached = reached.display(),
                 hide = root.join("hide").display(),
                 calls = f.h.log.display(),
+                handed = root.join("handed.jsonl").display(),
                 patched = root.join("patched").display(),
                 mv = root.join("move").display(),
                 land = root.join("land").display(),
@@ -2984,4 +2988,500 @@ fn the_default_branch_is_not_deleted() {
         "the default branch is not deleted"
     );
     assert!(f.remote_calls().is_empty());
+}
+
+// The writes through the sender: a listener on its socket runs the real
+// `weforge-github-send` for each connection, its check a script, its `gh` the
+// double and its git real against the bare repository that stands for GitHub.
+
+/// The token that writes, which the sender alone holds.
+const SENDERS: &str = "ghs_the-sender-s-not-a-real-token";
+/// The number GitHub gives the repository.
+const NUMBER: u64 = 4242;
+
+struct Sending {
+    /// The sender's own programs: its `gh` and its git, in a place of their
+    /// own.
+    _programs: Harness,
+    home: PathBuf,
+    dir: PathBuf,
+    fixtures: PathBuf,
+    answers: BTreeMap<String, Vec<Value>>,
+    env: HashMap<String, String>,
+    /// The calls of its `gh`, what its check was asked and its journal.
+    log: PathBuf,
+    asked: PathBuf,
+    journal: PathBuf,
+}
+
+impl Sending {
+    /// A sender for `world`'s repository on this machine, with a check that
+    /// passes everything, and no listener yet.
+    fn set_up(world: &mut Real) -> Sending {
+        let h = Harness::new();
+        h.link("gh");
+        let root = world.f.root();
+        let home = root.join("sender-home");
+        let dir = root.join("send");
+        let fixtures = root.join("handed.json");
+        let log = root.join("handed.jsonl");
+        let asked = root.join("asked");
+        let journal = root.join("journal");
+        for made in [&home, &dir] {
+            fs::create_dir(made).unwrap();
+        }
+        fs::write(dir.join("token"), format!("{SENDERS}\n{EXPIRY}\n")).unwrap();
+        let file = root.join("github-send");
+        fs::write(&file, format!("{}\n", dir.display())).unwrap();
+        world
+            .f
+            .env
+            .insert("WEFORGE_GITHUB_SEND".into(), file.display().to_string());
+        support::stand_in(
+            &h.bin.join("git"),
+            &format!(
+                r#"if [ "$1" = -c ] && [ "$2" = "credential.helper=" ]; then
+  shift {options}
+  n=$#; i=0
+  while [ $i -lt $n ]; do
+    a=$1; shift
+    [ "$a" = '{ADDRESS}' ] && a='{remote}'
+    set -- "$@" "$a"; i=$((i+1))
+  done
+fi
+exec '{git}' "$@"
+"#,
+                // The adapter's, and that no redirect is followed.
+                options = remote_options() + 2,
+                remote = world.remote.display(),
+                git = real_git().display(),
+            ),
+        );
+        let mut env = h.env();
+        env.insert("HOME".into(), home.display().to_string());
+        env.insert("STUB_LOG".into(), log.display().to_string());
+        env.insert("STUB_FIXTURE".into(), fixtures.display().to_string());
+        env.insert("STUB_TOKEN".into(), SENDERS.into());
+        env.insert("WEFORGE_GITHUB_SEND".into(), file.display().to_string());
+        env.insert(
+            "WEFORGE_GITHUB_SEND_HOME".into(),
+            home.display().to_string(),
+        );
+        env.insert("WEFORGE_NOW".into(), NOW.into());
+        let mut sending = Sending {
+            _programs: h,
+            home,
+            dir,
+            fixtures,
+            answers: BTreeMap::new(),
+            env,
+            log,
+            asked,
+            journal,
+        };
+        sending.check("exit 0");
+        for _ in 0..40 {
+            sending.number(NUMBER);
+        }
+        sending
+    }
+
+    /// [`Sending::set_up`] with its socket listening.
+    fn new(world: &mut Real) -> Sending {
+        let sending = Sending::set_up(world);
+        sending.listen();
+        sending
+    }
+
+    fn socket(&self) -> PathBuf {
+        self.dir.join("socket")
+    }
+
+    /// Run the sender once for each connection, as its socket unit does.
+    fn listen(&self) {
+        let listener = UnixListener::bind(self.socket()).unwrap();
+        let env = self.env.clone();
+        let journal = self.journal.clone();
+        std::thread::spawn(move || {
+            for connection in listener.incoming() {
+                let input = OwnedFd::from(connection.unwrap());
+                let output = input.try_clone().unwrap();
+                let journal = fs::File::options()
+                    .create(true)
+                    .append(true)
+                    .open(&journal)
+                    .unwrap();
+                Command::new(env!("CARGO_BIN_EXE_weforge-github-send"))
+                    .env_clear()
+                    .envs(&env)
+                    .stdin(Stdio::from(input))
+                    .stdout(Stdio::from(output))
+                    .stderr(journal)
+                    .status()
+                    .expect("the sender ran");
+            }
+        });
+    }
+
+    /// The repository's check, which writes down how it was asked and then
+    /// does `then`.
+    fn check(&mut self, then: &str) {
+        let file = self.home.join(format!("checks/{NUMBER}/check"));
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        support::stand_in(
+            &file,
+            &format!(
+                "echo \"$*\" >> '{}'\ncat > /dev/null\n{then}\n",
+                self.asked.display()
+            ),
+        );
+    }
+
+    fn answer(&mut self, args: &[String], stdout: &str, stderr: &str, code: i64) {
+        self.answers
+            .entry(serde_json::to_string(&("gh", args)).unwrap())
+            .or_default()
+            .push(json!({"stdout": stdout, "stderr": stderr, "code": code}));
+    }
+
+    fn number(&mut self, id: u64) {
+        let body = json!({"id": id}).to_string();
+        self.answer(&v!["api", "-X", "GET", REPO], &body, "", 0);
+    }
+
+    /// Run `verb` with the sender's answers in place.
+    fn run<T>(&mut self, verb: impl FnOnce() -> T) -> T {
+        fs::write(
+            &self.fixtures,
+            serde_json::to_string(&self.answers).unwrap(),
+        )
+        .unwrap();
+        let ran = verb();
+        self.answers = serde_json::from_str(&fs::read_to_string(&self.fixtures).unwrap()).unwrap();
+        ran
+    }
+
+    /// The calls of its `gh` that write.
+    fn writes(&self) -> Vec<Vec<String>> {
+        fs::read_to_string(&self.log)
+            .unwrap_or_default()
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap())
+            .map(|call| serde_json::from_value::<Vec<String>>(call["argv"].clone()).unwrap())
+            .filter(|argv| argv[2] != "GET")
+            .collect()
+    }
+
+    fn asked(&self) -> Vec<String> {
+        fs::read_to_string(&self.asked)
+            .unwrap_or_default()
+            .lines()
+            .map(String::from)
+            .collect()
+    }
+
+    /// Move a call the world's `gh` would have answered to the sender's.
+    fn takes(&mut self, world: &mut Real, args: &[String]) {
+        let key = serde_json::to_string(&("gh", args)).unwrap();
+        let answers = world.f.answers.remove(&key).expect("an answer to move");
+        self.answers.entry(key).or_default().extend(answers);
+    }
+}
+
+/// That the adapter itself pushed nothing and made no call that writes.
+fn sent_nothing_itself(world: &Real) {
+    assert!(world.pushes().is_empty(), "{:?}", world.pushes());
+    assert!(world.writes().is_empty(), "{:?}", world.writes());
+}
+
+fn refused_by_the_check(result: &(Output, Value), part: &str) {
+    assert_eq!(result.0.status, 3, "{}", result.1);
+    assert_eq!(
+        result.1,
+        json!({"refused": "outbound-check",
+            "message": format!("the project's check refused {part}")})
+    );
+}
+
+/// A new proposal through the sender, its `POST` answered there.
+fn handed_proposal() -> (Real, Sending, String, String, Vec<String>) {
+    let (mut world, base, head) = new_proposal(BOT_EMAIL);
+    let mut sending = Sending::new(&mut world);
+    let opened = world.opens("Change");
+    sending.takes(&mut world, &opened);
+    (world, sending, base, head, opened)
+}
+
+#[test]
+fn with_a_sender_the_adapter_pushes_nothing_and_makes_no_call_that_writes() {
+    let (mut world, mut sending, base, head, opened) = handed_proposal();
+    let result = sending.run(|| world.propose(&base, &head, &["--branch", "topic"]));
+    assert_submitted(result, "1", &head);
+    sent_nothing_itself(&world);
+    assert_eq!(world.branch("refs/heads/topic"), head);
+    assert_eq!(sending.writes(), vec![opened]);
+    assert_eq!(
+        sending.asked(),
+        ["push", "text title", "text head", "text base", "text body"]
+    );
+}
+
+#[test]
+fn each_verb_answers_through_the_sender_as_it_answers_without() {
+    // `propose`, new and then updating.
+    let (mut world, mut sending, base, head, _) = handed_proposal();
+    let result = sending.run(|| world.propose(&base, &head, &["--branch", "topic"]));
+    assert_submitted(result, "1", &head);
+    let next = world.committed("next", BOT_EMAIL);
+    world.repository();
+    world.pull_at(&head, "pull-open.json");
+    let patched = world.patches();
+    sending.takes(&mut world, &patched);
+    let result = sending.run(|| world.propose(&base, &next, &["--id", "1"]));
+    assert_submitted(result, "1", &next);
+    assert_eq!(world.branch("refs/heads/topic"), next);
+    sent_nothing_itself(&world);
+
+    // `merge`, which deletes the branch.
+    let mut m = Merging::new();
+    let mut sending = Sending::new(&mut m.world);
+    m.passed();
+    let commit = m.accepts("rebase");
+    let merge = m.merge_args("rebase");
+    sending.takes(&mut m.world, &merge);
+    m.world.activity(BOT_ID);
+    let result = sending.run(|| m.merge());
+    assert_merged(result, &commit, true);
+    assert_eq!(m.world.branch("refs/heads/topic"), "");
+    assert_eq!(sending.writes(), vec![merge]);
+    sent_nothing_itself(&m.world);
+
+    // `delete`.
+    let mut m = Merging::new();
+    let mut sending = Sending::new(&mut m.world);
+    m.passed();
+    let close = closes(&mut m);
+    sending.takes(&mut m.world, &close);
+    m.world.activity(BOT_ID);
+    let payload = sending.run(|| m.world.f.ok(&["delete", "1"]));
+    assert_eq!(payload, json!({"announced": true}));
+    assert_eq!(m.world.branch("refs/heads/topic"), "");
+    assert_eq!(sending.writes(), vec![close]);
+    sent_nothing_itself(&m.world);
+
+    // `push-ref`, plain and leased, and `delete-ref`.
+    let mut world = Real::new();
+    let mut sending = Sending::new(&mut world);
+    let (_, head) = world.change(BOT_EMAIL);
+    world.git(&world.f.repo, &["update-ref", "refs/dolt/data", &head]);
+    let payload = sending.run(|| world.f.ok(&["push-ref", "refs/dolt/data"]));
+    assert_eq!(payload, json!({"announced": true}));
+    assert_eq!(world.branch("refs/dolt/data"), head);
+    world.git(&world.f.repo, &["checkout", "-q", "--orphan", "other"]);
+    let other = world.committed("other", BOT_EMAIL);
+    world.git(&world.f.repo, &["update-ref", "refs/dolt/data", &other]);
+    let payload = sending.run(|| {
+        world
+            .f
+            .ok(&["push-ref", "refs/dolt/data", "--lease", &head])
+    });
+    assert_eq!(payload, json!({"announced": true, "replaced": head}));
+    assert_eq!(world.branch("refs/dolt/data"), other);
+    let payload = sending.run(|| {
+        world
+            .f
+            .ok(&["delete-ref", "refs/dolt/data", "--lease", &other])
+    });
+    assert_eq!(payload, json!({"deleted": true, "announced": true}));
+    assert_eq!(world.branch("refs/dolt/data"), "");
+    sent_nothing_itself(&world);
+}
+
+#[test]
+fn a_refused_push_is_refused_outbound_check_and_opens_nothing() {
+    let (mut world, mut sending, base, head, _) = handed_proposal();
+    sending.check("[ \"$1\" = push ] && exit 1\nexit 0");
+    let result = sending.run(|| world.propose(&base, &head, &["--branch", "topic"]));
+    refused_by_the_check(&result, "the push");
+    assert_eq!(world.branch("refs/heads/topic"), "");
+    assert!(sending.writes().is_empty());
+    sent_nothing_itself(&world);
+}
+
+#[test]
+fn a_refused_title_opens_no_pull_request() {
+    let (mut world, mut sending, base, head, _) = handed_proposal();
+    sending.check("[ \"$*\" = 'text title' ] && exit 1\nexit 0");
+    let result = sending.run(|| world.propose(&base, &head, &["--branch", "topic"]));
+    refused_by_the_check(&result, "title");
+    assert!(sending.writes().is_empty());
+    sent_nothing_itself(&world);
+}
+
+#[test]
+fn an_update_whose_push_is_refused_keeps_the_old_head() {
+    let (mut world, base, head) = proposed_world();
+    let mut sending = Sending::new(&mut world);
+    let next = world.committed("next", BOT_EMAIL);
+    world.pull_at(&head, "pull-open.json");
+    let patched = world.patches();
+    sending.takes(&mut world, &patched);
+    sending.check("[ \"$1\" = push ] && exit 1\nexit 0");
+    let result = sending.run(|| world.propose(&base, &next, &["--id", "1"]));
+    refused_by_the_check(&result, "the push");
+    assert_eq!(world.branch("refs/heads/topic"), head);
+    sent_nothing_itself(&world);
+}
+
+#[test]
+fn a_stale_lease_through_the_sender_is_a_stale_lease() {
+    let mut world = Real::new();
+    let mut sending = Sending::new(&mut world);
+    let (_, head) = world.change(BOT_EMAIL);
+    world.git(&world.f.repo, &["update-ref", "refs/dolt/data", &head]);
+    sending.run(|| world.f.ok(&["push-ref", "refs/dolt/data"]));
+    let other = world.committed("other", BOT_EMAIL);
+    let next = world.committed("next", BOT_EMAIL);
+    world.on_github(&next);
+    // The ref moves while the check reads, after the adapter last saw it.
+    sending.check(&format!(
+        "env -u GIT_DIR -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES \
+         '{}' -C '{}' update-ref refs/dolt/data {next}",
+        real_git().display(),
+        world.remote.display()
+    ));
+    world.git(&world.f.repo, &["update-ref", "refs/dolt/data", &other]);
+    let (result, payload) = sending.run(|| {
+        world
+            .f
+            .run(&["push-ref", "refs/dolt/data", "--lease", &head])
+    });
+    assert_eq!(result.status, 3, "{payload}");
+    assert_eq!(payload, json!({"refused": "stale-lease", "held": next}));
+    assert_eq!(world.branch("refs/dolt/data"), next);
+    sent_nothing_itself(&world);
+}
+
+#[test]
+fn a_file_that_is_not_text_arrives_whole() {
+    let mut world = Real::new();
+    let mut sending = Sending::new(&mut world);
+    world.change(BOT_EMAIL);
+    let bytes: Vec<u8> = (0..300_000u32)
+        .map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8)
+        .collect();
+    fs::write(world.f.repo.join("bytes"), &bytes).unwrap();
+    let head = world.committed("more", BOT_EMAIL);
+    world.git(&world.f.repo, &["add", "bytes"]);
+    world.git(&world.f.repo, &["commit", "-q", "-m", "bytes"]);
+    let blob = world.git(&world.f.repo, &["rev-parse", "HEAD:bytes"]);
+    world.git(&world.f.repo, &["update-ref", "refs/dolt/data", "HEAD"]);
+    sending.run(|| world.f.ok(&["push-ref", "refs/dolt/data"]));
+    assert_ne!(world.branch("refs/dolt/data"), head);
+    let held = Command::new(real_git())
+        .arg("-C")
+        .arg(&world.remote)
+        .args(["cat-file", "blob", &blob])
+        .output()
+        .unwrap();
+    assert_eq!(held.stdout, bytes);
+}
+
+#[test]
+fn an_answer_that_comes_before_the_pack_is_sent_whole_is_read() {
+    let mut world = Real::new();
+    let mut sending = Sending::new(&mut world);
+    world.change(BOT_EMAIL);
+    // More than a socket holds, and bytes that do not pack small.
+    let mut state = 1u64;
+    let bytes: Vec<u8> = (0..4_000_000)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state as u8
+        })
+        .collect();
+    fs::write(world.f.repo.join("bytes"), &bytes).unwrap();
+    world.git(&world.f.repo, &["add", "bytes"]);
+    world.git(&world.f.repo, &["commit", "-q", "-m", "bytes"]);
+    world.git(&world.f.repo, &["update-ref", "refs/dolt/data", "HEAD"]);
+    // No check in place: the sender answers without reading the pack.
+    fs::remove_dir_all(sending.home.join("checks")).unwrap();
+    world.f.installation(&["octo-owner/scratch"]);
+    let error = sending.run(|| world.f.error(&["push-ref", "refs/dolt/data"]));
+    assert!(error.contains("no check"), "{error}");
+    assert_eq!(world.branch("refs/dolt/data"), "");
+    sent_nothing_itself(&world);
+}
+
+#[test]
+fn a_repository_outside_the_installation_is_not_installed_through_the_sender_too() {
+    let mut world = Real::new();
+    let mut sending = Sending::new(&mut world);
+    world.change(BOT_EMAIL);
+    world.git(&world.f.repo, &["update-ref", "refs/dolt/data", "HEAD"]);
+    sending.answers.clear();
+    let body = json!({"message": "Not Found"}).to_string();
+    sending.answer(
+        &v!["api", "-X", "GET", REPO],
+        &body,
+        "gh: Not Found (HTTP 404)\n",
+        1,
+    );
+    world.f.installation(&["octo-owner/another"]);
+    let (result, payload) = sending.run(|| world.f.run(&["push-ref", "refs/dolt/data"]));
+    assert_eq!(result.status, 3, "{payload}");
+    assert_eq!(payload["refused"], "not-installed");
+    sent_nothing_itself(&world);
+}
+
+#[test]
+fn a_sender_that_is_absent_down_or_cut_off_or_answers_no_json_is_an_error_and_nothing_is_sent_directly()
+ {
+    type Listener = fn(&Sending);
+    let cases: [(&str, Listener); 4] = [
+        ("absent", |_| {}),
+        ("down", |s| drop(UnixListener::bind(s.socket()).unwrap())),
+        ("cut off", |s| {
+            let listener = UnixListener::bind(s.socket()).unwrap();
+            std::thread::spawn(move || {
+                for connection in listener.incoming() {
+                    let mut line = String::new();
+                    let _ = BufReader::new(connection.unwrap()).read_line(&mut line);
+                }
+            });
+        }),
+        ("no JSON", |s| {
+            let listener = UnixListener::bind(s.socket()).unwrap();
+            std::thread::spawn(move || {
+                for connection in listener.incoming() {
+                    let mut connection = connection.unwrap();
+                    let _ = connection.write_all(b"made-up words\n");
+                    let _ = io::copy(&mut connection, &mut io::sink());
+                }
+            });
+        }),
+    ];
+    for (name, listen) in cases {
+        let mut world = Real::new();
+        let sending = Sending::set_up(&mut world);
+        listen(&sending);
+        world.change(BOT_EMAIL);
+        world.git(&world.f.repo, &["update-ref", "refs/dolt/data", "HEAD"]);
+        // A push and a call that writes.
+        let error = world.f.error(&["push-ref", "refs/dolt/data"]);
+        assert!(error.contains("sender"), "{name}: {error}");
+        assert!(!error.contains("made-up"), "{name}: {error}");
+        assert_eq!(world.branch("refs/dolt/data"), "", "{name}");
+        sent_nothing_itself(&world);
+
+        let mut m = Merging::new();
+        let sending = Sending::set_up(&mut m.world);
+        listen(&sending);
+        m.passed();
+        let error = m.world.f.error(&["delete", "1"]);
+        assert!(error.contains("sender"), "{name}: {error}");
+        sent_nothing_itself(&m.world);
+    }
 }

@@ -10,8 +10,10 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::io;
+use std::io::{self, BufRead, BufReader, Write};
+use std::net::Shutdown;
 use std::os::unix::fs::DirBuilderExt;
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 
 use regex::Regex;
@@ -24,6 +26,7 @@ use super::{
 use crate::clock::Utc;
 use crate::github_register::encode;
 use crate::github_settings::{self, Active, Settings};
+use crate::github_token::send_dir;
 use crate::process::{self, CommandError, Output};
 
 /// The program that renews the token, which each error of the token file's names.
@@ -73,6 +76,17 @@ pub(crate) const REMOTE_OPTIONS: [&str; 14] = [
     "-c",
     "core.hooksPath=/dev/null",
 ];
+
+/// One ref's change at GitHub.
+pub(crate) struct Update<'a> {
+    /// The ref's full name.
+    pub r: &'a str,
+    /// What it becomes; `None` deletes it.
+    pub new: Option<&'a str>,
+    /// The lease: none, on the ref's absence (`Some(None)`) or on the commit
+    /// it holds.
+    pub lease: Option<Option<&'a str>>,
+}
 
 /// One field of a REST call: a string, or a boolean or number.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -570,8 +584,15 @@ impl GitHub {
     /// Make one REST call. A 404 or 403 on the repository's own path is
     /// refused `not-installed` where the installation does not hold it.
     fn api(&self, request: &Request) -> Result<Answer> {
-        // `gh` is asked for 1 so that an HTTP refusal is read, not raised.
-        let output = self.run("gh", &request.args(), &(1..=255).collect::<Vec<_>>())?;
+        let sender = match request.method {
+            "GET" => None,
+            _ => self.sender()?,
+        };
+        let output = match sender {
+            Some(socket) => self.hand_call(&socket, request)?,
+            // `gh` is asked for 1 so that an HTTP refusal is read, not raised.
+            None => self.run("gh", &request.args(), &(1..=255).collect::<Vec<_>>())?,
+        };
         let answer = read_answer(&output, request.include)?;
         if let Answer::Http {
             code: 403 | 404, ..
@@ -678,9 +699,148 @@ impl GitHub {
         }
     }
 
+    /// The sender's socket, `socket` in the directory the machine names for
+    /// it, or `None` where the machine has no sender.
+    fn sender(&self) -> Result<Option<PathBuf>> {
+        let dir = send_dir().map_err(ForgeError::Failed)?;
+        Ok(dir.map(|dir| dir.join("socket")))
+    }
+
+    /// Change one ref at GitHub: by git here, or on a machine with a sender by
+    /// handing the sender the change and what it brings. The inner error is
+    /// git's own, as [`GitHub::git_remote`] gives it.
+    fn push_remote(&self, update: &Update) -> Result<std::result::Result<Output, CommandError>> {
+        let Some(socket) = self.sender()? else {
+            let mut args = vec!["push".to_string()];
+            if let Some(expected) = update.lease {
+                args.push(format!(
+                    "--force-with-lease={}:{}",
+                    update.r,
+                    expected.unwrap_or_default()
+                ));
+            }
+            args.push(self.address.clone());
+            args.push(format!("{}:{}", update.new.unwrap_or_default(), update.r));
+            return self.git_remote(&args);
+        };
+        let repository = format!("{}/{}", self.owner, self.name);
+        let (request, new) = match update.new {
+            Some(new) => {
+                // The object the name names, a tag's own where it is a tag, so
+                // that the sender refuses what is no commit.
+                let new = self.git(&["rev-parse", "--verify", "--end-of-options", new])?;
+                let lease = update.lease.map(Option::unwrap_or_default);
+                let push = json!({"ref": update.r, "new": new, "lease": lease});
+                (json!({"repository": repository, "push": push}), Some(new))
+            }
+            None => {
+                let Some(Some(lease)) = update.lease else {
+                    return failed("a deletion takes the commit it deletes");
+                };
+                let delete = json!({"ref": update.r, "lease": lease});
+                (json!({"repository": repository, "delete": delete}), None)
+            }
+        };
+        let output = self.hand(&socket, &request, new.as_deref())?;
+        Ok(match output.status {
+            0 => Ok(output),
+            status => Err(CommandError {
+                program: "git".into(),
+                status,
+                output: format!("{}{}", output.stdout, output.stderr),
+            }),
+        })
+    }
+
+    /// Hand the sender a call that writes.
+    fn hand_call(&self, socket: &Path, request: &Request) -> Result<Output> {
+        // The sender's table has strings alone.
+        let fields: Vec<[&str; 2]> = request
+            .fields
+            .iter()
+            .map(|field| match field {
+                Field::Str(name, value) | Field::Raw(name, value) => [name.as_str(), value],
+            })
+            .collect();
+        let call = json!({"method": request.method, "path": request.path, "fields": fields});
+        let repository = format!("{}/{}", self.owner, self.name);
+        self.hand(
+            socket,
+            &json!({"repository": repository, "call": call}),
+            None,
+        )
+    }
+
+    /// Send the sender one request, after its line the pack of the history of
+    /// `pack` where one is given, and give what the program that sent gave. A
+    /// refusal of the project's check is `outbound-check`; the sender's own
+    /// error is one here too, unless the installation lacks the repository.
+    fn hand(&self, socket: &Path, request: &Value, pack: Option<&str>) -> Result<Output> {
+        let at = socket.display();
+        let mut stream = UnixStream::connect(socket).map_err(|error| {
+            ForgeError::Failed(format!("the sender at {at} cannot be reached: {error}"))
+        })?;
+        // A sender that answers before it has read everything closes its end,
+        // and the write fails: its answer is what says why.
+        let written = stream.write_all(format!("{request}\n").as_bytes());
+        let mut packed = Ok(());
+        if let (Ok(()), Some(new)) = (written, pack) {
+            let args = ["pack-objects", "--revs", "--stdout", "-q"].map(OsString::from);
+            packed = process::run_into(
+                OsStr::new("git"),
+                &args,
+                &self.repo,
+                &self.env,
+                format!("{new}\n").as_bytes(),
+                &mut stream,
+            );
+        }
+        let _ = stream.shutdown(Shutdown::Write);
+        let mut line = Vec::new();
+        // What closes after its line with input unread resets the connection,
+        // so the line is judged, not the read.
+        let _ = BufReader::new(stream).read_until(b'\n', &mut line);
+        let answer: Value = match line.pop() {
+            Some(b'\n') => serde_json::from_slice(&line).unwrap_or_default(),
+            _ => {
+                return failed(format!("the sender at {at} closed without an answer"));
+            }
+        };
+        if let (Some(status), Some(stdout), Some(stderr)) = (
+            answer["status"].as_i64(),
+            answer["stdout"].as_str(),
+            answer["stderr"].as_str(),
+        ) {
+            return Ok(Output {
+                status: i32::try_from(status).unwrap_or(-1),
+                stdout: redact(stdout, &self.token),
+                stderr: redact(stderr, &self.token),
+            });
+        }
+        if answer["refused"] == "outbound-check"
+            && let Some(message) = answer["message"].as_str()
+        {
+            return Err(ForgeError::RefusedWith {
+                reason: "outbound-check".into(),
+                message: message.into(),
+            });
+        }
+        // A pack git could not make is why the sender could not take it.
+        packed?;
+        let Some(error) = answer["error"].as_str() else {
+            return failed(format!(
+                "the sender at {at} gave no answer that can be read"
+            ));
+        };
+        if let Err(absent @ ForgeError::RefusedWith { .. }) = self.require_installed() {
+            return Err(absent);
+        }
+        failed(format!("the sender: {error}"))
+    }
+
     /// Push, classifying a rejection.
-    fn push(&self, args: &[String]) -> Result<Output> {
-        match self.git_remote(args)? {
+    fn push(&self, update: &Update) -> Result<Output> {
+        match self.push_remote(update)? {
             Ok(output) => Ok(output),
             Err(error) => {
                 self.refused_reach(&error)?;
@@ -924,16 +1084,12 @@ impl GitHub {
     /// because the branch is not as it was read.
     fn push_branch(&self, head: &str, branch: &str, lease: Option<Option<&str>>) -> Result<bool> {
         let r = format!("refs/heads/{branch}");
-        let mut args = vec!["push".to_string()];
-        if let Some(expected) = lease {
-            args.push(format!(
-                "--force-with-lease={r}:{}",
-                expected.unwrap_or_default()
-            ));
-        }
-        args.push(self.address.clone());
-        args.push(format!("{head}:{r}"));
-        match self.git_remote(&args)? {
+        let update = Update {
+            r: &r,
+            new: Some(head),
+            lease,
+        };
+        match self.push_remote(&update)? {
             Ok(_) => Ok(true),
             Err(error) if error.output.contains("stale info") => Ok(false),
             Err(error) => {
@@ -1079,13 +1235,12 @@ impl GitHub {
     /// deleted it, false where it was already absent. A ref that holds another
     /// commit is a stale lease with it.
     fn delete_leased(&self, r: &str, lease: &str) -> Result<bool> {
-        let args = [
-            "push".into(),
-            format!("--force-with-lease={r}:{lease}"),
-            self.address.clone(),
-            format!(":{r}"),
-        ];
-        let Err(error) = self.git_remote(&args)? else {
+        let update = Update {
+            r,
+            new: None,
+            lease: Some(Some(lease)),
+        };
+        let Err(error) = self.push_remote(&update)? else {
             return Ok(true);
         };
         if !error.output.contains("stale info") {
@@ -1137,13 +1292,12 @@ impl GitHub {
             return Err(ForgeError::StaleLease(held));
         }
         let local = self.commit(r)?;
-        let args = [
-            "push".into(),
-            format!("--force-with-lease={r}:{lease}"),
-            self.address.clone(),
-            format!("{r}:{r}"),
-        ];
-        if let Err(error) = self.git_remote(&args)? {
+        let update = Update {
+            r,
+            new: Some(r),
+            lease: Some(Some(lease)),
+        };
+        if let Err(error) = self.push_remote(&update)? {
             if error.output.contains("stale info") {
                 return Err(ForgeError::StaleLease(self.held(r)?));
             }
@@ -1345,7 +1499,11 @@ impl Adapter for GitHub {
                         ));
                     }
                 }
-                self.push(&["push".into(), self.address.clone(), format!("{r}:{r}")])?;
+                self.push(&Update {
+                    r,
+                    new: Some(r),
+                    lease: None,
+                })?;
                 Ok(json!({"announced": true}))
             }
         }

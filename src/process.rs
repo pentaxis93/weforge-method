@@ -368,6 +368,58 @@ pub fn run_fed(
     Ok(status.success())
 }
 
+/// Run `program` in `cwd` with exactly `env` and `input` on its standard input,
+/// copying its standard output into `out` as it arrives. Where `out` takes no
+/// more, the program is killed, which is no error: whoever reads `out` has
+/// its own word. Otherwise a status but 0 is an error with what it wrote to
+/// standard error.
+pub fn run_into(
+    program: &OsStr,
+    args: &[OsString],
+    cwd: &Path,
+    env: &HashMap<OsString, OsString>,
+    input: &[u8],
+    out: &mut dyn Write,
+) -> Result<(), CommandError> {
+    let name = program.to_string_lossy().into_owned();
+    let failed = |status: i32, output: String| CommandError {
+        program: name.clone(),
+        status,
+        output,
+    };
+    let mut child = command(program, env)
+        .args(args)
+        .current_dir(cwd)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| failed(-1, error.to_string()))?;
+    let mut pipe = child.stdin.take().expect("piped standard input");
+    let bytes = input.to_vec();
+    // A program that exits without reading its input is not an error here.
+    thread::spawn(move || {
+        let _ = pipe.write_all(&bytes);
+    });
+    let stderr = collect(child.stderr.take().expect("piped standard error"));
+    let mut stdout = child.stdout.take().expect("piped standard output");
+    if std::io::copy(&mut stdout, out).is_err() {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Ok(());
+    }
+    let status = child
+        .wait()
+        .map_err(|error| failed(-1, error.to_string()))?;
+    match status.code() {
+        Some(0) => Ok(()),
+        code => Err(failed(
+            code.unwrap_or(-1),
+            String::from_utf8_lossy(&stderr.recv().unwrap_or_default()).into_owned(),
+        )),
+    }
+}
+
 /// How a program read by [`run_lines`] came to an end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ended {

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::json;
-use support::Harness;
+use support::{Harness, Supervisor};
 use toml::Table;
 
 const PUSH: &str = "CALL DOLT_PUSH('origin', 'main')";
@@ -92,6 +92,10 @@ fn the_order_runs_the_bridge_on_a_cooldown() {
     );
     env.insert("PATH".into(), path);
     env.insert("HOME".into(), base.display().to_string());
+    // No supervisor of the machine the tests run on is asked.
+    let supervisor = Supervisor::new(&base);
+    supervisor.gone();
+    env.insert("GC_HOME".into(), supervisor.home.display().to_string());
     env.insert("GC_CITY".into(), city.display().to_string());
     env.insert("STUB_LOG".into(), harness.log.display().to_string());
     env.insert(

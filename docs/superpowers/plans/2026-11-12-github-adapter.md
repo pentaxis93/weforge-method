@@ -5,8 +5,8 @@ factory's own GitHub App, and revised on 2026-12-22 from the spec's revision of
 that day, on Claude Opus 5.6 (What this revision changed). Reviewed that day by
 `gpt-6.2-sol`, a model of another family, as the run's record shows it, and
 revised to the review (The review's round). It awaits the Mayor's approval.
-Part 11, the outbound check, was added on 2026-12-23 from a spec of its own
-(Part 11), and awaits the Mayor's approval with it.
+Parts 11 and 12, the outbound check, were added on 2026-12-23 from a spec of
+their own (Part 11), and await the Mayor's approval with it.
 Slug: `github-adapter`. Home: weforge-method, with parts in weforge-explorer,
 weforge-infra, weforge-commons and the city's repository.
 
@@ -418,10 +418,11 @@ rest on them.
 | 3a | the registration page, and the minter's module | this plan merged |
 | 4 | the adapter, the callers, the minter, the registration | this plan merged |
 | 5 | the pack on the main city; later, its App | 5.1 and 5.3: part 4. 5.2: the main city's move to the hosting, and the first job's record |
-| 3b | the App's trial, on the private city's machine | parts 3a and 4; `first-job-clear`'s plan amended (Left to the Mayor), its activation and its setup request |
-| 7 | the drill: 7.1, 7.3 and 7.4 | part 3b's Steps 1 to 4 |
-| 11 | the outbound check: 11.1 to 11.5 here, 11.6 in weforge-infra, 11.7 in the private city | 11.1 to 11.6: part 4 on `main` and this part approved. 11.7: part 3b whole, 11.1 to 11.6 delivered and the sender switched on, Task 7.4 |
-| | *the private city's first job* | *`first-job-clear`'s, and Task 11.7* |
+| 3b | the App's trial, on the private city's machine, the sender off until its Step 7 | parts 3a and 4; `first-job-clear`'s plan amended (Left to the Mayor), its activation and its setup request; Step 7 on parts 11 and 12's Task 12.1 delivered |
+| 7 | the drill: 7.1, 7.3 and 7.4, through the sender | part 3b's Steps 1 to 5 and 7 |
+| 11 | the outbound check in the pack | part 4 on `main` and this part approved |
+| 12 | the sender on the machine (12.1), and the drill's proofs (12.2) | 12.1: this part approved. 12.2: part 3b whole and Task 7.4 |
+| | *the private city's first job* | *`first-job-clear`'s, and Task 12.2* |
 | 7 | the drill's other proofs | the first job; 7.2 also on part 8; 7.5 on 5.2 |
 | 6 | the documents elsewhere | part 5's Task 5.3 |
 | 8 | reviews on GitHub, the skills, issues, the one-path test, `create-repository`, the pin on GitHub | part 4, and part 3b whole; slung after the first job's work, never before it |
@@ -1416,6 +1417,19 @@ Step 4 waits on Step 3 alone.
 
 ### Part 3b: the App's trial, on the private city's machine
 
+Amended on 2026-12-23 by parts 11 and 12, whose word stands where this part's
+differs. The trial runs with the sender off. For it the App is installed on
+`pentaxis93/weforge-adapter-trial` alone, and the setup request asks for no
+other repository yet. Step 5 comes before Step 7, which is new:
+
+- [ ] **Step 7: behind the sender.** After Steps 1 to 6, with part 11's pack
+  pinned: the machine's declaration switches the sender on (Task 12.1); the
+  minter is started once; from the city's account the token file's token is
+  refused a write on the scratch repository; one hour passes from the switch;
+  the chosen repository's owner places its check and then adds that
+  repository to the App's installation. Until this step ends no token that a
+  session can read reaches the chosen repository.
+
 A hand of the private city's stand-up, after `first-job-clear` has activated
 the machine from a pinned commit of the pack that holds part 4, with Task
 3a.2's module switched on there, and the operator has answered its one setup
@@ -1476,6 +1490,13 @@ test on.
   that rests on it; through the liaison where it changes what was approved.
 
 ### Part 7: the drill
+
+Amended on 2026-12-23 by parts 11 and 12: the drill runs after part 3b's Step
+7, through the sender. Task 7.1 gains a third step before the rig's first
+write: whoever holds root on the machine places the drill's check for the
+scratch repository, a program that refuses one made-up word and passes
+everything else, written to Decision 2 of the check's spec. Task 12.2 follows
+Task 7.4.
 
 The GitHub lifecycle on the scratch repository, on the delivered pack, in the
 private city (the spec's part 7). Its Mayor's, with hands where named. Tasks
@@ -2120,42 +2141,43 @@ The Mayor's, with a hand. Part 8 delivered as Tasks 5.1 and 5.3 deliver part 4.
   delete `weforge-adapter-trial` and what the trial created, since the App
   cannot.
 
-### Part 11: the outbound check
+### Part 11: weforge-method, the outbound check
 
-**Spec:** `docs/superpowers/specs/2026-12-23-outbound-check-design.md`
-(weforge-method), cited here as the check's spec; its Decisions 1 to 7 bind
-every task of this part as this plan's Decisions do.
+The check's spec is `docs/superpowers/specs/2026-12-23-outbound-check-design.md`
+(weforge-method); its Decisions 1 to 8 bind every task of parts 11 and 12 as
+this plan's Decisions do, and each brief names it by that path.
 
 Added on 2026-12-23. A public project's own private check stands before
-everything its city sends to GitHub, and is the only way out: the city's
-account keeps a token that reads, and a sender in an account of its own runs
-the check and makes every write. Tasks 11.1 to 11.5 are weforge-method's,
-built by the dispatched path as one convoy in that order. Task 11.6 is
-weforge-infra's, a hand's, side by side with them from the day this part is
-approved, since it takes a stand-in for the programs as Task 3a.2 does. Task
-11.7 is the private city's. The part is done when 11.1 to 11.6 are on their
-`main` branches and 11.7's evidence is recorded. It holds the private city's
-first job, and neither its stand-up nor its rehearsal.
+everything its city writes to its GitHub repository, and is the only way out:
+the city's account keeps a token that reads, and a sender in an account of
+its own runs the check and makes every write. Repository weforge-method, rig
+`weforge-method`. Built by the dispatched path: one convoy over Tasks 11.1 to
+11.5 in that order, slung when part 4 is on `main` and this part is approved.
+The part is done when the five are on `main`. Part 12 puts the sender on a
+machine and proves it. Together they hold the private city's first job, and
+neither its stand-up nor its rehearsal.
 
-**What this part changes in parts 3a, 3b, 4 and 7.** *Part 3a*: Task 3a.2's
-module gains the sender as an option that is off unless declared (Task 11.6);
-Task 3a.1 is untouched. *Part 3b* runs whole with the sender off, because its
-Steps 2, 4 and 5 write by `gh api` with a token in hand, which no session
-holds afterwards; so Step 5 is no longer "at any time before part 8" but
-before the switch, and a new last step switches the sender on in the
-machine's declaration, runs the minter once, and waits an hour, the life of
-the last token that could write. *Part 4*: nothing built is rebuilt. On a
-machine with a sender, Decision 3's `GH_TOKEN` and Decision 5's file are the
-token that reads; Tasks 4.9's minter and 4.10's registration write two tokens
-(Task 11.1); the calls of Decisions 9 and 10 that write are made by the
-sender, with the same options and environment (Tasks 11.2 to 11.4); and
-Requirement 8's "narrowed to the App's permissions" reads "that can only
-read". *Part 7*: Task 7.1 gains, before the rig's first write, the placing of
-the drill's check; Tasks 7.3 and 7.4 run as written, through the sender; Task
-11.7 follows 7.4 and precedes the first job, and `first-job-clear`'s Task 5.4
-reads it with them. *Part 8*, which comes later: each verb that writes adds
-its row to the sender's table in its own task, and Task 8.6's
-`create-repository` is refused on a machine with a sender.
+**What parts 11 and 12 change in parts 3a, 3b, 4 and 7.** *Part 3a*: Task
+3a.2's module gains the sender as an option that is off unless declared (Task
+12.1); Task 3a.1 is untouched. *Part 3b* runs whole with the sender off,
+because its Steps 2, 4 and 5 write by `gh api` with a token in hand, which no
+session holds afterwards; so the App is installed for it on the scratch
+repository alone, Step 5 comes before the switch and no longer "at any time
+before part 8", and a new Step 7 switches the sender on, runs the minter,
+waits an hour and only then has the App installed on the chosen repository.
+*Part 4*: nothing built is rebuilt. On a machine with a sender, Decision 3's
+`GH_TOKEN` and Decision 5's file are the token that reads; Task 4.9's minter
+and Task 4.10's registration write two tokens (Task 11.1); the calls of
+Decisions 9 and 10 that write are made by the sender, with the same options
+and environment (Tasks 11.2 to 11.4); and Requirement 8's "narrowed to the
+App's permissions" reads "that can only read". *Part 7* runs after the
+switch: Task 7.1 gains the placing of the drill's check before the rig's
+first write; Tasks 7.3 and 7.4 run as written, through the sender; Task 12.2
+follows 7.4 and precedes the first job, and `first-job-clear`'s Task 5.4
+reads it with them. *Part 8*, later: each verb that writes adds its row to
+the sender's table in its own task, and Task 8.6's `create-repository` is
+refused on a machine with a sender. Parts 3b and 7 carry a note of this at
+their heads.
 
 **Requirements**
 
@@ -2169,13 +2191,8 @@ its row to the sender's table in its own task, and Task 8.6's
    there, and a refused one leaves nothing.
 4. The adapter hands every write to the sender where the machine has one and
    answers its callers as today; without one, no call differs from today's.
-5. A record, the delivery guide, the reference and the sessions' words say
-   what the check is, how an owner places one, and what a session does at a
-   refusal.
-6. The machine's module declares the sender, its account, socket, token and
-   home, off unless declared.
-7. The drill shows a refused push, a refused text and a session's own failed
-   write, with a harmless check in place.
+5. A record, the delivery guide and the sessions' words say what the check
+   is, how an owner places one, and what a session does at a refusal.
 
 #### Task 11.1: two tokens where the machine has a sender
 
@@ -2185,40 +2202,55 @@ its row to the sender's table in its own task, and Task 8.6's
 - Modify: `src/github_token.rs`, `src/bin/github_token.rs`, `src/github_register.rs`, `src/bin/github_register.rs`, `tests/github_token.rs`, `tests/github_register.rs`
 
 **Brief:** Read this plan's Global Constraints and Decisions on `main` first,
-and the check's spec, Decision 7; they bind this task.
+and Decision 7 of the check's spec
+(`docs/superpowers/specs/2026-12-23-outbound-check-design.md`); they bind
+this task.
 
-In `src/github_token.rs`: `pub const READ_PERMISSIONS: [(&str, &str); 7]`
-(`contents`, `pull_requests`, `issues`, `actions`, `statuses`, `checks` and
-`metadata`, each `read`); `mint_body` becomes `pub fn mint_body(permissions:
-&[(&str, &str)]) -> String`; `pub const SEND_VARIABLE: &str =
-"WEFORGE_GITHUB_SEND"`; `pub fn send_dir() -> Option<PathBuf>`, the directory
-the variable names, else `/run/weforge-github-send`, and `None` where that is
-not a directory; `pub fn send_token_file(dir: &Path) -> PathBuf`, `token` in
-it. With a sender's directory the minter mints twice with one JWT: first with
-`READ_PERMISSIONS`, written to the settings' `token_file` as today; then with
-`PERMISSIONS`, written to the sender's file by `write_token`. The order is
-fixed, so that a run that stops between the two leaves the sessions no token
-that writes. A refusal of either is exit 1 and leaves that file's old token
-standing. The registration's last step does the same and lists the
-repositories with the token that reads. Without the directory both programs
-make the one call they make today, with today's body.
+In `src/github_token.rs`:
 
-Tests, against the double: `with_a_sender_the_sessions_token_is_asked_for_read_alone`
-(the first call's `permissions` are the seven, none `write`),
+```rust
+pub const READ_PERMISSIONS: [(&str, &str); 7]; // contents, pull_requests, issues, actions, statuses, checks, metadata: read
+pub fn mint_body(permissions: &[(&str, &str)]) -> String;
+pub const SEND_VARIABLE: &str = "WEFORGE_GITHUB_SEND";
+/// The sender's directory: the one line of the file the variable names, else of
+/// `/etc/weforge/github-send`. `None` where there is no such file; a file that
+/// is unreadable, empty or names no absolute path is an error.
+pub fn send_dir() -> Result<Option<PathBuf>, String>;
+pub fn send_token_file(dir: &Path) -> PathBuf; // `token` in it
+/// Whether a token call's answer grants nothing above `read`.
+pub fn reads_only(body: &Value) -> bool;
+```
+
+With a sender the minter mints twice with one JWT, in this order. First with
+`READ_PERMISSIONS`: the token is written to the settings' `token_file` only
+where `reads_only` holds of the answer; where the call is refused or the
+answer grants more, the sessions' file is removed and the run ends with exit
+1, nothing else written. Then with `PERMISSIONS`, written to the sender's
+file by `write_token`; a refusal, or a directory that is missing, is exit 1
+and leaves that file as it was. So no run leaves the sessions a token that
+writes. The registration's last step does the same, the sender's directory
+reaching it through `Places` (`send: Option<PathBuf>`), and lists the
+repositories with the token that reads. Without the file both programs make
+the one call they make today, with today's body.
+
+Tests, against the double:
+`with_a_sender_the_sessions_token_is_asked_for_read_alone`,
 `with_a_sender_its_token_is_asked_for_with_the_app_s_permissions_and_is_0440`,
-`the_sessions_file_never_holds_a_token_asked_for_with_write` (GitHub refusing
-the first call, and the second: in each case what the sessions' file holds
-came from a call asking for read alone, or is the file from before),
-`without_a_sender_one_token_is_minted_with_today_s_body` (the call log equals
-the present test's), and the registration's two of the same kind. The present
-tests pass unchanged but for `mint_body`'s argument.
+`an_answer_that_grants_a_write_is_not_given_to_the_sessions`,
+`a_refused_first_call_removes_the_sessions_file_and_writes_neither`,
+`a_refused_second_call_leaves_the_sessions_the_token_that_reads`,
+`a_sender_s_directory_that_is_missing_is_an_error_after_the_first`,
+`a_file_that_names_no_directory_is_an_error_and_mints_nothing`,
+`without_the_file_one_token_is_minted_with_today_s_body` (the call log
+equals the present test's), and the registration's of the same kinds. The
+present tests pass unchanged but for `mint_body`'s argument.
 
 Verify: `cargo test --test github_token --test github_register`, clippy, fmt.
 
 Commit: `Mint a token that reads for the sessions where the machine has a sender`.
 
 - [ ] **Step 1: write the tests**; expected: fail.
-- [ ] **Step 2: the two bodies, the directory and both programs.**
+- [ ] **Step 2: the two bodies, the file and both programs.**
 - [ ] **Step 3: run the tests, clippy and fmt**; expected: pass, clean.
 - [ ] **Step 4: commit.**
 
@@ -2228,17 +2260,20 @@ Commit: `Mint a token that reads for the sessions where the machine has a sender
 
 **Files:**
 - Create: `src/github_send.rs`, `src/bin/github_send.rs` (the binary `weforge-github-send`), `tests/github_send.rs`
-- Modify: `Cargo.toml`, `flake.nix`, `src/lib.rs`, `src/forge/github.rs` (its helpers' visibility alone), `tests/version.rs`
+- Modify: `Cargo.toml`, `flake.nix`, `src/lib.rs`, `src/process.rs`, `src/forge/github.rs` (its helpers' visibility alone), `tests/version.rs`, and, since `tests/pack.rs` holds the documents to the package's programs, `docs/reference.md` and `docs/delivery.md` (the program's name, its count and the `command -v` line)
 
 **Brief:** Read this plan's Global Constraints and Decisions on `main` first,
-and the check's spec, Decisions 1 to 5; they bind this task.
+and Decisions 1 to 5 of the check's spec
+(`docs/superpowers/specs/2026-12-23-outbound-check-design.md`); they bind
+this task.
 
 `weforge-github-send` runs once per connection, the socket as its standard
 input and output. It reads one line, the request; answers one line; exits 0
 whenever it answered. Its home is its passwd entry's, or
-`WEFORGE_GITHUB_SEND_HOME`'s for tests; its token is `send_token_file`'s, read
-by the adapter's `read_token`; its children get the adapter's `github_env`
-with that token and `gh`'s directory under its home.
+`WEFORGE_GITHUB_SEND_HOME`'s for tests; its token is `send_token_file`'s,
+read by the adapter's `read_token`; its children get the adapter's
+`github_env` with that token and `gh`'s directory under its home. It reads no
+settings file.
 
 ```rust
 pub enum Request {
@@ -2247,59 +2282,77 @@ pub enum Request {
     Call { repository: String, method: String, path: String, fields: Vec<(String, String)> },
 }
 pub fn parse(line: &str) -> Result<Request, String>;
-pub enum Reply { Ran(Output), Refused(String), Incomplete, Error(String) }
+pub enum Reply { Ran(Output), Refused(String), Error(String) }
 impl Reply { pub fn line(&self) -> String }
-pub enum Verdict { Pass, Refused, Failed(String) }
+pub enum Verdict { Pass, Refused, Failed(&'static str) }
 /// Run `<home>/checks/<owner>/<name>/check` with `mode` as its arguments.
 pub fn check(home: &Path, repository: &str, mode: &[&str], input: &[u8],
     env: &HashMap<OsString, OsString>, timeout: Duration) -> Verdict;
-/// The texts of a call in the table, each with its field; an error outside it.
-pub fn texts(repository: &str, method: &str, path: &str,
-    fields: &[(String, String)]) -> Result<Vec<(String, String)>, String>;
+/// The row of a call in the table, or an error outside it.
+pub fn row(repository: &str, method: &str, path: &str,
+    fields: &[(String, String)]) -> Result<(), String>;
+// src/process.rs: both outputs null and never read; the exit status, or why there is none.
+pub fn run_silent(program: &OsStr, args: &[OsString], cwd: &Path,
+    env: &HashMap<OsString, OsString>, input: &[u8], timeout: Duration)
+    -> Result<i32, &'static str>;
 ```
 
-`parse` refuses a `repository` that is not `<owner>/<name>` of
+`parse` refuses: a line over 1 MiB; an unknown key; none or more than one of
+`push`, `delete` and `call`; a `repository` that is not `<owner>/<name>` of
 `[A-Za-z0-9._-]`, or holds a part that is `.` or `..`; a ref `check_ref`
 refuses; a `new` or a lease that is not a full SHA or, for a push's lease,
-the empty text. `check` lowers the repository's name, starts the program by
-`process::run_bounded` with the input, both outputs discarded, the
-environment the sender's children's without `GH_TOKEN` and with
-`WEFORGE_REPOSITORY`, and maps the exit as the spec's Decision 2 does: a
-program that is absent or cannot be started is `Failed`. `texts` holds the
-spec's Decision 5 table. A `Call` runs `check text <field>` for each text in
-order, stops at the first that does not pass, and only then runs `gh api`
-from the same values, by the adapter's `Request::args`. This task answers a
-`Push` and a `Delete` `{"error": "not built yet"}`. The journal's line, on
-standard error, is the repository, the kind (`call`, `push`, `delete`) and
-the verdict.
+the empty text. `row` holds Decision 5's table: the method and the path's
+form, `<n>` a number without a leading zero, the path's repository the
+request's, the row's fields exactly and once each, `head` and `base` passing
+`check_ref` as `refs/heads/<value>`, `state` `closed`, `merge_method` one of
+the three, `sha` a full SHA. `check` lowers the repository's name and starts
+the program by `run_silent`, its environment the sender's children's without
+`GH_TOKEN` and with `WEFORGE_REPOSITORY`, and maps the result as Decision 2
+does: a program that is absent or cannot be started, input not taken whole,
+a signal and the time-out are each `Failed` with a fixed text. No error of
+the sender's carries the check's output.
+
+For every request, in this order: `parse`; the check's program exists and is
+executable, else an error; `gh api -X GET repos/<owner>/<name>` with the
+sender's token, whose `full_name` must be the request's repository, ASCII
+case aside, else an error. Then, for a `Call`: `row`; `check text <field>`
+for every field in order, stopping at the first that does not pass; and only
+then `gh api`, by the adapter's `Request::args`, every field a `Field::Str`
+built from the same values. This task answers a `Push` and a `Delete`
+`{"error": "not built yet"}`. The journal's line, on standard error, is the
+repository, the kind (`call`, `push`, `delete`) and the verdict, and nothing
+of the request's content.
 
 Tests in `tests/github_send.rs`, the double linked as `gh`, the check a
 script each test writes, which records its arguments, its input and its
 environment's names to a file and exits as told:
-`a_call_in_the_table_is_checked_field_by_field_and_then_made` (the bytes the
-check read are the bytes `gh` got, and `gh`'s token is the sender's),
+`a_call_is_checked_field_by_field_and_then_made` (the bytes the check read
+are the bytes `gh` got; `gh`'s token is the sender's; every value by `-f`),
+`every_row_asks_the_check_at_least_once` (the merge and the close too),
+`every_row_with_no_check_in_place_sends_nothing`,
 `a_refused_text_makes_no_call_and_its_answer_names_the_field_alone`,
-`a_check_that_is_absent_not_executable_exits_2_dies_by_a_signal_or_outlives_its_time_sends_nothing`,
+`a_check_that_is_not_executable_exits_2_dies_by_a_signal_leaves_its_input_or_outlives_its_time_sends_nothing`,
 `what_the_check_prints_reaches_neither_the_answer_nor_the_journal`,
 `a_refused_text_is_in_neither_the_answer_nor_the_journal`,
 `a_call_outside_the_table_is_an_error_before_any_check` (a `GET`, `PUT
-…/contents/x`, `POST …/git/blobs`, `POST …/issues`, a `PATCH` of a pull
-request's `base`, a merge with `commit_message`, a path of another repository
-than the request's), `head_and_base_are_plain_branch_names` (`other:branch`
-is an error), `a_field_of_fixed_form_is_not_given_to_the_check`,
+…/contents/x`, `POST …/git/blobs`, `POST …/issues`, a `PATCH` with `base`, a
+merge with `commit_message`, a field twice, `pulls/007`, a path of another
+repository than the request's), `head_and_base_are_plain_branch_names`,
+`a_repository_github_knows_by_another_name_is_an_error_before_any_check`,
 `the_repository_s_name_cannot_leave_the_checks_directory`,
 `a_name_in_capitals_finds_the_check_in_lower_case`,
 `the_check_gets_the_sender_s_environment_and_no_token`,
 `a_missing_or_expired_token_is_an_error_naming_the_minter`,
-`a_malformed_request_is_an_error`. `tests/version.rs` lists the binary.
+`a_request_with_two_operations_an_unknown_key_or_too_long_a_line_is_an_error`;
+in `src/process.rs`, `run_silent`'s own. `tests/version.rs` lists the binary.
 
-Verify: `cargo test --test github_send --test version --test forge_github`,
-clippy, fmt.
+Verify: `cargo test --test github_send --test version --test pack --test
+process --test forge_github`, clippy, fmt.
 
 Commit: `Add the sender, which runs a project's check before a call to GitHub`.
 
 - [ ] **Step 1: write the tests**; expected: fail.
-- [ ] **Step 2: the request, the check, the table and the binary.**
+- [ ] **Step 2: the request, the runner, the check, the table and the binary.**
 - [ ] **Step 3: run the tests, clippy and fmt**; expected: pass, clean.
 - [ ] **Step 4: commit.**
 
@@ -2311,37 +2364,43 @@ Commit: `Add the sender, which runs a project's check before a call to GitHub`.
 - Modify: `src/github_send.rs`, `src/bin/github_send.rs`, `tests/github_send.rs`
 
 **Brief:** Read this plan's Global Constraints and Decisions on `main` first,
-and the check's spec, Decisions 2, 4 and 6; they bind this task.
+and Decisions 2, 4 and 6 of the check's spec
+(`docs/superpowers/specs/2026-12-23-outbound-check-design.md`); they bind
+this task.
 
-A `Push`, in this order, each failure answering an error and sending
-nothing: the check's program is looked for first; the mirror
-`mirror/<owner>/<name>.git` under the home is made by `git init --bare`
-where absent; `mirror/<owner>/<name>.lock` is locked for the rest of the run;
-any `objects/incoming-*` a dead run left is removed; `git fetch --no-tags
---prune <address> '+refs/*:refs/github/*'` with Decision 9's options; a new
-directory `objects/incoming-<pid>` is the quarantine, named to every later
-child by `GIT_OBJECT_DIRECTORY`, the mirror's `objects` by
-`GIT_ALTERNATE_OBJECT_DIRECTORIES`; the rest of standard input goes, as
-bytes, to `git index-pack --stdin --strict`, whose failure answers
-`{"incomplete": true}`; `git cat-file -e <new>`; `<old>` is what
+A `Push`, after Task 11.2's three first steps, in this order, each failure
+answering an error and sending nothing: `mirror/<owner>/<name>.lock` under
+the home is made and locked for the rest of the run; the mirror
+`mirror/<owner>/<name>.git` is made by `git init --bare` where absent; any
+`objects/incoming-*` a dead run left is removed; `git fetch --no-tags --prune
+<address> '+refs/*:refs/github/*'` with Decision 9's options; a new directory
+`objects/incoming-<pid>` is the quarantine, named to every later child by
+`GIT_OBJECT_DIRECTORY`, the mirror's `objects` by
+`GIT_ALTERNATE_OBJECT_DIRECTORIES`; the rest of standard input, the bytes
+already read past the request's line among it, goes to `git index-pack
+--stdin --strict`; `git cat-file -e <new>^{commit}`; `<old>` is what
 `refs/github/` holds for the ref, else forty zeros; `check push` with the one
 line; on a pass, `git push [--force-with-lease=<ref>:<lease>] <address>
 <new>:<ref>` with Decision 9's options, its status and output the answer; the
-quarantine is removed whatever happened. A `Delete` runs `check push` with
-`<lease> <forty zeros> <ref>` and then Decision 19's deletion. The function
-the binary calls takes the address and the git options as arguments, so that
-a test names a bare repository in a temporary directory.
+quarantine is removed whatever happened. A `Delete` takes the same lock, runs
+`check push` in the mirror with `<lease> <forty zeros> <ref>`, and then
+Decision 19's deletion. The function the binary calls takes the address and
+the git options as arguments, so that a test names a bare repository in a
+temporary directory.
 
 Tests, over real git as `tests/forge_github.rs`'s `Real` harness runs it, a
 bare repository standing for GitHub and the check a script:
 `a_push_is_checked_in_quarantine_and_sent_from_it` (the check's `git rev-list
---objects <new> --not --glob='refs/github/*'` lists the new commit and its
-file; afterwards the bare repository holds `<new>` at the ref, the mirror's
-own objects do not, and no `incoming-*` stands),
+--objects <new> --not --glob='refs/github/*'` lists the new commit, its tree
+and its file; afterwards the bare repository holds `<new>` at the ref, the
+mirror's own objects do not, and no `incoming-*` stands),
 `a_refused_push_leaves_nothing_at_github_or_in_the_mirror`,
 `the_check_can_read_a_file_that_a_later_commit_of_the_push_removed`,
+`the_check_can_read_both_names_of_two_files_alike` (from the new tree),
+`what_github_holds_is_not_listed_as_new`,
 `only_the_commit_the_check_was_given_is_pushed_though_the_pack_holds_more`,
-`a_pack_that_lacks_an_object_is_incomplete_and_sends_nothing`,
+`a_pack_without_the_commit_a_broken_one_and_one_that_lacks_a_parent_send_nothing`,
+`a_new_that_is_no_commit_is_an_error`,
 `a_lease_on_absence_and_a_stale_lease_answer_as_git_does`,
 `a_deletion_is_checked_by_its_ref_and_leased`,
 `a_quarantine_a_dead_run_left_is_removed_by_the_next`,
@@ -2354,7 +2413,7 @@ Verify: `cargo test --test github_send`, clippy, fmt.
 Commit: `Check a push in quarantine and send it from there`.
 
 - [ ] **Step 1: write the tests**; expected: fail.
-- [ ] **Step 2: the mirror, the quarantine, the push and the deletion.**
+- [ ] **Step 2: the lock, the mirror, the quarantine, the push and the deletion.**
 - [ ] **Step 3: run the tests, clippy and fmt**; expected: pass, clean.
 - [ ] **Step 4: commit.**
 
@@ -2366,7 +2425,9 @@ Commit: `Check a push in quarantine and send it from there`.
 - Modify: `src/forge/github.rs`, `tests/forge_github.rs`
 
 **Brief:** Read this plan's Global Constraints and Decisions on `main` first,
-and the check's spec, Decisions 3, 4 and 7; they bind this task.
+and Decisions 3, 4 and 7 of the check's spec
+(`docs/superpowers/specs/2026-12-23-outbound-check-design.md`); they bind
+this task.
 
 Every write of the adapter passes one of two places, and each gains the
 other way.
@@ -2375,41 +2436,41 @@ other way.
 /// One ref's change at GitHub: `new` of `None` deletes; `lease` as `push_branch` takes it.
 pub(crate) struct Update<'a> { pub r: &'a str, pub new: Option<&'a str>, pub lease: Option<Option<&'a str>> }
 fn push_remote(&self, update: &Update) -> Result<std::result::Result<Output, CommandError>>;
-/// The sender's socket, where the machine has one.
-fn sender(&self) -> Option<PathBuf>;
+/// The sender's socket, `socket` in `github_token::send_dir()`'s directory.
+fn sender(&self) -> Result<Option<PathBuf>>;
 ```
 
 `push_branch`, `delete_leased`, `push_ref_leased` and the plain `push_ref`
 build an `Update` and call `push_remote`, and classify its result as they do
 now. `api` hands a request whose method is not `GET` to the sender. Without a
-socket both make exactly today's call, argument for argument. With one,
+sender both make exactly today's call, argument for argument. With one,
 `push_remote` resolves `new` to a full SHA, connects (`UnixStream`), writes
-the request's line, streams `git pack-objects --revs --stdout` (its input
-`<new>` and `^<commit>` for every ref under `refs/weforge/`, which GitHub
-gave) as bytes, shuts its side and reads the answer; `{"incomplete": true}`
-is answered once by the pack without exclusions, and a second is an error. A
-`Ran` answer becomes the `Output` or `CommandError` git or `gh` would have
-given; `refused` becomes `ForgeError::RefusedWith { reason:
-"outbound-check", message }`, printed with exit 3; `error` becomes `Failed`.
-A socket that exists and refuses the connection, or closes without an
-answer, is an error; the direct call is never tried in its place. The order
-of each verb's writes stays (Task 4.4).
+the request's line, streams `git pack-objects --revs --stdout`, its input
+`<new>` alone, as bytes, shuts its side and reads the answer's line. A `Ran`
+answer becomes the `Output` or `CommandError` git or `gh` would have given;
+`refused` becomes `ForgeError::RefusedWith { reason: "outbound-check",
+message }`, printed with exit 3; `error` becomes `Failed`. A socket that is
+absent, refuses the connection or closes without an answer is an error; with
+a sender the adapter itself never pushes and never makes a call that writes.
+The order of each verb's writes stays (Task 4.4), and `delete_merged_branch`
+still reports a deletion that did not happen as no failure of the merge.
 
-Tests in `tests/forge_github.rs`: a listener on a socket in a temporary
-`WEFORGE_GITHUB_SEND` that runs the real `weforge-github-send` for each
-connection, its check a script, its `gh` the double and its git real against
-a bare repository: `without_a_sender_no_call_differs_from_today_s` (the
-directory absent and the variable unset: the present suite, unchanged, is
-this test), `with_a_sender_the_adapter_pushes_nothing_and_makes_no_call_that_writes`
-(the adapter's own call log), `each_verb_answers_through_the_sender_as_it_answers_without`
-(`propose` new and updating, `merge`, `delete`, `push-ref` plain and leased,
-`delete-ref`), `a_refused_push_is_refused_outbound_check_and_opens_nothing`,
+Tests in `tests/forge_github.rs`: a listener on the socket of a temporary
+sender's directory, named by a file `WEFORGE_GITHUB_SEND` names, that runs
+the real `weforge-github-send` for each connection, its check a script, its
+`gh` the double and its git real against a bare repository:
+`without_a_sender_no_call_differs_from_today_s` (the variable unset: the
+present suite, unchanged, is this test),
+`with_a_sender_the_adapter_pushes_nothing_and_makes_no_call_that_writes`
+(the adapter's own call log),
+`each_verb_answers_through_the_sender_as_it_answers_without` (`propose` new
+and updating, `merge`, `delete`, `push-ref` plain and leased, `delete-ref`),
+`a_refused_push_is_refused_outbound_check_and_opens_nothing`,
 `a_refused_title_opens_no_pull_request`,
 `an_update_whose_push_is_refused_keeps_the_old_head`,
 `a_stale_lease_through_the_sender_is_a_stale_lease`,
-`a_pack_found_incomplete_is_sent_whole_once`,
 `a_file_that_is_not_text_arrives_whole`,
-`a_sender_that_is_down_or_cut_off_is_an_error_and_nothing_is_sent_directly`.
+`a_sender_that_is_absent_down_or_cut_off_is_an_error_and_nothing_is_sent_directly`.
 
 Verify: `cargo test --test forge_github --test github_send --test forge
 --test bridge`, clippy, fmt.
@@ -2421,52 +2482,61 @@ Commit: `Hand the GitHub adapter's writes to the sender where the machine has on
 - [ ] **Step 3: run the tests, clippy and fmt**; expected: pass, clean.
 - [ ] **Step 4: commit.**
 
-#### Task 11.5: the record, the documents and the sessions' words
+#### Task 11.5: the record, the guide and the sessions' words
 
 **Covers:** 5
 
 **Files:**
-- Create: `docs/adr/<next>-what-a-city-sends-to-github-passes-the-project-s-own-check-in-an-account-the-sessions-are-not.md`
-- Modify: `docs/delivery.md`, `docs/reference.md`, `README.md` where it lists the programs, `agents/hand/prompt.template.md`, `template-fragments/weforge-method-mayor.template.md`, `assets/workflows/publish/` where a step lists a refusal's handling, and the tests that count or list the programs
+- Create: `docs/adr/<next>-what-a-city-writes-to-github-passes-the-project-s-own-check-in-an-account-the-sessions-are-not.md`
+- Modify: `docs/delivery.md`, `agents/hand/prompt.template.md`, `template-fragments/weforge-method-mayor.template.md`, `assets/workflows/publish/` where a step lists a refusal's handling
 
 **Brief:** Read this plan's Global Constraints and Decisions on `main` first,
-and the check's spec whole; they bind this task.
+and the check's spec whole
+(`docs/superpowers/specs/2026-12-23-outbound-check-design.md`); they bind
+this task.
 
 The record, Proposed: the decision, the forms turned down and what it does
-not hold against, from the spec. `docs/delivery.md`, under "A machine that
-works on GitHub": what a machine with a sender has; how an owner places a
-check and its list; the contract of the spec's Decision 2 with the one
-command that lists what a push would send; that the check's output reaches
-nobody; and that an owner who wants a repository unchecked places a check
-that passes. `docs/reference.md` names the program. The hand's prompt, the
-Mayor's fragment and publish's steps say, each in its own place and once:
-`{"refused": "outbound-check"}` means the project's check refused what was
-to be sent; the session stops that delivery, sends nothing reworded to find
-what passes, and tells the Mayor, who takes it to the project's owner; an
-error that names the sender is the host's to mend.
+not hold against, from the spec; it states the contract between the pack and
+a machine's module (the file, the directory, the socket, the accounts'
+names), which weforge-infra's guide cites. `docs/delivery.md`, under "A
+machine that works on GitHub": what a machine with a sender has; how an owner
+places a check and its list, and that no session can; Decision 2's contract,
+with the one command that lists what is new and what each kind of object
+holds; that the check's output reaches nobody and its list stays out of its
+children's arguments; that an owner who wants a repository unchecked places a
+check that passes; and Decision 8's order. The hand's prompt, the Mayor's
+fragment and publish's steps say, each in its own place and once:
+`{"refused": "outbound-check"}` means the project's check refused what was to
+be sent; the session stops that delivery, sends nothing reworded to find what
+passes, and tells the Mayor, who takes it to the project's owner; an error
+that names the sender or the check is the host's to mend.
 
 Tests check what a program would and freeze no sentence: every command line
 the guide shows names a program the package installs with arguments it
-takes; the reference lists the binary; the record's links resolve; the
-present tests of the prompt, the fragment and the steps pass.
+takes; the record's links resolve; the present tests of the prompt, the
+fragment and the steps pass.
 
-Verify: the tests of documents and links the repository has (`cargo test
---test links --test pack --test prompt --test fragment --test publish`),
-clippy, fmt.
+Verify: `cargo test --test links --test pack --test prompt --test fragment
+--test publish`, clippy, fmt.
 
 Commit: `Record the outbound check and say what a session does when it refuses`.
 
-- [ ] **Step 1: the record and the documents.**
+- [ ] **Step 1: the record and the guide.**
 - [ ] **Step 2: the sessions' words.**
 - [ ] **Step 3: run the tests**; expected: pass.
 - [ ] **Step 4: commit.**
 
-#### Task 11.6: weforge-infra, the sender in the minter's module
+### Part 12: the sender on the machine, and the drill's proofs
 
-**Covers:** 6
+Two tasks, neither derived: Task 12.1 is a hand's in weforge-infra, side by
+side with part 11 from the day it is approved, since its check takes a
+stand-in for the programs as Task 3a.2's does; Task 12.2 is the private
+city's Mayor's, with a hand. The check's spec
+(`docs/superpowers/specs/2026-12-23-outbound-check-design.md`) binds both.
 
-In the private repository of Task 3a.2, a hand's, side by side with Tasks
-11.1 to 11.5.
+#### Task 12.1: weforge-infra, the sender in the minter's module
+
+In the private repository of Task 3a.2.
 
 **Files:**
 - Modify: `os/mixin/github-minter.nix`, `tests/nixos/github-minter.nix`, `tests/nixos/fixtures/github-minter.py`, `os/checks.nix` where it reads the module, `docs/operations.md`
@@ -2474,79 +2544,77 @@ In the private repository of Task 3a.2, a hand's, side by side with Tasks
 **Brief:** options `weforge.githubMinter.sender.enable` (off),
 `sender.checkTimeout` (seconds, 120) and `sender.path` (the packages a check
 may call; git, coreutils, grep and a shell by default). Off, the module
-evaluates to what it is today. On, it declares: the system user and group
-`weforge-github-send`, in no other group, home
-`/var/lib/weforge-github-send`, 0700, with `checks/`, 0700; the directory
-`/run/weforge-github-send`, 2751, the minter's and of the sender's group, so
-that the token written there is the sender's to read and the city's account
-passes through to the socket alone; `weforge-github-send.socket`,
-`ListenStream` that directory's `socket`, `Accept=yes`, mode 0660, of the
-group `weforge-github-token`, requiring and after one run of
-`weforge-github-token.service`, so that the switch that turns the sender on
-replaces the sessions' token before the socket answers;
-`weforge-github-send@.service`, the package's `weforge-github-send` as the
-sender with the socket as standard input and output and the journal as
-standard error, `WEFORGE_OUTBOUND_CHECK_TIMEOUT`, `git` and `gh` and
-`sender.path` on its path, hardened as the minter's unit is with its home
-alone writable, and a `RuntimeMaxSec`; and the minter's unit may write the
-new directory. It places no check and no list: a path in the store is
-readable by every account. The guide says how an owner places a check, that
-the sessions' account cannot, and that switching the sender on is followed by
-an hour before a session is trusted not to hold an older token.
+evaluates to what it is today. On, it declares:
 
-The check, in the fixture's virtual machines, one with the sender and one
-without, the stand-in answering as the programs would: without, every
-present subtest passes and no account, directory or socket of the sender's
-exists; with, the modes and owners are as declared; after a mint the
-sessions' file holds the stand-in's token asked for with read and the
-sender's file the other; the city's account connects to the socket and
-cannot read the sender's token, list its directory, enter its home or write
-beside the socket; the sender reads its token and neither the key nor the
-city's home; a connection runs the stand-in as the sender, which sees its
-input, the time-out and the path; the socket is not active before the
-minter's first run ended. It runs under the host's lock for heavy jobs.
+- the system user and group `weforge-github-send`, in no other group, home
+  `/var/lib/weforge-github-send`, 0700, with `checks/`, 0700;
+- `/etc/weforge/github-send`, its one line `/run/weforge-github-send`;
+- that directory, 2751, the minter's and of the sender's group, so that the
+  token written there is the sender's to read and the city's account passes
+  through to the socket alone; the minter's unit may write it;
+- `weforge-github-send.socket`: `ListenStream` that directory's `socket`,
+  `Accept=yes`, mode 0660, of the group `weforge-github-token`, ordered on
+  nothing of the minter's, since the sender answers an error while it has no
+  token;
+- `weforge-github-send@.service`: the package's `weforge-github-send` as the
+  sender, the socket its standard input and output, the journal its standard
+  error, `WEFORGE_OUTBOUND_CHECK_TIMEOUT` set, `git`, `gh` and `sender.path`
+  on its path, hardened as the minter's unit is with its home alone
+  writable, `LimitCORE=0`, and a `RuntimeMaxSec`.
 
-Done when the module and its check are on weforge-infra's `main`, switched
-on for no machine.
+It places no check and no list: a path in the store is readable by every
+account. The guide says how an owner places a check, that the city's account
+cannot, that after the switch the minter is started once, and Decision 8's
+order.
+
+Tests, in the fixture's virtual machines, one with the sender and one
+without, the stand-in answering as the programs would: without, every present
+subtest passes and no account, file, directory or socket of the sender's
+exists; with, the modes and owners are as declared; a machine not yet
+registered has no token of either kind, no failed unit, and a connection is
+answered an error; after a mint the sessions' file holds the stand-in's token
+asked for with read and the sender's file the other; the city's account
+connects to the socket and cannot read the sender's token, list its
+directory, enter its home or write beside the socket; the sender reads its
+token and neither the key nor the city's home; a connection runs the stand-in
+as the sender, which sees its input, the time-out and the path. The check
+runs under the host's lock for heavy jobs.
+
+Done when the module and its check are on weforge-infra's `main`, switched on
+for no machine.
 
 Commit: `Declare the sender of the factory's GitHub App beside its minter`.
 
-#### Task 11.7: the drill's proofs, in the private city
+#### Task 12.2: the drill's proofs, in the private city
 
-**Covers:** 7
+After part 3b whole, its Step 7 included, and Task 7.4. Evidence goes where
+part 7's goes, and names no word of any list but the drill's own.
 
-After part 3b whole, the sender switched on in the machine's declaration from
-a pack pinned at Tasks 11.1 to 11.5, the hour waited, and Task 7.4. Its
-Mayor's, with a hand. Evidence goes where part 7's goes, and names no word of
-any list but the drill's own.
-
-- [ ] **Step 1: the check in place.** The owner's login, not a session,
-  places a check for the scratch repository whose list is one made-up word,
-  and for no other repository. From the city's account: the sender's token,
-  its home, the check and the list cannot be read or written; the account
-  holds no other credential for GitHub (no stored login under any `gh`
-  directory, no SSH key GitHub knows, no token in the supervisor's
+- [ ] **Step 1: the boundary.** From the city's account: the sender's token,
+  its home, the scratch repository's check and its list cannot be read or
+  written; the account holds no other credential for GitHub (no stored login
+  under any `gh` directory, no SSH key, no token in the supervisor's
   environment).
 - [ ] **Step 2: a session's own write fails.** With the sessions' token, a
   `git push` of a new branch and a `gh api -X POST` of an issue on the
   scratch repository are each refused by GitHub, and nothing appears there.
 - [ ] **Step 3: refused pushes.** Through `weforge-forge push-ref`: a branch
   whose tip holds the word in a file; one whose earlier commit holds it in a
-  file the tip removed; one with it in a commit message; one with it in the
-  branch's name. Each answers `{"refused": "outbound-check"}` with exit 3,
-  and `git ls-remote` shows no such ref.
+  file the tip removed; one with it in a file's name; one with it in a commit
+  message; one with it in the branch's name. Each answers `{"refused":
+  "outbound-check"}` with exit 3, and `git ls-remote` shows no such ref.
 - [ ] **Step 4: refused texts.** `propose` with the word in the title, then
   in the body: each refused, and no pull request opened.
-- [ ] **Step 5: closed when it cannot ask.** With the check made
-  unexecutable, then replaced by one that sleeps past the time-out, a clean
-  branch's `push-ref` sends nothing and says the check failed; the check is
-  restored and the same push succeeds.
+- [ ] **Step 5: closed when it cannot ask.** Whoever holds root makes the
+  check unexecutable, then replaces it by one that sleeps past the time-out:
+  a clean branch's `push-ref` sends nothing each time and says the check
+  failed; the check is restored and the same push succeeds.
 - [ ] **Step 6: nothing told.** The word is in no answer of Steps 3 to 5 and
   nowhere in the sender's journal, which holds one line for each request.
 - [ ] **Step 7: the record.** Tasks 7.3's and 7.4's pull requests, made
   through the sender, are named here with the journal's lines for them. The
-  project's own check then takes the scratch check's place for the first
-  job's repository, placed by its owner.
+  scratch repository keeps the drill's check. The first job's repository gets
+  its own from its owner before the App is installed there.
 
 ## The tasks, by what this revision does to them
 
@@ -2643,16 +2711,27 @@ a hand.
   otherwise: issues before the first job, which would put Tasks 8.2 to 8.5
   before the first job; and leave for Babbie's App now, which would let part 3b
   run on Babbie as soon as Task 3a.2 and part 4 are in.
-- **Part 11's order on the private city's machine.** `first-job-clear` is
-  amended once more: its machine's declaration switches the sender on only
-  after part 3b's Steps 1 to 5, since those write with a token in hand; the
-  first job starts no sooner than an hour after that switch and after Task
-  11.7. Until part 11 is delivered the machine runs as part 4 left it, which
-  serves the stand-up and the rehearsal and not the first job.
+- **Parts 11 and 12 on the private city's machine.** `first-job-clear` is
+  amended once more: its setup request installs the App on the scratch
+  repository alone; its machine's declaration switches the sender on at part
+  3b's Step 7; the App reaches the first job's repository only at that step's
+  end, by a second act of its owner's; and its Task 5.4 reads Task 12.2 with
+  the drill's. Until then the machine runs as part 4 left it, which serves
+  the stand-up and the rehearsal and not the first job.
 - **The check itself is its owner's.** No session of a city can place or
   read one. The drill's is placed by whoever holds root on the machine at the
   stand-up; the first job's, with its list, by the project's owner, and how
-  its list reaches the host is theirs to say.
+  the list reaches the host is theirs to say.
+- **Whether a public project's factory may change workflows.** The sender's
+  token keeps `workflows` at `write`, as today. A pushed workflow is a
+  checked file, and what it does on GitHub when it runs is not checked.
+  Dropping the permission for such a machine closes that and stops the
+  factory changing a project's workflows; it is a setting of Task 11.1's
+  second body, and the choice is the project's owner's.
+- **A record in weforge-commons.** Task 11.5's record states the contract
+  between the pack and a machine's module. Whether it also needs a record
+  there, as a decision binding two repositories, is the Mayor's reading of
+  weforge-commons.
 - **The wait inside a step.** `state --wait` holds a step's command for up to
   300 s. If a route's client ends a command sooner, the step parks with `ci`
   pending and resumes in place; Task 7.4 is its first proof.
@@ -2690,6 +2769,7 @@ machine, after the build; and issues are new. The table above names each task.
 Git holds the earlier text (c462db4), with its reviews' rounds.
 
 On 2026-12-23 part 11 was added, from the finding that the adapter had no
-check before a push or a text and that a session could send past it. Nothing
-of parts 1 to 10 is rewritten; what part 11 changes in them is said at its
-head.
+check before a push or a text and that a session could send past it, and
+part 12 with it. Parts 3b and 7 carry a note at their heads; nothing else of
+parts 1 to 10 is rewritten, and what the two parts change in them is said at
+part 11's head.

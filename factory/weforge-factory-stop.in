@@ -40,7 +40,8 @@ trap 'die "This run was interrupted."' HUP INT TERM
 # Time, which sh cannot tell: every wait ends at a deadline, and a program
 # called here is ended a moment after one at the latest.
 after() { "$python" -I -c 'import sys, time; print(time.monotonic() + float(sys.argv[1]))' "$1"; }
-pause() { "$python" -I -c 'import sys, time; time.sleep(0.2); sys.exit(time.monotonic() >= float(sys.argv[1]))' "$deadline"; }
+in_time() { "$python" -I -c 'import sys, time; sys.exit(time.monotonic() >= float(sys.argv[1]))' "$deadline"; }
+pause() { "$python" -I -c 'import time; time.sleep(0.2)' && in_time; }
 bound='
 import subprocess, sys, time
 
@@ -352,6 +353,8 @@ take_up() {
     until taken_up; do
         pause || return 1
     done
+    # A question asked at the deadline's edge is answered after it.
+    in_time
 }
 
 ended() {

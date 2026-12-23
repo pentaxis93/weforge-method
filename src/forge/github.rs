@@ -786,13 +786,16 @@ impl GitHub {
         let mut packed = Ok(());
         if let (Ok(()), Some(new)) = (written, pack) {
             let args = ["pack-objects", "--revs", "--stdout", "-q"].map(OsString::from);
-            packed = process::run_into(
+            let out = stream.try_clone().map_err(|error| {
+                ForgeError::Failed(format!("the sender at {at} cannot be written to: {error}"))
+            })?;
+            packed = process::run_onto(
                 OsStr::new("git"),
                 &args,
                 &self.repo,
                 &self.env,
                 format!("{new}\n").as_bytes(),
-                &mut stream,
+                out.into(),
             );
         }
         let _ = stream.shutdown(Shutdown::Write);
@@ -825,8 +828,6 @@ impl GitHub {
                 message: message.into(),
             });
         }
-        // A pack git could not make is why the sender could not take it.
-        packed?;
         let Some(error) = answer["error"].as_str() else {
             return failed(format!(
                 "the sender at {at} gave no answer that can be read"
@@ -835,7 +836,9 @@ impl GitHub {
         if let Err(absent @ ForgeError::RefusedWith { .. }) = self.require_installed() {
             return Err(absent);
         }
-        failed(format!("the sender: {error}"))
+        // A pack git could not make is why the sender could not take it.
+        let git = packed.err().map_or(String::new(), |why| format!("; {why}"));
+        failed(format!("the sender: {error}{git}"))
     }
 
     /// Push, classifying a rejection.

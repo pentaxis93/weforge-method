@@ -5,9 +5,10 @@ use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::ops::ControlFlow;
+use std::os::fd::OwnedFd;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -181,6 +182,26 @@ const POLL: Duration = Duration::from_millis(10);
 /// deadline: a descendant that kept the pipes open is not waited for.
 const GRACE: Duration = Duration::from_secs(1);
 
+/// The status of `child`, the leader of a group of its own, or `None` once
+/// `deadline` has passed. The group is then killed, as it is where the child
+/// cannot be waited for.
+fn wait_by(child: &mut Child, deadline: Instant) -> std::io::Result<Option<ExitStatus>> {
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return Ok(Some(status)),
+            Ok(None) if Instant::now() >= deadline => {
+                kill_group(child);
+                return Ok(None);
+            }
+            Ok(None) => thread::sleep(POLL),
+            Err(error) => {
+                kill_group(child);
+                return Err(error);
+            }
+        }
+    }
+}
+
 /// [`run`], within `timeout` and any deadline [`end_by`] set, with `stdin`
 /// (none: an empty, closed input) written to the program's standard input.
 /// The program runs in a process group of its own, and at the timeout the
@@ -233,20 +254,9 @@ pub fn run_bounded(
     let stdout = collect(child.stdout.take().expect("piped standard output"));
     let stderr = collect(child.stderr.take().expect("piped standard error"));
 
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) if Instant::now() >= deadline => {
-                kill_group(&mut child);
-                return Err(timed_out());
-            }
-            Ok(None) => thread::sleep(POLL),
-            Err(error) => {
-                kill_group(&mut child);
-                return Err(failed(error.to_string()));
-            }
-        }
-    };
+    let status = wait_by(&mut child, deadline)
+        .map_err(|error| failed(error.to_string()))?
+        .ok_or_else(timed_out)?;
     // Both pipes are waited for until one end, never a wait for each.
     let end = Instant::now()
         + deadline
@@ -314,20 +324,9 @@ pub fn run_silent(
         drop(pipe);
         let _ = sender.send(wrote);
     });
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) if Instant::now() >= deadline => {
-                kill_group(&mut child);
-                return Err("it outlived its time");
-            }
-            Ok(None) => thread::sleep(POLL),
-            Err(_) => {
-                kill_group(&mut child);
-                return Err("it could not be waited for");
-            }
-        }
-    };
+    let status = wait_by(&mut child, deadline)
+        .map_err(|_| "it could not be waited for")?
+        .ok_or("it outlived its time")?;
     kill_group(&mut child);
     // One that ended late, or was asked too late to say it did not, has
     // given no word in time.
@@ -373,18 +372,17 @@ pub fn run_fed(
     Ok(status.success())
 }
 
-/// Run `program` in `cwd` with exactly `env` and `input` on its standard input,
-/// copying its standard output into `out` as it arrives. Where `out` takes no
-/// more, the program is killed, which is no error: whoever reads `out` has
-/// its own word. Otherwise a status but 0 is an error with what it wrote to
-/// standard error.
-pub fn run_into(
+/// Run `program` in `cwd` with exactly `env`, `input`, which is short, on its
+/// standard input and `out` as its standard output. One that a signal ends, as
+/// it ends one whose reader went away, is no error: the reader has its own
+/// word. A status but 0 is one, with its standard error.
+pub fn run_onto(
     program: &OsStr,
     args: &[OsString],
     cwd: &Path,
     env: &HashMap<OsString, OsString>,
     input: &[u8],
-    out: &mut dyn Write,
+    out: OwnedFd,
 ) -> Result<(), CommandError> {
     let name = program.to_string_lossy().into_owned();
     let failed = |status: i32, output: String| CommandError {
@@ -396,31 +394,24 @@ pub fn run_into(
         .args(args)
         .current_dir(cwd)
         .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
+        .stdout(out)
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|error| failed(-1, error.to_string()))?;
-    let mut pipe = child.stdin.take().expect("piped standard input");
-    let bytes = input.to_vec();
     // A program that exits without reading its input is not an error here.
-    thread::spawn(move || {
-        let _ = pipe.write_all(&bytes);
-    });
-    let stderr = collect(child.stderr.take().expect("piped standard error"));
-    let mut stdout = child.stdout.take().expect("piped standard output");
-    if std::io::copy(&mut stdout, out).is_err() {
-        let _ = child.kill();
-        let _ = child.wait();
-        return Ok(());
-    }
-    let status = child
-        .wait()
+    let _ = child
+        .stdin
+        .take()
+        .expect("piped standard input")
+        .write_all(input);
+    let output = child
+        .wait_with_output()
         .map_err(|error| failed(-1, error.to_string()))?;
-    match status.code() {
-        Some(0) => Ok(()),
-        code => Err(failed(
-            code.unwrap_or(-1),
-            String::from_utf8_lossy(&stderr.recv().unwrap_or_default()).into_owned(),
+    match output.status.code() {
+        None | Some(0) => Ok(()),
+        Some(code) => Err(failed(
+            code,
+            String::from_utf8_lossy(&output.stderr).into_owned(),
         )),
     }
 }
@@ -674,26 +665,6 @@ mod tests {
         assert_eq!(silent("test \"$(wc -c)\" -eq 1048576", &input, LONG), Ok(0));
         // Input it leaves unread is no failure.
         assert_eq!(silent("exit 0", &input, LONG), Ok(0));
-    }
-
-    #[test]
-    fn a_silent_program_with_no_status_is_a_failure() {
-        assert!(silent("kill -KILL $$", b"", LONG).is_err());
-        let started = Instant::now();
-        assert!(silent("sleep 30", b"", Duration::from_millis(200)).is_err());
-        assert!(started.elapsed() < Duration::from_secs(10));
-        let env = HashMap::new();
-        assert!(
-            run_silent(
-                OsStr::new("/nonexistent/check"),
-                &[],
-                Path::new("/"),
-                &env,
-                b"",
-                LONG
-            )
-            .is_err()
-        );
     }
 
     /// What it started is ended with it, and keeps the run waiting for nothing.

@@ -155,6 +155,12 @@ as `--repo`: `weforge-forge --repo <worktree> default-branch` for the base;
 `weforge-forge --repo <worktree> merge <id> --head <head> --city <city>`; then
 `gc weforge-method close hand <rig|city> <slug> [--repo <path>] --proposal
 <id>`.
+
+`{"refused": "outbound-check"}` means the project's check refused what was to
+be sent. Stop that delivery, send nothing reworded to find what passes, and
+take it to the project's owner. An error that names the sender or the check is
+the host's to mend.
+
 A hand publishes its branch with `weforge-forge push-ref refs/heads/<slug>`,
 and your briefs tell it so.
 

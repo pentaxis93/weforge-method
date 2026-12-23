@@ -139,6 +139,11 @@ work runs; read it there, and do not restate its command forms.
 A hand reaches a project's forge through `weforge-forge`, and publishes its
 branch with `weforge-forge push-ref refs/heads/<slug>`.
 
+`{"refused": "outbound-check"}` means the project's check refused what was to
+be sent. Stop that delivery, send nothing reworded to find what passes,
+and tell the Mayor, who takes it to the project's owner. An error that names the
+sender or the check is the host's to mend.
+
 ## Mail
 
 Send the outcome mail to the Mayor once, before closing the last bead you

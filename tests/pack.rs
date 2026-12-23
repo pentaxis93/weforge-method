@@ -1993,3 +1993,39 @@ fn delivery_gives_the_weekly_rebase_its_procedure() {
         );
     }
 }
+
+/// The words a session and a deploying hand are given for the outbound check
+/// name what the programs read and print.
+#[test]
+fn the_outbound_check_s_words_name_what_the_programs_use() {
+    let document = |path: &str| fs::read_to_string(Path::new(ROOT).join(path)).unwrap();
+    let record = fs::read_dir(Path::new(ROOT).join("docs/adr"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .find(|name| name.contains("passes-the-project-s-own-check"))
+        .expect("no record of the outbound check");
+    let record = document(&format!("docs/adr/{record}"));
+    let delivery = document("docs/delivery.md");
+    for name in [
+        "/etc/weforge/github-send",
+        "/var/lib/weforge-github-send",
+        "weforge-github-send",
+        weforge_method::github_send::TIMEOUT_VARIABLE,
+    ] {
+        for (from, text) in [("the record", &record), ("the guide", &delivery)] {
+            assert!(text.contains(name), "{from} omits {name}");
+        }
+    }
+    for path in [
+        "agents/hand/prompt.template.md",
+        "template-fragments/weforge-method-mayor.template.md",
+        "assets/workflows/publish/propose.md",
+        "assets/workflows/publish/merge.md",
+    ] {
+        assert_eq!(
+            document(path).matches("outbound-check").count(),
+            1,
+            "{path} says what to do at the refusal once"
+        );
+    }
+}

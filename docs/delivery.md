@@ -291,6 +291,78 @@ its account need `curl` on their path: the calls made with the App's JWT are
 declares them. `weforge-github-register` writes the settings and the key, once,
 as the minter's account.
 
+### A machine with a sender
+
+A public project may place a private check of its own before everything its
+city writes to its GitHub repository
+([the record](adr/0055-what-a-city-writes-to-github-passes-the-project-s-own-check-in-an-account-the-sessions-are-not.md)).
+A machine that holds one has, beside the minter:
+
+- the account `weforge-github-send`, home `/var/lib/weforge-github-send`, mode
+  0700, which holds the checks and their lists;
+- the file `/etc/weforge/github-send`, one line naming the sender's directory,
+  which holds the token that writes and the socket;
+- the socket, which starts `weforge-github-send` once for each connection, the
+  time a check is given in `WEFORGE_OUTBOUND_CHECK_TIMEOUT`, 120 seconds where
+  unset;
+- in the city's account, a token that can only read. Every push, deletion and
+  call that writes goes to the socket.
+
+**Placing a check.** The hand that deploys the machine places it, through the
+deploy's own admin login; no session of a city can. The check is the executable
+`checks/<id>/check` under the sender's home, its list beside it, `<id>` the
+repository's number, which `gh api repos/<owner>/<name> --jq .id` prints. A
+repository without one gets nothing sent. One that is wanted unchecked gets a
+check that passes.
+
+**What a check is asked.** It runs as git runs a `pre-receive` hook, with one
+mode added, and with `WEFORGE_REPOSITORY` and `WEFORGE_REPOSITORY_ID` set:
+
+- `check push` reads `<old> <new> <ref>` on its standard input, `<new>` forty
+  zeros for a deletion, which brings nothing to list. `GIT_DIR` and the object
+  variables are set, and what GitHub held when the sender asked is under
+  `refs/github/`. What is new is listed by
+  `git rev-list --objects <new> --not --glob='refs/github/*'`: commits, which
+  hold the message, the names and addresses of author and committer and any
+  further header; trees, which hold every file's and directory's name; and
+  files, with their content, of every commit on the way and not the tip's
+  alone. `git cat-file --batch` reads each. The path printed beside an object
+  is a hint only, since one object may have many names.
+- `check text <field>` reads one value of a call on its standard input. Every
+  value of every call is asked, `title`, `head`, `base`, `body`, `state`,
+  `merge_method` and `sha`.
+
+Exit 0 sends and exit 1 refuses; any other exit, a signal and a check that
+outlives its time send nothing. Say the verdict with an explicit `exit`: a
+script that ends on a search takes the search's status, and a search that
+finds nothing exits 1 while one that finds a match exits 0. Fail on a failed
+listing (`set -o pipefail`). The check's output reaches nobody. Keep the list
+out of its children's arguments, which every account reads in `/proc`: give a
+search its list as a file.
+
+**Standing conditions.** The city's account holds no other credential for
+GitHub: no stored `gh` login, no SSH key, no token in an environment. A
+protected repository has Actions' own token set to read and no secret in a
+workflow.
+
+**The mark.** The first time the minter writes both tokens it leaves
+`key/sender-required` in its home. With the mark and without the file it mints
+nothing, so that a declaration rolled back stops the factory and does not open
+it. To remove a sender, root removes the mark.
+
+**A rename.** Before a repository is renamed, or its name given to another,
+stop the sender's socket and see that every running `weforge-github-send@`
+instance has ended. The socket stays stopped until the checks stand under the
+right numbers.
+
+**The order.** On a machine whose first generation with a minter also holds the
+sender, the sender is on, and shown to send nothing, before the App is
+registered. A machine whose sessions have held a token that writes goes the
+longer way: the sender on; one later run of the minter that writes both
+tokens; an hour from that run's end, which is that token's life; no other
+credential in the city's account; and only then a protected repository added
+to the installation.
+
 ## Readings, deploys and lane changes
 
 A reading judges one configuration. Its deploy side names `gc version`'s

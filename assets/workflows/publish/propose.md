@@ -237,6 +237,11 @@ quote the complete key. After successful mail, retain
 that older marker does not suppress a new resume's deduplicated notification.
 Keep bead IDs out of public text. Stop after the park and notification.
 
+`{"refused": "outbound-check"}` means the project's check refused what was to
+be sent. Park as above and stop that delivery, send nothing reworded to find
+what passes, and say in the mail that the Mayor takes it to the project's
+owner. An error that names the sender or the check is the host's to mend.
+
 The Mayor records `weforge.publish.resumed_at=<UTC>` on the helper root before
 resuming. A transient merge refusal resumes `open-pr` alone; a moved target
 or changed tree resumes `push` then `open-pr`, leaving `push` to close passing

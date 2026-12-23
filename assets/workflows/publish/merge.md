@@ -85,6 +85,10 @@ exit status:
   which the next item takes, uses the park handler: `ci-pending`, `ci-failed`,
   `head-moved` and `blocked` among them. Record the `message` that comes with
   `blocked` beside it.
+- A refusal `outbound-check` says that the project's check refused what was to
+  be sent: park, send nothing reworded to find what passes, and say in the
+  mail that the Mayor takes it to the project's owner. An error that names the
+  sender or the check is the host's to mend.
 - A refusal `operator-merge` says that the city does not let the factory merge.
   On a Radicle project, the default where the delivery worktree's
   `.weforge/config.toml` names no forge, it is the one refusal that does not

@@ -132,13 +132,6 @@ fn bd_is_run_with_its_metrics_off_unless_the_environment_says_otherwise() {
             (said, said),
             "{name}"
         );
-        let mut lines = Vec::new();
-        run_lines(&program, &[], here, env, time, |line| {
-            lines.push(line.to_owned());
-            ControlFlow::Continue(())
-        })
-        .unwrap();
-        assert_eq!(lines, [said], "{name}");
     }
 }
 

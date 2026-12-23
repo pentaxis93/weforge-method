@@ -971,25 +971,53 @@ fn the_mayor_announces_a_planned_restart_with_the_broadcast() {
     );
 }
 
-/// The Mayor's passage on a restart of the city's host keeps the rule and its
-/// reason, and leaves the commands to the procedure that city's documents give.
+/// The Mayor's passage on a restart of the city's host keeps the rule, its
+/// reason and what is the operator's, names which case each rule is for, puts
+/// the broadcast ahead of the mark, and leaves the commands to the procedure
+/// that city's documents give.
 #[test]
 fn the_mayor_runs_a_restart_of_the_city_s_host_by_the_city_s_own_procedure() {
     let liaison = section(&read_fragment(), "The liaison");
     let rule = liaison
-        .split_once("A restart of the city's host is yours to run")
+        .split_once("A restart of the city's host whose moment the city controls is yours to run")
         .expect("the liaison's section has no rule on a restart of the city's host")
         .1;
     for part in [
-        "the procedure the city's own documents give",
-        "The rule is for this",
-        "before anyone is told",
-        "broadcast",
-        "planned-restart mark",
-        "at the time the notice names",
+        // Who runs it, by what, and why.
+        "from that host, and it follows the procedure the city's own documents give",
+        "The rule is for this: the restart stops every session of the city",
+        "a change merged and waiting to be deployed should wait on no one's hand",
+        "confirmed after the boot",
+        // What is the operator's, its notice, and what ends the wait it leaves.
+        "A restart of the host that is the operator's to run goes in a proposal that waits",
+        "These are the operator's, from a workstation",
+        "a change to a protected path",
+        "any deploy whose refusal says it is theirs",
+        "and recovery",
+        "That broadcast is the only notice: you ask the liaison nothing in advance",
+        "your later restarts refused too until the operator's deploy has advanced the check's base",
+        "the line of that deploy's report naming the new base",
     ] {
         assert!(rule.contains(part), "missing {part:?}");
     }
+    let (before, after) = rule
+        .split_once("send the broadcast")
+        .expect("the rule sends no broadcast");
+    // Each of the two comes before the broadcast, in no order between them.
+    for condition in [
+        "everything that can refuse or fail ahead of the restart has succeeded",
+        "the liaison has answered that it has set down the item in hand",
+    ] {
+        assert!(before.contains(condition), "not ahead: {condition:?}");
+    }
+    assert!(
+        !before.contains("planned-restart"),
+        "the mark comes before the broadcast"
+    );
+    let (_, after_mark) = after
+        .split_once("planned-restart mark")
+        .expect("no mark after the broadcast");
+    assert!(after_mark.contains("at the time the notice names"));
     for of_one_host in ["bin/", "--restart", "delivery.md"] {
         assert!(!rule.contains(of_one_host), "names {of_one_host:?}");
     }

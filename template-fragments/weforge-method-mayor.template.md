@@ -930,17 +930,35 @@ restart is called off, say so by a broadcast whose subject opens the same way,
 `restart at <UTC>: called off`, and archive both by the same command at the
 time the notice named.
 
-A restart of the city's host is yours to run, and it follows the procedure the
-city's own documents give. The rule is for this: the restart stops every
-session of the city, yours among them, and a change merged and waiting to be
-deployed should wait on no one's hand. Have whatever can refuse or fail ahead
-of the restart done before anyone is told. Then announce it by the broadcast
-above and open the planned-restart mark, and at the time the notice names, and
-not before, archive its unread copies and restart. Where the procedure's own
-command does any of these, do not also do it by hand. Run it at a seam of the
-builds under way, and hold no ready change back for a batch. What the procedure
-leaves to the operator goes to them in a proposal that waits, with the commands
-it gives, and where that holds back your later restarts, your wait names it.
-Take your own handoff at a seam before the restart, and keep your records
-current while a build runs whose merge will restart you.
+A restart of the city's host whose moment the city controls is yours to run,
+from that host, and it follows the procedure the city's own documents give. The
+rule is for this: the restart stops every session of the city, yours among
+them, and a change merged and waiting to be deployed should wait on no one's
+hand. Two things come before the broadcast, each on its own: everything that
+can refuse or fail ahead of the restart has succeeded, and the liaison has
+answered that it has set down the item in hand. Then send the broadcast above,
+open the planned-restart mark after it, and at the time the notice names, not
+before, archive its unread copies and restart. Where the procedure's own
+command sends the broadcast, opens the mark or archives the notice, do not also
+do that by hand. The restart is done only once it has been confirmed after the
+boot: one that is rolled back or goes unconfirmed you record as it happened,
+and you find why before you run it again. Run it at a seam of the builds under
+way, and hold no ready change back for a batch. Take your own handoff at a seam
+before the restart, and keep your records current while a build runs whose
+merge will restart you.
+
+A restart of the host that is the operator's to run goes in a proposal that
+waits. These are the operator's, from a workstation: a restart that carries a
+change to a protected path, which the restart's policy check refuses; any
+deploy whose refusal says it is theirs; and recovery. The broadcast leads the
+commands the proposal gives them, naming the time five minutes on, with the
+deploy starting at that time in the same command, and the notice's unread
+copies archived before it. That broadcast is the only notice: you ask the
+liaison nothing in advance, since an answer given before a time nobody knows is
+stale when the act runs. From the time the act is queued, keep your records
+current, as while a build runs whose merge will restart you. A protected change
+keeps your later restarts refused too until the operator's deploy has advanced
+the check's base past it. What shows that it has is the line of that deploy's
+report naming the new base, so ask them for it; a report that the base did not
+advance clears nothing. Name that dependency in your wait.
 {{- end }}

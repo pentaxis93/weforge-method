@@ -60,16 +60,20 @@ checkout it names.
    `.#metal-1`, of which Babbie is a guest, from Babbie, following that
    section's checks before and after.
 
-   A deploy that restarts Babbie stops the city's sessions with it, so plain
-   `bin/deploy` refuses it inside the guest. It goes by the restart deploy,
-   `bin/deploy --restart`, which Babbie's next boot confirms or the host rolls
-   back ("The restart deploy" in weforge-infra's `docs/operations.md`). The
-   Mayor runs it at a seam of the builds under way, letting those publish
-   first, and holds no ready change back for a batch. It suspends the
-   `benchmark` order and confirms the reading's lock free, as the section below
-   says, then mails the liaison with `--notify` and waits for it to set down its
-   item. Then, from weforge-infra's checkout at the merged commit, it starts
-   this command, detached from its session so that the restart does not end it:
+   A deploy that leaves Babbie running is the city's to run, from Babbie. One
+   that restarts Babbie stops the city's sessions with it, and takes one of two
+   routes, told apart by who controls its moment.
+
+   Where the city controls it, it takes the restart deploy, since plain
+   `bin/deploy` refuses a restart inside the guest: `bin/deploy --restart`,
+   which Babbie's next boot confirms or the host rolls back ("The restart
+   deploy" in weforge-infra's `docs/operations.md`). The Mayor runs it at a
+   seam of the builds under way, letting those publish first, and holds no
+   ready change back for a batch. It suspends the `benchmark` order and
+   confirms the reading's lock free, as the section below says, then mails the
+   liaison with `--notify` and waits for it to set down its item. Then, from
+   weforge-infra's checkout at the merged commit, it starts this command,
+   detached from its session so that the restart does not end it:
 
        mkdir -p /var/mnt/scratch/restart-deploy
        setsid -f nohup flock /var/mnt/scratch/heavy-run.lock sh -c '
@@ -120,11 +124,11 @@ checkout it names.
    broadcast or mark, a step that failed or a command that did not start, the
    Mayor reads the log and `journalctl -t weforge-restart-deploy`, resumes the
    `benchmark` order at once and tells the liaison why. After the plain deploy
-   it runs [Verification](#verification). Otherwise it calls off a notice that
-   went out, by a broadcast as its prompt says (where the time it named has
-   passed, it archives the notice's unread copies first), puts right what a
-   refusal's `to proceed:` names and runs the command again. A refusal that
-   says to deploy from a workstation is met as below.
+   it runs [Babbie's verification](#babbies-readings-and-programs). Otherwise
+   it calls off a notice that went out, by a broadcast as its prompt says
+   (where the time it named has passed, it archives the notice's unread copies
+   first), puts right what a refusal's `to proceed:` names and runs the command
+   again. A refusal that says to deploy from a workstation is met as below.
 
    After a restart, each step is the Mayor's, in its new session, in this order:
 
@@ -136,7 +140,7 @@ checkout it names.
       and the Mayor finds why before running it again. Where the journal says
       the notice was not archived, archive it now, by the time the `prepared:`
       line names, with the command its prompt gives.
-   2. Run [Verification](#verification) below.
+   2. Run [Babbie's verification](#babbies-readings-and-programs) below.
    3. Resume the `benchmark` order as the section below says, once
       `weforge-pin --check --city <city>` prints `level:`.
    4. Run the seed's check where the deploy changed the seed, and start
@@ -155,10 +159,12 @@ checkout it names.
    check's base past the change, which it says as `base: <commit>`;
    `base not advanced:` leaves them refused. The Mayor names that dependency in
    its wait.
-   For the restart, the Mayor escalates the deploy as a proposal that waits,
+   On the operator's route, where the city does not control the moment, the
+   Mayor escalates the deploy as a proposal that waits,
    with the commands for the operator to
-   copy, in the order native-watch's Decision 25 sets. The Mayor has asked the
-   liaison first. The operator runs them as one command on the workstation, from
+   copy, in the order native-watch's Decision 25 sets. Nobody asks the liaison
+   first, since the act runs at a time nobody knows. The operator runs them as
+   one command on the workstation, from
    weforge-infra, so that nothing waits on the operator's hand between the
    broadcast and the deploy. It sends the broadcast to every running session,
    from Babbie, naming the time five minutes on by Babbie's clock, so that a
@@ -202,12 +208,14 @@ checkout it names.
          bin/deploy --skip-checks .#metal-1
        ' >deploy.log 2>&1 &
 
-   Once Babbie is back, the Mayor confirms the installed
-   build by [Verification](#verification) below and resumes the `benchmark`
-   order as the section below says. Where a protected change was deployed, the
-   Mayor asks the operator for the log's `base` line, and the wait on that
-   change ends only at `base: <commit>`. "Deploy and roll back" in
-   weforge-infra's `docs/operations.md` gives the procedure.
+   Once Babbie is back, the Mayor reads its health checks and confirms the
+   installed build by [Babbie's verification](#babbies-readings-and-programs)
+   below, with the restart deploy's confirmation record where that route ran,
+   and resumes the `benchmark` order where it suspended it, as the section
+   below says. Where a protected change was deployed, the city cannot read the
+   check's new base, so the Mayor asks the operator for the log's `base` line,
+   and the wait on that change ends only at `base: <commit>`. "Deploy and roll
+   back" in weforge-infra's `docs/operations.md` gives the procedure.
 3. The city's pin moves by itself. The city's own `pin` order runs
    `weforge-pin`, which moves the pin in `packs.lock` to the head of the default
    branch once the installed programs are the head's, as the opening section

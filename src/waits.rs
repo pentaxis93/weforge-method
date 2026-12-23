@@ -19,7 +19,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -373,6 +373,43 @@ impl Patrol<'_> {
     }
 }
 
+/// The change's slug: the build's where a build made the proposal. A root that
+/// cannot be read costs a mail its name, never the mail.
+pub(crate) fn slug_of(wake: &Wake, record: &Record, bead: &Value, rigs: &Value) -> String {
+    let built = match &record.build {
+        Some(build) => wake
+            .show(build, rigs)
+            .and_then(|root| workflow::slug(wake, &root, rigs)),
+        None => workflow::slug(wake, bead, rigs),
+    };
+    if let Ok(Some(slug)) = built {
+        return slug;
+    }
+    let labels: Vec<&str> = bead["labels"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|label| !label.contains(':'))
+        .collect();
+    match labels[..] {
+        [label] => label.to_string(),
+        _ => UNNAMED.into(),
+    }
+}
+
+/// How a mail says to read the line of `slug`, whose wait is in `store`, with
+/// no store ID.
+pub(crate) fn read_line(city: &Path, store: Option<&str>, slug: &str) -> String {
+    let mut list = workflow::bd(store).join(" ");
+    list.push_str(" list --all");
+    match slug {
+        UNNAMED => list.push_str(&format!(" --has-metadata-key {}", wait::PROPOSAL)),
+        slug => list.push_str(&format!(" --label {slug}")),
+    }
+    format!("Read gc --city {} {list}.", city.display())
+}
+
 /// One wait being acted on.
 struct At<'a> {
     patrol: &'a Patrol<'a>,
@@ -386,30 +423,9 @@ struct At<'a> {
 }
 
 impl At<'_> {
-    /// The change's slug: the build's where a build made the proposal. A root
-    /// that cannot be read costs the mail its name, never the mail.
     fn slug(&self) -> String {
         let wake = &self.patrol.wake;
-        let built = match &self.record.build {
-            Some(build) => wake
-                .show(build, self.rigs)
-                .and_then(|root| workflow::slug(wake, &root, self.rigs)),
-            None => workflow::slug(wake, &self.waiting.bead, self.rigs),
-        };
-        if let Ok(Some(slug)) = built {
-            return slug;
-        }
-        let labels: Vec<&str> = self.waiting.bead["labels"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .filter(|label| !label.contains(':'))
-            .collect();
-        match labels[..] {
-            [label] => label.to_string(),
-            _ => UNNAMED.into(),
-        }
+        slug_of(wake, self.record, &self.waiting.bead, self.rigs)
     }
 
     /// Mail the Mayor of `case`, keyed by the proposal, the case and `what` it
@@ -421,16 +437,10 @@ impl At<'_> {
         let identity = format!("{}\n{case}\n{what}", self.proposal);
         let key = wake.sweep_key(&format!("waits.{case}"), &identity)?;
         let subject = format!("{headline}: {slug} in {rig}");
-        let mut list = workflow::bd(self.waiting.store.as_deref()).join(" ");
-        list.push_str(" list --all");
-        match slug.as_str() {
-            UNNAMED => list.push_str(&format!(" --has-metadata-key {}", wait::PROPOSAL)),
-            slug => list.push_str(&format!(" --label {slug}")),
-        }
         let body = format!(
-            "This is the proposal of {slug} in {rig}, {}.\n{rest}\nRead gc --city {} {list}.",
+            "This is the proposal of {slug} in {rig}, {}.\n{rest}\n{}",
             self.proposal,
-            wake.city.display()
+            read_line(wake.city, self.waiting.store.as_deref(), &slug)
         );
         let sent = wake.send(MAYOR, &key, &subject, &body)?;
         let label = format!("waits {case} {slug}");

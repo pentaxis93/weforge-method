@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{ArgGroup, Parser, Subcommand};
-use weforge_method::wait::{Args, OrderArgs, run, run_order};
+use weforge_method::wait::{AnswerArgs, Args, OrderArgs, run, run_answer, run_order};
 
 #[derive(Parser)]
 #[command(
@@ -49,6 +49,21 @@ enum Verb {
         #[arg(long, value_name = "PATH")]
         city: Option<PathBuf>,
     },
+    /// Write the factory's answer on a bead's waiting proposal, and only then
+    /// the entries it covers.
+    Answer {
+        /// The bead that holds the wait's record.
+        bead: String,
+        /// The answer, written on the proposal as it stands.
+        #[arg(long, value_name = "FILE")]
+        body_file: PathBuf,
+        /// The entries the answer covers, each `<kind>:<id>@<version>`.
+        #[arg(long, value_name = "KEY", required = true, value_delimiter = ',')]
+        entries: Vec<String>,
+        /// The city whose stores hold the bead, when GC_CITY does not name it.
+        #[arg(long, value_name = "PATH")]
+        city: Option<PathBuf>,
+    },
 }
 
 fn main() -> ExitCode {
@@ -77,6 +92,20 @@ fn main() -> ExitCode {
             // The group and `requires` leave the order's forms alone here.
             _ => run_order(OrderArgs { bead, waits, city }, &env),
         },
+        Verb::Answer {
+            bead,
+            body_file,
+            entries,
+            city,
+        } => run_answer(
+            AnswerArgs {
+                bead,
+                body_file,
+                entries,
+                city,
+            },
+            &env,
+        ),
     };
     ExitCode::from(status as u8)
 }

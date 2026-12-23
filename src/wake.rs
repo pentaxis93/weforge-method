@@ -2926,7 +2926,7 @@ impl Wake<'_> {
         Ok(format!("weforge.wake.{case}.{digest}"))
     }
 
-    fn sweep_digest(&self, identity: &str) -> Result<String, String> {
+    pub(crate) fn sweep_digest(&self, identity: &str) -> Result<String, String> {
         let digest = self.call("sha256sum", &[], Some(identity.as_bytes()), CALL_BOUND)?;
         let digest = digest.split_whitespace().next().unwrap_or("");
         if digest.len() != 64 || !digest.bytes().all(|byte| byte.is_ascii_hexdigit()) {

@@ -260,6 +260,15 @@ It writes the proposal, the repository and the time where the bead holds no
 record, adds the head, and changes nothing else, so a second run writes nothing.
 The [command's help](../commands/wait/help.md) holds the details and exit codes.
 
+The Mayor answers what was written on a waiting proposal with:
+
+    gc weforge-method answer <bead> --body-file <file> --entries <key>[,<key>...] [--city <path>]
+
+It writes the comment on the proposal, and only once the forge took it records
+the entries it covers, so that none is marked as answered by an answer never
+written. The [command's help](../commands/answer/help.md) says what a failure
+leaves.
+
 An installed factory moves at its owner's command alone, by `gc weforge-method
 upgrade` ([help](../commands/upgrade/help.md), [delivery](delivery.md#upgrade)).
 A city still pinned through `packs.lock` has its pin follow the pack by itself

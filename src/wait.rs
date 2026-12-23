@@ -36,12 +36,15 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
 use crate::clock::Utc;
 use crate::close::{Env, argv, call, find_city, git, meta, say, text};
 use crate::hand::Stop;
+use crate::waits::{read_line, slug_of};
+use crate::wake::{MAYOR, Wake};
 use crate::workflow::{self, rig_of};
 
 pub const PROPOSAL: &str = "weforge.wait.proposal";
@@ -459,6 +462,147 @@ pub struct OrderArgs {
     pub city: Option<PathBuf>,
 }
 
+/// What `answer` was asked for.
+pub struct AnswerArgs {
+    pub bead: String,
+    pub body_file: PathBuf,
+    /// The keys of the entries the answer covers.
+    pub entries: Vec<String>,
+    pub city: Option<PathBuf>,
+}
+
+/// Why the forge did not take an answer.
+struct Unwritten {
+    /// The forge's refusal, or `failed`.
+    reason: String,
+    message: String,
+    refused: bool,
+}
+
+/// The time the mail of an answer not written is given, with its nudge.
+const MAIL_ROOM: Duration = Duration::from_secs(150);
+
+/// Run `answer`; the status is its exit code.
+pub fn run_answer(args: AnswerArgs, env: &Env) -> i32 {
+    status(answer(&args, env))
+}
+
+fn answer(args: &AnswerArgs, env: &Env) -> Result<(), Stop> {
+    // Every refusal that needs no read comes before the first call.
+    if args.bead.trim().is_empty() {
+        return Err(Stop::Refused("the bead is blank".into()));
+    }
+    if let Some(key) = args.entries.iter().find(|key| entry(key).is_none()) {
+        return Err(Stop::Refused(format!(
+            "the entry {key:?} is not <kind>:<id>@<version>"
+        )));
+    }
+    let here = std::env::current_dir()
+        .map_err(|error| Stop::Failed(format!("the working directory: {error}")))?;
+    let body = here.join(&args.body_file);
+    match std::fs::read_to_string(&body) {
+        Ok(text) if !text.trim().is_empty() => {}
+        Ok(_) => return Err(Stop::Refused("the answer is empty".into())),
+        Err(error) => {
+            return Err(Stop::Refused(format!(
+                "cannot read {}: {error}",
+                body.display()
+            )));
+        }
+    }
+    let city = here.join(find_city(args.city.clone(), env)?);
+    let mut scopes = Scopes::open(env, &here, city)?;
+    let record = Record::read(&scopes.named(&args.bead)?);
+    let (Some(proposal), Some(repository)) = (&record.proposal, &record.repository) else {
+        return Err(Stop::Refused(format!(
+            "{} records no proposal that waits",
+            args.bead
+        )));
+    };
+
+    match post(env, &here, repository, proposal, &body) {
+        Ok(comment) => {
+            say(&format!("answered: {comment}"));
+            scopes.answered(&args.bead, &args.entries).map_err(|error| {
+                Stop::Failed(format!(
+                    "the comment is written, and the record is not: {error}. Running answer again \
+                     would write a second comment: add the entries with gc bd update"
+                ))
+            })
+        }
+        Err(unwritten) => {
+            scopes.unanswered(&args.bead, proposal, &unwritten)?;
+            let message = format!(
+                "the answer was not written: {}: {}",
+                unwritten.reason, unwritten.message
+            );
+            Err(if unwritten.refused {
+                Stop::Refused(message)
+            } else {
+                Stop::Failed(message)
+            })
+        }
+    }
+}
+
+/// Write `body` as one comment on the proposal, and give its identifier.
+fn post(
+    env: &Env,
+    here: &Path,
+    repository: &Path,
+    proposal: &str,
+    body: &Path,
+) -> Result<String, Unwritten> {
+    let args = argv![
+        "--repo",
+        repository,
+        "comment",
+        proposal,
+        "--body-file",
+        body
+    ];
+    let failed = |message: &str| Unwritten {
+        reason: "failed".into(),
+        message: one_line(message, env),
+        refused: false,
+    };
+    let output = call(env, here, "weforge-forge", &args, &[1, 3])
+        .map_err(|error| failed(&error.to_string()))?;
+    let said: Value = serde_json::from_str(&output.stdout).unwrap_or_default();
+    match (output.status, text(&said, "refused"), text(&said, "id")) {
+        (0, _, Some(comment)) => Ok(comment.to_string()),
+        (3, Some(reason), _) => Err(Unwritten {
+            reason: reason.to_string(),
+            message: one_line(
+                text(&said, "message").unwrap_or("the forge refused the comment"),
+                env,
+            ),
+            refused: true,
+        }),
+        (status, ..) => Err(failed(
+            text(&said, "error")
+                .or_else(|| Some(output.stderr.trim()).filter(|error| !error.is_empty()))
+                .unwrap_or(&format!(
+                    "weforge-forge exited {status} and named no comment"
+                )),
+        )),
+    }
+}
+
+/// The first line of `message`, with the home directory written `~`: the bead
+/// that holds it is public.
+fn one_line(message: &str, env: &Env) -> String {
+    let line = message
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or("no message");
+    match env.get(OsStr::new("HOME")).and_then(|home| home.to_str()) {
+        Some(home) if home.len() > 1 => line.replace(home, "~"),
+        _ => line.to_string(),
+    }
+}
+
 /// Run `record`; the status is its exit code.
 pub fn run(args: Args, env: &Env) -> i32 {
     status(record(&args, env))
@@ -639,6 +783,98 @@ impl<'a> Scopes<'a> {
         self.scope(id)?;
         self.show(id)
             .map_err(|error| Stop::Refused(format!("the store does not return {id}: {error}")))
+    }
+
+    /// `bead` as its store holds it now.
+    fn reread(&mut self, bead: &str) -> Result<Value, Stop> {
+        self.read.remove(bead);
+        self.show(bead)
+    }
+
+    /// Write and remove keys of `bead`.
+    fn update(&self, bead: &str, set: &[(&str, String)], unset: &[&str]) -> Result<(), Stop> {
+        let store = self.scope(bead)?;
+        let mut args: Vec<OsString> = workflow::bd(store.as_deref())
+            .into_iter()
+            .map(OsString::from)
+            .collect();
+        args.extend(update_args(bead, set, unset).into_iter().skip(1));
+        gc(self.env, self.here, Some(&self.city), &args)?;
+        Ok(())
+    }
+
+    /// Add the entries an answer covered to what `bead`'s record has read, and
+    /// forget an earlier answer that could not be written.
+    fn answered(&mut self, bead: &str, entries: &[String]) -> Result<(), Stop> {
+        // Read again: the patrol may have recorded entries since.
+        let held = self.reread(bead)?;
+        let read = with_members(&Record::read(&held).read, entries);
+        let unset: &[&str] = if held["metadata"].get(UNANSWERED).is_some() {
+            &[UNANSWERED]
+        } else {
+            &[]
+        };
+        self.update(bead, &[(READ, read)], unset)
+    }
+
+    /// Record on `bead` that an answer could not be written, and mail the Mayor
+    /// where it held no such note. The mail goes before the note that would
+    /// stop it, so that a lost write costs a second mail and not the only one.
+    fn unanswered(
+        &mut self,
+        bead: &str,
+        proposal: &str,
+        unwritten: &Unwritten,
+    ) -> Result<(), Stop> {
+        let held = self.reread(bead)?;
+        let record = Record::read(&held);
+        if record.unanswered.is_none() {
+            self.mail_unanswered(bead, proposal, &record, &held, &unwritten.reason)
+                .map_err(|error| {
+                    Stop::Failed(format!(
+                        "the answer was not written ({}: {}), and the mail of it failed: {error}",
+                        unwritten.reason, unwritten.message
+                    ))
+                })?;
+        }
+        let note = format!("{}: {}", unwritten.reason, unwritten.message);
+        self.update(bead, &[(UNANSWERED, note)], &[])
+    }
+
+    fn mail_unanswered(
+        &self,
+        bead: &str,
+        proposal: &str,
+        record: &Record,
+        held: &Value,
+        reason: &str,
+    ) -> Result<(), String> {
+        let wake = Wake {
+            city: &self.city,
+            env: self.env,
+            deadline: Instant::now() + MAIL_ROOM,
+        };
+        let (store, rig) = rig_of(bead, &self.rigs)?;
+        let slug = slug_of(&wake, record, held, &self.rigs);
+        let digest = wake.sweep_digest(&format!("{bead}\n{reason}"))?;
+        let body = format!(
+            "This is the proposal of {slug} in {rig}, {proposal}.\n\
+             The factory's answer there could not be written ({reason}), and its entries are not \
+             recorded as answered. The bead's {UNANSWERED} says why: mend that, and answer again \
+             with gc weforge-method answer.\n{}",
+            read_line(&self.city, store, &slug)
+        );
+        let sent = wake.send(
+            MAYOR,
+            &format!("weforge.wait.unanswered.{digest}"),
+            &format!("Answer not written: {slug} in {rig}"),
+            &body,
+        )?;
+        // The mail is sent; a nudge that fails leaves it unread, not lost.
+        if let Err(error) = wake.follow(&sent, &format!("unanswered {slug}")) {
+            eprintln!("wait: {error}");
+        }
+        Ok(())
     }
 
     /// Check that `bead` may wait for `entries`, and say what recording it

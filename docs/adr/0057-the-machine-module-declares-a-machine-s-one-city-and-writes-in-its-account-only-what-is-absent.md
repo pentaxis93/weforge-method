@@ -29,7 +29,12 @@ sets both.
 
 In the city's account every act of the module asks first and writes only what
 is absent, by key, at every activation. It never replaces a file it did not
-make. What it cannot read, it leaves as it is and says so.
+make. What it cannot read, it leaves as it is and says so, and the activation
+succeeds. A git configuration with a conditional include is the account's to
+look after, and no identity is written beside it.
+
+The city's account is in its own group alone. A name NixOS keeps for itself, or
+one that is not a plain directory name, is refused.
 
 The settings are written during activation, after NixOS has made the accounts
 and before the account's manager can start the supervisor. A machine that makes
@@ -42,5 +47,9 @@ side of that is that a new value in the declaration, such as another port, does
 not reach an account that has one: whoever changes it changes it in the account
 too.
 
-An account that leaves one of these files unreadable makes the rebuild report a
-failed activation until the file is mended.
+An account that leaves one of these files unreadable gets a line in every
+rebuild's output until it is mended, and the rebuild succeeds. Failing the
+activation instead was rejected: it would let what a city does to its own files
+hold back, or roll back, an upgrade of its machine. Whoever runs the machine
+therefore learns of a setting that was not written from those lines, not from
+the rebuild's status.

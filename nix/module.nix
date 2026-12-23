@@ -60,6 +60,12 @@ let
       set -eu
       export GIT_CONFIG_NOSYSTEM=1
       cd ${pkgs.emptyDirectory}
+      # A conditional include may give an identity where the city works, and a
+      # value written after it would take its place. An account that has one
+      # looks after its own.
+      if ${package}/bin/git config --get-regexp '^includeif\.' >/dev/null; then
+        exit 0
+      fi
       keep() {
         status=0
         ${package}/bin/git config --get "$1" >/dev/null || status=$?
@@ -96,7 +102,9 @@ let
 
   # An act as the city's account, with nothing of the administrator's: no
   # environment, no terminal to read or type into, and an end after a minute,
-  # since the account may have put anything where a file is expected.
+  # since the account may have put anything where a file is expected. An act
+  # that fails says so and leaves the activation to succeed: what a city does to
+  # its own files must not hold back its machine's upgrades.
   asCity =
     act:
     let
@@ -109,7 +117,7 @@ let
           ${pkgs.util-linux}/bin/setpriv --reuid=${account} --regid=${account} --init-groups --no-new-privs \
           ${pkgs.coreutils}/bin/env -i HOME=${lib.escapeShellArg config.users.users.${city.name}.home} \
           ${act} </dev/null 2>&1 | ${pkgs.coreutils}/bin/cat
-      )
+      ) || echo "weforge-factory: a setting of the city was not written, so this machine runs without it; see the lines above." >&2
     '';
 
   identity = whose: {
@@ -226,6 +234,24 @@ in
 
     (lib.mkIf (city != null) {
       assertions = [
+        # The name is a directory under the factory's, which activation hands to
+        # the account.
+        {
+          assertion = builtins.match "[a-z_][a-z0-9_-]{0,30}" city.name != null;
+          message = "weforge.factory.city.name is \"${city.name}\": name the city in at most 31 small letters, digits, hyphens and underscores, beginning with a letter or an underscore.";
+        }
+        {
+          assertion = !(config.ids.uids ? ${city.name} || config.ids.gids ? ${city.name});
+          message = "weforge.factory.city.name is \"${city.name}\", a name NixOS keeps for an account or a group of its own, which may hold an administrator's right: give the city another name.";
+        }
+        {
+          assertion = !(lib.any (group: lib.elem city.name group.members) (lib.attrValues config.users.groups));
+          message = "This configuration puts the city's account ${city.name} in a group besides its own: a city's account is in its own group alone.";
+        }
+        {
+          assertion = city.port != 0;
+          message = "weforge.factory.city.port is 0, which Gas City reads as its usual port: name the port the city's supervisor listens on.";
+        }
         {
           assertion = accounts == [ ];
           message = "weforge.factory.city and weforge.factory.accounts are both set, and a machine runs one city (weforge-commons ADR 0045), as an account given the factory does: leave weforge.factory.accounts empty.";

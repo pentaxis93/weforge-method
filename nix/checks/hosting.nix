@@ -28,6 +28,8 @@ let
     mkdir -p "$city/agents/standin"
     printf 'scope = "city"\nprovider = "standin"\n' > "$city/agents/standin/agent.toml"
     echo 'Stand by.' > "$city/agents/standin/prompt.template.md"
+    # Kept running by the supervisor, so that its process shows, after a stop
+    # or a boot, that the city was taken up again.
     cat >> "$city/overrides.toml" <<'TOML'
 
     [providers.standin]
@@ -35,6 +37,11 @@ let
     args = ["-c", "exec sleep 31001"]
     prompt_mode = "none"
     process_names = ["sh", "sleep"]
+
+    [[named_session]]
+    name = "standin"
+    template = "standin"
+    mode = "always"
     TOML
     gc register "$city" </dev/null
   '';
@@ -121,7 +128,8 @@ testers.runNixOSTest {
             "tmux -L alpha list-sessions",
         ):
             machine.wait_until_succeeds(alpha(command), timeout=600)
-        machine.wait_until_succeeds("pgrep -u alpha -f 'dolt sql-server'", timeout=600)
+        for pattern in ("dolt sql-server", sleeper(31001)):
+            machine.wait_until_succeeds(f"pgrep -u alpha -f '{pattern}'", timeout=600)
 
 
     def of_the_city():
@@ -150,8 +158,6 @@ testers.runNixOSTest {
 
     with subtest("the city answers from its own account"):
         machine.succeed(alpha("${makeCity}"), timeout=900)
-        machine.succeed(alpha(f"gc --city {CITY} session new standin --no-attach"), timeout=600)
-        machine.wait_until_succeeds(f"pgrep -u alpha -f '{sleeper(31001)}'", timeout=600)
         city_answers()
 
     with subtest("no administrator's right"):
@@ -238,6 +244,17 @@ testers.runNixOSTest {
 
         outside = sorted({found for found in map(unlisted, kinds) if found})
         assert not outside, f"outside the manifest: {outside}"
+        # What this city's home must hold, each as the contract names it.
+        for path, kind in (
+            (profile, "l"),
+            (f".config/systemd/user/{UNIT}", "l"),
+            (f".config/systemd/user/default.target.wants/{UNIT}", "l"),
+            (".gc", "d"),
+            (".gc/supervisor.toml", "f"),
+            (".gitconfig", "f"),
+            (".dolt", "d"),
+        ):
+            assert kinds.get(path) == kind, (path, kind, kinds.get(path))
 
     with subtest("at boot, by itself"):
         machine.shutdown()
@@ -273,5 +290,13 @@ testers.runNixOSTest {
         # A rebuild with another factory runs this again, as a restart does.
         machine.succeed("systemctl restart weforge-factory-install-alpha.service")
         assert held() == changed, held()
+
+        # A boot activates the configuration too, and the city then starts from
+        # what the account set.
+        machine.shutdown()
+        machine.start()
+        started_by_itself()
+        assert held() == changed, held()
+        machine.wait_until_succeeds("ss -ltnH | grep -q ':19999 '", timeout=600)
   '';
 }

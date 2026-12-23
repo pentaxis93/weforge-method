@@ -14,7 +14,7 @@ import tomllib
 
 PORT = int(sys.argv[1])
 PATH = os.path.join(os.environ["HOME"], ".gc", "supervisor.toml")
-HEADER = re.compile(r"\s*\[\s*supervisor\s*\]\s*(#.*)?\r?\n?")
+HEADER = re.compile(r"""\s*\[\s*(?:supervisor|"supervisor"|'supervisor')\s*\]\s*(#.*)?\r?\n?""")
 
 
 def refuse(found):
@@ -34,6 +34,8 @@ try:
     status = os.stat(target)
     if not stat.S_ISREG(status.st_mode):
         refuse("is not a file")
+    if status.st_size > 1 << 20:
+        refuse("is too large for a settings file")
     mode = stat.S_IMODE(status.st_mode)
     with open(target, "rb") as file:
         text = file.read().decode()

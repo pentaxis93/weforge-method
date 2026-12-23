@@ -57,6 +57,17 @@ let
     services.userborn.enable = true;
   };
 
+  declaredWith =
+    settings:
+    machine {
+      imports = [
+        (declare { })
+        settings
+      ];
+    };
+  grouped = declaredWith { users.users.alpha.extraGroups = [ "wheel" ]; };
+  listed = declaredWith { users.groups.wheel.members = [ "alpha" ]; };
+
   config = declared.config;
   account = config.users.users.alpha;
   refusals = m: map (a: a.message) (lib.filter (a: !a.assertion) m.config.assertions);
@@ -114,6 +125,21 @@ assert holds "a city beside an account is not refused" (says both [
   "one city"
   "ADR 0045"
 ]);
+assert holds "a city named for one of NixOS's groups is not refused" (
+  says (machine (declare { name = "wheel"; })) [ "wheel" "another name" ]
+);
+assert holds "a city whose name would leave the factory's directory is not refused" (
+  says (machine (declare { name = ".."; })) [ "weforge.factory.city.name" ]
+);
+assert holds "a city put in another group is not refused" (
+  says grouped [ "its own group alone" ] && says listed [ "its own group alone" ]
+);
+assert holds "a port no supervisor listens on is not refused" (
+  says (machine (declare { port = 0; })) [ "weforge.factory.city.port" ]
+);
+assert holds "a setting that is not written would fail the machine's switch" (
+  lib.all (step: lib.hasInfix ") || echo" config.system.activationScripts.${step}.text) steps
+);
 assert holds "a city whose account is made after activation is not refused" (
   says lateUsers [ "userborn" ]
 );
@@ -234,6 +260,28 @@ runCommand "weforge-module-eval"
       esac
     done
     [ "$(held)" = "$before" ] || fail "a file that cannot be read was changed: $(held)"
+
+    # TOML lets a table's name be quoted.
+    fresh quoted
+    mkdir -p "$home/.gc"
+    printf '["supervisor"]\nbind = "127.0.0.1"\n' > "$home/.gc/supervisor.toml"
+    act ${(acts declared).port}
+    [ "$(port_of)" = 8372 ] || fail "the port under a quoted header"
+
+    # What no settings file grows to is not read into memory.
+    fresh large
+    mkdir -p "$home/.gc"
+    truncate -s 2M "$home/.gc/supervisor.toml"
+    if said=$(act ${(acts declared).port} 2>&1); then fail "a file of two megabytes was read"; fi
+    case $said in *'too large'*) ;; *) fail "a large file: $said" ;; esac
+
+    # An identity given only where the city works is not overridden.
+    fresh conditional
+    printf '[includeIf "gitdir:~/cities/"]\n\tpath = mine\n' > "$home/.gitconfig"
+    printf '[user]\n\tname = Where It Works\n' > "$home/mine"
+    before=$(held)
+    act ${(acts declared).git}
+    [ "$(held)" = "$before" ] || fail "a conditional identity was overridden: $(held)"
 
     touch "$out"
   ''

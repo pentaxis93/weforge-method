@@ -5,6 +5,7 @@
 {
   lib,
   runCommand,
+  coreutils,
   git,
   python3,
   nixosSystem,
@@ -67,6 +68,10 @@ let
     "weforge-city-dolt"
   ];
 
+  install = config.systemd.services."weforge-factory-install-alpha".serviceConfig.ExecStart;
+  # The module's own of a set, so that an act added later is held here too.
+  ours = set: lib.filter (lib.hasPrefix "weforge") (lib.attrNames set);
+
   holds = what: condition: lib.assertMsg condition "module-eval check: ${what}";
 in
 assert holds "a machine that declares no city is changed by the module" (
@@ -94,6 +99,12 @@ assert holds "the city is given no factory" (
 );
 assert holds "a settings step depends on more than the users" (
   lib.all (step: config.system.activationScripts.${step}.deps == [ "users" ]) steps
+);
+assert holds "the city has an activation step this check does not hold" (
+  ours config.system.activationScripts == lib.sort lib.lessThan steps
+);
+assert holds "the city has a service this check does not hold" (
+  ours config.systemd.services == [ "weforge-factory-install-alpha" ]
 );
 assert holds "an account given the factory gains a city's settings" (
   !(lib.any (step: given.config.system.activationScripts ? ${step}) steps)
@@ -141,6 +152,88 @@ runCommand "weforge-module-eval"
     assert found["user.name"] == "Alpha's stores", found
     assert found["user.email"] == "stores@example.invalid", found
     PY
+
+    # Each act has one write of each kind, and its question stands before it.
+    # An act runs at every rebuild: asking first is what leaves the account's own.
+    asks() {
+      [ "$(grep -c -F -- "$3" "$1")" = 1 ] || fail "$1 does not write by '$3' exactly once"
+      question=$(grep -n -F -m 1 -- "$2" "$1" | cut -d: -f1)
+      write=$(grep -n -F -m 1 -- "$3" "$1" | cut -d: -f1)
+      [ -n "$question" ] && [ "$question" -lt "$write" ] || fail "$1 writes by '$3' without asking '$2' first"
+    }
+    asks ${install} '[ ! -e "$profile" ]' 'nix-env --profile'
+    asks ${install} '[ ! -e "$2" ]' 'ln -s'
+    grep -q -F -- city-port.py ${(acts declared).port} || fail "the port's act is another program"
+    asks ${../city-port.py} 'if "port" in table' 'os.replace('
+    asks ${(acts declared).git} 'config --get "$1"' 'config --file "$HOME/.gitconfig" --add'
+    asks ${(acts declared).dolt} 'config --global --get "$1"' 'config --global --add'
+
+    every_act() {
+      act ${(acts declared).port}
+      act ${(acts declared).git}
+      act ${(acts declared).dolt}
+    }
+    held() { (cd "$home" && find . \( -type f -o -type l \) ! -path './.dolt/eventsData/*' | sort |
+      while read -r file; do printf '%s %s\n' "$file" "$(readlink "$file" || sha256sum < "$file")"; done); }
+
+    # What the account set for itself, its git address in another of its files.
+    fresh changed
+    mkdir -p "$home/.gc" "$home/.dolt" "$home/.config/git" "$home/.local/state/nix/profiles" \
+      "$home/.config/systemd/user/default.target.wants"
+    printf '[supervisor]\nport = 9100 # its own\n' > "$home/.gc/supervisor.toml"
+    printf '[user]\n\tname = Its Own\n' > "$home/.gitconfig"
+    printf '[user]\n\temail = own@example.invalid\n' > "$home/.config/git/config"
+    printf '{"user.name":"Its Own","user.email":"own@example.invalid"}' > "$home/.dolt/config_global.json"
+    ln -s /the/build/an/upgrade/set "$home/.local/state/nix/profiles/weforge-factory"
+    echo 'its own unit' > "$home/.config/systemd/user/weforge-factory.service"
+    ln -s ../weforge-factory.service "$home/.config/systemd/user/default.target.wants/weforge-factory.service"
+    before=$(held)
+    for rebuild in first second; do
+      every_act
+      env -i HOME="$home" PATH=${coreutils}/bin ${install}
+      [ "$(held)" = "$before" ] || fail "the $rebuild rebuild changed what the account set: $(held)"
+    done
+
+    # What a file already holds stays beside what is added.
+    fresh partial
+    mkdir -p "$home/.gc" "$home/.dolt"
+    printf '# kept\n[supervisor]\nbind = "127.0.0.1"\n\n[api]\nport = 1\n' > "$home/.gc/supervisor.toml"
+    printf '{"metrics.disabled":"true","user.name":"Its Own"}' > "$home/.dolt/config_global.json"
+    printf '[alias]\n\tst = status\n' > "$home/.gitconfig"
+    every_act
+    python3 - "$home" <<'PY' || fail "what a file held"
+    import json, pathlib, sys, tomllib
+    home = pathlib.Path(sys.argv[1])
+    text = (home / ".gc/supervisor.toml").read_text()
+    assert "# kept\n" in text, text
+    assert tomllib.loads(text) == {
+        "supervisor": {"bind": "127.0.0.1", "port": 8372},
+        "api": {"port": 1},
+    }, text
+    found = json.loads((home / ".dolt/config_global.json").read_text())
+    assert found == {
+        "metrics.disabled": "true",
+        "user.name": "Its Own",
+        "user.email": "stores@example.invalid",
+    }, found
+    PY
+    [ "$(git config --file "$home/.gitconfig" alias.st)" = status ] || fail "git's other settings"
+
+    # A file that cannot be read is left as it is, and the act says so.
+    fresh broken
+    mkdir -p "$home/.gc" "$home/.dolt"
+    echo '[broken' > "$home/.gc/supervisor.toml"
+    echo '[broken' > "$home/.gitconfig"
+    echo '{broken' > "$home/.dolt/config_global.json"
+    before=$(held)
+    for broken in ${(acts declared).port} ${(acts declared).git} ${(acts declared).dolt}; do
+      if said=$(act "$broken" 2>&1); then fail "$broken took a file it cannot read"; fi
+      case $said in
+      *weforge-factory:*rebuild*) ;;
+      *) fail "$broken does not say what to do: $said" ;;
+      esac
+    done
+    [ "$(held)" = "$before" ] || fail "a file that cannot be read was changed: $(held)"
 
     touch "$out"
   ''

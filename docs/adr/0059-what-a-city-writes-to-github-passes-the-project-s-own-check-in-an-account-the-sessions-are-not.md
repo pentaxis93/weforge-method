@@ -37,9 +37,9 @@ Where a machine has a sender, the city's account holds a token that can only
 read, and every write goes to `weforge-github-send`, which runs as an account
 of its own, runs the project's check on exactly what it was handed, and sends
 that itself or nothing. A push is taken as a pack into quarantine, checked
-there and pushed from there. The calls are a closed table, and a verb that
-writes adds its row. What the check prints is never read. A machine without a
-sender behaves as before.
+there and pushed from there. No tag is pushed or deleted, the design naming
+none. The calls are a closed table, and a verb that writes adds its row. What
+the check prints is never read. A machine without a sender behaves as before.
 
 The contract between the pack and a machine's module:
 

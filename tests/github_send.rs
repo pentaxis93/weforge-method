@@ -1282,10 +1282,36 @@ fn a_new_that_is_a_tag_a_tree_or_a_file_is_an_error() {
     assert_ne!(tag, commit);
     for new in [tag, tree, blob] {
         let pack = p.pack_of(&[&commit, &new]);
-        let sent = p.push_pack("refs/tags/v1", &new, None, &pack);
-        nothing_sent(&p, &sent, "refs/tags/v1");
+        let sent = p.push_pack("refs/heads/topic", &new, None, &pack);
+        nothing_sent(&p, &sent, "refs/heads/topic");
         assert!(p.s.askings().is_empty(), "{new}");
     }
+}
+
+/// Pushing a tag is no part of the check's design, so a lightweight one is
+/// refused as an annotated one is, and no tag GitHub holds is deleted.
+#[test]
+fn no_tag_is_pushed_or_deleted_though_the_check_would_pass_it() {
+    let mut p = Pushes::new();
+    let held = p.head();
+    p.publish("refs/tags/held");
+    let new = p.commit("added", "added text");
+    let answer = json!({"error": "the sender pushes and deletes no tag"});
+    for r in ["refs/tags/v1", "refs/tags/release/v1"] {
+        let sent = p.push(r, &new, None);
+        assert_eq!(sent.reply, answer, "{r}");
+        assert_eq!(p.at(r), "", "{r}");
+    }
+    let sent = p.push("refs/tags/held", &new, Some(&held));
+    assert_eq!(sent.reply, answer);
+    let sent = p.delete("refs/tags/held", &held);
+    assert_eq!(sent.reply, answer);
+    assert_eq!(p.at("refs/tags/held"), held);
+    assert!(p.s.askings().is_empty(), "the check was asked");
+    assert!(!p.mirror().exists(), "a mirror was made");
+    // A branch may be named like a tag's place.
+    let sent = p.push("refs/heads/tags/v1", &new, None);
+    assert_eq!(status(&sent), 0, "{}", sent.answer);
 }
 
 #[test]

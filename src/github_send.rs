@@ -212,9 +212,14 @@ fn sha(value: &Value, part: &str) -> Result<String, String> {
     }
 }
 
+/// The ref a push or a deletion writes: a full name, and no tag's, since the
+/// check's design sends none.
 fn reference(value: &Value) -> Result<String, String> {
     let r = text(value, "the ref")?;
     check_ref(&r).map_err(|_| "the ref is not a ref's full name")?;
+    if r.split('/').nth(1) == Some("tags") {
+        return Err("the sender pushes and deletes no tag".into());
+    }
     Ok(r)
 }
 

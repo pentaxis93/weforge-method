@@ -308,6 +308,9 @@ A machine that holds one has, beside the minter:
 - in the city's account, a token that can only read. Every push, deletion and
   call that writes goes to the socket.
 
+No tag is pushed or deleted there: the sender refuses a ref under `refs/tags/`,
+a lightweight tag's as an annotated one's, before it asks the check anything.
+
 **Placing a check.** The hand that deploys the machine places it, through the
 deploy's own admin login; no session of a city can. The check is the executable
 `checks/<id>/check` under the sender's home, its list beside it, `<id>` the

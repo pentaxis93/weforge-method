@@ -18,6 +18,11 @@ With one city and six rigs on `bd` in proxied-server mode, the demand snapshot
 was 39% of the tick, a mean of 19 s when rebuilt. Read at `main` `53a7596e`
 (2026-12-22), both passes are still serial and the lookup has no memo.
 
+With the pack's build on a copy of the city's stores (2026-12-23), loading the
+demand snapshot took a mean of 9.2 and 6.4 s a tick in two runs without the
+pack's three tick patches, and 2.9 and 2.8 s in two runs with all three. The
+host was busy with other work, and the figures do not isolate this patch.
+
 ## Reproduction
 
 The pack's patch carries the cases: stores whose `Ready` waits until the other

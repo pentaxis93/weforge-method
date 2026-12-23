@@ -25,37 +25,26 @@ already ended at its proposal: leave the helper root's records as they are, run
 no merge, and close this iteration with success. The exec check reads the
 proposal and the city's line itself.
 
-Otherwise read `weforge.forge.merge.attempted` on the helper root before doing any merge
-work. Once recorded, this marker is never cleared or reset. Its presence
-means a merge may already have run, including when no result was recorded.
-Read `weforge-forge state <id> --wait`, given at least 360 seconds as a
-command, before deciding whether another attempt is eligible:
+Otherwise read `weforge-forge state <id> --wait`, given at least 360 seconds as
+a command, and `weforge.forge.merge.attempted` on the helper root. Once
+recorded, this marker is never cleared or reset. Its presence means a merge may
+already have run, including when no result was recorded.
 
-- If it confirms `merged` with a nonempty `merged_commit`, use that confirmed
-  merge in the success path below. Neither its head nor its `ci` is read: the
-  forge says whether a proposal merged, and an owner may merge it by hand, at
-  any head, in any city.
-- An open proposal whose current revision's head is
-  `weforge.publish.tested_commit` may be merged once more only when the helper
-  root's `weforge.publish.resumed_at` is newer than
-  `weforge.forge.merge.attempted_at`. Require valid UTC timestamps and all
-  checks, review and CI conditions below. A missing or invalid timestamp
-  does not authorize a retry. Record the new attempt's time before merging:
-  one attempt per resume replaces one attempt ever.
-- An open proposal whose head is not the tested commit is a park. Every other
-  state, including
-  a state error, an archived proposal, missing evidence, no newer resume, or
-  pending/failed CI, uses the park handler below. Keep every earlier refusal
-  and attempt record. Do not retry within the same resume, even when the
+- If the state confirms `merged` with a nonempty `merged_commit`, go directly to
+  the success path below without another merge. Neither its head nor its `ci`
+  is read: the forge says whether a proposal merged, and an owner may merge it
+  by hand, at any head, in any city.
+- An open proposal is eligible for a merge only where its current revision's
+  head is `weforge.publish.tested_commit` and `ci` is `pass` or `none`. With the
+  attempt marker present, it also needs `weforge.publish.resumed_at` newer than
+  `weforge.forge.merge.attempted_at`, both valid UTC timestamps: one attempt per
+  resume replaces one attempt ever. A missing or invalid timestamp does not
+  authorize a retry, and there is no retry within the same resume, even when the
   earlier session might have died before executing the merge.
+- Every other state, including a state error, an archived proposal, missing
+  proposal evidence, changed content, another head, or pending or failed CI,
+  uses the park handler below. Keep every earlier refusal and attempt record.
 
-If no attempt marker is present, read `weforge-forge state <id> --wait`, given
-at least 360 seconds as a command. If it confirms `merged` with a nonempty
-`merged_commit`, go directly to the success path without another merge; neither
-the merged proposal's head nor its `ci` is read. Otherwise confirm
-that the proposal still names the tested head and CI is `pass` or `none`.
-Missing proposal evidence, changed content, a mismatched head, pending or
-failed CI, or a state error goes to the park handler.
 Checks from the project's `AGENTS.md` `Checks:` line must pass on the exact
 final tree; if it changed since `push`, run them again and require current
 review before proceeding. Run each in the foreground and keep your turn

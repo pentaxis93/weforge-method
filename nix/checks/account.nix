@@ -6,23 +6,13 @@
 # takes a virtual machine and many minutes: `nix build .#account-check`.
 {
   testers,
+  callPackage,
   python3,
-  runCommand,
   module,
   factory,
 }:
 let
-  # A second build of the factory that differs in a step's prompt, for the
-  # account to be upgraded to, with its own revision.
-  second = runCommand "weforge-factory-second" { } ''
-    cp -a ${factory} $out
-    chmod -R u+w $out
-    prompt=$out/packs/weforge-method/assets/workflows/publish/merge.md
-    test -f "$prompt"
-    echo 'A line the second build adds.' >> "$prompt"
-    sed -i 's|^revision = .*|revision = "2222222222222222222222222222222222222222"|' \
-      $out/share/weforge-factory/release.toml
-  '';
+  second = callPackage ./second-build.nix { inherit factory; };
 in
 testers.runNixOSTest {
   name = "weforge-factory-account";

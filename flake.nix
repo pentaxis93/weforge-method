@@ -150,6 +150,13 @@
             inherit (self.packages.${system}) factory;
             module = self.nixosModules.default;
           };
+          # A virtual machine whose city the machine module declares, held to
+          # its own account and apart from an ordinary one. Not one of `checks`,
+          # for its length.
+          hosting-check = pkgs.callPackage ./nix/checks/hosting.nix {
+            inherit (self.packages.${system}) factory;
+            module = self.nixosModules.default;
+          };
         }
         // tools;
       # Gives a named account the factory and applies the account contract.

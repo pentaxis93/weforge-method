@@ -221,7 +221,6 @@ fn the_prompt_states_what_the_liaison_owns() {
         &[
             "The operator owns what the city is to achieve and why",
             "The Mayor owns how and when",
-            "You own the conversation with the operator and carrying the operator's intent faithfully",
             "no condition added and none dropped",
             "you answer for it and correct it",
         ],

@@ -871,7 +871,6 @@ fn the_fragment_has_the_liaison_s_section() {
         "rests on something the live system contradicts, say so by mail before you act on it",
         "each comment saying whether the decision is the operator's or the liaison's own",
         "the operator's intent, as the liaison carries it",
-        "ask the liaison and do not wait",
         "The bead of the operator's standing decisions",
         "A decision the operator gives you directly is still theirs, under Record first",
         "Where no liaison runs, a proposal reaches the operator as before",

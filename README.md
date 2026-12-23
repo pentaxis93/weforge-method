@@ -216,6 +216,24 @@ name is a major version
 ([ADR 0028](docs/adr/0028-a-person-s-own-pack-is-served-at-named-templates-and-strategy-hooks-and-the-factory-interprets-none-of-it.md)).
 Anything else your pack carries, such as agents, formulas or orders, is yours
 to keep working across upgrades.
+||||||| parent of 52205db5 (Ship one program that stops everything of a city's account and nothing else)
+
+## Stopping a city
+
+The installed factory's supervisor is the user unit `weforge-factory.service`.
+Stopping that unit leaves the city's sessions, stores, and tmux server running,
+so that an upgrade does not end work in flight. To stop everything of a city's,
+run this as the city's account:
+
+```sh
+~/.local/state/nix/profiles/weforge-factory/libexec/weforge-factory-stop
+```
+
+It interrupts the supervisor, which ends every registered city's work, keeps
+the unit from starting it again, and says what it stopped. It kills nothing
+else: where a program of the account's still works in a city or a rig, it
+names it and exits with an error. To start everything again, run
+`systemctl --user start weforge-factory.service`.
 
 ## Planned
 

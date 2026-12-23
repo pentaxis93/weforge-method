@@ -59,7 +59,11 @@ def layout():
         "share/weforge-factory/",
     )
     expect(names(FACTORY / "share/systemd/user"), ["weforge-factory.service"], "the units")
-    expect(names(FACTORY / "libexec"), ["weforge-supervisor"], "libexec/")
+    expect(
+        names(FACTORY / "libexec"),
+        ["weforge-factory-stop", "weforge-supervisor"],
+        "libexec/",
+    )
     tomllib.loads((FACTORY / "weforge.example.toml").read_text())
     tomllib.loads((FACTORY / "share/weforge-factory/manifest.toml").read_text())
 
@@ -71,6 +75,25 @@ def layout():
     left = re.findall(r"@[a-z_]+@", text)
     if left:
         fail(f"the starter keeps {left}")
+
+
+def stop():
+    """The program that stops a city's account is built whole and sound."""
+    path = FACTORY / "libexec/weforge-factory-stop"
+    if not os.access(path, os.X_OK):
+        fail("the stop program is not executable")
+    text = path.read_text()
+    expect(text.splitlines()[0], f"#!{SHELL}", "the stop program's first line")
+    left = re.findall(r"@[a-z_]+@", text)
+    if left:
+        fail(f"the stop program keeps {left}")
+    for name in ["systemctl", "gc", "tmux", "python"]:
+        [named] = re.findall(rf"^{name}='(.*)'$", text, re.MULTILINE)
+        if not (named.startswith("/nix/store/") and os.access(named, os.X_OK)):
+            fail(f"the stop program's {name} is {named!r}")
+    result = subprocess.run(["shellcheck", path], capture_output=True, text=True)
+    if result.returncode != 0:
+        fail(f"shellcheck of the stop program:\n{result.stdout}{result.stderr}")
 
 
 def tools():
@@ -357,6 +380,7 @@ def gates():
 
 ROOT.mkdir(parents=True, exist_ok=True)
 layout()
+stop()
 tools()
 release()
 unit()

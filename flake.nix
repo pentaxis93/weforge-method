@@ -228,7 +228,13 @@
         # The installed factory's layout, and every check it ships started as Gas
         # City starts a step's check.
         factory =
-          pkgs.runCommand "weforge-factory-check" { nativeBuildInputs = [ pkgs.systemd ]; }
+          pkgs.runCommand "weforge-factory-check"
+            {
+              nativeBuildInputs = [
+                pkgs.shellcheck
+                pkgs.systemd
+              ];
+            }
             ''
               ${tools.python}/bin/python3 ${./nix/factory-check.py} \
                 ${factory} ${package} ${version} ${self.rev or "unknown"} \

@@ -1,0 +1,340 @@
+#!@sh@
+# Stop everything of a city's account: the supervisor and, by its own
+# interrupt, every registered city's sessions, stores and tmux server. Run it
+# as that account. A plain stop of the unit leaves all of those running by
+# design. Nothing else of the account's is signalled, and `gc stop <city>` is
+# never run, since that takes the city from the registry. `systemctl --user
+# start weforge-factory.service` brings it all back.
+#
+# Every program it runs is named by store path; the caller's PATH is not read.
+set -eu
+
+unit=weforge-factory.service
+systemctl='@systemctl@'
+gc='@gc@'
+tmux='@tmux@'
+python='@python@'
+proc='@proc@'
+wait=@wait@
+
+say() { printf '%s\n' "$*"; }
+die() {
+    printf 'weforge-factory-stop: %s\n' "$*" >&2
+    exit 1
+}
+pause() { "$python" -I -c 'import time; time.sleep(0.2)'; }
+
+# The supervisor the unit runs has its home here, so gc is asked about it.
+unset GC_HOME
+registry=$HOME/.gc/cities.toml
+# The account's own service manager, whoever's session this was started from.
+XDG_RUNTIME_DIR=/run/user/$("$python" -I -c 'import os; print(os.getuid())')
+export XDG_RUNTIME_DIR
+# So that nothing started here has a city as its working directory.
+cd /
+
+# What to check is read before anything is stopped. One line for each city,
+# "city<TAB>socket<TAB>path", and one for each of its rigs, "rig<TAB>path".
+# A tmux socket is named as Gas City names it.
+reader='
+import os, sys, tomllib
+
+def fail(path, why):
+    sys.exit(f"weforge-factory-stop: {path} cannot be read ({why}), so nothing was stopped.")
+
+def read(path):
+    try:
+        with open(path, "rb") as file:
+            return tomllib.load(file)
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as error:
+        fail(path, error)
+
+def word(table, key):
+    value = table.get(key) if isinstance(table, dict) else None
+    return value if isinstance(value, str) and value else None
+
+def tables(path, data, key):
+    found = data.get(key, [])
+    if not isinstance(found, list) or not all(isinstance(row, dict) for row in found):
+        fail(path, f"{key} is not a list of tables")
+    return found
+
+def place(path, value):
+    value = os.path.normpath(value)
+    if not os.path.isabs(value) or value == "/" or "\t" in value or "\n" in value:
+        fail(path, f"{value!r} is no path of a city or a rig")
+    return value
+
+registry = sys.argv[1]
+for row in tables(registry, read(registry), "cities"):
+    if not word(row, "path"):
+        fail(registry, "a city has no path")
+    city = place(registry, row["path"])
+    settings = os.path.join(city, "city.toml")
+    local = os.path.join(city, ".gc", "site.toml")
+    config, site = read(settings), read(local)
+    socket = (word(config.get("session"), "socket") or word(site, "workspace_name")
+              or word(config.get("workspace"), "name") or os.path.basename(city))
+    print("city", socket, city, sep="\t")
+    for rig in tables(local, site, "rig"):
+        if word(rig, "path"):
+            print("rig", place(local, os.path.join(city, rig["path"])), sep="\t")
+'
+
+listed=$("$python" -I -c "$reader" "$registry") || exit 1
+tab=$(printf '\t')
+cities=
+sockets=
+paths=
+while IFS=$tab read -r kind first second; do
+    case $kind in
+    city)
+        sockets="$sockets$first
+"
+        cities="$cities$second
+"
+        paths="$paths$second
+"
+        ;;
+    rig)
+        paths="$paths$first
+"
+        ;;
+    esac
+done <<EOF
+$listed
+EOF
+
+# The account's own processes that work in a city or a rig, or name one on
+# their command line, apart from this program and what it descends from.
+scan='
+import os, sys
+
+proc, shell = sys.argv[1], int(sys.argv[2])
+roots = set()
+for path in sys.argv[3].split("\n"):
+    if path:
+        roots.update((path, os.path.realpath(path)))
+
+def parent(pid):
+    try:
+        with open(f"{proc}/{pid}/stat", "rb") as file:
+            return int(file.read().rpartition(b")")[2].split()[1])
+    except (OSError, ValueError, IndexError):
+        return 0
+
+mine = set()
+for pid in (os.getpid(), shell):
+    while pid > 0 and pid not in mine:
+        mine.add(pid)
+        pid = parent(pid)
+
+def under(value):
+    for root in sorted(roots):
+        if value == root or value.startswith(root + "/"):
+            return root
+
+for name in sorted(os.listdir(proc)):
+    if not name.isdigit() or int(name) in mine:
+        continue
+    directory = f"{proc}/{name}"
+    try:
+        if os.stat(directory).st_uid != os.getuid():
+            continue
+    except OSError:
+        continue
+    try:
+        cwd = os.readlink(f"{directory}/cwd").removesuffix(" (deleted)")
+    except OSError:
+        cwd = ""
+    try:
+        with open(f"{directory}/cmdline", "rb") as file:
+            args = [os.fsdecode(arg) for arg in file.read().split(b"\0") if arg]
+    except OSError:
+        args = []
+    for value in [cwd, *args]:
+        root = under(value)
+        if root:
+            # The program alone: a command line can hold a token.
+            program = os.path.basename(args[0]) if args else "?"
+            line = f"process {name} ({program}), in or naming {root}"
+            print(line.encode(errors="replace").decode())
+            break
+'
+
+# tmux keeps a socket in TMUX_TMPDIR, or in /tmp where that is empty, and the
+# supervisor's sessions may have had the runtime directory there.
+serves() {
+    for directory in "${TMUX_TMPDIR-}" "$XDG_RUNTIME_DIR" ""; do
+        if TMUX_TMPDIR=$directory "$tmux" -L "$1" list-sessions </dev/null >/dev/null 2>&1; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+# What of the cities still runs, a line for each.
+left() {
+    while IFS= read -r socket; do
+        if [ -n "$socket" ] && serves "$socket"; then
+            say "a tmux server on the socket $socket"
+        fi
+    done <<EOF
+$sockets
+EOF
+    "$python" -I -c "$scan" "$proc" "$$" "$paths"
+}
+
+# The unit's state, substate, main process and last sign to its watchdog.
+look() {
+    state=$("$systemctl" --user show -p ActiveState -p SubState -p MainPID \
+        -p WatchdogTimestampMonotonic "$unit" </dev/null) ||
+        die "The account's service manager cannot be asked about $unit."
+    active=
+    sub=
+    main=0
+    beat=
+    while IFS='=' read -r key value; do
+        case $key in
+        ActiveState) active=$value ;;
+        SubState) sub=$value ;;
+        MainPID) main=$value ;;
+        WatchdogTimestampMonotonic) beat=$value ;;
+        esac
+    done <<EOF
+$state
+EOF
+}
+
+halt() {
+    "$systemctl" --user stop "$unit" </dev/null || die "$unit could not be stopped."
+}
+
+# Waiting to be started again: nothing runs, and a stop cancels the start.
+held_back() {
+    case $active/$sub in
+    activating/auto-restart*) return 0 ;;
+    esac
+    return 1
+}
+
+# Wait until the command given succeeds, for at most the program's wait.
+until_done() {
+    awaited=$1
+    shift
+    tries=$((wait * 5))
+    until "$@"; do
+        [ "$tries" -gt 0 ] || die "Waited $wait seconds for $awaited; look at the journal of $unit and run this again."
+        tries=$((tries - 1))
+        pause
+    done
+}
+
+settled() {
+    look
+    if held_back; then
+        halt
+        look
+    fi
+    case $active in
+    activating | deactivating) return 1 ;;
+    esac
+}
+
+running() {
+    look
+    [ "$active" = active ]
+}
+
+# The unit is ready before the supervisor has taken up its cities, and an
+# interrupt then would leave the sessions of those it had not reached. The
+# watchdog first hears from it after that pass.
+taken_up() {
+    look
+    [ "$active" = active ] && [ "$beat" != "$ready" ] &&
+        "$gc" supervisor status </dev/null >/dev/null 2>&1
+}
+
+take_up() {
+    until_done "$unit to run" running
+    ready=$beat
+    until_done "the supervisor to answer and to take up its cities" taken_up
+}
+
+ended() {
+    look
+    case $active in
+    inactive | failed) return 0 ;;
+    esac
+    # The unit starts the supervisor again after any exit, so it is stopped as
+    # soon as this one is gone.
+    if held_back || { [ "$main" != 0 ] && [ "$main" != "$interrupted" ]; }; then
+        halt
+    fi
+    return 1
+}
+
+# Once: a second interrupt makes the supervisor exit where it stands.
+interrupt() {
+    interrupted=$main
+    "$systemctl" --user kill --signal=SIGINT --kill-whom=main "$unit" </dev/null ||
+        die "The supervisor of $unit could not be interrupted."
+    until_done "the supervisor to stop" ended
+}
+
+look
+starting=
+if [ "$active" = activating ] && ! held_back; then
+    starting=1
+fi
+until_done "$unit to settle" settled
+ran=1
+case $active in
+active | reloading)
+    [ -z "$starting" ] || take_up
+    interrupt
+    ;;
+*)
+    found=$(left) || die "The account's processes cannot be read."
+    if [ -n "$found" ]; then
+        # A plain stop left them: the supervisor that takes them up again can
+        # end them.
+        "$systemctl" --user start --no-block "$unit" </dev/null ||
+            die "$unit could not be started to stop what it left running."
+        take_up
+        interrupt
+    else
+        ran=
+    fi
+    ;;
+esac
+
+# What the supervisor ended may take a moment to be gone.
+tries=$((wait < 10 ? wait * 5 : 50))
+while :; do
+    found=$(left) || die "The account's processes cannot be read."
+    [ -n "$found" ] && [ "$tries" -gt 0 ] || break
+    tries=$((tries - 1))
+    pause
+done
+if [ -n "$found" ]; then
+    printf '%s\n' "$found" >&2
+    die "These still run and were left alone, since they may not be the city's; end each and run this again."
+fi
+
+if [ -z "$cities" ]; then
+    say "No city is registered in $registry."
+else
+    while IFS= read -r city; do
+        [ -n "$city" ] || continue
+        if [ -n "$ran" ]; then
+            say "Stopped the city at $city."
+        else
+            say "The city at $city was not running."
+        fi
+    done <<EOF
+$cities
+EOF
+fi

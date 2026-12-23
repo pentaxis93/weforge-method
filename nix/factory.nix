@@ -10,6 +10,7 @@
   runtimeShell,
   coreutils,
   getent,
+  systemd,
   source,
   tools,
   programs,
@@ -51,6 +52,20 @@ let
       --replace-fail '@getent@' '${getent}/bin/getent' \
       --replace-fail '@id@' '${coreutils}/bin/id' \
       --replace-fail '@cut@' '${coreutils}/bin/cut'
+    chmod 0555 "$out"
+  '';
+
+  # Stops everything of a city's account, run as it. Not on the account's PATH:
+  # it is for whoever runs the machine, and `weforge-stop` in bin stops a build.
+  stop = runCommand "weforge-factory-stop" { } ''
+    substitute ${source + "/factory/weforge-factory-stop.in"} "$out" \
+      --replace-fail '@sh@' '${runtimeShell}' \
+      --replace-fail '@systemctl@' '${systemd}/bin/systemctl' \
+      --replace-fail '@gc@' '${tools.gc}/bin/gc' \
+      --replace-fail '@tmux@' '${tools.tmux}/bin/tmux' \
+      --replace-fail '@python@' '${tools.python}/bin/python3' \
+      --replace-fail '@proc@' '/proc' \
+      --replace-fail '@wait@' '120'
     chmod 0555 "$out"
   '';
 
@@ -114,4 +129,5 @@ runCommand "weforge-factory-${version}"
     cp ${release} "$out/share/weforge-factory/release.toml"
     cp ${writeText "weforge-factory.service" unit} "$out/share/systemd/user/weforge-factory.service"
     cp -P ${starter} "$out/libexec/weforge-supervisor"
+    cp ${stop} "$out/libexec/weforge-factory-stop"
   ''

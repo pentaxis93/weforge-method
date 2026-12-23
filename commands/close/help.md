@@ -309,6 +309,13 @@ what an earlier step handled:
     owns the entry, so `old-feature-two-notes` is `old-feature-two`'s and not
     `old-feature`'s. An entry no slug owns, or whose slug is live, is not the
     sweep's and is not named.
+13. A closed feature's publish evidence: each directory of
+    `<city>/.gc/runtime/packs/weforge-method/evidence/` named by a feature's
+    slug, where the feature is closed and no longer live by step 12's rule, and
+    no open bead records a file inside it as its
+    `weforge.publish.evidence_path`, no session or task works in it and no
+    process uses it. The text a delivered feature keeps is the one `push`
+    committed under `docs/evidence/`.
 
 The scratch directory is the `scratch` key of the environment's workspace
 configuration, `.config/weforge/workspace.toml` under the home that the running

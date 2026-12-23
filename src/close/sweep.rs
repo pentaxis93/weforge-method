@@ -21,7 +21,8 @@
 //! 9. the store processes of a scope that is no longer the city's or a rig's;
 //! 10. the pack cache's unreferenced clones;
 //! 11. each rig's checkout, brought level, and the litter's exclusion;
-//! 12. what a closed change keeps under the environment's scratch directory.
+//! 12. what a closed change keeps under the environment's scratch directory;
+//! 13. a closed feature's publish evidence under the city's state directory.
 //!
 //! It never removes a worktree or a change's scratch that an open session or
 //! an open bead names or that a process works in, or anything holding a commit
@@ -63,6 +64,7 @@ use crate::capacity::table::{self, Shape};
 use crate::hand::Stop;
 use crate::litter::{LITTER, only_litter};
 use crate::policy::hands;
+use crate::state;
 use crate::wait;
 use crate::workspace;
 
@@ -103,6 +105,9 @@ struct Repo {
     /// The forge's branches (name, head), or why the forge would not list them.
     branches: Result<Vec<(String, String)>, String>,
 }
+
+/// The bead key that records where a publish wrote its evidence.
+const EVIDENCE_PATH: &str = "weforge.publish.evidence_path";
 
 /// The listing of a scope's open beads.
 const OPEN_BEADS: [&str; 6] = ["list", "--json", "-n", "0", "--status", Busy::OPEN_TASKS];
@@ -145,6 +150,8 @@ struct Sweep<'a> {
     /// Each slug a change's epic carries, and whether every epic carrying it is
     /// closed: an epic with no parent, in the city's scope or a rig's.
     changes: HashMap<String, bool>,
+    /// The publish evidence files the open beads record.
+    evidence_named: Vec<PathBuf>,
     /// The time the sweep is given (`WEFORGE_CLOSE_WITHIN`, in seconds) and
     /// the moment it runs out, for a caller that bounds it.
     within: Option<(u64, Instant)>,
@@ -177,6 +184,7 @@ fn sweep(dry: bool, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
         artifact_roots: RefCell::new(Vec::new()),
         scratch: None,
         changes: HashMap::new(),
+        evidence_named: Vec::new(),
         within: None,
         last: RefCell::new("nothing yet".into()),
     };
@@ -219,6 +227,8 @@ fn sweep(dry: bool, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
     s.checkouts();
     s.reading("the scratch")?;
     s.scratch();
+    s.reading("the evidence")?;
+    s.evidence();
     // A read cut short by the time leaves the outcome unknown.
     s.in_time()?;
     Ok(s.failed.get())
@@ -306,6 +316,7 @@ impl Sweep<'_> {
         self.busy.add_sessions(&sessions, |_| false);
         self.add_hands(&sessions);
 
+        let evidence = !children(&state::evidence_root(&self.city)).is_empty();
         let scopes: Vec<Option<String>> = self.repos.iter().map(|repo| repo.rig.clone()).collect();
         let mut seen = HashSet::new();
         for rig in scopes {
@@ -316,7 +327,13 @@ impl Sweep<'_> {
             self.busy.add_tasks(&beads, |_| false);
             add_claims(&mut self.busy, &beads);
             self.add_live(&beads);
-            if self.scratch.is_some() {
+            let named = beads.as_array().into_iter().flatten();
+            self.evidence_named.extend(
+                named
+                    .filter_map(|bead| meta(bead, EVIDENCE_PATH))
+                    .map(|path| real(Path::new(path))),
+            );
+            if self.scratch.is_some() || evidence {
                 let epics = self.store(rig.as_deref()).bd_json(&[
                     "list",
                     "--json",
@@ -1518,33 +1535,66 @@ impl Sweep<'_> {
             let Some(slug) = owner(name, &self.changes) else {
                 continue;
             };
-            if !self.changes[slug] {
+            if self.changes[slug] {
+                self.remove_closed("scratch", &entry, &mut used);
+            }
+        }
+    }
+
+    // 13. A closed feature's publish evidence.
+
+    /// Remove each directory of the city's publish evidence that is named by a
+    /// closed feature's slug. `push` has committed the text a delivered feature
+    /// keeps, so the directory is the publish's working copy.
+    fn evidence(&self) {
+        let mut used: Option<Vec<PathBuf>> = None;
+        for entry in children(&state::evidence_root(&self.city)) {
+            let closed = entry
+                .file_name()
+                .and_then(OsStr::to_str)
+                .and_then(|name| self.changes.get(name));
+            if closed != Some(&true) {
                 continue;
             }
-            if let Some(why) = self.guard(&entry) {
-                say(&format!("left: scratch {}: {why}", entry.display()));
-                continue;
-            }
-            if held(used.get_or_insert_with(|| self.paths_in_use()), &entry) {
+            // A publish still under way records its file on its helper root,
+            // which need not carry the slug.
+            if held(&self.evidence_named, &entry) {
                 say(&format!(
-                    "left: scratch {}: a process works in it",
+                    "left: evidence {}: an open task names it",
                     entry.display()
                 ));
                 continue;
             }
-            if self.dry {
-                say(&format!("would-remove: scratch {}", entry.display()));
-                continue;
-            }
-            let removed = match fs::symlink_metadata(&entry) {
-                Ok(metadata) if metadata.is_dir() => fs::remove_dir_all(&entry),
-                Ok(_) => fs::remove_file(&entry),
-                Err(error) => Err(error),
-            };
-            match removed {
-                Ok(()) => say(&format!("removed: scratch {}", entry.display())),
-                Err(error) => self.fail(&format!("scratch {}", entry.display()), error),
-            }
+            self.remove_closed("evidence", &entry, &mut used);
+        }
+    }
+
+    /// Remove `entry`, a closed feature's `kind`, unless an open session or
+    /// task names it or a process works in it or names it.
+    fn remove_closed(&self, kind: &str, entry: &Path, used: &mut Option<Vec<PathBuf>>) {
+        if let Some(why) = self.guard(entry) {
+            say(&format!("left: {kind} {}: {why}", entry.display()));
+            return;
+        }
+        if held(used.get_or_insert_with(|| self.paths_in_use()), entry) {
+            say(&format!(
+                "left: {kind} {}: a process works in it",
+                entry.display()
+            ));
+            return;
+        }
+        if self.dry {
+            say(&format!("would-remove: {kind} {}", entry.display()));
+            return;
+        }
+        let removed = match fs::symlink_metadata(entry) {
+            Ok(metadata) if metadata.is_dir() => fs::remove_dir_all(entry),
+            Ok(_) => fs::remove_file(entry),
+            Err(error) => Err(error),
+        };
+        match removed {
+            Ok(()) => say(&format!("removed: {kind} {}", entry.display())),
+            Err(error) => self.fail(&format!("{kind} {}", entry.display()), error),
         }
     }
 

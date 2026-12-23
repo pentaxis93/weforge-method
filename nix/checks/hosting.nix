@@ -141,11 +141,22 @@ testers.runNixOSTest {
 
     def of_the_city():
         """The account's processes that work in the city or name it."""
-        return machine.succeed(
-            f"for p in $(pgrep -u alpha); do "
-            f'if {{ readlink /proc/$p/cwd; tr "\\0" "\\n" < /proc/$p/cmdline; }} 2>/dev/null '
-            f"| grep -q '^{CITY}\\(/\\|$\\)'; then echo $p $(tr '\\0' ' ' < /proc/$p/cmdline); fi; done"
+        # A line for each: its pid, its working directory and its arguments.
+        # The matching is done here, since the driver's shell fails a pipeline
+        # whose reader has stopped early.
+        listed = machine.succeed(
+            "for p in $(pgrep -u alpha); do "
+            "printf '%s\\t%s\\t' $p \"$(readlink /proc/$p/cwd || true)\"; "
+            "cat /proc/$p/cmdline 2>/dev/null | tr '\\0\\n' '\\t ' || true; echo; done"
         )
+        return [
+            line
+            for line in listed.splitlines()
+            if any(
+                value == CITY or value.startswith(f"{CITY}/")
+                for value in line.split("\t")[1:]
+            )
+        ]
 
 
     with subtest("in its own account, on its port, with nobody logged in"):
@@ -171,7 +182,8 @@ testers.runNixOSTest {
         groups = machine.succeed(alpha("id -G")).split()
         assert groups == [machine.succeed("id -g alpha").strip()], groups
         machine.fail(alpha("sudo -n true"))
-        machine.succeed("sudo -n -l -U root | grep -q ALL")
+        control = machine.succeed("LC_ALL=C sudo -n -l -U root")
+        assert "ALL" in control, control
         rules = machine.succeed("LC_ALL=C sudo -n -l -U alpha 2>&1 || true")
         assert "is not allowed to run sudo" in rules, rules
 
@@ -234,7 +246,7 @@ testers.runNixOSTest {
         } | {"cities"}
         profile = PROFILE.removeprefix(f"{HOME}/")
         generation = re.compile(re.escape(profile) + r"-\d+-link")
-        rows = machine.succeed(f"find {HOME} -mindepth 1 -printf '%y %P\\n'").splitlines()
+        rows = machine.succeed(f"find {HOME} -ignore_readdir_race -mindepth 1 -printf '%y %P\\n'").splitlines()
         kinds = {path: kind for kind, path in (row.split(" ", 1) for row in rows)}
 
 
@@ -307,6 +319,8 @@ testers.runNixOSTest {
         started_by_itself()
         assert held() == changed, held()
         city_answers()
-        machine.wait_until_succeeds(f"ss -ltnHe | grep ':19999 ' | grep -q 'uid:{uid} '", timeout=600)
+        machine.wait_until_succeeds("test -n \"$(ss -ltnH 'sport = :19999')\"", timeout=600)
+        holders = machine.succeed("ss -ltnHe 'sport = :19999'").splitlines()
+        assert all(f"uid:{uid} " in row for row in holders), holders
   '';
 }

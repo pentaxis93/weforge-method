@@ -1359,6 +1359,25 @@ fn with_no_liaison_an_undelivered_proposal_is_delivered_at_once() {
     life.assert_delivered_by("watchdog", life.clock);
 }
 
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn without_the_line_a_clocked_proposal_is_delivered_as_one_that_waits() {
+    let mut life = Life::new();
+    life.send(&proposal(SLUG, "Merge part 1b now."), 500);
+    fs::remove_file(life.city.path.join("weforge.toml")).unwrap();
+    let before = life.carrier.requests().len();
+
+    let outcome = life.run_expecting(&[]);
+    assert_held(&outcome);
+    let pings = life.carrier_since(before);
+    assert_eq!(pings.len(), 2, "{pings:?}");
+    let delivered = &pings[1].1;
+    assert!(!delivered.contains("consent"), "{delivered}");
+    assert!(delivered.contains("waits for your answer"), "{delivered}");
+    assert!(delivered.contains("waits for the operator"), "{delivered}");
+    life.assert_delivered_by("watchdog", life.clock);
+}
+
 /// The comment `author` leaves on the proposal, and the report the watchdog
 /// mails the Mayor of it.
 fn answered_by(life: &Life, author: &str, text: &str) -> Mail {

@@ -26,7 +26,7 @@ use crate::channel::message::{Proposal, Rendering, render_reminder};
 use crate::channel::store::{Bead, Comment, Store, StoreError};
 use crate::channel::{
     self, ACKNOWLEDGED_AT, CLOSED_BY, DEADLINE, DELIVERED_BY, PASSED_MAILED_AT, PINGED_AT,
-    PROPOSAL, REMIND_AT, REMINDED_AT, REPORTED_THROUGH, SENT_AT, WAITS,
+    REMIND_AT, REMINDED_AT, REPORTED_THROUGH, SENT_AT, WAITS,
 };
 use crate::clock::{self, Utc};
 use crate::events::{self, Cursor};
@@ -842,7 +842,9 @@ fn attend(
             }
         };
         if undelivered {
-            match carrier.send(&bead.description) {
+            let line = watch.settings.autonomy.proposal_deadline.as_ref();
+            let text = channel::text_to_send(bead, line, open, watch.city);
+            match carrier.send(&text) {
                 Ok(()) => {
                     if let Err(error) = store.set_metadata(
                         &bead.id,
@@ -1030,9 +1032,7 @@ fn run_clock(
     comments: &[Comment],
     open: usize,
 ) -> Result<(), (&'static str, String)> {
-    let proposal: Proposal = bead
-        .meta_text(PROPOSAL)
-        .and_then(|json| serde_json::from_str(&json).ok())
+    let proposal: Proposal = channel::recorded(bead)
         .ok_or(("reading the proposal", "it has no readable proposal".into()))?;
     if held(bead, comments) {
         return Ok(());

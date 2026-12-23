@@ -11,14 +11,14 @@ pub mod store;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::clock::Utc;
 use carrier::{Carrier, CarrierError, Healthchecks, PingFileError, read_ping_file};
 use message::{Alert, Invalid, Proposal, Rendering, render};
 use store::{Bead, Store, StoreError};
 
-use crate::settings;
+use crate::settings::{self, Span};
 
 /// The variable that names the file holding the escalation check's ping URL.
 pub const PING_VARIABLE: &str = "WEFORGE_CHANNEL_ESCALATION_PING";
@@ -170,8 +170,10 @@ pub fn send(proposal: &Proposal, context: &Context) -> Result<Receipt, SendError
 ///    without the line it waits, and a deadline that breaks the line creates
 ///    nothing. The ping file, where there is one, is then read; a fault here
 ///    creates nothing.
-/// 2. The bead: the open escalation of this proposal is reused, else one is
-///    created, and the metadata not yet set is set.
+/// 2. The bead: the open escalation of this proposal is reused, whether or not
+///    the city's `proposal_deadline` was set when it was recorded, else one is
+///    created, and the metadata not yet set is set. One recorded with no line
+///    goes on waiting when the city sets one.
 /// 3. The liaison, unless the bead says it was pinged or already mailed: when
 ///    a liaison runs, the proposal is mailed to it, the mail is recorded
 ///    (`liaison_mailed_at`) and the receipt is `liaison`, with nothing sent to
@@ -189,20 +191,24 @@ pub fn send_with(
     let line = settings::load_or_report(&context.city)
         .autonomy
         .proposal_deadline;
-    let proposal = &proposal.under(line.as_ref()).map_err(SendError::Invalid)?;
+    let proposal = proposal.under(line.as_ref()).map_err(SendError::Invalid)?;
     if let Some(file) = &context.ping_file {
         read_ping_file(file)?;
     }
 
     let store = Store::new(&context.city, &context.env);
     let title = proposal.title();
-    let json = serde_json::to_string(proposal).expect("a proposal is JSON");
+    let json = serde_json::to_string(&proposal).expect("a proposal is JSON");
 
     let open = store.open_escalations()?;
-    let existing = open
-        .iter()
-        .find(|bead| is_this_proposal(bead, proposal, &title, &json))
-        .cloned();
+    let existing = open_bead_of(&open, &proposal, &title, &json).cloned();
+    // A proposal recorded with no line waits for the operator's answer, and
+    // the watchdog holds it to that when the city sets one.
+    let proposal = &existing
+        .as_ref()
+        .and_then(recorded)
+        .filter(|record| record.unclocked)
+        .unwrap_or(proposal);
     let created = existing.is_none();
     let (id, held) = match existing {
         Some(bead) => (bead.id.clone(), bead),
@@ -427,7 +433,7 @@ pub fn alert_with(
     };
 
     let store = Store::new(&context.city, &context.env);
-    let bead = open_escalation(&store, id)?;
+    let (bead, _) = open_escalation(&store, id)?;
     if let Some(already) = already_delivered(&bead) {
         return Ok(already);
     }
@@ -440,12 +446,16 @@ pub fn alert_with(
     // The first read may be a while old: the watchdog or `escalate` may have
     // delivered since. Read again, and send only when it still holds no
     // `pinged_at`.
-    let bead = open_escalation(&store, id)?;
+    let (bead, open) = open_escalation(&store, id)?;
     if let Some(already) = already_delivered(&bead) {
         return Ok(already);
     }
+    let line = settings::load_or_report(&context.city)
+        .autonomy
+        .proposal_deadline;
+    let text = text_to_send(&bead, line.as_ref(), open, &context.city);
     carrier
-        .send(&alert.message(Some(&bead.description)))
+        .send(&alert.message(Some(&text)))
         .map_err(AlertError::Carrier)?;
     record(&store, &bead.id, context, "liaison").map_err(|error| match error {
         AlertError::Store(error) => AlertError::Unrecorded(error),
@@ -454,12 +464,13 @@ pub fn alert_with(
     Ok(AlertOutcome::Delivered)
 }
 
-/// The open escalation bead with this ID.
-fn open_escalation(store: &Store, id: &str) -> Result<Bead, AlertError> {
-    store
-        .open_escalations()?
-        .into_iter()
+/// The open escalation bead with this ID, and how many are open.
+fn open_escalation(store: &Store, id: &str) -> Result<(Bead, usize), AlertError> {
+    let open = store.open_escalations()?;
+    let count = open.len();
+    open.into_iter()
         .find(|bead| bead.id == id)
+        .map(|bead| (bead, count))
         .ok_or_else(|| AlertError::NotAnEscalation(id.to_string()))
 }
 
@@ -496,12 +507,53 @@ fn blank(id: String) -> Bead {
     }
 }
 
-/// Whether the open bead is this proposal's: the same slug and title, and its
-/// recorded proposal, if it has one yet, the same.
-fn is_this_proposal(bead: &Bead, proposal: &Proposal, title: &str, json: &str) -> bool {
-    bead.title == title
-        && bead.labels.contains(&proposal.slug)
-        && bead
-            .meta_text(PROPOSAL)
-            .is_none_or(|recorded| recorded == json)
+/// The open bead that is this proposal's: one of the same slug and title whose
+/// recorded proposal, if it has one yet, is the same; failing that, one that
+/// recorded it under the other setting of the city's `proposal_deadline`.
+fn open_bead_of<'a>(
+    open: &'a [Bead],
+    proposal: &Proposal,
+    title: &str,
+    json: &str,
+) -> Option<&'a Bead> {
+    let titled = || {
+        open.iter()
+            .filter(|bead| bead.title == title && bead.labels.contains(&proposal.slug))
+    };
+    titled()
+        .find(|bead| {
+            bead.meta_text(PROPOSAL)
+                .is_none_or(|recorded| recorded == json)
+        })
+        .or_else(|| {
+            titled().find(|bead| {
+                recorded(bead).is_some_and(|record| proposal.is_across_the_line_from(&record))
+            })
+        })
+}
+
+/// The proposal the bead records; none where it has none that reads.
+pub(crate) fn recorded(bead: &Bead) -> Option<Proposal> {
+    serde_json::from_str(&bead.meta_text(PROPOSAL)?).ok()
+}
+
+/// What an open proposal's bead may be sent as now. Its stored text stands
+/// unless it was clocked and the city sets no `proposal_deadline`: the text
+/// then says silence passes it and nothing will, so it is rendered again from
+/// the record, as one that waits.
+pub(crate) fn text_to_send(bead: &Bead, line: Option<&Span>, open: usize, city: &Path) -> String {
+    let waiting = recorded(bead)
+        .filter(|record| line.is_none() && !record.waits)
+        .and_then(|record| record.under(None).ok());
+    match waiting {
+        Some(proposal) => render(
+            &proposal,
+            &Rendering {
+                deadline: None,
+                open,
+                city,
+            },
+        ),
+        None => bead.description.clone(),
+    }
 }

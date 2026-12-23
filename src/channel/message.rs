@@ -208,6 +208,21 @@ impl Proposal {
         Ok(held)
     }
 
+    /// Whether `record` is this proposal recorded under the other setting of
+    /// the city's `proposal_deadline`: one of the two waits only because the
+    /// city had no line, the other was clocked, and they agree in all that a
+    /// city with no line keeps of them.
+    pub fn is_across_the_line_from(&self, record: &Proposal) -> bool {
+        let crossed = (self.unclocked && !record.waits) || (record.unclocked && !self.waits);
+        // Compared as recorded, so that what was asked and is not part of the
+        // record counts for nothing.
+        let kept = |proposal: &Proposal| {
+            let held = proposal.under(None).ok()?;
+            serde_json::to_value(held).ok()
+        };
+        crossed && kept(self) == kept(record)
+    }
+
     /// The escalation bead's title, which also names a repeated call as the
     /// same proposal.
     pub fn title(&self) -> String {

@@ -18,9 +18,11 @@ use tempfile::TempDir;
 use weforge_method::channel::carrier::{
     Carrier, CarrierError, Healthchecks, Ping, PingFileError, read_ping_file,
 };
-use weforge_method::channel::message::{Choice, CommandArgs, Proposal, Rendering, render};
+use weforge_method::channel::message::{
+    Alert, Choice, CommandArgs, Proposal, Rendering, Window, render,
+};
 use weforge_method::channel::store::Store;
-use weforge_method::channel::{Context, Delivery, Receipt, SendError, send, send_with};
+use weforge_method::channel::{Context, Delivery, Receipt, SendError, alert_with, send, send_with};
 use weforge_method::clock::Utc;
 
 const SECRET: &str = "s3cr3t-ping-key";
@@ -1300,6 +1302,124 @@ fn without_the_line_every_proposal_waits_and_says_so() {
     );
     let preview = bead.description.lines().next().unwrap();
     assert!(preview.contains("waits for your answer"), "{preview}");
+}
+
+/// One change's proposal, asking for `hours` below the city's line where
+/// given. Without them it is what a face passes on in a city with no line.
+fn merge(hours: Option<i64>) -> Proposal {
+    let mut arguments = serde_json::json!({
+        "slug": "mayor-channel",
+        "position": "Part 1b is built.",
+        "proposal": "Merge it.",
+        "options": [
+            {"label": "Merge now", "tradeoff": "Unblocks."},
+            {"label": "Wait", "tradeoff": "Costs a day."},
+        ],
+        "reason": "The review found nothing open.",
+    });
+    if let Some(hours) = hours {
+        arguments["deadline_hours"] = json!(hours);
+        arguments["deadline_reason"] = json!("The next part waits on it.");
+    }
+    Proposal::from_tool(&arguments).unwrap()
+}
+
+/// The text of the last proposal the carrier was given.
+fn last_sent(fixture: &Fixture) -> String {
+    fixture.stub.requests().pop().unwrap().body
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn repeated_after_the_line_is_taken_out_it_is_the_open_one_and_waits() {
+    let fixture = Fixture::new();
+    fixture.stub.answer_always(500);
+    let first = fixture.send(&merge(Some(24))).unwrap();
+    assert_eq!(first.deadline, Some(now().plus(24 * 3600)));
+    fs::remove_file(fixture.city.path.join("weforge.toml")).unwrap();
+    fixture.stub.answer_always(200);
+
+    let again = fixture.send(&merge(None)).unwrap();
+
+    assert_eq!(again.bead, first.bead);
+    assert_eq!(fixture.store().open_escalations().unwrap().len(), 1);
+    assert_eq!(again.deadline, None);
+    assert!(again.no_line);
+    assert_eq!(again.delivery, Delivery::Delivered);
+    let sent = last_sent(&fixture);
+    assert!(!sent.contains("consent"), "{sent}");
+    assert!(sent.contains("waits for the operator"), "{sent}");
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn repeated_after_the_line_is_put_in_it_is_the_open_one_and_still_waits() {
+    let fixture = Fixture::new();
+    fs::remove_file(fixture.city.path.join("weforge.toml")).unwrap();
+    let first = fixture.send(&merge(None)).unwrap();
+    deadline_line(&fixture.city.path, "72h");
+
+    let again = fixture.send(&merge(Some(24))).unwrap();
+
+    assert_eq!(again.bead, first.bead);
+    let beads = fixture.store().open_escalations().unwrap();
+    assert_eq!(beads.len(), 1);
+    assert_eq!(again.deadline, None);
+    assert!(!again.no_line);
+    assert_eq!(again.deadline_text(), "none");
+    let bead = &beads[0];
+    assert_eq!(bead.meta_bool("weforge.escalation.waits"), Some(true));
+    assert!(!bead.metadata.contains_key("weforge.escalation.deadline"));
+    assert!(!bead.metadata.contains_key("weforge.escalation.remind_at"));
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn across_the_line_only_the_same_ask_is_the_open_one() {
+    let fixture = Fixture::new();
+    // Under one setting another deadline is another proposal.
+    let shortened = fixture.send(&merge(Some(24))).unwrap();
+    let whole = fixture.send(&merge(None)).unwrap();
+    assert_ne!(whole.bead, shortened.bead);
+    // One that waits on a hand is not the clocked one, whatever the setting.
+    let mut hand = merge(None);
+    hand.waits = true;
+    hand.window = Window::None;
+    let waits_on_a_hand = fixture.send(&hand).unwrap();
+    assert_ne!(waits_on_a_hand.bead, shortened.bead);
+    assert_ne!(waits_on_a_hand.bead, whole.bead);
+
+    fs::remove_file(fixture.city.path.join("weforge.toml")).unwrap();
+    let mut changed = merge(None);
+    changed.position = "Part 1c is built.".into();
+    fixture.send(&changed).unwrap();
+    assert_eq!(fixture.store().open_escalations().unwrap().len(), 4);
+    assert_eq!(fixture.send(&hand).unwrap().bead, waits_on_a_hand.bead);
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn the_button_promises_no_silence_once_the_line_is_gone() {
+    let fixture = Fixture::new();
+    fixture.stub.answer_always(500);
+    let queued = fixture.send(&merge(None)).unwrap();
+    fs::remove_file(fixture.city.path.join("weforge.toml")).unwrap();
+    fixture.stub.answer_always(200);
+
+    let pushed = Alert {
+        line: "This needs you.".into(),
+        bead: Some(queued.bead),
+        in_conversation: false,
+    };
+    alert_with(&pushed, &fixture.ctx(), &fixture.carrier()).unwrap();
+
+    let sent = last_sent(&fixture);
+    assert!(
+        sent.starts_with("From the liaison: This needs you."),
+        "{sent}"
+    );
+    assert!(!sent.contains("consent"), "{sent}");
+    assert!(sent.contains("waits for the operator"), "{sent}");
 }
 
 #[test]

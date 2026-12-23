@@ -56,15 +56,17 @@ none.
 
 It reads the ping file and finds the open escalation bead of this proposal or
 creates it in the city's store. Where a liaison runs, it mails the proposal to
-the liaison with `--notify`, records the mail on the bead and pings no one: the
-liaison settles the proposal or delivers it to the operator. Where none runs,
-or the mail fails, it pings the carrier twice (success, then `/fail` with the
-message) and records the ping and `escalate` as its deliverer on the bead.
-Whether a liaison runs is read from the city's session list; a reading that
-fails is no liaison. A proposal asked for again is the same bead, mails the
-liaison no second time and pings nothing once it was delivered. A ping that
-fails after the bead exists leaves the proposal `queued`: the watchdog delivers
-it.
+the liaison with `--notify`, records the mail on the bead and pings no one:
+the liaison settles the proposal or delivers it to the operator. Where none
+runs, or the mail fails, it pings the carrier twice (success, then `/fail`
+with the message) and records the ping and `escalate` as its deliverer on the
+bead. Whether a liaison runs is read from the city's session list; a reading
+that fails is no liaison. A proposal asked for again is the same bead, also
+where `proposal_deadline` has since been taken out or put in: one recorded
+without the line goes on waiting, and one recorded with it waits while the
+line is gone, its text saying so when it is sent. It mails the liaison no
+second time and pings nothing once it was delivered. A ping that fails after
+the bead exists leaves the proposal `queued`: the watchdog delivers it.
 
 ## Output
 

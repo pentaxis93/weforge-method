@@ -1399,6 +1399,48 @@ fn across_the_line_only_the_same_ask_is_the_open_one() {
 
 #[test]
 #[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn between_two_deadlines_the_line_no_longer_keeps_none_is_guessed() {
+    let fixture = Fixture::new();
+    let shortened = fixture.send(&merge(Some(24))).unwrap();
+    let whole = fixture.send(&merge(None)).unwrap();
+    fs::remove_file(fixture.city.path.join("weforge.toml")).unwrap();
+
+    // As a face passes it on in a city with no line: with no deadline asked.
+    let error = send_with(&merge(None), &fixture.ctx(), &fixture.carrier()).unwrap_err();
+
+    assert!(matches!(error, SendError::Ambiguous(_)), "{error:?}");
+    let said = error.to_string();
+    assert!(said.contains(&shortened.bead), "{said}");
+    assert!(said.contains(&whole.bead), "{said}");
+    assert_eq!(fixture.store().open_escalations().unwrap().len(), 2);
+
+    // With one of them closed there is nothing left to tell apart.
+    fixture.city.close(&whole.bead, "the other one is meant");
+    assert_eq!(fixture.send(&merge(None)).unwrap().bead, shortened.bead);
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn what_a_line_set_since_refuses_still_finds_the_one_that_waits() {
+    let fixture = Fixture::new();
+    fs::remove_file(fixture.city.path.join("weforge.toml")).unwrap();
+    let first = fixture.send(&merge(Some(48))).unwrap();
+    deadline_line(&fixture.city.path, "24h");
+
+    let again = fixture.send(&merge(Some(48))).unwrap();
+
+    assert_eq!(again.bead, first.bead);
+    assert_eq!(again.deadline, None);
+    // Any other proposal that breaks the line still creates nothing.
+    let mut changed = merge(Some(48));
+    changed.position = "Part 1c is built.".into();
+    let error = send_with(&changed, &fixture.ctx(), &fixture.carrier()).unwrap_err();
+    assert!(matches!(error, SendError::Invalid(_)), "{error:?}");
+    assert_eq!(fixture.store().open_escalations().unwrap().len(), 1);
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
 fn the_button_promises_no_silence_once_the_line_is_gone() {
     let fixture = Fixture::new();
     fixture.stub.answer_always(500);

@@ -37,8 +37,8 @@ const LABEL_RESERVE: usize = 24;
 
 /// What the app that reads a packet takes: an estimated number of tokens for
 /// the whole of it, well inside the reader's window, in at most so many files.
-pub const PACKET_TOKENS: u64 = 200_000;
-pub const PACKET_FILES: usize = 10;
+const PACKET_TOKENS: u64 = 200_000;
+const PACKET_FILES: usize = 10;
 
 /// Reserved in the size for what the estimate is made without: the part labels,
 /// and the digits of the id and of the header's totals.
@@ -60,17 +60,6 @@ fn est_tokens(text: &str) -> u64 {
     ascii.div_ceil(4) + other
 }
 
-/// The size a cut is held to: the app's, or a smaller one `--max-tokens` asks
-/// for. A larger one is refused here, before anything is run for the cut.
-pub fn size(max_tokens: Option<u64>) -> Result<u64, PacketError> {
-    match max_tokens {
-        Some(asked) if asked > PACKET_TOKENS => Err(PacketError::Usage(format!(
-            "--max-tokens only lowers the size a packet is held to, {PACKET_TOKENS}"
-        ))),
-        asked => Ok(asked.unwrap_or(PACKET_TOKENS)),
-    }
-}
-
 /// What a cut asks `assemble` for.
 pub struct Args {
     pub scan: PathBuf,
@@ -85,8 +74,6 @@ pub struct Args {
     pub active_working: Option<String>,
     pub strict_clean: bool,
     pub max_file_bytes: Option<u64>,
-    /// A size under `PACKET_TOKENS` to hold the packet to.
-    pub max_tokens: Option<u64>,
     pub out: Option<PathBuf>,
 }
 
@@ -506,7 +493,6 @@ struct Packet<'a> {
     left_out: &'a [Taken],
     /// The plan's patterns the matcher could not read.
     unread: &'a [Unread],
-    max_tokens: u64,
     max_file_bytes: Option<u64>,
 }
 
@@ -612,8 +598,7 @@ impl Packet<'_> {
 
     fn left_out_heading(&self) -> String {
         format!(
-            "### Left out\n\nThe packet is held to an estimated {} tokens. These files did not fit and you have not seen them; ask for any the question needs.\n\n",
-            self.max_tokens
+            "### Left out\n\nThe packet is held to an estimated {PACKET_TOKENS} tokens. These files did not fit and you have not seen them; ask for any the question needs.\n\n"
         )
     }
 
@@ -785,7 +770,7 @@ fn fit(
     files: Vec<Taken>,
     plan_given: bool,
 ) -> Result<(Vec<Taken>, Vec<Taken>), PacketError> {
-    let max = packet.max_tokens;
+    let max = PACKET_TOKENS;
     let direct: BTreeSet<(&str, &str)> = packet
         .scan
         .direct
@@ -1167,7 +1152,7 @@ impl Packet<'_> {
             "repos": repos, "method": method,
             "selector": self.selector.map_or(Value::Null, Readback::to_json),
             "files": files, "parts": names, "notes": notes,
-            "max_tokens": self.max_tokens, "left_out": left_out,
+            "left_out": left_out,
             "unreadable": unreadable,
         })
     }
@@ -1239,7 +1224,6 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
             PacketError::Failed("scan.json is not valid: its kind is not one of the four".into())
         })?;
     let row = *Matrix::load(&pack_dir(env)?)?.row(kind);
-    let max_tokens = size(args.max_tokens)?;
     if scan.dest != args.dest {
         return Err(refuse("the scan's dest is not this cut's --dest"));
     }
@@ -1368,7 +1352,6 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
         files: &[],
         left_out: &[],
         unread: &unread,
-        max_tokens,
         max_file_bytes: args.max_file_bytes,
     };
     let (files, left_out) = fit(&packet, files, plan_given)?;
@@ -1385,7 +1368,7 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
     };
     warnings.extend(args.readback.as_ref().and_then(Readback::warning));
     warnings.extend(unread_warning(&unread, &scan.repos));
-    warnings.extend(size_warning(&files, &left_out, &scan.repos, max_tokens));
+    warnings.extend(size_warning(&files, &left_out, &scan.repos, PACKET_TOKENS));
     let selector = match &args.readback {
         Some(readback) => readback.line(),
         None if plan_given => "a plan was given (its model is not checked here)".to_string(),

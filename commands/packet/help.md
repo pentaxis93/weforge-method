@@ -16,9 +16,9 @@ stops every act with exit status `2`.
   scans the repositories and writes `scan.json`.
 - `packet deps --repo <name-or-path>... [--dest <repo>] [--allow-private <repo>]... <pattern>...`
   searches for the readers of each pattern in other repositories.
-- `packet build --question <file|-> --kind <kind> --dest <repo> [--slug <slug>] [--repo <name-or-path>]... [--rename <token>]... [--symbol <token>]... [--allow-private <repo>]... [--active-working <name>] [--decisions <file>] [--provider <name>] [--no-model] [--strict-clean] [--strict-model] [--max-file-bytes <n>] [--max-tokens <n>] [--out <dir>]`
+- `packet build --question <file|-> --kind <kind> --dest <repo> [--slug <slug>] [--repo <name-or-path>]... [--rename <token>]... [--symbol <token>]... [--allow-private <repo>]... [--active-working <name>] [--decisions <file>] [--provider <name>] [--no-model] [--strict-clean] [--strict-model] [--max-file-bytes <n>] [--out <dir>]`
   scans, selects and assembles a packet in one act.
-- `packet assemble --plan <selection.json> --scan <scan.json> --question <file|-> --dest <repo> [--decisions <file>] [--allow-private <repo>]... [--active-working <name>] [--strict-clean] [--max-file-bytes <n>] [--max-tokens <n>] [--out <dir>]`
+- `packet assemble --plan <selection.json> --scan <scan.json> --question <file|-> --dest <repo> [--decisions <file>] [--allow-private <repo>]... [--active-working <name>] [--strict-clean] [--max-file-bytes <n>] [--out <dir>]`
   assembles a packet from a selection someone else made.
 - `packet audit <packet-id> --spec <file>`
   checks a finished spec against the packet it came from.
@@ -38,10 +38,9 @@ path, and a repository `packets.toml` does not classify is denied.
 ## The size of a packet
 
 A packet is held to what the app that reads it takes: an estimated 200,000
-tokens for the whole of it, in at most ten files. `--max-tokens <n>` holds it
-to a smaller size, for a reader with a smaller window; a larger one is refused
-with exit status `2`. With no tokenizer at hand, the estimate counts four bytes
-of ASCII as a token and every other character as one.
+tokens for the whole of it, in at most ten files. With no tokenizer at hand,
+the estimate counts four bytes of ASCII as a token and every other character as
+one.
 
 A packet over its size carries what fits. There a file that more than one slice
 names is carried once, under the slice the order below reaches first. The rules, the enforcing code and the

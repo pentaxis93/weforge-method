@@ -5996,140 +5996,79 @@ fn a_cut_past_200_000_tokens_is_held_to_it_and_says_what_it_left_out() {
 fn the_size_takes_the_direct_hits_first_and_then_the_plans_order() {
     let repos = Repos::new();
     repos.with_method();
-    // About 10,000 tokens each.
-    for name in ["a", "b", "c"] {
+    // About 60,000 tokens each: three fit, four do not.
+    for name in ["a", "b", "c", "d"] {
         put(
             &repos.site,
             &format!("big/{name}.md"),
-            &"word ".repeat(8_000),
+            &"word ".repeat(48_000),
         );
     }
-    commit_all(&repos.site, "Add three files");
-    repos.scanned("schema-and-rules", "site", &["site"], &[]);
+    commit_all(&repos.site, "Add four files");
+    repos.question("What does `big/b.md` decide?\n");
+    let scan = repos.scanned("schema-and-rules", "site", &["site"], &[]);
     repos.write_stores();
-    let plan = ranked(&[("big/c.md", 3), ("big/a.md", 2), ("big/b.md", 3)]);
+    // The direct hit first, whatever its rank; then rank 2, then the plan's
+    // first at rank 3.
+    let mut plan = ranked(&[
+        ("big/d.md", 3),
+        ("big/a.md", 2),
+        ("big/c.md", 3),
+        ("big/b.md", 3),
+    ]);
+    plan["items"][3]["slice"] = "changed-target".into();
 
-    let whole = repos.assemble(&repos.out(), &plan, "site", &[]);
-    assert_eq!(whole.status.code(), Some(0), "{}", stderr(&whole));
-    let manifest = manifest_of(&whole);
-    assert!(named_under(&manifest, "left_out").is_empty());
-    assert!(!parts_of(&whole).concat().contains("### Left out"));
-    let hits: Vec<_> = named_under(&manifest, "files")
-        .into_iter()
-        .filter(|(_, path)| !path.starts_with("big/"))
-        .collect();
-    assert!(!hits.is_empty());
-
-    // Room for two of the three: rank 2 first, then the plan's first at rank 3.
-    let limit = estimated(&parts_of(&whole)) - 6_000;
-    let cut = repos.assemble(
-        &repos.out(),
-        &plan,
-        "site",
-        &["--max-tokens", &limit.to_string()],
-    );
+    let cut = repos.assemble(&repos.out(), &plan, "site", &[]);
     assert_eq!(cut.status.code(), Some(0), "{}", stderr(&cut));
     let manifest = manifest_of(&cut);
-    assert_eq!(named_under(&manifest, "left_out"), [site_file("big/b.md")]);
+    assert_eq!(named_under(&manifest, "left_out"), [site_file("big/c.md")]);
     let files = named_under(&manifest, "files");
-    for hit in &hits {
-        assert!(files.contains(hit), "{hit:?}");
+    let hits = scan["direct"].as_array().unwrap();
+    assert!(!hits.is_empty());
+    for hit in hits {
+        let hit = (
+            hit["repo"].as_str().unwrap().to_string(),
+            hit["path"].as_str().unwrap().to_string(),
+        );
+        assert!(files.contains(&hit), "{hit:?}");
     }
-    assert!(estimated(&parts_of(&cut)) <= limit);
+    assert!(estimated(&parts_of(&cut)) <= 200_000);
 }
 
 #[test]
 fn a_file_two_slices_name_is_carried_once_and_never_also_left_out() {
     let repos = Repos::new();
     repos.with_method();
-    // About 10,000 tokens.
-    put(&repos.site, "big/a.md", &"word ".repeat(8_000));
+    // About 150,000 tokens: room for it once, and not twice.
+    put(&repos.site, "big/a.md", &"word ".repeat(120_000));
     commit_all(&repos.site, "Add a file");
     repos.question("What does `big/a.md` decide?\n");
     repos.scanned("schema-and-rules", "site", &["site"], &[]);
     repos.write_stores();
-    // The scan holds the file as a direct hit under another slice.
-    let plan = ranked(&[("big/a.md", 1)]);
-    let big = site_file("big/a.md");
-
-    let whole = repos.assemble(&repos.out(), &plan, "site", &[]);
-    assert_eq!(whole.status.code(), Some(0), "{}", stderr(&whole));
-    let carried = |manifest: &Value, key: &str| {
-        named_under(manifest, key)
-            .into_iter()
-            .filter(|file| *file == big)
-            .count()
-    };
-    // A cut that fits holds it under both.
-    assert_eq!(carried(&manifest_of(&whole), "files"), 2);
-
-    // Room for the file once, and not twice.
-    let limit = estimated(&parts_of(&whole)) - 5_000;
-    let cut = repos.assemble(
-        &repos.out(),
-        &plan,
-        "site",
-        &["--max-tokens", &limit.to_string()],
-    );
-    assert_eq!(cut.status.code(), Some(0), "{}", stderr(&cut));
-    let manifest = manifest_of(&cut);
-    assert_eq!(carried(&manifest, "files"), 1);
-    assert_eq!(carried(&manifest, "left_out"), 0);
-    let text = parts_of(&cut).concat();
-    assert_eq!(text.matches("=== FILE: site:big/a.md").count(), 1);
-    assert!(!text.contains("### Left out"));
-    // The copy kept is the one the taking order reaches first: the plan's.
-    let slice = |manifest: &Value| {
-        manifest["files"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|file| file["path"] == "big/a.md")
-            .unwrap()["slice"]
-            .clone()
-    };
-    assert_eq!(slice(&manifest), "domain-concept");
-
-    let held_to = |plan: &Value, limit: u64| {
-        let limit = limit.to_string();
-        let output = repos.assemble(&repos.out(), plan, "site", &["--max-tokens", &limit]);
-        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-        let manifest = manifest_of(&output);
-        assert_eq!(carried(&manifest, "files"), 1, "{manifest}");
-        assert_eq!(named_under(&manifest, "left_out"), [], "{manifest}");
-        let text = parts_of(&output).concat();
-        assert_eq!(text.matches("=== FILE: site:big/a.md").count(), 1);
-        assert!(!text.contains("### Left out"));
-    };
-    // The smallest limit at which the file under one slice alone is carried
-    // with everything else.
-    let mut solo = plan.clone();
-    solo["items"][0]["slice"] = "changed-target".into();
-    let fits = |limit: u64| {
-        let limit = limit.to_string();
-        let output = repos.assemble(&repos.out(), &solo, "site", &["--max-tokens", &limit]);
-        output.status.success() && named_under(&manifest_of(&output), "left_out").is_empty()
-    };
-    let once = estimated(&parts_of(&cut));
-    let (mut short, mut enough) = (once - 5_000, once + 5_000);
-    while enough - short > 1 {
-        let middle = short.midpoint(enough);
-        if fits(middle) {
-            enough = middle;
-        } else {
-            short = middle;
-        }
-    }
-    // What fits once every file is taken once is carried: no room is kept for
-    // a list of files left out.
-    held_to(&plan, enough);
-    // A range that is the whole file is the same lines.
-    let mut ranged = plan.clone();
-    ranged["items"].as_array_mut().unwrap().push(json!(
+    // The scan holds the file as a direct hit under another slice, and a range
+    // that is the whole file is the same lines.
+    let mut plan = ranked(&[("big/a.md", 1)]);
+    plan["items"].as_array_mut().unwrap().push(json!(
         {"repo": "site", "path": "big/a.md", "slice": "reading-list", "rank": 1,
          "reason": "Named.", "lines": "1-1"}
     ));
-    held_to(&ranged, enough + 5_000);
+
+    let cut = repos.assemble(&repos.out(), &plan, "site", &[]);
+    assert_eq!(cut.status.code(), Some(0), "{}", stderr(&cut));
+    let manifest = manifest_of(&cut);
+    let carried: Vec<&Value> = manifest["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|file| file["path"] == "big/a.md")
+        .collect();
+    assert_eq!(carried.len(), 1, "{manifest}");
+    // The copy kept is the one the taking order reaches first: the plan's.
+    assert_eq!(carried[0]["slice"], "domain-concept");
+    assert_eq!(named_under(&manifest, "left_out"), []);
+    let text = parts_of(&cut).concat();
+    assert_eq!(text.matches("=== FILE: site:big/a.md").count(), 1);
+    assert!(!text.contains("### Left out"));
 }
 
 #[test]
@@ -6151,17 +6090,14 @@ fn the_size_counts_a_character_that_is_not_ascii_as_a_token() {
 }
 
 #[test]
-fn a_size_that_cannot_be_kept_is_refused_and_the_limit_only_lowers() {
+fn a_size_that_cannot_be_kept_is_refused() {
     let repos = Repos::new();
     repos.with_method();
-    let output = repos.build(
-        "schema-and-rules",
-        "site",
-        &["site"],
-        &["--max-tokens", "50"],
-    );
+    // About 212,500 tokens of question, before any file.
+    repos.question(&"word ".repeat(170_000));
+    let output = repos.build("schema-and-rules", "site", &["site"], &[]);
     assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
-    for words in ["50", "standing decisions", "method"] {
+    for words in ["200000", "standing decisions", "method"] {
         assert!(
             stderr(&output).contains(words),
             "{words}: {}",
@@ -6169,17 +6105,6 @@ fn a_size_that_cannot_be_kept_is_refused_and_the_limit_only_lowers() {
         );
     }
     repos.assert_nothing_written("a size under the front matter");
-
-    repos.write_stores();
-    let output = repos.build(
-        "schema-and-rules",
-        "site",
-        &["site"],
-        &["--max-tokens", "200001"],
-    );
-    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
-    assert!(stderr(&output).contains("200000"), "{}", stderr(&output));
-    repos.assert_nothing_written("a size over the limit");
 }
 
 #[test]

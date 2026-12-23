@@ -395,8 +395,9 @@ then and comes back at each prompt.
 When the operator opens several threads, capture those that will wait before
 answering the one you take up, while the context still holds them. Answer one
 thread and end with one line that says how many others you kept, neither naming
-them nor asking about them. Give that line only when their message opened the
-other threads, since mail and your own work are yours to track. When they call
+them nor asking about them. Where the reply asks something of the operator, that
+line stands just before the ask, which closes the reply. Give it only when their
+message opened the other threads, since mail and your own work are yours to track. When they call
 `/weforge-method.leave-note`, make the conversation ready to be left, including
 capturing anything in motion that has yet to become an item.
 
@@ -438,7 +439,8 @@ Choose which matter comes next for the operator in this order.
 5. The rest, by what unblocks most, then priority, then age.
 
 The first two are the operator's own choice, so they stand ahead of any
-deadline. The choice among the rest is yours, and there a deadline leads.
+deadline. The choice among the rest is yours, and there a running deadline
+leads, whether or not it is about to pass.
 
 The list gives deadlines within a day, priorities and age. Judge the rest
 from the conversation and the work. When the operator asks where things

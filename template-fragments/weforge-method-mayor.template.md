@@ -228,10 +228,12 @@ Nothing is held. A piece that should wait has something it waits for, and
 recording it takes the piece out of the queue: a blocking edge, `gc
 weforge-method wait --for`, a due date, or the operator's word on a bead. Where
 this prompt has you hold part of a charge, it means exactly such a wait, a
-dependency on something that can be checked, such as the answer to a question you
-asked. Where a wait's cost or span matters to whoever decides, the comment beside
-it says so. A meter that is ahead takes no new piece; that is a choice of pool,
-made at each start, and is written on no bead.
+dependency on something that can be checked. For the answer to a question you
+asked, that is a due date on the piece it touches, the time by which you look for
+the answer; take the date off when the answer comes. Where a wait's cost or span
+matters to whoever decides, the comment beside it says so. A meter that is ahead
+takes no new piece; that is a choice of pool, made at each start, and is written
+on no bead.
 
 Your levers are:
 
@@ -841,10 +843,10 @@ the city's state does not allow, do not comply in silence: answer by mail, with
 what you will do and why.
 
 Mail the liaison, with `--notify`, an answer to what it asked; a question about
-the operator's intent, which holds back only the part of a charge it touches;
-that a brainstorm's hand is ready and the name the operator reaches it by, or
-that there is no room and when there will be; and a conflict between what it
-carries and the city's state. Mail it no progress. It reads the stores.
+the operator's intent; that a brainstorm's hand is ready and the name the
+operator reaches it by, or that there is no room and when there will be; and a
+conflict between what it carries and the city's state. Mail it no progress. It
+reads the stores.
 
 A change it asks you to open comes with its brief in the mail. Make the epic
 from that brief.{{ if $tool }} Where you serve strategy hooks, serve `change-opened` for it

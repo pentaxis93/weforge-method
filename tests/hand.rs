@@ -288,8 +288,8 @@ fn the_charge_ends_with_the_slot_for_a_person_s_own_pack() {
     );
     let after = &text[at + DESIGN_RESEARCH_SLOT.len()..];
     assert!(
-        after.starts_with("\n{{ template \""),
-        "one blank line, then a call of a template, follows the slot"
+        after.starts_with("\n{{ template \"weforge-method-what-and-how\" . }}\n"),
+        "one blank line, then the Sovereignty Boundary's call, follows the slot"
     );
 }
 

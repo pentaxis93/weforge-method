@@ -36,7 +36,8 @@ done
 
 first_call='^{{ template "weforge-method-what-and-how" \. }}$'
 expected() {
-    sed -n "/$2/,\$p" "$1" | sed -n '1,/^## /p' | sed '$d' |
+    # Up to and with the next section's heading, so that the block is in place.
+    sed -n "/$2/,\$p" "$1" | sed -n '1,/^## /p' |
         sed -f "$T/expand" | squash
 }
 expected "$W/agents/liaison/prompt.template.md" '^# Liaison$' > "$T/liaison"
@@ -49,7 +50,7 @@ if test -f "$T/nothing-checks-itself"; then
 fi
 for want in liaison mayor hand; do
     case "$(cat "$T/$want")" in
-        *"$pair"*"$topology") ;;
+        *"$pair"*"$topology ## "*) ;;
         *) printf '%s: unexpected source order\n' "$want" >&2; exit 2 ;;
     esac
 done

@@ -24,10 +24,10 @@ someone who takes one thing at a time is whole.
 The pack held pieces of these three. The liaison's prompt carried most of them,
 spread over its sections on the operator's part, on decisions and on its items,
 and the notebook skill carried one paragraph. The Mayor's fragment held little
-and the hand's prompt nothing. Yet a report gains authority each time it is
-passed on and gains no check, so the fault does most harm between the very
-sessions that had no word of it. A rule written for one
-case also says nothing about the next.
+and the hand's prompt only the forms in which a wait is recorded. Yet a report
+gains authority each time it is passed on and gains no check, so the fault does
+most harm between the very sessions that had no word of it. A rule written for
+one case also says nothing about the next.
 
 The operator decided on 2026-12-17, before the design session of the change
 `crossing-topology`, whose spec is
@@ -134,17 +134,18 @@ interface.
 ## Consequences
 
 The passages add 879 words to each prompt that renders them. Rendered in a
-scratch city before and after the change, the liaison's prompt went from 7,326
-words to 7,894, 568 more, since 311 words of its own gave way. The Mayor's went
-from 11,583 to 12,462 and each hand's from 3,480 to 4,359, 879 more, since
-nothing of theirs was removed. The notebook skill is 21 words shorter. The
-scratch city's Mayor has no prompt of its own around the fragment, so a city's
-own Mayor reads longer. These counts are observations and set no limit.
+scratch city just before and just after the passages went in, the liaison's
+prompt went from 7,326 words to 7,894, 568 more, since 311 words of its own gave
+way. The Mayor's went from 11,583 to 12,462 and each hand's from 3,480 to 4,359,
+879 more, since nothing of theirs was removed. The notebook skill is 21 words
+shorter. The scratch city's Mayor has no prompt of its own around the fragment,
+so a city's own Mayor reads longer. These counts are observations and set no
+limit.
 
 The Mayor and the hands may now read a rule by the reason given with it, and
-they answer for each departure on the record. A rule that is meant to hold needs
-its reason beside it, or a session that meets a hard case has to stop and ask
-for it.
+they answer for each departure on the record. A rule gains from
+having its reason beside it: given without one it holds as written, and a session
+that meets a case it seems not to fit asks whoever gave it for the reason.
 
 The passages speak of a hold and of a person who is not a gate, and the prompts
 around them use the same words for the city's own machinery. The Mayor's

@@ -519,12 +519,14 @@ fn the_hand_renders_the_passages_between_its_charge_and_what_it_keeps() {
         before.ends_with("{{- end }}"),
         "the slot for a person's own pack is not the charge's last line"
     );
-    let claim = text
-        .find("gc hook --claim --json")
-        .expect("the prompt does not give the claim");
+    let first = section(&text, "## Your charge")
+        .lines()
+        .find(|line| line.starts_with("1. "))
+        .expect("the charge lists no first step")
+        .to_string();
     assert!(
-        claim < before.len(),
-        "the claim does not come before the passages"
+        first.contains("gc hook --claim --json"),
+        "the claim is not the charge's first step"
     );
     let own = own_part(HAND);
     assert!(
@@ -710,8 +712,8 @@ fn every_pointer_names_a_place_the_passages_hold() {
     }
 
     // The liaison's mail names the rule it puts its lines to by its label,
-    // and the Mayor's and the hand's own parts name a test the boundary sets
-    // in bold. Which label and which test are read from the fragment.
+    // and the Mayor's and the hand's own parts name each test the boundary
+    // sets in bold. Which label and which tests are read from the fragment.
     let labels = BOUNDARY.labels();
     let mail = squash(&section(&liaison, "## Your mail"));
     assert!(
@@ -735,10 +737,12 @@ fn every_pointer_names_a_place_the_passages_hold() {
     assert!(!tests.is_empty(), "the boundary sets no test in bold");
     for path in [MAYOR, HAND] {
         let own = squash(&own_part(path)).to_lowercase();
-        assert!(
-            tests.iter().any(|test| own.contains(test.as_str())),
-            "{path}: its own part names none of the boundary's tests"
-        );
+        for test in &tests {
+            assert!(
+                own.contains(test.as_str()),
+                "{path}: its own part does not name the boundary's test {test:?}"
+            );
+        }
     }
 }
 

@@ -382,7 +382,7 @@ fn bridge_mode_models_bd_gc_git_and_forge() {
     // bd keeps sync.remote and the origin remote in <cwd>/.beads/stub.json.
     assert_eq!(
         b.at(&rig, "bd", &["config", "get", "sync.remote"]).stdout,
-        "\n"
+        "sync.remote (not set in config.yaml)\n"
     );
     b.at(
         &rig,

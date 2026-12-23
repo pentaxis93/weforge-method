@@ -3356,14 +3356,18 @@ impl Wake<'_> {
             if state.skip(seq, event) {
                 continue;
             }
-            if let Some((bead, merged)) = closed_of(event) {
+            if let Some((bead, end)) = closed_of(event) {
                 let listing = match &rigs {
                     Some(listing) => listing,
                     None => rigs.insert(crate::rigs::listing_or(self.city, || {
                         self.json(&["rig", "list", "--json"])
                     })?),
                 };
-                incident |= self.closed_incident(bead, seq, merged, listing, state)?;
+                incident |= match end {
+                    End::Proposed => self.proposed_end(bead, listing, state)?,
+                    End::Merged => self.closed_incident(bead, seq, true, listing, state)?,
+                    End::Failed => self.closed_incident(bead, seq, false, listing, state)?,
+                };
             }
             state.handled(seq, event);
         }
@@ -3618,6 +3622,71 @@ impl Wake<'_> {
         Ok(true)
     }
 
+    /// A build that ended at its proposal, which waits for its owner: run the
+    /// close, which writes the wait's record on the part where the build's
+    /// pointer did not, and mail the Mayor once. The helper's root and the
+    /// build's root both report it, and the mail's key is the proposal's, so
+    /// whichever is read first mails and the other folds.
+    ///
+    /// A close that fails holds nothing back: the Mayor is told of it in the
+    /// mail, since an event kept for a retry would hold every later close
+    /// behind a forge or a store that goes on failing.
+    fn proposed_end(&self, bead: &Value, rigs: &Value, state: &mut State) -> Result<bool, String> {
+        let build = text(&bead["metadata"], "weforge.publish.caller_root")
+            .or_else(|| text(bead, "id"))
+            .ok_or("build root has no ID")?;
+        let (store, rig) = rig_of(build, rigs)?;
+        let label = format!("build-proposed {rig}");
+        let args: Vec<OsString> = vec![
+            "--city".into(),
+            self.city.as_os_str().to_owned(),
+            "build".into(),
+            build.into(),
+        ];
+        let closed = self.call("weforge-close", &args, None, MAIL_BOUND);
+        let proposal = text(&bead["metadata"], "weforge.forge.propose.id").unwrap_or(build);
+        let dedup = format!(
+            "weforge.wake.closed.proposed.{}",
+            self.sweep_digest(proposal)?
+        );
+        if state.last_sent.contains_key(&dedup) {
+            println!("folded: {label}");
+            return Ok(true);
+        }
+        let slug = workflow::slug(self, bead, rigs)?;
+        let subject = format!(
+            "{}: a proposal waits for the operator's merge in {rig}",
+            slug.as_deref().unwrap_or("wake")
+        );
+        let said = match &closed {
+            Ok(out) if out.lines().any(|line| line.starts_with("waits: part ")) => {
+                "ended at its reviewed proposal, which waits for the operator's merge."
+            }
+            Ok(_) => {
+                "ended at its proposal, which reads merged already; the patrol mails the merge."
+            }
+            Err(reason) => {
+                eprintln!("wake: the close of a build at its proposal failed: {reason}");
+                "ended at its reviewed proposal, and gc weforge-method close build failed for it. \
+                 Run it for that build, so that the proposal is watched."
+            }
+        };
+        let mut body = format!(
+            "A build in {rig} {said}\nRead gc --city {} {} list",
+            self.city.display(),
+            bd(store).join(" ")
+        );
+        if let Some(slug) = slug {
+            body.push_str(&format!(" --label {slug}"));
+        }
+        body.push('.');
+        let sent = self.send(MAYOR, &dedup, &subject, &body)?;
+        state.last_sent.insert(dedup, self.now()?);
+        println!("mailed: {label}");
+        self.follow(&sent, &label)?;
+        Ok(true)
+    }
+
     /// Run a child within both its own bound and the remaining order budget.
     fn call(
         &self,
@@ -3762,23 +3831,34 @@ fn gc_error<'a>(program: &str, error: &'a process::CommandError) -> Option<&'a s
 
 /// A `bead.closed` event's bead, and whether it may end a build, by
 /// [`closed_case`]: `None` for any other event.
-fn closed_of(event: &Value) -> Option<(&Value, bool)> {
+fn closed_of(event: &Value) -> Option<(&Value, End)> {
     if event["type"] != "bead.closed" {
         return None;
     }
     let payload = event.get("payload")?;
     let bead = payload.get("bead").unwrap_or(payload);
-    closed_case(bead).map(|merged| (bead, merged))
+    closed_case(bead).map(|end| (bead, end))
 }
 
-/// Whether a closed bead may end a build: `Some(true)` a merge, `Some(false)`
-/// a failure, `None` neither.
+/// How a closed bead may end a build.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum End {
+    Merged,
+    Proposed,
+    Failed,
+}
+
+/// Whether a closed bead may end a build: a merge, a proposal that waits for
+/// its owner, a failure, or `None`, none of them.
+///
+/// A root that closes in success recording `proposed` ended at its proposal,
+/// whether it is the build's or the publish helper's.
 ///
 /// A build merges when its root closes in success. A publish helper's root is
 /// a build end too, when it merges after its build's root closed failed on a
 /// park: that build's root never closes again, so the helper's close is the
 /// only word of it.
-fn closed_case(bead: &Value) -> Option<bool> {
+fn closed_case(bead: &Value) -> Option<End> {
     let metadata = &bead["metadata"];
     let merged = metadata["gc.outcome"] == "pass"
         && metadata["gc.kind"] == "workflow"
@@ -3788,7 +3868,14 @@ fn closed_case(bead: &Value) -> Option<bool> {
     let failed = metadata["gc.outcome"] == "fail"
         && metadata.get("gc.attempt").is_none()
         && (metadata["gc.kind"] == "workflow" || metadata.get("gc.root_bead_id").is_some());
-    (merged || failed).then_some(merged)
+    if merged && metadata["gc.build.publish_reason"] == "proposed" {
+        return Some(End::Proposed);
+    }
+    match (merged, failed) {
+        (true, _) => Some(End::Merged),
+        (_, true) => Some(End::Failed),
+        _ => None,
+    }
 }
 
 /// A failure beneath a root that is still open.

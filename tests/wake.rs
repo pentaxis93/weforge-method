@@ -104,6 +104,7 @@ impl WakeTest {
         self.h
             .calls()
             .iter()
+            .filter(|call| call["tool"] != "weforge-close")
             .map(|call| {
                 assert_eq!(call["tool"], "gc");
                 assert_eq!(call["argv"][0], "--city");
@@ -9814,4 +9815,196 @@ fn a_blocked_bead_with_an_entry_is_told_of_once_the_entry_is_met() {
     t.roots.push(closed_bead("wm-on", false));
     let body = open_waits_body(t).unwrap();
     assert!(body.contains(": 1, in weforge-method"), "{body}");
+}
+
+const WAITING_PROPOSAL: &str = "33dc1b7f45f58baa0f809156acb2c6cf745c73d0";
+
+impl WakeTest {
+    /// What `weforge-close build <root>` answers, once.
+    fn close_answers(&mut self, root: &str, answer: Value) {
+        if !self.h.bin.join("weforge-close").exists() {
+            self.h.link("weforge-close");
+        }
+        let key = json!([
+            "weforge-close",
+            ["--city", self.city.to_str().unwrap(), "build", root]
+        ])
+        .to_string();
+        self.answers
+            .entry(key)
+            .or_insert_with(|| json!([]))
+            .as_array_mut()
+            .unwrap()
+            .push(answer);
+    }
+
+    /// The builds `weforge-close` was run for, in order.
+    fn closes(&self) -> Vec<String> {
+        self.h
+            .calls()
+            .iter()
+            .filter(|call| call["tool"] == "weforge-close")
+            .map(|call| call["argv"][3].as_str().unwrap().to_string())
+            .collect()
+    }
+}
+
+/// A root of a build that ended at its proposal: the helper's where it names
+/// its caller, else the build's.
+fn proposed_root(id: &str, caller: Option<&str>) -> Value {
+    let mut metadata = json!({
+        "gc.kind": "workflow",
+        "gc.outcome": "pass",
+        "gc.build.publish_reason": "proposed",
+        "weforge.forge.propose.id": WAITING_PROPOSAL,
+        "weforge.publish.slug": "owner-merge",
+    });
+    if let Some(caller) = caller {
+        metadata["weforge.publish.caller_root"] = json!(caller);
+    }
+    bead(id, metadata)
+}
+
+/// The Mayor's mail of a proposal, whatever its words.
+fn proposed_mail(t: &mut WakeTest) {
+    use std::io::Write;
+    let mut hash = Command::new("sha256sum")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    hash.stdin
+        .take()
+        .unwrap()
+        .write_all(WAITING_PROPOSAL.as_bytes())
+        .unwrap();
+    let hash = String::from_utf8(hash.wait_with_output().unwrap().stdout).unwrap();
+    let dedup = format!("weforge.wake.closed.proposed.{}", &hash[..12]);
+    t.answer(
+        &[
+            "mail",
+            "send",
+            "mayor",
+            "--notify",
+            "--from",
+            "controller",
+            "--dedup",
+            &dedup,
+            "-s",
+            "*",
+            "-m",
+            "*",
+            "--json",
+        ],
+        mail_ok(),
+    );
+}
+
+fn waits_line() -> Value {
+    json!({"stdout": format!("waits: part wm-p1: proposal {WAITING_PROPOSAL}\n")})
+}
+
+/// A run over `events`, with the rigs listed.
+fn proposed_run(events: &[Value]) -> WakeTest {
+    let mut t = WakeTest::new();
+    closed_cursor(&t, 10);
+    closed_watch(&mut t, 10, events);
+    rigs(&mut t);
+    t
+}
+
+/// The one mail's subject and body.
+fn mail_words(t: &WakeTest) -> (String, String) {
+    let sent = sent(t);
+    assert_eq!(sent.len(), 1);
+    let word = |flag: &str| {
+        let at = sent[0].iter().position(|arg| arg == flag).unwrap();
+        sent[0][at + 1].clone()
+    };
+    (word("-s"), word("-m"))
+}
+
+#[test]
+fn a_proposed_build_runs_the_close_and_mails_once() {
+    let mut t = proposed_run(&[
+        closed_event(11, proposed_root("wm-t6", Some("wm-t1")), true),
+        closed_event(12, proposed_root("wm-t1", None), false),
+    ]);
+    t.close_answers("wm-t1", waits_line());
+    t.close_answers("wm-t1", waits_line());
+    proposed_mail(&mut t);
+    let output = run_closed(&t);
+    success(&output);
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "mailed: build-proposed weforge-method\nfolded: build-proposed weforge-method\n"
+    );
+    assert_eq!(t.closes(), ["wm-t1", "wm-t1"]);
+    assert_eq!(sent(&t).len(), 1);
+    assert_eq!(closed_state(&t)["last_seq"], 12);
+}
+
+#[test]
+fn a_pointer_that_died_still_leaves_a_record() {
+    // The helper's root alone closes: the build's root is not read, and the
+    // close that writes the record is run for it.
+    let mut t = proposed_run(&[closed_event(
+        11,
+        proposed_root("wm-t6", Some("wm-t1")),
+        true,
+    )]);
+    t.close_answers("wm-t1", waits_line());
+    proposed_mail(&mut t);
+    success(&run_closed(&t));
+    assert_eq!(t.closes(), ["wm-t1"]);
+    assert_eq!(sent(&t).len(), 1);
+}
+
+#[test]
+fn a_proposed_end_is_not_mailed_as_a_failure() {
+    let mut t = proposed_run(&[closed_event(11, proposed_root("wm-t1", None), false)]);
+    t.close_answers("wm-t1", waits_line());
+    proposed_mail(&mut t);
+    let output = run_closed(&t);
+    success(&output);
+    let printed = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(printed, "mailed: build-proposed weforge-method\n");
+    let (subject, body) = mail_words(&t);
+    assert!(subject.starts_with("owner-merge: "), "{subject}");
+    assert!(!subject.contains("failed"), "{subject}");
+    assert!(body.contains("--label owner-merge"), "{body}");
+    assert!(!body.contains("close build"), "{body}");
+}
+
+#[test]
+fn a_close_that_fails_is_told_and_holds_no_event_back() {
+    let mut t = proposed_run(&[closed_event(11, proposed_root("wm-t1", None), false)]);
+    t.close_answers(
+        "wm-t1",
+        json!({"code": 1, "stderr": "close: cannot read wm-p1\n"}),
+    );
+    proposed_mail(&mut t);
+    let output = run_closed(&t);
+    assert_eq!(output.status.code(), Some(0));
+    let (_, body) = mail_words(&t);
+    assert!(body.contains("gc weforge-method close build"), "{body}");
+    assert!(!body.contains("wm-"), "{body}");
+    assert_eq!(closed_state(&t)["last_seq"], 11);
+}
+
+#[test]
+fn the_mail_of_a_proposal_carries_no_store_id() {
+    let mut t = proposed_run(&[closed_event(
+        11,
+        proposed_root("wm-t6", Some("wm-t1")),
+        true,
+    )]);
+    // A close that found the proposal merged already says so in its mail.
+    t.close_answers("wm-t1", json!({"stdout": "closed: part wm-p1\n"}));
+    proposed_mail(&mut t);
+    success(&run_closed(&t));
+    let (subject, body) = mail_words(&t);
+    for words in [&subject, &body] {
+        assert!(!words.contains("wm-"), "{words}");
+    }
 }

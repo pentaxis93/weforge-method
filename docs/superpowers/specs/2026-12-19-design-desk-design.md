@@ -14,7 +14,11 @@ liaison, who took all twenty findings; the triage's changes are written into
 this text. Approved by the liaison on 2026-12-19. Amended on 2026-12-23, on the
 Mayor's word, to agree with derivation-desk: the in-city route, what the
 returned text is kept for, the review's brief and report, the operator's
-question and the triage.
+question and the triage. Corrected on 2026-12-23, by the Mayor's mail of that
+day, after the built change's review: the close runs no `bd sync`, since the
+bridge publishes the store and proxied mode refuses the command; the reviewer's
+command follows `skills/harnesses`; and the clean start report's summary says
+that every hand's bead has a session or names its wait.
 
 Sources read at commits 8c38f373 (weforge-method, including
 `skills/derivation/SKILL.md`), f494d4c7 (weforge-commons), 21434796
@@ -589,9 +593,12 @@ never the hand's to choose.
    none, the hand asks the Mayor by mail with `--notify`, naming the excluded
    families, since the Mayor holds the meters; the bead waits `blocked` with a
    due time, as for a background run. The hand never reads the meters itself.
-3. Model and effort come from the policy: `gc weforge-method policy run <kind>
+3. Model and effort come from the policy. `skills/harnesses` says which
+   providers the pack starts, by `gc weforge-method policy run <kind>
    --provider <provider> -- <read-only arguments>`, which refuses model and
-   effort overrides. Which kind a spec's review takes (`review` or `critique`)
+   effort overrides, and which are started directly, at the model and effort
+   that `gc weforge-method policy resolve <kind> --provider <provider>` names.
+   Which kind a spec's review takes (`review` or `critique`)
    the plan settles with the policy's owner, the Mayor.
 4. While `capacity.toml` is in today's shape, the review group's current
    model is read from `gc weforge-method route show`, which reads the saved
@@ -725,7 +732,7 @@ no commit has to name its own hash.
    change (`<final-sha>`), rewrites the change's epic brief in the city's scope
    from the approved spec (home, ordered parts, completion condition, the
    spec's path on its branch), closes the `phase:brainstorm` bead with `<final-sha>`
-   and `<approved-sha>` in its reason, runs `bd sync`, and sends its outcome
+   and `<approved-sha>` in its reason, and sends its outcome
    mail to `mayor` with `--notify`, which opens planning.
 
 ### 7. The session record

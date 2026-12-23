@@ -6,7 +6,11 @@ the earlier spec and the plan written from it. Reviewed by a model of another
 family than its author's, a critique by Codex, and revised by its triage (The
 review's round). Parts 1 and 3 pass `gc weforge-method derive --dry-run`
 against the spec. Amended on 2026-12-23, on the Mayor's word, to agree with
-derivation-desk, which lands with Part 1. Slug: `design-desk`. Home:
+derivation-desk, which lands with Part 1. Corrected on 2026-12-23, by the
+Mayor's mail of that day, after the built change's review: the close runs no
+`bd sync`, the reviewer's command follows `weforge-method.harnesses`, and the
+clean boot report's summary names a hand's wait. The record Task 1.6 writes
+took number 0059. Slug: `design-desk`. Home:
 weforge-method, the WeForge pack.
 
 > **For agentic workers:** Parts 1 and 3 are rig parts built by the
@@ -225,9 +229,13 @@ setsid -f env -u GC_SESSION_ID -u GC_SESSION_NAME -u GC_ALIAS -u GC_AGENT -u GC_
   ' </dev/null >/dev/null 2>&1
 ```
 
-`<the harness command>` is `gc weforge-method policy run critique --provider
-<provider> --city "$CITY" -- <read-only arguments>` under the policy, and the
-harness's own command with its model and effort from `route show` before it.
+`<the harness command>` is, under the policy, what
+`weforge-method.harnesses` says for the provider: `gc weforge-method policy run
+critique --provider <provider> --city "$CITY" -- <read-only arguments>` where
+the pack starts it, and where that skill has it started directly, its own
+command with the model and effort that `policy resolve critique` names. Before
+the policy it is the harness's own command with its model and effort from
+`route show`.
 The mail's diagnostics are kept in `$META`. Where the hand has no session the
 send to it is refused (claim 2), and the Mayor, told instead, restarts the
 hand as "The hand" says, which reads the run from its scratch paths. The
@@ -280,7 +288,7 @@ On approval the hand stamps the spec (`<final-sha>`), rewrites the change's
 epic brief, and then, in this order: sends its outcome mail to `mayor` with
 `--notify`, saying that the `phase:brainstorm` bead closes next and naming
 `<approved-sha>` and `<final-sha>`; closes the bead with both commits in its
-reason; runs `bd sync`; and, for a no-rig home, removes the home's worktree
+reason; and, for a no-rig home, removes the home's worktree
 under the scratch. The hand's prompt sends the outcome mail before the last
 bead closes because that close can start the hand fresh, and a fresh start
 must not eat the mail (the liaison's word of 2026-12-20, 10:26Z, which brings
@@ -414,8 +422,8 @@ give them to the boot report, which adds one informational line for them,
 --no-attach to restore Remote Control.`, outside its failed checks, so a
 start whose only such hands are these still reads clean. The clean report's
 summary, which says every hand's bead has a session, is worded so that it
-stays true beside that line (every hand's bead has a session or waits on its
-owner).
+stays true beside that line (every hand's bead has a session or names its
+wait).
 
 In `room_design`, a change whose `phase:brainstorm` bead's record says
 `owner` does not count as a change that waits for its brainstorm, so the

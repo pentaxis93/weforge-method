@@ -418,10 +418,10 @@ rest on them.
 | 3a | the registration page, and the minter's module | this plan merged |
 | 4 | the adapter, the callers, the minter, the registration | this plan merged |
 | 5 | the pack on the main city; later, its App | 5.1 and 5.3: part 4. 5.2: the main city's move to the hosting, and the first job's record |
-| 3b | the App's trial, on the private city's machine, the sender off until its Step 7 | parts 3a and 4; `first-job-clear`'s plan amended (Left to the Mayor), its activation and its setup request; Step 7 on parts 11 and 12's Task 12.1 delivered |
-| 7 | the drill: 7.1, 7.3 and 7.4, through the sender | part 3b's Steps 1 to 5 and 7 |
+| 3b | the App's trial, on the private city's machine, behind the sender | parts 3a, 4 and 11 and Task 12.1; `first-job-clear`'s plan amended (Left to the Mayor), its activation and its setup request |
+| 7 | the drill: 7.1, 7.3 and 7.4, through the sender | part 3b's Steps 0 to 4 |
 | 11 | the outbound check in the pack | part 4 on `main` and this part approved |
-| 12 | the sender on the machine (12.1), and the drill's proofs (12.2) | 12.1: this part approved. 12.2: part 3b whole and Task 7.4 |
+| 12 | the sender on the machine (12.1), and the drill's proofs (12.2) | 12.1: this part approved. 12.2: part 3b's Steps 0 to 4 and Task 7.4 |
 | | *the private city's first job* | *`first-job-clear`'s, and Task 12.2* |
 | 7 | the drill's other proofs | the first job; 7.2 also on part 8; 7.5 on 5.2 |
 | 6 | the documents elsewhere | part 5's Task 5.3 |
@@ -1417,21 +1417,41 @@ Step 4 waits on Step 3 alone.
 
 ### Part 3b: the App's trial, on the private city's machine
 
-Amended on 2026-12-23 by parts 11 and 12, whose word stands where this part's
-differs. The trial runs with the sender off, the App installed on the
-scratch repository alone. Step 5 comes before Step 7, which is new.
+Amended on 2026-12-23 by parts 11 and 12. The sender stands on this machine
+before the App is registered (Decision 8 of the check's spec), so no session
+here ever holds a token that writes. Step 0 is new. Where a step below
+writes by `gh api` or git with a token in hand (Steps 2, 4 and 5), the hand
+that deploys the machine makes that write through the deploy's own admin
+login, as the sender's account with the sender's token, and no session of
+the city does; what a step does through `weforge-forge` goes through the
+sender.
 
 What that request carries for this part, which the Mayor has
 `first-job-clear`'s request say: run `weforge-github-register <login> --name
-<the chosen name>` as the minter's account; install the App on
-`pentaxis93/weforge-adapter-trial` alone, the chosen repository being added
-at Step 7; and that the trial will
-try, and must fail, to write to one named repository of theirs outside the
-installation, which the hand picks among those the operator would not mind a
-test on.
+<the chosen name>` as the minter's account; install the App on the chosen
+repository and on `pentaxis93/weforge-adapter-trial`, in the one act; and
+that the trial will try, and must fail, to write to one named repository of
+theirs outside the installation, which the hand picks among those the
+operator would not mind a test on.
 
+- [ ] **Step 0: the sender first.** Before the registration: the machine's
+  declaration holds the minter and the sender together, from a pack pinned at
+  part 11 or later (Task 12.1), and no generation of the machine has had a
+  minter without the sender; `/etc/weforge/github-send` stands; the minter's
+  run says the registration is not finished; a request to the socket is
+  answered an error and sends nothing. After the registration and the
+  installation, before any check is placed: the minter's mark stands; the
+  city's account holds no other credential for GitHub (no stored login under
+  any `gh` directory, no SSH key, no token in the supervisor's environment);
+  with the sessions' token a write is refused by GitHub; and a clean branch's
+  `weforge-forge push-ref` to each of the two repositories is answered an
+  error for want of a check, no ref appearing. Then the deploying hand places
+  the drill's check for the scratch repository under its number: a program
+  that refuses one made-up word and passes everything else, written to
+  Decision 2 of the check's spec. The chosen repository has no check yet, and
+  its rig stays suspended until Task 12.2 is recorded.
 - [ ] **Step 1: the boundary of the machine.** The registration's last lines
-  name the scratch repository and no other. As the factory's account, the
+  name the two repositories and no other. As the factory's account, the
   settings and the token can be read and the key cannot; `weforge-forge --repo
   <a checkout of the scratch repository> default-branch` answers `main`, the
   checkout made as Task 7.1 makes it.
@@ -1472,26 +1492,12 @@ test on.
   city, with the document, before the drill, and one of Step 5 in part 8's task
   that rests on it; through the liaison where it changes what was approved.
 
-- [ ] **Step 7: behind the sender.** After Steps 1 to 6, with part 11's pack
-  pinned and no registration running: the machine's declaration switches the
-  sender on (Task 12.1); the minter is started until one run that began after
-  the switch has written both tokens and left its mark; from the city's
-  account the token file's token is refused a write on the scratch
-  repository, and the account holds no other credential for GitHub (no stored
-  login under any `gh` directory, no SSH key, no token in the supervisor's
-  environment). The time of that run's end is recorded: the App is installed
-  on the chosen repository no sooner than an hour after it, and only after
-  the drill's proofs (Task 12.2's last step). Until then no token that a
-  session can read reaches the chosen repository.
-
 ### Part 7: the drill
 
-Amended on 2026-12-23 by parts 11 and 12: the drill runs after part 3b's Step
-7, through the sender. Task 7.1 gains a third step before the rig's first
-write: whoever holds root on the machine places the drill's check for the
-scratch repository, a program that refuses one made-up word and passes
-everything else, written to Decision 2 of the check's spec. Task 12.2 follows
-Task 7.4.
+Amended on 2026-12-23 by parts 11 and 12: the drill runs through the sender,
+on the scratch repository, whose check the deploying hand placed at part
+3b's Step 0. Task 12.2 follows Task 7.4, and the chosen repository's rig
+stays suspended until it is recorded.
 
 The GitHub lifecycle on the scratch repository, on the delivered pack, in the
 private city (the spec's part 7). Its Mayor's, with hands where named. Tasks
@@ -2166,27 +2172,24 @@ its own runs the check and makes every write. Repository weforge-method, rig
 `weforge-method`. Built by the dispatched path: one convoy over Tasks 11.1 to
 11.5 in that order, slung when part 4 is on `main` and this part is approved.
 The part is done when the five are on `main`. Part 12 puts the sender on a
-machine and proves it. Together they hold the private city's first job, and
-neither its stand-up nor its rehearsal.
+machine and proves it. Together they come before the App's registration on
+the private city's machine, and so before its first job.
 
 **What parts 11 and 12 change in parts 3a, 3b, 4 and 7.** *Part 3a*: Task
 3a.2's module gains the sender as an option that is off unless declared (Task
-12.1); Task 3a.1 is untouched. *Part 3b* runs whole with the sender off,
-because its Steps 2, 4 and 5 write by `gh api` with a token in hand, which no
-session holds afterwards; so the App is installed for it on the scratch
-repository alone, Step 5 comes before the switch and no longer "at any time
-before part 8", and a new Step 7 switches the sender on and runs the minter;
-the App is installed on the chosen repository only after the drill's proofs
-and an hour (Task 12.2's last step).
+12.1); Task 3a.1 is untouched. *Part 3b* runs behind the sender, which stands before the App is registered
+(its new Step 0): one installation names the scratch repository and the
+chosen one, and the steps that write by hand with a token are the deploying
+hand's, as the sender's account, never a session's.
 *Part 4*: nothing built is rebuilt. On a machine with a sender, Decision 3's
 `GH_TOKEN` and Decision 5's file are the token that reads; Task 4.9's minter
 and Task 4.10's registration write two tokens (Task 11.1); the calls of
 Decisions 9 and 10 that write are made by the sender, with the same options
 and environment (Tasks 11.2 to 11.4); and Requirement 8's "narrowed to the
-App's permissions" reads "that can only read". *Part 7* runs after the
-switch: Task 7.1 gains the placing of the drill's check before the rig's
-first write; Tasks 7.3 and 7.4 run as written, through the sender; Task 12.2
-follows 7.4 and precedes the first job, and `first-job-clear`'s Task 5.4
+App's permissions" reads "that can only read". *Part 7* runs through
+the sender, the drill's check placed at part 3b's Step 0; Tasks 7.3 and 7.4
+run as written; Task 12.2 follows 7.4 and precedes the first job, the chosen
+repository's rig suspended until then, and `first-job-clear`'s Task 5.4
 reads it with them. *Part 8*, later: each verb that writes adds its row to
 the sender's table in its own task, and Task 8.6's `create-repository` is
 refused on a machine with a sender. Parts 3b and 7 carry a note of this at
@@ -2233,9 +2236,10 @@ pub const SEND_VARIABLE: &str = "WEFORGE_GITHUB_SEND";
 /// sender, so that no test reads the machine's own.
 pub fn send_dir() -> Result<Option<PathBuf>, String>;
 pub fn send_token_file(dir: &Path) -> PathBuf; // `token` in it
-/// Whether a token call's answer names its grants and none is above `read`:
-/// `permissions` an object, not empty, every value exactly `read`.
-pub fn reads_only(body: &Value) -> bool;
+/// Whether a token call's answer names its grants and each is one that was
+/// asked, at no higher level: `permissions` an object, not empty, every name
+/// in `asked` and its level `asked`'s or below.
+pub fn within(body: &Value, asked: &[(&str, &str)]) -> bool;
 /// The mark that this machine has minted with a sender: `sender-required` in
 /// the minter's `key/`.
 pub fn mark(home: &Path) -> PathBuf;
@@ -2243,11 +2247,12 @@ pub fn mark(home: &Path) -> PathBuf;
 
 With a sender the minter mints twice with one JWT, in this order. First with
 `READ_PERMISSIONS`: the token is written to the settings' `token_file` only
-where `reads_only` holds of the answer; where the call is refused or the
+where `within` holds of the answer and `READ_PERMISSIONS`; where the call is refused or the
 answer grants more, the sessions' file is removed and the run ends with exit
 1, nothing else written. Then with `PERMISSIONS`, written to the sender's
-file by `write_token`; a refusal, or a directory that is missing, is exit 1
-and leaves that file as it was. So with a sender every run ends with a
+file by `write_token` only where `within` holds of that answer and
+`PERMISSIONS`; a refusal, an answer that grants more, or a directory that is
+missing, is exit 1 and leaves that file as it was. So with a sender every run ends with a
 token in the sessions' file that GitHub said can only read, or with no such
 file, whatever failed: the signing, the call, the answer's reading or the
 write. After the second token is first written the minter leaves the mark.
@@ -2256,14 +2261,20 @@ it through `Places` (`send: Option<PathBuf>`), and lists the repositories
 with the token that reads. With the mark and without the file both programs
 mint nothing and exit 1, naming the mark and saying that root removes it to
 remove the sender. With neither, both make the one call they make today,
-with today's body.
+with today's body. Each program says on its first line every one of
+`WEFORGE_GITHUB_SETTINGS`, `WEFORGE_GITHUB_HOME` and `WEFORGE_GITHUB_SEND` it
+obeyed, with the path, so that a place named by the environment is never
+taken silently; the registration's command in the machine's guide runs it
+with an empty environment (Task 12.1).
 
 Tests, against the double:
 `with_a_sender_the_sessions_token_is_asked_for_read_alone`,
 `with_a_sender_its_token_is_asked_for_with_the_app_s_permissions_and_is_0440`,
 `an_answer_that_grants_a_write_or_names_no_permissions_is_not_given_to_the_sessions`,
 `a_run_that_fails_at_the_signing_the_call_the_answer_or_the_write_leaves_the_sessions_no_file`,
+`the_sender_s_token_is_not_written_where_its_answer_grants_what_was_not_asked`,
 `the_mark_is_left_once_both_tokens_are_written`,
+`a_place_named_by_the_environment_is_said_on_the_first_line`,
 `with_the_mark_and_without_the_file_nothing_is_minted`,
 `a_refused_first_call_removes_the_sessions_file_and_writes_neither`,
 `a_refused_second_call_leaves_the_sessions_the_token_that_reads`,
@@ -2339,8 +2350,9 @@ environment the sender's children's without `GH_TOKEN` and with
 `WEFORGE_REPOSITORY` and `WEFORGE_REPOSITORY_ID`, and maps the result as
 Decision 2 does: a program that is absent or cannot be started, a signal and
 the time-out are each `Failed` with a fixed text; the input is whole in
-memory before the program starts, and input the program leaves unread is no
-failure. No error of the sender's carries the check's output, and none
+memory before the program starts; a write of it that fails for any reason
+but the program's having closed its end is `Failed`, and input the program
+leaves unread is no failure. No error of the sender's carries the check's output, and none
 quotes the request: it names the part that was wrong (`the ref`, `the path`,
 `the field title`).
 
@@ -2416,7 +2428,8 @@ later child, the check among them, by `GIT_OBJECT_DIRECTORY`, with the
 mirror's `objects` in `GIT_ALTERNATE_OBJECT_DIRECTORIES` and the mirror in
 `GIT_DIR`; the rest of standard input, the bytes already read past the
 request's line among it, goes to `git index-pack --stdin --strict`; `git
-cat-file -t <new>` must answer `commit`; `<old>` is what `refs/github/` holds
+cat-file -t <new>`, read through the quarantine and the mirror, must answer
+`commit`, a commit that neither holds being an error; `<old>` is what `refs/github/` holds
 for the ref, else forty zeros; `check push` with the one line; on a pass,
 the repository's number asked for again and found the same, then `git push [--force-with-lease=<ref>:<lease>] <address> <new>:<ref>`, its
 status and output the answer; the quarantine is removed whatever happened. A
@@ -2551,16 +2564,19 @@ The record, Proposed: the decision, the forms turned down and what it does
 not hold against, from the spec; it states the contract between the pack and
 a machine's module (the file, the directory, the socket, the accounts'
 names), which weforge-infra's guide cites. `docs/delivery.md`, under "A
-machine that works on GitHub": what a machine with a sender has; how an owner
-places a check and its list under the repository's number, with the command
-that prints the number, and that no session can; that the city's account
+machine that works on GitHub": what a machine with a sender has; that the
+hand that deploys the machine places a check and its list under the
+repository's number, through the deploy's own admin login, with the command
+that prints the number, and that no session of a city can; that the city's account
 holding no other credential for GitHub is a standing condition; the mark,
-and that root removes it to remove the sender; that a repository is not
-renamed, and its name not used again, while the sender's socket runs; Decision 2's contract,
+and that root removes it to remove the sender; that the sender's socket is stopped before a repository is renamed or its
+name given to another; the two settings of a protected repository that
+stand as conditions, Actions' own token set to read and no secret in a
+workflow; Decision 2's contract,
 with the one command that lists what is new and what each kind of object
 holds; that the check's output reaches nobody and its list stays out of its
-children's arguments; that an owner who wants a repository unchecked places a
-check that passes; and Decision 8's order. The hand's prompt, the Mayor's
+children's arguments; that a repository wanted unchecked gets a check that
+passes; and Decision 8's two orders. The hand's prompt, the Mayor's
 fragment and publish's steps say, each in its own place and once:
 `{"refused": "outbound-check"}` means the project's check refused what was to
 be sent; the session stops that delivery, sends nothing reworded to find what
@@ -2589,6 +2605,16 @@ side with part 11 from the day it is approved, since its check takes a
 stand-in for the programs as Task 3a.2's does; Task 12.2 is the private
 city's Mayor's, with a hand. The check's spec
 (`docs/superpowers/specs/2026-12-23-outbound-check-design.md`) binds both.
+
+**A machine whose sessions have held a token that writes,** the main city's
+among them (Task 5.2), takes Decision 8's longer way when it gets a sender:
+the declaration switches the sender on with no registration running; the
+minter is started until one run that began after the switch has written both
+tokens and left its mark; the city's account is found to hold no other
+credential for GitHub; an hour passes from that run's end; and only then is
+a protected repository added to the App's installation, by a second act of
+its owner's. The private city's machine needs none of this (part 3b's Step
+0).
 
 #### Task 12.1: weforge-infra, the sender in the minter's module
 
@@ -2626,11 +2652,16 @@ not the sender's, and declares:
 A declaration with the sender on does not build with a package that lacks
 `weforge-github-send` (a check of the system's own), so that no pack from
 before part 11 mints for such a machine. It places no check and no list: a
-path in the store is readable by every account. The guide says how an owner places a check, that the city's account
-cannot, that after the switch the minter is started once, Decision 8's
-order, that the minter's mark, not this option alone, removes a sender, and
+path in the store is readable by every account. The guide says: that the
+hand that deploys the machine places each check and its list, through the
+deploy's own admin login, and that no session of a city can; the
+registration's command, run from that login as the minter's account with an
+empty environment (`env -i`) and the program's full path; Decision 8's two
+orders, a machine's first generation with a minter holding the sender where
+it can; that the minter's mark, not this option alone, removes a sender;
 that no generation from before the sender is activated while the App is
-installed on a protected repository: the App is taken off it first.
+installed on a protected repository; and that the socket is stopped before a
+repository of the installation is renamed or its name given to another.
 
 Tests, in the fixture's virtual machines, one with the sender and one
 without, the stand-in answering as the programs would: without, every present
@@ -2652,8 +2683,8 @@ Commit: `Declare the sender of the factory's GitHub App beside its minter`.
 
 #### Task 12.2: the drill's proofs, in the private city
 
-After part 3b whole, its Step 7 included, and Task 7.4. Evidence goes where
-part 7's goes, and names no word of any list but the drill's own.
+After part 3b's Steps 0 to 4 and Task 7.4. Evidence goes where part 7's
+goes, and names no word of any list but the drill's own.
 
 - [ ] **Step 1: the boundary.** From the city's account: the sender's token,
   its home, the scratch repository's check and its list cannot be read or
@@ -2670,8 +2701,8 @@ part 7's goes, and names no word of any list but the drill's own.
   "outbound-check"}` with exit 3, and `git ls-remote` shows no such ref.
 - [ ] **Step 4: refused texts.** `propose` with the word in the title, then
   in the body: each refused, and no pull request opened.
-- [ ] **Step 5: closed when it cannot ask.** Whoever holds root makes the
-  check unexecutable, then replaces it by one that sleeps past the time-out:
+- [ ] **Step 5: closed when it cannot ask.** The deploying hand, through the
+  admin login, makes the check unexecutable, then replaces it by one that sleeps past the time-out:
   a clean branch's `push-ref` sends nothing each time and says the check
   failed; the check is restored and the same push succeeds.
 - [ ] **Step 6: nothing told.** The word is in no answer of Steps 3 to 5 and
@@ -2680,11 +2711,13 @@ part 7's goes, and names no word of any list but the drill's own.
   through the sender, are named here with the journal's lines for them. The
   scratch repository, which is private, keeps the drill's check until Task
   7.7, where the check leaves with the rig.
-- [ ] **Step 8: the App reaches the chosen repository.** With Steps 1 to 7
-  recorded, and an hour or more after the run part 3b's Step 7 recorded: the
-  chosen repository's owner places its check under that repository's number,
-  and only then adds the repository to the App's installation. A clean
-  branch's `push-ref` there succeeds through the sender, and is deleted.
+- [ ] **Step 8: the chosen repository's check.** With Steps 1 to 7 recorded:
+  its owner confirms the repository's two settings (Actions' own token set to
+  read, no secret in a workflow), which the App cannot read; a clean branch's
+  `push-ref` there is still answered an error for want of a check; the
+  deploying hand places the project's own check and its list under that
+  repository's number, through the admin login; the same push then succeeds
+  through the sender, and the branch is deleted; the rig is resumed.
 
 ## The tasks, by what this revision does to them
 
@@ -2782,34 +2815,31 @@ a hand.
   before the first job; and leave for Babbie's App now, which would let part 3b
   run on Babbie as soon as Task 3a.2 and part 4 are in.
 - **Parts 11 and 12 on the private city's machine.** `first-job-clear` is
-  amended once more: its setup request installs the App on the scratch
-  repository alone; its machine's declaration switches the sender on at part
-  3b's Step 7; the App reaches the first job's repository only at Task
-  12.2's last step, by a second act of its owner's; and its Task 5.4 reads
-  Task 12.2 with the drill's. Until then the machine runs as part 4 left it, which serves
-  the stand-up and the rehearsal and not the first job.
-- **The check itself is its owner's.** No session of a city can place or
-  read one. The drill's is placed by whoever holds root on the machine at the
-  stand-up; the first job's, with its list, by the project's owner, and how
-  the list reaches the host is theirs to say.
-- **What GitHub's automation may publish.** A pushed workflow is a checked
-  file, and what it does when GitHub runs it is not checked: it can rebuild a
-  text from pieces that passed, or fetch one. All three reviews held this
-  open. Closing it is the project's owner's, on GitHub and here, and takes
-  three settings together: the repository's Actions token set to read; no
-  workflow there holding a secret that writes; and `workflows` dropped from
-  the sender's token (one constant of Task 11.1), which also stops the
-  factory changing the project's workflows. The plan keeps today's
-  permission until the owner says.
+  amended once more: its machine's declaration holds the minter and the
+  sender together from the first generation that has a minter, from a pack
+  pinned at part 11 or later, so the App's registration waits on part 11 and
+  Task 12.1; its setup request stays one act, the installation naming the
+  scratch repository and the chosen one; the chosen repository's rig stays
+  suspended until Task 12.2 is recorded; and its Task 5.4 reads Task 12.2
+  with the drill's.
+- **Who places a check.** The hand that deploys the machine, through the
+  deploy's own admin login, never a city's session: the drill's at part 3b's
+  Step 0, the project's own with its list at Task 12.2's last step. How the
+  list reaches that hand is the project's owner's to say.
+- **GitHub's automation is a stated limit** (the Mayor's decision of
+  2026-12-23): what a workflow fetches or publishes is either content the
+  check passed or content that had already left the host another way. The
+  sender keeps the permission to push workflow files. A protected
+  repository's two settings, Actions' own token set to read and no secret in
+  a workflow, are its owner's, confirmed at Task 12.2's last step.
 - **A record in weforge-commons.** The contract between the pack and a
   machine's module (the file, the directory, the socket, the accounts' names)
   binds two repositories. The Mayor has it proposed there with part 12, citing
   Task 11.5's record, as part 9 does for issues.
-- **Part 11's build inputs.** `derive` takes the Intent and the Non-goals of
-  this plan's one `**Spec:**`, the adapter's, for every part; part 11's briefs
-  name the check's spec themselves. Should the Mayor want the check's own
-  Intent in the inputs, parts 11 and 12 lift out whole as a plan of their own
-  with that spec, the numbering alone changing.
+- **Part 11's build inputs.** Parts 11 and 12 stay in this plan (the Mayor's
+  decision of 2026-12-23). `derive` takes the Intent and the Non-goals of the
+  plan's one `**Spec:**`, the adapter's, for every part; part 11's briefs
+  name the check's spec themselves.
 - **The wait inside a step.** `state --wait` holds a step's command for up to
   300 s. If a route's client ends a command sooner, the step parks with `ci`
   pending and resumes in place; Task 7.4 is its first proof.

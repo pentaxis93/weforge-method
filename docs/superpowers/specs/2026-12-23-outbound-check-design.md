@@ -43,8 +43,9 @@ the number GitHub gives the repository, the project's list beside it. Git
 finds a hook the same way, by a path the pusher cannot write. For each
 request the sender asks GitHub for the repository by the request's name and
 takes the answer's `id`, which a rename or a name used again does not carry
-to another repository's check. Without an executable there, nothing is
-sent. Turned down: the city's `weforge.toml` and the project's
+to another repository's check; it asks again just before it sends, and a
+name that then answers another number sends nothing. Without an executable
+there, nothing is sent. Turned down: the city's `weforge.toml` and the project's
 `.weforge/config.toml`, which a session can edit; the machine's Nix
 declaration, whose store every account reads; the repository's name.
 
@@ -152,18 +153,21 @@ share one uid, which reads no token that writes, no key, check or list, and
 writes none of the sender's files. What a session can edit (its environment,
 the settings' link, the city's and the project's files) decides only whether
 its own writes go to the sender or to GitHub, which refuses its token. Asking
-the socket directly passes the same check; it skips the adapter's other rules
-(whose a branch is, who merges), as calling `gh` does today.
+the socket directly passes the same check and skips the adapter's other
+rules, as calling `gh` does today.
 
 It does not hold against:
 
-- **root and the owner's login on the host**, which read everything and may
-  hold a credential of their own;
+- **root and the owner's login on the host**, which read everything, may
+  hold a credential of their own, and can activate a generation of the
+  machine from before the sender;
+- **the owner's own acts on GitHub**: a repository renamed in the instant of
+  a write, and an Actions token or a workflow's secret that writes;
 - **another credential in the city's account** (a stored login, an SSH key),
   whose absence is a standing condition of the machine;
 - **content the check does not recognize**: a session that sets out to encode
   or split a text defeats a list, also through a pushed workflow, a checked
-  file, that rebuilds the text when GitHub runs it;
+  file, that rebuilds or fetches the text when GitHub runs it;
 - **what GitHub held when the push was checked**, a closed pull request's
   commits and a ref deleted a moment later among it: it was public, and is
   not checked again;
@@ -175,18 +179,17 @@ It does not hold against:
 ## Without a check
 
 A machine whose module declares no sender has no file, one token and no
-socket, and the present tests pass unchanged. With a sender, every write of
-every repository goes through it; an owner who wants one repository there
-unchecked places a check that passes.
+socket, and the present tests pass unchanged. With one, every write goes
+through it; a repository an owner wants unchecked gets a check that passes.
 
 ## What the drill shows
 
-On the scratch repository, with a check whose list is one made-up word: a
-push refused for a file, a file's name, a commit message and a branch's name;
-a pull request refused for its title and its body; a session's own write
-refused by GitHub; the sender's token, the check and the list out of the
-city's account's reach; a check that cannot run sending nothing; and the word
-in no answer and no journal (the plan's Task 12.2).
+With a check whose list is one made-up word (the plan's Task 12.2): a push
+refused for a file, a file's name, a commit message and a branch's name; a
+pull request refused for its title and its body; a session's own write
+refused by GitHub; the sender's token, check and list out of the city's
+account's reach; a check that cannot run sending nothing; the word in no
+answer and no journal.
 
 ## Non-goals
 

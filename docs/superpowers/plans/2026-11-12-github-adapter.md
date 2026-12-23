@@ -1418,32 +1418,20 @@ Step 4 waits on Step 3 alone.
 ### Part 3b: the App's trial, on the private city's machine
 
 Amended on 2026-12-23 by parts 11 and 12, whose word stands where this part's
-differs. The trial runs with the sender off. For it the App is installed on
-`pentaxis93/weforge-adapter-trial` alone, and the setup request asks for no
-other repository yet. Step 5 comes before Step 7, which is new:
-
-- [ ] **Step 7: behind the sender.** After Steps 1 to 6, with part 11's pack
-  pinned and no registration running: the machine's declaration switches the
-  sender on (Task 12.1); the minter is started until one run that began after
-  the switch has written both tokens and left its mark; from the city's
-  account the token file's token is refused a write on the scratch
-  repository, and the account holds no other credential for GitHub (no stored
-  login under any `gh` directory, no SSH key, no token in the supervisor's
-  environment); one hour passes from that run's end; the chosen repository's
-  owner places its check under its number and only then adds that repository
-  to the App's installation. Until this step ends no token that a session
-  can read reaches the chosen repository.
+differs. The trial runs with the sender off, the App installed on the
+scratch repository alone. Step 5 comes before Step 7, which is new.
 
 What that request carries for this part, which the Mayor has
 `first-job-clear`'s request say: run `weforge-github-register <login> --name
-<the chosen name>` as the minter's account; install the App on the chosen
-repository and on `pentaxis93/weforge-adapter-trial`; and that the trial will
+<the chosen name>` as the minter's account; install the App on
+`pentaxis93/weforge-adapter-trial` alone, the chosen repository being added
+at Step 7; and that the trial will
 try, and must fail, to write to one named repository of theirs outside the
 installation, which the hand picks among those the operator would not mind a
 test on.
 
 - [ ] **Step 1: the boundary of the machine.** The registration's last lines
-  name the two repositories and no other. As the factory's account, the
+  name the scratch repository and no other. As the factory's account, the
   settings and the token can be read and the key cannot; `weforge-forge --repo
   <a checkout of the scratch repository> default-branch` answers `main`, the
   checkout made as Task 7.1 makes it.
@@ -1483,6 +1471,18 @@ test on.
   4 that contradicts the spec or a Decision is mended in the pack by the main
   city, with the document, before the drill, and one of Step 5 in part 8's task
   that rests on it; through the liaison where it changes what was approved.
+
+- [ ] **Step 7: behind the sender.** After Steps 1 to 6, with part 11's pack
+  pinned and no registration running: the machine's declaration switches the
+  sender on (Task 12.1); the minter is started until one run that began after
+  the switch has written both tokens and left its mark; from the city's
+  account the token file's token is refused a write on the scratch
+  repository, and the account holds no other credential for GitHub (no stored
+  login under any `gh` directory, no SSH key, no token in the supervisor's
+  environment); one hour passes from that run's end; the chosen repository's
+  owner places its check under its number and only then adds that repository
+  to the App's installation. Until this step ends no token that a session
+  can read reaches the chosen repository.
 
 ### Part 7: the drill
 
@@ -2227,7 +2227,9 @@ pub fn mint_body(permissions: &[(&str, &str)]) -> String;
 pub const SEND_VARIABLE: &str = "WEFORGE_GITHUB_SEND";
 /// The sender's directory: the one line of the file the variable names, else of
 /// `/etc/weforge/github-send`. `None` where there is no such file; a file that
-/// is unreadable, empty or names no absolute path is an error.
+/// is unreadable, empty or names no absolute path is an error. Every test's
+/// harness sets the variable, to a file that is absent where it wants no
+/// sender, so that no test reads the machine's own.
 pub fn send_dir() -> Result<Option<PathBuf>, String>;
 pub fn send_token_file(dir: &Path) -> PathBuf; // `token` in it
 /// Whether a token call's answer names its grants and none is above `read`:
@@ -2335,9 +2337,11 @@ the three, `sha` a full SHA. `check` starts the program by `run_silent`, its
 environment the sender's children's without `GH_TOKEN` and with
 `WEFORGE_REPOSITORY` and `WEFORGE_REPOSITORY_ID`, and maps the result as
 Decision 2 does: a program that is absent or cannot be started, a signal and
-the time-out are each `Failed` with a fixed text; input the program leaves
-unread is no failure. No error of the sender's carries the check's output,
-and an error that quotes the request goes to the answer alone.
+the time-out are each `Failed` with a fixed text; the input is whole in
+memory before the program starts, and input the program leaves unread is no
+failure. No error of the sender's carries the check's output, and none
+quotes the request: it names the part that was wrong (`the ref`, `the path`,
+`the field title`).
 
 For every request, in this order: `parse`; `gh api -X GET
 repos/<owner>/<name>` with the sender's token, whose `id` is the
@@ -2345,8 +2349,9 @@ repository's number, an answer without one being an error; the check's
 program for that number exists and is executable, else an error. Then, for a
 `Call`: `row`; `check text <field>`
 for every field in order, stopping at the first that does not pass; and only
-then `gh api`, by the adapter's `Request::args`, every field a `Field::Str`
-built from the same values. This task answers a `Push` and a `Delete`
+then, the repository's number asked for again and found the same, `gh api`,
+by the adapter's `Request::args`, every field a `Field::Str` built from the
+same values. This task answers a `Push` and a `Delete`
 `{"error": "not built yet"}`. The journal's line, on standard error, is the
 repository's number, the kind (`call`, `push`, `delete`) and the verdict, and nothing
 of the request's content.
@@ -2369,6 +2374,8 @@ repository than the request's), `head_and_base_are_plain_branch_names`,
 `the_check_is_found_by_the_number_github_gives_whatever_the_name`,
 `a_repository_whose_number_has_no_check_sends_nothing`,
 `a_name_github_does_not_answer_with_a_number_is_an_error`,
+`a_name_that_answers_another_number_after_the_check_sends_nothing`,
+`no_error_quotes_the_request`,
 `a_check_that_leaves_its_input_unread_and_exits_0_passes`,
 `the_check_gets_the_sender_s_environment_and_no_token`,
 `a_missing_or_expired_token_is_an_error_naming_the_minter`,
@@ -2410,9 +2417,10 @@ mirror's `objects` in `GIT_ALTERNATE_OBJECT_DIRECTORIES` and the mirror in
 request's line among it, goes to `git index-pack --stdin --strict`; `git
 cat-file -t <new>` must answer `commit`; `<old>` is what `refs/github/` holds
 for the ref, else forty zeros; `check push` with the one line; on a pass,
-`git push [--force-with-lease=<ref>:<lease>] <address> <new>:<ref>`, its
+the repository's number asked for again and found the same, then `git push [--force-with-lease=<ref>:<lease>] <address> <new>:<ref>`, its
 status and output the answer; the quarantine is removed whatever happened. A
-`Delete` takes the same lock, mirror and fetch, runs `check push` there with
+`Delete`, whose line no pack follows, takes the same lock, mirror and fetch,
+runs `check push` there with
 `<lease> <forty zeros> <ref>`, and then Decision 19's deletion. Every git
 call of the sender's that reaches GitHub carries Decision 9's options and
 `-c http.followRedirects=false`. The function the binary calls takes the
@@ -2430,7 +2438,7 @@ mirror's own objects do not, and no `incoming-*` stands),
 `the_check_can_read_both_names_of_two_files_alike` (from the new tree),
 `what_github_holds_is_not_listed_as_new`,
 `only_the_commit_the_check_was_given_is_pushed_though_the_pack_holds_more`,
-`a_pack_without_the_commit_a_broken_one_and_one_that_lacks_a_parent_send_nothing`,
+`a_broken_pack_and_one_whose_commit_or_parent_neither_it_nor_the_mirror_holds_send_nothing`,
 `a_pack_that_leaves_out_what_the_mirror_holds_is_still_checked_whole`,
 `a_new_that_is_a_tag_a_tree_or_a_file_is_an_error`,
 `the_check_runs_with_git_dir_and_the_quarantine_s_variables`,
@@ -2487,7 +2495,9 @@ answer. A `{"status", "stdout", "stderr"}` answer becomes the `Output` or
 one today follows unchanged: `read_answer` on `gh`'s exit 1,
 `classify_push`, `stale info` and `not-installed`;
 `refused` becomes `ForgeError::RefusedWith { reason: "outbound-check",
-message }`, printed with exit 3; `error` becomes `Failed`. A socket that is
+message }`, printed with exit 3; `error` becomes `Failed`, after the
+adapter's own `require_installed`, so that a repository outside the
+installation is still refused `not-installed`. A socket that is
 absent, refuses the connection or closes without an answer is an error; with
 a sender the adapter itself never pushes and never makes a call that writes.
 The order of each verb's writes stays (Task 4.4), and `delete_merged_branch`
@@ -2497,8 +2507,8 @@ Tests in `tests/forge_github.rs`: a listener on the socket of a temporary
 sender's directory, named by a file `WEFORGE_GITHUB_SEND` names, that runs
 the real `weforge-github-send` for each connection, its check a script, its
 `gh` the double and its git real against a bare repository:
-`without_a_sender_no_call_differs_from_today_s` (the variable unset: the
-present suite, unchanged, is this test),
+`without_a_sender_no_call_differs_from_today_s` (the present suite, its
+harness naming an absent file, is this test),
 `with_a_sender_the_adapter_pushes_nothing_and_makes_no_call_that_writes`
 (the adapter's own call log),
 `each_verb_answers_through_the_sender_as_it_answers_without` (`propose` new
@@ -2509,7 +2519,7 @@ and updating, `merge`, `delete`, `push-ref` plain and leased, `delete-ref`),
 `a_stale_lease_through_the_sender_is_a_stale_lease`,
 `a_file_that_is_not_text_arrives_whole`,
 `an_answer_that_comes_before_the_pack_is_sent_whole_is_read`,
-`a_refusal_by_github_through_the_sender_is_not_installed_as_today`,
+`a_repository_outside_the_installation_is_not_installed_through_the_sender_too`,
 `a_sender_that_is_absent_down_or_cut_off_or_answers_no_json_is_an_error_and_nothing_is_sent_directly`.
 
 Verify: `cargo test --test forge_github --test github_send --test forge
@@ -2544,7 +2554,8 @@ machine that works on GitHub": what a machine with a sender has; how an owner
 places a check and its list under the repository's number, with the command
 that prints the number, and that no session can; that the city's account
 holding no other credential for GitHub is a standing condition; the mark,
-and that root removes it to remove the sender; Decision 2's contract,
+and that root removes it to remove the sender; that a repository is not
+renamed, and its name not used again, while the sender's socket runs; Decision 2's contract,
 with the one command that lists what is new and what each kind of object
 holds; that the check's output reaches nobody and its list stays out of its
 children's arguments; that an owner who wants a repository unchecked places a
@@ -2611,10 +2622,14 @@ not the sender's, and declares:
   writable, `LimitCORE=0`, and a `RuntimeMaxSec` of five time-outs and ten
   minutes.
 
-It places no check and no list: a path in the store is readable by every
-account. The guide says how an owner places a check, that the city's account
+A declaration with the sender on does not build with a package that lacks
+`weforge-github-send` (a check of the system's own), so that no pack from
+before part 11 mints for such a machine. It places no check and no list: a
+path in the store is readable by every account. The guide says how an owner places a check, that the city's account
 cannot, that after the switch the minter is started once, Decision 8's
-order, and that the minter's mark, not this option alone, removes a sender.
+order, that the minter's mark, not this option alone, removes a sender, and
+that no generation from before the sender is activated while the App is
+installed on a protected repository: the App is taken off it first.
 
 Tests, in the fixture's virtual machines, one with the sender and one
 without, the stand-in answering as the programs would: without, every present
@@ -2773,12 +2788,15 @@ a hand.
   read one. The drill's is placed by whoever holds root on the machine at the
   stand-up; the first job's, with its list, by the project's owner, and how
   the list reaches the host is theirs to say.
-- **Whether a public project's factory may change workflows.** The sender's
-  token keeps `workflows` at `write`, as today. A pushed workflow is a
-  checked file, and what it does on GitHub when it runs is not checked.
-  Dropping the permission for such a machine closes that and stops the
-  factory changing a project's workflows; it is a setting of Task 11.1's
-  second body, and the choice is the project's owner's.
+- **What GitHub's automation may publish.** A pushed workflow is a checked
+  file, and what it does when GitHub runs it is not checked: it can rebuild a
+  text from pieces that passed, or fetch one. All three reviews held this
+  open. Closing it is the project's owner's, on GitHub and here, and takes
+  three settings together: the repository's Actions token set to read; no
+  workflow there holding a secret that writes; and `workflows` dropped from
+  the sender's token (one constant of Task 11.1), which also stops the
+  factory changing the project's workflows. The plan keeps today's
+  permission until the owner says.
 - **A record in weforge-commons.** The contract between the pack and a
   machine's module (the file, the directory, the socket, the accounts' names)
   binds two repositories. The Mayor has it proposed there with part 12, citing
@@ -2838,7 +2856,19 @@ history at every push or binding a push to the old value, since what GitHub
 held at the fetch was public and the caller's lease stays the caller's;
 limits on probing and a check of reads, named as not held against; a
 repository made for each request in place of the mirror, which would fetch
-GitHub's history whole at every push.
+GitHub's history whole at every push. The third and last, of that revision:
+not approvable, with three findings it still holds open and the rest closed
+or rightly answered. Of the three: a pack from before part 11, which mints
+as today whatever the mark says, is now refused by the system's own check
+for a declaration with the sender, and a generation from before the sender
+is root's to keep from a protected repository (Task 12.1's guide); a name
+given to another repository between the sender's question and its write is
+now asked for twice, the owner's rule being not to rename while the socket
+runs; and what GitHub's automation publishes is the owner's (Left to the
+Mayor). Also taken: errors that quote nothing, `not-installed` kept through
+the sender, and tests that never read the machine's own declaration. No
+fourth review was run; the Mayor's approval reads the third's verdict with
+these answers.
 
 ## What this revision changed
 

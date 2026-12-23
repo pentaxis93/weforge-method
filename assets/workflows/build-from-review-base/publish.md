@@ -94,7 +94,7 @@ all outputs are recorded in both places.
 ## Every failure closes this step failed
 
 Use this handler for every outcome of a required or attempted publication that
-ended in neither of a success's two ways: a blocked, failed, or repairable
+is neither of the two successes above: a blocked, failed, or repairable
 continuation, with publication enabled or not; a continuation that passed over a failed drain; a
 slug or handoff that cannot be established; a helper whose root closed failed;
 and an exec gate that failed after the merge prompt completed. A passing build
@@ -125,7 +125,7 @@ metadata, so this step must carry the failure.
    `weforge.forge.merge.refusal_mail_sent=true` on the helper root when one
    exists.
 3. Close this step with `gc.outcome=fail`, after the records above. Never close
-   this step with `gc.outcome=pass` unless one of those two ways is recorded in
-   both places, or both actions were disabled and finalize recorded a passing
+   this step with `gc.outcome=pass` unless one of those two successes is recorded
+   in both places, or both actions were disabled and finalize recorded a passing
    build with every drain passed, whose explicit no-op is the passing close.
    Leave a failed merge parked; never run or relaunch it.

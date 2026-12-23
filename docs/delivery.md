@@ -195,7 +195,7 @@ first install sets the profile:
     factory=$(nix build --no-link --print-out-paths '<the factory's address>?rev=<commit>#factory')
     profile=$HOME/.local/state/nix/profiles/weforge-factory
     mkdir -p "$(dirname "$profile")"
-    [ -e "$profile" ] || nix-env --profile "$profile" --set "$factory"
+    [ -e "$profile" ] || [ -L "$profile" ] || nix-env --profile "$profile" --set "$factory"
 
 A profile that is already there is left as it is, and moves by the
 [upgrade](#upgrade) alone.
@@ -326,8 +326,8 @@ answers, the installed `share/weforge-factory/release.toml` names the revision
 last asked for, `gc weforge-method upgrade --check` exits 0, and `gc
 weforge-method upgrade` of that same address prints `level:` and exits 0. The
 last run also finishes a restart or a reload that the switch could not, which
-`--check` does not report. These checks keep start-up work and a pending move
-out of the next reading. The order's next
+`--check` does not report. The wait for the sweep keeps start-up work out of
+the next reading, and these checks a pending move. The order's next
 run then takes the new side's reading.
 
 The heavy work of a rebase, its suite, build and scratch city, and the virtual

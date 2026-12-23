@@ -192,9 +192,12 @@ write by reading the bead back with `bd show <id>` in the scope it wrote to.
 
 ## Priority
 
-Priority orders the queue and nothing else. The queue takes P0 first, then P1,
-then the features already in motion, and only then the rest; within each it
-goes by the lower number. The Mayor takes the piece at its head.
+Priority orders the queue and nothing else. The queue goes by more than the
+number: P0 work and expedited findings come first, then P1, then features
+already in motion, then batches of accepted findings, then the rest. Within
+each of these a wake goes first, then what is in motion, then the lower number,
+then what has been ready longest. The Mayor takes the piece at the queue's
+head, which `gc weforge-method capacity` shows as `Next`.
 
 | Priority | Meaning | Who sets it |
 | --- | --- | --- |

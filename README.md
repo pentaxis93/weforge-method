@@ -138,7 +138,7 @@ identity.
    factory=$(nix build --no-link --print-out-paths '<the factory's address>?rev=<commit>#factory')
    profile=$HOME/.local/state/nix/profiles/weforge-factory
    mkdir -p "$(dirname "$profile")"
-   [ -e "$profile" ] || nix-env --profile "$profile" --set "$factory"
+   [ -e "$profile" ] || [ -L "$profile" ] || nix-env --profile "$profile" --set "$factory"
    ```
 
    These steps are for a first install. They leave a profile that is already

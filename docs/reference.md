@@ -362,7 +362,7 @@ write the packet, its manifest and a ledger line, run without a model. One
 read-only selector, on the model the city's `capacity.toml` gives the `research`
 kind and run in a staged workspace on a read-confined harness, does the judgment.
 A packet is held to the size its reader takes, and names what it leaves out
-([ADR 0062](adr/0062-a-packet-is-held-to-the-size-its-reader-takes-and-names-what-it-leaves-out.md)).
+([ADR 0063](adr/0063-a-packet-is-held-to-the-size-its-reader-takes-and-names-what-it-leaves-out.md)).
 On a public destination, what the program writes names no repository that is not
 marked public.
 `packet audit`, `packet miss` and `packet stats` count what a packet left out

@@ -629,6 +629,32 @@ fn the_help_names_no_path_of_a_machine() {
 
 #[test]
 #[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_repeat_asking_more_than_a_line_set_since_exits_2_and_writes_nothing() {
+    let sending = Sending::new();
+    let line = sending.city.path.join("weforge.toml");
+    fs::remove_file(&line).unwrap();
+    let args = plus(&proposal(), &["--deadline-hours", "48"]);
+    let first = sending.caller.run(&args);
+    assert_eq!(first.status.code(), Some(0), "{}", stderr(&first));
+    let before = sending.store().open_escalations().unwrap();
+    assert_eq!(before.len(), 1);
+    let pings = sending.stub.requests().len();
+    fs::write(&line, "[autonomy]\nproposal_deadline = \"24h\"\n").unwrap();
+
+    let again = sending.caller.run(&args);
+
+    assert_eq!(again.status.code(), Some(2), "{}", stderr(&again));
+    assert!(
+        stderr(&again).contains("deadline_hours"),
+        "{}",
+        stderr(&again)
+    );
+    assert_eq!(sending.store().open_escalations().unwrap(), before);
+    assert_eq!(sending.stub.requests().len(), pings);
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
 fn without_the_line_a_deadline_asked_for_is_dropped_and_refuses_nothing() {
     for asked in [
         &["--deadline-hours", "12"][..],

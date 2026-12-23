@@ -1,9 +1,9 @@
 """Hold an account given the factory to what the account contract says.
 
 Run by `account.nix` inside its virtual machine, as the account, in a login
-shell, with the store paths of a second build of the factory and of the tests'
-stand-in fixture as its arguments. No settings file, no integration and no
-harness login exist.
+shell, with the store paths of a second build of the factory, of the tests'
+stand-in fixture and of `manifest-walk.py` as its arguments. No settings file,
+no integration and no harness login exist.
 """
 
 import json
@@ -14,11 +14,11 @@ import shlex
 import subprocess
 import sys
 import time
-import tomllib
 
 SECOND = pathlib.Path(sys.argv[1])
 # tests/fixtures/stand-in.sh, which runs the script beside the link it is run by.
 STAND_IN = pathlib.Path(sys.argv[2])
+MANIFEST_WALK = pathlib.Path(sys.argv[3])
 HOME = pathlib.Path.home()
 PROFILE = HOME / ".local/state/nix/profiles/weforge-factory"
 CITIES = HOME / "cities"
@@ -466,35 +466,6 @@ def check_upgrade(cities):
     unchanged("by the rollback")
 
 
-def check_home():
-    """The account holds what the manifest lists, and the cities."""
-    manifest = tomllib.loads(
-        (PROFILE / "share/weforge-factory/manifest.toml").read_text()
-    )
-    listed = [
-        HOME / entry["path"].removeprefix("~/")
-        for entry in manifest["entry"]
-        if entry["path"].startswith("~/")
-    ] + [CITIES]
-    profile = str(PROFILE.relative_to(HOME))
-    generation = re.compile(re.escape(profile) + r"-\d+-link")
-    unlisted = []
-
-    def walk(directory):
-        for path in sorted(directory.iterdir()):
-            if path in listed or generation.fullmatch(str(path.relative_to(HOME))):
-                continue
-            holds = any(path in entry.parents for entry in listed)
-            if holds and path.is_dir() and not path.is_symlink():
-                walk(path)
-            else:
-                unlisted.append(path)
-
-    walk(HOME)
-    if unlisted:
-        fail("outside the manifest:\n" + "\n".join(map(str, unlisted)))
-
-
 check_account()
 run("dolt", "config", "--global", "--add", "user.name", "adopter")
 run("dolt", "config", "--global", "--add", "user.email", "adopter@example.invalid")
@@ -516,5 +487,5 @@ for city in (CITIES / "claude", CITIES / "codex"):
 check_upgrade([CITIES / "claude", CITIES / "codex"])
 print("upgrade and rollback: ok")
 check_units()
-check_home()
+run("python3", MANIFEST_WALK)
 print("account check: ok")

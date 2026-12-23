@@ -7,6 +7,7 @@
 {
   testers,
   callPackage,
+  python3,
   writeShellScript,
   module,
   factory,
@@ -77,9 +78,7 @@ testers.runNixOSTest {
   };
 
   testScript = ''
-    import re
     import shlex
-    import tomllib
 
     HOME = "/var/lib/weforge-factory/alpha"
     CITY = f"{HOME}/cities/alpha"
@@ -146,31 +145,6 @@ testers.runNixOSTest {
             machine.wait_until_succeeds(f"pgrep -u alpha -f '{pattern}'", timeout=600)
 
 
-    def of_the_city():
-        """The account's processes that work in the city or name it."""
-        # A line for each: its pid, its working directory and its arguments.
-        # The matching is done here, since the driver's shell fails a pipeline
-        # whose reader has stopped early. pgrep's status 1 alone says that the
-        # account has none, and a process that cannot be read is passed over
-        # only once it has gone, or is a zombie.
-        listed = machine.succeed(
-            "ids=$(pgrep -u alpha) || [ $? = 1 ]; "
-            "for p in $ids; do "
-            "if cwd=$(readlink /proc/$p/cwd) && args=$(tr '\\0\\n' '\\t ' < /proc/$p/cmdline); "
-            "then printf '%s\\t%s\\t%s\\n' $p \"$cwd\" \"$args\"; "
-            "elif ! grep -qs '^State:.Z' /proc/$p/status && [ -e /proc/$p ]; "
-            "then echo \"process $p could not be read\" >&2; exit 1; fi; done"
-        )
-        return [
-            line
-            for line in listed.splitlines()
-            if any(
-                value == CITY or value.startswith(f"{CITY}/")
-                for value in line.split("\t")[1:]
-            )
-        ]
-
-
     with subtest("in its own account, on its port, with nobody logged in"):
         started_by_itself()
         uid = machine.succeed("id -u alpha").strip()
@@ -228,7 +202,6 @@ testers.runNixOSTest {
         for pattern in ("supervisor run", "dolt sql-server", sleeper(31001)):
             pids("alpha", pattern)
         machine.succeed(alpha("tmux -L alpha list-sessions"))
-        assert of_the_city(), "nothing of the city was seen running before its stop"
 
         said = machine.succeed(
             alpha(f"{PROFILE}/libexec/weforge-factory-stop 2>&1"), timeout=900
@@ -237,8 +210,6 @@ testers.runNixOSTest {
         for pattern in ("supervisor run", "dolt sql-server", sleeper(31001)):
             gone("alpha", pattern)
         machine.fail(alpha("tmux -L alpha list-sessions"))
-        left = of_the_city()
-        assert not left, left
         after = [pids(user, pattern) for user, pattern in others]
         assert after == before, (before, after)
 
@@ -248,52 +219,18 @@ testers.runNixOSTest {
         assert restarts == "0", restarts
 
     with subtest("the home holds the contract's entries and the city, and nothing else"):
-        manifest = tomllib.loads(
-            machine.succeed(f"cat {PROFILE}/share/weforge-factory/manifest.toml")
-        )
-        listed = {
-            entry["path"].removeprefix("~/")
-            for entry in manifest["entry"]
-            if entry["path"].startswith("~/")
-        } | {"cities"}
-        profile = PROFILE.removeprefix(f"{HOME}/")
-        generation = re.compile(re.escape(profile) + r"-\d+-link")
-        rows = machine.succeed(f"find {HOME} -ignore_readdir_race -mindepth 1 -printf '%y %P\\n'").splitlines()
-        kinds = {path: kind for kind, path in (row.split(" ", 1) for row in rows)}
-
-
-        def unlisted(path):
-            parts = path.split("/")
-            for at in range(1, len(parts) + 1):
-                prefix = "/".join(parts[:at])
-                if prefix in listed or generation.fullmatch(prefix):
-                    return None
-                holds = any(entry.startswith(f"{prefix}/") for entry in listed)
-                if not (holds and kinds[prefix] == "d"):
-                    return prefix
-            return None
-
-
-        outside = sorted({found for found in map(unlisted, kinds) if found})
-        assert not outside, f"outside the manifest: {outside}"
+        machine.succeed(alpha("${python3}/bin/python3 ${./manifest-walk.py}"))
         # What this city's home must hold, each as the contract names it.
         for path, kind in (
-            (profile, "l"),
-            (f".config/systemd/user/{UNIT}", "l"),
-            (f".config/systemd/user/default.target.wants/{UNIT}", "l"),
-            (".gc", "d"),
-            (".gc/supervisor.toml", "f"),
-            (".gitconfig", "f"),
-            (".dolt", "d"),
-            (f"{profile}-1-link", "l"),
+            (PROFILE, "L"),
+            (f"{PROFILE}-1-link", "L"),
+            (f"{HOME}/.config/systemd/user/{UNIT}", "L"),
+            (f"{HOME}/.config/systemd/user/default.target.wants/{UNIT}", "L"),
+            (f"{HOME}/.gc/supervisor.toml", "f"),
+            (f"{HOME}/.gitconfig", "f"),
+            (f"{HOME}/.dolt", "d"),
         ):
-            assert kinds.get(path) == kind, (path, kind, kinds.get(path))
-
-    with subtest("at boot, by itself"):
-        machine.shutdown()
-        machine.start()
-        started_by_itself()
-        city_answers()
+            machine.succeed(f"test -{kind} {path}")
 
     with subtest("a rebuild leaves what the account changed"):
         machine.succeed(

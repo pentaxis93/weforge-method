@@ -43,7 +43,7 @@ testers.runNixOSTest {
     machine.wait_for_unit("weforge-factory-install-adopter.service")
     machine.wait_for_unit("user@1000.service")
     machine.succeed(
-        "su - adopter -c 'XDG_RUNTIME_DIR=/run/user/1000 python3 -u ${./account.py} ${second} ${../../tests/fixtures/stand-in.sh} >&2'",
+        "su - adopter -c 'XDG_RUNTIME_DIR=/run/user/1000 python3 -u ${./account.py} ${second} ${../../tests/fixtures/stand-in.sh} ${./manifest-walk.py} >&2'",
         timeout=3000,
     )
   '';

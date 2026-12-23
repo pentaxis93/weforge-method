@@ -70,20 +70,16 @@ table = data.get(name, {})
 
 line = f"port = {PORT}\n"
 lines = text.splitlines(keepends=True)
-candidates = [
-    ended("".join(lines[: at + 1])) + line + "".join(lines[at + 1 :])
-    for at, found in enumerate(lines)
-    if HEADER.fullmatch(found)
-][:8]
-candidates.append(ended(text) + ("\n" if text else "") + "[supervisor]\n" + line)
-wanted = data | {name: table | {"port": PORT}}
-for candidate in candidates:
-    try:
-        if tomllib.loads(candidate) == wanted:
-            break
-    except tomllib.TOMLDecodeError:
-        pass
+at = next((at for at, found in enumerate(lines) if HEADER.fullmatch(found)), None)
+if at is None:
+    changed = ended(text) + ("\n" if text else "") + "[supervisor]\n" + line
 else:
+    changed = ended("".join(lines[: at + 1])) + line + "".join(lines[at + 1 :])
+try:
+    added = tomllib.loads(changed) == data | {name: table | {"port": PORT}}
+except tomllib.TOMLDecodeError:
+    added = False
+if not added:
     refuse("has a supervisor table that no line can be added to")
 
 directory = os.path.dirname(target)
@@ -96,7 +92,7 @@ if mode is None:
 handle, scratch = tempfile.mkstemp(prefix=".supervisor.toml.", dir=directory)
 try:
     with os.fdopen(handle, "wb") as file:
-        file.write(candidate.encode())
+        file.write(changed.encode())
         file.flush()
         os.fsync(file.fileno())
     os.chmod(scratch, mode)

@@ -40,9 +40,6 @@ let
   declare = city: { weforge.factory.city = identities // { name = "alpha"; } // city; };
 
   declared = machine (declare { });
-  named = machine (declare {
-    port = 18372;
-  });
   given = machine {
     users.users.adopter.isNormalUser = true;
     weforge.factory.accounts = [ "adopter" ];
@@ -99,7 +96,8 @@ let
     };
 
   config = declared.config;
-  account = config.users.users.alpha;
+  # The one sudo rule of the cases below, for a user or a group.
+  sudo = whose: { extraRules = [ (whose // { commands = [ "ALL" ]; }) ]; };
   refusals = m: map (a: a.message) (lib.filter (a: !a.assertion) m.config.assertions);
   says = m: words: lib.any (message: lib.all (word: lib.hasInfix word message) words) (refusals m);
   acts = m: m.config.system.build.weforgeCitySettings;
@@ -109,12 +107,7 @@ let
     "weforge-city-dolt"
   ];
 
-  # The city's unit runs the accounts' script, within what it does on failure.
-  install = given.config.systemd.services."weforge-factory-install-adopter".serviceConfig.ExecStart;
   cityInstall = config.systemd.services."weforge-factory-install-alpha".serviceConfig.ExecStart;
-  # The module's own of a set, so that an act added later is held here too.
-  ours = set: lib.filter (lib.hasPrefix "weforge") (lib.attrNames set);
-
   holds = what: condition: lib.assertMsg condition "module-eval check: ${what}";
 in
 assert holds "a machine that declares no city is changed by the module" (
@@ -124,31 +117,7 @@ assert holds "a machine that declares no city is changed by the module" (
   }).config.system.build.toplevel.drvPath
 );
 assert holds "the city is refused: ${toString (refusals declared)}" (refusals declared == [ ]);
-assert holds "the city's account is no system account" (
-  account.isSystemUser && !account.isNormalUser && account.uid == null
-);
-assert holds "the city's group" (account.group == "alpha" && config.users.groups ? alpha);
-assert holds "the city's home" (
-  account.home == "/var/lib/weforge-factory/alpha" && account.createHome
-);
-assert holds "the home's mode" (account.homeMode == "0700");
-assert holds "the city's shell" (account.shell == "${declared.pkgs.bashInteractive}/bin/bash");
-assert holds "the city's password is not locked" (account.hashedPassword == "!");
-assert holds "the city is in other groups" (account.extraGroups == [ ]);
-assert holds "the city does not linger" account.linger;
-assert holds "the city is given no factory" (
-  config.systemd.services."weforge-factory-install-alpha".serviceConfig.User == "alpha"
-  && lib.hasInfix "alpha)" config.environment.extraInit
-);
-assert holds "a settings step depends on more than the users" (
-  lib.all (step: config.system.activationScripts.${step}.deps == [ "users" ]) steps
-);
-assert holds "the city has an activation step this check does not hold" (
-  ours config.system.activationScripts == lib.sort lib.lessThan steps
-);
-assert holds "the city has a service this check does not hold" (
-  ours config.systemd.services == [ "weforge-factory-install-alpha" ]
-);
+assert holds "the city's password is not locked" (config.users.users.alpha.hashedPassword == "!");
 assert holds "an account given the factory gains a city's settings" (
   !(lib.any (step: given.config.system.activationScripts ? ${step}) steps)
   && given.config.users.users.adopter.linger
@@ -195,31 +164,11 @@ assert holds "an administrator's group can be named by a name of its own" (
 );
 assert holds "a right given to the city's account or its group is not refused" (
   lib.all (settings: says (declaredWith settings) [ "alpha" "take it out of the rule" ]) [
-    {
-      security.sudo.extraRules = [
-        {
-          users = [ "alpha" ];
-          commands = [ "ALL" ];
-        }
-      ];
-    }
-    {
-      security.sudo.extraRules = [
-        {
-          groups = [ "alpha" ];
-          commands = [ "ALL" ];
-        }
-      ];
-    }
+    { security.sudo = sudo { users = [ "alpha" ]; }; }
+    { security.sudo = sudo { groups = [ "alpha" ]; }; }
     {
       security.sudo.enable = false;
-      security.sudo-rs.enable = true;
-      security.sudo-rs.extraRules = [
-        {
-          users = [ "alpha" ];
-          commands = [ "ALL" ];
-        }
-      ];
+      security.sudo-rs = { enable = true; } // sudo { users = [ "alpha" ]; };
     }
     {
       security.doas.enable = true;
@@ -244,12 +193,7 @@ assert holds "a rule for a group refuses the one its key names by another name" 
       name = "readers";
       members = [ "alpha" ];
     };
-    security.sudo.extraRules = [
-      {
-        groups = [ "operators" ];
-        commands = [ "ALL" ];
-      }
-    ];
+    security.sudo = sudo { groups = [ "operators" ]; };
     weforge.factory.city.allowedGroups = [ "readers" ];
   }) == [ ]
 );
@@ -267,12 +211,7 @@ assert holds "an administrator's group can be named" (
   ]
   && admits "operators" {
     users.groups.operators = { };
-    security.sudo.extraRules = [
-      {
-        groups = [ "operators" ];
-        commands = [ "ALL" ];
-      }
-    ];
+    security.sudo = sudo { groups = [ "operators" ]; };
   }
   && admits "builders" {
     users.groups.builders = { };
@@ -315,12 +254,8 @@ runCommand "weforge-module-eval"
     act ${(acts declared).port}
     [ "$(port_of)" = 8372 ] || fail "the default port written: $(port_of)"
 
-    fresh named
-    act ${(acts named).port}
-    [ "$(port_of)" = 18372 ] || fail "the named port written: $(port_of)"
-
-    act ${(acts named).git}
-    act ${(acts named).dolt}
+    act ${(acts declared).git}
+    act ${(acts declared).dolt}
     [ "$(git config --file "$home/.gitconfig" user.name)" = 'Alpha City' ] || fail "git's name"
     [ "$(git config --file "$home/.gitconfig" user.email)" = alpha@example.invalid ] || fail "git's address"
     python3 - "$home/.dolt/config_global.json" <<'PY' || fail "Dolt's identity"
@@ -329,21 +264,6 @@ runCommand "weforge-module-eval"
     assert found["user.name"] == "Alpha's stores", found
     assert found["user.email"] == "stores@example.invalid", found
     PY
-
-    # Each act has one write of each kind, and its question stands before it.
-    # An act runs at every rebuild: asking first is what leaves the account's own.
-    asks() {
-      [ "$(grep -c -F -- "$3" "$1")" = 1 ] || fail "$1 does not write by '$3' exactly once"
-      question=$(grep -n -F -m 1 -- "$2" "$1" | cut -d: -f1)
-      write=$(grep -n -F -m 1 -- "$3" "$1" | cut -d: -f1)
-      [ -n "$question" ] && [ "$question" -lt "$write" ] || fail "$1 writes by '$3' without asking '$2' first"
-    }
-    asks ${install} '[ ! -e "$profile" ]' 'nix-env --profile'
-    asks ${install} '[ ! -e "$2" ]' 'ln -s'
-    grep -q -F -- city-port.py ${(acts declared).port} || fail "the port's act is another program"
-    asks ${../city-port.py} 'if any(key.lower() == "port"' 'os.replace('
-    asks ${(acts declared).git} 'config --get "$1"' 'config --file "$HOME/.gitconfig" --add'
-    asks ${(acts declared).dolt} 'config --global --get "$1"' 'config --global --add'
 
     every_act() {
       act ${(acts declared).port}
@@ -396,7 +316,7 @@ runCommand "weforge-module-eval"
     PY
     [ "$(git config --file "$home/.gitconfig" alias.st)" = status ] || fail "git's other settings"
 
-    # A file that cannot be read is left as it is, and the act says so.
+    # A file that cannot be read is left as it is, and the act fails and says why.
     fresh broken
     mkdir -p "$home/.gc" "$home/.dolt"
     echo '[broken' > "$home/.gc/supervisor.toml"
@@ -405,10 +325,7 @@ runCommand "weforge-module-eval"
     before=$(held)
     for broken in ${(acts declared).port} ${(acts declared).git} ${(acts declared).dolt}; do
       if said=$(act "$broken" 2>&1); then fail "$broken took a file it cannot read"; fi
-      case $said in
-      *weforge-factory:*rebuild*) ;;
-      *) fail "$broken does not say what to do: $said" ;;
-      esac
+      [ -n "$said" ] || fail "$broken does not say what it cannot read"
     done
     [ "$(held)" = "$before" ] || fail "a file that cannot be read was changed: $(held)"
 

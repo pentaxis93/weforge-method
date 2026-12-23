@@ -47,15 +47,14 @@ let
     fi
   '';
 
-  # The structured settings that give an administrator's right by name, a
-  # program's rules only where it is enabled. Text of the configuration's own,
-  # polkit, and who owns a privileged socket or wrapper are not read.
+  # A program's rules count only where it is enabled. A right given by raw text,
+  # polkit, or a privileged socket or wrapper is not read.
   rules = lib.concatMap (program: lib.optionals program.enable program.extraRules) [
     config.security.sudo
     config.security.sudo-rs
     config.security.doas
   ];
-  # Nix reads both settings, and names in one string as the names apart.
+  # Nix reads names in one string as the names apart.
   trusted = lib.concatMap (lib.splitString " ") (
     lib.filter lib.isString (
       config.nix.settings.trusted-users
@@ -76,9 +75,8 @@ let
       "podman"
       "sudo"
     ];
-  # And the groups the settings above name. The system calls a group by its
-  # `name`, which need not be its key's: a built-in group may be declared under
-  # its key with another, and a setting names a group by what it is called.
+  # A built-in group may be declared under its key with another name, and a
+  # setting names a group by its name.
   administrators =
     builtIn
     ++ lib.mapAttrsToList (_: group: group.name) (
@@ -86,8 +84,7 @@ let
     )
     ++ ruledGroups;
 
-  # Whether those settings name the city's account or its own group, which bear
-  # one name. To Nix, "*" is every account.
+  # The account and its own group bear one name. To Nix, "*" is every account.
   cityRuled =
     lib.elem city.name (ruledGroups ++ lib.concatMap (rule: rule.users or [ ]) rules ++ trusted)
     || lib.elem "*" trusted;
@@ -109,16 +106,13 @@ let
       echo "weforge-factory: the factory could not be put in place in the city's account; see the lines above, mend what they name and rebuild." >&2
   '';
 
-  # The city's own settings, each an act run as its account at every activation.
-  # Each asks for a value by its key and writes it only where the account has
-  # none, so that a rebuild never replaces what the account changed. They run in
-  # an empty directory: dolt reads any store below the one it is run in.
+  # The city's own settings, each written only where the account has none. They
+  # run in an empty directory: dolt reads any store below the one it is run in.
   settings = {
     port = pkgs.writeShellScript "weforge-city-port" ''
       exec ${pkgs.python3}/bin/python3 -I ${./city-port.py} ${toString city.port}
     '';
-    # git is asked what it would use, through the account's other files and its
-    # includes, and not one file, so that what is written overrides nothing.
+    # git answers for every file the account's settings include.
     git = pkgs.writeShellScript "weforge-city-git-identity" ''
       set -eu
       export GIT_CONFIG_NOSYSTEM=1
@@ -137,41 +131,31 @@ let
             ${package}/bin/git config --file "$HOME/.gitconfig" --add "$1" "$2"
           fi
           ;;
-        *)
-          echo "weforge-factory: git cannot read the account's settings, so $1 was not set; mend the file it names and rebuild." >&2
-          exit 1
-          ;;
+        *) exit "$status" ;;
         esac
       }
       keep user.name ${lib.escapeShellArg city.git.name}
       keep user.email ${lib.escapeShellArg city.git.email}
     '';
-    # dolt answers the same for a key that is absent and a file it cannot read,
-    # and adds nothing to such a file.
     dolt = pkgs.writeShellScript "weforge-city-dolt-identity" ''
       set -eu
       export DOLT_DISABLE_EVENT_FLUSH=1
       cd ${pkgs.emptyDirectory}
       keep() {
-        if ! ${package}/bin/dolt config --global --get "$1" >/dev/null 2>&1; then
-          if ! ${package}/bin/dolt config --global --add "$1" "$2" >/dev/null; then
-            echo "weforge-factory: dolt could not set $1; mend what it names above and rebuild." >&2
-            exit 1
-          fi
-        fi
+        ${package}/bin/dolt config --global --get "$1" >/dev/null 2>&1 ||
+          ${package}/bin/dolt config --global --add "$1" "$2" >/dev/null
       }
       keep user.name ${lib.escapeShellArg city.dolt.name}
       keep user.email ${lib.escapeShellArg city.dolt.email}
     '';
   };
 
-  # An act as the city's account, with nothing of the administrator's: no
-  # environment, no terminal to read or type into, and an end after a minute,
-  # since the account may have put anything where a file is expected. An act
-  # that fails says so and leaves the activation to succeed: what a city does to
-  # its own files must not hold back its machine's upgrades.
+  # An act as the city's account, which may have put anything where a file is
+  # expected: it gets no environment and no terminal, and ends after a minute.
+  # One that fails leaves the activation to succeed, so that a city cannot hold
+  # back its machine's upgrades.
   asCity =
-    act:
+    key: act:
     let
       account = lib.escapeShellArg city.name;
     in
@@ -182,7 +166,7 @@ let
           ${pkgs.util-linux}/bin/setpriv --reuid=${account} --regid=${account} --init-groups --no-new-privs \
           ${pkgs.coreutils}/bin/env -i HOME=${lib.escapeShellArg config.users.users.${city.name}.home} \
           ${act} </dev/null 2>&1 | ${pkgs.coreutils}/bin/cat
-      ) || echo "weforge-factory: a setting of the city was not written, so this machine runs without it; see the lines above." >&2
+      ) || echo "weforge-factory: the city's ${key} setting was not written; mend what the lines above name and rebuild." >&2
     '';
 
   identity = whose: {
@@ -234,17 +218,13 @@ in
             default = [ ];
             example = [ "weforge-github-token" ];
             description = ''
-              The groups beside its own that the city's account may be in,
-              where this configuration puts it in them, each by the group's
-              `name`. Naming a group here does not put the account in it.
-
-              A group is refused here as carrying an administrator's right
-              where it is one of NixOS's own, one whose members reach a root
-              service, or one that Nix's trusted users or a rule of an enabled
-              sudo, sudo-rs or doas name. A right given by a polkit rule, by
-              sudoers, doas or `nix.extraOptions` text of your own, or by the
-              group's owning a privileged socket or wrapper is not seen: do not
-              name such a group here.
+              Groups beside its own, each by its `name`, that this configuration
+              may put the city's account in. Naming one here does not put the
+              account in it. One of NixOS's own groups is refused, as is one
+              that carries an administrator's right as far as the module sees.
+              It does not see a right given by polkit, by raw sudoers, doas or
+              `nix.extraOptions` text, or by owning a privileged socket or
+              wrapper: name no such group.
             '';
           };
           git = identity "the city's git";
@@ -254,22 +234,15 @@ in
     );
     default = null;
     description = ''
-      The machine's one city. The module declares its account, a system account
-      with its home at /var/lib/weforge-factory/<name>, closed to others, no
-      password, no group but its own and any `allowedGroups` names, and lingering
-      on, and gives it the factory as
-      `accounts` does. In the account it names the supervisor's port in
-      ~/.gc/supervisor.toml and sets the git and Dolt identities, each only
-      where the account has none, so that a rebuild leaves what the account
-      changed. A machine runs one city, so `accounts` is then empty.
+      The machine's one city, in place of `accounts`. The module declares its
+      account, a system account with its home at /var/lib/weforge-factory/<name>,
+      closed to others, and gives it the factory. It writes the supervisor's
+      port and the git and Dolt identities only where the account has none, so
+      that a rebuild leaves what the account changed.
 
-      The city's account is to have no administrator's right. A configuration
-      is refused where Nix's trusted users or a rule of an enabled sudo, sudo-rs
-      or doas name the account or its own group, or where Nix trusts "*". A
-      right given to either by a polkit rule, by sudoers, doas or
-      `nix.extraOptions` text of your own, or by owning a privileged socket or
-      wrapper is not seen: give them none. A sudo rule made for every account,
-      `ALL`, is not refused either.
+      A configuration that gives the account or its own group an administrator's
+      right is refused, within the limits `allowedGroups` names. A sudo rule for
+      every account, `ALL`, is not refused.
     '';
   };
 
@@ -326,8 +299,6 @@ in
 
     (lib.mkIf (city != null) {
       assertions = [
-        # The name is a directory under the factory's, which activation hands to
-        # the account.
         {
           assertion = builtins.match "[a-z_][a-z0-9_-]{0,30}" city.name != null;
           message = "weforge.factory.city.name is \"${city.name}\": name the city in at most 31 small letters, digits, hyphens and underscores, beginning with a letter or an underscore.";
@@ -383,11 +354,10 @@ in
         hashedPassword = "!";
       };
 
-      # Activation, and on nothing but the accounts: at boot and on a switch,
-      # every file is there before the account's manager starts the supervisor,
-      # which reads its port from one of them.
+      # Activation, so that at boot and on a switch the port is there before the
+      # account's manager starts the supervisor, which reads it.
       system.activationScripts = lib.mapAttrs' (
-        key: act: lib.nameValuePair "weforge-city-${key}" (lib.stringAfter [ "users" ] (asCity act))
+        key: act: lib.nameValuePair "weforge-city-${key}" (lib.stringAfter [ "users" ] (asCity key act))
       ) settings;
       system.build.weforgeCitySettings = settings;
     })

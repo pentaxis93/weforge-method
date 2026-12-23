@@ -15,8 +15,9 @@ use std::time::Duration;
 use clap::Parser;
 use weforge_method::clock::Utc;
 use weforge_method::github_register::{self, Args, Auth, Call, Places, Reply, World};
+use weforge_method::github_settings::Settings;
 use weforge_method::github_token::{
-    CURL_ARGS, HOME_VARIABLE, child_env, curl_config, curl_reply, jwt, minter_home,
+    CURL_ARGS, HOME_VARIABLE, Token, child_env, curl_config, curl_reply, jwt, mint, minter_home,
     refuse_named_places, send_dir, withdrawn,
 };
 use weforge_method::process;
@@ -303,6 +304,10 @@ impl World for Real {
         jwt(client_id, key, now, &self.env)
     }
 
+    fn mint(&mut self, settings: &Settings) -> Result<Token, String> {
+        mint(&self.home, settings, send_dir())
+    }
+
     fn call(&mut self, call: &Call) -> Result<Reply, String> {
         // GitHub takes a JWT as a bearer alone, which `gh` does not send; the
         // installation's token stays with `gh`.
@@ -382,19 +387,16 @@ fn main() -> ExitCode {
         Some(_) => home.join("run/token"),
         None => PathBuf::from(TOKEN_FILE),
     };
-    let mut places = Places::new(&home, token_file);
-    places.send = match send_dir() {
-        Ok(send) => send,
-        // It may name a sender, so the sessions are left no token that may
-        // write.
-        Err(error) => {
-            eprintln!(
-                "weforge-github-register: {}",
-                withdrawn(&places.token_file, error)
-            );
-            return ExitCode::from(1);
-        }
-    };
+    let places = Places::new(&home, token_file);
+    // A declaration that cannot be read may name a sender, so the sessions are
+    // left no token that may write, however far a run would get.
+    if let Err(error) = send_dir() {
+        eprintln!(
+            "weforge-github-register: {}",
+            withdrawn(&places.token_file, error)
+        );
+        return ExitCode::from(1);
+    }
     let args = Args {
         owner: cli.owner,
         name: cli.name,

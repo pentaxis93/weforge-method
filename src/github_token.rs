@@ -11,7 +11,7 @@
 //! On a machine with a sender it asks two tokens: one that only reads, for
 //! the sessions, and then the one that writes, for the sender's account.
 //!
-//! The registration uses the same JWT and the same minting.
+//! The registration ends by minting in the same way.
 
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
@@ -20,13 +20,14 @@ use std::io::{self, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::Duration;
 
 use serde_json::{Value, json};
 
 use crate::clock::Utc;
 use crate::forge::{self, github};
-use crate::github_settings;
-use crate::process::Output;
+use crate::github_settings::{self, Settings};
+use crate::process::{self, Output};
 
 /// What a token is asked for: the App's permissions, and no more should the
 /// App ever hold more.
@@ -65,7 +66,7 @@ pub const SEND_FILE: &str = "/etc/weforge/github-send";
 const MINTER_ACCOUNT: &str = "weforge-github";
 
 /// What is said of a token that is not within what was asked for.
-pub const WIDER: &str = "GitHub's token grants more than was asked of it, or does not say \
+const WIDER: &str = "GitHub's token grants more than was asked of it, or does not say \
                          what it grants; it is not kept";
 
 /// The sender's directory: the one line of the file [`SEND_VARIABLE`] names,
@@ -102,7 +103,7 @@ pub fn send_token_file(dir: &Path) -> PathBuf {
 
 /// That the sender's directory is not where the sessions read their token,
 /// by whatever name, so that the token that writes is never left there.
-pub fn apart(dir: &Path, sessions: &Path) -> Result<(), String> {
+fn apart(dir: &Path, sessions: &Path) -> Result<(), String> {
     let real = |path: &Path| fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let theirs = sessions.parent().unwrap_or(Path::new("/"));
     if real(dir) == real(theirs) {
@@ -139,12 +140,12 @@ pub fn within(body: &Value, asked: &[(&str, &str)]) -> bool {
 }
 
 /// The mark that this machine has minted with a sender, in the minter's home.
-pub fn mark(home: &Path) -> PathBuf {
+fn mark(home: &Path) -> PathBuf {
     home.join("key/sender-required")
 }
 
 /// Whether the mark is there. One that cannot be looked for may be.
-pub fn marked(home: &Path) -> Result<bool, String> {
+fn marked(home: &Path) -> Result<bool, String> {
     let mark = mark(home);
     match fs::symlink_metadata(&mark) {
         Ok(_) => Ok(true),
@@ -154,7 +155,7 @@ pub fn marked(home: &Path) -> Result<bool, String> {
 }
 
 /// What is said where the mark is there and the sender is not.
-pub fn sender_gone(mark: &Path) -> String {
+fn sender_gone(mark: &Path) -> String {
     format!(
         "this machine has minted with a sender ({}) and says no longer that it has one; \
          nothing is minted. To remove the sender, root removes that file",
@@ -163,7 +164,7 @@ pub fn sender_gone(mark: &Path) -> String {
 }
 
 /// Leave the mark, where it is not there yet.
-pub fn leave_mark(home: &Path) -> Result<(), String> {
+fn leave_mark(home: &Path) -> Result<(), String> {
     let mark = mark(home);
     let leave = || -> io::Result<()> {
         match fs::OpenOptions::new()
@@ -417,7 +418,7 @@ pub fn token_of(body: &Value) -> Option<Token> {
 
 /// Replace `file` whole with `token`'s two lines, readable by its group and
 /// writable by no one: written beside it, then renamed over it.
-pub fn write_token(file: &Path, token: &Token) -> Result<(), String> {
+fn write_token(file: &Path, token: &Token) -> Result<(), String> {
     let name = file.file_name().unwrap_or_default().to_string_lossy();
     let beside: PathBuf = file.with_file_name(format!(".{name}.{}", std::process::id()));
     let write = || -> std::io::Result<()> {
@@ -436,6 +437,106 @@ pub fn write_token(file: &Path, token: &Token) -> Result<(), String> {
         let _ = fs::remove_file(&beside);
         format!("the token file {}: {error}", file.display())
     })
+}
+
+/// What the calls of one minting are made with.
+struct Asking<'a> {
+    home: &'a Path,
+    env: HashMap<OsString, OsString>,
+    jwt: String,
+    installation_id: u64,
+}
+
+impl<'a> Asking<'a> {
+    fn new(home: &'a Path, settings: &Settings) -> Result<Asking<'a>, String> {
+        let installation_id = settings
+            .installation_id
+            .ok_or("the settings name no installation")?;
+        let own: HashMap<OsString, OsString> = std::env::vars_os().collect();
+        let now = Utc::now(&own).map_err(|error| error.to_string())?;
+        let env = child_env(home)?;
+        let jwt = jwt(&settings.client_id, &settings.key_path, now, &env)?;
+        Ok(Asking {
+            home,
+            env,
+            jwt,
+            installation_id,
+        })
+    }
+
+    /// A token of the installation with `permissions`, and GitHub's answer.
+    fn ask(&self, permissions: &[(&str, &str)]) -> Result<(Token, Value), String> {
+        let request = curl_config(
+            "POST",
+            &format!("app/installations/{}/access_tokens", self.installation_id),
+            Some(&self.jwt),
+            Some(&mint_body(permissions)),
+        );
+        let args = CURL_ARGS.map(OsString::from);
+        let all: Vec<i32> = (1..=255).collect();
+        let output = process::run_bounded(
+            OsStr::new("curl"),
+            &args,
+            self.home,
+            &self.env,
+            &all,
+            Some(request.as_bytes()),
+            Duration::from_secs(90),
+        )
+        .map_err(|error| format!("curl could not run: {}", error.output))?;
+        let (status, body) = curl_reply(&output, &self.jwt)?;
+        let token = token_of(&body).filter(|_| status == 201).ok_or_else(|| {
+            let message = body["message"].as_str().unwrap_or("no message");
+            format!(
+                "GitHub gave no token: {} (HTTP {status})",
+                message.replace(&self.jwt, "<secret>")
+            )
+        })?;
+        Ok((token, body))
+    }
+
+    /// A token [`within`] `permissions`, written to `file`.
+    fn leave(&self, permissions: &[(&str, &str)], file: &Path) -> Result<Token, String> {
+        let (token, body) = self.ask(permissions)?;
+        if !within(&body, permissions) {
+            return Err(WIDER.into());
+        }
+        write_token(file, &token)?;
+        Ok(token)
+    }
+}
+
+/// Mint a token of the installation `settings` name, as the minter's account
+/// of `home`, leave it in their token file and give it. With a sender the
+/// sessions get one that only reads, and the one that writes is left in the
+/// sender's directory. `send` is what [`send_dir`] said: where it could not
+/// say, the sessions are left no token.
+pub fn mint(
+    home: &Path,
+    settings: &Settings,
+    send: Result<Option<PathBuf>, String>,
+) -> Result<Token, String> {
+    if matches!(send, Ok(None)) {
+        if marked(home)? {
+            return Err(sender_gone(&mark(home)));
+        }
+        let (token, _) = Asking::new(home, settings)?.ask(&PERMISSIONS)?;
+        write_token(&settings.token_file, &token)?;
+        return Ok(token);
+    }
+    // What fails up to here may leave a token that writes where the sessions
+    // read, so it takes that file away.
+    let sessions = || -> Result<(Asking, PathBuf, Token), String> {
+        let dir = send?.ok_or("there is no sender's directory")?;
+        apart(&dir, &settings.token_file)?;
+        let asking = Asking::new(home, settings)?;
+        let token = asking.leave(&READ_PERMISSIONS, &settings.token_file)?;
+        Ok((asking, dir, token))
+    };
+    let (asking, dir, token) = sessions().map_err(|why| withdrawn(&settings.token_file, why))?;
+    asking.leave(&PERMISSIONS, &send_token_file(&dir))?;
+    leave_mark(home)?;
+    Ok(token)
 }
 
 #[cfg(test)]

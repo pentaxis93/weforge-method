@@ -21,7 +21,8 @@ use weforge_method::clock::Utc;
 use weforge_method::github_register::{
     Args, Auth, Call, Places, Reply, World, encode, link, manifest, run,
 };
-use weforge_method::github_token::{PERMISSIONS, READ_PERMISSIONS};
+use weforge_method::github_settings::Settings;
+use weforge_method::github_token::{PERMISSIONS, READ_PERMISSIONS, Token};
 
 /// Stand-ins: none of them authenticates anywhere. A key's header is written in
 /// two parts, since the public mirror's secret scan holds on a whole one.
@@ -125,16 +126,6 @@ struct Github {
     held_at_open: Vec<bool>,
     /// The exchange fails as `curl` itself does, saying the address.
     exchange_breaks: bool,
-    /// The status the minting is refused with.
-    mint_fails: Option<u16>,
-    /// The machine has a sender.
-    sender: bool,
-    /// The bodies of the minting calls, and what each is to be answered with
-    /// in place of the grants it asked for.
-    asked: Vec<Value>,
-    grants: VecDeque<(u16, Option<Value>)>,
-    /// The token the list of repositories is asked with.
-    listed_with: Option<String>,
 }
 
 impl Github {
@@ -194,9 +185,7 @@ impl Github {
         };
         // A run is a process of its own, which holds nothing yet.
         self.held = None;
-        let mut places = places();
-        places.send = self.sender.then(|| PathBuf::from("/send"));
-        run(self, &places, &args)
+        run(self, &places(), &args)
     }
 
     fn assert_no_secret_said(&self) {
@@ -283,6 +272,20 @@ impl World for Github {
         })
     }
 
+    /// The minter's word: the token, left where the sessions read it.
+    fn mint(&mut self, settings: &Settings) -> Result<Token, String> {
+        self.after()?;
+        assert_eq!(settings.installation_id, Some(880001));
+        let token = Token {
+            token: TOKEN.into(),
+            expires_at: Utc::parse("2026-11-12T01:00:00Z").unwrap(),
+        };
+        let new = settings.token_file.with_extension("new");
+        self.write(&new, &token.lines(), 0o440)?;
+        self.rename(&new, &settings.token_file)?;
+        Ok(token)
+    }
+
     fn call(&mut self, call: &Call) -> Result<Reply, String> {
         self.after()?;
         self.calls
@@ -329,32 +332,8 @@ impl World for Github {
                     reply(404, json!({"message": "Not Found"}))
                 }
             }
-            "app/installations/880001/access_tokens" => {
-                assert!(signed);
-                if let Some(status) = self.mint_fails {
-                    return reply(status, json!({"message": format!("Refused {JWT}")}));
-                }
-                let body: Value = serde_json::from_str(call.body.as_deref().unwrap()).unwrap();
-                let asked = body["permissions"].clone();
-                self.asked.push(asked.clone());
-                let reads = asked.as_object().unwrap().len() == READ_PERMISSIONS.len();
-                assert!(reads || asked.as_object().unwrap().len() == PERMISSIONS.len());
-                let (status, grants) = self.grants.pop_front().unwrap_or((201, None));
-                if status != 201 {
-                    return reply(status, json!({"message": format!("Refused {JWT}")}));
-                }
-                let token = if reads { READ_TOKEN } else { TOKEN };
-                reply(
-                    201,
-                    json!({"token": token, "expires_at": "2026-11-12T01:00:00Z",
-                           "permissions": grants.unwrap_or(asked)}),
-                )
-            }
             "installation/repositories" => {
-                assert!(call.paginate);
-                let token = if self.sender { READ_TOKEN } else { TOKEN };
-                assert!(call.auth == Auth::Token(token.into()));
-                self.listed_with = Some(token.into());
+                assert!(call.auth == Auth::Token(TOKEN.into()) && call.paginate);
                 reply(
                     200,
                     json!([{"repositories": [{"full_name": "Octo/one"}]},
@@ -696,10 +675,7 @@ fn no_failure_says_the_code_or_the_jwt() {
     refused.exchange_fails = VecDeque::from([500]);
     let mut broken = Github::new();
     broken.exchange_breaks = true;
-    // The minting refused.
-    let mut unminted = Github::new();
-    unminted.mint_fails = Some(401);
-    for mut github in [refused, broken, unminted] {
+    for mut github in [refused, broken] {
         assert_eq!(github.run(), 1);
         let said = github.said.join("\n");
         assert!(said.contains("<secret>"), "{said}");
@@ -849,10 +825,6 @@ fn token_lines(token: &str) -> String {
     format!("{token}\n2026-11-12T01:00:00Z\n")
 }
 
-fn sender_token() -> PathBuf {
-    PathBuf::from("/send/token")
-}
-
 fn grants_of(asked: &[(&str, &str)]) -> Value {
     Value::Object(
         asked
@@ -860,131 +832,6 @@ fn grants_of(asked: &[(&str, &str)]) -> Value {
             .map(|(name, level)| (name.to_string(), json!(level)))
             .collect(),
     )
-}
-
-/// A registration that stands whole on a machine with a sender that was added
-/// after it, so that the sessions still have the token that writes.
-fn sender_added() -> Github {
-    let mut github = registered();
-    github.sender = true;
-    github.asked.clear();
-    github.listed_with = None;
-    github
-}
-
-#[test]
-fn with_a_sender_the_registration_leaves_two_tokens_and_lists_with_the_one_that_reads() {
-    let mut github = Github::new();
-    github.sender = true;
-    assert_eq!(github.run(), 0, "{:?}", github.said);
-    assert_eq!(
-        github.asked,
-        [grants_of(&READ_PERMISSIONS), grants_of(&PERMISSIONS)]
-    );
-    assert_eq!(
-        github.file(&places().token_file),
-        Some(token_lines(READ_TOKEN).as_str())
-    );
-    assert_eq!(
-        github.file(&sender_token()),
-        Some(token_lines(TOKEN).as_str())
-    );
-    assert_eq!(github.files[&places().token_file].1, 0o440);
-    assert_eq!(github.files[&sender_token()].1, 0o440);
-    assert_eq!(github.listed_with.as_deref(), Some(READ_TOKEN));
-    assert!(github.file(&places().mark).is_some());
-    let said = github.said.join("\n");
-    assert!(said.contains("Octo/one"), "{said}");
-    github.assert_no_secret_said();
-    // Run again over the mark, which is written once.
-    github.changes.clear();
-    assert_eq!(github.run(), 0, "{:?}", github.said);
-    assert!(
-        github
-            .changes
-            .iter()
-            .all(|change| !matches!(change, Change::Write(path, _) if *path == places().mark))
-    );
-}
-
-#[test]
-fn with_a_sender_a_registration_whose_first_call_fails_leaves_the_sessions_no_file() {
-    let mut wider = grants_of(&READ_PERMISSIONS);
-    wider["contents"] = json!("write");
-    for grant in [(401, None), (201, Some(wider)), (201, Some(json!({})))] {
-        let mut github = sender_added();
-        github.grants = VecDeque::from([grant.clone()]);
-        assert_eq!(github.run(), 1, "{grant:?}");
-        assert!(github.file(&places().token_file).is_none(), "{grant:?}");
-        assert!(github.file(&sender_token()).is_none());
-        assert!(github.file(&places().mark).is_none());
-        assert_eq!(github.asked.len(), 1);
-        assert!(github.listed_with.is_none());
-        github.assert_no_secret_said();
-    }
-    // A key that cannot sign for the mint, and a call that does not return.
-    let mut github = sender_added();
-    github.mint_fails = Some(500);
-    assert_eq!(github.run(), 1);
-    assert!(github.file(&places().token_file).is_none());
-}
-
-#[test]
-fn with_a_sender_a_registration_whose_second_call_fails_leaves_the_sender_s_file() {
-    let mut wider = grants_of(&PERMISSIONS);
-    wider["administration"] = json!("write");
-    for grant in [(422, None), (201, Some(wider)), (201, Some(json!({})))] {
-        let mut github = sender_added();
-        github
-            .files
-            .insert(sender_token(), ("ghs_before\n".into(), 0o440));
-        github.grants = VecDeque::from([(201, None), grant.clone()]);
-        assert_eq!(github.run(), 1, "{grant:?}");
-        assert_eq!(github.file(&sender_token()), Some("ghs_before\n"));
-        assert_eq!(
-            github.file(&places().token_file),
-            Some(token_lines(READ_TOKEN).as_str())
-        );
-        assert!(github.file(&places().mark).is_none());
-        github.assert_no_secret_said();
-    }
-}
-
-#[test]
-fn with_the_mark_and_without_the_sender_the_registration_mints_nothing() {
-    let mut github = sender_added();
-    assert_eq!(github.run(), 0, "{:?}", github.said);
-    github.sender = false;
-    github.said.clear();
-    github.changes.clear();
-    github.calls.clear();
-    assert_eq!(github.run(), 1);
-    assert!(github.changes.is_empty() && github.calls.is_empty());
-    let said = github.said.join("\n");
-    assert!(said.contains("/minter/key/sender-required"), "{said}");
-    assert!(said.contains("root removes"), "{said}");
-}
-
-#[test]
-fn without_a_sender_the_registration_makes_one_call_with_today_s_permissions() {
-    let github = registered_from_the_start();
-    assert_eq!(github.asked, [grants_of(&PERMISSIONS)]);
-    assert!(github.file(&places().mark).is_none());
-}
-
-#[test]
-fn with_a_sender_whose_directory_is_the_sessions_own_nothing_is_minted() {
-    let mut github = sender_added();
-    let mut places = places();
-    places.send = Some(PathBuf::from("/run"));
-    let args = Args {
-        owner: "Octo".into(),
-        name: None,
-        replace_key: false,
-    };
-    assert_eq!(run(&mut github, &places, &args), 1);
-    assert!(github.asked.is_empty());
-    assert!(github.file(&places.token_file).is_none());
 }
 
 /// Run the program at a terminal with `env`: its exit status and what it said.

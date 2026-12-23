@@ -476,8 +476,8 @@ fn mode(file: &Path) -> u32 {
 }
 
 #[test]
-fn with_a_sender_the_sessions_token_is_asked_for_read_alone() {
-    let (m, _) = Minter::with_sender();
+fn with_a_sender_the_sessions_get_a_token_that_reads_and_the_sender_the_one_that_writes() {
+    let (m, dir) = Minter::with_sender();
     m.both();
     let output = m.run();
     assert_eq!(output.status, 0, "{}", output.stderr);
@@ -487,11 +487,14 @@ fn with_a_sender_the_sessions_token_is_asked_for_read_alone() {
         [grants_of(&READ_PERMISSIONS), grants_of(&PERMISSIONS)]
     );
     assert!(READ_PERMISSIONS.iter().all(|(_, level)| *level == "read"));
-    assert_eq!(
-        fs::read_to_string(&m.token_file).unwrap(),
-        format!("{READ_TOKEN}\n{EXPIRY}\n")
-    );
-    assert_eq!(mode(&m.token_file), 0o440);
+    for (file, token) in [(&m.token_file, READ_TOKEN), (&dir.join("token"), TOKEN)] {
+        assert_eq!(
+            fs::read_to_string(file).unwrap(),
+            format!("{token}\n{EXPIRY}\n")
+        );
+        assert_eq!(mode(file), 0o440);
+    }
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
     // One JWT for both.
     let requests: Vec<String> =
         m.h.calls()
@@ -507,22 +510,6 @@ fn with_a_sender_the_sessions_token_is_asked_for_read_alone() {
             })
             .collect();
     assert_eq!(requests, ["header = \"Authorization: Bearer <secret>\""; 2]);
-    m.assert_no_secret(&output);
-}
-
-#[test]
-fn with_a_sender_its_token_is_asked_for_with_the_app_s_permissions_and_is_0440() {
-    let (m, dir) = Minter::with_sender();
-    m.both();
-    let output = m.run();
-    assert_eq!(output.status, 0, "{}", output.stderr);
-    let file = dir.join("token");
-    assert_eq!(
-        fs::read_to_string(&file).unwrap(),
-        format!("{TOKEN}\n{EXPIRY}\n")
-    );
-    assert_eq!(mode(&file), 0o440);
-    assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
     m.assert_no_secret(&output);
 }
 
@@ -631,20 +618,20 @@ fn a_run_that_fails_at_the_signing_the_call_the_answer_or_the_write_leaves_the_s
 }
 
 #[test]
-fn the_sender_s_token_is_not_written_where_its_answer_grants_what_was_not_asked() {
+fn a_second_call_that_fails_leaves_the_sender_s_token_and_gives_the_sessions_the_one_that_reads() {
     let mut wider = grants_of(&PERMISSIONS);
     wider["administration"] = json!("write");
     let mut higher = grants_of(&PERMISSIONS);
     higher["checks"] = json!("write");
-    for permissions in [wider, higher, json!({})] {
+    let refused = format!("{}\n422", json!({"message": "Bad credentials"}));
+    let mut seconds = vec![refused];
+    seconds.extend([wider, higher, json!({})].map(|grants| granted(TOKEN, &grants)));
+    for second in seconds {
         let (m, dir) = Minter::with_sender();
         fs::write(dir.join("token"), "ghs_before\n").unwrap();
-        m.answers(&[
-            (0, &read_answer(), ""),
-            (0, &granted(TOKEN, &permissions), ""),
-        ]);
+        m.answers(&[(0, &read_answer(), ""), (0, &second, "")]);
         let output = m.run();
-        assert_eq!(output.status, 1, "{permissions}");
+        assert_eq!(output.status, 1, "{second}");
         assert_eq!(
             fs::read_to_string(dir.join("token")).unwrap(),
             "ghs_before\n"
@@ -656,19 +643,6 @@ fn the_sender_s_token_is_not_written_where_its_answer_grants_what_was_not_asked(
         assert!(!m.mark().exists());
         m.assert_no_secret(&output);
     }
-}
-
-#[test]
-fn the_mark_is_left_once_both_tokens_are_written() {
-    let (m, _) = Minter::with_sender();
-    m.both();
-    assert_eq!(m.run().status, 0);
-    assert!(m.mark().is_file());
-    // A run over a mark that stands is no error.
-    m.both();
-    let output = m.run();
-    assert_eq!(output.status, 0, "{}", output.stderr);
-    assert!(m.mark().is_file());
 }
 
 #[test]
@@ -699,8 +673,13 @@ fn as_the_minter_s_account_a_place_named_by_the_environment_is_refused() {
 #[test]
 fn with_the_mark_and_without_the_file_nothing_is_minted() {
     let (mut m, _) = Minter::with_sender();
-    m.both();
-    assert_eq!(m.run().status, 0);
+    // The mark is left, and a run over one that stands is no error.
+    for _ in 0..2 {
+        m.both();
+        let output = m.run();
+        assert_eq!(output.status, 0, "{}", output.stderr);
+        assert!(m.mark().is_file());
+    }
     let before = fs::read(&m.token_file).unwrap();
     m.env.insert(
         "WEFORGE_GITHUB_SEND".into(),
@@ -727,12 +706,13 @@ fn with_the_mark_and_without_the_file_nothing_is_minted() {
 fn a_refused_first_call_removes_the_sessions_file_and_writes_neither() {
     let (m, dir) = Minter::with_sender();
     m.old_token();
-    let body = json!({"message": "Bad credentials"});
+    // GitHub's words quote the JWT, which is not said again.
+    let body = json!({"message": format!("Bad credentials {}", m.env["STUB_SECRETS"])});
     m.answers(&[(0, &format!("{body}\n401"), ""), (0, &write_answer(), "")]);
     let output = m.run();
     assert_eq!(output.status, 1);
     assert!(
-        output.stderr.contains("Bad credentials"),
+        output.stderr.contains("Bad credentials <secret>"),
         "{}",
         output.stderr
     );
@@ -740,27 +720,6 @@ fn a_refused_first_call_removes_the_sessions_file_and_writes_neither() {
     assert!(!dir.join("token").exists());
     assert!(!m.mark().exists());
     assert_eq!(m.h.calls().len(), 1);
-    m.assert_no_secret(&output);
-}
-
-#[test]
-fn a_refused_second_call_leaves_the_sessions_the_token_that_reads() {
-    let (m, dir) = Minter::with_sender();
-    let body = json!({"message": "Bad credentials"});
-    m.answers(&[(0, &read_answer(), ""), (0, &format!("{body}\n422"), "")]);
-    let output = m.run();
-    assert_eq!(output.status, 1);
-    assert!(
-        output.stderr.contains("Bad credentials"),
-        "{}",
-        output.stderr
-    );
-    assert_eq!(
-        fs::read_to_string(&m.token_file).unwrap(),
-        format!("{READ_TOKEN}\n{EXPIRY}\n")
-    );
-    assert!(!dir.join("token").exists());
-    assert!(!m.mark().exists());
     m.assert_no_secret(&output);
 }
 

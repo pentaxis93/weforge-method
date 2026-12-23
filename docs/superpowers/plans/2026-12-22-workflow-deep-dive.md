@@ -211,8 +211,10 @@ and the status `open` is named as such.
 - A **change** is an epic of the city's scope with no parent, not closed, at P0
   to P3, that has a phase bead or has had one. A **phase bead** is a child that
   has a `phase:` label, or a task with no `member:` or `deploy` label whose
-  title opens with `Brainstorm: `, `Plan: `, `Build: `, or `Deploy: `. Every
-  other such epic is **outside** the loop and is only counted.
+  title opens with `Brainstorm: `, `Plan: `, or `Build: `. A bead labelled
+  `phase:deploy`, or such a task titled `Deploy: `, is left from a fourth phase:
+  it is no phase bead and no bead of the change, though what lies beneath it is.
+  Every other such epic is **outside** the loop and is only counted.
 - Its **slug** is the epic's one label without a colon. Without exactly one,
   the change has the finding `slug-label` and offers no piece.
 - Its beads are the epic's descendants in the city's scope, and in a rig's
@@ -268,8 +270,9 @@ status, or a deferral with no date, is not free and names no wait. `gc
 weforge-method lost` lists it.
 
 **The pieces.** A start (`plan`, `build`, `hand-part`, `phase`) also needs the
-epic to be open or in progress and to wait for nothing, and every phase bead
-of the change that is not closed to have its one label. A piece that rests on
+epic to be open or in progress and to wait for nothing but the change's own
+deploy tasks, and every phase bead of the change that is not closed to have its
+one label. A piece that rests on
 there being no part (`phase`, and a deploy in no part) is not offered while a
 scope could not be read.
 
@@ -281,7 +284,7 @@ scope could not be read.
 | `hand-part` | no derived convoy tracks the part's tasks, and the same holds but for the rig; one with no task at all is ready too |
 | `phase` | the build's phase is free, the change is not early, and it has no part left |
 | `settle` | a part is merged, or has tasks and all are closed; no build of it is open and no claim beneath it is live; and it has no open task, or has a free one that is no deploy task. Or the plan's phase holds `weforge.wait.merged` |
-| `deploy` | a deploy task is free and what it delivers has merged (below). Or the deploy's phase is the change's first phase not closed, it is free, and the change has no part and no deploy task left |
+| `deploy` | a deploy task is free and what it delivers has merged (below), or one filed on its own in the city's scope is free |
 | `wake` | a suspended hand's named wait is met (below) |
 | `fixes` | the fix lane (below) |
 
@@ -300,10 +303,10 @@ scope could not be read.
   is left. The close of the build's phase is the Mayor's word that its parts
   are done, so a part closed without a merge holds nothing back.
 
-Outside a merged part, a deploy is also held while its epic is not open or in
-progress, or waits for anything but the change's own deploy tasks. An epic may
-wait for a deploy to close, and that wait holds no deploy. A deploy task with
-no parent in the city's scope is of no change: it is offered when it is free.
+Outside a merged part, a deploy is also held by its change's epic as a start
+is. An epic may wait for its deploys to close, and that wait holds neither a
+deploy nor the work on whose merge one waits. A deploy task with no parent in
+the city's scope is of no change: it is offered when it is free.
 
 A deploy is offered as soon as this holds. The Mayor often batches deliveries,
 and placing one means recording the delivery it rides, with an edge, `wait
@@ -452,7 +455,7 @@ read on the host alone.
 | `hand-part` | `gc --city <city> bd [--rig <rig>] list --label <slug> --label member:<repository>`, then charge a hand |
 | `phase` | `gc --city <city> bd list --label <slug> --label phase:build`, then charge a hand on it, make the parts its plan names, or close it where they are done |
 | `settle` | the listing of the part, as for `hand-part`, then: close a merged part as `Merged as <commit>`, or place its open task; for a part with no merge on record, find what became of its work first. For a plan, the listing of its phase, then make the parts' beads and close it |
-| `deploy` | `gc --city <city> bd [--rig <rig>] list --label <slug> --label deploy`, or `--label phase:deploy` where the piece is the phase, then place it with the next delivery |
+| `deploy` | `gc --city <city> bd [--rig <rig>] list --label <slug> --label deploy`, or `--title <title>` for one filed on its own, then place it with the next delivery |
 | `wake` | `gc --city <city> session wake <alias>` |
 | `fixes` | `gc --city <city> bd [--rig <rig>] list --metadata-field weforge.stage=accepted --status open --no-assignee --sort created`, then charge a hand with the five oldest that wait for nothing |
 

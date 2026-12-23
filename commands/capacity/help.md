@@ -67,9 +67,9 @@ A piece is one start, or one act of the Mayor's:
 | `fixes` | accepted findings wait and no fix batch is open |
 
 A bead is free when it is `open`, has no assignee, and waits for nothing.
-A change's deploy that is not in a merged part also waits while its epic is
-not `open` or `in_progress`, or waits for anything but the change's own deploy
-tasks.
+A `plan`, `phase`, `build`, or `hand-part`, and a change's deploy that is not
+in a merged part, also waits while the change's epic is not `open` or
+`in_progress`, or waits for anything but the change's own deploy tasks.
 `build` names the plan and, in a city whose table names kinds, the part, which
 the command before it prints. The order is by class, then changes in motion
 before queued ones, then priority, then the time ready. The classes are the

@@ -631,12 +631,10 @@ impl<'a> Rows<'a> {
             pieces.push(self.piece(view, kind, bead, rig, part));
         };
         let own = view.own();
-        let epic_open = matches!(view.epic["status"].as_str(), Some("open" | "in_progress"));
-        let epic_waits = self.waits(view.epic);
-        let epic_waits_for_nothing = epic_open && epic_waits.is_empty();
-        // An epic may wait for its deploys to close, which holds none of them.
-        let epic_allows_deploys = epic_open
-            && epic_waits.iter().all(|wait| {
+        // An epic may wait for its deploys to close. That wait holds neither a
+        // deploy nor the work on whose merge one waits.
+        let epic_allows = matches!(view.epic["status"].as_str(), Some("open" | "in_progress"))
+            && self.waits(view.epic).iter().all(|wait| {
                 matches!(wait, Wait::Edge(on) | Wait::Entry(on)
                     if view.beads.deploys.iter().any(|d| text(d, "id") == Some(on.as_str())))
             });
@@ -655,7 +653,7 @@ impl<'a> Rows<'a> {
                 if !self.live(plan.bead) {
                     offer(Kind::Settle, plan.bead, None, None);
                 }
-            } else if epic_waits_for_nothing
+            } else if epic_allows
                 && view.open_phase(Stage::Brainstorm).is_none()
                 && self.free(plan.bead)
             {
@@ -663,7 +661,7 @@ impl<'a> Rows<'a> {
             }
         }
         if let Some(phase) = build
-            && epic_waits_for_nothing
+            && epic_allows
             && !early
             && all_read
             && view.beads.parts.is_empty()
@@ -707,7 +705,7 @@ impl<'a> Rows<'a> {
                 continue;
             }
             let recorded = matches!(self.order_of(view, part), Order::Recorded | Order::Lone);
-            if !(epic_waits_for_nothing && build_allows && recorded && !building && !claimed)
+            if !(epic_allows && build_allows && recorded && !building && !claimed)
                 || !self.free(part.bead)
                 || tasks == Tasks::Unknown
                 || (tasks == Tasks::Open && !a_free_task)
@@ -746,7 +744,7 @@ impl<'a> Rows<'a> {
                         // A delivery's part begins with its deploy task, and
                         // delivers what its order names.
                         self.follows_a_sibling(deploy) == Some(false)
-                            && epic_allows_deploys
+                            && epic_allows
                             && !early
                             && matches!(wait::waits_for(part.bead), Ok(Some(order)) if !order.is_empty())
                             && self.free(part.bead)
@@ -755,7 +753,7 @@ impl<'a> Rows<'a> {
                 None => {
                     !early
                         && build.is_none()
-                        && epic_allows_deploys
+                        && epic_allows
                         && all_read
                         && view
                             .beads
@@ -1971,10 +1969,11 @@ fn slug_of(bead: &Value) -> Option<&str> {
 }
 
 /// The slug of a bead of no change, as `slug_of` reads it, apart from the
-/// labels that say a bead is a finding and name no change.
+/// labels that say what a bead is, a finding or a deploy, and name no change.
 fn loose_slug(bead: &Value) -> Option<&str> {
-    let mut plain = labels(bead)
-        .filter(|label| !label.contains(':') && !matches!(*label, "finding" | "findings"));
+    let mut plain = labels(bead).filter(|label| {
+        !label.contains(':') && !matches!(*label, "finding" | "findings" | "deploy")
+    });
     let slug = plain.next()?;
     plain.next().is_none().then_some(slug)
 }

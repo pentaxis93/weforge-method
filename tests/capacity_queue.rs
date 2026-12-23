@@ -1623,6 +1623,15 @@ fn a_deploy_task_filed_on_its_own_is_offered() {
     // Its one label is no change's slug.
     let lone = phases("closed", "closed", "closed").with([bead("c-deploy").label("deploy")]);
     assert_eq!(pieces(&lone), ["deploy - -"]);
+    // Nor when it wakes the hand that had taken it up.
+    let mut woken = alter(&lone, "c-deploy", |b| {
+        b.status("in_progress")
+            .assignee("weforge-method.h")
+            .set("started_at", OLD)
+            .set("due_at", OLD)
+    });
+    woken.sessions = Some(vec![session("weforge-method.h", "suspended")]);
+    assert_eq!(pieces(&woken), ["wake - -"]);
     for held in [
         alter(&world, "c-deploy", |b| b.set("due_at", AHEAD)),
         alter(&world, "c-deploy", |b| b.assignee("x")),
@@ -1645,6 +1654,17 @@ fn a_loose_deploy_waits_with_its_change_and_a_stuck_one_is_not_told_to_close() {
     let two = gated.with([bead("c-d2").parent("c-s").label("deploy")]);
     let both = alter(&two, "c-s", |b| b.blocks("c-d2"));
     assert_eq!(both.queue().pieces.len(), 2);
+    // Nor does it hold a start, on whose merge such a deploy waits.
+    let unplanned =
+        phases("closed", "open", "open").with([bead("c-d").parent("c-s").label("deploy")]);
+    assert_eq!(
+        pieces(&alter(&unplanned, "c-s", |b| b.blocks("c-d"))),
+        ["plan s -"]
+    );
+    let parted = building().with([bead("c-d").parent("c-s").label("deploy")]);
+    let offered = pieces(&parted);
+    assert!(!offered.is_empty());
+    assert_eq!(pieces(&alter(&parted, "c-s", |b| b.blocks("c-d"))), offered);
     // A wait on anything else still does.
     let other = both.with([bead("c-other")]);
     let held = alter(&other, "c-s", |b| b.blocks("c-other"));

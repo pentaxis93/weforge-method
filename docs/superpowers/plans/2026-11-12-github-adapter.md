@@ -1479,10 +1479,10 @@ test on.
   account the token file's token is refused a write on the scratch
   repository, and the account holds no other credential for GitHub (no stored
   login under any `gh` directory, no SSH key, no token in the supervisor's
-  environment); one hour passes from that run's end; the chosen repository's
-  owner places its check under its number and only then adds that repository
-  to the App's installation. Until this step ends no token that a session
-  can read reaches the chosen repository.
+  environment). The time of that run's end is recorded: the App is installed
+  on the chosen repository no sooner than an hour after it, and only after
+  the drill's proofs (Task 12.2's last step). Until then no token that a
+  session can read reaches the chosen repository.
 
 ### Part 7: the drill
 
@@ -2175,8 +2175,9 @@ neither its stand-up nor its rehearsal.
 because its Steps 2, 4 and 5 write by `gh api` with a token in hand, which no
 session holds afterwards; so the App is installed for it on the scratch
 repository alone, Step 5 comes before the switch and no longer "at any time
-before part 8", and a new Step 7 switches the sender on, runs the minter,
-waits an hour and only then has the App installed on the chosen repository.
+before part 8", and a new Step 7 switches the sender on and runs the minter;
+the App is installed on the chosen repository only after the drill's proofs
+and an hour (Task 12.2's last step).
 *Part 4*: nothing built is rebuilt. On a machine with a sender, Decision 3's
 `GH_TOKEN` and Decision 5's file are the token that reads; Task 4.9's minter
 and Task 4.10's registration write two tokens (Task 11.1); the calls of
@@ -2678,9 +2679,12 @@ part 7's goes, and names no word of any list but the drill's own.
 - [ ] **Step 7: the record.** Tasks 7.3's and 7.4's pull requests, made
   through the sender, are named here with the journal's lines for them. The
   scratch repository, which is private, keeps the drill's check until Task
-  7.7, where the check leaves with the rig. The first job's repository has
-  its own from its owner before the App is installed there (part 3b's Step
-  7).
+  7.7, where the check leaves with the rig.
+- [ ] **Step 8: the App reaches the chosen repository.** With Steps 1 to 7
+  recorded, and an hour or more after the run part 3b's Step 7 recorded: the
+  chosen repository's owner places its check under that repository's number,
+  and only then adds the repository to the App's installation. A clean
+  branch's `push-ref` there succeeds through the sender, and is deleted.
 
 ## The tasks, by what this revision does to them
 
@@ -2780,9 +2784,9 @@ a hand.
 - **Parts 11 and 12 on the private city's machine.** `first-job-clear` is
   amended once more: its setup request installs the App on the scratch
   repository alone; its machine's declaration switches the sender on at part
-  3b's Step 7; the App reaches the first job's repository only at that step's
-  end, by a second act of its owner's; and its Task 5.4 reads Task 12.2 with
-  the drill's. Until then the machine runs as part 4 left it, which serves
+  3b's Step 7; the App reaches the first job's repository only at Task
+  12.2's last step, by a second act of its owner's; and its Task 5.4 reads
+  Task 12.2 with the drill's. Until then the machine runs as part 4 left it, which serves
   the stand-up and the rehearsal and not the first job.
 - **The check itself is its owner's.** No session of a city can place or
   read one. The drill's is placed by whoever holds root on the machine at the

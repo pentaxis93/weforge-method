@@ -17,9 +17,8 @@ round" records its reviews by a model of another family.
 A public project's branch, commit message and pull request text are public
 once sent, and a deleted one may already be copied. So a project may place a
 private check of its own before everything its city writes to its GitHub
-repository, and the check is the only way out: no session that builds can
-write there except through it. The check fails closed, and what it matched
-is never printed or logged. A machine without one behaves as today.
+repository, and the check is the only way out. It fails closed, and what it
+matched is never printed or logged. A machine without one behaves as today.
 
 ## The form
 
@@ -43,11 +42,10 @@ the number GitHub gives the repository, the project's list beside it. Git
 finds a hook the same way, by a path the pusher cannot write. For each
 request the sender asks GitHub for the repository by the request's name and
 takes the answer's `id`, which a rename or a name used again does not carry
-to another repository's check; it asks again just before it sends, and a
-name that then answers another number sends nothing. Without an executable
-there, nothing is sent. Turned down: the city's `weforge.toml` and the project's
-`.weforge/config.toml`, which a session can edit; the machine's Nix
-declaration, whose store every account reads; the repository's name.
+to another repository's check; it asks again just before it sends. Without
+an executable there, nothing is sent. Turned down: the city's `weforge.toml`
+and the project's `.weforge/config.toml`, which a session can edit; the
+machine's Nix declaration, whose store every account reads.
 
 **2. The calling contract is git's `pre-receive`, with one mode added.**
 
@@ -67,22 +65,22 @@ declaration, whose store every account reads; the repository's name.
   sends anything.
 
 Departure: a hook's output reaches the pusher. The check's goes to
-`/dev/null` and is never captured, since a match printed would land in a
-session's transcript. The sender's answer names the part refused (`the push`,
-`title`), and its journal the time, the repository's number, the kind and the
-verdict; a ref's name is content. A check keeps its list out of its
-children's arguments, which every account reads in `/proc`.
+`/dev/null`, since a match printed would land in a session's transcript. The
+sender's answer names the part refused (`the push`, `title`), and its journal
+the time, the repository's number, the kind and the verdict. A check keeps
+its list out of its children's arguments, which every account reads in
+`/proc`.
 
 **3. The sender is an account beside the minter, reached by a socket.**
 `weforge-github-send.socket` listens on `/run/weforge-github-send/socket`
 with `Accept=yes`, open to the group the minter and the city's account share;
-systemd starts the program once per connection, and it ends with its answer.
-No daemon of the factory's stands. Turned down: *the minter's own account*,
-which would parse a session's bytes beside the App's key; *`sudo`*, the usual
-way to run one program as another account, which gains nothing under
-`no_new_privs` and is left off the sessions' path on purpose; *a gate
-repository with the check as its real hook*, the convention, whose refs
-would be a second state to hold equal to GitHub's.
+systemd starts the program once per connection, so no daemon of the
+factory's stands. Turned down: *the minter's own account*, which would parse
+a session's bytes beside the App's key; *`sudo`*, the usual way to run one
+program as another account, which gains nothing under `no_new_privs` and is
+left off the sessions' path on purpose; *a gate repository with the check as
+its real hook*, the convention, whose refs would be a second state to hold
+equal to GitHub's.
 
 **4. The request** is one JSON line of at most 1 MiB, no key twice, holding
 the repository and exactly one of three; after a push comes the pack, to the
@@ -117,10 +115,8 @@ quarantine, following no redirect; then removes it. The name is the
 content's hash, the objects are where no session can write, and no checkout
 of a session's is opened: git's manual calls most commands unsafe in an
 untrusted `.git` and advises taking untrusted objects by a push into
-quarantine (tried with git 2.54). A text is held in memory between the check
-and `gh`. The mirror tells the sender what GitHub holds without fetching it
-whole at every push; it is a cache. Sending only what GitHub lacks is left
-for later.
+quarantine (tried with git 2.54). A text stays in memory between the check
+and `gh`. The mirror is a cache of what GitHub holds.
 
 **7. Two tokens.** GitHub's call for an installation token takes
 `permissions`; its page says the token cannot exceed the App's and may hold
@@ -129,22 +125,21 @@ naming the sender's directory. Where that file exists, the minter and the
 registration first ask a token with `contents`, `pull_requests`, `issues`,
 `actions`, `statuses`, `checks` and `metadata` at `read`, and write it to
 the sessions' file only where the answer's own `permissions` name nothing
-above `read`; a run that cannot do so removes that file. Then they write
-the token of today to `token` in the sender's directory, 0440, of the
-sender's group, and leave a mark in the minter's home. With the mark and
-without the file they refuse to mint, so that a declaration rolled back
-stops the factory and does not open it; root removes the mark to remove the
-sender. With neither they do what they do today. The adapter, where the file
-exists, hands every write to the socket and never makes one itself. Turned
-down: the directory's own existence, which a failed boot step would turn
-into no sender; a flag on the minter's unit, which the registration, run by
-hand, would not get.
+above `read`; a run that cannot removes that file. Then they write today's
+token to `token` in the sender's directory, 0440, of the sender's group,
+and leave a mark in the minter's home. With the mark and without the file
+they refuse to mint, so that a declaration rolled back stops the factory and
+does not open it. With neither they do what they do today. The adapter,
+where the file exists, hands every write to the socket and makes none
+itself. Turned down: the directory's own existence, which a failed boot step
+would turn into no sender; a flag on the minter's unit, which the
+registration, run by hand, would not get.
 
-**8. The App reaches a protected repository only behind the sender.** It is
+**8. The App reaches a protected repository only behind the sender:**
 installed there after the sender is on, one run of the minter has written
-both tokens, an hour has passed since, the life of the last token a session
-could write with, and the city's account is found to hold no other
-credential for GitHub.
+both tokens, an hour has passed since (the life of the last token a session
+could write with), the city's account holds no other credential for GitHub,
+and the drill's proofs are recorded.
 
 ## What it holds against, and what it does not
 
@@ -162,19 +157,18 @@ It does not hold against:
   hold a credential of their own, and can activate a generation of the
   machine from before the sender;
 - **the owner's own acts on GitHub**: a repository renamed in the instant of
-  a write, and an Actions token or a workflow's secret that writes;
-- **another credential in the city's account** (a stored login, an SSH key),
-  whose absence is a standing condition of the machine;
+  a write, an Actions token or a workflow's secret that writes;
+- **another credential in the city's account**, whose absence is a standing
+  condition of the machine;
 - **content the check does not recognize**: a session that sets out to encode
   or split a text defeats a list, also through a pushed workflow, a checked
   file, that rebuilds or fetches the text when GitHub runs it;
 - **what GitHub held when the push was checked**, a closed pull request's
-  commits and a ref deleted a moment later among it: it was public, and is
-  not checked again;
+  commits and a ref deleted a moment later among it: it was public;
 - **probing**: refusals answer whether a text is on the list, and the
   journal's count of them is the trace;
-- **the network elsewhere**, and what a `GET` carries in its path, a branch's
-  name among it, which GitHub receives and does not publish.
+- **the network elsewhere**, and what a `GET` carries in its path, which
+  GitHub receives and does not publish.
 
 ## Without a check
 
@@ -184,12 +178,10 @@ through it; a repository an owner wants unchecked gets a check that passes.
 
 ## What the drill shows
 
-With a check whose list is one made-up word (the plan's Task 12.2): a push
-refused for a file, a file's name, a commit message and a branch's name; a
-pull request refused for its title and its body; a session's own write
-refused by GitHub; the sender's token, check and list out of the city's
-account's reach; a check that cannot run sending nothing; the word in no
-answer and no journal.
+With a check whose list is one made-up word (the plan's Task 12.2): pushes
+and texts refused for each kind of content, a session's own write refused by
+GitHub, the sender's files out of the city's account's reach, a check that
+cannot run sending nothing, and the word in no answer and no journal.
 
 ## Non-goals
 

@@ -10,6 +10,8 @@ Amended 2026-11-15 by [ADR 0029](0029-the-operator-talks-with-a-liaison-which-br
 
 Amended 2026-12-23 by [ADR 0061](0061-a-city-s-integrations-and-its-autonomy-are-set-in-its-own-settings-file-and-the-program-that-performs-an-act-holds-its-cautious-default.md): the channel reads its ping file from the city's settings, records a proposal without one, and takes silence as consent only where the city sets a deadline.
 
+Amended 2026-12-23 by [ADR 0066](0066-proposals-carry-their-needs-render-for-a-phone-and-support-one-read-only-report.md): a proposal carries what it needs of the operator, is rendered for a phone and is counted by one read-only report; the programs follow in a later change.
+
 ## Context
 
 Every escalation the pack and Gas City made went to `human`, an inbox no

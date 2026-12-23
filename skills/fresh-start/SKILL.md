@@ -6,8 +6,8 @@ description: Use in the liaison's session when it chooses a fresh start or the o
 # Fresh start
 
 Choose a fresh start from the evidence of your session's load, as your prompt
-gives it. The operator may also call `/weforge-method.fresh-start`. When a
-conversation with them is under way, tell them in one line before you go.
+gives it. The operator may also call `/weforge-method.fresh-start`. Before you
+go, leave in the conversation the line your prompt gives, in every case.
 
 The command is the liaison's alone, and the pack's skills reach every session.
 Read `$GC_ALIAS` first. Where it is not `liaison`, say that this command is the

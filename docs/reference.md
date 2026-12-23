@@ -784,6 +784,25 @@ follows. Both use the migration command:
 - Run `gc weforge-method move-parts --from <city/.beads> --to <rig/.beads>
   --member <repository>` when moving a repository's open parts into its rig.
 
+### Answering a proposal
+
+A word is answered in a few words: yes, an option's number, no, or later. A no
+holds without its reason. The liaison is the first address, in its
+conversation. Where no liaison runs, the same words go to the Mayor, whose
+session `gc --city <city> session attach mayor` opens on the city's host. Where
+neither answers, the store is the way in: find the proposal by the label
+`escalation` and its change's slug, then comment on it with the same words, or
+close it with the answer as its reason. `<city>` is the city's directory, which
+`$GC_CITY` names inside the city's own sessions.
+
+```sh
+gc bd --city <city> list --label escalation --label <slug>
+gc bd --city <city> comment <id> -- "<your answer>"
+```
+
+An act for the operator's hand is not answered this way: the city reads its
+result, and the act says what to send back where the city cannot.
+
 ## Packages
 
 | Package | Contents |

@@ -32,8 +32,8 @@ options: <the menu the prompt offers>
     the command and its real target, approves what it judges harmless and within
     the work's charge, and declines anything else or brings it to the operator.
   - A prompt in a hand a person works in, or in an uncharged hand, is told to
-    the liaison, and no one answers it in the person's absence. It waits for
-    them, and the liaison brings it to them at their next exchange.
+    the liaison, and no one answers it for the person. It waits for them, and the
+    liaison queues it for them.
   - A prompt in the Mayor's own session is told to the liaison, which answers
     it as the operator's envoy, by the Mayor's rule: it reads the command and
     its real target, approves what is harmless and within the work, and brings

@@ -553,7 +553,7 @@ fn the_fragment_hands_off_at_a_seam_and_records_the_context_trial() {
         "overdue",
         "nothing of its own is half-done",
         "nothing forces",
-        "never in the middle of an exchange with the operator",
+        "never comes between a person's message and your reply to it",
         "whatever is not yet a record becomes one",
         "stores hold the position, the claims, the proposals and the decisions",
         "gc handoff",
@@ -925,7 +925,7 @@ fn the_handoff_begins_with_the_claim() {
     // context cycle added.
     let text = read_fragment();
     let handoff: &[&str] = &[
-        r#"A seam is a moment when nothing is in the Mayor's own hands for any feature; a build running in the city is not in its hands, since its state is in the store. At the advisory's first line a handoff is due and the Mayor takes the next seam. At the second it is overdue and it takes the next point at which nothing of its own is half-done. Nothing forces a handoff, and never in the middle of an exchange with the operator: say a seam is due and take it when the exchange ends."#,
+        r#"A seam is a moment when nothing is in the Mayor's own hands for any feature; a build running in the city is not in its hands, since its state is in the store. At the advisory's first line a handoff is due and the Mayor takes the next seam. At the second it is overdue and it takes the next point at which nothing of its own is half-done. Nothing forces a handoff, and it never comes between a person's message and your reply to it: give the reply, say in it that a handoff follows, and take the seam. A message is what you can see; when an exchange has ended, you cannot."#,
         r#"Before a handoff whatever is not yet a record becomes one. The stores hold the position, the claims, the proposals and the decisions; the handoff's note (`gc handoff`) only what is in motion and where its record is; memory the why, the lessons and the operator's standing rules. Every start is the same: run `gc hook --claim --json` first, so that work slung to the Mayor in upstream's way is found, then read the stores, read the note, give the briefing. A mail titled `context cycle` from the Mayor itself means its context was compacted: it runs `gc prime` and reads the stores again."#,
     ];
     let section = section(&text, "The handoff");

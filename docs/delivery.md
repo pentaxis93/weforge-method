@@ -159,14 +159,36 @@ checkout it names.
    check's base past the change, which it says as `base: <commit>`;
    `base not advanced:` leaves them refused. The Mayor names that dependency in
    its wait.
-   On the operator's route, where the city does not control the moment, the
-   Mayor escalates the deploy as a proposal that waits,
-   with the commands for the operator to
-   copy, in the order native-watch's Decision 25 sets. Nobody asks the liaison
-   first, since the act runs at a time nobody knows. The operator runs them as
-   one command on the workstation, from
-   weforge-infra, so that nothing waits on the operator's hand between the
-   broadcast and the deploy. It sends the broadcast to every running session,
+
+   The operator's route is for a protected change, for a deploy while Babbie is
+   unavailable, for any deploy whose refusal says so, and for recovery. It runs
+   on Oreb or Mani by the operator's hand and on their authority, which reaching
+   those machines gives no session. The Mayor escalates it as a proposal that waits, with one act
+   for the operator to run on the workstation from weforge-infra. Nobody asks
+   the liaison first, since the act runs at a time nobody knows.
+
+   The command below is the notice and the switch, in the order native-watch's
+   Decision 25 sets, and the feature's one-shot act supplies its preflight
+   before the notice and its second check before the switch, by the rules for
+   an act in weforge-commons' ADR 0053. Before the notice the act checks, by
+   the deploy path's own guards, the cleared canonical commit, the target, the
+   scheduled jobs' recorded run windows, the benchmark's reading lock and the
+   heavy-run lock (`/var/mnt/scratch/heavy-run.lock`). It prints what it will
+   interrupt, every open hand by its alias first and then the other affected
+   sessions, with no charge's text and nothing about who is there. It reads the
+   same preconditions again after the five minutes, before it switches. A
+   scheduled job that cannot be held at run time makes the act refuse while it
+   would cross that job, naming the next safe opening from the job's recorded
+   schedule. Where the act, when run, cannot establish a clear interval, it
+   refuses and names what it waits on. Where no act can be written to clear
+   such a conflict when it starts, the proposal names what stands still and
+   carries that cause. A failure names the first step that failed, the target
+   and commit, what reached activation and when to try again. A city that
+   cannot be read leaves the outcome open until it can be. Whoever writes such
+   an act is charged with these instructions and that record.
+
+   The command runs as one, so that nothing waits on the operator's hand between
+   the broadcast and the deploy. It sends the broadcast to every running session,
    from Babbie, naming the time five minutes on by Babbie's clock, so that a
    hand finishes its step and writes its note before the restart; Babbie fixes
    that time as it sends, so the notice is five minutes however long the ssh
@@ -177,11 +199,12 @@ checkout it names.
    copies, which tell no one anything from then on and would stand as mail no
    session will take, and deploys. An archive that fails, or that ssh or the
    store holds up for more than about a minute and a half, does not stop the
-   deploy; `gc weforge-method lost` then lists the copies left. If the broadcast or the mark came back after
-   that time, it stops and deploys nothing, since the hands were told a time
-   that has passed, and the operator runs it again. It runs detached, so that
-   Babbie's restart does not end it, and the operator reads its outcome in its
-   log:
+   deploy; `gc weforge-method lost` then lists the copies left. If the broadcast
+   or the mark came back after that time, it stops and deploys nothing, since the
+   hands were told a time that has passed, and the act is run again. It runs
+   detached, so that Babbie's restart does not end it. Nothing is carried back
+   from its log, `deploy.log` on the workstation, but the `base` line after a
+   protected change: the city reads the result.
 
        nohup sh -c '
          set -e
@@ -484,8 +507,9 @@ reading is kept, marked not judged. A deploy, a lane change, a move of the
 pack's pin and a restart's start-up completion sweep must therefore settle
 before the next reading begins.
 
-Before a deploy or a lane change, the Mayor suspends the `benchmark` order so
-that its trigger cannot start a reading during the change. In the city's
+Before a deploy or a lane change that the city runs, the Mayor suspends the
+`benchmark` order so that its trigger cannot start a reading during the change.
+In the city's
 `city.toml`, set `WEFORGE_BENCHMARK = "off"` in the `[orders.overrides.env]`
 table of the `[[orders.overrides]]` entry named `benchmark`. This also turns
 off the order's watch and its stop-rule reports until the order is resumed.
@@ -533,6 +557,11 @@ load would enter the figures. The Mayor schedules that work and chooses the
 rebase's day so its deploy does not fall on the week's other readings. Run heavy
 work detached and read its log, so it can finish after the launching session
 ends.
+
+A deploy that the operator's hand runs suspends nothing while it waits, since
+its moment is unknown: a reading may still start, so the act checks the lock and
+the recorded windows when it runs, and its planned-restart mark only keeps the
+restart out of the watch's count.
 
 ## Moving what the factory is built from
 

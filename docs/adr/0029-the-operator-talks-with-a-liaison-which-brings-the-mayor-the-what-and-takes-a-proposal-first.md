@@ -16,6 +16,8 @@ running. Amends
 the factory offers a person's own pack a third template, and renders the
 strategy tool's entry in a second prompt.
 
+Amended 2026-12-23 by [ADR 0066](0066-proposals-carry-their-needs-render-for-a-phone-and-support-one-read-only-report.md): a proposal carries what it needs of the operator, is rendered for a phone and is counted by one read-only report; the programs follow in a later change.
+
 ## Context
 
 The Mayor runs a city and was also the one session its operator talked

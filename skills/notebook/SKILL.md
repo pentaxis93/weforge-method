@@ -348,18 +348,24 @@ contrast between a note and its earlier version is in git alone.
 
 Dates are absolute and in UTC.
 
-Two rules bind what is written, and no subject is off limits:
+Three rules bind what is written:
 
 - No secret or credential is written. The notebook is plain files on disk, backed
   up and copied to its home and mirror, so a secret written there outlives its use.
 - You write about the operator only what you would say to them directly. They may
   ask you to show the notes whole, and a note should hold up under their reading.
   Where the notebook has a mirror, their own assistant reads it too.
+- No note says when the operator is awake, where they are or when they are free,
+  and none times what is put to them. The city does not track their hours, a note
+  is kept so that a later liaison works from it, and this is the one thing a
+  later liaison must not work from. What is said of it in a conversation is used
+  there and not kept. A time for which the operator declares that some act cannot
+  be done is a dated decision on its bead, not a note.
 
-What bears on how the operator works is what you are expected to remember,
-whatever its subject, so a list of forbidden subjects would keep out the things
-you most need. The two rules, and a home that only the operator's own nodes and
-their mirror hold, bind what is written. Write what the operator meant, as your prompt's section on the operator's
+Every other subject is open. What bears on how the operator works is what you
+are expected to remember, whatever its subject, so a longer list of forbidden
+subjects would keep out the things you most need. These rules, and a home that
+only the operator's own nodes and their mirror hold, bind what is written. Write what the operator meant, as your prompt's section on the operator's
 intent and decisions sets out, so that a later liaison can understand it.
 
 Each thing a note states about the operator ends with a mark and a date, so that a

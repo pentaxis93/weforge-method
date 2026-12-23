@@ -329,6 +329,24 @@ def end_tmux_server(city):
         wait("the killed tmux server's exit", lambda: not server.exists(), every=0.01)
 
 
+def wait_for_start(name):
+    """Wait until the supervisor's journal says the session's start succeeded."""
+    # Every other outcome ends a start; these say it is still to be made.
+    ended = re.compile(
+        rf"session lifecycle: op=start .*session={re.escape(name)} .*"
+        r"outcome=(?!start_enqueued|deferred|blocked|session_initializing)(\S+).*"
+    )
+
+    def succeeded():
+        log = run("journalctl", "--user", "-u", UNIT, "-o", "cat").stdout
+        found = ended.search(log)
+        if found and found[1] != "success":
+            fail(f"the session's start did not succeed: {found[0]}")
+        return found
+
+    wait(f"the end of {name}'s start", succeeded)
+
+
 def check_session_after_restart(city):
     """A session started after a restart, with the tmux server kept, finds the
     factory's gc."""
@@ -350,7 +368,11 @@ def check_session_after_restart(city):
     tmux(city, "set-environment", "-g", "PATH", f"{PROFILE}/bin:{own}")
     said = pathlib.Path(f"/tmp/standin-{city.name}")
     said.unlink(missing_ok=True)
-    gc(city, "session", "new", "standin", "--no-attach")
+    new = gc(city, "session", "new", "standin", "--no-attach", "--json")
+    # The session's line alone is not enough: the supervisor is still inside the
+    # start call when it is written, and a restart, which the next city's check
+    # makes, cancels a start under way and so ends the session.
+    wait_for_start(json.loads(new.stdout)["session_name"])
     wait("the stand-in session's line", lambda: said.exists() and said.read_text())
     expect(said.read_text().strip(), str(PROFILE / "bin/gc"), "the session's gc")
     now = tmux(city, "display-message", "-p", "#{pid}").stdout.strip()

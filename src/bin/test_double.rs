@@ -311,6 +311,11 @@ fn answers(tool: &str, args: &[String]) {
             }
         }
     }
+    // `openssl` reads all it signs. A double that ends without reading can end
+    // before its caller has written, whose write then meets a broken pipe.
+    if tool == "openssl" {
+        let _ = std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink());
+    }
     append_line(
         &log,
         &json!({

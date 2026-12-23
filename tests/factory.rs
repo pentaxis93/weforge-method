@@ -199,8 +199,9 @@ fn the_unit_keeps_the_running_unit_s_settings() {
     );
 }
 
-/// The manifest's entries: path, kind, who makes it, what removes it.
-fn manifest() -> Vec<[String; 4]> {
+/// The manifest's entries: path, kind, who makes it, what removes it, and
+/// whether a city's account keeps it when the city leaves the hosting.
+fn manifest() -> Vec<[String; 5]> {
     let table: Table = text("factory/manifest.toml").parse().unwrap();
     assert_eq!(table.keys().collect::<Vec<_>>(), ["entry"]);
     table["entry"]
@@ -211,18 +212,38 @@ fn manifest() -> Vec<[String; 4]> {
             let entry = entry.as_table().unwrap();
             let mut keys: Vec<&str> = entry.keys().map(String::as_str).collect();
             keys.sort();
-            assert_eq!(keys, ["kind", "made_by", "path", "removed_by", "why"]);
+            assert_eq!(
+                keys,
+                ["kept", "kind", "made_by", "path", "removed_by", "why"],
+                "{entry:?}"
+            );
             assert!(!entry["why"].as_str().unwrap().is_empty());
-            ["path", "kind", "made_by", "removed_by"]
+            ["path", "kind", "made_by", "removed_by", "kept"]
                 .map(|key| entry[key].as_str().unwrap().to_string())
         })
         .collect()
 }
 
+/// The one entry of `path`: kind, who makes it, what removes it, and whether
+/// it is kept.
+fn entry(path: &str) -> [String; 4] {
+    let found: Vec<[String; 5]> = manifest()
+        .into_iter()
+        .filter(|entry| entry[0] == path)
+        .collect();
+    assert_eq!(
+        found.len(),
+        1,
+        "the manifest has not one entry of {path}: {found:?}"
+    );
+    let [_, kind, made_by, removed_by, kept] = found.into_iter().next().unwrap();
+    [kind, made_by, removed_by, kept]
+}
+
 #[test]
 fn the_manifest_lists_every_entry_and_how_it_is_removed() {
     let entries = manifest();
-    for [path, kind, made_by, removed_by] in &entries {
+    for [path, kind, made_by, removed_by, _] in &entries {
         assert!(
             ["profile", "link", "file", "directory", "setting"].contains(&kind.as_str()),
             "{path}: {kind}"
@@ -230,6 +251,7 @@ fn the_manifest_lists_every_entry_and_how_it_is_removed() {
         assert!(
             [
                 "install",
+                "the machine module",
                 "gc",
                 "the bridge",
                 "the programs",
@@ -248,7 +270,9 @@ fn the_manifest_lists_every_entry_and_how_it_is_removed() {
     }
     let listed: Vec<[&str; 4]> = entries
         .iter()
-        .map(|entry| entry.each_ref().map(String::as_str))
+        .map(|[path, kind, made_by, removed_by, _]| {
+            [path, kind, made_by, removed_by].map(String::as_str)
+        })
         .collect();
     let unit = "~/.config/systemd/user/weforge-factory.service";
     let wanted = "~/.config/systemd/user/default.target.wants/weforge-factory.service";
@@ -265,10 +289,22 @@ fn the_manifest_lists_every_entry_and_how_it_is_removed() {
         [
             "/var/lib/systemd/linger/<account>",
             "setting",
-            "install",
+            "the machine module",
             "the person",
         ],
         ["~/.gc", "directory", "gc", "uninstall"],
+        [
+            "~/.gc/supervisor.toml",
+            "file",
+            "the machine module",
+            "uninstall",
+        ],
+        [
+            "~/.gitconfig",
+            "file",
+            "the machine module",
+            "uninstall",
+        ],
         [
             "~/.local/share/weforge/beads",
             "directory",
@@ -282,6 +318,12 @@ fn the_manifest_lists_every_entry_and_how_it_is_removed() {
             "uninstall",
         ],
         [
+            "~/.local/state/weforge-method/.upgrade",
+            "directory",
+            "the programs",
+            "uninstall",
+        ],
+        [
             "~/.local/state/weforge/gh",
             "directory",
             "the programs",
@@ -289,16 +331,101 @@ fn the_manifest_lists_every_entry_and_how_it_is_removed() {
         ],
         ["~/.config/weforge", "directory", "the person", "the person"],
         // The identity is the person's, like git's.
-        ["~/.dolt", "directory", "dolt", "the person"],
+        ["~/.dolt", "directory", "the machine module", "the person"],
         ["~/.cache/beads", "directory", "bd", "uninstall"],
         [
             "the person's shell PATH",
             "setting",
-            "the person",
+            "the machine module",
             "the person",
         ],
     ] {
         assert!(listed.contains(&entry), "the manifest lacks {entry:?}");
+    }
+}
+
+#[test]
+fn every_entry_says_whether_a_city_s_account_keeps_it() {
+    let entries = manifest();
+    assert!(!entries.is_empty());
+    for [path, .., kept] in &entries {
+        assert!(["yes", "no"].contains(&kept.as_str()), "{path}: {kept}");
+    }
+}
+
+#[test]
+fn lingering_the_port_and_the_identities_are_the_machine_module_s() {
+    for path in [
+        "/var/lib/systemd/linger/<account>",
+        "~/.gc/supervisor.toml",
+        "~/.gitconfig",
+        "~/.dolt",
+    ] {
+        let [_, made_by, _, kept] = entry(path);
+        assert_eq!(made_by, "the machine module", "{path}");
+        assert_eq!(kept, "no", "{path}");
+    }
+}
+
+#[test]
+fn the_account_keeps_the_hubs_and_the_notebooks() {
+    let kept: Vec<String> = manifest()
+        .into_iter()
+        .filter(|entry| entry[4] == "yes")
+        .map(|[path, ..]| path)
+        .collect();
+    assert_eq!(
+        kept,
+        [
+            "~/.local/share/weforge/beads",
+            "~/.local/state/weforge-method"
+        ]
+    );
+}
+
+#[test]
+fn the_upgrade_s_state_is_removed_and_the_notebooks_beside_it_are_kept() {
+    let notebooks = "~/.local/state/weforge-method";
+    let upgrade = "~/.local/state/weforge-method/.upgrade";
+    assert_eq!(entry(notebooks)[3], "yes");
+    assert_eq!(entry(upgrade)[3], "no");
+    // Whoever removes a city keeps the parent without this one child of it.
+    assert_eq!(Path::new(upgrade).parent(), Some(Path::new(notebooks)));
+}
+
+#[test]
+fn nothing_the_person_removes_is_marked_as_kept() {
+    for [path, _, _, removed_by, kept] in manifest() {
+        if removed_by == "the person" {
+            assert_eq!(kept, "no", "{path}");
+        }
+    }
+}
+
+#[test]
+fn no_entry_names_a_shell_s_startup_file() {
+    for [path, ..] in manifest() {
+        let name = Path::new(&path)
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        assert!(
+            ![
+                ".profile",
+                ".bash_profile",
+                ".bash_login",
+                ".bashrc",
+                ".zshrc",
+                ".zshenv",
+                ".zprofile",
+                "config.fish",
+                "config.nu",
+                "env.nu",
+            ]
+            .contains(&name.as_str()),
+            "{path}"
+        );
     }
 }
 

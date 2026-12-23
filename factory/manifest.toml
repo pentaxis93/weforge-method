@@ -1,14 +1,22 @@
 # The account contract: everything an install places outside the Nix store,
-# where it is, who makes it and what removes it. An installer applies it and an
-# uninstall removes the entries marked "uninstall", and nothing else. The
-# cities an owner makes are theirs and are not listed. A program's state inside
-# a city belongs to that city. "~" is the account's home.
+# where it is, who makes it, what removes it and whether a city's account keeps
+# it. An installer applies it and an uninstall removes the entries marked
+# "uninstall", and nothing else. The cities an owner makes are theirs and are
+# not listed. A program's state inside a city belongs to that city. "~" is the
+# account's home.
+#
+# On a hosting each city has an account of its own, which the machine module
+# declares, and "uninstall" there is the city's removal from the hosting.
+# "kept" answers for that removal: "yes", the city's account keeps the entry,
+# which goes to the city's owner and is not deleted; "no", it does not go with
+# them. An entry that lies inside another has its own answer.
 
 [[entry]]
 path = "~/.local/state/nix/profiles/weforge-factory"
 kind = "profile"
 made_by = "install"
 removed_by = "uninstall"
+kept = "no"
 why = "The installed factory: a profile of its own, whose generations hold the installed and the previous factory against a collection of the store. Each generation is a link beside it, its name followed by -<n>-link, which goes with it."
 
 [[entry]]
@@ -16,6 +24,7 @@ path = "~/.config/systemd/user/weforge-factory.service"
 kind = "link"
 made_by = "install"
 removed_by = "uninstall"
+kept = "no"
 why = "The supervisor's unit, linked from the profile."
 
 [[entry]]
@@ -23,27 +32,47 @@ path = "~/.config/systemd/user/default.target.wants/weforge-factory.service"
 kind = "link"
 made_by = "install"
 removed_by = "uninstall"
+kept = "no"
 why = "The unit's enablement, so that the supervisor starts with the account's user manager."
 
 [[entry]]
 path = "/var/lib/systemd/linger/<account>"
 kind = "setting"
-made_by = "install"
+made_by = "the machine module"
 removed_by = "the person"
-why = "Lingering keeps the supervisor up with no login. A machine's install turns it on; on a trial the person does or does not. An uninstall leaves it, since another service of the account may need it."
+kept = "no"
+why = "Lingering keeps the supervisor up with no login. The machine module turns it on for every account it gives the factory; on a trial by hand the person does or does not. An uninstall leaves it, since another service of the account may need it."
 
 [[entry]]
 path = "~/.gc"
 kind = "directory"
 made_by = "gc"
 removed_by = "uninstall"
-why = "Gas City's home: the registry of the account's cities and the supervisor's own files."
+kept = "no"
+why = "Gas City's home: the registry of the account's cities, the supervisor's own files and Gas City's caches. The cities themselves are not in it."
+
+[[entry]]
+path = "~/.gc/supervisor.toml"
+kind = "file"
+made_by = "the machine module"
+removed_by = "uninstall"
+kept = "no"
+why = "The port of the account's own supervisor, which every gc call of the account reads."
+
+[[entry]]
+path = "~/.gitconfig"
+kind = "file"
+made_by = "the machine module"
+removed_by = "uninstall"
+kept = "no"
+why = "A git identity that names the city, set only where the account has none."
 
 [[entry]]
 path = "~/.local/share/weforge/beads"
 kind = "directory"
 made_by = "the bridge"
 removed_by = "uninstall"
+kept = "yes"
 why = "The bridge's hubs, one for each scope's planning store."
 
 [[entry]]
@@ -51,13 +80,23 @@ path = "~/.local/state/weforge-method"
 kind = "directory"
 made_by = "the programs"
 removed_by = "uninstall"
-why = "The upgrade's lock and roots, and each city's liaison notebook, which an uninstall offers to keep."
+kept = "yes"
+why = "Each city's liaison notebook, which an uninstall offers to keep."
+
+[[entry]]
+path = "~/.local/state/weforge-method/.upgrade"
+kind = "directory"
+made_by = "the programs"
+removed_by = "uninstall"
+kept = "no"
+why = "The upgrade's own state: its lock and its roots."
 
 [[entry]]
 path = "~/.local/state/weforge/gh"
 kind = "directory"
 made_by = "the programs"
 removed_by = "uninstall"
+kept = "no"
 why = "The configuration directory gh is given where a project's forge is GitHub, so that the person's own is left alone."
 
 [[entry]]
@@ -65,37 +104,44 @@ path = "~/.config/weforge"
 kind = "directory"
 made_by = "the person"
 removed_by = "the person"
+kept = "no"
 why = "The account's own settings for the programs, which the person writes."
 
 [[entry]]
 path = "~/.dolt"
 kind = "directory"
-made_by = "dolt"
+made_by = "the machine module"
 removed_by = "the person"
-why = "The person's Dolt identity, which gc init needs and which is theirs like git's, and Dolt's caches."
+kept = "no"
+why = "Dolt's identity, which gc init needs, and Dolt's caches. The machine module sets an identity that names the city, only where the account has none; on an account prepared by hand it is the person's, like git's."
 
 [[entry]]
 path = "~/.cache/beads"
 kind = "directory"
 made_by = "bd"
 removed_by = "uninstall"
+kept = "no"
 why = "bd's cache."
 
 [[entry]]
 path = "the person's shell PATH"
 kind = "setting"
-made_by = "the person"
+made_by = "the machine module"
 removed_by = "the person"
-why = "How the person's own shell finds the factory's commands, in the profile's bin."
+kept = "no"
+why = "How the account's shell finds the factory's commands, in the profile's bin. The machine module puts it on the PATH of each account it gives the factory; on an account prepared by hand the person does."
 
 # What the harnesses and Nix keep for themselves. The factory writes nothing
-# into a person's own harness configuration.
+# into a person's own harness configuration. A harness's directory holds a
+# login, which is made again in a minute, and settings the workers can write,
+# so none is kept.
 
 [[entry]]
 path = "~/.claude"
 kind = "directory"
 made_by = "the person"
 removed_by = "the person"
+kept = "no"
 why = "Claude Code's own: the person's login, configuration and history."
 
 [[entry]]
@@ -103,6 +149,7 @@ path = "~/.claude.json"
 kind = "file"
 made_by = "the person"
 removed_by = "the person"
+kept = "no"
 why = "Claude Code's own settings file."
 
 [[entry]]
@@ -110,6 +157,7 @@ path = "~/.codex"
 kind = "directory"
 made_by = "the person"
 removed_by = "the person"
+kept = "no"
 why = "Codex's own: the person's login, configuration and history."
 
 [[entry]]
@@ -117,6 +165,7 @@ path = "~/.gemini"
 kind = "directory"
 made_by = "the person"
 removed_by = "the person"
+kept = "no"
 why = "The Antigravity CLI's own: the person's login, configuration and history."
 
 [[entry]]
@@ -124,6 +173,7 @@ path = "~/.nix-defexpr"
 kind = "directory"
 made_by = "nix"
 removed_by = "the person"
+kept = "no"
 why = "Nix's own, made by nix-env."
 
 [[entry]]
@@ -131,4 +181,5 @@ path = "~/.cache/nix"
 kind = "directory"
 made_by = "nix"
 removed_by = "the person"
+kept = "no"
 why = "Nix's own cache."

@@ -212,6 +212,8 @@ assert holds "a right given to the city's account or its group is not refused" (
       ];
     }
     {
+      security.sudo.enable = false;
+      security.sudo-rs.enable = true;
       security.sudo-rs.extraRules = [
         {
           users = [ "alpha" ];
@@ -219,11 +221,37 @@ assert holds "a right given to the city's account or its group is not refused" (
         }
       ];
     }
-    { security.doas.extraRules = [ { groups = [ "alpha" ]; } ]; }
+    {
+      security.doas.enable = true;
+      security.doas.extraRules = [ { groups = [ "alpha" ]; } ];
+    }
     { nix.settings.trusted-users = [ "alpha" ]; }
     { nix.settings.trusted-users = [ "@alpha" ]; }
     { nix.settings.trusted-users = [ "*" ]; }
+    { nix.settings.trusted-users = [ "root alpha" ]; }
+    { nix.settings.extra-trusted-users = [ "alpha" ]; }
+    { nix.settings.extra-trusted-users = "root @alpha"; }
   ]
+);
+assert holds "a rule of a program that is not enabled refuses the city" (
+  refusals (declaredWith {
+    security.doas.extraRules = [ { users = [ "alpha" ]; } ];
+  }) == [ ]
+);
+assert holds "a rule for a group refuses the one its key names by another name" (
+  refusals (declaredWith {
+    users.groups.operators = {
+      name = "readers";
+      members = [ "alpha" ];
+    };
+    security.sudo.extraRules = [
+      {
+        groups = [ "operators" ];
+        commands = [ "ALL" ];
+      }
+    ];
+    weforge.factory.city.allowedGroups = [ "readers" ];
+  }) == [ ]
 );
 assert holds "a city named for the name of another module's group is not refused" (
   says (declaredWith { users.groups.keepers.name = "alpha"; }) [ "alpha" "another name" ]

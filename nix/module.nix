@@ -47,20 +47,27 @@ let
     fi
   '';
 
-  # The structured settings that give an administrator's right by name. Text of
-  # the configuration's own, polkit, and who owns a privileged socket or wrapper
-  # are not read.
-  rules =
-    config.security.sudo.extraRules
-    ++ config.security.sudo-rs.extraRules
-    ++ config.security.doas.extraRules;
-  trusted = config.nix.settings.trusted-users;
+  # The structured settings that give an administrator's right by name, a
+  # program's rules only where it is enabled. Text of the configuration's own,
+  # polkit, and who owns a privileged socket or wrapper are not read.
+  rules = lib.concatMap (program: lib.optionals program.enable program.extraRules) [
+    config.security.sudo
+    config.security.sudo-rs
+    config.security.doas
+  ];
+  # Nix reads both settings, and names in one string as the names apart.
+  trusted = lib.concatMap (lib.splitString " ") (
+    lib.filter lib.isString (
+      config.nix.settings.trusted-users
+      ++ lib.toList (config.nix.settings.extra-trusted-users or [ ])
+    )
+  );
   trustedGroups = map (lib.removePrefix "@") (lib.filter (lib.hasPrefix "@") trusted);
   ruledGroups = lib.concatMap (rule: rule.groups or [ ]) rules ++ trustedGroups;
 
-  # The groups that carry such a right: NixOS's own, those whose members reach a
-  # root service, and any the settings above name.
-  carrying =
+  # The groups that carry such a right by what they are: NixOS's own and those
+  # whose members reach a root service.
+  builtIn =
     lib.attrNames config.ids.gids
     ++ [
       "admin"
@@ -68,14 +75,16 @@ let
       "lxd"
       "podman"
       "sudo"
-    ]
-    ++ ruledGroups;
-  # The system calls a group by its `name`, which need not be its key's.
+    ];
+  # And the groups the settings above name. The system calls a group by its
+  # `name`, which need not be its key's: a built-in group may be declared under
+  # its key with another, and a setting names a group by what it is called.
   administrators =
-    carrying
+    builtIn
     ++ lib.mapAttrsToList (_: group: group.name) (
-      lib.filterAttrs (key: _: lib.elem key carrying) config.users.groups
-    );
+      lib.filterAttrs (key: _: lib.elem key builtIn) config.users.groups
+    )
+    ++ ruledGroups;
 
   # Whether those settings name the city's account or its own group, which bear
   # one name. To Nix, "*" is every account.
@@ -231,10 +240,11 @@ in
 
               A group is refused here as carrying an administrator's right
               where it is one of NixOS's own, one whose members reach a root
-              service, or one that a sudo, sudo-rs or doas rule or Nix's
-              trusted users name. A right given by a polkit rule, by sudoers
-              or doas text of your own, or by the group's owning a privileged
-              socket or wrapper is not seen: do not name such a group here.
+              service, or one that Nix's trusted users or a rule of an enabled
+              sudo, sudo-rs or doas name. A right given by a polkit rule, by
+              sudoers, doas or `nix.extraOptions` text of your own, or by the
+              group's owning a privileged socket or wrapper is not seen: do not
+              name such a group here.
             '';
           };
           git = identity "the city's git";
@@ -254,11 +264,12 @@ in
       changed. A machine runs one city, so `accounts` is then empty.
 
       The city's account is to have no administrator's right. A configuration
-      is refused where a sudo, sudo-rs or doas rule or Nix's trusted users name
-      the account or its own group, or where Nix trusts "*". A right given to
-      either by a polkit rule, by sudoers or doas text of your own, or by
-      owning a privileged socket or wrapper is not seen: give them none. A sudo
-      rule made for every account, `ALL`, is not refused either.
+      is refused where Nix's trusted users or a rule of an enabled sudo, sudo-rs
+      or doas name the account or its own group, or where Nix trusts "*". A
+      right given to either by a polkit rule, by sudoers, doas or
+      `nix.extraOptions` text of your own, or by owning a privileged socket or
+      wrapper is not seen: give them none. A sudo rule made for every account,
+      `ALL`, is not refused either.
     '';
   };
 
@@ -345,7 +356,7 @@ in
         }
         {
           assertion = !cityRuled;
-          message = "This configuration gives the city's account ${city.name}, or its own group, an administrator's right in a sudo, sudo-rs or doas rule or in nix.settings.trusted-users, where \"*\" is every account: take it out of the rule or the list, since a city's account has no such right.";
+          message = "This configuration gives the city's account ${city.name}, or its own group, an administrator's right in a sudo, sudo-rs or doas rule or in Nix's trusted-users or extra-trusted-users, where \"*\" is every account: take it out of the rule or the list, since a city's account has no such right.";
         }
         {
           assertion = city.port >= 1024;

@@ -44,13 +44,13 @@ group a service gives it was rejected: a mistake would then give a right without
 anyone naming it.
 
 The module also refuses a configuration that gives such a right to the city's
-account or its own group directly, in a sudo, sudo-rs or doas rule or in Nix's
-trusted users. The check is there for an owner's mistake, in their own
+account or its own group directly, in Nix's trusted users or in a rule of an
+enabled sudo, sudo-rs or doas. The check is there for an owner's mistake, in their own
 configuration or in a module they import, and is no defence against an owner who
 works around it. It reads NixOS's own groups, a short list of groups that reach
 a root service, and those structured settings. It does not see a right given by
-a polkit rule, by sudoers or doas text written as it stands, or by a group's
-owning a privileged socket or a setuid wrapper: the owner names no such group in
+a polkit rule, by sudoers, doas or `nix.extraOptions` text written as it stands,
+or by a group's owning a privileged socket or a setuid wrapper: the owner names no such group in
 `allowedGroups`, and gives the city's account and group no such right. Nor is a
 sudo rule made for every account (`ALL`) refused: it does not name the city, and
 may grant one harmless command.

@@ -1,0 +1,144 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: WeForge Gas City series <series@weforge.invalid>
+Date: Wed, 23 Dec 2026 19:17:16 +0000
+Subject: [PATCH] cmd/gc: record the steps of the first reconcile between
+ demand and sessions
+
+The first reconcile after a start spent 277 of its 490 seconds, on this city,
+between its demand build and its session pass, where it logs nothing and the
+trace held no record. The demand build, the demand refreshes, the session
+snapshot and the session bead sync now each leave a duration record, under the
+names a tick gives them, and the compute usage facts leave one too.
+---
+ cmd/gc/city_runtime.go         | 21 +++++++++-
+ cmd/gc/startup_records_test.go | 77 ++++++++++++++++++++++++++++++++++
+ 2 files changed, 97 insertions(+), 1 deletion(-)
+ create mode 100644 cmd/gc/startup_records_test.go
+
+diff --git a/cmd/gc/city_runtime.go b/cmd/gc/city_runtime.go
+index e543b9fd29d7aafc56e0cd3731d962bf71b121e5..3bd8526d671e68808bde9430bc7621c4f180ba18 100644
+--- a/cmd/gc/city_runtime.go
++++ b/cmd/gc/city_runtime.go
+@@ -953,11 +953,28 @@ func (cr *CityRuntime) startupReconcile(ctx context.Context) bool {
+ 	if reapStaleSessionBeads(cr.cityPath, cr.sessionsBeadStore().Store, cr.sp, cr.sessionDrains, clock.Real{}, cr.stderr) > 0 {
+ 		sessionBeads = cr.loadSessionBeadSnapshot()
+ 	}
++	// The steps from the demand build to the session pass log nothing and can
++	// take minutes, so each leaves a record, under the names a tick gives them.
++	recordPhase := func(site TraceSiteCode, name string, start time.Time, fields map[string]any) {
++		if startupTrace != nil {
++			startupTrace.RecordControllerOperation(site, TraceReasonRetained, TraceOutcomeComplete, name, time.Since(start), fields)
++		}
++	}
++	phaseStart := time.Now()
+ 	result := cr.buildDesiredState(sessionBeads, startupTrace)
++	recordPhase(TraceSiteDemandSnapshot, "build_desired_state", phaseStart, traceDesiredStateFields(result))
++	phaseStart = time.Now()
+ 	sessionBeads = cr.loadSessionBeadSnapshot()
++	recordPhase(TraceSiteSessionSnapshot, "load_session_snapshot.after_demand", phaseStart, traceSessionSnapshotFields(sessionBeads))
++	phaseStart = time.Now()
+ 	result = cr.refreshDesiredState(result, sessionBeads)
+-	sessionBeads = cr.syncBeadsAndUpdateIndex(result.State, sessionBeads, nil)
++	recordPhase(TraceSiteDesiredStateBuild, "refresh_desired_state.before_sync", phaseStart, traceDesiredStateFields(result))
++	phaseStart = time.Now()
++	sessionBeads = cr.syncBeadsAndUpdateIndex(result.State, sessionBeads, recordPhase)
++	recordPhase(TraceSiteSessionSync, "sync_beads_and_update_index", phaseStart, traceDesiredStateFields(result))
++	phaseStart = time.Now()
+ 	result = cr.refreshDesiredState(result, sessionBeads)
++	recordPhase(TraceSiteDesiredStateBuild, "refresh_desired_state.after_sync", phaseStart, traceDesiredStateFields(result))
+ 	if ctx.Err() != nil {
+ 		return false
+ 	}
+@@ -2633,7 +2650,9 @@ func (cr *CityRuntime) beadReconcileTick(ctx context.Context, result DesiredStat
+ 	// boot pass covers the whole fleet at once on the readiness path, so it takes
+ 	// only the marker-gated terminal lane and leaves the fleet-proportional live
+ 	// lane to the first steady-state tick.
++	computeFactsStart := time.Now()
+ 	cr.emitDueComputeFacts(ctx, sessionBeads.OpenInfos(), bootReconcile)
++	recordPhase(TraceSiteControllerTickPhase, "bead_reconcile.emit_due_compute_facts", computeFactsStart, nil)
+ 	// Historical sidecar reconciliation is supervisor-owned and asynchronous.
+ 	// Keep it off the synchronous boot/readiness pass; the first steady-state
+ 	// patrol starts one bounded-batch background pass without delaying city
+diff --git a/cmd/gc/startup_records_test.go b/cmd/gc/startup_records_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..e780adbeb41aa4c8312f921a9c20605890b508f6
+--- /dev/null
++++ b/cmd/gc/startup_records_test.go
+@@ -0,0 +1,77 @@
++package main
++
++import (
++	"context"
++	"io"
++	"path/filepath"
++	"testing"
++
++	"github.com/gastownhall/gascity/internal/beads"
++	"github.com/gastownhall/gascity/internal/config"
++	"github.com/gastownhall/gascity/internal/events"
++	"github.com/gastownhall/gascity/internal/runtime"
++)
++
++// The first reconcile leaves a duration record for each step between its demand
++// build and its session pass: they log nothing and can take minutes.
++func TestStartupRecordsDemandRefreshAndSessionSync(t *testing.T) {
++	cityPath := t.TempDir()
++	tomlPath := filepath.Join(cityPath, "city.toml")
++	writeCityRuntimeConfig(t, tomlPath, "fake")
++	cfg, err := config.Load(osFS{}, tomlPath)
++	if err != nil {
++		t.Fatalf("load config: %v", err)
++	}
++	sp := runtime.NewFake()
++	cr, runtimeErr := newCityRuntime(CityRuntimeParams{
++		CityPath: cityPath,
++		CityName: "test-city",
++		TomlPath: tomlPath,
++		Cfg:      cfg,
++		SP:       sp,
++		BuildFn: func(*config.City, runtime.Provider, beads.Store) DesiredStateResult {
++			return DesiredStateResult{State: map[string]TemplateParams{}}
++		},
++		Dops:   newDrainOps(sp),
++		Rec:    events.Discard,
++		Stdout: io.Discard,
++		Stderr: io.Discard,
++	})
++	if runtimeErr != nil {
++		t.Fatalf("building the city runtime: %v", runtimeErr)
++	}
++	cs := newControllerState(context.Background(), cfg, sp, events.NewFake(), "test-city", cityPath)
++	cs.cityBeadStore = beads.NewMemStore()
++	cr.setControllerState(cs)
++
++	if !cr.startupReconcile(context.Background()) {
++		t.Fatal("startup reconcile did not complete")
++	}
++	if cr.trace == nil {
++		t.Fatal("the runtime has no tracer")
++	}
++	if err := cr.trace.Close(); err != nil {
++		t.Fatalf("closing the tracer: %v", err)
++	}
++	records, err := ReadTraceRecords(traceCityRuntimeDir(cityPath), TraceFilter{})
++	if err != nil {
++		t.Fatalf("reading trace records: %v", err)
++	}
++	recorded := map[string]bool{}
++	for i := range records {
++		if name, ok := records[i].Fields["operation_name"].(string); ok {
++			recorded[name] = true
++		}
++	}
++	for _, name := range []string{
++		"build_desired_state",
++		"load_session_snapshot.after_demand",
++		"refresh_desired_state.before_sync",
++		"sync_beads_and_update_index",
++		"refresh_desired_state.after_sync",
++	} {
++		if !recorded[name] {
++			t.Errorf("startup recorded no %q; recorded %v", name, recorded)
++		}
++	}
++}

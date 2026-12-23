@@ -6,3 +6,5 @@ antigravity-session
 ready-blockers
 orders-lane
 demand-reads
+startup-records
+completions-sweep

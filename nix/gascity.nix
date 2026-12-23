@@ -142,7 +142,10 @@ rec {
       ${lib.optionalString (!main) "go test -count=1 -v ./internal/materialize -run '^(TestRunCopyLinksLeavesRealDirectories|TestRunCopyLinksRefreshesAndPrunesCopies|TestRunCopyLinksLeavesUserDirectories|TestRunWithoutCopyLinksMakesLinks)$'"}
       ${lib.optionalString (!main) "go test -count=1 -v ./cmd/gc -run '^(TestInternalMaterializeSkillsAntigravityLeavesCopiesInASessionWorkdir|TestInternalMaterializeSkillsAntigravityKeepsLinksAtTheScopeRoot|TestResolveTemplateAntigravityAtScopeRootRendersMaterializeForRetarget|TestWithAntigravityTrust|TestBuildPreparedStart_AntigravityTrustsItsWorkDir)$'"}
       ${lib.optionalString (!main) "go test -count=1 -v ./internal/beads -run '^TestBdStoreReady'"}
-      ${lib.optionalString (!main) "go test -count=1 -v ./cmd/gc -run 'OrdersLane|TickDoesNotDispatchOrders|TickSkipsDueOrderDispatch|StandaloneStoreReload|NudgeMailSweepWatchdog|OrderTrackingWatchdogs|^TestOrderTrackingRetentionWatchdog'"}
+      ${lib.optionalString (!main) "go test -count=1 -v ./cmd/gc -run 'OrdersLane|TickDoesNotDispatchOrders|TickSkipsDueOrderDispatch|StandaloneStoreReload|NudgeMailSweepWatchdog|OrderTrackingWatchdogs|^TestOrderTrackingRetentionWatchdog|StartupRecords|HistoryWatchdogs|RunDispatchesOrdersBeforeStartupReconcile'"}
+      ${lib.optionalString (!main) "go test -count=1 -v ./internal/mail/beadmail -run '^TestSweepReadMessagesBeforeUntilStops$'"}
+      ${lib.optionalString (!main) "go test -count=1 ./internal/executionevent"}
+      ${lib.optionalString (!main) "go test -count=1 -v ./internal/beads -run '^TestListQueryHasMetadataKey$'"}
       ${lib.optionalString main "go test -count=1 -v ./internal/beads -run '^(TestNativeReadParityConformance|TestNativeDoltStoreConvertsDefaultPriorityAsP2|TestNativeDoltCreatedFormFollowsTheStore|TestZombieLadder.*)$'"}
       ${lib.optionalString main "go test -count=1 -v ./cmd/gc -run '^TestProxiedReopenEscalationLadder$'"}
       ${lib.optionalString main "patchShebangs internal/bootstrap/packs/core/assets/scripts/spawn-storm-detect.sh"}

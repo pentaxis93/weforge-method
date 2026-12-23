@@ -8,9 +8,9 @@ backported to v1.5.1. Order dispatch ran inside the controller tick, where on
 this city it took a median of 9 s and a mean of 12 s of a 40 s tick, so every
 session phase waited on order gates and their retention deletes. It now runs on
 its own goroutine: the tick wakes the lane instead of dispatching. A pass still
-runs the pressure gate, the managed-Dolt preflight, the rescan, the watchdogs
-and dispatch, in that order, under one lock, and never twice back to back.
-#6812 puts the standalone runtime's store handles under serviceStateMu, which
+runs the pressure gate, the managed-Dolt preflight, the rescan, the
+stale-tracking sweep and dispatch, in that order, under one lock, and never
+twice back to back.
 the lane reads from its own goroutine.
 
 The backport departs from upstream where v1.5.1 differs. v1.5.1 has no
@@ -21,38 +21,44 @@ superseded reload has no target here and is dropped, as are its edits to
 config.go's comment on max_dispatches_per_tick, the generated schema, the
 documentation and the Bazel files.
 
-The lane runs the retention watchdog beside a reload, which upstream's
+The retention watchdog runs beside a reload, which upstream's
 form lets check one config's backups and then prune through the handles a
 newer config published. The watchdog now takes the config and the store
 handles together, under the lock they are published under, so the backup
 check, the sweep's scopes and the handles agree.
 
-A second departure is at start-up. The startup dispatch runs ahead of the
-first session reconcile, and it ran every watchdog in line: after a restart
-on this city the retention prune took 8 minutes and the nudge-mail sweep 3,
-and no session started meanwhile. The startup dispatch now runs only the
-stale-tracking sweep, which orders wait on, and the lane's first pass runs
-the other two.
+A second departure is where the two watchdogs that clear history run. Upstream
+runs the retention prune and the nudge-mail sweep ahead of dispatch, one bead
+at a time: on this city they held the first session reconcile for minutes after
+a restart, and then, run by the lane, held every due order behind a prune of
+about 800 s. They now have a goroutine of their own, which looks at once and
+then every patrol interval, waits out FS pressure as dispatch does, and stops
+between beads when the city shuts down, which run() waits for. Neither the
+startup dispatch nor a lane pass runs them.
 ---
- cmd/gc/api_state.go                        |  15 +-
- cmd/gc/city_runtime.go                     | 329 +++++++---
- cmd/gc/city_runtime_test.go                | 200 +++---
- cmd/gc/class_store.go                      |   7 +-
- cmd/gc/fs_pressure.go                      |  11 +-
- cmd/gc/fs_pressure_test.go                 |  11 +-
- cmd/gc/nudge_mail_sweep_test.go            |   6 +-
- cmd/gc/order_dispatch.go                   |   9 +-
- cmd/gc/order_dispatch_orders_store_test.go |   6 +-
- cmd/gc/orders_lane.go                      | 489 ++++++++++++++
- cmd/gc/orders_lane_cadence_test.go         | 178 +++++
- cmd/gc/orders_lane_fs_pressure_test.go     | 135 ++++
- cmd/gc/orders_lane_test.go                 | 717 +++++++++++++++++++++
- cmd/gc/route_recovery_lane_test.go         |  62 ++
- 14 files changed, 1952 insertions(+), 223 deletions(-)
+ cmd/gc/api_state.go                           |  15 +-
+ cmd/gc/city_runtime.go                        | 338 ++++---
+ cmd/gc/city_runtime_test.go                   | 200 +++--
+ cmd/gc/class_store.go                         |   7 +-
+ cmd/gc/fs_pressure.go                         |  11 +-
+ cmd/gc/fs_pressure_test.go                    |  11 +-
+ cmd/gc/nudge_mail_sweep.go                    |  13 +-
+ cmd/gc/nudge_mail_sweep_test.go               |   6 +-
+ cmd/gc/order_dispatch.go                      |  21 +-
+ cmd/gc/order_dispatch_orders_store_test.go    |   6 +-
+ cmd/gc/orders_lane.go                         | 529 +++++++++++
+ cmd/gc/orders_lane_cadence_test.go            | 178 ++++
+ cmd/gc/orders_lane_fs_pressure_test.go        | 135 +++
+ cmd/gc/orders_lane_test.go                    | 828 ++++++++++++++++++
+ cmd/gc/route_recovery_lane_test.go            |  62 ++
+ internal/mail/beadmail/beadmail.go            |   8 +-
+ .../mail/beadmail/beadmail_sweep_stop_test.go |  30 +
+ 17 files changed, 2167 insertions(+), 231 deletions(-)
  create mode 100644 cmd/gc/orders_lane.go
  create mode 100644 cmd/gc/orders_lane_cadence_test.go
  create mode 100644 cmd/gc/orders_lane_fs_pressure_test.go
  create mode 100644 cmd/gc/orders_lane_test.go
+ create mode 100644 internal/mail/beadmail/beadmail_sweep_stop_test.go
 
 diff --git a/cmd/gc/api_state.go b/cmd/gc/api_state.go
 index ead4f93df4878f38a6149789007bc8e16bb40a78..0f2842ec89f48a68520874d46817753d8e66b113 100644
@@ -95,7 +101,7 @@ index ead4f93df4878f38a6149789007bc8e16bb40a78..0f2842ec89f48a68520874d46817753d
  // writes the tracking bead, and launches dispatchOne — so a per-delivery instance
  // is byte-equivalent to a long-lived one, and the order's own timeout bounds the
 diff --git a/cmd/gc/city_runtime.go b/cmd/gc/city_runtime.go
-index f89b7e2fe7ef504dd043edb6b465a7c03693874c..a5774fdfc96ae5de655aa6fbc3bbfd7f529552b0 100644
+index f89b7e2fe7ef504dd043edb6b465a7c03693874c..d1047ef2f44a90e757344edfeb7d5a4bb439b394 100644
 --- a/cmd/gc/city_runtime.go
 +++ b/cmd/gc/city_runtime.go
 @@ -24,7 +24,6 @@ import (
@@ -106,7 +112,7 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..a5774fdfc96ae5de655aa6fbc3bbfd7f
  	"github.com/gastownhall/gascity/internal/nudgequeue"
  	"github.com/gastownhall/gascity/internal/orders"
  	"github.com/gastownhall/gascity/internal/runtime"
-@@ -148,6 +147,25 @@ type CityRuntime struct {
+@@ -148,11 +147,34 @@ type CityRuntime struct {
  	detachedOrphan     *detachedOrphanLane
  	detachedOrphanOnce sync.Once
  
@@ -132,7 +138,16 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..a5774fdfc96ae5de655aa6fbc3bbfd7f
  	orderSweepWatchdogLast             time.Time
  	orderTrackingRetentionWatchdogLast time.Time
  	nudgeMailSweepWatchdogLast         time.Time
-@@ -161,8 +179,16 @@ type CityRuntime struct {
+ 	wispIndexMigrationApplied          bool
+ 
++	// historyStopped tells the history watchdogs to delete and close nothing
++	// more. Nil, as before their goroutine starts, never does.
++	historyStopped func() bool
++
+ 	rec events.Recorder
+ 	cs  *controllerState // nil when controller-managed bead stores are unavailable
+ 	svc *workspacesvc.Manager
+@@ -161,8 +183,16 @@ type CityRuntime struct {
  	poolDeathHandlers map[string]poolDeathInfo
  	suspendedNames    map[string]bool
  
@@ -149,7 +164,7 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..a5774fdfc96ae5de655aa6fbc3bbfd7f
  
  	// storageRoutes is the opened non-work storage binding this process
  	// resolved once at boot, or nil for every city that authors no [storage]
-@@ -537,12 +563,13 @@ func (cr *CityRuntime) run(ctx context.Context) {
+@@ -537,12 +567,13 @@ func (cr *CityRuntime) run(ctx context.Context) {
  	// Open standalone city bead store when controllerState is unavailable.
  	// When controllerState is present, it manages the cached city store.
  	if cr.cs == nil && cityRoot != "" {
@@ -165,7 +180,7 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..a5774fdfc96ae5de655aa6fbc3bbfd7f
  	}
  
  	// Record bead store health metric.
-@@ -668,6 +695,18 @@ func (cr *CityRuntime) run(ctx context.Context) {
+@@ -668,6 +699,20 @@ func (cr *CityRuntime) run(ctx context.Context) {
  	if ctx.Err() != nil {
  		return
  	}
@@ -177,14 +192,16 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..a5774fdfc96ae5de655aa6fbc3bbfd7f
 +	// the dispatchers the lane owns.
 +	ordersLaneCtx, stopOrdersLane := context.WithCancel(ctx)
 +	ordersLaneDone := cr.startOrdersLane(ordersLaneCtx, cityRoot)
++	historyDone := cr.startHistoryWatchdogs(ordersLaneCtx)
 +	defer func() {
 +		stopOrdersLane()
 +		<-ordersLaneDone
++		<-historyDone
 +	}()
  
  	// Recover ready work whose canonical pool route was lost or never written
  	// (gc.run_target set, gc.routed_to empty) before session reconciliation, so a
-@@ -1205,10 +1244,10 @@ func (cr *CityRuntime) tick(
+@@ -1205,10 +1250,10 @@ func (cr *CityRuntime) tick(
  			// #3206 defense-in-depth: a manual reload's reply is already final
  			// here unless soft-reload acceptance will amend it from
  			// post-reconcile state. For every other manual reload, send the
@@ -199,7 +216,7 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..a5774fdfc96ae5de655aa6fbc3bbfd7f
  			// completeManualReload() is idempotent, so soft Applied/NoChange
  			// reloads still reply after applySoftReloadAcceptance. This
  			// condition is the exact negation of the soft-acceptance guard
-@@ -1246,16 +1285,26 @@ func (cr *CityRuntime) tick(
+@@ -1246,16 +1291,26 @@ func (cr *CityRuntime) tick(
  		return
  	}
  
@@ -235,7 +252,7 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..a5774fdfc96ae5de655aa6fbc3bbfd7f
  
  	// Re-route ready work whose canonical pool route was lost or never written
  	// (gc.run_target set, gc.routed_to empty), so the autoscaler — which keys on
-@@ -1512,34 +1561,35 @@ func (cr *CityRuntime) tick(
+@@ -1512,34 +1567,35 @@ func (cr *CityRuntime) tick(
  	tickCompleted = true
  }
  
@@ -293,7 +310,7 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..a5774fdfc96ae5de655aa6fbc3bbfd7f
  	}
  }
  
-@@ -1559,28 +1609,27 @@ func (cr *CityRuntime) replaceOrderDispatcher(next orderDispatcher) {
+@@ -1559,28 +1615,27 @@ func (cr *CityRuntime) replaceOrderDispatcher(next orderDispatcher) {
  	cr.od = next
  }
  
@@ -333,7 +350,7 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..a5774fdfc96ae5de655aa6fbc3bbfd7f
  	if summary != "unchanged" {
  		fmt.Fprintf(cr.stderr, "%s: orders reloaded: %s\n", cr.logPrefix, summary) //nolint:errcheck // best-effort stderr
  	}
-@@ -1633,13 +1682,16 @@ func orderSetChangeSummary(oldOrders, newOrders []orders.Order) string {
+@@ -1633,13 +1688,16 @@ func orderSetChangeSummary(oldOrders, newOrders []orders.Order) string {
  	return strings.Join(parts, "; ")
  }
  
@@ -352,14 +369,14 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..a5774fdfc96ae5de655aa6fbc3bbfd7f
  	defer closeOpened()
  	if len(stores) == 0 {
  		if storeErr != nil && cr.stderr != nil {
-@@ -1686,18 +1738,25 @@ func bulkDeleteMaxAge(_ *config.City) time.Duration {
+@@ -1686,18 +1744,25 @@ func bulkDeleteMaxAge(_ *config.City) time.Duration {
  // runOrderTrackingRetentionWatchdog deletes closed order-tracking beads that
  // are past their TTL (defaulting to 7d) and beyond the retain-10 floor, at
  // most once every orderTrackingRetentionWatchdogInterval. It deletes at most
 -// orderTrackingRetentionWatchdogDeleteBudget beads per invocation.
 -func (cr *CityRuntime) runOrderTrackingRetentionWatchdog(now time.Time) {
-+// orderTrackingRetentionWatchdogDeleteBudget beads per invocation. The orders
-+// lane runs it with its pass's config snapshot, which gives the retention
++// orderTrackingRetentionWatchdogDeleteBudget beads per invocation. The history
++// goroutine runs it with a config snapshot, which gives the retention
 +// policy. The backup check, the sweep scopes and the store handles come from
 +// the config the handles were published with, so that the three agree across
 +// a reload. An API edit publishes that config before the runtime accepts it,
@@ -381,7 +398,7 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..a5774fdfc96ae5de655aa6fbc3bbfd7f
  			if cr.stderr != nil {
  				fmt.Fprintf(cr.stderr, "%s: order-tracking retention watchdog: skipping bulk delete — %s\n", cr.logPrefix, reason) //nolint:errcheck // best-effort stderr
  			}
-@@ -1705,7 +1764,7 @@ func (cr *CityRuntime) runOrderTrackingRetentionWatchdog(now time.Time) {
+@@ -1705,7 +1770,7 @@ func (cr *CityRuntime) runOrderTrackingRetentionWatchdog(now time.Time) {
  		}
  	}
  
@@ -390,22 +407,23 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..a5774fdfc96ae5de655aa6fbc3bbfd7f
  	defer closeOpened()
  	if len(stores) == 0 {
  		if storeErr != nil && cr.stderr != nil {
-@@ -1714,7 +1773,7 @@ func (cr *CityRuntime) runOrderTrackingRetentionWatchdog(now time.Time) {
+@@ -1714,7 +1779,8 @@ func (cr *CityRuntime) runOrderTrackingRetentionWatchdog(now time.Time) {
  		return
  	}
  
 -	policy := orderTrackingRetentionPolicyForConfig(cr.cfg)
 +	policy := orderTrackingRetentionPolicyForConfig(accepted)
++	policy.stopped = cr.historyStopped
  	deleted, sweepErr := sweepClosedOrderTrackingRetentionAcrossStoresBounded(
  		stores, now, policy, nil, orderTrackingRetentionWatchdogDeleteBudget)
  	if err := errors.Join(storeErr, sweepErr); err != nil && cr.stderr != nil {
-@@ -1777,17 +1836,22 @@ func warnIfClosedOrderTrackingBacklogLarge(stores []beads.Store, stderr io.Write
+@@ -1777,17 +1843,22 @@ func warnIfClosedOrderTrackingBacklogLarge(stores []beads.Store, stderr io.Write
  	fmt.Fprintf(stderr, "gc start: %s closed order-tracking beads detected — retention watchdog will prune automatically (7d TTL default; configure: [beads.policies.order_tracking].delete_after_close). For immediate cleanup: gc order sweep-tracking\n", countStr) //nolint:errcheck // best-effort stderr
  }
  
 -func (cr *CityRuntime) runNudgeMailSweepWatchdog(now time.Time) {
 +// runNudgeMailSweepWatchdog closes stale nudge and mail beads, at most once
-+// every nudgeMailSweepWatchdogInterval. The orders lane runs it with its pass's
++// every nudgeMailSweepWatchdogInterval. The history goroutine runs it with a
 +// config snapshot, so it resolves stores from cfg rather than through the
 +// cr.cfg accessors.
 +func (cr *CityRuntime) runNudgeMailSweepWatchdog(cfg *config.City, now time.Time) {
@@ -427,16 +445,18 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..a5774fdfc96ae5de655aa6fbc3bbfd7f
  	if nudgeStore.Store == nil || mailStore.Store == nil {
  		return
  	}
-@@ -1804,7 +1868,7 @@ func (cr *CityRuntime) runNudgeMailSweepWatchdog(now time.Time) {
+@@ -1804,8 +1875,8 @@ func (cr *CityRuntime) runNudgeMailSweepWatchdog(now time.Time) {
  	}
  	statePtr := &nudgeState
  
 -	mailTTL := nudgeMailSweepMailTTLForConfig(cr.cfg, cr.stderr)
+-	result, sweepErr := sweepStaleNudgeMail(nudgeStore, mailStore, statePtr, now, nudgeMailSweepDefaultNudgeTTL, mailTTL, nudgeMailSweepWatchdogCloseBudget)
 +	mailTTL := nudgeMailSweepMailTTLForConfig(cfg, cr.stderr)
- 	result, sweepErr := sweepStaleNudgeMail(nudgeStore, mailStore, statePtr, now, nudgeMailSweepDefaultNudgeTTL, mailTTL, nudgeMailSweepWatchdogCloseBudget)
++	result, sweepErr := sweepStaleNudgeMailUntil(cr.historyStopped, nudgeStore, mailStore, statePtr, now, nudgeMailSweepDefaultNudgeTTL, mailTTL, nudgeMailSweepWatchdogCloseBudget)
  	if sweepErr != nil && cr.stderr != nil {
  		fmt.Fprintf(cr.stderr, "%s: nudge-mail-sweep watchdog: %v\n", cr.logPrefix, sweepErr) //nolint:errcheck // best-effort stderr
-@@ -1815,15 +1879,20 @@ func (cr *CityRuntime) runNudgeMailSweepWatchdog(now time.Time) {
+ 	}
+@@ -1815,15 +1886,20 @@ func (cr *CityRuntime) runNudgeMailSweepWatchdog(now time.Time) {
  	}
  }
  
@@ -461,7 +481,7 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..a5774fdfc96ae5de655aa6fbc3bbfd7f
  		case "rig":
  			store = rigStores[sweepTarget.target.RigName]
  		}
-@@ -1843,7 +1912,7 @@ func (cr *CityRuntime) orderTrackingSweepStores() ([]beads.Store, []orderTrackin
+@@ -1843,7 +1919,7 @@ func (cr *CityRuntime) orderTrackingSweepStores() ([]beads.Store, []orderTrackin
  	// no watchdog able to see it. The binding comes from the routes this process
  	// opened at boot, never a second resolution, so nothing here is closed by
  	// closeOpened — the runtime owns that handle for its whole life.
@@ -470,7 +490,7 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..a5774fdfc96ae5de655aa6fbc3bbfd7f
  	closeOpened := func() {
  		for _, s := range freshlyOpened {
  			_ = closeBeadStoreHandle(s) //nolint:errcheck // best-effort
-@@ -2250,31 +2319,6 @@ func (cr *CityRuntime) reloadConfigTraced(
+@@ -2250,31 +2326,6 @@ func (cr *CityRuntime) reloadConfigTraced(
  
  	cr.wg = newWispGCForConfig(nextCfg)
  
@@ -502,7 +522,7 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..a5774fdfc96ae5de655aa6fbc3bbfd7f
  	cr.serviceStateMu.Lock()
  	cr.cfg = nextCfg
  	cr.sp = nextSp
-@@ -2292,6 +2336,31 @@ func (cr *CityRuntime) reloadConfigTraced(
+@@ -2292,6 +2343,31 @@ func (cr *CityRuntime) reloadConfigTraced(
  	if cr.cs != nil {
  		cr.cs.updateFromRuntime(nextCfg, nextSp, result.Revision)
  	}
@@ -534,7 +554,7 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..a5774fdfc96ae5de655aa6fbc3bbfd7f
  	if cr.svc != nil {
  		if err := cr.svc.Reload(); err != nil {
  			appendWarning(fmt.Sprintf("service reload: %v", err))
-@@ -2301,14 +2370,16 @@ func (cr *CityRuntime) reloadConfigTraced(
+@@ -2301,14 +2377,16 @@ func (cr *CityRuntime) reloadConfigTraced(
  	if cr.cs == nil {
  		// Refresh standalone city store for auto-suspend.
  		// Also recovers from nil → non-nil when bd becomes available after startup.
@@ -554,7 +574,7 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..a5774fdfc96ae5de655aa6fbc3bbfd7f
  	}
  
  	// Rebuild convergence scopes against the reloaded config so rigs added,
-@@ -3552,6 +3623,8 @@ func (cr *CityRuntime) controlDispatcherTick(ctx context.Context) {
+@@ -3552,6 +3630,8 @@ func (cr *CityRuntime) controlDispatcherTick(ctx context.Context) {
  }
  
  func (cr *CityRuntime) ensureManagedDoltPublishedForTick() {
@@ -563,7 +583,7 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..a5774fdfc96ae5de655aa6fbc3bbfd7f
  	healthFn := cr.managedDoltHealth
  	if healthFn == nil {
  		healthFn = healthBeadsProvider
-@@ -3629,6 +3702,8 @@ func (cr *CityRuntime) cityBeadStore() beads.Store {
+@@ -3629,6 +3709,8 @@ func (cr *CityRuntime) cityBeadStore() beads.Store {
  	if cr.cs != nil {
  		return cr.cs.CityBeadStore()
  	}
@@ -572,7 +592,7 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..a5774fdfc96ae5de655aa6fbc3bbfd7f
  	return cr.standaloneCityStore
  }
  
-@@ -3638,9 +3713,47 @@ func (cr *CityRuntime) rigBeadStores() map[string]beads.Store {
+@@ -3638,9 +3720,47 @@ func (cr *CityRuntime) rigBeadStores() map[string]beads.Store {
  		delete(stores, cr.cityName)
  		return stores
  	}
@@ -620,7 +640,7 @@ index f89b7e2fe7ef504dd043edb6b465a7c03693874c..a5774fdfc96ae5de655aa6fbc3bbfd7f
  func (cr *CityRuntime) loadSessionBeadSnapshot() *sessionBeadSnapshot {
  	sessionBeads, _ := cr.loadSessionBeadSnapshotWithPartial()
  	return sessionBeads
-@@ -4187,14 +4300,24 @@ func (cr *CityRuntime) shutdown() {
+@@ -4187,14 +4307,24 @@ func (cr *CityRuntime) shutdown() {
  		if cr.forceStopRequested() {
  			gracefulTimeout = 0
  		}
@@ -1085,6 +1105,51 @@ index 915186b4f7ebc04514774ac6d76b14f591c92f49..ea4dc3c32224b31624431281aaac1619
  	default:
  	}
  	if !strings.Contains(stderr.String(), "FS pressure high") {
+diff --git a/cmd/gc/nudge_mail_sweep.go b/cmd/gc/nudge_mail_sweep.go
+index cbcf9971aeaf0fa700ce5ac5693b8733f14d270a..28739a1e87621a149090dfeef8c0ef066821a084 100644
+--- a/cmd/gc/nudge_mail_sweep.go
++++ b/cmd/gc/nudge_mail_sweep.go
+@@ -101,6 +101,13 @@ func nudgeMailSweepMailTTLForCity(cityPath string, fallback time.Duration, stder
+ // Both wrap the same underlying work store until either class relocates, so
+ // behavior is unchanged today.
+ func sweepStaleNudgeMail(nudgeStore beads.NudgesStore, mailStore beads.MailStore, nudgeState *nudgequeue.State, now time.Time, nudgeTTL, mailTTL time.Duration, limit int) (nudgeMailSweepResult, error) {
++	return sweepStaleNudgeMailUntil(nil, nudgeStore, mailStore, nudgeState, now, nudgeTTL, mailTTL, limit)
++}
++
++// sweepStaleNudgeMailUntil is sweepStaleNudgeMail that closes nothing more once
++// stopped reports true. A nil stopped never does.
++func sweepStaleNudgeMailUntil(stopped func() bool, nudgeStore beads.NudgesStore, mailStore beads.MailStore, nudgeState *nudgequeue.State, now time.Time, nudgeTTL, mailTTL time.Duration, limit int) (nudgeMailSweepResult, error) {
++	halted := func() bool { return stopped != nil && stopped() }
+ 	var result nudgeMailSweepResult
+ 	var beadErrs []error
+ 
+@@ -117,7 +124,7 @@ func sweepStaleNudgeMail(nudgeStore beads.NudgesStore, mailStore beads.MailStore
+ 	}
+ 
+ 	for _, shadow := range nudgeShadows {
+-		if limit > 0 && result.NudgeClosed+result.MailClosed >= limit {
++		if halted() || (limit > 0 && result.NudgeClosed+result.MailClosed >= limit) {
+ 			break
+ 		}
+ 		if !shadow.Open {
+@@ -135,7 +142,7 @@ func sweepStaleNudgeMail(nudgeStore beads.NudgesStore, mailStore beads.MailStore
+ 	// budget is passed in. mailBudget is the remaining share of the combined
+ 	// limit, so a fatal listing failure early-returns (discarding accumulated
+ 	// per-bead errors) exactly as the inline loop did.
+-	if mailTTL > 0 {
++	if mailTTL > 0 && !halted() {
+ 		mailCutoff := now.Add(-mailTTL)
+ 		remaining := limit - result.NudgeClosed - result.MailClosed
+ 		if limit == 0 || remaining > 0 {
+@@ -143,7 +150,7 @@ func sweepStaleNudgeMail(nudgeStore beads.NudgesStore, mailStore beads.MailStore
+ 			if limit == 0 {
+ 				mailBudget = 0
+ 			}
+-			mailClosed, mailCloseErrs, mailListErr := beadmail.SweepReadMessagesBefore(mailStore, mailCutoff, mailBudget, nudgeMailSweepMailCloseReason)
++			mailClosed, mailCloseErrs, mailListErr := beadmail.SweepReadMessagesBeforeUntil(stopped, mailStore, mailCutoff, mailBudget, nudgeMailSweepMailCloseReason)
+ 			if mailListErr != nil {
+ 				return result, fmt.Errorf("nudge-mail-sweep: listing read mail beads: %w", mailListErr)
+ 			}
 diff --git a/cmd/gc/nudge_mail_sweep_test.go b/cmd/gc/nudge_mail_sweep_test.go
 index 4decadd6dd9f5709cffb7f491d96b772ec937c30..0f92d02c1a47cf922670e8b964dec4a5553dcaa9 100644
 --- a/cmd/gc/nudge_mail_sweep_test.go
@@ -1117,7 +1182,7 @@ index 4decadd6dd9f5709cffb7f491d96b772ec937c30..0f92d02c1a47cf922670e8b964dec4a5
  	gotNudge, err := store.Get("nudge-stale")
  	if err != nil {
 diff --git a/cmd/gc/order_dispatch.go b/cmd/gc/order_dispatch.go
-index ad7cc946ce907b65b75f1ee8deccc3e8acc00a0a..ac9e56b62393af29bdc402de7f87cf4adccbf929 100644
+index ad7cc946ce907b65b75f1ee8deccc3e8acc00a0a..ea3e586f680437499355b8da44f594e2bcc21603 100644
 --- a/cmd/gc/order_dispatch.go
 +++ b/cmd/gc/order_dispatch.go
 @@ -293,9 +293,10 @@ type orderSetSnapshot struct {
@@ -1143,6 +1208,46 @@ index ad7cc946ce907b65b75f1ee8deccc3e8acc00a0a..ac9e56b62393af29bdc402de7f87cf4a
  func (m *memoryOrderDispatcher) addInflight() {
  	m.inflightMu.Lock()
  	m.inflightN++
+@@ -3012,6 +3013,12 @@ type orderTrackingRetentionSweepResult struct {
+ type orderTrackingRetentionPolicy struct {
+ 	deleteAfterClose time.Duration
+ 	retainLast       int
++	// stopped, when set and true, ends a bounded prune between beads.
++	stopped func() bool
++}
++
++func (p orderTrackingRetentionPolicy) halted() bool {
++	return p.stopped != nil && p.stopped()
+ }
+ 
+ func orderTrackingRetentionPolicyForConfig(cfg *config.City) orderTrackingRetentionPolicy {
+@@ -3267,7 +3274,7 @@ func sweepClosedOrderTrackingRetentionAcrossStoresBounded(stores []beads.Store,
+ 			continue
+ 		}
+ 		remaining := limit - deleted
+-		if remaining <= 0 {
++		if remaining <= 0 || policy.halted() {
+ 			break
+ 		}
+ 		// Enforce the global budget by passing the remaining allowance to the
+@@ -3377,7 +3384,7 @@ func sweepClosedOrderTrackingRetentionBounded(store beads.Store, now time.Time,
+ 	var retained []string
+ 	var deleteErr error
+ 	for _, runs := range byOrder {
+-		if deleted >= limit {
++		if deleted >= limit || policy.halted() {
+ 			break
+ 		}
+ 		sort.Slice(runs, func(i, j int) bool {
+@@ -3392,7 +3399,7 @@ func sweepClosedOrderTrackingRetentionBounded(store beads.Store, now time.Time,
+ 			continue
+ 		}
+ 		for _, run := range runs[policy.retainLast:] {
+-			if deleted >= limit {
++			if deleted >= limit || policy.halted() {
+ 				break
+ 			}
+ 			if !orderTrackingClosedReferenceTime(run).Before(cutoff) {
 diff --git a/cmd/gc/order_dispatch_orders_store_test.go b/cmd/gc/order_dispatch_orders_store_test.go
 index 21b789943412d59d32447ce1e58263bd71d598c2..8f79e9c1f975445743fdf2e77e02708ded33ad85 100644
 --- a/cmd/gc/order_dispatch_orders_store_test.go
@@ -1173,10 +1278,10 @@ index 21b789943412d59d32447ce1e58263bd71d598c2..8f79e9c1f975445743fdf2e77e02708d
  		t.Fatalf("resolving the watchdog sweep stores: %v", err)
 diff --git a/cmd/gc/orders_lane.go b/cmd/gc/orders_lane.go
 new file mode 100644
-index 0000000000000000000000000000000000000000..f6ff7ebb0222427f9f3011c0f004c6121aa7f415
+index 0000000000000000000000000000000000000000..a388bb71ad774503a41f3cf98a6b933c297ac2ce
 --- /dev/null
 +++ b/cmd/gc/orders_lane.go
-@@ -0,0 +1,489 @@
+@@ -0,0 +1,529 @@
 +package main
 +
 +import (
@@ -1203,7 +1308,7 @@ index 0000000000000000000000000000000000000000..f6ff7ebb0222427f9f3011c0f004c612
 +// What the lane owns, and why it can:
 +//
 +//   - The live dispatcher (cr.od), the retired dispatchers awaiting drain, and
-+//     the dispatch-side watchdog clocks are held under passMu. A pass holds it
++//     the stale-tracking sweep's clock are held under passMu. A pass holds it
 +//     for its whole length; nothing else dispatches.
 +//   - The order-set bookkeeping (cr.orderSet, cr.orderSetSignature,
 +//     cr.orderRescanLast) and a staged replacement dispatcher are held under
@@ -1221,7 +1326,7 @@ index 0000000000000000000000000000000000000000..f6ff7ebb0222427f9f3011c0f004c612
 +// A reload publishes its config and then, when it stages a dispatcher, bumps
 +// the order-set generation under setMu. Each pass reads the generation and the
 +// one config snapshot everything in the pass reads — the trace, the periodic
-+// rescan and the watchdogs — as a pair under setMu (orderPassConfig), so no
++// rescan and the stale-tracking sweep — as a pair under setMu (orderPassConfig), so no
 +// stage lands between them, and the rescan stages its result only if the
 +// generation is unchanged. A rescan whose pair predates a stage is therefore
 +// discarded, and one whose pair follows it reads the reloaded config. Without
@@ -1446,7 +1551,7 @@ index 0000000000000000000000000000000000000000..f6ff7ebb0222427f9f3011c0f004c612
 +	}
 +
 +	phaseStart = time.Now()
-+	cr.dispatchOrdersLocked(ctx, cityRoot, generation, cfg, true)
++	cr.dispatchOrdersLocked(ctx, cityRoot, generation, cfg)
 +	lane.notePass(time.Now(), reason)
 +	if trace != nil {
 +		trace.RecordControllerOperation(TraceSiteOrderDispatch, TraceReasonRetained, TraceOutcomeComplete,
@@ -1523,22 +1628,20 @@ index 0000000000000000000000000000000000000000..f6ff7ebb0222427f9f3011c0f004c612
 +
 +// dispatchOrders runs one dispatch outside the lane goroutine — the startup
 +// pass, which must precede the cold-start session reconcile (MAINT-008). It
-+// takes the same lock a lane pass does. It leaves the two history watchdogs to
-+// the lane: they delete and close beads one at a time, so a backlog would hold
-+// the first session reconcile for minutes.
++// takes the same lock a lane pass does.
 +func (cr *CityRuntime) dispatchOrders(ctx context.Context, cityRoot string) {
 +	lane := cr.ordersLaneOf()
 +	lane.passMu.Lock()
 +	defer lane.passMu.Unlock()
 +	generation, cfg := cr.orderPassConfig()
-+	cr.dispatchOrdersLocked(ctx, cityRoot, generation, cfg, false)
++	cr.dispatchOrdersLocked(ctx, cityRoot, generation, cfg)
 +}
 +
 +// dispatchOrdersLocked is the dispatch body. passMu must be held; generation
-+// and cfg come from orderPassConfig. pruneHistory runs the retention and
-+// nudge-mail watchdogs; the stale-tracking sweep always runs, since an order
-+// whose tracking bead was left open does not fire until it is closed.
-+func (cr *CityRuntime) dispatchOrdersLocked(ctx context.Context, cityRoot string, generation uint64, cfg *config.City, pruneHistory bool) {
++// and cfg come from orderPassConfig. The stale-tracking sweep runs ahead of
++// dispatch, since an order whose tracking bead was left open does not fire
++// until it is closed.
++func (cr *CityRuntime) dispatchOrdersLocked(ctx context.Context, cityRoot string, generation uint64, cfg *config.City) {
 +	if ctx.Err() != nil {
 +		return
 +	}
@@ -1553,13 +1656,55 @@ index 0000000000000000000000000000000000000000..f6ff7ebb0222427f9f3011c0f004c612
 +	// against the outgoing dispatcher.
 +	cr.installPendingOrderDispatcherLocked(ctx)
 +	cr.runOrderTrackingSweepWatchdog(cfg, now)
-+	if pruneHistory {
-+		cr.runOrderTrackingRetentionWatchdog(cfg, now)
-+		cr.runNudgeMailSweepWatchdog(cfg, now)
-+	}
 +	if cr.od != nil {
 +		cr.od.dispatch(ctx, cityRoot, now)
 +	}
++}
++
++// startHistoryWatchdogs runs the two watchdogs that clear history, order
++// tracking retention and the nudge-mail sweep, on a goroutine of their own, and
++// returns a channel closed when it exits. They delete and close one bead at a
++// time, so a backlog takes minutes, which neither order dispatch nor startup can
++// wait for. It looks at once and then every patrol interval; each watchdog keeps
++// its own clock. Once ctx is canceled they stop between beads.
++func (cr *CityRuntime) startHistoryWatchdogs(ctx context.Context) <-chan struct{} {
++	interval := cr.serviceConfigSnapshot().Daemon.PatrolIntervalDuration()
++	cr.historyStopped = func() bool { return ctx.Err() != nil }
++	done := make(chan struct{})
++	go func() {
++		defer close(done)
++		ticker := time.NewTicker(interval)
++		defer ticker.Stop()
++		skips := 0
++		for {
++			// Housekeeping waits out FS pressure, but not for ever.
++			if status, ok := currentFSPressureStatus(cr.stderr); ok && status.High && skips < maxConsecutiveFSPressureSkips {
++				skips++
++			} else {
++				skips = 0
++				cr.safeTick(func() { cr.runHistoryWatchdogs(ctx) }, "history-watchdogs")
++			}
++			select {
++			case <-ctx.Done():
++				return
++			case <-ticker.C:
++			}
++		}
++	}()
++	return done
++}
++
++// runHistoryWatchdogs is one look at both history watchdogs. Only the goroutine
++// startHistoryWatchdogs starts calls it, so their clocks need no lock.
++func (cr *CityRuntime) runHistoryWatchdogs(ctx context.Context) {
++	if ctx.Err() != nil {
++		return
++	}
++	cr.runOrderTrackingRetentionWatchdog(cr.serviceConfigSnapshot(), time.Now())
++	if ctx.Err() != nil {
++		return
++	}
++	cr.runNudgeMailSweepWatchdog(cr.serviceConfigSnapshot(), time.Now())
 +}
 +
 +// stageOrderDispatcher is the reload-side stage: it records next as the
@@ -1993,16 +2138,17 @@ index 0000000000000000000000000000000000000000..c553a34d3e5eeac182ae13a70ac7ff9e
 +}
 diff --git a/cmd/gc/orders_lane_test.go b/cmd/gc/orders_lane_test.go
 new file mode 100644
-index 0000000000000000000000000000000000000000..eb1376f0a369d07785951e36d741b2549a5b4026
+index 0000000000000000000000000000000000000000..ac3f4e8756fa53de691edab00de6b3ffa79b8096
 --- /dev/null
 +++ b/cmd/gc/orders_lane_test.go
-@@ -0,0 +1,717 @@
+@@ -0,0 +1,828 @@
 +package main
 +
 +import (
 +	"context"
 +	"fmt"
 +	"io"
++	"os"
 +	"path/filepath"
 +	"strings"
 +	"sync"
@@ -2064,35 +2210,145 @@ index 0000000000000000000000000000000000000000..eb1376f0a369d07785951e36d741b254
 +	awaitClose(t, runDone, "run() returning after startup gave up (the orders lane must not keep it waiting)")
 +}
 +
-+// The startup pass runs ahead of the first session reconcile, so it must not
-+// wait for the watchdogs that delete history one bead at a time. It still runs
-+// the stale-tracking sweep, which unblocks orders, and the lane's first pass
-+// runs the two it left out.
-+func TestOrdersLaneTakesTheHistoryWatchdogsFromStartup(t *testing.T) {
++// The watchdogs that delete history one bead at a time have a goroutine of
++// their own: it looks as soon as the city starts, without waiting out a patrol
++// interval, and while it is held neither startup nor a lane pass waits for it.
++func TestHistoryWatchdogsHoldNeitherStartupNorDispatch(t *testing.T) {
 +	t.Setenv(fsPressureThresholdEnv, "100")
-+	od := &recordingOrderDispatcher{}
-+	cr := ordersLaneTestRuntime(t, od, "1h", io.Discard)
++	cityPath := t.TempDir()
++	tomlPath := filepath.Join(cityPath, "city.toml")
++	writeCityRuntimeConfig(t, tomlPath, "fake")
++	backupDir := filepath.Join(cityPath, ".beads", "backup")
++	if err := os.MkdirAll(backupDir, 0o755); err != nil {
++		t.Fatal(err)
++	}
++	stateJSON := fmt.Sprintf(`{"timestamp":%q}`, time.Now().Format(time.RFC3339))
++	if err := os.WriteFile(filepath.Join(backupDir, "backup_state.json"), []byte(stateJSON), 0o644); err != nil {
++		t.Fatal(err)
++	}
++	cfg, err := config.Load(osFS{}, tomlPath)
++	if err != nil {
++		t.Fatalf("load config: %v", err)
++	}
++	// Within this test only a wake can start a lane pass.
++	cfg.Daemon.PatrolInterval = "1h"
++	sp := runtime.NewFake()
++	release := make(chan struct{})
++	var releaseOnce sync.Once
++	releaseAll := func() { releaseOnce.Do(func() { close(release) }) }
++	cr, runtimeErr := newCityRuntime(CityRuntimeParams{
++		CityPath: cityPath,
++		CityName: "test-city",
++		TomlPath: tomlPath,
++		Cfg:      cfg,
++		SP:       sp,
++		BuildFn: func(*config.City, runtime.Provider, beads.Store) DesiredStateResult {
++			<-release
++			return DesiredStateResult{State: map[string]TemplateParams{}}
++		},
++		Dops:   newDrainOps(sp),
++		Rec:    events.Discard,
++		Stdout: io.Discard,
++		Stderr: io.Discard,
++	})
++	if runtimeErr != nil {
++		t.Fatalf("building the city runtime: %v", runtimeErr)
++	}
++	dispatched := make(chan struct{}, 8)
++	cr.od = &recordingOrderDispatcher{onDispatch: func(context.Context, string, time.Time) {
++		select {
++		case dispatched <- struct{}{}:
++		default:
++		}
++	}}
++	store := &heldHistoryStore{Store: beads.NewMemStore(), entered: make(chan struct{}, 1), release: release}
++	cs := newControllerState(context.Background(), cfg, sp, events.NewFake(), "test-city", cityPath)
++	cs.cityBeadStore = store
++	cr.setControllerState(cs)
 +
-+	cr.dispatchOrders(context.Background(), cr.cityPath)
++	ctx, cancel := context.WithCancel(context.Background())
++	runDone := make(chan struct{})
++	go func() {
++		defer close(runDone)
++		cr.run(ctx)
++	}()
++	t.Cleanup(func() {
++		releaseAll()
++		cancel()
++		awaitClose(t, runDone, "run() returning after cancellation")
++	})
 +
-+	if cr.orderSweepWatchdogLast.IsZero() {
-+		t.Fatal("startup dispatch did not run the stale-tracking sweep watchdog")
++	await := func(ch <-chan struct{}, what string) {
++		t.Helper()
++		select {
++		case <-ch:
++		case <-time.After(hangBudget):
++			t.Fatalf("%s did not happen within the hang budget (%s)", what, hangBudget)
++		}
 +	}
-+	if !cr.orderTrackingRetentionWatchdogLast.IsZero() {
-+		t.Fatal("startup dispatch ran the order-tracking retention watchdog")
-+	}
-+	if !cr.nudgeMailSweepWatchdogLast.IsZero() {
-+		t.Fatal("startup dispatch ran the nudge-mail sweep watchdog")
-+	}
++	await(dispatched, "the startup dispatch")
++	await(store.entered, "the retention listing")
++	cr.ordersLaneOf().wake()
++	await(dispatched, "a lane dispatch while the retention listing is held")
++}
 +
-+	cr.runOrdersLanePass(context.Background(), cr.cityPath, ordersLaneReasonCadence)
++// heldHistoryStore holds the retention watchdog's listing of closed tracking
++// beads, the one with no limit, until release is closed.
++type heldHistoryStore struct {
++	beads.Store
++	entered chan struct{}
++	release chan struct{}
++}
 +
-+	if cr.orderTrackingRetentionWatchdogLast.IsZero() {
-+		t.Fatal("lane pass did not run the order-tracking retention watchdog")
++func (s *heldHistoryStore) List(query beads.ListQuery) ([]beads.Bead, error) {
++	if query.Status == "closed" && query.Label == labelOrderTracking && query.Limit == 0 {
++		select {
++		case s.entered <- struct{}{}:
++		default:
++		}
++		<-s.release
 +	}
-+	if cr.nudgeMailSweepWatchdogLast.IsZero() {
-+		t.Fatal("lane pass did not run the nudge-mail sweep watchdog")
++	return s.Store.List(query)
++}
++
++// A prune of a backlog takes minutes. Shutdown ends it after the bead in hand.
++func TestHistoryWatchdogsStopBetweenBeadsAtShutdown(t *testing.T) {
++	t.Setenv(fsPressureThresholdEnv, "100")
++	cr, inner, _ := seedRetentionWatchdogCity(t, time.Now(), time.Hour)
++	store := &heldDeleteStore{Store: inner, entered: make(chan struct{}, 1), release: make(chan struct{})}
++	cr.standaloneCityStore = store
++
++	ctx, cancel := context.WithCancel(context.Background())
++	done := cr.startHistoryWatchdogs(ctx)
++	select {
++	case <-store.entered:
++	case <-time.After(hangBudget):
++		t.Fatalf("no delete within the hang budget (%s)", hangBudget)
 +	}
++	cancel()
++	close(store.release)
++	awaitClose(t, done, "the history watchdogs returning after cancellation")
++
++	if got := store.deletes.Load(); got != 1 {
++		t.Fatalf("deletes = %d, want 1: the one in hand when shutdown began", got)
++	}
++}
++
++type heldDeleteStore struct {
++	beads.Store
++	entered chan struct{}
++	release chan struct{}
++	deletes atomic.Int64
++}
++
++func (s *heldDeleteStore) Delete(id string) error {
++	s.deletes.Add(1)
++	select {
++	case s.entered <- struct{}{}:
++	default:
++	}
++	<-s.release
++	return s.Store.Delete(id)
 +}
 +
 +// Order dispatch must keep running through a long cold-start reconcile, not
@@ -2796,5 +3052,65 @@ index 950e13da05f946030152e025b62fd0a369cdec62..2258a4b04631d1a5dc4333b2f9562821
 +	}
 +	if cr.cityBeadStore() == nil {
 +		t.Fatal("the reload did not open the standalone city store")
++	}
++}
+diff --git a/internal/mail/beadmail/beadmail.go b/internal/mail/beadmail/beadmail.go
+index bee3325e63b18fe74bd679cf7c60e6d29fa41068..6e2ef4f3ac98f69a697f76bbb79a470aa95e01fe 100644
+--- a/internal/mail/beadmail/beadmail.go
++++ b/internal/mail/beadmail/beadmail.go
+@@ -993,12 +993,18 @@ const RetentionSweepCloseReason = "mail gc-swept: read mail bead past gc retenti
+ // swept), while closeErrs holds the per-bead metadata/close failures that do not
+ // abort the sweep. Returns the number of beads closed.
+ func SweepReadMessagesBefore(store beads.MailStore, cutoff time.Time, limit int, closeReason string) (closed int, closeErrs []error, listErr error) {
++	return SweepReadMessagesBeforeUntil(nil, store, cutoff, limit, closeReason)
++}
++
++// SweepReadMessagesBeforeUntil is SweepReadMessagesBefore that closes nothing
++// more once stopped reports true. A nil stopped never does.
++func SweepReadMessagesBeforeUntil(stopped func() bool, store beads.MailStore, cutoff time.Time, limit int, closeReason string) (closed int, closeErrs []error, listErr error) {
+ 	candidates, err := readMessagesBefore(store.Store, cutoff, limit)
+ 	if err != nil {
+ 		return 0, nil, err
+ 	}
+ 	for _, b := range candidates {
+-		if limit > 0 && closed >= limit {
++		if (stopped != nil && stopped()) || (limit > 0 && closed >= limit) {
+ 			break
+ 		}
+ 		if b.Status != "open" {
+diff --git a/internal/mail/beadmail/beadmail_sweep_stop_test.go b/internal/mail/beadmail/beadmail_sweep_stop_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..7c270e04720d08f215cf1a904ab55d3bfb2a380e
+--- /dev/null
++++ b/internal/mail/beadmail/beadmail_sweep_stop_test.go
+@@ -0,0 +1,30 @@
++package beadmail
++
++import (
++	"testing"
++	"time"
++
++	"github.com/gastownhall/gascity/internal/beads"
++)
++
++// TestSweepReadMessagesBeforeUntilStops: once stopped, no further message is
++// closed.
++func TestSweepReadMessagesBeforeUntilStops(t *testing.T) {
++	store := beads.NewMemStore()
++	for range 3 {
++		if _, err := store.Create(beads.Bead{Title: "m", Type: "message", Labels: []string{"read"}}); err != nil {
++			t.Fatal(err)
++		}
++	}
++	mailStore := beads.MailStore{Store: store}
++	cutoff := time.Now().Add(time.Hour)
++	all, err := CountReadMessagesBefore(mailStore, cutoff, 0)
++	if err != nil || all != 3 {
++		t.Fatalf("seeded %d read message(s) (%v), want 3", all, err)
++	}
++	asked := 0
++	closed, closeErrs, listErr := SweepReadMessagesBeforeUntil(func() bool { asked++; return asked > 1 }, mailStore, cutoff, 0, "swept by a test that stops it")
++	if listErr != nil || len(closeErrs) != 0 || closed != 1 {
++		t.Fatalf("closed = %d, errors %v %v, want 1 closed and no errors", closed, closeErrs, listErr)
 +	}
 +}

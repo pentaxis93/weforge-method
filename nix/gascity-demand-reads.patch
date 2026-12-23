@@ -156,10 +156,10 @@ index a888cbc971ae551f9d21995287bf102e3a1d76e0..41253e857ca0611fe1d07e1f45289ea8
  	return e.rows, e.err
  }
 diff --git a/cmd/gc/city_runtime.go b/cmd/gc/city_runtime.go
-index a5774fdfc96ae5de655aa6fbc3bbfd7f529552b0..9929da6e6c616e08efab02b56285eff95a17d7cb 100644
+index d1047ef2f44a90e757344edfeb7d5a4bb439b394..e543b9fd29d7aafc56e0cd3731d962bf71b121e5 100644
 --- a/cmd/gc/city_runtime.go
 +++ b/cmd/gc/city_runtime.go
-@@ -3860,6 +3860,9 @@ func (cr *CityRuntime) loadDemandSnapshot(
+@@ -3867,6 +3867,9 @@ func (cr *CityRuntime) loadDemandSnapshot(
  	trigger string,
  	configChanged bool,
  ) runtimeDemandSnapshot {
@@ -169,7 +169,7 @@ index a5774fdfc96ae5de655aa6fbc3bbfd7f529552b0..9929da6e6c616e08efab02b56285eff9
  	sessionFingerprint := sessionBeadSnapshotFingerprint(sessionBeads)
  	readyDemandFingerprint := ""
  	refresh := cr.shouldRefreshDemandSnapshot(trigger, configChanged, sessionFingerprint)
-@@ -4004,31 +4007,50 @@ func (cr *CityRuntime) readyDemandSnapshotFingerprint() string {
+@@ -4011,31 +4014,50 @@ func (cr *CityRuntime) readyDemandSnapshotFingerprint() string {
  		_, _ = io.WriteString(h, err.Error())
  		return fmt.Sprintf("%x", h.Sum64())
  	}

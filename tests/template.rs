@@ -156,6 +156,23 @@ fn every_import_is_a_path_with_no_version() {
 }
 
 #[test]
+fn the_template_s_pack_toml_says_where_an_owner_s_pack_is_imported() {
+    for provider in PROVIDERS {
+        let text = &copy(provider)["pack.toml"];
+        // A comment after the factory's last import names the README, where an
+        // owner reads how a pack of their own is imported.
+        let (_, after) = text.rsplit_once("\nsource = ").expect("an import");
+        assert!(
+            after
+                .lines()
+                .skip(1)
+                .any(|line| line.starts_with('#') && line.contains("README")),
+            "{provider}: {after}"
+        );
+    }
+}
+
+#[test]
 fn the_gitignore_names_the_link_the_lock_and_the_projections_and_not_the_settings_file() {
     let text = &copy("claude")[".gitignore"];
     let lines: Vec<&str> = text.lines().collect();

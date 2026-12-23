@@ -1407,6 +1407,17 @@ fn a_rig_an_override_an_owner_s_import_and_a_second_provider_s_rows_are_never_na
 }
 
 #[test]
+fn an_owner_s_import_is_never_named_by_factory_remainder() {
+    for provider in template::PROVIDERS {
+        let city = FactoryCity::new(provider);
+        let source = city.h.root.path().join("my-pack").display().to_string();
+        city.set("pack.toml", &["imports", "own-pack", "source"], source);
+        let (code, printed) = city.check("factory-remainder");
+        assert_eq!(code, 0, "{provider}: {printed}");
+    }
+}
+
+#[test]
 fn the_codex_copy_is_read_for_a_codex_city() {
     let city = FactoryCity::new("codex");
     let (code, printed) = city.check("factory-remainder");

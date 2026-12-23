@@ -1,5 +1,4 @@
-# The city's own pack. A pack of your own, such as one that carries the
-# Mayor's charter, is imported here beside these, by its path.
+# The city's own pack.
 [pack]
 name = "city"
 schema = 2
@@ -16,3 +15,6 @@ source = "./factory/packs/superpowers"
 source = "./factory/packs/weforge-method"
 [imports.weforge-superpowers]
 source = "./factory/packs/weforge-superpowers"
+
+# A person's own pack is imported here, by an absolute path, under a binding
+# of the owner's: see "A person's own pack" in the factory's README.

@@ -257,6 +257,10 @@
             ${packs} ${city.template} ${city.defaults} "$test_root/work"
           touch "$out"
         '';
+        own-pack = import ./nix/checks/own-pack.nix {
+          inherit pkgs tools package packs;
+          inherit (city) template defaults;
+        };
         pins = pkgs.runCommand "weforge-pins" { } ''
           pins_tmp="$TMPDIR"
           export HOME="$pins_tmp/home"

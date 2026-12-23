@@ -5,7 +5,9 @@ spec the liaison approved on 2026-12-19 and filed at ed1c17fe, which replaces
 the earlier spec and the plan written from it. Reviewed by a model of another
 family than its author's, a critique by Codex, and revised by its triage (The
 review's round). Parts 1 and 3 pass `gc weforge-method derive --dry-run`
-against the spec. Slug: `design-desk`. Home: weforge-method, the WeForge pack.
+against the spec. Amended on 2026-12-23, on the Mayor's word, to agree with
+derivation-desk, which lands with Part 1. Slug: `design-desk`. Home:
+weforge-method, the WeForge pack.
 
 > **For agentic workers:** Parts 1 and 3 are rig parts built by the
 > dispatched path (`superpowers-build-from-convoy` over one convoy each,
@@ -121,10 +123,9 @@ Inputs the spec implies that no single task's tests exercise by themselves.
 4. **The operator can reach the hand.** Remote Control is Claude's. Check
    that nothing in the plan starts a design's hand the operator could not open
    by its name (Decisions, "The hand").
-5. **The derivation skill.** Parts 1 and 5 of `weforge-method.derivation`
-   still give the old flow until derivation-desk lands. Check that the new
-   skill defers to it for the method and says only who does what, so the two
-   agree once derivation-desk lands.
+5. **The derivation skill.** derivation-desk lands with Part 1. Check that
+   the two agree: the new skill defers to `weforge-method.derivation` for the
+   method and says only who does what.
 
 ## Decisions this plan makes
 
@@ -174,9 +175,11 @@ A waiting hand is restarted by `gc weforge-method hand <rig> <slug>
 `Works: alone`, and the prompt's step 3 finds the bead where the hook does
 not.
 
-A design that needs private source sends none of it to the Gemini app (the
-spec's scope and public-only boundary): the hand derives it in the city by
-the derivation skill's method, reading the live checkouts, and the packet
+A design whose designer needs material that may not go outside the host sends
+none of it to the Gemini app (the spec's scope and public-only boundary): it
+takes the in-city route, on which the hand derives it in the city by the
+derivation skill's method, reading the live checkouts, and cuts no packet. It
+is not a pinch: the operator's questions still go to the operator. The packet
 skill's `--allow-private` is never used for a change design's packet.
 
 ### The wait
@@ -249,6 +252,9 @@ naming the hand's Remote Control name and the bead's note, and carrying no
 spec or review). The liaison's prompt (Task 1.5) takes it as an item and
 brings it at the operator's next exchange, never by an alert the operator did
 not ask for and never through escalate.
+
+The bead's note and the pointer mail hold only what public text may; where
+the question cannot be put so, the hand stops and asks the Mayor.
 
 Every transition back to the hand is a mail with `--notify` that opens its
 turn, and the hand acts on it as the spec's Design 4 and 6 say:
@@ -462,14 +468,8 @@ its design", says how that hand does its work. It defers to
 review's brief and checks, how a finding is checked), to
 `weforge-method.packet` for the packet's cut and audit, and to
 `weforge-method.harnesses` for each harness's read-only form and run record,
-and says only what is the hand's. Where the derivation skill, until
-derivation-desk lands, says otherwise on three points, the skill says that it
-governs a design's brainstorm hand and names them: the route (the app by
-default, even where every open question is a how; the pinch on the Mayor's
-call alone), who prepares and triages (the hand; the liaison approves), and
-the triage (every change written into the spec's body, with no section that
-governs it). Its sections render the spec's Design 2 to 7 and this plan's
-Decisions as instructions:
+and says only what is the hand's. Its sections render the spec's Design 2 to
+7 and this plan's Decisions as instructions:
 
 1. **The hand and its charge.** The hand is the design's desk for its whole
    brainstorm; `Works: alone`; the operator may enter in Remote Control, and
@@ -477,9 +477,10 @@ Decisions as instructions:
    a home no rig holds, the home's worktree under the scratch (Decisions,
    "The hand").
 2. **Readiness and the route.** The readiness test; the public-source gate
-   before any packet is cut: a design that needs private source is derived by
-   the hand in the city from the live checkouts, by the derivation skill's
-   method, and nothing of it goes to the app; otherwise the app route by
+   before any packet is cut: a design whose designer needs material that may
+   not go outside the host takes the in-city route, derived by the hand from
+   the live checkouts, by the derivation skill's method, with no packet cut
+   and nothing of it sent to the app; otherwise the app route by
    default; the pinch only on the Mayor's call, run as "The review's run"
    with `agy` on Neon, its answers labeled answered from silence.
 3. **The packet.** The brief to `<scratch>/<slug>/`; the cut by
@@ -495,13 +496,19 @@ Decisions as instructions:
    names it; the commit, in the home (section 1).
 5. **The waits.** This plan's Decisions "The wait", whole, and that a waiting
    hand's session is suspended, never closed (claim 2).
-6. **The review.** The reviewer's provider by family (Design, 5); the Mayor
+6. **The review.** The review's brief, with the live repositories as they
+   stand when it runs and the session's own record where one exists, which is
+   never the returned text, each as the derivation skill's "What may go where"
+   allows; the report kept in the change's scratch as a private record; the
+   reviewer's provider by family (Design, 5); the Mayor
    asked where more than one or none remains; "The review's run", whole,
    with the Mayor as the exit mail's fallback; the model that ran read from
    the run's record where the harness's file says, and a run that does not
    show an admitted family's model run again.
-7. **The triage.** Each finding checked against the live files; the spec
-   revised with every change in its body; "The outside review";
+7. **The triage.** Each finding checked against its evidence, the live files,
+   the session's record or the brief; a brief that frames the wrong problem
+   corrected and the design derived again, with a further session record; the
+   spec revised with every change in its body; "The outside review";
    `Answered from silence`; a second review where the revision went beyond
    the findings, excluding the hand's family too; `packet audit` and
    `packet miss add` once the packet builder cut the packet.
@@ -590,8 +597,8 @@ settled.
 hand; the brainstorm hand cuts change-design packets, audits them and logs
 their misses; the daily circle's formulations stay the liaison's. A change
 design's packet goes to the Gemini app, so it is cut to a public `--dest`
-and never with `--allow-private`; a design that needs private source is not
-cut at all (Decisions, "The hand").
+and never with `--allow-private`; a design on the in-city route is not cut at
+all (Decisions, "The hand").
 
 The prompt's rule that the outcome mail goes before the last bead's close
 stands: it is the order "The brainstorm's close" takes.
@@ -655,7 +662,8 @@ prompt you are told of`):
 - the liaison approves a finished spec a brainstorm hand sends, checking the
   spec at the commit the mail names and the triage, and mails the hand with
   `--notify` either `spec approved: <slug> <approved-sha>` or `spec revision
-  needed: <slug>` with the corrections on the bead;
+  needed: <slug>` with the corrections on the bead, pointing at part 5 of the
+  derivation skill for how an approval is grounded;
 - a hand's question for the operator is taken as an item and brought at the
   operator's next exchange with the hand's recommendation; no alert unless
   the operator asked for one; never through escalate; the operator's answer

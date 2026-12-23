@@ -11,7 +11,10 @@ brief of 2026-12-19 (the second derivation), in the Gemini app on Gemini 4
 Neon. Reviewed on 2026-12-19 by Claude Opus 5.5 (the run's record shows
 `claude-opus-5-5` on every turn) against the live repositories. Triaged by the
 liaison, who took all twenty findings; the triage's changes are written into
-this text. Approved by the liaison on 2026-12-19.
+this text. Approved by the liaison on 2026-12-19. Amended on 2026-12-23, on the
+Mayor's word, to agree with derivation-desk: the in-city route, what the
+returned text is kept for, the review's brief and report, the operator's
+question and the triage.
 
 Sources read at commits 8c38f373 (weforge-method, including
 `skills/derivation/SKILL.md`), f494d4c7 (weforge-commons), 21434796
@@ -400,7 +403,11 @@ stays [unverified].
    - **The app route** (the default): the design goes to the Gemini app
      whenever the operator can carry it, even when no open question is the
      operator's.
-   - **The pinch route** (the exception): where the design holds up waiting
+   - **The in-city route:** where the designer needs material that may not go
+    outside the host, the hand derives the design in the city from the live
+    checkouts and cuts no packet. It is not a pinch: the operator's questions
+    still go to the operator.
+  - **The pinch route** (the exception): where the design holds up waiting
      work and the operator's window will not open in time, the derivation runs
      in the city, as the decision of 2026-12-16 words it: on Neon through the
      Antigravity CLI. The hand starts it in the background under the same
@@ -469,8 +476,10 @@ stays [unverified].
   connector says so in one line and takes the text pasted or Taildropped, or
   asks the liaison to fetch it.
 - **The intake pass.** The hand first keeps the untouched text as received as
-  `returned-spec-raw.txt` in the change's scratch directory, for the reviewer
-  to check the session's decision records against. "Export to Docs" strips the
+  `returned-spec-raw.txt` in the change's scratch directory, to check the
+  hand's intake repairs against the text as it came back. It is not evidence
+  for the operator's decisions; a transcript or another record made apart from
+  the spec is. "Export to Docs" strips the
   Markdown heading marks and can drop the `$`-expansions and words of a code
   span, so the hand restores the heading levels of `skills/derivation/SKILL.md`
   part 3 and checks every code span and command against the raw export and the
@@ -570,7 +579,8 @@ family (who made the model, weforge-commons ADR 0040). Model and effort are
 never the hand's to choose.
 
 1. The excluded families: for a first review, the author's family (Google for
-   a derivation in the Gemini app or on the pinch route); for a second review,
+   a derivation in the Gemini app or on the pinch route, and the in-city run's
+   on that route); for a second review,
    required by `skills/derivation/SKILL.md` part 5 when the hand revised the
    spec beyond what the findings asked, the author's family and the hand's.
 2. The provider: the review's route provider, or the provider the kind is tied
@@ -597,10 +607,13 @@ session).
   `/dev/null`, read-only against the live repository checkouts (never the
   packet), and no saved host harness setting changed.
 - The hand writes the review's brief (the spec's path, the derivation brief,
-  the standing decisions, the live repositories with their paths and commits,
-  `returned-spec-raw.txt` as the session's own record, and what in a private
-  repository may be read but only named in general terms) to the change's
-  scratch directory, as `review-<n>-prompt.md`.
+  the operator's decisions as recorded with the standing decisions among them,
+  the session's own record where one exists, and the live repositories to read
+  with their paths, read as they stand when the review runs and not at the
+  designer's commits) to the change's scratch directory, as
+  `review-<n>-prompt.md`, each only as the derivation skill's part "What may
+  go where" allows. The report gives exact evidence and stays in the change's
+  scratch as a private record.
 - The hand starts the review detached, without `GC_SESSION_ID`,
   `GC_SESSION_NAME`, `GC_ALIAS`, `GC_AGENT` and `GC_DIR` in its environment, as
   `close hand` starts its own child: Gas City's sweep of the process table
@@ -635,9 +648,11 @@ session).
 
 **Triage** (`skills/derivation/SKILL.md` part 5).
 
-- The hand checks every finding against the live repositories before deciding
-  it: taken, taken another way (with the reason), or declined (with the
-  reason).
+- The hand checks every finding against its evidence, the live files, the
+  session's record or the brief, before deciding it: taken, taken another way
+  (with the reason), or declined (with the reason). Where a finding it takes
+  is that the brief frames the wrong problem, the hand corrects the brief and
+  the design is derived again, with a further session record.
 - The hand never reopens, or asks the operator to confirm, a decision recorded
   in the derivation session (2026-12-16).
 - The hand revises the spec to the triage, writing each change into its body
@@ -676,6 +691,8 @@ record settles, is never answered by the hand's guess.
   `--notify`. If the operator answers in the hand's Remote Control session
   first, the hand records the decision on the bead and mails the liaison so it
   closes its item.
+- The bead's note and the pointer mail hold only what public text may; where
+  the question cannot be put so, the hand stops and asks the Mayor.
 - Only that design holds. Where it holds up waiting work, the Mayor releases
   it by the pinch route (section 2).
 
@@ -737,14 +754,17 @@ The comment's fixed form:
 Design session record
 Slug: <slug>
 Date: <YYYY-MM-DD>
-Route: app | pinch
-Designer model: <the model run in the app, or the verified pinch model>
-Packet: <packet name (files, estimated tokens) | hand-cut>
+Route: app | in-city | pinch
+Designer model: <the model run in the app, or the verified model of the in-city or pinch run>
+Packet: <packet name (files, estimated tokens) | hand-cut | none>
 App limit note (Option D): <none | the operator's note>
 Review #<n>: <verified reviewer model> (<family>) | <verdict> | blocking=<N> should-fix=<N> minor=<N> | taken=<N> other=<N> declined=<N>
 Spec: <home>:<path> @ <commit>
 ```
 
+- A design derived in the city from material that may not go outside the host
+  has `Route: in-city` and `Packet: none`: its designer reads the live
+  checkouts and no packet is cut.
 - Further reviews add `Review #<n>:` lines, or a further `Design session
   record` comment where a second derivation runs.
 - Under Option D, `App limit note (Option D): none` is the normal state, never
@@ -1129,10 +1149,11 @@ approval stamp (Design, 6) and the untouched export kept as
     line.** Reason: no commit has to name its own hash, and the spec says who
     writes the line. Made by: the liaison in triage, grafted from the Carbon
     derivation.
-15. **The untouched export kept as `returned-spec-raw.txt` for the
-    reviewer.** Reason: the reviewer checks the session's decision records
-    against the text as it came back, before the intake pass touched it. Made
-    by: the liaison in triage, grafted from the Carbon derivation.
+15. **The untouched export kept as `returned-spec-raw.txt`.** Reason: the
+    hand's intake repairs are checked against the text as it came back, before
+    the intake pass touched it; it is not evidence for the operator's
+    decisions. Made by: the liaison in triage, grafted from the Carbon
+    derivation, and narrowed on the Mayor's word of 2026-12-23.
 16. **No routine mail from the Mayor to the liaison that a brainstorm hand is
     ready.** Reason: the packet reaches the operator by Taildrop and the
     hand's name is fixed, so the mail would only wake the liaison for progress

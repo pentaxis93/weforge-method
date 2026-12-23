@@ -97,7 +97,10 @@ The brief names the design's route:
 
 A design that cannot be derived without sources that may not leave the city
 is derived there, by a session that reads the live repositories itself. That
-is not a pinch: the operator's questions still go to the operator.
+is not a pinch: the operator's questions still go to the operator. The
+designer stops after its grounding (part 2) only where the operator is in its
+session; otherwise the spec's `Intent` carries the grounding to the review
+and the approver.
 
 Whatever the route, the spec is reviewed, triaged, and approved in the same
 way (parts 4 and 5).

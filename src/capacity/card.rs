@@ -992,16 +992,42 @@ fn why(class: Class) -> &'static str {
     }
 }
 
-/// A part by its number and repository.
+/// A part by its number and repository. One may carry neither, and is a part
+/// all the same.
 pub(crate) fn part_name((number, repository): &(Option<String>, Option<String>)) -> String {
-    [
+    let name = [
         number.as_ref().map(|number| format!("part {number}")),
         repository.clone(),
     ]
     .into_iter()
     .flatten()
     .collect::<Vec<_>>()
-    .join(", ")
+    .join(", ");
+    if name.is_empty() {
+        "unlabeled".to_owned()
+    } else {
+        name
+    }
+}
+
+/// The parts of one entry for a line of text, in their order, those that read
+/// alike named once with how many they are.
+pub(crate) fn part_names(parts: &[(Option<String>, Option<String>)]) -> String {
+    let mut names: Vec<(String, usize)> = Vec::new();
+    for name in parts.iter().map(part_name) {
+        match names.iter_mut().find(|(seen, _)| *seen == name) {
+            Some((_, count)) => *count += 1,
+            None => names.push((name, 1)),
+        }
+    }
+    let names: Vec<String> = names
+        .into_iter()
+        .map(|(name, count)| match count {
+            1 => name,
+            count => format!("{name} \u{d7}{count}"),
+        })
+        .collect();
+    names.join("; ")
 }
 
 fn state_word(state: queue::State) -> &'static str {
@@ -1064,11 +1090,10 @@ fn queue_text(card: &Card) -> String {
     for (index, finding) in queue.findings.iter().enumerate() {
         let head = if index == 0 { "Stranded" } else { "" };
         let name = finding.slug.as_ref().unwrap_or(&finding.title);
-        let parts: Vec<_> = finding.parts.iter().map(part_name).collect();
-        let parts = if parts.is_empty() {
+        let parts = if finding.parts.is_empty() {
             String::new()
         } else {
-            format!(" ({})", parts.join("; "))
+            format!(" ({})", part_names(&finding.parts))
         };
         let since = finding
             .since

@@ -553,11 +553,10 @@ fn list(wake: &Wake<'_>, as_json: bool) -> Result<(), Fault> {
 /// What strands a change, as a line: by its slug, or by its epic's ID where it
 /// has none to be read, since the listing is for the Mayor's eyes on the host.
 fn change_line(finding: &Finding) -> String {
-    let parts: Vec<String> = finding.parts.iter().map(card::part_name).collect();
-    let parts = if parts.is_empty() {
+    let parts = if finding.parts.is_empty() {
         "-".to_owned()
     } else {
-        parts.join("; ")
+        card::part_names(&finding.parts)
     };
     format!(
         "change  {}  {}  {parts}  {}",

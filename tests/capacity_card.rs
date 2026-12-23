@@ -2496,6 +2496,51 @@ fn a_finding_comes_with_its_remedy_and_parts_of_a_class_share_an_entry() {
 }
 
 #[test]
+fn every_part_of_an_entry_is_named_and_like_names_are_counted() {
+    let city = CardCity::new();
+    let mut rows = change(["closed", "closed", "open", "-"]);
+    // Two parts with neither a number nor a repository, each known for a part
+    // by its task, and two parts that read alike.
+    for (n, labels) in [
+        json!([]),
+        json!([]),
+        json!(["member:workshop"]),
+        json!(["member:workshop"]),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let id = format!("city-zz{}", n + 6);
+        if labels == json!([]) {
+            rows.push(row(&format!("{id}.1"), "A task", json!({"parent": id})));
+        }
+        rows.push(row(
+            &id,
+            "A part",
+            json!({"parent": "city-zz0", "issue_type": "epic", "labels": labels}),
+        ));
+    }
+    city.scopes(&rows, &[]);
+
+    let text = successful(city.peek(&[]));
+
+    let entry = text
+        .lines()
+        .find(|line| line.starts_with("Stranded"))
+        .unwrap_or_else(|| panic!("{text}"));
+    assert!(
+        entry.contains("s (unlabeled \u{d7}2; workshop \u{d7}2)"),
+        "{text}"
+    );
+    let parts = &city.queue()["stranded"][0]["parts"];
+    assert_eq!(
+        parts.as_array().unwrap().len(),
+        4,
+        "the JSON keeps each part"
+    );
+}
+
+#[test]
 fn an_epic_with_two_plain_labels_is_named_by_its_title_on_the_card_alone() {
     let city = CardCity::new();
     let mut rows = change(["closed", "closed", "open", "-"]);

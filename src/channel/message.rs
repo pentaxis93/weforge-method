@@ -386,15 +386,6 @@ pub fn alert_input_schema() -> Value {
     })
 }
 
-/// Whether a rendering says silence passes its proposal: its deadline section,
-/// the one before how to answer, ends in that promise. A proposal that quotes
-/// the sentence does not make it.
-pub(crate) fn promises_silence(rendered: &str) -> bool {
-    rendered
-        .rsplit_once("\n\nHow to answer:\n")
-        .is_some_and(|(before, _)| before.ends_with(CONSENT))
-}
-
 /// The message as text: the preview line, then the headings. The bead's
 /// description and the carrier's body are this text. It carries no bead ID
 /// and no secret.
@@ -730,11 +721,7 @@ fn deadline_section(proposal: &Proposal, rendering: &Rendering<'_>) -> String {
         return lines.join("\n");
     }
     match rendering.deadline {
-        Some(deadline) => lines.push(format!(
-            "{}, a window of {}.",
-            utc_text(deadline),
-            window_text(proposal.window)
-        )),
+        Some(deadline) => lines.push(format!("{}.", utc_text(deadline))),
         None => lines.push(format!(
             "A window of {}; its end is not set.",
             window_text(proposal.window)
@@ -764,35 +751,4 @@ fn answer_section(proposal: &Proposal, rendering: &Rendering<'_>) -> String {
         "or close it with the answer as its reason.".to_string(),
     ]
     .join("\n")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_proposal_that_quotes_the_promise_of_silence_does_not_make_it() {
-        let text = |waits: bool| {
-            let proposal = Proposal::from_tool(&json!({
-                "slug": "mayor-channel",
-                "position": CONSENT,
-                "proposal": "Restart the host.",
-                "options": [
-                    {"label": "Now", "tradeoff": "Unblocks."},
-                    {"label": "Later", "tradeoff": "Costs a day."},
-                ],
-                "reason": "It is due.",
-                "waits": waits,
-            }))
-            .unwrap();
-            let rendering = Rendering {
-                deadline: None,
-                open: 1,
-                city: Path::new("/city"),
-            };
-            render(&proposal, &rendering)
-        };
-        assert!(promises_silence(&text(false)));
-        assert!(!promises_silence(&text(true)));
-    }
 }

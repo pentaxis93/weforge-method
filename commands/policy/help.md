@@ -459,20 +459,9 @@ that line are held to what the session may run without the resume. A change of
 model where a run takes the session up, or where its allowance ends, is not a
 change inside the session.
 
-A `run` line with no id is the launcher's for a hand, or one that `policy run`
-wrote in an earlier release. For the latter, `audit` takes the sessions in the
-order of their first `session` lines and gives each the newest such line not
-yet taken that could have begun it: one of its alias and provider, written in
-the two minutes before that first line, one in its own working directory before
-one elsewhere. A line naming another directory is taken only for a Codex run of
-a caller with an alias, which may start elsewhere with `-C`. A later `session`
-line of a session, as at a compaction, takes no line. The launcher's line for a
-hand is read as the line of the first session of its alias and provider with a
-`session` line at or after it, among those no run with an id began. For a hand
-Gas City lists, `audit` first looks for a `run` line with no id carrying the
-hand's Gas City id, the launcher's newest first: not one read as another
-session's, nor one without the launcher's mark written after the hand's
-conversation began.
+A `run` line with `hand: true` is the launcher's for a hand. For a hand Gas City
+lists it is the newest that carries the hand's Gas City id; any other session is
+the first of the line's alias and provider to start after it.
 
 Failing that, a hand is held to what
 the `applied` line gave the agents of its recorded kind on its provider, and is
@@ -504,9 +493,6 @@ even where a `run` line names it. Its other limits:
 - Where the first `session` line of a conversation is a resume's, as when the
   launch that began it ran no hook, the resume reads as its beginning, and the
   turns before it are held to the resume's kind.
-- Of two `run` lines with no id that could have begun one session and are
-  alike in directory, the newest is taken, though its harness may have failed
-  to start and the other be the one that reported.
 - A conversation a run began keeps that run's kind in later launches that no
   run made.
 - A later launch that no run made and that runs no hook leaves a resume's
@@ -530,7 +516,7 @@ unread: <alias>
 `<source>` is `session <key>` for the session's own turns, or `agent <id> of
 session <key>` for an agent it started, the key and the id being those the
 harness's records are named by; where several agents ran the same thing, the
-line names the first and says how many more there are. `<what>` is `above its model`, `above its effort`, `a second model` (an
+line names the first. `<what>` is `above its model`, `above its effort`, `a second model` (an
 advisor where `second = "none"`), `a faster tier` (a speed or service tier
 other than standard where `speed = "standard"`), `a change inside the session`
 (a new model with no `switch` line) or `nothing`, for an agent no line let

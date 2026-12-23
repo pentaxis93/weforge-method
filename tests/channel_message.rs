@@ -501,11 +501,10 @@ fn the_answer_command_passes_the_text_after_two_dashes_so_that_minus_one_is_not_
 }
 
 #[test]
-fn the_deadline_section_says_when_for_how_long_and_that_silence_is_consent() {
+fn the_deadline_section_says_when_and_that_silence_is_consent() {
     let proposal = Proposal::from_tool(&tool_input()).unwrap();
     let text = render(&proposal, &rendering(Some(deadline()), 1));
     assert!(text.contains("2026-11-10 18:00 UTC"));
-    assert!(text.contains("72 hours"));
     assert!(text.to_lowercase().contains("silence by then is consent"));
     assert!(!text.contains("Shortened"));
 
@@ -516,7 +515,6 @@ fn the_deadline_section_says_when_for_how_long_and_that_silence_is_consent() {
     );
     let proposal = Proposal::from_tool(&shortened).unwrap();
     let text = render(&proposal, &rendering(Some(deadline()), 1));
-    assert!(text.contains("30 hours"));
     assert!(text.contains("1b waits on it"));
 }
 

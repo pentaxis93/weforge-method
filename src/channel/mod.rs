@@ -334,8 +334,8 @@ pub enum AlertOutcome {
     /// The alert went through the carrier; on a proposal's bead, `liaison`
     /// is recorded as its deliverer.
     Delivered,
-    /// The liaison's line went without the bead's text, which promises a
-    /// silence that its record cannot keep; nothing was recorded.
+    /// The liaison's line went without the proposal, whose record cannot be
+    /// read or has no deadline; nothing was recorded.
     LineAlone,
     /// The proposal was put to the operator in conversation; recorded, and
     /// nothing was sent.
@@ -349,7 +349,7 @@ impl fmt::Display for AlertOutcome {
         match self {
             AlertOutcome::Delivered => f.write_str("delivered"),
             AlertOutcome::LineAlone => f.write_str(
-                "sent your line alone, not the proposal: its text says silence passes it and its record is incomplete",
+                "sent your line alone, not the proposal: its record cannot be read, or has no deadline",
             ),
             AlertOutcome::InConversation => {
                 f.write_str("recorded as put to the operator in conversation")
@@ -574,30 +574,27 @@ pub(crate) fn recorded(bead: &Bead) -> Option<Proposal> {
     serde_json::from_str(&bead.meta_text(PROPOSAL)?).ok()
 }
 
-/// What an open proposal's bead may be sent as now, or nothing. Its stored
-/// text stands unless it says silence passes the proposal. Such a text is
-/// sent only when the record can be read, and, for the watchdog to pass it,
-/// the deadline too; none of it is sent otherwise, and the watchdog fails its
-/// condition on such a bead. Where the city sets no `proposal_deadline`, or
-/// the record says it waits, it is rendered again from the record, as one
-/// that waits.
+/// What an open proposal's bead is sent as now: its record under the city's
+/// setting, with its deadline as it stands. Nothing where there is no record
+/// that reads, or no deadline by which the watchdog could pass it; the watchdog
+/// fails its condition on such a bead.
 pub(crate) fn text_to_send(
     bead: &Bead,
     line: Option<&Span>,
     open: usize,
     city: &Path,
 ) -> Option<String> {
-    if !message::promises_silence(&bead.description) {
-        return Some(bead.description.clone());
-    }
-    let record = recorded(bead)?;
+    let mut proposal = recorded(bead)?;
+    proposal.waits = bead.meta_bool(WAITS).unwrap_or(proposal.waits);
     let deadline = bead.meta_time(DEADLINE);
-    if line.is_some() && !record.waits {
-        return deadline.map(|_| bead.description.clone());
+    if line.is_none() {
+        proposal = proposal.under(None).ok()?;
     }
-    let waiting = record.under(None).ok()?;
+    if !proposal.waits && deadline.is_none() {
+        return None;
+    }
     Some(render(
-        &waiting,
+        &proposal,
         &Rendering {
             deadline,
             open,

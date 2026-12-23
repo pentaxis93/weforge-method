@@ -942,7 +942,7 @@ fn a_hand_whose_kind_the_applied_line_does_not_show_is_unread_and_not_a_finding(
 fn run_line(session: &str, kind: &str, tier: &str, model: &str, effort: &str) -> Value {
     json!({"at": "2026-11-26T09:00:30Z", "door": "run", "session": session,
            "alias": HAND_ALIAS, "template": HAND, "kind": kind, "tier": tier,
-           "provider": "claude", "model": model, "effort": effort})
+           "provider": "claude", "model": model, "effort": effort, "hand": true})
 }
 
 fn hand_report(run: Value, ran: &str, effort: &str, child: Option<(&str, Value)>) -> Vec<String> {
@@ -1478,7 +1478,7 @@ fn applied_research(at: &str, model: &str, effort: &str) -> Value {
 fn second_run(at: &str, model: &str, effort: &str) -> Value {
     json!({"at": at, "door": "run", "session": "wf-key-1", "alias": ALIAS,
            "template": AGENT, "kind": "research", "tier": "lightweight",
-           "provider": "claude", "model": model, "effort": effort})
+           "provider": "claude", "model": model, "effort": effort, "run": "run-2"})
 }
 
 fn second_session(key: &str, at: &str) -> Value {
@@ -1502,10 +1502,12 @@ fn parent_and_second_harness(second_ran: &str, effort: &str) -> City {
         "key-2",
         &[assistant("2026-11-26T09:06:00Z", second_ran, effort)],
     );
+    let mut second = second_session("key-2", "2026-11-26T09:05:00Z");
+    second["run"] = "run-2".into();
     city.also(&[
         second_session("key-1", "2026-11-26T09:00:05Z"),
         second_run("2026-11-26T09:04:30Z", "claude-haiku-test", "medium"),
-        second_session("key-2", "2026-11-26T09:05:00Z"),
+        second,
     ]);
     city
 }
@@ -1577,6 +1579,19 @@ fn a_hand_is_not_held_to_the_line_of_a_second_harness_it_started_later() {
     hand_session["at"] = "2026-11-26T09:00:40Z".into();
     let mut second_session = session_line("hand-2", HAND_ALIAS, HAND, "claude");
     second_session["at"] = "2026-11-26T09:04:00Z".into();
+    let mut second_run = at(
+        run_line(
+            "wf-hand",
+            "research",
+            "lightweight",
+            "claude-haiku-test",
+            "medium",
+        ),
+        "2026-11-26T09:03:30Z",
+    );
+    second_run["hand"] = Value::Null;
+    second_run["run"] = "run-2".into();
+    second_session["run"] = "run-2".into();
     city.also(&[
         at(
             run_line(
@@ -1589,16 +1604,7 @@ fn a_hand_is_not_held_to_the_line_of_a_second_harness_it_started_later() {
             "2026-11-26T09:00:30Z",
         ),
         hand_session,
-        at(
-            run_line(
-                "wf-hand",
-                "research",
-                "lightweight",
-                "claude-haiku-test",
-                "medium",
-            ),
-            "2026-11-26T09:03:30Z",
-        ),
+        second_run,
         second_session,
     ]);
     assert_eq!(city.report(), ["audit: 0 findings, 0 person, 0 unread"]);
@@ -2543,7 +2549,6 @@ fn a_codex_hand_is_audited_against_its_launch_after_the_alias_is_released() {
     );
     run["provider"] = json!("codex");
     run["template"] = json!(template);
-    run["hand"] = json!(true);
     run["moved"] = json!("up");
     city.also(&[run]);
     city.lists("thread-1", template, HAND_ALIAS, "hand-codex", STARTED);
@@ -3060,15 +3065,11 @@ fn applied_launches() -> Value {
 }
 
 /// What `policy run` wrote where no session's names were set, as under a
-/// timer's script; `id` is the run's, which older lines lack.
-fn shell_run(at: &str, dir: &str, kind: &str, model: &str, id: Option<&str>) -> Value {
-    let mut line = json!({"at": at, "door": "run", "session": null, "alias": null,
+/// timer's script.
+fn shell_run(at: &str, dir: &str, kind: &str, model: &str, id: &str) -> Value {
+    json!({"at": at, "door": "run", "session": null, "alias": null,
         "template": null, "work_dir": dir, "kind": kind, "tier": "heavyweight",
-        "provider": "codex", "model": model, "effort": "high"});
-    if let Some(id) = id {
-        line["run"] = id.into();
-    }
-    line
+        "provider": "codex", "model": model, "effort": "high", "run": id})
 }
 
 /// The `session` line of a Codex thread started there.
@@ -3095,80 +3096,41 @@ fn thread_ran(city: &City, thread: &str, turns: &[(&str, &str)]) {
 #[test]
 fn a_review_started_outside_any_session_is_what_its_run_line_let_through() {
     // Two reviews started at once in two directories: both `run` lines, then
-    // both threads' `session` lines. Older lines carry no id.
-    for ids in [true, false] {
-        let city = City::new();
-        let id = |id: &'static str| ids.then_some(id);
-        city.policy(&[
-            applied_launches(),
-            shell_run(
-                "2026-11-26T09:00:00Z",
-                "/scratch/review",
-                "review",
-                "gpt-heavy-test",
-                id("run-1"),
-            ),
-            shell_run(
-                "2026-11-26T09:00:00Z",
-                "/worktrees/merge",
-                "review",
-                "gpt-heavy-test",
-                id("run-2"),
-            ),
-            shell_thread(
-                "thread-1",
-                "2026-11-26T09:00:05Z",
-                "/scratch/review",
-                id("run-1"),
-            ),
-            shell_thread(
-                "thread-2",
-                "2026-11-26T09:00:05Z",
-                "/worktrees/merge",
-                id("run-2"),
-            ),
-        ]);
-        for thread in ["thread-1", "thread-2"] {
-            thread_ran(&city, thread, &[("2026-11-26T09:05:00Z", "gpt-heavy-test")]);
-        }
-        assert_eq!(
-            city.report(),
-            ["audit: 0 findings, 0 person, 0 unread"],
-            "with ids: {ids}"
-        );
+    // both threads' `session` lines.
+    let city = City::new();
+    let (began, started) = ("2026-11-26T09:00:00Z", "2026-11-26T09:00:05Z");
+    let review = |dir: &str, id: &str| shell_run(began, dir, "review", "gpt-heavy-test", id);
+    city.policy(&[
+        applied_launches(),
+        review("/scratch/review", "run-1"),
+        review("/worktrees/merge", "run-2"),
+        shell_thread("thread-1", started, "/scratch/review", Some("run-1")),
+        shell_thread("thread-2", started, "/worktrees/merge", Some("run-2")),
+    ]);
+    for thread in ["thread-1", "thread-2"] {
+        thread_ran(&city, thread, &[("2026-11-26T09:05:00Z", "gpt-heavy-test")]);
     }
+    assert_eq!(city.report(), ["audit: 0 findings, 0 person, 0 unread"]);
 }
 
 #[test]
 fn a_run_above_its_kind_is_still_found() {
-    for ids in [true, false] {
-        let city = City::new();
-        let id = ids.then_some("run-1");
-        city.policy(&[
-            applied_launches(),
-            shell_run(
-                "2026-11-26T09:00:00Z",
-                "/work",
-                "implement",
-                "gpt-middle-test",
-                id,
-            ),
-            shell_thread("thread-1", "2026-11-26T09:00:05Z", "/work", id),
-        ]);
-        thread_ran(
-            &city,
-            "thread-1",
-            &[("2026-11-26T09:05:00Z", "gpt-heavy-test")],
-        );
-        assert_eq!(
-            city.report(),
-            [
-                "finding: thread-1 above its model let through as implement ran gpt-heavy-test@high",
-                "audit: 1 findings, 0 person, 0 unread",
-            ],
-            "with ids: {ids}"
-        );
-    }
+    let city = City::new();
+    let (began, started) = ("2026-11-26T09:00:00Z", "2026-11-26T09:00:05Z");
+    city.policy(&[
+        applied_launches(),
+        shell_run(began, "/work", "implement", "gpt-middle-test", "run-1"),
+        shell_thread("thread-1", started, "/work", Some("run-1")),
+    ]);
+    let ran = [("2026-11-26T09:05:00Z", "gpt-heavy-test")];
+    thread_ran(&city, "thread-1", &ran);
+    assert_eq!(
+        city.report(),
+        [
+            "finding: thread-1 above its model let through as implement ran gpt-heavy-test@high",
+            "audit: 1 findings, 0 person, 0 unread",
+        ]
+    );
 }
 
 #[test]
@@ -3176,35 +3138,26 @@ fn a_run_s_allowance_covers_the_one_session_it_started() {
     // Beside the run's own thread: one started below it, which inherits its
     // id, and one started in the same directory an hour later. Neither was
     // let through, and each is held to the launch default.
-    for ids in [true, false] {
-        let city = City::new();
-        let id = ids.then_some("run-1");
-        city.policy(&[
-            applied_launches(),
-            shell_run(
-                "2026-11-26T09:00:00Z",
-                "/work",
-                "review",
-                "gpt-heavy-test",
-                id,
-            ),
-            shell_thread("thread-1", "2026-11-26T09:00:05Z", "/work", id),
-            shell_thread("thread-2", "2026-11-26T09:00:10Z", "/work", id),
-            shell_thread("thread-3", "2026-11-26T10:00:00Z", "/work", None),
-        ]);
-        for thread in ["thread-1", "thread-2", "thread-3"] {
-            thread_ran(&city, thread, &[("2026-11-26T10:05:00Z", "gpt-heavy-test")]);
-        }
-        assert_eq!(
-            city.report(),
-            [
-                "finding: thread-2 above its effort let through as research ran gpt-heavy-test@high",
-                "finding: thread-3 above its effort let through as research ran gpt-heavy-test@high",
-                "audit: 2 findings, 0 person, 0 unread",
-            ],
-            "with ids: {ids}"
-        );
+    let city = City::new();
+    let began = "2026-11-26T09:00:00Z";
+    city.policy(&[
+        applied_launches(),
+        shell_run(began, "/work", "review", "gpt-heavy-test", "run-1"),
+        shell_thread("thread-1", "2026-11-26T09:00:05Z", "/work", Some("run-1")),
+        shell_thread("thread-2", "2026-11-26T09:00:10Z", "/work", Some("run-1")),
+        shell_thread("thread-3", "2026-11-26T10:00:00Z", "/work", None),
+    ]);
+    for thread in ["thread-1", "thread-2", "thread-3"] {
+        thread_ran(&city, thread, &[("2026-11-26T10:05:00Z", "gpt-heavy-test")]);
     }
+    assert_eq!(
+        city.report(),
+        [
+            "finding: thread-2 above its effort let through as research ran gpt-heavy-test@high",
+            "finding: thread-3 above its effort let through as research ran gpt-heavy-test@high",
+            "audit: 2 findings, 0 person, 0 unread",
+        ]
+    );
 }
 
 #[test]
@@ -3217,7 +3170,7 @@ fn a_claude_run_that_names_its_session_covers_that_session_alone() {
         "/work",
         "design",
         "claude-opus-test",
-        Some("run-1"),
+        "run-1",
     );
     run["provider"] = "claude".into();
     run["effort"] = "xhigh".into();
@@ -3254,7 +3207,7 @@ fn a_run_that_takes_a_session_up_again_covers_its_turns_from_then_on() {
                 "/work",
                 "review",
                 "gpt-heavy-test",
-                Some("run-1"),
+                "run-1",
             ),
             shell_thread("thread-1", "2026-11-26T09:00:05Z", "/work", Some("run-1")),
             shell_run(
@@ -3262,7 +3215,7 @@ fn a_run_that_takes_a_session_up_again_covers_its_turns_from_then_on() {
                 "/work",
                 "implement",
                 "gpt-middle-test",
-                Some("run-2"),
+                "run-2",
             ),
             shell_thread("thread-1", "2026-11-26T10:00:05Z", "/work", Some("run-2")),
         ]);
@@ -3299,7 +3252,7 @@ fn a_resume_s_allowance_ends_at_a_later_launch_that_no_run_made() {
             "/work",
             "implement",
             "gpt-middle-test",
-            Some("run-1"),
+            "run-1",
         ),
         shell_thread("thread-1", "2026-11-26T09:00:05Z", "/work", Some("run-1")),
         shell_run(
@@ -3307,7 +3260,7 @@ fn a_resume_s_allowance_ends_at_a_later_launch_that_no_run_made() {
             "/work",
             "review",
             "gpt-heavy-test",
-            Some("run-2"),
+            "run-2",
         ),
         shell_thread("thread-1", "2026-11-26T10:00:05Z", "/work", Some("run-2")),
         shell_thread("thread-1", "2026-11-26T11:00:00Z", "/work", None),
@@ -3332,16 +3285,12 @@ fn a_resume_s_allowance_ends_at_a_later_launch_that_no_run_made() {
 
 /// What `policy run` wrote when a session named `alias` tried a run in a
 /// directory with no hook, so that the harness left no line of its own.
-fn hookless_run(at: &str, alias: &str, dir: &str, id: Option<&str>) -> Value {
-    let mut line = json!({"at": at, "door": "run", "session": format!("wf-{alias}"),
+fn hookless_run(at: &str, alias: &str, dir: &str, id: &str) -> Value {
+    json!({"at": at, "door": "run", "session": format!("wf-{alias}"),
         "alias": alias, "template": alias, "work_dir": dir, "kind": "implement",
         "tier": "middleweight", "provider": "claude",
-        "model": "claude-sonnet-test", "effort": "high"});
-    if let Some(id) = id {
-        line["run"] = id.into();
-        line["harness_session"] = id.into();
-    }
-    line
+        "model": "claude-sonnet-test", "effort": "high",
+        "run": id, "harness_session": id})
 }
 
 /// A `session` line at `at` in `dir`, as a start or a compaction writes one.
@@ -3355,62 +3304,30 @@ fn session_at(at: &str, key: &str, name: &str, dir: &str, model: &str) -> Value 
 
 #[test]
 fn a_run_that_left_no_session_line_lends_its_allowance_to_no_later_session() {
-    let turn = |at: &str| assistant(at, "claude-opus-test", "high");
-    for ids in [false, true] {
-        let mut city = City::new();
-        city.lists("mayor-talk", "mayor", "mayor", "claude", STARTED);
-        city.claude(
-            "mayor-talk",
-            &[turn("2026-11-26T09:05:00Z"), turn("2026-11-26T09:30:00Z")],
-        );
-        city.lists(
+    // Half a minute after a run in another directory, the liaison's own
+    // session starts.
+    let mut city = City::new();
+    city.lists(
+        "liaison-talk",
+        "weforge-method.liaison",
+        "liaison",
+        "claude",
+        STARTED,
+    );
+    let turn = assistant("2026-11-26T11:05:00Z", "claude-opus-test", "high");
+    city.claude("liaison-talk", &[turn]);
+    city.policy(&[
+        applied_launches(),
+        hookless_run("2026-11-26T10:59:30Z", "liaison", "/src/other", "run-1"),
+        session_at(
+            "2026-11-26T11:00:00Z",
             "liaison-talk",
-            "weforge-method.liaison",
             "liaison",
-            "claude",
-            STARTED,
-        );
-        city.claude("liaison-talk", &[turn("2026-11-26T11:05:00Z")]);
-        city.policy(&[
-            applied_launches(),
-            session_at(STARTED, "mayor-talk", "mayor", "/city", "claude-opus-test"),
-            hookless_run(
-                "2026-11-26T09:09:00Z",
-                "mayor",
-                "/tmp/probe",
-                ids.then_some("run-1"),
-            ),
-            // An agent of the Mayor's compacts: a line under the Mayor's own
-            // key, with the agent's model.
-            session_at(
-                "2026-11-26T09:26:00Z",
-                "mayor-talk",
-                "mayor",
-                "/city",
-                "claude-sonnet-test",
-            ),
-            // Half a minute after a run in another directory, the liaison's
-            // own session starts.
-            hookless_run(
-                "2026-11-26T10:59:30Z",
-                "liaison",
-                "/src/other",
-                ids.then_some("run-2"),
-            ),
-            session_at(
-                "2026-11-26T11:00:00Z",
-                "liaison-talk",
-                "liaison",
-                "/city/liaison",
-                "claude-opus-test",
-            ),
-        ]);
-        assert_eq!(
-            city.report(),
-            ["audit: 0 findings, 0 person, 0 unread"],
-            "with ids: {ids}"
-        );
-    }
+            "/city/liaison",
+            "claude-opus-test",
+        ),
+    ]);
+    assert_eq!(city.report(), ["audit: 0 findings, 0 person, 0 unread"]);
 }
 
 #[test]
@@ -3456,7 +3373,7 @@ fn an_agent_resumed_by_a_message_is_judged_by_its_own_kind() {
             "claude-sonnet-test",
             "high",
         ),
-        hookless_run("2026-11-26T09:25:00Z", "mayor", "/tmp/probe", None),
+        hookless_run("2026-11-26T09:25:00Z", "mayor", "/tmp/probe", "run-1"),
         session_at(
             "2026-11-26T09:40:00Z",
             "mayor-talk",
@@ -3481,6 +3398,8 @@ fn a_hand_is_not_held_to_a_run_of_its_own_that_left_no_session_line() {
         "medium",
     );
     run["at"] = "2026-11-26T09:03:30Z".into();
+    run["hand"] = Value::Null;
+    run["run"] = "run-2".into();
     city.also(&[session_line("hand", HAND_ALIAS, HAND, "claude"), run]);
     assert_eq!(city.report(), ["audit: 0 findings, 0 person, 0 unread"]);
 }
@@ -3508,7 +3427,7 @@ fn a_finding_names_what_it_was_read_from() {
                 "finding: {ALIAS} above its model let through as implement ran claude-opus-test@high (read from session parent)"
             ),
             format!(
-                "finding: {ALIAS} above its model let through as review ran claude-opus-test@high (read from agent a1 of session parent and 1 more)"
+                "finding: {ALIAS} above its model let through as review ran claude-opus-test@high (read from agent a1 of session parent)"
             ),
             "audit: 2 findings, 0 person, 0 unread".to_owned(),
         ]

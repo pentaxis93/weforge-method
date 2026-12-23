@@ -1429,23 +1429,40 @@ fn between_two_deadlines_the_line_no_longer_keeps_none_is_guessed() {
     assert_eq!(fixture.send(&merge(None)).unwrap().bead, shortened.bead);
 }
 
+/// The liaison's button on `bead`, and the text it sent.
+fn pressed(fixture: &Fixture, bead: &str) -> (AlertOutcome, String) {
+    let pushed = Alert {
+        line: "This needs you.".into(),
+        bead: Some(bead.into()),
+        in_conversation: false,
+    };
+    let outcome = alert_with(&pushed, &fixture.ctx(), &fixture.carrier()).unwrap();
+    (outcome, last_sent(fixture))
+}
+
 #[test]
 #[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
-fn the_button_promises_no_silence_once_the_line_is_gone() {
+fn the_button_sends_the_proposal_as_it_stands_now() {
+    // Its deadline was moved after the first try to send it.
+    let fixture = Fixture::new();
+    fixture.stub.answer_always(500);
+    let queued = fixture.send(&merge(None)).unwrap();
+    let moved = now().plus(96 * 3600);
+    let key = format!("weforge.escalation.deadline={moved}");
+    let update = ["update", &queued.bead, "--set-metadata", &key];
+    fixture.city.bd_as("channel-test", &update);
+    fixture.stub.answer_always(200);
+    let (_, sent) = pressed(&fixture, &queued.bead);
+    assert!(sent.contains("2026-11-11 18:00 UTC"), "{sent}");
+    assert!(!sent.contains("2026-11-10 18:00 UTC"), "{sent}");
+
+    // The city sets no deadline any more, so silence passes nothing.
     let fixture = Fixture::new();
     fixture.stub.answer_always(500);
     let queued = fixture.send(&merge(None)).unwrap();
     fs::remove_file(fixture.city.path.join("weforge.toml")).unwrap();
     fixture.stub.answer_always(200);
-
-    let pushed = Alert {
-        line: "This needs you.".into(),
-        bead: Some(queued.bead),
-        in_conversation: false,
-    };
-    alert_with(&pushed, &fixture.ctx(), &fixture.carrier()).unwrap();
-
-    let sent = last_sent(&fixture);
+    let (_, sent) = pressed(&fixture, &queued.bead);
     assert!(
         sent.starts_with("From the liaison: This needs you."),
         "{sent}"
@@ -1453,98 +1470,43 @@ fn the_button_promises_no_silence_once_the_line_is_gone() {
     assert!(!sent.contains("consent"), "{sent}");
     assert!(sent.contains("waits for the operator"), "{sent}");
     assert!(!sent.contains("never passes"), "{sent}");
-    assert!(sent.contains("2026-11-10 18:00 UTC"), "{sent}");
 }
 
 #[test]
 #[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
-fn a_half_made_bead_is_not_sent_promising_silence_once_the_line_is_gone() {
+fn a_proposal_with_no_record_or_no_deadline_stays_pending() {
     let fixture = Fixture::new();
-    // As if the call died between the bead's creation and its metadata.
-    let asked = merge(None);
-    let stored = render(
-        &asked,
-        &Rendering {
-            deadline: Some(now().plus(72 * 3600)),
-            open: 1,
-            city: &fixture.city.path,
-        },
-    );
-    let id = fixture
-        .store()
-        .create(&asked.title(), "mayor-channel", 1, &stored)
-        .unwrap();
-    fs::remove_file(fixture.city.path.join("weforge.toml")).unwrap();
-
-    let pushed = Alert {
-        line: "This needs you.".into(),
-        bead: Some(id.clone()),
-        in_conversation: false,
-    };
-    let outcome = alert_with(&pushed, &fixture.ctx(), &fixture.carrier()).unwrap();
-
-    assert_eq!(outcome, AlertOutcome::LineAlone);
-    assert_eq!(last_sent(&fixture), "From the liaison: This needs you.");
-    let bead = &fixture.store().open_escalations().unwrap()[0];
-    assert!(!bead.metadata.contains_key("weforge.escalation.pinged_at"));
-
-    // A repeat completes the record and sends a text that is true.
-    let again = fixture.send(&asked).unwrap();
-    assert_eq!(again.bead, id);
-    assert_eq!(again.delivery, Delivery::Delivered);
-    let sent = last_sent(&fixture);
-    assert!(!sent.contains("consent"), "{sent}");
-}
-
-#[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
-fn with_the_line_set_a_clocked_text_goes_only_with_its_record_and_deadline() {
-    let fixture = Fixture::new();
-    let button = |id: &str| {
-        let pushed = Alert {
-            line: "This needs you.".into(),
-            bead: Some(id.to_string()),
-            in_conversation: false,
-        };
-        let outcome = alert_with(&pushed, &fixture.ctx(), &fixture.carrier()).unwrap();
-        assert_eq!(outcome, AlertOutcome::LineAlone);
-        assert_eq!(last_sent(&fixture), "From the liaison: This needs you.");
+    let alone = |bead: &str| {
+        let line = "From the liaison: This needs you.".to_owned();
+        assert_eq!(pressed(&fixture, bead), (AlertOutcome::LineAlone, line));
         let beads = fixture.store().open_escalations().unwrap();
-        let bead = beads.iter().find(|bead| bead.id == id).unwrap();
+        let bead = beads.iter().find(|open| open.id == bead).unwrap();
         assert!(!bead.metadata.contains_key("weforge.escalation.pinged_at"));
     };
 
     // As if the call died between the bead's creation and its metadata.
     let asked = merge(None);
-    let stored = render(
-        &asked,
-        &Rendering {
-            deadline: Some(now().plus(72 * 3600)),
-            open: 1,
-            city: &fixture.city.path,
-        },
-    );
+    let stored = "Without an answer it passes by lazy consensus.";
     let half = fixture
         .store()
-        .create(&asked.title(), "mayor-channel", 1, &stored)
+        .create(&asked.title(), "mayor-channel", 1, stored)
         .unwrap();
-    button(&half);
+    alone(&half);
 
-    // A record with no deadline gives the watchdog nothing to pass it by.
-    fixture.city.close(&half, "the next one is meant");
+    // A repeat completes the record. With no deadline on it the watchdog has
+    // nothing to pass it by.
     fixture.stub.answer_always(500);
-    let queued = fixture.send(&asked).unwrap();
-    fixture.city.bd_as(
-        "channel-test",
-        &[
-            "update",
-            &queued.bead,
-            "--unset-metadata",
-            "weforge.escalation.deadline",
-        ],
-    );
+    let again = fixture.send(&asked).unwrap();
+    assert_eq!(again.bead, half);
+    let unset = [
+        "update",
+        &half,
+        "--unset-metadata",
+        "weforge.escalation.deadline",
+    ];
+    fixture.city.bd_as("channel-test", &unset);
     fixture.stub.answer_always(200);
-    button(&queued.bead);
+    alone(&half);
 }
 
 #[test]

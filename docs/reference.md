@@ -100,9 +100,9 @@ The pack's programs are written in Rust, as weforge-commons' ADR 0014
 `weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
 `weforge-benchmark`, `weforge-city-move`, `weforge-packet`, `weforge-item`,
 `weforge-settings`, `weforge-github-token`, `weforge-identity`,
-`weforge-github-register` and `weforge-upgrade`,
-twenty-seven programs built from the crate at the repository root. The flake's
-package `weforge-method` installs all twenty-seven. Its `postInstall` removes
+`weforge-github-register`, `weforge-github-send` and `weforge-upgrade`,
+twenty-eight programs built from the crate at the repository root. The flake's
+package `weforge-method` installs all twenty-eight. Its `postInstall` removes
 only the test double, so a program the crate declares needs no change to the
 flake. `nix flake check` builds the crate and runs all
 its tests, with cargo-nextest from one queue across the test binaries, two

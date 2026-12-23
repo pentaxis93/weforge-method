@@ -423,7 +423,7 @@ fn repository_of(url: &str) -> Result<(String, String)> {
 
 /// The token in `file`, which must hold it and a time of expiry more than a
 /// minute after `now`.
-fn read_token(file: &Path, now: Utc) -> Result<String> {
+pub(crate) fn read_token(file: &Path, now: Utc) -> Result<String> {
     let error = |why: String| {
         ForgeError::Failed(format!(
             "the token file {}: {why}; {MINTER} writes it",
@@ -487,7 +487,7 @@ pub(crate) fn config_dir(passwd_home: &str) -> Result<PathBuf> {
 }
 
 /// `text` with the token's own text taken out.
-fn redact(text: &str, token: &str) -> String {
+pub(crate) fn redact(text: &str, token: &str) -> String {
     text.replace(token, "<token>")
 }
 

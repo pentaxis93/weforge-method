@@ -262,7 +262,7 @@ The programs are `weforge-forge`, `weforge-bridge`, `weforge-merged-check`,
 `weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
 `weforge-benchmark`, `weforge-city-move`, `weforge-packet`, `weforge-item`,
 `weforge-settings`, `weforge-github-token`, `weforge-identity`,
-`weforge-github-register` and `weforge-upgrade`,
+`weforge-github-register`, `weforge-github-send` and `weforge-upgrade`,
 built from this repository's flake package `weforge-method`. The installed
 factory holds them in its profile's `bin`, all but `weforge-pin`, which only a
 city pinned through `packs.lock` runs. The pack's orders, commands and gate
@@ -704,7 +704,7 @@ the order in which the Mayor posts them.
 
 In a login shell of the account, confirm that the programs are installed:
 
-    command -v weforge-forge weforge-bridge weforge-merged-check weforge-move-parts weforge-hand weforge-stop weforge-close weforge-channel weforge-watchdog weforge-wake weforge-derive weforge-evidence-check weforge-capacity weforge-policy weforge-launch weforge-own-pack weforge-wait weforge-benchmark weforge-city-move weforge-packet weforge-item weforge-settings weforge-github-token weforge-identity weforge-github-register weforge-upgrade
+    command -v weforge-forge weforge-bridge weforge-merged-check weforge-move-parts weforge-hand weforge-stop weforge-close weforge-channel weforge-watchdog weforge-wake weforge-derive weforge-evidence-check weforge-capacity weforge-policy weforge-launch weforge-own-pack weforge-wait weforge-benchmark weforge-city-move weforge-packet weforge-item weforge-settings weforge-github-token weforge-identity weforge-github-register weforge-github-send weforge-upgrade
 
 Every name prints a path in the profile's `bin`. The installed factory leaves
 `weforge-pin` out: a city pinned through `packs.lock` takes it from the flake's

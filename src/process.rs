@@ -281,6 +281,62 @@ pub fn run_bounded(
     }
 }
 
+/// Run `program` in `cwd` with exactly `env`, `input` on its standard input and
+/// both its outputs discarded unread, and give its exit status, or why there is
+/// none. It runs in a process group of its own, which is killed at `timeout`,
+/// and what it left running is killed when it ends. Input it leaves unread is
+/// no failure; input that cannot be written for another reason is one.
+pub fn run_silent(
+    program: &OsStr,
+    args: &[OsString],
+    cwd: &Path,
+    env: &HashMap<OsString, OsString>,
+    input: &[u8],
+    timeout: Duration,
+) -> Result<i32, &'static str> {
+    let deadline = Instant::now()
+        .checked_add(timeout)
+        .ok_or("its time is out of range")?;
+    let mut child = command(program, env)
+        .args(args)
+        .current_dir(cwd)
+        .process_group(0)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| "it could not be started")?;
+    let mut pipe = child.stdin.take().expect("piped standard input");
+    let bytes = input.to_vec();
+    let (sender, written) = mpsc::channel();
+    thread::spawn(move || {
+        let wrote = pipe.write_all(&bytes);
+        drop(pipe);
+        let _ = sender.send(wrote);
+    });
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() >= deadline => {
+                kill_group(&mut child);
+                return Err("it outlived its time");
+            }
+            Ok(None) => thread::sleep(POLL),
+            Err(_) => {
+                kill_group(&mut child);
+                return Err("it could not be waited for");
+            }
+        }
+    };
+    kill_group(&mut child);
+    match written.recv_timeout(GRACE) {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) if error.kind() == std::io::ErrorKind::BrokenPipe => {}
+        _ => return Err("its input could not be written"),
+    }
+    status.code().ok_or("a signal ended it")
+}
+
 /// How a program read by [`run_lines`] came to an end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ended {
@@ -503,4 +559,61 @@ pub fn run_attached(
         status: -1,
         output: "killed by a signal".into(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn silent(script: &str, input: &[u8], timeout: Duration) -> Result<i32, &'static str> {
+        let env = std::env::vars_os().collect();
+        run_silent(
+            OsStr::new("/bin/sh"),
+            &["-c".into(), script.into()],
+            Path::new("/"),
+            &env,
+            input,
+            timeout,
+        )
+    }
+
+    const LONG: Duration = Duration::from_secs(30);
+
+    #[test]
+    fn a_silent_program_gives_its_status_and_reads_its_input_whole() {
+        assert_eq!(silent("echo said; echo said >&2; exit 3", b"", LONG), Ok(3));
+        let input = vec![7; 1 << 20];
+        assert_eq!(silent("test \"$(wc -c)\" -eq 1048576", &input, LONG), Ok(0));
+        // Input it leaves unread is no failure.
+        assert_eq!(silent("exit 0", &input, LONG), Ok(0));
+    }
+
+    #[test]
+    fn a_silent_program_with_no_status_is_a_failure() {
+        assert!(silent("kill -KILL $$", b"", LONG).is_err());
+        let started = Instant::now();
+        assert!(silent("sleep 30", b"", Duration::from_millis(200)).is_err());
+        assert!(started.elapsed() < Duration::from_secs(10));
+        let env = HashMap::new();
+        assert!(
+            run_silent(
+                OsStr::new("/nonexistent/check"),
+                &[],
+                Path::new("/"),
+                &env,
+                b"",
+                LONG
+            )
+            .is_err()
+        );
+    }
+
+    /// What it started is ended with it, and keeps the run waiting for nothing.
+    #[test]
+    fn what_a_silent_program_leaves_running_is_ended() {
+        let started = Instant::now();
+        let input = vec![7; 1 << 20];
+        assert_eq!(silent("sleep 30 & exit 5", &input, LONG), Ok(5));
+        assert!(started.elapsed() < Duration::from_secs(10));
+    }
 }

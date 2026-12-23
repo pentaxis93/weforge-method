@@ -84,10 +84,18 @@ exit status:
   `weforge.forge.merge.refused=<reason>`, and use the park handler.
   `ci-pending`, `ci-failed`, `head-moved` and `blocked` are refusals as any
   other; record the `message` that comes with `blocked` beside it.
-- A refusal `operator-merge` is the one refusal that does not park. It says that
-  the city does not let the factory merge, so the reviewed proposal waits for
-  its owner, and waiting is not a failure. Take [End the build at its
-  proposal](#end-the-build-at-its-proposal).
+- A refusal `operator-merge` says that the city does not let the factory merge.
+  On a Radicle project, the default where the delivery worktree's
+  `.weforge/config.toml` names no forge, it is the one refusal that does not
+  park: the reviewed proposal waits for its owner, and waiting is not a failure.
+  Take [End the build at its proposal](#end-the-build-at-its-proposal). Where
+  that file names `github` the wait is not built yet, since the GitHub adapter
+  has no `reviews` or `comments`, so the refusal takes the park handler as every
+  other does, and keeps `weforge.forge.merge.refused=operator-merge` on the
+  helper root. Its mail's subject says that the proposal of `<slug>` waits for
+  the operator's merge, with the proposal in the body. After the operator's
+  merge, a resume finds the merged proposal through the recovery path above, as
+  for any merge.
 - On exit 1, any other nonzero exit, invalid output, or a missing
   `merged_commit`, record the error and use the park handler.
   This includes a merge the forge could not confirm.

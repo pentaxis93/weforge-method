@@ -417,25 +417,24 @@ as the minter's account.
 A public project may place a private check of its own before everything its
 city writes to its GitHub repository
 ([the record](adr/0059-what-a-city-writes-to-github-passes-the-project-s-own-check-in-an-account-the-sessions-are-not.md)).
-A machine that holds one has, beside the minter:
+A machine that holds one has, beside the minter, whose account is
+`weforge-github`:
 
 - the account `weforge-github-send`, home `/var/lib/weforge-github-send`, mode
   0700, which holds the checks and their lists;
 - the file `/etc/weforge/github-send`, one line naming the sender's directory,
-  which holds the token that writes and the socket;
-- the socket, which starts `weforge-github-send` once for each connection, the
-  time a check is given in `WEFORGE_OUTBOUND_CHECK_TIMEOUT`, 120 seconds where
-  unset;
+  which is not the sessions' token directory;
+- in that directory, `token`, the token that writes, which the minter writes and
+  the sender reads, and the socket `socket`;
+- on the socket, one `weforge-github-send` started for each connection, the
+  socket its standard input and output, and the time a check is given in
+  `WEFORGE_OUTBOUND_CHECK_TIMEOUT`, 120 seconds where unset;
 - in the city's account, a token that can only read. Every push, deletion and
   call that writes goes to the socket.
 
-No tag is pushed or deleted there. The sender refuses `refs/tags` and every ref
-under it, a lightweight tag's as an annotated one's. It also refuses a ref `<r>`
-for which GitHub advertises `refs/tags/<r>` when the sender fetches, such as
-`refs/tags/refs/heads/<branch>` for a branch's name, which git would take `<r>`
-for. Either is refused before the check is asked anything. A tag of the second
-shape appearing between the fetch and the push would not be seen: that rests on
-GitHub, which lets no tag name [begin with `refs/`](https://docs.github.com/en/get-started/using-git/dealing-with-special-characters-in-branch-and-tag-names#restrictions-on-names-in-github).
+The sender pushes and deletes no tag, nor a ref `<r>` for which GitHub
+advertises `refs/tags/<r>`, and refuses either before the check is asked
+anything.
 
 **Placing a check.** The hand that deploys the machine places it, through the
 deploy's own admin login; no session of a city can. The check is the executable

@@ -46,23 +46,8 @@ with `refs/`. The calls are a closed table, and a verb that writes adds its
 row. What the check prints is never read. A machine without a sender behaves
 as before.
 
-The contract between the pack and a machine's module:
-
-| What | Where |
-| --- | --- |
-| the machine has a sender | the file `/etc/weforge/github-send`, one line naming the sender's directory, which is not the sessions' token directory |
-| the token that writes | `token` in that directory, written by the minter, read by the sender |
-| the socket | `socket` in that directory, one program started per connection, the socket its standard input and output |
-| the minter's account | `weforge-github` |
-| the sender's account | `weforge-github-send`, home `/var/lib/weforge-github-send`, mode 0700 |
-| a repository's check | the executable `checks/<id>/check` under that home, `<id>` the number GitHub gives the repository |
-| the check's time | `WEFORGE_OUTBOUND_CHECK_TIMEOUT` in seconds, 120 where unset |
-| the mark | `key/sender-required` in the minter's home, with which and without the file nothing is minted |
-
-The check is called as git calls a `pre-receive` hook, with one mode added:
-`check push` with `<old> <new> <ref>` on its standard input, and `check text
-<field>` with a value's bytes. Exit 0 sends, exit 1 refuses, and anything else
-is a failure, which sends nothing.
+[The runbook](../delivery.md#a-machine-with-a-sender) holds what such a machine
+has, the contract between the pack and its module, and what a check is asked.
 
 ## Consequences
 

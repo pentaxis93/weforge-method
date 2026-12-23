@@ -2017,9 +2017,7 @@ fn retired_phase(bead: &Value) -> bool {
     !has_label(bead, "deploy")
         && match phase_labels(bead)[..] {
             ["deploy"] => true,
-            [] => {
-                titled(bead) && text(bead, "title").is_some_and(|it| it.starts_with("Deploy: "))
-            }
+            [] => titled(bead) && text(bead, "title").is_some_and(|it| it.starts_with("Deploy: ")),
             _ => false,
         }
 }

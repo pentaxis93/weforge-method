@@ -17,7 +17,7 @@ use super::config::{Config, pack_commit, sha256_hex};
 use super::inventory::Pinned;
 use super::ledger;
 use super::matrix::{Kind, Matrix, Method};
-use super::privacy::{self, Admitted, Member, Resolved, Unread};
+use super::privacy::{self, Admitted, Member, Resolution, Resolved, Unread};
 use super::redact::{self, Redactor};
 use super::scan::{pack_dir, read_question};
 use super::selection::{Item, SCHEMA, Selection, Slice};
@@ -944,14 +944,15 @@ fn repin(
     Ok(pinned)
 }
 
-/// The plan, through the gate, and every direct hit it lacks, restored.
+/// The plan, through the gate, and every direct hit it lacks, restored. The
+/// second resolution also holds the patterns of both that could not be read.
 fn resolve_items(
     config: &Config,
     admitted: &Admitted,
     pinned: &[Pinned],
     scan: &ScanFile,
     plan: &Selection,
-) -> Result<(Vec<Resolved>, Vec<Resolved>, Vec<Unread>), PacketError> {
+) -> Result<(Vec<Resolved>, Resolution), PacketError> {
     let resolved = privacy::resolve(config, admitted, pinned, plan)?;
     let have: BTreeSet<(&str, &str, Slice)> = resolved
         .items
@@ -964,7 +965,7 @@ fn resolve_items(
         .filter(|hit| !have.contains(&(hit.repo.as_str(), hit.path.as_str(), hit.slice)))
         .map(hit_item)
         .collect();
-    let restored = privacy::resolve(
+    let mut restored = privacy::resolve(
         config,
         admitted,
         pinned,
@@ -974,7 +975,8 @@ fn resolve_items(
         },
     )?;
     let unread: BTreeSet<Unread> = resolved.unread.into_iter().chain(restored.unread).collect();
-    Ok((resolved.items, restored.items, unread.into_iter().collect()))
+    restored.unread = unread.into_iter().collect();
+    Ok((resolved.items, restored))
 }
 
 /// The method of a design kind, before any file is read. A formulation has no
@@ -1261,7 +1263,7 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
     let admitted = privacy::admit(env, city, config, Some(&dest), &named, &args.allow_private)?;
     let active = args.active_working.as_deref();
     let pinned = repin(env, config, &admitted, &scan, active)?;
-    let (resolved, restored, unread) = resolve_items(config, &admitted, &pinned, &scan, &plan)?;
+    let (resolved, restored) = resolve_items(config, &admitted, &pinned, &scan, &plan)?;
     let method = load_method(
         env,
         config,
@@ -1277,7 +1279,7 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
         .filter_map(|repo| admitted.member(&repo.name).map(|member| (member, repo)))
         .collect();
     let mut files = Vec::new();
-    for (items, was_restored) in [(&resolved, false), (&restored, true)] {
+    for (items, was_restored) in [(&resolved, false), (&restored.items, true)] {
         for item in items {
             let mut file = take(item, was_restored, &members, args.strict_clean)?;
             file.position = files.len();
@@ -1289,7 +1291,8 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
         file.reason = veil.template(&file.reason);
     }
     let notes = plan.notes.as_deref().map(|notes| veil.template(notes));
-    let unread: Vec<Unread> = unread
+    let unread: Vec<Unread> = restored
+        .unread
         .into_iter()
         .map(|item| Unread {
             pattern: veil.template(&item.pattern),

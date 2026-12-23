@@ -24,7 +24,7 @@ use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs;
-use std::io::{BufRead, Read};
+use std::io::{self, BufRead, Read};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -668,6 +668,7 @@ impl Mirror {
         };
 
         made(&dir)?;
+        unlock(&dir).map_err(|_| "what a dead run left could not be removed")?;
         // Harmless where it stands, and whole again where a run died in it.
         mirror.git(&["init", "--quiet", "--bare"])?;
         // Git's upkeep ends within this run, under its lock.
@@ -750,6 +751,21 @@ impl Mirror {
             .map_or(ZEROS, |(commit, _)| commit)
             .to_string())
     }
+}
+
+/// Remove git's lock files under `dir`, which only a run that died in one of
+/// git's writes can have left: the caller holds the mirror's own lock. No
+/// ref's name ends so.
+fn unlock(dir: &Path) -> io::Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            unlock(&entry.path())?;
+        } else if entry.path().extension().is_some_and(|end| end == "lock") {
+            fs::remove_file(entry.path())?;
+        }
+    }
+    Ok(())
 }
 
 /// The request's line, of which no more than [`LINE`] bytes are read.

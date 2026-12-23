@@ -1388,6 +1388,29 @@ fn a_quarantine_a_dead_run_left_is_removed_by_the_next() {
 }
 
 #[test]
+fn the_locks_a_killed_run_left_in_the_mirror_stop_no_later_push() {
+    let mut p = Pushes::new();
+    let new = p.commit("added", "added text");
+    assert_eq!(status(&p.push("refs/heads/topic", &new, None)), 0);
+    // What a run killed inside git's own writes leaves.
+    for lock in [
+        "config.lock",
+        "packed-refs.lock",
+        "refs/github/heads/topic.lock",
+        "refs/github/heads/main.lock",
+    ] {
+        let lock = p.mirror().join(lock);
+        fs::create_dir_all(lock.parent().unwrap()).unwrap();
+        fs::write(lock, "").unwrap();
+    }
+    p.publish("refs/heads/main");
+    let next = p.commit("next", "next");
+    let sent = p.push("refs/heads/topic", &next, None);
+    assert_eq!(status(&sent), 0, "{}", sent.answer);
+    assert_eq!(p.at("refs/heads/topic"), next);
+}
+
+#[test]
 fn a_failed_check_sends_nothing_and_removes_the_quarantine() {
     for then in ["exit 2", "kill -KILL $$", "sleep 30"] {
         let mut p = Pushes::new();

@@ -9,7 +9,7 @@ use std::ops::ControlFlow;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use weforge_method::process::{Ended, run, run_bounded, run_lines};
+use weforge_method::process::{Ended, run, run_bounded, run_lines, run_silent};
 
 fn sh(script: &str, timeout: Duration, stop_at: Option<&str>) -> (Vec<String>, Ended, String) {
     let env: HashMap<OsString, OsString> = std::env::var_os("PATH")
@@ -140,4 +140,22 @@ fn bd_is_run_with_its_metrics_off_unless_the_environment_says_otherwise() {
         .unwrap();
         assert_eq!(lines, [said], "{name}");
     }
+}
+
+/// The program stops the one that waits for it, ends after its own time and
+/// only then lets the waiting go on, as a waiter that is late by itself would
+/// find it: an exit of 0, seen too late, is no pass.
+#[test]
+fn a_silent_program_that_ends_after_its_time_is_a_failure_however_late_it_is_seen() {
+    let env: HashMap<OsString, OsString> = std::env::vars_os().collect();
+    let script = "kill -STOP $PPID; sleep 0.2; (sleep 0.1; kill -CONT $PPID) & exit 0";
+    let verdict = run_silent(
+        OsStr::new("/bin/sh"),
+        &["-c".into(), script.into()],
+        Path::new("/"),
+        &env,
+        b"",
+        Duration::from_millis(100),
+    );
+    assert_eq!(verdict, Err("it outlived its time"));
 }

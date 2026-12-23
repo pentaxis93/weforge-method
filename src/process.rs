@@ -329,6 +329,11 @@ pub fn run_silent(
         }
     };
     kill_group(&mut child);
+    // One that ended late, or was asked too late to say it did not, has
+    // given no word in time.
+    if Instant::now() >= deadline {
+        return Err("it outlived its time");
+    }
     match written.recv_timeout(GRACE) {
         Ok(Ok(())) => {}
         Ok(Err(error)) if error.kind() == std::io::ErrorKind::BrokenPipe => {}

@@ -334,9 +334,13 @@ mode added, and with `WEFORGE_REPOSITORY` and `WEFORGE_REPOSITORY_ID` set:
 
 Exit 0 sends and exit 1 refuses; any other exit, a signal and a check that
 outlives its time send nothing. Say the verdict with an explicit `exit`: a
-script that ends on a search takes the search's status, and a search that
-finds nothing exits 1 while one that finds a match exits 0. Fail on a failed
-listing (`set -o pipefail`). The check's output reaches nobody. Keep the list
+script that ends on a search takes the search's status, which is 0 for a match
+and 1 for none, the reverse of the verdict. A search has three outcomes and
+each gets its own answer: a match refuses, a clean search with no match
+passes, and a search that could not run is a failure. So are a listing or a
+read of an object that fails (`set -o pipefail`): never take a search or a
+listing that did not succeed for one that found nothing. The check's output
+reaches nobody. Keep the list
 out of its children's arguments, which every account reads in `/proc`: give a
 search its list as a file.
 

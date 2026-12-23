@@ -178,7 +178,8 @@ It does not hold against:
   a protected repository stand beside this as conditions: Actions' own token
   set to read, and no secret in a workflow;
 - **a repository renamed, or its name given to another, in the instant of a
-  write**: the sender's socket is stopped before either is done;
+  write**: by rule the sender's socket is stopped, and its running instances
+  ended, before either is done;
 - **what GitHub held when the push was checked**, a closed pull request's
   commits and a ref deleted a moment later among it: it was public;
 - **probing**: refusals answer whether a text is on the list, and the
@@ -189,8 +190,8 @@ It does not hold against:
 ## Without a check
 
 A machine whose module declares no sender has no file, one token and no
-socket, and the present tests pass unchanged. With one, every write goes
-through it; a repository an owner wants unchecked gets a check that passes.
+socket, and the present tests pass unchanged. With one, every write of a
+session's goes through it; a repository an owner wants unchecked gets a check that passes.
 
 ## What the drill shows
 

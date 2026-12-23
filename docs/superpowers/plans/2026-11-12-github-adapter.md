@@ -2172,8 +2172,9 @@ its own runs the check and makes every write. Repository weforge-method, rig
 `weforge-method`. Built by the dispatched path: one convoy over Tasks 11.1 to
 11.5 in that order, slung when part 4 is on `main` and this part is approved.
 The part is done when the five are on `main`. Part 12 puts the sender on a
-machine and proves it. Together they come before the App's registration on
-the private city's machine, and so before its first job.
+machine and proves it. Part 11 and Task 12.1 come before the App's
+registration on the private city's machine, and Task 12.2 before its first
+job.
 
 **What parts 11 and 12 change in parts 3a, 3b, 4 and 7.** *Part 3a*: Task
 3a.2's module gains the sender as an option that is off unless declared (Task
@@ -2208,7 +2209,7 @@ their heads.
 4. The adapter hands every write to the sender where the machine has one and
    answers its callers as today; without one, no call differs from today's.
 5. A record, the delivery guide and the sessions' words say what the check
-   is, how an owner places one, and what a session does at a refusal.
+   is, how one is placed, and what a session does at a refusal.
 
 #### Task 11.1: two tokens where the machine has a sender
 
@@ -2261,11 +2262,13 @@ it through `Places` (`send: Option<PathBuf>`), and lists the repositories
 with the token that reads. With the mark and without the file both programs
 mint nothing and exit 1, naming the mark and saying that root removes it to
 remove the sender. With neither, both make the one call they make today,
-with today's body. Each program says on its first line every one of
-`WEFORGE_GITHUB_SETTINGS`, `WEFORGE_GITHUB_HOME` and `WEFORGE_GITHUB_SEND` it
-obeyed, with the path, so that a place named by the environment is never
-taken silently; the registration's command in the machine's guide runs it
-with an empty environment (Task 12.1).
+with today's body. Running as the account named `weforge-github`, each
+program refuses to start where `WEFORGE_GITHUB_SETTINGS`,
+`WEFORGE_GITHUB_HOME` or `WEFORGE_GITHUB_SEND` is set, naming the variable,
+so that the minter's own account takes no place from its environment; the
+rule is a function of the account's name and the environment, which a test
+gives. The registration's command in the machine's guide also runs it with
+an empty environment (Task 12.1).
 
 Tests, against the double:
 `with_a_sender_the_sessions_token_is_asked_for_read_alone`,
@@ -2274,7 +2277,7 @@ Tests, against the double:
 `a_run_that_fails_at_the_signing_the_call_the_answer_or_the_write_leaves_the_sessions_no_file`,
 `the_sender_s_token_is_not_written_where_its_answer_grants_what_was_not_asked`,
 `the_mark_is_left_once_both_tokens_are_written`,
-`a_place_named_by_the_environment_is_said_on_the_first_line`,
+`as_the_minter_s_account_a_place_named_by_the_environment_is_refused`,
 `with_the_mark_and_without_the_file_nothing_is_minted`,
 `a_refused_first_call_removes_the_sessions_file_and_writes_neither`,
 `a_refused_second_call_leaves_the_sessions_the_token_that_reads`,
@@ -2310,7 +2313,9 @@ this task.
 `weforge-github-send` runs once per connection, the socket as its standard
 input and output. It reads one line, the request; answers one line; exits 0
 whenever it answered. Its home is its passwd entry's, or
-`WEFORGE_GITHUB_SEND_HOME`'s for tests; its token is `send_token_file`'s,
+`WEFORGE_GITHUB_SEND_HOME`'s for tests, which it refuses, with
+`WEFORGE_GITHUB_SEND`, when it runs as the account named
+`weforge-github-send`; its token is `send_token_file`'s,
 read by the adapter's `read_token`; its children get the adapter's
 `github_env` with that token and `gh`'s directory under its home. It reads no
 settings file.
@@ -2435,7 +2440,8 @@ the repository's number asked for again and found the same, then `git push [--fo
 status and output the answer; the quarantine is removed whatever happened. A
 `Delete`, whose line no pack follows, takes the same lock, mirror and fetch,
 runs `check push` there with
-`<lease> <forty zeros> <ref>`, and then Decision 19's deletion. Every git
+`<lease> <forty zeros> <ref>`, and then, the repository's number asked for
+again and found the same, Decision 19's deletion. Every git
 call of the sender's that reaches GitHub carries Decision 9's options and
 `-c http.followRedirects=false`. The function the binary calls takes the
 address and the git options as arguments, so that a test names a bare
@@ -2500,9 +2506,10 @@ fn sender(&self) -> Result<Option<PathBuf>>;
 build an `Update` and call `push_remote`, and classify its result as they do
 now. `api` hands a request whose method is not `GET` to the sender. Without a
 sender both make exactly today's call, argument for argument. With one,
-`push_remote` resolves `new` to a full SHA, connects (`UnixStream`), writes
-the request's line, streams `git pack-objects --revs --stdout`, its input
-`<new>` alone, as bytes, shuts its side and reads the answer's line; a write
+`push_remote` connects (`UnixStream`) and writes the request's line; for a
+push, `new` resolved to a full SHA, it then streams `git pack-objects --revs
+--stdout`, its input `<new>` alone, as bytes, and for a deletion nothing; it
+shuts its side and reads the answer's line; a write
 that fails because the sender answered early is followed by reading that
 answer. A `{"status", "stdout", "stderr"}` answer becomes the `Output` or
 `CommandError` git or `gh` would have given, so that all that follows from
@@ -2569,8 +2576,10 @@ hand that deploys the machine places a check and its list under the
 repository's number, through the deploy's own admin login, with the command
 that prints the number, and that no session of a city can; that the city's account
 holding no other credential for GitHub is a standing condition; the mark,
-and that root removes it to remove the sender; that the sender's socket is stopped before a repository is renamed or its
-name given to another; the two settings of a protected repository that
+and that root removes it to remove the sender; that before a repository is renamed or its name given to another the
+sender's socket is stopped and every running `weforge-github-send@` instance
+has ended, and that it stays stopped until the checks stand under the right
+numbers; the two settings of a protected repository that
 stand as conditions, Actions' own token set to read and no secret in a
 workflow; Decision 2's contract,
 with the one command that lists what is new and what each kind of object
@@ -2608,9 +2617,11 @@ city's Mayor's, with a hand. The check's spec
 
 **A machine whose sessions have held a token that writes,** the main city's
 among them (Task 5.2), takes Decision 8's longer way when it gets a sender:
-the declaration switches the sender on with no registration running; the
-minter is started until one run that began after the switch has written both
-tokens and left its mark; the city's account is found to hold no other
+the declaration switches the sender on with no registration and no run of
+the minter in progress; the minter is started until one run that began after
+the switch has written both tokens and left its mark; the machine's
+generations from before the sender are deleted, so that no rollback reaches
+a minter without one; the city's account is found to hold no other
 credential for GitHub; an hour passes from that run's end; and only then is
 a protected repository added to the App's installation, by a second act of
 its owner's. The private city's machine needs none of this (part 3b's Step
@@ -2660,8 +2671,10 @@ empty environment (`env -i`) and the program's full path; Decision 8's two
 orders, a machine's first generation with a minter holding the sender where
 it can; that the minter's mark, not this option alone, removes a sender;
 that no generation from before the sender is activated while the App is
-installed on a protected repository; and that the socket is stopped before a
-repository of the installation is renamed or its name given to another.
+installed on a protected repository; and that before a repository of the
+installation is renamed or its name given to another the socket is stopped
+and every running `weforge-github-send@` instance has ended, the socket
+staying stopped until the checks stand under the right numbers.
 
 Tests, in the fixture's virtual machines, one with the sender and one
 without, the stand-in answering as the programs would: without, every present
@@ -2791,17 +2804,19 @@ a hand.
   leave with this revision.
 - **What the milestone waits on.** The change's epic now holds parts that come
   after the first job. The private city's epic, and `first-job-clear`'s
-  activation, wait on parts 3a and 4, not on the change's epic or its build's
-  phase.
+  activation, wait on parts 3a and 4, and since 2026-12-23 on part 11 and
+  Task 12.1, which the App's registration follows, not on the change's epic
+  or its build's phase.
 - **`first-job-clear`'s amendments** stand before part 3b, and the Mayor makes
   them. They are done when that plan says: its Task 4.1 switches on Task 3a.2's
   module, with no deployer's hand-off of the settings; its Task 5.2 activates
-  the machine from a pack pinned at part 4 or later, and its one request
+  the machine from a pack pinned at part 11 or later, with the sender (see
+  parts 11 and 12 below), and its one request
   carries what part 3b lists, two repositories for the App among them; the
   resume is the command run again; its Task 5.3 gives the chosen repository's
   rig its identity with `gc weforge-method identity`; and its Task 5.4 reads
-  part 3b's Steps 1 to 4 and Tasks 7.1, 7.3 and 7.4, run in that city, in place
-  of a drill completed elsewhere.
+  part 3b's Steps 0 to 4 and Tasks 7.1, 7.3, 7.4 and 12.2, run in that city,
+  in place of a drill completed elsewhere.
 - **Patch 001d8c7.** Its amendments to this spec and plan are taken in or
   answered here: the account's own settings, stricter; the resume, without a
   flag; two accounts' separation, in Task 3a.2; the replay, in Task 7.4. Its
@@ -2900,9 +2915,28 @@ given to another repository between the sender's question and its write is
 now asked for twice, the owner's rule being not to rename while the socket
 runs; and what GitHub's automation publishes is the owner's (Left to the
 Mayor). Also taken: errors that quote nothing, `not-installed` kept through
-the sender, and tests that never read the machine's own declaration. No
-fourth review was run; the Mayor's approval reads the third's verdict with
-these answers.
+the sender, and tests that never read the machine's own declaration.
+
+The Mayor then decided, on 2026-12-23: GitHub's automation is a stated
+limit, with two settings of a protected repository as conditions; on a
+machine whose first generation with a minter holds the sender, the sender
+stands before the App is registered, with one installation and no wait, the
+longer way remaining for a machine whose sessions held a token that writes;
+checks are placed by the deploying hand through the deploy's admin login;
+and parts 11 and 12 stay in this plan. The text was amended to these, with
+the third review's other points (the writer's grants read, the minter's
+account taking no place from its environment, a failed write to the check
+told from an unread input). A bounded check by Codex of that amendment
+alone, against the third review's findings 1, 2, 3, 6, 7, 8 and 13: six
+answered, 1 and 2 partly by a rule; the third not, the name of a repository
+being still reassignable between the sender's second question and its write;
+and no new way out. Its mends are taken: the older machine's generations
+from before the sender deleted, the accounts' own refusal of a place named
+by the environment, and for the third the rule made whole, the socket
+stopped and its running instances ended before a repository is renamed.
+That last stays a rule and not a structure; a writing token asked for one
+repository's number alone (`repository_ids`) would make it one, and is not
+built here. No fifth review was run.
 
 ## What this revision changed
 

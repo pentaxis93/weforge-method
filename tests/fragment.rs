@@ -1302,7 +1302,7 @@ fn the_fragment_names_a_build_stopped_at_its_proposal() {
         "when the operator has merged the tested head, resume `open-pr` in place",
         "after a rebase or a squash",
         "`gc weforge-method stop <build root>`",
-        "`Merged by the operator as <commit>`",
+        "`Merged as <commit> (by the operator)`",
     ] {
         assert!(text.contains(rule), "missing {rule:?}");
     }

@@ -9125,6 +9125,69 @@ fn a_builds_question_waits_for_a_run_with_three_calls_left() {
 }
 
 #[test]
+fn a_build_whose_root_is_not_listed_takes_four_reads_and_waits_for_four() {
+    let mut t = SweepTest::new();
+    for n in 1..=7 {
+        let id = format!("wm-on{n}");
+        t.beads
+            .push(waiting_bead(&format!("{id}w"), &format!("{id}:closed")));
+        t.roots.push(closed_bead(&id, false));
+    }
+    // A publish's helper is open and the build's root is not.
+    t.beads.push(
+        json!({"id":"wm-help", "status":"in_progress", "issue_type":"task",
+        "metadata":{"gc.kind":"workflow", "weforge.publish.caller_root":"wm-root"}}),
+    );
+    t.roots.push(json!({"id":"wm-root", "status":"closed",
+        "metadata":{"gc.kind":"workflow", "gc.input_convoy_id":"wm-convoy"}}));
+    let output = t.run(None);
+    success(&output);
+    assert!(
+        stdout(&output).contains("next: 1 question(s) not answered yet\n"),
+        "{}",
+        stdout(&output)
+    );
+    assert_eq!(t.reads_of(&["show", "wm-root"]), 0);
+}
+
+#[test]
+fn a_part_that_changed_since_it_had_no_task_is_asked_about_again() {
+    let mut t = SweepTest::new();
+    t.city_beads = city_change("one-change", "build");
+    let mut part = rig_part("one-change", "none");
+    part.truncate(1);
+    part[0]["updated_at"] = json!("2026-11-10T05:00:00Z");
+    t.beads = part.clone();
+    let asked = |t: &SweepTest| t.reads_of(&["--parent", "wm-one-change"]);
+    success(&t.run(None));
+    t.now = "2026-11-11T06:05:00Z".into();
+    success(&t.run(None));
+    assert_eq!(asked(&t), 1, "it has not changed");
+    // A task made and closed between two runs shows only here.
+    part[0]["updated_at"] = json!("2026-11-11T06:07:00Z");
+    t.beads = part;
+    t.now = "2026-11-11T06:10:00Z".into();
+    success(&t.run(None));
+    assert_eq!(asked(&t), 2);
+}
+
+#[test]
+fn a_change_is_forgotten_once_its_epic_is_listed_no_more() {
+    let mut t = SweepTest::new();
+    t.city_beads = city_change("one-change", "build");
+    success(&t.run(None));
+    assert_eq!(
+        sweep_state(&t)["known"]["changes"],
+        json!(["wf-one-change"])
+    );
+    t.city_beads.clear();
+    t.now = "2026-11-11T06:05:00Z".into();
+    success(&t.run(None));
+    let changes = sweep_state(&t)["known"]["changes"].clone();
+    assert!(changes.as_array().is_none_or(Vec::is_empty), "{changes}");
+}
+
+#[test]
 fn a_closed_bead_is_asked_about_again_once_it_has_been_open() {
     let mut t = SweepTest::new();
     t.city_beads = city_change("waits-change", "build");
@@ -9719,6 +9782,19 @@ fn a_finding_that_holds_a_waiting_bead_is_counted_once() {
     let body = open_waits_body(t).unwrap();
     assert!(
         body.contains(": 1, in weforge-method, the oldest for 1d.\nFindings on changes: 0.\n"),
+        "{body}"
+    );
+}
+
+#[test]
+fn a_deferred_epic_with_no_date_is_counted_once() {
+    let mut t = SweepTest::new();
+    t.city_beads = city_change("one-change", "build");
+    t.city_beads[0]["status"] = json!("deferred");
+    t.city_beads[0]["updated_at"] = json!("2026-11-10T05:00:00Z");
+    let body = open_waits_body(t).unwrap();
+    assert!(
+        body.contains(": 1, in the city, the oldest for 1d.\nFindings on changes: 0.\n"),
         "{body}"
     );
 }

@@ -505,7 +505,8 @@ findings are ready again.
   yours: the briefing names the change, the part and the proposal that wait, and
   when the operator has merged the tested head, resume `open-pr` in place; after
   a rebase or a squash, stop the build with `gc weforge-method stop <build
-  root>` and close the part by hand with `Merged by the operator as <commit>`.
+  root>` and close the part by hand with `Merged as <commit> (by the operator)`,
+  a form that meets a later part's wait for its merge.
 - **When work stops.** A watcher's mail holds one key for its condition and
   comes again while the condition stands, so reading the mail answers nothing:
   act on the condition, which stops the mail when it has gone. The mail names

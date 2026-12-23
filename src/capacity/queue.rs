@@ -623,8 +623,9 @@ impl<'a> Rows<'a> {
         if !early {
             asks.extend(self.unread_siblings(view));
         }
-        // Without its slug a change's beads are not all known.
-        if view.slug.is_none() {
+        // Without its slug a change's beads are not all known, and without its
+        // phases' labels it is not known which phase is open.
+        if view.slug.is_none() || !view.labelled() {
             return;
         }
         let mut offer = |kind: Kind, bead: &Value, rig: Option<&str>, part: Option<&Value>| {
@@ -634,7 +635,6 @@ impl<'a> Rows<'a> {
         let epic_waits_for_nothing =
             matches!(view.epic["status"].as_str(), Some("open" | "in_progress"))
                 && self.waits(view.epic).is_empty();
-        let start = epic_waits_for_nothing && view.labelled();
         let build = view.open_phase(Stage::Build);
         let build_allows = build.is_none_or(|phase| {
             matches!(phase.bead["status"].as_str(), Some("open" | "in_progress"))
@@ -650,13 +650,15 @@ impl<'a> Rows<'a> {
                 if !self.live(plan.bead) {
                     offer(Kind::Settle, plan.bead, None, None);
                 }
-            } else if start && view.open_phase(Stage::Brainstorm).is_none() && self.free(plan.bead)
+            } else if epic_waits_for_nothing
+                && view.open_phase(Stage::Brainstorm).is_none()
+                && self.free(plan.bead)
             {
                 offer(Kind::Plan, plan.bead, None, None);
             }
         }
         if let Some(phase) = build
-            && start
+            && epic_waits_for_nothing
             && !early
             && all_read
             && view.beads.parts.is_empty()
@@ -699,8 +701,8 @@ impl<'a> Rows<'a> {
                 }
                 continue;
             }
-            let recorded = matches!(wait::waits_for(part.bead), Ok(Some(_))) || view.lone(part);
-            if !(start && !early && build_allows && recorded && !building && !claimed)
+            let recorded = matches!(self.order_of(view, part), Order::Recorded | Order::Lone);
+            if !(epic_waits_for_nothing && build_allows && recorded && !building && !claimed)
                 || !self.free(part.bead)
                 || tasks == Tasks::Unknown
                 || (tasks == Tasks::Open && !a_free_task)
@@ -768,7 +770,6 @@ impl<'a> Rows<'a> {
         if let Some(phase) = view.open_phase(Stage::Deploy)
             && !early
             && build.is_none()
-            && view.labelled()
             && all_read
             && view.beads.parts.is_empty()
             && view.beads.deploys.is_empty()
@@ -968,7 +969,7 @@ impl<'a> Rows<'a> {
             .all()
             .filter_map(|bead| {
                 let alias = text(bead, "assignee").filter(|alias| is_hand_alias(alias))?;
-                let suspended = claimed(bead)
+                let suspended = taken_up(bead)
                     && !Record::parse(bead).0.waits()
                     && hand_session(sessions, alias)
                         .is_some_and(|session| session["state"] == "suspended");
@@ -1144,7 +1145,20 @@ impl<'a> Rows<'a> {
                 }
             };
             if state == State::Stranded && findings.is_empty() {
-                findings.push(self.finding(view, self.stall(view), Vec::new(), &[]));
+                // The beads the change stands on, so that a mail which counts
+                // one of them as waiting counts this no second time.
+                let stands_on = std::iter::once(view.epic)
+                    .chain(
+                        view.beads
+                            .phases
+                            .iter()
+                            .map(|phase| phase.bead)
+                            .chain(view.beads.parts.iter().map(|part| part.bead))
+                            .filter(|bead| bead["status"] != "closed"),
+                    )
+                    .filter_map(|bead| text(bead, "id").map(str::to_owned))
+                    .collect();
+                findings.push(self.finding(view, self.stall(view), stands_on, &[]));
             }
             queue.findings.append(&mut findings);
             queue.changes.push(Change {
@@ -1521,6 +1535,11 @@ impl<'a> Rows<'a> {
                         .chain(part.tasks.iter().copied())
                         .any(|bead| text(bead, "id").is_some_and(|id| derived.contains(id)))
                         && self.rig(id).is_some_and(|rig| builds.busy.contains(rig))
+                }) || part.is_some_and(|part| {
+                    // A build whose part is not known may be this one's.
+                    text(part.bead, "id")
+                        .and_then(|id| self.rig(id))
+                        .is_some_and(|rig| builds.unplaced.contains(rig))
                 });
                 // What has not been looked up is never met.
                 let unread = of_part.is_some_and(|part| {
@@ -1964,6 +1983,16 @@ pub fn claimed(bead: &Value) -> bool {
     bead["status"] != "closed"
         && text(bead, "assignee")
             .is_some_and(|alias| bead["status"] == "in_progress" || is_hand_alias(alias))
+}
+
+/// Whether a hand has taken up a bead assigned to it: it is in progress or
+/// blocked, or was started and is neither deferred nor closed.
+pub fn taken_up(bead: &Value) -> bool {
+    match text(bead, "status") {
+        Some("in_progress" | "blocked") => true,
+        Some("closed" | "deferred") => false,
+        _ => text(bead, "started_at").is_some(),
+    }
 }
 
 /// The phase a child of a change's epic stands for: by its `phase:` label, or,

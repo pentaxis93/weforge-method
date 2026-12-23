@@ -2,7 +2,7 @@
 //! tell, read it again, and tell the Mayor of the next piece of work. The
 //! rules are [`queue`]'s; this is the reading, the questions, and the mail.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::time::Instant;
 
@@ -10,7 +10,7 @@ use serde_json::Value;
 
 use super::{Beads, LIAISON, MAYOR, Mail, State, Sweep, Wake, lost, need, text};
 use crate::capacity::card;
-use crate::capacity::pipeline::Stores;
+use crate::capacity::pipeline::{Stores, parent};
 use crate::capacity::queue::{self, Ask, Asked, Facts, Kind, Known, NoAnswer, Piece, Queue, Rows};
 use crate::clock::Utc;
 use crate::wait;
@@ -19,9 +19,9 @@ use crate::workflow::{StoreRead, bd, rig_of};
 /// The store calls one run may spend on questions.
 const CALLS: usize = 10;
 
-/// The most a build's question takes: its convoy where that is not listed,
-/// what the convoy tracks, and one task.
-const BUILD_CALLS: usize = 3;
+/// The most a build's question takes: its root and its convoy where they are
+/// not listed, what the convoy tracks, and one task.
+const BUILD_CALLS: usize = 4;
 
 const DAY: u64 = 24 * 60 * 60;
 
@@ -110,9 +110,6 @@ impl Wake<'_> {
             &mut state.faults,
             queue.findings.iter().map(|finding| finding.key()).collect(),
         );
-        // The case `open-waits`, which runs last, tells of the findings too.
-        sweep.findings.replace(Some(queue.findings.clone()));
-
         // A wake is told by the case of the hands, and is no offer.
         let offered: Vec<(&Piece, u64)> = queue
             .pieces
@@ -195,6 +192,8 @@ impl Wake<'_> {
                 },
             )?;
         }
+        // The case `open-waits`, which runs last, tells of the findings too.
+        sweep.findings.replace(Some(queue.findings));
         Ok(mailed)
     }
 
@@ -276,7 +275,7 @@ impl Wake<'_> {
                     return Err("the bead is open and not listed".into());
                 }
                 known.closed.insert(id.clone(), wait::is_merged(&bead));
-                let parent = text(&bead, "parent").unwrap_or_default();
+                let parent = parent(&bead).unwrap_or_default();
                 known.parents.insert(id.clone(), parent.to_owned());
                 Ok(true)
             }
@@ -329,7 +328,7 @@ impl Wake<'_> {
                 };
                 let first = first.ok_or("the build's convoy tracks no task")?;
                 let task = show(&first, calls)?;
-                let part = text(&task, "parent").ok_or("the build's task lies in no part")?;
+                let part = parent(&task).ok_or("the build's task lies in no part")?;
                 known.builds.insert(root.clone(), part.to_owned());
                 Ok(true)
             }
@@ -413,16 +412,30 @@ fn forget(known: &mut Known, stores: &Stores) {
     let tasked: HashSet<&str> = rows
         .iter()
         .filter(|row| !queue::is_finding(row))
-        .filter_map(|row| text(row, "parent"))
+        .filter_map(|row| parent(row))
         .collect();
+    // A task made and closed between two runs shows only as its part's change.
+    let changed: HashMap<&str, Utc> = rows
+        .iter()
+        .filter_map(|row| {
+            let updated = Utc::parse(text(row, "updated_at")?).ok()?;
+            Some((text(row, "id")?, updated))
+        })
+        .collect();
+    known.changes.retain(|id| listed.contains(id.as_str()));
     known.closed.retain(|id, _| kept(id));
     known.parents.retain(|id, _| kept(id));
     known.tasks.retain(|id| listed.contains(id.as_str()));
     known.builds.retain(|root, _| roots.contains(root.as_str()));
-    known.asked.retain(|key, _| match key.split_once(':') {
+    known.asked.retain(|key, asked| match key.split_once(':') {
         Some(("bead", id)) => kept(id),
         Some(("epic", id)) => listed.contains(id),
-        Some(("tasks", id)) => listed.contains(id) && !tasked.contains(id),
+        Some(("tasks", id)) => {
+            let since = Utc::parse(&asked.at).ok();
+            listed.contains(id)
+                && !tasked.contains(id)
+                && !changed.get(id).is_some_and(|at| Some(*at) > since)
+        }
         Some(("build", root)) => roots.contains(root),
         _ => false,
     });

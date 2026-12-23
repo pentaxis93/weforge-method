@@ -63,7 +63,7 @@ A piece is one start, or one act of the Mayor's:
 | `phase` | the build's phase is free and no part is left or made yet |
 | `settle` | a part's work is merged or its tasks are all closed, or a plan's merge has been read |
 | `deploy` | a deploy task or the deploy's phase is free and what it delivers has merged |
-| `wake` | every wait a suspended hand names is met |
+| `wake` | every wait is met that a suspended hand names on the beads it has taken up |
 | `fixes` | accepted findings wait and no fix batch is open |
 
 A bead is free when it is `open`, has no assignee, and waits for nothing.

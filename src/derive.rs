@@ -855,6 +855,8 @@ fn resolve(
             let epic = match &wait.slug {
                 None => epic.to_owned(),
                 Some(other) => {
+                    // A change may be done with and its epic closed. Of
+                    // several epics with the slug, the one not closed is it.
                     let epics = gc.json(&[
                         "bd",
                         "list",
@@ -863,10 +865,17 @@ fn resolve(
                         "-t",
                         "epic",
                         "--no-parent",
+                        "--all",
                         "--json",
                     ])?;
-                    match rows(&epics)? {
-                        [epic] => id_of(epic)?.to_owned(),
+                    let epics = rows(&epics)?;
+                    let open: Vec<_> = epics
+                        .iter()
+                        .filter(|epic| field(epic, "status") != "closed")
+                        .collect();
+                    match (open.as_slice(), epics) {
+                        ([epic], _) => id_of(epic)?.to_owned(),
+                        ([], [epic]) => id_of(epic)?.to_owned(),
                         _ => String::new(),
                     }
                 }

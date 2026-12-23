@@ -2079,17 +2079,78 @@ fn a_build_whose_part_is_not_known_holds_what_that_rig_could_settle_or_deploy() 
         world.closed = false;
         world.known.changes.insert("c-s".into());
         world.known.tasks.insert("a-s1".into());
-        pieces(&world)
+        (pieces(&world), stand(&world))
     };
     let done = close(&close(&building(), "a-s1-t1"), "a-s1-t2");
     let mut done = close(&done, "a-s1-convoy");
     done.stores[1].retain(|row| row["status"] != "closed");
-    assert_eq!(held(done), Vec::<String>::new());
+    // What is held back for it waits, and strands nothing.
+    let waits = (Vec::<String>::new(), (State::Waits, vec![]));
+    assert_eq!(held(done), waits);
     let merged = alter(&building(), "a-s1", |b| {
         b.meta("weforge.close.merged_commit", "0123abc")
     });
     let merged = merged.with([bead("a-s1-d").label("s").label("deploy").parent("a-s1")]);
-    assert_eq!(held(merged), Vec::<String>::new());
+    assert_eq!(held(merged), waits);
+}
+
+#[test]
+fn a_change_with_a_mislabelled_phase_offers_no_piece_of_any_kind() {
+    // With two labels the program cannot tell which phase is open.
+    let twice = |world: &World| {
+        world.clone().with([bead("c-s-bad")
+            .parent("c-s")
+            .label("phase:plan")
+            .label("phase:build")])
+    };
+    let settled = close(&close(&building(), "a-s1-t1"), "a-s1-t2");
+    let delivered = phases("closed", "closed", "closed")
+        .with([phase("deploy"), bead("c-d").parent("c-s").label("deploy")]);
+    for world in [settled, delivered] {
+        assert_eq!(pieces(&world).len(), 1);
+        assert_eq!(pieces(&twice(&world)), Vec::<String>::new());
+    }
+}
+
+#[test]
+fn a_wake_rests_on_a_bead_the_hand_has_taken_up() {
+    let hand = "weforge-method.s";
+    let woken = |claim: Bead| {
+        let world = World::new([
+            claim
+                .assignee(hand)
+                .meta("weforge.wait.for", "c-off:closed"),
+            bead("c-off").status("closed"),
+        ])
+        .sessions([session(hand, "suspended")]);
+        pieces(&world).iter().any(|piece| piece.starts_with("wake"))
+    };
+    let started = |claim: Bead| claim.set("started_at", OLD);
+    assert!(woken(started(bead("c-t"))), "started, then open again");
+    assert!(woken(bead("c-t").status("blocked")));
+    // The sweep's case of the hands mails none of these, so no card offers one.
+    assert!(!woken(bead("c-t")), "never started");
+    assert!(!woken(started(bead("c-t").status("deferred"))));
+}
+
+#[test]
+fn a_delivery_s_part_that_names_nothing_to_deliver_is_not_started() {
+    let part = |order: Option<&str>| {
+        let part = bead("c-p").parent("c-s").label("member:x");
+        let part = match order {
+            Some(order) => part.meta("weforge.wait.for", order),
+            None => part,
+        };
+        World::new(change("s")).with([
+            part,
+            bead("c-d").parent("c-p").label("deploy"),
+            bead("c-t").parent("c-p"),
+        ])
+    };
+    for order in [Some("none"), None] {
+        assert_eq!(pieces(&part(order)), Vec::<String>::new(), "{order:?}");
+        assert_eq!(stand(&part(order)).1, ["order"], "{order:?}");
+    }
 }
 
 #[test]
@@ -2158,6 +2219,17 @@ fn a_part_not_merged_with_only_its_later_deploy_left_is_not_hidden_by_another() 
     let world = close(&close(&world, "a-s1-t1"), "a-s1-t2");
     let world = alter(&world, "a-s2", |b| b.set("due_at", AHEAD));
     assert_eq!(stand(&world), (State::Stranded, vec!["idle"]));
+}
+
+#[test]
+fn a_stranded_change_s_finding_holds_the_beads_it_stands_on() {
+    let world = alter(&building(), "c-s", |b| b.status("deferred"));
+    let world = alter(&world, "a-s1", |b| b.status("blocked"));
+    let findings = world.queue().findings;
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    for id in ["c-s", "c-s-build", "a-s1"] {
+        assert!(findings[0].beads.iter().any(|held| held == id), "{id}");
+    }
 }
 
 #[test]

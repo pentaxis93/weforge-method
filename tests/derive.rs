@@ -1327,6 +1327,10 @@ struct Held {
     edges: Vec<&'static str>,
     /// Whether the other change's part is made.
     other: bool,
+    /// The epics that carry the other change's slug, and the city's beads
+    /// that do.
+    other_epics: Value,
+    other_city: Value,
 }
 
 impl Default for Held {
@@ -1335,6 +1339,8 @@ impl Default for Held {
             part: None,
             edges: Vec::new(),
             other: true,
+            other_epics: json!([{"id": "ct-other", "status": "open"}]),
+            other_city: json!([]),
         }
     }
 }
@@ -1394,16 +1400,17 @@ impl CommandFixture {
                 "-t",
                 "epic",
                 "--no-parent",
+                "--all",
                 "--json",
             ],
-            json!([{"id": "ct-other"}]),
+            json!(held.other_epics),
         );
         let other = if held.other {
             json!([numbered("be-2", "2", "")])
         } else {
             json!([])
         };
-        f.listing("other-change", [json!([]), json!([]), other]);
+        f.listing("other-change", [held.other_city, json!([]), other]);
 
         f.shown(&[], "ct-6", &[]);
         f.shown(&["--rig", "weforge-commons"], "al-7", &[]);
@@ -1565,6 +1572,36 @@ fn nothing_records_none() {
         f.writes()[1],
         "update al-8 --set-metadata weforge.wait.for=none"
     );
+}
+
+#[test]
+fn a_city_part_of_a_closed_change_is_found() {
+    let closed = json!({"id": "ct-other", "status": "closed"});
+    let older = json!({"id": "ct-older", "status": "closed"});
+    let part = json!([{"id": "ct-2", "parent": "ct-other",
+        "metadata": {"weforge.plan.part": "2"}}]);
+    for epics in [
+        json!([closed]),
+        // Of several, the one that is not closed is the change.
+        json!([older, {"id": "ct-other", "status": "open"}]),
+    ] {
+        let held = Held {
+            other: false,
+            other_epics: epics,
+            other_city: part.clone(),
+            ..Held::default()
+        };
+        let mut f = CommandFixture::ordered(ORDERED_PLAN, held);
+        f.shown(&[], "ct-2", &[]);
+
+        let stdout = f.success(&["--dry-run"]);
+
+        assert!(!stdout.contains("not made yet"), "{stdout}");
+        assert!(
+            stdout.contains("would record: weforge.wait.for\n"),
+            "{stdout}"
+        );
+    }
 }
 
 #[test]

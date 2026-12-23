@@ -601,7 +601,7 @@ pub(super) fn member(bead: &Value) -> bool {
     labels(bead).any(|label| label.starts_with("member:"))
 }
 
-pub(super) fn parent(bead: &Value) -> Option<&str> {
+pub(crate) fn parent(bead: &Value) -> Option<&str> {
     text(bead, "parent").or_else(|| {
         bead["dependencies"].as_array()?.iter().find_map(|dep| {
             if dep["type"] == "parent-child"

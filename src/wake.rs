@@ -1771,10 +1771,6 @@ impl Wake<'_> {
             now,
         };
         let rows = Rows::new(&facts);
-        let claimed = |bead: &Value| {
-            matches!(text(bead, "status"), Some("in_progress" | "blocked"))
-                || text(bead, "started_at").is_some()
-        };
         let mut judged = HashSet::new();
         let mut mailed = false;
         let mut told = HashSet::new();
@@ -1802,7 +1798,7 @@ impl Wake<'_> {
                 .and_then(|_| {
                     let named: Vec<(&str, Named)> = held
                         .iter()
-                        .filter(|bead| claimed(bead))
+                        .filter(|bead| queue::taken_up(bead))
                         .filter_map(|bead| Some((text(bead, "id")?, rows.named(bead))))
                         .filter(|(_, named)| *named != Named::No)
                         .collect();
@@ -1818,7 +1814,7 @@ impl Wake<'_> {
             for bead in held {
                 let id = text(bead, "id").ok_or("a hand's bead has no ID")?;
                 let record = cache.get(id).and_then(|read| read.record_for(alias));
-                let claimed = claimed(bead);
+                let claimed = queue::taken_up(bead);
                 let case = match (session, phase) {
                     // A starting session is neither gone nor unstarted.
                     (Some(_), Some(Phase::Starting)) => None,

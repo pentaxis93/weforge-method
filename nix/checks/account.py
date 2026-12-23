@@ -285,9 +285,16 @@ def check_running(city):
     listed = run("gc", "cities").stdout
     if str(city) not in listed:
         fail(f"{city} is not registered:\n{listed}")
-    failed = gc(city, "events", "--type", "order.failed").stdout.strip()
+    # A supervisor that stops cancels the orders it is running, so an upgrade
+    # or a rollback made while one runs leaves its cancelled run behind.
+    events = gc(city, "events", "--type", "order.failed").stdout.splitlines()
+    failed = [
+        line for line in events
+        if line.strip()
+        and not json.loads(line)["message"].endswith(": context canceled")
+    ]
     if failed:
-        fail(f"an order failed:\n{failed}")
+        fail("an order failed:\n" + "\n".join(failed))
     if not gc(city, "events", "--type", "order.completed").stdout.strip():
         fail("no order has run")
     log = run("journalctl", "--user", "-u", UNIT, "-o", "cat").stdout

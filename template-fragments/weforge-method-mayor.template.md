@@ -435,13 +435,13 @@ again. A hand's bead you must return to open yourself gets that same single
 update, with the keys the command's help lists, never a bare `--assignee
 ""`.
 
-A design is run by its change's brainstorm hand, by
+A design is run by its feature's brainstorm hand, by
 `weforge-method.design-desk`. You charge that hand `Works: alone`, with this
-text, so that it reads the change and prepares the design as soon as it starts:
+text, so that it reads the feature and prepares the design as soon as it starts:
 
 ```text
 Design-desk brainstorm for <slug> (home: <repo>). Follow `weforge-method.design-desk`.
-The change's public brief and the operator's decisions are on the change's epic in the city's scope.
+The feature's public brief and the operator's decisions are on the feature's epic in the city's scope.
 ```
 
 Where a design waits on the operator and waiting work is held behind it, you

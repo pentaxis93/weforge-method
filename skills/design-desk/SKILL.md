@@ -1,11 +1,11 @@
 ---
 name: design-desk
-description: Use in a change's brainstorm hand charged to derive its design, to test that the design is ready, cut and deliver its packet, take the spec back, have it reviewed by a model of another family, triage the review, and bring it to approval, recording each wait so the city's watch reads it.
+description: Use in a feature's brainstorm hand charged to derive its design, to test that the design is ready, cut and deliver its packet, take the spec back, have it reviewed by a model of another family, triage the review, and bring it to approval, recording each wait so the city's watch reads it.
 ---
 
 # The design desk
 
-A change's brainstorm hand is its design's desk: it prepares the design, has
+A feature's brainstorm hand is its design's desk: it prepares the design, has
 the spec derived, has it reviewed, triages the review, and brings the spec to
 the liaison for approval. The operator works with it when they have a window,
 and the design does not wait on the liaison's conversation in the meantime.
@@ -18,8 +18,8 @@ where" allows. The packet's cut and audit are
 `weforge-method.packet`. Each harness's read-only form and run record are
 `weforge-method.harnesses`. This skill says only what is the hand's.
 
-In what follows `<bead>` is the change's `phase:brainstorm` bead in the city's
-scope, `<city>` the city's root, `<home>` the change's home repository, and
+In what follows `<bead>` is the feature's `phase:brainstorm` bead in the city's
+scope, `<city>` the city's root, `<home>` the feature's home repository, and
 `<scratch>` the directory that the `scratch` key of your environment's
 workspace file names. Your scratch files go under `<scratch>/<slug>/`, as
 `gc weforge-method close --help` describes.
@@ -33,20 +33,20 @@ your session in Remote Control, under your name, and what they give you there
 crosses as your prompt says: work with them, take a returned spec or an
 answer, and record on `<bead>` each decision they give, with its reason.
 
-The desk is for change designs only. The daily circle's formulations stay
+The desk is for feature designs only. The daily circle's formulations stay
 with the liaison.
 
 Where no rig holds `<home>`, your session runs in a rig's worktree on the
-change's branch, so that the operator's phone can reach you. Write the spec's
-commits in a worktree of `<home>` that you make under `<scratch>/<slug>/home/`
-from the home's checkout, on the change's branch; push them to the home's
+feature's branch, so that the operator's phone can reach you. Write the spec's
+commits in a worktree of `<home>` that you make under `<scratch>/<slug>/home`
+from the home's checkout, on the feature's branch; push them to the home's
 forge; and remove that worktree at the brainstorm's close (section 9). The
 spec keeps its one home.
 
 ## 2. Readiness and the route
 
 Claim your bead (`gc hook --claim --json`), read it and its comments, read your
-mail with `gc mail read`, and read the change's epic in the city's scope.
+mail with `gc mail read`, and read the feature's epic in the city's scope.
 
 Test that the principles are settled, as part 1 of the derivation skill says:
 each principle the design rests on has a cited source. A principle still
@@ -120,7 +120,7 @@ paste the spec, or give a file's path. Ask for no cost note.
    model that ran in the app, ask in one line which it was. Ask nothing else
    at drop-off.
 6. Commit the draft to
-   `docs/superpowers/specs/<date>-<slug>-design.md` on the change's branch in
+   `docs/superpowers/specs/<date>-<slug>-design.md` on the feature's branch in
    `<home>`, replacing any superseded spec there, and go on to the review.
 
 ## 5. The waits
@@ -303,7 +303,7 @@ taking each step only where it is not already done:
 
 1. Append `Approved by the liaison on <date> at <approved-sha>` to the spec's
    `Status:` line and commit that one change (`<final-sha>`).
-2. Rewrite the change's epic brief in the city's scope from the approved spec:
+2. Rewrite the feature's epic brief in the city's scope from the approved spec:
    home, ordered parts, completion condition, and the spec's path on its
    branch.
 3. For a home no rig holds, push the branch to the home's forge and remove its

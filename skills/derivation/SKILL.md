@@ -21,7 +21,7 @@ names no model: the designer is whatever model the operator has chosen for
 the work.
 
 In the city, each design has a desk: the hand, a session with one charge,
-that the city starts for the change's brainstorm. The desk prepares the
+that the city starts for the feature's brainstorm. The desk prepares the
 design, briefs its review, triages it, and ends the brainstorm on the
 approved spec, so that each design moves on its own and the liaison's
 conversation stays free for the operator. The liaison, the session through

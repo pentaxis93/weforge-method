@@ -352,7 +352,7 @@ proposal's text promises a silence that its incomplete record cannot keep, it
 sends the line alone and records nothing. `weforge-channel serve` offers it to
 the liaison alone.
 
-A change's brainstorm hand cuts the packet of a design that goes to a designer
+A feature's brainstorm hand cuts the packet of a design that goes to a designer
 outside the host, and the liaison the packet a morning formulation starts
 from, with `weforge-packet`, run as `gc weforge-method packet`
 ([ADR 0048](adr/0048-the-liaison-cuts-a-packet-by-a-program-and-one-confined-selector.md)).

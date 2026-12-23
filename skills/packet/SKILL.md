@@ -14,10 +14,10 @@ program's help; this skill says when and why to run it, not each flag.
 
 ## Who cuts
 
-The liaison, or a change's brainstorm hand. The brainstorm hand cuts the packets
-of change designs, audits them, and logs their misses, as
+The liaison, or a feature's brainstorm hand. The brainstorm hand cuts the packets
+of feature designs, audits them, and logs their misses, as
 `weforge-method.design-desk` says; the daily circle's formulations stay the
-liaison's. A change design's packet goes to the Gemini app, so cut it to a
+liaison's. A feature design's packet goes to the Gemini app, so cut it to a
 public `--dest` and never with `--allow-private`. A design on the in-city route
 has no packet at all.
 

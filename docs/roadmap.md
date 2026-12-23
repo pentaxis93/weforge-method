@@ -276,7 +276,7 @@ merge and delivery.
   [`weforge-method.derivation`](../skills/derivation/SKILL.md),
   `weforge-method.packet`, and
   [`weforge-method.design-desk`](../skills/design-desk/SKILL.md).
-- The design desk: each change's brainstorm hand prepares its design, takes its
+- The design desk: each feature's brainstorm hand prepares its design, takes its
   packet to the operator and its spec back, has the spec reviewed by a model of
   another family, triages the review and brings the spec to the liaison for
   approval, so that a design waits on no one else's conversation

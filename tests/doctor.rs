@@ -571,6 +571,10 @@ impl MayorPrompt {
     }
 
     fn run(&self, stderr: &str, code: i32) -> Output {
+        self.answered(PROMPT_MARKER, stderr, code)
+    }
+
+    fn answered(&self, stdout: &str, stderr: &str, code: i32) -> Output {
         let city = self.city.to_str().unwrap();
         let args = ["--city", city, "prime", "--strict", "mayor"];
         let answers = self.h.root.path().join("answers.json");
@@ -578,7 +582,7 @@ impl MayorPrompt {
         fixture.insert(
             key("gc", &args),
             json!([{
-                "stdout": PROMPT_MARKER, "stderr": stderr, "code": code,
+                "stdout": stdout, "stderr": stderr, "code": code,
             }]),
         );
         fs::write(&answers, Value::Object(fixture).to_string()).unwrap();
@@ -683,6 +687,53 @@ fn no_template_text_is_printed() {
         assert!(!text.contains(SOURCE_MARKER), "{text}");
         assert!(!text.contains(PROMPT_MARKER), "{text}");
     }
+}
+
+#[test]
+fn an_appended_fragment_that_fails_is_named_without_its_source() {
+    for (diagnostic, named) in [
+        (
+            "gc: inject_fragment \"owner-rules\": template not found\n".to_owned(),
+            "owner-rules",
+        ),
+        (
+            format!("gc: inject_fragment \"strategy-tool\": template: prompt:1: {SOURCE_MARKER}\n"),
+            "strategy-tool (zz-own)",
+        ),
+    ] {
+        let check = MayorPrompt::new();
+        let out = check.run(&diagnostic, 0);
+        let text = printed(&out);
+        assert_eq!(out.status.code(), Some(2), "{text}");
+        assert!(text.contains(named), "{text}");
+        assert!(!text.contains(SOURCE_MARKER), "{text}");
+    }
+}
+
+#[test]
+fn an_empty_prompt_is_an_incomplete_check() {
+    let check = MayorPrompt::new();
+    let out = check.answered("", "", 0);
+    let text = printed(&out);
+    assert_eq!(out.status.code(), Some(2), "{text}");
+}
+
+#[test]
+fn a_template_that_reads_a_value_only_a_start_sets_is_named_as_unchecked() {
+    let check = MayorPrompt::new();
+    check.write(
+        &check.own_pack,
+        "template-fragments/own.template.md",
+        "{{ define \"strategy-tool\" }}{{ if .WorkDir }}{{ template \"missing\" . }}{{ end }}x{{ end }}\n\
+         A sentence that says .Branch outside an action.\n",
+    );
+    let out = check.run("", 0);
+    let text = printed(&out);
+    assert_eq!(out.status.code(), Some(1), "{text}");
+    for name in ["zz-own", "own.template.md", ".WorkDir"] {
+        assert!(text.contains(name), "missing {name}: {text}");
+    }
+    assert!(!text.contains(".Branch"), "{text}");
 }
 
 #[test]

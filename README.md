@@ -151,26 +151,28 @@ owed.
 
 ### Make one and enable it
 
-1. From your city's directory, copy the example, a charter of one line and a
-   strategy tool that is one Markdown file, to a directory of your own:
+1. As the account your city runs as, from the city's directory, copy the
+   example, a charter of one line and a strategy tool that is one Markdown file,
+   to a directory of your own that does not yet exist:
 
    ```sh
-   cp -rL --no-preserve=mode factory/packs/weforge-method/assets/own-pack /srv/my-pack
+   cp -rL --no-preserve=mode factory/packs/weforge-method/assets/own-pack "$HOME/my-pack"
+   realpath "$HOME/my-pack"
    ```
-
-   The city's account must be able to read the directory, and to write in it
-   where your tool is a file the Mayor keeps.
 
 2. Edit the copy. Put your words in the charter, and say in the entry what your
    tool is; the example's `strategy.md` says how that file is kept. Delete a
    template you do not want.
 
-3. Import it in the city's own `pack.toml`, by its absolute path:
+3. Import it in the city's own `pack.toml`, by the path `realpath` printed:
 
    ```toml
    [imports.my-pack]
-   source = "/srv/my-pack"
+   source = "/the/path/realpath/printed"
    ```
+
+   The example's entry names this import, `my-pack`. If you give it another
+   name, write that name in the entry too.
 
 4. Run `gc doctor`.
 
@@ -190,14 +192,22 @@ It begins the record of what your tool has been served with
   than `core`, `bd`, `gc`, `superpowers`, `weforge-method` and
   `weforge-superpowers`, and template names of your own beside the four above.
 - **A template that fails.** Run `gc doctor` after changing your pack. Its
-  check `weforge-method:mayor-prompt` renders the Mayor's prompt as a start
-  would. It fails on a template that does not parse, which Gas City would
-  otherwise drop without a sign, and on a render that fails, after which the
-  Mayor would start on the prompt's unrendered text. It warns where your pack
-  and a factory pack define one name. It renders the Mayor's prompt alone, so
-  after changing `liaison-charter` or `hand-design-research`, render that
-  prompt with `gc prime --strict liaison` or
-  `gc prime --strict <rig>/weforge-method.hand` and read its standard error.
+  check `weforge-method:mayor-prompt` renders the Mayor's prompt. It fails on a
+  template that does not parse, which Gas City would otherwise drop without a
+  sign, on a render that fails, after which the Mayor would start on the
+  prompt's unrendered text, on an appended fragment that is missing or fails,
+  and on a suspended city, whose prompt it cannot render. It warns where your
+  pack and a factory pack define one name. It renders as `gc prime` does,
+  outside a session, so a value only a start sets, such as `.WorkDir`, is empty:
+  it warns of your template that reads one and does not check what depends on
+  it.
+- **The check renders the Mayor's prompt alone.** After changing
+  `strategy-tool` or `liaison-charter`, render the liaison's prompt with
+  `gc prime --strict liaison`. After changing `hand-design-research`, render
+  each hand template your city starts, with
+  `gc prime --strict <rig>/weforge-method.hand` and
+  `gc prime --strict <rig>/weforge-method.hand-codex`. Read each command's
+  standard error.
 
 The template names, the place each is rendered and the strategy hooks' names
 and meanings are the factory's public interface: a released name keeps its

@@ -152,6 +152,55 @@ fn the_readme_s_way_to_enable_a_pack_is_the_factory_s() {
     assert!(Path::new(ROOT).join("commands/strategy/run.sh").is_file());
 }
 
+/// The import's binding as the README's TOML block writes it.
+fn readme_binding() -> String {
+    let readme = section("README.md", README_SECTION);
+    let binding = Regex::new(r"(?m)^ *\[imports\.([a-z-]+)\]$").unwrap();
+    binding.captures(&readme).expect("an import")[1].to_owned()
+}
+
+#[test]
+fn the_readme_s_copy_is_one_the_city_s_account_can_make() {
+    let readme = section("README.md", README_SECTION);
+    let copy = Regex::new(r"(?m)^ *cp [^\n]* (\S+)$").unwrap();
+    let destination = copy.captures(&readme).expect("a cp command")[1].to_owned();
+    assert_eq!(destination, format!("\"$HOME/{}\"", readme_binding()));
+    // The import takes the path this prints.
+    assert!(readme.contains(&format!("realpath {destination}")));
+}
+
+#[test]
+fn the_example_s_entry_names_its_import_by_the_readme_s_binding() {
+    let entry = &definitions()["strategy-tool"];
+    let table = format!("[imports.{}]", readme_binding());
+    assert!(entry.contains(&table), "{entry}");
+}
+
+#[test]
+fn the_readme_says_how_to_render_every_prompt_the_check_does_not() {
+    let readme = section("README.md", README_SECTION);
+    let call = Regex::new(r#"templateFirst \. "([a-z-]+)""#).unwrap();
+    let mut others = 0;
+    for agent in fs::read_dir(Path::new(ROOT).join("agents")).unwrap() {
+        let name = agent.unwrap().file_name().into_string().unwrap();
+        let prompt = read(&format!("agents/{name}/prompt.template.md"));
+        let offers = call
+            .captures_iter(&prompt)
+            .any(|captured| offered().contains(&captured[1]));
+        // The doctor check renders the Mayor's.
+        if name == "mayor" || !offers {
+            continue;
+        }
+        others += 1;
+        let command = Regex::new(&format!(
+            r"`gc prime --strict (?:<rig>/weforge-method\.)?{name}`"
+        ))
+        .unwrap();
+        assert!(command.is_match(&readme), "no command renders {name}");
+    }
+    assert!(others > 0);
+}
+
 #[test]
 fn the_template_s_comment_names_the_readme_s_section() {
     let template = read("factory/template/pack.toml");
@@ -167,7 +216,9 @@ fn the_template_s_comment_names_the_readme_s_section() {
 
 #[test]
 fn the_readme_s_section_names_no_tool_host_or_person() {
-    assert_names_nothing_of_one_installation("README.md", &section("README.md", README_SECTION));
+    // The factory's own agent for one provider is named after it.
+    let readme = section("README.md", README_SECTION).replace("weforge-method.hand-codex", "");
+    assert_names_nothing_of_one_installation("README.md", &readme);
 }
 
 #[test]

@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
+use std::sync::LazyLock;
 use std::time::Duration;
 
 const SLOTS: [&str; 4] = [
@@ -15,6 +16,10 @@ const SLOTS: [&str; 4] = [
     "city-facts",
     "weforge-methodology",
 ];
+
+/// A value only a start sets, read inside a template's action.
+static START_VALUE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\{\{[^}]*?\.(WorkDir|Branch|DefaultBranch)\b").unwrap());
 
 struct Pack {
     binding: String,
@@ -26,6 +31,8 @@ struct Fragment {
     path: PathBuf,
     pack: usize,
     names: BTreeSet<String>,
+    /// The values it reads that only a start sets.
+    start_values: BTreeSet<String>,
 }
 
 pub(super) fn run(city: Option<&Path>, env: &Env) -> i32 {
@@ -79,6 +86,7 @@ fn check(city: Option<&Path>, env: &Env) -> Result<(i32, Vec<String>), String> {
         // Preserve the first line's location, withholding that diagnostic tail.
         let first = if first.starts_with("gc: shared template \"")
             || first.starts_with("gc: prompt template \"")
+            || first.starts_with("gc: inject_fragment \"")
         {
             first
                 .split_once("\":")
@@ -88,6 +96,13 @@ fn check(city: Option<&Path>, env: &Env) -> Result<(i32, Vec<String>), String> {
             first
         };
         return Ok((2, vec![format!("gc prime failed: {first}")]));
+    }
+    // A suspended city or Mayor renders nothing and exits 0.
+    if output.stdout.trim().is_empty() {
+        return Ok((
+            2,
+            vec!["gc prime rendered no prompt, as for a suspended city or Mayor: the check is incomplete".into()],
+        ));
     }
 
     let mut packs = Vec::new();
@@ -130,6 +145,7 @@ fn check(city: Option<&Path>, env: &Env) -> Result<(i32, Vec<String>), String> {
     let shared = Regex::new(r#"^gc: shared template "([^"]+)""#).unwrap();
     let prompt = Regex::new(r#"^gc: prompt template "([^"]+)""#).unwrap();
     let executing = Regex::new(r#"executing "([^"]+)""#).unwrap();
+    let appended = Regex::new(r#"^gc: inject_fragment "([^"]+)": (template not found$)?"#).unwrap();
     // A configured prompt can live outside agents/mayor/. Its diagnostic gives
     // the actual path; scan those siblings too before resolving file names.
     for line in output.stderr.lines() {
@@ -150,9 +166,25 @@ fn check(city: Option<&Path>, env: &Env) -> Result<(i32, Vec<String>), String> {
         }
     }
 
+    let defining = |name: &str| {
+        let bindings: BTreeSet<_> = fragments
+            .iter()
+            .filter(|fragment| fragment.names.contains(name))
+            .map(|fragment| packs[fragment.pack].binding.as_str())
+            .collect();
+        bindings.into_iter().collect::<Vec<_>>().join(", ")
+    };
     let mut errors = Vec::new();
     for line in output.stderr.lines() {
-        if let Some(captures) = shared.captures(line) {
+        if let Some(captures) = appended.captures(line) {
+            // Gas City leaves such a fragment out and renders the rest.
+            let name = &captures[1];
+            errors.push(if captures.get(2).is_some() {
+                format!("appended fragment not found: {name}")
+            } else {
+                format!("appended fragment failed: {name} ({})", defining(name))
+            });
+        } else if let Some(captures) = shared.captures(line) {
             let file = &captures[1];
             let bindings: BTreeSet<_> = fragments
                 .iter()
@@ -172,15 +204,7 @@ fn check(city: Option<&Path>, env: &Env) -> Result<(i32, Vec<String>), String> {
                 .map(|c| c[1].to_owned())
                 .collect();
             for name in names {
-                let bindings: BTreeSet<_> = fragments
-                    .iter()
-                    .filter(|fragment| fragment.names.contains(&name))
-                    .map(|fragment| packs[fragment.pack].binding.as_str())
-                    .collect();
-                errors.push(format!(
-                    "executing {name} ({})",
-                    bindings.into_iter().collect::<Vec<_>>().join(", ")
-                ));
+                errors.push(format!("executing {name} ({})", defining(&name)));
             }
         }
     }
@@ -199,6 +223,16 @@ fn check(city: Option<&Path>, env: &Env) -> Result<(i32, Vec<String>), String> {
                     ));
                 }
             }
+        }
+    }
+    // This render is no start's: what only a start sets is empty in it.
+    for owner in fragments.iter().filter(|f| !packs[f.pack].factory) {
+        for value in &owner.start_values {
+            let file = owner.path.file_name().unwrap_or_default().to_string_lossy();
+            warnings.insert(format!(
+                "{}'s {file} reads .{value}, which only a start sets: what depends on it is not checked",
+                packs[owner.pack].binding,
+            ));
         }
     }
     if warnings.is_empty() {
@@ -337,7 +371,16 @@ fn scan(
             .captures_iter(&text)
             .map(|c| c[1].to_owned())
             .collect();
-        fragments.push(Fragment { path, pack, names });
+        let start_values = START_VALUE
+            .captures_iter(&text)
+            .map(|c| c[1].to_owned())
+            .collect();
+        fragments.push(Fragment {
+            path,
+            pack,
+            names,
+            start_values,
+        });
     }
     Ok(())
 }

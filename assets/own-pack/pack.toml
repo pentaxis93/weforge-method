@@ -1,7 +1,8 @@
 # An example of a person's own pack: a charter for the Mayor and a strategy
 # tool that is one Markdown file. Copy this directory to one of your own and
 # edit the copy; the installed factory's copy is read only. The city's own
-# pack.toml imports your copy by its absolute path.
+# pack.toml imports your copy by its absolute path, as [imports.my-pack], the
+# name the strategy tool's entry gives.
 [pack]
 name = "own-pack"
 schema = 2

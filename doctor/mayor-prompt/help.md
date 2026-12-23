@@ -9,7 +9,18 @@ Exit 0 means the prompt rendered whole. Exit 1 warns that an owner’s pack
 and a factory pack define the same template name. Exit 2 means a template
 could not parse, the prompt could not render, or the check could not finish.
 Gas City can exit successfully after a template failure, so the check reads
-its diagnostics as well as its exit status.
+its diagnostics as well as its exit status. It also fails when the render gives
+no prompt, as for a suspended city or Mayor: resume it and run the check again.
+
+A fragment appended to the Mayor's prompt, by `append_fragments` or its like,
+that is missing or fails to render is left out by Gas City. The check names it
+and fails.
+
+The check renders as `gc prime` does outside a session. `.WorkDir`, `.Branch`
+and `.DefaultBranch` are set by a start, so a passage of a person's template
+that depends on one is not rendered here; the check warns, naming the binding,
+the file and the value. It renders the Mayor's prompt alone: the liaison's and
+the hands' prompts render a person's templates too.
 
 A template that does not parse drops its definitions. The charter or entry
 can disappear with no sign in the Mayor’s prompt. The check names the file’s

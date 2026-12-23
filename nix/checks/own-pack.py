@@ -16,7 +16,7 @@ import subprocess
 import sys
 import time
 
-PACKS, TEMPLATE, DEFAULTS, FAULTY, ROOT = (pathlib.Path(arg) for arg in sys.argv[1:])
+PACKS, TEMPLATE, DEFAULTS, FAULTY, README, ROOT = (pathlib.Path(arg) for arg in sys.argv[1:])
 FACTORY = ROOT / "factory"
 CITY = ROOT / "city"
 SECTION = "### The operator's strategy tool"
@@ -110,15 +110,17 @@ def checks():
     made = pack.read_text()
 
     def imported(source):
-        pack.write_text(f'{made}\n[imports.own-pack]\nsource = "{source}"\n')
+        pack.write_text(f'{made}\n[imports.my-pack]\nsource = "{source}"\n')
 
-    # An owner's copy, made by the README's command from the city's directory,
-    # outside the city, where the doctor check reads it as the owner's.
-    copy = ROOT / "my-pack"
-    run("cp", "-rL", "--no-preserve=mode", "factory/packs/weforge-method/assets/own-pack",
-        str(copy), cwd=CITY)
-    if not os.access(copy / "strategy.md", os.W_OK):
-        fail("the copy of the example cannot be written")
+    # An owner's copy, made by the README's own commands from the city's
+    # directory, outside the city, where the doctor check reads it as the
+    # owner's.
+    readme = README.read_text().split("\n## A person's own pack\n", 1)[1].split("\n## ", 1)[0]
+    commands = re.search(r"```sh\n(.*?)```", readme, re.S)[1]
+    printed = run("sh", "-euc", commands, cwd=CITY).stdout.strip()
+    copy = pathlib.Path(printed)
+    if not copy.is_absolute() or not os.access(copy / "strategy.md", os.W_OK):
+        fail(f"the README's commands made no copy the account can write: {printed!r}")
     imported(copy)
     lines = prompt()
     if lines[:3] != [charter, "", upstream]:
@@ -134,19 +136,45 @@ def checks():
         fail(f"with the example the doctor check exits {code}: {printed}")
     if entry not in "\n".join(prompt("liaison")):
         fail("the liaison's prompt does not hold the entry")
+    # Every prompt the README says to render after a change renders whole.
+    named = re.findall(r"`gc prime --strict (?:<rig>/)?([\w.-]+)`", readme)
+    if len(named) != 3:
+        fail(f"the README names {named} to render")
+    for agent in named:
+        if not prompt(agent):
+            fail(f"{agent}: no prompt")
 
     # Each faulty pack, in the example's place: the check's first line names the
     # failure.
     for name, wanted, named in (
-        ("noparse", 2, "template does not parse: charter.template.md (own-pack)"),
+        ("noparse", 2, "template does not parse: charter.template.md (my-pack)"),
         ("norender", 2, "prompt render failed: "),
-        ("collide", 1, "own-pack defines weforge-method-mayor, which weforge-method defines"),
+        ("collide", 1, "my-pack defines weforge-method-mayor, which weforge-method defines"),
     ):
         imported(FAULTY / name)
         code, printed = doctor()
         first = (printed.splitlines() or [""])[0]
         if code != wanted or not first.startswith(named):
             fail(f"{name}: the doctor check exits {code}, wanted {wanted}: {printed}")
+    pack.write_text(made)
+    # A fragment the city appends to every prompt and no pack defines.
+    overrides = CITY / "overrides.toml"
+    kept = overrides.read_text()
+    overrides.write_text(kept + '\n[agent_defaults]\nappend_fragments = ["absent-rules"]\n')
+    code, printed = doctor()
+    if code != 2 or not printed.startswith("appended fragment not found: absent-rules"):
+        fail(f"with an absent fragment the doctor check exits {code}: {printed}")
+    overrides.write_text(kept)
+
+    # A suspended city renders nothing, which is no pass.
+    imported(FAULTY / "norender")
+    run("gc", "--city", str(CITY), "suspend")
+    code, printed = doctor()
+    if code != 2 or "incomplete" not in printed:
+        fail(f"with the city suspended the doctor check exits {code}: {printed}")
+    run("gc", "--city", str(CITY), "resume")
+    pack.write_text(made)
+
     # An import whose directory is absent stops the city's load, before the
     # doctor check can render anything.
     imported(CITY / "absent")
@@ -179,7 +207,7 @@ def stop_stores():
     pack = CITY / "pack.toml"
     if pack.exists():
         # Gas City cannot stop a city that an absent import keeps from loading.
-        text = pack.read_text().split("\n[imports.own-pack]\n")[0]
+        text = pack.read_text().split("\n[imports.my-pack]\n")[0]
         pack.write_text(text)
     if (CITY / "city.toml").exists():
         run("gc", "--city", str(CITY), "stop", ok=False)

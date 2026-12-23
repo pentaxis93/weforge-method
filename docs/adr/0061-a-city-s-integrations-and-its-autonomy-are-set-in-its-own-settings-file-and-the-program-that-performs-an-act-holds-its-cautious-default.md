@@ -9,6 +9,8 @@ Proposed
 Amends ADRs [20](0020-the-bridge-mirrors-a-scope-s-hub-to-its-forge.md) and
 [21](0021-the-mayor-s-interface-is-an-mcp-server-in-the-pack-and-healthchecks-is-its-first-carrier.md).
 
+It carries out, for this repository, weforge-commons (`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`), its ADR 0031.
+
 ## Context
 
 The factory did what its first owner had chosen, in every city. A build merged

@@ -190,7 +190,8 @@ the entry hand's steps.
 The [README](../README.md#install-the-factory) gives the steps by hand, from
 building `factory` at a revision to making a city. On WeForge's hosting the
 flake's `nixosModules.default` declares the machine's city and gives its
-account the factory instead. A first install by hand sets the profile:
+account the factory instead; the city is still made in that account, as the
+README says. A first install by hand sets the profile:
 
     factory=$(nix build --no-link --print-out-paths '<the factory's address>?rev=<commit>#factory')
     profile=$HOME/.local/state/nix/profiles/weforge-factory
@@ -317,18 +318,22 @@ keeps its samples, marked not judged with the note `stopped`, and releases its
 lock. Confirm that release before changing the configuration; sending the
 signal alone does not mean the reading has finished.
 
-Resume the order by setting `WEFORGE_BENCHMARK = "on"` in that same table once
-the supervisor is up, its start-up completion sweep has ended and what was
-delivered is seen to be in place. The proof depends on how the city takes the
-pack. In a city pinned through `packs.lock`, `weforge-pin --check --city <city>`
-prints `level:`. In a city of an installed factory, `gc supervisor status`
-answers, the installed `share/weforge-factory/release.toml` names the revision
-last asked for, `gc weforge-method upgrade --check` exits 0, and `gc
-weforge-method upgrade` of that same address prints `level:` and exits 0. The
-last run also finishes a restart or a reload that the switch could not, which
-`--check` does not report. The wait for the sweep keeps start-up work out of
-the next reading, and these checks a pending move. The order's next
-run then takes the new side's reading.
+Resume the order by setting `WEFORGE_BENCHMARK = "on"` in that same table
+once the supervisor is up, its start-up completion sweep has ended and what
+was delivered is seen to be in place. After a restart of the supervisor, Gas
+City writes `completions sweep: reason=startup` to the supervisor's log when
+that sweep ends, so look for a line written since the restart; an installed
+factory's log is `journalctl --user -u weforge-factory.service`. The proof
+depends on how the city takes the pack. In a city pinned through
+`packs.lock`, `weforge-pin --check --city <city>` prints `level:`. In a city
+of an installed factory, `gc supervisor status` answers, the installed
+`share/weforge-factory/release.toml` names the revision last asked for, `gc
+weforge-method upgrade --check` exits 0, and `gc weforge-method upgrade` of
+that same address prints `level:` and exits 0. The last run also finishes a
+restart or a reload that the switch could not, which `--check` does not
+report. The wait for the sweep keeps start-up work out of the next reading,
+and these checks a pending move. The order's next run then takes the new
+side's reading.
 
 The heavy work of a rebase, its suite, build and scratch city, and the virtual
 machine checks never run on the machine a reading judges while it runs: their

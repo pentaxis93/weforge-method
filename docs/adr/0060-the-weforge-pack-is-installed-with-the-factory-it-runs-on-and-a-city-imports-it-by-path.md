@@ -8,6 +8,8 @@ Proposed
 
 Amends ADR [19](0019-the-weforge-pack-is-the-method-in-the-city.md).
 
+It carries out, for this repository, weforge-commons (`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`), its ADR 0025.
+
 ## Context
 
 [ADR 0019](0019-the-weforge-pack-is-the-method-in-the-city.md) delivered the

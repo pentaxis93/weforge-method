@@ -598,7 +598,7 @@ gc() {{
 }
 
 #[test]
-fn handover_holds_the_five_ways() {
+fn handover_holds_its_ways() {
     let text = squashed(&skill(HANDOVER)).to_lowercase();
     for phrase in [
         "a path written as the charge",

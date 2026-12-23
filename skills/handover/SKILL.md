@@ -7,11 +7,11 @@ description: Use when writing a change's handover, the charge one session gives 
 
 A handover is one session writing another's charge. It is where the rule of the
 what and the how is most easily broken, because the writer has been thinking
-about the change and wants to pass the thinking on. The rule, and its test for
-every line, are stated once, under `The Sovereignty Boundary` in your prompt,
-the liaison's and the Mayor's alike; a handover is held to them line by line.
-The handover gives the receiving session what it needs to begin, and what must
-be true when it is done.
+about the change and wants to pass the thinking on. The rule is stated once,
+with both of the sender's tests, under `The Sovereignty Boundary` in your
+prompt, the liaison's and the Mayor's alike. A handover is held to both: the cut
+to each line, and the silence to the whole. The handover gives the receiving
+session what it needs to begin, and what must be true when it is done.
 
 The liaison writes a handover for a change that begins in the operator's
 conversation. The Mayor writes one for a change that begins in its own session.
@@ -28,17 +28,23 @@ conversation. The Mayor writes one for a change that begins in its own session.
 - The outputs, in their order.
 - What is not that session's.
 
-## Five ways a handover goes wrong
+## How a handover goes wrong
 
 - A path written as the charge: the design walked in advance, so that the
   receiving session carries out a plan and cannot shape one.
-- The conversation's journey told where its decisions belong: the receiving
-  session reads how the writer got there, when it needs only where the writer
-  arrived.
+- The conversation's journey told where its decisions belong: the order in which
+  the writer got there is what is left out. What was weighed, and why, stays in,
+  since the receiving session judges its own choices by it.
+- The thin handover: conclusions given without the ground they stand on, so that
+  the receiving session can repeat them but cannot think from them.
 - A condition the operator never stated, invented by the writer: a preference of
   the writer's, placed as if it bound the change.
 - Content copied in where a pointer to its home belongs: a copy goes stale, and
-  the receiving session reads the home anyway.
+  the receiving session reads the home anyway. That holds where the session can
+  reach the home. Where it cannot, the brief says what the session needs in
+  public terms of its own, or the charge goes with the person, as
+  `Where it is written` gives both. Nothing of a private home is copied, and no
+  pointer names it.
 - A question declared settled while it is open, where the honest form is a list
   of what is left for the brainstorm.
 

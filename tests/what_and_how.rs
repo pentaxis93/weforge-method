@@ -635,8 +635,10 @@ fn the_handover_skill_keeps_no_test_of_its_own() {
         !text.contains("## One test"),
         "the skill keeps a test of its own"
     );
+    let ways = section(&text, "## How a handover goes wrong");
+    let listed = ways.lines().filter(|line| line.starts_with("- ")).count();
     assert!(
-        text.contains("\n## Five ways a handover goes wrong\n"),
-        "the skill does not keep its five ways"
+        listed >= 6,
+        "the skill lists {listed} ways: the thin handover is not added to the five it had"
     );
 }

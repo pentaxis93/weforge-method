@@ -325,11 +325,74 @@ fn the_hand_s_prompt_cites_the_loop_skill_and_no_radicle_id() {
     assert!(!text.contains("CONTRIBUTING"));
 }
 
-/// Both hand bindings, rendered by Gas City's own renderer from the pack as a
-/// city imports it, at the city and in a rig: the claim is the first act, and
-/// the prompt names the loop's skill, which the pack holds.
+/// The five passages every session that hands work on reads, in their order.
+fn passages() -> [String; 5] {
+    [
+        "what-and-how",
+        "to-a-person",
+        "nothing-checks-itself",
+        "reason-sets-reach",
+        "unequal-clocks",
+    ]
+    .map(|name| {
+        let text = read(&format!(
+            "template-fragments/weforge-method-{name}.template.md"
+        ));
+        let body = text.split_once("*/ -}}").unwrap().1;
+        body.rsplit_once("{{- end }}").unwrap().0.trim().to_owned()
+    })
+}
+
+/// A prompt holds each passage once, whole and in order, with the role's own
+/// part between the second and the third, and every heading it points at.
+fn check_passages(agent: &str, printed: &str) {
+    let mut end = 0;
+    for (index, passage) in passages().iter().enumerate() {
+        assert_eq!(
+            printed.matches(passage.as_str()).count(),
+            1,
+            "{agent}: {index}"
+        );
+        let start = printed.find(passage.as_str()).unwrap();
+        assert!(end <= start, "{agent}: passage {index} is out of order");
+        let between = printed[end..start].trim();
+        match index {
+            0 => {}
+            2 => assert!(between.starts_with("### At "), "{agent}: {between:?}"),
+            _ => assert_eq!(between, "", "{agent}: before passage {index}"),
+        }
+        end = start + passage.len();
+    }
+    for pointer in printed.split('`').skip(1).step_by(2) {
+        if pointer.starts_with("## ") || pointer.starts_with("### ") {
+            assert!(
+                printed.lines().any(|line| line == pointer),
+                "{agent}: points at {pointer:?}, which it does not hold"
+            );
+        }
+    }
+}
+
+/// The skills that point at a passage name a heading the passages hold.
 #[test]
-fn both_hand_bindings_render_the_claim_first_and_name_the_loop_skill() {
+fn the_skills_point_at_headings_the_passages_hold() {
+    let [boundary, _, checks, ..] = passages();
+    for (skill, pointer, passage) in [
+        ("handover", "The Sovereignty Boundary", boundary),
+        ("notebook", "## Nothing checks itself", checks),
+    ] {
+        assert!(
+            squash(&read(&format!("skills/{skill}/SKILL.md"))).contains(&format!("`{pointer}`"))
+        );
+        assert!(passage.lines().next().unwrap().ends_with(pointer));
+    }
+}
+
+/// The six prompts, rendered by Gas City's own renderer from the pack as a
+/// city imports it: each holds the shared passages, and a hand's claim is its
+/// first act.
+#[test]
+fn the_six_prompts_render_the_passages_and_a_hand_claims_first() {
     let pack = env!("CARGO_MANIFEST_DIR");
     let shared = Path::new(pack).join("agents/hand-codex/prompt.template.md");
     assert_eq!(
@@ -363,65 +426,71 @@ fn both_hand_bindings_render_the_claim_first_and_name_the_loop_skill() {
     )
     .unwrap();
 
-    for binding in ["hand", "hand-codex"] {
-        for agent in [
-            format!("weforge-method.{binding}"),
-            format!("rig/weforge-method.{binding}"),
+    for agent in [
+        "weforge-method.mayor",
+        "weforge-method.liaison",
+        "weforge-method.hand",
+        "weforge-method.hand-codex",
+        "rig/weforge-method.hand",
+        "rig/weforge-method.hand-codex",
+    ] {
+        let out = std::process::Command::new("gc")
+            .arg("--city")
+            .arg(&city)
+            .args(["prime", "--strict", agent])
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .env("HOME", fixture.path())
+            .env("GC_HOME", fixture.path().join("gc"))
+            .output();
+        let out = match out {
+            Ok(out) => out,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                assert!(
+                    std::env::var_os("NIX_BUILD_TOP").is_none(),
+                    "the package's check has no gc to render the hand's prompt"
+                );
+                eprintln!("skipped: no gc on PATH to render the six prompts");
+                return;
+            }
+            Err(error) => panic!("gc did not run: {error}"),
+        };
+        let printed = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            out.status.success() && !printed.contains("{{"),
+            "gc cannot render {agent}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        check_passages(agent, &printed);
+        if !agent.contains("hand") {
+            continue;
+        }
+        assert!(
+            printed.contains(&format!("gc bd --city {}", city.display())),
+            "{agent}: the city's path is not rendered"
+        );
+        // What a city renders holds no machine's path of the pack's and
+        // no pointer to a file an installed factory does not ship.
+        let given = printed
+            .replace(&fixture.path().display().to_string(), "")
+            .replace(pack, "");
+        for name in [
+            "/var/mnt/",
+            "/var/home/",
+            "/home/",
+            "/run/secrets",
+            "babbie",
+            "rad:z",
+            "CONTRIBUTING",
         ] {
-            let out = std::process::Command::new("gc")
-                .arg("--city")
-                .arg(&city)
-                .args(["prime", "--strict", &agent])
-                .env_clear()
-                .env("PATH", std::env::var_os("PATH").unwrap_or_default())
-                .env("HOME", fixture.path())
-                .env("GC_HOME", fixture.path().join("gc"))
-                .output();
-            let out = match out {
-                Ok(out) => out,
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                    assert!(
-                        std::env::var_os("NIX_BUILD_TOP").is_none(),
-                        "the package's check has no gc to render the hand's prompt"
-                    );
-                    eprintln!("skipped: no gc on PATH to render the hand's prompt");
-                    return;
-                }
-                Err(error) => panic!("gc did not run: {error}"),
-            };
-            let printed = String::from_utf8_lossy(&out.stdout);
-            assert!(
-                out.status.success() && !printed.contains("{{"),
-                "gc cannot render {agent}: {}",
-                String::from_utf8_lossy(&out.stderr)
-            );
-            assert!(
-                printed.contains(&format!("gc bd --city {}", city.display())),
-                "{agent}: the city's path is not rendered"
-            );
-            // What a city renders holds no machine's path of the pack's and
-            // no pointer to a file an installed factory does not ship.
-            let given = printed
-                .replace(&fixture.path().display().to_string(), "")
-                .replace(pack, "");
-            for name in [
-                "/var/mnt/",
-                "/var/home/",
-                "/home/",
-                "/run/secrets",
-                "babbie",
-                "rad:z",
-                "CONTRIBUTING",
-            ] {
-                assert!(!given.contains(name), "{agent}: renders {name:?}");
-            }
-            let claim = printed.find("gc hook --claim --json").unwrap();
-            for later in ["gc bd show", "gc mail", "weforge-method.loop"] {
-                let at = printed
-                    .find(later)
-                    .unwrap_or_else(|| panic!("{agent}: missing {later}"));
-                assert!(claim < at, "{agent}: {later} comes before the claim");
-            }
+            assert!(!given.contains(name), "{agent}: renders {name:?}");
+        }
+        let claim = printed.find("gc hook --claim --json").unwrap();
+        for later in ["gc bd show", "gc mail", "weforge-method.loop"] {
+            let at = printed
+                .find(later)
+                .unwrap_or_else(|| panic!("{agent}: missing {later}"));
+            assert!(claim < at, "{agent}: {later} comes before the claim");
         }
     }
 }

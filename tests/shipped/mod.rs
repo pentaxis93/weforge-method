@@ -1,5 +1,4 @@
-//! What the pack ships as text and what its programs print, read one way by
-//! each test that holds a word or a name out of them.
+//! What the pack ships as text and what its programs print.
 
 use std::fs;
 use std::path::Path;
@@ -27,8 +26,6 @@ const SHIPPED: [&str; 13] = [
 /// One shipped file: its name from the root, its source, and what of it is read.
 pub struct Shipped {
     pub name: String,
-    /// Read by the test that judges a hit by its line.
-    #[allow(dead_code)]
     pub source: String,
     pub flat: Flat,
 }

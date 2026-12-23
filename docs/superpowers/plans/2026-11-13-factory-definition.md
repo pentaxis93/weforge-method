@@ -2292,6 +2292,7 @@ Commit: subject `Cut what names the operator's machine from the Mayor's text, th
 
 **Files:**
 - Create: `tests/retired_word.rs`
+  (removed on 2026-12-23: a stale term is a copy edit, which needs no test)
 - Modify: every text the test finds under `agents/`, `assets/`, `commands/*/help.md`, `doctor/`, `formulas/`, `orders/`, `skills/`, `template-fragments/`, `factory/`, `methodologies/superpowers/` (but its `docs/`), and the string literals of `src/` that the programs print; `methodologies/superpowers/upstream.toml` with the recorded copies it holds; `tests/*` that assert the old phrases
 
 **Brief:**

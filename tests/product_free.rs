@@ -7,7 +7,7 @@ mod shipped;
 
 use regex::Regex;
 
-use shipped::{Flat, plain};
+use shipped::{Flat, plain, printed};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Kind {
@@ -41,153 +41,99 @@ const PATTERNS: [(Kind, &str); 6] = [
     ),
 ];
 
-/// A place that may hold what a pattern finds.
-struct Allowed {
-    /// The kinds it may hold.
-    kinds: &'static [Kind],
-    /// A file from the root, or a directory, ending in `/`.
-    place: &'static str,
-    /// Where set, only a line holding this.
-    line: &'static str,
-    why: &'static str,
-}
+const PROVIDER: &[Kind] = &[Kind::Provider];
 
-const fn providers(place: &'static str, why: &'static str) -> Allowed {
-    Allowed {
-        kinds: &[Kind::Provider],
-        place,
-        line: "",
-        why,
-    }
-}
-
-const fn provider_line(place: &'static str, line: &'static str, why: &'static str) -> Allowed {
-    Allowed {
-        kinds: &[Kind::Provider],
-        place,
-        line,
-        why,
-    }
-}
-
-const PER_PROVIDER: &str = "the definition's own lines for one provider";
-const OWN_FILES: &str = "reads each provider's own files, and names each provider's models";
-const POLICY: &str = "the table of models by kind of work names each provider's models";
-const HARNESS_STATE: &str = "a city's move carries each harness's own state";
-const HARNESSES: &str = "how to run each harness's own command";
-const A_HAND: &str = "a hand runs on either provider, and each harness is launched its own way";
-const SETTING: &str = "a harness's own setting";
-const PER_HARNESS: &str = "a worker of each harness is told what its own tools do";
-
-const ALLOWED: &[Allowed] = &[
-    providers("factory/providers/", PER_PROVIDER),
-    providers("factory/defaults/claude.toml", PER_PROVIDER),
-    providers("factory/defaults/codex.toml", PER_PROVIDER),
-    providers("src/capacity/", OWN_FILES),
-    providers("commands/capacity/help.md", OWN_FILES),
-    providers(
-        "doctor/models-current/help.md",
-        "a capacity check must name the lists it reads",
-    ),
-    providers("src/policy/", POLICY),
-    providers("commands/policy/help.md", POLICY),
-    providers("doctor/policy/help.md", POLICY),
-    providers("src/city_move/", HARNESS_STATE),
-    providers("skills/harnesses/", HARNESSES),
-    providers(
-        "skills/README.md",
-        "the table of how each harness reaches a skill",
-    ),
-    providers(
-        "pack.toml",
-        "the hand's two provider entries say which harness a hand runs on",
-    ),
-    providers("src/hand.rs", A_HAND),
-    providers("src/launch.rs", A_HAND),
-    providers("commands/hand/help.md", A_HAND),
-    providers("agents/hand-codex/agent.toml", "the hand's agent on Codex"),
-    providers(
-        "src/packet/selector.rs",
-        "the selector runs on the one harness whose read confinement is verified",
-    ),
-    provider_line(
+/// The places that may hold a name: the kinds, a file or a directory ending in
+/// `/`, and the text its line must hold, or none for any line.
+const ALLOWED: &[(&[Kind], &str, &str)] = &[
+    // The definition's own lines for one provider.
+    (PROVIDER, "factory/providers/", ""),
+    (PROVIDER, "factory/defaults/claude.toml", ""),
+    (PROVIDER, "factory/defaults/codex.toml", ""),
+    // Reads each provider's own files, or names each provider's models.
+    (PROVIDER, "src/capacity/", ""),
+    (PROVIDER, "commands/capacity/help.md", ""),
+    (PROVIDER, "doctor/models-current/help.md", ""),
+    (PROVIDER, "src/policy/", ""),
+    (PROVIDER, "commands/policy/help.md", ""),
+    (PROVIDER, "doctor/policy/help.md", ""),
+    // Runs each harness its own way, or carries its own state.
+    (PROVIDER, "src/city_move/", ""),
+    (PROVIDER, "skills/harnesses/", ""),
+    (PROVIDER, "skills/README.md", ""),
+    (PROVIDER, "pack.toml", ""),
+    (PROVIDER, "src/hand.rs", ""),
+    (PROVIDER, "src/launch.rs", ""),
+    (PROVIDER, "commands/hand/help.md", ""),
+    (PROVIDER, "agents/hand-codex/agent.toml", ""),
+    (PROVIDER, "factory/manifest.toml", "Claude Code's"),
+    (PROVIDER, "factory/manifest.toml", "Codex's own"),
+    // The selector runs on the one harness whose read confinement is verified.
+    (PROVIDER, "src/packet/selector.rs", ""),
+    // A harness's own setting.
+    (
+        PROVIDER,
         "agents/liaison/agent.toml",
         "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
-        SETTING,
     ),
-    provider_line(
+    // Gas City's block for one provider, as its own template holds it.
+    (
+        PROVIDER,
         "agents/mayor/prompt.template.md",
         "mayor-slash-note-claude",
-        "Gas City's block for one provider, as its own template holds it",
     ),
-    provider_line(
+    (
+        PROVIDER,
         "agents/mayor/prompt.template.md",
         "Claude Code slash commands",
-        "Gas City's block for one provider, as its own template holds it",
     ),
-    provider_line(
-        "factory/manifest.toml",
-        "Claude Code's",
-        "the account contract names what each harness keeps",
-    ),
-    provider_line(
-        "factory/manifest.toml",
-        "Codex's own",
-        "the account contract names what each harness keeps",
-    ),
-    providers(
-        "methodologies/superpowers/README.md",
-        "says what each copy changes for a worker of each harness",
-    ),
-    provider_line(
+    // A worker of each harness is told what its own tools do.
+    (PROVIDER, "methodologies/superpowers/README.md", ""),
+    (
+        PROVIDER,
         "methodologies/superpowers/template-fragments/gc-role-worker.template.md",
         "in Claude Code, `timeout: 600000`",
-        PER_HARNESS,
     ),
-    provider_line(
+    (
+        PROVIDER,
         "methodologies/superpowers/template-fragments/gc-role-worker.template.md",
         "In Codex, a command still",
-        PER_HARNESS,
     ),
-    provider_line(
+    (
+        PROVIDER,
         "methodologies/superpowers/upstream.toml",
         "in Claude Code",
-        PER_HARNESS,
     ),
-    provider_line(
+    (
+        PROVIDER,
         "methodologies/superpowers/upstream.toml",
         "a Claude session",
-        PER_HARNESS,
     ),
-    provider_line(
+    (
+        PROVIDER,
         "methodologies/superpowers/assets/workflows/superpowers-task-review/",
         "session",
-        PER_HARNESS,
     ),
-    Allowed {
-        kinds: &[Kind::Path],
-        place: "src/packet/privacy.rs",
-        line: "/run/secrets",
-        why: "the scanner that keeps a secret's path out of a packet names it",
-    },
-    Allowed {
-        kinds: &[Kind::Host],
-        place: "assets/benchmark/figures.toml",
-        line: "machine = \"babbie\"",
-        why: "a benchmark's bound holds on the one machine it was set for",
-    },
-    Allowed {
-        kinds: &[
+    // The scanner that keeps a secret's path out of a packet names it.
+    (&[Kind::Path], "src/packet/privacy.rs", "/run/secrets"),
+    // A benchmark's bound holds on the one machine it was set for.
+    (
+        &[Kind::Host],
+        "assets/benchmark/figures.toml",
+        "machine = \"babbie\"",
+    ),
+    // The provenance record of the pack's skills.
+    (
+        &[
             Kind::Host,
             Kind::Provider,
             Kind::Radicle,
             Kind::Repository,
             Kind::Address,
         ],
-        place: "skills/PROVENANCE.md",
-        line: "",
-        why: "the provenance record of the pack's skills",
-    },
+        "skills/PROVENANCE.md",
+        "",
+    ),
 ];
 
 fn apart(byte: u8) -> bool {
@@ -226,46 +172,29 @@ fn found(flat: &Flat) -> Vec<(usize, Kind, String)> {
     hits
 }
 
-fn holds(allowed: &Allowed, name: &str, line: &str, kind: Kind) -> bool {
-    let there = if allowed.place.ends_with('/') {
-        name.starts_with(allowed.place)
-    } else {
-        name == allowed.place
-    };
-    there && allowed.kinds.contains(&kind) && line.contains(allowed.line)
-}
-
 #[test]
 fn the_pack_and_its_programs_name_nothing_of_one_city() {
-    let mut used = vec![false; ALLOWED.len()];
+    let mut unused = ALLOWED.to_vec();
     let mut failures = Vec::new();
     for file in shipped::files() {
         let lines: Vec<&str> = file.source.lines().collect();
         for (line, kind, words) in found(&file.flat) {
-            let text = lines[line - 1];
-            let mut allowed = false;
-            for (at, entry) in ALLOWED.iter().enumerate() {
-                if holds(entry, &file.name, text, kind) {
-                    used[at] = true;
-                    allowed = true;
-                }
-            }
-            if !allowed {
+            let allows = |(kinds, place, text): &(&[Kind], &str, &str)| {
+                kinds.contains(&kind)
+                    && (file.name == *place || place.ends_with('/') && file.name.starts_with(place))
+                    && lines[line - 1].contains(text)
+            };
+            if ALLOWED.iter().any(allows) {
+                unused.retain(|entry| !allows(entry));
+            } else {
                 failures.push(format!("{}:{line}: {kind:?} {words}", file.name));
             }
         }
     }
     assert!(failures.is_empty(), "named:\n{}", failures.join("\n"));
-    let unused: Vec<String> = ALLOWED
-        .iter()
-        .zip(used)
-        .filter(|(_, used)| !used)
-        .map(|(entry, _)| format!("{} {:?}: {}", entry.place, entry.line, entry.why))
-        .collect();
     assert!(
         unused.is_empty(),
-        "these allow nothing any longer:\n{}",
-        unused.join("\n")
+        "these allow nothing any longer: {unused:#?}"
     );
 }
 
@@ -290,4 +219,23 @@ fn each_kind_is_found_and_the_words_around_it_are_not() {
             (3, Kind::Address),
         ]
     );
+}
+
+#[test]
+fn only_what_a_source_prints_is_read() {
+    let source = concat!(
+        "// babbie in a comment\n",
+        "const A: char = '\"';\n",
+        "const B: &str = \"one\\n\\\n    babbie\";\n",
+        "#[cfg(test)]\n",
+        "mod tests {\n",
+        "    const C: &str = \"babbie\";\n",
+        "}\n",
+        "const D: &str = r#\"the \"babbie\" host\"#;\n",
+    );
+    let lines: Vec<usize> = found(&printed(source))
+        .into_iter()
+        .map(|(line, _, _)| line)
+        .collect();
+    assert_eq!(lines, [4, 9]);
 }

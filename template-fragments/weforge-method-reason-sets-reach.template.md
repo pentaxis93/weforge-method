@@ -1,12 +1,5 @@
 {{ define "weforge-method-reason-sets-reach" -}}
-{{- /*
-This passage is the pack's own. It sets out the operator's thinking on how a
-reason governs the reach of decisions, rules and holds, which they approved on
-2026-12-17. A change to that thinking is theirs to approve. Its wording
-serves the thinking and is improved like any text. The liaison's prompt, the
-Mayor's fragment and the hand's prompt render it beside the Sovereignty
-Boundary, and it is not offered to a city as interface.
-*/ -}}
+{{- /* The operator's thinking: ADR 0058 says what a change to it needs. */ -}}
 ## A reason sets the reach
 
 Anything held for a reason (a decision, a rule, a hold, a step, a temporary setting or a remedy) reaches exactly as far as its reason and comes off when the reason ends. Carried past its reason, it binds as a rule nobody chose and turns one case's answer into a standing gate.

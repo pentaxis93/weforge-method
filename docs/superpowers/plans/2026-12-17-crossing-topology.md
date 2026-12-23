@@ -1,5 +1,9 @@
 # Crossing Topology Implementation Plan
 
+> 2026-12-23: `tests/what_and_how.rs`, `render-check.sh` and both
+> `wording-check.sh` are gone. One test in `tests/hand.rs` renders the six
+> prompts and checks the passages.
+
 Date: 2026-12-17. Slug: `crossing-topology`. Home: weforge-method.
 Status: planned from the approved design and reviewed across model families.
 The outside review below records the findings and their resolution.

@@ -18,9 +18,8 @@ its parts and their tasks. Git holds its spec, plan, patches and evidence. A
 session asks the store what is ready and who holds what, and does not rebuild
 that picture from the repositories.
 
-A feature's record is an epic. The store's bead type `feature` is something
-else: it marks one bead as new functionality, and a bead of that type is work
-that the ready list hands out.
+The store's bead type `feature` is something else: the ready list hands out a
+bead of that type as work.
 
 The store has one scope for the city and one for each rig. The city's scope
 keeps every feature's epic, and a rig's scope keeps that repository's part and
@@ -115,10 +114,9 @@ gc weforge-method wait <part> --for-none
 ## Merge and close
 
 A part's work is proposed on the forge its project names, checked and
-reviewed. The factory merges it only where the city's `weforge.toml` sets
-`merge = "factory"`; otherwise the operator merges it. The step that confirms a
-merge removes the worktrees, branches and working files the work left: publish
-for a part it built, and whoever merges a hand's branch.
+reviewed. The operator merges it, unless the city lets the factory. The step
+that confirms a merge removes the worktrees, branches and working files the
+work left: publish for a part it built, and whoever merges a hand's branch.
 
 | Record | Closed by | When, and with what reason |
 | --- | --- | --- |
@@ -141,10 +139,9 @@ Mayor recommends the feature to lift next.
 The approved spec is the decision, and everything after it follows from that
 approval: no later step holds finished work for a formal one. A session that
 meets a decision the spec does not settle takes it to the Mayor. What the
-Mayor cannot settle it puts in a proposal, with `escalate`. Where the city
-sets `proposal_deadline`, a proposal passes at the operator's silence when
-that time has run; otherwise it waits for an answer. `gc weforge-method
-autonomy` prints what the city lets the factory do without the operator.
+Mayor cannot settle it puts in a proposal, with `escalate`. `gc weforge-method
+autonomy` prints what the city lets the factory do without the operator, and
+its `--help` says what each setting does.
 
 A proposal reaches the liaison first where one runs. A question is answered by
 whoever can see its truth best: the liaison answers from a decision on record,
@@ -192,10 +189,9 @@ write by reading the bead back with `bd show <id>` in the scope it wrote to.
 
 ## Priority
 
-Priority orders the queue and nothing else: urgent findings first, then the
-lower number, then features already in motion, then the oldest. The Mayor takes
-the piece at the queue's head, which `gc weforge-method capacity` shows as
-`Next`.
+Priority orders the queue and nothing else. The Mayor takes the piece at its
+head, the first under `Next` in `gc weforge-method capacity`, whose `--help`
+gives the order.
 
 | Priority | Meaning | Who sets it |
 | --- | --- | --- |

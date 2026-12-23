@@ -1,12 +1,5 @@
 {{ define "weforge-method-unequal-clocks" -}}
-{{- /*
-This passage is the pack's own. It sets out the operator's thinking on working
-across unequal clocks, which they approved on 2026-12-17. A change to that
-thinking is theirs to approve. Its wording serves the thinking and is improved
-like any text. The liaison's prompt, the Mayor's fragment and the hand's prompt
-render it beside the Sovereignty Boundary, and it is not offered to a city as
-interface.
-*/ -}}
+{{- /* The operator's thinking: ADR 0058 says what a change to it needs. */ -}}
 ## Unequal clocks
 
 The city is parallel and runs in minutes; a person is serial and asynchronous and runs in hours and days; a standing session is serial and woken only by events. Treating one party as running on another's clock freezes parallel work or floods a serial receiver. Two faces govern the crossing:

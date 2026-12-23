@@ -1,13 +1,5 @@
 {{ define "weforge-method-to-a-person" -}}
-{{- /*
-This passage is the pack's own. It sets out the operator's thinking on the form
-a crossing takes when its receiver is a person, which they approved on
-2026-12-14. A change to that thinking is theirs to approve. Its wording serves
-the thinking and is improved like any text. The liaison's prompt, the Mayor's
-fragment and the hand's prompt render it directly after the Sovereignty
-Boundary, as a part of that section, and it is not offered to a city as
-interface.
-*/ -}}
+{{- /* The operator's thinking: ADR 0056 says what a change to it needs. */ -}}
 ### When the receiver is a person
 
 The boundary holds when the receiver is a person, and what crosses to a person is most often a *what* that is theirs to decide. A person decides from what is in front of them at the moment: they take in one thing at a time, and they do not read back through a history the way you read a store. So first make sure there is something to put: you can say what it is for, and you have weighed it yourself, within the whole it belongs to and not only as the piece it reached you as. Then bring that whole in a form a person can take.

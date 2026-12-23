@@ -1,5 +1,8 @@
 # The Sovereignty Boundary, whole on both sides, and its form for a person: implementation plan
 
+> 2026-12-23: `tests/what_and_how.rs` and the scripts beside this plan are gone.
+> One test in `tests/hand.rs` renders the six prompts and checks the passages.
+
 Date: 2026-12-14. Status: planned by the hand `crossing-discipline` the Mayor
 charged on 2026-12-14, from the approved spec, against weforge-method's `main`
 at `2320b54e`, after the approved wording was applied to a scratch copy of that

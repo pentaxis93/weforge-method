@@ -1,12 +1,5 @@
 {{ define "weforge-method-what-and-how" -}}
-{{- /*
-This passage is the pack's own. It sets out the operator's thinking on how work
-crosses between sessions, which they approved on 2026-12-14. A change to that
-thinking is theirs to approve. Its wording serves the thinking and is improved
-like any text. The liaison's prompt, the Mayor's fragment and the hand's prompt
-render it as a section of their own level, with its form for a person directly
-after it, and it is not offered to a city as interface.
-*/ -}}
+{{- /* The operator's thinking: ADR 0056 says what a change to it needs. */ -}}
 ## The Sovereignty Boundary
 
 At every crossing—between operator and agent, between sessions, or between a session and its own subagent—one side holds the *what* and the other holds the *how*.

@@ -1,12 +1,5 @@
 {{ define "weforge-method-nothing-checks-itself" -}}
-{{- /*
-This passage is the pack's own. It sets out the operator's thinking on checking
-accounts against something outside them, which they approved on 2026-12-17.
-A change to that thinking is theirs to approve. Its wording serves the thinking
-and is improved like any text. The liaison's prompt, the Mayor's fragment and
-the hand's prompt render it beside the Sovereignty Boundary, and it is not
-offered to a city as interface.
-*/ -}}
+{{- /* The operator's thinking: ADR 0058 says what a change to it needs. */ -}}
 ## Nothing checks itself
 
 An account (a summary, a label, a note, a report, a "done", a status, a subagent's reading or a session's own context) cannot check itself, because the same gap or bias that shaped it shapes any reading of it. A session's own context is an account even of what it was shown, and can write a wrong exact fact even with the right one in view, in a record, a mail or a report. Every account is checked against something outside it, across three faces:

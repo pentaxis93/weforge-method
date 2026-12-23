@@ -7,6 +7,21 @@ fail-fast = false
 failure-output = "immediate-final"
 final-status-level = "slow"
 
+# These run first, one at a time, with nothing beside them. Each runs a real bd
+# under a short bound of the program's own, 5 s for the item store's lock and
+# 3 s for the status line, and a bd slowed by its neighbours outlasts the bound.
+[[profile.default.overrides]]
+filter = """
+binary(=item) & (
+  test(=two_take_ups_at_once_put_one_item_in_hand)
+  | test(=status_prints_in_the_liaison_s_session_alone)
+  | test(=status_prints_nothing_of_another_item_s_record)
+  | test(=a_new_session_starts_a_new_load)
+)
+"""
+threads-required = "num-test-threads"
+priority = 100
+
 # The binaries whose tests wait longest start first, so that no long wait
 # starts last and holds the run open alone.
 [[profile.default.overrides]]

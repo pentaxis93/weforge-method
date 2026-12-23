@@ -84,7 +84,8 @@ merge and delivery.
   The flake's `weforge-method` package installs all twenty-eight programs, and
   `nix flake check` tests them. The pack calls them by name on `PATH`.
 - Packets: `gc weforge-method packet` (`weforge-packet`) cuts the packet a design
-  or a morning formulation starts from, outside the liaison's own context. It
+  or a morning formulation starts from, outside the context of the session that
+  cuts it. It
   scans the repositories a city's `packets.toml` names, pairs rules with their
   enforcers, finds the readers of renamed names, gates every file by default-deny
   and the output's destination, and has one read-only selector, on the model
@@ -272,8 +273,16 @@ merge and delivery.
   `weforge-method.items`, `weforge-method.leave-note`,
   `weforge-method.fresh-start`, `weforge-method.handover`,
   `weforge-method.harnesses`,
-  [`weforge-method.derivation`](../skills/derivation/SKILL.md), and
-  `weforge-method.packet`.
+  [`weforge-method.derivation`](../skills/derivation/SKILL.md),
+  `weforge-method.packet`, and
+  [`weforge-method.design-desk`](../skills/design-desk/SKILL.md).
+- The design desk: each change's brainstorm hand prepares its design, takes its
+  packet to the operator and its spec back, has the spec reviewed by a model of
+  another family, triages the review and brings the spec to the liaison for
+  approval, so that a design waits on no one else's conversation
+  ([ADR 0059](adr/0059-each-change-s-brainstorm-hand-is-its-design-s-desk-and-the-liaison-keeps-the-approval.md)).
+  `gc weforge-method wait --on` records its wait on the operator or the
+  liaison.
 - What the city has learned about running a coding harness's CLI, agy and
   codex among them: its model and effort forms, the traps that give another
   model or a run that never ends, and how to read what a run used, in the

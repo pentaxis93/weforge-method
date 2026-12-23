@@ -1,5 +1,5 @@
 //! What is lost: the mail no session takes and the waits that name nothing,
-//! and `gc weforge-method lost`, which lists both, with what strands a change.
+//! and `gc weforge-method lost`, which lists both.
 //!
 //! The judgments are functions of the rows the sweep has read, so that the
 //! sweep's cases, which tell the Mayor a count, and the command, which lists
@@ -9,7 +9,7 @@
 //! The command takes no lock, reads and writes no state of the wake, and mails
 //! no one.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -19,8 +19,8 @@ use super::{
     BUDGET, Beads, Env, Fault, GRACE, Phase, RESTART_AFTER, Wake, assigned_to, blocked_by, city_of,
     is_hand_alias, is_unread, last_active, quiet_limit, session_phase, standing_name, text,
 };
-use crate::capacity::queue::{self, Facts, Finding, Known, Rows};
-use crate::capacity::{card, pipeline};
+use crate::capacity::pipeline::{change_slug, labels};
+use crate::capacity::queue::Rows;
 use crate::channel;
 use crate::clock::Utc;
 use crate::wait::Record;
@@ -273,14 +273,9 @@ pub(super) struct Wait<'a> {
 
 /// The beads of every scope that wait on nothing a reader watches, last
 /// updated more than `limit` seconds ago, oldest first. A bead that is open
-/// waits to be taken up, which is the queue's. `pending` says whether a bead
-/// names in `weforge.wait.for` one that can still be met.
-pub(super) fn waits<'a>(
-    beads: &'a Beads,
-    now: Utc,
-    limit: u64,
-    pending: &dyn Fn(&Value) -> bool,
-) -> Found<Wait<'a>> {
+/// waits to be taken up, which is the queue's, whose `rows` tell whether what a
+/// bead names in `weforge.wait.for` is still to come.
+pub(super) fn waits<'a>(beads: &'a Beads, now: Utc, limit: u64, rows: &Rows) -> Found<Wait<'a>> {
     let live: HashSet<&str> = beads
         .all
         .iter()
@@ -288,38 +283,28 @@ pub(super) fn waits<'a>(
         .chain(&beads.wisps)
         .filter_map(|bead| text(bead, "id"))
         .collect();
-    let rigs = beads.stores.rigs.iter();
-    let scopes = std::iter::once((None, &beads.stores.city))
-        .chain(rigs.map(|(name, rows)| (Some(name.as_str()), rows)))
-        .chain(
-            beads
-                .deferred
-                .iter()
-                .map(|(rig, rows)| (rig.as_deref(), rows)),
-        );
+    let awaits = |bead| rows.awaited(bead).is_ok_and(|on| !on.is_empty());
     let mut found = Found::new();
-    for (rig, rows) in scopes {
-        for bead in rows {
-            let Some(class) = class_of(bead) else {
-                continue;
-            };
-            if names_its_wait(bead, rig.is_none(), &live) || pending(bead) {
-                continue;
-            }
-            let (Some(id), Some(age)) = (text(bead, "id"), age_of(bead, "updated_at", now)) else {
-                found.unreadable += 1;
-                continue;
-            };
-            if age > limit {
-                found.items.push(Wait {
-                    rig,
-                    id,
-                    status: text(bead, "status").unwrap_or_default(),
-                    slug: slug_of(bead),
-                    age,
-                    class,
-                });
-            }
+    for (rig, bead) in beads.rows() {
+        let Some(class) = class_of(bead) else {
+            continue;
+        };
+        if names_its_wait(bead, rig.is_none(), &live) || awaits(bead) {
+            continue;
+        }
+        let (Some(id), Some(age)) = (text(bead, "id"), age_of(bead, "updated_at", now)) else {
+            found.unreadable += 1;
+            continue;
+        };
+        if age > limit {
+            found.items.push(Wait {
+                rig,
+                id,
+                status: text(bead, "status").unwrap_or_default(),
+                slug: change_slug(bead),
+                age,
+                class,
+            });
         }
     }
     found.items.sort_by_key(|wait| std::cmp::Reverse(wait.age));
@@ -381,21 +366,6 @@ fn names_its_wait(bead: &Value, in_city: bool, live: &HashSet<&str>) -> bool {
         || bead["status"] == "blocked" && dated("due_at")
 }
 
-fn labels(bead: &Value) -> impl Iterator<Item = &str> {
-    bead["labels"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-}
-
-/// The one label with no colon, which names a change.
-fn slug_of(bead: &Value) -> Option<&str> {
-    let mut plain = labels(bead).filter(|label| !label.is_empty() && !label.contains(':'));
-    let slug = plain.next()?;
-    plain.next().is_none().then_some(slug)
-}
-
 /// The seconds from the time at `key` to `now`, none where it is no time.
 fn age_of(row: &Value, key: &str, now: Utc) -> Option<u64> {
     let at = Utc::parse(text(row, key)?).ok()?;
@@ -446,38 +416,9 @@ fn list(wake: &Wake<'_>, as_json: bool) -> Result<(), Fault> {
     let mail = wake.open_messages()?;
     let records = wake.session_records()?;
     let found = letters(&mail, &mailboxes(&records), now, limit);
-    // The queue is read as the card reads it, closed beads among the rows, so
-    // that it needs nothing the sweep remembers.
-    let (stores, unreadable) = pipeline::read(wake.city, wake.env);
-    let sessions = wake
-        .json(&["session", "list", "--json"])
-        .ok()
-        .and_then(|listing| listing["sessions"].as_array().cloned());
-    let (known, since) = (Known::default(), BTreeMap::new());
-    let facts = Facts {
-        stores: &stores,
-        closed: true,
-        unreadable: &unreadable,
-        sessions: sessions.as_deref(),
-        known: &known,
-        since: &since,
-        quiet: limit,
-        now,
-    };
-    let rows = Rows::new(&facts);
-    let read = queue::read(&facts);
-    let waiting = waits(&beads, now, limit, &|bead| rows.pending(bead));
+    let waiting = waits(&beads, now, limit, &Rows::new(beads.rows(), false, now));
     // What could not be judged fails the command once the rest is printed.
-    let mut whole = found.whole().and(waiting.whole());
-    if !unreadable.is_empty() {
-        whole = whole.and(Err(format!(
-            "cannot read the beads of {}",
-            unreadable.join(", ")
-        )));
-    }
-    if sessions.is_none() {
-        whole = whole.and(Err("cannot read the sessions".into()));
-    }
+    let whole = found.whole().and(waiting.whole());
     let (letters, waits) = (found.items, waiting.items);
     let successors = successors(wake, &letters, &records, &rigs);
     if as_json {
@@ -496,35 +437,10 @@ fn list(wake: &Wake<'_>, as_json: bool) -> Result<(), Fault> {
                     "class": wait.class.name()})
             })
             .collect();
-        let changes: Vec<Value> = read
-            .findings
-            .iter()
-            .map(|finding| {
-                let parts: Vec<String> = finding.parts.iter().map(card::part_name).collect();
-                json!({"slug": finding.slug, "epic": finding.epic,
-                    "class": finding.class.name(), "parts": parts,
-                    "remedy": finding.class.remedy()})
-            })
-            .collect();
-        let changed: HashSet<&str> = read.changes.iter().map(|c| c.epic.as_str()).collect();
-        let epics: Vec<Value> = rows
-            .open_epics()
-            .map(|id| {
-                let place = if changed.contains(id) {
-                    "change"
-                } else {
-                    "outside"
-                };
-                json!({"id": id, "place": place})
-            })
-            .collect();
-        println!(
-            "{}",
-            json!({"letters": letters, "waits": waits, "changes": changes, "epics": epics})
-        );
+        println!("{}", json!({"letters": letters, "waits": waits}));
         return Ok(whole?);
     }
-    if letters.is_empty() && waits.is_empty() && read.findings.is_empty() && whole.is_ok() {
+    if letters.is_empty() && waits.is_empty() && whole.is_ok() {
         println!("nothing is lost");
     }
     for letter in &letters {
@@ -551,26 +467,7 @@ fn list(wake: &Wake<'_>, as_json: bool) -> Result<(), Fault> {
             wait.class.name()
         );
     }
-    for finding in &read.findings {
-        println!("{}", change_line(finding));
-    }
     Ok(whole?)
-}
-
-/// What strands a change, as a line: by its slug, or by its epic's ID where it
-/// has none to be read, since the listing is for the Mayor's eyes on the host.
-fn change_line(finding: &Finding) -> String {
-    let parts = if finding.parts.is_empty() {
-        "-".to_owned()
-    } else {
-        card::part_names(&finding.parts)
-    };
-    format!(
-        "feature  {}  {}  {parts}  {}",
-        finding.slug.as_deref().unwrap_or(&finding.epic),
-        finding.class.name(),
-        finding.class.remedy()
-    )
 }
 
 /// The sweep's own quiet limit: what `city.toml` gives the sweep's order, which
@@ -836,7 +733,7 @@ mod tests {
             deferred: vec![(None, iced)],
             wisps: vec![],
         };
-        waits(&beads, now(), LIMIT, &|_| false)
+        waits(&beads, now(), LIMIT, &Rows::new(beads.rows(), false, now()))
             .items
             .iter()
             .map(|wait| (wait.id.to_owned(), wait.class))
@@ -962,7 +859,7 @@ mod tests {
             deferred: vec![],
             wisps: vec![],
         };
-        let found = waits(&beads, now(), LIMIT, &|_| false);
+        let found = waits(&beads, now(), LIMIT, &Rows::new(beads.rows(), false, now()));
         assert_eq!(found.items.len(), 1);
         assert!(found.whole().is_err());
     }
@@ -979,7 +876,11 @@ mod tests {
             deferred: vec![],
             wisps: vec![json!({"id": "wf-wisp", "status": "open"})],
         };
-        assert!(waits(&beads, now(), LIMIT, &|_| false).items.is_empty());
+        assert!(
+            waits(&beads, now(), LIMIT, &Rows::new(beads.rows(), false, now()))
+                .items
+                .is_empty()
+        );
     }
 
     #[test]
@@ -1014,7 +915,7 @@ mod tests {
             deferred: vec![],
             wisps: vec![],
         };
-        let waits = waits(&beads, now(), LIMIT, &|_| false).items;
+        let waits = waits(&beads, now(), LIMIT, &Rows::new(beads.rows(), false, now())).items;
         assert_eq!(waits.len(), 1);
         assert_eq!(waits[0].rig, Some("rig"));
     }

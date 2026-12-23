@@ -124,6 +124,15 @@ pub struct Stores {
     pub rigs: Vec<(String, Vec<Value>)>,
 }
 
+impl Stores {
+    /// Each bead with its rig's name, none for the city's.
+    pub fn rows(&self) -> impl Iterator<Item = (Option<&str>, &Value)> {
+        let rigs = self.rigs.iter();
+        let rigs = rigs.flat_map(|(rig, beads)| beads.iter().map(|bead| (Some(&**rig), bead)));
+        self.city.iter().map(|bead| (None, bead)).chain(rigs)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Stage {
     Briefed,
@@ -481,16 +490,16 @@ fn combine_waits(waits: Vec<(Wait, bool)>, stage: Stage) -> Option<Wait> {
 }
 
 /// Relationships stay within one store, indexed once for progress and what is running.
-pub(super) struct Scope<'a> {
-    pub(super) name: &'a str,
-    pub(super) city: bool,
-    pub(super) rows: &'a [Value],
+struct Scope<'a> {
+    name: &'a str,
+    city: bool,
+    rows: &'a [Value],
     children: HashMap<&'a str, Vec<&'a Value>>,
     parts: Vec<&'a Value>,
 }
 
 impl<'a> Scope<'a> {
-    pub(super) fn new(name: &'a str, rows: &'a [Value], city: bool) -> Self {
+    fn new(name: &'a str, rows: &'a [Value], city: bool) -> Self {
         let mut children: HashMap<&str, Vec<&Value>> = HashMap::new();
         for row in rows {
             if let Some(parent) = parent(row) {
@@ -531,7 +540,7 @@ impl<'a> Scope<'a> {
         scope
     }
 
-    pub(super) fn children(&self, bead: &Value) -> &[&'a Value] {
+    fn children(&self, bead: &Value) -> &[&'a Value] {
         text(bead, "id")
             .and_then(|id| self.children.get(id))
             .map(Vec::as_slice)
@@ -559,7 +568,7 @@ fn counts(beads: &[&Value]) -> (usize, usize) {
     )
 }
 
-pub(super) fn labels(bead: &Value) -> impl Iterator<Item = &str> {
+pub(crate) fn labels(bead: &Value) -> impl Iterator<Item = &str> {
     bead["labels"]
         .as_array()
         .into_iter()
@@ -583,14 +592,10 @@ pub fn change_epic_slug<'a>(bead: &'a Value, rows: &[Value]) -> Option<&'a str> 
     change_slug(bead)
 }
 
-fn change_slug(bead: &Value) -> Option<&str> {
+/// The one label with no colon, which names a change.
+pub(crate) fn change_slug(bead: &Value) -> Option<&str> {
     let mut slugs = labels(bead).filter(|label| !label.contains(':'));
-    let slug = slugs.next()?;
-    if slugs.next().is_none() {
-        Some(slug)
-    } else {
-        None
-    }
+    slugs.next().filter(|_| slugs.next().is_none())
 }
 
 pub(super) fn has_label(bead: &Value, label: &str) -> bool {
@@ -602,17 +607,18 @@ pub(super) fn member(bead: &Value) -> bool {
 }
 
 pub(crate) fn parent(bead: &Value) -> Option<&str> {
-    text(bead, "parent").or_else(|| {
-        bead["dependencies"].as_array()?.iter().find_map(|dep| {
-            if dep["type"] == "parent-child"
-                && (dep.get("issue_id").is_none() || dep["issue_id"] == bead["id"])
-            {
-                text(dep, "depends_on_id")
-            } else {
-                None
-            }
+    text(bead, "parent").or_else(|| edges(bead, "parent-child").next())
+}
+
+/// The beads at the other end of a listed bead's dependencies of one kind.
+pub(crate) fn edges<'a>(bead: &'a Value, kind: &'static str) -> impl Iterator<Item = &'a str> {
+    let edges = bead["dependencies"].as_array().into_iter().flatten();
+    edges
+        .filter(move |edge| {
+            edge["type"] == kind
+                && (edge.get("issue_id").is_none() || edge["issue_id"] == bead["id"])
         })
-    })
+        .filter_map(|edge| text(edge, "depends_on_id"))
 }
 
 pub(super) fn text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {

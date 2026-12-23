@@ -559,23 +559,6 @@ fn answer_json(t: &mut WakeTest, args: &[&str], value: Value) {
     t.answer(args, json!({"stdout":value.to_string()}));
 }
 
-/// The three mails of case `next`, open and read, so that the case sends none:
-/// a scenario about another case holds them among its open mail.
-fn next_told() -> Vec<Value> {
-    [
-        ("mayor", "next-offer"),
-        ("mayor", "next-overdue"),
-        ("liaison", "next-empty"),
-    ]
-    .into_iter()
-    .map(|(to, case)| {
-        json!({"id":format!("wf-wisp-{case}"), "status":"open", "issue_type":"message",
-            "assignee":to, "created_at":"2026-11-11T05:00:00Z", "labels":["read"],
-            "metadata":{"mail.dedup_key": wake_key(case, case)}})
-    })
-    .collect()
-}
-
 /// What the sweep's one read of the open mail answers, and the doctor's read
 /// of the Mayor's: `messages`, each open to the Mayor.
 fn open_mail(t: &mut WakeTest, messages: Value) {
@@ -583,9 +566,7 @@ fn open_mail(t: &mut WakeTest, messages: Value) {
     let mut mayor = OPEN_MAIL.to_vec();
     mayor.extend(["--assignee", "mayor"]);
     answer_json(t, &mayor, json!(rows));
-    let mut all = rows;
-    all.extend(next_told());
-    answer_json(t, &OPEN_MAIL, json!(all));
+    answer_json(t, &OPEN_MAIL, json!(rows));
 }
 
 /// The records of the open sessions `sessions`, as the city's store lists
@@ -1934,9 +1915,6 @@ struct SweepTest {
     // The mail exists, so gc suppresses the send and nudges nothing.
     mail_duplicate: bool,
     mail_delay: u64,
-    // Whether the three mails of case `next` are open already, so that the
-    // case sends none: a scenario about another case leaves it so.
-    next_told: bool,
     // What the nudge after the run's mail answers.
     nudge: Value,
     // The runs in a row a case has been skipped, for the mail that tells it.
@@ -2001,7 +1979,6 @@ impl SweepTest {
             stopped_why: "its newest reading is from 2026-11-11T04:00:00Z, more than 2 hours old"
                 .into(),
             stops: vec![],
-            next_told: true,
             records: vec![],
             episodes: vec![],
             liaison_messages: vec![],
@@ -2168,9 +2145,6 @@ impl SweepTest {
         // The open mail of every recipient, read once.
         let mut open = to_recipient(&self.messages, "mayor");
         open.extend(to_recipient(&self.liaison_messages, "liaison"));
-        if self.next_told {
-            open.extend(next_told());
-        }
         for mail in &mut open {
             if mail.get("created_at").is_none() {
                 mail["created_at"] = json!(self.now);
@@ -2225,6 +2199,7 @@ impl SweepTest {
                 "meter-stopped" => "has stopped",
                 "credit-exhausted" | "credit-spike" | "credit-drift" => "is told",
                 "case-unwatched" => "is not being watched",
+                "freed" => "can start",
                 _ => panic!("unknown case"),
             };
             let credit_identity = format!(
@@ -2249,6 +2224,7 @@ impl SweepTest {
                 "boot" => &self.boot_start,
                 "check-down" => "machine",
                 "case-unwatched" => "checks",
+                "freed" => "wm-part",
                 _ => "weforge-method.loop-in-city-hand",
             };
             // The credit case's three mails are told by one case and each by
@@ -2278,7 +2254,7 @@ impl SweepTest {
                 || case == "boot"
                 || case.starts_with("credit-")
                 || case.starts_with("session-")
-                || matches!(case, "step-stalled" | "worker-stranded")
+                || matches!(case, "step-stalled" | "worker-stranded" | "freed")
             {
                 // Its words are the program's: the tests read its facts.
                 "*".into()
@@ -2329,7 +2305,7 @@ impl SweepTest {
                 || case == "boot"
                 || case.starts_with("credit-")
                 || case.starts_with("session-")
-                || matches!(case, "step-stalled" | "worker-stranded")
+                || matches!(case, "step-stalled" | "worker-stranded" | "freed")
             {
                 "*".into()
             } else if case == "step-blocked" {
@@ -4462,7 +4438,7 @@ fn every_case_skipped_is_a_skipped_run() {
             "boot",
             "meter",
             "credit",
-            "next",
+            "freed",
             "holder-owed",
             "letters",
             "open-waits"
@@ -4521,7 +4497,7 @@ fn a_case_past_the_run_s_time_is_skipped() {
     assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
     let told = stdout(&output);
     // Every case judged: none is skipped for its reads.
-    for case in ["owed", "hands", "dated", "boot", "meter", "next"] {
+    for case in ["owed", "hands", "dated", "boot", "meter", "freed"] {
         assert!(!told.contains(&format!("skipped: {case}:")), "{told}");
     }
     // A mail the deadline cut short skips its case, as does one that could
@@ -4714,13 +4690,7 @@ fn slow_reads(t: &mut SweepTest, open_mail: &Value) {
         (SESSION_LIST.to_vec(), sessions.to_string()),
         (CITY_BEADS.to_vec(), "[]".into()),
         (RIG_BEADS.to_vec(), rig.to_string()),
-        (OPEN_MAIL.to_vec(), {
-            let mut open = open_mail.as_array().unwrap().clone();
-            if t.next_told {
-                open.extend(next_told());
-            }
-            json!(open).to_string()
-        }),
+        (OPEN_MAIL.to_vec(), { open_mail.to_string() }),
     ] {
         t.replaced
             .push((args, json!({"sleep_secs": 29, "stdout": stdout})));
@@ -5452,7 +5422,6 @@ impl OwedTest {
                         }})
                     })
                 })
-                .chain(next_told())
                 .collect::<Vec<_>>();
             answer_json(&mut self.t, &OPEN_MAIL, json!(rows));
         }
@@ -8694,734 +8663,89 @@ fn the_cases_of_what_is_lost_send_after_every_other_mail_and_its_nudge() {
     );
 }
 
-// The case `next`: the Mayor is offered the next piece of work, and told of one
-// left a day; the liaison is told where nothing is ready.
-
-impl SweepTest {
-    /// Answer the send of the mail of case `next` called `case` with `answer`.
-    fn answer_next(&mut self, case: &str, answer: Value) {
-        let key: &'static str = Box::leak(wake_key(case, case).into_boxed_str());
-        let to = if case == "next-empty" {
-            "liaison"
-        } else {
-            "mayor"
-        };
-        self.replaced.push((
-            vec![
-                "mail",
-                "send",
-                to,
-                "--from",
-                "controller",
-                "--dedup",
-                key,
-                "-s",
-                "*",
-                "-m",
-                "*",
-                "--json",
-            ],
-            answer,
-        ));
-    }
-
-    /// The mail of case `next` called `case` stands open.
-    fn next_open(&mut self, case: &str) {
-        let mail = json!({"metadata":{"mail.dedup_key": wake_key(case, case)}});
-        if case == "next-empty" {
-            self.liaison_messages.push(mail);
-        } else {
-            self.messages.push(mail);
-        }
-    }
-
-    /// The store calls the runs made that hold every word of `words`.
-    fn reads_of(&self, words: &[&str]) -> usize {
-        self.t
-            .calls()
-            .iter()
-            .filter(|args| words.iter().all(|word| args.iter().any(|arg| arg == *word)))
-            .count()
-    }
-
-    fn replace(&mut self, args: &[&'static str], answer: Value) {
-        self.replaced.push((args.to_vec(), answer));
-    }
-}
-
-/// A scenario about case `next`: none of its mails is open, and each is
-/// answered.
-fn next_test() -> SweepTest {
-    let mut t = SweepTest::new();
-    t.next_told = false;
-    for case in ["next-offer", "next-overdue", "next-empty"] {
-        t.answer_next(case, json!({}));
-    }
-    t
-}
-
-/// The mails of case `next` the runs sent, each by its recipient and name.
-fn next_sends(t: &SweepTest) -> Vec<(String, String)> {
-    t.sends()
-        .iter()
-        .filter_map(|send| {
-            let case = dedup_of(send)
-                .strip_prefix("weforge.wake.")?
-                .split('.')
-                .next()?;
-            case.starts_with("next-")
-                .then(|| (send[2].clone(), case.to_owned()))
-        })
-        .collect()
-}
-
-fn sent_to(to: &str, case: &str) -> (String, String) {
-    (to.into(), case.into())
-}
+// The case `freed`: the Mayor is told, once, of each piece of work whose last
+// wait is met.
 
 fn mail_body(send: &[String]) -> &str {
     &send[send.iter().position(|arg| arg == "-m").unwrap() + 1]
 }
 
-/// An accepted finding of the fix lane in the rig: with it the queue holds one
-/// piece, the rig's fix batch.
-fn fix_finding(id: &str) -> Value {
-    json!({"id":id, "status":"open", "issue_type":"task", "priority":2,
-        "title":"a private title", "labels":["fixes:weforge-method"],
-        "created_at":"2026-11-10T00:00:00Z", "metadata":{"weforge.stage":"accepted"}})
-}
-
-/// A finding the Mayor expedites: a piece at the head of the queue.
-fn expedite_finding(id: &str) -> Value {
-    json!({"id":id, "status":"open", "issue_type":"task", "priority":2,
-        "title":"a private title", "labels":["finding"],
-        "created_at":"2026-11-10T00:00:00Z", "metadata":{"weforge.stage":"expedite"}})
-}
-
-/// A bead of the rig that waits for each entry of `waits`.
-fn waiting_bead(id: &str, waits: &str) -> Value {
-    json!({"id":id, "status":"open", "issue_type":"task", "priority":2,
-        "title":"a private title", "labels":[], "metadata":{"weforge.wait.for":waits}})
-}
-
-/// An open epic of the city with no phase listed, which the sweep asks about.
-fn bare_epic(id: &str, slug: &str) -> Value {
-    json!({"id":id, "status":"open", "issue_type":"epic", "priority":2,
-        "title":"a private title", "labels":[slug], "metadata":{}})
-}
-
-/// The change `slug` in its stage `phase`: its epic and that phase's bead.
-fn city_change(slug: &str, phase: &str) -> Vec<Value> {
-    let epic = format!("wf-{slug}");
-    vec![
-        bare_epic(&epic, slug),
-        json!({"id":format!("{epic}.1"), "status":"open", "issue_type":"task", "priority":2,
-            "title":"a private title", "labels":[format!("phase:{phase}")], "parent":epic,
-            "metadata":{}}),
-    ]
-}
-
-/// The one part of the change `slug` in the rig, with a task, waiting for
-/// `waits`.
-fn rig_part(slug: &str, waits: &str) -> Vec<Value> {
-    let part = format!("wm-{slug}");
-    vec![
-        json!({"id":part, "status":"open", "issue_type":"epic", "priority":2,
-            "title":"a private title", "labels":[slug, "member:weforge-method"],
-            "metadata":{"weforge.plan.part":"1", "weforge.wait.for":waits}}),
-        json!({"id":format!("{part}.1"), "status":"open", "issue_type":"task", "priority":2,
-            "title":"a private title", "labels":[slug], "parent":part, "metadata":{}}),
-    ]
-}
-
-/// The answer of the store for a closed bead, merged where `merged`.
-fn closed_bead(id: &str, merged: bool) -> Value {
-    let reason = if merged {
-        "Merged as 1a2b3c4d"
-    } else {
-        "Withdrawn"
-    };
-    json!({"id":id, "status":"closed", "close_reason":reason, "metadata":{}})
-}
-
-/// The read of the children of the city's epic `id`.
-fn children_of(id: &'static str) -> [&'static str; 9] {
-    [
-        "bd", "list", "--parent", id, "--all", "--brief", "--json", "-n", "0",
-    ]
-}
-
-#[test]
-fn a_ready_piece_is_offered_past_the_quiet_limit_and_again_when_its_mail_is_closed() {
-    let mut t = next_test();
-    t.beads.push(fix_finding("wm-fix"));
-    success(&t.run(None));
-    t.now = "2026-11-11T06:14:00Z".into();
-    success(&t.run(None));
-    assert!(next_sends(&t).is_empty(), "within the quiet limit");
-    t.now = "2026-11-11T06:16:00Z".into();
-    let output = t.run(None);
-    success(&output);
-    assert!(stdout(&output).contains("mailed: next-offer\n"));
-    assert_eq!(next_sends(&t), [sent_to("mayor", "next-offer")]);
-    let send = t.sends().remove(0);
-    assert!(
-        mail_body(&send).contains("fixes, weforge-method · fixes"),
-        "{send:?}"
-    );
-    assert!(
-        mail_body(&send).ends_with(&format!(
-            "gc --city {} weforge-method capacity.",
-            t.t.city.display()
-        )),
-        "{send:?}"
-    );
-    // While the mail is open, a new piece at the head of the queue sends no
-    // second one.
-    t.next_open("next-offer");
-    t.beads.push(expedite_finding("wm-urgent"));
-    t.now = "2026-11-11T06:20:00Z".into();
-    success(&t.run(None));
-    assert_eq!(next_sends(&t).len(), 1);
-    // Once it is closed the Mayor is told again, of the new head, at once: the
-    // wait is the longest standing piece's.
-    t.messages.clear();
-    t.now = "2026-11-11T06:21:00Z".into();
-    success(&t.run(None));
-    assert_eq!(next_sends(&t).len(), 2);
-    let send = t.sends().remove(1);
-    assert!(
-        mail_body(&send).contains("an expedite finding, weforge-method · expedite"),
-        "{send:?}"
-    );
-}
-
-#[test]
-fn a_piece_that_goes_and_comes_back_waits_the_quiet_limit_again() {
-    let mut t = next_test();
-    t.next_open("next-empty");
-    t.beads.push(fix_finding("wm-fix"));
-    success(&t.run(None));
-    t.now = "2026-11-11T06:10:00Z".into();
-    t.beads.clear();
-    success(&t.run(None));
-    assert_eq!(sweep_state(&t).get("ready"), None);
-    t.now = "2026-11-11T06:20:00Z".into();
-    t.beads.push(fix_finding("wm-fix"));
-    success(&t.run(None));
-    t.now = "2026-11-11T06:30:00Z".into();
-    success(&t.run(None));
-    assert!(next_sends(&t).is_empty());
-    assert_eq!(
-        sweep_state(&t)["ready"],
-        json!({"fixes:weforge-method":"2026-11-11T06:20:00Z"})
-    );
-    t.now = "2026-11-11T06:36:00Z".into();
-    success(&t.run(None));
-    assert_eq!(next_sends(&t), [sent_to("mayor", "next-offer")]);
-}
-
-#[test]
-fn a_piece_ready_for_a_day_is_told_in_a_mail_of_its_own_once_a_day() {
-    let mut t = next_test();
-    t.next_open("next-offer");
-    t.beads.push(fix_finding("wm-fix"));
-    for (now, sent) in [
-        ("2026-11-11T06:00:00Z", 0),
-        ("2026-11-12T05:59:00Z", 0),
-        ("2026-11-12T06:00:00Z", 1),
-        ("2026-11-12T12:00:00Z", 1),
-        ("2026-11-12T18:00:00Z", 1),
-        ("2026-11-13T05:59:00Z", 1),
-        ("2026-11-13T06:00:00Z", 2),
-    ] {
-        t.now = now.into();
-        success(&t.run(None));
-        assert_eq!(next_sends(&t).len(), sent, "at {now}: {:?}", next_sends(&t));
-    }
-    assert_eq!(next_sends(&t)[0], sent_to("mayor", "next-overdue"));
-    let send = t.sends().remove(0);
-    assert!(
-        mail_body(&send).starts_with("Pieces ready for a day or more: 1, the oldest for "),
-        "{send:?}"
-    );
-}
-
-#[test]
-fn nothing_ready_is_told_to_the_liaison_once_a_day() {
-    let mut t = next_test();
-    for (now, sent) in [
-        ("2026-11-11T06:00:00Z", 1),
-        ("2026-11-11T12:00:00Z", 1),
-        ("2026-11-12T05:59:00Z", 1),
-        ("2026-11-12T06:00:00Z", 2),
-    ] {
-        t.now = now.into();
-        success(&t.run(None));
-        assert_eq!(next_sends(&t).len(), sent, "at {now}");
-    }
-    assert!(
-        next_sends(&t)
-            .iter()
-            .all(|send| *send == sent_to("liaison", "next-empty"))
-    );
-}
-
-#[test]
-fn nothing_ready_is_not_told_while_a_question_is_unanswered() {
-    let mut t = next_test();
-    t.city_beads.push(bare_epic("wf-bare", "bare-change"));
-    t.replace(&children_of("wf-bare"), unavailable());
-    success(&t.run(None));
-    t.now = "2026-11-11T06:30:00Z".into();
-    success(&t.run(None));
-    assert!(next_sends(&t).is_empty());
-    // Answered that the epic has no phase, nothing is left unanswered.
-    t.replace(&children_of("wf-bare"), json!({"stdout":"[]"}));
-    t.now = "2026-11-11T07:00:00Z".into();
-    success(&t.run(None));
-    assert_eq!(next_sends(&t), [sent_to("liaison", "next-empty")]);
-}
-
-#[test]
-fn a_piece_only_to_wake_a_hand_sends_no_mail_of_the_queue() {
-    let mut t = next_test();
-    t.beads.push(
-        json!({"id":"wm-claim", "status":"in_progress", "issue_type":"task",
-        "priority":2, "title":"a private title", "labels":[],
-        "assignee":"weforge-method.quiet-hand", "started_at":"2026-11-11T05:00:00Z",
-        "metadata":{"weforge.wait.for":"wm-off:closed"}}),
-    );
-    t.sessions.push(
-        json!({"id":"s-hand", "alias":"weforge-method.quiet-hand", "closed":false,
-        "state":"suspended", "last_active":"2026-11-11T05:00:00Z",
-        "created_at":"2026-11-11T05:00:00Z"}),
-    );
-    t.roots.push(closed_bead("wm-off", false));
-    for now in ["2026-11-11T06:00:00Z", "2026-11-12T06:30:00Z"] {
-        t.now = now.into();
-        let output = t.run(None);
-        assert!(
-            !stdout(&output).contains("skipped: next"),
-            "{}",
-            stdout(&output)
-        );
-    }
-    let ready = sweep_state(&t)["ready"].clone();
-    assert!(
-        ready.as_object().is_some_and(|ready| ready.len() == 1),
-        "the wake is a ready piece: {ready}"
-    );
-    assert!(next_sends(&t).is_empty(), "{:?}", next_sends(&t));
-}
-
-#[test]
-fn the_first_run_after_an_old_state_answers_and_keeps_its_repeats() {
-    let mut t = SweepTest::new();
-    let waits_key = wake_key("open-waits", "open-waits");
-    let old = json!({
-        "room": {"claude": {"start": "2026-11-11T05:00:00Z", "mailed": true}},
-        "last_sent": {waits_key.clone(): "2026-11-11T04:00:00Z"},
-        "unnudged": [{"to":"mayor", "cases":["room"]}]
-    });
-    fs::write(t.t.state.join("wake-sweep.json"), old.to_string()).unwrap();
-    t.beads.push(
-        json!({"id":"wm-bare", "status":"blocked", "issue_type":"task",
-        "updated_at":"2026-11-10T05:00:00Z"}),
-    );
-    t.beads.push(waiting_bead("wm-waits", "wm-off:closed"));
-    t.roots.push(closed_bead("wm-off", false));
-    t.answer_tell("open-waits", "open-waits");
-    success(&t.run(None));
-    // The nudge the old case's mail was owed is made, the mail sent two hours
-    // ago is not sent again, and the run's question is answered in it.
-    assert_eq!(t.t.nudges(), [json!({"to":"mayor", "by":"session"})]);
-    assert!(t.sends().is_empty(), "{:?}", t.sends());
-    let state = sweep_state(&t);
-    assert!(state.get("unnudged").is_none(), "{state}");
-    assert!(state.get("room").is_none(), "{state}");
-    assert_eq!(state["known"]["closed"], json!({"wm-off": false}));
-    // A surviving case's mail repeats after its six hours.
-    t.now = "2026-11-11T09:59:00Z".into();
-    success(&t.run(None));
-    assert!(t.sends().is_empty());
-    t.now = "2026-11-11T10:00:00Z".into();
-    success(&t.run(None));
-    assert_eq!(t.told(), [waits_key]);
-}
-
-#[test]
-fn eleven_beads_are_looked_up_over_two_runs() {
-    let mut t = SweepTest::new();
-    let ids: Vec<String> = (10..21).map(|n| format!("wm-on{n}")).collect();
-    for id in &ids {
-        t.beads
-            .push(waiting_bead(&format!("{id}w"), &format!("{id}:closed")));
-        t.roots.push(closed_bead(id, false));
-    }
-    let shown = |t: &SweepTest| t.reads_of(&["show"]);
-    let output = t.run(None);
-    success(&output);
-    assert!(
-        stdout(&output).contains("next: 1 question(s) not answered yet\n"),
-        "{}",
-        stdout(&output)
-    );
-    assert_eq!(shown(&t), 10);
-    t.now = "2026-11-11T06:05:00Z".into();
-    let output = t.run(None);
-    success(&output);
-    assert!(!stdout(&output).contains("not answered yet"));
-    assert_eq!(shown(&t), 11);
-}
-
-#[test]
-fn a_builds_question_waits_for_a_run_with_three_calls_left() {
-    let mut t = SweepTest::new();
-    for n in 1..=8 {
-        let id = format!("wm-on{n}");
-        t.beads
-            .push(waiting_bead(&format!("{id}w"), &format!("{id}:closed")));
-        t.roots.push(closed_bead(&id, false));
-    }
-    // A build whose convoy no scope lists: the convoy, what it tracks, and its
-    // first task are three reads.
-    t.beads.push(
-        json!({"id":"wm-root", "status":"in_progress", "issue_type":"task",
-        "metadata":{"gc.kind":"workflow", "gc.input_convoy_id":"wm-convoy"}}),
-    );
-    t.roots
-        .push(json!({"id":"wm-convoy", "status":"closed", "metadata":{"gc.plan.kind":"convoy"}}));
-    t.roots
-        .push(json!({"id":"wm-t1", "status":"closed", "parent":"wm-part", "metadata":{}}));
-    t.replace(
-        &[
-            "bd",
-            "--rig",
-            "weforge-method",
-            "dep",
-            "list",
-            "wm-convoy",
-            "--type",
-            "tracks",
-            "--json",
-        ],
-        json!({"stdout":r#"[{"id":"wm-t1"}]"#}),
-    );
-    let output = t.run(None);
-    success(&output);
-    assert!(
-        stdout(&output).contains("next: 1 question(s) not answered yet\n"),
-        "{}",
-        stdout(&output)
-    );
-    assert_eq!(t.reads_of(&["show", "wm-convoy"]), 0);
-    t.now = "2026-11-11T06:05:00Z".into();
-    success(&t.run(None));
-    assert_eq!(t.reads_of(&["dep", "wm-convoy"]), 1);
-    assert_eq!(
-        sweep_state(&t)["known"]["builds"],
-        json!({"wm-root":"wm-part"})
-    );
-}
-
-#[test]
-fn a_build_whose_root_is_not_listed_takes_four_reads_and_waits_for_four() {
-    let mut t = SweepTest::new();
-    for n in 1..=7 {
-        let id = format!("wm-on{n}");
-        t.beads
-            .push(waiting_bead(&format!("{id}w"), &format!("{id}:closed")));
-        t.roots.push(closed_bead(&id, false));
-    }
-    // A publish's helper is open and the build's root is not.
-    t.beads.push(
-        json!({"id":"wm-help", "status":"in_progress", "issue_type":"task",
-        "metadata":{"gc.kind":"workflow", "weforge.publish.caller_root":"wm-root"}}),
-    );
-    t.roots.push(json!({"id":"wm-root", "status":"closed",
-        "metadata":{"gc.kind":"workflow", "gc.input_convoy_id":"wm-convoy"}}));
-    let output = t.run(None);
-    success(&output);
-    assert!(
-        stdout(&output).contains("next: 1 question(s) not answered yet\n"),
-        "{}",
-        stdout(&output)
-    );
-    assert_eq!(t.reads_of(&["show", "wm-root"]), 0);
-}
-
-#[test]
-fn a_part_that_changed_since_it_had_no_task_is_asked_about_again() {
-    let mut t = SweepTest::new();
-    t.city_beads = city_change("one-change", "build");
-    let mut part = rig_part("one-change", "none");
-    part.truncate(1);
-    part[0]["updated_at"] = json!("2026-11-10T05:00:00Z");
-    t.beads = part.clone();
-    let asked = |t: &SweepTest| t.reads_of(&["--parent", "wm-one-change"]);
-    success(&t.run(None));
-    t.now = "2026-11-11T06:05:00Z".into();
-    success(&t.run(None));
-    assert_eq!(asked(&t), 1, "it has not changed");
-    // A task made and closed between two runs shows only here.
-    part[0]["updated_at"] = json!("2026-11-11T06:07:00Z");
-    t.beads = part;
-    t.now = "2026-11-11T06:10:00Z".into();
-    success(&t.run(None));
-    assert_eq!(asked(&t), 2);
-}
-
-#[test]
-fn a_change_is_forgotten_once_its_epic_is_listed_no_more() {
-    let mut t = SweepTest::new();
-    t.city_beads = city_change("one-change", "build");
-    success(&t.run(None));
-    assert_eq!(
-        sweep_state(&t)["known"]["changes"],
-        json!(["wf-one-change"])
-    );
-    t.city_beads.clear();
-    t.now = "2026-11-11T06:05:00Z".into();
-    success(&t.run(None));
-    let changes = sweep_state(&t)["known"]["changes"].clone();
-    assert!(changes.as_array().is_none_or(Vec::is_empty), "{changes}");
-}
-
-#[test]
-fn a_closed_bead_is_asked_about_again_once_it_has_been_open() {
-    let mut t = SweepTest::new();
-    t.city_beads = city_change("waits-change", "build");
-    let part = rig_part("waits-change", "wm-on:merged");
-    t.beads = part.clone();
-    t.roots.push(closed_bead("wm-on", true));
-    let asked = |t: &SweepTest| t.reads_of(&["show", "wm-on"]);
-    let broken = |t: &SweepTest| {
-        sweep_state(t)["faults"]
-            .as_object()
-            .is_some_and(|faults| faults.keys().any(|key| key.starts_with("wait-broken:")))
-    };
-    success(&t.run(None));
-    t.now = "2026-11-11T06:05:00Z".into();
-    success(&t.run(None));
-    assert_eq!(asked(&t), 1, "an entry names it: the answer is kept");
-    // Open again, the listing says so, and the answer is dropped.
-    t.beads.push(
-        json!({"id":"wm-on", "status":"open", "issue_type":"task", "labels":[],
-        "metadata":{}}),
-    );
-    t.now = "2026-11-11T06:10:00Z".into();
-    success(&t.run(None));
-    assert_eq!(asked(&t), 1);
-    assert_eq!(sweep_state(&t)["known"]["closed"], json!({}));
-    assert!(!broken(&t));
-    // Closed without a merge, it is asked about, and the wait is broken.
-    t.beads = part;
-    t.roots = vec![closed_bead("wm-on", false)];
-    t.now = "2026-11-11T06:15:00Z".into();
-    success(&t.run(None));
-    assert_eq!(asked(&t), 2);
-    assert!(broken(&t), "{}", sweep_state(&t));
-}
-
-#[test]
-fn an_epic_with_no_phase_is_asked_about_after_a_day_and_a_failed_question_after_an_hour() {
-    for (answer, again, before) in [
-        (
-            json!({"stdout":"[]"}),
-            "2026-11-12T06:00:00Z",
-            "2026-11-12T05:59:00Z",
-        ),
-        (
-            unavailable(),
-            "2026-11-11T07:00:00Z",
-            "2026-11-11T06:59:00Z",
-        ),
-    ] {
-        let mut t = SweepTest::new();
-        t.city_beads.push(bare_epic("wf-bare", "bare-change"));
-        t.replace(&children_of("wf-bare"), answer);
-        success(&t.run(None));
-        for (now, asked) in [(before, 1), (again, 2)] {
-            t.now = now.into();
-            success(&t.run(None));
-            assert_eq!(t.reads_of(&["--parent", "wf-bare"]), asked, "at {now}");
-        }
-    }
-}
-
-#[test]
-fn a_slow_first_question_is_the_last_of_its_run_and_the_mail_is_still_sent() {
-    let mut t = next_test();
-    t.beads.push(fix_finding("wm-fix"));
-    success(&t.run(None));
-    t.city_beads.push(bare_epic("wf-bare", "bare-change"));
-    t.city_beads.push(bare_epic("wf-other", "other-change"));
-    for id in ["wf-bare", "wf-other"] {
-        t.replace(&children_of(id), json!({"sleep_secs":16, "stdout":"[]"}));
-    }
-    t.now = "2026-11-11T06:16:00Z".into();
-    let output = t.run(None);
-    success(&output);
-    let told = stdout(&output);
-    assert!(
-        told.contains("next: 1 question(s) not answered yet\n"),
-        "{told}"
-    );
-    assert!(!told.contains("skipped:"), "{told}");
-    assert_eq!(t.reads_of(&["--parent"]), 1);
-    assert_eq!(next_sends(&t), [sent_to("mayor", "next-offer")]);
-}
-
-#[test]
-fn a_part_whose_wait_stays_unanswered_is_offered_to_no_one() {
-    let mut t = next_test();
-    t.city_beads = city_change("waits-change", "build");
-    // No answer for the bead it names: every read of it fails.
-    t.beads = rig_part("waits-change", "wm-on:merged");
-    for now in [
-        "2026-11-11T06:00:00Z",
-        "2026-11-11T07:30:00Z",
-        "2026-11-12T08:00:00Z",
-    ] {
-        t.now = now.into();
-        let output = t.run(None);
-        success(&output);
-        assert!(!stdout(&output).contains("skipped:"), "{}", stdout(&output));
-    }
-    assert!(next_sends(&t).is_empty(), "{:?}", next_sends(&t));
-    assert_eq!(sweep_state(&t).get("ready"), None);
-    // Answered that it merged, the part is ready.
-    t.roots.push(closed_bead("wm-on", true));
-    t.now = "2026-11-12T10:00:00Z".into();
-    success(&t.run(None));
-    let ready = sweep_state(&t)["ready"].clone();
-    assert!(
-        ready.as_object().is_some_and(|ready| !ready.is_empty()),
-        "{ready}"
-    );
-}
-
-#[test]
-fn a_failed_read_or_send_keeps_what_the_queue_remembers() {
-    let mut t = next_test();
-    t.beads.push(fix_finding("wm-fix"));
-    t.beads.push(waiting_bead("wm-waits", "wm-off:closed"));
-    t.roots.push(closed_bead("wm-off", false));
-    success(&t.run(None));
-    let held = |t: &SweepTest| {
-        let state = sweep_state(t);
-        (
-            state["ready"].clone(),
-            state["faults"].clone(),
-            state["known"].clone(),
-        )
-    };
-    let before = held(&t);
-    t.now = "2026-11-11T06:16:00Z".into();
-    t.replace(&RIG_BEADS, unavailable());
-    let output = t.run(None);
-    assert!(
-        stdout(&output).contains("skipped: next: "),
-        "{}",
-        stdout(&output)
-    );
-    assert_eq!(held(&t), before);
-    assert!(next_sends(&t).is_empty());
-    t.replaced.pop();
-    // The send fails: what was read is kept, and the next run sends it.
-    t.answer_next("next-offer", unavailable());
-    t.now = "2026-11-11T06:20:00Z".into();
-    let output = t.run(None);
-    assert!(
-        stdout(&output).contains("skipped: next: "),
-        "{}",
-        stdout(&output)
-    );
-    assert_eq!(held(&t), before);
-    t.replaced.pop();
-    t.now = "2026-11-11T06:25:00Z".into();
-    success(&t.run(None));
-    assert_eq!(
-        next_sends(&t),
-        [
-            sent_to("mayor", "next-offer"),
-            sent_to("mayor", "next-offer")
-        ]
-    );
-}
-
-#[test]
-fn a_skipped_next_is_declared_and_holds_back_no_complete_run() {
-    let mut t = next_test();
-    t.beads.push(fix_finding("wm-fix"));
-    success(&t.run(None));
-    t.answer_next("next-offer", unavailable());
-    t.now = "2026-11-11T06:16:00Z".into();
-    let (output, declared) = run_declaring(&mut t, None);
-    assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
-    assert_eq!(scopes_of(&declared.unwrap()), ["next"]);
-    assert_eq!(sweep_state(&t)["last_complete"], t.now);
-}
-
-#[test]
-fn the_queues_mails_hold_no_store_id_title_or_figure() {
-    let deploy = {
-        let mut beads = city_change("ship-change", "build");
-        beads.push(
-            json!({"id":"wf-ship-change.2", "status":"open", "issue_type":"task",
-            "priority":2, "title":"a private title", "labels":["ship-change", "deploy"],
-            "parent":"wf-ship-change", "metadata":{}}),
-        );
-        beads
-    };
-    let mut stranded = city_change("lost-change", "plan");
-    stranded[0]["labels"] = json!(["lost-change", "second-slug"]);
-    let kinds: [(Vec<Value>, Vec<Value>); 6] = [
-        (vec![], vec![expedite_finding("wm-urgent")]),
-        (vec![], vec![fix_finding("wm-fix")]),
-        (city_change("new-change", "brainstorm"), vec![]),
-        (
-            city_change("part-change", "build"),
-            rig_part("part-change", "none"),
-        ),
-        (deploy, vec![]),
-        // Every kind at once, beside a stranded change.
-        (
-            [city_change("new-change", "brainstorm"), stranded.clone()].concat(),
-            vec![expedite_finding("wm-urgent"), fix_finding("wm-fix")],
-        ),
+/// The city's feature `ship-it` in its build, with one part in the rig that
+/// waits for the city's bead `wf-on`, open where `open`.
+fn a_part_that_waits(t: &mut SweepTest, open: bool) {
+    t.city_beads = vec![
+        json!({"id":"wf-epic", "status":"open", "issue_type":"epic", "priority":2,
+            "title":"a private title", "labels":["ship-it"]}),
+        json!({"id":"wf-epic.3", "status":"open", "issue_type":"task", "priority":2,
+            "title":"a private title", "labels":["phase:build"], "parent":"wf-epic"}),
     ];
-    for (city, rig) in kinds {
-        let mut t = next_test();
-        t.city_beads = city;
-        t.beads = rig;
-        t.meter("behind", "2026-11-11T06:00:00Z");
-        // Whatever the queue asks, the store answers that there is nothing.
-        for id in ["wf-ship-change", "wf-part-change", "wf-new-change"] {
-            t.replace(&children_of(id), json!({"stdout":"[]"}));
-        }
-        success(&t.run(None));
-        t.meter("behind", "2026-11-12T06:00:00Z");
-        t.now = "2026-11-12T06:00:00Z".into();
-        success(&t.run(None));
-        let city_path = t.t.city.display().to_string();
-        let sends: Vec<_> = t
-            .sends()
-            .into_iter()
-            .filter(|send| dedup_of(send).starts_with("weforge.wake.next-"))
-            .collect();
-        assert!(!sends.is_empty(), "{:?}", t.city_beads);
-        for send in &sends {
-            let subject = &send[send.iter().position(|arg| arg == "-s").unwrap() + 1];
-            let body = mail_body(send).replace(&city_path, "CITY");
-            for words in [subject.as_str(), body.as_str()] {
-                for private in ["wf-", "wm-", "private title", "%"] {
-                    assert!(!words.contains(private), "{words}");
-                }
-            }
-        }
+    if open {
+        open_city_bead(t, "wf-on");
     }
+    let part = json!({"id":"wm-part", "status":"open", "issue_type":"epic", "priority":2,
+        "title":"a private title", "labels":["ship-it", "member:weforge-method"],
+        "metadata":{"weforge.wait.for":"wf-on:closed"}});
+    t.beads = vec![part];
+}
+
+#[test]
+fn work_whose_last_wait_is_met_is_told_of_once_and_again_after_it_waited_again() {
+    let mut t = SweepTest::new();
+    let mut run = |minute: u32, open: bool, held: bool| {
+        a_part_that_waits(&mut t, open);
+        if held {
+            t.beads[0]["assignee"] = json!("weforge-method.ship-it");
+        }
+        t.now = format!("2026-11-11T06:{minute:02}:00Z");
+        success(&t.run(Some("freed")));
+        t.sends().len()
+    };
+    assert_eq!(run(0, true, false), 0);
+    assert_eq!(run(5, false, false), 1);
+    assert_eq!(run(10, false, false), 1, "told of once");
+    assert_eq!(run(15, false, true), 1, "somebody has it");
+    assert_eq!(run(20, false, false), 2, "it was put down again");
+    assert_eq!(run(25, true, false), 2);
+    assert_eq!(run(30, false, false), 3);
+    let send = t.sends().remove(0);
+    let body = mail_body(&send);
+    assert!(body.contains("\nship-it in weforge-method\n"), "{body}");
+    // The mail is public: its key, which the store keeps, names the beads.
+    for private in ["wf-", "wm-", "private title"] {
+        assert!(!body.contains(private), "{body}");
+    }
+}
+
+#[test]
+fn a_part_is_told_of_for_its_feature_s_wait_and_not_for_its_own_phases() {
+    let mut t = SweepTest::new();
+    a_part_that_waits(&mut t, false);
+    t.beads[0]["metadata"]["weforge.wait.for"] = json!("none");
+    // The build waited for its plan, which is closed and so not listed.
+    let on = |bead: &str| json!([{"type":"blocks", "depends_on_id":bead}]);
+    t.city_beads[1]["dependencies"] = on("wf-epic.2");
+    success(&t.run(None));
+    assert!(t.sends().is_empty(), "{:?}", t.sends());
+    t.city_beads[0]["dependencies"] = on("wf-on");
+    success(&t.run(Some("freed")));
+    assert_eq!(t.sends().len(), 1);
+}
+
+#[test]
+fn freed_work_whose_mail_fails_is_told_of_at_the_next_run() {
+    let mut t = SweepTest::new();
+    a_part_that_waits(&mut t, false);
+    t.mail_failure = true;
+    let output = t.run(Some("freed"));
+    assert!(
+        stdout(&output).contains("skipped: freed: "),
+        "{}",
+        stdout(&output)
+    );
+    t.mail_failure = false;
+    t.now = "2026-11-11T06:05:00Z".into();
+    success(&t.run(Some("freed")));
+    assert_eq!(t.sends().len(), 2);
 }
 
 // A suspended hand that names its wait is waiting, and not gone.
@@ -9453,16 +8777,6 @@ fn open_city_bead(t: &mut SweepTest, id: &str) {
         .push(json!({"id":id, "status":"open", "assignee":"operator"}));
 }
 
-/// The keys of the mails of the hands and the dated cases that the runs sent.
-fn hand_and_date_mails(t: &SweepTest) -> Vec<String> {
-    t.told()
-        .into_iter()
-        .filter(|key| {
-            key.starts_with("weforge.wake.hand-") || key.starts_with("weforge.wake.check-due.")
-        })
-        .collect()
-}
-
 #[test]
 fn a_suspended_hand_with_a_wait_that_is_not_met_is_told_of_by_no_case() {
     const LATER: &str = "2026-11-11T05:10:00Z";
@@ -9473,9 +8787,6 @@ fn a_suspended_hand_with_a_wait_that_is_not_met_is_told_of_by_no_case() {
     let entry = |t: &mut SweepTest| {
         t.beads[0]["metadata"]["weforge.wait.for"] = json!("wf-word:closed");
         open_city_bead(t, "wf-word");
-    };
-    let unknown = |t: &mut SweepTest| {
-        t.beads[0]["metadata"]["weforge.wait.for"] = json!("wm-unread:closed");
     };
     let due = |t: &mut SweepTest| t.beads[0]["due_at"] = json!("2026-11-12T00:00:00Z");
     let one_of_two = |t: &mut SweepTest| {
@@ -9501,10 +8812,9 @@ fn a_suspended_hand_with_a_wait_that_is_not_met_is_told_of_by_no_case() {
         ));
     };
     type Arrange = fn(&mut SweepTest);
-    let waits: [(&str, Arrange); 6] = [
+    let waits: [(&str, Arrange); 5] = [
         ("an edge", edge),
         ("an entry", entry),
-        ("an entry not read", unknown),
         ("a date ahead", due),
         ("one of two", one_of_two),
         ("a second bead with no wait", second_bead),
@@ -9535,150 +8845,20 @@ fn a_suspended_hand_whose_waits_are_met_is_told_once_while_its_mail_is_open() {
 }
 
 #[test]
-fn neither_the_offer_nor_the_overdue_mail_names_a_wake() {
-    for head in [false, true] {
-        let mut t = suspended_hand("in_progress");
-        t.next_told = false;
-        t.next_open("next-empty");
-        for case in ["next-offer", "next-overdue"] {
-            t.answer_next(case, json!({}));
-        }
-        edge_to(&mut t, "wf-gone", "2026-11-11T05:10:00Z");
-        if head {
-            t.beads[0]["metadata"]["weforge.stage"] = json!("expedite");
-        }
-        t.beads.push(fix_finding("wm-fix"));
-        success(&t.run(Some("hand-waited")));
-        t.messages
-            .push(json!({"metadata":{"mail.dedup_key": wake_key("hand-waited", WAITING_HAND)}}));
-        for now in ["2026-11-11T06:16:00Z", "2026-11-12T06:00:00Z"] {
-            t.now = now.into();
-            success(&t.run(None));
-        }
-        assert!(
-            next_sends(&t).len() >= 2,
-            "offered and overdue: {:?}",
-            next_sends(&t)
-        );
-        for send in t.sends() {
-            if dedup_of(&send).starts_with("weforge.wake.next-") {
-                let body = mail_body(&send);
-                assert!(body.contains("fixes, weforge-method · fixes"), "{body}");
-                assert!(!body.contains("wake"), "{head}: {body}");
-            }
-        }
-        let overdue = t
-            .sends()
-            .into_iter()
-            .find(|send| dedup_of(send).starts_with("weforge.wake.next-overdue."))
-            .unwrap();
-        assert!(
-            mail_body(&overdue).starts_with("Pieces ready for a day or more: 1,"),
-            "{overdue:?}"
-        );
-    }
-}
-
-#[test]
-fn a_date_and_an_entry_send_one_mail_when_both_are_met() {
-    for status in ["blocked", "in_progress"] {
-        for date_first in [true, false] {
-            let mut t = suspended_hand(status);
-            t.beads[0]["metadata"]["weforge.wait.for"] = json!("wm-on:closed");
-            let mut on = json!({"id":"wm-on", "status":"open", "assignee":"operator"});
-            t.beads[0]["due_at"] = json!(if date_first {
-                "2026-11-11T06:30:00Z"
-            } else {
-                "2026-11-11T08:00:00Z"
-            });
-            t.roots.push(closed_bead("wm-on", false));
-            if date_first {
-                t.beads.push(on.take());
-            }
-            for now in ["2026-11-11T06:00:00Z", "2026-11-11T07:00:00Z"] {
-                t.now = now.into();
-                success(&t.run(None));
-            }
-            assert!(
-                t.sends().is_empty(),
-                "{status} {date_first}: {:?}",
-                t.sends()
-            );
-            // The second of the two is met: the listing drops the bead, or the
-            // date passes.
-            t.beads.truncate(1);
-            if date_first {
-                // What the listing drops is read at this run and known at the
-                // next.
-                t.now = "2026-11-11T07:05:00Z".into();
-                success(&t.run(None));
-                t.now = "2026-11-11T07:10:00Z".into();
-            } else {
-                t.now = "2026-11-11T08:00:00Z".into();
-            }
-            success(&t.run(Some("hand-waited")));
-            assert_eq!(
-                hand_and_date_mails(&t),
-                [wake_key("hand-waited", WAITING_HAND)],
-                "{status} {date_first}"
-            );
-        }
-    }
-}
-
-#[test]
-fn a_date_is_called_where_the_hands_case_is_skipped_or_the_bead_is_no_suspended_hand_s() {
-    let past = "2026-11-11T05:45:00Z";
-    let mut t = suspended_hand("blocked");
-    t.beads[0]["due_at"] = json!(past);
-    t.replaced.push((
-        vec![
-            "bd",
-            "--rig",
-            "weforge-method",
-            "comments",
-            "wm-charge",
-            "--json",
-        ],
-        unavailable(),
-    ));
-    t.answer_tell("check-due", &format!("wm-charge {past}"));
-    let output = t.run(None);
-    assert!(
-        stdout(&output).contains("skipped: hands: "),
-        "{}",
-        stdout(&output)
-    );
-    assert_eq!(
-        hand_and_date_mails(&t),
-        [wake_key("check-due", &format!("wm-charge {past}"))]
-    );
-
-    let mut t = suspended_hand("blocked");
-    t.beads[0]["due_at"] = json!(past);
-    t.dated(false, "2026-11-11T00:00:00Z");
-    t.also.push("check-due".into());
-    success(&t.run(Some("hand-waited")));
-    let mut told = hand_and_date_mails(&t);
-    told.sort();
-    assert_eq!(
-        told,
-        [
-            wake_key("check-due", "wm-check 2026-11-11T00:00:00Z"),
-            wake_key("hand-waited", WAITING_HAND),
-        ]
-    );
-}
-
-#[test]
-fn a_suspended_hand_with_only_its_phase_s_edge_is_gone() {
-    // A plan's phase has an edge to the brainstorm before it, made with the
-    // phase and before any claim: no wait of the hand's.
+fn a_hand_that_waits_for_a_date_and_a_bead_can_be_woken_once_both_are_met() {
     let mut t = suspended_hand("in_progress");
-    open_city_bead(&mut t, "wf-brainstorm");
-    edge_to(&mut t, "wf-brainstorm", "2026-11-11T04:00:00Z");
-    success(&t.run(Some("hand-gone")));
-    assert_eq!(t.told(), [wake_key("hand-gone", WAITING_HAND)]);
+    t.beads[0]["metadata"]["weforge.wait.for"] = json!("wf-on:closed");
+    t.beads[0]["due_at"] = json!("2026-11-11T06:30:00Z");
+    open_city_bead(&mut t, "wf-on");
+    for now in ["2026-11-11T06:00:00Z", "2026-11-11T07:00:00Z"] {
+        t.now = now.into();
+        success(&t.run(None));
+    }
+    assert!(t.sends().is_empty(), "{:?}", t.sends());
+    t.city_beads.clear();
+    t.now = "2026-11-11T07:05:00Z".into();
+    success(&t.run(Some("hand-waited")));
+    assert_eq!(t.told(), [wake_key("hand-waited", WAITING_HAND)]);
 }
 
 #[test]
@@ -9699,122 +8879,35 @@ fn a_hand_that_is_drained_or_has_no_session_is_gone_whatever_its_entry() {
 
 #[test]
 fn a_live_hand_with_an_entry_not_met_is_not_quiet() {
-    for (on, listed) in [("wf-word:closed", true), ("wm-unread:closed", false)] {
-        let mut t = SweepTest::new();
-        t.charge("in_progress");
-        t.session("active", "2026-11-11T05:30:00Z");
-        t.beads[0]["metadata"]["weforge.wait.for"] = json!(on);
-        if listed {
-            open_city_bead(&mut t, "wf-word");
-        }
-        success(&t.run(None));
-        assert!(t.sends().is_empty(), "{on}: {:?}", t.sends());
-    }
-}
-
-// `open-waits` tells of the beads that wait on nothing and of the findings on
-// changes, in one mail.
-
-/// The change `two-slugs`, whose epic has two plain labels: one finding.
-fn mislabeled() -> Vec<Value> {
-    let mut beads = city_change("two-slugs", "build");
-    beads[0]["labels"] = json!(["two-slugs", "and-another"]);
-    beads
-}
-
-/// The body of the `open-waits` mail one run of `t` sends, none where it
-/// sends none.
-fn open_waits_body(mut t: SweepTest) -> Option<String> {
-    t.answer_tell("open-waits", "open-waits");
+    let mut t = SweepTest::new();
+    t.charge("in_progress");
+    t.session("active", "2026-11-11T05:30:00Z");
+    t.beads[0]["metadata"]["weforge.wait.for"] = json!("wf-word:closed");
+    open_city_bead(&mut t, "wf-word");
     success(&t.run(None));
-    let send = t
-        .sends()
-        .into_iter()
-        .find(|send| dedup_of(send) == wake_key("open-waits", "open-waits"))?;
-    Some(mail_body(&send).to_owned())
-}
-
-#[test]
-fn findings_and_waits_are_told_together_in_one_mail() {
-    let bare = json!({"id":"wm-bare", "status":"blocked", "issue_type":"task",
-        "updated_at":"2026-11-10T05:00:00Z"});
-    let mut t = SweepTest::new();
-    t.city_beads = mislabeled();
-    let body = open_waits_body(t).unwrap();
-    assert!(
-        body.starts_with(
-            "Beads that wait on nothing that can be checked: 0.\nFindings on features: 1.\nRead "
-        ),
-        "{body}"
-    );
-    assert!(!body.contains("wf-"), "{body}");
-
-    let mut t = SweepTest::new();
-    t.beads.push(bare.clone());
-    let body = open_waits_body(t).unwrap();
-    assert!(
-        body.contains(": 1, in weforge-method, the oldest for 1d.\nFindings on features: 0.\n"),
-        "{body}"
-    );
-
-    let mut t = SweepTest::new();
-    t.city_beads = mislabeled();
-    t.beads.push(bare);
-    let body = open_waits_body(t).unwrap();
-    assert!(
-        body.contains(": 1, in weforge-method, the oldest for 1d.\nFindings on features: 1.\n"),
-        "{body}"
-    );
-
-    assert_eq!(open_waits_body(SweepTest::new()), None);
-}
-
-#[test]
-fn a_finding_that_holds_a_waiting_bead_is_counted_once() {
-    // The part records no order, a finding that holds it, and it is blocked
-    // with nothing named.
-    let mut t = SweepTest::new();
-    t.city_beads = city_change("one-change", "build");
-    let mut part = rig_part("one-change", "none");
-    part[0]["status"] = json!("blocked");
-    part[0]["updated_at"] = json!("2026-11-10T05:00:00Z");
-    part[0]["metadata"] = json!({"weforge.plan.part":"1"});
-    t.beads = part;
-    let body = open_waits_body(t).unwrap();
-    assert!(
-        body.contains(": 1, in weforge-method, the oldest for 1d.\nFindings on features: 0.\n"),
-        "{body}"
-    );
-}
-
-#[test]
-fn a_deferred_epic_with_no_date_is_counted_once() {
-    let mut t = SweepTest::new();
-    t.city_beads = city_change("one-change", "build");
-    t.city_beads[0]["status"] = json!("deferred");
-    t.city_beads[0]["updated_at"] = json!("2026-11-10T05:00:00Z");
-    let body = open_waits_body(t).unwrap();
-    assert!(
-        body.contains(": 1, in the city, the oldest for 1d.\nFindings on features: 0.\n"),
-        "{body}"
-    );
+    assert!(t.sends().is_empty(), "{:?}", t.sends());
 }
 
 #[test]
 fn a_blocked_bead_with_an_entry_is_told_of_once_the_entry_is_met() {
-    let waiting = json!({"id":"wm-waits", "status":"blocked", "issue_type":"task",
-        "updated_at":"2026-11-10T05:00:00Z", "metadata":{"weforge.wait.for":"wm-on:closed"}});
-    let on = json!({"id":"wm-on", "status":"open", "issue_type":"task",
-        "updated_at":"2026-11-11T05:59:00Z"});
     let mut t = SweepTest::new();
-    t.beads = vec![waiting.clone(), on];
-    assert_eq!(open_waits_body(t), None);
-    // Closed, the bead it named is listed no more; asked about, it is met.
-    let mut t = SweepTest::new();
-    t.beads = vec![waiting];
-    t.roots.push(closed_bead("wm-on", false));
-    let body = open_waits_body(t).unwrap();
-    assert!(body.contains(": 1, in weforge-method"), "{body}");
+    t.beads = vec![
+        json!({"id":"wm-waits", "status":"blocked", "issue_type":"task",
+        "updated_at":"2026-11-10T05:00:00Z", "metadata":{"weforge.wait.for":"wm-on:closed"}}),
+        json!({"id":"wm-on", "status":"open", "issue_type":"task"}),
+    ];
+    success(&t.run(None));
+    assert!(t.sends().is_empty(), "{:?}", t.sends());
+    t.beads.pop();
+    t.answer_tell("open-waits", "open-waits");
+    success(&t.run(None));
+    assert_eq!(t.told(), [wake_key("open-waits", "open-waits")]);
+    let body = mail_body(&t.sends()[0]).to_owned();
+    assert!(
+        body.contains(": 1, in weforge-method, the oldest for 1d.\n"),
+        "{body}"
+    );
+    assert!(!body.contains("wm-"), "{body}");
 }
 
 const WAITING_PROPOSAL: &str = "33dc1b7f45f58baa0f809156acb2c6cf745c73d0";
@@ -10086,29 +9179,4 @@ fn the_start_s_report_names_a_hand_that_waits_on_its_owner_and_reads_clean() {
         assert_eq!(body.contains(alias), named, "{on}: {body}");
         assert_eq!(body.contains("--no-attach"), named, "{on}: {body}");
     }
-}
-
-#[test]
-fn a_design_that_waits_on_its_owner_is_offered_to_no_one() {
-    // A change in its brainstorm, its phase's bead held by a hand that has no
-    // session and waits on its owner: no case tells the Mayor to open it.
-    let mut t = next_test();
-    t.city_beads = city_change("a-change", "brainstorm");
-    let phase = &mut t.city_beads[1];
-    phase["status"] = json!("blocked");
-    phase["assignee"] = json!("weforge-method.a-change");
-    phase["started_at"] = json!("2026-11-11T05:00:00Z");
-    phase["updated_at"] = json!("2026-11-10T05:00:00Z");
-    phase["metadata"]["weforge.wait.on"] = json!("owner");
-
-    for now in ["2026-11-11T06:00:00Z", "2026-11-12T06:30:00Z"] {
-        t.now = now.into();
-        success(&t.run(None));
-    }
-
-    assert!(
-        t.sends().iter().all(|send| send[2] != "mayor"),
-        "{:?}",
-        t.sends()
-    );
 }

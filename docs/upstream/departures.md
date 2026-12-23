@@ -53,10 +53,10 @@ with what would retire it.
 | The command that lists the sessions waiting on a prompt and answers one, over upstream's API. | Upstream's own command for a waiting prompt. |
 | The check from outside that the city, its store and its Mayor are alive. | Nothing foreseen: a city cannot report its own death. |
 | The operator's channel and its proposals. | An upstream notice to a person that carries options and a default at a deadline. |
-| The capacity meter, its card and the offer of the next piece of work. | Upstream reading a subscription's meter. |
+| The capacity meter, its card and the queue of work. | Upstream reading a subscription's meter. |
 | The machines' checks arriving as mail. | Nothing foreseen; they are WeForge's machines. |
 | The sweep's mail to the Mayor of what is lost in silence: mail that a session holding work leaves unread, unread mail at an address no open session can receive at, and a bead whose wait names nothing that can be checked ([ADR 0053](../adr/0053-mail-no-session-takes-and-a-wait-that-names-nothing-are-told-to-the-mayor-by-the-wake-s-sweep.md)). Upstream sweeps only read mail, leaves a closed session's mail where it is, and reads neither a `blocked` status with no blocker nor a deferral with no date. | Upstream reporting mail left unread past a bound, and a bead set aside with nothing named that ends the wait. |
-| The command `lost`, which lists that mail, those beads and the stranded changes. | An upstream command that lists them. |
+| The command `lost`, which lists that mail and those beads. | An upstream command that lists either. |
 | The liaison's own item store and the sweep's mail that wakes it when an item's own due time comes ([ADR 0044](../adr/0044-the-liaison-s-items-are-beads-of-a-store-of-its-own-behind-one-command-and-its-note-is-removed.md)). | An upstream store outside the city's work routing, with item records that survive a session and a wake at an item's due time. |
 
 ## Upstream's optional layer not taken

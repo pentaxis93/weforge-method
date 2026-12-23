@@ -441,8 +441,7 @@ build's root fold into one mail, read or not, and only a root closed again is
 a new failure. A session that dies is restarted by the controller, and no order listens for
 a crash. Every five minutes, `wake-sweep` mails for a charged hand that has not started, is quiet
 or is gone, a hand with no charge's record it can read, a blocked step no lane mailed, or a
-health check that is down. It also reads the queue of work, described below,
-and offers the Mayor the next piece. The sweep reads a hand from the bead
+health check that is down. The sweep reads a hand from the bead
 assigned to its alias and from the charge's record on that bead. The Mayor
 records no other mark of a charge. A hand that works alone and waits on what the store records,
 an open bead that blocks its bead, an unmet entry of its bead's
@@ -488,10 +487,9 @@ unless a person works in it. Unread mail older than the quiet limit at an
 address no open session can receive at, but a person's, is told as one
 condition with its count, and so are the beads that wait on nothing a reader
 watches: `blocked` or `deferred` with nothing named that ends the wait, or in
-progress with no assignee. The same mail counts the queue's findings, the
-features that nothing will move as they stand. Each of the three repeats no
-oftener than every six hours. `gc weforge-method lost` lists that mail, those
-beads and those findings one by one ([help](../commands/lost/help.md)). A bead assigned
+progress with no assignee. Each of the three repeats no
+oftener than every six hours. `gc weforge-method lost` lists that mail and those
+beads one by one ([help](../commands/lost/help.md)). A bead assigned
 to a hand that no session has claimed is reported once the quiet limit has
 passed, and a bead a hand claimed whose session is closed marks the hand as
 gone. A hand whose record the sweep cannot read is treated as a person's until
@@ -513,29 +511,18 @@ a departure the city keeps, with its reason and what would retire it in
 ([ADR 0024](adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md), amended by
 [ADR 0049](adr/0049-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md)).
 
-The queue of work is what the sweep and the capacity card both read. The
-program reads every open feature at P0 to P3 from the planning stores and works
-out what can start: ready means that a piece of work can start now, with
-nothing it waits for left unmet. The order between a plan's parts is a wait
-recorded on the part, in the key `weforge.wait.for`, which `gc weforge-method
-derive` writes from the plan and `gc weforge-method wait --for` writes by hand
-([help](../commands/wait/help.md)). A part with no recorded order is not
-offered. A feature that nothing will move as it stands is named as stranded,
-with its remedy. Nothing is held: a piece that should wait has something it
-waits for. The program offers and the Mayor starts
+The queue of work is what can start, in order, and what every other open feature
+that nobody works on waits for. The capacity card opens with it, and the sweep
+reads it to tell the Mayor, once, of each piece whose last wait is met. The
+order between a plan's parts is a wait recorded on the part: `gc weforge-method
+derive` writes it from the plan, and `gc weforge-method wait --for` by hand
+([help](../commands/wait/help.md)). A part with no recorded order is shown so and
+is not in the list of what can start. Nothing is held: a piece that should wait
+has something it waits for. The Mayor starts the work
 ([ADR 0055](adr/0055-ready-means-startable-and-no-open-change-is-passed-over.md)).
 
-The sweep tells the Mayor the next piece once the queue has held one for longer
-than the quiet limit, and again each time the mail is read and closed while a
-piece waits. It tells the Mayor once a day of a piece left ready for a day, and
-tells the liaison once a day while nothing is ready. A wake of a suspended hand
-is told by the case of the hands and is no offer.
-
 The Mayor reads the city's work and subscriptions' burn with `gc weforge-method
-capacity`, the capacity card ([help](../commands/capacity/help.md)). It opens
-with the next piece and the command that starts it, then the pieces left a day
-or more, the stranded features with their remedies and a count of features by
-state. It reads each provider's meter as it runs and
+capacity`, the capacity card ([help](../commands/capacity/help.md)). It reads each provider's meter as it runs and
 shows any meter it cannot read now as of its last reading's time, or as
 missing where it has none. The
 `capacity-meter` order runs `weforge-capacity meter` hourly, recording provider

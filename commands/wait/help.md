@@ -68,51 +68,35 @@ gc weforge-method wait <bead> --for-none [--city <path>]
 
 The order between beads that no one store can hold: between a plan's parts in
 different scopes, and a wait that ends at a merge while its bead stays open.
-The run states the whole order. It replaces `weforge.wait.for` and adds
-nothing to it, so a wrong entry is mended by saying the order again. `--city`
-defaults to `GC_CITY`, and each bead's scope is read from its ID's prefix.
+The run states the whole order, so a wrong entry is mended by saying the order
+again. `--city` defaults to `GC_CITY`, and each bead's scope is read from its
+ID's prefix.
 
 `--for-none` records that the bead waits for no other. That is not the same as
 a bead with no record, whose order is unknown.
 
-### What satisfies an entry
+- `<bead>:merged` is met once the named bead records
+  `weforge.close.merged_commit`, or is closed.
+- `<bead>:closed` is met once it is closed.
 
-- `<bead>:merged`: the named bead records `weforge.close.merged_commit`,
-  whatever its status, or is closed with a reason that opens with `Merged as `
-  and a commit of 7 to 64 hexadecimal digits. A bead closed any other way does
-  not satisfy it.
-- `<bead>:closed`: the named bead is closed.
+A `:closed` entry within the bead's own scope is written as the store's blocking
+edge, where there is none. Every other entry is written to `weforge.wait.for`,
+in place of what it held, and `none` where there is no such entry. The run
+removes no edge: remove one that is no longer wanted with `gc bd dep remove
+<this bead> <that bead>`.
 
-For `:closed` within the bead's own scope the run also adds the store's
-blocking edge, where there is none. It removes no edge, since nothing shows who
-made one. Where a replaced entry has such an edge the run says
-`still linked: <bead>`, and if only the old order asked for it, remove it with
-`gc bd dep remove <this bead> <that bead>`. Until then the bead waits.
-
-### What is refused
-
-An entry that is not `<bead>:merged` or `<bead>:closed`, or is given twice; a
-bead that names itself; a prefix no scope has; a bead the store does not
-return; and an entry that closes a circle, which is sought along each named
-bead's entries and unmet blocking edges. A refusal names what is wrong and
-writes nothing. A bead further along such a chain that cannot be read fails
-the run, and nothing is written.
+An entry in another form, a bead that names itself, a prefix no scope has and a
+bead the store does not return are refused, and nothing is written. `bd` refuses
+a circle of its own blocking edges. Another is not looked for: the capacity card
+shows its features as `Idle`, each waiting for the other.
 
 ### Output and exit status
 
-```text
-linked: <bead>
-still linked: <bead>
-recorded: weforge.wait.for
-level: <bead>
-```
+`linked: <bead>` for each edge the run added, then `recorded:
+weforge.wait.for`. The edges are written first, so the same command finishes a
+run cut short.
 
-`linked:` names an edge the run added, `still linked:` one a replaced entry
-leaves, `recorded:` the key it wrote, and `level:` is printed when nothing
-changed. The edges are written before the key, so a run cut short leaves the
-old record, and the same command run again finishes it.
-
-`0` done or level; `1` a command failed; `2` a refusal, before any write.
+`0` done; `1` a command failed; `2` a refusal, before any write.
 
 ### Who runs it
 

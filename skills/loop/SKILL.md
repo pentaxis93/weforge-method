@@ -105,7 +105,7 @@ bd close <task> --reason "<what was done>"
 
 `gc weforge-method derive` writes the order between parts as a wait. For a part
 the plan says nothing of, record what it waits for, or that it waits for
-nothing, since a part with no record is not offered:
+nothing, since the queue holds back a part with no record:
 
 ```sh
 gc weforge-method wait <part> --for <bead>:merged
@@ -192,12 +192,10 @@ write by reading the bead back with `bd show <id>` in the scope it wrote to.
 
 ## Priority
 
-Priority orders the queue and nothing else. The queue goes by more than the
-number: P0 work and expedited findings come first, then P1, then features
-already in motion, then batches of accepted findings, then the rest. Within
-each of these a wake goes first, then what is in motion, then the lower number,
-then what has been ready longest. The Mayor takes the piece at the queue's
-head, which `gc weforge-method capacity` shows as `Next`.
+Priority orders the queue and nothing else: urgent findings first, then the
+lower number, then features already in motion, then the oldest. The Mayor takes
+the piece at the queue's head, which `gc weforge-method capacity` shows as
+`Next`.
 
 | Priority | Meaning | Who sets it |
 | --- | --- | --- |

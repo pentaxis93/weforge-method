@@ -1,5 +1,9 @@
 # workflow-deep-dive: implementation plan
 
+> Replaced on 2026-12-23: the queue this asks for was built and taken out for a
+> smaller one, since the Mayor needs only what can start and what the rest waits
+> for ([ADR 0055](../../adr/0055-ready-means-startable-and-no-open-change-is-passed-over.md)).
+
 Date: 2026-12-22. Status: planned by the workflow-deep-dive hand, alone, on
 Claude Opus 5.6, from the spec the liaison approved on 2026-12-22 (at
 07159b31). Parts 1 and 2 are planned in full. Parts 3 to 10 have their place,

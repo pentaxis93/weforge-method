@@ -15,7 +15,7 @@
 //! `--notify` and nudges each recipient once after it (`Wake::send_due`).
 
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, OpenOptions};
 use std::ops::ControlFlow;
@@ -28,7 +28,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 mod lost;
-mod next;
 mod prompt;
 mod wheel;
 
@@ -37,8 +36,9 @@ pub use prompt::{Prompt, run as run_prompt};
 
 use crate::ORDER_MAIL_SENDER;
 use crate::capacity::pipeline::Stores;
-use crate::capacity::queue::{Facts, Named, Rows};
-use crate::capacity::{burn, card, queue, readings, table};
+use crate::capacity::pipeline::edges;
+use crate::capacity::queue::{self, Piece, Rows};
+use crate::capacity::{burn, card, readings, table};
 use crate::channel::carrier;
 use crate::charge::{self, Phase, Works, hand_session, is_hand_alias, session_phase};
 use crate::clock::Utc;
@@ -191,15 +191,10 @@ struct State {
     /// by dedup key.
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     last_sent: HashMap<String, String>,
-    /// When the queue first held each ready piece, by the piece's key, and
-    /// each finding of a stranded change, by its own.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    ready: BTreeMap<String, String>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    faults: BTreeMap<String, String>,
-    /// What the queue's lookups have answered.
-    #[serde(default)]
-    known: queue::Known,
+    /// The pieces of work the Mayor was told are free, by their beads' IDs, for
+    /// as long as each is.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    freed: BTreeSet<String>,
     /// The IDs of the unread mail a nudge covered, by standing session's alias.
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     owed: HashMap<String, Vec<String>>,
@@ -281,11 +276,6 @@ struct State {
     /// state across runs.
     #[serde(skip)]
     owner_unsessioned: Vec<String>,
-    /// The IDs of the beads of suspended hands that the hands' case judged in
-    /// this run by the waits they name, so that the dated case passes them by;
-    /// `None` where it was skipped. It is no state across runs.
-    #[serde(skip)]
-    judged: Option<HashSet<String>>,
     /// The sessions the sessions' case found in quarantine or failing to
     /// start in this run, by alias and in words; `None` where it was skipped.
     /// It is no state across runs.
@@ -504,9 +494,6 @@ struct Sweep {
     case: Cell<&'static str>,
     /// The mail the cases found to send, in the order they found it.
     due: RefCell<Vec<Due>>,
-    /// What strands a change, as the case `next` read it in this run; `None`
-    /// where it has not.
-    findings: RefCell<Option<Vec<queue::Finding>>>,
 }
 
 /// A mail a case of the sweep found to send. The cases only judge, and the
@@ -531,6 +518,8 @@ enum Told {
     Start(String),
     /// A credit condition, by `credit_told`'s key.
     Credit(String),
+    /// Pieces of work that are free, by their beads' IDs.
+    Freed(Vec<String>),
 }
 
 impl Told {
@@ -540,6 +529,7 @@ impl Told {
             Self::Credit(key) => {
                 state.credit_told.insert(key, true);
             }
+            Self::Freed(beads) => state.freed.extend(beads),
         }
     }
 }
@@ -555,6 +545,16 @@ struct Beads {
     /// keeps as wisps, which only the case of mail left counts as work held,
     /// and the case of the waits as blockers.
     wisps: Vec<Value>,
+}
+
+impl Beads {
+    /// Every scope's beads that are not closed, deferred ones among them.
+    fn rows(&self) -> impl Iterator<Item = (Option<&str>, &Value)> {
+        let deferred = self.deferred.iter();
+        let deferred =
+            deferred.flat_map(|(rig, beads)| beads.iter().map(|bead| (rig.as_deref(), bead)));
+        self.stores.rows().chain(deferred)
+    }
 }
 
 /// A shared read a case needs, or the skip's reason where it failed.
@@ -662,8 +662,8 @@ const CASES: [(&str, u64, Case); 17] = [
     ("credit", 20, |wake, sweep, state, path| {
         wake.credit(sweep, state, path)
     }),
-    ("next", 30, |wake, sweep, state, path| {
-        wake.next(sweep, state, path)
+    ("freed", 20, |wake, sweep, state, path| {
+        wake.freed(sweep, state, path)
     }),
     ("holder-owed", 20, |wake, sweep, state, path| {
         wake.holder_owed(sweep, state, path)
@@ -984,7 +984,6 @@ impl Wake<'_> {
             unread,
             case: Cell::new(""),
             due: RefCell::new(Vec::new()),
-            findings: RefCell::new(None),
         }
     }
 
@@ -1739,9 +1738,6 @@ impl Wake<'_> {
         let (rigs, sessions, beads) = (sweep.rigs()?, sweep.sessions()?, &sweep.beads()?.all);
         let run = sweep.run()?;
         let (now, quiet) = (sweep.now, sweep.quiet);
-        // Every scope's open beads are listed, so a bead that blocks and is
-        // missing from the list is closed.
-        let open: HashSet<&str> = beads.iter().filter_map(|bead| text(bead, "id")).collect();
         // Each hand's beads, in the order the sweep reads them, and every
         // alias a bead is assigned to, waiting or not.
         let mut hands: Vec<(&str, Vec<&Value>)> = Vec::new();
@@ -1778,23 +1774,7 @@ impl Wake<'_> {
                 None => hands.push((alias, vec![bead])),
             }
         }
-        // A suspended hand is judged by the waits its claimed beads name, by
-        // the queue's rules over what the last run looked up.
-        let stores = next::queue_stores(sweep.beads()?);
-        let known = state.known.clone();
-        let since = BTreeMap::new();
-        let facts = Facts {
-            stores: &stores,
-            closed: false,
-            unreadable: &[],
-            sessions: Some(sessions),
-            known: &known,
-            since: &since,
-            quiet,
-            now,
-        };
-        let rows = Rows::new(&facts);
-        let mut judged = HashSet::new();
+        let rows = Rows::new(sweep.beads()?.rows(), false, now);
         let mut mailed = false;
         let mut told = HashSet::new();
         let mut unsessioned = Vec::new();
@@ -1813,31 +1793,23 @@ impl Wake<'_> {
                 continue;
             }
             let phase = session.map(|session| session_phase(text(session, "state")));
-            // What a suspended hand's waits make of it: nothing while one is
-            // not met. `None` for any other hand, and for one that names no
-            // wait, which is judged as any stopped hand is.
-            let waits = session
-                .filter(|session| session["state"] == "suspended")
-                .and_then(|_| {
-                    let named: Vec<(&str, Named)> = held
-                        .iter()
-                        .filter(|bead| queue::taken_up(bead))
-                        .filter_map(|bead| Some((text(bead, "id")?, rows.named(bead))))
-                        .filter(|(_, named)| *named != Named::No)
-                        .collect();
-                    if named.is_empty() {
-                        return None;
-                    }
-                    judged.extend(named.iter().map(|(id, _)| (*id).to_owned()));
-                    let unmet = named.iter().any(|(_, named)| *named == Named::Unmet);
-                    Some((!unmet).then_some(HandCase::Waited))
-                });
+            // A suspended hand whose beads name what it waits for is not gone:
+            // it can be woken once nothing of that is left.
+            let named: Vec<&&Value> = held
+                .iter()
+                .filter(|bead| !queue::named(bead).is_empty() || text(bead, "due_at").is_some())
+                .collect();
+            let suspended = session.is_some_and(|session| session["state"] == "suspended");
+            let waits = (suspended && !named.is_empty()).then(|| {
+                let met = named.iter().all(|bead| rows.waits(bead).is_empty());
+                met.then_some(HandCase::Waited)
+            });
             // Each case is judged on each of the hand's beads, by the record
             // on that bead.
             for bead in held {
                 let id = text(bead, "id").ok_or("a hand's bead has no ID")?;
                 let record = cache.get(id).and_then(|read| read.record_for(alias));
-                let claimed = queue::taken_up(bead);
+                let claimed = taken_up(bead);
                 let case = match (session, phase) {
                     // A starting session is neither gone nor unstarted.
                     (Some(_), Some(Phase::Starting)) => None,
@@ -1861,7 +1833,8 @@ impl Wake<'_> {
                         });
                         (record.is_some_and(|(alone, _)| alone)
                             && !prompted
-                            && !waits_on_store(bead, &open, &rows)
+                            && bead["status"] != "blocked"
+                            && rows.waits(bead).is_empty()
                             && (now.since(active).max(0) as u64) > quiet)
                             .then_some(HandCase::Quiet)
                     }
@@ -1968,7 +1941,6 @@ impl Wake<'_> {
         state.charges = cache;
         state.unsessioned = Some(unsessioned);
         state.owner_unsessioned = owner_unsessioned;
-        state.judged = Some(judged);
         Ok(mailed)
     }
 
@@ -2203,15 +2175,6 @@ impl Wake<'_> {
                 continue;
             };
             if run.now < at {
-                continue;
-            }
-            // A suspended hand's due date is one of the waits it names, which
-            // the hands' case has judged.
-            if state
-                .judged
-                .as_ref()
-                .is_some_and(|judged| text(bead, "id").is_some_and(|id| judged.contains(id)))
-            {
                 continue;
             }
             let Some(((store, rig), id)) =
@@ -2476,63 +2439,31 @@ impl Wake<'_> {
         found.whole().map(|()| mailed)
     }
 
-    /// Tell the Mayor that beads wait on nothing that can be checked, and that
-    /// changes have findings, as one condition with both counts (`lost::waits`
-    /// and the reading of the case `next`), repeated as the letters are.
+    /// Tell the Mayor that beads wait on nothing that can be checked
+    /// (`lost::waits`), repeated as the letters are.
     fn open_waits(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
         let run = sweep.run()?;
         let beads = sweep.beads()?;
-        let stores = next::queue_stores(beads);
-        let since = BTreeMap::new();
-        let facts = Facts {
-            stores: &stores,
-            closed: false,
-            unreadable: &[],
-            sessions: None,
-            known: &state.known,
-            since: &since,
-            quiet: sweep.quiet,
-            now: sweep.now,
-        };
-        let rows = Rows::new(&facts);
-        let found = lost::waits(beads, sweep.now, sweep.quiet, &|bead| rows.pending(bead));
+        let rows = Rows::new(beads.rows(), false, sweep.now);
+        let found = lost::waits(beads, sweep.now, sweep.quiet, &rows);
         let waits = &found.items;
-        // A finding that names a bead counted as waiting is counted there.
-        let ids: HashSet<&str> = waits.iter().map(|wait| wait.id).collect();
-        let findings = sweep.findings.borrow().as_ref().map(|findings| {
-            findings
-                .iter()
-                .filter(|finding| !finding.beads.iter().any(|id| ids.contains(id.as_str())))
-                .count()
-        });
-        if waits.is_empty() && findings.unwrap_or(0) == 0 {
+        let Some(oldest) = waits.first() else {
             return found.whole().map(|()| false);
-        }
+        };
         let mut scopes: Vec<&str> = waits
             .iter()
             .map(|wait| wait.rig.unwrap_or("the city"))
             .collect();
         scopes.sort_unstable();
         scopes.dedup();
-        let mut body = format!(
-            "Beads that wait on nothing that can be checked: {}",
-            waits.len()
-        );
-        if let Some(oldest) = waits.first() {
-            body.push_str(&format!(
-                ", in {}, the oldest for {}",
-                scopes.join(", "),
-                lost::age_words(oldest.age)
-            ));
-        }
-        body.push_str(".\n");
-        if let Some(findings) = findings {
-            body.push_str(&format!("Findings on features: {findings}.\n"));
-        }
-        body.push_str(&format!(
-            "Read gc --city {} weforge-method lost.",
+        let body = format!(
+            "Beads that wait on nothing that can be checked: {}, in {}, the oldest for {}.\n\
+             Read gc --city {} weforge-method lost.",
+            waits.len(),
+            scopes.join(", "),
+            lost::age_words(oldest.age),
             self.city.display()
-        ));
+        );
         let mailed = self.sweep_mail(
             &run,
             state,
@@ -2541,12 +2472,59 @@ impl Wake<'_> {
                 case: "open-waits",
                 identity: "open-waits",
                 every: Some(SIX_HOURS),
-                subject: "wake: work is stranded or waits on nothing",
+                subject: "wake: work waits on nothing",
                 body: &body,
                 label: "open-waits",
             },
         )?;
         found.whole().map(|()| mailed)
+    }
+
+    /// Tell the Mayor, once, of each piece of work whose last wait is met. The
+    /// mail is public and names features and rigs alone.
+    fn freed(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
+        let run = sweep.run()?;
+        let rows = Rows::new(sweep.beads()?.rows(), false, sweep.now);
+        let mut freed: Vec<Piece> = rows.queue().pieces;
+        freed.retain(|piece| piece.waited);
+        // One taken up, or waiting again, is told of anew once it is free.
+        state
+            .freed
+            .retain(|told| rows.unplaced(told) || freed.iter().any(|piece| piece.bead == told));
+        freed.retain(|piece| !state.freed.contains(piece.bead));
+        if freed.is_empty() {
+            return Ok(false);
+        }
+        let beads: Vec<String> = freed.iter().map(|piece| piece.bead.to_owned()).collect();
+        let lines: Vec<String> = freed
+            .iter()
+            .map(|piece| {
+                let feature = piece.feature.unwrap_or("work of no one feature");
+                format!("{feature} in {}", piece.rig.unwrap_or("the city"))
+            })
+            .collect();
+        let body = format!(
+            "The last wait of each of these is met, and nobody has it:\n{}\n\
+             Read gc --city {} weforge-method capacity.",
+            lines.join("\n"),
+            self.city.display()
+        );
+        self.mail_for_start(
+            MAYOR,
+            run.open,
+            &run,
+            state,
+            path,
+            &Mail {
+                case: "freed",
+                identity: &beads.join(" "),
+                every: None,
+                subject: "wake: work can start",
+                body: &body,
+                label: "freed",
+            },
+            Some(Told::Freed(beads)),
+        )
     }
 
     /// Tell the Mayor of a meter that has stopped, at each run while it has: a
@@ -3926,28 +3904,6 @@ fn failure_of(root: &Value) -> String {
     text(root, "closed_at").unwrap_or("closed").to_owned()
 }
 
-/// When the sweep first found each ready piece and each finding, by its key.
-/// Nothing where the sweep's state is missing or cannot be read.
-pub fn first_found(city: &Path) -> BTreeMap<String, Utc> {
-    let state = fs::read(state::city_dir(city).join(state_file(&Command::Sweep)))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<State>(&bytes).ok())
-        .unwrap_or_default();
-    state
-        .ready
-        .into_iter()
-        .chain(state.faults)
-        .filter_map(|(key, at)| Some((key, Utc::parse(&at).ok()?)))
-        .collect()
-}
-
-/// The quiet limit the city's sweep reads by, or fifteen minutes where its
-/// setting is refused, which the sweep itself reports.
-pub(crate) fn quiet(city: &Path, env: &Env) -> u64 {
-    let from_file = crate::settings::load_or_report(city).wake.quiet;
-    quiet_limit(env, from_file.as_ref()).unwrap_or(15 * 60)
-}
-
 /// The sweep's quiet limit in seconds: `WEFORGE_WAKE_QUIET`, `<n>m` or `<n>s`,
 /// or else the city's setting `from_file`, or else fifteen minutes. A variable
 /// that is set, though empty, is read and refused.
@@ -4088,25 +4044,19 @@ fn standing_name(session: &Value) -> Option<&'static str> {
     })
 }
 
-/// Whether a hand's bead waits on what the store records: its own status is
-/// blocked, a bead among `open` blocks it, or an entry of `weforge.wait.for` is
-/// not met or not read. `gc bd list` gives each edge from the bead it lists; an
-/// external reference is never among `open`.
-fn waits_on_store(bead: &Value, open: &HashSet<&str>, rows: &Rows) -> bool {
-    bead["status"] == "blocked" || blocked_by(bead, open) || rows.awaits(bead)
+/// Whether a hand has taken up a bead assigned to it: it is in progress or
+/// blocked, or was started and is neither deferred nor closed.
+fn taken_up(bead: &Value) -> bool {
+    match text(bead, "status") {
+        Some("in_progress" | "blocked") => true,
+        Some("closed" | "deferred") => false,
+        _ => text(bead, "started_at").is_some(),
+    }
 }
 
 /// Whether a bead among `open` blocks `bead`.
 fn blocked_by(bead: &Value, open: &HashSet<&str>) -> bool {
-    bead["dependencies"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .any(|edge| {
-            edge["type"] == "blocks"
-                && (edge.get("issue_id").is_none() || edge["issue_id"] == bead["id"])
-                && text(edge, "depends_on_id").is_some_and(|on| open.contains(on))
-        })
+    edges(bead, "blocks").any(|on| open.contains(on))
 }
 
 /// Whether a session runs now: Gas City lists it active or awake, or in a
@@ -4368,7 +4318,6 @@ mod tests {
             unread: HashMap::new(),
             case: Cell::new("owed"),
             due: RefCell::new(vec![]),
-            findings: RefCell::new(None),
         };
         // One of two nudged messages was read. Even if the alert cannot
         // be filed, persist which mail the liaison still owes a turn.
@@ -4387,56 +4336,6 @@ mod tests {
         assert!(error.contains("Mayor inbox unavailable"), "{error}");
         let saved: State = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
         assert_eq!(saved.owed[LIAISON], ["due"]);
-    }
-
-    #[test]
-    fn open_waits_with_no_reading_of_the_queue_tells_of_its_beads_alone() {
-        // Where the case `next` did not run, or could not read, nothing is
-        // known of the changes, and the mail says nothing of them.
-        let dir = tempfile::tempdir().unwrap();
-        let env: Env = std::env::vars_os().collect();
-        let wake = Wake {
-            city: dir.path(),
-            env: &env,
-            deadline: Instant::now() + CALL_BOUND,
-        };
-        let bead = serde_json::json!({"id":"wf-1", "status":"blocked", "issue_type":"task",
-            "updated_at":"2026-11-10T06:00:00Z"});
-        let sweep = Sweep {
-            now: Utc::parse("2026-11-11T06:00:00Z").unwrap(),
-            quiet: 900,
-            rigs: Ok(Value::Null),
-            sessions: Ok(vec![]),
-            beads: Ok(Beads {
-                all: vec![bead.clone()],
-                stores: Stores {
-                    city: vec![bead],
-                    rigs: vec![],
-                },
-                deferred: vec![],
-                wisps: vec![],
-            }),
-            mail: Ok(vec![]),
-            open: Ok(HashSet::new()),
-            liaison_open: Ok(HashSet::new()),
-            unread: HashMap::new(),
-            case: Cell::new("open-waits"),
-            due: RefCell::new(vec![]),
-            findings: RefCell::new(None),
-        };
-        let path = dir.path().join("state.json");
-        wake.open_waits(&sweep, &mut State::default(), &path)
-            .unwrap();
-        let due = sweep.due.take();
-        assert_eq!(due.len(), 1);
-        assert!(
-            due[0]
-                .body
-                .starts_with("Beads that wait on nothing that can be checked: 1, in the city"),
-            "{}",
-            due[0].body
-        );
-        assert!(!due[0].body.contains("Findings"), "{}", due[0].body);
     }
 
     #[test]

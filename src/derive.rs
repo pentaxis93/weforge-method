@@ -14,10 +14,7 @@ use serde_json::{Value, json};
 
 use crate::hand::Stop;
 use crate::process;
-use crate::wait::{self, Change, Entry, Scopes, Until};
-
-/// How much a part asks of its builder, on the part's bead.
-pub const WEIGHT: &str = "weforge.plan.weight";
+use crate::wait::{self, Entry, Scopes};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FormError(pub String);
@@ -44,31 +41,15 @@ pub struct Part {
     pub tasks: Vec<Task>,
     /// `None` where the plan has no such line; empty where it says `nothing`.
     pub waits_on: Option<Vec<PartWait>>,
-    pub weight: Option<Weight>,
 }
 
 /// One part that a part waits for, as its plan says it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PartWait {
-    /// The change whose part it is, where it is not this plan's.
-    pub slug: Option<String>,
+    pub slug: String,
     pub part: u32,
-    pub until: Until,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Weight {
-    Routine,
-    Complex,
-}
-
-impl Weight {
-    pub fn name(self) -> &'static str {
-        match self {
-            Weight::Routine => "routine",
-            Weight::Complex => "complex",
-        }
-    }
+    /// Whether that part's merge is enough.
+    pub merged: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -189,198 +170,61 @@ fn backticked(text: &str, marker: &str) -> Option<String> {
     None
 }
 
-/// The **Waits on:** and **Weight:** lines of part `n`, read from `head`, the
-/// part's text above its requirements and tasks.
-fn order_lines(
-    head: &str,
-    n: u32,
-    own: Option<&str>,
-) -> Result<(Option<Vec<PartWait>>, Option<Weight>), FormError> {
-    let all = lines(head);
-    let value_of = |marker: &str| -> Result<Option<(usize, &str)>, FormError> {
-        let mut found = all
-            .iter()
-            .enumerate()
-            .filter(|(_, line)| !line.code)
-            .filter_map(|(at, line)| Some((at, line.text.strip_prefix(marker)?)));
-        let first = found.next();
-        if found.next().is_some() {
-            return Err(FormError(format!("part {n} has more than one {marker}")));
-        }
-        Ok(first)
+/// The value of the **Waits on:** line in `head`, the part's text above its
+/// requirements, with the lines that continue it: `nothing`, or
+/// `[<slug>] Part <n> merged|closed`, separated by commas. `own` is the plan's
+/// slug.
+fn waits_on(head: &str, own: &str) -> Result<Option<Vec<PartWait>>, FormError> {
+    const MARKER: &str = "**Waits on:**";
+    let head = lines(head).into_iter().filter(|line| !line.code);
+    let head: Vec<_> = head.map(|line| line.text).collect();
+    let mut at = (0..head.len()).filter(|&at| head[at].starts_with(MARKER));
+    let Some(first) = at.next() else {
+        return Ok(None);
     };
-    let waits_on = match value_of("**Waits on:**")? {
-        None => None,
-        Some((at, first)) => {
-            let mut value = first.to_owned();
-            for line in all[at + 1..].iter().take_while(|line| {
-                !line.code
-                    && !line.text.trim().is_empty()
-                    && !line.text.starts_with("**")
-                    && !line.text.starts_with('#')
-            }) {
-                value.push(' ');
-                value.push_str(line.text);
-            }
-            Some(part_waits(value.trim(), n, own)?)
-        }
-    };
-    let weight = match value_of("**Weight:**")?.map(|(_, value)| value.trim()) {
-        None => None,
-        Some("routine") => Some(Weight::Routine),
-        Some("complex") => Some(Weight::Complex),
-        Some(other) => {
-            return Err(FormError(format!(
-                "part {n}'s **Weight:** is {other:?}, not routine or complex"
-            )));
-        }
-    };
-    Ok((waits_on, weight))
-}
-
-/// `nothing`, or `[<slug>] Part <n> merged|closed`, separated by commas.
-fn part_waits(value: &str, n: u32, own: Option<&str>) -> Result<Vec<PartWait>, FormError> {
-    if value == "nothing" {
-        return Ok(Vec::new());
+    if at.next().is_some() {
+        return Err(FormError(format!("a part has more than one {MARKER}")));
     }
-    let mut waits = Vec::new();
-    for item in value.split(',') {
-        let wrong = || {
-            FormError(format!(
-                "part {n}'s **Waits on:** has {:?}, not nothing or `Part <n> merged` or `closed`",
-                item.trim()
-            ))
-        };
-        let words: Vec<&str> = item.split_whitespace().collect();
-        let (slug, rest) = match words.as_slice() {
-            [slug, rest @ ..] if rest.len() == 3 => (Some(*slug), rest),
-            rest => (None, rest),
-        };
-        let ["Part", number, until] = rest else {
-            return Err(wrong());
-        };
-        let until = match *until {
-            "merged" => Until::Merged,
-            "closed" => Until::Closed,
-            _ => return Err(wrong()),
-        };
-        if !number.bytes().all(|byte| byte.is_ascii_digit()) {
-            return Err(wrong());
-        }
-        let part = number.parse().map_err(|_| wrong())?;
-        if slug.is_some_and(|slug| !is_slug(slug)) {
-            return Err(wrong());
-        }
-        let wait = PartWait {
-            slug: slug.filter(|slug| Some(*slug) != own).map(String::from),
-            part,
-            until,
-        };
-        if wait.slug.is_none() && wait.part == n {
-            return Err(FormError(format!("part {n} waits on itself")));
-        }
-        if waits.contains(&wait) {
-            return Err(FormError(format!(
-                "part {n}'s **Waits on:** repeats {:?}",
-                item.trim()
-            )));
-        }
-        waits.push(wait);
-    }
-    Ok(waits)
-}
-
-fn is_slug(slug: &str) -> bool {
-    !slug.is_empty()
-        && slug
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
-        && slug != "."
-        && slug != ".."
-}
-
-/// Metadata belongs to the plan's header, not to an example in a task brief.
-fn header<'a>(plan: &'a str, all: &[Heading<'_>]) -> &'a str {
-    let end = all
-        .iter()
-        .find(|h| h.level == 3 && h.text.starts_with("Part "))
-        .map_or(plan.len(), |h| h.start);
-    &plan[..end]
-}
-
-/// The order between this plan's parts, from the **Waits on:** line of every
-/// part, those that cannot be derived among them. A part of the plan that no
-/// heading names, and a circle, are refused.
-pub fn read_orders(plan: &str) -> Result<BTreeMap<u32, Vec<PartWait>>, FormError> {
-    let all = headings(plan);
-    let own = backticked(header(plan, &all), "Slug:");
-    let mut named = BTreeSet::new();
-    let mut orders = BTreeMap::new();
-    for (at, heading) in all.iter().enumerate().filter(|(_, h)| h.level == 3) {
-        let Some(number) = heading
-            .text
-            .strip_prefix("Part ")
-            .and_then(|rest| rest.split_once(':'))
-            .and_then(|(number, _)| number.parse::<u32>().ok())
-        else {
-            continue;
-        };
-        named.insert(number);
-        // Up to the first task or deeper heading, and to the requirements.
-        let end = all.get(at + 1).map_or(plan.len(), |next| next.start);
-        let section = &plan[heading.end..end];
-        let head = lines(section)
-            .into_iter()
-            .find(|line| !line.code && line.text == "**Requirements**")
-            .map_or(section, |line| &section[..line.start]);
-        if let (Some(waits), _) = order_lines(head, number, own.as_deref())? {
-            orders.insert(number, waits);
-        }
-    }
-    let own_parts = |waits: &[PartWait]| -> Vec<u32> {
-        waits
-            .iter()
-            .filter(|wait| wait.slug.is_none())
-            .map(|wait| wait.part)
-            .collect()
-    };
-    for (number, waits) in &orders {
-        if let Some(missing) = own_parts(waits).into_iter().find(|n| !named.contains(n)) {
-            return Err(FormError(format!(
-                "part {number} waits on part {missing}, which the plan does not name"
-            )));
-        }
-    }
-    // A part is clear once each part it waits for is; what never clears lies on
-    // a circle or waits on one.
-    let mut clear = BTreeSet::new();
-    loop {
-        let next: Vec<u32> = named
-            .iter()
-            .filter(|n| !clear.contains(*n))
-            .filter(|n| {
-                orders
-                    .get(n)
-                    .is_none_or(|waits| own_parts(waits).iter().all(|on| clear.contains(on)))
-            })
-            .copied()
-            .collect();
-        if next.is_empty() {
+    let mut value = head[first][MARKER.len()..].trim().to_owned();
+    for text in &head[first + 1..] {
+        if text.trim().is_empty() || text.starts_with("**") {
             break;
         }
-        clear.extend(next);
+        value.push(' ');
+        value.push_str(text);
     }
-    let stuck: Vec<String> = named
-        .difference(&clear)
-        .map(|n| format!("part {n}"))
-        .collect();
-    if !stuck.is_empty() {
-        return Err(FormError(format!(
-            "the plan's parts wait on each other in a circle: {}",
-            stuck.join(", ")
-        )));
+    if value == "nothing" {
+        return Ok(Some(Vec::new()));
     }
-    Ok(orders)
+    let wait = |item: &str| {
+        let words: Vec<_> = item.split_whitespace().collect();
+        let (slug, number, until) = match words[..] {
+            ["Part", number, until] => (own, number, until),
+            [slug, "Part", number, until] => (slug, number, until),
+            _ => return None,
+        };
+        Some(PartWait {
+            slug: slug.to_owned(),
+            part: number.parse().ok()?,
+            merged: match until {
+                "merged" => true,
+                "closed" => false,
+                _ => return None,
+            },
+        })
+    };
+    value
+        .split(',')
+        .map(|item| {
+            wait(item).ok_or_else(|| {
+                FormError(format!(
+                    "{MARKER} has {:?}, not nothing or `Part <n> merged` or `closed`",
+                    item.trim()
+                ))
+            })
+        })
+        .collect::<Result<_, _>>()
+        .map(Some)
 }
 
 /// Read exactly the named part, refusing missing fields and broken task chains.
@@ -504,12 +348,17 @@ pub fn read_part(plan: &str, n: u32) -> Result<Part, FormError> {
             verify,
         });
     }
-    let header = header(plan, &all_headings);
+    // Metadata belongs to the plan's header, not to an example in a task brief.
+    let header_end = all_headings
+        .iter()
+        .find(|h| h.level == 3 && h.text.starts_with("Part "))
+        .map_or(plan.len(), |h| h.start);
+    let header = &plan[..header_end];
     let slug =
         backticked(header, "Slug:").ok_or_else(|| FormError("plan names no Slug:".into()))?;
     let spec_path = backticked(header, "**Spec:**")
         .ok_or_else(|| FormError("plan names no **Spec:** path".into()))?;
-    let (waits_on, weight) = order_lines(&body[..requirements_line.start], n, Some(&slug))?;
+    let waits_on = waits_on(&body[..requirements_line.start], &slug)?;
     Ok(Part {
         number: n,
         repository: repository.to_owned(),
@@ -520,7 +369,6 @@ pub fn read_part(plan: &str, n: u32) -> Result<Part, FormError> {
         requirements: requirements.into(),
         tasks,
         waits_on,
-        weight,
     })
 }
 
@@ -835,102 +683,35 @@ fn is_part(bead: &Value, part: u32) -> bool {
     }
 }
 
-/// The beads that a plan's **Waits on:** line names, and the parts it names
-/// that no store holds. A part is the one bead with its change's slug and its
-/// number, closed ones included, in a rig's scope, or in the city's beneath the
-/// change's epic.
-fn resolve(
-    gc: &DeriveGc,
-    rigs: &[Value],
-    slug: &str,
-    epic: &str,
-    waits: &[PartWait],
-) -> Result<(Vec<Entry>, Vec<String>), Error> {
-    let mut changes: BTreeMap<&str, Vec<Value>> = BTreeMap::new();
-    let mut entries = Vec::new();
-    let mut missing = Vec::new();
-    for wait in waits {
-        let change = wait.slug.as_deref().unwrap_or(slug);
-        if !changes.contains_key(change) {
-            let epic = match &wait.slug {
-                None => epic.to_owned(),
-                Some(other) => {
-                    // A change may be done with and its epic closed. Of
-                    // several epics with the slug, the one not closed is it.
-                    let epics = gc.json(&[
-                        "bd",
-                        "list",
-                        "--label",
-                        other,
-                        "-t",
-                        "epic",
-                        "--no-parent",
-                        "--all",
-                        "--json",
-                    ])?;
-                    let epics = rows(&epics)?;
-                    let open: Vec<_> = epics
-                        .iter()
-                        .filter(|epic| field(epic, "status") != "closed")
-                        .collect();
-                    match (open.as_slice(), epics) {
-                        ([epic], _) => id_of(epic)?.to_owned(),
-                        ([], [epic]) => id_of(epic)?.to_owned(),
-                        _ => String::new(),
-                    }
-                }
-            };
-            let mut beads = Vec::new();
-            let scopes = std::iter::once(None).chain(
-                rigs.iter()
-                    .filter(|rig| rig["hq"].as_bool() != Some(true))
-                    .map(|rig| Some(field(rig, "name"))),
-            );
-            for scope in scopes {
-                let mut args = crate::workflow::bd(scope);
-                args.extend(["list", "--label", change, "--all", "--json", "-n", "0"]);
-                let listed = gc.json(&args)?;
-                beads.extend(
-                    rows(&listed)?
-                        .iter()
-                        .filter(|bead| {
-                            scope.is_some() || (!epic.is_empty() && field(bead, "parent") == epic)
-                        })
-                        .cloned(),
-                );
-            }
-            changes.insert(change, beads);
-        }
-        let matches: Vec<_> = changes[change]
-            .iter()
-            .filter(|bead| is_part(bead, wait.part))
-            .collect();
-        let named = match &wait.slug {
-            Some(other) => format!("{other} part {}", wait.part),
-            None => format!("part {}", wait.part),
-        };
-        match matches.as_slice() {
-            [bead] => entries.push(Entry {
-                bead: id_of(bead)?.to_owned(),
-                until: wait.until,
-            }),
-            [] => missing.push(named),
-            _ => {
-                return Err(Error::Refused(format!("several beads are {named}")));
+/// The bead of the part `wait` names: the one of any scope with its feature's
+/// slug and its number.
+fn waited(gc: &DeriveGc, rigs: &[Value], wait: &PartWait) -> Result<Entry, Error> {
+    let mut found = Vec::new();
+    let scopes = rigs
+        .iter()
+        .filter(|rig| rig["hq"] != true)
+        .map(|rig| field(rig, "name"));
+    for scope in std::iter::once(None).chain(scopes.map(Some)) {
+        let mut args = crate::workflow::bd(scope);
+        args.extend(["list", "--label", &wait.slug, "--all", "--json", "-n", "0"]);
+        for bead in rows(&gc.json(&args)?)? {
+            if is_part(bead, wait.part) {
+                found.push(id_of(bead)?.to_owned());
             }
         }
     }
-    Ok((entries, missing))
-}
-
-/// Whether the key holds the same entries as the plan gives, in any order.
-fn same_order(held: &Value, entries: &[Entry]) -> bool {
-    let bead = json!({"metadata": {wait::FOR: held}});
-    matches!(
-        wait::waits_for(&bead),
-        Ok(Some(held)) if held.len() == entries.len()
-            && entries.iter().all(|entry| held.contains(entry))
-    )
+    match found.as_slice() {
+        [bead] => Ok(Entry {
+            bead: bead.clone(),
+            merged: wait.merged,
+        }),
+        found => Err(Error::Refused(format!(
+            "it waits on {} part {}, which {} beads are: make that part first",
+            wait.slug,
+            wait.part,
+            found.len()
+        ))),
+    }
 }
 
 fn read_input(path: &Path) -> Result<String, Error> {
@@ -1055,11 +836,15 @@ fn derive(args: &Args, env: &Env) -> Result<String, Error> {
         .ok_or_else(|| Error::Refused("pass --city or set GC_CITY".into()))?;
     let city = absolute_input(&city)?;
     let plan_path = absolute_input(&args.plan)?;
-    let plan = read_input(&plan_path)?;
-    let part = read_part(&plan, args.part)?;
-    // The plan's own parts are checked by themselves, before any store is read.
-    read_orders(&plan)?;
-    if !is_slug(&part.slug) {
+    let part = read_part(&read_input(&plan_path)?, args.part)?;
+    if part.slug.is_empty()
+        || !part
+            .slug
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+        || part.slug == "."
+        || part.slug == ".."
+    {
         return Err(Error::Refused(
             "the plan's slug is not a directory name".into(),
         ));
@@ -1135,7 +920,21 @@ fn derive(args: &Args, env: &Env) -> Result<String, Error> {
         .iter()
         .filter(|bead| is_part(bead, part.number))
         .collect();
-    let existing = match matches.as_slice() {
+    // The order the plan gives the part, found before any write. One already on
+    // the part is left, since the Mayor may have mended it.
+    let ordered = matches
+        .iter()
+        .any(|bead| bead["metadata"].get(wait::FOR).is_some());
+    let order = match &part.waits_on {
+        Some(waits) if !ordered && !args.dry_run => Some(
+            waits
+                .iter()
+                .map(|wait| waited(&gc, rigs, wait))
+                .collect::<Result<Vec<_>, _>>()?,
+        ),
+        _ => None,
+    };
+    let part_id = match matches.as_slice() {
         // A superseded part can still have a Created Beads table on disk.
         // Reusing its keys would assign the amended plan to closed tasks.
         [bead] if bead["status"] == "closed" => {
@@ -1144,77 +943,11 @@ fn derive(args: &Args, env: &Env) -> Result<String, Error> {
                 part.number
             )));
         }
-        [bead] => Some(*bead),
-        [] => None,
-        _ => {
-            return Err(Error::Refused(format!(
-                "several epics match part {}",
-                part.number
-            )));
-        }
-    };
-    let existing_id = existing.map(id_of).transpose()?;
-
-    // What the plan says of the part's order and weight, checked before any
-    // write. A key that is there is left as it is, since the Mayor may have
-    // mended it.
-    let held = |key: &str| existing.and_then(|bead| bead["metadata"].get(key));
-    let mut report = Vec::new();
-    let mut left = Vec::new();
-    let mut scopes = None;
-    let mut order: Option<(Vec<Entry>, Change)> = None;
-    if let Some(waits) = &part.waits_on {
-        let epic_id = id_of(epic)?;
-        let (entries, missing) = resolve(&gc, rigs, &part.slug, epic_id, waits)?;
-        if !missing.is_empty() && !args.dry_run {
-            return Err(Error::Refused(format!(
-                "{} not made yet: make each part that part {} waits on first",
-                missing.join(" and ") + if missing.len() == 1 { " is" } else { " are" },
-                part.number
-            )));
-        }
-        for name in &missing {
-            report.push(format!("waits on: {name}, not made yet"));
-        }
-        match held(wait::FOR) {
-            Some(value) => {
-                if !missing.is_empty() || !same_order(value, &entries) {
-                    left.push(format!("left: part {} {}", part.number, wait::FOR));
-                }
-            }
-            None => {
-                let mut checked =
-                    Scopes::new(env, &repository, city.clone(), json!({"rigs": rigs}));
-                let change = match existing_id {
-                    Some(id) => checked.check(id, &entries)?,
-                    None => checked.check_new(&part.repository, &entries)?,
-                };
-                scopes = Some(checked);
-                order = Some((entries, change));
-            }
-        }
-    }
-    let weight = match (part.weight, held(WEIGHT)) {
-        (Some(weight), None) => Some(weight.name()),
-        (Some(weight), Some(value)) => {
-            if value.as_str() != Some(weight.name()) {
-                left.push(format!("left: part {} {WEIGHT}", part.number));
-            }
-            None
-        }
-        (None, _) => None,
-    };
-
-    let part_id = match existing_id {
-        Some(id) => Some(id.to_owned()),
-        None if args.dry_run => None,
-        None => {
+        [bead] => Some(id_of(bead)?.to_owned()),
+        [] if args.dry_run => None,
+        [] => {
             let title = format!("{}: {} ({})", part.repository, part.title, part.slug);
-            let mut metadata = json!({"weforge.plan.part": number});
-            if let Some(weight) = weight {
-                metadata[WEIGHT] = weight.into();
-            }
-            let metadata = metadata.to_string();
+            let metadata = json!({"weforge.plan.part": number}).to_string();
             let id = gc.bd(&[
                 "create",
                 &title,
@@ -1238,38 +971,16 @@ fn derive(args: &Args, env: &Env) -> Result<String, Error> {
             }
             Some(id.to_owned())
         }
+        _ => {
+            return Err(Error::Refused(format!(
+                "several epics match part {}",
+                part.number
+            )));
+        }
     };
-    if args.dry_run {
-        if let Some((_, change)) = &order {
-            report.extend(change.add.iter().map(|on| format!("would link: {on}")));
-            report.push(format!("would record: {}", wait::FOR));
-        }
-        if weight.is_some() {
-            report.push(format!("would record: {WEIGHT}"));
-        }
-    } else {
-        let id = part_id.as_deref().expect("real run's part");
-        if let Some(weight) = weight {
-            // A new part took it as it was made.
-            if existing_id.is_some() {
-                gc.bd(&[
-                    "update",
-                    id,
-                    "--set-metadata",
-                    &format!("{WEIGHT}={weight}"),
-                ])?;
-            }
-            report.push(format!("recorded: {WEIGHT}"));
-        }
-        if let (Some(scopes), Some((entries, mut change))) = (scopes.as_mut(), order) {
-            // The part is there now, to be checked as any bead is.
-            if existing_id.is_none() {
-                change = scopes.check(id, &entries)?;
-            }
-            scopes.write(id, &change, &mut |line| report.push(line.to_owned()))?;
-        }
+    if let (Some(order), Some(id)) = (order, &part_id) {
+        Scopes::new(env, &repository, city.clone(), json!({"rigs": rigs})).order(id, &order)?;
     }
-    report.append(&mut left);
     let rig_root = absolute_input(Path::new(field(rig, "path")))?;
     let worktrees = absolute_input(&rig_root.join("worktrees"))?;
     if !worktrees.is_dir() {
@@ -1353,9 +1064,6 @@ fn derive(args: &Args, env: &Env) -> Result<String, Error> {
         "part: {}\nconvoy: {convoy}\n",
         part_id.as_deref().unwrap_or("would be made")
     );
-    for line in &report {
-        output.push_str(&format!("{line}\n"));
-    }
     for task in &part.tasks {
         let Some(id) = after.ids.get(&task.number) else {
             if args.dry_run {

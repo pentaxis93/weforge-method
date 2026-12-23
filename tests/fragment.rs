@@ -1703,7 +1703,7 @@ fn the_fragment_makes_a_seam_for_an_upgrade() {
         "a build stopped at its proposal for the operator does not hold the seam",
         "run `gc weforge-method upgrade` with what the waiting task names in `weforge.upgrade.target`, and take up lifting again",
         "say in Room that the city is paused for an upgrade",
-        "The wake's mail that work is ready still comes; leave it open until you lift again",
+        "The wake's mail that work can start still comes; leave it open until you lift again",
         "so you complete an upgrade and never begin one",
         "gets the new prompt and new skills at its next start",
         "a resumed build reads the new text of a prompt read from a file",

@@ -163,10 +163,6 @@ impl CardCity {
                 ],
                 "[]".to_owned(),
             ),
-            (
-                vec!["session", "list", "--json"],
-                json!({"sessions": []}).to_string(),
-            ),
         ] {
             let mut full = vec!["--city".to_owned(), city.display().to_string()];
             full.extend(args.into_iter().map(str::to_owned));
@@ -391,7 +387,7 @@ fn the_card_has_the_spec_s_blocks_in_order() {
     assert_eq!(
         headers,
         [
-            "Next", "Features", "Queues", "Pipeline", "Burn", "Routes", "Running", "Machine"
+            "Next", "Queues", "Pipeline", "Burn", "Routes", "Running", "Machine"
         ]
     );
     assert!(text.contains("Burn      used now / window gone → at reset · to spare"));
@@ -438,8 +434,8 @@ fn the_card_has_the_spec_s_blocks_in_order() {
     );
     assert_eq!(
         city.gc_calls().len(),
-        4,
-        "one read per scope, the rig listing, and the sessions"
+        3,
+        "one read per scope, and the rig listing"
     );
 }
 
@@ -580,11 +576,14 @@ fn an_unreadable_host_is_named_and_the_card_still_prints() {
 }
 
 #[test]
-fn no_store_id_is_printed() {
+fn no_store_id_is_printed_below_the_queue() {
     let rows: Value = serde_json::from_str(include_str!("fixtures/capacity/phases.json")).unwrap();
-    for args in [vec![], vec!["--json"]] {
-        let city = CardCity::new();
-        let text = successful(city.card(&args));
+    // The queue names its beads, for the Mayor to act on; the rest does not.
+    let text = successful(CardCity::new().card(&[]));
+    let (_, text) = text.split_once("Queues ").unwrap();
+    let mut data = card_json(&CardCity::new());
+    data.as_object_mut().unwrap().remove("queue");
+    for text in [text, &data.to_string()] {
         for row in rows.as_array().unwrap() {
             assert!(
                 !text.contains(row["id"].as_str().unwrap()),
@@ -1042,7 +1041,7 @@ fn an_unreadable_rig_is_named_and_exits_1() {
         if !args.is_empty() {
             serde_json::from_str::<Value>(&text).unwrap();
         }
-        assert_eq!(city.gc_calls().len(), 4);
+        assert_eq!(city.gc_calls().len(), 3);
     }
 }
 
@@ -1135,11 +1134,7 @@ fn a_running_build_is_resolved_without_relisting_a_scope() {
     );
     assert!(!text.contains("idle") && !text.contains("rig-root"));
     let calls = city.gc_calls();
-    assert_eq!(
-        calls.len(),
-        5,
-        "listings and sessions once, and the convoy's tracks"
-    );
+    assert_eq!(calls.len(), 4, "listings once, and the convoy's tracks");
     assert!(
         calls.iter().all(|call| call["argv"][0] == "--city"
             && call["argv"][1] == city.city.display().to_string())
@@ -1258,7 +1253,7 @@ fn unreadable_readings_do_not_hide_the_store_facts() {
         text.contains("city-capacity") && text.contains("unreadable: readings"),
         "{text}"
     );
-    assert_eq!(city.gc_calls().len(), 4);
+    assert_eq!(city.gc_calls().len(), 3);
 }
 
 #[test]
@@ -2109,505 +2104,42 @@ fn a_phase_deploy_bead_changes_nothing_the_card_prints() {
     }
 }
 
-// The queue's blocks at the card's head.
-
-/// A listed bead with `extra`'s keys over an open task's.
-fn row(id: &str, title: &str, extra: Value) -> Value {
-    let mut row = json!({
-        "id": id, "title": title, "status": "open", "priority": 1, "issue_type": "task",
-        "labels": [], "metadata": {}, "dependencies": [],
-        "created_at": "2026-11-01T00:00:00Z", "updated_at": "2026-11-01T00:00:00Z",
-    });
-    for (key, value) in extra.as_object().unwrap() {
-        row[key] = value.clone();
-    }
-    row
-}
-
-/// The change `s`'s epic and its three phases at `statuses`, `-` for none.
-fn change(statuses: [&str; 3]) -> Vec<Value> {
-    let mut rows = vec![row(
-        "city-zz0",
-        "A change",
-        json!({"issue_type": "epic", "labels": ["s"]}),
-    )];
-    for (at, (name, status)) in ["brainstorm", "plan", "build"]
-        .into_iter()
-        .zip(statuses)
-        .enumerate()
-    {
-        if status != "-" {
-            rows.push(row(
-                &format!("city-zz{}", at + 1),
-                &format!("{name} of s"),
-                json!({"parent": "city-zz0", "status": status,
-                    "labels": [format!("phase:{name}"), "s"]}),
-            ));
-        }
-    }
-    rows
-}
-
-/// A numbered part of `s` in the workshop rig with its two tasks and the
-/// convoy that tracks them.
-fn rig_part() -> Vec<Value> {
-    let edge = |from: &str, to: &str, kind: &str| {
-        json!({"issue_id": from, "depends_on_id": to, "type": kind,
-            "created_at": "2026-11-01T00:00:00Z"})
+#[test]
+fn the_card_opens_with_what_can_start_and_what_the_rest_waits_for() {
+    let queued = || {
+        let city = CardCity::new();
+        let epic = |id: &str, slug: &str| {
+            json!({"id": id, "title": slug, "issue_type": "epic", "status": "open",
+                "priority": 1, "labels": [slug]})
+        };
+        let phase = |id: &str, of: &str, waits: &str| {
+            json!({"id": id, "title": "Build it", "issue_type": "task", "status": "open",
+                "priority": 1, "labels": ["phase:build"], "parent": of,
+                "metadata": {"weforge.wait.for": waits}})
+        };
+        city.city_rows(json!([
+            epic("city-a", "first"),
+            phase("city-a.1", "city-a", "none"),
+            epic("city-b", "second"),
+            phase("city-b.1", "city-b", "city-a.1:merged"),
+        ]));
+        city
     };
-    vec![
-        row(
-            "rig-zz1",
-            "Part one",
-            json!({"issue_type": "epic", "labels": ["s", "member:workshop"],
-                "metadata": {"weforge.plan.part": "1", "weforge.wait.for": "none"}}),
+    let text = successful(queued().card(&[]));
+    assert!(
+        text.starts_with(
+            "Next      first  the city  city-a.1  Build it\n\
+             Idle      second  waits for city-a.1\n\
+             Queues "
         ),
-        row(
-            "rig-zz2",
-            "Task one",
-            json!({"parent": "rig-zz1", "labels": ["s"]}),
-        ),
-        row(
-            "rig-zz3",
-            "Convoy",
-            json!({"issue_type": "convoy", "metadata": {"gc.plan.kind": "convoy"},
-                "dependencies": [edge("rig-zz3", "rig-zz2", "tracks")]}),
-        ),
-    ]
-}
-
-impl CardCity {
-    /// A card after which the doubles hold their answers as before it, so
-    /// that a case can run it again.
-    fn peek(&self, args: &[&str]) -> Output {
-        let answers = fs::read(&self.answers).unwrap();
-        let output = self.card(args);
-        fs::write(&self.answers, answers).unwrap();
-        output
-    }
-
-    fn scopes(&self, city: &[Value], rig: &[Value]) {
-        self.city_rows(json!(city));
-        self.answer(
-            &[
-                "bd", "--rig", "workshop", "list", "--all", "--json", "-n", "0",
-            ],
-            json!({"stdout": json!(rig).to_string()}),
-        );
-    }
-
-    fn sessions(&self, sessions: Value) {
-        self.answer(
-            &["session", "list", "--json"],
-            json!({"stdout": json!({"sessions": sessions}).to_string()}),
-        );
-    }
-
-    /// The sweep's record of when it first found each piece and finding.
-    fn found(&self, ready: Value, faults: Value) {
-        let dir = self.city.join(".gc/runtime/packs/weforge-method");
-        fs::create_dir_all(&dir).unwrap();
-        fs::write(
-            dir.join("wake-sweep.json"),
-            json!({"last_seq": null, "ready": ready, "faults": faults}).to_string(),
-        )
-        .unwrap();
-    }
-
-    fn queue(&self) -> Value {
-        let text = successful(self.peek(&["--json"]));
-        serde_json::from_str::<Value>(&text).unwrap()["queue"].clone()
-    }
-
-    /// The first piece's kind and its command's lines.
-    fn next(&self) -> (String, Vec<String>) {
-        let next = self.queue()["next"].clone();
-        let by = next["by"]
-            .as_array()
-            .unwrap_or_else(|| panic!("no next piece: {}", self.queue()))
-            .iter()
-            .map(|line| line.as_str().unwrap().to_owned())
-            .collect();
-        (next["kind"].as_str().unwrap().to_owned(), by)
-    }
-
-    /// `command` as the card words it: with the city, and `scope` before `list`.
-    fn list(&self, scope: &str, filters: &str) -> String {
-        format!("gc --city {} bd{scope} list{filters}", self.city.display())
-    }
-}
-
-#[test]
-fn the_first_piece_comes_with_the_command_that_finds_it() {
-    let city = CardCity::new();
-    let check = |rows: &[Value], rig: &[Value], kind: &str, first: String| {
-        city.scopes(rows, rig);
-        let (found, by) = city.next();
-        assert_eq!(
-            (found.as_str(), by[0].as_str()),
-            (kind, first.as_str()),
-            "{by:?}"
-        );
-    };
-    let rig = " --rig workshop";
-
-    check(
-        &change(["closed", "open", "open"]),
-        &[],
-        "plan",
-        city.list("", " --label s --label phase:plan"),
+        "{text}"
     );
-    // A plan's phase whose merge was read is settled.
-    let mut merged = change(["closed", "in_progress", "open"]);
-    merged[2]["metadata"] = json!({"weforge.wait.proposal": "p",
-        "weforge.wait.merged": "a".repeat(40)});
-    check(
-        &merged,
-        &[],
-        "settle",
-        city.list("", " --label s --label phase:plan"),
-    );
-    check(
-        &change(["closed", "closed", "open"]),
-        &[],
-        "phase",
-        city.list("", " --label s --label phase:build"),
-    );
-    let building = change(["closed", "closed", "open"]);
-    check(
-        &building,
-        &rig_part(),
-        "build",
-        "gc weforge-method derive <the plan> --part 1 --dry-run".into(),
-    );
-    let mut hand = rig_part();
-    hand.truncate(2);
-    check(
-        &building,
-        &hand,
-        "hand-part",
-        city.list(rig, " --label s --label member:workshop"),
-    );
-    // A part that carries neither label is found by its title.
-    let bare = [row(
-        "city-zz7",
-        "The city's part",
-        json!({"parent": "city-zz0", "issue_type": "epic",
-            "metadata": {"weforge.plan.part": "2", "weforge.wait.for": "none"}}),
-    )];
-    let mut bare_change = building.clone();
-    bare_change.extend(bare);
-    bare_change.push(row("city-zz8", "A task", json!({"parent": "city-zz7"})));
-    check(
-        &bare_change,
-        &[],
-        "hand-part",
-        city.list("", " --title 'The city'\\''s part'"),
-    );
-    let mut settled = rig_part();
-    settled[0]["metadata"]["weforge.close.merged_commit"] = "0123abc".into();
-    check(
-        &building,
-        &settled,
-        "settle",
-        city.list(rig, " --label s --label member:workshop"),
-    );
-    let mut deploy = settled.clone();
-    deploy[1]["labels"] = json!(["s", "deploy"]);
-    check(
-        &building,
-        &deploy,
-        "deploy",
-        city.list(rig, " --label s --label deploy"),
-    );
-    // A deploy task with neither the change's slug nor its label to filter by.
-    let mut task = change(["closed", "closed", "closed"]);
-    task.push(row(
-        "city-zz7",
-        "Deliver it",
-        json!({"parent": "city-zz0", "labels": ["deploy"]}),
-    ));
-    check(&task, &[], "deploy", city.list("", " --label deploy"));
-    // One filed on its own is found by its title, since its label also lists
-    // the deploys that wait.
-    let filed = [
-        row(
-            "city-zz5",
-            "Deliver the pins",
-            json!({"labels": ["deploy"]}),
-        ),
-        row(
-            "city-zz6",
-            "Deliver the rest",
-            json!({"labels": ["deploy"], "due_at": "2099-01-01T00:00:00Z"}),
-        ),
-    ];
-    check(
-        &filed,
-        &[],
-        "deploy",
-        city.list("", " --title 'Deliver the pins'"),
-    );
-    check(
-        &[],
-        &[row(
-            "rig-zz9",
-            "Broken",
-            json!({"metadata": {"weforge.stage": "expedite"}}),
-        )],
-        "expedite",
-        city.list(rig, " --metadata-field weforge.stage=expedite"),
-    );
-    check(
-        &[],
-        &[row(
-            "rig-zz9",
-            "A fault",
-            json!({"metadata": {"weforge.stage": "accepted"}}),
-        )],
-        "fixes",
-        city.list(
-            rig,
-            " --metadata-field weforge.stage=accepted --status open --no-assignee --sort created",
-        ),
-    );
-    city.sessions(json!([{"alias": "weforge-method.s", "state": "suspended", "closed": false}]));
-    let mut waiting = change(["closed", "closed", "in_progress"]);
-    waiting.push(row(
-        "city-zz7",
-        "Held",
-        json!({"parent": "city-zz0", "status": "in_progress",
-            "assignee": "weforge-method.s", "started_at": "2026-11-02T00:00:00Z",
-            "due_at": "2026-11-10T00:00:00Z"}),
-    ));
-    check(
-        &waiting,
-        &[],
-        "wake",
-        format!(
-            "gc --city {} session wake weforge-method.s",
-            city.city.display()
-        ),
-    );
-}
-
-#[test]
-fn a_table_of_kinds_assigns_a_part_s_route_before_it_is_derived() {
-    let city = CardCity::new();
-    fs::write(city.city.join("capacity.toml"), kinds_table()).unwrap();
-    city.scopes(&change(["closed", "closed", "open"]), &rig_part());
-
-    let (kind, by) = city.next();
-
-    assert_eq!(kind, "build");
     assert_eq!(
-        &by[..3],
-        [
-            city.list(" --rig workshop", " --label s --label member:workshop"),
-            "gc weforge-method route assign <part>".to_owned(),
-            "gc weforge-method derive <the plan> --part 1 --dry-run".to_owned(),
-        ]
-    );
-}
-
-#[test]
-fn nothing_ready_is_said() {
-    let city = CardCity::new();
-    city.scopes(&change(["open", "open", "open"]), &[]);
-
-    let text = successful(city.peek(&[]));
-
-    assert!(text.starts_with("Next      nothing is ready\n"), "{text}");
-    assert!(
-        !text.contains("Overdue") && !text.contains("Stranded"),
-        "{text}"
-    );
-    assert_eq!(city.queue()["next"], Value::Null);
-}
-
-#[test]
-fn a_piece_the_sweep_found_a_day_ago_is_overdue() {
-    let city = CardCity::new();
-    let expedites: Vec<_> = (1..=7)
-        .map(|n| {
-            row(
-                &format!("rig-zz{n}"),
-                "Urgent",
-                json!({"labels": [format!("e{n}")], "metadata": {"weforge.stage": "expedite"}}),
-            )
+        card_json(&queued())["queue"],
+        json!({
+            "ready": [{"feature": "first", "rig": null, "bead": "city-a.1",
+                "title": "Build it", "priority": 1}],
+            "idle": [{"feature": "second", "waits": ["city-a.1"], "unordered": []}],
         })
-        .collect();
-    city.scopes(&[], &expedites);
-    let text = successful(city.peek(&[]));
-    assert!(!text.contains("Overdue"), "no record, no time: {text}");
-    assert_eq!(city.queue()["overdue"], json!([]));
-
-    let ready: Map<String, Value> = (1..=7)
-        .map(|n| {
-            // The first found long ago, the last an hour before the card.
-            let at = if n == 7 {
-                "2026-11-12T11:00:00Z".to_owned()
-            } else {
-                format!("2026-11-0{n}T12:00:00Z")
-            };
-            (format!("expedite:rig-zz{n}"), json!(at))
-        })
-        .collect();
-    city.found(Value::Object(ready), json!({}));
-
-    let text = successful(city.peek(&[]));
-    let block: Vec<_> = text
-        .lines()
-        .skip_while(|line| !line.starts_with("Overdue"))
-        .take_while(|line| line.starts_with("Overdue") || line.starts_with(' '))
-        .collect();
-    assert_eq!(block.len(), 5, "{text}");
-    for (line, slug) in block.iter().zip(["e1", "e2", "e3", "e4", "e5"]) {
-        assert!(line.contains(slug), "{block:?}");
-    }
-    assert!(block[0].contains("Sun 1 Nov"), "{block:?}");
-    let queue = city.queue();
-    assert_eq!(queue["overdue"].as_array().unwrap().len(), 6);
-    assert_eq!(queue["overdue"][0]["since"], "2026-11-01T12:00:00Z");
-    assert_eq!(queue["overdue"][0]["holds"], 0);
-}
-
-#[test]
-fn a_finding_comes_with_its_remedy_and_parts_of_a_class_share_an_entry() {
-    let city = CardCity::new();
-    let mut rows = change(["closed", "closed", "open"]);
-    for n in [1, 2] {
-        rows.push(row(
-            &format!("city-zz{}", n + 6),
-            "A part",
-            json!({"parent": "city-zz0", "issue_type": "epic", "labels": ["member:workshop"],
-                "metadata": {"weforge.plan.part": n.to_string()}}),
-        ));
-    }
-    city.scopes(&rows, &[]);
-    city.found(json!({}), json!({"order:city-zz0": "2026-11-09T00:00:00Z"}));
-
-    let text = successful(city.peek(&[]));
-
-    let stranded: Vec<_> = text
-        .lines()
-        .filter(|line| line.starts_with("Stranded"))
-        .collect();
-    assert_eq!(stranded.len(), 1, "{text}");
-    assert!(
-        stranded[0].contains("s (part 1, workshop; part 2, workshop)")
-            && stranded[0].contains("Mon 9 Nov"),
-        "{text}"
     );
-    let fix = weforge_method::capacity::queue::Class::Order.remedy();
-    assert!(text.contains(&format!("fix    {fix}")), "{text}");
-    let entry = &city.queue()["stranded"][0];
-    assert_eq!(entry["class"], "order");
-    assert_eq!(entry["slug"], "s");
-    assert_eq!(entry["parts"].as_array().unwrap().len(), 2);
-    assert_eq!(entry["since"], "2026-11-09T00:00:00Z");
-    assert_eq!(entry["fix"], fix);
-}
-
-#[test]
-fn every_part_of_an_entry_is_named_and_like_names_are_counted() {
-    let city = CardCity::new();
-    let mut rows = change(["closed", "closed", "open"]);
-    // Two parts with neither a number nor a repository, each known for a part
-    // by its task, and two parts that read alike.
-    for (n, labels) in [
-        json!([]),
-        json!([]),
-        json!(["member:workshop"]),
-        json!(["member:workshop"]),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let id = format!("city-zz{}", n + 6);
-        if labels == json!([]) {
-            rows.push(row(&format!("{id}.1"), "A task", json!({"parent": id})));
-        }
-        rows.push(row(
-            &id,
-            "A part",
-            json!({"parent": "city-zz0", "issue_type": "epic", "labels": labels}),
-        ));
-    }
-    city.scopes(&rows, &[]);
-
-    let text = successful(city.peek(&[]));
-
-    let entry = text
-        .lines()
-        .find(|line| line.starts_with("Stranded"))
-        .unwrap_or_else(|| panic!("{text}"));
-    assert!(
-        entry.contains("s (unlabeled \u{d7}2; workshop \u{d7}2)"),
-        "{text}"
-    );
-    let parts = &city.queue()["stranded"][0]["parts"];
-    assert_eq!(
-        parts.as_array().unwrap().len(),
-        4,
-        "the JSON keeps each part"
-    );
-}
-
-#[test]
-fn an_epic_with_two_plain_labels_is_named_by_its_title_on_the_card_alone() {
-    let city = CardCity::new();
-    let mut rows = change(["closed", "closed", "open"]);
-    rows[0]["labels"] = json!(["s", "t"]);
-    rows[0]["title"] = "The unnamed change".into();
-    city.scopes(&rows, &[]);
-
-    let text = successful(city.peek(&[]));
-    let queue = city.queue();
-
-    assert!(text.contains("The unnamed change"), "{text}");
-    assert_eq!(queue["stranded"][0]["slug"], Value::Null);
-    assert_eq!(queue["changes"][0]["slug"], Value::Null);
-    assert!(!queue.to_string().contains("The unnamed change"), "{queue}");
-}
-
-#[test]
-fn the_queue_prints_no_store_id() {
-    let city = CardCity::new();
-    let mut rows = change(["closed", "closed", "open"]);
-    rows.push(row(
-        "city-zz7",
-        "A part",
-        json!({"parent": "city-zz0", "issue_type": "epic", "labels": ["member:workshop"],
-            "metadata": {"weforge.wait.for": "city-zz9:merged"}}),
-    ));
-    let mut rig = rig_part();
-    rig[0]["metadata"]["weforge.plan.part"] = "2".into();
-    city.scopes(&rows, &rig);
-
-    let text = successful(city.peek(&[]));
-    let queue = city.queue().to_string();
-
-    assert!(queue.contains("wait-broken"), "{queue}");
-    assert!(
-        !text.contains("-zz") && !queue.contains("-zz"),
-        "{text}\n{queue}"
-    );
-}
-
-#[test]
-fn a_session_list_that_fails_is_named_and_the_blocks_still_print() {
-    let city = CardCity::new();
-    city.scopes(&change(["closed", "open", "open"]), &[]);
-    city.answer(
-        &["session", "list", "--json"],
-        json!({"code": 1, "stderr": "no"}),
-    );
-
-    let output = city.peek(&[]);
-
-    assert_eq!(output.status.code(), Some(1));
-    let text = String::from_utf8(output.stdout).unwrap();
-    assert!(text.starts_with("Next      start    s · plan\n"), "{text}");
-    assert!(text.contains("unreadable: sessions"), "{text}");
 }

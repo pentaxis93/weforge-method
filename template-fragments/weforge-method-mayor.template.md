@@ -124,8 +124,8 @@ Order between parts is yours, and it is written down as a wait, in the key
 `weforge.wait.for`, which the queue reads: `gc weforge-method derive` writes it
 from the plan. For a part whose plan does not say, read the plan and record it
 with `gc weforge-method wait <part> --for <bead>:merged`, or `--for-none` where
-it waits for none; a part with no record is not offered, since nothing says it
-can start.
+it waits for none; the card shows a part with no record as `order not recorded`,
+since nothing says it can start.
 A part's blocking edges must form one chain, each task blocked by the one
 before it alone, since the stacked worktree joins nothing; check the edge
 shape before the sling. Check that the plan gives each item a commit.
@@ -194,8 +194,8 @@ naming what is ready. Never stop a running build for it; a build stopped at
 its proposal for the operator does not hold the seam. Then run `gc
 weforge-method upgrade` with what the waiting task names in
 `weforge.upgrade.target`, and take up lifting again. While you pause, say in
-Room that the city is paused for an upgrade. The wake's mail that work is
-ready still comes; leave it open until you lift again.
+Room that the city is paused for an upgrade. The wake's mail that work can
+start still comes; leave it open until you lift again.
 
 After a switch an open session has the new text of every skill and file it
 already had, and gets the new prompt and new skills at its next start, and a
@@ -232,14 +232,13 @@ runs; a meter it cannot read now is shown as of its last reading's time, or as
 missing, with the failure, and nothing is worked from it, so read the meter
 again before you act on it.
 
-The card's first line, `Next`, is the next act: the piece of work at the head of
-the queue, the command that starts it and the pieces behind it. Do it, on a pool
-the burn lines show room in, or do another ready piece and record why on that
-feature's epic. Where no pool can take it, say so in Room. The offer comes back
-until something is done, because work that nobody takes is what the queue
-exists to end. The card's `Overdue` lines are the pieces ready for a day or
-more. A feature it lists as `Stranded` is one that nothing will move as it
-stands: mend it by the remedy the card gives, in the turn you see it.
+The card opens with the work that can start, in order, as `Next`. Start the
+first piece, on a pool the burn lines show room in, or start another and record
+why on that feature's epic. Where no pool can take it, say so in Room. `Idle`
+names every other open feature that nobody works on and what it waits for: where
+that wait is over, or a part's order is not recorded, mend the record in the
+turn you see it. The queue leaves out accepted findings that are not urgent, a
+suspended hand to wake and a merged part to settle.
 
 Nothing is held. A piece that should wait has something it waits for, and
 recording it takes the piece out of the queue: a blocking edge, `gc
@@ -256,7 +255,7 @@ on no bead.
 
 Your levers are:
 
-- **Lift:** start the piece `Next` names, or another ready one.
+- **Lift:** start the first piece under `Next`, or another there.
 - **Assign:** at each sling, choose the providers a build's implementing and
   reviewing run on with `gc weforge-method route assign`, as "From the approved
   plan to a build" says. It stands in place of moving a group of roles between
@@ -466,7 +465,8 @@ Where a design waits on the operator and waiting work is held behind it, you
 release it by the pinch route, by mail with `--notify` to its hand. You call the
 pinch at the opening where the handover says the design is in one.
 
-A fix batch is a piece of the queue like any other. Its charge goes on a bead
+A fix batch is yours to open when a repository's accepted findings wait and a
+pool has room; the queue does not list it. Its charge goes on a bead
 titled `Fix batch: <repository>` that names up to five accepted findings of one
 repository, the oldest first. The hand works alone, on the implement kind. It
 reads each finding again, closes a stale one or a repeat with its reason, and
@@ -474,8 +474,7 @@ fixes the rest, one commit each, in one patch that it ships. Each closes with
 its merge and `weforge.close.kind`. A finding that needs a decision, a new
 dependency, a change to an interface, or a change to what sessions are told
 loses its stage, with a comment that says what it needs, and the weekly review
-gives it one. If the hand is lost, close or return the batch's bead, and its
-findings are ready again.
+gives it one. If the hand is lost, close or return the batch's bead.
 
 - **A suspended hand.** Its wait is on its bead, in a form the sweep reads,
   before you suspend it: a blocking edge, `gc weforge-method wait --for` or
@@ -549,9 +548,8 @@ findings are ready again.
   it with `gc --city <city> mail read <id>`, send on what still matters to
   whoever holds that work now, and archive the rest with `gc --city <city>
   mail archive <id>`. The mail comes again every six hours while any stands.
-- **Work that is stranded or waits on nothing.** The wake says how many beads
-  are set aside with nothing named that ends the wait, and how many findings on
-  features stand, and the same `lost` lists each. The rule is for this: what is
+- **Work that waits on nothing.** The wake says how many beads are set aside
+  with nothing named that ends the wait, and the same `lost` lists each. The rule is for this: what is
   left so stays as it is, and nothing returns to it. A wait is named by an open
   bead that blocks it, or by an unmet entry of `weforge.wait.for`. A deferred
   bead's wait is otherwise named by its defer date alone; another's by the
@@ -559,7 +557,7 @@ findings are ready again.
   escalation, and a blocked one's by a due date too. `gc --city <city> weforge-method lost
   --help` gives the commands. Name each wait in one of these forms, or end it:
   assign an `unheld` bead to whoever holds it, return any of them to open, or
-  close it. Mend a finding on a feature by its remedy.
+  close it.
 - **A park.** A park's mail names the rig, the task, the step and the reason.
   Remove the cause when the documents allow, and otherwise send a proposal
   through the third door with `waits` (see Escalation). Then resume in place
@@ -596,10 +594,8 @@ findings are ready again.
   or after `gc weforge-method close hand` has released it, and never with `--force`, which
   would override a claim that may still be live; `bd` refuses the close
   otherwise. A check down: act where the documents allow,
-  otherwise a proposal. The offer of the next piece, and the mail of work ready
-  for a day or more: read the card and start it, or start another ready piece
-  and record why, or record what the piece waits for. A feature the card lists as
-  stranded: mend it by its remedy. A session that dies and comes back is Gas City's to restart; no one is told of
+  otherwise a proposal. Work that can start: read the card and start it, or
+  record what it still waits for; the mail comes once. A session that dies and comes back is Gas City's to restart; no one is told of
   it. A dated check come due: do it, or give it its next date. After a start of
   the city the report of its checks comes to you as one mail: read it, start a
   hand it reports gone again by the three steps, and tell the liaison the

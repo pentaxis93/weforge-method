@@ -12,7 +12,7 @@ Amended 2026-11-30 by [ADR 0049](0049-the-city-s-watch-is-gas-city-s-the-control
 
 Amended 2026-12-22 by [ADR 0053](0053-mail-no-session-takes-and-a-wait-that-names-nothing-are-told-to-the-mayor-by-the-wake-s-sweep.md): the sweep also tells of mail that a session holding work leaves, of mail no session will take and of a wait that names nothing.
 
-Amended 2026-12-22 by [ADR 0055](0055-ready-means-startable-and-no-open-change-is-passed-over.md): the sweep's cases for a meter's room give way to the offer of the next piece of work, the notice of a piece left ready for a day and the liaison's notice that nothing is ready, and the sweep tells of stranded changes beside the waits that name nothing.
+Amended 2026-12-22 by [ADR 0055](0055-ready-means-startable-and-no-open-change-is-passed-over.md): the sweep's cases for a meter's room give way to one mail for each piece of work whose last wait is met.
 
 ## Context
 

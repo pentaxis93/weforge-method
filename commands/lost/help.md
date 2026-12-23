@@ -1,9 +1,9 @@
 # List what is lost
 
-List the mail no session will take, the waits that name nothing that can be
-checked, and what strands each feature or is at fault in it. The wake's sweep
-mails you only how many there are, since its mail is public; this is where you
-read which. Gas City has no command that lists any of them.
+List the mail no session will take, and the waits that name nothing that can
+be checked. The wake's sweep mails you only how many there are, since its mail
+is public; this is where you read which. Gas City has no command that lists
+either.
 
 ```sh
 gc weforge-method lost [--json] [--city <path>]
@@ -14,13 +14,11 @@ command, does not. Without either the command is refused.
 
 ## What it lists
 
-One line for each item: letters first, then waits, the oldest first in each,
-then the findings on features, in the queue's order.
+One line for each item, letters first, the oldest first in each:
 
 ```text
 letter  <mail ID>  to <recipient>  from <sender>  <age>[  now <alias>]
 wait    <scope>  <bead ID>  <status>  <age>  <slug or ->  <class>
-feature  <slug or epic ID>  <class>  <parts or ->  <remedy>
 ```
 
 - A **letter** is an open mail that is unread and addressed to no address an
@@ -43,9 +41,7 @@ feature  <slug or epic ID>  <class>  <parts or ->  <remedy>
   A hand's wait (`gc weforge-method wait --on`) names a wait only on a bead
   with an assignee, since the sweep reads it from the beads a hand holds.
 
-  A bead whose `weforge.wait.for` names a bead that can still end, one not
-  closed, is not listed. An entry that is broken, one closed without the merge
-  it waits for or held by no scope, names nothing.
+  A bead whose `weforge.wait.for` names a bead still to end is not listed.
 
   Name the wait of any of the three with `bd dep add <bead> <the bead it waits
   on>` or `gc weforge-method wait <bead> --for <other>:merged`, of a `blocked`
@@ -53,27 +49,16 @@ feature  <slug or epic ID>  <class>  <parts or ->  <remedy>
   defer <bead> --until <date>`. Or end it: assign an `unheld` bead to whoever
   holds it, return any of them to `open`, or close it.
 
-- A **feature** line is a finding on an open feature, as the capacity card
-  reads it, closed beads included: the classes and their remedies are in `gc
-  weforge-method capacity --help`. A feature with no one plain label is named by
-  its epic's ID. A part is its number in the plan and its repository, and
-  several are set apart by `; `.
-
-A letter or a wait is listed once it is older than the sweep's quiet limit:
+An item is listed once it is older than the sweep's quiet limit:
 `WEFORGE_WAKE_QUIET` as `city.toml` gives it to the order `wake-sweep`, or else
 as the environment sets it, or else `quiet` under `[wake]` in the city's
 `weforge.toml`, or else fifteen minutes.
 With nothing to list it says so.
 
-A finding on a feature is listed at once.
-
 `--json` prints one object: `letters`, each with `id`, `to`, `from`,
-`age_seconds` and `now`; `waits`, each with `scope`, `id`, `status`,
-`age_seconds`, `slug` and `class`; `changes`, each with `slug`, `epic`,
-`class`, `parts` and `remedy`; and `epics`, every epic at P0 to P3 with no
-parent that is not closed, each with `id` and `place`, `change` or `outside`,
-which an audit compares with the store. `from`, `now` and `slug` are `null`
-where there is none.
+`age_seconds` and `now`, and `waits`, each with `scope`, `id`, `status`,
+`age_seconds`, `slug` and `class`. `from`, `now` and `slug` are `null` where
+there is none.
 
 ## What it changes
 
@@ -81,6 +66,5 @@ Nothing. It takes no lock, keeps no state, marks no mail read and mails no one.
 
 ## Exit status
 
-`0` done; `1` a read failed, a scope or the sessions among them, or a row had
-no ID or time that could be read, in which case the rest is listed; `2`
-invalid arguments.
+`0` done; `1` a read failed, or a row had no ID or time that could be read, in
+which case the rest is listed; `2` invalid arguments.

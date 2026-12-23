@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -13,11 +13,11 @@ use super::burn::{self, Row};
 use super::harness::{self, Harness};
 use super::machine::{self, Machine};
 use super::pipeline::{self, Pipeline, Reason, Stage, Stores};
-use super::queue::{self, Class, Kind, Piece, Queue};
+use super::queue::{Queue, Rows};
 use super::readers;
 use super::readings::{self, Reading};
 use super::routes::{self, State, Usable};
-use super::table::{self, Shape, Table};
+use super::table::{Class, Shape, Table};
 use crate::clock::Utc;
 use crate::process;
 use crate::workflow::{self, StoreRead};
@@ -88,10 +88,6 @@ pub struct Card {
     pub assignments: BTreeMap<String, Vec<Assigned>>,
     pub warnings: Vec<String>,
     pub machine: Machine,
-    /// The queue's pieces, changes, and findings.
-    pub queue: Queue,
-    /// The city the queue's commands name.
-    pub city: PathBuf,
 }
 
 /// Assemble facts without opening files, accessing stores or changing routes.
@@ -177,10 +173,10 @@ pub fn build(
             routes.push(Route {
                 group: name.clone(),
                 model: match model.class {
-                    table::Class::Lightweight => "lightweight",
-                    table::Class::Middleweight => "middleweight",
-                    table::Class::Heavyweight => "heavyweight",
-                    table::Class::Premium => "premium",
+                    Class::Lightweight => "lightweight",
+                    Class::Middleweight => "middleweight",
+                    Class::Heavyweight => "heavyweight",
+                    Class::Premium => "premium",
                 }
                 .to_owned(),
                 proof: match alternate
@@ -222,8 +218,6 @@ pub fn build(
         assignments,
         warnings,
         machine,
-        queue: Queue::default(),
-        city: PathBuf::new(),
     }
 }
 
@@ -494,7 +488,6 @@ pub fn json(card: &Card) -> Value {
         )
         .collect();
     json!({
-        "queue": queue_json(card),
         "at": card.at.to_string(),
         "queues": {"briefed": card.pipeline.queues.0, "queued": card.pipeline.queues.1},
         "pipeline": pipeline,
@@ -796,410 +789,52 @@ fn machine_text(machine: &Machine) -> String {
     format!("{load} · {memory} · {nix}")
 }
 
-/// A time as the queue's blocks give a day: `Thu 17 Dec`.
-fn day(at: Utc) -> String {
-    let weekday = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"][(at.0 / 86400 % 7) as usize];
-    let month_day = month_day(at);
-    let (month, day) = month_day.split_once(' ').unwrap_or_default();
-    format!("{weekday} {day} {month}")
-}
-
-/// What the card calls a piece's change, part, or batch.
-fn subject(piece: &Piece) -> String {
-    let base = match (&piece.slug, piece.kind) {
-        (Some(slug), _) => slug.clone(),
-        (None, Kind::Expedite) => "an expedite finding".to_owned(),
-        (None, Kind::Fixes) => "fixes".to_owned(),
-        (None, Kind::Deploy) => "a deploy".to_owned(),
-        (None, _) => "a bead with no one slug".to_owned(),
-    };
-    match &piece.part {
-        Some(part) => format!("{base} part {part}"),
-        None => base,
-    }
-}
-
-/// A piece as the card and the Mayor's mail name it.
-pub(crate) fn describe(piece: &Piece) -> String {
-    let repository = piece
-        .repository
-        .as_ref()
-        .map_or_else(String::new, |repository| format!(", {repository}"));
-    format!("{}{repository} · {}", subject(piece), piece.kind.name())
-}
-
-/// A piece among the ones that follow the next.
-fn short(piece: &Piece) -> String {
-    match (&piece.slug, piece.kind, &piece.repository) {
-        (Some(_), kind, _) => format!("{}'s {}", subject(piece), kind.name()),
-        (None, Kind::Fixes, Some(repository)) => format!("fixes in {repository}"),
-        (None, _, Some(repository)) => format!("{} in {repository}", subject(piece)),
-        (None, _, None) => subject(piece),
-    }
-}
-
-/// A word as the shell reads it back whole.
-fn quoted(word: &str) -> String {
-    let plain = |c: char| c.is_ascii_alphanumeric() || "-_./:".contains(c);
-    if !word.is_empty() && word.chars().all(plain) {
-        word.to_owned()
-    } else {
-        format!("'{}'", word.replace('\'', r"'\''"))
-    }
-}
-
-/// The command that lists `rig`'s beads, or the city's.
-fn listing(city: &Path, rig: Option<&str>) -> String {
-    let rig = rig.map_or_else(String::new, |rig| format!(" --rig {}", quoted(rig)));
-    format!("gc --city {} bd{rig} list", quoted(&city.to_string_lossy()))
-}
-
-/// The command that prints the piece's bead: by the labels of `wanted` that it
-/// carries, or by its title where it carries none of them, since the card
-/// prints no store ID.
-fn find(city: &Path, piece: &Piece, wanted: &[Option<String>]) -> String {
-    let rig = piece.scopes.first().and_then(Option::as_deref);
-    let filters: Vec<_> = wanted
-        .iter()
-        .flatten()
-        .filter(|label| piece.labels.contains(label))
-        .map(|label| format!(" --label {}", quoted(label)))
-        .collect();
-    let filters = if filters.is_empty() {
-        format!(" --title {}", quoted(&piece.title))
-    } else {
-        filters.concat()
-    };
-    format!("{}{filters}", listing(city, rig))
-}
-
-/// The act that begins or finishes a piece, one line each.
-fn by(card: &Card, piece: &Piece) -> Vec<String> {
-    let city = &card.city;
-    let slug = piece.slug.clone();
-    let phase = |name: &str| Some(format!("phase:{name}"));
-    let member = piece
-        .repository
-        .as_ref()
-        .map(|repository| format!("member:{repository}"));
-    let carries = |label: &str| piece.labels.iter().any(|held| held == label);
-    let lines: Vec<String> = match piece.kind {
-        Kind::Expedite => vec![
-            format!(
-                "{} --metadata-field weforge.stage=expedite",
-                listing(city, piece.scopes.first().and_then(Option::as_deref))
-            ),
-            "then charge a hand".into(),
-        ],
-        Kind::Plan => vec![
-            find(city, piece, &[slug, phase("plan")]),
-            "then charge a hand".into(),
-        ],
-        Kind::Build => {
-            let part = piece
-                .part
-                .as_ref()
-                .map_or_else(String::new, |part| format!(" --part {part}"));
-            let mut lines = Vec::new();
-            if !card.kinds.is_empty() {
-                lines.push(find(city, piece, &[slug, member]));
-                lines.push("gc weforge-method route assign <part>".into());
-            }
-            lines.push(format!(
-                "gc weforge-method derive <the plan>{part} --dry-run"
-            ));
-            lines.push("then sling what it prints".into());
-            lines
-        }
-        Kind::HandPart => vec![
-            find(city, piece, &[slug, member]),
-            "then charge a hand".into(),
-        ],
-        Kind::Phase => vec![
-            find(city, piece, &[slug, phase("build")]),
-            "then charge a hand on it, make the parts its plan names, or close it where they are \
-             done"
-                .into(),
-        ],
-        Kind::Settle if carries("phase:plan") || piece.title.starts_with("Plan: ") => vec![
-            find(city, piece, &[slug, phase("plan")]),
-            "then make the parts' beads and close it".into(),
-        ],
-        Kind::Settle => vec![
-            find(city, piece, &[slug, member]),
-            "then close a merged part as `Merged as <commit>`, or place its open task".into(),
-            "for a part with no merge on record, find what became of its work first".into(),
-        ],
-        Kind::Deploy => vec![
-            // One filed on its own has no slug and is found by its title: its
-            // label also lists the deploys that wait.
-            if slug.is_some() {
-                find(city, piece, &[slug, Some("deploy".to_owned())])
-            } else {
-                find(city, piece, &[])
-            },
-            "then place it with the next delivery".into(),
-        ],
-        Kind::Wake => vec![format!(
-            "gc --city {} session wake {}",
-            quoted(&city.to_string_lossy()),
-            quoted(piece.alias.as_deref().unwrap_or_default())
-        )],
-        Kind::Fixes => {
-            let mut lines: Vec<_> = piece
-                .scopes
-                .iter()
-                .map(|rig| {
-                    format!(
-                        "{} --metadata-field weforge.stage=accepted --status open --no-assignee \
-                         --sort created",
-                        listing(city, rig.as_deref())
-                    )
-                })
-                .collect();
-            lines.push("then charge a hand with the five oldest that wait for nothing".into());
-            lines
-        }
-    };
-    lines
-}
-
-/// The pieces ready for a day or more, the longest first.
-fn overdue(card: &Card) -> Vec<(&Piece, Utc)> {
-    let mut overdue: Vec<_> = card
-        .queue
-        .pieces
-        .iter()
-        .filter_map(|piece| Some((piece, piece.since?)))
-        .filter(|(_, since)| card.at.since(*since) >= 86_400)
-        .collect();
-    overdue.sort_by_key(|(_, since)| *since);
-    overdue
-}
-
-/// Why a change carries a finding, as the card words it.
-fn why(class: Class) -> &'static str {
-    match class {
-        Class::PhaseLabel => "a phase bead of it has no one phase label",
-        Class::SlugLabel => "its epic has no plain label, or more than one",
-        Class::Order => "a part's order is not recorded",
-        Class::WaitBroken => "a wait of it names a bead that cannot meet it",
-        Class::Unreadable => "a scope that may hold beads of it was not read",
-        Class::NoPart => "its build phase is open and no part of it is",
-        Class::PhasesClosed => "every phase is closed and no dated check is open under it",
-        Class::Deferred => "its epic is deferred with no date",
-        Class::Idle => "nothing of it is worked, ready, or waiting",
-    }
-}
-
-/// A part by its number and repository. One may carry neither, and is a part
-/// all the same.
-pub(crate) fn part_name((number, repository): &(Option<String>, Option<String>)) -> String {
-    let name = [
-        number.as_ref().map(|number| format!("part {number}")),
-        repository.clone(),
-    ]
-    .into_iter()
-    .flatten()
-    .collect::<Vec<_>>()
-    .join(", ");
-    if name.is_empty() {
-        "unlabeled".to_owned()
-    } else {
-        name
-    }
-}
-
-/// The parts of one entry for a line of text, in their order, those that read
-/// alike named once with how many they are.
-pub(crate) fn part_names(parts: &[(Option<String>, Option<String>)]) -> String {
-    let mut names: Vec<(String, usize)> = Vec::new();
-    for name in parts.iter().map(part_name) {
-        match names.iter_mut().find(|(seen, _)| *seen == name) {
-            Some((_, count)) => *count += 1,
-            None => names.push((name, 1)),
-        }
-    }
-    let names: Vec<String> = names
-        .into_iter()
-        .map(|(name, count)| match count {
-            1 => name,
-            count => format!("{name} \u{d7}{count}"),
-        })
-        .collect();
-    names.join("; ")
-}
-
-fn state_word(state: queue::State) -> &'static str {
-    match state {
-        queue::State::Worked => "worked",
-        queue::State::Ready => "ready",
-        queue::State::Parked => "parked",
-        queue::State::Waits => "waits",
-        queue::State::Person => "person",
-        queue::State::Stranded => "stranded",
-    }
-}
-
-fn order_word(order: queue::Order) -> &'static str {
-    match order {
-        queue::Order::Recorded => "recorded",
-        queue::Order::Missing => "missing",
-        queue::Order::Broken => "broken",
-        queue::Order::Lone => "lone",
-        queue::Order::Early => "early",
-        queue::Order::Merged => "merged",
-    }
-}
-
-/// The queue's four blocks, at the head of the card.
-fn queue_text(card: &Card) -> String {
-    let queue = &card.queue;
+/// The queue, at the head of the card: the pieces that can start, the first of
+/// them first, then each open feature that nobody works on and what it waits
+/// for. The card is read on the host, so it names each bead.
+pub fn queue_text(queue: &Queue) -> String {
     let mut out = String::new();
-    if let Some(next) = queue.pieces.first() {
-        out.push_str(&format!("Next      start    {}\n", describe(next)));
-        for (index, line) in by(card, next).iter().enumerate() {
-            let head = if index == 0 { "by" } else { "" };
-            out.push_str(&format!("            {head:<6} {line}\n"));
-        }
-        let mut then: Vec<_> = queue.pieces.iter().skip(1).take(2).map(short).collect();
-        if queue.pieces.len() > 3 {
-            then.push(format!("{} more ready", queue.pieces.len() - 3));
-        }
-        if !then.is_empty() {
-            out.push_str(&format!("          then     {}\n", then.join(" · ")));
-        }
-    } else if card.pipeline.unreadable.is_empty() {
-        out.push_str("Next      nothing is ready\n");
-    } else {
-        out.push_str("Next      nothing is ready in what could be read\n");
-    }
-    for (index, (piece, since)) in overdue(card).into_iter().take(5).enumerate() {
-        let head = if index == 0 { "Overdue" } else { "" };
-        let waiting = match piece.holds {
-            0 => String::new(),
-            1 => ", 1 feature waits on it".to_owned(),
-            holds => format!(", {holds} features wait on it"),
-        };
-        out.push_str(&format!(
-            "{head:<10}{}   ready since {}{waiting}\n",
-            short(piece),
-            day(since)
-        ));
-    }
-    for (index, finding) in queue.findings.iter().enumerate() {
-        let head = if index == 0 { "Stranded" } else { "" };
-        let name = finding.slug.as_ref().unwrap_or(&finding.title);
-        let parts = if finding.parts.is_empty() {
-            String::new()
-        } else {
-            format!(" ({})", part_names(&finding.parts))
-        };
-        let since = finding
-            .since
-            .map_or_else(String::new, |since| format!(", found {}", day(since)));
-        out.push_str(&format!(
-            "{head:<10}{name}{parts}   {}{since}\n            fix    {}\n",
-            why(finding.class),
-            finding.class.remedy()
-        ));
-    }
-    let count = |state| {
-        queue
-            .changes
-            .iter()
-            .filter(|change| change.state == state)
-            .count()
+    let mut line = |head: &str, first: bool, text: String| {
+        out.push_str(&format!("{:<10}{text}\n", if first { head } else { "" }));
     };
-    out.push_str(&format!(
-        "Features   {} worked · {} ready · {} parked · {} waiting · {} with a person · \
-         {} stranded · {} outside the loop · {} findings with no repository\n",
-        count(queue::State::Worked),
-        count(queue::State::Ready),
-        count(queue::State::Parked),
-        count(queue::State::Waits),
-        count(queue::State::Person),
-        count(queue::State::Stranded),
-        queue.outside,
-        queue.unplaced,
-    ));
+    if queue.pieces.is_empty() {
+        line("Next", true, "nothing can start".into());
+    }
+    for (at, piece) in queue.pieces.iter().enumerate() {
+        let (feature, rig) = (
+            piece.feature.unwrap_or("-"),
+            piece.rig.unwrap_or("the city"),
+        );
+        let text = format!("{feature}  {rig}  {}  {}", piece.bead, piece.title);
+        line("Next", at == 0, text);
+    }
+    for (at, idle) in queue.idle.iter().enumerate() {
+        let mut why = Vec::new();
+        if !idle.waits.is_empty() {
+            let waits: Vec<_> = idle.waits.iter().map(String::as_str).collect();
+            why.push(format!("waits for {}", waits.join(", ")));
+        }
+        if !idle.unordered.is_empty() {
+            why.push(format!("order not recorded: {}", idle.unordered.join(", ")));
+        }
+        if why.is_empty() {
+            why.push("waits for nothing, and nobody has it".into());
+        }
+        line(
+            "Idle",
+            at == 0,
+            format!("{}  {}", idle.feature, why.join(" · ")),
+        );
+    }
     out
 }
 
-fn queue_json(card: &Card) -> Value {
-    let piece = |piece: &Piece| {
-        json!({
-            "kind": piece.kind.name(),
-            "slug": piece.slug,
-            "part": piece.part,
-            "repository": piece.repository,
-            "priority": piece.priority,
-            "since": piece.since.map(|at| at.to_string()),
-        })
-    };
-    let queue = &card.queue;
-    let next = queue.pieces.first().map(|first| {
-        let mut next = piece(first);
-        next["by"] = json!(by(card, first));
-        next
-    });
-    let overdue: Vec<_> = overdue(card)
-        .into_iter()
-        .map(|(late, _)| {
-            let mut entry = piece(late);
-            entry["holds"] = late.holds.into();
-            entry
-        })
-        .collect();
-    let stranded: Vec<_> = queue
-        .findings
-        .iter()
-        .map(|finding| {
-            json!({
-                "class": finding.class.name(),
-                "slug": finding.slug,
-                "parts": finding.parts.iter().map(|(part, repository)| {
-                    json!({"part": part, "repository": repository})
-                }).collect::<Vec<_>>(),
-                "since": finding.since.map(|at| at.to_string()),
-                "fix": finding.class.remedy(),
-            })
-        })
-        .collect();
-    let changes: Vec<_> = queue
-        .changes
-        .iter()
-        .map(|change| {
-            json!({
-                "slug": change.slug,
-                "priority": change.priority,
-                "state": state_word(change.state),
-                "parts": change.parts.iter().map(|part| json!({
-                    "part": part.part,
-                    "repository": part.repository,
-                    "order": order_word(part.order),
-                })).collect::<Vec<_>>(),
-            })
-        })
-        .collect();
-    json!({
-        "next": next,
-        "ready": queue.pieces.iter().map(piece).collect::<Vec<_>>(),
-        "overdue": overdue,
-        "stranded": stranded,
-        "changes": changes,
-        "outside": queue.outside,
-        "unplaced": queue.unplaced,
-    })
-}
-
-/// Print the card from Next down. Heading and Room belong to the Mayor.
+/// Print the card from Queues down. Heading and Room belong to the Mayor.
 pub fn text(card: &Card) -> String {
-    let mut out = queue_text(card);
-    out.push_str(&format!(
+    let mut out = format!(
         "Queues    for you: {} briefed · for the city: {} queued\nPipeline\n",
         card.pipeline.queues.0, card.pipeline.queues.1
-    ));
+    );
     let slug_width = card
         .pipeline
         .lines
@@ -1430,38 +1065,7 @@ pub fn run(table: &Table, city: &Path, env: &Env, as_json: bool) -> i32 {
         }
     };
     let live = read_meters(table, env, now);
-    let sessions = read_sessions(city, env);
-    print_card(table, city, env, as_json, now, live, sessions)
-}
-
-/// Start `gc session list` on a thread of its own, under the meters' bound, and
-/// return what waits for it. `None` where it cannot be read.
-fn read_sessions(city: &Path, env: &Env) -> impl FnOnce() -> Option<Vec<Value>> {
-    let started = Instant::now();
-    let (sender, receiver) = mpsc::channel();
-    let (city, env) = (city.to_owned(), env.clone());
-    let spawned = std::thread::Builder::new().spawn(move || {
-        let args = [
-            OsString::from("--city"),
-            city.as_os_str().to_owned(),
-            "session".into(),
-            "list".into(),
-            "--json".into(),
-        ];
-        let answer = process::run_bounded("gc".as_ref(), &args, &city, &env, &[], None, READ_BOUND)
-            .ok()
-            .and_then(|output| serde_json::from_str::<Value>(&output.stdout).ok())
-            .and_then(|listing| listing["sessions"].as_array().cloned());
-        let _ = sender.send(answer);
-    });
-    move || {
-        spawned.ok()?;
-        let deadline = started + READ_BOUND + READ_GRACE;
-        receiver
-            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-            .ok()
-            .flatten()
-    }
+    print_card(table, city, env, as_json, now, live)
 }
 
 /// Start each provider's read on a thread of its own and return what waits
@@ -1551,7 +1155,6 @@ fn print_card(
     as_json: bool,
     now: Utc,
     live: impl FnOnce() -> Vec<Reading>,
-    sessions: impl FnOnce() -> Option<Vec<Value>>,
 ) -> i32 {
     let dir = table.dir(city);
     let mut unreadable = Vec::new();
@@ -1564,7 +1167,6 @@ fn print_card(
         State::default()
     });
     let (stores, failed) = pipeline::read(city, env);
-    let scopes = failed.clone();
     unreadable.extend(failed);
     let reader = Store {
         city,
@@ -1579,10 +1181,6 @@ fn print_card(
     let machine = machine::read(&machine::root(env));
     if !machine.complete() {
         unreadable.push("machine".to_owned());
-    }
-    let sessions = sessions();
-    if sessions.is_none() {
-        unreadable.push("sessions".to_owned());
     }
     pipeline.unreadable.extend(unreadable);
     pipeline.unreadable.sort();
@@ -1612,23 +1210,14 @@ fn print_card(
         now,
     );
     card.warnings.extend(harness_warnings);
-    card.city = city.to_owned();
-    // The card lists closed beads, so it looks nothing up and remembers
-    // nothing; the times are the sweep's.
-    card.queue = queue::read(&queue::Facts {
-        stores: &stores,
-        closed: true,
-        unreadable: &scopes,
-        sessions: sessions.as_deref(),
-        known: &queue::Known::default(),
-        since: &crate::wake::first_found(city),
-        quiet: crate::wake::quiet(city, env),
-        now,
-    });
+    let rows = Rows::new(stores.rows(), true, now);
+    let queue = rows.queue();
     if as_json {
-        println!("{}", json(&card));
+        let mut card = json(&card);
+        card["queue"] = json!(queue);
+        println!("{card}");
     } else {
-        print!("{}", text(&card));
+        print!("{}{}", queue_text(&queue), text(&card));
     }
     i32::from(!card.pipeline.unreadable.is_empty())
 }

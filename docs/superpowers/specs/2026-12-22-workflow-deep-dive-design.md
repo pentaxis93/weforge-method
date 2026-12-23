@@ -1,5 +1,9 @@
 # workflow-deep-dive: design
 
+> Replaced on 2026-12-23: the queue this asks for was built and taken out for a
+> smaller one, since the Mayor needs only what can start and what the rest waits
+> for ([ADR 0055](../../adr/0055-ready-means-startable-and-no-open-change-is-passed-over.md)).
+
 Date: 2026-12-22
 
 Slug: workflow-deep-dive

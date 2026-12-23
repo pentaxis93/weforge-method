@@ -54,6 +54,15 @@ the largest sources. A packet over its size with no file at all, from its
 brief, method and standing decisions, is refused with exit status `3`. So is a
 `--max-file-bytes` that would cut more than ten files, with exit status `2`.
 
+## A selection the program cannot use
+
+A glob of a selection reads `*`, `**`, `?` and `{a,b,c}`. A pattern the program
+cannot read, with a brace left open or a character class, is left aside: the
+summary's `warnings:` line and the manifest's `unreadable` name it, and the
+rest of the selection is used. Where a cut fails after the selector has
+answered, its reply is kept in `refused-replies/` beside the ledger, readable
+by its owner alone, and the error says where.
+
 ## What build prints
 
 `build` prints a short summary and nothing of the packet's body:

@@ -9,7 +9,6 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use super::PacketError;
-use super::glob::Glob;
 
 /// The one schema version this program reads.
 pub const SCHEMA: u32 = 1;
@@ -91,14 +90,6 @@ impl Selection {
                 return Err(bad(format!(
                     "rank {} is outside 1 to 4 for an item of {}",
                     item.rank, item.repo
-                )));
-            }
-            // A path with glob syntax must compile; the message never repeats
-            // the path, which may name a private file.
-            if item.path.contains(['*', '?', '{']) && Glob::new(&item.path).is_err() {
-                return Err(bad(format!(
-                    "a glob of an item of {} is malformed",
-                    item.repo
                 )));
             }
         }

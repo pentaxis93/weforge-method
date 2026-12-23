@@ -411,6 +411,20 @@ pub struct Resolved {
     pub lines: Option<String>,
 }
 
+/// A pattern of the plan that the matcher cannot read, and so did not.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Unread {
+    pub repo: String,
+    pub pattern: String,
+}
+
+/// What the plan resolves to.
+#[derive(Debug, Default)]
+pub struct Resolution {
+    pub items: Vec<Resolved>,
+    pub unread: Vec<Unread>,
+}
+
 fn is_glob(path: &str) -> bool {
     path.contains(['*', '?', '{'])
 }
@@ -421,17 +435,20 @@ fn is_glob(path: &str) -> bool {
 /// the never-read places refuse, a path not in the inventory at the recorded
 /// commit (which covers untracked, ignored, absent and symbolic-link files and
 /// an app-reachable file outside its allow-list and boundary), and an item that
-/// names no tracked file.
+/// names no tracked file. A pattern the matcher cannot read, with a brace left
+/// open or a character class it takes for the brackets themselves, reads
+/// nothing: it is given back by name and the rest of the plan is resolved.
 pub fn resolve(
     config: &Config,
     admitted: &Admitted,
     pinned: &[Pinned],
     plan: &Selection,
-) -> Result<Vec<Resolved>, PacketError> {
+) -> Result<Resolution, PacketError> {
     if admitted.dest.as_ref().map(|dest| dest.name.as_str()) != Some(plan.dest.as_str()) {
         return Err(refuse("the plan's dest is not this cut's --dest"));
     }
     let mut resolved = Vec::new();
+    let mut unread = Vec::new();
     for item in &plan.items {
         let member = admitted
             .member(&item.repo)
@@ -447,13 +464,15 @@ pub fn resolve(
                 member.name
             )));
         }
+        let left_aside = || Unread {
+            repo: member.name.clone(),
+            pattern: item.path.clone(),
+        };
         let paths: Vec<&str> = if glob {
-            let matcher = Glob::new(&item.path).map_err(|_| {
-                PacketError::Failed(format!(
-                    "selection.json is not valid: a glob of an item of {} is malformed",
-                    member.name
-                ))
-            })?;
+            let Ok(matcher) = Glob::new(&item.path) else {
+                unread.push(left_aside());
+                continue;
+            };
             repo.files
                 .iter()
                 .map(|file| file.path.as_str())
@@ -465,6 +484,10 @@ pub fn resolve(
                 .into_iter()
                 .collect()
         };
+        if paths.is_empty() && item.path.contains('[') {
+            unread.push(left_aside());
+            continue;
+        }
         if paths.is_empty() {
             return Err(refuse(format!(
                 "an item of {} names no tracked file at the commit read",
@@ -499,7 +522,10 @@ pub fn resolve(
             });
         }
     }
-    Ok(resolved)
+    Ok(Resolution {
+        items: resolved,
+        unread,
+    })
 }
 
 /// The reason the packet gives for an item: the selector's, for a public

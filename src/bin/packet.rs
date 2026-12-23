@@ -313,8 +313,8 @@ fn run(cli: Cli, env: &Env) -> Result<(), PacketError> {
             // The selector reads the scan and answers with a plan, which it
             // may widen with readers of its own; the plan joins the cut's other
             // intermediate files.
-            let (plan, readback) = if no_model {
-                (None, None)
+            let (plan, readback, reply) = if no_model {
+                (None, None, None)
             } else {
                 let chosen = selector::run(
                     env,
@@ -331,10 +331,11 @@ fn run(cli: Cli, env: &Env) -> Result<(), PacketError> {
                     },
                 )?;
                 if strict_model && !chosen.readback.verified {
-                    return Err(PacketError::Failed(format!(
+                    let unverified = PacketError::Failed(format!(
                         "the selector's model was not verified: {}; --strict-model is set",
                         chosen.readback.line()
-                    )));
+                    ));
+                    return Err(selector::keep_reply(&config, &chosen.reply, unverified));
                 }
                 let plan = work.path().join("selection.json");
                 let text =
@@ -345,7 +346,7 @@ fn run(cli: Cli, env: &Env) -> Result<(), PacketError> {
                         error.kind().to_string().to_lowercase()
                     ))
                 })?;
-                (Some(plan), Some(chosen.readback))
+                (Some(plan), Some(chosen.readback), Some(chosen.reply))
             };
             let summary = assemble::run(
                 env,
@@ -365,7 +366,11 @@ fn run(cli: Cli, env: &Env) -> Result<(), PacketError> {
                     max_tokens,
                     out,
                 },
-            )?;
+            )
+            .map_err(|error| match &reply {
+                Some(reply) => selector::keep_reply(&config, reply, error),
+                None => error,
+            })?;
             for line in summary.lines() {
                 println!("{line}");
             }

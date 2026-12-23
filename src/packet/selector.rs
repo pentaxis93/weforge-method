@@ -9,7 +9,7 @@
 
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -97,6 +97,47 @@ impl Readback {
 pub struct Chosen {
     pub selection: Selection,
     pub readback: Readback,
+    /// The harness's reply as it came, to keep if the cut refuses it.
+    pub reply: String,
+}
+
+/// Where a reply the cut refused is kept, beside the ledger.
+const REFUSED: &str = "refused-replies";
+
+/// Keep `reply` beside the ledger, so that a refused cut does not lose the model
+/// run, and give `error` with where it is kept. It may quote what the selector
+/// read, so it is for its owner alone.
+pub fn keep_reply(config: &Config, reply: &str, error: PacketError) -> PacketError {
+    let write = || -> std::io::Result<PathBuf> {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let dir = config.dir.join(REFUSED);
+        fs::create_dir_all(&dir)?;
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_nanos());
+        let path = dir.join(format!("{nanos}-{}.json", std::process::id()));
+        fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&path)?
+            .write_all(reply.as_bytes())?;
+        Ok(path)
+    };
+    let kept = match write() {
+        Ok(path) => format!("the selector's reply is kept at {}", path.display()),
+        Err(cannot) => format!(
+            "the selector's reply could not be kept ({})",
+            cannot.kind().to_string().to_lowercase()
+        ),
+    };
+    let with = |message: String| format!("{message}; {kept}");
+    match error {
+        PacketError::Failed(message) => PacketError::Failed(with(message)),
+        PacketError::Usage(message) => PacketError::Usage(with(message)),
+        PacketError::Refused(message) => PacketError::Refused(with(message)),
+    }
 }
 
 /// The harness's model, effort and the environment the city's policy asks for.
@@ -372,28 +413,35 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Chose
         Duration::from_secs(config.selector_timeout_seconds),
     )
     .map_err(|error| failure(&error))?;
-    let (selection, actual) = parse_reply(&output.stdout)?;
-    let readback = Readback {
-        provider: model.provider,
-        verified: !actual.is_empty() && actual.iter().all(|ran| same_model(ran, &model.id)),
-        requested: model.id,
-        actual,
+    let reply = output.stdout;
+    let read = || -> Result<(Selection, Readback), PacketError> {
+        let (selection, actual) = parse_reply(&reply)?;
+        let readback = Readback {
+            provider: model.provider.clone(),
+            verified: !actual.is_empty() && actual.iter().all(|ran| same_model(ran, &model.id)),
+            requested: model.id.clone(),
+            actual,
+        };
+        if !selection.extra_dep_patterns.is_empty() {
+            widen(
+                env,
+                config,
+                &staged.admitted,
+                args.active_working,
+                args.scan,
+                &selection.extra_dep_patterns,
+            )?;
+        }
+        Ok((selection, readback))
     };
-
-    if !selection.extra_dep_patterns.is_empty() {
-        widen(
-            env,
-            config,
-            &staged.admitted,
-            args.active_working,
-            args.scan,
-            &selection.extra_dep_patterns,
-        )?;
+    match read() {
+        Ok((selection, readback)) => Ok(Chosen {
+            selection,
+            readback,
+            reply,
+        }),
+        Err(error) => Err(keep_reply(config, &reply, error)),
     }
-    Ok(Chosen {
-        selection,
-        readback,
-    })
 }
 
 #[cfg(test)]

@@ -17,7 +17,7 @@ use super::config::{Config, pack_commit, sha256_hex};
 use super::inventory::Pinned;
 use super::ledger;
 use super::matrix::{Kind, Matrix, Method};
-use super::privacy::{self, Admitted, Member, Resolved};
+use super::privacy::{self, Admitted, Member, Resolved, Unread};
 use super::redact::{self, Redactor};
 use super::scan::{pack_dir, read_question};
 use super::selection::{Item, SCHEMA, Selection, Slice};
@@ -504,6 +504,8 @@ struct Packet<'a> {
     files: &'a [Taken],
     /// What the size left out, in the packet's order.
     left_out: &'a [Taken],
+    /// The plan's patterns the matcher could not read.
+    unread: &'a [Unread],
     max_tokens: u64,
     max_file_bytes: Option<u64>,
 }
@@ -858,6 +860,31 @@ fn size_warning(
     ))
 }
 
+/// What the summary says of the patterns the matcher could not read: each by
+/// name, one of a private repository by its repository alone.
+fn unread_warning(unread: &[Unread], repos: &[ScanRepo]) -> Option<String> {
+    if unread.is_empty() {
+        return None;
+    }
+    let named: Vec<String> = unread
+        .iter()
+        .map(|item| {
+            if repos
+                .iter()
+                .any(|repo| repo.name == item.repo && repo.public)
+            {
+                format!("{}:{}", item.repo, one_line(&item.pattern))
+            } else {
+                format!("a pattern of {}", item.repo)
+            }
+        })
+        .collect();
+    Some(format!(
+        "left aside, as patterns the matcher cannot read: {}",
+        named.join(", ")
+    ))
+}
+
 /// The `scan`'s decisions file, beside `scan.json`, by its name alone.
 fn read_standing(scan_path: &Path, name: &str) -> Result<String, PacketError> {
     if name.is_empty() || name.contains(['/', '\\']) || name == ".." || name == "." {
@@ -924,9 +951,10 @@ fn resolve_items(
     pinned: &[Pinned],
     scan: &ScanFile,
     plan: &Selection,
-) -> Result<(Vec<Resolved>, Vec<Resolved>), PacketError> {
+) -> Result<(Vec<Resolved>, Vec<Resolved>, Vec<Unread>), PacketError> {
     let resolved = privacy::resolve(config, admitted, pinned, plan)?;
     let have: BTreeSet<(&str, &str, Slice)> = resolved
+        .items
         .iter()
         .map(|item| (item.repo.as_str(), item.path.as_str(), item.slice))
         .collect();
@@ -945,7 +973,8 @@ fn resolve_items(
             ..plan.clone()
         },
     )?;
-    Ok((resolved, restored))
+    let unread: BTreeSet<Unread> = resolved.unread.into_iter().chain(restored.unread).collect();
+    Ok((resolved.items, restored.items, unread.into_iter().collect()))
 }
 
 /// The method of a design kind, before any file is read. A formulation has no
@@ -1093,6 +1122,11 @@ impl Packet<'_> {
                 })
             })
             .collect();
+        let unreadable: Vec<Value> = self
+            .unread
+            .iter()
+            .map(|item| json!({"repo": item.repo, "pattern": item.pattern}))
+            .collect();
         json!({
             "schema": 1, "packet": id, "cut_at": self.cut_at, "kind": self.kind.name(),
             "slug": self.scan.slug, "dest": self.dest, "dest_public": self.dest_public,
@@ -1105,6 +1139,7 @@ impl Packet<'_> {
             "selector": self.selector.map_or(Value::Null, Readback::to_json),
             "files": files, "parts": names, "notes": notes,
             "max_tokens": self.max_tokens, "left_out": left_out,
+            "unreadable": unreadable,
         })
     }
 
@@ -1213,7 +1248,7 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
     let admitted = privacy::admit(env, city, config, Some(&dest), &named, &args.allow_private)?;
     let active = args.active_working.as_deref();
     let pinned = repin(env, config, &admitted, &scan, active)?;
-    let (resolved, restored) = resolve_items(config, &admitted, &pinned, &scan, &plan)?;
+    let (resolved, restored, unread) = resolve_items(config, &admitted, &pinned, &scan, &plan)?;
     let method = load_method(
         env,
         config,
@@ -1263,6 +1298,7 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
         selector: args.readback.as_ref(),
         files: &[],
         left_out: &[],
+        unread: &unread,
         max_tokens,
         max_file_bytes: args.max_file_bytes,
     };
@@ -1279,6 +1315,7 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
         count => vec![format!("{count} file(s) marked [dirty working tree]")],
     };
     warnings.extend(args.readback.as_ref().and_then(Readback::warning));
+    warnings.extend(unread_warning(&unread, &scan.repos));
     warnings.extend(size_warning(&files, &left_out, &scan.repos, max_tokens));
     let selector = match &args.readback {
         Some(readback) => readback.line(),

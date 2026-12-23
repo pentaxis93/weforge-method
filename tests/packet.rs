@@ -2201,7 +2201,7 @@ fn gate(
 ) -> Result<Vec<Resolved>, PacketError> {
     let admitted = admit(repos, config, env, Some(dest), targets, allow_private)?;
     let pinned = admitted.pin(env, config, None)?;
-    privacy::resolve(config, &admitted, &pinned, plan)
+    privacy::resolve(config, &admitted, &pinned, plan).map(|resolution| resolution.items)
 }
 
 /// `packets.toml` as `write_config` gives it, with `top` after its first line
@@ -2675,43 +2675,30 @@ fn the_selection_rules_give_the_schema_the_program_reads() {
 }
 
 #[test]
-fn a_malformed_glob_fails_without_naming_its_path() {
+fn a_malformed_glob_reads_nothing() {
     let repos = Repos::new();
     let config = Config::load(&repos.city, None).unwrap();
     let env = gate_env(&repos, None);
     let secret = "workings/secret-name/{unclosed";
 
-    // The reply is unusable at its parse: exit 1, and the path is not echoed.
+    // The reply reads; the pattern itself is left aside at the gate, by name,
+    // and reads nothing.
     let text = json!({"schema": 1, "dest": "infra", "items": [
         {"repo": "workings", "path": secret, "slice": "domain-concept",
          "rank": 2, "reason": "Why the question needs it."}]})
     .to_string();
-    match Selection::parse(text.as_bytes()) {
-        Err(error @ PacketError::Failed(_)) => {
-            assert_eq!(error.exit_code(), 1);
-            assert!(!error.to_string().contains("secret-name"), "{error}");
-        }
-        other => panic!("expected a failure, got {other:?}"),
-    }
-
-    // A plan built past the parse is still never answered with the path or
-    // with a usage error.
-    let mut built = plan("infra", &[("workings", "research/r.md")]);
-    built.items[0].path = secret.into();
-    match gate(
+    let read = Selection::parse(text.as_bytes()).unwrap();
+    let resolved = gate(
         &repos,
         &config,
         &env,
         "infra",
         &["site"],
         &["workings"],
-        &built,
-    ) {
-        Err(error @ PacketError::Failed(_)) => {
-            assert!(!error.to_string().contains("secret-name"), "{error}");
-        }
-        other => panic!("expected a failure, got {other:?}"),
-    }
+        &read,
+    )
+    .unwrap();
+    assert!(resolved.is_empty(), "{resolved:?}");
 }
 
 #[test]
@@ -4663,6 +4650,16 @@ fn selector_failures_fail_the_cut() {
                 stderr(&output)
             );
         }
+        // Where the harness answered, the answer is kept; nothing else is made.
+        let kept = repos.ledger().join("refused-replies");
+        if kept.exists() {
+            assert_eq!(fs::read_dir(&kept).unwrap().count(), 1, "{label}");
+            assert!(stderr(&output).contains("refused-replies"), "{label}");
+            for made in ["packets.jsonl", "manifests", "packets"] {
+                assert!(!repos.ledger().join(made).exists(), "{label}: {made}");
+            }
+            fs::remove_dir_all(repos.ledger()).unwrap();
+        }
         repos.assert_nothing_written(label);
     };
 
@@ -6111,4 +6108,64 @@ fn a_packet_is_at_most_ten_files() {
     assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
     assert!(stderr(&output).contains("10"), "{}", stderr(&output));
     repos.assert_nothing_written("more than ten parts");
+}
+
+#[test]
+fn a_pattern_the_matcher_cannot_read_is_named_and_the_rest_of_the_reply_is_used() {
+    let repos = Repos::new();
+    repos.with_method();
+    repos.claude_prints(&canned(
+        &selecting(&[
+            ("site", "site/wheel/[1-4]-*.toml", "domain-concept"),
+            ("site", "site/{unclosed", "domain-concept"),
+            ("site", "tools/site/src/other.rs", "domain-concept"),
+        ]),
+        &["model-mid"],
+    ));
+
+    let output = repos.build_selected("schema-and-rules", "site", &["site"], &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let manifest = manifest_of(&output);
+    assert!(named_under(&manifest, "files").contains(&site_file("tools/site/src/other.rs")));
+    let warnings = labeled(&output, "warnings:");
+    for pattern in ["site:site/wheel/[1-4]-*.toml", "site:site/{unclosed"] {
+        assert!(warnings.contains(pattern), "{pattern}: {warnings}");
+    }
+    assert_eq!(
+        manifest["unreadable"],
+        json!([
+            {"repo": "site", "pattern": "site/wheel/[1-4]-*.toml"},
+            {"repo": "site", "pattern": "site/{unclosed"},
+        ])
+    );
+}
+
+#[test]
+fn a_reply_the_cut_refuses_is_kept_beside_the_ledger() {
+    let repos = Repos::new();
+    repos.with_method();
+    let reply = canned(
+        &selecting(&[("site", "docs/nothing.md", "rules")]),
+        &["model-mid"],
+    );
+    repos.claude_prints(&reply);
+
+    let output = repos.build_selected("schema-and-rules", "site", &["site"], &[]);
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    let kept: Vec<PathBuf> = fs::read_dir(repos.ledger().join("refused-replies"))
+        .unwrap_or_else(|error| panic!("no reply was kept ({error}): {}", stderr(&output)))
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    assert_eq!(fs::read_to_string(&kept[0]).unwrap(), reply);
+    assert_eq!(
+        fs::metadata(&kept[0]).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    assert!(
+        stderr(&output).contains(&kept[0].display().to_string()),
+        "{}",
+        stderr(&output)
+    );
+    assert!(!repos.ledger().join("packets.jsonl").exists());
 }

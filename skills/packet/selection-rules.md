@@ -71,7 +71,11 @@ commit. A file that is not here is not yours to read or to select.
 
 - `schema` is `1`. `dest` is the `dest` field of `scan.json`.
 - `repo` is a repository directory here, and `path` is a path in it or a glob.
-  A glob that matches no file fails the cut.
+  A glob reads `*` within one segment, `**` across segments, `?` for one
+  character and `{a,b,c}` for alternatives, and nothing else: it has no
+  character class, so write `{1,2,3,4}` and not `[1-4]`. A pattern the program
+  cannot read is left aside and named. A path or glob that names no tracked
+  file fails the cut.
 - `slice` is one of `reading-list`, `rules`, `enforcing-code`,
   `changed-target`, `outside-readers`, `decision-history`, `domain-concept` or
   `live-state`.

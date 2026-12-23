@@ -23,15 +23,15 @@ everywhere else.
  internal/beads/doltlite_count.go              |   2 +-
  internal/beads/doltlite_read_store.go         |   3 +-
  internal/beads/exec/exec.go                   |   2 +-
- internal/beads/list_has_metadata_key_test.go  |  36 +++++
+ internal/beads/list_has_metadata_key_test.go  |  36 ++++
  internal/beads/native_dolt_store.go           |   2 +-
  internal/beads/native_dolt_store_count.go     |   1 +
- internal/beads/query.go                       |  17 ++-
+ internal/beads/query.go                       |  17 +-
  internal/beads/sqlite_store.go                |   2 +-
- .../completion_grouped_listing_test.go        | 100 ++++++++++++++
- internal/executionevent/projector.go          | 123 +++++++++++++++++-
- .../executionevent/reconcile_budget_test.go   |  11 +-
- 12 files changed, 284 insertions(+), 21 deletions(-)
+ .../completion_grouped_listing_test.go        |  62 +++++++
+ internal/executionevent/projector.go          | 173 +++++++++++++-----
+ .../executionevent/reconcile_budget_test.go   |  15 +-
+ 12 files changed, 258 insertions(+), 63 deletions(-)
  create mode 100644 internal/beads/list_has_metadata_key_test.go
  create mode 100644 internal/executionevent/completion_grouped_listing_test.go
 
@@ -237,10 +237,10 @@ index 47d87953e35108d716ca3599496e01a0aaeaa009..01eb0b51b8d5f6e4bf8369575c363c19
  // ListOpen returns non-closed beads in creation order by default.
 diff --git a/internal/executionevent/completion_grouped_listing_test.go b/internal/executionevent/completion_grouped_listing_test.go
 new file mode 100644
-index 0000000000000000000000000000000000000000..9054a937b5195433e224d148abe2185de4f78f9a
+index 0000000000000000000000000000000000000000..f4d7d74b1ce95a36222ea90d37a645348589b8ad
 --- /dev/null
 +++ b/internal/executionevent/completion_grouped_listing_test.go
-@@ -0,0 +1,100 @@
+@@ -0,0 +1,62 @@
 +package executionevent
 +
 +import (
@@ -252,73 +252,35 @@ index 0000000000000000000000000000000000000000..9054a937b5195433e224d148abe2185d
 +	"github.com/gastownhall/gascity/internal/events"
 +)
 +
-+// groupedCountingStore counts a sweep's two ways of reading steps, and can fail
-+// the grouped one.
-+type groupedCountingStore struct {
-+	beads.Store
-+	fail      bool
-+	grouped   int
-+	rootByOne int
-+}
-+
-+func (s *groupedCountingStore) List(query beads.ListQuery) ([]beads.Bead, error) {
-+	if query.HasMetadataKey == beadmeta.RootBeadIDMetadataKey {
-+		s.grouped++
-+		if s.fail {
-+			return nil, errors.New("unsupported")
-+		}
-+	}
-+	return s.Store.List(query)
-+}
-+
-+func (s *groupedCountingStore) ListByMetadata(filters map[string]string, limit int, opts ...beads.QueryOpt) ([]beads.Bead, error) {
-+	if filters[beadmeta.RootBeadIDMetadataKey] != "" {
-+		s.rootByOne++
-+	}
-+	return s.Store.ListByMetadata(filters, limit, opts...)
-+}
-+
 +// TestCompletionBackstopReadsAStoresStepsInOneListing: a startup sweep over
-+// stamped roots reads their steps once, grouped, and reads a root on its own
-+// only when there is something to write for it, which still heals a stale stamp.
++// stamped roots reads their steps once, in one listing, and reads on its own only
++// the root it has something to write for, whose stale stamp it clears.
 +func TestCompletionBackstopReadsAStoresStepsInOneListing(t *testing.T) {
 +	backing, rootIDs, stepIDs := closedCompletionCorpus(t, 5)
 +	journal := events.NewFake()
 +	for range 2 {
 +		(&CompletionBackstop{}).Pass(journal, []beads.GraphStore{{Store: backing}}, "execution-reconcile")
 +	}
-+
-+	store := &groupedCountingStore{Store: backing}
-+	stores := []beads.GraphStore{{Store: store}}
-+	backstop := &CompletionBackstop{ChunkSize: 2, VisitStamped: true}
-+	visited := 0
-+	for range 10 {
-+		result := backstop.Pass(journal, stores, "execution-reconcile")
-+		visited += result.RootsVisited
-+		if result.Emitted != 0 {
-+			t.Fatalf("converged corpus emitted %d fact(s)", result.Emitted)
-+		}
-+		if result.SweepComplete {
-+			break
-+		}
-+	}
-+	if visited != 5 || store.grouped != 1 || store.rootByOne != 0 {
-+		t.Fatalf("visited %d root(s) with %d grouped and %d per-root listing(s), want 5, 1 and 0", visited, store.grouped, store.rootByOne)
-+	}
-+
-+	open, closed := "open", "closed"
-+	if err := backing.Update(stepIDs[3], beads.UpdateOpts{Status: &open}); err != nil {
-+		t.Fatal(err)
-+	}
 +	if err := backing.Update(stepIDs[3], beads.UpdateOpts{
-+		Status:   &closed,
 +		Metadata: map[string]string{beadmeta.SessionIDMetadataKey: "gcs-resurrected"},
 +	}); err != nil {
 +		t.Fatal(err)
 +	}
-+	result := (&CompletionBackstop{VisitStamped: true}).Pass(journal, stores, "execution-reconcile")
-+	if result.Emitted != 1 || store.grouped != 2 || store.rootByOne != 1 {
-+		t.Fatalf("sweep = %+v with %d grouped and %d per-root listing(s), want 1 emitted, 2 and 1", result, store.grouped, store.rootByOne)
++
++	graph := &countingGraphStore{Store: backing}
++	backstop := &CompletionBackstop{ChunkSize: 2, VisitStamped: true}
++	visited, emitted := 0, 0
++	for range 3 {
++		result := backstop.Pass(journal, []beads.GraphStore{{Store: graph}}, "execution-reconcile")
++		visited += result.RootsVisited
++		emitted += result.Emitted
++	}
++	if visited != 5 || emitted != 1 {
++		t.Fatalf("the sweep visited %d root(s) and emitted %d fact(s), want 5 and 1", visited, emitted)
++	}
++	// One ListByMetadata selects the roots, one more reads the stale root afresh.
++	if graph.lists != 1 || graph.listByMetadata != 2 {
++		t.Fatalf("the sweep issued %d List and %d ListByMetadata call(s), want 1 and 2", graph.lists, graph.listByMetadata)
 +	}
 +	for i, id := range rootIDs {
 +		root, err := backing.Get(id)
@@ -335,14 +297,14 @@ index 0000000000000000000000000000000000000000..9054a937b5195433e224d148abe2185d
 +// listing is a saving, so losing it costs time and no facts.
 +func TestCompletionBackstopReadsRootByRootWhenTheGroupedListingFails(t *testing.T) {
 +	backing, _, _ := closedCompletionCorpus(t, 5)
-+	store := &groupedCountingStore{Store: backing, fail: true}
-+	result := (&CompletionBackstop{}).Pass(events.NewFake(), []beads.GraphStore{{Store: store}}, "execution-reconcile")
-+	if result.Emitted != 5 || store.rootByOne != 5 || len(result.ListErrors) != 1 {
-+		t.Fatalf("sweep = %+v with %d per-root listing(s), want 5 emitted, 5 and the failure named", result, store.rootByOne)
++	graph := &countingGraphStore{Store: backing, listErr: errors.New("unsupported")}
++	result := (&CompletionBackstop{}).Pass(events.NewFake(), []beads.GraphStore{{Store: graph}}, "execution-reconcile")
++	if result.Emitted != 5 || len(result.ListErrors) != 1 {
++		t.Fatalf("sweep = %+v, want 5 emitted and the failure named", result)
 +	}
 +}
 diff --git a/internal/executionevent/projector.go b/internal/executionevent/projector.go
-index f4447ddedd6d39eaefc7eb6b5f11bdd22c46676f..d77e569ce64d887b0a8a741889f8415f3692ac6c 100644
+index f4447ddedd6d39eaefc7eb6b5f11bdd22c46676f..b82e051a2774e5d0787444a12fa41dec85c36bfd 100644
 --- a/internal/executionevent/projector.go
 +++ b/internal/executionevent/projector.go
 @@ -355,6 +355,12 @@ func currentStepRows(store beads.GraphStore, rootID string) ([]stepRow, error) {
@@ -416,14 +378,13 @@ index f4447ddedd6d39eaefc7eb6b5f11bdd22c46676f..d77e569ce64d887b0a8a741889f8415f
  	b.skippedConverged = 0
  	b.sweepVisitsStamped = b.VisitStamped
  	b.sweepStoreSignature = storeSignature
-@@ -1019,6 +1037,98 @@ func (b *CompletionBackstop) ensureStoreRoots(graphStore beads.GraphStore) error
+@@ -1019,6 +1037,70 @@ func (b *CompletionBackstop) ensureStoreRoots(graphStore beads.GraphStore) error
  	return nil
  }
  
-+// completionGroupedListingAbove is how many graph.v2 roots a store must owe a
-+// visit, at the least and one more, before a sweep reads their steps in one
-+// listing. A listing per root is two reads, the second of which fetches every
-+// ephemeral row, so the one listing pays for itself almost at once.
++// completionGroupedListingAbove is the most roots a sweep still reads one by one.
++// Each of those listings fetches every ephemeral row, so one listing of all the
++// steps pays for itself almost at once.
 +const completionGroupedListingAbove = 2
 +
 +// holdStoreSteps reads the steps of every held root in one listing. On an error
@@ -457,44 +418,23 @@ index f4447ddedd6d39eaefc7eb6b5f11bdd22c46676f..d77e569ce64d887b0a8a741889f8415f
 +}
 +
 +// rootsToRead drops from a chunk the roots whose held steps show nothing to
-+// write: no completion fact missing and the converged stamp already right. Every
-+// other root is read afresh, so a write is never decided from the held rows.
++// write. Every other root is read afresh, so a write is never decided from the
++// held rows.
 +func (b *CompletionBackstop) rootsToRead(chunk []beads.Bead, actor string) []beads.Bead {
 +	if b.storeSteps == nil {
 +		return chunk
 +	}
 +	var roots []beads.Bead
 +	for _, root := range chunk {
-+		if isGraphV2Root(root) && owesWrite(root, stepRowsFrom(root.ID, b.storeSteps[root.ID]), &b.index, actor) {
++		if !isGraphV2Root(root) {
++			continue
++		}
++		scan := scanRootSteps(root, stepRowsFrom(root.ID, b.storeSteps[root.ID]), &b.index, actor)
++		if len(scan.missing) > 0 || scan.converged != rootStamped(root) {
 +			roots = append(roots, root)
 +		}
 +	}
 +	return roots
-+}
-+
-+// owesWrite reports whether a pass over these step rows would record a fact or
-+// change the root's converged stamp.
-+func owesWrite(root beads.Bead, rows []stepRow, completed *CompletedFactIndex, actor string) bool {
-+	everyStepClosed := true
-+	unconfirmed := 0
-+	for _, row := range rows {
-+		if !strings.EqualFold(strings.TrimSpace(row.bead.Status), "closed") {
-+			everyStepClosed = false
-+			continue
-+		}
-+		event, ok := LifecycleEvent(events.ExecutionStepCompleted, root, row.bead, actor)
-+		if !ok {
-+			continue
-+		}
-+		present, confirmed := completed.lookup(completedFactKeyFor(event))
-+		if !present {
-+			return true
-+		}
-+		if !confirmed {
-+			unconfirmed++
-+		}
-+	}
-+	return rootConverged(root, len(rows), 0, unconfirmed, everyStepClosed) != rootStamped(root)
 +}
 +
 +func isGraphV2Root(root beads.Bead) bool {
@@ -506,16 +446,10 @@ index f4447ddedd6d39eaefc7eb6b5f11bdd22c46676f..d77e569ce64d887b0a8a741889f8415f
 +	return strings.TrimSpace(root.Metadata[beadmeta.CompletionFactsConvergedMetadataKey]) != ""
 +}
 +
-+// rootConverged reports whether one pass over root's steps proved it converged.
-+func rootConverged(root beads.Bead, rowCount, emittedForRoot, unconfirmedForRoot int, everyStepClosed bool) bool {
-+	return emittedForRoot == 0 && unconfirmedForRoot == 0 && everyStepClosed && rowCount > 0 &&
-+		strings.EqualFold(strings.TrimSpace(root.Status), "closed")
-+}
-+
  // partitionUnstampedRoots splits roots into the ones a sweep must still visit
  // (returned, filtered in place) and a count of the converged ones it may skip. A
  // root is skipped only when it is STILL converged: closed AND stamped, and only
-@@ -1049,6 +1159,7 @@ func (b *CompletionBackstop) advanceStore() {
+@@ -1049,6 +1131,7 @@ func (b *CompletionBackstop) advanceStore() {
  	b.afterRootID = ""
  	b.storeRoots = nil
  	b.storeRootsLoaded = false
@@ -523,7 +457,7 @@ index f4447ddedd6d39eaefc7eb6b5f11bdd22c46676f..d77e569ce64d887b0a8a741889f8415f
  	b.skippedConverged = 0
  }
  
-@@ -1092,8 +1203,7 @@ func storeFanSignature(graphStores []beads.GraphStore) string {
+@@ -1092,29 +1175,42 @@ func storeFanSignature(graphStores []beads.GraphStore) string {
  func reconcileRoots(recorder events.Recorder, graphStore beads.GraphStore, roots []beads.Bead, completed *CompletedFactIndex, actor string) int {
  	emitted := 0
  	for _, root := range roots {
@@ -533,30 +467,139 @@ index f4447ddedd6d39eaefc7eb6b5f11bdd22c46676f..d77e569ce64d887b0a8a741889f8415f
  			continue
  		}
  		rows, err := currentStepRows(graphStore, root.ID)
-@@ -1152,7 +1262,7 @@ func reconcileRootSteps(recorder events.Recorder, root beads.Bead, rows []stepRo
- // reconcileRootSteps gathered. Both writes are best-effort: a failed stamp
- // re-proves and a failed clear re-heals on the next sweep.
- func applyConvergenceStamp(graphStore beads.GraphStore, root beads.Bead, rowCount, emittedForRoot, unconfirmedForRoot int, everyStepClosed bool) {
+ 		if err != nil {
+ 			continue
+ 		}
+-		emittedForRoot, unconfirmedForRoot, everyStepClosed := reconcileRootSteps(recorder, root, rows, completed, actor)
+-		emitted += emittedForRoot
+-		applyConvergenceStamp(graphStore, root, len(rows), emittedForRoot, unconfirmedForRoot, everyStepClosed)
++		scan := scanRootSteps(root, rows, completed, actor)
++		for _, event := range scan.missing {
++			recorder.Record(event)
++			completed.add(completedFactKeyFor(event))
++		}
++		emitted += len(scan.missing)
++		applyConvergenceStamp(graphStore, root, scan.converged)
+ 	}
+ 	return emitted
+ }
+ 
+-// reconcileRootSteps records the completion facts the journal is missing for one
+-// root's closed steps, updating the index as it goes. It reports how many facts
+-// this pass emitted, how many present-but-UNCONFIRMED witnesses it saw (a
+-// best-effort add this process made that no journal read has returned — possibly
+-// a dropped Record), and whether every step row was closed. applyConvergenceStamp
+-// turns those three signals into the root's converged stamp.
+-func reconcileRootSteps(recorder events.Recorder, root beads.Bead, rows []stepRow, completed *CompletedFactIndex, actor string) (emitted, unconfirmed int, everyStepClosed bool) {
+-	everyStepClosed = true
++// rootStepScan is what one root's step rows show against the journal.
++type rootStepScan struct {
++	// missing holds the completion facts the journal lacks.
++	missing []events.Event
++	// converged is VERIFIED convergence only: a closed root whose every step is
++	// closed, with nothing missing and every witness JOURNAL-CONFIRMED (read back
++	// by the warm index). A key this process merely add()ed for a best-effort
++	// Record may have been silently dropped, so it blocks the stamp until a later
++	// journal read returns it; otherwise a dropped append would stamp a PERMANENT
++	// fact loss. A pass that emits converges a sweep later for the same reason. At
++	// least one row is needed, so that a transiently empty step listing (a store
++	// wedge answering empty-with-nil) does not vacuously prove convergence.
++	converged bool
++}
++
++// scanRootSteps reads one root's step rows against the index and writes nothing.
++func scanRootSteps(root beads.Bead, rows []stepRow, completed *CompletedFactIndex, actor string) rootStepScan {
++	scan := rootStepScan{converged: len(rows) > 0 && strings.EqualFold(strings.TrimSpace(root.Status), "closed")}
+ 	for _, row := range rows {
+ 		// The row the steps List already returned decides the status.
+ 		// Re-Getting it would only narrow a window the journal-keyed
+@@ -1122,50 +1218,29 @@ func reconcileRootSteps(recorder events.Recorder, root beads.Bead, rows []stepRo
+ 		// the List and the write is repaired by the next pass.
+ 		step := row.bead
+ 		if !strings.EqualFold(strings.TrimSpace(step.Status), "closed") {
+-			everyStepClosed = false
++			scan.converged = false
+ 			continue
+ 		}
+ 		event, ok := LifecycleEvent(events.ExecutionStepCompleted, root, step, actor)
+ 		if !ok {
+ 			continue
+ 		}
+-		key := completedFactKeyFor(event)
+-		if present, confirmed := completed.lookup(key); present {
+-			// Already recorded: dedup on presence. But an UNconfirmed key
+-			// (this process's own best-effort add that no journal read has
+-			// returned) is not a convergence witness — it may be a dropped
+-			// Record that never reached the journal. Count it so the stamp
+-			// withholds until a journal read confirms it.
+-			if !confirmed {
+-				unconfirmed++
+-			}
+-			continue
++		present, confirmed := completed.lookup(completedFactKeyFor(event))
++		if !present {
++			scan.missing = append(scan.missing, event)
++		}
++		if !confirmed {
++			scan.converged = false
+ 		}
+-		recorder.Record(event)
+-		completed.add(key)
+-		emitted++
+ 	}
+-	return emitted, unconfirmed, everyStepClosed
++	return scan
+ }
+ 
+-// applyConvergenceStamp writes or clears root's converged stamp from the signals
+-// reconcileRootSteps gathered. Both writes are best-effort: a failed stamp
+-// re-proves and a failed clear re-heals on the next sweep.
+-func applyConvergenceStamp(graphStore beads.GraphStore, root beads.Bead, rowCount, emittedForRoot, unconfirmedForRoot int, everyStepClosed bool) {
 -	stamped := strings.TrimSpace(root.Metadata[beadmeta.CompletionFactsConvergedMetadataKey]) != ""
-+	stamped := rootStamped(root)
- 	// VERIFIED convergence only: this pass emitted NOTHING for the root AND every
- 	// surviving witness was JOURNAL-CONFIRMED (read back by the warm index), not a
- 	// self-added phantom. A key this process merely add()ed for a best-effort
-@@ -1164,8 +1274,7 @@ func applyConvergenceStamp(graphStore beads.GraphStore, root beads.Bead, rowCoun
- 	// forever after. rowCount > 0 keeps a transiently empty step listing (a store
- 	// wedge answering empty-with-nil) from vacuously proving convergence. The stamp
- 	// only ever applies to a closed root.
+-	// VERIFIED convergence only: this pass emitted NOTHING for the root AND every
+-	// surviving witness was JOURNAL-CONFIRMED (read back by the warm index), not a
+-	// self-added phantom. A key this process merely add()ed for a best-effort
+-	// Record that may have been silently dropped is unconfirmed and blocks the
+-	// stamp (unconfirmedForRoot > 0) until a later journal read confirms the fact
+-	// really landed — otherwise a dropped append would stamp a PERMANENT fact loss
+-	// (the review's critical). A pass that emitted stamps nothing either: its
+-	// Record calls are fire-and-forget, so the root converges a sweep later,
+-	// forever after. rowCount > 0 keeps a transiently empty step listing (a store
+-	// wedge answering empty-with-nil) from vacuously proving convergence. The stamp
+-	// only ever applies to a closed root.
 -	converged := emittedForRoot == 0 && unconfirmedForRoot == 0 && everyStepClosed && rowCount > 0 &&
 -		strings.EqualFold(strings.TrimSpace(root.Status), "closed")
-+	converged := rootConverged(root, rowCount, emittedForRoot, unconfirmedForRoot, everyStepClosed)
++// applyConvergenceStamp writes or clears root's converged stamp. Both writes are
++// best-effort: a failed stamp re-proves and a failed clear re-heals on the next
++// sweep.
++func applyConvergenceStamp(graphStore beads.GraphStore, root beads.Bead, converged bool) {
++	stamped := rootStamped(root)
  	switch {
  	case converged && !stamped:
  		_ = graphStore.SetMetadata(root.ID, beadmeta.CompletionFactsConvergedMetadataKey, time.Now().UTC().Format(time.RFC3339))
 diff --git a/internal/executionevent/reconcile_budget_test.go b/internal/executionevent/reconcile_budget_test.go
-index c44b56f758d377aa6cae84e24bc17bd1083b5e47..adbd17530ce07451b9ba3b38b51d8a5e76436cbf 100644
+index c44b56f758d377aa6cae84e24bc17bd1083b5e47..3527c9820334ad4afbabbb15e1bf0f62ed8a4dad 100644
 --- a/internal/executionevent/reconcile_budget_test.go
 +++ b/internal/executionevent/reconcile_budget_test.go
-@@ -87,10 +87,11 @@ func TestReconcileCompletedStoresDecidesStepStatusFromListRows(t *testing.T) {
+@@ -17,6 +17,7 @@ type countingGraphStore struct {
+ 	gets           int
+ 	lists          int
+ 	listByMetadata int
++	listErr        error
+ }
+ 
+ func (s *countingGraphStore) Get(id string) (beads.Bead, error) {
+@@ -26,6 +27,9 @@ func (s *countingGraphStore) Get(id string) (beads.Bead, error) {
+ 
+ func (s *countingGraphStore) List(q beads.ListQuery) ([]beads.Bead, error) {
+ 	s.lists++
++	if s.listErr != nil {
++		return nil, s.listErr
++	}
+ 	return s.Store.List(q)
+ }
+ 
+@@ -87,10 +91,11 @@ func TestReconcileCompletedStoresDecidesStepStatusFromListRows(t *testing.T) {
  	}
  }
  
@@ -571,7 +614,7 @@ index c44b56f758d377aa6cae84e24bc17bd1083b5e47..adbd17530ce07451b9ba3b38b51d8a5e
  	const roots = 3
  	backing := beads.NewMemStore()
  	for r := range roots {
-@@ -99,8 +100,8 @@ func TestReconcileCompletedStoresListsStepsOncePerRoot(t *testing.T) {
+@@ -99,8 +104,8 @@ func TestReconcileCompletedStoresListsStepsOncePerRoot(t *testing.T) {
  	}
  	graph := &countingGraphStore{Store: backing}
  	ReconcileCompletedStores(events.NewFake(), []beads.GraphStore{{Store: graph}}, "execution-reconcile")

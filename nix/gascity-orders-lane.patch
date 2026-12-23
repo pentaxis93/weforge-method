@@ -37,8 +37,8 @@ between beads when the city shuts down, which run() waits for. Neither the
 startup dispatch nor a lane pass runs them.
 ---
  cmd/gc/api_state.go                           |  15 +-
- cmd/gc/city_runtime.go                        | 338 +++++--
- cmd/gc/city_runtime_test.go                   | 200 ++--
+ cmd/gc/city_runtime.go                        | 338 ++++---
+ cmd/gc/city_runtime_test.go                   | 200 +++--
  cmd/gc/class_store.go                         |   7 +-
  cmd/gc/fs_pressure.go                         |  11 +-
  cmd/gc/fs_pressure_test.go                    |  11 +-
@@ -46,14 +46,14 @@ startup dispatch nor a lane pass runs them.
  cmd/gc/nudge_mail_sweep_test.go               |   6 +-
  cmd/gc/order_dispatch.go                      |  21 +-
  cmd/gc/order_dispatch_orders_store_test.go    |   6 +-
- cmd/gc/orders_lane.go                         | 538 +++++++++++
+ cmd/gc/orders_lane.go                         | 535 +++++++++++
  cmd/gc/orders_lane_cadence_test.go            | 178 ++++
  cmd/gc/orders_lane_fs_pressure_test.go        | 135 +++
- cmd/gc/orders_lane_test.go                    | 888 ++++++++++++++++++
+ cmd/gc/orders_lane_test.go                    | 833 ++++++++++++++++++
  cmd/gc/route_recovery_lane_test.go            |  62 ++
  internal/mail/beadmail/beadmail.go            |   8 +-
  .../mail/beadmail/beadmail_sweep_stop_test.go |  30 +
- 17 files changed, 2236 insertions(+), 231 deletions(-)
+ 17 files changed, 2178 insertions(+), 231 deletions(-)
  create mode 100644 cmd/gc/orders_lane.go
  create mode 100644 cmd/gc/orders_lane_cadence_test.go
  create mode 100644 cmd/gc/orders_lane_fs_pressure_test.go
@@ -1278,10 +1278,10 @@ index 21b789943412d59d32447ce1e58263bd71d598c2..8f79e9c1f975445743fdf2e77e02708d
  		t.Fatalf("resolving the watchdog sweep stores: %v", err)
 diff --git a/cmd/gc/orders_lane.go b/cmd/gc/orders_lane.go
 new file mode 100644
-index 0000000000000000000000000000000000000000..7d7de71805c3f696dc5e791c6c3581939598f835
+index 0000000000000000000000000000000000000000..29e0cc76ff7bb0b6b543d7669ba016f15462bbfa
 --- /dev/null
 +++ b/cmd/gc/orders_lane.go
-@@ -0,0 +1,538 @@
+@@ -0,0 +1,535 @@
 +package main
 +
 +import (
@@ -1661,19 +1661,16 @@ index 0000000000000000000000000000000000000000..7d7de71805c3f696dc5e791c6c358193
 +	}
 +}
 +
-+// startHistoryWatchdogs runs the two watchdogs that clear history, order
-+// tracking retention and the nudge-mail sweep, on a goroutine of their own, and
-+// returns a channel closed when it exits. They delete and close one bead at a
-+// time, so a backlog takes minutes, which neither order dispatch nor startup can
-+// wait for. It looks at once and then every patrol interval; each watchdog keeps
-+// its own clock. Once ctx is canceled they stop between beads.
++// startHistoryWatchdogs runs the two watchdogs that clear history on a goroutine
++// of their own, and returns a channel closed when it exits. They delete and close
++// one bead at a time, so a backlog takes minutes, which neither order dispatch
++// nor startup can wait for. Once ctx is canceled they stop between beads.
 +func (cr *CityRuntime) startHistoryWatchdogs(ctx context.Context) <-chan struct{} {
 +	interval := cr.serviceConfigSnapshot().Daemon.PatrolIntervalDuration()
 +	cr.historyStopped = func() bool { return ctx.Err() != nil }
 +	done := make(chan struct{})
-+	// The city's patrol ticker refuses an interval that is not positive, inside
-+	// the city's own recovery. A panic here, on a goroutine of its own, would end
-+	// the supervisor and every city in it.
++	// A ticker panics on an interval that is not positive, and a panic outside
++	// the city's own recovery ends the supervisor and every city in it.
 +	if interval <= 0 {
 +		close(done)
 +		return done
@@ -2147,17 +2144,16 @@ index 0000000000000000000000000000000000000000..c553a34d3e5eeac182ae13a70ac7ff9e
 +}
 diff --git a/cmd/gc/orders_lane_test.go b/cmd/gc/orders_lane_test.go
 new file mode 100644
-index 0000000000000000000000000000000000000000..6a1e941ddc846960bd81060c718569217c32384e
+index 0000000000000000000000000000000000000000..13f4d8531946ea3ef696bc438429529f1eeb1097
 --- /dev/null
 +++ b/cmd/gc/orders_lane_test.go
-@@ -0,0 +1,888 @@
+@@ -0,0 +1,833 @@
 +package main
 +
 +import (
 +	"context"
 +	"fmt"
 +	"io"
-+	"os"
 +	"path/filepath"
 +	"strings"
 +	"sync"
@@ -2219,22 +2215,14 @@ index 0000000000000000000000000000000000000000..6a1e941ddc846960bd81060c71856921
 +	awaitClose(t, runDone, "run() returning after startup gave up (the orders lane must not keep it waiting)")
 +}
 +
-+// The watchdogs that delete history one bead at a time have a goroutine of
-+// their own: it looks as soon as the city starts, without waiting out a patrol
-+// interval, and while it is held neither startup nor a lane pass waits for it.
++// While the first deletion of a history prune is held, the city starts and the
++// lane dispatches. Shutdown ends the prune after the bead in hand.
 +func TestHistoryWatchdogsHoldNeitherStartupNorDispatch(t *testing.T) {
 +	t.Setenv(fsPressureThresholdEnv, "100")
-+	cityPath := t.TempDir()
++	seeded, history, _ := seedRetentionWatchdogCity(t, time.Now(), time.Hour)
++	cityPath := seeded.cityPath
 +	tomlPath := filepath.Join(cityPath, "city.toml")
 +	writeCityRuntimeConfig(t, tomlPath, "fake")
-+	backupDir := filepath.Join(cityPath, ".beads", "backup")
-+	if err := os.MkdirAll(backupDir, 0o755); err != nil {
-+		t.Fatal(err)
-+	}
-+	stateJSON := fmt.Sprintf(`{"timestamp":%q}`, time.Now().Format(time.RFC3339))
-+	if err := os.WriteFile(filepath.Join(backupDir, "backup_state.json"), []byte(stateJSON), 0o644); err != nil {
-+		t.Fatal(err)
-+	}
 +	cfg, err := config.Load(osFS{}, tomlPath)
 +	if err != nil {
 +		t.Fatalf("load config: %v", err)
@@ -2242,9 +2230,7 @@ index 0000000000000000000000000000000000000000..6a1e941ddc846960bd81060c71856921
 +	// Within this test only a wake can start a lane pass.
 +	cfg.Daemon.PatrolInterval = "1h"
 +	sp := runtime.NewFake()
-+	release := make(chan struct{})
-+	var releaseOnce sync.Once
-+	releaseAll := func() { releaseOnce.Do(func() { close(release) }) }
++	started := make(chan struct{})
 +	cr, runtimeErr := newCityRuntime(CityRuntimeParams{
 +		CityPath: cityPath,
 +		CityName: "test-city",
@@ -2252,25 +2238,20 @@ index 0000000000000000000000000000000000000000..6a1e941ddc846960bd81060c71856921
 +		Cfg:      cfg,
 +		SP:       sp,
 +		BuildFn: func(*config.City, runtime.Provider, beads.Store) DesiredStateResult {
-+			<-release
 +			return DesiredStateResult{State: map[string]TemplateParams{}}
 +		},
-+		Dops:   newDrainOps(sp),
-+		Rec:    events.Discard,
-+		Stdout: io.Discard,
-+		Stderr: io.Discard,
++		Dops:      newDrainOps(sp),
++		Rec:       events.Discard,
++		OnStarted: func() { close(started) },
++		Stdout:    io.Discard,
++		Stderr:    io.Discard,
 +	})
 +	if runtimeErr != nil {
 +		t.Fatalf("building the city runtime: %v", runtimeErr)
 +	}
-+	dispatched := make(chan struct{}, 8)
-+	cr.od = &recordingOrderDispatcher{onDispatch: func(context.Context, string, time.Time) {
-+		select {
-+		case dispatched <- struct{}{}:
-+		default:
-+		}
-+	}}
-+	store := &heldHistoryStore{Store: beads.NewMemStore(), entered: make(chan struct{}, 1), release: release}
++	od := &recordingOrderDispatcher{}
++	cr.od = od
++	store := &heldDeleteStore{Store: history, entered: make(chan struct{}, 1), release: make(chan struct{})}
 +	cs := newControllerState(context.Background(), cfg, sp, events.NewFake(), "test-city", cityPath)
 +	cs.cityBeadStore = store
 +	cr.setControllerState(cs)
@@ -2281,63 +2262,24 @@ index 0000000000000000000000000000000000000000..6a1e941ddc846960bd81060c71856921
 +		defer close(runDone)
 +		cr.run(ctx)
 +	}()
-+	t.Cleanup(func() {
-+		releaseAll()
++	stop := sync.OnceFunc(func() {
 +		cancel()
++		close(store.release)
 +		awaitClose(t, runDone, "run() returning after cancellation")
 +	})
++	defer stop()
 +
-+	await := func(ch <-chan struct{}, what string) {
-+		t.Helper()
-+		select {
-+		case <-ch:
-+		case <-time.After(hangBudget):
-+			t.Fatalf("%s did not happen within the hang budget (%s)", what, hangBudget)
-+		}
-+	}
-+	await(dispatched, "the startup dispatch")
-+	await(store.entered, "the retention listing")
-+	cr.ordersLaneOf().wake()
-+	await(dispatched, "a lane dispatch while the retention listing is held")
-+}
-+
-+// heldHistoryStore holds the retention watchdog's listing of closed tracking
-+// beads, the one with no limit, until release is closed.
-+type heldHistoryStore struct {
-+	beads.Store
-+	entered chan struct{}
-+	release chan struct{}
-+}
-+
-+func (s *heldHistoryStore) List(query beads.ListQuery) ([]beads.Bead, error) {
-+	if query.Status == "closed" && query.Label == labelOrderTracking && query.Limit == 0 {
-+		select {
-+		case s.entered <- struct{}{}:
-+		default:
-+		}
-+		<-s.release
-+	}
-+	return s.Store.List(query)
-+}
-+
-+// A prune of a backlog takes minutes. Shutdown ends it after the bead in hand.
-+func TestHistoryWatchdogsStopBetweenBeadsAtShutdown(t *testing.T) {
-+	t.Setenv(fsPressureThresholdEnv, "100")
-+	cr, inner, _ := seedRetentionWatchdogCity(t, time.Now(), time.Hour)
-+	store := &heldDeleteStore{Store: inner, entered: make(chan struct{}, 1), release: make(chan struct{})}
-+	cr.standaloneCityStore = store
-+
-+	ctx, cancel := context.WithCancel(context.Background())
-+	done := cr.startHistoryWatchdogs(ctx)
 +	select {
 +	case <-store.entered:
 +	case <-time.After(hangBudget):
-+		t.Fatalf("no delete within the hang budget (%s)", hangBudget)
++		t.Fatalf("no deletion within the hang budget (%s)", hangBudget)
 +	}
-+	cancel()
-+	close(store.release)
-+	awaitClose(t, done, "the history watchdogs returning after cancellation")
++	awaitClose(t, started, "the city starting while a deletion is held")
++	dispatched := od.calls.Load()
++	cr.ordersLaneOf().wake()
++	waitForCalls(t, od.calls.Load, dispatched+1)
 +
++	stop()
 +	if got := store.deletes.Load(); got != 1 {
 +		t.Fatalf("deletes = %d, want 1: the one in hand when shutdown began", got)
 +	}

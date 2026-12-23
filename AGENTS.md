@@ -24,6 +24,25 @@ is a second pack in this repository, and `nix flake check` runs its tests.
 
 Delivery target and procedure: [docs/delivery.md](docs/delivery.md).
 
+## Branches
+
+Kind: delivery. The canonical home is `rad:z2LuffJQq988nTwt4xePkdaD8kpYE` on
+Radicle, as `seed.weforge.build` serves it. GitHub holds a read-only mirror of
+`main` and the tags, which only the mirror writes.
+
+A change lands by a patch to `main`, once `nix flake check` passes and a model
+of another family than its author's has reviewed it.
+
+Work is saved once it is on `main` there, or in an open patch there that says
+when it lands. A change still in work is on its branch there, owned by an open
+bead of the city's that says what lands it. Push before you end, hand off, or
+restart. A branch that `main` lacks and that no such patch or bead owns is
+stranded, and is discarded only on the Mayor's recorded decision.
+
+Only a tool writes `patches/<id>`: Radicle makes it for a patch's head. There
+are no submodules. weforge-commons ADR 0054
+(`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`) records the rule.
+
 ## Sessions
 
 WeForge's sessions start through the weforge city on Babbie, and a person's

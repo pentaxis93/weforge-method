@@ -1,8 +1,9 @@
 """Hold an account given the factory to what the account contract says.
 
 Run by `account.nix` inside its virtual machine, as the account, in a login
-shell, with the store path of a second build of the factory as its argument. No
-settings file, no integration and no harness login exist.
+shell, with the store paths of a second build of the factory and of the tests'
+stand-in fixture as its arguments. No settings file, no integration and no
+harness login exist.
 """
 
 import json

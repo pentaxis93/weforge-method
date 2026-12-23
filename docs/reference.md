@@ -327,8 +327,10 @@ design whose principles are settled is derived, reviewed and approved
 and its one text: whatever carries a design to its designer is to carry the
 skill's file whole. The liaison's tool `alert`, its button, rings the operator with
 a line of its own, and with an escalation bead's ID delivers that proposal once
-or records that it was put to the operator in conversation; `weforge-channel
-serve` offers it to the liaison alone.
+or records that it was put to the operator in conversation; where the
+proposal's text promises a silence that its incomplete record cannot keep, it
+sends the line alone and records nothing. `weforge-channel serve` offers it to
+the liaison alone.
 
 The liaison cuts the packet a design or a morning formulation starts from
 with `weforge-packet`, run as `gc weforge-method packet`
@@ -599,8 +601,9 @@ Agents, orders and builds in a WeForge city write to the Mayor, never to
 operator, the Mayor sends one escalation: a proposal that says what it intends,
 the options with their trade-offs and why the first is its default. Where the
 city's `weforge.toml` sets `[autonomy] proposal_deadline`, it passes by lazy
-consensus unless the operator objects by its deadline; without that line it
-waits for the operator's answer, and silence passes nothing. The pack
+consensus: the watchdog judges its deadline on a run after it, and holds the
+proposal while an answer of the operator's awaits the Mayor. Without that line
+it waits for the operator's answer, and silence passes nothing. The pack
 supplies the channel that carries it. `weforge-channel serve` is the Mayor's MCP
 server, and offers the tool `escalate` to the Mayor's session alone (the
 liaison's session is offered `alert` instead). `escalate` records the proposal
@@ -702,8 +705,9 @@ migration command:
 - The bridge makes the hubs: each rig's, `<rig>.git`, and the city's own where
   the city's store sets no `sync.remote` and has no origin but the hub made for
   it, as in a city new from the factory's template. That hub is
-  `<city>-city-<hash>.git`, the hash taken of the city's path, so that no rig
-  and no other city of the same name shares it. A city store that sets no
+  `<city>-city-<hash>.git`, the hash taken of the city's path, so that it is
+  not the `<city>.git` that a rig or another city of that name may have. A city
+  store that sets no
   `sync.remote` and has any other origin fails its scope, and the bridge leaves
   the origin as it is. A hub the city has declared is never made again.
 - Keep every scope on Gas City's default proxied transport. The bridge

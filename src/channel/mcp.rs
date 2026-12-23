@@ -34,6 +34,7 @@ const ALERT: &str = "alert";
 
 const ALERT_DESCRIPTION: &str = "Push the button: send the operator's phone a line of your own, and optionally a proposal's rendering with it. \
 With bead (an open escalation bead's ID), the proposal is delivered with your line above it and recorded as delivered by you, once: a proposal already delivered sends nothing and says when and by whom. \
+Where the proposal's text promises a silence that its incomplete record cannot keep, only your line is sent, nothing is recorded and the answer says so. \
 With bead and in_conversation, you record that you put the proposal to the operator in the conversation, and nothing is sent. \
 Without bead, only your line is sent, for something worth the operator's attention that is no proposal. \
 The line is one to six lines: what is asked and why it needs the operator.";

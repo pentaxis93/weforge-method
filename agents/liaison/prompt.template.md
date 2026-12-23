@@ -321,7 +321,9 @@ written. Your tool `alert` is the button that reaches the operator. Its input is
 `line` (one to six lines: what is asked and why it needs the operator), `bead` (the
 proposal's bead, optional) and `in_conversation` (only with `bead`). Called with
 the bead, it sends the proposal with your line above it and records that you
-delivered it; with `in_conversation` it records that you put the proposal to the
+delivered it, or says that it sent your line alone and recorded nothing, where
+the proposal's record is too incomplete to keep the silence its text promises;
+with `in_conversation` it records that you put the proposal to the
 operator in this conversation and sends nothing. A proposal already delivered
 answers that it was, and sends nothing, since its delivery is a record on its
 bead, read before any delivery, so that none is made twice. Called without `bead`

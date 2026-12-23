@@ -1,7 +1,8 @@
 # Record what a bead waits for
 
 One run takes one form: `--proposal` with `--head`, for a proposal its owner
-has to answer; or `--for` or `--for-none`, for [other beads](#what-a-bead-waits-for).
+has to answer; `--for` or `--for-none`, for [other beads](#what-a-bead-waits-for);
+or `--on` or `--off`, for [a hand's wait](#a-hands-wait).
 
 ## A proposal that waits for its owner
 
@@ -118,3 +119,25 @@ old record, and the same command run again finishes it.
 `gc weforge-method derive`, from a plan's **Waits on:** line; the Mayor, for a
 part whose plan does not say; and a hand that sets its bead aside for another
 bead.
+
+## A hand's wait
+
+```sh
+gc weforge-method wait <bead> --on <owner|liaison> [--city <path>]
+gc weforge-method wait <bead> --off [--city <path>]
+```
+
+The key `weforge.wait.on` says that the hand holding the bead waits on its
+`owner` or on the `liaison`, with no proposal or other bead to name. The sweep
+reads such a bead as waiting and not failed: the hand is neither quiet nor gone,
+whether or not it has a session. A hand that waits on its owner and has no
+session is named in the report the sweep makes after a start of the city.
+
+`--on` writes the key and `--off` removes it. Neither changes another key or the
+bead's status, and running either again writes nothing. The hand sets the bead
+`blocked` itself, and sets it back when the wait ends.
+
+`--on` and `--off` refuse each other and every other form, and write nothing.
+On standard output, one line each: `recorded: weforge.wait.on`,
+`removed: weforge.wait.on`, or `level: <bead>`. Exit status is as for a
+proposal.

@@ -16,12 +16,17 @@
 //! A value that does not fit is an error to [`waits_for`], since a reader
 //! must not take a malformed order for no order.
 //!
-//! `--for` and `--for-none` write it, and refuse, before any write, a bead
-//! that no scope holds and an order that closes a circle. For a close within
-//! the bead's own scope they add the store's blocking edge as well, and they
-//! never remove one, since nothing shows who made it. The edges are written
-//! first and the key last, so that a run cut short leaves the old key and the
-//! same command ends in the same place. Their lines: `linked: <bead>`,
+//! `weforge.wait.on` says that the hand holding a bead waits on its `owner` or
+//! on the `liaison`, with no proposal to name. `--on` writes it, `--off` removes
+//! it, and neither touches another key or the bead's status. Their lines:
+//! `recorded: weforge.wait.on`, `removed: weforge.wait.on`, and `level: <bead>`.
+//!
+//! `--for` and `--for-none` write `weforge.wait.for`, and refuse, before any
+//! write, a bead that no scope holds and an order that closes a circle. For a
+//! close within the bead's own scope they add the store's blocking edge as
+//! well, and they never remove one, since nothing shows who made it. The edges
+//! are written first and the key last, so that a run cut short leaves the old
+//! key and the same command ends in the same place. Their lines: `linked: <bead>`,
 //! `still linked: <bead>`, `recorded: weforge.wait.for`, and `level: <bead>`.
 //!
 //! `record` writes the proposal, the repository and the time where the bead
@@ -60,9 +65,35 @@ pub const MERGED: &str = "weforge.wait.merged";
 pub const REPORTED: &str = "weforge.wait.reported";
 pub const UNANSWERED: &str = "weforge.wait.unanswered";
 pub const FOR: &str = "weforge.wait.for";
+pub const ON: &str = "weforge.wait.on";
 
 /// The key a close writes on a bead whose work it merged.
 const MERGED_COMMIT: &str = "weforge.close.merged_commit";
+
+/// Whom the hand that holds a bead waits on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum On {
+    Owner,
+    Liaison,
+}
+
+impl On {
+    /// `owner` or `liaison`.
+    pub fn parse(text: &str) -> Result<On, String> {
+        match text {
+            "owner" => Ok(On::Owner),
+            "liaison" => Ok(On::Liaison),
+            _ => Err(format!("{text:?} is not owner or liaison")),
+        }
+    }
+
+    fn word(self) -> &'static str {
+        match self {
+            On::Owner => "owner",
+            On::Liaison => "liaison",
+        }
+    }
+}
 
 /// What of another bead ends a wait.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -191,6 +222,7 @@ pub struct Record {
     pub reported: Vec<String>,
     pub unanswered: Option<String>,
     pub waits_for: Option<Vec<Entry>>,
+    pub on: Option<On>,
 }
 
 impl Record {
@@ -222,7 +254,15 @@ impl Record {
             reported: take(REPORTED, cases).members(),
             unanswered: take(UNANSWERED, reason).text(),
             waits_for: None,
+            on: take(ON, on).text().and_then(|value| On::parse(&value).ok()),
         };
+        // `meta` passes over a value that is empty or not text, and a hand's
+        // wait is reported for any value it does not read.
+        if bead["metadata"].get(ON).is_some() && meta(bead, ON).is_none() {
+            problems.push(format!(
+                "{ON} is read as absent: it is not owner or liaison"
+            ));
+        }
         match waits_for(bead) {
             Ok(order) => record.waits_for = order,
             Err(why) => problems.push(format!("{FOR} is read as absent: {why}")),
@@ -304,6 +344,10 @@ fn line(value: &str) -> Result<Parsed, String> {
         return Err("it is not one line of text".into());
     }
     Ok(Parsed::Text(value.to_string()))
+}
+
+fn on(value: &str) -> Result<Parsed, String> {
+    On::parse(value).map(|_| Parsed::Text(value.to_string()))
 }
 
 fn absolute_path(value: &str) -> Result<Parsed, String> {
@@ -461,6 +505,14 @@ pub struct OrderArgs {
     pub bead: String,
     /// The `--for` values as given; none of them is `--for-none`.
     pub waits: Vec<String>,
+    pub city: Option<PathBuf>,
+}
+
+/// What `--on` and `--off` were asked for.
+pub struct OnArgs {
+    pub bead: String,
+    /// Whom the hand waits on; `None` is `--off`.
+    pub on: Option<On>,
     pub city: Option<PathBuf>,
 }
 
@@ -779,6 +831,11 @@ pub fn run_order(args: OrderArgs, env: &Env) -> i32 {
     status(order(&args, env))
 }
 
+/// Write or remove whom the hand waits on; the status is its exit code.
+pub fn run_on(args: OnArgs, env: &Env) -> i32 {
+    status(mark(&args, env))
+}
+
 fn status(run: Result<(), Stop>) -> i32 {
     match run {
         Ok(()) => 0,
@@ -819,18 +876,7 @@ fn record(args: &Args, env: &Env) -> Result<(), Stop> {
     };
     let since = crate::clock::now(env).map_err(|error| Stop::Failed(error.to_string()))?;
 
-    let shown = gc(
-        env,
-        &here,
-        args.city.as_deref(),
-        &argv!["bd", "show", &args.bead, "--json"],
-    )?;
-    let bead = match serde_json::from_str::<Value>(&shown) {
-        Ok(Value::Array(mut beads)) if !beads.is_empty() => beads.remove(0),
-        Ok(bead @ Value::Object(_)) => bead,
-        Ok(_) => return Err(Stop::Refused(format!("no bead {}", args.bead))),
-        Err(error) => return Err(Stop::Failed(format!("gc bd show {}: {error}", args.bead))),
-    };
+    let bead = shown_bead(env, &here, args.city.as_deref(), &args.bead)?;
     let writes = Record::read(&bead).writes(&args.proposal, &repository, &since, &args.head)?;
     if writes.is_empty() {
         say(&format!("level: {}", args.bead));
@@ -845,6 +891,44 @@ fn record(args: &Args, env: &Env) -> Result<(), Stop> {
     for (key, _) in &writes {
         say(&format!("recorded: {key}"));
     }
+    Ok(())
+}
+
+/// The bead as `gc bd show` gives it; one the store does not hold is refused.
+fn shown_bead(env: &Env, here: &Path, city: Option<&Path>, id: &str) -> Result<Value, Stop> {
+    let shown = gc(env, here, city, &argv!["bd", "show", id, "--json"])?;
+    match serde_json::from_str::<Value>(&shown) {
+        Ok(Value::Array(mut beads)) if !beads.is_empty() => Ok(beads.remove(0)),
+        Ok(bead @ Value::Object(_)) => Ok(bead),
+        Ok(_) => Err(Stop::Refused(format!("no bead {id}"))),
+        Err(error) => Err(Stop::Failed(format!("gc bd show {id}: {error}"))),
+    }
+}
+
+fn mark(args: &OnArgs, env: &Env) -> Result<(), Stop> {
+    if args.bead.trim().is_empty() {
+        return Err(Stop::Refused("the bead is blank".into()));
+    }
+    let here = std::env::current_dir()
+        .map_err(|error| Stop::Failed(format!("the working directory: {error}")))?;
+    let bead = shown_bead(env, &here, args.city.as_deref(), &args.bead)?;
+    let record = Record::read(&bead);
+    let update = match args.on {
+        Some(on) => (record.on != Some(on)).then(|| {
+            let set = [(ON, on.word().to_string())];
+            (update_args(&args.bead, &set, &[]), "recorded")
+        }),
+        // A value that reads as absent is still a key to remove.
+        None => bead["metadata"]
+            .get(ON)
+            .map(|_| (update_args(&args.bead, &[], &[ON]), "removed")),
+    };
+    let Some((update, done)) = update else {
+        say(&format!("level: {}", args.bead));
+        return Ok(());
+    };
+    gc(env, &here, args.city.as_deref(), &update)?;
+    say(&format!("{done}: {ON}"));
     Ok(())
 }
 
@@ -1269,6 +1353,25 @@ mod tests {
             problems.iter().any(|p| p.starts_with(HEADS)),
             "{problems:?}"
         );
+    }
+
+    #[test]
+    fn a_hand_s_wait_reads_as_owner_or_liaison() {
+        let on = |value: Value| Record::parse(&json!({"metadata": {ON: value}}));
+        assert_eq!(on(json!("owner")).0.on, Some(On::Owner));
+        assert_eq!(on(json!("liaison")).0.on, Some(On::Liaison));
+        for value in [
+            json!(""),
+            json!("Owner"),
+            json!("owner liaison"),
+            json!("mayor"),
+            json!(1),
+        ] {
+            let (record, problems) = on(value.clone());
+            assert_eq!(record.on, None, "{value}");
+            assert_eq!(problems.len(), 1, "{value}: {problems:?}");
+            assert!(problems[0].starts_with(ON), "{problems:?}");
+        }
     }
 
     #[test]

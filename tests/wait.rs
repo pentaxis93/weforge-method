@@ -790,3 +790,100 @@ fn a_mix_of_the_forms_is_refused() {
     }
     assert_eq!(f.calls(), []);
 }
+
+const ON: &str = "weforge.wait.on";
+
+#[test]
+fn a_hand_s_wait_writes_only_its_key() {
+    for on in ["owner", "liaison"] {
+        let mut f = Fixture::new();
+        f.show(json!({"weforge.park.count": "1"}));
+        let set = format!("{ON}={on}");
+        f.gc(&["bd", "update", BEAD, "--set-metadata", &set], "", 0);
+
+        let output = f.run(&[BEAD, "--on", on]);
+
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        assert_eq!(stdout(&output), [format!("recorded: {ON}")]);
+        assert_eq!(
+            f.calls(),
+            [
+                call("gc", &["bd", "show", BEAD, "--json"]),
+                call("gc", &["bd", "update", BEAD, "--set-metadata", &set]),
+            ]
+        );
+    }
+}
+
+#[test]
+fn a_hand_s_wait_ends_by_removing_only_its_key() {
+    let mut f = Fixture::new();
+    f.show(json!({ON: "owner", "weforge.park.count": "1"}));
+    f.gc(&["bd", "update", BEAD, "--unset-metadata", ON], "", 0);
+
+    let output = f.run(&[BEAD, "--off"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(stdout(&output), [format!("removed: {ON}")]);
+    assert_eq!(
+        f.calls(),
+        [
+            call("gc", &["bd", "show", BEAD, "--json"]),
+            call("gc", &["bd", "update", BEAD, "--unset-metadata", ON]),
+        ]
+    );
+}
+
+#[test]
+fn a_hand_s_wait_said_again_writes_nothing() {
+    for (metadata, args) in [
+        (json!({ON: "owner"}), vec![BEAD, "--on", "owner"]),
+        (json!({}), vec![BEAD, "--off"]),
+    ] {
+        let mut f = Fixture::new();
+        f.show(metadata);
+
+        let output = f.run(&args);
+
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        assert_eq!(stdout(&output), [format!("level: {BEAD}")]);
+        assert_eq!(f.calls(), [call("gc", &["bd", "show", BEAD, "--json"])]);
+    }
+}
+
+#[test]
+fn an_ill_formed_wait_reads_as_absent_and_is_reported_once() {
+    let mut f = Fixture::new();
+    f.show(json!({ON: "somebody"}));
+    let set = format!("{ON}=owner");
+    f.gc(&["bd", "update", BEAD, "--set-metadata", &set], "", 0);
+
+    let output = f.run(&[BEAD, "--on", "owner"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(stdout(&output), [format!("recorded: {ON}")]);
+    let errors = stderr(&output);
+    assert_eq!(errors.lines().count(), 1, "{errors}");
+    assert!(errors.contains(ON), "{errors}");
+}
+
+#[test]
+fn a_hand_s_wait_refuses_every_other_form_before_any_call() {
+    for args in [
+        vec![BEAD, "--on", "owner", "--off"],
+        vec![BEAD, "--on", "owner", "--proposal", PROPOSAL],
+        vec![BEAD, "--on", "owner", "--head", HEAD],
+        vec![BEAD, "--off", "--proposal", PROPOSAL, "--head", HEAD],
+        vec![BEAD, "--off", "--head", HEAD],
+        vec![BEAD, "--on", "owner", "--for-none"],
+        vec![BEAD, "--off", "--repo", "/repository"],
+        vec![BEAD, "--on", "mayor"],
+    ] {
+        let f = Fixture::new();
+
+        let output = f.run(&args);
+
+        assert_eq!(output.status.code(), Some(2), "{args:?}");
+        assert!(f.calls().is_empty(), "{args:?}: {:?}", f.calls());
+    }
+}

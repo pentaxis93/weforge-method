@@ -163,6 +163,12 @@
           GASCITY_SRC = gascity.gc.src;
         });
         inherit lint;
+        # The machine module's declaration of a city, without a machine.
+        module-eval = pkgs.callPackage ./nix/checks/module-eval.nix {
+          inherit system;
+          inherit (nixpkgs.lib) nixosSystem;
+          module = self.nixosModules.default;
+        };
         python-bound = pkgs.runCommand "weforge-python-bound" { } ''
           packs=${self.packages.${system}.packs}
           ${tools.python}/bin/python3 - "$packs" <<'PY'

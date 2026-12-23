@@ -1,5 +1,7 @@
-# The machine module: a named account is given the factory, as the account
-# contract lists it, and nothing else. `factory` is the definition's package.
+# The machine module. An account the machine already has is given the factory,
+# as the account contract lists it; or the machine's one city is declared, and
+# the module makes its account, gives it the factory the same way, and names it
+# in the settings the contract lists. `factory` is the definition's package.
 { factory }:
 {
   config,
@@ -8,7 +10,9 @@
   ...
 }:
 let
-  accounts = config.weforge.factory.accounts;
+  inherit (config.weforge.factory) accounts city;
+  # Every account given the factory, by either option.
+  given = accounts ++ lib.optional (city != null) city.name;
   package = factory pkgs.stdenv.hostPlatform.system;
 
   # Run as the account. It applies what is absent and changes nothing that is
@@ -41,6 +45,83 @@ let
       ${config.systemd.package}/bin/systemctl --user start --no-block weforge-factory.service
     fi
   '';
+
+  # The city's own settings, each an act run as its account at every activation.
+  # Each asks for a value by its key and writes it only where the account has
+  # none, so that a rebuild never replaces what the account changed. They run in
+  # an empty directory: dolt reads any store below the one it is run in.
+  settings = {
+    port = pkgs.writeShellScript "weforge-city-port" ''
+      exec ${pkgs.python3}/bin/python3 -I ${./city-port.py} ${toString city.port}
+    '';
+    # git is asked what it would use, through the account's other files and its
+    # includes, and not one file, so that what is written overrides nothing.
+    git = pkgs.writeShellScript "weforge-city-git-identity" ''
+      set -eu
+      export GIT_CONFIG_NOSYSTEM=1
+      cd ${pkgs.emptyDirectory}
+      keep() {
+        status=0
+        ${package}/bin/git config --get "$1" >/dev/null || status=$?
+        case $status in
+        0) ;;
+        1) ${package}/bin/git config --file "$HOME/.gitconfig" --add "$1" "$2" ;;
+        *)
+          echo "weforge-factory: git cannot read the account's settings, so $1 was not set; mend the file it names and rebuild." >&2
+          exit 1
+          ;;
+        esac
+      }
+      keep user.name ${lib.escapeShellArg city.git.name}
+      keep user.email ${lib.escapeShellArg city.git.email}
+    '';
+    # dolt answers the same for a key that is absent and a file it cannot read,
+    # and adds nothing to such a file.
+    dolt = pkgs.writeShellScript "weforge-city-dolt-identity" ''
+      set -eu
+      export DOLT_DISABLE_EVENT_FLUSH=1
+      cd ${pkgs.emptyDirectory}
+      keep() {
+        if ! ${package}/bin/dolt config --global --get "$1" >/dev/null 2>&1; then
+          if ! ${package}/bin/dolt config --global --add "$1" "$2" >/dev/null; then
+            echo "weforge-factory: dolt could not set $1; mend what it names above and rebuild." >&2
+            exit 1
+          fi
+        fi
+      }
+      keep user.name ${lib.escapeShellArg city.dolt.name}
+      keep user.email ${lib.escapeShellArg city.dolt.email}
+    '';
+  };
+
+  # An act as the city's account, with nothing of the administrator's: no
+  # environment, no terminal to read or type into, and an end after a minute,
+  # since the account may have put anything where a file is expected.
+  asCity =
+    act:
+    let
+      account = lib.escapeShellArg city.name;
+    in
+    ''
+      (
+        set -o pipefail
+        ${pkgs.util-linux}/bin/setsid --wait ${pkgs.coreutils}/bin/timeout --kill-after=5 60 \
+          ${pkgs.util-linux}/bin/setpriv --reuid=${account} --regid=${account} --init-groups --no-new-privs \
+          ${pkgs.coreutils}/bin/env -i HOME=${lib.escapeShellArg config.users.users.${city.name}.home} \
+          ${act} </dev/null 2>&1 | ${pkgs.coreutils}/bin/cat
+      )
+    '';
+
+  identity = whose: {
+    name = lib.mkOption {
+      type = lib.types.str;
+      description = "The name in ${whose} identity.";
+    };
+    email = lib.mkOption {
+      type = lib.types.str;
+      description = "The address in ${whose} identity.";
+    };
+  };
 in
 {
   # So that two modules of one machine may each import this one.
@@ -61,53 +142,118 @@ in
     '';
   };
 
-  config = lib.mkIf (accounts != [ ]) {
-    warnings = lib.optional (lib.length accounts > 1) ''
-      weforge.factory.accounts names ${toString (lib.length accounts)} accounts. Give each but one a port of
-      its own in its ~/.gc/supervisor.toml: a second supervisor on 8372 ends and
-      is not restarted.
-    '';
-
-    users.users = lib.genAttrs accounts (_: {
-      linger = true;
-    });
-
-    # A service and not an activation script: setting a profile asks the Nix
-    # daemon, which is not yet up when activation runs at boot. It runs before
-    # NixOS turns lingering on, which starts the account's manager.
-    systemd.services = lib.listToAttrs (
-      map (account: {
-        name = "weforge-factory-install-${account}";
-        value = {
-          description = "Give ${account} the WeForge factory";
-          wantedBy = [ "multi-user.target" ];
-          requires = [ "nix-daemon.socket" ];
-          after = [
-            "nix-daemon.socket"
-            "remote-fs.target"
-          ];
-          before = [ "linger-users.service" ];
-          path = [ pkgs.coreutils ];
-          serviceConfig = {
-            Type = "oneshot";
-            RemainAfterExit = true;
-            User = account;
-            ExecStart = install;
+  options.weforge.factory.city = lib.mkOption {
+    type = lib.types.nullOr (
+      lib.types.submodule {
+        options = {
+          name = lib.mkOption {
+            type = lib.types.str;
+            example = "alpha";
+            description = "The city's account, which the module declares.";
           };
+          port = lib.mkOption {
+            type = lib.types.port;
+            default = 8372;
+            description = "The port of the city's supervisor.";
+          };
+          git = identity "the city's git";
+          dolt = identity "the city's Dolt";
         };
-      }) accounts
+      }
     );
-
-    # Ahead of the machine's, so that the account's `gc` is the factory's: a
-    # gc of the system would write a unit of its own. The factory's bin holds
-    # nothing that NixOS wraps setuid. The path is the profile's, which an
-    # upgrade moves.
-    environment.extraInit = ''
-      case "''${USER-}" in
-      ${lib.concatMapStringsSep " | " lib.escapeShellArg accounts})
-        export PATH="$HOME/.local/state/nix/profiles/weforge-factory/bin:$PATH"
-        ;;
-      esac
+    default = null;
+    description = ''
+      The machine's one city. The module declares its account, a system account
+      with its home at /var/lib/weforge-factory/<name>, closed to others, no
+      password, no other group and lingering on, and gives it the factory as
+      `accounts` does. In the account it names the supervisor's port in
+      ~/.gc/supervisor.toml and sets the git and Dolt identities, each only
+      where the account has none, so that a rebuild leaves what the account
+      changed. A machine runs one city, so `accounts` is then empty.
     '';
   };
+
+  config = lib.mkMerge [
+    (lib.mkIf (given != [ ]) {
+      warnings = lib.optional (lib.length accounts > 1) ''
+        weforge.factory.accounts names ${toString (lib.length accounts)} accounts. Give each but one a port of
+        its own in its ~/.gc/supervisor.toml: a second supervisor on 8372 ends and
+        is not restarted.
+      '';
+
+      users.users = lib.genAttrs given (_: {
+        linger = true;
+      });
+
+      # A service and not an activation script: setting a profile asks the Nix
+      # daemon, which is not yet up when activation runs at boot. It runs before
+      # NixOS turns lingering on, which starts the account's manager.
+      systemd.services = lib.listToAttrs (
+        map (account: {
+          name = "weforge-factory-install-${account}";
+          value = {
+            description = "Give ${account} the WeForge factory";
+            wantedBy = [ "multi-user.target" ];
+            requires = [ "nix-daemon.socket" ];
+            after = [
+              "nix-daemon.socket"
+              "remote-fs.target"
+            ];
+            before = [ "linger-users.service" ];
+            path = [ pkgs.coreutils ];
+            serviceConfig = {
+              Type = "oneshot";
+              RemainAfterExit = true;
+              User = account;
+              ExecStart = install;
+            };
+          };
+        }) given
+      );
+
+      # Ahead of the machine's, so that the account's `gc` is the factory's: a
+      # gc of the system would write a unit of its own. The factory's bin holds
+      # nothing that NixOS wraps setuid. The path is the profile's, which an
+      # upgrade moves.
+      environment.extraInit = ''
+        case "''${USER-}" in
+        ${lib.concatMapStringsSep " | " lib.escapeShellArg given})
+          export PATH="$HOME/.local/state/nix/profiles/weforge-factory/bin:$PATH"
+          ;;
+        esac
+      '';
+    })
+
+    (lib.mkIf (city != null) {
+      assertions = [
+        {
+          assertion = accounts == [ ];
+          message = "weforge.factory.city and weforge.factory.accounts are both set, and a machine runs one city (weforge-commons ADR 0045), as an account given the factory does: leave weforge.factory.accounts empty.";
+        }
+        {
+          assertion = !(config.services.userborn.enable || config.systemd.sysusers.enable);
+          message = "weforge.factory.city writes the city's settings during activation, and this machine makes its accounts only afterwards, with userborn or systemd-sysusers: leave both off on a city's machine.";
+        }
+      ];
+
+      users.groups.${city.name} = { };
+      users.users.${city.name} = {
+        isSystemUser = true;
+        group = city.name;
+        home = "/var/lib/weforge-factory/${city.name}";
+        createHome = true;
+        homeMode = "0700";
+        shell = "${pkgs.bashInteractive}/bin/bash";
+        hashedPassword = "!";
+      };
+
+      # Activation, and on nothing but the accounts: at boot and on a switch,
+      # every file is there before the account's manager starts the supervisor,
+      # which reads its port from one of them.
+      system.activationScripts = lib.mapAttrs' (
+        key: act: lib.nameValuePair "weforge-city-${key}" (lib.stringAfter [ "users" ] (asCity act))
+      ) settings;
+      system.build.weforgeCitySettings = settings;
+    })
+  ];
 }

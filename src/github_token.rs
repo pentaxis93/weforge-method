@@ -195,6 +195,14 @@ pub fn withdraw(token_file: &Path) -> Result<(), String> {
     }
 }
 
+/// `why`, after the sessions' token has been taken away.
+pub fn withdrawn(token_file: &Path, why: String) -> String {
+    match withdraw(token_file) {
+        Ok(()) => why,
+        Err(kept) => format!("{why}; and {kept}"),
+    }
+}
+
 /// The variable by which the minter's own account would take a place from its
 /// environment, where one is set. An account that cannot be told may be it.
 pub fn place_named(

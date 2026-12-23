@@ -3,7 +3,7 @@
 //! `openssl`. No test reaches GitHub.
 mod support;
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::fs;
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -987,6 +987,57 @@ fn with_a_sender_whose_directory_is_the_sessions_own_nothing_is_minted() {
     assert!(github.file(&places.token_file).is_none());
 }
 
+/// Run the program at a terminal with `env`: its exit status and what it said.
+fn at_terminal(env: &HashMap<String, String>) -> (Option<i32>, String) {
+    let (master, slave) = terminal();
+    let stdio = || Stdio::from(slave.try_clone().unwrap());
+    let mut child = Command::new(env!("CARGO_BIN_EXE_weforge-github-register"))
+        .arg("Octo")
+        .env_clear()
+        .envs(env)
+        .stdin(stdio())
+        .stdout(stdio())
+        .stderr(stdio())
+        .spawn()
+        .expect("the registration ran");
+    drop(slave);
+    let mut said = Vec::new();
+    let mut reading = master.try_clone().unwrap();
+    let reader = thread::spawn(move || {
+        let mut chunk = [0; 1024];
+        while let Ok(n) = reading.read(&mut chunk) {
+            if n == 0 {
+                break;
+            }
+            said.extend_from_slice(&chunk[..n]);
+        }
+        String::from_utf8_lossy(&said).into_owned()
+    });
+    let status = child.wait().unwrap();
+    (status.code(), reader.join().unwrap())
+}
+
+/// A declaration that cannot be read may name a sender, so the sessions are
+/// left no token that may write, and the run fails.
+#[test]
+fn the_program_takes_the_sessions_token_away_where_the_declaration_cannot_be_read() {
+    let h = Harness::new();
+    let root = h.root.path().canonicalize().unwrap();
+    let home = root.join("minter");
+    fs::create_dir_all(home.join("run")).unwrap();
+    fs::write(home.join("run/token"), token_lines(TOKEN)).unwrap();
+    let declared = root.join("github-send");
+    fs::write(&declared, "not an absolute path\n").unwrap();
+    let mut env = h.env();
+    env.insert("WEFORGE_GITHUB_HOME".into(), home.display().to_string());
+    env.insert("WEFORGE_GITHUB_SEND".into(), declared.display().to_string());
+    let (status, said) = at_terminal(&env);
+    assert_eq!(status, Some(1), "{said}");
+    assert!(said.contains("github-send"), "{said}");
+    assert!(!home.join("run/token").exists(), "{said}");
+    assert!(!said.contains(TOKEN), "{said}");
+}
+
 /// The program reads the sender's directory from the file the variable names,
 /// as the minter does.
 #[test]
@@ -1063,33 +1114,8 @@ fn the_program_leaves_two_tokens_where_the_machine_has_a_sender() {
     env.insert("STUB_TOKEN".into(), READ_TOKEN.into());
     env.insert("WEFORGE_GITHUB_HOME".into(), home.display().to_string());
     env.insert("WEFORGE_GITHUB_SEND".into(), sender.display().to_string());
-    let (master, slave) = terminal();
-    let stdio = || Stdio::from(slave.try_clone().unwrap());
-    let mut child = Command::new(env!("CARGO_BIN_EXE_weforge-github-register"))
-        .arg("Octo")
-        .env_clear()
-        .envs(&env)
-        .stdin(stdio())
-        .stdout(stdio())
-        .stderr(stdio())
-        .spawn()
-        .expect("the registration ran");
-    drop(slave);
-    let mut said = Vec::new();
-    let mut reading = master.try_clone().unwrap();
-    let reader = thread::spawn(move || {
-        let mut chunk = [0; 1024];
-        while let Ok(n) = reading.read(&mut chunk) {
-            if n == 0 {
-                break;
-            }
-            said.extend_from_slice(&chunk[..n]);
-        }
-        String::from_utf8_lossy(&said).into_owned()
-    });
-    let status = child.wait().unwrap();
-    let said = reader.join().unwrap();
-    assert_eq!(status.code(), Some(0), "{said}");
+    let (status, said) = at_terminal(&env);
+    assert_eq!(status, Some(0), "{said}");
     assert_eq!(
         fs::read_to_string(home.join("run/token")).unwrap(),
         token_lines(READ_TOKEN)

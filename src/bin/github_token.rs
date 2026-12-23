@@ -15,7 +15,7 @@ use weforge_method::github_settings::{Settings, VARIABLE};
 use weforge_method::github_token::{
     CURL_ARGS, PERMISSIONS, READ_PERMISSIONS, Token, WIDER, apart, child_env, curl_config,
     curl_reply, jwt, leave_mark, mark, marked, mint_body, minter_home, refuse_named_places,
-    send_dir, send_token_file, sender_gone, token_of, withdraw, within, write_token,
+    send_dir, send_token_file, sender_gone, token_of, withdraw, withdrawn, within, write_token,
 };
 use weforge_method::process;
 
@@ -94,14 +94,6 @@ impl Asking {
         }
         write_token(file, &token)?;
         Ok(token.expires_at)
-    }
-}
-
-/// `why`, after the sessions' token has been taken away.
-fn withdrawn(token_file: &Path, why: String) -> String {
-    match withdraw(token_file) {
-        Ok(()) => why,
-        Err(kept) => format!("{why}; and {kept}"),
     }
 }
 

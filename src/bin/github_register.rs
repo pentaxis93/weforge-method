@@ -17,7 +17,7 @@ use weforge_method::clock::Utc;
 use weforge_method::github_register::{self, Args, Auth, Call, Places, Reply, World};
 use weforge_method::github_token::{
     CURL_ARGS, HOME_VARIABLE, child_env, curl_config, curl_reply, jwt, minter_home,
-    refuse_named_places, send_dir,
+    refuse_named_places, send_dir, withdrawn,
 };
 use weforge_method::process;
 
@@ -385,8 +385,13 @@ fn main() -> ExitCode {
     let mut places = Places::new(&home, token_file);
     places.send = match send_dir() {
         Ok(send) => send,
+        // It may name a sender, so the sessions are left no token that may
+        // write.
         Err(error) => {
-            eprintln!("weforge-github-register: {error}");
+            eprintln!(
+                "weforge-github-register: {}",
+                withdrawn(&places.token_file, error)
+            );
             return ExitCode::from(1);
         }
     };

@@ -788,7 +788,7 @@ follows. Both use the migration command:
 
 | Package | Contents |
 |---|---|
-| [WeForge skills](../skills/README.md) | `weforge-method.loop`, `weforge-method.ship`, `weforge-method.reshape`, `weforge-method.radicle`, `weforge-method.documentation`, `weforge-method.notebook`, `weforge-method.items`, `weforge-method.leave-note`, `weforge-method.fresh-start`, `weforge-method.handover`, `weforge-method.harnesses`, `weforge-method.derivation`, `weforge-method.packet` |
+| [WeForge skills](../skills/README.md) | `weforge-method.loop`, `weforge-method.ship`, `weforge-method.reshape`, `weforge-method.radicle`, `weforge-method.documentation`, `weforge-method.notebook`, `weforge-method.items`, `weforge-method.leave-note`, `weforge-method.fresh-start`, `weforge-method.handover`, `weforge-method.harnesses`, `weforge-method.derivation`, `weforge-method.packet`, `weforge-method.design-desk` |
 | [Superpowers integration](../methodologies/superpowers/README.md) | The pack `weforge-superpowers`: the continuation formula `superpowers-build-from-convoy` and the check-path shadow, each staged as a contribution to upstream, the task review's context-path shadow, the root-record shadow of three prompts that must write the workflow root, and the worker-role shadow that lets a step write the beads its contract names |
 
 ## Install

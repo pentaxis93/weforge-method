@@ -1195,3 +1195,36 @@ fn every_merge_a_skill_gives_names_the_head_it_tested() {
         assert!(merges > 0, "{name} merges through the forge program");
     }
 }
+
+#[test]
+fn the_design_desk_skill_is_present_under_its_name() {
+    let text = squashed(&skill("design-desk"));
+    assert!(
+        text.starts_with("--- name: design-desk "),
+        "the front matter must name design-desk"
+    );
+    for pointer in [
+        "weforge-method.derivation",
+        "weforge-method.packet",
+        "weforge-method.harnesses",
+        "gc weforge-method wait",
+        "--on owner",
+        "--on liaison",
+        "--status blocked",
+        "--status in_progress",
+        "--notify",
+        "GC_SESSION_ID",
+        "returned-spec-raw.txt",
+        "--allow-private",
+        "Design session record",
+    ] {
+        assert!(text.contains(pointer), "design-desk must name {pointer}");
+    }
+    for model in ["claude-", "gpt-", "gemini-"] {
+        assert!(!text.contains(model), "design-desk must name no model ID");
+    }
+    assert!(
+        squashed(&skill("harnesses")).contains("claude.md"),
+        "harnesses must name claude.md"
+    );
+}

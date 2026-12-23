@@ -163,6 +163,59 @@ fn the_starter_drops_the_old_store_variables() {
     }
 }
 
+/// Where a Nix for every account keeps its tools: NixOS's, then the Nix
+/// project's installer's.
+const NIX_DIRECTORIES: &str = "/run/current-system/sw/bin:/nix/var/nix/profiles/default/bin";
+
+#[test]
+fn the_starter_puts_nix_s_directories_after_the_account_s_own_path() {
+    let account = Account::new();
+    let shell = account.shell.display().to_string();
+    let out = stdout(&account.start(&[("SHELL", &shell)]));
+    let wanted = format!(
+        "PATH: {}/bin:/account/bin:{}:{NIX_DIRECTORIES}",
+        account.profile(),
+        std::env::var("PATH").unwrap()
+    );
+    assert!(out.lines().any(|line| line == wanted), "{out}");
+}
+
+#[test]
+fn the_wrapper_puts_nix_s_directories_last() {
+    let temp = tempfile::tempdir().unwrap();
+    let binary = temp.path().join("gc");
+    script(&binary, "#!/bin/sh\nprintf '%s\\n' \"$PATH\"\n");
+    let wrapper = temp.path().join("wrapper");
+    let mut source = text("nix/gc-wrapper.sh");
+    for (placeholder, value) in [
+        ("@sh@", "/bin/sh"),
+        ("@binary@", &binary.display().to_string()),
+        ("@python@", "/python"),
+        ("@realpath@", "realpath"),
+        ("@util_linux@", "/util-linux"),
+        ("@procps@", "/procps"),
+        ("@lsof@", "/lsof"),
+        ("@version@", "0"),
+        ("@revision@", "0"),
+    ] {
+        source = source.replace(placeholder, value);
+    }
+    script(&wrapper, &source);
+    // With no GC_HOME the wrapper runs no program of its own before gc.
+    let out = stdout(
+        &Command::new(&wrapper)
+            .env_clear()
+            .env("HOME", temp.path())
+            .env("PATH", "/caller")
+            .output()
+            .unwrap(),
+    );
+    assert_eq!(
+        out,
+        format!("/caller:/util-linux/bin:/procps/bin:/lsof/bin:{NIX_DIRECTORIES}\n")
+    );
+}
+
 #[test]
 fn the_unit_keeps_the_running_unit_s_settings() {
     let unit = text("factory/weforge-factory.service.in");

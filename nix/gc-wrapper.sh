@@ -7,7 +7,9 @@ set -eu
 : "${DOLT_DISABLE_EVENT_FLUSH=1}"
 : "${WEFORGE_PYTHON=@python@/bin/python3}"
 export GC_DISABLE_USAGE_METRICS DO_NOT_TRACK DOLT_DISABLE_EVENT_FLUSH WEFORGE_PYTHON
-PATH="${PATH:+$PATH:}@util_linux@/bin:@procps@/bin:@lsof@/bin"
+# The last two are where a Nix for every account keeps its tools, which the
+# upgrade calls by name from an account whose shell need not know Nix.
+PATH="${PATH:+$PATH:}@util_linux@/bin:@procps@/bin:@lsof@/bin:/run/current-system/sw/bin:/nix/var/nix/profiles/default/bin"
 export PATH
 
 # Resolve aliases without requiring a new account's .gc directory to exist.

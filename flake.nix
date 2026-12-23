@@ -309,7 +309,7 @@
           has_line "$own" DO_NOT_TRACK=1
           has_line "$own" DOLT_DISABLE_EVENT_FLUSH=1
           has_line "$own" WEFORGE_PYTHON=${self.packages.${system}.python}/bin/python3
-          has_line "$own" PATH=/caller:${pkgs.util-linux}/bin:${pkgs.procps}/bin:${pkgs.lsof}/bin
+          has_line "$own" PATH=/caller:${pkgs.util-linux}/bin:${pkgs.procps}/bin:${pkgs.lsof}/bin:/run/current-system/sw/bin:/nix/var/nix/profiles/default/bin
           other=$(probe GC_HOME="$TMPDIR/other")
           if ${pkgs.gnugrep}/bin/grep -q '^GC_SUPERVISOR_SYSTEMD_' <<< "$other"; then
             echo "another GC_HOME inherited delegation" >&2

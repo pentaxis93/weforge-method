@@ -6,6 +6,7 @@
 {
   config,
   lib,
+  options,
   pkgs,
   ...
 }:
@@ -46,6 +47,13 @@ let
     fi
   '';
 
+  # The accounts' install, for the city: what the account leaves where the
+  # factory's files go costs a line and not the machine's switch.
+  cityInstall = pkgs.writeShellScript "weforge-factory-install-city" ''
+    ${pkgs.coreutils}/bin/timeout --kill-after=5 600 ${install} ||
+      echo "weforge-factory: the factory could not be put in place in the city's account; see the lines above, mend what they name and rebuild." >&2
+  '';
+
   # The city's own settings, each an act run as its account at every activation.
   # Each asks for a value by its key and writes it only where the account has
   # none, so that a rebuild never replaces what the account changed. They run in
@@ -60,18 +68,20 @@ let
       set -eu
       export GIT_CONFIG_NOSYSTEM=1
       cd ${pkgs.emptyDirectory}
-      # A conditional include may give an identity where the city works, and a
-      # value written after it would take its place. An account that has one
-      # looks after its own.
-      if ${package}/bin/git config --get-regexp '^includeif\.' >/dev/null; then
-        exit 0
-      fi
       keep() {
         status=0
         ${package}/bin/git config --get "$1" >/dev/null || status=$?
         case $status in
         0) ;;
-        1) ${package}/bin/git config --file "$HOME/.gitconfig" --add "$1" "$2" ;;
+        1)
+          # A conditional include may give it where the city works, and a value
+          # written after it would take its place.
+          if ${package}/bin/git config --get-regexp '^includeif\.' >/dev/null; then
+            echo "weforge-factory: $1 was not written, since a conditional include of the account's git settings may give it where the city works; set it in $HOME/.gitconfig if not." >&2
+          else
+            ${package}/bin/git config --file "$HOME/.gitconfig" --add "$1" "$2"
+          fi
+          ;;
         *)
           echo "weforge-factory: git cannot read the account's settings, so $1 was not set; mend the file it names and rebuild." >&2
           exit 1
@@ -213,7 +223,7 @@ in
               Type = "oneshot";
               RemainAfterExit = true;
               User = account;
-              ExecStart = install;
+              ExecStart = if city != null && account == city.name then cityInstall else install;
             };
           };
         }) given
@@ -240,17 +250,27 @@ in
           assertion = builtins.match "[a-z_][a-z0-9_-]{0,30}" city.name != null;
           message = "weforge.factory.city.name is \"${city.name}\": name the city in at most 31 small letters, digits, hyphens and underscores, beginning with a letter or an underscore.";
         }
+        # A group that something else declares may carry a right, and the city
+        # would take it as its own group.
         {
-          assertion = !(config.ids.uids ? ${city.name} || config.ids.gids ? ${city.name});
-          message = "weforge.factory.city.name is \"${city.name}\", a name NixOS keeps for an account or a group of its own, which may hold an administrator's right: give the city another name.";
+          assertion =
+            !(config.ids.uids ? ${city.name} || config.ids.gids ? ${city.name})
+            && lib.all (
+              definition:
+              toString definition.file == toString ./module.nix || !(definition.value ? ${city.name})
+            ) options.users.groups.definitionsWithLocations;
+          message = "weforge.factory.city.name is \"${city.name}\", which this configuration or NixOS already gives to a group or keeps for an account, and it may hold an administrator's right: give the city another name.";
         }
         {
-          assertion = !(lib.any (group: lib.elem city.name group.members) (lib.attrValues config.users.groups));
+          assertion =
+            !(lib.any (group: lib.elem city.name group.members) (
+              lib.attrValues (removeAttrs config.users.groups [ city.name ])
+            ));
           message = "This configuration puts the city's account ${city.name} in a group besides its own: a city's account is in its own group alone.";
         }
         {
-          assertion = city.port != 0;
-          message = "weforge.factory.city.port is 0, which Gas City reads as its usual port: name the port the city's supervisor listens on.";
+          assertion = city.port >= 1024;
+          message = "weforge.factory.city.port is ${toString city.port}, which the city's account cannot listen on: name a port of 1024 or above.";
         }
         {
           assertion = accounts == [ ];

@@ -79,7 +79,9 @@ let
     "weforge-city-dolt"
   ];
 
-  install = config.systemd.services."weforge-factory-install-alpha".serviceConfig.ExecStart;
+  # The city's unit runs the accounts' script, within what it does on failure.
+  install = given.config.systemd.services."weforge-factory-install-adopter".serviceConfig.ExecStart;
+  cityInstall = config.systemd.services."weforge-factory-install-alpha".serviceConfig.ExecStart;
   # The module's own of a set, so that an act added later is held here too.
   ours = set: lib.filter (lib.hasPrefix "weforge") (lib.attrNames set);
 
@@ -134,11 +136,17 @@ assert holds "a city whose name would leave the factory's directory is not refus
 assert holds "a city put in another group is not refused" (
   says grouped [ "its own group alone" ] && says listed [ "its own group alone" ]
 );
-assert holds "a port no supervisor listens on is not refused" (
-  says (machine (declare { port = 0; })) [ "weforge.factory.city.port" ]
+assert holds "a city named for a group another module declares is not refused" (
+  says (machine {
+    imports = [
+      (declare { name = "keepers"; })
+      { users.groups.keepers = { }; }
+    ];
+  }) [ "keepers" "another name" ]
 );
-assert holds "a setting that is not written would fail the machine's switch" (
-  lib.all (step: lib.hasInfix ") || echo" config.system.activationScripts.${step}.text) steps
+assert holds "a port the city cannot listen on is not refused" (
+  says (machine (declare { port = 0; })) [ "weforge.factory.city.port" ]
+  && says (machine (declare { port = 80; })) [ "weforge.factory.city.port" ]
 );
 assert holds "a city whose account is made after activation is not refused" (
   says lateUsers [ "userborn" ]
@@ -190,7 +198,7 @@ runCommand "weforge-module-eval"
     asks ${install} '[ ! -e "$profile" ]' 'nix-env --profile'
     asks ${install} '[ ! -e "$2" ]' 'ln -s'
     grep -q -F -- city-port.py ${(acts declared).port} || fail "the port's act is another program"
-    asks ${../city-port.py} 'if "port" in table' 'os.replace('
+    asks ${../city-port.py} 'if any(key.lower() == "port"' 'os.replace('
     asks ${(acts declared).git} 'config --get "$1"' 'config --file "$HOME/.gitconfig" --add'
     asks ${(acts declared).dolt} 'config --global --get "$1"' 'config --global --add'
 
@@ -216,7 +224,7 @@ runCommand "weforge-module-eval"
     before=$(held)
     for rebuild in first second; do
       every_act
-      env -i HOME="$home" PATH=${coreutils}/bin ${install}
+      env -i HOME="$home" PATH=${coreutils}/bin ${cityInstall}
       [ "$(held)" = "$before" ] || fail "the $rebuild rebuild changed what the account set: $(held)"
     done
 
@@ -280,8 +288,37 @@ runCommand "weforge-module-eval"
     printf '[includeIf "gitdir:~/cities/"]\n\tpath = mine\n' > "$home/.gitconfig"
     printf '[user]\n\tname = Where It Works\n' > "$home/mine"
     before=$(held)
-    act ${(acts declared).git}
+    said=$(act ${(acts declared).git} 2>&1) || fail "a conditional include: $said"
     [ "$(held)" = "$before" ] || fail "a conditional identity was overridden: $(held)"
+    case $said in *weforge-factory:*user.name*) ;; *) fail "a name not written is not told: $said" ;; esac
+
+    # Gas City reads a table's name in either case, so a second would contest it.
+    fresh cased
+    mkdir -p "$home/.gc"
+    printf '[Supervisor]\nPort = 19999\n' > "$home/.gc/supervisor.toml"
+    before=$(held)
+    act ${(acts declared).port}
+    [ "$(held)" = "$before" ] || fail "a port written in another case: $(cat "$home/.gc/supervisor.toml")"
+
+    # What a city leaves where the factory's files go costs a line, and its
+    # machine's switch still succeeds.
+    fresh obstructed
+    mkdir -p "$home/.config/systemd/user" "$home/.local/state/nix/profiles"
+    ln -s /a/build "$home/.local/state/nix/profiles/weforge-factory"
+    echo in the way > "$home/.config/systemd/user/default.target.wants"
+    said=$(env -i HOME="$home" PATH=${coreutils}/bin ${cityInstall} 2>&1) ||
+      fail "the city's install failed its unit: $said"
+    case $said in *weforge-factory:*) ;; *) fail "the city's install said nothing: $said" ;; esac
+
+    # A step whose act cannot be run at all, here for want of the account,
+    # leaves activation, which traps every failure, to succeed.
+    ${lib.concatMapStrings (step: ''
+      cat > step <<'STEP'
+      ${config.system.activationScripts.${step}.text}
+      STEP
+      said=$(bash -c 'trap "exit 9" ERR; . ./step' 2>&1) || fail "${step} fails the activation: $said"
+      case $said in *"was not written"*) ;; *) fail "${step} says nothing when it fails: $said" ;; esac
+    '') steps}
 
     touch "$out"
   ''

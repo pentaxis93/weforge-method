@@ -253,6 +253,7 @@ testers.runNixOSTest {
             (".gc/supervisor.toml", "f"),
             (".gitconfig", "f"),
             (".dolt", "d"),
+            (f"{profile}-1-link", "l"),
         ):
             assert kinds.get(path) == kind, (path, kind, kinds.get(path))
 
@@ -297,6 +298,7 @@ testers.runNixOSTest {
         machine.start()
         started_by_itself()
         assert held() == changed, held()
-        machine.wait_until_succeeds("ss -ltnH | grep -q ':19999 '", timeout=600)
+        city_answers()
+        machine.wait_until_succeeds(f"ss -ltnHe | grep ':19999 ' | grep -q 'uid:{uid} '", timeout=600)
   '';
 }

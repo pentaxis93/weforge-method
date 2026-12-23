@@ -14,7 +14,12 @@ import tomllib
 
 PORT = int(sys.argv[1])
 PATH = os.path.join(os.environ["HOME"], ".gc", "supervisor.toml")
-HEADER = re.compile(r"""\s*\[\s*(?:supervisor|"supervisor"|'supervisor')\s*\]\s*(#.*)?\r?\n?""")
+HEADER = re.compile(
+    r"""\s*\[\s*(?:supervisor|"supervisor"|'supervisor')\s*\]\s*(#.*)?\r?\n?""",
+    re.IGNORECASE,
+)
+# Far above what a settings file holds, and little enough to read whole.
+LIMIT = 1 << 16
 
 
 def refuse(found):
@@ -34,11 +39,13 @@ try:
     status = os.stat(target)
     if not stat.S_ISREG(status.st_mode):
         refuse("is not a file")
-    if status.st_size > 1 << 20:
-        refuse("is too large for a settings file")
     mode = stat.S_IMODE(status.st_mode)
+    # What is read is bounded, whatever size the file reports.
     with open(target, "rb") as file:
-        text = file.read().decode()
+        content = file.read(LIMIT + 1)
+    if len(content) > LIMIT:
+        refuse("is too large for a settings file")
+    text = content.decode()
 except FileNotFoundError:
     text = ""
 except (OSError, UnicodeDecodeError) as error:
@@ -48,11 +55,18 @@ try:
     data = tomllib.loads(text)
 except tomllib.TOMLDecodeError as error:
     refuse(f"is not TOML ({error})")
-table = data.get("supervisor", {})
-if not isinstance(table, dict):
+# Gas City reads these names in either case: a second spelling beside the
+# account's own would contest its port, so its own is the one looked at.
+names = [name for name in data if name.lower() == "supervisor"]
+tables = [data[name] for name in names]
+if not all(isinstance(table, dict) for table in tables):
     refuse("has a supervisor that is no table")
-if "port" in table:
+if any(key.lower() == "port" for table in tables for key in table):
     sys.exit(0)
+if len(names) > 1:
+    refuse("has more than one supervisor table")
+name = names[0] if names else "supervisor"
+table = data.get(name, {})
 
 line = f"port = {PORT}\n"
 lines = text.splitlines(keepends=True)
@@ -60,9 +74,9 @@ candidates = [
     ended("".join(lines[: at + 1])) + line + "".join(lines[at + 1 :])
     for at, found in enumerate(lines)
     if HEADER.fullmatch(found)
-]
+][:8]
 candidates.append(ended(text) + ("\n" if text else "") + "[supervisor]\n" + line)
-wanted = data | {"supervisor": table | {"port": PORT}}
+wanted = data | {name: table | {"port": PORT}}
 for candidate in candidates:
     try:
         if tomllib.loads(candidate) == wanted:

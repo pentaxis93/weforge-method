@@ -30,11 +30,13 @@ sets both.
 In the city's account every act of the module asks first and writes only what
 is absent, by key, at every activation. It never replaces a file it did not
 make. What it cannot read, it leaves as it is and says so, and the activation
-succeeds. A git configuration with a conditional include is the account's to
-look after, and no identity is written beside it.
+succeeds, as does the unit that puts the factory in the account. Where a git
+configuration has a conditional include, an identity it does not give
+everywhere is left unwritten, and the module says so.
 
-The city's account is in its own group alone. A name NixOS keeps for itself, or
-one that is not a plain directory name, is refused.
+The city's account is in its own group alone. A name that something else already
+declares as a group or NixOS keeps, or one that is not a plain directory name,
+is refused, and so is a port the account cannot listen on.
 
 The settings are written during activation, after NixOS has made the accounts
 and before the account's manager can start the supervisor. A machine that makes

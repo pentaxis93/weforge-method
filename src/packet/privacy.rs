@@ -553,14 +553,10 @@ pub struct Resolved {
     pub lines: Option<String>,
 }
 
-/// Whether `path`, which named no tracked file, is a pattern the matcher
-/// cannot read rather than a path that is not there: it leaves a brace open, or
-/// holds a character class beside a glob's own marks or with a range or a
-/// negation in it. A bracket in an ordinary path, as `[draft]`, is neither.
-fn unreadable(path: &str) -> bool {
-    if is_glob(path) && Glob::new(path).is_err() {
-        return true;
-    }
+/// Whether `path` holds a character class, which a glob here does not have:
+/// brackets beside a glob's own marks, or with a range or a negation in them. A
+/// bracket in an ordinary path, as `[draft]`, is none.
+fn holds_a_class(path: &str) -> bool {
     path.split('[').skip(1).any(|rest| {
         rest.split_once(']').is_some_and(|(class, _)| {
             !class.is_empty()
@@ -626,26 +622,25 @@ pub fn resolve(
                 member.name
             )));
         }
-        let matcher = if glob {
-            Glob::new(&item.path).ok()
-        } else {
-            None
-        };
+        let matcher = glob.then(|| Glob::new(&item.path));
         let paths: Vec<&str> = match &matcher {
-            Some(matcher) => repo
+            Some(Ok(matcher)) => repo
                 .files
                 .iter()
                 .map(|file| file.path.as_str())
                 .filter(|path| matcher.is_match(path))
                 .collect(),
-            None if glob => Vec::new(),
+            Some(Err(_)) => Vec::new(),
             None => repo
                 .has(&item.path)
                 .then_some(item.path.as_str())
                 .into_iter()
                 .collect(),
         };
-        if paths.is_empty() && unreadable(&item.path) {
+        // Named no tracked file: a pattern the matcher cannot read, with a
+        // brace left open or a class, rather than a path that is not there.
+        let open = matches!(matcher, Some(Err(_)));
+        if paths.is_empty() && (open || holds_a_class(&item.path)) {
             // The secret patterns and the never-read places hold for what
             // the pattern spells, as for a path.
             if let Some(rule) = admitted.forbidden(member, &item.path) {

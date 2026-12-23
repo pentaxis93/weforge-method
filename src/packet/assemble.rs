@@ -482,8 +482,6 @@ struct Packet<'a> {
     files: &'a [Taken],
     /// What the size left out, in the packet's order.
     left_out: &'a [Taken],
-    /// The plan's patterns the matcher could not read.
-    unread: &'a [Unread],
     max_file_bytes: Option<u64>,
 }
 
@@ -1050,11 +1048,6 @@ impl Packet<'_> {
                 })
             })
             .collect();
-        let unreadable: Vec<Value> = self
-            .unread
-            .iter()
-            .map(|item| json!({"repo": item.repo, "pattern": item.pattern}))
-            .collect();
         json!({
             "schema": 1, "packet": id, "cut_at": self.cut_at, "kind": self.kind.name(),
             "slug": self.scan.slug, "dest": self.dest, "dest_public": self.dest_public,
@@ -1067,7 +1060,6 @@ impl Packet<'_> {
             "selector": self.selector.map_or(Value::Null, Readback::to_json),
             "files": files, "parts": names, "notes": notes,
             "left_out": left_out,
-            "unreadable": unreadable,
         })
     }
 
@@ -1077,8 +1069,6 @@ impl Packet<'_> {
         let object = line.as_object_mut().expect("a manifest is an object");
         object.remove("files");
         object.remove("left_out");
-        object.remove("unreadable");
-        object.insert("unreadable_count".into(), json!(self.unread.len()));
         object.insert("left_out_count".into(), json!(self.left_out.len()));
         object.insert("files_count".into(), json!(self.files.len()));
         object.insert("bytes".into(), json!(self.bytes()));
@@ -1262,7 +1252,6 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
         selector: args.readback.as_ref(),
         files: &[],
         left_out: &[],
-        unread: &unread,
         max_file_bytes: args.max_file_bytes,
     };
     let (files, left_out) = fit(&packet, files, plan_given)?;
@@ -1305,6 +1294,7 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
     decisions_given
         .iter()
         .chain(scan.history.iter().flat_map(|entry| &entry.lines))
+        .chain(unread.iter().map(|item| &item.pattern))
         .try_for_each(|text| veil.check(text))?;
     let mut told = packet.manifest("", &[], notes.as_deref());
     for key in ["files", "left_out"] {

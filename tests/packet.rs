@@ -6140,26 +6140,10 @@ fn a_pattern_the_matcher_cannot_read_is_named_and_the_rest_of_the_reply_is_used(
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     let manifest = manifest_of(&output);
     assert!(named_under(&manifest, "files").contains(&site_file("tools/site/src/other.rs")));
-    // The ledger's line counts them and, as with the files, lists none.
-    let line: Value = serde_json::from_str(
-        fs::read_to_string(repos.ledger().join("packets.jsonl"))
-            .unwrap()
-            .trim(),
-    )
-    .unwrap();
-    assert_eq!(line["unreadable_count"], 2);
-    assert!(line.get("unreadable").is_none());
     let warnings = labeled(&output, "warnings:");
     for pattern in ["site:site/wheel/[1-4]-*.toml", "site:site/{unclosed"] {
         assert!(warnings.contains(pattern), "{pattern}: {warnings}");
     }
-    assert_eq!(
-        manifest["unreadable"],
-        json!([
-            {"repo": "site", "pattern": "site/wheel/[1-4]-*.toml"},
-            {"repo": "site", "pattern": "site/{unclosed"},
-        ])
-    );
 }
 
 #[test]

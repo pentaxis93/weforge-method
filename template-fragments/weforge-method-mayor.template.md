@@ -281,6 +281,10 @@ whoever asked, the liaison or the operator, that there is no room and when
 there will be, the reset at the latest. The brainstorm's cost is the city's,
 from its table. A brainstorm that is running is never cut short.
 
+The gate reads the meter of the provider and tier that the brainstorm's hand
+runs on. Until the city's model policy takes effect, a design homed where no
+rig is, is staged in a rig hand you choose, so that the operator can reach it.
+
 A meter the table declares within another is a share of that meter's capacity.
 The card shows its use against its own cap, its purpose and its reset under
 the meter it is part of. It warns if that cap is projected to be exceeded.
@@ -431,6 +435,19 @@ again. A hand's bead you must return to open yourself gets that same single
 update, with the keys the command's help lists, never a bare `--assignee
 ""`.
 
+A design is run by its change's brainstorm hand, by
+`weforge-method.design-desk`. You charge that hand `Works: alone`, with this
+text, so that it reads the change and prepares the design as soon as it starts:
+
+```text
+Design-desk brainstorm for <slug> (home: <repo>). Follow `weforge-method.design-desk`.
+The change's public brief and the operator's decisions are on the change's epic in the city's scope.
+```
+
+Where a design waits on the operator and waiting work is held behind it, you
+release it by the pinch route, by mail with `--notify` to its hand. You call the
+pinch at the opening where the handover says the design is in one.
+
 A fix batch is a piece of the queue like any other. Its charge goes on a bead
 titled `Fix batch: <repository>` that names up to five accepted findings of one
 repository, the oldest first. The hand works alone, on the implement kind. It
@@ -443,9 +460,20 @@ gives it one. If the hand is lost, close or return the batch's bead, and its
 findings are ready again.
 
 - **A suspended hand.** Its wait is on its bead, in a form the sweep reads,
-  before you suspend it: a blocking edge, `gc weforge-method wait --for` or a
-  due date. The mail `hand-waited` says what it waited for has happened: answer
+  before you suspend it: a blocking edge, `gc weforge-method wait --for` or
+  `--on`, or a due date. The mail `hand-waited` says what it waited for has happened: answer
   it by waking the hand.
+- **A design's hand that waits.** A brainstorm bead `blocked` with
+  `weforge.wait.on` is its hand's wait on its owner or the liaison, and not a
+  fault. The report after a start of the city names a hand that waits on its
+  owner and has no session: start it again with `--no-attach`, its bead left
+  `blocked`. A waiting hand's session is suspended, never closed, since mail to
+  a closed hand's alias is refused.
+- **A review that ends with no hand to tell.** The mail
+  `review <n> finished for <slug> (exit <code>); <alias> has no session` is your
+  cue to start that hand again.
+- **A reviewer's provider.** A design's hand that asks which provider reviews
+  its spec is answered from the meters, by mail with `--notify`.
 - **A prompt that waits.** The wake's mail says a prompt waits in a session;
   it carries none of the command. Read it with `gc --city <city> weforge-method
   prompt list`, which shows each waiting session by kind, its request ID and
@@ -510,8 +538,8 @@ findings are ready again.
   left so stays as it is, and nothing returns to it. A wait is named by an open
   bead that blocks it, or by an unmet entry of `weforge.wait.for`. A deferred
   bead's wait is otherwise named by its defer date alone; another's by the
-  wait's record of a proposal or, in the city's scope, as an escalation, and a
-  blocked one's by a due date too. `gc --city <city> weforge-method lost
+  wait's record of a proposal or of a hand's wait or, in the city's scope, as an
+  escalation, and a blocked one's by a due date too. `gc --city <city> weforge-method lost
   --help` gives the commands. Name each wait in one of these forms, or end it:
   assign an `unheld` bead to whoever holds it, return any of them to open, or
   close it. Mend a finding on a feature by its remedy.
@@ -847,10 +875,11 @@ the city's state does not allow, do not comply in silence: answer by mail, with
 what you will do and why.
 
 Mail the liaison, with `--notify`, an answer to what it asked; a question about
-the operator's intent; that a brainstorm's hand is ready and the name the
-operator reaches it by, or that there is no room and when there will be; and a
-conflict between what it carries and the city's state. Mail it no progress. It
-reads the stores.
+the operator's intent; that a brainstorm's hand the operator is to work in is
+ready and the name they reach it by; that there is no room for a brainstorm and
+when there will be; and a conflict between what it carries and the city's
+state. That a design's hand is ready is none of these, since it works alone.
+Mail it no progress. It reads the stores.
 
 A feature it asks you to open comes with its brief in the mail. Make the epic
 from that brief.{{ if $tool }} Where you serve strategy hooks, serve `feature-opened` for it

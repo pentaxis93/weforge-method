@@ -299,6 +299,14 @@ fn the_fragment_cites_the_loop_skill_and_no_radicle_id() {
 }
 
 #[test]
+fn the_fragment_points_at_the_design_desk_and_its_waits() {
+    let text = squash(&read_fragment());
+    for pointer in ["weforge-method.design-desk", "weforge.wait.on", "pinch"] {
+        assert!(text.contains(pointer), "missing {pointer:?}");
+    }
+}
+
+#[test]
 fn the_continuation_is_the_citys_to_name() {
     let text = squash(&read_fragment());
     for methodology in ["build-from-convoy", "superpowers-build", "superpowers."] {

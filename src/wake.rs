@@ -2503,7 +2503,7 @@ impl Wake<'_> {
         }
         body.push_str(".\n");
         if let Some(findings) = findings {
-            body.push_str(&format!("Findings on changes: {findings}.\n"));
+            body.push_str(&format!("Findings on features: {findings}.\n"));
         }
         body.push_str(&format!(
             "Read gc --city {} weforge-method lost.",
@@ -4213,7 +4213,7 @@ fn scratch_words(dir: &Path, fill: Fill) -> Option<String> {
     }
     let gib = |bytes: u64| bytes as f64 / f64::from(1u32 << 30);
     Some(format!(
-        "The scratch share at {dir} is {percent} percent full: {used:.1} GiB in use, {free:.1} GiB free. Writes there fail when it is full.\nFind its largest holders with du -sh {dir}/*, ask the owner of each live one to trim it, and run gc weforge-method close sweep, which removes what a closed change keeps there.",
+        "The scratch share at {dir} is {percent} percent full: {used:.1} GiB in use, {free:.1} GiB free. Writes there fail when it is full.\nFind its largest holders with du -sh {dir}/*, ask the owner of each live one to trim it, and run gc weforge-method close sweep, which removes what a closed feature keeps there.",
         dir = dir.display(),
         used = gib(fill.used),
         free = gib(fill.available),

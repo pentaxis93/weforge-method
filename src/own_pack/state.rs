@@ -44,6 +44,21 @@ pub struct State {
     pub changes: BTreeMap<String, Change>,
 }
 
+/// A served key under the hook names a record may still hold, under today's.
+/// Without it a record served under an old name would be listed as owed again.
+fn current_key(key: &str) -> String {
+    let mut parts = key.splitn(3, ':');
+    match (parts.next(), parts.next(), parts.next()) {
+        (Some(target), Some("change-opened"), Some(record)) => {
+            format!("{target}:feature-opened:{record}")
+        }
+        (Some(target), Some("change-closed"), Some(record)) => {
+            format!("{target}:feature-closed:{record}")
+        }
+        _ => key.to_owned(),
+    }
+}
+
 fn bad(key: &str) -> Error {
     Error::refuse(format!("unreadable state: {PREFIX}{key}"))
 }
@@ -68,8 +83,9 @@ impl State {
         if before_at < begun_at {
             return Err(bad("before"));
         }
-        let done: Vec<Done> = serde_json::from_str(value("done")?).map_err(|_| bad("done"))?;
-        for entry in &done {
+        let mut done: Vec<Done> = serde_json::from_str(value("done")?).map_err(|_| bad("done"))?;
+        for entry in &mut done {
+            entry.key = current_key(&entry.key);
             if entry.key.is_empty()
                 || entry.key.starts_with("city:position:")
                 || time(&entry.at, "done")? < before_at
@@ -263,11 +279,11 @@ pub(super) fn changes(rows: &[Value], now: &str) -> Result<BTreeMap<String, Chan
             let status = row["status"]
                 .as_str()
                 .filter(|status| !status.is_empty())
-                .ok_or_else(|| Error::read("could not read the city's scope: change status"))?;
+                .ok_or_else(|| Error::read("could not read the city's scope: feature status"))?;
             let priority = row["priority"]
                 .as_u64()
                 .filter(|priority| *priority <= 4)
-                .ok_or_else(|| Error::read("could not read the city's scope: change priority"))?;
+                .ok_or_else(|| Error::read("could not read the city's scope: feature priority"))?;
             let mut blocks: Vec<String> = row["dependencies"]
                 .as_array()
                 .into_iter()

@@ -132,7 +132,7 @@ pub fn derive(
         .filter_map(|row| change_epic_slug(row, rows).map(|slug| (slug, row)))
         .collect();
     if facts.change.is_some_and(|slug| !epics.contains_key(slug)) {
-        return Err("unknown change slug".into());
+        return Err("unknown feature slug".into());
     }
     let mut hooks = Vec::new();
     for (slug, epic) in &epics {
@@ -142,7 +142,7 @@ pub fn derive(
         let id = required(epic, "id")?;
         hooks.push(Hook::new(
             slug,
-            "change-opened",
+            "feature-opened",
             id,
             Some(required(epic, "created_at")?),
             "epic made",
@@ -173,7 +173,7 @@ pub fn derive(
                 Hook::new(
                     slug,
                     if finished {
-                        "change-closed"
+                        "feature-closed"
                     } else {
                         "course-changed"
                     },
@@ -214,7 +214,7 @@ pub fn derive(
         let priority = epic["priority"]
             .as_u64()
             .filter(|p| *p <= 4)
-            .ok_or("could not read the city's scope: change priority")?;
+            .ok_or("could not read the city's scope: feature priority")?;
         let fields =
             serde_json::json!({"status":status,"priority":priority,"blocks":current}).to_string();
         if facts.change.is_some() {

@@ -11,7 +11,7 @@ use weforge_method::close::{Args, Entry, hand, run};
 #[command(
     name = "weforge-close",
     version = weforge_method::version::commit_and_version(),
-    about = "Remove what a change's merged work left, and list what it leaves and why."
+    about = "Remove what a feature's merged work left, and list what it leaves and why."
 )]
 struct Cli {
     /// The city, when GC_CITY does not name it.
@@ -38,7 +38,7 @@ enum Command {
     Hand {
         /// A rig's name, or `city`.
         target: String,
-        /// The change's slug.
+        /// The feature's slug.
         slug: String,
         /// The repository, for `city`.
         #[arg(long, value_name = "PATH")]

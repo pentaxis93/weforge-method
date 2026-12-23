@@ -1,4 +1,4 @@
-Write the delivered change's evidence before `push` can make or update a proposal.
+Write the delivered feature's evidence before `push` can make or update a proposal.
 Resolve this helper's workflow root from the step's `gc.root_bead_id`; keep it
 distinct from the calling build. Read `final_report={{final_report}}`, the final
 report the helper was launched with, and the helper root's
@@ -11,7 +11,7 @@ where `<city>` is the city's root, `$GC_CITY`, making the directory when it is
 absent, as the final report's text with its YAML front matter and its trace
 removed, including any trace section in the body.
 Keep the report's substantive account, verification, risks and rollback notes.
-Name the change by its slug. Remove every store ID: the build root, convoy,
+Name the feature by its slug. Remove every store ID: the build root, convoy,
 part, tasks, beads and sessions are named by what they are, never by their IDs.
 Do not replace a store ID with another store ID, and do not copy private handoff
 context or credentials into the text.
@@ -19,7 +19,7 @@ context or credentials into the text.
 `push` commits this text at `docs/evidence/<YYYY-MM>-<slug>.md` and commits
 none of the build's own files. Keep a relative link only when its target,
 read from `docs/evidence/`, is a file of the delivered tree, such as a record
-the change adds or one already on the default branch. Write every other
+the feature adds or one already on the default branch. Write every other
 relative link as its target in a code span, with no link: a link to the
 build's `requirements.md`, plan, `tasks.md` or a report becomes that file's
 name in a code span. Links with a URL stay as they are.

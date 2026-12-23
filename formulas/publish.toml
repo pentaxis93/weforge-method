@@ -33,7 +33,7 @@ description_file = "../assets/workflows/publish/preflight.md"
 
 [[steps]]
 id = "write-evidence"
-title = "Write the change's evidence"
+title = "Write the feature's evidence"
 needs = ["preflight"]
 metadata = { "gc.run_target" = "gc.publisher" }
 description_file = "../assets/workflows/publish/write-evidence.md"
@@ -48,7 +48,7 @@ timeout = "2m"
 
 [[steps]]
 id = "push"
-title = "Propose the assembled change"
+title = "Propose the assembled feature"
 needs = ["write-evidence"]
 metadata = { "gc.run_target" = "gc.publisher" }
 description_file = "../assets/workflows/publish/propose.md"

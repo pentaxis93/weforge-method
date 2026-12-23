@@ -136,12 +136,12 @@ times, from what the city's stores recorded:
 
 | Strategy hook | What happened in the city |
 | --- | --- |
-| `change-opened` | The Mayor made a change's epic and its phase beads |
+| `feature-opened` | The Mayor made a feature's epic and its phase beads |
 | `spec-approved` | A brainstorm ended at its approved spec |
 | `plan-approved` | A plan was approved and its parts' beads made |
 | `decision` | A call was made that binds later work |
-| `course-changed` | Something the plans did not foresee stopped, reordered, deferred or dropped a change |
-| `change-closed` | A change was closed against its completion condition |
+| `course-changed` | Something the plans did not foresee stopped, reordered, deferred or dropped a feature |
+| `feature-closed` | A feature was closed against its completion condition |
 | `position` | A line moved from one stage of the pipeline to another |
 
 Your tool's own instructions say what is done at each, and the factory

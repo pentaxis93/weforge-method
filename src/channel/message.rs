@@ -250,12 +250,12 @@ pub fn input_schema() -> Value {
                 "type": "string",
                 "minLength": 1,
                 "pattern": "^[A-Za-z0-9_.][A-Za-z0-9_.-]*$",
-                "description": "The change this proposal is about, as one branch name: letters, digits, '-', '_' and '.', not starting with '-'.",
+                "description": "The feature this proposal is about, as one branch name: letters, digits, '-', '_' and '.', not starting with '-'.",
             },
             "position": {
                 "type": "string",
                 "minLength": 1,
-                "description": "Where the change stands: which part, what stands, what waits.",
+                "description": "Where the feature stands: which part, what stands, what waits.",
             },
             "proposal": {
                 "type": "string",

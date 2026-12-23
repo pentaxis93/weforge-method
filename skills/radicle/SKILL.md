@@ -178,7 +178,7 @@ first. Once the target contains the patch head, Radicle records the patch as
 merged; confirm with `rad patch show "$PATCH" -v`.
 
 Then resolve each issue the patch description says it resolves, where the merged
-change answers it: comment on it with the change's slug, the label the issue
+feature answers it: comment on it with the feature's slug, the label the issue
 carries, the patch and the merged commit, and mark it solved.
 
 ```sh
@@ -317,8 +317,8 @@ The issue stays open until the work that answers it is merged, and the merge
 resolves it with `--solved`, as "Merge a patch" describes. An issue answered
 by a decision or a comment is closed at once with `--closed`, as above.
 
-An issue that a change answers carries the change's slug as a label. The
-slug is short, usually two or three words in kebab case, and names the change
+An issue that a feature answers carries the feature's slug as a label. The
+slug is short, usually two or three words in kebab case, and names the feature
 in every tool, as weforge-commons ADR 0008 records. Keep the reporter's
 description as written:
 

@@ -1078,8 +1078,8 @@ fn queue_text(card: &Card) -> String {
         let head = if index == 0 { "Overdue" } else { "" };
         let waiting = match piece.holds {
             0 => String::new(),
-            1 => ", 1 change waits on it".to_owned(),
-            holds => format!(", {holds} changes wait on it"),
+            1 => ", 1 feature waits on it".to_owned(),
+            holds => format!(", {holds} features wait on it"),
         };
         out.push_str(&format!(
             "{head:<10}{}   ready since {}{waiting}\n",
@@ -1112,7 +1112,7 @@ fn queue_text(card: &Card) -> String {
             .count()
     };
     out.push_str(&format!(
-        "Changes   {} worked · {} ready · {} parked · {} waiting · {} with a person · \
+        "Features   {} worked · {} ready · {} parked · {} waiting · {} with a person · \
          {} stranded · {} outside the loop · {} findings with no repository\n",
         count(queue::State::Worked),
         count(queue::State::Ready),

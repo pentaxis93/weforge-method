@@ -37,4 +37,4 @@ why = "The janitor's orders run on a middleweight model; a lightweight one is pl
 
 [deploy]
 tier = "middleweight"
-why = "Carrying a merged change to where it runs carries out a plan already made."
+why = "Carrying a merged feature to where it runs carries out a plan already made."

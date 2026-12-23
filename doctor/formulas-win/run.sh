@@ -40,7 +40,7 @@ for object in $(printf '%s' "$rigs" | grep -o '{[^{}]*}'); do
     [ -n "$name" ] || continue
     examined=$((examined + 1))
     if ! gc --city "$city" formula --rig "$name" show publish --json 2>/dev/null \
-        | grep -q '"id":"publish.push","title":"Propose the assembled change"'; then
+        | grep -q '"id":"publish.push","title":"Propose the assembled feature"'; then
         failed="$failed $name"
     fi
 done

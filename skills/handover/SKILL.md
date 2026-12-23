@@ -1,29 +1,29 @@
 ---
 name: handover
-description: Use when writing a change's handover, the charge one session gives another to begin the change, whether you are the liaison or the Mayor, before the mail to the Mayor that the change is ready to open.
+description: Use when writing a feature's handover, the charge one session gives another to begin the feature, whether you are the liaison or the Mayor, before the mail to the Mayor that the feature is ready to open.
 ---
 
 # Write a handover
 
 A handover is one session writing another's charge. It is where the rule of the
 what and the how is most easily broken, because the writer has been thinking
-about the change and wants to pass the thinking on. The rule is stated once,
+about the feature and wants to pass the thinking on. The rule is stated once,
 with both of the sender's tests, under `The Sovereignty Boundary` in your
 prompt, the liaison's and the Mayor's alike. A handover is held to both: the cut
 to each line, and the silence to the whole. The handover gives the receiving
 session what it needs to begin, and what must be true when it is done.
 
-The liaison writes a handover for a change that begins in the operator's
-conversation. The Mayor writes one for a change that begins in its own session.
+The liaison writes a handover for a feature that begins in the operator's
+conversation. The Mayor writes one for a feature that begins in its own session.
 
 ## What a handover holds
 
-- The charge: what the change is to achieve.
+- The charge: what the feature is to achieve.
 - Where the conversation arrived: the operator's intent; what the operator
   decided, with the reason for each decision; and what is left open for the
   brainstorm.
 - What the writer saw that the brainstorm will need.
-- The slug, and the proposed home of the change.
+- The slug, and the proposed home of the feature.
 - What to read, whole, before asking anything.
 - The outputs, in their order.
 - What is not that session's.
@@ -38,7 +38,7 @@ conversation. The Mayor writes one for a change that begins in its own session.
 - The thin handover: conclusions given without the ground they stand on, so that
   the receiving session can repeat them but cannot think from them.
 - A condition the operator never stated, invented by the writer: a preference of
-  the writer's, placed as if it bound the change.
+  the writer's, placed as if it bound the feature.
 - Content copied in where a pointer to its home belongs: a copy goes stale, and
   the receiving session reads the home anyway. That holds where the session can
   reach the home. Where it cannot, the brief says what the session needs in
@@ -54,16 +54,16 @@ Where the city has a strategy tool and you can reach it, write the handover
 there, by the tool's own instructions. Where the city has none, or you cannot
 reach it, the handover is the body of the mail to the Mayor, whole.
 
-The mail to the Mayor carries the change's brief in every case. The brief names
-the change by its slug and says what the change must achieve, in public terms:
+The mail to the Mayor carries the feature's brief in every case. The brief names
+the feature by its slug and says what the feature must achieve, in public terms:
 it holds nothing of the operator's own record and nothing of the strategy tool.
 When the handover is in the tool, the brief stands on its own beside it. Either
 way the Mayor carries what the mail holds into the epic's brief and needs no tool to
-open the change.
+open the feature.
 
-The handover reaches the hand that begins the change as the hand's charge,
+The handover reaches the hand that begins the feature as the hand's charge,
 through the charge's record on the bead the work belongs to, which the Mayor
-writes when it opens the change. Where the handover is in the strategy tool,
+writes when it opens the feature. Where the handover is in the strategy tool,
 the record's third line is `Charge: with the person`; otherwise the brief the
 mail carries is the charge, and the third line is `Charge: below`. For a
 brainstorm the record says `Works: with a person`. The operator opens the hand

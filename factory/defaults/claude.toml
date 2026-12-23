@@ -19,7 +19,7 @@ enabled = true
 window_tokens = 1000000
 [[patches.agent.context_advisory.tiers]]
 threshold = 35
-message = 'Context {{.UsedK}}/{{.WindowK}} (~{{printf "%.0f" .Pct}}%): a handoff is due. Take the next seam, a moment when nothing is in your own hands for any change; make what is not yet a record a record, then gc handoff. Not in the middle of an exchange with the operator.'
+message = 'Context {{.UsedK}}/{{.WindowK}} (~{{printf "%.0f" .Pct}}%): a handoff is due. Take the next seam, a moment when nothing is in your own hands for any feature; make what is not yet a record a record, then gc handoff. Not in the middle of an exchange with the operator.'
 [[patches.agent.context_advisory.tiers]]
 threshold = 40
 message = 'Context {{.UsedK}}/{{.WindowK}} (~{{printf "%.0f" .Pct}}%): the handoff is overdue. Take the next point at which nothing of your own is half-done, make it a record, then gc handoff.'

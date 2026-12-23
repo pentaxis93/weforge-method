@@ -559,7 +559,7 @@ fn change_line(finding: &Finding) -> String {
         card::part_names(&finding.parts)
     };
     format!(
-        "change  {}  {}  {parts}  {}",
+        "feature  {}  {}  {parts}  {}",
         finding.slug.as_deref().unwrap_or(&finding.epic),
         finding.class.name(),
         finding.class.remedy()

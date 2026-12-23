@@ -12,12 +12,12 @@ use weforge_method::policy::resolve::Move;
 #[command(
     name = "weforge-hand",
     version = weforge_method::version::commit_and_version(),
-    about = "Make a change's worktree and start the hand session in it."
+    about = "Make a feature's worktree and start the hand session in it."
 )]
 struct Cli {
     /// A rig's name, or `city` for a part no rig can take.
     target: String,
-    /// The change's slug.
+    /// The feature's slug.
     slug: String,
     /// The repository to make the worktree in; required with `city`, refused with a rig.
     #[arg(long, value_name = "PATH")]

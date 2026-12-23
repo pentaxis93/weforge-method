@@ -733,7 +733,7 @@ fn open_pr_closes_no_part_and_removes_no_worktree() {
         "Run the project's checks in the delivery worktree",
         "## Record confirmed success",
         "record `weforge.forge.merge.merged_commit=<commit>`",
-        "Do not close the change epic or input convoy here",
+        "Do not close the feature epic or input convoy here",
         "set `--repo` to the rig's repository, `weforge.publish.repository`",
     ] {
         assert!(merge.contains(kept), "{kept}");

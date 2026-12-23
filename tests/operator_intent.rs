@@ -50,7 +50,7 @@ fn the_rule_says_what_crosses_and_how_a_decision_is_recorded() {
         "They talk freely because you take from it only what they mean",
         "Two things cross",
         "Their decisions",
-        "a priority, the route among changes, a change to open, an answer to a proposal, an approval, a choice among options put to them",
+        "a priority, the route among features, a feature to open, an answer to a proposal, an approval, a choice among options put to them",
         "When you judge that the operator has decided, write the decision on the bead it concerns",
         "what was decided, the reason, that it is the operator's, and the date",
         "tell the operator in one line what you recorded",

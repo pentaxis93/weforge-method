@@ -649,7 +649,7 @@ fn the_command_wrapper_and_help_describe_the_strategy_record() {
         "--since",
         "--again",
         "--reason",
-        "--change",
+        "--feature",
         "--json",
         "--through",
         "--pass",
@@ -818,12 +818,12 @@ fn each_strategy_hook_is_listed_once() {
         .collect();
     assert_eq!(keys.len(), rows.len());
     for hook in [
-        "change-opened",
+        "feature-opened",
         "spec-approved",
         "plan-approved",
         "decision",
         "course-changed",
-        "change-closed",
+        "feature-closed",
         "position",
     ] {
         assert!(
@@ -836,7 +836,7 @@ fn each_strategy_hook_is_listed_once() {
 #[test]
 fn a_change_with_a_part_epic_is_a_change_and_an_arc_is_not() {
     let listing = OwedTest::new().listing(&[]);
-    let opened = hook_rows(&listing, "change-opened");
+    let opened = hook_rows(&listing, "feature-opened");
     assert_eq!(opened.len(), 2);
     assert!(
         opened
@@ -903,6 +903,8 @@ fn only_blocks_between_change_epics_count() {
 #[test]
 fn a_hook_served_or_passed_over_is_not_listed_again() {
     let mut t = OwedTest::new();
+    // The served key is under the hook's old name, as a record made before the
+    // rename holds it, and still counts for the hook's name of today.
     t.record["metadata"]["weforge.strategy.done"] = json!([
         {"key":"alpha:decision:test-comment","at":"2026-11-18T07:00:00Z","as":"passed"},
         {"key":"alpha:change-opened:test-alpha","at":"2026-11-18T01:00:00Z","as":"served"}
@@ -916,7 +918,7 @@ fn a_hook_served_or_passed_over_is_not_listed_again() {
             .unwrap()
             .iter()
             .all(|row| row["key"] != "alpha:decision:test-comment"
-                && row["key"] != "alpha:change-opened:test-alpha")
+                && row["key"] != "alpha:feature-opened:test-alpha")
     );
 }
 
@@ -926,7 +928,7 @@ fn a_hook_before_the_record_s_start_is_not_listed() {
     t.record["metadata"]["weforge.strategy.begun"] = "2026-11-18T06:30:00Z".into();
     t.record["metadata"]["weforge.strategy.before"] = "2026-11-18T06:30:00Z".into();
     let listing = t.listing(&[]);
-    assert!(hook_rows(&listing, "change-opened").is_empty());
+    assert!(hook_rows(&listing, "feature-opened").is_empty());
     assert!(!hook_rows(&listing, "decision").is_empty());
 }
 
@@ -1047,7 +1049,7 @@ fn an_epic_closed_with_a_phase_open_is_a_course_change_and_not_a_close() {
     t.city_rows[0]["closed_at"] = "2026-11-18T06:00:00Z".into();
     let listing = t.listing(&[]);
     assert!(
-        hook_rows(&listing, "change-closed")
+        hook_rows(&listing, "feature-closed")
             .iter()
             .all(|row| row["target"] != "alpha")
     );
@@ -1109,7 +1111,7 @@ fn change_lists_a_change_s_whole_record_with_no_bead() {
     );
     let output = t
         .test
-        .run_strategy("owed", &["--json", "--change", "alpha"]);
+        .run_strategy("owed", &["--json", "--feature", "alpha"]);
     assert_exit(&output, 0, "owed");
     let listing: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert!(
@@ -1119,7 +1121,7 @@ fn change_lists_a_change_s_whole_record_with_no_bead() {
             .iter()
             .all(|row| row["target"] == "alpha")
     );
-    assert_eq!(hook_rows(&listing, "change-opened").len(), 1);
+    assert_eq!(hook_rows(&listing, "feature-opened").len(), 1);
     assert!(
         hook_rows(&listing, "course-changed")
             .iter()
@@ -1263,8 +1265,8 @@ fn whole_change_ignores_a_later_cursor_and_done_entries() {
         json!([{"key":"alpha:decision:test-comment","at":NOW,"as":"served"}])
             .to_string()
             .into();
-    let listing = t.listing(&["--change", "alpha"]);
-    assert_eq!(hook_rows(&listing, "change-opened").len(), 1);
+    let listing = t.listing(&["--feature", "alpha"]);
+    assert_eq!(hook_rows(&listing, "feature-opened").len(), 1);
     assert!(
         hook_rows(&listing, "decision")
             .iter()
@@ -1301,7 +1303,7 @@ fn a_numeric_comment_id_keeps_its_identity_in_the_key() {
 
 #[test]
 fn a_closed_proposal_keeps_both_its_opening_and_decision_hooks() {
-    for args in [vec![], vec!["--change", "alpha"]] {
+    for args in [vec![], vec!["--feature", "alpha"]] {
         let mut t = OwedTest::new();
         let proposal = t
             .city_rows
@@ -1332,11 +1334,11 @@ fn a_closed_proposal_keeps_both_its_opening_and_decision_hooks() {
 fn whole_change_reports_the_existing_record_without_filtering_its_hooks() {
     let mut t = OwedTest::new();
     t.record["metadata"]["weforge.strategy.before"] = NOW.into();
-    let listing = t.listing(&["--change", "alpha"]);
+    let listing = t.listing(&["--feature", "alpha"]);
     assert_eq!(listing["begun"], "2026-11-18T00:00:00Z");
     assert_eq!(listing["before"], NOW);
-    assert_eq!(hook_rows(&listing, "change-opened").len(), 1);
-    let output = t.test.run_strategy("owed", &["--change", "alpha"]);
+    assert_eq!(hook_rows(&listing, "feature-opened").len(), 1);
+    let output = t.test.run_strategy("owed", &["--feature", "alpha"]);
     assert_exit(&output, 0, "record: begun 2026-11-18T00:00:00Z");
     assert_eq!(
         String::from_utf8_lossy(&output.stdout)
@@ -1365,7 +1367,7 @@ fn whole_change_refuses_duplicate_standing_records() {
         ],
         json!({"stdout":json!([t.record.clone(),t.record.clone()]).to_string()}),
     );
-    let output = t.test.run_strategy("owed", &["--change", "alpha"]);
+    let output = t.test.run_strategy("owed", &["--feature", "alpha"]);
     assert_exit(&output, 2, "2 open strategy beads");
     assert!(output.stdout.is_empty());
 }
@@ -1396,9 +1398,9 @@ fn whole_change_names_a_closed_record_and_still_lists_the_whole_change() {
         ],
         json!({"stdout":json!([t.record.clone()]).to_string()}),
     );
-    let output = t.test.run_strategy("owed", &["--change", "alpha"]);
+    let output = t.test.run_strategy("owed", &["--feature", "alpha"]);
     assert_exit(&output, 0, "record: closed at 2026-11-18T06:00:00Z");
-    assert!(String::from_utf8_lossy(&output.stdout).contains("alpha:change-opened:test-alpha"));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("alpha:feature-opened:test-alpha"));
 }
 
 #[test]
@@ -1472,7 +1474,7 @@ fn served_records_the_named_hooks() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|row| { row["key"] == "alpha:change-opened:test-alpha" })
+            .any(|row| { row["key"] == "alpha:feature-opened:test-alpha" })
     );
     assert!(!hook_rows(&listing, "decision").is_empty());
     assert!(!hook_rows(&listing, "course-changed").is_empty());
@@ -1581,7 +1583,7 @@ fn one_call_passes_over_the_rest_of_a_listing_s_candidates() {
             .iter()
             .all(|hook| hook["candidate"] == false)
     );
-    assert!(!hook_rows(&listing, "change-opened").is_empty());
+    assert!(!hook_rows(&listing, "feature-opened").is_empty());
 }
 
 #[test]
@@ -1676,9 +1678,9 @@ fn keys_from_a_change_listing_before_the_record_are_done() {
     let mut t = OwedTest::new();
     t.record["metadata"]["weforge.strategy.before"] = NOW.into();
     let expected = t.expected_serving(NOW, json!([]));
-    let output = t.serve_expect(&["alpha:change-opened:test-alpha"], expected);
+    let output = t.serve_expect(&["alpha:feature-opened:test-alpha"], expected);
     assert!(
-        String::from_utf8_lossy(&output.stdout).contains("done: alpha:change-opened:test-alpha")
+        String::from_utf8_lossy(&output.stdout).contains("done: alpha:feature-opened:test-alpha")
     );
 }
 
@@ -1700,7 +1702,7 @@ fn an_unreadable_city_scope_writes_nothing() {
     );
     let output = t
         .test
-        .run_strategy("served", &["alpha:change-opened:test-alpha"]);
+        .run_strategy("served", &["alpha:feature-opened:test-alpha"]);
     assert_exit(&output, 1, "city");
     assert!(output.stdout.is_empty());
     assert!(
@@ -1726,7 +1728,7 @@ fn a_hook_left_owed_while_later_ones_are_served_stays_listed() {
     let listing = t.listing(&[]);
     assert_eq!(listing["before"], FIRST_OWED);
     assert!(
-        hook_rows(&listing, "change-opened")
+        hook_rows(&listing, "feature-opened")
             .iter()
             .any(|hook| hook["target"] == "alpha")
     );
@@ -2099,7 +2101,7 @@ fn serving_refuses_invalid_times_closed_records_and_non_candidate_passes() {
         (vec!["--through", "tomorrow"], "UTC time"),
         (vec!["--through", "2026-11-20T00:00:00Z"], "later than now"),
         (
-            vec!["--pass", "alpha:change-opened:test-alpha"],
+            vec!["--pass", "alpha:feature-opened:test-alpha"],
             "candidate",
         ),
     ] {

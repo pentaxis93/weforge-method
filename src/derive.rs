@@ -1115,7 +1115,7 @@ fn derive(args: &Args, env: &Env) -> Result<String, Error> {
         [epic] => epic,
         _ => {
             return Err(Error::Refused(format!(
-                "expected exactly one change epic for {}",
+                "expected exactly one feature epic for {}",
                 part.slug
             )));
         }
@@ -1123,7 +1123,7 @@ fn derive(args: &Args, env: &Env) -> Result<String, Error> {
     let priority = epic["priority"]
         .as_u64()
         .filter(|p| *p <= 4)
-        .ok_or_else(|| Error::Refused("change epic has no valid priority".into()))?
+        .ok_or_else(|| Error::Refused("feature epic has no valid priority".into()))?
         as u8;
     let member = format!("member:{}", part.repository);
     let parts: Value = serde_json::from_str(&gc.bd(&[

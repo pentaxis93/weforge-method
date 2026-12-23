@@ -2019,7 +2019,7 @@ fn epic(id: &str, status: &str, labels: &[&str]) -> Value {
 fn a_closed_change_s_scratch_is_removed_and_no_other() {
     let mut f = Fixture::base();
     let city = json!([
-        epic("e-1", "closed", &["old-change"]),
+        epic("e-1", "closed", &["old-feature"]),
         epic("e-2", "open", &["live-change"]),
         epic("e-3", "closed", &["split-change"]),
         epic("e-4", "closed", &["held-change"]),
@@ -2027,7 +2027,7 @@ fn a_closed_change_s_scratch_is_removed_and_no_other() {
         epic("e-7", "closed", &["named-change"]),
         // An open change whose slug begins as a closed one's does, and a
         // closed epic's one-word label, which is no slug.
-        epic("e-6", "open", &["old-change-two"]),
+        epic("e-6", "open", &["old-feature-two"]),
         epic("e-8", "closed", &["archive", "build-cache"]),
     ]);
     let rig = json!([]);
@@ -2039,7 +2039,7 @@ fn a_closed_change_s_scratch_is_removed_and_no_other() {
     // An open hand works under its own slug, which begins as a closed
     // change's.
     f.sessions.push(json!({"id": "s-1", "closed": false,
-        "alias": "rig/weforge-method.old-change-probe", "work_dir": "/elsewhere"}));
+        "alias": "rig/weforge-method.old-feature-probe", "work_dir": "/elsewhere"}));
     let root = f.h.root.path().canonicalize().unwrap();
     let scratch = root.join("scratch");
     let make = |name: &str| {
@@ -2049,16 +2049,16 @@ fn a_closed_change_s_scratch_is_removed_and_no_other() {
         dir
     };
     let removed = [
-        make("old-change"),
-        make("old-change-plan"),
-        scratch.join("old-change.log"),
+        make("old-feature"),
+        make("old-feature-plan"),
+        scratch.join("old-feature.log"),
     ];
     fs::write(&removed[2], "a log\n").unwrap();
     let kept = [
-        make("old-changes"),
-        make("old-change-two"),
-        make("old-change-two-notes"),
-        make("old-change-probe"),
+        make("old-features"),
+        make("old-feature-two"),
+        make("old-feature-two-notes"),
+        make("old-feature-probe"),
         make("live-change"),
         make("split-change"),
         make("archive"),

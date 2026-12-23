@@ -78,7 +78,7 @@ pub fn render(
         if slug.starts_with('-') {
             return Err(PacketError::Usage("--slug cannot begin with a dash".into()));
         }
-        text.push_str("## Beads of the change\n\n");
+        text.push_str("## Beads of the feature\n\n");
         let beads = rows(
             bd_json(
                 city,

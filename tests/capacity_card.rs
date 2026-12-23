@@ -391,7 +391,7 @@ fn the_card_has_the_spec_s_blocks_in_order() {
     assert_eq!(
         headers,
         [
-            "Next", "Changes", "Queues", "Pipeline", "Burn", "Routes", "Running", "Machine"
+            "Next", "Features", "Queues", "Pipeline", "Burn", "Routes", "Running", "Machine"
         ]
     );
     assert!(text.contains("Burn      used now / window gone → at reset · to spare"));

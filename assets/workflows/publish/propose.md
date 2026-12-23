@@ -1,4 +1,4 @@
-This is `publish` step `push`, which proposes the delivered change using the forge
+This is `publish` step `push`, which proposes the delivered feature using the forge
 contract. Use the `weforge-forge` command for every forge operation.
 `weforge-forge default-branch` runs with the rig's repository as `--repo`, since
 the rebase target is its result; every later forge operation here
@@ -8,7 +8,7 @@ city's `[autonomy]` sets `merge = "factory"`.
 
 Read `final_report={{final_report}}`, the calling workflow's metadata, and the
 implementation convoy's ordered items. Read `weforge.publish.slug` from the
-helper root; it is the delivered change part's slug label, verified by
+helper root; it is the delivered feature part's slug label, verified by
 preflight. Missing or ambiguous slug evidence uses the park handler below.
 Read the helper root's `weforge.publish.evidence_path`; an absent, empty or
 unreadable evidence path is `evidence_missing` and uses the park handler below.
@@ -150,7 +150,7 @@ current file.
    root, with `weforge.publish.worktree`, `weforge.publish.base`, and
    `weforge.publish.tested_commit` naming the worktree, base, and full head.
    A failed check or content needing a new review parks without publication.
-5. Write a sanitized title and body from the final report. Name the change by
+5. Write a sanitized title and body from the final report. Name the feature by
    its part's slug label from `weforge.publish.slug`, with tests, remaining
    risk, and rollback notes where relevant. Include that slug in the title
    (for example, `<slug>: <summary>`); keep planning-store identifiers out of

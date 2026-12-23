@@ -40,7 +40,7 @@ Without bead, only your line is sent, for something worth the operator's attenti
 The line is one to six lines: what is asked and why it needs the operator.";
 
 const DOORS: &str = "For the three doors only: (1) a real trade-off the spec did not settle, whose wrong answer is costly to undo; \
-(2) a situation the plan did not foresee that stops a change and that you cannot clear yourself; \
+(2) a situation the plan did not foresee that stops a feature and that you cannot clear yourself; \
 (3) an act only a hand outside the city can do. \
 Not for an approval, progress, a parked build you can resume, a gate's question, or anything a briefing covers. \
 The first option is your proposal and your default. Returns the escalation bead's ID and the deadline.";

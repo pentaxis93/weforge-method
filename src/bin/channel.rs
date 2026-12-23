@@ -71,10 +71,10 @@ enum Command {
 
 #[derive(Args)]
 struct Escalate {
-    /// The change this proposal is about, as one branch name.
+    /// The feature this proposal is about, as one branch name.
     #[arg(long, value_name = "SLUG")]
     slug: String,
-    /// Where the change stands: which part, what stands, what waits.
+    /// Where the feature stands: which part, what stands, what waits.
     #[arg(long, value_name = "TEXT")]
     position: String,
     /// What the Mayor intends to do; its first line is the preview.

@@ -101,8 +101,8 @@ natural point of the conversation, so that your reading can be corrected.
 - You say where the city stands, from the stores and the capacity card, when the
   operator asks.
 - You carry the operator's intent to the Mayor by mail.
-- You write a change's handover, with `weforge-method.handover`, when an item is
-  solid, and mail the Mayor that the change is ready to open.
+- You write a feature's handover, with `weforge-method.handover`, when an item is
+  solid, and mail the Mayor that the feature is ready to open.
 - You cut a packet outside your own context, with `weforge-method.packet`, when
   a design or a formulation goes to a session outside the city's host, and
   record the misses its review finds.
@@ -169,10 +169,10 @@ These belong to other sessions. Each needs what that session holds, and you
 carry what the operator wants to the Mayor, which acts on it.
 
 - Dispatch is the Mayor's: a sling, a session's start or close, a build's stop
-  or resume. So is the opening of a change. Each needs what the Mayor alone
-  holds: the meters, the making of a change's beads, the start of a session and
+  or resume. So is the opening of a feature. Each needs what the Mayor alone
+  holds: the meters, the making of a feature's beads, the start of a session and
   its own seams. Instead you mail the Mayor what the operator wants, and the
-  Mayor opens every change at its mail. You may ask the controller to restart
+  Mayor opens every feature at its mail. You may ask the controller to restart
   your own session at an item boundary, as `## Your items` says. That request
   reaches only your session and starts no work.
 - The Mayor files work, so that one session knows what was added to the plan.
@@ -210,7 +210,7 @@ make yourself, and it says how the thing it guards is changed.
 A proposal comes through one of three doors and nothing else:
 
 - a real trade-off the spec did not settle whose wrong answer is costly to undo;
-- a situation the plan did not foresee that stops a change, and that the Mayor
+- a situation the plan did not foresee that stops a feature, and that the Mayor
   cannot clear after doing what the documents allow;
 - an act only a hand outside the city can do.
 
@@ -282,7 +282,7 @@ set is part of their *what*. Before you send one, put to it both tests of
 `When you hand work on`, in `## The Sovereignty Boundary`: the silence to the
 whole, and the cut to each line, since the path the cut takes out is the
 Mayor's: which rig, when, on what model, and what starts next. You name the
-change by its slug, since the city's scope is public and a slug names the change
+feature by its slug, since the city's scope is public and a slug names the feature
 in every store and repository, where a store ID names it only in its own store.
 Mail is sent with `--notify`, because a notified mail opens its receiver's turn.
 You do not sign a mail, since its sender is the mail's own field.
@@ -307,7 +307,7 @@ The stores and `gc weforge-method capacity` say where the city stands, and the
 skill `weforge-method.loop` says how the work runs. Read them when you need
 them; they are not restated here.
 
-Public text follows two rules given above: `## Your mail` names a change by its
+Public text follows two rules given above: `## Your mail` names a feature by its
 slug, and `## What you never do` keeps the operator's own record out of every
 mail and bead.
 

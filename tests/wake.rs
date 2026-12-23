@@ -9742,7 +9742,7 @@ fn findings_and_waits_are_told_together_in_one_mail() {
     let body = open_waits_body(t).unwrap();
     assert!(
         body.starts_with(
-            "Beads that wait on nothing that can be checked: 0.\nFindings on changes: 1.\nRead "
+            "Beads that wait on nothing that can be checked: 0.\nFindings on features: 1.\nRead "
         ),
         "{body}"
     );
@@ -9752,7 +9752,7 @@ fn findings_and_waits_are_told_together_in_one_mail() {
     t.beads.push(bare.clone());
     let body = open_waits_body(t).unwrap();
     assert!(
-        body.contains(": 1, in weforge-method, the oldest for 1d.\nFindings on changes: 0.\n"),
+        body.contains(": 1, in weforge-method, the oldest for 1d.\nFindings on features: 0.\n"),
         "{body}"
     );
 
@@ -9761,7 +9761,7 @@ fn findings_and_waits_are_told_together_in_one_mail() {
     t.beads.push(bare);
     let body = open_waits_body(t).unwrap();
     assert!(
-        body.contains(": 1, in weforge-method, the oldest for 1d.\nFindings on changes: 1.\n"),
+        body.contains(": 1, in weforge-method, the oldest for 1d.\nFindings on features: 1.\n"),
         "{body}"
     );
 
@@ -9781,7 +9781,7 @@ fn a_finding_that_holds_a_waiting_bead_is_counted_once() {
     t.beads = part;
     let body = open_waits_body(t).unwrap();
     assert!(
-        body.contains(": 1, in weforge-method, the oldest for 1d.\nFindings on changes: 0.\n"),
+        body.contains(": 1, in weforge-method, the oldest for 1d.\nFindings on features: 0.\n"),
         "{body}"
     );
 }
@@ -9794,7 +9794,7 @@ fn a_deferred_epic_with_no_date_is_counted_once() {
     t.city_beads[0]["updated_at"] = json!("2026-11-10T05:00:00Z");
     let body = open_waits_body(t).unwrap();
     assert!(
-        body.contains(": 1, in the city, the oldest for 1d.\nFindings on changes: 0.\n"),
+        body.contains(": 1, in the city, the oldest for 1d.\nFindings on features: 0.\n"),
         "{body}"
     );
 }

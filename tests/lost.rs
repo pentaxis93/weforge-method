@@ -404,8 +404,8 @@ fn each_change_with_a_finding_is_listed_with_its_remedy() {
     assert_eq!(
         lines,
         [
-            "change  a-change  order  part 1, weforge-method  record it from the plan, `wait --for` or `--for-none`",
-            "change  wf-two  slug-label  -  leave the epic one plain label, its slug",
+            "feature  a-change  order  part 1, weforge-method  record it from the plan, `wait --for` or `--for-none`",
+            "feature  wf-two  slug-label  -  leave the epic one plain label, its slug",
         ]
     );
 }

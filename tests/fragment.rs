@@ -71,7 +71,7 @@ fn the_fragment_names_the_mayors_duties() {
 fn capacity_follows_the_phase_duties() {
     let text = read_fragment();
     let phases = text
-        .split_once("### The change and its phase beads")
+        .split_once("### The feature and its phase beads")
         .expect("missing the phase duties")
         .1;
     assert!(
@@ -92,7 +92,7 @@ fn the_record_comes_first() {
         "meters read out",
         "stores",
         "lines",
-        "every open change with phase beads",
+        "every open feature with phase beads",
         "priority order",
     ] {
         assert!(record.contains(source), "missing {source:?}");
@@ -310,12 +310,12 @@ fn the_continuation_is_the_citys_to_name() {
 fn the_mayor_closes_a_completed_change_and_recommends_the_next() {
     let text = squash(&read_fragment());
     for duty in [
-        "every part listed in the change's brief is closed",
+        "every part listed in the feature's brief is closed",
         "completion condition",
         "recorded merges",
         "close the epic",
         "with that evidence",
-        "recommend the next change",
+        "recommend the next feature",
         "briefing",
     ] {
         assert!(text.contains(duty), "missing {duty:?}");
@@ -383,7 +383,7 @@ fn the_fragment_carries_the_closure() {
         "A `weforge-upgrade` waiting task in your scope says that an upgrade waits",
         // What a removed rig and a closing epic need.
         "After `gc rig remove`, run `gc weforge-method close sweep`.",
-        "Before a change's epic closes, `gc doctor --check weforge-method:left-behind` reports nothing of the change",
+        "Before a feature's epic closes, `gc doctor --check weforge-method:left-behind` reports nothing of the feature",
     ] {
         assert!(text.contains(phrase), "missing {phrase:?}");
     }
@@ -429,12 +429,12 @@ fn the_fragment_no_longer_moves_the_pin() {
 fn a_change_opens_at_its_brief_with_its_phase_beads() {
     let text = read_fragment();
     let phases = text
-        .split_once("### The change and its phase beads\n")
+        .split_once("### The feature and its phase beads\n")
         .unwrap()
         .1;
     let phases = squash(phases.split("\n### ").next().unwrap()).to_lowercase();
     for rule in [
-        "the mayor makes a change's epic and phase beads when its handover brief is written",
+        "the mayor makes a feature's epic and phase beads when its handover brief is written",
         "each blocked by the one before",
         "in the order brainstorm, plan, build.",
     ] {
@@ -446,7 +446,7 @@ fn a_change_opens_at_its_brief_with_its_phase_beads() {
 fn who_sets_each_phase_bead_in_progress() {
     let text = read_fragment();
     let phases = text
-        .split_once("### The change and its phase beads\n")
+        .split_once("### The feature and its phase beads\n")
         .unwrap()
         .1;
     let phases = squash(phases.split("\n### ").next().unwrap()).to_lowercase();
@@ -499,7 +499,7 @@ fn the_fragment_keeps_relationships_and_observations_in_their_scope() {
         "city coordination",
         "repositories outside the rigs in the city scope",
         "Name what you filed in your next briefing before slinging it",
-        "Public text, including mail, names each change by its slug",
+        "Public text, including mail, names each feature by its slug",
     ] {
         assert!(text.contains(rule), "missing {rule:?}");
     }
@@ -510,7 +510,7 @@ fn the_fragment_names_who_closes_each_phase() {
     let text = squash(&read_fragment()).to_lowercase();
     for rule in [
         "epic and phase beads",
-        "nothing of a change is slung while its plan bead is open",
+        "nothing of a feature is slung while its plan bead is open",
         "brainstorm",
         "approved spec",
         "brainstorm's session",
@@ -531,7 +531,7 @@ fn the_fragment_hands_off_at_a_seam_and_records_the_context_trial() {
     let text = squash(&read_fragment()).to_lowercase();
     for rule in [
         "seam",
-        "nothing is in the mayor's own hands for any change",
+        "nothing is in the mayor's own hands for any feature",
         "a build running in the city",
         "first line",
         "handoff is due",
@@ -598,8 +598,8 @@ fn the_section_names_every_strategy_hook() {
         hooks,
         [
             (
-                "`change-opened`",
-                "The Mayor made a change's epic and its phase beads"
+                "`feature-opened`",
+                "The Mayor made a feature's epic and its phase beads"
             ),
             ("`spec-approved`", "A brainstorm ended at its approved spec"),
             (
@@ -609,11 +609,11 @@ fn the_section_names_every_strategy_hook() {
             ("`decision`", "A call was made that binds later work"),
             (
                 "`course-changed`",
-                "Something the plans did not foresee stopped, reordered, deferred or dropped a change"
+                "Something the plans did not foresee stopped, reordered, deferred or dropped a feature"
             ),
             (
-                "`change-closed`",
-                "A change was closed against its completion condition"
+                "`feature-closed`",
+                "A feature was closed against its completion condition"
             ),
             (
                 "`position`",
@@ -649,12 +649,12 @@ fn the_section_runs_the_command_at_every_seam() {
 fn the_section_serves_change_opened_in_both_states() {
     let text = squash(&read_strategy_section());
     for rule in [
-        "A change that began in the tool is served `change-opened` as you open it",
+        "A feature that began in the tool is served `feature-opened` as you open it",
         "read its source in the tool and carry it into the epic's brief",
-        "have the tool note that the change was taken",
+        "have the tool note that the feature was taken",
         "one you opened while the tool was out of reach",
         "has its epic already",
-        "give the tool the change as the epic has it",
+        "give the tool the feature as the epic has it",
         "carry into the brief whatever the tool held of it",
         "Either way the brief must stand on its own",
     ] {
@@ -685,7 +685,7 @@ fn the_section_lets_a_hand_read_it_with_gc_prime_mayor() {
 fn a_hand_s_serving_is_recorded_and_the_hand_closed() {
     let text = squash(&read_strategy_section());
     for rule in [
-        "The charge, the hand's notes and its closing mail name changes by slug and strategy hooks by name",
+        "The charge, the hand's notes and its closing mail name features by slug and strategy hooks by name",
         "hold nothing of the tool: no word of its content and no identifier of its own",
         "On the hand's closing mail, record what it served with `gc weforge-method strategy served <key>...`, with no `--through`",
     ] {
@@ -705,7 +705,7 @@ fn a_hand_s_serving_is_recorded_and_the_hand_closed() {
 fn the_tool_is_given_slugs_and_hook_names_never_a_store_id() {
     let text = squash(&read_strategy_section());
     assert!(text.contains(
-        "Give the tool changes by slug and strategy hooks by name, never a key or a store ID"
+        "Give the tool features by slug and strategy hooks by name, never a key or a store ID"
     ));
 }
 
@@ -714,7 +714,7 @@ fn the_city_never_waits_for_the_tool() {
     let text = squash(&read_strategy_section());
     for rule in [
         "The city never waits for the tool",
-        "If it cannot be reached, open the change from what the operator said",
+        "If it cannot be reached, open the feature from what the operator said",
         "record nothing as served",
         "say once in the briefing that the tool is out of reach and what is owed, and go on",
         "The command lists the same strategy hooks at the next seam",
@@ -768,7 +768,7 @@ fn the_fragment_records_before_briefing_or_acting() {
         "never the conversation",
         "holds no work that is running",
         "mayor's own calls",
-        "comment on the change's epic when made",
+        "comment on the feature's epic when made",
         "with its reason",
         "private rig's record is written in that rig's scope",
         "city's scope says of it the slug, the rig and the state",
@@ -898,7 +898,7 @@ fn the_five_sentences_name_the_liaison() {
     let text = read_fragment();
     for (heading, phrase) in [
         (
-            "The change and its phase beads",
+            "The feature and its phase beads",
             "when its handover brief is written, by the liaison's mail or in the Mayor's own session",
         ),
         (
@@ -919,7 +919,7 @@ fn the_handoff_begins_with_the_claim() {
     // context cycle added.
     let text = read_fragment();
     let handoff: &[&str] = &[
-        r#"A seam is a moment when nothing is in the Mayor's own hands for any change; a build running in the city is not in its hands, since its state is in the store. At the advisory's first line a handoff is due and the Mayor takes the next seam. At the second it is overdue and it takes the next point at which nothing of its own is half-done. Nothing forces a handoff, and never in the middle of an exchange with the operator: say a seam is due and take it when the exchange ends."#,
+        r#"A seam is a moment when nothing is in the Mayor's own hands for any feature; a build running in the city is not in its hands, since its state is in the store. At the advisory's first line a handoff is due and the Mayor takes the next seam. At the second it is overdue and it takes the next point at which nothing of its own is half-done. Nothing forces a handoff, and never in the middle of an exchange with the operator: say a seam is due and take it when the exchange ends."#,
         r#"Before a handoff whatever is not yet a record becomes one. The stores hold the position, the claims, the proposals and the decisions; the handoff's note (`gc handoff`) only what is in motion and where its record is; memory the why, the lessons and the operator's standing rules. Every start is the same: run `gc hook --claim --json` first, so that work slung to the Mayor in upstream's way is found, then read the stores, read the note, give the briefing. A mail titled `context cycle` from the Mayor itself means its context was compacted: it runs `gc prime` and reads the stores again."#,
     ];
     let section = section(&text, "The handoff");
@@ -1307,7 +1307,7 @@ fn the_fragment_names_a_build_stopped_at_its_proposal() {
     let text = squash(&read_fragment());
     for rule in [
         "A park whose reason is `operator-merge` is a build stopped at its proposal",
-        "the briefing names the change, the part and the proposal that wait",
+        "the briefing names the feature, the part and the proposal that wait",
         "when the operator has merged the tested head, resume `open-pr` in place",
         "after a rebase or a squash",
         "`gc weforge-method stop <build root>`",
@@ -1366,7 +1366,7 @@ fn the_briefing_gives_the_autonomy_between_the_card_and_the_position() {
 fn the_fragment_knows_three_phases_and_no_deploy() {
     let text = read_fragment();
     let phases = text
-        .split_once("### The change and its phase beads\n")
+        .split_once("### The feature and its phase beads\n")
         .unwrap()
         .1;
     let phases = squash(phases.split("\n### ").next().unwrap());

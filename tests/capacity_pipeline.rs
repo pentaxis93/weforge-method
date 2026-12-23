@@ -654,7 +654,7 @@ fn resolution_errors_are_sanitized_and_contribute_to_no_line() {
     });
     assert_eq!(
         result.unreadable,
-        ["workshop: a build's change could not be read"]
+        ["workshop: a build's feature could not be read"]
     );
     assert_eq!(result.lines[0].reason, Some(Reason::Idle));
 }
@@ -676,7 +676,7 @@ fn a_labelled_blocked_step_with_failed_resolution_parks_no_line() {
         assert_eq!(result.lines[0].reason, Some(Reason::Idle));
         assert_eq!(
             result.unreadable,
-            [format!("{scope}: a build's change could not be read")]
+            [format!("{scope}: a build's feature could not be read")]
         );
         assert_eq!(result.running.builds, 0);
     }
@@ -694,7 +694,7 @@ fn a_labelled_running_root_with_failed_resolution_only_occupies_its_rig() {
         assert_eq!(result.lines[0].reason, Some(Reason::Idle), "{status}");
         assert_eq!(
             result.unreadable,
-            ["workshop: a build's change could not be read"]
+            ["workshop: a build's feature could not be read"]
         );
         assert_eq!(result.running.builds, 1);
         assert_eq!(result.running.rigs, ["workshop"]);

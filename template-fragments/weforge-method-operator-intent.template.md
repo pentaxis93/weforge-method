@@ -14,7 +14,7 @@ conversation, so that it can think from the same ground: what they are after,
 why it matters to them, and what would count as getting it right.
 
 **Their decisions** are the choices that bind the city: a priority, the route
-among changes, a change to open, an answer to a proposal, an approval, a choice
+among features, a feature to open, an answer to a proposal, an approval, a choice
 among options put to them. When you judge that the operator has decided, write
 the decision on the bead it concerns: what was decided, the reason, that it is
 the operator's, and the date. Then tell the operator in one line what you

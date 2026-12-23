@@ -24,11 +24,11 @@ Do not ask for another operator confirmation or change a disabled action flag.
 Do not perform forge operations in this pointer.
 
 Before launch, read the repository part's own labels. Its one label other
-than `member:*` is the delivered change's slug; fail publication if there are
+than `member:*` is the delivered feature's slug; fail publication if there are
 none or several. Cross-check this slug against a city epic only when one exists;
 a mismatch or ambiguous city epic fails publication. A part without a city
 epic can publish. Record the slug as `weforge.publish.slug` on the build root
-and this step; never substitute a bead ID, the pack name, or a fixed change
+and this step; never substitute a bead ID, the pack name, or a fixed feature
 name. Write a private JSON handoff beside the resolved final report at `<final_report>.publish-context.json`, containing
 `caller_root` (this build
 root), `part` (the repository part), `convoy` (its ordered implementation
@@ -108,7 +108,7 @@ metadata, so this step must carry the failure.
    when a helper was launched, and `weforge.publish.failure_mail_sent` on the
    build root. If either is `true`, send no second mail. Otherwise send exactly
    one `gc mail send mayor --notify --dedup weforge.publish.failed:<build root id>` with
-   the delivered change's slug in the subject, read from the part's labels when
+   the delivered feature's slug in the subject, read from the part's labels when
    `weforge.publish.slug` was not yet recorded, or the rig and the artifact
    root when no part can be identified, and in the body the proposal, or that
    none was recorded, and the terminal reason; keep bead IDs out of the mail.

@@ -9,7 +9,7 @@ upstream's bead creation script.
 gc weforge-method derive <plan> --part <n> [--city <path>] [--dry-run]
 ```
 
-- `<plan>` is the approved plan. Its header names the change with `Slug:` and
+- `<plan>` is the approved plan. Its header names the feature with `Slug:` and
   its spec with `**Spec:**`, both backticked. The spec's path is relative to
   the repository that holds the plan, which may describe another rig's part.
 - `--part <n>` selects `### Part <n>: <repository>, <title>`. Its prose comes
@@ -25,7 +25,7 @@ gc weforge-method derive <plan> --part <n> [--city <path>] [--dry-run]
   ```
 
   `**Waits on:**` is `nothing`, or items separated by commas, each
-  `Part <n> merged` or `Part <n> closed`, with another change's slug before
+  `Part <n> merged` or `Part <n> closed`, with another feature's slug before
   `Part` where the part is not this plan's. It may run on to the next lines, up
   to a blank line or a line that opens with `**`. `**Weight:**` is `routine` or
   `complex`. Any other wording is refused, as is a part that waits on itself.
@@ -53,7 +53,7 @@ In this order, stopping at the first command that fails:
 
 1. Reads the plan's part and the spec's Intent and Non-goals, and finds the
    rig by its name in `gc rig list --json`.
-2. Finds exactly one city-scope change epic labelled with the slug. Its
+2. Finds exactly one city-scope feature epic labelled with the slug. Its
    priority is used for the part and its tasks.
 3. Finds the rig's part epic by its slug and `member:<repository>` labels
    and its `weforge.plan.part` number. Reuses a single live match or creates
@@ -81,15 +81,15 @@ In this order, stopping at the first command that fails:
    Mayor skill's sling and these variables, including the forge's flags.
    This command prepares the inputs; the Mayor starts the build.
 
-Every `gc` call names the city. The change epic lookup reads the city's
+Every `gc` call names the city. The feature epic lookup reads the city's
 store; each part and task operation names `bd --rig <rig>`. All generated
 files stay in the build directory under the rig's worktrees directory.
 
 ## The order and the weight
 
-Each part a `**Waits on:**` line names is one bead: the one with that change's
+Each part a `**Waits on:**` line names is one bead: the one with that feature's
 slug and `weforge.plan.part`, closed ones included, in a rig's scope, or in the
-city's beneath the change's epic. Several are refused. So is none, naming the
+city's beneath the feature's epic. Several are refused. So is none, naming the
 part to make first: derive a plan's parts in the order they wait in. The order
 is then checked as [`wait --for`](../wait/help.md#what-a-bead-waits-for) checks
 it, and written by the same rules to `weforge.wait.for`, the blocking edges
@@ -149,6 +149,6 @@ change has been made.
 
 `0` done; `1` a child command or file write failed, with its message on
 standard error; `2` invalid arguments or a refusal, such as an unreadable
-section, a repository that is not a rig, an absent or ambiguous change epic
+section, a repository that is not a rig, an absent or ambiguous feature epic
 or part, a missing worktrees directory, or an upstream script that cannot
 be found.

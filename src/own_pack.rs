@@ -23,7 +23,7 @@ pub enum Command {
 pub enum Strategy {
     Owed {
         #[arg(long, value_name = "SLUG")]
-        change: Option<String>,
+        feature: Option<String>,
         #[arg(long)]
         json: bool,
     },
@@ -139,7 +139,7 @@ fn strategy(city: Option<&Path>, command: Strategy, env: &Env) -> i32 {
         .and_then(|city| {
             let ctx = Context { city: &city, env };
             match command {
-                Strategy::Owed { change, json } => owed(&ctx, change.as_deref(), json),
+                Strategy::Owed { feature, json } => owed(&ctx, feature.as_deref(), json),
                 Strategy::Served {
                     through,
                     keys,
@@ -389,7 +389,7 @@ impl Snapshot {
                 });
             if current {
                 let id = hooks::text(epic, "id")
-                    .ok_or_else(|| Error::read("could not read the city's scope: change id"))?;
+                    .ok_or_else(|| Error::read("could not read the city's scope: feature id"))?;
                 comments.insert(id.to_owned(), ctx.list(&["bd", "comments", id, "--json"])?);
             }
         }
@@ -445,7 +445,7 @@ impl Snapshot {
             &|value| digest(ctx, value),
         )
         .map_err(|message| {
-            if message == "unknown change slug" {
+            if message == "unknown feature slug" {
                 Error::refuse(message)
             } else {
                 Error::read(message)

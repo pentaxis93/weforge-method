@@ -40,12 +40,12 @@ least one of them.
   were read at a commit, and what it does not see, or sees only in an older
   form, it redesigns. A decision already made is made again, differently.
 - **A session is prepared where no open question is the operator's.** Every
-  question left open is a how, which the change's own sessions settle, so the
+  question left open is a how, which the feature's own sessions settle, so the
   operator's time is spent where nothing is theirs to decide.
 
 ## 1. Is the design ready for derivation?
 
-Whoever prepares the design (the liaison, or the Mayor for a change that
+Whoever prepares the design (the liaison, or the Mayor for a feature that
 begins in its own session) tests it before anything goes to a designer. The
 test has two sides: the first decides whether the design can be derived at
 all, and the second decides who sits in the chair while it is.
@@ -68,8 +68,8 @@ The two sides give the design its route, and the brief names it:
 
 - **With the operator in the chair**, when at least one open question is
   theirs.
-- **Alone, as the change's own work**, when every open question is a how. No
-  session with the operator is called: a session of the change derives the
+- **Alone, as the feature's own work**, when every open question is a how. No
+  session with the operator is called: a session of the feature derives the
   design by this method with no one in the chair (see [With no one in the
   chair](#with-no-one-in-the-chair)).
 - **Alone, in a pinch**, when a question is the operator's but their time
@@ -82,8 +82,8 @@ its approver is whoever approves a derived spec (part 5).
 A design whose principles are settled goes to its designer with a brief and
 its sources.
 
-**The brief** is yours, in the form of a change's handover: the charge, what
-must be true when the design is done, the change's slug and home, the
+**The brief** is yours, in the form of a feature's handover: the charge, what
+must be true when the design is done, the feature's slug and home, the
 principles the design rests on with the source of each, the operator's
 decisions with the date and reason of each, what is left open for
 derivation, what you saw that the design needs, the output and where it will
@@ -132,7 +132,7 @@ sources are a snapshot, so something settled may reach you only in part or in
 an older form, or not at all. Where a source shows a design in flight beside
 yours, build beside it rather than redesigning what it covers. Where the
 design meets something whose current decision you were not given, such as an
-interface another change owns, or readers your sources say exist out of your
+interface another feature owns, or readers your sources say exist out of your
 reach, do not design it anew: name the dependency, mark what you assume of it
 unverified, and leave it to the review and the plan. Where you believe a
 settled thing is wrong, design on it as it stands and say so under `For the
@@ -247,7 +247,7 @@ text.
 ## 3. The spec's form
 
 The spec is filed at `docs/superpowers/specs/<date>-<slug>-design.md` in the
-change's home. Its header holds a title that names the design, then:
+feature's home. Its header holds a title that names the design, then:
 
 - `Date: <date>`, `Slug: <slug>` and `Home: <repository>`, each on its own
   line;
@@ -264,7 +264,7 @@ them. Give a section the brief's output asks for (drafted ADRs, the exact
 wording of a text, accounts to be published) its own place inside `Design` or
 beside it.
 
-1. **Intent**: what the change achieves and why, in terms a reader new to it
+1. **Intent**: what the feature achieves and why, in terms a reader new to it
    can follow.
 2. **Decided and proposed**, keeping apart what is the operator's and what
    is the design's:
@@ -274,15 +274,15 @@ beside it.
      record's form above;
    - **Proposed by this design**: the design's main choices, for approval.
 3. **Design**: the design itself, with the reason for each choice beside it.
-4. **Tests**: what proves the change works, and what no test may freeze.
-5. **The records**: the ADRs and other records the change adds or amends.
-6. **The parts, in order**: the change's parts, one to a repository, their
+4. **Tests**: what proves the feature works, and what no test may freeze.
+5. **The records**: the ADRs and other records the feature adds or amends.
+6. **The parts, in order**: the feature's parts, one to a repository, their
    order, and what each waits on.
-7. **Completion**: what must be true for the change to be done.
+7. **Completion**: what must be true for the feature to be done.
 8. **Answered from silence**: complete, each answer with its reason and who
    made it.
 9. **Non-goals**.
-10. **Constraints**: what the change must not break or weaken.
+10. **Constraints**: what the feature must not break or weaken.
 11. **Library**: only where readings from a reference library were given;
     what need they served, cited by number, naming no book.
 12. **For the operator**: what you put to them that is still open, or a
@@ -378,7 +378,7 @@ does not wait for that reading: a correction that comes later is made in the
 spec, or in the work the spec has reached by then.
 
 The approval is recorded beside the spec, with the commit it approves, and the
-change then goes on as weforge-commons' `CONTRIBUTING.md` says a brainstorm
-ends: the approved spec on the change's branch in its home, the brief on the
-change's epic rewritten to match it, and the design's phase closed with the
+feature then goes on as weforge-commons' `CONTRIBUTING.md` says a brainstorm
+ends: the approved spec on the feature's branch in its home, the brief on the
+feature's epic rewritten to match it, and the design's phase closed with the
 spec's commit.

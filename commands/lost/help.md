@@ -1,7 +1,7 @@
 # List what is lost
 
 List the mail no session will take, the waits that name nothing that can be
-checked, and what strands each change or is at fault in it. The wake's sweep
+checked, and what strands each feature or is at fault in it. The wake's sweep
 mails you only how many there are, since its mail is public; this is where you
 read which. Gas City has no command that lists any of them.
 
@@ -15,12 +15,12 @@ command, does not. Without either the command is refused.
 ## What it lists
 
 One line for each item: letters first, then waits, the oldest first in each,
-then the findings on changes, in the queue's order.
+then the findings on features, in the queue's order.
 
 ```text
 letter  <mail ID>  to <recipient>  from <sender>  <age>[  now <alias>]
 wait    <scope>  <bead ID>  <status>  <age>  <slug or ->  <class>
-change  <slug or epic ID>  <class>  <parts or ->  <remedy>
+feature  <slug or epic ID>  <class>  <parts or ->  <remedy>
 ```
 
 - A **letter** is an open mail that is unread and addressed to no address an
@@ -50,9 +50,9 @@ change  <slug or epic ID>  <class>  <parts or ->  <remedy>
   defer <bead> --until <date>`. Or end it: assign an `unheld` bead to whoever
   holds it, return any of them to `open`, or close it.
 
-- A **change** line is a finding on an open change, as the capacity card
+- A **feature** line is a finding on an open feature, as the capacity card
   reads it, closed beads included: the classes and their remedies are in `gc
-  weforge-method capacity --help`. A change with no one plain label is named by
+  weforge-method capacity --help`. A feature with no one plain label is named by
   its epic's ID. A part is its number in the plan and its repository, and
   several are set apart by `; `.
 
@@ -62,7 +62,7 @@ as the environment sets it, or else `quiet` under `[wake]` in the city's
 `weforge.toml`, or else fifteen minutes.
 With nothing to list it says so.
 
-A finding on a change is listed at once.
+A finding on a feature is listed at once.
 
 `--json` prints one object: `letters`, each with `id`, `to`, `from`,
 `age_seconds` and `now`; `waits`, each with `scope`, `id`, `status`,

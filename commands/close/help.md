@@ -1,8 +1,8 @@
-# Remove what a change's merged work left
+# Remove what a feature's merged work left
 
-Remove what a change left behind once its work is merged: a hand's session,
+Remove what a feature left behind once its work is merged: a hand's session,
 the assignment of its beads, its worktree and branches, a build's convoy, the
-files and processes no entry names, and, once the change is closed, its
+files and processes no entry names, and, once the feature is closed, its
 scratch. A close removes only what it can prove
 is merged or empty, lists what it leaves and why, and removes work that will
 never merge only on a decision someone recorded. Its inverse is
@@ -127,7 +127,7 @@ printed while the later steps still run:
    (`it has commits past <12 hex>` for a local commit the forge lacks).
 
 `--discard` skips the proof and removes the branches at any tip. It is for work
-that will never merge, and it needs a decision recorded on the change's bead
+that will never merge, and it needs a decision recorded on the feature's bead
 first: no timer, name or age decides that work is finished. It keeps the
 clean-worktree rule, since a change no commit holds is not discarded by a
 decision about a branch.
@@ -294,8 +294,8 @@ what an earlier step handled:
 11. Each rig's checkout, brought level with the forge's head as `close build`
     does, and the litter's exclusion appended once to each rig's repository and
     the city's `info/exclude`.
-12. What a closed change keeps under the environment's scratch directory: each
-    file or directory directly under it whose name is a change's slug, or the
+12. What a closed feature keeps under the environment's scratch directory: each
+    file or directory directly under it whose name is a feature's slug, or the
     slug followed by `-` or `.` and anything else, where every epic carrying
     that slug with no parent, in the city's scope and in each rig's, is closed.
     A slug is a label of two words or more in kebab case, lowercase letters
@@ -306,8 +306,8 @@ what an earlier step handled:
     live, and owns its entries without removing them, while any bead of any
     type carrying it is open, in progress or blocked, and while a hand session
     open under `weforge-method.<slug>` names it. The longest slug that matches
-    owns the entry, so `old-change-two-notes` is `old-change-two`'s and not
-    `old-change`'s. An entry no slug owns, or whose slug is live, is not the
+    owns the entry, so `old-feature-two-notes` is `old-feature-two`'s and not
+    `old-feature`'s. An entry no slug owns, or whose slug is live, is not the
     sweep's and is not named.
 
 The scratch directory is the `scratch` key of the environment's workspace
@@ -320,15 +320,15 @@ nothing. A file that cannot be read or breaks the format fails the sweep, with
 
 Step 12 is the scratch rule's other half. What work writes outside its
 worktree, a build's cache, a trial's copies or a measurement's readings, goes
-in the scratch directory under its change's slug, in `<slug>/` or an entry
+in the scratch directory under its feature's slug, in `<slug>/` or an entry
 whose name begins `<slug>-` or `<slug>.`, and nowhere at its top under another
 name. Work with no epic, such as a finding a hand carries alone, keeps its
 scratch under the hand's slug, which the sweep leaves while the hand is open,
-and the hand removes it before its close. While a change is open, what it
+and the hand removes it before its close. While a feature is open, what it
 keeps there is its own to trim: the share is shared and has a size, and the
 wake's doctor run mails the Mayor when it is 70 percent full.
 
-It never removes a worktree or a change's scratch that an open session names
+It never removes a worktree or a feature's scratch that an open session names
 (`gc session list`: its `work_dir` or its `worker_dir`, the directory its
 process works in) or an open bead names by `work_dir` or, where a session
 claimed it, `gc.work_dir`, or that a running process works in, or anything

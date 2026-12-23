@@ -1,8 +1,8 @@
-# Start a hand in a change's worktree
+# Start a hand in a feature's worktree
 
-Make a change's worktree and start the hand, the pack's session for a person,
+Make a feature's worktree and start the hand, the pack's session for a person,
 in it. This is what an operator does by hand today: make the worktree, start
-the session in it with the change's slug as its alias, and attach. Its inverse
+the session in it with the feature's slug as its alias, and attach. Its inverse
 is `gc weforge-method close hand`.
 
 ```sh
@@ -14,7 +14,7 @@ gc weforge-method hand city <slug> --repo <path> [--no-attach] [--kind <kind>] [
   in the rig's `worktrees` directory. `--repo` is refused with a rig.
 - `city` is for a part no rig can take. `--repo <path>` names an existing git
   repository and is required; the worktree goes in `<city>/.gc/worktrees`.
-- `<slug>` is the change's slug. It must be a valid git branch name and hold no
+- `<slug>` is the feature's slug. It must be a valid git branch name and hold no
   `/`.
 - `--no-attach` creates the session without attaching to it. With an open
   session of the slug already, it prints that session's id and attaches to

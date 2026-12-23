@@ -285,7 +285,7 @@ pub fn pipeline(
                     Ok(None) => {}
                     Err(_) => {
                         unreadable.insert(format!(
-                            "{}: a build's change could not be read",
+                            "{}: a build's feature could not be read",
                             scope.name
                         ));
                         continue;

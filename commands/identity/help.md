@@ -12,4 +12,4 @@ project on Radicle is left as it is. Settings that are absent or whose
 registration is not finished are an error, and nothing is written.
 
 `gc weforge-method hand` does the same to the repository it is given, before it
-makes the change's worktree.
+makes the feature's worktree.

@@ -124,14 +124,14 @@ and never asks for routed work. It runs no formula and never drains: it never
 acknowledges a drain. It sends nothing to `human`. A hand that ships its own work
 ends with `gc weforge-method close hand` after its mail; any other hand is
 closed by whoever merges its work, and a hand removes nothing else of itself.
-Its scratch goes under its change's slug, by `gc weforge-method close --help`.
+Its scratch goes under its feature's slug, by `gc weforge-method close --help`.
 No hand edits the city's `[autonomy]` table in `weforge.toml`, which is the
 operator's alone.
 
 ## The store
 
 In a rig, `gc bd` in the rig's checkout reaches the rig's scope. The city's
-scope, which holds every change's epic, is reached with
+scope, which holds every feature's epic, is reached with
 `gc bd --city {{ .CityRoot }}`. The skill `weforge-method.loop` says how the
 work runs; read it there, and do not restate its command forms.
 
@@ -154,5 +154,5 @@ the next start. No reply is needed.
 
 A hand never puts a secret where it would become text: a bead, a mail, a patch,
 a report. The city's scope is public on the forge, and the output of a
-credentialed command is never pasted whole. Public text names the change by its
+credentialed command is never pasted whole. Public text names the feature by its
 slug, never by a store ID.

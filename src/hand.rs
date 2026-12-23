@@ -25,7 +25,7 @@ type Env = HashMap<OsString, OsString>;
 pub struct Args {
     /// A rig's name, or `city`.
     pub target: String,
-    /// The change's slug.
+    /// The feature's slug.
     pub slug: String,
     /// The repository, for `city` only.
     pub repo: Option<PathBuf>,

@@ -33,8 +33,8 @@ every proposal waits for the operator, what `--deadline-hours` or
 `--deadline-minutes` asks is dropped and never refused, and the watchdog passes
 none.
 
-- `--slug` is the change, as one git branch name with no `/`.
-- `--position` is where the change stands: which part, what stands, what waits.
+- `--slug` is the feature, as one git branch name with no `/`.
+- `--position` is where the feature stands: which part, what stands, what waits.
 - `--proposal` is what the Mayor intends to do; its first line is the preview
   the operator's phone shows.
 - `--option "<label>: <trade-off>"` is one option; repeat it. It splits at the

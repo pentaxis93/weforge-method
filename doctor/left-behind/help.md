@@ -1,5 +1,5 @@
 `gc weforge-method close sweep` removes what merged work already left in the
-city and its rigs, and what a closed change keeps under the environment's
+city and its rigs, and what a closed feature keeps under the environment's
 scratch directory. This check runs `weforge-close sweep --dry-run` and reads
 what it prints, changing nothing. It is an error when the sweep would remove,
 close, record or move something, or when a session's files (`.gc`, `.claude`,
@@ -19,5 +19,5 @@ doctor's environment, beside a longer `--check-timeout`.
 
 Run `gc weforge-method close sweep` to clear an error. A warning is the
 operator's to read; the sweep never removes it. The Mayor reads this check
-before closing a change's epic. `docs/superpowers/specs/2026-11-12-clean-close-design.md`,
+before closing a feature's epic. `docs/superpowers/specs/2026-11-12-clean-close-design.md`,
 "The check", gives the rule.

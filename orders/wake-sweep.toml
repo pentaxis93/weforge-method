@@ -12,7 +12,7 @@
 # that can start, tells it each day of a piece left ready for a day, and tells
 # the liaison when nothing is ready. It tells the Mayor, and does nothing more,
 # of mail that a session holding work leaves unread for fifteen minutes, of
-# mail no open session can take, and of stranded changes and beads that wait on
+# mail no open session can take, and of stranded features and beads that wait on
 # nothing that can be checked, the last two each as one mail with its counts,
 # no oftener than every six hours; gc weforge-method lost lists them.
 # Each case of the sweep has a budget of its own inside the run's, so that a

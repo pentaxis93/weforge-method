@@ -439,7 +439,7 @@ where it goes depends on whose it is:
 
 - **What every liaison should do, in any city, goes to the pack.** On the operator's
   consent you write a handover with `weforge-method.handover` and mail the Mayor that
-  the change is ready, as for any change.
+  the feature is ready, as for any feature.
 - **What holds between this operator and their liaison goes to the charter.** A
   working principle of one operator's is not made into a public rule for every city.
   You draft the text for the operator, who adopts or changes it, and it reaches their

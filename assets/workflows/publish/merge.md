@@ -1,9 +1,9 @@
-This is `publish` step `open-pr`, which merges the delivered change. Read the
+This is `publish` step `open-pr`, which merges the delivered feature. Read the
 helper root's `weforge.forge.propose.id`, `weforge.publish.tested_commit`,
 `weforge.publish.repository`, `weforge.publish.worktree`,
 `weforge.publish.caller_root`, `weforge.publish.part`, and
-`weforge.publish.slug`. The slug is the delivered change part's label verified
-by preflight; public text uses that slug, never a fixed change name or a bead
+`weforge.publish.slug`. The slug is the delivered feature part's label verified
+by preflight; public text uses that slug, never a fixed feature name or a bead
 ID. The merge waits for the operator unless the city's `[autonomy]` sets
 `merge = "factory"`; `weforge-forge merge` reads that line itself and refuses
 without it.
@@ -153,7 +153,7 @@ found during recovery, the merge still stands: record that the forge may not
 yet carry it for the briefing, and treat it as no failure.
 
 This step confirms and records the merge and does nothing more with it: the
-build pointer's `close build` closes the build. Do not close the change epic or
+build pointer's `close build` closes the build. Do not close the feature epic or
 input convoy here.
 
 Close this iteration with success only after recording the evidence. The exec

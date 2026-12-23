@@ -1,4 +1,4 @@
-This is the WeForge `publish` helper's preflight for the delivered change. The merge
+This is the WeForge `publish` helper's preflight for the delivered feature. The merge
 waits for the operator unless the city's `[autonomy]` sets `merge = "factory"`.
 Preserve the helper's
 inputs `final_report={{final_report}}`, `push={{push}}`, and
@@ -37,8 +37,8 @@ Every forge operation uses the `weforge-forge` command, with `--repo`
 pointing at the repository being delivered. Use `weforge-forge default-branch` to learn
 the target, and validate repository identity, credentials, branch policy,
 collisions, and sanitized title/body before publication. Public text names the
-delivered change by its part's slug label, carried as `weforge.publish.slug`;
-store identifiers stay in internal metadata. Never substitute a fixed change
+delivered feature by its part's slug label, carried as `weforge.publish.slug`;
+store identifiers stay in internal metadata. Never substitute a fixed feature
 name, the pack name, or a bead ID for that slug.
 Never publish implementation work directly to the default branch. Only the
 later `weforge-forge merge` may advance that target, by merging a proposal.
@@ -49,5 +49,5 @@ The final tree must pass the project's checks from its `AGENTS.md`
 these checks after `push` builds the delivery worktree, before
 `weforge-forge propose`; rerun them in `open-pr` if the tree changed. Missing checks, a failure, an unresolved rebase
 conflict, or a diff containing unrelated work refuses delivery. Read the final
-diff against the default branch and verify it contains only this change.
+diff against the default branch and verify it contains only this feature.
 Preflight validates context and policy; it does not change source files.

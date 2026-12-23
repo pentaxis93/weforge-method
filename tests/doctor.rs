@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 use support::Harness;
 
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
-const PACK: &str = "Propose the assembled change";
+const PACK: &str = "Propose the assembled feature";
 const UPSTREAM: &str = "Push branch if authorized";
 const CITY: &str = "/city";
 

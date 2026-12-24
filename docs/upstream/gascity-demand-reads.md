@@ -41,12 +41,13 @@ stores' reads are in flight, which the serial passes never satisfy
 - the fingerprint's legs and the scale demand's store groups are read on a
   goroutine each, hashed and tallied in the order they were before, and a panic
   in a read is raised on the tick;
-- `ReadyQuery.Blockers` carries a memo of the closed blockers' work outcomes,
-  keyed by store, which the controller holds for one snapshot load. It never
-  keeps the outcome `blocked`, the only one that removes a row, so it can keep a
-  row one load longer than a fresh lookup would and never removes one: a false
-  zero would drain a pool worker that has not claimed yet, and demand returning
-  does not cancel that drain. Open and missing blockers are never kept.
+- `ReadyQuery.Blockers` carries, per store, the closed blockers that satisfy
+  their dependents, and the controller holds it for one snapshot load. A blocker
+  closed as `blocked`, the only outcome that removes a row, is looked up at every
+  read, as is an open or missing one. So the memo can keep a row one load longer
+  than a fresh lookup would and never removes one: a false zero would drain a
+  pool worker that has not claimed yet, and demand returning does not cancel that
+  drain.
 
 On `main` it meets the demand-read census (`recordDemandStoreRead`), which times
 each read and has to keep doing so from the goroutines.

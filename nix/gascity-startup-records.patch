@@ -15,10 +15,10 @@ names a tick gives them, and the compute usage facts leave one too.
  2 files changed, 41 insertions(+), 1 deletion(-)
 
 diff --git a/cmd/gc/city_runtime.go b/cmd/gc/city_runtime.go
-index e543b9fd29d7aafc56e0cd3731d962bf71b121e5..3bd8526d671e68808bde9430bc7621c4f180ba18 100644
+index 28223d5aa505a6d2d60159376982889fcd5e7e2e..a8895add7f613d8cbc529c5b9f3fff233a720724 100644
 --- a/cmd/gc/city_runtime.go
 +++ b/cmd/gc/city_runtime.go
-@@ -953,11 +953,28 @@ func (cr *CityRuntime) startupReconcile(ctx context.Context) bool {
+@@ -943,11 +943,28 @@ func (cr *CityRuntime) startupReconcile(ctx context.Context) bool {
  	if reapStaleSessionBeads(cr.cityPath, cr.sessionsBeadStore().Store, cr.sp, cr.sessionDrains, clock.Real{}, cr.stderr) > 0 {
  		sessionBeads = cr.loadSessionBeadSnapshot()
  	}
@@ -48,7 +48,7 @@ index e543b9fd29d7aafc56e0cd3731d962bf71b121e5..3bd8526d671e68808bde9430bc7621c4
  	if ctx.Err() != nil {
  		return false
  	}
-@@ -2633,7 +2650,9 @@ func (cr *CityRuntime) beadReconcileTick(ctx context.Context, result DesiredStat
+@@ -2584,7 +2601,9 @@ func (cr *CityRuntime) beadReconcileTick(ctx context.Context, result DesiredStat
  	// boot pass covers the whole fleet at once on the readiness path, so it takes
  	// only the marker-gated terminal lane and leaves the fleet-proportional live
  	// lane to the first steady-state tick.
@@ -59,7 +59,7 @@ index e543b9fd29d7aafc56e0cd3731d962bf71b121e5..3bd8526d671e68808bde9430bc7621c4
  	// Keep it off the synchronous boot/readiness pass; the first steady-state
  	// patrol starts one bounded-batch background pass without delaying city
 diff --git a/cmd/gc/city_runtime_test.go b/cmd/gc/city_runtime_test.go
-index 6d1349db18d9862ebec366ffc095e356bcc8b67f..a73ed2b720ff6ca1f682a294c6795be8050c8cff 100644
+index 6f94b418ed15804a403a2720822c3de314fb9675..3105d386b3716236568316d43c9cf1c81d72a990 100644
 --- a/cmd/gc/city_runtime_test.go
 +++ b/cmd/gc/city_runtime_test.go
 @@ -1810,6 +1810,27 @@ func TestCityRuntimeRunDispatchesOrdersBeforeStartupReconcile(t *testing.T) {

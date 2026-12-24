@@ -1,627 +1,81 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: WeForge Gas City series <series@weforge.invalid>
 Date: Wed, 23 Dec 2026 19:21:59 +0000
-Subject: [PATCH] executionevent: read a store's workflow steps in one listing
- in the completion sweep
+Subject: [PATCH] cmd/gc: run the completions sweep only where events are
+ exported
 
-The completion backstop read the steps of each graph.v2 root with its own
-listing, and each such listing is two bd reads, the second of which fetches
-every ephemeral row. On a city with several hundred roots one sweep ran for
-tens of minutes and was the largest user of the stores.
+The sweep repairs execution.step_completed facts that a crash dropped, and
+only the event export reads them. It lists the steps of every graph.v2 root,
+two bd reads each, one of which fetches every ephemeral row: on a city with
+several hundred roots it ran for over an hour after a start and was the largest
+user of the stores.
 
-The sweep now reads the steps of all the roots it holds for a store in one
-listing, of the beads that carry gc.root_bead_id, and groups them itself. The
-grouped rows only ever say that a root needs no write. A root with a fact
-missing or a converged stamp to set or clear is read afresh, as before, so a
-startup sweep still heals a stale stamp. If the listing fails, every root is
-read on its own.
-
-ListQuery gains HasMetadataKey for it, pushed down to bd and cut by Matches
-everywhere else.
+It now runs only where supervisor.toml names an export. Elsewhere a dropped
+fact stays missing until gc events reemit-execution writes it again.
 ---
- internal/beads/bdstore.go                     |   6 +-
- internal/beads/doltlite_count.go              |   2 +-
- internal/beads/doltlite_read_store.go         |   3 +-
- internal/beads/exec/exec.go                   |   2 +-
- internal/beads/list_has_metadata_key_test.go  |  36 ++++
- internal/beads/native_dolt_store.go           |   2 +-
- internal/beads/native_dolt_store_count.go     |   1 +
- internal/beads/query.go                       |  17 +-
- internal/beads/sqlite_store.go                |   2 +-
- .../completion_grouped_listing_test.go        |  62 +++++++
- internal/executionevent/projector.go          | 173 +++++++++++++-----
- .../executionevent/reconcile_budget_test.go   |  15 +-
- 12 files changed, 258 insertions(+), 63 deletions(-)
- create mode 100644 internal/beads/list_has_metadata_key_test.go
- create mode 100644 internal/executionevent/completion_grouped_listing_test.go
+ cmd/gc/event_export.go      |  8 ++++++++
+ cmd/gc/event_export_test.go | 19 +++++++++++++++++++
+ cmd/gc/route_recovery.go    |  4 +++-
+ 3 files changed, 30 insertions(+), 1 deletion(-)
 
-diff --git a/internal/beads/bdstore.go b/internal/beads/bdstore.go
-index d4c4180af0319482c584b0c1e7592f473423524e..c3b31dd1623c54b4285c0e175234ff7497efa7e0 100644
---- a/internal/beads/bdstore.go
-+++ b/internal/beads/bdstore.go
-@@ -2919,6 +2919,9 @@ func (s *BdStore) listViaBDList(query ListQuery) ([]Bead, error) {
- 			args = append(args, "--metadata-field", k+"="+serverQuery.Metadata[k])
- 		}
+diff --git a/cmd/gc/event_export.go b/cmd/gc/event_export.go
+index 82a69620bafd57d8227ea03ada5a7b94cabc13a0..0153d6c0d8b47f3ef037b8ed324c78ce0262af6c 100644
+--- a/cmd/gc/event_export.go
++++ b/cmd/gc/event_export.go
+@@ -51,6 +51,14 @@ func armSupervisorTranscriptMetaFromEnv(stderr io.Writer) {
  	}
-+	if serverQuery.HasMetadataKey != "" {
-+		args = append(args, "--has-metadata-key", serverQuery.HasMetadataKey)
-+	}
- 	if query.SkipLabels && serverQuery.Label == "" && s.listSkipLabelsEnabled {
- 		args = append(args, "--skip-labels")
- 	}
-@@ -2964,7 +2967,7 @@ func bdListRequiresClientLimit(query, serverQuery ListQuery, clientFilteredAssig
- 	if serverQuery.Sort == SortCreatedAsc || clientFilteredAssignees {
- 		return true
- 	}
--	if len(serverQuery.Metadata) > 0 || !serverQuery.CreatedBefore.IsZero() || !serverQuery.UpdatedBefore.IsZero() {
-+	if len(serverQuery.Metadata) > 0 || serverQuery.HasMetadataKey != "" || !serverQuery.CreatedBefore.IsZero() || !serverQuery.UpdatedBefore.IsZero() {
- 		return true
- 	}
- 	// bd list exposes no compound (created_at, id) seek flag; the boundary is
-@@ -3133,6 +3136,7 @@ func canApplyWispsServerLimit(query ListQuery) bool {
- 		query.CreatedBefore.IsZero() &&
- 		query.UpdatedBefore.IsZero() &&
- 		len(query.Metadata) == 0 &&
-+		query.HasMetadataKey == "" &&
- 		query.SeekAfter == nil
  }
  
-diff --git a/internal/beads/doltlite_count.go b/internal/beads/doltlite_count.go
-index 89133a255d6bc0d7371ac3883297b3b4dfdced80..8914b1d090bf71e897600b68290666d9ad6f1ab6 100644
---- a/internal/beads/doltlite_count.go
-+++ b/internal/beads/doltlite_count.go
-@@ -138,7 +138,7 @@ func (s *DoltliteReadStore) countDurableWisps(ctx context.Context, query ListQue
- 
- // doltliteCountSupported reports whether Count can answer query exactly.
- func doltliteCountSupported(query ListQuery) bool {
--	if len(query.Metadata) > 0 {
-+	if len(query.Metadata) > 0 || query.HasMetadataKey != "" {
- 		return false
- 	}
- 	if query.TierMode != TierIssues {
-diff --git a/internal/beads/doltlite_read_store.go b/internal/beads/doltlite_read_store.go
-index 5961947f29517c9e9785062b1377c94b91d39af6..aa4c30acecae990065520249c109c8403ad8bb5b 100644
---- a/internal/beads/doltlite_read_store.go
-+++ b/internal/beads/doltlite_read_store.go
-@@ -915,7 +915,7 @@ func (s *DoltliteReadStore) queryIssuesOrderedInTables(query ListQuery, sets []d
- 		// this fetch; a SQL LIMIT cut before that filter would silently drop
- 		// page rows, so seeked reads fetch unbounded and let the Go
- 		// filter+sort+limit below cut the exact page.
--		if query.SeekAfter != nil {
-+		if query.SeekAfter != nil || query.HasMetadataKey != "" {
- 			tableLimit = 0
- 		}
- 		// A before-filter admits NULL-julianday rows into the SQL result (see
-@@ -968,6 +968,7 @@ func doltliteCanSelectBoundedTopN(query ListQuery, sets []doltliteTableSet, extr
- 		extraWhere == "" &&
- 		query.ParentID == "" &&
- 		len(query.Metadata) == 0 &&
-+		query.HasMetadataKey == "" &&
- 		query.CreatedBefore.IsZero() &&
- 		query.UpdatedBefore.IsZero() &&
- 		query.SeekAfter == nil
-diff --git a/internal/beads/exec/exec.go b/internal/beads/exec/exec.go
-index ab3aaa546e21615353eb33088cb2a02647d9772c..4c69e093fc94b8773ddab2b36ebce0df749ef56d 100644
---- a/internal/beads/exec/exec.go
-+++ b/internal/beads/exec/exec.go
-@@ -370,7 +370,7 @@ func (s *Store) List(query beads.ListQuery) ([]beads.Bead, error) {
- 		// SeekAfter (like CreatedBefore) is applied Go-side after the script
- 		// returns, so a script-side limit would cut rows before the boundary
- 		// filter runs and silently skip page rows.
--		if query.Limit > 0 && query.CreatedBefore.IsZero() && query.SeekAfter == nil {
-+		if query.Limit > 0 && query.CreatedBefore.IsZero() && query.SeekAfter == nil && query.HasMetadataKey == "" {
- 			args = append(args, "--limit="+strconv.Itoa(query.Limit))
- 		}
- 		out, err = s.run(nil, args...)
-diff --git a/internal/beads/list_has_metadata_key_test.go b/internal/beads/list_has_metadata_key_test.go
-new file mode 100644
-index 0000000000000000000000000000000000000000..2340328cfb591e4051fe340e7d082cdd5f316af4
---- /dev/null
-+++ b/internal/beads/list_has_metadata_key_test.go
-@@ -0,0 +1,36 @@
-+package beads
-+
-+import (
-+	"slices"
-+	"testing"
-+)
-+
-+// TestListQueryHasMetadataKey: the filter matches on the key's presence, counts
-+// as a filter, and reaches bd.
-+func TestListQueryHasMetadataKey(t *testing.T) {
-+	query := ListQuery{HasMetadataKey: "gc.root_bead_id"}
-+	if !query.HasFilter() {
-+		t.Fatal("HasMetadataKey is not counted as a filter")
-+	}
-+	if !query.Matches(Bead{Metadata: map[string]string{"gc.root_bead_id": "r"}}) {
-+		t.Fatal("a bead carrying the key did not match")
-+	}
-+	if query.Matches(Bead{Metadata: map[string]string{"gc.kind": "workflow"}}) {
-+		t.Fatal("a bead without the key matched")
-+	}
-+
-+	var listArgs []string
-+	store := NewBdStore(t.TempDir(), func(_, _ string, args ...string) ([]byte, error) {
-+		if len(args) > 0 && args[0] == "list" {
-+			listArgs = args
-+		}
-+		return []byte("[]"), nil
-+	})
-+	if _, err := store.List(query); err != nil {
-+		t.Fatal(err)
-+	}
-+	at := slices.Index(listArgs, "--has-metadata-key")
-+	if at < 0 || at+1 >= len(listArgs) || listArgs[at+1] != "gc.root_bead_id" {
-+		t.Fatalf("bd list args = %q, want --has-metadata-key gc.root_bead_id", listArgs)
-+	}
++// eventExportConfigured reports whether the supervisor ships events, the only
++// use of the completion facts the completions sweep repairs. A configuration
++// that cannot be read counts as one that does.
++func eventExportConfigured() bool {
++	cfg, err := supervisorLoadConfig(supervisor.ConfigPath())
++	return err != nil || cfg.Events.Export.Enabled()
 +}
-diff --git a/internal/beads/native_dolt_store.go b/internal/beads/native_dolt_store.go
-index 1768764f5e8d9f7e759f7fda9c52412e6bc2415d..ca23e64bae90ea00a058a095e0d85e3e55292144 100644
---- a/internal/beads/native_dolt_store.go
-+++ b/internal/beads/native_dolt_store.go
-@@ -2699,7 +2699,7 @@ func nativeCreatedLimitPushdown(query ListQuery) int {
- 	// runs and silently drop page rows. Fetch the full candidate set for those
- 	// shapes, mirroring the sibling gates (doltliteCanSelectBoundedTopN,
- 	// exec.go, bdstore canApplyWispsServerLimit).
--	if query.SeekAfter != nil || !query.UpdatedBefore.IsZero() || len(query.Assignees) > 0 {
-+	if query.SeekAfter != nil || !query.UpdatedBefore.IsZero() || len(query.Assignees) > 0 || query.HasMetadataKey != "" {
- 		return 0
++
+ // startEventExport launches the redacted event exporter when [events.export] is
+ // configured. It is opt-in: with no endpoint the supervisor ships nothing.
+ //
+diff --git a/cmd/gc/event_export_test.go b/cmd/gc/event_export_test.go
+index 9c52228d6580224ec350f1f5a705178922f9c15e..8c7f9258300f18d0ff5c07e4a7fa03469e8e50de 100644
+--- a/cmd/gc/event_export_test.go
++++ b/cmd/gc/event_export_test.go
+@@ -327,3 +327,22 @@ func TestArmSupervisorTranscriptMetaFromEnvRejectsInvalidValue(t *testing.T) {
+ 		t.Fatalf("warning = %q, want the invalid gate name", stderr.String())
  	}
- 	switch query.Sort {
-diff --git a/internal/beads/native_dolt_store_count.go b/internal/beads/native_dolt_store_count.go
-index 72b8a5a1b285b8f696eed599fdd77c8da7055969..e006846b42b28eed6fcaba5156d13dcd163443cb 100644
---- a/internal/beads/native_dolt_store_count.go
-+++ b/internal/beads/native_dolt_store_count.go
-@@ -105,6 +105,7 @@ func nativeDoltCountSupported(query ListQuery, excludeTypes []string) bool {
- 		query.SeekAfter == nil &&
- 		query.UpdatedBefore.IsZero() &&
- 		len(query.Metadata) == 0 &&
-+		query.HasMetadataKey == "" &&
- 		query.CreatedBefore.IsZero() &&
- 		query.ParentID == "" &&
- 		query.Limit == 0
-diff --git a/internal/beads/query.go b/internal/beads/query.go
-index bb2291bb41778c045f9e0cf9b4af72925af3cf57..289c1fc3f60628a967a75b25a875139ecbebd6f7 100644
---- a/internal/beads/query.go
-+++ b/internal/beads/query.go
-@@ -117,9 +117,14 @@ type ListQuery struct {
- 	// into its backend returns a superset, which ApplyListQuery/Matches then cut
- 	// exactly — so the RESULT is always exact and only the pushdown is
- 	// best-effort. It counts as a filter, so an IDs query needs no AllowScan.
--	IDs           []string
--	Metadata      map[string]string
--	CreatedBefore time.Time
-+	IDs      []string
-+	Metadata map[string]string
-+	// HasMetadataKey matches beads that carry this metadata key, whatever its
-+	// value: one listing for every bead that names a workflow root, say, in place
-+	// of one listing per root. Backends that cannot push it down return a
-+	// superset, which Matches cuts.
-+	HasMetadataKey string
-+	CreatedBefore  time.Time
- 	// UpdatedBefore matches beads whose UpdatedAt is before this timestamp.
- 	// Legacy beads with zero UpdatedAt fall back to CreatedAt. Purge callers
- 	// using CachingStore must also set Live: true to avoid stale cached timestamps.
-@@ -225,6 +230,7 @@ func (q ListQuery) HasFilter() bool {
- 		q.ParentID != "" ||
- 		len(q.IDs) > 0 ||
- 		len(q.Metadata) > 0 ||
-+		q.HasMetadataKey != "" ||
- 		!q.CreatedBefore.IsZero() ||
- 		!q.UpdatedBefore.IsZero() ||
- 		q.SeekAfter != nil
-@@ -254,6 +260,11 @@ func (q ListQuery) Matches(b Bead) bool {
- 	if !q.matchesTier(b) {
- 		return false
- 	}
-+	if q.HasMetadataKey != "" {
-+		if _, ok := b.Metadata[q.HasMetadataKey]; !ok {
-+			return false
-+		}
-+	}
- 	if q.Status != "" {
- 		if b.Status != q.Status {
- 			return false
-diff --git a/internal/beads/sqlite_store.go b/internal/beads/sqlite_store.go
-index 47d87953e35108d716ca3599496e01a0aaeaa009..01eb0b51b8d5f6e4bf8369575c363c1955a8aba4 100644
---- a/internal/beads/sqlite_store.go
-+++ b/internal/beads/sqlite_store.go
-@@ -1475,7 +1475,7 @@ func sqliteListSQL(q ListQuery, projection string) (string, []any) {
- // seek boundary remain residual filters over decoded Beads. Applying LIMIT
- // before any of those filters can discard a later matching row permanently.
- func sqliteListCanPushLimit(q ListQuery) bool {
--	return q.TierMode != TierWisps && len(q.Assignees) == 0 && q.SeekAfter == nil
-+	return q.TierMode != TierWisps && len(q.Assignees) == 0 && q.SeekAfter == nil && q.HasMetadataKey == ""
  }
- 
- // ListOpen returns non-closed beads in creation order by default.
-diff --git a/internal/executionevent/completion_grouped_listing_test.go b/internal/executionevent/completion_grouped_listing_test.go
-new file mode 100644
-index 0000000000000000000000000000000000000000..f4d7d74b1ce95a36222ea90d37a645348589b8ad
---- /dev/null
-+++ b/internal/executionevent/completion_grouped_listing_test.go
-@@ -0,0 +1,62 @@
-+package executionevent
 +
-+import (
-+	"errors"
-+	"testing"
-+
-+	"github.com/gastownhall/gascity/internal/beadmeta"
-+	"github.com/gastownhall/gascity/internal/beads"
-+	"github.com/gastownhall/gascity/internal/events"
-+)
-+
-+// TestCompletionBackstopReadsAStoresStepsInOneListing: a startup sweep over
-+// stamped roots reads their steps once, in one listing, and reads on its own only
-+// the root it has something to write for, whose stale stamp it clears.
-+func TestCompletionBackstopReadsAStoresStepsInOneListing(t *testing.T) {
-+	backing, rootIDs, stepIDs := closedCompletionCorpus(t, 5)
-+	journal := events.NewFake()
-+	for range 2 {
-+		(&CompletionBackstop{}).Pass(journal, []beads.GraphStore{{Store: backing}}, "execution-reconcile")
++func TestEventExportConfiguredReadsTheSupervisorsConfig(t *testing.T) {
++	t.Setenv("GC_HOME", t.TempDir())
++	if eventExportConfigured() {
++		t.Fatal("no supervisor.toml: want no export")
 +	}
-+	if err := backing.Update(stepIDs[3], beads.UpdateOpts{
-+		Metadata: map[string]string{beadmeta.SessionIDMetadataKey: "gcs-resurrected"},
-+	}); err != nil {
-+		t.Fatal(err)
-+	}
-+
-+	graph := &countingGraphStore{Store: backing}
-+	backstop := &CompletionBackstop{ChunkSize: 2, VisitStamped: true}
-+	visited, emitted := 0, 0
-+	for range 3 {
-+		result := backstop.Pass(journal, []beads.GraphStore{{Store: graph}}, "execution-reconcile")
-+		visited += result.RootsVisited
-+		emitted += result.Emitted
-+	}
-+	if visited != 5 || emitted != 1 {
-+		t.Fatalf("the sweep visited %d root(s) and emitted %d fact(s), want 5 and 1", visited, emitted)
-+	}
-+	// One ListByMetadata selects the roots, one more reads the stale root afresh.
-+	if graph.lists != 1 || graph.listByMetadata != 2 {
-+		t.Fatalf("the sweep issued %d List and %d ListByMetadata call(s), want 1 and 2", graph.lists, graph.listByMetadata)
-+	}
-+	for i, id := range rootIDs {
-+		root, err := backing.Get(id)
-+		if err != nil {
++	for text, want := range map[string]bool{
++		"[supervisor]\nport = 9100\n":                               false,
++		"[events.export]\nendpoint = \"https://example.test/in\"\n": true,
++		"[broken": true,
++	} {
++		if err := os.WriteFile(supervisor.ConfigPath(), []byte(text), 0o600); err != nil {
 +			t.Fatal(err)
 +		}
-+		if stamped := rootStamped(root); stamped != (i != 3) {
-+			t.Fatalf("root %d stamped = %t after the sweep, want the stale stamp alone cleared", i, stamped)
++		if got := eventExportConfigured(); got != want {
++			t.Errorf("%q: got %t, want %t", text, got, want)
 +		}
 +	}
 +}
-+
-+// TestCompletionBackstopReadsRootByRootWhenTheGroupedListingFails: the grouped
-+// listing is a saving, so losing it costs time and no facts.
-+func TestCompletionBackstopReadsRootByRootWhenTheGroupedListingFails(t *testing.T) {
-+	backing, _, _ := closedCompletionCorpus(t, 5)
-+	graph := &countingGraphStore{Store: backing, listErr: errors.New("unsupported")}
-+	result := (&CompletionBackstop{}).Pass(events.NewFake(), []beads.GraphStore{{Store: graph}}, "execution-reconcile")
-+	if result.Emitted != 5 || len(result.ListErrors) != 1 {
-+		t.Fatalf("sweep = %+v, want 5 emitted and the failure named", result)
-+	}
-+}
-diff --git a/internal/executionevent/projector.go b/internal/executionevent/projector.go
-index f4447ddedd6d39eaefc7eb6b5f11bdd22c46676f..b82e051a2774e5d0787444a12fa41dec85c36bfd 100644
---- a/internal/executionevent/projector.go
-+++ b/internal/executionevent/projector.go
-@@ -355,6 +355,12 @@ func currentStepRows(store beads.GraphStore, rootID string) ([]stepRow, error) {
- 	if err != nil {
- 		return nil, fmt.Errorf("listing workflow steps for root %q: %w", rootID, err)
- 	}
-+	return stepRowsFrom(rootID, rows), nil
-+}
-+
-+// stepRowsFrom keeps the physical native steps among the beads that name rootID,
-+// one per ID and in ID order.
-+func stepRowsFrom(rootID string, rows []beads.Bead) []stepRow {
- 	byID := make(map[string]beads.Bead, len(rows))
- 	for _, row := range rows {
- 		byID[row.ID] = row
-@@ -385,7 +391,7 @@ func currentStepRows(store beads.GraphStore, rootID string) ([]stepRow, error) {
- 			bead: row,
+diff --git a/cmd/gc/route_recovery.go b/cmd/gc/route_recovery.go
+index 9e2d3e402288960b121966ac22d15322b010fbee..545ee563caa9f75becb7c1a05ad348824c3b04f0 100644
+--- a/cmd/gc/route_recovery.go
++++ b/cmd/gc/route_recovery.go
+@@ -238,7 +238,9 @@ func (cr *CityRuntime) startTickDeltaLanes(ctx context.Context, prov events.Prov
+ 			cr.absorbCompletionFact(evt)
  		})
- 	}
--	return steps, nil
-+	return steps
- }
- 
- func canonicalTopology(raw, stepID string) *[]string {
-@@ -850,6 +856,11 @@ type CompletionBackstop struct {
- 	// picked up by the NEXT sweep, which was already the documented contract.
- 	storeRoots       []beads.Bead
- 	storeRootsLoaded bool
-+	// storeSteps holds, for the current store, every bead naming one of the held
-+	// roots, read in one listing as the cursor enters the store and grouped by
-+	// root. It only ever answers that a root needs no write. Nil means no listing
-+	// is held, and each root's steps are read on their own.
-+	storeSteps map[string][]beads.Bead
- 	// skippedConverged accumulates the stamped-root skips of the store
- 	// currently being traversed so each chunk reports only its own share.
- 	skippedConverged int
-@@ -923,6 +934,7 @@ func (b *CompletionBackstop) Pass(recorder events.Provider, graphStores []beads.
- 			b.advanceStore()
- 			continue
- 		}
-+		entering := !b.storeRootsLoaded
- 		if err := b.ensureStoreRoots(graphStore); err != nil {
- 			// A store that cannot be listed does not stall the sweep; the next
- 			// sweep retries it. The caller is told, so a lane converging nothing
-@@ -931,6 +943,11 @@ func (b *CompletionBackstop) Pass(recorder events.Provider, graphStores []beads.
- 			b.advanceStore()
- 			continue
- 		}
-+		if entering {
-+			if err := b.holdStoreSteps(graphStore); err != nil {
-+				result.ListErrors = append(result.ListErrors, err)
-+			}
-+		}
- 		// Report the converged roots the load filtered out once, when the store's
- 		// roots are first held; skippedConverged is 0 on the store's later chunks.
- 		result.RootsSkippedConverged += b.skippedConverged
-@@ -948,7 +965,7 @@ func (b *CompletionBackstop) Pass(recorder events.Provider, graphStores []beads.
- 			}
- 		}
- 		chunk := remaining[:budget]
--		result.Emitted += reconcileRoots(recorder, graphStore, chunk, &b.index, actor)
-+		result.Emitted += reconcileRoots(recorder, graphStore, b.rootsToRead(chunk, actor), &b.index, actor)
- 		result.RootsVisited += len(chunk)
- 		if len(chunk) > 0 {
- 			b.afterRootID = chunk[len(chunk)-1].ID
-@@ -985,6 +1002,7 @@ func (b *CompletionBackstop) prepareSweep(storeSignature string) {
- 	b.afterRootID = ""
- 	b.storeRoots = nil
- 	b.storeRootsLoaded = false
-+	b.storeSteps = nil
- 	b.skippedConverged = 0
- 	b.sweepVisitsStamped = b.VisitStamped
- 	b.sweepStoreSignature = storeSignature
-@@ -1019,6 +1037,70 @@ func (b *CompletionBackstop) ensureStoreRoots(graphStore beads.GraphStore) error
- 	return nil
- }
- 
-+// completionGroupedListingAbove is the most roots a sweep still reads one by one.
-+// Each of those listings fetches every ephemeral row, so one listing of all the
-+// steps pays for itself almost at once.
-+const completionGroupedListingAbove = 2
-+
-+// holdStoreSteps reads the steps of every held root in one listing. On an error
-+// nothing is held and the sweep reads each root's steps on its own.
-+func (b *CompletionBackstop) holdStoreSteps(graphStore beads.GraphStore) error {
-+	held := make(map[string]bool, len(b.storeRoots))
-+	for _, root := range b.storeRoots {
-+		if isGraphV2Root(root) {
-+			held[root.ID] = true
-+		}
+ 	go cr.runRouteRecoveryBackstopLoop(ctx, route)
+-	go cr.runCompletionsSweepLoop(ctx, completions)
++	if eventExportConfigured() {
++		go cr.runCompletionsSweepLoop(ctx, completions)
 +	}
-+	if len(held) <= completionGroupedListingAbove {
-+		return nil
-+	}
-+	rows, err := graphStore.List(beads.ListQuery{
-+		HasMetadataKey: beadmeta.RootBeadIDMetadataKey,
-+		IncludeClosed:  true,
-+		TierMode:       beads.TierBoth,
-+	})
-+	if err != nil {
-+		return fmt.Errorf("listing workflow steps in graph store %d, so reading them root by root: %w", b.storeIndex, err)
-+	}
-+	steps := make(map[string][]beads.Bead, len(held))
-+	for _, row := range rows {
-+		if rootID := row.Metadata[beadmeta.RootBeadIDMetadataKey]; held[rootID] {
-+			steps[rootID] = append(steps[rootID], row)
-+		}
-+	}
-+	b.storeSteps = steps
-+	return nil
-+}
-+
-+// rootsToRead drops from a chunk the roots whose held steps show nothing to
-+// write. Every other root is read afresh, so a write is never decided from the
-+// held rows.
-+func (b *CompletionBackstop) rootsToRead(chunk []beads.Bead, actor string) []beads.Bead {
-+	if b.storeSteps == nil {
-+		return chunk
-+	}
-+	var roots []beads.Bead
-+	for _, root := range chunk {
-+		if !isGraphV2Root(root) {
-+			continue
-+		}
-+		scan := scanRootSteps(root, stepRowsFrom(root.ID, b.storeSteps[root.ID]), &b.index, actor)
-+		if len(scan.missing) > 0 || scan.converged != rootStamped(root) {
-+			roots = append(roots, root)
-+		}
-+	}
-+	return roots
-+}
-+
-+func isGraphV2Root(root beads.Bead) bool {
-+	return root.Metadata[beadmeta.KindMetadataKey] == beadmeta.KindWorkflow &&
-+		root.Metadata[beadmeta.FormulaContractMetadataKey] == beadmeta.FormulaContractGraphV2
-+}
-+
-+func rootStamped(root beads.Bead) bool {
-+	return strings.TrimSpace(root.Metadata[beadmeta.CompletionFactsConvergedMetadataKey]) != ""
-+}
-+
- // partitionUnstampedRoots splits roots into the ones a sweep must still visit
- // (returned, filtered in place) and a count of the converged ones it may skip. A
- // root is skipped only when it is STILL converged: closed AND stamped, and only
-@@ -1049,6 +1131,7 @@ func (b *CompletionBackstop) advanceStore() {
- 	b.afterRootID = ""
- 	b.storeRoots = nil
- 	b.storeRootsLoaded = false
-+	b.storeSteps = nil
- 	b.skippedConverged = 0
- }
- 
-@@ -1092,29 +1175,42 @@ func storeFanSignature(graphStores []beads.GraphStore) string {
- func reconcileRoots(recorder events.Recorder, graphStore beads.GraphStore, roots []beads.Bead, completed *CompletedFactIndex, actor string) int {
- 	emitted := 0
- 	for _, root := range roots {
--		if root.Metadata[beadmeta.KindMetadataKey] != beadmeta.KindWorkflow ||
--			root.Metadata[beadmeta.FormulaContractMetadataKey] != beadmeta.FormulaContractGraphV2 {
-+		if !isGraphV2Root(root) {
- 			continue
- 		}
- 		rows, err := currentStepRows(graphStore, root.ID)
- 		if err != nil {
- 			continue
- 		}
--		emittedForRoot, unconfirmedForRoot, everyStepClosed := reconcileRootSteps(recorder, root, rows, completed, actor)
--		emitted += emittedForRoot
--		applyConvergenceStamp(graphStore, root, len(rows), emittedForRoot, unconfirmedForRoot, everyStepClosed)
-+		scan := scanRootSteps(root, rows, completed, actor)
-+		for _, event := range scan.missing {
-+			recorder.Record(event)
-+			completed.add(completedFactKeyFor(event))
-+		}
-+		emitted += len(scan.missing)
-+		applyConvergenceStamp(graphStore, root, scan.converged)
- 	}
- 	return emitted
- }
- 
--// reconcileRootSteps records the completion facts the journal is missing for one
--// root's closed steps, updating the index as it goes. It reports how many facts
--// this pass emitted, how many present-but-UNCONFIRMED witnesses it saw (a
--// best-effort add this process made that no journal read has returned — possibly
--// a dropped Record), and whether every step row was closed. applyConvergenceStamp
--// turns those three signals into the root's converged stamp.
--func reconcileRootSteps(recorder events.Recorder, root beads.Bead, rows []stepRow, completed *CompletedFactIndex, actor string) (emitted, unconfirmed int, everyStepClosed bool) {
--	everyStepClosed = true
-+// rootStepScan is what one root's step rows show against the journal.
-+type rootStepScan struct {
-+	// missing holds the completion facts the journal lacks.
-+	missing []events.Event
-+	// converged is VERIFIED convergence only: a closed root whose every step is
-+	// closed, with nothing missing and every witness JOURNAL-CONFIRMED (read back
-+	// by the warm index). A key this process merely add()ed for a best-effort
-+	// Record may have been silently dropped, so it blocks the stamp until a later
-+	// journal read returns it; otherwise a dropped append would stamp a PERMANENT
-+	// fact loss. A pass that emits converges a sweep later for the same reason. At
-+	// least one row is needed, so that a transiently empty step listing (a store
-+	// wedge answering empty-with-nil) does not vacuously prove convergence.
-+	converged bool
-+}
-+
-+// scanRootSteps reads one root's step rows against the index and writes nothing.
-+func scanRootSteps(root beads.Bead, rows []stepRow, completed *CompletedFactIndex, actor string) rootStepScan {
-+	scan := rootStepScan{converged: len(rows) > 0 && strings.EqualFold(strings.TrimSpace(root.Status), "closed")}
- 	for _, row := range rows {
- 		// The row the steps List already returned decides the status.
- 		// Re-Getting it would only narrow a window the journal-keyed
-@@ -1122,50 +1218,29 @@ func reconcileRootSteps(recorder events.Recorder, root beads.Bead, rows []stepRo
- 		// the List and the write is repaired by the next pass.
- 		step := row.bead
- 		if !strings.EqualFold(strings.TrimSpace(step.Status), "closed") {
--			everyStepClosed = false
-+			scan.converged = false
- 			continue
- 		}
- 		event, ok := LifecycleEvent(events.ExecutionStepCompleted, root, step, actor)
- 		if !ok {
- 			continue
- 		}
--		key := completedFactKeyFor(event)
--		if present, confirmed := completed.lookup(key); present {
--			// Already recorded: dedup on presence. But an UNconfirmed key
--			// (this process's own best-effort add that no journal read has
--			// returned) is not a convergence witness — it may be a dropped
--			// Record that never reached the journal. Count it so the stamp
--			// withholds until a journal read confirms it.
--			if !confirmed {
--				unconfirmed++
--			}
--			continue
-+		present, confirmed := completed.lookup(completedFactKeyFor(event))
-+		if !present {
-+			scan.missing = append(scan.missing, event)
-+		}
-+		if !confirmed {
-+			scan.converged = false
- 		}
--		recorder.Record(event)
--		completed.add(key)
--		emitted++
- 	}
--	return emitted, unconfirmed, everyStepClosed
-+	return scan
- }
- 
--// applyConvergenceStamp writes or clears root's converged stamp from the signals
--// reconcileRootSteps gathered. Both writes are best-effort: a failed stamp
--// re-proves and a failed clear re-heals on the next sweep.
--func applyConvergenceStamp(graphStore beads.GraphStore, root beads.Bead, rowCount, emittedForRoot, unconfirmedForRoot int, everyStepClosed bool) {
--	stamped := strings.TrimSpace(root.Metadata[beadmeta.CompletionFactsConvergedMetadataKey]) != ""
--	// VERIFIED convergence only: this pass emitted NOTHING for the root AND every
--	// surviving witness was JOURNAL-CONFIRMED (read back by the warm index), not a
--	// self-added phantom. A key this process merely add()ed for a best-effort
--	// Record that may have been silently dropped is unconfirmed and blocks the
--	// stamp (unconfirmedForRoot > 0) until a later journal read confirms the fact
--	// really landed — otherwise a dropped append would stamp a PERMANENT fact loss
--	// (the review's critical). A pass that emitted stamps nothing either: its
--	// Record calls are fire-and-forget, so the root converges a sweep later,
--	// forever after. rowCount > 0 keeps a transiently empty step listing (a store
--	// wedge answering empty-with-nil) from vacuously proving convergence. The stamp
--	// only ever applies to a closed root.
--	converged := emittedForRoot == 0 && unconfirmedForRoot == 0 && everyStepClosed && rowCount > 0 &&
--		strings.EqualFold(strings.TrimSpace(root.Status), "closed")
-+// applyConvergenceStamp writes or clears root's converged stamp. Both writes are
-+// best-effort: a failed stamp re-proves and a failed clear re-heals on the next
-+// sweep.
-+func applyConvergenceStamp(graphStore beads.GraphStore, root beads.Bead, converged bool) {
-+	stamped := rootStamped(root)
- 	switch {
- 	case converged && !stamped:
- 		_ = graphStore.SetMetadata(root.ID, beadmeta.CompletionFactsConvergedMetadataKey, time.Now().UTC().Format(time.RFC3339))
-diff --git a/internal/executionevent/reconcile_budget_test.go b/internal/executionevent/reconcile_budget_test.go
-index c44b56f758d377aa6cae84e24bc17bd1083b5e47..3527c9820334ad4afbabbb15e1bf0f62ed8a4dad 100644
---- a/internal/executionevent/reconcile_budget_test.go
-+++ b/internal/executionevent/reconcile_budget_test.go
-@@ -17,6 +17,7 @@ type countingGraphStore struct {
- 	gets           int
- 	lists          int
- 	listByMetadata int
-+	listErr        error
- }
- 
- func (s *countingGraphStore) Get(id string) (beads.Bead, error) {
-@@ -26,6 +27,9 @@ func (s *countingGraphStore) Get(id string) (beads.Bead, error) {
- 
- func (s *countingGraphStore) List(q beads.ListQuery) ([]beads.Bead, error) {
- 	s.lists++
-+	if s.listErr != nil {
-+		return nil, s.listErr
-+	}
- 	return s.Store.List(q)
- }
- 
-@@ -87,10 +91,11 @@ func TestReconcileCompletedStoresDecidesStepStatusFromListRows(t *testing.T) {
- 	}
- }
- 
--// TestReconcileCompletedStoresListsStepsOncePerRoot pins the remaining read
-+// TestReconcileCompletedStoresListsAStoresStepsOnce pins the remaining read
- // budget so a future change cannot trade the deleted Gets for extra Lists. One
--// ListByMetadata selects the roots; one more per root selects its steps.
--func TestReconcileCompletedStoresListsStepsOncePerRoot(t *testing.T) {
-+// ListByMetadata selects the roots and one List reads all their steps; steps
-+// still open owe no write, so no root is read on its own.
-+func TestReconcileCompletedStoresListsAStoresStepsOnce(t *testing.T) {
- 	const roots = 3
- 	backing := beads.NewMemStore()
- 	for r := range roots {
-@@ -99,8 +104,8 @@ func TestReconcileCompletedStoresListsStepsOncePerRoot(t *testing.T) {
- 	}
- 	graph := &countingGraphStore{Store: backing}
- 	ReconcileCompletedStores(events.NewFake(), []beads.GraphStore{{Store: graph}}, "execution-reconcile")
--	if want := 1 + roots; graph.listByMetadata != want {
--		t.Fatalf("reconcile issued %d ListByMetadata call(s), want %d (1 roots list + 1 steps list per root)", graph.listByMetadata, want)
-+	if graph.listByMetadata != 1 || graph.lists != 1 || graph.gets != 0 {
-+		t.Fatalf("reconcile issued %d ListByMetadata, %d List and %d Get call(s), want 1, 1 and 0", graph.listByMetadata, graph.lists, graph.gets)
- 	}
+ 	go cr.runDetachedOrphanBackstopLoop(ctx, orphans)
  }
  

@@ -10,100 +10,46 @@ each bd ready read then ran bd show for the closed blockers of its rows.
 
 The fingerprint's legs and the default scale demand's store groups are now
 read side by side; the fingerprint still hashes them in plan order. The
-reads of one demand snapshot share a memo of the closed blockers' work
-outcomes (ReadyQuery.Blockers). Only an outcome that removes no row is
-kept. A blocker closed as blocked is looked up on every read, as is an open
+reads of one demand snapshot share a memo of the closed blockers that satisfy
+their dependents (ReadyQuery.Blockers), which reaches the build on the session
+snapshot. A blocker closed as blocked is looked up on every read, as is an open
 or missing one, so the memo can keep a row one load longer and never removes
 one: a pool worker drained for one read without its row is not spared when
 the row returns. The memo ends with the load.
 ---
- cmd/gc/blocker_memo.go              |  52 +++++++
- cmd/gc/build_desired_state.go       |  18 ++-
- cmd/gc/city_runtime.go              |  44 ++++--
- cmd/gc/demand_reads.go              |  40 ++++++
- cmd/gc/demand_reads_test.go         | 201 ++++++++++++++++++++++++++++
- internal/beads/bdstore.go           |  40 +++++-
- internal/beads/blocker_memo.go      |  61 +++++++++
- internal/beads/blocker_memo_test.go | 170 +++++++++++++++++++++++
- internal/beads/query.go             |   3 +
- 9 files changed, 613 insertions(+), 16 deletions(-)
- create mode 100644 cmd/gc/blocker_memo.go
+ cmd/gc/build_desired_state.go                 |  15 +-
+ cmd/gc/city_runtime.go                        |  50 +++--
+ cmd/gc/city_runtime_test.go                   |   6 +-
+ cmd/gc/demand_reads.go                        |  33 ++++
+ cmd/gc/demand_reads_test.go                   | 176 ++++++++++++++++++
+ ...emand_snapshot_binding_fingerprint_test.go |  12 +-
+ cmd/gc/demand_snapshot_budget_test.go         |   2 +-
+ cmd/gc/session_bead_snapshot.go               |   2 +
+ internal/beads/bdstore.go                     |  11 +-
+ internal/beads/blocker_memo.go                |  34 ++++
+ internal/beads/blocker_memo_test.go           | 170 +++++++++++++++++
+ internal/beads/query.go                       |   3 +
+ 12 files changed, 485 insertions(+), 29 deletions(-)
  create mode 100644 cmd/gc/demand_reads.go
  create mode 100644 cmd/gc/demand_reads_test.go
  create mode 100644 internal/beads/blocker_memo.go
  create mode 100644 internal/beads/blocker_memo_test.go
 
-diff --git a/cmd/gc/blocker_memo.go b/cmd/gc/blocker_memo.go
-new file mode 100644
-index 0000000000000000000000000000000000000000..b95e86caa110247d5fe24a74f4d31f4fed8a488a
---- /dev/null
-+++ b/cmd/gc/blocker_memo.go
-@@ -0,0 +1,52 @@
-+package main
-+
-+import (
-+	"path/filepath"
-+	"sync"
-+
-+	"github.com/gastownhall/gascity/internal/beads"
-+)
-+
-+// The controller installs one blocker memo for each demand snapshot it loads,
-+// and the ready reads of that pass find it by city path: the snapshot
-+// fingerprint, the assigned-work pass and the scale demand read the same
-+// stores' ready frontiers within seconds of each other. The memo ends with the
-+// pass, so the next tick reads every blocker again. A caller that finds none
-+// looks each blocker up as it reads.
-+var (
-+	blockerMemosMu sync.Mutex
-+	blockerMemos   map[string]*beads.BlockerMemo
-+)
-+
-+// installBlockerMemo installs a fresh memo for cityPath and returns its
-+// removal. A memo already installed for the city stays.
-+func installBlockerMemo(cityPath string) func() {
-+	if cityPath == "" {
-+		return func() {}
-+	}
-+	key := filepath.Clean(cityPath)
-+	blockerMemosMu.Lock()
-+	defer blockerMemosMu.Unlock()
-+	if blockerMemos[key] != nil {
-+		return func() {}
-+	}
-+	if blockerMemos == nil {
-+		blockerMemos = make(map[string]*beads.BlockerMemo, 1)
-+	}
-+	blockerMemos[key] = beads.NewBlockerMemo()
-+	return func() {
-+		blockerMemosMu.Lock()
-+		delete(blockerMemos, key)
-+		blockerMemosMu.Unlock()
-+	}
-+}
-+
-+// blockerMemoFor returns the memo installed for cityPath, or nil.
-+func blockerMemoFor(cityPath string) *beads.BlockerMemo {
-+	if cityPath == "" {
-+		return nil
-+	}
-+	blockerMemosMu.Lock()
-+	defer blockerMemosMu.Unlock()
-+	return blockerMemos[filepath.Clean(cityPath)]
-+}
 diff --git a/cmd/gc/build_desired_state.go b/cmd/gc/build_desired_state.go
-index a888cbc971ae551f9d21995287bf102e3a1d76e0..41253e857ca0611fe1d07e1f45289ea84606bd9e 100644
+index a888cbc971ae551f9d21995287bf102e3a1d76e0..cff525ed9ad851140c087cf90cd4ab0b06662dc7 100644
 --- a/cmd/gc/build_desired_state.go
 +++ b/cmd/gc/build_desired_state.go
-@@ -878,6 +878,7 @@ func buildDesiredStateWithSessionBeadsAt(
+@@ -878,6 +878,9 @@ func buildDesiredStateWithSessionBeadsAt(
  	// scale-check and named-session probes read after those writes and share a
  	// second cache created below. See readyDemandCache.
  	assignedReadyCache := newReadyDemandCache()
-+	assignedReadyCache.blockers = blockerMemoFor(cityPath)
++	if sessionBeads != nil {
++		assignedReadyCache.blockers = sessionBeads.blockers
++	}
  	if store != nil {
  		subPhaseStart = time.Now()
  		assignedWorkBeads, assignedWorkStores, assignedWorkStoreRefs, readyAssigned, storePartial = collectAssignedWorkBeadsWithStores(cityPath, cfg, store, rigStores, suspendedRigPaths, sessionBeads, assignedReadyCache)
-@@ -954,6 +955,7 @@ func buildDesiredStateWithSessionBeadsAt(
+@@ -954,6 +957,7 @@ func buildDesiredStateWithSessionBeadsAt(
  		// an explicit-handle CachingStore returns its memoized pre-write live
  		// snapshot as the authoritative demand read.
  		demandReadyCache := newReadyDemandCache()
@@ -111,24 +57,19 @@ index a888cbc971ae551f9d21995287bf102e3a1d76e0..41253e857ca0611fe1d07e1f45289ea8
  		controlDispatcherOpenDemand := openControlDispatcherDemand(cfg, unassignedRoutedBeads)
  		recordDemandSubPhase(trace, "demand_snapshot.collect_unassigned_routed", subPhaseStart, map[string]any{
  			"beads": len(unassignedRoutedBeads),
-@@ -2097,6 +2099,16 @@ func defaultScaleCheckCountsAndDemand(cfg *config.City, targets []defaultScaleCh
+@@ -2097,6 +2101,11 @@ func defaultScaleCheckCountsAndDemand(cfg *config.City, targets []defaultScaleCh
  	// and "city" groups and would double the template's demand. With the city
  	// probe no longer cold-gated, that double-count would be a persistent
  	// warm condition rather than a one-tick wake overshoot, so dedup by ID.
-+	// The groups are separate stores and each read is a store round trip, so
-+	// make the reads side by side. The cache keeps them, and the loop below
-+	// finds them already made.
-+	if cache != nil && len(groupOrder) > 1 {
-+		fetches := make([]func(), 0, len(groupOrder))
-+		for _, group := range groupOrder {
-+			fetches = append(fetches, func() { _, _ = cache.controllerDemandReady(group.store) })
-+		}
-+		sideBySide(fetches)
++	// The groups are separate stores: read them side by side into the cache,
++	// where the loop below finds them.
++	if cache != nil {
++		sideBySide(len(groupOrder), func(i int) { _, _ = cache.controllerDemandReady(groupOrder[i].store) })
 +	}
  	for _, group := range groupOrder {
  		key := group.storeKey
  		// Ready()/CachedReady() iteration surfaces actionable work
-@@ -2642,6 +2654,8 @@ type readyDemandCache struct {
+@@ -2642,6 +2651,8 @@ type readyDemandCache struct {
  	mu     sync.Mutex
  	live   map[beads.Store]*readyDemandEntry
  	cached map[beads.Store]*readyDemandEntry
@@ -137,7 +78,7 @@ index a888cbc971ae551f9d21995287bf102e3a1d76e0..41253e857ca0611fe1d07e1f45289ea8
  }
  
  type readyDemandEntry struct {
-@@ -2678,7 +2692,7 @@ func (c *readyDemandCache) entry(m map[beads.Store]*readyDemandEntry, store bead
+@@ -2678,7 +2689,7 @@ func (c *readyDemandCache) entry(m map[beads.Store]*readyDemandEntry, store bead
  func (c *readyDemandCache) liveSnapshot(store beads.Store) ([]beads.Bead, error) {
  	e := c.entry(c.live, store)
  	e.once.Do(func() {
@@ -146,7 +87,7 @@ index a888cbc971ae551f9d21995287bf102e3a1d76e0..41253e857ca0611fe1d07e1f45289ea8
  	})
  	return e.rows, e.err
  }
-@@ -2689,7 +2703,7 @@ func (c *readyDemandCache) liveSnapshot(store beads.Store) ([]beads.Bead, error)
+@@ -2689,7 +2700,7 @@ func (c *readyDemandCache) liveSnapshot(store beads.Store) ([]beads.Bead, error)
  func (c *readyDemandCache) cachedSnapshot(store beads.Store) ([]beads.Bead, error) {
  	e := c.entry(c.cached, store)
  	e.once.Do(func() {
@@ -156,20 +97,45 @@ index a888cbc971ae551f9d21995287bf102e3a1d76e0..41253e857ca0611fe1d07e1f45289ea8
  	return e.rows, e.err
  }
 diff --git a/cmd/gc/city_runtime.go b/cmd/gc/city_runtime.go
-index d1047ef2f44a90e757344edfeb7d5a4bb439b394..e543b9fd29d7aafc56e0cd3731d962bf71b121e5 100644
+index 9e319ff1fc3c1546ed74281afe227acc4e4bcaaf..28223d5aa505a6d2d60159376982889fcd5e7e2e 100644
 --- a/cmd/gc/city_runtime.go
 +++ b/cmd/gc/city_runtime.go
-@@ -3867,6 +3867,9 @@ func (cr *CityRuntime) loadDemandSnapshot(
+@@ -3813,17 +3813,23 @@ func (cr *CityRuntime) loadDemandSnapshot(
  	trigger string,
  	configChanged bool,
  ) runtimeDemandSnapshot {
-+	// One memo for the whole load: the fingerprint and the build below read the
-+	// same ready frontiers. The next load reads every blocker again.
-+	defer installBlockerMemo(cr.cityPath)()
++	// The fingerprint and the build read the same ready frontiers, so one load's
++	// reads share a memo of closed blockers. The next load starts afresh.
++	blockers := &beads.BlockerMemo{}
++	if sessionBeads != nil {
++		sessionBeads.blockers = blockers
++	}
  	sessionFingerprint := sessionBeadSnapshotFingerprint(sessionBeads)
  	readyDemandFingerprint := ""
  	refresh := cr.shouldRefreshDemandSnapshot(trigger, configChanged, sessionFingerprint)
-@@ -4011,31 +4014,50 @@ func (cr *CityRuntime) readyDemandSnapshotFingerprint() string {
+ 	if !refresh && trigger == "patrol" && cr.demandSnapshotsEnabled() {
+-		readyDemandFingerprint = cr.readyDemandSnapshotFingerprint()
++		readyDemandFingerprint = cr.readyDemandSnapshotFingerprint(blockers)
+ 		refresh = cr.demandSnapshot.readyDemandFingerprint != readyDemandFingerprint
+ 	}
+ 	if refresh {
+ 		if trigger == "patrol" && cr.demandSnapshotsEnabled() {
+ 			if readyDemandFingerprint == "" {
+-				readyDemandFingerprint = cr.readyDemandSnapshotFingerprint()
++				readyDemandFingerprint = cr.readyDemandSnapshotFingerprint(blockers)
+ 			}
+ 		} else if cr.demandSnapshot != nil {
+ 			readyDemandFingerprint = cr.demandSnapshot.readyDemandFingerprint
+@@ -3936,7 +3942,7 @@ func (cr *CityRuntime) demandSnapshotPatrolMaxAge() time.Duration {
+ // exactly as a stable read does, or a dark store rebuilds the snapshot every
+ // tick forever), so the visit never returns an error and the plan's per-leg
+ // policy has nothing to escalate.
+-func (cr *CityRuntime) readyDemandSnapshotFingerprint() string {
++func (cr *CityRuntime) readyDemandSnapshotFingerprint(blockers *beads.BlockerMemo) string {
+ 	h := fnv.New64a()
+ 	cfg := cr.serviceConfigSnapshot()
+ 	// The rig map is a constructor INPUT to the topology, not a residency answer
+@@ -3957,31 +3963,47 @@ func (cr *CityRuntime) readyDemandSnapshotFingerprint() string {
  		_, _ = io.WriteString(h, err.Error())
  		return fmt.Sprintf("%x", h.Sum64())
  	}
@@ -179,23 +145,20 @@ index d1047ef2f44a90e757344edfeb7d5a4bb439b394..e543b9fd29d7aafc56e0cd3731d962bf
 +		ready []beads.Bead
 +		err   error
 +	}
-+	var reads []*legRead
++	var reads []legRead
  	_, _ = storeref.Walk(plan, func(leg storeref.Leg) (bool, error) {
 -		ref := demandFingerprintRef(cr.cityName, leg.Ref)
 -		_, _ = io.WriteString(h, ref)
-+		reads = append(reads, &legRead{ref: demandFingerprintRef(cr.cityName, leg.Ref), store: leg.Store})
++		reads = append(reads, legRead{ref: demandFingerprintRef(cr.cityName, leg.Ref), store: leg.Store})
 +		return false, nil
 +	})
 +	// The legs are separate stores: read them side by side, and hash them in
 +	// plan order, so the fingerprint does not depend on which answers first.
-+	query := beads.ReadyQuery{TierMode: beads.TierBoth, Blockers: blockerMemoFor(cr.cityPath)}
-+	var fetches []func()
-+	for _, read := range reads {
-+		if read.store != nil {
-+			fetches = append(fetches, func() { read.ready, read.err = beads.ReadyLive(read.store, query) })
++	sideBySide(len(reads), func(i int) {
++		if read := &reads[i]; read.store != nil {
++			read.ready, read.err = beads.ReadyLive(read.store, beads.ReadyQuery{TierMode: beads.TierBoth, Blockers: blockers})
 +		}
-+	}
-+	sideBySide(fetches)
++	})
 +	for _, read := range reads {
 +		_, _ = io.WriteString(h, read.ref)
  		_, _ = io.WriteString(h, "\x00")
@@ -231,12 +194,36 @@ index d1047ef2f44a90e757344edfeb7d5a4bb439b394..e543b9fd29d7aafc56e0cd3731d962bf
  	return fmt.Sprintf("%x", h.Sum64())
  }
  
+diff --git a/cmd/gc/city_runtime_test.go b/cmd/gc/city_runtime_test.go
+index 2595eac0cc2b8e84f42eaab4de511a560e2c00a7..6f94b418ed15804a403a2720822c3de314fb9675 100644
+--- a/cmd/gc/city_runtime_test.go
++++ b/cmd/gc/city_runtime_test.go
+@@ -2353,7 +2353,7 @@ func TestCityRuntimeDemandSnapshotReplaysACPRoutesOnCacheHit(t *testing.T) {
+ 	cr.demandSnapshot = &runtimeDemandSnapshot{
+ 		createdAt:              time.Now(),
+ 		sessionFingerprint:     sessionBeadSnapshotFingerprint(nil),
+-		readyDemandFingerprint: cr.readyDemandSnapshotFingerprint(),
++		readyDemandFingerprint: cr.readyDemandSnapshotFingerprint(nil),
+ 		result: DesiredStateResult{State: map[string]TemplateParams{
+ 			"headless-agent": {
+ 				SessionName: "headless-agent",
+@@ -2389,8 +2389,8 @@ func TestCityRuntimeReadyDemandFingerprintLogsStableStoreError(t *testing.T) {
+ 		stderr: io.Discard,
+ 	}
+ 
+-	first := cr.readyDemandSnapshotFingerprint()
+-	second := cr.readyDemandSnapshotFingerprint()
++	first := cr.readyDemandSnapshotFingerprint(nil)
++	second := cr.readyDemandSnapshotFingerprint(nil)
+ 
+ 	if first != second {
+ 		t.Fatalf("readyDemandSnapshotFingerprint changed across stable store errors: %q != %q", first, second)
 diff --git a/cmd/gc/demand_reads.go b/cmd/gc/demand_reads.go
 new file mode 100644
-index 0000000000000000000000000000000000000000..1d34e11dd53f077a7108616232bf8924cfcb0c39
+index 0000000000000000000000000000000000000000..42387b76e206ba573ddc2406b84dc53f28d8669c
 --- /dev/null
 +++ b/cmd/gc/demand_reads.go
-@@ -0,0 +1,40 @@
+@@ -0,0 +1,33 @@
 +package main
 +
 +import (
@@ -245,32 +232,25 @@ index 0000000000000000000000000000000000000000..1d34e11dd53f077a7108616232bf8924
 +	"sync"
 +)
 +
-+// sideBySide runs each read on a goroutine of its own and waits for them all.
-+// A panic in one is raised again on the caller, whose recovery then covers it
-+// as it would a read made in line. Without that it would end the process; and
-+// recovered on its own goroutine it would leave a readyDemandCache entry
-+// empty, which the pass would read as no demand.
-+func sideBySide(reads []func()) {
++// sideBySide runs read(0) to read(n-1) at once and waits for them all. The
++// first panic is raised again on the caller, whose recovery then covers it: on
++// its own goroutine it would end the process, and recovered there it would read
++// as no demand.
++func sideBySide(n int, read func(int)) {
 +	var (
 +		wg     sync.WaitGroup
-+		mu     sync.Mutex
++		once   sync.Once
 +		caught error
 +	)
-+	for _, read := range reads {
-+		wg.Add(1)
-+		go func() {
-+			defer wg.Done()
++	for i := range n {
++		wg.Go(func() {
 +			defer func() {
 +				if r := recover(); r != nil {
-+					mu.Lock()
-+					defer mu.Unlock()
-+					if caught == nil {
-+						caught = fmt.Errorf("store read panicked: %v\n%s", r, debug.Stack())
-+					}
++					once.Do(func() { caught = fmt.Errorf("store read panicked: %v\n%s", r, debug.Stack()) })
 +				}
 +			}()
-+			read()
-+		}()
++			read(i)
++		})
 +	}
 +	wg.Wait()
 +	if caught != nil {
@@ -279,16 +259,15 @@ index 0000000000000000000000000000000000000000..1d34e11dd53f077a7108616232bf8924
 +}
 diff --git a/cmd/gc/demand_reads_test.go b/cmd/gc/demand_reads_test.go
 new file mode 100644
-index 0000000000000000000000000000000000000000..b523f43bc3623810766f2a268eda7744c39d2820
+index 0000000000000000000000000000000000000000..42c162bd3a949ae6c761c1b9e0b2b78c73aa3262
 --- /dev/null
 +++ b/cmd/gc/demand_reads_test.go
-@@ -0,0 +1,201 @@
+@@ -0,0 +1,176 @@
 +package main
 +
 +import (
 +	"fmt"
 +	"io"
-+	"slices"
 +	"strings"
 +	"sync"
 +	"testing"
@@ -363,12 +342,12 @@ index 0000000000000000000000000000000000000000..b523f43bc3623810766f2a268eda7744
 +	meeting := newReadyMeeting(3)
 +	cr := threeStoreRuntime(t, &meetingReadyStore{city, meeting}, &meetingReadyStore{one, meeting}, &meetingReadyStore{two, meeting})
 +
-+	got := cr.readyDemandSnapshotFingerprint()
++	got := cr.readyDemandSnapshotFingerprint(nil)
 +
 +	// The same stores read with nothing to wait for give the same fingerprint,
 +	// so the meeting reads hashed rows, not timeouts.
 +	plain := threeStoreRuntime(t, city, one, two)
-+	if want := plain.readyDemandSnapshotFingerprint(); got != want {
++	if want := plain.readyDemandSnapshotFingerprint(nil); got != want {
 +		t.Fatalf("fingerprint = %q, want %q", got, want)
 +	}
 +	if meeting.arrived != 3 {
@@ -405,7 +384,7 @@ index 0000000000000000000000000000000000000000..b523f43bc3623810766f2a268eda7744
 +		{template: "rig/worker", storeKey: "rig:rig", store: panickingReadyStore{beads.NewMemStore()}},
 +	}
 +	for name, read := range map[string]func(){
-+		"fingerprint":  func() { cr.readyDemandSnapshotFingerprint() },
++		"fingerprint":  func() { cr.readyDemandSnapshotFingerprint(nil) },
 +		"scale demand": func() { defaultScaleCheckCountsAndDemand(nil, targets, newReadyDemandCache()) },
 +	} {
 +		func() {
@@ -420,72 +399,120 @@ index 0000000000000000000000000000000000000000..b523f43bc3623810766f2a268eda7744
 +	}
 +}
 +
-+type memoSpyStore struct {
-+	beads.Store
-+	mu    sync.Mutex
-+	memos []*beads.BlockerMemo
-+}
-+
-+func (s *memoSpyStore) Ready(q ...beads.ReadyQuery) ([]beads.Bead, error) {
-+	s.mu.Lock()
-+	if len(q) > 0 {
-+		s.memos = append(s.memos, q[0].Blockers)
-+	}
-+	s.mu.Unlock()
-+	return s.Store.Ready(q...)
-+}
-+
-+// Each load of the demand snapshot reads blockers afresh: the reads of one load
-+// share one memo, and no later load sees it.
-+func TestLoadDemandSnapshotGivesEachLoadItsOwnBlockerMemo(t *testing.T) {
-+	store := &memoSpyStore{Store: beads.NewMemStore()}
++// The reads of one load look a closed blocker up once, and the next load looks
++// it up again.
++func TestLoadDemandSnapshotLooksAClosedBlockerUpOnceALoad(t *testing.T) {
++	shows := 0
++	store := beads.NewBdStore("/city", func(_, _ string, args ...string) ([]byte, error) {
++		switch args[0] {
++		case "ready":
++			return []byte(`[{"id":"bd-1","title":"t","status":"open","issue_type":"task","created_at":"2025-01-15T10:00:00Z",` +
++				`"dependency_count":1,"dependencies":[{"issue_id":"bd-1","depends_on_id":"bd-2","type":"blocks"}]}]`), nil
++		case "show":
++			shows++
++			return []byte(`[{"id":"bd-2","title":"b","status":"closed","issue_type":"task","created_at":"2025-01-15T10:00:00Z"}]`), nil
++		}
++		return []byte(`[]`), nil
++	})
 +	cr := &CityRuntime{
 +		cityName: "test-city",
 +		cityPath: t.TempDir(),
 +		cfg:      &config.City{Workspace: config.Workspace{Name: "test-city"}},
-+		cs: &controllerState{
-+			cityName:      "test-city",
-+			cityBeadStore: store,
-+			eventProv:     events.NewFake(),
-+		},
-+		stderr: io.Discard,
++		cs:       &controllerState{cityName: "test-city", cityBeadStore: store, eventProv: events.NewFake()},
++		stderr:   io.Discard,
 +	}
-+	cr.buildFnWithSessionBeads = func(*config.City, runtime.Provider, beads.Store, map[string]beads.Store, *sessionBeadSnapshot, *sessionReconcilerTraceCycle) DesiredStateResult {
++	reads := 0
++	cr.buildFnWithSessionBeads = func(_ *config.City, _ runtime.Provider, _ beads.Store, _ map[string]beads.Store, sessionBeads *sessionBeadSnapshot, _ *sessionReconcilerTraceCycle) DesiredStateResult {
 +		cache := newReadyDemandCache()
-+		cache.blockers = blockerMemoFor(cr.cityPath)
++		cache.blockers = sessionBeads.blockers
 +		if _, err := cache.liveSnapshot(store); err != nil {
 +			t.Errorf("live snapshot: %v", err)
 +		}
++		reads++
 +		return DesiredStateResult{State: map[string]TemplateParams{}}
 +	}
-+	load := func() []*beads.BlockerMemo {
-+		store.memos = nil
++	for load := 1; load <= 2; load++ {
 +		cr.demandSnapshot = nil
 +		cr.loadDemandSnapshot(newSessionBeadSnapshot(nil), nil, "patrol", false)
-+		return slices.Clone(store.memos)
-+	}
-+
-+	first, second := load(), load()
-+
-+	for _, memos := range [][]*beads.BlockerMemo{first, second} {
-+		if len(memos) == 0 || memos[0] == nil {
-+			t.Fatalf("ready reads carried memos %v, want the load's memo on each", memos)
++		if reads != load || shows != load {
++			t.Fatalf("after load %d: %d builds and %d blocker lookups, want one of each a load", load, reads, shows)
 +		}
-+		for _, memo := range memos {
-+			if memo != memos[0] {
-+				t.Fatalf("ready reads carried memos %v, want one for the whole load", memos)
-+			}
-+		}
-+	}
-+	if first[0] == second[0] {
-+		t.Fatal("the second load reused the first load's memo")
-+	}
-+	if left := blockerMemoFor(cr.cityPath); left != nil {
-+		t.Fatal("a memo stayed installed after the load")
 +	}
 +}
+diff --git a/cmd/gc/demand_snapshot_binding_fingerprint_test.go b/cmd/gc/demand_snapshot_binding_fingerprint_test.go
+index 4ee901b90fa7bba42429b6bb5a05d5b50317d9c5..926072686d6fa1fbef707813e96cf18fe5bcd743 100644
+--- a/cmd/gc/demand_snapshot_binding_fingerprint_test.go
++++ b/cmd/gc/demand_snapshot_binding_fingerprint_test.go
+@@ -71,8 +71,8 @@ func TestDemandFingerprintTracksTheBindingTheProbeReads(t *testing.T) {
+ 	cr := bindingFingerprintRuntime(t, work, binding)
+ 	step := routedStepIn(t, binding, "routed graph step")
+ 
+-	before := cr.readyDemandSnapshotFingerprint()
+-	if stable := cr.readyDemandSnapshotFingerprint(); stable != before {
++	before := cr.readyDemandSnapshotFingerprint(nil)
++	if stable := cr.readyDemandSnapshotFingerprint(nil); stable != before {
+ 		t.Fatalf("fingerprint is not stable across reads: %q != %q", before, stable)
+ 	}
+ 
+@@ -83,7 +83,7 @@ func TestDemandFingerprintTracksTheBindingTheProbeReads(t *testing.T) {
+ 		t.Fatalf("claiming the step: %v", err)
+ 	}
+ 
+-	if after := cr.readyDemandSnapshotFingerprint(); after == before {
++	if after := cr.readyDemandSnapshotFingerprint(nil); after == before {
+ 		t.Fatal("the fingerprint did not change when a routed step was claimed in the binding; demand stays asserted for work already taken")
+ 	}
+ }
+@@ -98,10 +98,10 @@ func TestDemandFingerprintIgnoresAStoreTheProbeDoesNotRead(t *testing.T) {
+ 	cr := bindingFingerprintRuntime(t, work, binding)
+ 	routedStepIn(t, binding, "routed graph step")
+ 
+-	before := cr.readyDemandSnapshotFingerprint()
++	before := cr.readyDemandSnapshotFingerprint(nil)
+ 	routedStepIn(t, unrelated, "work in a store nothing here reads")
+ 
+-	if after := cr.readyDemandSnapshotFingerprint(); after != before {
++	if after := cr.readyDemandSnapshotFingerprint(nil); after != before {
+ 		t.Fatalf("fingerprint changed for a store outside the demand probe: %q -> %q", before, after)
+ 	}
+ }
+@@ -123,7 +123,7 @@ func TestDemandFingerprintReadsASingleStoreCityOnce(t *testing.T) {
+ 		stderr: io.Discard,
+ 	}
+ 
+-	cr.readyDemandSnapshotFingerprint()
++	cr.readyDemandSnapshotFingerprint(nil)
+ 
+ 	if store.readyCalls != 1 {
+ 		t.Fatalf("ready reads = %d, want 1 (the sessions class is the work store here)", store.readyCalls)
+diff --git a/cmd/gc/demand_snapshot_budget_test.go b/cmd/gc/demand_snapshot_budget_test.go
+index 642e67fa1a49484be0fb92c5c6301a50cff2456c..932ad8f6a9a807fd672d1304dd43e20aba2510ca 100644
+--- a/cmd/gc/demand_snapshot_budget_test.go
++++ b/cmd/gc/demand_snapshot_budget_test.go
+@@ -38,7 +38,7 @@ func TestDemandFingerprintIssuesZeroLedgerReadsOnASplitCity(t *testing.T) {
+ 	routedStepIn(t, binding, "routed graph step")
+ 	routedStepIn(t, ledger, "routed work-ledger bead")
+ 
+-	cr.readyDemandSnapshotFingerprint()
++	cr.readyDemandSnapshotFingerprint(nil)
+ 
+ 	if ledger.readyCalls != 0 {
+ 		t.Fatalf("the demand cache check issued %d work-ledger Ready read(s), want 0 — at maintainer-city's ~5.4s RTT that is %v spent deciding whether to reuse a cache",
+diff --git a/cmd/gc/session_bead_snapshot.go b/cmd/gc/session_bead_snapshot.go
+index 09010add2942418a817cd16c270dbe7e0f3d51b3..3c184f00bed0d8e568d400cb57a8b806b20d12a4 100644
+--- a/cmd/gc/session_bead_snapshot.go
++++ b/cmd/gc/session_bead_snapshot.go
+@@ -51,6 +51,8 @@ type sessionBeadSnapshot struct {
+ 	// carried here as a field. Set at construction (before publication, like loadErr);
+ 	// empty on snapshots built without raw beads (they never reach the getter).
+ 	fingerprint string
++	// blockers is the demand load's memo, which its ready reads share.
++	blockers *beads.BlockerMemo
+ }
+ 
+ // LoadError reports a non-fatal error from the snapshot's load path (timeout
 diff --git a/internal/beads/bdstore.go b/internal/beads/bdstore.go
-index 7ac1517f726ff085ec96e2f53d9661111bea90a6..d4c4180af0319482c584b0c1e7592f473423524e 100644
+index 7ac1517f726ff085ec96e2f53d9661111bea90a6..371803bf2f9f6c45449b28a42c9f8f14fcf84bc6 100644
 --- a/internal/beads/bdstore.go
 +++ b/internal/beads/bdstore.go
 @@ -3310,7 +3310,7 @@ func (s *BdStore) Ready(query ...ReadyQuery) ([]Bead, error) {
@@ -506,88 +533,47 @@ index 7ac1517f726ff085ec96e2f53d9661111bea90a6..d4c4180af0319482c584b0c1e7592f47
  	if len(candidates) == 0 {
  		return candidates, nil
  	}
-@@ -3398,7 +3398,7 @@ func (s *BdStore) filterReadyByWorkOutcome(candidates []Bead) ([]Bead, error) {
- 	for id := range blockerIDSet {
- 		blockerIDs = append(blockerIDs, id)
- 	}
--	statusByID, workOutcomeByID, err := s.blockerStatuses(blockerIDs)
-+	statusByID, workOutcomeByID, err := s.blockerStatusesThrough(memo, blockerIDs)
+@@ -3386,7 +3386,7 @@ func (s *BdStore) filterReadyByWorkOutcome(candidates []Bead) ([]Bead, error) {
+ 	blockerIDSet := make(map[string]bool)
+ 	for _, deps := range depsByID {
+ 		for _, d := range deps {
+-			if IsReadyBlockingDependencyType(d.Type) {
++			if IsReadyBlockingDependencyType(d.Type) && !memo.satisfied(s, d.DependsOnID) {
+ 				blockerIDSet[d.DependsOnID] = true
+ 			}
+ 		}
+@@ -3402,6 +3402,11 @@ func (s *BdStore) filterReadyByWorkOutcome(candidates []Bead) ([]Bead, error) {
  	if err != nil {
  		return nil, fmt.Errorf("checking blocking dependency outcomes: fetching blockers: %w", err)
  	}
-@@ -3421,6 +3421,40 @@ func (s *BdStore) filterReadyByWorkOutcome(candidates []Bead) ([]Bead, error) {
- 	return result, nil
- }
- 
-+// blockerStatusesThrough is blockerStatuses behind memo: it asks the store only
-+// for the blockers memo does not hold, and not at all when it holds them all.
-+func (s *BdStore) blockerStatusesThrough(memo *BlockerMemo, ids []string) (statusByID, workOutcomeByID map[string]string, err error) {
-+	if memo == nil {
-+		return s.blockerStatuses(ids)
-+	}
-+	statusByID = make(map[string]string, len(ids))
-+	workOutcomeByID = make(map[string]string, len(ids))
-+	var unknown []string
-+	for _, id := range ids {
-+		if outcome, ok := memo.closedOutcome(s, id); ok {
-+			statusByID[id] = "closed"
-+			workOutcomeByID[id] = outcome
-+			continue
-+		}
-+		unknown = append(unknown, id)
-+	}
-+	if len(unknown) == 0 {
-+		return statusByID, workOutcomeByID, nil
-+	}
-+	statuses, outcomes, err := s.blockerStatuses(unknown)
-+	if err != nil {
-+		return nil, nil, err
-+	}
-+	for id, status := range statuses {
-+		statusByID[id] = status
-+		workOutcomeByID[id] = outcomes[id]
-+		if status == "closed" {
-+			memo.rememberClosed(s, id, outcomes[id])
++	for id, status := range statusByID {
++		if status == "closed" && workOutcomeByID[id] != beadmeta.WorkOutcomeBlocked {
++			memo.remember(s, id)
 +		}
 +	}
-+	return statusByID, workOutcomeByID, nil
-+}
-+
- // blockerStatuses looks up status and gc.work_outcome for ids via a single
- // batched "bd show" call, the same command Get uses for one ID at a time.
- // This must not go through List: List filters IDs Go-side only (see
+ 	result := make([]Bead, 0, len(candidates))
+ 	for _, c := range candidates {
+ 		blocked := false
 diff --git a/internal/beads/blocker_memo.go b/internal/beads/blocker_memo.go
 new file mode 100644
-index 0000000000000000000000000000000000000000..eaa46c7a2ca5aafe38d9ba6cffc676411319a763
+index 0000000000000000000000000000000000000000..7eb73d30ab0dda8894e005fa681c9cffa96e05c4
 --- /dev/null
 +++ b/internal/beads/blocker_memo.go
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,34 @@
 +package beads
 +
-+import (
-+	"sync"
++import "sync"
 +
-+	"github.com/gastownhall/gascity/internal/beadmeta"
-+)
-+
-+// BlockerMemo holds the work outcome of blockers that ready reads have found
-+// closed, so that several reads of the same stores look each one up once. A
-+// BdStore's Ready decides whether a closed blocker satisfied its dependents by
-+// reading the blocker back, which costs a bd process for each read; the
-+// controller's demand pass makes several reads of the same frontier in a row.
++// BlockerMemo holds the blockers that ready reads have found closed with an
++// outcome that satisfies their dependents, so that several reads of the same
++// stores look each up once. Reading a blocker back costs a bd process.
 +//
-+// The caller owns the memo and passes it in ReadyQuery.Blockers. Only a closed
-+// blocker whose outcome removes no row is kept. A blocker closed as blocked,
-+// which removes its dependents, is looked up again on every read, as is an open
-+// or missing one. So a memo can keep a row that a fresh lookup would remove,
-+// where a kept blocker's outcome has since become blocked, and never removes
-+// one. It must still not outlive one decision, since a later memo is what sees
-+// that change.
-+//
-+// A nil *BlockerMemo remembers nothing. It is safe for concurrent use.
++// A blocker that is open, missing or closed as blocked is never held, so a memo
++// can keep a row that a fresh lookup would remove and never removes one. It must
++// not outlive one decision. The zero value is empty, a nil memo holds nothing,
++// and both are safe for concurrent use.
 +type BlockerMemo struct {
-+	mu      sync.Mutex
-+	outcome map[blockerMemoKey]string
++	held sync.Map // of blockerMemoKey
 +}
 +
 +type blockerMemoKey struct {
@@ -595,37 +581,22 @@ index 0000000000000000000000000000000000000000..eaa46c7a2ca5aafe38d9ba6cffc67641
 +	id    string
 +}
 +
-+// NewBlockerMemo returns an empty memo.
-+func NewBlockerMemo() *BlockerMemo {
-+	return &BlockerMemo{outcome: make(map[blockerMemoKey]string)}
-+}
-+
-+func (m *BlockerMemo) closedOutcome(store *BdStore, id string) (string, bool) {
++func (m *BlockerMemo) satisfied(store *BdStore, id string) bool {
 +	if m == nil {
-+		return "", false
++		return false
 +	}
-+	m.mu.Lock()
-+	defer m.mu.Unlock()
-+	outcome, ok := m.outcome[blockerMemoKey{store, id}]
-+	return outcome, ok
++	_, ok := m.held.Load(blockerMemoKey{store, id})
++	return ok
 +}
 +
-+// rememberClosed keeps a closed blocker's outcome unless it is the one that
-+// removes the blocker's dependents from a ready read.
-+func (m *BlockerMemo) rememberClosed(store *BdStore, id, outcome string) {
-+	if m == nil || outcome == beadmeta.WorkOutcomeBlocked {
-+		return
++func (m *BlockerMemo) remember(store *BdStore, id string) {
++	if m != nil {
++		m.held.Store(blockerMemoKey{store, id}, true)
 +	}
-+	m.mu.Lock()
-+	defer m.mu.Unlock()
-+	if m.outcome == nil {
-+		m.outcome = make(map[blockerMemoKey]string)
-+	}
-+	m.outcome[blockerMemoKey{store, id}] = outcome
 +}
 diff --git a/internal/beads/blocker_memo_test.go b/internal/beads/blocker_memo_test.go
 new file mode 100644
-index 0000000000000000000000000000000000000000..4f63581a6d7c7c57ad84da0d63bc54c10a647320
+index 0000000000000000000000000000000000000000..5e2f9919149eb2af484a69a2e9d02bc44297abd1
 --- /dev/null
 +++ b/internal/beads/blocker_memo_test.go
 @@ -0,0 +1,170 @@
@@ -706,7 +677,7 @@ index 0000000000000000000000000000000000000000..4f63581a6d7c7c57ad84da0d63bc54c1
 +	for _, outcome := range []string{"", "shipped", "no-op"} {
 +		bd := oneClosedBlocker(outcome)
 +		s := beads.NewBdStore("/city", bd.run)
-+		memo := beads.NewBlockerMemo()
++		memo := &beads.BlockerMemo{}
 +		for range 3 {
 +			if got := readyIDs(t, s, memo); !slices.Equal(got, []string{"bd-dependent"}) {
 +				t.Fatalf("outcome %q: Ready() = %v, want the dependent", outcome, got)
@@ -723,7 +694,7 @@ index 0000000000000000000000000000000000000000..4f63581a6d7c7c57ad84da0d63bc54c1
 +func TestBdStoreReadyBlockerMemoLooksABlockedBlockerUpEveryRead(t *testing.T) {
 +	bd := oneClosedBlocker("blocked")
 +	s := beads.NewBdStore("/city", bd.run)
-+	memo := beads.NewBlockerMemo()
++	memo := &beads.BlockerMemo{}
 +	for range 3 {
 +		if got := readyIDs(t, s, memo); len(got) != 0 {
 +			t.Fatalf("Ready() = %v, want the dependent held", got)
@@ -745,14 +716,14 @@ index 0000000000000000000000000000000000000000..4f63581a6d7c7c57ad84da0d63bc54c1
 +func TestBdStoreReadyNewBlockerMemoSeesAChangedOutcome(t *testing.T) {
 +	bd := oneClosedBlocker("")
 +	s := beads.NewBdStore("/city", bd.run)
-+	first := beads.NewBlockerMemo()
++	first := &beads.BlockerMemo{}
 +	if got := readyIDs(t, s, first); !slices.Equal(got, []string{"bd-dependent"}) {
 +		t.Fatalf("Ready() = %v, want the dependent of a satisfied blocker", got)
 +	}
 +
 +	bd.outcome["bd-blocker"] = "blocked"
 +
-+	if got := readyIDs(t, s, beads.NewBlockerMemo()); len(got) != 0 {
++	if got := readyIDs(t, s, &beads.BlockerMemo{}); len(got) != 0 {
 +		t.Fatalf("Ready() with a new memo = %v, want the dependent held", got)
 +	}
 +	if got := readyIDs(t, s, nil); len(got) != 0 {
@@ -771,7 +742,7 @@ index 0000000000000000000000000000000000000000..4f63581a6d7c7c57ad84da0d63bc54c1
 +		outcome:    map[string]string{},
 +	}
 +	s := beads.NewBdStore("/city", bd.run)
-+	memo := beads.NewBlockerMemo()
++	memo := &beads.BlockerMemo{}
 +	readyIDs(t, s, memo)
 +	bd.status["bd-open"] = "closed"
 +	bd.outcome["bd-open"] = "blocked"
@@ -791,7 +762,7 @@ index 0000000000000000000000000000000000000000..4f63581a6d7c7c57ad84da0d63bc54c1
 +// answers only for it.
 +func TestBdStoreReadyBlockerMemoIsKeptPerStore(t *testing.T) {
 +	satisfied, blocked := oneClosedBlocker(""), oneClosedBlocker("blocked")
-+	memo := beads.NewBlockerMemo()
++	memo := &beads.BlockerMemo{}
 +	if got := readyIDs(t, beads.NewBdStore("/city", satisfied.run), memo); !slices.Equal(got, []string{"bd-dependent"}) {
 +		t.Fatalf("first store Ready() = %v, want the dependent", got)
 +	}

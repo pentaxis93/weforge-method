@@ -725,15 +725,22 @@ fn alert_is_offered_to_the_liaison_alone() {
 #[test]
 #[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
 fn alert_with_a_proposal_delivers_once_and_records_the_liaison() {
+    // The Mayor's own send made the bead, and could not deliver it.
     let sending = Sending::new();
-    let id = sending.open_proposal();
+    sending.stub.answer_always(404);
+    let mut mayor = Server::start(&sending.env);
+    mayor.call("escalate", proposal());
+    mayor.finish();
+    sending.stub.answer_always(200);
+    let id = sending.store().open_escalations().unwrap()[0].id.clone();
+    let tried = sending.stub.requests().len();
     let mut server = Server::start(&sending.liaison_env());
 
     let answer = server.call("alert", json!({"line": LINE, "bead": id}));
 
     assert_eq!(answer["result"]["isError"], false, "{answer}");
     assert_eq!(text_of(&answer), "delivered");
-    let requests = sending.stub.requests();
+    let requests = sending.stub.requests().split_off(tried);
     assert_eq!(requests.len(), 2, "success, then fail");
     assert_eq!(requests[1].path, format!("/ping/{SECRET}/fail"));
     assert_eq!(
@@ -759,7 +766,7 @@ fn alert_with_a_proposal_delivers_once_and_records_the_liaison() {
         text_of(&again),
         "already delivered at 2026-11-07T18:00:00Z by liaison"
     );
-    assert_eq!(sending.stub.requests().len(), 2);
+    assert_eq!(sending.stub.requests().len(), tried + 2);
     server.finish();
 }
 

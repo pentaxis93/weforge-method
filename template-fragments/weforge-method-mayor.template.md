@@ -145,8 +145,9 @@ since that is how a later part's wait for its merge is met. A delivery's part
 names what it delivers in its order. When every part listed in the feature's
 brief is closed, check its completion condition against the recorded merges. If
 that evidence satisfies it, close the epic in the city's scope with that
-evidence in its reason, run the sweep below again, and recommend the next
-feature in the briefing. Otherwise keep it open and brief what remains.
+evidence in its reason, have a session delete the feature's spec and plan as the
+loop's skill says, run the sweep below again once that has merged, and recommend
+the next feature in the briefing. Otherwise keep it open and brief what remains.
 
 The scratch directory is shared and has a size. The wake mails you when the
 share holding it is 70 percent full: find its largest holders, ask the owner of

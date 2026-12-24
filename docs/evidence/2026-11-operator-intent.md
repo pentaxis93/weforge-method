@@ -53,6 +53,9 @@ Every requirement is covered by the implemented stack and approved by the review
 
 ## Artifacts
 
+The requirements, plan and decomposition are at commit `34ecf013f2b1` in this
+repository's history.
+
 - Requirements: `docs/superpowers/builds/operator-intent/requirements.md`
 - Plan: `docs/superpowers/builds/operator-intent/implementation-plan.md`
 - Plan review: none recorded on the build root (see Summary)

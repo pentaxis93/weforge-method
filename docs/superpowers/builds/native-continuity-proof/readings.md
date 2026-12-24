@@ -5,7 +5,8 @@ scratch city", run by a hand in weforge-method from 14:22Z after part 1's
 merge. It runs the three behaviours of the spec's "What the build's tests
 hold beyond the spike", and beside them what part 1 does there. Each is
 given with its reading: as the spec says, or how it differs, with the
-evidence. None differs. The scratch city is gone.
+evidence. None differs. The scratch city is gone. The spec and the plan are in
+this repository's history, at commit `34ecf013f2b1`.
 
 ## How it ran
 

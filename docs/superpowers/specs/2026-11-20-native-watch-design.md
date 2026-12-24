@@ -1218,9 +1218,9 @@ is made for the proof alone.
   it: Gas City's source and documents at `v1.5.1`, the core, bd and dolt
   packs and the packs repository at the city's pins, and the bead store's
   gate, defer and wait commands at 1.3.2.
-- native-continuity's spec, for what it left here and for the restart
-  practice; the ledger of departures; ADR 0024, which this design amends; ADR
-  0023, 0026, 0029 and 0033.
+- native-continuity's spec, at commit `34ecf013f2b1` in this repository's
+  history, for what it left here and for the restart practice; the ledger of
+  departures; ADR 0024, which this design amends; ADR 0023, 0026, 0029 and 0033.
 - owner-merge's spec, for the wait the gate answer weighs.
 - The restart investigation's report of 2026-11-17.
 - The findings carried in: the session waiting on a permission prompt, the

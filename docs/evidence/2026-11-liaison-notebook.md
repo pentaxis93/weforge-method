@@ -73,9 +73,11 @@ Every requirement is covered by the implemented stack and approved by the review
 - Final report: `final-report.md`
 
 These files are the build's own, kept under
-`docs/superpowers/builds/liaison-notebook/`. The ones produced after the plan
-(context, gap analysis, review report, fix summary, task summaries and the final
-report) are untracked in the main checkout; none is part of the stack.
+`docs/superpowers/builds/liaison-notebook/`; the requirements, plan and
+decomposition are at commit `34ecf013f2b1` in this repository's history. The
+ones produced after the plan (context, gap analysis, review report, fix summary,
+task summaries and the final report) are untracked in the main checkout; none is
+part of the stack.
 
 ## Remaining Risks
 

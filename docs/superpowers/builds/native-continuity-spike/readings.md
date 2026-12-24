@@ -5,7 +5,8 @@ run first ("What the plan proves first, in a scratch city"), run by the
 planning session from 00:58Z, before any task was written. Each behaviour
 below is given with its reading: as the spec says, or how it differs, with
 the evidence. Three differ, and the plan stops on them until the spec takes
-them in. The scratch city is gone.
+them in. The scratch city is gone. The spec and the plan are in this
+repository's history, at commit `34ecf013f2b1`.
 
 ## How it ran
 

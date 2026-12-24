@@ -1027,8 +1027,9 @@ depends on it is planned.
   the operator's request, at
   `/var/mnt/scratch/model-policy/inventory-controls.md`.
 - This repository: ADRs 0007, 0026 and 0027, the capacity and route commands'
-  help, the README, the city-capacity spec, and `src/capacity/`, `src/hand.rs`
-  and `src/launch.rs`. weforge-commons: ADR 0027, on capacity and priority.
+  help, the README, the city-capacity spec, at commit `34ecf013f2b1` in this
+  repository's history, and `src/capacity/`, `src/hand.rs` and `src/launch.rs`.
+  weforge-commons: ADR 0027, on capacity and priority.
 - The city: `capacity.toml`, `city.toml`, `AGENTS.md` and the settings file Gas
   City gives a session, as they stood on 2026-11-19.
 - Each harness's documentation as two researchers read it on 2026-11-19: Claude

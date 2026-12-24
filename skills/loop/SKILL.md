@@ -185,7 +185,11 @@ whoever closes the last task closes the part with `Merged as <commit>`.
 
 The Mayor checks the epic's completion condition against the build's final
 report, which publish commits under the slug. Once the epic is closed, the
-Mayor recommends the feature to lift next.
+Mayor recommends the feature to lift next, and has a session delete the feature's
+spec, its plan and its builds' requirements, plans and tasks by a patch to its
+home. What a later reader still needs moves first, to a guide or beside the code
+it concerns, and a document that still refers to one names a commit of the
+default branch that holds it. The evidence stays.
 
 ## Decisions on the way
 

@@ -647,9 +647,10 @@ the record's number.
   2026-11-14 with the operator, whose decisions this spec states.
 - weforge-commons: `CONTRIBUTING.md`; ADRs 0007, 0013, 0017, 0018, 0024 and
   0025.
-- This repository: the Mayor's fragment and the hand's prompt; the README;
-  the specs of `loop-in-city`, `city-capacity` and `factory-definition`, and
-  the last one's plan, its spike, its decisions and its parts 2 and 5.
+- This repository: the Mayor's fragment and the hand's prompt; the README; the
+  specs of `loop-in-city` and `city-capacity`, at commit `34ecf013f2b1` in this
+  repository's history, and of `factory-definition`, and the last one's plan,
+  its spike, its decisions and its parts 2 and 5.
 - weforge-internal: `mayor-craft`'s spec, the private pack and the
   reference of search terms.
 - The city: its copy of the Mayor's prompt, `pack.toml` and `AGENTS.md`, and

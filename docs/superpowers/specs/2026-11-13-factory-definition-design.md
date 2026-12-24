@@ -1576,8 +1576,9 @@ numbers of the records in weforge-method's series.
   city's `city.toml`, `pack.toml`, `packs.lock`, `AGENTS.md`, `README.md` and
   Mayor's prompt.
 - weforge-method: `flake.nix`, `README.md`, `docs/delivery.md`, the orders,
-  `src/bin/bridge.rs`, and the specs of clean close, city capacity and the
-  GitHub adapter, with the adapter's plan. On 2026-11-16: the Mayor's
+  `src/bin/bridge.rs`, the specs of clean close and city capacity, at commit
+  `34ecf013f2b1` in this repository's history, and the GitHub adapter's spec
+  and plan. On 2026-11-16: the Mayor's
   fragment, the hand's and the liaison's prompts, the `publish` formula and
   its merge step, the capacity program's reading of the phases, the
   watchdog's passing of a proposal, the pin's order and help, this feature's

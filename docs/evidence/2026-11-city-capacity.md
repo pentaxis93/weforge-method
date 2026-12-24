@@ -87,14 +87,14 @@ delivery tree.
 
 ## Artifacts
 
-The build's committed inputs are in this repository under
-`docs/superpowers/builds/city-capacity-fragment/`: the requirements, the
-implementation plan and the decomposition. Its review context, implementation
-review, gap analysis, review processing, aggregate implementation summary and
-final report were written beside them in the build's own artifact directory,
-outside this proposal; the per-task implementation and task-review summaries
-were written in each task's worktree. The pinned validator comes from Gas City
-pack commit `0b0d96250f661a1e4f22bd9c89227dcbe58e4adc`.
+The build's committed inputs are at commit `34ecf013f2b1` in this repository's
+history, under `docs/superpowers/builds/city-capacity-fragment/`: the
+requirements, the implementation plan and the decomposition. Its review context,
+implementation review, gap analysis, review processing, aggregate implementation
+summary and final report were written beside them in the build's own artifact
+directory, outside this proposal; the per-task implementation and task-review
+summaries were written in each task's worktree. The pinned validator comes from
+Gas City pack commit `0b0d96250f661a1e4f22bd9c89227dcbe58e4adc`.
 
 ## Remaining risks
 

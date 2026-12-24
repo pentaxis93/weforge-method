@@ -44,7 +44,8 @@ session takes from it just what they mean. Two things cross: their intent,
 which a session explains so that a session that was not in the conversation
 can understand it and act from the same ground, and their decisions, which are
 recorded with their reasons on the beads they concern. The spec is
-`docs/superpowers/specs/2026-11-16-operator-intent-design.md`. It is recorded
+`docs/superpowers/specs/2026-11-16-operator-intent-design.md`, at commit
+`34ecf013f2b1` in this repository's history. It is recorded
 here, beside the decision it refines, because the liaison is the session where
 it matters most.
 

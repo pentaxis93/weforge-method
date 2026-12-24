@@ -923,9 +923,10 @@ pack's documentation skill; and the records' numbers.
   idea: `https://www.reddit.com/r/ClaudeAI/comments/1xw85tj/has_anyone_else_added_a_liaison_agent_to_their/`.
 - weforge-commons: `CONTRIBUTING.md`; ADRs 0007, 0013, 0015, 0016, 0018,
   0024 and 0025.
-- This repository: the Mayor's fragment and the hand's prompt; the README;
-  the specs of `loop-in-city`, `factory-definition` and `personal-pack`; and
-  ADRs 0021, 0024, 0025 and 0028.
+- This repository: the Mayor's fragment and the hand's prompt; the README; the
+  specs of `factory-definition`, of `personal-pack` and, at commit
+  `34ecf013f2b1` in this repository's history, of `loop-in-city`; and ADRs 0021,
+  0024, 0025 and 0028.
 - The city: `pack.toml`, `city.toml`, its copy of the Mayor's prompt and
   `AGENTS.md`; the closed proposals in its scope; and the open findings
   under `loop-in-city`.

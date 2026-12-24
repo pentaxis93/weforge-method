@@ -4,7 +4,8 @@ The search of operator-intent's Task 3.5, run by the hand
 operator-intent-search on 2026-11-17 at 21:43:10Z. Each repository was fetched
 from `rad` first and searched at its main, with its checkout clean and at
 `rad/main`. Each hit is read against the spec's "The retired sense"
-(`docs/superpowers/specs/2026-11-16-operator-intent-design.md`).
+(`docs/superpowers/specs/2026-11-16-operator-intent-design.md`,
+at commit `34ecf013f2b1` in this repository's history).
 
 ## The commands
 

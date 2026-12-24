@@ -214,12 +214,12 @@ owner included (the operator's decision of 2026-11-17).
   settings nor the GitHub adapter is on `main` when this spec is written;
   it is written against their approved specs and plans.
 - **A park, as it runs today.** The merge step is set `blocked` with
-  `gc.work_outcome=blocked`, and the Mayor resumes it in place
-  (weforge-method ADR 0023). The pointer's session polls for the helper's
-  whole run and through any park (`clean-close`'s spec, The pointer's
-  wait). A publish that parks closes its build's root failed, and the wake
-  mails a resumed publish's merge from the helper's close (weforge-method
-  ADR 0024, from the incident of 2026-11-14).
+  `gc.work_outcome=blocked`, and the Mayor resumes it in place (weforge-method
+  ADR 0023). The pointer's session polls for the helper's whole run and through
+  any park (`clean-close`'s spec, The pointer's wait, at commit `34ecf013f2b1`
+  in this repository's history). A publish that parks closes its build's root
+  failed, and the wake mails a resumed publish's merge from the helper's close
+  (weforge-method ADR 0024, from the incident of 2026-11-14).
 - **The merged rule, as it stands.** `merged::merged_commit` passes a
   proposal that reads `merged` with a merged commit, whose `head` is the
   commit it is asked about and whose `ci` is `pass` or `none`. The merged
@@ -1790,6 +1790,7 @@ nothing designed for GitHub is removed.
   `CONTRIBUTING.md`, and `factory-definition`'s amended spec: The line, The
   factory's autonomy and Left to the Mayor.
 - This repository's `docs/superpowers/specs/2026-11-11-github-adapter-design.md`,
+  and, at commit `34ecf013f2b1` in this repository's history,
   `2026-11-12-clean-close-design.md` and `2026-11-12-city-capacity-design.md`;
   `factory-definition`'s plan, Decisions "The merge" and the second spike's
   point 3; `github-adapter`'s plan, "The dispatched build's review on

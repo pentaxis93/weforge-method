@@ -18,7 +18,8 @@ implementation convoy already existed. Skipped because their approved artifacts
 already existed: requirements, plan, decomposition, and creation of the
 implementation convoy. No plan-review artifact was provided; the plan was
 approved earlier as the design plan
-`docs/superpowers/plans/2026-11-17-native-continuity.md` (Part 1). Stages run
+`docs/superpowers/plans/2026-11-17-native-continuity.md` (Part 1),
+at commit `34ecf013f2b1` in this repository's history. Stages run
 here: convoy drain through `superpowers-implementation` and
 `superpowers-development-item`, code review (`superpowers-review`), review
 repair (not needed), and the finalize stage.

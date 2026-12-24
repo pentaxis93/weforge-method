@@ -69,7 +69,8 @@ Every requirement is covered by the implemented stack and approved by the review
 ## Artifacts
 
 - Requirements: `requirements.md`, in the build's directory
-  `docs/superpowers/builds/clean-close-callers/`
+  `docs/superpowers/builds/clean-close-callers/`,
+  at commit `34ecf013f2b1` in this repository's history
 - Plan: `implementation-plan.md`, in that directory
 - Plan review: none recorded on the root (see Summary)
 - Decomposition: `tasks.md`, in that directory

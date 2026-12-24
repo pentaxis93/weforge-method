@@ -1000,10 +1000,21 @@ the list.
 
 Where a city names its ping files, the watchdog's first run is the proof of the
 channel's configuration. Its
-output names its four conditions, and it pings the `city-healthy` check up when
+output names its five conditions, and it pings the `city-healthy` check up when
 all hold, and down with the reasons when one does not, which reaches the
 operator's phone through Healthchecks. The first run also pings
 `mayor-escalation` up, and the watchdog keeps it up while no proposal is open.
+The account that runs the city must own both files, mode `0400`, and be able to
+enter their directory; check with `stat`, and never print a ping file.
+
+To prove that the alert and the recovery both reach the phone, run a drill with
+the operator. First they confirm in Healthchecks that the project's integration
+also notifies when a check comes back up. From a shell of their own, since a
+suspended Mayor cannot wake itself, they run `gc --city <city> session suspend
+mayor` and wait for the phone to show `city-healthy` down. The watchdog's first
+run that finds the Mayor down only notes it, and the second sends the alert, so
+allow two of its intervals and more. Then they run `gc --city <city> session wake
+mayor` and wait for the phone to show the check up.
 
 A refusal that comes before the bridge has recorded a publish needs one
 replace by hand, run from the scope's checkout:

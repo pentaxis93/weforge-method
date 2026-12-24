@@ -11,10 +11,6 @@ use serde_json::{Map, Value, json};
 use support::Harness;
 use weforge_method::derive::{Context, PartWait, read_part, read_spec, render};
 
-const PLAN_PATH: &str = "docs/superpowers/plans/2026-11-11-loop-in-city.md";
-const SPEC_PATH: &str = "docs/superpowers/specs/2026-11-10-loop-in-city-design.md";
-const PLAN: &str = include_str!("../docs/superpowers/plans/2026-11-11-loop-in-city.md");
-const SPEC: &str = include_str!("../docs/superpowers/specs/2026-11-10-loop-in-city-design.md");
 const FIXTURE_PLAN: &str = include_str!("fixtures/derive/plan.md");
 const FIXTURE_SPEC: &str = include_str!("fixtures/derive/spec.md");
 const ORDERED_PLAN: &str = include_str!("fixtures/derive/ordered-plan.md");
@@ -878,9 +874,6 @@ fn fixture_files() -> weforge_method::derive::Files {
 
 #[test]
 fn the_plan_header_supplies_the_slug_and_spec_path() {
-    let part = read_part(PLAN, 8).unwrap();
-    assert_eq!(part.slug, "loop-in-city");
-    assert_eq!(part.spec_path, PathBuf::from(SPEC_PATH));
     let part = read_part(FIXTURE_PLAN, 8).unwrap();
     assert_eq!(part.slug, "loop-in-city");
     assert_eq!(
@@ -931,6 +924,11 @@ fn a_brief_is_carried_verbatim() {
             .as_str()
             .unwrap()
             .contains("### Part 99: ignore, this is code")
+    );
+    let last = between(FIXTURE_PLAN, "#### Task 8.2:", "### Another section\n");
+    assert_eq!(
+        payload["convoys"][0]["beads"][1]["description"],
+        brief(&format!("#### Task 8.2:{last}"))
     );
     assert_eq!(payload["convoys"][0]["beads"].as_array().unwrap().len(), 2);
 }
@@ -1046,7 +1044,11 @@ fn nothing_is_composed() {
             context.plan_path.display()
         )
     );
-    let tasks = files.tasks_md.split_once("\n---\n").unwrap().1;
+    let (front, tasks) = files.tasks_md.split_once("\n---\n").unwrap();
+    assert!(
+        front.lines().any(|line| line == "status: approved"),
+        "the upstream creation script requires approved tasks"
+    );
     assert!(
         tasks.starts_with(
             "\n# Tasks: carry the plan's text\n\n## Bead Creation Payload\n\n```yaml\n"
@@ -1054,6 +1056,33 @@ fn nothing_is_composed() {
     );
     assert!(tasks.ends_with("\n```\n"));
     let payload = payload(&files.tasks_md);
+    assert_eq!(payload["labels"], json!(["loop-in-city"]));
+    assert_eq!(payload["convoys"].as_array().unwrap().len(), 1);
+    assert_eq!(payload["convoys"][0]["key"], "part-8");
+    assert_eq!(
+        payload["convoys"][0]["title"],
+        "weforge-commons: carry the plan's text (loop-in-city)"
+    );
+    let beads: Vec<Value> = payload["convoys"][0]["beads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|bead| {
+            json!([
+                bead["key"],
+                bead["type"],
+                bead["priority"],
+                bead["dependencies"]
+            ])
+        })
+        .collect();
+    assert_eq!(
+        beads,
+        [
+            json!(["8.1", "task", 1, []]),
+            json!(["8.2", "task", 1, ["8.1"]])
+        ]
+    );
     assert_eq!(payload["convoys"][0]["description"], prose);
     assert_eq!(
         payload["convoys"][0]["beads"][0]["title"],
@@ -1106,111 +1135,6 @@ fn task_numbers_must_be_in_order() {
         read_part(&plan, 8).unwrap_err().to_string(),
         "task numbers are not 8.1, 8.2, … in order"
     );
-}
-
-#[test]
-fn this_plans_part_8_reads_and_renders() {
-    let part = read_part(PLAN, 8).expect("the approved loop-in-city plan's Part 8");
-    let spec = read_spec(SPEC).expect("the approved loop-in-city spec");
-    let source_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let context = Context {
-        slug: "loop-in-city".into(),
-        rig: "weforge-commons".into(),
-        rig_root: PathBuf::from("/var/mnt/scratch/loop-in-city/rig"),
-        work_dir: PathBuf::from("/var/mnt/scratch/loop-in-city/weforge-build.loop-in-city.8"),
-        spec_path: source_root.join(SPEC_PATH),
-        plan_path: source_root.join(PLAN_PATH),
-        priority: 2,
-        time: "2026-11-12T00:00:00Z".into(),
-    };
-    let files = render(&part, &spec, &context);
-
-    // This sibling heading ends Part 8; the Mayor's drill is not build work.
-    let part_source = PLAN
-        .split_once("### Part 8: weforge-commons, the loop's record and CONTRIBUTING\n")
-        .unwrap()
-        .1
-        .split_once("### The final drill (the Mayor, part 8's run)\n")
-        .unwrap()
-        .0;
-    let (prose, rest) = part_source.split_once("**Requirements**\n").unwrap();
-    let requirements = rest.split_once("#### Task 8.1:").unwrap().0;
-    let user_stories = files
-        .requirements_md
-        .split_once("## User Stories\n")
-        .expect("requirements contain the part's list")
-        .1
-        .split_once("## Out Of Scope\n")
-        .unwrap()
-        .0;
-    assert_eq!(user_stories.trim(), requirements.trim());
-    assert_eq!(
-        requirements
-            .lines()
-            .filter(|line| {
-                line.as_bytes().first().is_some_and(u8::is_ascii_digit) && line.contains(". ")
-            })
-            .count(),
-        5
-    );
-
-    assert!(
-        files
-            .tasks_md
-            .split_once("\n---\n")
-            .unwrap()
-            .0
-            .lines()
-            .any(|line| { line == "status: approved" || line == "status: \"approved\"" }),
-        "the upstream creation script requires approved tasks"
-    );
-    let payload_text = files
-        .tasks_md
-        .split_once("## Bead Creation Payload\n")
-        .unwrap()
-        .1
-        .split_once("```yaml\n")
-        .unwrap()
-        .1
-        .split_once("\n```")
-        .unwrap()
-        .0;
-    let payload: Value = serde_json::from_str(payload_text).expect("JSON inside the YAML fence");
-    assert_eq!(payload["target_rig"], "weforge-commons");
-    assert_eq!(payload["labels"], json!(["loop-in-city"]));
-    let convoys = payload["convoys"].as_array().unwrap();
-    assert_eq!(convoys.len(), 1);
-    let convoy = &convoys[0];
-    assert_eq!(convoy["key"], "part-8");
-    assert_eq!(
-        convoy["title"],
-        "weforge-commons: the loop's record and CONTRIBUTING (loop-in-city)"
-    );
-    assert_eq!(convoy["description"].as_str().unwrap().trim(), prose.trim());
-    let beads = convoy["beads"].as_array().unwrap();
-    assert_eq!(beads.len(), 2, "the drill's 8.0 and 8.3 are outside Part 8");
-    assert_eq!(beads[0]["key"], "8.1");
-    assert_eq!(beads[1]["key"], "8.2");
-    assert_eq!(beads[0]["dependencies"], json!([]));
-    assert_eq!(beads[1]["dependencies"], json!(["8.1"]));
-
-    // Compare the actual source sections byte for byte after dropping checklist
-    // lines, retaining their headings, paragraph spacing and final newlines.
-    let first_start = part_source.find("#### Task 8.1:").unwrap();
-    let second_start = part_source.find("#### Task 8.2:").unwrap();
-    let sections = [
-        &part_source[first_start..second_start],
-        &part_source[second_start..],
-    ];
-    for (bead, section) in beads.iter().zip(sections) {
-        let brief: String = section
-            .split_inclusive('\n')
-            .filter(|line| !line.starts_with("- [ ]"))
-            .collect();
-        assert_eq!(bead["description"].as_str().unwrap(), brief);
-        assert_eq!(bead["type"], "task");
-        assert_eq!(bead["priority"], 2);
-    }
 }
 
 // A part's place in its plan's order. The city's prefix is `ct`, the part's

@@ -19,5 +19,4 @@ doctor's environment, beside a longer `--check-timeout`.
 
 Run `gc weforge-method close sweep` to clear an error. A warning is the
 operator's to read; the sweep never removes it. The Mayor reads this check
-before closing a feature's epic. `docs/superpowers/specs/2026-11-12-clean-close-design.md`,
-"The check", gives the rule.
+before closing a feature's epic.

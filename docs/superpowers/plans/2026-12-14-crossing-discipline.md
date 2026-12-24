@@ -312,7 +312,8 @@ in `docs/superpowers/builds/crossing-discipline-plan/`.
     seconds of the pin's move, and asks for a broadcast at least five minutes
     before the time it names. This change alters the prompts of the liaison,
     the Mayor and every hand, and a skill each of them holds. An earlier
-    delivery of the pack (the plan of `native-continuity`, its part 3) found
+    delivery of the pack (the plan of `native-continuity`, its part 3,
+    at commit `34ecf013f2b1` in this repository's history) found
     the Mayor and the liaison restarted by the pin's move and each open hand
     kept by the controller on the text it was launched with, until the Mayor
     changed it over at a seam with `gc session reset`. Which hands the

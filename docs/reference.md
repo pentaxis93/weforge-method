@@ -403,7 +403,13 @@ WEFORGE_LIAISON_NOTEBOOK = "/srv/notes/weforge/liaison-notebook"
 ```
 
 A notebook with no home lives on one host, so a host with no backup loses it
-with the host.
+with the host. Read what the host's backup archives and what it leaves out,
+printing no secret its configuration names, and check that the notebook's place
+is inside the one and outside the other. Where it is not, set
+`WEFORGE_LIAISON_NOTEBOOK` to a place that is, and confirm with `gc config show`
+that the liaison resolves it. A notebook already made moves there first, and the
+line in the liaison's `$GC_DIR/.liaison-notebook` changes with it, or the liaison
+works without a notebook.
 
 Where the liaison keeps a card for the operator's own assistant, it is
 `STATUS.md` at the notebook's root, and the `liaison-card` order mails the
@@ -494,7 +500,14 @@ to a hand that no session has claimed is reported once the quiet limit has
 passed, and a bead a hand claimed whose session is closed marks the hand as
 gone. A hand whose record the sweep cannot read is treated as a person's until
 the Mayor writes the record. The health checks are read through the channel's carrier
-with a read-only key, when configured. Each wake names the slug, rig and case
+with a read-only key, when configured. A person makes that key in the
+Healthchecks project's settings, and `[wake] checks_key` in `weforge.toml` names
+its file, which only the account that runs the city can read (mode `0400`).
+Check the file's owner and mode with `stat` and never print it. The key works
+once `gc doctor --check weforge-method:settings-valid` passes, since an invalid
+file holds no key, and `gc events --type order.skipped` names no scope `checks`
+for the next run of `wake-sweep`.
+Each wake names the slug, rig and case
 and points to where the Mayor reads the details. `wake-closed`
 runs on a condition, `weforge-wake closed --due`, which passes
 when an event after the wake's cursor is one to report and moves the cursor

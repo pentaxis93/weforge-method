@@ -14,6 +14,6 @@ provider responses and child errors are withheld; failures name a safe kind.
 
 The Mayor updates `capacity.toml` when choosing a newer identifier and proves
 the resulting route before using it. Run Codex to refresh its cached list.
-This check reads the facts and changes no table, route or meter state. See
-`docs/superpowers/specs/2026-11-12-city-capacity-design.md`, “Models stay
-current”, for the rule and the route proof procedure.
+This check reads the facts and changes no table, route or meter state. The rule
+is to run each family's newest model; `gc weforge-method route --help` says how
+a route is proved.

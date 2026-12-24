@@ -814,18 +814,25 @@ fn a_check_far_behind_the_head_catches_up_over_its_checks() {
 }
 
 /// A pin move keeps the cursor and what was told: a state the watch before this
-/// one wrote is read, so that no build that ended meanwhile is passed over.
+/// one wrote is read, so that no build that ended meanwhile is passed over, and
+/// a mail it sent and never nudged is nudged.
 #[test]
 fn a_state_the_earlier_watch_wrote_is_read() {
-    let mut t = failed_build();
-    let state = json!({"last_seq": 10, "last_at": "2026-09-05T12:00:00Z",
-        "last_mail": {"wm-t1": "notice-one"}, "nudged_mail": {"wm-t1": "notice-one"},
-        "failed": {"wm-t1": "open"}, "known": {}});
-    fs::write(t.state.join("wake-closed.json"), state.to_string()).unwrap();
-    inbox(&mut t, true);
-    success(&run_closed(&t));
-    assert_eq!(sent(&t).len(), 0);
-    assert_eq!(closed_state(&t)["last_seq"], 12);
+    for nudged in [true, false] {
+        let mut t = failed_build();
+        let mut state = json!({"last_seq": 10, "last_at": "2026-09-05T12:00:00Z",
+            "last_mail": {"wm-t1": "notice-one"}, "failed": {"wm-t1": "open"}, "known": {}});
+        if nudged {
+            state["nudged_mail"] = json!({"wm-t1": "notice-one"});
+        }
+        fs::write(t.state.join("wake-closed.json"), state.to_string()).unwrap();
+        inbox(&mut t, true);
+        success(&run_closed(&t));
+        // Sent again under the same key where no nudge followed it.
+        assert_eq!(sent(&t).len(), usize::from(!nudged));
+        assert_eq!(t.nudges().len(), usize::from(!nudged));
+        assert_eq!(closed_state(&t)["last_seq"], 12);
+    }
 }
 
 fn failure_under(t: &mut WakeTest, after: u64, seq: u64, root: Value) {
@@ -1283,7 +1290,7 @@ fn an_item_root_and_the_helper_fold_into_their_build() {
     inbox(&mut t, true);
     success(&t.command().arg("closed").output().unwrap());
     assert_eq!(sent(&t).len(), 1);
-    assert_eq!(closed_state(&t)["last_mail"]["wm-t1"], "notice-one");
+    assert_eq!(closed_state(&t)["mail"]["wm-t1"], "notice-one");
 }
 
 #[test]

@@ -351,6 +351,9 @@ struct Working {
     /// The name its entry's directory takes: the slug of its face, or for a
     /// song that answers one, its title's, where it has one.
     name: Option<String>,
+    /// A face's directory by the Wheel's own rule, which drops a diacritic
+    /// where the sealing kit's slug drops the letter that carries it.
+    titled: Option<String>,
     wear_closed: bool,
     published: bool,
 }
@@ -417,6 +420,7 @@ impl<'a, 'env> Record<'a, 'env> {
                     .map(title_directory)
                     .filter(|directory| !directory.is_empty())
             };
+            let titled = (key == "face").then(|| title_directory(&held));
             let wear_closed = metadata
                 .get("wear_closed")
                 .and_then(toml::Value::as_datetime)
@@ -427,6 +431,7 @@ impl<'a, 'env> Record<'a, 'env> {
                 folder: folder.to_owned(),
                 casting: unnumbered(folder).to_owned(),
                 name,
+                titled,
                 wear_closed,
                 published,
             });
@@ -538,7 +543,13 @@ fn commission(
             if entries
                 .split_terminator('\0')
                 .filter_map(|path| path.strip_prefix("entries/"))
-                .any(|name| name == directory || unnumbered(name) == directory)
+                .any(|entry| {
+                    let named = [Some(directory), working.titled.as_deref()];
+                    named
+                        .into_iter()
+                        .flatten()
+                        .any(|name| entry == name || unnumbered(entry) == name)
+                })
             {
                 return Ok(Some(Stop::Kept));
             }

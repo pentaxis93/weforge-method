@@ -725,3 +725,30 @@ fn an_unreadable_inbox_holds_no_answer_back() {
     assert!(result.unwrap_err().contains("sealing inbox"));
     assert_eq!(city.hands(), ["wheel-entry-trial-2"]);
 }
+
+/// The sealing's kit names a face's package in ASCII alone, while the Wheel
+/// names its entry's directory by dropping diacritics: an entry is known by
+/// either, so that no second hand starts for a face already published.
+#[test]
+fn a_published_face_with_a_diacritic_starts_no_hand() {
+    let mut city = City::new();
+    crate::stand_in::stand_in(
+        &city.path("bin/tar"),
+        "#!/bin/sh\nprintf '%s\\n' sitting-20261217T092543Z/packages/pr-a.apk\n",
+    );
+    city.working("5-prana", "face = \"Prāṇa\"\nwear_closed = 2026-12-17\n");
+    city.close_notes("5-prana");
+    city.write("entries/prana/entry.toml", "number = 5\n");
+    city.push();
+    fs::write(
+        city.path("in/sealing-20261217T092543Z-9c060f201ab8.tar"),
+        "",
+    )
+    .unwrap();
+
+    let (result, told) = city.run();
+
+    result.unwrap();
+    assert!(city.hands().is_empty());
+    assert!(told[0].2.contains("already has an entry"), "{told:?}");
+}

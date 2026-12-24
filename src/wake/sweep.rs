@@ -345,7 +345,9 @@ fn prompts(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<()
 /// stopped on a provider's error that will not pass, or failing to start. Gas
 /// City records each and announces none.
 fn sessions(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), String> {
-    let mut found: Vec<(&str, &Value, &str, &str)> = Vec::new();
+    // Each with what a letter may call it: none where it has no alias, for the
+    // name Gas City makes for such a session holds a store ID.
+    let mut found: Vec<(&str, Option<&str>, &Value, &str, &str)> = Vec::new();
     for record in reads.records()? {
         let metadata = &record["metadata"];
         let Some(alias) = text(metadata, "alias").or_else(|| text(metadata, "session_name")) else {
@@ -367,7 +369,7 @@ fn sessions(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(
             ),
             _ => continue,
         };
-        found.push((alias, metadata, case, words));
+        found.push((alias, text(metadata, "alias"), metadata, case, words));
     }
     let episodes = wake.list(
         &[
@@ -391,14 +393,16 @@ fn sessions(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(
         if let Some(alias) = text(metadata, "startup_health_session_name")
             && failures.is_some_and(|failures| failures >= FAILING_START)
         {
-            found.push((alias, metadata, "failing", "keeps failing to start"));
+            // An episode records the session's name alone.
+            let called = Some(alias).filter(|name| !name.starts_with("s-"));
+            found.push((alias, called, metadata, "failing", "keeps failing to start"));
         }
     }
-    for (name, metadata, case, words) in found {
+    for (name, called, metadata, case, words) in found {
         out.stopped.insert(name.to_owned());
-        let (who, read) = match made_up(name) {
-            false => (format!("session {name}"), "session peek <alias>"),
-            true => (
+        let (who, read) = match called {
+            Some(called) => (format!("session {called}"), "session peek <alias>"),
+            None => (
                 match text(metadata, "template") {
                     Some(template) => format!("a session of {template} with no alias"),
                     None => "a session with no alias".into(),
@@ -415,12 +419,6 @@ fn sessions(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(
         );
     }
     Ok(())
-}
-
-/// Whether Gas City made `name` up for a session with no alias: such a name holds
-/// a store ID, and mail is public, so no letter says it.
-fn made_up(name: &str) -> bool {
-    name.starts_with("s-")
 }
 
 /// `line` with its first letter a capital.
@@ -783,6 +781,7 @@ fn work(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), S
             continue;
         }
         let id = text(bead, "id").ok_or("a bead has no ID")?;
+        let alias = session.and_then(|session| text(session, "alias"));
         let (key, step) = match session.filter(|session| session["closed"] == false) {
             // A worker's work is all that names it, a continuation pinned to it
             // before it claims it among them.
@@ -803,10 +802,9 @@ fn work(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), S
             continue;
         }
         let Some(id) = step else {
-            let name = key.trim_start_matches("work:worker:");
-            let (who, read) = match made_up(name) {
-                false => (format!("pool worker {name}"), "session peek <alias>"),
-                true => ("a pool worker with no alias".into(), "session list"),
+            let (who, read) = match alias {
+                Some(alias) => (format!("pool worker {alias}"), "session peek <alias>"),
+                None => ("a pool worker with no alias".into(), "session list"),
             };
             let line =
                 format!("{who} holds work, does not run, and its claim's lease has run out.");

@@ -39,15 +39,36 @@ struct State {
     /// root's `closed_at`, or [`OPEN`].
     #[serde(default)]
     failed: BTreeMap<String, String>,
-    /// That mail, by the same root.
+    /// That mail, sent and nudged, by the same root.
     #[serde(default)]
+    mail: BTreeMap<String, String>,
+    /// As the watch before this one wrote them, each build's last mail and
+    /// those a nudge followed. Read once, at the upgrade.
+    #[serde(default, skip_serializing)]
     last_mail: BTreeMap<String, String>,
+    #[serde(default, skip_serializing)]
+    nudged_mail: BTreeMap<String, String>,
     /// The mail keys of the proposals told of.
     #[serde(default)]
     proposed: BTreeSet<String>,
 }
 
 impl State {
+    /// The state at `path`. A mail the watch before this one sent and never
+    /// nudged is forgotten, so that its close, read again, sends under the same
+    /// key, finds that mail and nudges.
+    fn read(path: &Path) -> State {
+        let mut state = load::<State>(path);
+        for (root, mail) in std::mem::take(&mut state.last_mail) {
+            if state.nudged_mail.get(&root) == Some(&mail) {
+                state.mail.insert(root, mail);
+            } else {
+                state.failed.remove(&root);
+            }
+        }
+        state
+    }
+
     /// Move the cursor to a handled event.
     fn handled(&mut self, seq: u64, event: &Value) {
         self.last_seq = Some(seq);
@@ -66,7 +87,7 @@ pub(super) fn cursor(path: &Path) -> Option<(u64, Option<String>)> {
 
 impl Wake<'_> {
     pub(super) fn builds(&self, path: &Path) -> Result<(), String> {
-        let mut state: State = load(path);
+        let mut state = State::read(path);
         let read = self.read_builds(&mut state);
         if state.last_seq.is_some() {
             save(path, &state)?;
@@ -119,7 +140,7 @@ impl Wake<'_> {
     /// next check, read only from the first that may. A cursor far behind the
     /// head moves by what each check can read, until it catches up.
     pub(super) fn builds_due(&self, path: &Path) -> Result<bool, String> {
-        let mut state: State = load(path);
+        let mut state = State::read(path);
         let due = self.due(&mut state);
         if state.last_seq.is_some() {
             save(path, &state)?;
@@ -273,7 +294,7 @@ impl Wake<'_> {
         });
         if let Some(failure) = &failure {
             let reported = failure != OPEN && state.failed.get(id) == Some(failure);
-            let unread = match state.last_mail.get(id) {
+            let unread = match state.mail.get(id) {
                 Some(mail) if !reported => self.unread(mail)?,
                 _ => false,
             };
@@ -296,7 +317,7 @@ impl Wake<'_> {
         let mail = self.tell_of_build(&dedup, &subject, &said, store, slug.as_deref(), &label)?;
         if let Some(failure) = failure {
             state.failed.insert(id.to_owned(), failure);
-            state.last_mail.insert(id.to_owned(), mail);
+            state.mail.insert(id.to_owned(), mail);
         }
         Ok(true)
     }

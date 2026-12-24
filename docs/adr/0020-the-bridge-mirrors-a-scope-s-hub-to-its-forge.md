@@ -55,13 +55,15 @@ refuses a lease on a branch, which only a merge moves, and refuses a stale
 lease with the commit it found. A replace the forge accepts is recorded like
 any other push.
 
-A refusal the bridge does not resolve fails the scope and mails the Mayor
-once: no record yet, a history that does not hold the recorded commit, a stale
-lease, or any other refusal. The mail's dedup key names the scope, the commit
-the forge holds and the first commit of the hub's chain, which stay the same
-while the refusal lasts. Other failures fail the scope, are declared in the
-order's outcome, and the same failure on three consecutive runs mails the Mayor
-once.
+A refusal the bridge does not resolve fails the scope: no record yet, a history
+that does not hold the recorded commit, a stale lease, or any other refusal. No
+later run resolves one by itself, so the bridge mails the Mayor at once. Any
+other failure may pass by itself, so it mails the Mayor when a scope has failed
+three runs in a row. Either way one mail covers the failures until the scope has
+succeeded once, whatever their text: telling one cause from the next by its
+words took more code than it was worth. The mail holds the end of what the
+failed command printed, with secrets taken out, and every failed scope is
+declared in the order's outcome.
 
 ## Consequences
 
@@ -69,12 +71,11 @@ The forge's copy of a scope follows its hub across Dolt's history cuts without a
 person. Besides `propose`'s update of a rewritten patch revision, which git
 leases on the patch's previous head, the lease is the pack's only forced write.
 It never moves a branch, and it replaces a ref only after the forge's storage
-shows the commit the bridge last published there. Each pushed scope
-keeps one small record, and any scope that keeps failing keeps its error
-there until it succeeds, so that the third run can be counted. A refusal before the first
-record exists needs one replace by hand, through the same lease, and the next
-accepted push writes the record. The history check relies on Dolt's push
-sending the history it reports.
+shows the commit the bridge last published there. Each scope keeps
+one small record of what the forge accepted and how many runs in a row have
+failed. A refusal before the first publish is recorded needs one replace by
+hand, through the same lease, and the next accepted push writes the record. The
+history check relies on Dolt's push sending the history it reports.
 
 The bridge publishes scopes and touches no claim: it runs no `bd reclaim`, and
 Gas City's orphan sweep and lease recovery alone release a claim.
@@ -88,18 +89,22 @@ owns their maintenance and runs one at a time.
 
 Each run holds an exclusive, nonblocking kernel `flock` on `bridge.lock` in
 the directory containing `hub.git` and `hubs/`, normally
-`~/.local/share/weforge/beads/`. This location survives a pack pin move. A
-competing run exits successfully with one line saying another run holds the
-lock and touches no hub. The lock file stays in place; killing the process
-releases its lock.
+`~/.local/share/weforge/beads/`. This location survives a pack pin move, and the
+host's backup takes the same lock. A competing run exits successfully with one
+line saying another run holds the lock and touches no hub. The lock file stays
+in place; killing the process releases its lock.
 
-Before a hub receives its first push in a run, including a seed push, the
-bridge sets `gc.auto` to `0`, `maintenance.auto` to `false` and `receive.autoGc`
-to `false`, leaving settings already so set alone. The hub runs no maintenance
-of its own. After the scope's push and its root's fetch, the bridge runs
-`git gc --quiet` in the hub when `git count-objects -v` reports any loose
-objects or more than one pack. It then checks that `refs/dolt/data` and every
-`refs/heads/*` resolve to objects. A missing object fails the scope with the
-hub and ref named, including when push or fetch encounters it first. The
-existing repeated-failure mail carries that reason to the Mayor; the bridge
-repairs nothing itself.
+Before a scope's push the bridge sets the hub's `receive.autoGc` to `false`, so
+the hub runs no maintenance of its own. After the push, whether or not it
+succeeded, the bridge removes objects that nothing has reached for an hour,
+which a cut-off push leaves, and lets `git gc --auto` repack when enough has
+piled up. Git's own prune fails on a ref that names a missing object, which
+fails the scope with the ref named; the bridge repairs nothing itself.
+
+## Amendment: the scopes run side by side
+
+One scope's slow or failing push used to leave the scopes after it undone, so
+the scopes run side by side, each against its own hub. A push can take far
+longer than what changed suggests: Dolt's git remote now and then joins its
+table files and sends most of a store again. A cut-off push starts over, so the
+order gives a run longer than an exec order's usual limit.

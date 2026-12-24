@@ -707,16 +707,17 @@ follows. Both use the migration command:
   `sync.remote` and has any other origin fails its scope, and the bridge leaves
   the origin as it is. A hub the city has declared is never made again.
 - Keep every scope on Gas City's default proxied transport. The bridge
-  publishes a proxied scope alone, through `bd sql` and Dolt's `DOLT_PUSH`,
-  and refuses any other. When Dolt cuts a hub's history, the bridge mirrors a
-  pushed scope to its forge under a lease, and mails the Mayor once when it
-  cannot ([ADR 0020](adr/0020-the-bridge-mirrors-a-scope-s-hub-to-its-forge.md)).
-  A scope that fails another way is declared in the order's outcome, and the
-  same failure on three runs in a row mails the Mayor once. The bridge exits 0
-  once it has run every scope, so that gc reads the outcome, and a run that
-  cannot start fails. Each hub runs no maintenance of its own; the bridge is
-  its only writer, holds one stable lock for its run and repacks the hub
-  between pushes when loose objects or multiple packs call for it.
+  publishes each scope through `bd sql` and Dolt's `DOLT_PUSH`, the scopes side
+  by side. When Dolt cuts a hub's history, it mirrors a named scope to its forge
+  under a lease
+  ([ADR 0020](adr/0020-the-bridge-mirrors-a-scope-s-hub-to-its-forge.md)).
+  A scope that fails is declared in the order's outcome, and the Mayor gets one
+  mail while it keeps failing: at once for a push the forge refuses, and on the
+  third run in a row otherwise. The bridge exits 0 once it has run every scope,
+  so that gc reads the outcome, and a run that cannot start fails. Each hub runs
+  no maintenance of its own; the bridge is its only writer, holds one stable
+  lock for its run, and after a scope's push removes what a cut-off push left an
+  hour before and lets git repack the hub when enough has piled up.
 - The pack declares the Mayor's agent, `weforge-method.mayor`, with its
   channel, and a city that runs that agent needs nothing more for it. A city
   that keeps a `mayor` agent of its own puts an `.mcp.json` at its root so

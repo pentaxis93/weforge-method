@@ -216,7 +216,8 @@ merge and delivery.
   amended by
   [ADR 0052](adr/0052-which-model-does-a-kind-of-work-is-a-city-s-table-resolved-by-one-program-and-refused-at-the-harness-s-doors.md)).
 - The bridge's outcome: each run declares its failed scopes in gc's order
-  outcome, and the same failure on three runs in a row mails the Mayor once.
+  outcome, and one mail tells the Mayor of a scope that keeps failing, at once
+  for a push the forge refuses and on the third run in a row otherwise.
 - The hand, the pack's session for a person: the agent `weforge-method.hand` at
   the city and `<rig>/weforge-method.hand` in every rig, interactive, taking
   its charge from its hook and never draining, and the command `gc weforge-method

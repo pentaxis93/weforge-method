@@ -969,30 +969,30 @@ outcome from gc instead: the label on the run's bead is `exec` for a run that
 went through every scope and `exec-failed` for one that could not run, and
 `gc events --type order.skipped` lists each run that declared a failed scope,
 with its outcome (`partial` when another scope succeeded, `skipped` when none
-did), its reason and each failed scope's first line of error. A run that
-declared nothing published every scope, and each scope's
-`.git/weforge/bridge.json` records what the forge accepted. When Dolt has cut a
-hub's history, the forge refuses the plain push as `target-moved` and the
-bridge mirrors the hub instead, which the run reports as `mirrored the hub's
-new history` ([ADR 0020](adr/0020-the-bridge-mirrors-a-scope-s-hub-to-its-forge.md)).
-A refusal the bridge cannot resolve fails that scope and mails the Mayor once,
-with what the bridge last published and, where it knows it, what the forge
-holds. Any other failure of a scope is kept as an `error` in the same record,
-and the same failure on three runs in a row also mails the Mayor once.
+did), its reason and each failed scope's cause, with secrets taken out. A run
+that declared nothing either found another run holding the lock, or pushed every
+scope to its hub and every scope the city names to its forge. Each scope's
+`.git/weforge/bridge.json` records what the forge last accepted and how many
+runs in a row have failed.
 
-After every scope's publication the bridge tidies the scope's Dolt directory:
-it removes the `nbs-spool-*` files in `.dolt/tmp` that Dolt's push to a git
-remote leaves and no process holds, and rotates `proxy.log` and `server.log`
-when one is longer than 32 MiB: the last 32 MiB is kept as `<log>.1` and
-everything before it, with the lines written while it is copied, is dropped. A
-line `<scope>: tidy removed ... spool files` in the run's output says what it
-did. `weforge-bridge --tidy-only` does the same alone; whatever runs the Dolt
-push, if it is not the bridge, calls it after the push. It waits for nothing:
-while a bridge run holds the lock it prints so and exits 0, and that run tidies
-every scope itself. A spool file younger than ten minutes or held open or mapped
-by a process is never removed, and nothing is removed when the descriptors of a
-Dolt or beads process cannot be read. A store that does not answer `SELECT 1`
-after a removal is named on stderr.
+The scopes run side by side. When Dolt has cut a hub's history, the forge
+refuses the plain push as `target-moved` and the bridge mirrors the hub under a
+lease instead ([ADR 0020](adr/0020-the-bridge-mirrors-a-scope-s-hub-to-its-forge.md)).
+A refusal the bridge cannot resolve fails that scope and mails the Mayor at
+once, with what the bridge last published and what the forge holds. Any other
+failure mails the Mayor on the third run in a row, with the end of what the
+failed command printed. One mail covers the failures until the scope has
+succeeded once.
+
+After its push the bridge tidies the scope's Dolt directory: it removes the
+`nbs-spool-*` files in `.dolt/tmp` that Dolt's push to a git remote leaves,
+rotates `proxy.log` and `server.log` when one is longer than 32 MiB, and prunes
+from Dolt's remote caches what nothing has reached for a day. A rotated log is
+copied to `<log>.1` and emptied in place, and the lines written while it is
+copied are lost. A spool file younger than ten minutes, or held open or mapped
+by a process the bridge can read, is not removed. A line `<scope>: removed
+<n> idle spool files` in the run's output says what it did, and a failure to
+tidy fails no scope.
 
 Programs that need the city's rigs read them from `city.toml`,
 `.gc/site.toml`, the city's `.beads/routes.jsonl` and each rig's

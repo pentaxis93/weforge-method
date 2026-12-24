@@ -267,8 +267,8 @@ def check_bridge(city):
     def pushes():
         # A run that did nothing shows nothing either way, so it is run again:
         # the bridge orders of the account's cities take one lock, and a run
-        # before the city is ready is skipped. The tries outlast the order's
-        # five minutes.
+        # before the city is ready is skipped. The tries outlast five minutes,
+        # far more than a run on these stores takes.
         idle = ("another run holds the lock", "the city is not yet ready")
         for _ in range(150):
             done = gc(

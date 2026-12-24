@@ -306,7 +306,8 @@ what an earlier step handled:
     epic is taken for the slug it is by the loop's convention (`weforge-method.loop`), so an
     environment's own directory on scratch takes a one-word name. The slug is
     live, and owns its entries without removing them, while any bead of any
-    type carrying it is open, in progress or blocked, and while a hand session
+    type that carries it, or records it as `weforge.publish.slug` as a publish
+    under way does, is open, in progress or blocked, and while a hand session
     open under `weforge-method.<slug>` names it. The longest slug that matches
     owns the entry, so `old-feature-two-notes` is `old-feature-two`'s and not
     `old-feature`'s. An entry no slug owns, or whose slug is live, is not the
@@ -332,11 +333,10 @@ wake's doctor run mails the Mayor when it is 70 percent full.
 
 It never removes a worktree or a feature's scratch that an open session names
 (`gc session list`: its `work_dir` or its `worker_dir`, the directory its
-process works in) or an open bead names by `work_dir`, by `gc.work_dir` where a
-session claimed it, or by the `weforge.publish.evidence_path` of a publish still
-under way, or that a running process works in, or anything
-holding a commit the default branch lacks, and says so with `left:`. A session
-or bead names a worktree when its directory is the worktree or lies inside it.
+process works in) or an open bead names by `work_dir`, or by `gc.work_dir` where
+a session claimed it, or that a running process works in, or anything holding a
+commit the default branch lacks, and says so with `left:`. A session or bead
+names a worktree when its directory is the worktree or lies inside it.
 A process works in a path when its working directory, its program, a file it
 holds open or an absolute path among its arguments is that path or lies inside
 it (the process table is `/proc`, or the directory `WEFORGE_CLOSE_PROC` names).
@@ -348,7 +348,8 @@ leaves one that a session or a bead now names; one that a process works in
 (`a process works in it`); a worktree made since the sweep began (`it was made
 during this sweep`); a directory with no `.git` changed since then, and a
 closed hand's worktree, another worktree or a directory that no longer holds
-what it was judged by (`it changed during this sweep`). What it cannot read
+what it was judged by (`it changed during this sweep`), as is a feature's
+scratch or evidence whose entry changed since then. What it cannot read
 again it leaves, and that step fails. One another removed meanwhile is `gone:`;
 in a confirmed build's own steps it is `left:` as `it is gone`, and the next
 sweep finishes the build.

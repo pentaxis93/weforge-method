@@ -384,10 +384,11 @@ impl Sweep<'_> {
 
     /// Mark live each slug that an open bead of `list` carries, of any type: a
     /// part or a task still open keeps its change's scratch, whatever its
-    /// epic says.
+    /// epic says, and a publish under way, which records its slug before it
+    /// writes its evidence, keeps that.
     fn add_live(&mut self, list: &Value) {
         for bead in list.as_array().into_iter().flatten() {
-            for slug in slugs(bead) {
+            for slug in slugs(bead).chain(meta(bead, "weforge.publish.slug")) {
                 self.changes.insert(slug.to_string(), false);
             }
         }
@@ -537,21 +538,23 @@ impl Sweep<'_> {
         if held(&self.paths_in_use(), path) {
             return Some("a process works in it");
         }
-        let since_began = |path: &Path| {
-            fs::symlink_metadata(path)
-                .and_then(|metadata| metadata.modified())
-                .is_ok_and(|changed| changed > self.began)
-        };
         // Git writes a worktree's `.git` file once, as it makes the worktree.
         // A directory with none has only its own time.
         let git = path.join(".git");
-        if since_began(&git) {
+        if self.changed_since(&git) {
             return Some("it was made during this sweep");
         }
-        if fs::symlink_metadata(&git).is_err() && since_began(path) {
+        if fs::symlink_metadata(&git).is_err() && self.changed_since(path) {
             return Some("it changed during this sweep");
         }
         None
+    }
+
+    /// Whether `path` itself was made or changed since the sweep began.
+    fn changed_since(&self, path: &Path) -> bool {
+        fs::symlink_metadata(path)
+            .and_then(|metadata| metadata.modified())
+            .is_ok_and(|changed| changed > self.began)
     }
 
     /// Why `path` is named now, reading the sessions, the city's open beads
@@ -1508,7 +1511,8 @@ impl Sweep<'_> {
     /// change owns: its name is the change's slug, or the slug and a suffix
     /// set apart by `-` or `.`, the longest slug that matches owning it, and
     /// every epic carrying that slug is closed. An entry an open session or
-    /// an open task names, or that a process works in or names, is left.
+    /// an open task names, that a process works in or names, or that changed
+    /// since the sweep began, as when a publish begins meanwhile, is left.
     fn scratch(&self) {
         let Some(dir) = &self.scratch else {
             return;
@@ -1532,6 +1536,13 @@ impl Sweep<'_> {
             if held(used.get_or_insert_with(|| self.paths_in_use()), &entry) {
                 say(&format!(
                     "left: scratch {}: a process works in it",
+                    entry.display()
+                ));
+                continue;
+            }
+            if self.changed_since(&entry) {
+                say(&format!(
+                    "left: scratch {}: it changed during this sweep",
                     entry.display()
                 ));
                 continue;
@@ -1613,14 +1624,11 @@ impl Repo {
 }
 
 /// Add to `busy` where the open beads of `list` were claimed, since a claim
-/// records its session's directory as `gc.work_dir`, and the evidence file of a
-/// publish still under way, whose helper root need not carry the slug.
+/// records its session's directory as `gc.work_dir`.
 fn add_claims(busy: &mut Busy, list: &Value) {
     for bead in list.as_array().into_iter().flatten() {
-        for key in ["gc.work_dir", "weforge.publish.evidence_path"] {
-            if let Some(path) = meta(bead, key) {
-                busy.tasks.insert(real(Path::new(path)));
-            }
+        if let Some(path) = meta(bead, "gc.work_dir") {
+            busy.tasks.insert(real(Path::new(path)));
         }
     }
 }

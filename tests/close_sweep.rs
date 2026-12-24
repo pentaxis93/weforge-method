@@ -20,7 +20,7 @@ use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::{Map, Value, json};
 use support::Harness;
@@ -2054,15 +2054,24 @@ fn a_closed_change_s_scratch_is_removed_and_no_other() {
         scratch.join("old-feature.log"),
     ];
     fs::write(&removed[2], "a log\n").unwrap();
-    // The publish evidence of a closed feature, of an open one, and of a
-    // publish still under way whose slug continues a closed one's.
+    // The publish evidence of a closed feature, of an open one, of a publish
+    // still under way whose slug continues a closed one's, and of one that
+    // began after the sweep did.
     let evidence = f.city.join(".gc/runtime/packs/weforge-method/evidence");
-    let publish =
-        ["held-change", "live-change", "old-feature-mend"].map(|slug| evidence.join(slug));
+    let publish = [
+        "held-change",
+        "live-change",
+        "old-feature-mend",
+        "named-change",
+    ]
+    .map(|slug| evidence.join(slug));
     for dir in &publish {
         fs::create_dir_all(dir.join("deep")).unwrap();
         fs::write(dir.join("deep/file"), "what was proved\n").unwrap();
     }
+    fs::File::open(&publish[3])
+        .and_then(|dir| dir.set_modified(SystemTime::now() + Duration::from_secs(3600)))
+        .unwrap();
     let kept = [
         make("old-features"),
         make("old-feature-two"),
@@ -2090,9 +2099,9 @@ fn a_closed_change_s_scratch_is_removed_and_no_other() {
     // An open task works below `task-change`.
     f.open.push(json!({"id": "t-1", "status": "open",
         "metadata": {"work_dir": tasked.join("deep").display().to_string()}}));
-    f.open
-        .push(json!({"id": "t-2", "status": "open", "metadata": {
-        "weforge.publish.evidence_path": publish[2].join("deep/file").display().to_string()}}));
+    // The publish has recorded its slug, and not yet where its evidence is.
+    f.open.push(json!({"id": "t-2", "status": "open",
+        "metadata": {"weforge.publish.slug": "old-feature-mend"}}));
 
     f.reads();
     f.scratch(&city, &rig);
@@ -2121,12 +2130,17 @@ fn a_closed_change_s_scratch_is_removed_and_no_other() {
         &lines,
         &format!("left: scratch {}: a process works in it", named.display()),
     );
-    for path in [&tasked, &publish[2]] {
-        line_at(
-            &lines,
-            &format!("left: scratch {}: an open task names it", path.display()),
-        );
-    }
+    line_at(
+        &lines,
+        &format!("left: scratch {}: an open task names it", tasked.display()),
+    );
+    line_at(
+        &lines,
+        &format!(
+            "left: scratch {}: it changed during this sweep",
+            publish[3].display()
+        ),
+    );
     line_at(
         &lines,
         &format!("removed: scratch {}", publish[0].display()),
@@ -2134,7 +2148,8 @@ fn a_closed_change_s_scratch_is_removed_and_no_other() {
     assert!(!publish[0].exists());
     for path in kept
         .iter()
-        .chain([&held, &named, &tasked, &publish[1], &publish[2]])
+        .chain([&held, &named, &tasked])
+        .chain(&publish[1..])
     {
         assert!(
             path.join("deep/file").exists(),

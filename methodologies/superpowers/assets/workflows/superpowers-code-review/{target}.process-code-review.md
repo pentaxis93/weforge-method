@@ -46,11 +46,11 @@ no store ID, and name the commit in the review-fix summary. Publish proposes
 the last item's head and nothing else.
 
 Before any other repair, take out what the implementation review's elegance
-gate names, in one commit there, list it in the summary, and drop a finding on
-what is gone. Where you hold a cut wrong, and no comment on the claimed bead
-gives the Mayor's decision, make the others, write there what a person would
-lose by it, and park as this prompt's end says, with `elegance-gate` in place
-of its six classes.
+gate names, but for what the Mayor lets stand in a comment on the claimed bead,
+in one commit there, list it in the summary, and drop a finding on what is
+gone. Where you hold a cut wrong and no such comment decides it, make the other
+cuts, write on that bead what a person would lose by it, and park as this
+prompt's end says, with `elegance-gate` in place of its six classes.
 
 Even when the repair and focused tests pass, update
 workflow root metadata with `gc.build.code_review_status=draft` and close with

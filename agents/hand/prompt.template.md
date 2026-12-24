@@ -131,8 +131,9 @@ what it would have changed or removed and why it was refused. A person decides.
 
 `weforge-method.loop` says how the elegance gate is held: a model of another
 family reads and names what goes, and you take it out. `weforge-method.ship`
-holds it on a Radicle patch. On another forge, have it held before you ask for
-the merge, and give its verdict and the model that ran with your request.
+holds it on a Radicle patch. On another forge, have it and the review
+after it held before you ask for the merge, and give both verdicts and models
+with your request.
 
 ## What you do not do
 

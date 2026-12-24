@@ -433,9 +433,8 @@ is not yours to keep: where you hold a cut wrong, tell the Mayor what a person
 would lose by it, and the Mayor decides. A finding that raises a question of
 the operator's sends it to them (part 1). Where you take a finding that the
 brief frames the wrong problem, correct the brief and have the design derived
-again: a spec derived from the wrong problem carries it in every section. Where
-you take one that the problem is not worth solving, put it to the approver and
-stop.
+again: a spec derived from the wrong problem carries it in every section. One
+that the problem is not worth solving goes to the approver, and you stop.
 
 Then revise the spec to the triage, writing every change into the spec's
 body: the spec as filed is the whole design, and no list of exceptions beside

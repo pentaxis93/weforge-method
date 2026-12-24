@@ -37,9 +37,9 @@ report's own, never the copy's.
 
 A true gap whose cure costs more than the gap would is no required finding, and
 the report says why it stays open, except where money, private data or an act
-that cannot be undone is at risk. What the elegance gate took out, which the
-review-fix summary lists, is a gap only where a person loses something they
-rely on, whatever the plan says.
+that cannot be undone is at risk. What the elegance gate took out, which an
+attempt's review-fix summary lists, is no gap, though planned: only the Mayor
+puts it back.
 
 ## Standalone-review scope
 

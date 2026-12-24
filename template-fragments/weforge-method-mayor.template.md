@@ -160,10 +160,10 @@ step is publish's. The form for merging a hand's branch ends with
 decision, recorded on the bead in your words, and then with `--discard`. No
 timer, name or age decides that work is finished.
 
-The form for merging a hand's branch, on either forge, once you have the
-elegance gate's verdict on its code and the model that gave it, with the hand's
-worktree as `--repo`: `weforge-forge --repo <worktree> default-branch` for the
-base;
+The form for merging a hand's branch, on either forge, once its code
+has passed the elegance gate and the review after it, each model named, with
+the hand's worktree as `--repo`: `weforge-forge --repo <worktree>
+default-branch` for the base;
 `weforge-forge --repo <worktree> propose --head <head> --base <base> --title
 "<slug>: <summary>" --body-file <file> --branch <slug>`; `weforge-forge --repo
 <worktree> state <id> --wait`, given at least 360 seconds as a command;

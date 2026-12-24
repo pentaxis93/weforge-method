@@ -61,11 +61,13 @@ choice, so a revision published from outside, or one whose base is not on the
 target branch (`git merge-base --is-ancestor "$BASE" "rad/$TARGET"`), is always
 reviewed. A rebase that needed conflict resolution is new content and is always
 reviewed, as is work that arrives without an accepting review. Where review
-runs, hold [the elegance gate](../loop/SKILL.md#the-elegance-gate) first,
-publish what is left as a further revision, and review that with its list.
-Handle findings with the receiving practice and publish fixes as a further
-revision. Then record an accepting review of the revision now published, its
-message giving the gate's verdict and summarizing the review and the fixes.
+runs, first hold [the elegance gate](../loop/SKILL.md#the-elegance-gate),
+unless this change has had it. Work sent back to its design stops here: report
+it. Otherwise publish what is left as a further revision, and review that with
+its list. Handle findings with the receiving practice and publish fixes as a
+further revision. Then record an accepting review of the revision now
+published, its message giving the gate's verdict and summarizing the review and
+the fixes.
 
 ## 3. Merge
 

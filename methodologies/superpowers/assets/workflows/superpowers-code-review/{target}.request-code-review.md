@@ -39,7 +39,7 @@ Before the rest of the review, do what the section of this name in
 `${GC_RIG_ROOT:-$GC_DIR}`, says of the review. Give the verdict in the report
 and what goes, thing by thing, as required findings, and review the work as if
 that were gone. Where an earlier attempt's report gives the verdict, check
-instead that each thing it names is gone, or that a comment on the prior
+instead that each thing it names is gone, or that a comment on an earlier
 process lane gives the Mayor's word that it stands. Where the work goes back to
 its design, write why and your form in a comment on the claimed bead, and park
 as this prompt's end says, with `elegance-gate` in place of its six classes.

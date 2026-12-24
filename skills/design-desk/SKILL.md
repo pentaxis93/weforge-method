@@ -223,7 +223,8 @@ Nor is a run that exited other than 0 or left its report incomplete.
    is: a dispute over one goes to the Mayor, as part 5 of the derivation skill
    says. Where you take a finding that the brief frames the wrong problem,
    correct the brief and have the design derived again, with a further session
-   record.
+   record. One that the problem is not worth solving goes to the liaison, and
+   waits as section 5 says.
 2. Never reopen, or ask the operator to confirm, a decision recorded in the
    derivation session.
 3. Revise the spec to the triage, writing every change into its body, so that

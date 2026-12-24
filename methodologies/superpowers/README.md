@@ -141,8 +141,8 @@ pack ships.
   ancestry check in force for every item, including the last.
 - **The elegance gate.** Upstream's reviews ask what is wrong or missing. The
   copies of the convoy review's three prompts also hold
-  [the gate](../../skills/loop/SKILL.md#the-elegance-gate): the reviewer makes
-  the smaller form and the fix lane takes it. The task review's
+  [the gate](../../skills/loop/SKILL.md#the-elegance-gate): the reviewer names
+  what goes and the fix lane takes it out. The task review's
   `{target}.code-quality-review.md` asks what can go, as an ordinary finding.
 - **The repair-commit shadow.** The convoy review's fix lane repairs the
   findings and says nothing of committing them, while publish proposes the

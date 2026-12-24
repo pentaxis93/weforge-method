@@ -62,10 +62,10 @@ target branch (`git merge-base --is-ancestor "$BASE" "rad/$TARGET"`), is always
 reviewed. A rebase that needed conflict resolution is new content and is always
 reviewed, as is work that arrives without an accepting review. Where review
 runs, hold [the elegance gate](../loop/SKILL.md#the-elegance-gate) first,
-publish its smaller form as a further revision, and review that. Handle
-findings with the receiving practice and publish fixes as a further revision.
-Then record an accepting review of the revision now published, its message
-giving the gate's verdict and summarizing the review and the fixes.
+publish what is left as a further revision, and review that with its list.
+Handle findings with the receiving practice and publish fixes as a further
+revision. Then record an accepting review of the revision now published, its
+message giving the gate's verdict and summarizing the review and the fixes.
 
 ## 3. Merge
 

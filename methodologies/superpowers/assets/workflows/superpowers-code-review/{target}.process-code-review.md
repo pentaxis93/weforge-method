@@ -45,13 +45,12 @@ on that worktree's HEAD, with a subject naming what the commit repairs and
 no store ID, and name the commit in the review-fix summary. Publish proposes
 the last item's head and nothing else.
 
-Where the implementation review names a smaller form's commit, cherry-pick it
-in that worktree before any other repair, list in the summary what it took out,
-and drop a finding on what is gone. You do not overrule it: where you hold that
-a cut would hurt money, private data or an act that cannot be undone, and no
-comment on the claimed bead gives the Mayor's decision, write both reasons in
-one and park as this prompt's end says, with `elegance-gate` in place of its
-six classes.
+Before any other repair, take out what the implementation review's elegance
+gate names, in one commit there, list it in the summary, and drop a finding on
+what is gone. Where you hold a cut wrong, and no comment on the claimed bead
+gives the Mayor's decision, make the others, write there what a person would
+lose by it, and park as this prompt's end says, with `elegance-gate` in place
+of its six classes.
 
 Even when the repair and focused tests pass, update
 workflow root metadata with `gc.build.code_review_status=draft` and close with

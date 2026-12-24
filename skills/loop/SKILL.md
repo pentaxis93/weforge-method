@@ -115,16 +115,16 @@ gc weforge-method wait <part> --for-none
 
 Later sessions copy the work we keep and multiply it, so nothing is kept unless
 it deserves to exist and is as small and plain as its purpose allows. The gate
-only takes away. A model of another family than the author's holds it, and the
-author does not overrule it: where they hold that a cut would hurt money,
-private data or an act that cannot be undone, the Mayor decides from both
-reasons.
+only takes away. A model of another family than the author's holds it, reading
+only, and the author makes the cuts. Their own judgement overrules none: where
+they hold one wrong, they tell the Mayor what a person would lose by it, and
+the Mayor decides.
 
 **At the design**, of a spec and of its plan, it asks whether the thing should
 exist, and how big it deserves to be. The design says what it is worth to a
 person or to the city, and what size that earns. What would cost more to build
 and keep than to go without is taken out, however true the need. The review of
-the spec or plan holds the gate, reading only, and its author makes the cuts.
+the spec or plan holds the gate.
 
 **At the review**, before anyone asks what is wrong or missing, it asks whether
 this is the simplest form that does the job. Before you open the code, write
@@ -144,18 +144,20 @@ goes; that it is planned, written or tested earns nothing.
 4. Drop comments and documents that repeat the code or tell its history, and
    keep the reason that the code cannot show.
 
-Then make the smaller form yourself, as one commit in a worktree of your own,
-with the checks it touches passing, and say what went and why, and why each
-large piece stayed. Where no cut is worth its work, say that the work stands,
-and leave it as it is. Where it should not exist, or trimming would leave it
-several times your form, trim nothing: it goes back to the design with your
-form written out, and is reviewed no further.
+A cut costs a commit, its checks and another reading. Where what could go costs
+less than that to keep, the work stands, though it could be smaller: say so and
+change nothing. Otherwise name what goes and why, and why each large piece
+stays. Where it should not exist, or trimming would leave it several times your
+form, name no cuts: it goes back to the design with your form written out, and
+is reviewed no further.
+
+The author takes out what is named, in one commit, and the gate is not held on
+that change again. The review that follows is given the list, and checks that
+each thing on it is gone or was let stand by the Mayor.
 
 A factory's build meets the gate in its code review, and a Radicle patch in
 `weforge-method.ship`. Any other hand has it held on its branch before it asks
-for the merge. A hand makes the worktree, starts the run there so that it may
-write (`weforge-method.harnesses`), and runs the checks and commits where the
-run could not.
+for the merge.
 
 **A review that asks what is missing** leaves a true gap open, with its reason,
 where its cure costs more than the gap would. Money, private data and acts that

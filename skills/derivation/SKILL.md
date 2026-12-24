@@ -429,13 +429,13 @@ each finding against its evidence before deciding it, whether the live
 repository, the session's record or the brief, since a review is itself an
 account and is checked like any other. Each finding is taken, taken another way
 with the reason, or declined with the reason. What the elegance gate takes out
-is not yours to keep: where you hold that a cut would hurt money, private data
-or an act that cannot be undone, the Mayor decides from both reasons. A finding
-that raises a question of the operator's sends it to them (part 1). Where you
-take a finding that the brief frames the wrong problem, correct the brief and
-have the design derived again: a spec derived from the wrong problem carries it
-in every section. Where you take one that the problem is not worth solving, put
-it to the approver and stop.
+is not yours to keep: where you hold a cut wrong, tell the Mayor what a person
+would lose by it, and the Mayor decides. A finding that raises a question of
+the operator's sends it to them (part 1). Where you take a finding that the
+brief frames the wrong problem, correct the brief and have the design derived
+again: a spec derived from the wrong problem carries it in every section. Where
+you take one that the problem is not worth solving, put it to the approver and
+stop.
 
 Then revise the spec to the triage, writing every change into the spec's
 body: the spec as filed is the whole design, and no list of exceptions beside

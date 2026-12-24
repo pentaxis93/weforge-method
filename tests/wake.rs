@@ -681,6 +681,48 @@ fn a_session_that_does_not_come_back_is_told_once_and_by_no_later_case() {
     city.again().quiet();
 }
 
+/// A start-failure record gives a session's name alone, and Gas City names a pool
+/// session with no alias after its template and a bead.
+#[test]
+fn a_failing_start_is_told_by_the_alias_of_its_record_and_never_by_its_name() {
+    let name = "superpowers__implementer-wf-wisp-abc";
+    for (alias, who) in [
+        (
+            None,
+            "a session of superpowers.implementer with no alias on record",
+        ),
+        (Some("rig/hand.alpha"), "session rig/hand.alpha"),
+    ] {
+        let mut city = City::new();
+        city.records = vec![json!({"id":"wf-wisp-abc", "metadata":{"session_name":name,
+            "alias":alias, "template":"superpowers.implementer"}})];
+        let episodes = json!([{"metadata":{"startup_health_session_name":name,
+            "startup_health_consecutive":"3"}}]);
+        city.answer_instead(
+            &[
+                "bd",
+                "list",
+                "--json",
+                "-n",
+                "0",
+                "--type",
+                "startup-health-episode",
+                "--status",
+                "open",
+            ],
+            json!({"stdout":episodes.to_string()}),
+        );
+        let run = city.run();
+        success(&run.output);
+        let letter = run.letter();
+        assert_eq!(
+            letter.subject,
+            format!("wake: {who} keeps failing to start")
+        );
+        assert!(!letter.body.contains("wisp"), "{}", letter.body);
+    }
+}
+
 /// Gas City names a session with no alias after a bead, and mail is public.
 #[test]
 fn a_session_with_no_alias_is_told_without_the_name_gas_city_made_for_it() {
@@ -694,7 +736,7 @@ fn a_session_with_no_alias_is_told_without_the_name_gas_city_made_for_it() {
     let letter = run.letter();
     assert_eq!(
         letter.subject,
-        "wake: a session of weforge-method/claude with no alias is held for a rate limit"
+        "wake: a session of weforge-method/claude with no alias on record is held for a rate limit"
     );
     assert!(letter.body.starts_with("A session of"), "{}", letter.body);
     assert!(!letter.body.contains("wisp"), "{}", letter.body);

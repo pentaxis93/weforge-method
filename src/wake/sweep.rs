@@ -390,12 +390,19 @@ fn sessions(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(
         let failures = metadata["startup_health_consecutive"]
             .as_u64()
             .or_else(|| text(metadata, "startup_health_consecutive")?.parse().ok());
-        if let Some(alias) = text(metadata, "startup_health_session_name")
+        if let Some(name) = text(metadata, "startup_health_session_name")
             && failures.is_some_and(|failures| failures >= FAILING_START)
         {
-            // An episode records the session's name alone.
-            let called = Some(alias).filter(|name| !name.starts_with("s-"));
-            found.push((alias, called, metadata, "failing", "keeps failing to start"));
+            // An episode gives the session's name alone, which may hold a store
+            // ID: the session's record says what a letter may call it.
+            let record = reads
+                .records()?
+                .iter()
+                .map(|record| &record["metadata"])
+                .find(|metadata| text(metadata, "session_name") == Some(name));
+            let metadata = record.unwrap_or(&Value::Null);
+            let called = text(metadata, "alias");
+            found.push((name, called, metadata, "failing", "keeps failing to start"));
         }
     }
     for (name, called, metadata, case, words) in found {
@@ -404,8 +411,8 @@ fn sessions(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(
             Some(called) => (format!("session {called}"), "session peek <alias>"),
             None => (
                 match text(metadata, "template") {
-                    Some(template) => format!("a session of {template} with no alias"),
-                    None => "a session with no alias".into(),
+                    Some(template) => format!("a session of {template} with no alias on record"),
+                    None => "a session with no alias on record".into(),
                 },
                 "session list",
             ),
@@ -786,7 +793,7 @@ fn work(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), S
             // A worker's work is all that names it, a continuation pinned to it
             // before it claims it among them.
             Some(session) => {
-                let name = text(session, "alias").or_else(|| text(session, "session_name"));
+                let name = alias.or_else(|| text(session, "session_name"));
                 let name = name.unwrap_or("a pool worker");
                 (format!("work:worker:{name}"), None)
             }

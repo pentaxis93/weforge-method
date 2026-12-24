@@ -818,20 +818,39 @@ fn a_check_far_behind_the_head_catches_up_over_its_checks() {
 /// a mail it sent and never nudged is nudged.
 #[test]
 fn a_state_the_earlier_watch_wrote_is_read() {
+    let closed = "2026-09-05T11:59:00Z";
     for nudged in [true, false] {
-        let mut t = failed_build();
+        let mut t = WakeTest::new();
         let mut state = json!({"last_seq": 10, "last_at": "2026-09-05T12:00:00Z",
-            "last_mail": {"wm-t1": "notice-one"}, "failed": {"wm-t1": "open"}, "known": {}});
+            "last_mail": {"wm-t1": "notice-one"}, "failed": {"wm-t1": closed}, "known": {}});
         if nudged {
             state["nudged_mail"] = json!({"wm-t1": "notice-one"});
         }
         fs::write(t.state.join("wake-closed.json"), state.to_string()).unwrap();
+        // The order's check reads and saves the state before the run does.
+        for _ in 0..2 {
+            failure_under(&mut t, 10, 11, root_at("closed", Some(closed)));
+        }
+        closed_mail(
+            &mut t,
+            "wm-t1",
+            "failed",
+            11,
+            Some("loop-in-city"),
+            json!({"already_done": true, "id": "notice-one"}),
+        );
         inbox(&mut t, true);
+        t.answer(&NUDGE, json!({}));
+        due(&t, "closed");
         success(&run_closed(&t));
-        // Sent again under the same key where no nudge followed it.
+        // Sent again under the same key, which makes no second mail, and nudged,
+        // where no nudge followed it.
         assert_eq!(sent(&t).len(), usize::from(!nudged));
         assert_eq!(t.nudges().len(), usize::from(!nudged));
-        assert_eq!(closed_state(&t)["last_seq"], 12);
+        let state = closed_state(&t);
+        assert_eq!(state["last_seq"], 11);
+        assert_eq!(state["failed"]["wm-t1"], closed);
+        assert_eq!(state["mail"]["wm-t1"], "notice-one");
     }
 }
 

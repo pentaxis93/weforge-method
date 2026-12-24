@@ -77,3 +77,14 @@ the sealing's kit applies to it, since that names the package matched.
 
 A bead the Mayor has made by hand for such an entry, under the labels the
 sweep gives one, is found, and no second hand starts.
+
+## Amended 2026-12-24: the Wheel's folders lose their numbers
+
+The Wheel's workings and entries move from folders led by a number, such as
+`3-prana-2` and `entries/3-tide-basin`, to the same names without it, both
+repositories within minutes. The case reads a name without its leading number,
+so it finds a working, its published entry and the bead of its charge in either
+form, and a run during the move starts nothing twice. A casting is known by its
+folder's name without the number: its bead's label and its hand take that name,
+and a bead labelled before the move keeps its own.
+

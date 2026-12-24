@@ -178,16 +178,17 @@ esac
 shift 2
 case "$1 $2" in
 'bd list')
-    case "$*" in *wheel-entry-6-broken*) printf '%s\n' '[{},{}]'; exit ;; esac
-    if test -f created; then
-        if test -f assigned; then
-            printf '%s\n' '[{"id":"wf-test","status":"open","assignee":"weforge-method.wheel-entry-5-trial"}]'
-        else
-            printf '%s\n' '[{"id":"wf-test","status":"open"}]'
-        fi
+    # Two beads for the broken casting, so that its charge cannot be made.
+    broken='{"id":"wf-broken","status":"open","labels":["wheel-entry","wheel-entry-broken"]}'
+    printf '[%s,%s,' "$broken" "$broken"
+    if test -f assigned; then
+        printf '{"id":"wf-test","status":"open","assignee":"weforge-method.wheel-entry-trial","labels":["wheel-entry","wheel-entry-trial"]}'
+    elif test -f created; then
+        printf '{"id":"wf-test","status":"open","labels":["wheel-entry","wheel-entry-trial"]}'
     else
-        printf '%s\n' '[]'
+        printf '{}'
     fi
+    printf ']\n'
     ;;
 'bd create')
     test ! -f created
@@ -199,7 +200,7 @@ case "$1 $2" in
         test ! -f charge
         printf '%s\n' "$5" > charge
     elif test -f charge; then
-        printf '%s%s%s\n' '[{"text":"Charge for weforge-method.wheel-entry-5-trial\nWorks: alone\nCharge: below\nArchive: ' "$WEFORGE_WAKE_SEALING_INBOX/sealing-20261217T092543Z-9c060f201ab8.tar" '","created_at":"2026-12-17T09:30:00Z"}]'
+        printf '%s%s%s\n' '[{"text":"Charge for weforge-method.wheel-entry-trial\nWorks: alone\nCharge: below\nArchive: ' "$WEFORGE_WAKE_SEALING_INBOX/sealing-20261217T092543Z-9c060f201ab8.tar" '","created_at":"2026-12-17T09:30:00Z"}]'
     else
         printf '%s\n' '[]'
     fi
@@ -313,7 +314,7 @@ esac
     fs::remove_file(bad_archive).unwrap();
 
     reads.sessions = Ok(vec![
-        serde_json::json!({"alias":"weforge-method.wheel-entry-5-trial","closed":false,"state":"active"}),
+        serde_json::json!({"alias":"weforge-method.wheel-entry-trial","closed":false,"state":"active"}),
     ]);
     let (done, told) = run(&reads, &mut state);
     assert!(done && told.is_empty());
@@ -358,17 +359,16 @@ shift 2
 root=${0%/bin/gc}
 case "$1 $2" in
 'bd list')
-    slug=$6
-    case " $* " in *" wheel-entry-0-twice "*) printf '%s\n' '[{},{}]'; exit ;; esac
-    if test -f "$root/$slug.closed"; then
-        printf '[{"id":"%s","status":"closed"}]\n' "$slug"
-    elif test -f "$root/$slug.assignee"; then
-        printf '[{"id":"%s","status":"open","assignee":"%s"}]\n' "$slug" "$(cat "$root/$slug.assignee")"
-    elif test -f "$root/$slug.bead"; then
-        printf '[{"id":"%s","status":"open"}]\n' "$slug"
-    else
-        printf '%s\n' '[]'
-    fi
+    for bead in "$root"/*.bead; do
+        test -e "$bead" || continue
+        slug=${bead##*/}
+        slug=${slug%.bead}
+        status=open
+        if test -f "$root/$slug.closed"; then status=closed; fi
+        assignee=$(cat "$root/$slug.assignee" 2>/dev/null || :)
+        jq -n --arg slug "$slug" --arg status "$status" --arg assignee "$assignee" \
+            '{id: $slug, status: $status, assignee: $assignee, labels: ["wheel-entry", $slug]}'
+    done | jq -s .
     ;;
 'bd create')
     slug=${5#wheel-entry,}
@@ -546,17 +546,17 @@ fn an_answering_working_starts_one_hand_on_its_two_closes_with_no_archive() {
 
     city.push();
     city.quiet_run();
-    assert_eq!(city.hands(), ["wheel-entry-5-trial-2"]);
-    let charge = fs::read_to_string(city.path("wheel-entry-5-trial-2.charge")).unwrap();
+    assert_eq!(city.hands(), ["wheel-entry-trial-2"]);
+    let charge = fs::read_to_string(city.path("wheel-entry-trial-2.charge")).unwrap();
     assert!(charge.starts_with(
-        "Charge for weforge-method.wheel-entry-5-trial-2\nWorks: alone\nCharge: below\n"
+        "Charge for weforge-method.wheel-entry-trial-2\nWorks: alone\nCharge: below\n"
     ));
     assert!(charge.contains("Casting: 5-trial-2"));
     assert!(charge.contains("answers"));
     assert!(charge.contains("has no sealing"));
     assert!(!charge.contains("Archive:"));
 
-    city.running(&["wheel-entry-5-trial-2"]);
+    city.running(&["wheel-entry-trial-2"]);
     city.quiet_run();
     assert_eq!(city.hands().len(), 1);
 
@@ -567,7 +567,7 @@ fn an_answering_working_starts_one_hand_on_its_two_closes_with_no_archive() {
     assert_eq!(city.hands().len(), 2);
 
     // A closed bead ends the matter, and there is no archive to tell of.
-    fs::write(city.path("wheel-entry-5-trial-2.closed"), "").unwrap();
+    fs::write(city.path("wheel-entry-trial-2.closed"), "").unwrap();
     city.quiet_run();
     assert_eq!(city.hands().len(), 2);
 }
@@ -590,8 +590,8 @@ fn a_sealing_and_an_answer_each_start_their_own_hand() {
 
     let mut hands = city.hands();
     hands.sort();
-    assert_eq!(hands, ["wheel-entry-5-trial", "wheel-entry-5-trial-2"]);
-    let sealed = fs::read_to_string(city.path("wheel-entry-5-trial.charge")).unwrap();
+    assert_eq!(hands, ["wheel-entry-trial", "wheel-entry-trial-2"]);
+    let sealed = fs::read_to_string(city.path("wheel-entry-trial.charge")).unwrap();
     assert!(sealed.contains("Archive: "));
 }
 
@@ -611,7 +611,7 @@ fn closed_notes_with_an_open_wear_tell_the_liaison_while_they_stand() {
     let [(key, to, line)] = &told[..] else {
         panic!("told: {told:?}");
     };
-    assert_eq!(key, "wheel:close:5-trial-2");
+    assert_eq!(key, "wheel:close:trial-2");
     assert_eq!(to, LIAISON);
     assert!(line.contains("workings/5-trial-2"));
     assert!(line.contains("wear close is due"));
@@ -639,7 +639,7 @@ fn an_answer_whose_entry_the_wheel_holds_is_told_and_not_carried() {
     assert!(told[0].2.contains("already has an entry"));
     assert!(told[0].2.contains("workings/5-trial-2"));
     assert!(city.hands().is_empty());
-    assert!(!city.path("wheel-entry-5-trial-2.bead").exists());
+    assert!(!city.path("wheel-entry-trial-2.bead").exists());
 }
 
 #[test]
@@ -647,8 +647,11 @@ fn an_answer_the_sweep_cannot_carry_stops_no_other() {
     let mut city = City::new();
     // No song title, so no entry directory to test.
     city.working("0-bare", "answers = \"Trial\"\nwear_closed = 2026-12-25\n");
-    // Two beads hold its slug.
+    // Two beads are labelled for it, one in each form.
     city.working("0-twice", ANSWER);
+    for bead in ["wheel-entry-0-twice.bead", "wheel-entry-twice.bead"] {
+        fs::write(city.path(bead), "").unwrap();
+    }
     city.working("1-whole", ANSWER);
     for casting in ["0-bare", "0-twice", "1-whole"] {
         city.close_notes(casting);
@@ -658,12 +661,49 @@ fn an_answer_the_sweep_cannot_carry_stops_no_other() {
     let (result, told) = city.run();
 
     assert!(result.is_err());
-    assert_eq!(city.hands(), ["wheel-entry-1-whole"]);
+    assert_eq!(city.hands(), ["wheel-entry-whole"]);
     assert_eq!(told.len(), 2);
     for ((_, to, line), casting) in told.iter().zip(["0-bare", "0-twice"]) {
         assert_eq!(to, MAYOR);
         assert!(line.contains(&format!("workings/{casting}")));
     }
+}
+
+#[test]
+fn the_wheel_is_read_before_and_after_its_folders_lose_their_numbers() {
+    let mut city = City::new();
+    // A charge made before the move, labelled with its numbered folder.
+    city.working("3-trial-2", ANSWER);
+    city.close_notes("3-trial-2");
+    fs::write(city.path("wheel-entry-3-trial-2.bead"), "").unwrap();
+    // A working whose entry the Wheel holds, with no bead.
+    city.working("4-kept", &ANSWER.replace("Prāṇa & the Tide", "Kept"));
+    city.close_notes("4-kept");
+    city.write("entries/4-kept/entry.toml", "number = 4\n");
+    city.push();
+    let (result, before) = city.run();
+    result.unwrap();
+    assert_eq!(city.hands(), ["wheel-entry-3-trial-2"]);
+    assert_eq!(before.len(), 1);
+    assert!(before[0].2.contains("already has an entry"));
+
+    let record = city.path("record");
+    for (old, new) in [
+        ("workings/3-trial-2", "workings/trial-2"),
+        ("workings/4-kept", "workings/kept"),
+        ("entries/4-kept", "entries/kept"),
+    ] {
+        fs::rename(record.join(old), record.join(new)).unwrap();
+    }
+    city.push();
+    city.running(&["wheel-entry-3-trial-2"]);
+    let (result, after) = city.run();
+    result.unwrap();
+    // The same things by the same keys, and nothing started twice.
+    assert_eq!(after.len(), 1);
+    assert_eq!(after[0].0, before[0].0);
+    assert_eq!(city.hands().len(), 1);
+    assert!(!city.path("wheel-entry-trial-2.bead").exists());
 }
 
 #[test]
@@ -677,5 +717,5 @@ fn an_unreadable_inbox_holds_no_answer_back() {
     let (result, _) = city.run();
 
     assert!(result.unwrap_err().contains("sealing inbox"));
-    assert_eq!(city.hands(), ["wheel-entry-5-trial-2"]);
+    assert_eq!(city.hands(), ["wheel-entry-trial-2"]);
 }

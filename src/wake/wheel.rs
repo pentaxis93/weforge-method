@@ -7,6 +7,8 @@ use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use serde_json::Value;
+
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
@@ -112,8 +114,7 @@ fn sealings(
             }
             let closed = record.notes_closed(working)?;
             if closed && working.wear_closed {
-                let casting = &working.casting;
-                if let Some(stop) = commission(wake, reads, wheel, casting, face, Some(&archive))? {
+                if let Some(stop) = commission(wake, reads, wheel, working, face, Some(&archive))? {
                     let problem = match stop {
                         Stop::Kept => "The Wheel already has an entry for this face.",
                         Stop::Closed => "The entry charge for this working is already closed.",
@@ -133,7 +134,7 @@ fn sealings(
             };
             let line = format!(
                 "A sealing is waiting for workings/{}. {reason}",
-                working.casting
+                working.folder
             );
             waiting(out, &working.casting, line);
             Ok::<(), String>(())
@@ -162,28 +163,28 @@ fn answers(
 ) -> Result<(), String> {
     let mut failed = Ok(());
     for working in record.workings.iter().filter(|working| !working.published) {
-        let casting = &working.casting;
+        let folder = &working.folder;
         let result = (|| {
             if !record.notes_closed(working)? {
                 return Ok(());
             }
             if !working.wear_closed {
                 let line = format!(
-                    "workings/{casting} answers a face and its Field Notes are closed. The 24-hour wear close is due."
+                    "workings/{folder} answers a face and its Field Notes are closed. The 24-hour wear close is due."
                 );
-                waiting(out, casting, line);
+                waiting(out, &working.casting, line);
                 return Ok(());
             }
             let Some(directory) = &working.name else {
                 let problem = "The answering working has no song title to name its entry by.";
-                unanswered(out, casting, problem);
+                unanswered(out, working, problem);
                 return Ok(());
             };
             // A closed charge ends the matter: no archive is left over.
-            if let Some(Stop::Kept) = commission(wake, reads, wheel, casting, directory, None)? {
+            if let Some(Stop::Kept) = commission(wake, reads, wheel, working, directory, None)? {
                 unanswered(
                     out,
-                    casting,
+                    working,
                     "The Wheel already has an entry for this working.",
                 );
             }
@@ -192,7 +193,7 @@ fn answers(
         if let Err(reason) = result {
             let problem =
                 "The sweep could not handle this working. Read the skipped: wheel line of its run.";
-            unanswered(out, casting, problem);
+            unanswered(out, working, problem);
             failed = failed.and(Err(reason));
         }
     }
@@ -213,11 +214,11 @@ fn waiting(out: &mut Out, casting: &str, line: String) {
 }
 
 /// Tell the Mayor what is wrong with an answering working.
-fn unanswered(out: &mut Out, casting: &str, problem: &str) {
+fn unanswered(out: &mut Out, working: &Working, problem: &str) {
     out.tell(
-        format!("wheel:answer:{casting}"),
+        format!("wheel:answer:{}", working.casting),
         "Wheel entry needs attention".into(),
-        format!("{problem} Check workings/{casting}."),
+        format!("{problem} Check workings/{}.", working.folder),
         String::new(),
     );
 }
@@ -291,6 +292,16 @@ fn archive_face(listing: &str) -> Option<&str> {
     (packages.next().is_none() && kebab(package)).then_some(package)
 }
 
+/// A name without the number that leads the Wheel's folders in their old form,
+/// so that a working, its entry and its charge are each found in that form and
+/// the new.
+fn unnumbered(name: &str) -> &str {
+    match name.split_once('-') {
+        Some((number, rest)) if number.bytes().all(|byte| byte.is_ascii_digit()) => rest,
+        _ => name,
+    }
+}
+
 fn kebab(word: &str) -> bool {
     word.split('-').all(|part| {
         !part.is_empty()
@@ -332,6 +343,10 @@ fn hyphenated(name: &str, part: fn(char) -> bool) -> String {
 }
 
 struct Working {
+    /// Its folder under `workings/`.
+    folder: String,
+    /// The folder's name [`unnumbered`], by which it is known across the
+    /// Wheel's move.
     casting: String,
     /// The name its entry's directory takes: the slug of its face, or for a
     /// song that answers one, its title's, where it has one.
@@ -375,18 +390,13 @@ impl<'a, 'env> Record<'a, 'env> {
             &[1],
         )?;
         for file in files.lines() {
-            let Some(casting) = file
+            let Some(folder) = file
                 .split_once(':')
                 .and_then(|(_, path)| {
                     path.strip_prefix("workings/")?
                         .strip_suffix("/working.toml")
                 })
-                .filter(|name| {
-                    kebab(name)
-                        && name
-                            .split_once('-')
-                            .is_some_and(|(n, _)| n.bytes().all(|byte| byte.is_ascii_digit()))
-                })
+                .filter(|name| kebab(name))
             else {
                 continue;
             };
@@ -414,7 +424,8 @@ impl<'a, 'env> Record<'a, 'env> {
             let published =
                 metadata.get("stage").and_then(toml::Value::as_str) == Some("published");
             record.workings.push(Working {
-                casting: casting.to_owned(),
+                folder: folder.to_owned(),
+                casting: unnumbered(folder).to_owned(),
                 name,
                 wear_closed,
                 published,
@@ -428,7 +439,7 @@ impl<'a, 'env> Record<'a, 'env> {
     }
 
     fn notes_closed(&self, working: &Working) -> Result<bool, String> {
-        let root = format!("workings/{}", working.casting);
+        let root = format!("workings/{}", working.folder);
         let marker = format!("{root}/field-notes.closed");
         let notes = format!("{root}/entry/field-notes.md");
         let files = self.git(&["ls-tree", &self.commit, "--", &marker, &notes], &[])?;
@@ -482,31 +493,52 @@ fn commission(
     wake: &Wake<'_>,
     reads: &Reads,
     wheel: &Path,
-    casting: &str,
+    working: &Working,
     directory: &str,
     archive: Option<&Path>,
 ) -> Result<Option<Stop>, String> {
-    let slug = format!("{ENTRY}-{casting}");
-    let alias = format!("weforge-method.{slug}");
+    let casting = &working.casting;
     let rows = wake.json(&[
-        "bd", "list", "--label", ENTRY, "--label", &slug, "--all", "--limit", "2", "--json",
+        "bd", "list", "--label", ENTRY, "--all", "--limit", "0", "--json",
     ])?;
-    let rows = rows
+    // The bead labelled for the casting, under the name its folder had then.
+    let held: Vec<(&Value, &str)> = rows
         .as_array()
-        .ok_or("Wheel entry list did not return beads")?;
+        .ok_or("Wheel entry list did not return beads")?
+        .iter()
+        .filter_map(|row| {
+            let slug = row["labels"].as_array()?.iter().find_map(|label| {
+                let name = label.as_str()?.strip_prefix(ENTRY)?.strip_prefix('-')?;
+                (unnumbered(name) == casting).then(|| label.as_str())?
+            })?;
+            Some((row, slug))
+        })
+        .collect();
+    let slug = match held.first() {
+        Some((_, slug)) => (*slug).to_owned(),
+        None => format!("{ENTRY}-{casting}"),
+    };
+    let alias = format!("weforge-method.{slug}");
     let new_id;
-    let (id, assignee) = match rows.as_slice() {
+    let (id, assignee) = match held.as_slice() {
         [] => {
-            let number = casting.split_once('-').expect("validated casting").0;
-            let entry = format!("entries/{number}-{directory}/entry.toml");
-            let kept = git(
+            let entries = git(
                 wake,
                 wheel,
-                &["ls-tree", "refs/remotes/rad/main", "--", &entry],
+                &[
+                    "ls-tree",
+                    "--name-only",
+                    "refs/remotes/rad/main",
+                    "entries/",
+                ],
                 &[],
             )
             .map_err(|_| "cannot read the Wheel checkout's rad/main")?;
-            if !kept.is_empty() {
+            if entries
+                .lines()
+                .filter_map(|path| path.strip_prefix("entries/"))
+                .any(|name| name == directory || unnumbered(name) == directory)
+            {
                 return Ok(Some(Stop::Kept));
             }
             let title = format!("Carry the Wheel entry for {casting}");
@@ -530,10 +562,10 @@ fn commission(
             }
             (id, "")
         }
-        [row] if row["status"] == "closed" => {
+        [(row, _)] if row["status"] == "closed" => {
             return Ok(Some(Stop::Closed));
         }
-        [row] => (
+        [(row, _)] => (
             text(row, "id").ok_or("Wheel entry bead has no ID")?,
             text(row, "assignee").unwrap_or(""),
         ),
@@ -575,11 +607,12 @@ fn commission(
         let comment = format!(
             "Charge for {alias}\nWorks: alone\nCharge: below\n\n\
              Carry one Wheel entry by docs/new-entry.md in this worktree.\n\
-             Casting: {casting}\n{source}\n\
+             Casting: {}\n{source}\n\
              Verify the fresh intake and both closes by the routine. Follow its \
              checks, live notice to the liaison, and circle clearance for retirement. \
              Mail the Mayor once with the outcome, then close the bead and the hand. \
              The hand's repository is {}.",
+            working.folder,
             wheel.display(),
         );
         wake.gc(&["bd", "comments", "add", id, &comment])?;

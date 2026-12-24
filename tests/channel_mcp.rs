@@ -624,8 +624,19 @@ impl Sending {
         env
     }
 
-    /// An open escalation bead the Mayor's send made and nobody delivered,
-    /// returning its ID.
+    /// An open escalation bead the Mayor's own send made and recorded, and
+    /// could not deliver, returning its ID.
+    fn queued_proposal(&self) -> String {
+        self.stub.answer_always(404);
+        let mut mayor = Server::start(&self.env);
+        mayor.call("escalate", proposal());
+        mayor.finish();
+        self.stub.answer_always(200);
+        self.store().open_escalations().unwrap()[0].id.clone()
+    }
+
+    /// An open escalation bead with no record of its proposal, returning its
+    /// ID.
     fn open_proposal(&self) -> String {
         self.open_proposal_titled("Proposal: mayor-channel: Merge part 1a now.")
     }
@@ -725,14 +736,8 @@ fn alert_is_offered_to_the_liaison_alone() {
 #[test]
 #[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
 fn alert_with_a_proposal_delivers_once_and_records_the_liaison() {
-    // The Mayor's own send made the bead, and could not deliver it.
     let sending = Sending::new();
-    sending.stub.answer_always(404);
-    let mut mayor = Server::start(&sending.env);
-    mayor.call("escalate", proposal());
-    mayor.finish();
-    sending.stub.answer_always(200);
-    let id = sending.store().open_escalations().unwrap()[0].id.clone();
+    let id = sending.queued_proposal();
     let tried = sending.stub.requests().len();
     let mut server = Server::start(&sending.liaison_env());
 
@@ -879,7 +884,7 @@ fn alert_without_a_proposal_sends_the_line_and_records_nothing() {
 #[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
 fn alert_writes_no_comment() {
     let sending = Sending::new();
-    let sent = sending.open_proposal();
+    let sent = sending.queued_proposal();
     let conversed = sending.open_proposal_titled("Proposal: other: Wait.");
     let mut server = Server::start(&sending.liaison_env());
 
@@ -895,6 +900,8 @@ fn alert_writes_no_comment() {
     for answer in &answers {
         assert_eq!(answer["result"]["isError"], false, "{answer}");
     }
+    assert_eq!(text_of(&answers[0]), "delivered");
+    assert!(text_of(&answers[3]).starts_with("already delivered"));
     server.finish();
 
     for id in [sent, conversed] {

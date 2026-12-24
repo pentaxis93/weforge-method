@@ -139,8 +139,8 @@ the role working there as well as where it left.
 Why now: the city is bound by Claude's and Codex's capacity, while the
 operator's Antigravity subscription sits largely idle beyond the crafting
 circle. In the week before this design the city ran Gemini builds by hand to
-use that capacity, and the hand-made arrangement failed in ways a contract
-closes. A review route that named Opus inside Antigravity ran Gemini 4 Neon,
+use that capacity, and the hand-made arrangement failed in ways like
+these. A review route that named Opus inside Antigravity ran Gemini 4 Neon,
 because the start passed an effort flag the harness refuses for that model and
 the harness fell back without saying so. The route tool could not name an
 Antigravity model, so the routes were written by hand, and a reading command
@@ -154,7 +154,7 @@ line of the city's table; a hand that works alone starts there by the same
 line; and each has what the other two harnesses give it: mail into its turns,
 its skills, the alert, a capacity meter and a route. A review counts only where
 the run's own record shows a model of another family. The form is the one in
-[the revision above](#revision-of-2026-12-23-the-small-form).
+the section "Revision of 2026-12-23: the small form".
 
 ## The operator's decisions
 

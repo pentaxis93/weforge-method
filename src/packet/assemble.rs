@@ -719,9 +719,11 @@ fn take_once(files: &mut Vec<Taken>, direct: &BTreeSet<(&str, &str)>, plan_given
     let mut slices = BTreeSet::new();
     let mut texts = BTreeSet::new();
     files.retain(|file| {
-        let new_slice = slices.insert((file.repo.clone(), file.path.clone(), file.slice));
-        let new_text = texts.insert((file.repo.clone(), file.path.clone(), file.sha256.clone()));
-        new_slice && new_text
+        let slice = (file.repo.clone(), file.path.clone(), file.slice);
+        let text = (file.repo.clone(), file.path.clone(), file.sha256.clone());
+        // An entry that is dropped keeps no other out.
+        let new = !slices.contains(&slice) && !texts.contains(&text);
+        new && slices.insert(slice) && texts.insert(text)
     });
 }
 
@@ -1347,6 +1349,9 @@ mod tests {
             with("b.md", Slice::Rules, 1, true, "whole"),
             with("a.md", Slice::ReadingList, 3, false, "whole"),
             with("b.md", Slice::Rules, 1, false, "1-2"),
+            // Dropped from the rules, which leaves its text to the next slice.
+            with("c.md", Slice::Rules, 2, false, "3-4"),
+            with("c.md", Slice::ReadingList, 3, false, "3-4"),
         ];
         take_once(&mut files, &BTreeSet::new(), true);
         in_packet_order(&mut files);
@@ -1358,6 +1363,7 @@ mod tests {
             got,
             vec![
                 ("a.md", Slice::ReadingList, 3, false),
+                ("c.md", Slice::ReadingList, 3, false),
                 ("b.md", Slice::Rules, 1, false),
                 ("c.md", Slice::Rules, 1, false),
                 ("a.md", Slice::Rules, 2, false),

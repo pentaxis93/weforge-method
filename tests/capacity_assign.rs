@@ -899,7 +899,7 @@ fn a_move_takes_the_model_a_tier_up_or_down_and_reaches_the_fragment() {
             .as_deref(),
         Some("gpt-6.1-terra")
     );
-    // The audit's record of what the reload put in force: an `applied` line
+    // The record of what the reload put in force: an `applied` line
     // with the agents' models after the assignment.
     let log = fs::read_to_string(a.city.join("state/policy.jsonl")).unwrap();
     let applied: Value = log
@@ -1413,7 +1413,7 @@ fn a_kind_with_no_agent_in_the_rig_is_refused_and_nothing_is_written() {
 #[test]
 fn an_assignment_whose_reload_is_not_answered_records_its_fragment_and_fails() {
     // The fragment is written, and `gc session new` reads it at once, so the
-    // audit's line is written though no reload loaded it, and says so.
+    // record's line is written though no reload loaded it, and says so.
     let mut a = Assign::new();
     a.meter("claude", 20);
     a.meter("codex", 60);

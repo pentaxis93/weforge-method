@@ -634,7 +634,7 @@ fn an_unreadable_table_or_invalid_record_refuses_the_launch() {
 }
 
 #[test]
-fn a_codex_hand_keeps_its_provider_and_audits_the_moved_tier() {
+fn a_codex_hand_keeps_its_provider_and_records_the_moved_tier() {
     use weforge_method::{
         charge::Works,
         policy::{hands, record},

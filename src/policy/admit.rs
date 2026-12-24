@@ -1,4 +1,4 @@
-//! Admission and audit at the harnesses' agent tools. A failure to evaluate
+//! Admission and its record at the harnesses' agent tools. A failure to evaluate
 //! leaves the original call alone; only an evaluated policy decision denies it.
 
 use std::ffi::OsStr;

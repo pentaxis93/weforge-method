@@ -526,7 +526,7 @@ meters' room, and records the choice on the part. The card's Routes line shows
 the same tiers, proofs and assignments, each assignment at the model and tier it
 runs at, after any move and under any open proof. In the new shape `policy apply`
 writes `routes.toml` with an entry for every agent the city lists at its kind's tier, and what every
-session of a provider is given at its start, reloads softly, and records what each agent runs at for the audit. The owner runs
+session of a provider is given at its start, reloads softly, and records what each agent runs at. The owner runs
 it after editing the table. The pin and the upgrade run it after each move of the
 pack, and lead the new pack's routes in ahead of the move
 ([ADR 0067](adr/0067-a-move-of-the-pack-leads-the-new-routes-in-ahead-of-it.md)).
@@ -534,7 +534,7 @@ pack, and lead the new pack's routes in ahead of the move
 A hand working alone starts on the kind's provider. A hand working with
 a person uses the kind's tier on Claude for Remote Control. The hand keeps
 its provider across restarts. The launcher applies the kind's model and effort
-with any recorded tier move and writes the result to the policy audit log.
+with any recorded tier move and writes the result to the policy log.
 `close hand` removes the hand's kind record. The pack's
 `policy` check warns of a city with no policy, an agent no kind lists and a
 fragment out of date, and fails a second model above its tier, the subagent
@@ -573,16 +573,12 @@ that cannot answer lets the call through and reports the failure; in a city
 with no policy the hooks are silent. The [policy help](../commands/policy/help.md)
 describes these doors and the Mayor's recorded one-tier move.
 
-`gc weforge-method policy audit` reports everything that ran. It reads the
-sessions Gas City lists and each harness's own record of the model and effort
-that ran in them and in the agents they started, and compares them with what
-the policy let through; a finding is work that nothing let through, or that ran
-above what did. A person's change of model is reported as theirs, and a session
-whose record is not found is `unread`, not a finding. The pack's city-scoped
-`policy-audit` order runs it hourly with `--mail`, which tells the Mayor, by
-mail, once for each finding not mailed before, and the `policy-audit` check
-shows the last day's findings in `gc doctor`. `policy moves` lists the moves the
-Mayor and the hands have made and how the work of each ended.
+`gc weforge-method policy look <session>` says what one named session and the
+agents it started ran, from the harness's own record of that session, and what
+of it was above what the policy let through. A person's change of model is
+reported as theirs, and what it cannot tell is `unread`, not a finding. Nothing
+reads the sessions by itself. `policy moves` lists the moves the Mayor and the
+hands have made and how the work of each ended.
 
 The `models-current` check warns of newer models, unknown configured models and a
 stale model list. The program reports facts;

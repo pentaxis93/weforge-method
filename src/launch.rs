@@ -17,7 +17,7 @@
 //! naming the alias goes to `launch.log` in the pack's directory under the
 //! city. With a recorded kind, the launcher resolves the model and effort
 //! on the recorded provider, applies any recorded tier move, and writes the
-//! policy audit record before starting the harness. A Claude hand without a
+//! policy record before starting the harness. A Claude hand without a
 //! record can still start on the defaults Gas City supplies. A Codex hand
 //! requires a record. If the launcher cannot apply the policy it logs why
 //! and exits.

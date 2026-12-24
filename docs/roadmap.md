@@ -185,7 +185,7 @@ merge and delivery.
   and each rig's standing assignment
   ([ADR 0026](adr/0026-a-city-s-capacity-is-its-subscriptions-burn-read-by-a-meter-shown-by-a-card-and-steered-by-the-mayor.md),
   amended by
-  [ADR 0052](adr/0052-which-model-does-a-kind-of-work-is-a-city-s-table-resolved-by-one-program-refused-at-the-harness-s-doors-and-reported.md)).
+  [ADR 0052](adr/0052-which-model-does-a-kind-of-work-is-a-city-s-table-resolved-by-one-program-and-refused-at-the-harness-s-doors.md)).
 - The route tool: `gc weforge-method route` shows and proves routes, writes the
   included routes fragment and reloads softly. In a table of groups, `route
   set` moves a group or role to a proven model within the table's range. In a
@@ -196,9 +196,9 @@ merge and delivery.
   work names its tier (a model and its effort) and why, and `gc weforge-method
   policy` is the one place a kind becomes a provider, model and effort. A
   request above its tier is refused at the doors Claude Code and Codex show,
-  `policy audit` reports what ran, and the Mayor, or a person at a terminal,
-  moves one piece of work one tier with a recorded reason
-  ([ADR 0052](adr/0052-which-model-does-a-kind-of-work-is-a-city-s-table-resolved-by-one-program-refused-at-the-harness-s-doors-and-reported.md)).
+  `policy look` says what one named session ran, and the Mayor, or a person at a
+  terminal, moves one piece of work one tier with a recorded reason
+  ([ADR 0052](adr/0052-which-model-does-a-kind-of-work-is-a-city-s-table-resolved-by-one-program-and-refused-at-the-harness-s-doors.md)).
   The `models-current` check warns about newer models, unknown configured
   models and stale model lists. The `policy` check warns of a city with no
   policy, an agent no kind lists and a fragment out of date, and fails a second
@@ -214,7 +214,7 @@ merge and delivery.
   this rule
   ([ADR 0027](adr/0027-a-route-s-proof-belongs-to-a-pair-and-is-kept-standing.md),
   amended by
-  [ADR 0052](adr/0052-which-model-does-a-kind-of-work-is-a-city-s-table-resolved-by-one-program-refused-at-the-harness-s-doors-and-reported.md)).
+  [ADR 0052](adr/0052-which-model-does-a-kind-of-work-is-a-city-s-table-resolved-by-one-program-and-refused-at-the-harness-s-doors.md)).
 - The bridge's outcome: each run declares its failed scopes in gc's order
   outcome, and the same failure on three runs in a row mails the Mayor once.
 - The hand, the pack's session for a person: the agent `weforge-method.hand` at

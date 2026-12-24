@@ -14,7 +14,7 @@ use crate::clock::Utc;
 use super::resolve::{self, Resolved};
 use super::{RUN_ID_ENV, SHORT_NAMES, codex_policy_args, may_give, quote, record};
 
-/// Validate and audit the launch, then replace this process with the harness.
+/// Validate and record the launch, then replace this process with the harness.
 pub fn run(
     table: &Table,
     city: &Path,
@@ -33,7 +33,7 @@ pub fn run(
     }
     let alias = env.get(OsStr::new("GC_ALIAS"));
     let now = Utc::now(env).map_err(|error| error.to_string())?;
-    // The audit joins the line written here to the one session this starts:
+    // `look` joins the line written here to the one session this starts:
     // by the Claude session's id where this can know it before the start, else
     // by this id, which the harness's `session` line carries back.
     let id = run_id().map_err(|error| format!("cannot give this run an id: {error}"))?;

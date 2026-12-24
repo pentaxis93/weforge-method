@@ -21,10 +21,6 @@ use super::{
 pub(super) const HAND_PROVIDER: &str = "hand";
 pub(super) const CODEX_HAND_PROVIDER: &str = "hand-codex";
 
-/// The provider the hand's agent is written on: the `hand` provider's base,
-/// whose launcher starts a hand in Claude Code.
-pub(super) const HAND_BASE: &str = "claude";
-
 /// The providers whose sections the fragment writes, and so declares: Gas
 /// City 1.5.1 merges an included file's provider into one `city.toml`
 /// declares field by field and drops its `option_defaults`, so the fragment

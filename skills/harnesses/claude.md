@@ -38,5 +38,4 @@ The run's record is
 `~/.claude/projects/<directory>/<session id>.jsonl`, where `<directory>` is the
 run's working directory with each character other than a letter, a digit or
 `-` turned to `-`. Each line whose `type` is `assistant` names the model that
-answered in `message.model`, and its `effort`; the pack's policy audit reads it
-there.
+answered in `message.model`, and its `effort`; `policy look` reads it there.

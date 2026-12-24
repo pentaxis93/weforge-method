@@ -12,11 +12,11 @@ use crate::capacity::Env;
 use crate::capacity::table::{Class, Table};
 
 pub mod admit;
-pub mod audit;
 pub mod check;
 pub mod fragment;
 pub mod hands;
 pub mod lead;
+pub mod look;
 pub mod program;
 pub mod record;
 pub mod records;
@@ -162,7 +162,7 @@ pub const SHORT_NAMES: [(Class, &str); 4] = [
 
 /// The variable `policy run` gives the harness it starts: the id of the `run`
 /// line it started under. The harness's hooks inherit it, and `admit` writes
-/// it on the harness's `session` lines, by which the audit joins the two.
+/// it on the harness's `session` lines, by which `look` joins the two.
 pub const RUN_ID_ENV: &str = "WEFORGE_POLICY_RUN";
 
 /// The hand templates, whose kind comes from the charge.

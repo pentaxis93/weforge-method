@@ -319,7 +319,7 @@ with the reason written beside it. It is your guidance, so read it with
 carry it from memory, since the operator changes it and this text does not
 follow. A session and an agent a session starts run on their kind's tier from
 their first moment, and a request for more than the kind takes is refused at
-the doors the harness shows and reported by the audit. The convoy's kinds are
+the doors the harness shows. The convoy's kinds are
 implement, review and upkeep. Designing on the premium tier is the normal case
 and spends none of what follows; no other kind takes that tier unless the table
 says so. A design-grade composition goes to an agent of the design kind, and
@@ -687,18 +687,16 @@ is slung alone. Prove another pair when you want it. A provider's command
 override can limit the usable set; record any difference between start and
 resume settings on the proof's task.
 
-The policy audit runs hourly and mails you once for each finding, naming the
-session, the kind it was let through as and what ran: a session above its kind's
-model or effort, an agent no kind let through, a second model or a faster
-service tier the table disallows, or a model changed inside the session with no
-record of it. The mail is what you act on when a session ran otherwise, whatever
-the finding: read the session with `gc weforge-method policy
-audit` and its record in the city, and remove the cause where the documents
-allow. A finding that keeps coming back is a seam in the pack or a reason for
-the table to change, and either is a proposal to the operator or a finding for
-the pack, as a seam between a prompt and a role is. The audit reports what ran;
-it does not stop a session, and a session a person changed to another model is
-reported as the person's choice, not as a finding.
+Nothing reads by itself what the sessions ran. When you doubt what one ran, look
+at it with `gc weforge-method policy look <session>`, by its alias or its
+harness's session key. It shows what the session and its agents ran and finds
+what ran above what was let through: a model or an effort, an agent nothing let
+through, a second model or a faster service tier the table disallows. A model a
+person changed to is theirs and not a finding, and `unread` says what it could
+not tell. For a finding, remove the cause where the documents allow. One that
+keeps coming back is a seam in the pack or a reason for the table to change,
+and either is a proposal to the operator or a finding for the pack, as a seam
+between a prompt and a role is. The look reports; it stops no session.
 
 ### The handoff
 

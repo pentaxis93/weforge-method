@@ -16,7 +16,7 @@ gc weforge-method policy admit [--city <path>]
 gc weforge-method policy run <kind> --provider <provider> [--city <path>] -- <arguments>
 gc weforge-method policy apply [--city <path>]
 gc weforge-method policy check [--city <path>]
-gc weforge-method policy audit [--since <duration>] [--mail] [--city <path>]
+gc weforge-method policy look <session> [--city <path>]
 gc weforge-method policy moves [--city <path>]
 ```
 
@@ -114,7 +114,7 @@ An admission or refusal is returned in `hookSpecificOutput` with an allow or
 deny decision. An allowed call's complete input is preserved with its model
 and effort set. Each decision is recorded in `policy.jsonl`; `SessionStart`
 records a session, Claude's `PostToolUse` and Codex's `SubagentStart` record
-the model that ran. These audit events return no decision.
+the model that ran. These record events return no decision.
 
 The hook reads files only, never the store, and bounds its work to five seconds.
 A refusal decided within the bound is answered at once, before its line is
@@ -190,11 +190,10 @@ inherits the id as `WEFORGE_POLICY_RUN`, and the city as `GC_CITY`, whether
 writes the id on the lines of the session the harness runs. A Claude run that
 begins a session in print mode (`-p` or `--print`) is also given `--session-id`,
 and its `run` line names that session as `harness_session`, so that the line
-is that session's and no other's whether or not a hook runs. That does not make
-`audit` read a session it cannot discover. A `--session-id` of the caller's own
-is recorded as given. A run that takes a session up again, with `--continue`,
-`--resume`, `--from-pr` or `--teleport`, is given none. `audit` joins a run to
-its session by these. `run` gives Claude the research floor,
+is that session's and no other's whether or not a hook runs. A `--session-id` of
+the caller's own is recorded as given. A run that takes a session up again, with
+`--continue`, `--resume`, `--from-pr` or `--teleport`, is given none. `look`
+joins a run to its session by these. `run` gives Claude the research floor,
 short names and policy switches. Codex receives the research floor, speed
 setting, pack hooks and agent types, and `--dangerously-bypass-hook-trust` so
 those hooks can run. That flag also lets project hooks in the session's
@@ -267,9 +266,9 @@ the time the fragment was written, as `written`, where its text changed;
 whether a reload was answered, as `loaded`; and, for each agent the city
 lists, the provider, model and effort it runs at, after the table's kinds, the
 standing assignment and any open proof; and each provider's research floor and
-launch default, as `floors` and `launch`. The audit holds each session to the
-newest such line before its start, and reads none that started while the
-fragment may or may not have been in force (see Audit). `route assign` and
+launch default, as `floors` and `launch`. `look` holds a session to the newest
+such line before its start, and none that started while the fragment may or may
+not have been in force (see Look). `route assign` and
 `route prove`, `proved` and `failed` reload the same way and write the same
 line, its `written` where they change the fragment's text. An `applied` line that cannot be written
 makes the command fail, though the fragment is written. The resolver's file is
@@ -431,147 +430,74 @@ the fragment would not declare, so `apply` refuses to write it) and `mismatch`
 as `apply` refuses it).
 Exit `0` is level, `1` a warning, `2` a failure.
 
-## Audit
+## Look
 
-`audit` reports what ran in the city's sessions that the policy did not let
-through. It reads the sessions Gas City lists and those the resolver wrote a
-`session` line for, so that one Gas City no longer lists is still read, each
-with the harness's own record of its model and effort and of the agents it
-started: Claude Code's file under `~/.claude/projects/` and its `subagents/`,
-Codex's rollout under `$CODEX_HOME/sessions/` (default `~/.codex`) and the
-rollouts of the agents below it: those that rollout names as the agents it
-started or the resolver's `ran` lines recorded for it, and in turn those each
-of them names, each checked to name the thread that started it as its parent. An
-agent is held to the `agent` line written under the thread that started it. A
-rollout no such record names is never opened, and a session of the
-machine that is not the city's is never opened. `--since` bounds the turns read
-and takes a number and `s`, `m`, `h` or `d`; the default is `1d`.
-
-A session is held to the policy it started under, the newest `applied` line
-before its start. Its start is when its conversation began: the first
-`session` line the hook wrote for its key, or else the first time its record
-holds. It is never the `created_at` of Gas City's bead, which a named session,
-such as the Mayor's, keeps across every restart. One that started before the
-first `applied` line is left out. One that started in a line's window may have
-started on either policy and is `unread`: from the line's `written` to its
-`at` and two minutes more, for a harness started on the configuration before
-it to write its `session` line, or, where `loaded` is false, to the first
-later line that wrote a fragment (its `written`) or that a reload loaded (its
-`at` and two minutes more).
-
-A session Gas City lists is read on the harness its `session` line names, and
-a hand, which Gas City lists on the pack's `hand` provider, on Claude Code
-where it has none. A Codex agent's rollout begins with a copy of the history
-of the thread that started it, and a turn whose id that thread's rollout holds
-is that thread's, never the agent's.
-
-What a session may run is, first, what the launcher let it start as: the kind, model
-and effort of the `run` line it wrote, a move the Mayor made included. That
-covers a hand and a second harness that `policy run` started, from a session,
-a plain shell or a systemd unit.
-
-A `run` line with an id belongs to one session: the one it names as
-`harness_session`, or else the session of its provider whose `session` line is
-the first to carry its id, whether the hook wrote that line at a start or at a
-compaction. Where neither shows one, as for a Claude run that resumed a
-session in a directory with no hook, the line covers nothing, and no other
-session is held to it. A run that resumes a session covers the turns from its
-own time on, until another run of that session or a `session` line of it with
-no id, which the hook of a launch that no run made writes; the turns after
-that line are held to what the session may run without the resume. A change of
-model where a run takes the session up, or where its allowance ends, is not a
-change inside the session.
-
-A `run` line with `hand: true` is the launcher's for a hand. For a hand Gas City
-lists it is the newest that carries the hand's Gas City id; any other session is
-the first of the line's alias and provider to start after it.
-
-Failing that, a hand is held to what
-the `applied` line gave the agents of its recorded kind on its provider, and is
-`unread` where that line shows no agent of that kind, or its agents disagree, or
-the Mayor moved the hand, since the move cannot then be told from today's
-table. Any other session is held to its entry in the `applied` line, or, where
-the line does not name it, to its provider's launch default as the line's
-`launch` holds it, or the research tier where the line holds none. A subagent is held to the `agent` line
-its call joins, by `tool_use_id` for Claude and by `task_name` and `agent_path`
-for Codex, and a workflow's agent to the research tier.
-
-The research tier is read as the `applied` line held it, never from today's
-table: it is the line's `floors` for the session's provider, or, in a line
-written before it held them, the model and effort that line gave the agents of
-the research kind on the session's provider. A later change of the table, up or down,
-changes no finding of a session that started before it. Where the line shows no
-such agent, or those agents disagree, the research tier of that time is not
-known: a session that falls back to it is `unread`, and so is a session with
-workflow agents to compare with it.
-
-`audit` discovers a session only through Gas City's listing or a `session`
-line. A harness that Gas City does not list and whose hook wrote no line, as in
-a directory without the pack's hooks, is not read and is counted on no line,
-even where a `run` line names it. Its other limits:
-
-- Where a run's own harness wrote no `session` line and the run names no
-  `harness_session`, a harness started below it inherits the id, and the first
-  such line it writes takes the run's kind.
-- Where the first `session` line of a conversation is a resume's, as when the
-  launch that began it ran no hook, the resume reads as its beginning, and the
-  turns before it are held to the resume's kind.
-- A conversation a run began keeps that run's kind in later launches that no
-  run made.
-- A later launch that no run made and that runs no hook leaves a resume's
-  allowance in force. A launch still running beside a resume, on the same
-  session, ends it by any `session` line it writes, as at a compaction.
-- A session that started before the first `applied` line is left out, whatever
-  run resumed it later, and after a `switch` line a session's turns are
-  reported only as `person:`, a later resume's among them.
-
-A model id with `[1m]`, which asks for the long context window, and the same
-id without it are one model: a harness's record names what ran without it.
-
-Each line is one of:
+`look <session>` says what one session and the agents it started ran, and what
+of that the policy did not let through. `<session>` is the session's alias, for
+its newest conversation that no `policy run` started, or the harness's own key
+for a conversation, which `gc session list --json` shows as `session_key`. It
+opens that session's record and no other: Claude Code's file under
+`~/.claude/projects/` and its `subagents/`, or Codex's rollout under
+`$CODEX_HOME/sessions/` (default `~/.codex`) and the rollouts of the agents
+below it, those the rollout names as the agents it started or the resolver's
+`ran` lines recorded for it, and in turn those each of them names, each checked
+to name the thread that started it as its parent. It reads the whole
+conversation, asks Gas City nothing and mails no one.
 
 ```text
+session: <alias> <provider> <key>
+ran: <model>@<effort>
+ran: <model>@<effort> (agent <id>)
 finding: <alias> <what> let through as <kind> ran <model>@<effort> (read from <source>)
 person: <alias> changed to <model>
-unread: <alias>
+unread: <alias>: <why>
+look: <n> findings
 ```
 
-`<source>` is `session <key>` for the session's own turns, or `agent <id> of
-session <key>` for an agent it started, the key and the id being those the
-harness's records are named by; where several agents ran the same thing, the
-line names the first. `<what>` is `above its model`, `above its effort`, `a second model` (an
-advisor where `second = "none"`), `a faster tier` (a speed or service tier
-other than standard where `speed = "standard"`), `a change inside the session`
-(a new model with no `switch` line) or `nothing`, for an agent no line let
-through, whose kind is `none`. A `person` line is a session whose later turns
-follow a `switch` line, a person's choice; the agents it starts afterwards
-are still held to their kinds. `unread` is a session that ran in the
-window under the policy and whose record is not found, whose start neither its
-`session` line nor its record shows, or whose agents' records could not be
-read: a directory that exists and cannot be listed, or a Codex agent the
-session names whose rollout is absent or does not show the session as its
-parent, is never taken for no agents. A session Gas City lists with no key, as
-it lists a Codex session, is `unread` unless a `session` line of its alias and
-provider, the newest written since Gas City made it, names a session this
-audit read or reported unread, with work in the window, or left out as older
-than the policy. The last line counts each: `audit: <n> findings, <n> person,
-<n> unread`.
-`audit` exits `0` whatever it finds; in a table of today's shape it says the
-city has no policy yet.
+`<what>` is `above its model`, `above its effort`, `a second model` (an advisor
+where `second = "none"`), `a faster tier` (a speed or service tier other than
+standard where `speed = "standard"`) or `nothing`, for an agent no line let
+through, whose kind is `none`. `<source>` is `session <key>` for the session's
+own turns, or `agent <id> of session <key>` for an agent it started; where
+several ran the same thing, the line names the first. A `person` line says that
+turns follow a `switch` line, a person's choice; the agents the session starts
+are still held to their kinds. A model id with `[1m]`, which asks for the long
+context window, and the same id without it are one model.
 
-`--mail` tells the Mayor, once for each `finding:` line, with `gc mail send
-mayor`; the mail names the session, the kind it was let through as and the model
-that ran. It then records the session's key with the line, without its `read
-from` source, in `audit-mailed.jsonl`, beside `moves.jsonl`, and a finding of
-that session recorded there is never mailed again. An alias is used again after its session closes, so two sessions of
-one alias that ran the same thing are each mailed once. A line an earlier audit
-recorded without a session stands for the sessions that had started when it was
-mailed and for no later one. A `person:` or `unread:` line
-is not mailed. A mail that fails records nothing: `audit --mail` says so on
-standard error and exits `1`, and the next run sends that finding again. The
-report is printed first and is the same with or without `--mail`. The pack's
-`policy-audit` order runs `audit --mail` hourly, and its `policy-audit` check
-runs `audit --since 1d` and warns with the findings.
+`unread` says what `look` could not tell, and why: no line names the session,
+its record or an agent's cannot be read, or what it was let through as is not on
+record. It is never a finding, and where the record is read the `ran` lines
+stand beside it. No `look:` line follows where the session's record was not
+read.
+
+What a session was let through as is, first, what the launcher let it start as:
+the kind, model and effort of its `run` line, a move the Mayor made included.
+That covers a hand, and a second harness that `policy run` started from a
+session, a plain shell or a systemd unit. A `run` line with an id belongs to one
+session: the one it names as `harness_session`, or else the one whose `session`
+line is the first to carry its id. A run that resumes a session covers the turns
+from its own time on, until another run of that session or a `session` line of
+it with no id, which the hook of a launch that no run made writes. A hand's lines
+are the launcher's, marked `hand`, after each of which the session is the first
+to start under its alias and provider. Each holds from its own time on, so a
+hand started again is judged by the launch in force at each turn, and the first
+holds for the turns before it too; a hand with none is `unread`.
+
+Any other session is held to the policy it started under, the newest `applied`
+line before its conversation's first `session` line: to its agent's entry there,
+or, where the line does not name it, to its provider's launch default, as the
+line records it. It is `unread` where no line stood yet, and where it started
+while a fragment was loading: from the line's `written` to its `at` and two
+minutes more, or, where `loaded` is false, until two minutes after a later line
+recorded that a reload loaded. Turns older than the conversation's first
+`session` line are `unread` too.
+
+An agent is held to the `agent` line its call joins, by `tool_use_id` for Claude
+and by `task_name` and `agent_path` for Codex, under the thread that started it,
+and a workflow's agent to the research floor on record.
+
+`look` exits `0` whatever it finds; in a table of today's shape it says the city
+has no policy yet.
 
 ## Moves
 
@@ -618,7 +544,6 @@ except that a table that cannot
 be read whole is `2` as for the others, and a table of today's shape is the
 warning `no-policy`, `1`.
 
-`show`, `resolve`, `room`, `check` and `moves` only read the city's
-configuration; `apply` writes the fragment and asks gc to reload. `move` writes
+`show`, `resolve`, `room`, `check`, `look` and `moves` only read; `apply` writes the fragment and asks gc to reload. `move` writes
 the move history, and `moves` records there the lapse of expired moves.
 `admit` and `run` write policy events and consume the Mayor's pending moves.

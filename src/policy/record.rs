@@ -94,8 +94,8 @@ fn event_time(event: &Value) -> Option<Utc> {
 /// Append policy events and retain the same 56 days as capacity readings.
 /// The newest `applied` line older than that is kept as well: it is what the
 /// policy stood as for every session that started after it and before the
-/// next, and the audit holds a session to nothing else. Without it a policy
-/// applied once and left alone would be pruned out of the audit's reach.
+/// next, and `look` holds a session to nothing else. Without it a policy
+/// applied once and left alone would be pruned out of its reach.
 pub fn append(dir: &Path, events: &[Value], now: Utc) -> io::Result<()> {
     append_with(dir, events, now, None, true)
 }
@@ -168,7 +168,7 @@ fn append_with(
             .filter(|&wrote| {
                 // Kept unless a later line that pruning drops closed its
                 // window: one that wrote a fragment, or that a reload
-                // loaded. A later line that stays closes it in the audit.
+                // loaded. A later line that stays closes it for `look`.
                 !all.iter()
                     .filter(|event| event.get("door").and_then(Value::as_str) == Some("applied"))
                     .filter(|event| event_time(event).is_some_and(|at| at > wrote && at < cutoff))
@@ -197,10 +197,10 @@ fn append_with(
 }
 
 /// Record what the fragment just written gives each agent: an `applied` line
-/// of the resolver's file, which the audit holds each later session to.
+/// of the resolver's file, which `look` holds each later session to.
 /// `now` is when the reload that brings it into force was answered, or
 /// given up where `loaded` is false; `written` is when the fragment was
-/// written, where its text changed, and the audit holds no session that
+/// written, where its text changed, and `look` holds no session that
 /// started between the two, or after a write no reload loaded, to either
 /// policy. `agents` is what `fragment::applied` returns, and `starts` what
 /// `fragment::starts` does: each provider's research floor and launch
@@ -282,7 +282,7 @@ pub fn take(
 
 /// Evaluate with the oldest pending move while holding its lock. Consume it
 /// only if the action succeeds and accepts it; refusals and errors leave it
-/// pending. Admission writes its audit inside the action, before consumption,
+/// pending. Admission writes its record inside the action, before consumption,
 /// with [`append_held`]. Where that finds the policy log busy, the moves lock
 /// is let go and the action runs again, from the moves as they then stand.
 /// Each try judges the moves at the time that has passed since `now`, once

@@ -41,8 +41,8 @@ Three ways were open:
   update that adds an agent would then move it until someone wrote its entry,
   and the table would restate each provider's defaults once per agent.
 - A renderer that leaves alone any agent the city's own files already set.
-  The fragment would then not know what an agent runs on, the audit could not
-  hold it to anything, and the city's patches, which the operator retired in
+  The fragment would then not know what an agent runs on, nothing could hold
+  it to anything afterwards, and the city's patches, which the operator retired in
   favour of the table, would govern again.
 - A launch route in the table: each provider's launch default, the provider
   an agent no kind lists starts on, and the agents whose own route differs,
@@ -86,7 +86,7 @@ it rests on, is not the provider the table names its model under is a
 mismatch. `apply` names each one, puts back the fragment the city last loaded,
 reloads nothing and exits `1`. `check` fails each as `mismatch`. The `applied`
 line holds each provider's floor and launch default, as `floors` and `launch`,
-so that the audit holds an agent the line does not name to its launch default
+so that `policy look` holds an agent the line does not name to its launch default
 and the agents a session starts to the floor.
 
 The table is refused, at the line at fault, where `[launch]` names a provider

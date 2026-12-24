@@ -6,7 +6,7 @@ Date: 2026-11-13
 
 Proposed
 
-Amended 2026-12-22 by [ADR 0052](0052-which-model-does-a-kind-of-work-is-a-city-s-table-resolved-by-one-program-refused-at-the-harness-s-doors-and-reported.md): kinds of work stand in place of groups of roles, and assignment in place of the swap.
+Amended 2026-12-22 by [ADR 0052](0052-which-model-does-a-kind-of-work-is-a-city-s-table-resolved-by-one-program-and-refused-at-the-harness-s-doors.md): kinds of work stand in place of groups of roles, and assignment in place of the swap.
 
 Amended 2026-12-22 by [ADR 0055](0055-ready-means-startable-and-no-open-change-is-passed-over.md): the hold is no longer a lever, since a piece that should wait records what it waits for, and the card opens with the work that can start.
 

@@ -987,7 +987,7 @@ impl Gc<'_> {
     /// Reload after the fragment was written from `state` at `written`, where
     /// its text changed, and
     /// in a city of the policy's shape record what each agent now runs as an
-    /// `applied` line, which the audit holds later sessions to, as `policy
+    /// `applied` line, which `look` holds later sessions to, as `policy
     /// apply` records it: whatever the reload does, saying whether one was
     /// answered. A reload not answered, or a line that cannot be written,
     /// fails the command.
@@ -1015,9 +1015,7 @@ impl Gc<'_> {
             });
         if let Err(error) = recorded {
             self.failed = true;
-            eprintln!(
-                "route: the fragment is written and the audit's record of it cannot be: {error}"
-            );
+            eprintln!("route: the fragment is written and the record of it cannot be: {error}");
         }
     }
     fn record(&mut self, subject: &str, model: &str, rig: Option<&str>, reason: &str) {

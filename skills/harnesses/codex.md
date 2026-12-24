@@ -81,7 +81,7 @@ stdout. The header says what the run is set to use, and prints even for a run
 that fails before any turn. What ran is in the run's record,
 `~/.codex/sessions/<year>/<month>/<day>/rollout-<time>-<session id>.jsonl`:
 each `turn_context` line's `payload` names the `model` and `effort` of a turn,
-which is where the pack's policy audit reads it.
+which is where `policy look` reads it.
 
 ## Profiles, roles and permission profiles
 

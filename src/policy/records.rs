@@ -1,5 +1,5 @@
 //! What the harnesses recorded of what ran: Claude Code's session files and
-//! Codex's rollouts, read into one shape for the audit.
+//! Codex's rollouts, read into one shape for `look`.
 //!
 //! A record is found by the session's key alone, so no other session of the
 //! machine is opened. Codex's agents are found by the ids the resolver's
@@ -60,19 +60,8 @@ pub struct Child {
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Record {
-    /// When the session's own record begins: the first time its file holds,
-    /// which is when its conversation started, however often it was resumed.
-    pub started: Option<Utc>,
     pub turns: Vec<Turn>,
     pub children: Vec<Child>,
-}
-
-/// The first time a record's lines hold, else its first turn's.
-fn first_time(lines: &[Value], turns: &[Turn]) -> Option<Utc> {
-    lines
-        .iter()
-        .find_map(|line| time(&line["timestamp"]))
-        .or_else(|| turns.iter().find_map(|turn| turn.at))
 }
 
 fn lines(path: &Path) -> io::Result<Vec<Value>> {
@@ -148,10 +137,8 @@ pub fn claude(home: &Path, key: &str) -> io::Result<Option<Record>> {
             continue;
         }
         let own = lines(&file)?;
-        let turns = claude_turns_of(&own);
         let mut record = Record {
-            started: first_time(&own, &turns),
-            turns,
+            turns: claude_turns_of(&own),
             children: Vec::new(),
         };
         let subagents = directory.join(key).join("subagents");
@@ -309,10 +296,8 @@ pub fn codex(
         return Ok(None);
     };
     let own_lines = lines(&own)?;
-    let turns = codex_turns_of(&own_lines, &HashSet::new());
     let mut record = Record {
-        started: first_time(&own_lines, &turns),
-        turns,
+        turns: codex_turns_of(&own_lines, &HashSet::new()),
         children: Vec::new(),
     };
     // The turns each thread read holds, by its id, so that an agent's copy of

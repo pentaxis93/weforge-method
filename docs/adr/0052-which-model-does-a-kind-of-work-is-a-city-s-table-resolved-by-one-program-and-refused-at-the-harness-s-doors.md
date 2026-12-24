@@ -1,4 +1,4 @@
-# 52. Which model does a kind of work is a city's table, resolved by one program, refused at the harness's doors and reported
+# 52. Which model does a kind of work is a city's table, resolved by one program and refused at the harness's doors
 
 Date: 2026-12-22
 
@@ -32,6 +32,11 @@ The options weighed:
   Leaving the convoy's sharing to a later change would have changed each city's
   table twice. Governing only the agents sessions start would have left the
   sessions' own models outside the policy.
+- What happens after the door. The record of what ran is read for one session,
+  when someone asks. An hourly reading of every session's record, with a mail
+  for each finding, was built and taken out: it ran past the time its order
+  allowed, and most of what it mailed was about sessions that ran the right
+  model. The refusal is what keeps the costlier models where they add value.
 - How to make it hold. One table and one resolver, asked at each door, was
   chosen. The harnesses' own switches cannot tell one kind of work from another
   inside a session, one replaces a blocked model rather than refusing it and
@@ -51,8 +56,8 @@ The options weighed:
 
 ## Decision
 
-Which model does a kind of work is a city's table, resolved by one program,
-refused at the doors the harness shows and reported.
+Which model does a kind of work is a city's table, resolved by one program and
+refused at the doors the harness shows.
 
 The table is the city's `capacity.toml`. Its classes of model are the tiers,
 and a tier is a model together with its effort. Each kind of work names its
@@ -100,26 +105,26 @@ each door, in a city with a policy:
 - The route tool's assignment refuses a provider or a move named without a
   reason, and writes nothing where the chosen model is not proven.
 
-Everything that ran is reported. The resolver keeps a file of what it let
-through and of what each routes fragment it wrote gave. `policy audit` compares
-each harness's own record of what ran in the city's sessions and in their agents
-with that file, not with the live fragment: a session is read against what stood
-when it started. A city-scoped order mails the Mayor each finding once, and
-`gc doctor` shows them.
+What one session ran can be looked at. The resolver keeps a file of what it
+let through and of what each routes fragment it wrote gave. `policy look`
+compares the harness's own record of one named session and its agents with that
+file, not with the live fragment: a session is read against what stood when it
+started. Where the record or the allowance is missing it says so. Nothing reads
+the sessions by itself, so a session that slips past the refusal shows only on
+the meters unless someone looks at it.
 
 A person may change a session's model. Where the harness shows the change to a
 hook, as Claude Code does, the session's later turns are reported as that
-person's choice and not as findings. Where it does not, as in Codex, the audit
-reports a change inside the session, which is a finding. Either way, the agents
-the session starts afterwards are still held to their kinds.
+person's choice and not as findings. Either way, the agents the session starts
+afterwards are still held to their kinds.
 
 The policy claims no more than that. It does not stop a session set on getting
 around it, by editing its own settings or reaching a harness in a way no hook
 sees. The hook reads a command line as written and goes no further. Where the
 hook cannot answer, the call goes through and the failure is recorded, since a
 hook that stopped every agent in a city would be the worse failure. A Codex
-agent file the hook cannot find may name a model above its tier, which the
-audit reports. The doors are in Claude Code and Codex: a third harness has no
+agent file the hook cannot find may name a model above its tier, which a look
+at the session shows. The doors are in Claude Code and Codex: a third harness has no
 hook. Fan-out and context are not bounded.
 
 Codex runs the pack's hook only where its configuration trusts the hook or the

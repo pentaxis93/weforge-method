@@ -88,9 +88,9 @@ fn claude_agent_without_model_gets_its_kinds_model_effort_and_record() {
     assert_eq!(decision["updatedInput"], expected_input);
 
     let records: Vec<Value> = fs::read_to_string(table.dir(city.path()).join("policy.jsonl"))
-        .expect("admission persists an audit record")
+        .expect("admission persists its record")
         .lines()
-        .map(|line| serde_json::from_str(line).expect("an audit line is JSON"))
+        .map(|line| serde_json::from_str(line).expect("a line of the log is JSON"))
         .collect();
     assert_eq!(records.len(), 1);
     let record = &records[0];
@@ -293,7 +293,7 @@ fn both_harnesses_default_and_keep_equal_or_lower_models_and_efforts() {
 }
 
 #[test]
-fn both_harnesses_refuse_higher_or_unknown_models_and_efforts_with_audit_facts() {
+fn both_harnesses_refuse_higher_or_unknown_models_and_efforts_and_record_why() {
     for provider in ["claude", "codex"] {
         let higher = if provider == "claude" {
             "opus"
@@ -557,7 +557,7 @@ fn refused_mayor_calls_leave_the_move_for_the_next_admitted_call() {
 #[test]
 fn failed_open_mayor_calls_leave_the_move_pending() {
     for provider in ["claude", "codex"] {
-        for failure in ["evaluation", "audit"] {
+        for failure in ["evaluation", "record"] {
             let city = City::new();
             city.make_move(provider, "2026-11-22T20:00:00Z");
             let mut event = city.event(provider);
@@ -578,7 +578,7 @@ fn failed_open_mayor_calls_leave_the_move_pending() {
                 1,
                 "a failed-open {provider} {failure} must not consume the move"
             );
-            if failure == "audit" {
+            if failure == "record" {
                 fs::remove_dir(city.0.path().join("state/policy.jsonl")).unwrap();
             } else {
                 assert_eq!(city.records()[0]["door"], "failure");
@@ -759,7 +759,7 @@ fn unreadable_tables_fail_open() {
 }
 
 #[test]
-fn audit_only_events_write_joinable_ran_and_session_records_without_output() {
+fn record_only_events_write_joinable_ran_and_session_records_without_output() {
     for (provider, event) in [
         (
             "claude",
@@ -924,7 +924,7 @@ fn unreadable_agent_settings_and_fork_transcripts_fail_open_with_records() {
 }
 
 #[test]
-fn malformed_json_and_unwritable_audit_logs_fail_open() {
+fn malformed_json_and_unwritable_logs_fail_open() {
     let city = City::new();
     let output = city
         .command("claude", Some("liaison"))
@@ -1224,7 +1224,7 @@ fn a_refusal_is_answered_even_when_its_record_outlasts_the_bound() {
 
 #[test]
 fn an_admission_whose_record_outlasts_the_bound_goes_through_unanswered() {
-    // An admission is published only once its line is written, so the audit
+    // An admission is published only once its line is written, so `look`
     // holds every call the hook let through; one that cannot be written goes
     // through as the session made it, on the harness's floor.
     let city = City::new();

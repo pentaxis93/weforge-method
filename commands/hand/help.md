@@ -90,7 +90,7 @@ default hand and refuses `--kind` and `--move`.
 Gas City keeps the hand's template for the session's life. At each launch
 `weforge-launch` reads `hands.json` by alias and resolves the kind and move
 on the recorded provider. It writes the resulting model and effort to the
-policy audit log and passes them to the harness. A Claude hand launched
+policy log and passes them to the harness. A Claude hand launched
 directly without a record takes Gas City's defaults. A Codex hand needs its
 record, which `gc weforge-method hand` creates. Launch failures due to the
 policy are written to `launch.log` in the pack's runtime directory.

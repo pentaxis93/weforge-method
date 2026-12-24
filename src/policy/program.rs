@@ -24,7 +24,7 @@ use super::{KINDS, ambiguous_roles, is_hand_template, matches_role, privileged, 
 
 #[derive(Debug, clap::Subcommand)]
 pub enum Command {
-    /// Read a harness hook event from stdin and admit or audit it.
+    /// Read a harness hook event from stdin and admit or record it.
     Admit,
     /// Start another harness at the named kind's model and effort.
     Run {
@@ -50,15 +50,11 @@ pub enum Command {
     /// Report what the table, the configuration and the fragment disagree
     /// on: exit 0 at level, 1 for a warning, 2 for a failure.
     Check,
-    /// Read the city's sessions and the harnesses' records of what ran, and
-    /// report what nothing let through.
-    Audit {
-        /// How far back to read, such as 90m, 12h or 2d.
-        #[arg(long, default_value = "1d", value_name = "DURATION")]
-        since: String,
-        /// Mail the Mayor once for each finding not mailed before.
-        #[arg(long)]
-        mail: bool,
+    /// Print what one session and its agents ran, and what of it nothing let
+    /// through.
+    Look {
+        /// The session's alias, or its harness's own key for it.
+        session: String,
     },
     /// List the moves made, how the work of each ended, and a count by kind
     /// and direction.
@@ -152,32 +148,16 @@ pub fn run(args: Args, env: &Env) -> i32 {
             }
         },
         Command::Show => show(&table, &city, env),
-        Command::Audit { since, mail } => {
-            let audited = super::audit::parse_since(&since)
-                .and_then(|since| super::audit::run(&table, &city, env, since));
-            match audited {
-                Ok(report) => {
-                    print!("{}", report.text());
-                    if !mail {
-                        return 0;
-                    }
-                    let sent = Utc::now(env)
-                        .map_err(|error| error.to_string())
-                        .and_then(|now| super::audit::mail(&table, &city, env, &report, now));
-                    match sent {
-                        Ok(_) => 0,
-                        Err(error) => {
-                            eprintln!("policy: {error}");
-                            1
-                        }
-                    }
-                }
-                Err(error) => {
-                    eprintln!("policy: {error}");
-                    1
-                }
+        Command::Look { session } => match super::look::run(&table, &city, env, &session) {
+            Ok(report) => {
+                print!("{report}");
+                0
             }
-        }
+            Err(error) => {
+                eprintln!("policy: {error}");
+                1
+            }
+        },
         Command::Moves => {
             let listed = Utc::now(env)
                 .map_err(|error| error.to_string())
@@ -659,18 +639,18 @@ fn apply_fragment(table: &Table, city: &Path, env: &Env) -> Result<(), String> {
         Ok((_, answered)) => *answered,
         Err(_) => Utc::now(env).map_err(|error| error.to_string())?,
     };
-    // The audit holds a session to the line of the policy that stood at its
+    // `look` holds a session to the line of the policy that stood at its
     // start. A session `gc session new` starts, a hand's among them, reads
     // the fragment from the files once it is written, and one the controller
     // starts reads it once a reload loads it, at a time no one outside the
     // controller sees, before the reload's answer. So the line is written
     // whatever the reload does, with the time the fragment was written and
-    // whether a reload was answered, and the audit holds no session that
+    // whether a reload was answered, and `look` holds no session that
     // started between the write and that answer, or after a write no answer
     // followed, to either policy. A line that cannot be written is an error,
-    // never a policy written that the audit has no record of.
+    // never a policy written that there is no record of.
     record::applied(&dir, held, starts, written, loaded, now).map_err(|error| {
-        format!("the fragment is written and the audit's record of it cannot be: {error}")
+        format!("the fragment is written and the record of it cannot be: {error}")
     })?;
     println!("recorded: applied");
     let unlisted_names: BTreeSet<&str> = listing
@@ -690,8 +670,8 @@ fn apply_fragment(table: &Table, city: &Path, env: &Env) -> Result<(), String> {
     if let Err(error) = reload {
         return Err(format!(
             "the fragment is written and recorded, and no reload loaded it: the controller \
-             starts sessions on it at its next reload, and the audit reads none started \
-             until apply or a route command records a reload answered; run apply again: \
+             starts sessions on it at its next reload, and `look` reads none that started \
+             there as held to it until apply or a route command records a reload answered; run apply again: \
              {error}"
         ));
     }

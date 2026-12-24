@@ -2009,7 +2009,7 @@ fn apply_asks_again_for_a_reload_another_holds_back_and_then_records_it_applied(
     // Gas City's watch ignores the fragment, under the city's `.gc`, so only
     // a reload loads it: one that another reload holds back is asked for
     // again until it is taken, waited for as long as gc waits, and the line
-    // the audit holds sessions to comes after.
+    // `look` holds sessions to comes after.
     let refused = json!({"code": 1, "stderr": "Reload request could not be accepted because another reload is already in progress.\n"});
     let mut city = Apply::new();
     city.config(&BOTH);

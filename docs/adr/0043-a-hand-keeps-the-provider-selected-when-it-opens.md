@@ -38,7 +38,7 @@ name with an agent to avoid creating an implicit pool worker.
 The hand command records the provider before creating the session. The
 session keeps its template, and each launch resolves model and effort on
 the recorded provider with the recorded tier move. The launcher records
-the allowance alongside the harness's events in the policy audit log.
+the allowance alongside the harness's events in the policy log.
 
 ## Consequences
 

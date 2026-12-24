@@ -8,7 +8,7 @@ Proposed
 
 Amended 2026-11-09 by [ADR 0022](0022-the-weforge-pack-names-no-methodology-and-a-methodology-s-integration-is-a-pack-beside-it.md): the capability catalog retires with the integration's material, and the city's agent patches bind roles to models.
 
-Amended 2026-12-22 by [ADR 0052](0052-which-model-does-a-kind-of-work-is-a-city-s-table-resolved-by-one-program-refused-at-the-harness-s-doors-and-reported.md): the city's capacity classes are the tiers, and a tier includes its effort.
+Amended 2026-12-22 by [ADR 0052](0052-which-model-does-a-kind-of-work-is-a-city-s-table-resolved-by-one-program-and-refused-at-the-harness-s-doors.md): the city's capacity classes are the tiers, and a tier includes its effort.
 
 ## Context
 

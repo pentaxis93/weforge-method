@@ -281,23 +281,6 @@ fn the_benchmark_order_runs_the_watch_on_a_fifteen_minute_cooldown() {
 }
 
 #[test]
-fn the_policy_audit_order_runs_the_audit_hourly_and_mails_the_mayor() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("orders/policy-audit.toml");
-    let text = fs::read_to_string(path).expect("policy-audit order is missing");
-    let data: Table = text.parse().unwrap();
-    let order = data["order"].as_table().unwrap();
-    assert_eq!(order.len(), 6, "{order:?}");
-    assert_eq!(order["scope"].as_str(), Some("city"));
-    assert_eq!(order["no_work_gate"].as_bool(), Some(true));
-    assert_eq!(order["trigger"].as_str(), Some("cooldown"));
-    assert_eq!(order["interval"].as_str(), Some("1h"));
-    assert_eq!(order["timeout"].as_str(), Some("2m"));
-    assert_eq!(order["exec"].as_str(), Some("weforge-policy audit --mail"));
-    // The order takes no override.
-    assert!(text.contains("takes no override"));
-}
-
-#[test]
 fn the_liaison_card_order_mails_the_liaison_each_morning_once_the_city_turns_it_on() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("orders/liaison-card.toml");
     let text = fs::read_to_string(path).expect("liaison-card order is missing");

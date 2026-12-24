@@ -32,6 +32,7 @@ pub use prompt::{Prompt, run as run_prompt};
 use crate::ORDER_MAIL_SENDER;
 use crate::capacity::pipeline::Stores;
 use crate::clock::Utc;
+use crate::packet::config::sha256_hex;
 use crate::process;
 use crate::standing;
 use crate::state;
@@ -172,6 +173,11 @@ fn city_of(city: Option<PathBuf>, env: &Env) -> Result<PathBuf, Fault> {
         .ok_or_else(|| Fault::Refused("set GC_CITY or pass --city".into()))?;
     // The same path is passed to gc after changing into the city directory.
     Ok(std::path::absolute(city).map_err(|error| format!("cannot resolve city path: {error}"))?)
+}
+
+/// The short digest of `identity` that a mail's key ends in.
+fn digest(identity: &str) -> String {
+    sha256_hex(identity.as_bytes())[..12].to_owned()
 }
 
 /// The state kept at `path`, empty where none can be read.
@@ -360,17 +366,8 @@ impl Wake<'_> {
         Ok(beads)
     }
 
-    pub(crate) fn sweep_key(&self, case: &str, identity: &str) -> Result<String, String> {
-        Ok(format!("weforge.wake.{case}.{}", self.digest(identity)?))
-    }
-
-    fn digest(&self, identity: &str) -> Result<String, String> {
-        let digest = self.call("sha256sum", &[], Some(identity.as_bytes()), CALL_BOUND)?;
-        let digest = digest.split_whitespace().next().unwrap_or("");
-        if digest.len() != 64 || !digest.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-            return Err("sha256sum did not return a SHA-256 digest".into());
-        }
-        Ok(digest[..12].to_owned())
+    pub(crate) fn sweep_key(&self, case: &str, identity: &str) -> String {
+        format!("weforge.wake.{case}.{}", digest(identity))
     }
 
     /// Mail `to`, notifying it, and return gc's reply.

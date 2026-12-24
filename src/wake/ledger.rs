@@ -95,8 +95,15 @@ impl Ledger {
     }
 
     /// Take what a run found: forget what no longer holds, among the cases that
-    /// were judged whole, and write each reader its letter.
-    pub(super) fn take(&mut self, now: Utc, notices: Vec<Notice>, judged: impl Fn(&str) -> bool) {
+    /// were judged whole, and write each reader its letter. `by` names the order
+    /// that runs, so that two orders' letters never share a key.
+    pub(super) fn take(
+        &mut self,
+        by: &str,
+        now: Utc,
+        notices: Vec<Notice>,
+        judged: impl Fn(&str) -> bool,
+    ) {
         let found: HashSet<&str> = notices.iter().map(|notice| notice.key.as_str()).collect();
         self.told.retain(|key, _| {
             found.contains(key.as_str()) || !judged(key.split(':').next().unwrap_or_default())
@@ -107,8 +114,9 @@ impl Ledger {
             let Some(says) = says else { continue };
             match self.told.get_mut(&key) {
                 // Its words may have changed since: a count has.
-                Some(told) => told.says = says,
-                None => {
+                Some(told) if told.says.to == says.to => told.says = says,
+                // New, or new to this reader.
+                _ => {
                     let at = now.to_string();
                     self.told.insert(key.clone(), Told { at, says });
                     new.push(key);
@@ -153,7 +161,7 @@ impl Ledger {
             };
             let body = [lines, next].map(|part| part.join("\n")).join("\n\n");
             self.letters.push(Letter {
-                key: format!("weforge.wake.letter.{to}.{}", now.0),
+                key: format!("weforge.wake.letter.{by}.{to}.{}", now.0),
                 subject,
                 body: body.trim_end().to_owned(),
                 to,

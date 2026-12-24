@@ -443,7 +443,7 @@ impl At<'_> {
         let slug = self.slug();
         let rig = &self.waiting.rig;
         let identity = format!("{}\n{case}\n{what}", self.proposal);
-        let key = wake.sweep_key(&format!("waits.{case}"), &identity)?;
+        let key = wake.sweep_key(&format!("waits.{case}"), &identity);
         let subject = format!("{headline}: {slug} in {rig}");
         let body = format!(
             "This is the proposal of {slug} in {rig}, {}.\n{rest}\n{}",

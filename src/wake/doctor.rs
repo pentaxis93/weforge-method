@@ -89,7 +89,7 @@ impl Wake<'_> {
         if notices.is_empty() {
             println!("quiet: the doctor's checks pass");
         }
-        ledger.take(now, notices, |_| true);
+        ledger.take("doctor", now, notices, |_| true);
         if let Err(reason) = post(self, &mut ledger, path) {
             faults.push(reason);
         }

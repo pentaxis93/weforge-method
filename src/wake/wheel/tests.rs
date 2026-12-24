@@ -688,21 +688,27 @@ fn the_wheel_is_read_before_and_after_its_folders_lose_their_numbers() {
     assert!(before[0].2.contains("already has an entry"));
 
     let record = city.path("record");
-    for (old, new) in [
-        ("workings/3-trial-2", "workings/trial-2"),
-        ("workings/4-kept", "workings/kept"),
-        ("entries/4-kept", "entries/kept"),
-    ] {
-        fs::rename(record.join(old), record.join(new)).unwrap();
-    }
-    city.push();
     city.running(&["wheel-entry-3-trial-2"]);
-    let (result, after) = city.run();
-    result.unwrap();
-    // The same things by the same keys, and nothing started twice.
-    assert_eq!(after.len(), 1);
-    assert_eq!(after[0].0, before[0].0);
-    assert_eq!(city.hands().len(), 1);
+    // The two repositories move one after the other, and a run may fall between.
+    let moves: [&[(&str, &str)]; 2] = [
+        &[("entries/4-kept", "entries/kept")],
+        &[
+            ("workings/3-trial-2", "workings/trial-2"),
+            ("workings/4-kept", "workings/kept"),
+        ],
+    ];
+    for folders in moves {
+        for (old, new) in folders {
+            fs::rename(record.join(old), record.join(new)).unwrap();
+        }
+        city.push();
+        let (result, after) = city.run();
+        result.unwrap();
+        // The same things by the same keys, and nothing started twice.
+        assert_eq!(after.len(), 1);
+        assert_eq!(after[0].0, before[0].0);
+        assert_eq!(city.hands().len(), 1);
+    }
     assert!(!city.path("wheel-entry-trial-2.bead").exists());
 }
 

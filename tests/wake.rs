@@ -206,8 +206,12 @@ impl City {
             args.extend(["comments", id, "--json"]);
             answer_json(t, &args, comments.clone());
         }
-        for to in ["mayor", "liaison"] {
-            let key = format!("weforge.wake.letter.{to}.{unix}");
+        for (by, to) in [
+            ("sweep", "mayor"),
+            ("sweep", "liaison"),
+            ("doctor", "mayor"),
+        ] {
+            let key = format!("weforge.wake.letter.{by}.{to}.{unix}");
             let send = [
                 "mail",
                 "send",
@@ -583,7 +587,7 @@ fn a_hand_is_not_quiet_while_a_command_it_started_runs_until_four_hours() {
     city.run().quiet();
     city.minute += 5;
     let run = city.run();
-    let line = format!("hand {RIG}.alpha has waited 4h on a command it started.");
+    let line = format!("hand {RIG}.alpha has waited over 4h on a command it started.");
     assert!(run.letter().body.contains(&line), "{}", run.letter().body);
 }
 
@@ -675,6 +679,25 @@ fn a_session_that_does_not_come_back_is_told_once_and_by_no_later_case() {
         format!("wake: session {RIG}.alpha is in quarantine after repeated deaths")
     );
     city.again().quiet();
+}
+
+/// Gas City names a session with no alias after a bead, and mail is public.
+#[test]
+fn a_session_with_no_alias_is_told_without_the_name_gas_city_made_for_it() {
+    let mut city = City::new();
+    city.records = vec![
+        json!({"id":"wf-wisp-abc", "metadata":{"session_name":"s-wf-wisp-abc",
+        "template":"weforge-method/claude", "sleep_reason":"rate_limit"}}),
+    ];
+    let run = city.run();
+    success(&run.output);
+    let letter = run.letter();
+    assert_eq!(
+        letter.subject,
+        "wake: a session of weforge-method/claude with no alias is held for a rate limit"
+    );
+    assert!(letter.body.starts_with("A session of"), "{}", letter.body);
+    assert!(!letter.body.contains("wisp"), "{}", letter.body);
 }
 
 // Prompts.

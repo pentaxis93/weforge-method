@@ -46,14 +46,15 @@ const CORE: [&str; 4] = ["prompt", "session", "hand", "turn"];
 
 type Case = fn(&Wake<'_>, &Reads, &mut Out, &Path) -> Result<(), String>;
 
-/// The cases in order of urgency, which is the order of a letter's lines. A
+/// The cases in order of urgency, which is the order of a letter's lines. The
+/// owed turn is second so that a slow case never costs it the run's time. A
 /// case's name opens the key of everything it finds.
 const CASES: [(&str, Case); 13] = [
     ("prompt", prompts),
+    ("turn", turns::turns),
     ("session", sessions),
     ("hand", hands),
     ("work", work),
-    ("turn", turns::turns),
     ("park", parks),
     ("dated", dated),
     ("item", items),
@@ -233,7 +234,9 @@ impl Wake<'_> {
             }
         }
         let notices = std::mem::take(&mut out.notices);
-        state.ledger.take(reads.now, notices, |case| !skip(case));
+        state
+            .ledger
+            .take("sweep", reads.now, notices, |case| !skip(case));
         let posted = post(self, &mut state, path);
         if posted.is_ok() && !CORE.iter().any(|core| skip(core)) {
             state.last_complete = Some(reads.now.to_string());
@@ -280,13 +283,10 @@ pub(super) fn quiet_limit(
     from_file: Option<&crate::settings::Span>,
 ) -> Result<u64, String> {
     const SHAPE: &str = "WEFORGE_WAKE_QUIET must be <n>m or <n>s";
-    let from_file = from_file.map(crate::settings::Span::variable);
-    let quiet = env
-        .get(OsStr::new("WEFORGE_WAKE_QUIET"))
-        .or(from_file.as_ref())
-        .map(|value| value.to_str().ok_or("WEFORGE_WAKE_QUIET is not text"))
-        .transpose()?
-        .unwrap_or("15m");
+    let Some(quiet) = env.get(OsStr::new("WEFORGE_WAKE_QUIET")) else {
+        return Ok(from_file.map_or(15 * 60, |span| span.secs));
+    };
+    let quiet = quiet.to_str().ok_or("WEFORGE_WAKE_QUIET is not text")?;
     let (digits, multiplier) = match (quiet.strip_suffix('m'), quiet.strip_suffix('s')) {
         (Some(digits), _) => (digits, 60),
         (_, Some(digits)) => (digits, 1),
@@ -345,7 +345,7 @@ fn prompts(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<()
 /// stopped on a provider's error that will not pass, or failing to start. Gas
 /// City records each and announces none.
 fn sessions(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), String> {
-    let mut found: Vec<(&str, &str, &str)> = Vec::new();
+    let mut found: Vec<(&str, &Value, &str, &str)> = Vec::new();
     for record in reads.records()? {
         let metadata = &record["metadata"];
         let Some(alias) = text(metadata, "alias").or_else(|| text(metadata, "session_name")) else {
@@ -367,7 +367,7 @@ fn sessions(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(
             ),
             _ => continue,
         };
-        found.push((alias, case, words));
+        found.push((alias, metadata, case, words));
     }
     let episodes = wake.list(
         &[
@@ -391,22 +391,43 @@ fn sessions(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(
         if let Some(alias) = text(metadata, "startup_health_session_name")
             && failures.is_some_and(|failures| failures >= FAILING_START)
         {
-            found.push((alias, "failing", "keeps failing to start"));
+            found.push((alias, metadata, "failing", "keeps failing to start"));
         }
     }
-    for (alias, case, words) in found {
-        out.stopped.insert(alias.to_owned());
-        out.tell(
-            format!("session:{alias}:{case}"),
-            format!("wake: session {alias} {words}"),
-            format!("Session {alias} {words}, so it does not come back by itself."),
-            format!(
-                "Read gc --city {} session peek <alias>.",
-                wake.city.display()
+    for (name, metadata, case, words) in found {
+        out.stopped.insert(name.to_owned());
+        let (who, read) = match made_up(name) {
+            false => (format!("session {name}"), "session peek <alias>"),
+            true => (
+                match text(metadata, "template") {
+                    Some(template) => format!("a session of {template} with no alias"),
+                    None => "a session with no alias".into(),
+                },
+                "session list",
             ),
+        };
+        let line = format!("{who} {words}, so it does not come back by itself.");
+        out.tell(
+            format!("session:{name}:{case}"),
+            format!("wake: {who} {words}"),
+            capitalized(&line),
+            format!("Read gc --city {} {read}.", wake.city.display()),
         );
     }
     Ok(())
+}
+
+/// Whether Gas City made `name` up for a session with no alias: such a name holds
+/// a store ID, and mail is public, so no letter says it.
+fn made_up(name: &str) -> bool {
+    name.starts_with("s-")
+}
+
+/// `line` with its first letter a capital.
+fn capitalized(line: &str) -> String {
+    let mut rest = line.chars();
+    let first = rest.next().into_iter().flat_map(char::to_uppercase);
+    first.chain(rest).collect()
 }
 
 /// What the sweep read of a hand's bead's comments: how many there were, and the
@@ -587,9 +608,9 @@ fn hands(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), 
             continue;
         }
         let record = recorded(wake, bead, alias, rigs, &mut out.state.charges)?;
-        if out.stopped.contains(alias) || listed.is_some_and(|name| out.stopped.contains(name)) {
-            continue;
-        }
+        // Told of as stopped, it is told of no second stop.
+        let stopped =
+            out.stopped.contains(alias) || listed.is_some_and(|name| out.stopped.contains(name));
         // Taken up: in progress or blocked, or started and not set aside.
         let claimed = match text(bead, "status") {
             Some("in_progress" | "blocked") => true,
@@ -598,6 +619,7 @@ fn hands(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), 
         };
         let limit = |at: u64| now.since(Utc(at)).max(0) as u64 > reads.quiet;
         let found: Option<(&str, String)> = match session {
+            _ if stopped => None,
             None => (claimed || record.is_some_and(|(_, at)| limit(at)))
                 .then(|| ("gone", "has no running session".into())),
             Some(session) => match session_phase(text(session, "state")) {
@@ -627,9 +649,11 @@ fn hands(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), 
                         .then(|| match commanding {
                             true => (
                                 "quiet",
+                                // The words are kept as first told, so
+                                // they name the bound and no age.
                                 format!(
-                                    "has waited {} on a command it started",
-                                    lost::age_words(idle)
+                                    "has waited over {} on a command it started",
+                                    lost::age_words(HELD_BY_COMMAND)
                                 ),
                             ),
                             false => ("quiet", "is quiet".into()),
@@ -780,13 +804,17 @@ fn work(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), S
         }
         let Some(id) = step else {
             let name = key.trim_start_matches("work:worker:");
+            let (who, read) = match made_up(name) {
+                false => (format!("pool worker {name}"), "session peek <alias>"),
+                true => ("a pool worker with no alias".into(), "session list"),
+            };
+            let line =
+                format!("{who} holds work, does not run, and its claim's lease has run out.");
             out.tell(
                 key.clone(),
-                format!("wake: pool worker {name} is stranded"),
-                format!(
-                    "Pool worker {name} holds work, does not run, and its claim's lease has run out."
-                ),
-                format!("Read gc --city {} session peek <alias>.", wake.city.display()),
+                format!("wake: {who} is stranded"),
+                capitalized(&line),
+                format!("Read gc --city {} {read}.", wake.city.display()),
             );
             continue;
         };
@@ -807,7 +835,7 @@ fn work(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), S
 }
 
 /// Where the Mayor reads a rig's beads of one change.
-fn listing(wake: &Wake<'_>, store: Option<&str>, slug: Option<&str>) -> String {
+pub(super) fn listing(wake: &Wake<'_>, store: Option<&str>, slug: Option<&str>) -> String {
     let label = slug
         .map(|slug| format!(" --label {slug}"))
         .unwrap_or_default();
@@ -1048,7 +1076,56 @@ fn freed(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), 
 
 /// What is lost ([`lost`]): each session that holds work and has left its mail,
 /// and counts of the mail no session takes and the beads that wait on nothing.
+/// Each of the three is judged whether or not another could be.
 fn lost_work(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), String> {
+    let left = left_mail(wake, reads, out);
+    let next = format!(
+        "Read gc --city {} weforge-method lost.",
+        wake.city.display()
+    );
+    let count = |out: &mut Out, key: &str, subject: &str, line: String| {
+        out.tell(key.to_owned(), subject.into(), line, next.clone());
+    };
+    let letters = reads.mail().and_then(|mail| {
+        let mailboxes = lost::mailboxes(reads.records()?);
+        let letters = lost::letters(mail, &mailboxes, reads.now, reads.quiet);
+        if let Some(oldest) = letters.items.first() {
+            let recipients: HashSet<&str> = letters.items.iter().map(|letter| letter.to).collect();
+            let line = format!(
+                "Unread mail stands at addresses no open session answers for: {}, to {} of them, the oldest {} old.",
+                letters.items.len(),
+                recipients.len(),
+                lost::age_words(oldest.age)
+            );
+            let subject = "wake: mail stands that no session will take";
+            count(out, "lost:letters", subject, line);
+        }
+        letters.whole()
+    });
+    let waits = reads.beads().and_then(|beads| {
+        let rows = Rows::new(beads.rows(), false, reads.now);
+        let waits = lost::waits(beads, reads.now, reads.quiet, &rows);
+        if let Some(oldest) = waits.items.first() {
+            let scopes: BTreeSet<&str> = waits
+                .items
+                .iter()
+                .map(|wait| wait.rig.unwrap_or("the city"))
+                .collect();
+            let line = format!(
+                "Beads that wait on nothing that can be checked: {}, in {}, the oldest for {}.",
+                waits.items.len(),
+                scopes.into_iter().collect::<Vec<_>>().join(", "),
+                lost::age_words(oldest.age)
+            );
+            count(out, "lost:waits", "wake: work waits on nothing", line);
+        }
+        waits.whole()
+    });
+    left.and(letters).and(waits)
+}
+
+/// Each session that holds work and has left its mail.
+fn left_mail(wake: &Wake<'_>, reads: &Reads, out: &mut Out) -> Result<(), String> {
     let (rigs, sessions, beads) = (reads.rigs()?, reads.sessions()?, reads.beads()?);
     let mail = reads.mail()?;
     let mailboxes = lost::mailboxes(reads.records()?);
@@ -1068,9 +1145,9 @@ fn lost_work(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<
             continue;
         }
         if alias.is_some_and(is_hand_alias) {
-            match persons_hand(wake, session, sessions, &work, rigs, &mut out.state.charges) {
-                Ok(true) => continue,
-                Ok(false) => {}
+            match prompt::kind_of(wake, session, sessions, &work, rigs, &mut out.state.charges) {
+                Ok(prompt::Kind::HandWithPerson) => continue,
+                Ok(_) => {}
                 Err(_) => {
                     unread_charges += 1;
                     continue;
@@ -1114,79 +1191,11 @@ fn lost_work(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<
             next,
         );
     }
-    let next = format!(
-        "Read gc --city {} weforge-method lost.",
-        wake.city.display()
-    );
-    let count = |out: &mut Out, key: &str, subject: &str, line: String| {
-        out.tell(key.to_owned(), subject.into(), line, next.clone());
-    };
-    let letters = lost::letters(mail, &mailboxes, reads.now, reads.quiet);
-    if let Some(oldest) = letters.items.first() {
-        let recipients: HashSet<&str> = letters.items.iter().map(|letter| letter.to).collect();
-        let line = format!(
-            "Unread mail stands at addresses no open session answers for: {}, to {} of them, the oldest {} old.",
-            letters.items.len(),
-            recipients.len(),
-            lost::age_words(oldest.age)
-        );
-        count(
-            out,
-            "lost:letters",
-            "wake: mail stands that no session will take",
-            line,
-        );
-    }
-    let rows = Rows::new(beads.rows(), false, reads.now);
-    let waits = lost::waits(beads, reads.now, reads.quiet, &rows);
-    if let Some(oldest) = waits.items.first() {
-        let scopes: BTreeSet<&str> = waits
-            .items
-            .iter()
-            .map(|wait| wait.rig.unwrap_or("the city"))
-            .collect();
-        let line = format!(
-            "Beads that wait on nothing that can be checked: {}, in {}, the oldest for {}.",
-            waits.items.len(),
-            scopes.into_iter().collect::<Vec<_>>().join(", "),
-            lost::age_words(oldest.age)
-        );
-        count(out, "lost:waits", "wake: work waits on nothing", line);
-    }
-    holders.whole().and(letters.whole()).and(waits.whole())?;
+    holders.whole()?;
     match unread_charges {
         0 => Ok(()),
         n => Err(format!(
             "the charge of {n} hand(s) that left mail could not be read"
         )),
     }
-}
-
-/// Whether a person works in the hand `session`: the record of its charge on any
-/// of its beads says so, whatever another bead lacks. A read that fails is the
-/// answer only where no other bead names a person.
-fn persons_hand(
-    wake: &Wake<'_>,
-    session: &Value,
-    sessions: &[Value],
-    work: &[Value],
-    rigs: &Value,
-    charges: &mut HashMap<String, Recorded>,
-) -> Result<bool, String> {
-    let mut unread = Ok(false);
-    for bead in work {
-        let Some(assignee) = text(bead, "assignee").filter(|alias| is_hand_alias(alias)) else {
-            continue;
-        };
-        let held = hand_session(sessions, assignee).and_then(|row| text(row, "id"));
-        if held.is_none() || held != text(session, "id") {
-            continue;
-        }
-        match recorded(wake, bead, assignee, rigs, charges) {
-            Ok(Some((false, _))) => return Ok(true),
-            Ok(_) => {}
-            Err(reason) => unread = Err(reason),
-        }
-    }
-    unread
 }

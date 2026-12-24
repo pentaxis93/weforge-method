@@ -12,9 +12,10 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{CALL_BOUND, MAIL_BOUND, MAYOR, Wake, gc_line, load, save, text};
+use super::sweep::listing;
+use super::{MAIL_BOUND, MAYOR, Wake, digest, gc_line, load, save, text};
 use crate::process::{self, Ended};
-use crate::workflow::{self, StoreRead, bd, rig_of};
+use crate::workflow::{self, StoreRead, rig_of};
 
 pub(super) const FILE: &str = "wake-closed.json";
 /// The condition check's own budget and lock wait: it runs at every tick of the
@@ -34,19 +35,16 @@ struct State {
     /// When it was recorded.
     #[serde(default)]
     last_at: Option<String>,
-    /// The failure each build's last mail reported, by the build's root.
+    /// The failure each build's last mail reported, by the build's root: the
+    /// root's `closed_at`, or [`OPEN`].
     #[serde(default)]
-    failed: BTreeMap<String, Reported>,
+    failed: BTreeMap<String, String>,
+    /// That mail, by the same root.
+    #[serde(default)]
+    last_mail: BTreeMap<String, String>,
     /// The mail keys of the proposals told of.
     #[serde(default)]
     proposed: BTreeSet<String>,
-}
-
-#[derive(Deserialize, Serialize)]
-struct Reported {
-    /// The root's `closed_at`, or [`OPEN`].
-    failure: String,
-    mail: String,
 }
 
 impl State {
@@ -273,13 +271,17 @@ impl Wake<'_> {
             true => text(&root, "closed_at").unwrap_or("closed").to_owned(),
             false => OPEN.to_owned(),
         });
-        if let Some(failure) = &failure
-            && let Some(told) = state.failed.get_mut(id)
-            && (failure != OPEN && told.failure == *failure || self.unread(&told.mail)?)
-        {
-            println!("folded: {label}");
-            told.failure.clone_from(failure);
-            return Ok(true);
+        if let Some(failure) = &failure {
+            let reported = failure != OPEN && state.failed.get(id) == Some(failure);
+            let unread = match state.last_mail.get(id) {
+                Some(mail) if !reported => self.unread(mail)?,
+                _ => false,
+            };
+            if reported || unread {
+                println!("folded: {label}");
+                state.failed.insert(id.to_owned(), failure.clone());
+                return Ok(true);
+            }
         }
         let slug = workflow::slug(self, &root, rigs)?;
         let subject = format!(
@@ -289,13 +291,12 @@ impl Wake<'_> {
         let said = format!("A build {case} in {rig}.");
         let dedup = format!(
             "weforge.wake.closed.{}",
-            self.digest(&format!("{id}:{case}:{seq}"))?
+            digest(&format!("{id}:{case}:{seq}"))
         );
         let mail = self.tell_of_build(&dedup, &subject, &said, store, slug.as_deref(), &label)?;
         if let Some(failure) = failure {
-            state
-                .failed
-                .insert(id.to_owned(), Reported { failure, mail });
+            state.failed.insert(id.to_owned(), failure);
+            state.last_mail.insert(id.to_owned(), mail);
         }
         Ok(true)
     }
@@ -312,14 +313,7 @@ impl Wake<'_> {
         slug: Option<&str>,
         label: &str,
     ) -> Result<String, String> {
-        let slug = slug
-            .map(|slug| format!(" --label {slug}"))
-            .unwrap_or_default();
-        let body = format!(
-            "{said}\nRead gc --city {} {} list{slug}.",
-            self.city.display(),
-            bd(store).join(" ")
-        );
+        let body = format!("{said}\n{}", listing(self, store, slug));
         let sent = self.send(MAYOR, dedup, subject, &body)?;
         println!("mailed: {label}");
         self.follow(&sent, label)?;
@@ -347,9 +341,9 @@ impl Wake<'_> {
             "build".into(),
             build.into(),
         ];
-        let closed = self.call("weforge-close", &args, None, MAIL_BOUND.max(CALL_BOUND));
+        let closed = self.call("weforge-close", &args, None, MAIL_BOUND);
         let proposal = text(&bead["metadata"], "weforge.forge.propose.id").unwrap_or(build);
-        let dedup = format!("weforge.wake.closed.proposed.{}", self.digest(proposal)?);
+        let dedup = format!("weforge.wake.closed.proposed.{}", digest(proposal));
         if state.proposed.contains(&dedup) {
             println!("folded: {label}");
             return Ok(true);

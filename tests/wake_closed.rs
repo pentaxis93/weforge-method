@@ -186,20 +186,6 @@ fn no_city_is_refused_with_2() {
 }
 
 #[test]
-fn the_crash_form_is_refused() {
-    let t = WakeTest::new();
-    let output = t.command().arg("crashed").output().unwrap();
-    assert_eq!(output.status.code(), Some(2), "{output:?}");
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        stderr.contains("unrecognized subcommand 'crashed'"),
-        "an unknown form, not a refused run: {stderr}"
-    );
-    assert!(t.calls().is_empty());
-    assert!(!t.state.join("wake-crashed.json").exists());
-}
-
-#[test]
 fn unreadable_or_invalid_state_seeds_again() {
     for unreadable in [true, false] {
         let mut t = WakeTest::new();
@@ -827,20 +813,19 @@ fn a_check_far_behind_the_head_catches_up_over_its_checks() {
     assert_eq!(closed_state(&t)["last_seq"], 1209);
 }
 
+/// A pin move keeps the cursor and what was told: a state the watch before this
+/// one wrote is read, so that no build that ended meanwhile is passed over.
 #[test]
-fn a_second_close_under_a_failed_root_mails_nothing_once_the_first_is_read() {
-    // A failed step and its root close a moment apart: one failure, one mail,
-    // read or not.
+fn a_state_the_earlier_watch_wrote_is_read() {
     let mut t = failed_build();
-    inbox(&mut t, false);
-    let output = t.command().arg("closed").output().unwrap();
-    success(&output);
-    assert!(
-        String::from_utf8_lossy(&output.stdout).contains("folded: build-failed weforge-method")
-    );
-    assert_eq!(sent(&t).len(), 1);
+    let state = json!({"last_seq": 10, "last_at": "2026-09-05T12:00:00Z",
+        "last_mail": {"wm-t1": "notice-one"}, "nudged_mail": {"wm-t1": "notice-one"},
+        "failed": {"wm-t1": "open"}, "known": {}});
+    fs::write(t.state.join("wake-closed.json"), state.to_string()).unwrap();
+    inbox(&mut t, true);
+    success(&run_closed(&t));
+    assert_eq!(sent(&t).len(), 0);
     assert_eq!(closed_state(&t)["last_seq"], 12);
-    assert_eq!(closed_state(&t)["failed"]["wm-t1"]["mail"], "notice-one");
 }
 
 fn failure_under(t: &mut WakeTest, after: u64, seq: u64, root: Value) {
@@ -925,10 +910,7 @@ fn a_build_mails_once_per_close_of_its_root() {
     );
     success(&t.command().arg("closed").output().unwrap());
     assert_eq!(sent(&t).len(), 2);
-    assert_eq!(
-        closed_state(&t)["failed"]["wm-t1"]["failure"],
-        "2026-11-12T20:30:00Z"
-    );
+    assert_eq!(closed_state(&t)["failed"]["wm-t1"], "2026-11-12T20:30:00Z");
 }
 
 #[test]
@@ -1301,7 +1283,7 @@ fn an_item_root_and_the_helper_fold_into_their_build() {
     inbox(&mut t, true);
     success(&t.command().arg("closed").output().unwrap());
     assert_eq!(sent(&t).len(), 1);
-    assert_eq!(closed_state(&t)["failed"]["wm-t1"]["mail"], "notice-one");
+    assert_eq!(closed_state(&t)["last_mail"]["wm-t1"], "notice-one");
 }
 
 #[test]

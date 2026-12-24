@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 use super::ledger::nudge;
 use super::sweep::{Out, Reads};
-use super::{LIAISON, MAYOR, Wake, is_unread, last_active, text};
+use super::{LIAISON, MAYOR, Wake, is_unread, last_active, save, text};
 use crate::standing::{self, GRACE};
 
 /// How long a turn is owed before the Mayor is restarted or told of.
@@ -110,6 +110,9 @@ fn turn(
         println!("nudged: {name}: {} unread mail", fresh.len());
         let covered = out.state.turns.owed.entry(name.to_owned()).or_default();
         covered.extend(fresh);
+        // Saved at once, here and after a restart, so that a run cut short in a
+        // later case repeats neither.
+        save(path, out.state)?;
     }
     if name == LIAISON && stuck {
         out.tell(
@@ -130,6 +133,7 @@ fn turn(
     {
         wake.gc(&["session", "reset", MAYOR])?;
         out.state.turns.restarted.push(owed.oldest_id.clone());
+        save(path, out.state)?;
         println!("restarted: {MAYOR}: a turn owed {} minutes", owed.age / 60);
     }
     Ok(())

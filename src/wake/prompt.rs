@@ -68,7 +68,9 @@ impl Kind {
 
 /// What the session `session` is: a standing session by its name; a hand by its
 /// beads' records of its charge (a hand with no bead, or with a record that
-/// cannot be read, is treated as a person's); any other is a pool worker.
+/// cannot be read, is treated as a person's); any other is a pool worker. A
+/// record that says a person works in the hand settles it, whatever another bead
+/// lacks, and a read that fails is the answer only where none does.
 pub(super) fn kind_of(
     wake: &Wake<'_>,
     session: &Value,
@@ -83,7 +85,7 @@ pub(super) fn kind_of(
         None if !text(session, "alias").is_some_and(is_hand_alias) => return Ok(Kind::PoolWorker),
         None => {}
     }
-    let mut kind = Kind::HandUncharged;
+    let (mut alone, mut uncharged, mut unread) = (false, false, None);
     for bead in beads {
         let Some(assignee) = text(bead, "assignee").filter(|alias| is_hand_alias(alias)) else {
             continue;
@@ -92,13 +94,18 @@ pub(super) fn kind_of(
         if held.is_none() || held != text(session, "id") {
             continue;
         }
-        match recorded(wake, bead, assignee, rigs, charges)? {
-            Some((true, _)) => kind = Kind::HandAlone,
-            Some((false, _)) => return Ok(Kind::HandWithPerson),
-            None => return Ok(Kind::HandUncharged),
+        match recorded(wake, bead, assignee, rigs, charges) {
+            Ok(Some((true, _))) => alone = true,
+            Ok(Some((false, _))) => return Ok(Kind::HandWithPerson),
+            Ok(None) => uncharged = true,
+            Err(reason) => unread = Some(reason),
         }
     }
-    Ok(kind)
+    match unread {
+        Some(reason) => Err(reason),
+        None if alone && !uncharged => Ok(Kind::HandAlone),
+        None => Ok(Kind::HandUncharged),
+    }
 }
 
 /// The sessions that wait on a prompt, as the supervisor lists them.
@@ -276,11 +283,6 @@ fn options(api: &Api, id: &str) -> Option<Vec<String>> {
 /// API refuses it, with 409, when the session's present prompt has another.
 /// The command refuses nothing by itself.
 fn answer(wake: &Wake<'_>, alias: &str, action: &str, request: &str) -> Result<(), Fault> {
-    if !matches!(action, "approve" | "deny") {
-        return Err(Fault::Refused(format!(
-            "the action must be approve or deny, not {action}"
-        )));
-    }
     let sessions = wake.sessions()?;
     let id = hand_session(&sessions, alias)
         .and_then(|row| text(row, "id"))

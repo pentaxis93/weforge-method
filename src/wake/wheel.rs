@@ -527,6 +527,7 @@ fn commission(
                 wheel,
                 &[
                     "ls-tree",
+                    "-z",
                     "--name-only",
                     "refs/remotes/rad/main",
                     "entries/",
@@ -535,7 +536,7 @@ fn commission(
             )
             .map_err(|_| "cannot read the Wheel checkout's rad/main")?;
             if entries
-                .lines()
+                .split_terminator('\0')
                 .filter_map(|path| path.strip_prefix("entries/"))
                 .any(|name| name == directory || unnumbered(name) == directory)
             {

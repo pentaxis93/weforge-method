@@ -290,8 +290,7 @@ rest on them.
     answer; `state`, `merge` and `delete` each work from one snapshot and never
     read a second. A null `body` is the empty text.
 12. **Verbs a GitHub adapter does not serve yet** answer `{"error": "<verb> is
-    not built yet for GitHub"}`: each until its task, and `comments`, `comment`
-    and `default-branch --owner` until owner-merge builds them.
+    not built yet for GitHub"}`, each until its task.
 13. **Identifiers.** A pull request's and an issue's is its number, printed as
     text; a non-numeric one is `a pull request number is required` or `an issue
     number is required`.
@@ -355,8 +354,7 @@ rest on them.
 20. **Who counts on GitHub.** `counts(user)`: `bot_id` counts; another account
     of `type` `Bot` does not; any other counts where
     `collaborators/<login>/permission` gives `admin` or `write`, read once per
-    author in a run. `author_association` is never read. owner-merge's
-    `comments` uses the same function.
+    author in a run. `author_association` is never read.
 21. **The forge skill** is `skills/forge/SKILL.md`, found as
     `weforge-method.forge`.
 22. **The one-path test** is `tests/one_path.rs`. It joins a line that ends in
@@ -1596,8 +1594,7 @@ Commit: `Add mul and name the functions`.
 
 - [ ] The first pull request of the App's that the operator approves on GitHub
   in the course of their work, the first job's among them, is recorded here
-  with the review GitHub shows. Nobody asks for one. owner-merge's captures of
-  the owner's reviews may be taken from it.
+  with the review GitHub shows. Nobody asks for one.
 
 #### Task 7.7: the rig leaves
 
@@ -1694,7 +1691,7 @@ going to the project's check (Decision 5 of
 `docs/superpowers/specs/2026-12-23-outbound-check-design.md`), with the row's
 tests beside Task 11.2's.
 
-GitHub's half of the two verbs `ship` and owner-merge's publish read, Radicle's
+GitHub's half of the two verbs `ship` and publish read, Radicle's
 being built (the spec's `review` and `reviews` and "Where a review is
 recorded"; Decision 20).
 
@@ -2825,8 +2822,7 @@ a hand.
   flag; two accounts' separation, in Task 3a.2; the replay, in Task 7.4. Its
   `factory-definition` half stands, and is all of it that should merge.
 - **owner-merge's GitHub part.** Its Tasks 8.1, 8.2 and 8.6 are built here, by
-  Tasks 4.3 to 4.6. Its Tasks 8.3 to 8.5 and 8.7 and its Task 9.1's measures
-  stay, `counts` and the settings ready for them.
+  Tasks 4.3 to 4.6. The rest of it is taken out, on 2026-12-24.
 - **The operator's reading.** Eight answers are theirs to correct (the spec's
   For the operator). Two would change this plan's order if they answered
   otherwise: issues before the first job, which would put Tasks 8.2 to 8.5

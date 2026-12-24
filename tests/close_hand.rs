@@ -1856,7 +1856,7 @@ fn a_tip_the_merged_head_does_not_hold_is_refused() {
 
 #[test]
 fn discard_without_proposal_leaves_an_open_proposal_and_its_branch() {
-    // A round not made: the hand's work goes, and the proposal the owner has
+    // The hand's work goes, and the proposal the owner has
     // open is neither read, withdrawn nor changed, nor is its branch.
     let mut f = Fixture::merged();
     f.unmerge();

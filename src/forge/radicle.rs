@@ -106,9 +106,8 @@ fn splitlines(text: &str) -> Vec<&str> {
     lines
 }
 
-/// An author as a `did:key:` value, whichever form the object gives: a
-/// revision's or a review's is `{"id": "did:key:..."}`, a comment's a bare
-/// node ID.
+/// An author as a `did:key:` value, whichever form the object gives: `{"id":
+/// "did:key:..."}` or a bare node ID.
 fn did_of(author: &Value) -> Option<String> {
     let id = match author {
         Value::String(id) => id,
@@ -120,21 +119,14 @@ fn did_of(author: &Value) -> Option<String> {
     })
 }
 
-/// What an entry's edits give: when it was first written, when it last
-/// changed, and its last text. An entry with no edit has its own `fallback`
-/// time and `body`.
-fn edits_of(edits: Option<&Value>, fallback: u64, body: &str) -> (u64, u64, String) {
-    let edits = edits.and_then(Value::as_array).filter(|e| !e.is_empty());
-    let Some(edits) = edits else {
-        return (fallback, fallback, body.to_string());
-    };
-    let time = |edit: &Value| edit["timestamp"].as_u64().unwrap_or(fallback);
-    let last = &edits[edits.len() - 1];
-    (
-        time(&edits[0]),
-        time(last),
-        last["body"].as_str().unwrap_or(body).to_string(),
-    )
+/// The last text of an entry's edits, or `body` where it has none.
+fn last_text(edits: Option<&Value>, body: &str) -> String {
+    edits
+        .and_then(Value::as_array)
+        .and_then(|edits| edits.last())
+        .and_then(|last| last["body"].as_str())
+        .unwrap_or(body)
+        .to_string()
 }
 
 /// The newest revision in `timeline`'s order that `wanted` takes by its author.
@@ -381,7 +373,7 @@ impl Radicle {
             .find(|revision| !revision.is_null())
             .map(|first| {
                 let text = first["description"].as_str().unwrap_or_default();
-                edits_of(first.get("description"), 0, text).2
+                last_text(first.get("description"), text)
             })
             .unwrap_or_default();
         if status == "merged" {
@@ -642,7 +634,7 @@ impl Radicle {
             for review in reviews.values().filter(|r| !r.is_null()) {
                 let author = did_of(field(review, "author")?)
                     .ok_or_else(|| ForgeError::Failed("a review has no author".into()))?;
-                let (_, _, text) = edits_of(review.get("summary"), 0, "");
+                let text = last_text(review.get("summary"), "");
                 let (verdict, head, fingerprint) = match read_review_record(&text) {
                     Some((verdict, head, fingerprint)) => {
                         (json!(verdict), json!(head), json!(fingerprint))
@@ -737,7 +729,7 @@ impl Radicle {
                 .status
                 == 0;
             let git_lease = if descends {
-                // A round on top of a head that is not the factory's own
+                // Work on top of a head that is not the factory's own
                 // replaces only the commit the factory's own ref holds.
                 own.filter(|own| own != present)
             } else if lease == Some(present) {

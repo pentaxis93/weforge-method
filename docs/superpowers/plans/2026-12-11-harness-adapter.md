@@ -417,8 +417,8 @@ skills, and a nudge waking a session. Its review is by a family other than
 Gemini, counted by hand before publication: take the build session's
 conversation id, read its transcript and the reviewer's own record, and count
 the review only where the families differ; write on the epic how an
-interactive session's id was found. End with `route proved <task> --proposal
-<id>`, or `route failed <task> --reason <text>`. Either way restore the line,
+interactive session's id was found. End with `route proved <task> --merge
+<commit>`, or `route failed <task> --reason <text>`. Either way restore the line,
 apply, and see that the next session starts where it did before.
 
 Verify: the epic holds the models read from both records, the line's two

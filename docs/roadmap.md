@@ -163,7 +163,7 @@ merge and delivery.
   what has come due and of what would be lost in silence, in one letter to each
   reader, and names what still stands every six hours
   ([ADR 0068](adr/0068-the-watch-tells-what-became-true-in-one-letter-and-names-what-stands-every-six-hours.md)).
-  `wake-closed` mails for a build that merges, fails or stops at its proposal,
+  `wake-closed` mails for a build that merges or fails,
   and `wake-doctor` for a failing check of `gc doctor` that bears on the watch.
   [The reference](reference.md) says each case, and the Mayor's fragment what the
   Mayor does about it.

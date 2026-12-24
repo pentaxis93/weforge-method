@@ -471,8 +471,8 @@ The key works once `gc doctor --check weforge-method:settings-valid` passes, and
 a run that cannot read the checks says so on its `skipped: check:` line.
 
 `wake-closed` reads `bead.closed` and mails when a build merges, including a
-resumed publish that merges after its park closed the build failed, when a
-workflow fails outside a retry attempt, and when a build stops at its proposal.
+resumed publish that merges after its park closed the build failed, and when a
+workflow fails outside a retry attempt.
 The failed closes of one close of a build's root fold into one mail. It runs on a
 condition, `weforge-wake closed --due`, which passes when an event after its
 cursor is one to report and moves the cursor past those that are not: Gas City

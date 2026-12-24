@@ -1249,38 +1249,6 @@ fn a_checkout_with_a_tracked_change_is_left() {
 }
 
 #[test]
-fn an_open_proposal_not_proposed_is_refused_as_today() {
-    let mut f = Fixture::merged();
-    f.env.insert("WEFORGE_NOW".into(), NOW.into());
-    f.show(ROOT, json!({"weforge.publish.helper_root": HELPER}));
-    f.show(
-        HELPER,
-        json!({
-            "gc.build.publish_reason": "merged",
-            "weforge.forge.propose.id": PROPOSAL,
-            "weforge.publish.tested_commit": f.tested,
-            "weforge.publish.repository": f.repo.display().to_string(),
-            "weforge.publish.worktree": f.delivery.display().to_string(),
-            "weforge.publish.branch": BRANCH,
-            "weforge.publish.part": PART,
-            "weforge.publish.convoy": CONVOY,
-            "weforge.publish.artifact_root": f.artifact_root.display().to_string(),
-        }),
-    );
-    f.state("open");
-
-    let output = f.run(&["build", ROOT, "--rig", RIG]);
-
-    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
-    assert_eq!(stdout(&output), Vec::<String>::new());
-    let message = stderr(&output);
-    assert!(message.contains(PROPOSAL), "{message}");
-    assert!(message.contains(&f.tested), "{message}");
-    // No part is read and no record written.
-    assert_eq!(f.calls(), f.read_calls()[..3].to_vec());
-}
-
-#[test]
 fn a_merge_at_an_owner_commit_records_pushed() {
     let mut f = Fixture::merged();
     f.env.insert("WEFORGE_NOW".into(), NOW.into());

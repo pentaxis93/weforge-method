@@ -1150,8 +1150,8 @@ fn json_fixture(name: &str) -> Value {
     serde_json::from_str(&fixture(name)).unwrap()
 }
 
-/// The pull request of the capture `name`, at `head`. A capture of
-/// owner-merge's keeps fewer fields, which are filled in.
+/// The pull request of the capture `name`, at `head`. Some captures
+/// keep fewer fields, which are filled in.
 fn pull_of(name: &str, head: &str) -> Value {
     let mut pull = json_fixture(name);
     for (field, value) in [

@@ -384,7 +384,6 @@ gone: <kind> <path or ref>
 left: <kind> <path, ref or id>: <reason>
 kept: ref <ref>
 waiting: <path> for Gas City's last write
-waits: part <id>: proposal <id>
 returned: <path> at <UTC>, its newest file written at <UTC>: <entries>
 returned: session <alias> at <UTC>
 detached: <pid>

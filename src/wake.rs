@@ -228,8 +228,8 @@ pub(crate) fn lock(path: &Path, wait: Duration) -> Result<Option<File>, String> 
     }
 }
 
-/// The wake's reach to gc: its calls, and its mail and nudges. The patrol of
-/// proposals and the benchmark's watch mail through the same path.
+/// The wake's reach to gc: its calls, and its mail and nudges. The benchmark's
+/// watch mails through the same path.
 #[derive(Clone, Copy)]
 pub(crate) struct Wake<'a> {
     pub(crate) city: &'a Path,

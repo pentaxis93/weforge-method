@@ -628,11 +628,9 @@ group's roles, and the janitor's as upkeep's. `route show` lists each kind with
 its tier, each provider's model at that tier and its standing, so read a pair's
 standing there; it gates `route assign`, which chooses only among proven pairs.
 A pair is proven by a closed city-scope `route-proof` task naming it, closed on
-a merge or on the build's reviewed proposal with
-`weforge.capacity.proof.result=proved`: the pair at its effort in
-`weforge.capacity.proof.pairs`, the merge in `weforge.capacity.proof.merge` or
-the proposal in `weforge.capacity.proof.proposal`, and each provider's harness
-in `weforge.capacity.proof.harness`. The janitor's city
+a merge with `weforge.capacity.proof.result=proved`: the pair at its effort in
+`weforge.capacity.proof.pairs`, the merge in `weforge.capacity.proof.merge`,
+and each provider's harness in `weforge.capacity.proof.harness`. The janitor's city
 proof alone substitutes a completed order run with nothing escalated, recorded
 in `weforge.capacity.proof.run`, for a merge. A pair's newest such proof is the
 one read. This is the test `route show`, `route assign` and the card read;

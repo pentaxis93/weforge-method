@@ -3,13 +3,13 @@
 //! Dolt's push to a git remote leaves `nbs-spool-*` files in `.dolt/tmp` and
 //! never removes them, and a store's proxy and server append to their logs for
 //! as long as they live. A spool goes when it is ten minutes old and no process
-//! holds it open or maps it. A log over 32 MiB is copied aside and emptied in
-//! place: its writers append, so each goes on at the new end, and the lines
-//! written between the two are lost.
+//! holds it open or maps it. The last 32 MiB of a log longer than that is kept
+//! aside and the log emptied in place: its writers append, so each goes on at
+//! the new end, and the lines written between the two are lost.
 
 use std::collections::HashSet;
 use std::fs::{self, File};
-use std::io;
+use std::io::{self, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -84,8 +84,12 @@ fn remove_idle_spools(root: &Path) -> io::Result<usize> {
     let held = held()?;
     let mut removed = 0;
     for path in idle.iter().filter(|path| !held.contains(*path)) {
-        fs::remove_file(path)?;
-        removed += 1;
+        match fs::remove_file(path) {
+            Ok(()) => removed += 1,
+            // Dolt removed it first.
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
     }
     Ok(removed)
 }
@@ -94,7 +98,9 @@ fn rotate_logs(root: &Path) -> io::Result<()> {
     for name in ["proxy.log", "server.log"] {
         let log = root.join(".beads/dolt").join(name);
         if fs::metadata(&log).is_ok_and(|log| log.len() > LOG_LIMIT) {
-            fs::copy(&log, log.with_extension("log.1"))?;
+            let mut end = File::open(&log)?;
+            end.seek(SeekFrom::End(-(LOG_LIMIT as i64)))?;
+            io::copy(&mut end, &mut File::create(log.with_extension("log.1"))?)?;
             // Truncates the file the writers hold, and keeps its mode.
             File::create(&log)?;
         }
@@ -130,7 +136,7 @@ mod tests {
         assert_eq!(tidy_scope(scope.path()).unwrap(), 0);
         assert_eq!(
             fs::metadata(dolt.join("proxy.log.1")).unwrap().len(),
-            LOG_LIMIT + 1
+            LOG_LIMIT
         );
         writer.write_all(b"after").unwrap();
         assert_eq!(fs::read(&log).unwrap(), b"after");

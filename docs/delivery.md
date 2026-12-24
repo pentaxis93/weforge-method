@@ -987,9 +987,9 @@ succeeded once.
 After its push the bridge tidies the scope's Dolt directory: it removes the
 `nbs-spool-*` files in `.dolt/tmp` that Dolt's push to a git remote leaves,
 rotates `proxy.log` and `server.log` when one is longer than 32 MiB, and prunes
-from Dolt's remote caches what nothing has reached for a day. A rotated log is
-copied to `<log>.1` and emptied in place, and the lines written while it is
-copied are lost. A spool file younger than ten minutes, or held open or mapped
+from Dolt's remote caches what nothing has reached for a day. A rotated log's
+last 32 MiB is kept as `<log>.1` and the log is emptied in place; the lines
+written while it is copied are lost. A spool file younger than ten minutes, or held open or mapped
 by a process the bridge can read, is not removed. A line `<scope>: removed
 <n> idle spool files` in the run's output says what it did, and a failure to
 tidy fails no scope.

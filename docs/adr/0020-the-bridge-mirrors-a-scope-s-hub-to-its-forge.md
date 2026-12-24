@@ -99,7 +99,10 @@ the hub runs no maintenance of its own. After the push, whether or not it
 succeeded, the bridge removes objects that nothing has reached for an hour,
 which a cut-off push leaves, and lets `git gc --auto` repack when enough has
 piled up. Git's own prune fails on a ref that names a missing object, which
-fails the scope with the ref named; the bridge repairs nothing itself.
+fails the scope with the ref named; the bridge repairs nothing itself. It
+publishes to the forge only after that, so that a hub that fails is sent
+nowhere, and nothing slow stands between what the forge accepts and the record
+of it.
 
 ## Amendment: the scopes run side by side
 

@@ -277,13 +277,18 @@ impl Bridge {
         args.iter().map(|a| a.to_string()).collect()
     }
 
-    /// The bodies of the mails sent, each through the city to the Mayor.
+    /// The bodies of the mails sent, each to the Mayor through the city and
+    /// with the city's store.
     fn mails(&self) -> Vec<String> {
+        let city = self.city.display().to_string();
+        let beads = self.city.join(".beads").display().to_string();
         self.calls("gc", None)
             .iter()
-            .map(|call| args_of(call))
-            .filter(|args| args.get(2) == Some(&"mail"))
-            .map(|args| {
+            .filter(|call| args_of(call).get(2) == Some(&"mail"))
+            .map(|call| {
+                assert_eq!(call["cwd"], city.as_str());
+                assert_eq!(call["beads"], beads.as_str());
+                let args = args_of(call);
                 assert_eq!(Path::new(args[1]), self.city);
                 assert_eq!(
                     args[3..8],
@@ -450,7 +455,7 @@ fn a_scope_already_at_its_hub_is_not_set_up_again() {
 }
 
 #[test]
-fn a_hub_path_is_quoted_in_sql() {
+fn a_hub_path_with_a_space_and_a_quote_is_encoded() {
     let b = Bridge::new();
     let hubs = b.base.join("it's hubs");
     let city = b.city.display().to_string();
@@ -520,7 +525,8 @@ fn records_what_the_forge_accepts() {
     let head = b.head(&b.hub(&b.city), "refs/dolt/data").unwrap();
     assert_eq!(
         b.record(),
-        json!({"commit": head, "dolt": DOLT_HEAD, "failures": 0, "mailed": false})
+        json!({"ref": "refs/dolt/data", "commit": head, "dolt": DOLT_HEAD,
+               "failures": 0, "mailed": false})
     );
     assert!(!Bridge::record_file(&b.rig1).exists());
 }
@@ -619,9 +625,12 @@ fn a_scope_failing_three_runs_is_mailed_once_with_its_cause() {
     let push = json!({"weforge": {format!("sql {PUSH}"): 1}});
     // What bd prints above the cause, as on a first run.
     let notice = "Thanks for using bd! Quick heads-up: bd shares usage metrics\n".repeat(20);
+    // Each secret is one that only one of the three patterns finds.
     let said = format!(
         "{notice}fatal: https://user:s3cret@forge.example/x.git\n\
-         Authorization: Bearer ghs_t0ken\n\
+         with ghs_t0ken\n\
+         Authorization: Bearer t0ken-of-another\n\
+         {{\"access_token\": \"j5on-t0ken\"}} password='p4ss-t0ken'\n\
          remote: fatal: bad object refs/heads/broken"
     );
     let mut printed = String::new();
@@ -646,6 +655,30 @@ fn a_scope_failing_three_runs_is_mailed_once_with_its_cause() {
         b.failing(push.clone(), "again");
     }
     assert_eq!(b.mails().len(), 2);
+}
+
+#[test]
+fn a_rig_s_failure_is_mailed_through_the_city() {
+    let b = Bridge::new();
+    let push = json!({"rig1": {format!("sql {PUSH}"): 1}});
+    for _ in 0..3 {
+        b.failing(push.clone(), "fatal: no hub");
+    }
+    assert!(b.mails()[0].starts_with("rig1:"), "{:?}", b.mails());
+}
+
+#[test]
+fn a_hub_that_cannot_be_kept_sends_nothing_to_the_forge() {
+    let b = Bridge::new().pushing();
+    let broken = b.hub(&b.city).join("refs/heads/broken");
+    fs::write(broken, "1234567890123456789012345678901234567890\n").unwrap();
+    b.ok();
+    assert!(
+        b.failed()[0].1.contains("refs/heads/broken"),
+        "{:?}",
+        b.failed()
+    );
+    assert_eq!(b.forge_args(), Vec::<Vec<String>>::new());
 }
 
 #[test]

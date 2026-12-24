@@ -46,7 +46,7 @@ use crate::settings;
 use crate::supervisor_api::{Readiness, city_ready, skip_for_start};
 use crate::tidy;
 
-pub const DOLT_REF: &str = "refs/dolt/data";
+const DOLT_REF: &str = "refs/dolt/data";
 const PUSH: &str = "CALL DOLT_PUSH('origin', 'main')";
 /// The Dolt commit a scope last pushed to its hub, as Dolt's server names it.
 pub const PUSHED_QUERY: &str =
@@ -92,6 +92,10 @@ fn fault<T>(cause: impl Into<String>) -> Result<T, Fault> {
 /// and the Dolt commit it carries.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Published {
+    /// `refs/dolt/data`, written for the release before this one, which reads no
+    /// record without it, should the factory be rolled back.
+    #[serde(rename = "ref", default)]
+    name: String,
     commit: String,
     dolt: String,
 }
@@ -107,13 +111,13 @@ struct Record {
 
 /// `text` without the secrets a program may print: a URL's userinfo, GitHub's
 /// tokens, and what follows a word that names a credential.
-pub fn redact(text: &str) -> String {
+fn redact(text: &str) -> String {
     let mut text = text.to_string();
     for (secret, kept) in [
         (r#"([A-Za-z][A-Za-z0-9+.-]*://)[^/\s'"?#]*@"#, "${1}"),
         (r"\b(?:gh[a-z]_|github_pat_)[A-Za-z0-9_]+", "<secret>"),
         (
-            r#"(?i)((?:authorization|password|token|secret)["']?\s*[:=]\s*(?:(?:bearer|basic|token)\s+)?)[^\s'",]+"#,
+            r#"(?i)((?:authorization|password|token|secret)["']?\s*[:=]\s*["']?(?:(?:bearer|basic|token)\s+)?)[^\s'",]+"#,
             "${1}<secret>",
         ),
     ] {
@@ -149,7 +153,8 @@ fn file_uri(path: &Path) -> String {
 
 /// The directory a `git+file://` remote names.
 fn hub_path(remote: &str) -> Result<PathBuf, Fault> {
-    let Some(path) = remote.strip_prefix("git+file://") else {
+    let path = remote.strip_prefix("git+file://");
+    let Some(path) = path.filter(|path| path.starts_with('/')) else {
         return fault(format!("sync.remote '{remote}' is not a git+file:// hub"));
     };
     let mut parts = path.split('%');
@@ -191,15 +196,20 @@ impl Scope<'_> {
         }
     }
 
-    /// Run `command` in the scope's directory, with its own store, and say what
-    /// it printed. A status that is neither 0 nor in `allowed` is a fault that
-    /// names the command and holds the end of its output.
+    /// Run `command` in the scope's directory, with its own store.
     fn run(&self, command: &[&str], allowed: &[i32]) -> Result<Output, Fault> {
+        self.run_in(&self.root, command, allowed)
+    }
+
+    /// Run `command` in `root`, with that directory's store, and say what it
+    /// printed. A status that is neither 0 nor in `allowed` is a fault that
+    /// names the command and holds the end of its output.
+    fn run_in(&self, root: &Path, command: &[&str], allowed: &[i32]) -> Result<Output, Fault> {
         self.say(&format!("+ {}", command.join(" ")));
         let mut env = self.env.clone();
-        env.insert("BEADS_DIR".into(), self.root.join(".beads").into());
+        env.insert("BEADS_DIR".into(), root.join(".beads").into());
         let args: Vec<OsString> = command[1..].iter().map(OsString::from).collect();
-        match process::run(OsStr::new(command[0]), &args, &self.root, &env, allowed) {
+        match process::run(OsStr::new(command[0]), &args, root, &env, allowed) {
             Ok(output) => {
                 self.say(&output.stdout);
                 self.say(&output.stderr);
@@ -238,10 +248,11 @@ impl Scope<'_> {
         }
     }
 
-    /// The scope's hub. A rig is pointed at the hub of its own name; the city
-    /// keeps the one it declares, and is given one, named by its path as well,
-    /// where it declares none and has no origin but that.
-    fn hub(&self) -> Result<PathBuf, Fault> {
+    /// The scope's hub, and the remote to declare as its `sync.remote` once a
+    /// push has reached it. A rig is pointed at the hub of its own name; the
+    /// city keeps the one it declares, and is given one, named by its path as
+    /// well, where it declares none and has no origin but that.
+    fn hub(&self) -> Result<(PathBuf, Option<String>), Fault> {
         let got = self.run(&["bd", "config", "get", "sync.remote"], &[])?;
         // For an unset key bd says so in words, and exits 0.
         let declared = Some(got.stdout.trim())
@@ -256,7 +267,7 @@ impl Scope<'_> {
             if origin != declared {
                 return fault(format!("origin '{origin}' is not sync.remote '{declared}'"));
             }
-            return hub_path(&declared);
+            return Ok((hub_path(&declared)?, None));
         }
         let name = if is_city {
             let path = self.root.to_string_lossy();
@@ -270,15 +281,16 @@ impl Scope<'_> {
         if is_city && !origin.is_empty() && origin != own {
             return fault("sync.remote is unset");
         }
-        if declared != own || origin != own {
-            self.set_up(&hub, &own, !origin.is_empty())?;
+        if declared == own && origin == own {
+            return Ok((hub, None));
         }
-        Ok(hub)
+        self.set_up(&hub, &own, &origin)?;
+        Ok((hub, Some(own)))
     }
 
-    /// Make the hub, point the store at it and push once, and only then declare
-    /// it, so that a setup cut off anywhere is taken up by the next run.
-    fn set_up(&self, hub: &Path, remote: &str, has_origin: bool) -> Result<(), Fault> {
+    /// Make the hub and point the store at it. It is declared only after a
+    /// push, so that a setup cut off anywhere is taken up by the next run.
+    fn set_up(&self, hub: &Path, remote: &str, origin: &str) -> Result<(), Fault> {
         let path = hub.to_string_lossy();
         self.run(&["git", "init", "-q", "--bare", "-b", "main", &path], &[])?;
         // Dolt cannot push to a repository with no branch.
@@ -297,15 +309,15 @@ impl Scope<'_> {
                 &[],
             )?;
         }
-        if has_origin {
-            self.run(&["bd", "sql", "CALL DOLT_REMOTE('remove', 'origin')"], &[])?;
+        if origin != remote {
+            if !origin.is_empty() {
+                self.run(&["bd", "sql", "CALL DOLT_REMOTE('remove', 'origin')"], &[])?;
+            }
+            // A file URI holds no quote to escape.
+            let add = format!("CALL DOLT_REMOTE('add', 'origin', '{remote}')");
+            self.run(&["bd", "sql", &add], &[])?;
+            self.commit()?;
         }
-        let quoted = remote.replace('\'', "''");
-        let add = format!("CALL DOLT_REMOTE('add', 'origin', '{quoted}')");
-        self.run(&["bd", "sql", &add], &[])?;
-        self.commit()?;
-        self.run(&["bd", "sql", PUSH], &[])?;
-        self.run(&["bd", "config", "set", "sync.remote", remote], &[])?;
         Ok(())
     }
 
@@ -384,6 +396,7 @@ impl Scope<'_> {
             return fault("Dolt names no commit it pushed to the hub");
         };
         let now = Published {
+            name: DOLT_REF.into(),
             commit: head.stdout.trim().to_string(),
             dolt,
         };
@@ -424,17 +437,24 @@ impl Scope<'_> {
         let path = self.record_path()?;
         let before = self.record(&path);
         let mut record = before.clone();
-        let ended = self.commit().and_then(|()| self.hub()).and_then(|hub| {
-            let published = (|| {
+        let ready = self.commit().and_then(|()| self.hub());
+        let ended = ready.and_then(|(hub, declare)| {
+            let pushed = (|| {
                 // Set before every push, so that no push repacks beside it.
                 self.git(&hub, &["config", "receive.autoGc", "false"], &[])?;
                 self.run(&["bd", "sql", PUSH], &[])?;
-                push.then(|| self.publish(&hub, record.published.as_ref()))
-                    .transpose()
+                if let Some(remote) = &declare {
+                    self.run(&["bd", "config", "set", "sync.remote", remote], &[])?;
+                }
+                Ok(())
             })();
             // Also after a failed push, which is what leaves the most behind.
             let kept = self.keep_hub(&hub);
-            published.and_then(|published| kept.map(|()| published))
+            pushed.and(kept)?;
+            // Last, so that nothing slow stands between what the forge accepts
+            // and the record of it.
+            push.then(|| self.publish(&hub, record.published.as_ref()))
+                .transpose()
         });
         match &ended {
             Ok(published) => {
@@ -486,7 +506,7 @@ impl Scope<'_> {
             "-m",
             &body,
         ];
-        self.run(&command, &[])?;
+        self.run_in(self.city, &command, &[])?;
         Ok(())
     }
 

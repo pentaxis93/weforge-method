@@ -382,7 +382,11 @@ has the option, and an Antigravity start with an effort override holds no
 
 Repository weforge, the city's. No convoy.
 
-**Waits on:** Part 1 merged, Part 3 closed, Part 5 merged, Part 6 merged
+Each task carries its own order: a delivery follows its part's merge, the proof
+by a build follows the deliveries of parts 5 and 1 and part 3, and the proof by
+a hand those of parts 5 and 6 and part 3.
+
+**Waits on:** nothing
 
 #### Task 10.1: each part's delivery (the Mayor; the deploy)
 

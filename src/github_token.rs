@@ -144,23 +144,19 @@ fn mark(home: &Path) -> PathBuf {
     home.join("key/sender-required")
 }
 
-/// Whether the mark is there. One that cannot be looked for may be.
-fn marked(home: &Path) -> Result<bool, String> {
+/// An error where the machine of `home`, which declares no sender, has minted
+/// with one: the mark is there, or cannot be looked for and may be.
+pub fn never_had_sender(home: &Path) -> Result<(), String> {
     let mark = mark(home);
     match fs::symlink_metadata(&mark) {
-        Ok(_) => Ok(true),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Ok(_) => Err(format!(
+            "this machine has minted with a sender ({}) and says no longer that it has one; \
+             nothing is minted. To remove the sender, root removes that file",
+            mark.display()
+        )),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(format!("the mark {}: {error}", mark.display())),
     }
-}
-
-/// What is said where the mark is there and the sender is not.
-fn sender_gone(mark: &Path) -> String {
-    format!(
-        "this machine has minted with a sender ({}) and says no longer that it has one; \
-         nothing is minted. To remove the sender, root removes that file",
-        mark.display()
-    )
 }
 
 /// Leave the mark, where it is not there yet.
@@ -517,9 +513,7 @@ pub fn mint(
     send: Result<Option<PathBuf>, String>,
 ) -> Result<Token, String> {
     if matches!(send, Ok(None)) {
-        if marked(home)? {
-            return Err(sender_gone(&mark(home)));
-        }
+        never_had_sender(home)?;
         let (token, _) = Asking::new(home, settings)?.ask(&PERMISSIONS)?;
         write_token(&settings.token_file, &token)?;
         return Ok(token);

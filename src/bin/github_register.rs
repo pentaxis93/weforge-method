@@ -18,7 +18,7 @@ use weforge_method::github_register::{self, Args, Auth, Call, Places, Reply, Wor
 use weforge_method::github_settings::Settings;
 use weforge_method::github_token::{
     CURL_ARGS, HOME_VARIABLE, Token, child_env, curl_config, curl_reply, jwt, mint, minter_home,
-    refuse_named_places, send_dir, withdrawn,
+    never_had_sender, refuse_named_places, send_dir, withdrawn,
 };
 use weforge_method::process;
 
@@ -388,9 +388,14 @@ fn main() -> ExitCode {
         None => PathBuf::from(TOKEN_FILE),
     };
     let places = Places::new(&home, token_file);
-    // A declaration that cannot be read may name a sender, so the sessions are
-    // left no token that may write, however far a run would get.
-    if let Err(error) = send_dir() {
+    // Refused before anything is made at GitHub. A declaration that cannot be
+    // read, or is there no longer, may hide a sender, so the sessions are left
+    // no token that may write.
+    let declared = send_dir().and_then(|send| match send {
+        Some(_) => Ok(()),
+        None => never_had_sender(&home),
+    });
+    if let Err(error) = declared {
         eprintln!(
             "weforge-github-register: {}",
             withdrawn(&places.token_file, error)

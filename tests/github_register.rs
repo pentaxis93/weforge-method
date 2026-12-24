@@ -864,10 +864,11 @@ fn at_terminal(env: &HashMap<String, String>) -> (Option<i32>, String) {
     (status.code(), reader.join().unwrap())
 }
 
-/// A declaration that cannot be read may name a sender, so the sessions are
-/// left no token that may write, and the run fails.
+/// A declaration that cannot be read, or is gone from a machine that has minted
+/// with a sender, may hide one: nothing is made at GitHub, and the sessions are
+/// left no token that may write.
 #[test]
-fn the_program_takes_the_sessions_token_away_where_the_declaration_cannot_be_read() {
+fn the_program_makes_nothing_where_the_sender_s_declaration_is_unreadable_or_gone() {
     let h = Harness::new();
     let root = h.root.path().canonicalize().unwrap();
     let home = root.join("minter");
@@ -878,11 +879,21 @@ fn the_program_takes_the_sessions_token_away_where_the_declaration_cannot_be_rea
     let mut env = h.env();
     env.insert("WEFORGE_GITHUB_HOME".into(), home.display().to_string());
     env.insert("WEFORGE_GITHUB_SEND".into(), declared.display().to_string());
-    let (status, said) = at_terminal(&env);
-    assert_eq!(status, Some(1), "{said}");
-    assert!(said.contains("github-send"), "{said}");
-    assert!(!home.join("run/token").exists(), "{said}");
-    assert!(!said.contains(TOKEN), "{said}");
+    let refused = |why: &str| {
+        let (status, said) = at_terminal(&env);
+        assert_eq!(status, Some(1), "{said}");
+        assert!(said.contains(why), "{said}");
+        assert!(!said.contains("http"), "{said}");
+        assert!(!home.join("run/token").exists(), "{said}");
+        assert!(!said.contains(TOKEN), "{said}");
+    };
+    refused("github-send");
+
+    fs::remove_file(&declared).unwrap();
+    fs::create_dir_all(home.join("key")).unwrap();
+    fs::write(home.join("key/sender-required"), "").unwrap();
+    fs::write(home.join("run/token"), token_lines(TOKEN)).unwrap();
+    refused("root removes that file");
 }
 
 /// The program reads the sender's directory from the file the variable names,

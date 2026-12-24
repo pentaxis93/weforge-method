@@ -114,13 +114,13 @@ timeout = "4m"
 [beads.policies.order_tracking]
 delete_after_close = "6h"
 
-# Wisp GC, off in Gas City by default: every hour the controller deletes the
-# closed order molecules in the city's store that are older than a day, with
-# their steps. It opens the city's store alone and collects only those roots,
-# so no epic, task, comment or build record is in its reach.
+# Wisp GC, the deleting of old closed order molecules, stays off, as in Gas
+# City by default. In 1.5.1 it runs inside the controller's tick, at every start
+# and every reload that changes the configuration as well as on its interval, so
+# every start, wake and mail waits minutes for it in a busy city, and it deletes
+# a few records a day. It comes back, as wisp_gc_interval and wisp_ttl, when it
+# no longer runs in the tick.
 [daemon]
-wisp_gc_interval = "1h"
-wisp_ttl = "24h"
 # The controller's patrol every 60 s, not Gas City's 30 s: each tick reads the
 # stores again. Events still wake it between patrols.
 patrol_interval = "60s"

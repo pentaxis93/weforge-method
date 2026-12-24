@@ -115,8 +115,7 @@ def check_tables(city, max_dispatches, patrol, poll):
     daemon = loaded["Daemon"]
     expect(daemon["PatrolInterval"], patrol, "patrol interval")
     expect(daemon["NudgeDispatcher"], "supervisor", "nudge dispatcher")
-    expect(daemon["WispGCInterval"], "1h", "wisp GC interval")
-    expect(daemon["WispTTL"], "24h", "wisp TTL")
+    expect(daemon["WispGCInterval"], "", "wisp GC interval")
     expect(loaded["Session"]["NudgePollInterval"], poll, "nudge poll interval")
     expect(
         loaded["Beads"]["Policies"]["order_tracking"]["DeleteAfterClose"],

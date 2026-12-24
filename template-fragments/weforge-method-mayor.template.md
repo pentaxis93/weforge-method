@@ -113,8 +113,7 @@ owners and evidence:
 - The brainstorm's session closes its phase bead on the approved spec and
   rewrites the epic's brief from the spec.
 - The Mayor closes the plan's phase bead on the approved plan merged with
-  every part's beads made from it, when the plan has passed the elegance gate
-  and its review.
+  every part's beads made from it, when the plan's review passes.
 - The Mayor closes the build's phase bead when every part that carries the
   slug is closed in every scope.
 

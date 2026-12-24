@@ -558,7 +558,7 @@ fn git(repo: &Path, args: &[&str]) -> String {
             "-c",
             "user.name=double",
             "-c",
-            "user.email=double@example.invalid",
+            "user.email=double@localhost.invalid",
         ])
         .args(args)
         .current_dir(repo)

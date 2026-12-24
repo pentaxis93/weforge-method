@@ -20,7 +20,6 @@ use super::{
     Adapter, ForgeError, Proposal, Result, Review, check_ref, children_env, classify_push, failed,
     field, is_full_sha, may_merge, passwd, read_review_record, review_record,
 };
-use crate::clock::Utc;
 use crate::process::{self, CommandError, Output};
 use crate::radicle_settings;
 
@@ -121,20 +120,6 @@ fn did_of(author: &Value) -> Option<String> {
     })
 }
 
-/// Whether the message of a failed `rad cob show` says that the node does not
-/// hold the patch or its repository.
-fn is_missing(message: &str) -> bool {
-    Regex::new(r"NotFound|not found|No such file")
-        .expect("a regex")
-        .is_match(message)
-}
-
-/// A time in milliseconds since the epoch, as UTC with milliseconds.
-fn millis(at: u64) -> String {
-    let whole = Utc(at / 1000).to_string();
-    format!("{}.{:03}Z", whole.trim_end_matches('Z'), at % 1000)
-}
-
 /// What an entry's edits give: when it was first written, when it last
 /// changed, and its last text. An entry with no edit has its own `fallback`
 /// time and `body`.
@@ -150,67 +135,6 @@ fn edits_of(edits: Option<&Value>, fallback: u64, body: &str) -> (u64, u64, Stri
         time(last),
         last["body"].as_str().unwrap_or(body).to_string(),
     )
-}
-
-/// The file and line a comment on code names: the start of the range it
-/// has in the new text, else in the old.
-fn place(location: &Value) -> (Value, Value) {
-    let line = ["new", "old"]
-        .iter()
-        .find_map(|side| location[*side]["range"]["start"].as_u64());
-    (
-        location["path"].clone(),
-        line.map(Value::from).unwrap_or(Value::Null),
-    )
-}
-
-/// An entry as `comments` reads it from the patch object, before the
-/// identities are told apart.
-struct Written {
-    kind: &'static str,
-    id: String,
-    author: String,
-    at: u64,
-    version: u64,
-    text: String,
-    verdict: Value,
-    path: Value,
-    line: Value,
-}
-
-/// The comments of `discussion` (`{comments, timeline}`): `code` where a
-/// comment has a location, or where `on_code` says they all are.
-fn read_comments(discussion: &Value, on_code: bool, found: &mut Vec<Written>) -> Result<()> {
-    let Some(comments) = discussion.get("comments").and_then(Value::as_object) else {
-        return Ok(());
-    };
-    for (id, comment) in comments {
-        if comment.is_null() {
-            continue;
-        }
-        let author = did_of(field(comment, "author")?)
-            .ok_or_else(|| ForgeError::Failed(format!("comment {id} has no author")))?;
-        let body = comment["body"].as_str().unwrap_or_default();
-        let (at, version, text) = edits_of(comment.get("edits"), 0, body);
-        let location = comment.get("location").filter(|l| !l.is_null());
-        let (path, line) = location.map(place).unwrap_or((Value::Null, Value::Null));
-        found.push(Written {
-            kind: if on_code || location.is_some() {
-                "code"
-            } else {
-                "comment"
-            },
-            id: id.clone(),
-            author,
-            at,
-            version,
-            text,
-            verdict: Value::Null,
-            path,
-            line,
-        });
-    }
-    Ok(())
 }
 
 /// The newest revision in `timeline`'s order that `wanted` takes by its author.
@@ -231,14 +155,6 @@ fn newest_revision<'a>(
         }
     }
     Ok(None)
-}
-
-/// What the owner's reading starts from (`default-branch --owner`).
-struct OwnerFacts {
-    delegates: Vec<String>,
-    threshold: u64,
-    listed: Vec<String>,
-    factory: Result<String>,
 }
 
 pub struct Radicle {
@@ -385,164 +301,6 @@ impl Radicle {
         Ok(json!({"branch": branch, "head": head}))
     }
 
-    /// The default branch, and with it whether the owner can merge there and
-    /// whether their word is read there. A reading that fails is the case
-    /// `unread` in the answer, never a failure of the verb.
-    fn default_branch_owned(&self) -> Result<Value> {
-        let identity = self.identity()?;
-        let branch = Radicle::branch_of(&identity)?;
-        let mut answer = self.canonical_head(&branch)?;
-        let unread = |result: Result<&'static str>| result.unwrap_or("unread");
-        let owner = match self.owner_facts(&identity) {
-            Ok(facts) => json!({
-                "merge": unread(self.owner_merge(&facts, &branch)),
-                "word": unread(self.owner_word(&facts)),
-            }),
-            Err(_) => json!({"merge": "unread", "word": "unread"}),
-        };
-        answer["owner"] = owner;
-        Ok(answer)
-    }
-
-    /// What the owner's reading starts from: the identity's delegates and
-    /// threshold, the owner's listed DIDs, and the running node's identity
-    /// (whose own failure leaves the reading that needs it `unread`).
-    fn owner_facts(&self, identity: &Value) -> Result<OwnerFacts> {
-        let delegates: Vec<String> = match field(identity, "delegates")?.as_array() {
-            Some(list) => list.iter().filter_map(did_of).collect(),
-            None => return failed("'delegates' is not a list"),
-        };
-        let Some(threshold) = field(identity, "threshold")?.as_u64() else {
-            return failed("'threshold' is not a number");
-        };
-        let Some(listed) = self.owner_list("so the owner's reading is unread") else {
-            return failed("the owner's settings could not be read");
-        };
-        Ok(OwnerFacts {
-            delegates,
-            threshold,
-            listed,
-            factory: self.factory_did(),
-        })
-    }
-
-    /// Whether the owner can merge: `ok`, or the case that says why not.
-    fn owner_merge(&self, facts: &OwnerFacts, branch: &str) -> Result<&'static str> {
-        // Distinct DIDs: a repeat in the settings list adds no delegate key.
-        let mut owners: Vec<&String> = Vec::new();
-        for did in &facts.listed {
-            if facts.delegates.contains(did) && !owners.contains(&did) {
-                owners.push(did);
-            }
-        }
-        if owners.is_empty() {
-            return Ok("owner-not-delegate");
-        }
-        if (owners.len() as u64) < facts.threshold {
-            return Ok("threshold");
-        }
-        let factory = facts.factory.clone()?;
-        // A node that is no delegate has no copy that counts.
-        if !facts.delegates.contains(&factory) {
-            return Ok("ok");
-        }
-        let (storage, _) = self.storage()?;
-        let copy = |did: &str| {
-            let nid = did.strip_prefix("did:key:").unwrap_or(did);
-            if !is_plain(nid) {
-                return failed(format!("no node ID: {did}"));
-            }
-            self.stored(
-                &storage,
-                &format!("refs/namespaces/{nid}/refs/heads/{branch}"),
-            )
-        };
-        let Some(ours) = copy(&factory)? else {
-            return Ok("ok");
-        };
-        for owner in owners.into_iter().filter(|did| **did != factory) {
-            let Some(theirs) = copy(owner)? else {
-                continue;
-            };
-            // One line: either copy holds the other.
-            if ours != theirs
-                && !self.on_history(&storage, &ours, &theirs)?
-                && !self.on_history(&storage, &theirs, &ours)?
-            {
-                return Ok("diverged");
-            }
-        }
-        Ok("ok")
-    }
-
-    /// Whether commit `a` lies on commit `b`'s history in the forge's storage.
-    fn on_history(&self, storage: &Path, a: &str, b: &str) -> Result<bool> {
-        let args = [
-            "--git-dir".to_string(),
-            storage.display().to_string(),
-            "merge-base".into(),
-            "--is-ancestor".into(),
-            a.into(),
-            b.into(),
-        ];
-        Ok(self.run("git", &args, &[1])?.status == 0)
-    }
-
-    /// Whether the owner's word is read: `ok`, or the case that says why not.
-    fn owner_word(&self, facts: &OwnerFacts) -> Result<&'static str> {
-        if facts.listed.is_empty() {
-            return Ok("owner-unnamed");
-        }
-        let factory = facts.factory.clone()?;
-        if facts.listed.contains(&factory) {
-            return Ok("owner-is-factory");
-        }
-        let devices: Vec<&String> = facts
-            .listed
-            .iter()
-            .filter(|did| !facts.delegates.contains(did))
-            .collect();
-        if !devices.is_empty() {
-            let followed = self.followed()?;
-            let unfollowed = devices.iter().any(|did| !followed.contains(*did));
-            if unfollowed && !self.seeds_all()? {
-                return Ok("device-not-held");
-            }
-        }
-        if !facts.delegates.contains(&factory) {
-            return Ok("factory-not-delegate");
-        }
-        Ok("ok")
-    }
-
-    /// The DIDs the node follows, from the rows of `rad follow`'s table.
-    fn followed(&self) -> Result<Vec<String>> {
-        let table = self.run_ok("rad", &["follow".into()])?.stdout;
-        Ok(table
-            .lines()
-            .filter_map(|line| {
-                let cells: Vec<&str> = line
-                    .split(|c: char| c.is_whitespace() || c == '│')
-                    .filter(|cell| !cell.is_empty())
-                    .collect();
-                match (cells.first(), cells.last()) {
-                    (Some(did), Some(&"allow")) if did.starts_with("did:key:") => {
-                        Some(did.to_string())
-                    }
-                    _ => None,
-                }
-            })
-            .collect())
-    }
-
-    /// Whether the node seeds the repository with the scope `all`.
-    fn seeds_all(&self) -> Result<bool> {
-        let policy = self
-            .run_ok("rad", &["inspect".into(), "--policy".into()])?
-            .stdout;
-        Ok(policy.contains("scope `all`"))
-    }
-
     fn patch(&self, id: &str) -> Result<Value> {
         if !is_full_sha(id) {
             return failed("a full patch ID is required");
@@ -681,32 +439,22 @@ impl Radicle {
     /// bad file parks no publish. A node identity that cannot be read is an
     /// error: it must not pass for an unreadable settings file.
     fn owned_dids(&self) -> Result<Option<Vec<String>>> {
-        let Some(mut dids) = self.owner_list("so a patch's head is its author's newest revision")
-        else {
-            return Ok(None);
-        };
-        dids.push(self.factory_did()?);
-        Ok(Some(dids))
-    }
-
-    /// The owner's listed DIDs. `None` where the settings cannot be read,
-    /// which is said once on standard error, with what follows from it, and is
-    /// no failure, so that a bad file parks no publish.
-    fn owner_list(&self, consequence: &str) -> Option<Vec<String>> {
-        match radicle_settings::read_owner_dids() {
-            Ok(dids) => Some(dids),
+        let mut dids = match radicle_settings::read_owner_dids() {
+            Ok(dids) => dids,
             Err(error) => {
                 // One line, whatever the parser's message spans.
                 let message = error.to_string();
                 let message = message.split_whitespace().collect::<Vec<_>>().join(" ");
                 if !self.settings_reported.replace(true) {
                     eprintln!(
-                        "weforge-forge: the owner's settings could not be read, {consequence}: {message}"
+                        "weforge-forge: the owner's settings could not be read, so a patch's head is its author's newest revision: {message}"
                     );
                 }
-                None
+                return Ok(None);
             }
-        }
+        };
+        dids.push(self.factory_did()?);
+        Ok(Some(dids))
     }
 
     /// Fetch the head of proposal `id`, a revision of `author`, from the
@@ -791,158 +539,6 @@ impl Radicle {
             .filter_map(|line| line.split_whitespace().next())
             .filter_map(|did| did_of(&Value::String(did.to_string())))
             .collect())
-    }
-
-    /// What is written on a patch, oldest first: each revision's comments, its
-    /// reviews and their comments on code, with whether each is the factory's
-    /// (written by the running node), counts (written by the factory or a
-    /// delegate) and is the owner's (written by a listed device). A closed
-    /// patch reads as an open one.
-    fn comments(&self, id: &str) -> Result<Value> {
-        let patch = self.patch(id)?;
-        let factory = self.factory_did()?;
-        let delegates = self.delegates()?;
-        let owners = self
-            .owner_list("so no entry is the owner's")
-            .unwrap_or_default();
-        let mut found = Vec::new();
-        let revisions = field(&patch, "revisions")?;
-        let Some(revisions) = revisions.as_object() else {
-            return failed("'revisions' is not a map");
-        };
-        for revision in revisions.values().filter(|r| !r.is_null()) {
-            if let Some(discussion) = revision.get("discussion") {
-                read_comments(discussion, false, &mut found)?;
-            }
-            let Some(reviews) = revision.get("reviews").and_then(Value::as_object) else {
-                continue;
-            };
-            for review in reviews.values().filter(|r| !r.is_null()) {
-                let author = did_of(field(review, "author")?)
-                    .ok_or_else(|| ForgeError::Failed("a review has no author".into()))?;
-                let written = review["timestamp"].as_u64().unwrap_or_default();
-                let (_, version, text) = edits_of(review.get("summary"), written, "");
-                found.push(Written {
-                    kind: "review",
-                    id: field(review, "id")?
-                        .as_str()
-                        .unwrap_or_default()
-                        .to_string(),
-                    author,
-                    at: written,
-                    version,
-                    text,
-                    verdict: review["verdict"].clone(),
-                    path: Value::Null,
-                    line: Value::Null,
-                });
-                if let Some(on_code) = review.get("comments") {
-                    read_comments(on_code, true, &mut found)?;
-                }
-            }
-        }
-        // Oldest first; entries of one instant keep the patch's own order.
-        let order: HashMap<&str, usize> = patch["timeline"]
-            .as_array()
-            .map(|timeline| {
-                timeline
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(at, entry)| Some((entry.as_str()?, at)))
-                    .collect()
-            })
-            .unwrap_or_default();
-        found.sort_by_key(|entry| {
-            (
-                entry.at,
-                order.get(entry.id.as_str()).copied().unwrap_or(usize::MAX),
-                entry.id.clone(),
-            )
-        });
-        let entries: Vec<Value> = found
-            .into_iter()
-            .map(|entry| {
-                let is_factory = entry.author == factory;
-                // The factory's own words never start a round, whatever the
-                // owner's list holds.
-                let is_owner = !is_factory && owners.contains(&entry.author);
-                let counts = is_factory || delegates.contains(&entry.author);
-                json!({
-                    "kind": entry.kind,
-                    "id": entry.id,
-                    "author": entry.author,
-                    "at": millis(entry.at),
-                    "version": millis(entry.version),
-                    "text": entry.text,
-                    "verdict": entry.verdict,
-                    "path": entry.path,
-                    "line": entry.line,
-                    "factory": is_factory,
-                    "counts": counts,
-                    "owner": is_owner,
-                })
-            })
-            .collect();
-        Ok(json!({"entries": entries}))
-    }
-
-    /// Write `body_file` as one comment on the patch's newest revision, under
-    /// the factory's identity. A patch the node no longer holds is refused
-    /// `gone`.
-    fn comment(&self, id: &str, body_file: &str) -> Result<Value> {
-        if !is_full_sha(id) {
-            return failed("a full patch ID is required");
-        }
-        let body = fs::read_to_string(body_file)
-            .map_err(|error| ForgeError::Failed(format!("{body_file}: {error}")))?;
-        let body = body.replace("\r\n", "\n").replace('\r', "\n");
-        let break_between = Regex::new(r"\n\s*\n").expect("a regex");
-        let paragraphs: Vec<&str> = break_between
-            .split(body.trim_matches('\n').trim_end())
-            .filter(|part| !part.trim().is_empty())
-            .collect();
-        if paragraphs.is_empty() {
-            return failed("the comment body is empty");
-        }
-        let rid = self.rid()?;
-        let patch = match self.run_ok("rad", &patch_args(&rid, id)) {
-            Ok(output) => serde_json::from_str::<Value>(&output.stdout)
-                .or_else(|error| failed(error.to_string()))?,
-            Err(ForgeError::Failed(message)) if is_missing(&message) => {
-                return Err(ForgeError::Refused("gone".into()));
-            }
-            Err(error) => return Err(error),
-        };
-        let revisions = field(&patch, "revisions")?;
-        let timeline = match field(&patch, "timeline")?.as_array() {
-            Some(timeline) => timeline,
-            None => return failed("'timeline' is not a list"),
-        };
-        let Some(newest) = timeline
-            .iter()
-            .rev()
-            .filter_map(Value::as_str)
-            .find(|entry| revisions.get(entry).is_some_and(|r| !r.is_null()))
-        else {
-            return failed("patch has no revision");
-        };
-        // A message is passed as `--message=<paragraph>`: given apart, one that
-        // begins with a dash is read as an option.
-        let mut write = vec![
-            "patch".to_string(),
-            "comment".into(),
-            newest.to_string(),
-            "-q".into(),
-        ];
-        write.extend(paragraphs.iter().map(|p| format!("--message={p}")));
-        let output = self.run_ok("rad", &write)?;
-        let written = output.stdout.lines().next().unwrap_or_default().trim();
-        if !is_full_sha(written) {
-            return failed(format!(
-                "rad patch comment gave no comment identifier: {written:?}"
-            ));
-        }
-        Ok(json!({"id": written, "announced": self.announce()}))
     }
 
     /// Record the factory's review of the patch at `head`, as the review's
@@ -1441,12 +1037,8 @@ impl Radicle {
 }
 
 impl Adapter for Radicle {
-    fn default_branch(&self, owner: bool) -> Result<Value> {
-        if owner {
-            self.default_branch_owned()
-        } else {
-            self.default_branch()
-        }
+    fn default_branch(&self) -> Result<Value> {
+        self.default_branch()
     }
 
     fn state(&self, id: &str, fetch: bool) -> Result<Value> {
@@ -1486,14 +1078,6 @@ impl Adapter for Radicle {
 
     fn branches(&self) -> Result<Value> {
         self.branches()
-    }
-
-    fn comments(&self, id: &str) -> Result<Value> {
-        self.comments(id)
-    }
-
-    fn comment(&self, id: &str, body_file: &str) -> Result<Value> {
-        self.comment(id, body_file)
     }
 
     fn review(&self, id: &str, review: &Review) -> Result<Value> {

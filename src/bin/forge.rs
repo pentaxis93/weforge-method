@@ -33,11 +33,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Verb {
-    DefaultBranch {
-        /// Also say whether the owner can merge and whether their word is read there.
-        #[arg(long)]
-        owner: bool,
-    },
+    DefaultBranch,
     Propose {
         #[arg(long, required = true)]
         head: String,
@@ -73,16 +69,6 @@ enum Verb {
             default_missing_value = "300s"
         )]
         wait: Option<String>,
-    },
-    /// What is written on a patch, oldest first, with whose each entry is.
-    Comments {
-        id: String,
-    },
-    /// Write one comment on the patch, as written, under the factory's identity.
-    Comment {
-        id: String,
-        #[arg(long, required = true)]
-        body_file: String,
     },
     /// Record the factory's review of the patch at its head, as the review's record.
     Review {
@@ -222,10 +208,8 @@ fn execute(cli: &Cli) -> Result<Value, ForgeError> {
         Verb::PushRef { r#ref, lease } => adapter.push_ref(r#ref, lease.as_deref()),
         Verb::DeleteRef { r#ref, lease } => adapter.delete_ref(r#ref, lease),
         Verb::Branches => adapter.branches(),
-        Verb::DefaultBranch { owner } => adapter.default_branch(*owner),
+        Verb::DefaultBranch => adapter.default_branch(),
         Verb::State { id, fetch, .. } => forge::state_waiting(adapter.as_ref(), id, wait, *fetch),
-        Verb::Comments { id } => adapter.comments(id),
-        Verb::Comment { id, body_file } => adapter.comment(id, body_file),
         Verb::Review {
             id,
             head,

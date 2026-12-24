@@ -1,5 +1,4 @@
-This is `publish` step `open-pr`, which merges the delivered feature, or ends
-the build at its reviewed proposal where its owner merges. Read the
+This is `publish` step `open-pr`, which merges the delivered feature. Read the
 helper root's `weforge.forge.propose.id`, `weforge.publish.tested_commit`,
 `weforge.publish.repository`, `weforge.publish.worktree`,
 `weforge.publish.caller_root`, `weforge.publish.part`, and
@@ -20,13 +19,8 @@ delivery worktree, which holds the exact final tree.
 
 ## Recover before considering a merge
 
-Where the helper root records `gc.build.publish_reason=proposed`, the build has
-already ended at its proposal: leave the helper root's records as they are, run
-no merge, and close this iteration with success. The exec check reads the
-proposal and the city's line itself.
-
-Otherwise read `weforge-forge state <id> --wait`, given at least 360 seconds as
-a command, and `weforge.forge.merge.attempted` on the helper root. Once
+Read `weforge-forge state <id> --wait`, given at least 360 seconds as a
+command, and `weforge.forge.merge.attempted` on the helper root. Once
 recorded, this marker is never cleared or reset. Its presence means a merge may
 already have run, including when no result was recorded.
 
@@ -70,26 +64,18 @@ Run `weforge-forge merge <id> --head <tested commit>` once and inspect its
 exit status:
 
 - On exit 3, read the JSON `refused` reason and record
-  `weforge.forge.merge.refused=<reason>`. Every reason but `operator-merge`,
-  which the next item takes, uses the park handler: `ci-pending`, `ci-failed`,
-  `head-moved` and `blocked` among them. Record the `message` that comes with
-  `blocked` beside it.
+  `weforge.forge.merge.refused=<reason>`. Every reason uses the park handler:
+  `ci-pending`, `ci-failed`, `head-moved`, `blocked` and `operator-merge` among
+  them. Record the `message` that comes with `blocked` beside it.
 - A refusal `outbound-check` says that the project's check refused what was to
   be sent: park, send nothing reworded to find what passes, and say in the
   mail that the Mayor takes it to the project's owner. An error that names the
   sender or the check is the host's to mend.
-- A refusal `operator-merge` says that the city does not let the factory merge.
-  On a Radicle project, the default where the delivery worktree's
-  `.weforge/config.toml` names no forge, it is the one refusal that does not
-  park: the reviewed proposal waits for its owner, and waiting is not a failure.
-  Take [End the build at its proposal](#end-the-build-at-its-proposal). Where
-  that file names `github` the wait is not built yet, since the GitHub adapter
-  has no `reviews` or `comments`, so the refusal takes the park handler as every
-  other does, and keeps `weforge.forge.merge.refused=operator-merge` on the
-  helper root. Its mail's subject says that the proposal of `<slug>` waits for
-  the operator's merge, with the proposal in the body. After the operator's
-  merge, a resume finds the merged proposal through the recovery path above, as
-  for any merge.
+- A refusal `operator-merge` says that the city does not let the factory merge:
+  the build stops at its reviewed proposal. The mail's subject says that the
+  proposal of `<slug>` waits for the operator's merge, with the proposal in the
+  body. After the operator's merge, a resume finds the merged proposal through
+  the recovery path above, as for any merge.
 - On exit 1, any other nonzero exit, invalid output, or a missing
   `merged_commit`, record the error and use the park handler.
   This includes a merge the forge could not confirm.
@@ -98,24 +84,6 @@ exit status:
   longer read. A state error or any unconfirmed result uses the park handler.
   Do not run the merge again to obtain confirmation. Record the result's
   `announced` as `weforge.forge.merge.announced`.
-
-## End the build at its proposal
-
-In one `gc bd update` of the helper workflow root, so that no reader finds half
-of it, record `weforge.forge.merge.refused=operator-merge`,
-`gc.build.publish_status=published`, `gc.build.publish_action=push_pr`,
-`gc.build.publish_reason=proposed`,
-`gc.build.publish_recorded_at=<UTC timestamp>` and
-`gc.build.publish_artifact_path=<publish result artifact path>`, and record the
-same on the iteration. Write the publish result under the workflow artifact
-root, including the proposal, the tested commit, the check evidence and that
-the proposal waits for the operator's merge, for the waiting build pointer.
-
-Then close this iteration with success. Set no step `blocked`, count no park and
-send no mail: the wake reports a waiting proposal once, from the root that
-closes. The exec check passes this end only where the city's `weforge.toml`
-sets no `merge = "factory"`, the proposal reads open at the tested commit with
-`ci` `pass` or `none`, and a review that counts accepts that commit.
 
 ## Every terminal failure parks and notifies once
 
@@ -183,8 +151,7 @@ input convoy here.
 
 Close this iteration with success only after recording the evidence. The exec
 check `assets/scripts/checks/merged.sh` independently reads the helper root and
-requires a recorded proposal and tested commit, and either the proposal merged
-with a nonempty merged commit, whatever head it merged at, or the end at
-`proposed` as above. Its
+requires a recorded proposal and tested commit, and reads the proposal merged
+with a nonempty merged commit, whatever head it merged at. Its
 `max_attempts = 1` makes a failed gate terminal; an agent's claimed success alone
 cannot close the step as passing.

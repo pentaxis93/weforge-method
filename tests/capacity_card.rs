@@ -408,10 +408,7 @@ fn the_card_has_the_spec_s_blocks_in_order() {
         .lines()
         .map(|line| line.split_whitespace().next().unwrap())
         .collect();
-    assert_eq!(
-        stages,
-        ["briefed", "brainstorm", "queued", "plan", "build", "merge"]
-    );
+    assert_eq!(stages, ["briefed", "brainstorm", "queued", "plan", "build"]);
     let burn = text
         .split("Burn      ")
         .nth(1)
@@ -454,7 +451,7 @@ fn an_empty_stage_shows_its_zero() {
     let city = CardCity::new();
     city.city_rows(json!([]));
     let text = successful(city.card(&[]));
-    for stage in ["briefed", "brainstorm", "queued", "plan", "build", "merge"] {
+    for stage in ["briefed", "brainstorm", "queued", "plan", "build"] {
         let row = text
             .lines()
             .find(|line| line.split_whitespace().next() == Some(stage))
@@ -469,7 +466,7 @@ fn the_json_holds_the_same_facts() {
     let data: Value = serde_json::from_str(&successful(city.card(&["--json"]))).unwrap();
     assert_eq!(data["at"], "2026-11-12T12:00:00Z");
     assert_eq!(data["queues"], json!({"briefed":1,"queued":0}));
-    assert_eq!(data["pipeline"].as_array().unwrap().len(), 6);
+    assert_eq!(data["pipeline"].as_array().unwrap().len(), 5);
     let line = &data["pipeline"][0]["lines"][0];
     assert_eq!(line["slug"], "city-capacity");
     assert_eq!(line["priority"], 1);
@@ -1420,32 +1417,6 @@ fn a_meter_within_another_keeps_out_of_the_burn_columns_and_shows_an_old_reading
     assert!(codex.starts_with("  Codex   "), "{codex}");
 }
 
-#[test]
-fn the_json_carries_the_stage_what_waits_and_the_time() {
-    let city = CardCity::new();
-    let mut rows: Value =
-        serde_json::from_str(include_str!("fixtures/capacity/phases.json")).unwrap();
-    rows[1]["status"] = "closed".into();
-    rows[2]["status"] = "in_progress".into();
-    rows[2]["metadata"] = json!({
-        "weforge.wait.proposal":"plan-proposal",
-        "weforge.wait.since":"2026-11-12T10:00:00Z",
-        "weforge.wait.reported":"merged@2026-11-12T11:00:00Z owner-unnamed@2026-11-12T11:00:00Z"
-    });
-    city.city_rows(rows);
-    let data: Value = serde_json::from_str(&successful(city.card(&["--json"]))).unwrap();
-    let stage = &data["pipeline"][5];
-    assert_eq!(stage["stage"], "merge");
-    assert_eq!(
-        stage["lines"][0]["wait"],
-        json!({
-            "what":"plan", "since":"2026-11-12T10:00:00Z", "declined":false,
-            "notes":["merged", "word-unread"]
-        })
-    );
-    assert!(stage["lines"][0]["reason"].is_null());
-}
-
 /// A `credit-ledger` provider, `gemini-api`, with its socket under the test's
 /// directory and the label `Gemini API`, or the `label` given. It adds the
 /// provider to whichever table the city holds and returns the socket, on which
@@ -1856,10 +1827,7 @@ fn the_card_prints_three_stages_and_no_deploy_row() {
         .map(|stage| stage["stage"].as_str().unwrap())
         .collect();
     // The three phases, among the queues before them and the merge after.
-    assert_eq!(
-        stages,
-        ["briefed", "brainstorm", "queued", "plan", "build", "merge"]
-    );
+    assert_eq!(stages, ["briefed", "brainstorm", "queued", "plan", "build"]);
 }
 
 /// The fixture's change with its phases at `statuses`, with or without its

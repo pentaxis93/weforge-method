@@ -1342,10 +1342,7 @@ fn unbuilt<T>(verb: &str) -> Result<T> {
 }
 
 impl Adapter for GitHub {
-    fn default_branch(&self, owner: bool) -> Result<Value> {
-        if owner {
-            return unbuilt("default-branch --owner");
-        }
+    fn default_branch(&self) -> Result<Value> {
         let (branch, head) = self.default_head()?;
         Ok(json!({"branch": branch, "head": head}))
     }
@@ -1565,14 +1562,6 @@ impl Adapter for GitHub {
             .map(|(name, head)| json!({"name": name, "head": head}))
             .collect();
         Ok(json!({"branches": branches}))
-    }
-
-    fn comments(&self, _id: &str) -> Result<Value> {
-        unbuilt("comments")
-    }
-
-    fn comment(&self, _id: &str, _body_file: &str) -> Result<Value> {
-        unbuilt("comment")
     }
 
     fn review(&self, _id: &str, _review: &Review) -> Result<Value> {

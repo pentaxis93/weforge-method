@@ -30,9 +30,6 @@ enum Wake {
         due: bool,
     },
     Sweep,
-    /// Read every waiting proposal on its forge, close what its owner merged
-    /// and mail the Mayor each verdict.
-    Waits,
     /// Run `gc doctor`'s checks that bear on the watch, and the finished-build
     /// wake's cursor, and mail the Mayor for each that fails.
     Doctor,
@@ -76,7 +73,6 @@ fn main() -> ExitCode {
     let (command, due) = match cli.command {
         Wake::Closed { due } => (Command::Closed, due),
         Wake::Sweep => (Command::Sweep, false),
-        Wake::Waits => return ExitCode::from(weforge_method::waits::run(cli.city, &env) as u8),
         Wake::Doctor => (Command::Doctor, false),
         Wake::Lost { json } => return ExitCode::from(run_lost(json, cli.city, &env) as u8),
         Wake::Prompt { command } => {

@@ -10,8 +10,7 @@
 //!    steps;
 //! 2. an item worktree whose task is closed and whose part records a merge;
 //! 3. Gas City's own check of the convoys, and a part that records a merge and
-//!    has no open bead beneath it (steps 2 and 3 leave a part that carries the
-//!    wait's record, `weforge.wait.proposal`, and its tasks' worktrees);
+//!    has no open bead beneath it;
 //! 4. a closed hand's worktree and branch;
 //! 5. any other clean worktree under a worktrees root whose head the default
 //!    branch holds;
@@ -65,7 +64,6 @@ use crate::hand::Stop;
 use crate::litter::{LITTER, only_litter};
 use crate::policy::hands;
 use crate::state;
-use crate::wait;
 use crate::workspace;
 
 /// The process table a sweep reads, `/proc` unless `WEFORGE_CLOSE_PROC` names
@@ -332,9 +330,6 @@ impl Sweep<'_> {
                 self.add_changes(&epics);
             }
             for bead in beads.as_array().into_iter().flatten() {
-                if waits(bead) {
-                    continue;
-                }
                 if let (Some(rig), Some(id), Some(commit)) = (
                     rig.as_deref(),
                     text(bead, "id"),
@@ -821,9 +816,6 @@ impl Sweep<'_> {
                 continue;
             };
             let part = self.store(Some(rig)).show(&parent)?;
-            if waits(&part) {
-                continue;
-            }
             let merged = meta(&part, "weforge.close.merged_commit").is_some()
                 || text(&part, "close_reason")
                     .is_some_and(|reason| reason.starts_with("Merged as "));
@@ -1687,12 +1679,6 @@ fn children(dir: &Path) -> Vec<PathBuf> {
         .collect();
     found.sort();
     found
-}
-
-/// A part that carries the wait's record: it waits for its owner, and the
-/// Mayor removes the record when the part is settled.
-fn waits(part: &Value) -> bool {
-    meta(part, wait::PROPOSAL).is_some()
 }
 
 /// The bead's parent, from its `parent` field or its parent-child dependency.

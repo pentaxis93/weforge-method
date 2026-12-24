@@ -217,11 +217,6 @@ fn assert_wake_cooldown_order(command: &str) -> String {
 }
 
 #[test]
-fn the_waits_order_runs_the_patrol_on_a_five_minute_cooldown() {
-    assert_wake_cooldown_order("waits");
-}
-
-#[test]
 fn the_sweep_order_runs_on_a_five_minute_cooldown() {
     let text = assert_wake_cooldown_order("sweep");
     for phrase in [

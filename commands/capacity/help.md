@@ -61,20 +61,9 @@ The rest reports facts from these sources:
   queued for the city.
 - `Pipeline`: every stage, including its zero, in lifecycle order. City epics
   supply the slugs and stages; parts and tasks across the scopes supply progress.
-  The stages are `briefed`, `brainstorm`, `queued`, `plan`, `build` and
-  `merge`; a feature ends at its merge.
-  Build bars count parts, or tasks when there is one part. A proposal waiting for its owner's merge appears in `merge`
-  when its current phase records the wait, or a part records it with no open
-  task beneath it, and no build of the line runs. A declined part waits there
-  even with a round's task open. The line names `plan` or `part <repository>`
-  and says when the wait began, or `declined`. A line with a build or a round
-  still at work stays in `build`, with a note that a proposal waits.
-  A merged part whose round is unsettled says `merged; a round's work is
-  unsettled`, in `build` while its task is open and in `merge` afterwards.
-  Notes also name a proposal that cannot be watched, an owner's word that
-  cannot be read here, or an answer that could not be written. A `merge`
-  line is never `parked` or `idle`, and contributes nothing to
-  Running. Those reasons continue to explain other build pauses.
+  The stages are `briefed`, `brainstorm`, `queued`, `plan` and `build`; a
+  feature ends at its merge.
+  Build bars count parts, or tasks when there is one part.
 - `Burn`: each meter as the card reads it now, or a missing/no gauge row for a
   provider. A row with no time is the meter now: the card read it itself, its
   gauge's own time is within five minutes of the card's, which is when it is
@@ -169,15 +158,9 @@ warning says to remove it.
   feature with `feature`, `waits` and `unordered`, its parts with no order on
   record.
 - `queues`: `briefed` and `queued` counts.
-- `pipeline`: six objects with `stage` and `lines`. Each line has `slug`,
-  `priority`, `note`, `parts`, `tasks`, `reason`, and `wait`. Counts
-  have `closed` and `total`; a reason has `kind` and `text`. A wait has `what`,
-  `since`, `declined`, and `notes`. `what` names `plan` or `part <repository>`
-  from the part's `member:` label; `since` is the recorded UTC time or `null`
-  if it could not be read; `declined` is a boolean. When several proposals
-  wait on one line, `what` lists their names in sorted order, `since` is the
-  oldest wait and `declined` records whether any was declined. `notes`
-  combines their stable codes, without duplicates, as listed below.
+- `pipeline`: five objects with `stage` and `lines`. Each line has `slug`,
+  `priority`, `note`, `parts`, `tasks` and `reason`. Counts have `closed` and
+  `total`; a reason has `kind` and `text`.
 - `burn`: rows with `label`, `meter`, `state`, `percent`, `left`, `used_up_by`
   (a time) or `unused` (points), `within`, `use`, `resets_at`, `as_of`, and
   `failure`. States are `fresh`, `old`, `missing`, and `no_gauge`: `fresh` is
@@ -204,16 +187,6 @@ warning says to remove it.
   and `nix_build`, true or false.
 
 Absent optional facts are `null`; stages without lines have empty arrays.
-The printed card gives each wait's note codes as words:
-
-| Code | Meaning |
-| --- | --- |
-| `part-waits` | A proposal waits while the line is in `build`. |
-| `merged-unsettled` | A part merged with a round's work unsettled. |
-| `merged` | The merge of a hand's or the Mayor's proposal was reported. |
-| `unwatchable` | The proposal cannot be read or its owner cannot merge. |
-| `word-unread` | The owner is unnamed or is the factory itself. |
-| `unanswered` | An answer could not be written. |
 
 ## Exit status
 

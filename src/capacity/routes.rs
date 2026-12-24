@@ -54,15 +54,13 @@ pub enum Command {
         #[arg(required = true)]
         pairs: Vec<String>,
     },
-    #[command(group(clap::ArgGroup::new("evidence").required(true).args(["merge", "run", "proposal"])))]
+    #[command(group(clap::ArgGroup::new("evidence").required(true).args(["merge", "run"])))]
     Proved {
         task: String,
         #[arg(long)]
         merge: Option<String>,
         #[arg(long)]
         run: Option<String>,
-        #[arg(long)]
-        proposal: Option<String>,
     },
     Failed {
         task: String,
@@ -249,11 +247,8 @@ fn merge_id(text: &str) -> bool {
 /// A pair's standing: its newest passing proof and what differs from it now.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Standing {
-    /// That proof's merge; None for the janitor's city run and for a proof
-    /// at a proposal.
+    /// That proof's merge; None for the janitor's city run.
     pub merge: Option<String>,
-    /// The proposal that proof passed at, whole; None for a merge or a run.
-    pub proposal: Option<String>,
     /// What differs from that proof, in words; empty when the pair is proven.
     pub due: Vec<String>,
     /// Whether that proof recorded its harness.
@@ -325,14 +320,12 @@ pub fn standing(
                 }
             };
             let merge = metadata(proof, "weforge.capacity.proof.merge").filter(|m| merge_id(m));
-            let proposal =
-                metadata(proof, "weforge.capacity.proof.proposal").filter(|p| !p.trim().is_empty());
             let run = janitor
                 && metadata(proof, "weforge.capacity.proof.rig") == Some("city")
                 && listed.split_whitespace().count() == 1
                 && metadata(proof, "weforge.capacity.proof.run")
                     .is_some_and(|s| !s.trim().is_empty());
-            if merge.is_none() && proposal.is_none() && !run {
+            if merge.is_none() && !run {
                 continue;
             }
             let key = (name.to_owned(), model.id.clone());
@@ -360,7 +353,6 @@ pub fn standing(
                     key.clone(),
                     Standing {
                         merge: merge.map(str::to_owned),
-                        proposal: proposal.filter(|_| merge.is_none()).map(str::to_owned),
                         due,
                         recorded: recorded.is_some(),
                     },
@@ -412,11 +404,7 @@ fn describe(verdict: &Usable, standing: Option<&Standing>) -> String {
     let (Some(proof), Usable::Proven | Usable::Due(_)) = (standing, verdict) else {
         return "unproven".into();
     };
-    let since = match (&proof.merge, &proof.proposal) {
-        (Some(merge), _) => merge[..12].to_owned(),
-        (None, Some(proposal)) => format!("proposal {proposal}"),
-        (None, None) => "run".to_owned(),
-    };
+    let since = proof.merge.as_ref().map_or("run", |merge| &merge[..12]);
     if let Usable::Due(due) = verdict {
         format!("smoke test due: {}, since {since}", due.join(", "))
     } else {
@@ -1192,23 +1180,16 @@ fn execute(table: &Table, city: &Path, env: &Env, command: Command) -> Result<bo
     let _lock = writer_lock(&command, &dir)?;
     let mut state = load(&dir)?;
     validate_state(table, &state)?;
-    if let Command::Proved {
-        task,
-        merge,
-        run,
-        proposal,
-    } = &command
-    {
+    if let Command::Proved { task, merge, run } = &command {
         let proof = state
             .proofs
             .get(task)
             .ok_or("proof has no entries in the routes state")?;
         let janitor =
             proof.rig == "city" && proof.pairs.len() == 1 && proof.pairs.contains_key("janitor");
-        if janitor != run.is_some() || (merge.is_none() && run.is_none() && proposal.is_none()) {
+        if janitor != run.is_some() || (merge.is_none() && run.is_none()) {
             return Err(
-                "only the janitor's city proof ends on --run; other proofs require --merge or --proposal"
-                    .into(),
+                "only the janitor's city proof ends on --run; other proofs require --merge".into(),
             );
         }
     }
@@ -1309,16 +1290,9 @@ fn execute(table: &Table, city: &Path, env: &Env, command: Command) -> Result<bo
                 return Ok(true);
             }
         }
-        Command::Proved {
-            task,
-            merge,
-            run,
-            proposal,
-        } => {
+        Command::Proved { task, merge, run } => {
             let evidence = if let Some(merge) = merge {
                 ("merge", merge)
-            } else if let Some(proposal) = proposal {
-                ("proposal", proposal)
             } else {
                 ("run", run.expect("validated run"))
             };
@@ -1498,12 +1472,7 @@ fn open_proof(
 /// The refusals that need no store: what `proved` and `failed` are given.
 fn finish_arguments(command: &Command) -> Result<(), String> {
     match command {
-        Command::Proved {
-            merge,
-            run,
-            proposal,
-            task,
-        } => {
+        Command::Proved { merge, run, task } => {
             nonempty(task, "task")?;
             if let Some(merge) = merge
                 && !merge_id(merge)
@@ -1512,9 +1481,6 @@ fn finish_arguments(command: &Command) -> Result<(), String> {
             }
             if let Some(run) = run {
                 nonempty(run, "run")?;
-            }
-            if let Some(proposal) = proposal {
-                nonempty(proposal, "proposal")?;
             }
         }
         Command::Failed { task, reason } => {
@@ -1750,23 +1716,16 @@ fn execute_kinds(table: &Table, city: &Path, env: &Env, command: Command) -> Res
             "route: dropped {dropped} routes entries that name groups; the first write leaves them out"
         );
     }
-    if let Command::Proved {
-        task,
-        run,
-        merge,
-        proposal,
-    } = &command
-    {
+    if let Command::Proved { task, run, merge } = &command {
         let proof = state
             .proofs
             .get(task)
             .ok_or("proof has no entries in the routes state")?;
         let janitor =
             proof.rig == "city" && proof.pairs.len() == 1 && proof.pairs.contains_key("upkeep");
-        if janitor != run.is_some() || (merge.is_none() && run.is_none() && proposal.is_none()) {
+        if janitor != run.is_some() || (merge.is_none() && run.is_none()) {
             return Err(
-                "only upkeep's city proof ends on --run; other proofs require --merge or --proposal"
-                    .into(),
+                "only upkeep's city proof ends on --run; other proofs require --merge".into(),
             );
         }
     }
@@ -1814,16 +1773,9 @@ fn execute_kinds(table: &Table, city: &Path, env: &Env, command: Command) -> Res
                 return Ok(true);
             }
         }
-        Command::Proved {
-            task,
-            merge,
-            run,
-            proposal,
-        } => {
+        Command::Proved { task, merge, run } => {
             let evidence = if let Some(merge) = merge {
                 ("merge", merge)
-            } else if let Some(proposal) = proposal {
-                ("proposal", proposal)
             } else {
                 ("run", run.expect("validated run"))
             };

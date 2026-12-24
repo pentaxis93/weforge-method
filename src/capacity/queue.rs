@@ -15,7 +15,7 @@ use serde_json::Value;
 
 use super::pipeline::{change_slug, edges, has_label, labels, member, parent, text};
 use crate::clock::Utc;
-use crate::wait::{self, Record};
+use crate::wait;
 
 /// A piece of work that can start.
 #[derive(Serialize)]
@@ -139,8 +139,7 @@ impl<'a> Rows<'a> {
                 waits.insert(at.to_string());
             }
         }
-        let record = Record::parse(bead).0;
-        if record.waits() && record.merged.is_none() {
+        if wait::waits_on(bead).is_some() {
             waits.insert("an answer".into());
         }
         waits

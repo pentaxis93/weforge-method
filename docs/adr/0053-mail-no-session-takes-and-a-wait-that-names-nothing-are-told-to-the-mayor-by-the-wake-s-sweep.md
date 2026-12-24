@@ -74,8 +74,8 @@ alone cannot tell a slow session from a gone one.
   than the quiet limit. A wait is named only where a reader that exists
   watches it. For any of the three, that is an open bead that blocks it, or a
   workflow's own bead. For a deferred bead it is otherwise its defer date
-  alone, at which bd returns it. For another it is the wait's record of a
-  proposal; an escalation in the city's scope, which the watchdog attends; or,
+  alone, at which bd returns it. For another it is the record
+  of a hand's wait; an escalation in the city's scope, which the watchdog attends; or,
   on a blocked bead, a due date, which the dated case reads. The values are
   read, not the presence of a key. Phase beads and epics in progress are left
   out, since their parts hold their state, and so are Gas City's own types of

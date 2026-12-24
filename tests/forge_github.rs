@@ -942,25 +942,6 @@ fn a_lease_on_a_branch_is_refused() {
     assert_eq!(f.error(&["push-ref", "main"]), "invalid ref: main");
 }
 
-#[test]
-fn an_unbuilt_verb_says_so() {
-    for (args, verb) in [
-        (vec!["comments", "5"], "comments"),
-        (
-            vec!["comment", "5", "--body-file", "/nonexistent"],
-            "comment",
-        ),
-        (vec!["default-branch", "--owner"], "default-branch --owner"),
-    ] {
-        let mut f = Forge::new();
-        assert_eq!(
-            f.error(&args),
-            format!("{verb} is not built yet for GitHub")
-        );
-        assert!(f.argv("gh").is_empty());
-    }
-}
-
 // `state`, against a real repository standing in for GitHub: every call that
 // reaches GitHub is made on it, and `gh`'s answers are the captures.
 

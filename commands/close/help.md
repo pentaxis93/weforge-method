@@ -151,21 +151,6 @@ merged over a check, closes the build as the factory's merge does. The command
 refuses, with exit 2 and nothing changed, when a record is missing or the
 proposal is not merged.
 
-A build whose publish ended at `proposed` (the helper root records
-`gc.build.publish_reason=proposed`) is not refused while its proposal is open;
-it waits for its owner. Before it reads the forge, and never under `--discard`,
-the close writes the wait's record on the part (`weforge.wait.*`: the proposal,
-the repository, the time, the build and the tested commit among the heads),
-each key only where the part holds none, so that a record a hand wrote first
-keeps its time and its heads. An open proposal then ends the command with
-`waits: part <part>: proposal <id>`, exit 0, and nothing removed: the record is
-all a build that waits leaves. Run again, it writes nothing more and says the
-same. A part already closed that holds no record gets none: its wait has ended,
-and a build's root closing late does not start it again. A merged proposal goes
-on to the steps below, and the record stays for the patrol. A forge that cannot be read fails the command as it always has, with
-the record left standing. A build that did not record `proposed` writes no
-record, and an open proposal there is refused as above.
-
 Then, in order, each step skipping what is already gone and a failed step
 printed while the later steps still run:
 
@@ -179,18 +164,16 @@ printed while the later steps still run:
    target is the forge's head instead, and a checkout past it is left with `it
    has commits past <12 hex>`.
 2. At a merge, prove the work and record the merge, before anything is
-   removed; a failure here removes nothing. The factory's heads are the part's
-   `weforge.wait.heads`, else the tested commit alone, and the newest is the
-   last. A commit is proven when the merged head holds it (is that commit or descends
-   from it) or the default branch's head does. Where neither the tested commit
-   nor the newest head is proven, the owner replaced the history: the close
-   writes the ref `refs/weforge/replaced/<part>` at the newest head, records it
+   removed; a failure here removes nothing. The tested commit is proven when the
+   merged head holds it (is that commit or descends from it) or the default
+   branch's head does. Where it is not, the owner replaced the history: the close
+   writes the ref `refs/weforge/replaced/<part>` at the tested commit, records it
    as `weforge.close.replaced` on the part, and prints `kept: ref
    refs/weforge/replaced/<part>`. The ref is the Mayor's to delete once the
    work in it is settled; no close or sweep deletes it. The close then records
    the merge on the part: `weforge.close.merged_commit`, `weforge.close.merged_at`,
    `weforge.close.merged_head` and `weforge.close.as_tested`, which is `pushed`
-   where the merged head is none of the heads, otherwise `moved` where the
+   where the merged head is not the tested commit, otherwise `moved` where the
    merge's tree is not the merged head's, `yes` where it is, and `unread` where
    the default branch does not hold the merged commit. The merge's tree is read
    from the oldest commit on the default branch's first-parent line that holds
@@ -215,11 +198,8 @@ printed while the later steps still run:
    it is inside the checkout, remove the untracked files under it and nothing
    tracked, printing each as a `report`.
 6. Close the convoy when it is open. Then close the part with the reason
-   `Merged as <commit>` when none of its tasks is open and the merged head
-   holds the newest head or none of the heads (the ref keeps that work). Where
-   a task is open, or the merged head holds an earlier head and not the newest
-   (a round's work the merge does not hold), the part is left open with the
-   merge recorded, and the close prints `recorded: part <part>
+   `Merged as <commit>` when none of its tasks is open. Where a task is open the
+   part is left open with the merge recorded, and the close prints `recorded: part <part>
    weforge.close.merged_commit`.
 
 A worktree or working directory that an open session works in, or that an open
@@ -264,14 +244,10 @@ what an earlier step handled:
 2. An item worktree whose task is closed and whose part records a merge
    (`weforge.close.merged_commit`, or a close reason `Merged as <commit>`),
    where the build is no longer in the store, with the refs under
-   `refs/weforge/parked/<task>/`. A part that carries the wait's record
-   (`weforge.wait.proposal`) is not taken for a merged one: its tasks'
-   worktrees stay.
+   `refs/weforge/parked/<task>/`.
 3. `gc convoy --rig <rig> check`, which closes the convoys whose children are
    all closed, and each open part that records a merge and has no open bead
-   beneath it. A part that carries the wait's record is not closed, whatever
-   else it records; it is the Mayor's, and closes once the Mayor has removed
-   the record.
+   beneath it.
 4. A hand's worktree, `weforge-method.<slug>`, whose session is closed, whose
    branch's tip is on the default branch and which holds that tip and no change
    to a tracked file or untracked file but a session's litter, with the branch.

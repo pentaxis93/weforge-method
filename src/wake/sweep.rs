@@ -574,8 +574,7 @@ impl OfHand<'_> {
 /// Each hand that is quiet, has no running session or can be woken, and each
 /// whose charge cannot be read, as a fault of the charging. A hand is found by
 /// the beads assigned to its alias, and judged on each by the record there. A
-/// bead whose wait's record names a proposal or whom its hand waits on is no
-/// hand's bead.
+/// bead that says whom its hand waits on is no hand's bead.
 fn hands(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), String> {
     let (rigs, sessions, beads) = (reads.rigs()?, reads.sessions()?, reads.beads()?);
     let now = reads.now;
@@ -597,11 +596,10 @@ fn hands(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), 
         let session = hand_session(sessions, alias);
         let listed = session.and_then(|session| text(session, "alias"));
         holding.extend(listed);
-        let wait = wait::Record::parse(bead).0;
-        if wait.waits() {
+        if let Some(on) = wait::waits_on(bead) {
             // Nobody else notices a hand that waits on its owner with no
             // session, as one may after the city starts.
-            if wait.on == Some(wait::On::Owner) && session.is_none() {
+            if on == wait::On::Owner && session.is_none() {
                 out.tell(
                     format!("hand:owner:{alias}"),
                     format!("wake: hand {alias} waits on its owner with no session"),
@@ -672,7 +670,7 @@ fn hands(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), 
                         .all
                         .iter()
                         .filter(|held| text(held, "assignee") == Some(alias))
-                        .filter(|held| !wait::Record::parse(held).0.waits())
+                        .filter(|held| wait::waits_on(held).is_none())
                         .filter(|held| {
                             !queue::named(held).is_empty() || text(held, "due_at").is_some()
                         })

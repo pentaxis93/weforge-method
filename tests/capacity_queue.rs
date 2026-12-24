@@ -150,7 +150,7 @@ fn a_piece_waits_for_an_edge_a_date_an_answer_and_a_status() {
             "blocked",
         ),
         (
-            json!({"metadata": {FOR: "none", "weforge.wait.proposal": "p"}}),
+            json!({"metadata": {FOR: "none", "weforge.wait.on": "owner"}}),
             "an answer",
         ),
         (waits("a-9"), "an order that cannot be read"),

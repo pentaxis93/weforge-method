@@ -9,12 +9,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
-use weforge_method::forge::owners;
 use weforge_method::radicle_settings::owner_dids;
 
 const OWNER: &str = "did:key:z6Mkj8Xj5E73628Jhxv2JgTkhWqPod7LNqZsiw9JP5kC6JBD";
 const OTHER: &str = "did:key:z6MkpTHR8VNsBxYAAWHut2Geadd9jSwuBV8xRoAnwWsdvktH";
-const FACTORY: &str = "did:key:z6MksFqXN3Yhqk8pTJdUGLwATkRfQvwZXPqR2qMEhbS9wzpT";
 
 /// A root standing for `/` and a home the passwd entry names, both the test's own.
 struct Place {
@@ -135,21 +133,4 @@ fn an_unknown_key_is_an_error() {
     );
     let error = place.read(None).expect_err("an unknown key is refused");
     assert!(error.contains("owner_did"), "the key is named: {error}");
-}
-
-#[test]
-fn a_list_that_holds_the_factory_s_identity_is_named() {
-    let held = owners(&[OWNER.into(), FACTORY.into()], FACTORY);
-    assert!(held.holds_factory);
-    assert_eq!(held.factory, FACTORY);
-    assert_eq!(
-        held.owner_dids,
-        vec![OWNER.to_string(), FACTORY.to_string()]
-    );
-
-    let apart = owners(&[OWNER.into(), OTHER.into()], FACTORY);
-    assert!(!apart.holds_factory);
-
-    let empty = owners(&[], FACTORY);
-    assert!(!empty.holds_factory);
 }

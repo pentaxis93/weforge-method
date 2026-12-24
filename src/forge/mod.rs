@@ -171,26 +171,6 @@ pub(crate) fn passwd() -> Option<(String, String)> {
     }
 }
 
-/// The owner's identities and the factory's, and whether the list holds the factory's.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Owners {
-    pub owner_dids: Vec<String>,
-    pub factory: String,
-    pub holds_factory: bool,
-}
-
-/// The owner's list with the factory's identity, and whether the list holds
-/// it. A list that does is refused by the settings' check, and the patrol does
-/// not read the comments where it is found, since the factory's entries could
-/// not be told from the owner's.
-pub fn owners(owner_dids: &[String], factory: &str) -> Owners {
-    Owners {
-        owner_dids: owner_dids.to_vec(),
-        factory: factory.to_string(),
-        holds_factory: owner_dids.iter().any(|did| did == factory),
-    }
-}
-
 /// A new proposal, or with `id` the update of one.
 pub struct Proposal<'a> {
     pub head: &'a str,
@@ -212,7 +192,7 @@ pub struct Review<'a> {
 
 /// The contract's verbs, as one forge serves them.
 pub trait Adapter {
-    fn default_branch(&self, owner: bool) -> Result<Value>;
+    fn default_branch(&self) -> Result<Value>;
     fn state(&self, id: &str, fetch: bool) -> Result<Value>;
     fn propose(&self, proposal: &Proposal) -> Result<Value>;
     fn merge(&self, id: &str, head: Option<&str>) -> Result<Value>;
@@ -220,8 +200,6 @@ pub trait Adapter {
     fn push_ref(&self, r: &str, lease: Option<&str>) -> Result<Value>;
     fn delete_ref(&self, r: &str, lease: &str) -> Result<Value>;
     fn branches(&self) -> Result<Value>;
-    fn comments(&self, id: &str) -> Result<Value>;
-    fn comment(&self, id: &str, body_file: &str) -> Result<Value>;
     fn review(&self, id: &str, review: &Review) -> Result<Value>;
     fn reviews(&self, id: &str) -> Result<Value>;
 }

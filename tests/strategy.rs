@@ -1981,11 +1981,10 @@ fn the_pipeline_is_the_card_s() {
             Stage::Brainstorm,
             Stage::Queued,
             Stage::Plan,
-            Stage::Build,
-            Stage::Merge
+            Stage::Build
         ]
         .map(|stage| stage.name()),
-        ["briefed", "brainstorm", "queued", "plan", "build", "merge"]
+        ["briefed", "brainstorm", "queued", "plan", "build"]
     );
     let listing = t.listing(&[]);
     let key = hook_rows(&listing, "position")[0]["key"]

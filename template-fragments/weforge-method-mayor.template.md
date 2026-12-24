@@ -553,8 +553,8 @@ gives it one. If the hand is lost, close or return the batch's bead.
   left so stays as it is, and nothing returns to it. A wait is named by an open
   bead that blocks it, or by an unmet entry of `weforge.wait.for`. A deferred
   bead's wait is otherwise named by its defer date alone; another's by the
-  wait's record of a proposal or of a hand's wait or, in the city's scope, as an
-  escalation, and a blocked one's by a due date too. `gc --city <city> weforge-method lost
+  record of a hand's wait or, in the city's scope, as an escalation, and a
+  blocked one's by a due date too. `gc --city <city> weforge-method lost
   --help` gives the commands. Name each wait in one of these forms, or end it:
   assign an `unheld` bead to whoever holds it, return any of them to open, or
   close it.
@@ -668,10 +668,7 @@ sling alone is that pair's proving run, whose proof entries are the rig's
 assignment while the proof is open. Open it with `gc weforge-method route
 prove`, which creates its `route-proof` task with the pins and each harness
 and installs the pairs' temporary route entries. The part's merge with no hand
-ends it through `route proved <task> --merge <commit>`. Where the proof passes
-at `proposed`, before any owner merges, its reviewed proposal ends it through
-`route proved <task> --proposal <id>`: do not hold the proof open for a merge
-that is the owner's to make, since it keeps its rig closed to other slings. One run proves a
+ends it through `route proved <task> --merge <commit>`. One run proves a
 pair of each kind it exercises: a build proves its implementing and reviewing
 pairs together. While a proof is open nothing else is slung in its rig; work
 in other rigs on proven pairs goes on, and builds already running continue.

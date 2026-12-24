@@ -238,32 +238,7 @@ impl Fixture {
         );
     }
 
-    /// The build root and the helper root of a build whose publish ended at
-    /// `proposed`, as `bd show` prints them.
-    fn read_proposed(&mut self) {
-        self.show(ROOT, json!({"weforge.publish.helper_root": HELPER}));
-        self.show(
-            HELPER,
-            json!({
-                "gc.build.publish_reason": "proposed",
-                "weforge.forge.propose.id": PROPOSAL,
-                "weforge.publish.tested_commit": self.tested,
-                "weforge.publish.repository": self.repo.display().to_string(),
-                "weforge.publish.worktree": self.delivery.display().to_string(),
-                "weforge.publish.branch": BRANCH,
-                "weforge.publish.part": PART,
-                "weforge.publish.convoy": CONVOY,
-                "weforge.publish.artifact_root": self.artifact_root.display().to_string(),
-            }),
-        );
-    }
-
-    /// The part as `bd show` prints it for the record read: open, holding `metadata`.
-    fn show_part_holding(&mut self, metadata: Value) {
-        self.show(PART, metadata);
-    }
-
-    /// The arguments of the write of the wait's record on the part.
+    /// The arguments of the write of the merge's record on the part.
     fn record_args(set: &[(&str, String)]) -> Vec<String> {
         let mut args: Vec<String> = ["bd", "--rig", RIG, "update", PART]
             .iter()
@@ -276,7 +251,7 @@ impl Fixture {
         args
     }
 
-    /// The write of the wait's record, answered done.
+    /// The write of the merge's record, answered done.
     fn expect_record(&mut self, set: &[(&str, String)]) {
         let args = Fixture::record_args(set);
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -287,27 +262,6 @@ impl Fixture {
         let args = Fixture::record_args(set);
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
         self.gc_call(&args)
-    }
-
-    /// Every key the record of a build that proposed is first written with, in
-    /// the order Decision 5 lists them.
-    fn full_record(&self) -> Vec<(&'static str, String)> {
-        vec![
-            ("weforge.wait.proposal", PROPOSAL.to_string()),
-            ("weforge.wait.repository", self.repo.display().to_string()),
-            ("weforge.wait.since", NOW.to_string()),
-            ("weforge.wait.build", ROOT.to_string()),
-            ("weforge.wait.heads", self.tested.clone()),
-        ]
-    }
-
-    /// The calls up to the read of the proposal of a build that proposed.
-    fn proposed_calls(&self) -> Vec<(String, Vec<String>)> {
-        vec![
-            self.gc_call(&["bd", "--rig", RIG, "show", ROOT, "--json"]),
-            self.gc_call(&["bd", "--rig", RIG, "show", HELPER, "--json"]),
-            self.gc_call(&["bd", "--rig", RIG, "show", PART, "--json"]),
-        ]
     }
 
     /// The proposal's state, `status` and the merge commit when merged, as the
@@ -1294,155 +1248,6 @@ fn a_checkout_with_a_tracked_change_is_left() {
     );
 }
 
-fn waits_line() -> String {
-    format!("waits: part {PART}: proposal {PROPOSAL}")
-}
-
-#[test]
-fn an_open_proposed_build_writes_the_record_and_removes_nothing() {
-    let mut f = Fixture::merged();
-    f.env.insert("WEFORGE_NOW".into(), NOW.into());
-    f.read_proposed();
-    f.show_part_holding(json!({}));
-    let record = f.full_record();
-    f.expect_record(&record);
-    f.state("open");
-
-    let output = f.run(&["build", ROOT, "--rig", RIG]);
-
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert_eq!(stdout(&output), [waits_line()]);
-    // The record is written from the helper's values before the forge is read,
-    // and nothing else is asked: no convoy, no member, no default branch.
-    let mut expected = f.proposed_calls();
-    expected.push(f.record_call(&record));
-    expected.push(f.forge_call(&["state", PROPOSAL, "--fetch"]));
-    assert_eq!(f.calls(), expected);
-    for path in [&f.delivery, &f.items[0], &f.items[1], &f.artifact_root] {
-        assert!(path.exists(), "{} is gone", path.display());
-    }
-    assert_eq!(f.branches(), ["main", BRANCH]);
-    assert_ne!(
-        git(&f.repo, &["for-each-ref", "refs/weforge/parked"]),
-        "",
-        "the parked ref was removed"
-    );
-    assert_eq!(git(&f.repo, &["rev-parse", "HEAD"]), f.first);
-}
-
-#[test]
-fn run_again_it_writes_nothing_and_says_the_same() {
-    let mut f = Fixture::merged();
-    f.env
-        .insert("WEFORGE_NOW".into(), "2026-11-20T09:00:00Z".into());
-    f.read_proposed();
-    // The record the first run wrote, with its own `since`.
-    f.show_part_holding(json!({
-        "weforge.wait.proposal": PROPOSAL,
-        "weforge.wait.repository": f.repo.display().to_string(),
-        "weforge.wait.since": NOW,
-        "weforge.wait.build": ROOT,
-        "weforge.wait.heads": f.tested,
-    }));
-    f.state("open");
-
-    let output = f.run(&["build", ROOT, "--rig", RIG]);
-
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert_eq!(stdout(&output), [waits_line()]);
-    let mut expected = f.proposed_calls();
-    expected.push(f.forge_call(&["state", PROPOSAL, "--fetch"]));
-    assert_eq!(f.calls(), expected);
-}
-
-#[test]
-fn a_part_closed_with_no_record_takes_none_again() {
-    let mut f = Fixture::merged();
-    f.env.insert("WEFORGE_NOW".into(), NOW.into());
-    f.read_proposed();
-    // The wait has ended: the part is closed and its record removed. A build's
-    // root closing late must not write the record back.
-    f.show_part("closed");
-    f.state("open");
-
-    let output = f.run(&["build", ROOT, "--rig", RIG]);
-
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    let mut expected = f.proposed_calls();
-    expected.push(f.forge_call(&["state", PROPOSAL, "--fetch"]));
-    assert_eq!(f.calls(), expected);
-}
-
-#[test]
-fn a_proposal_merged_before_the_close_keeps_its_record_and_closes() {
-    let mut f = Fixture::merged();
-    f.env.insert("WEFORGE_NOW".into(), NOW.into());
-    f.read_proposed();
-    f.show_part_holding(json!({}));
-    let record = f.full_record();
-    f.expect_record(&record);
-    f.state("merged");
-    f.default_branch();
-    f.convoy("open");
-    f.nobody_works();
-    let merge = f.merge_record();
-    f.expect_record(&merge);
-    f.gc(&["convoy", "--rig", RIG, "close", CONVOY], "", 0);
-    f.list_part(&["closed", "closed"]);
-    let reason = format!("Merged as {}", f.merged);
-    f.gc(
-        &["bd", "--rig", RIG, "close", PART, "--reason", &reason],
-        "",
-        0,
-    );
-
-    let output = f.run(&["build", ROOT, "--rig", RIG]);
-
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    let lines = stdout(&output);
-    assert!(
-        !lines.iter().any(|line| line.starts_with("waits:")),
-        "{lines:#?}"
-    );
-    line_at(&lines, &format!("closed: part {PART}"));
-    // The close is today's, with the record written first and never removed.
-    // The part is read once, for the record and for the close.
-    let mut expected = f.whole_calls();
-    expected.remove(4);
-    expected.splice(
-        2..2,
-        [
-            f.gc_call(&["bd", "--rig", RIG, "show", PART, "--json"]),
-            f.record_call(&record),
-        ],
-    );
-    assert_eq!(f.calls(), expected);
-    assert!(!f.delivery.exists());
-}
-
-#[test]
-fn an_unreadable_forge_still_leaves_the_record() {
-    let mut f = Fixture::merged();
-    f.env.insert("WEFORGE_NOW".into(), NOW.into());
-    f.read_proposed();
-    f.show_part_holding(json!({}));
-    let record = f.full_record();
-    f.expect_record(&record);
-    f.forge(&["state", PROPOSAL, "--fetch"], "", 1);
-
-    let output = f.run(&["build", ROOT, "--rig", RIG]);
-
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert_eq!(stdout(&output), Vec::<String>::new());
-    let mut expected = f.proposed_calls();
-    expected.push(f.record_call(&record));
-    expected.push(f.forge_call(&["state", PROPOSAL, "--fetch"]));
-    assert_eq!(f.calls(), expected);
-    for path in [&f.delivery, &f.items[0], &f.items[1], &f.artifact_root] {
-        assert!(path.exists(), "{} is gone", path.display());
-    }
-}
-
 #[test]
 fn an_open_proposal_not_proposed_is_refused_as_today() {
     let mut f = Fixture::merged();
@@ -1476,83 +1281,13 @@ fn an_open_proposal_not_proposed_is_refused_as_today() {
 }
 
 #[test]
-fn a_part_with_a_record_keeps_its_other_keys() {
-    let mut f = Fixture::merged();
-    f.env.insert("WEFORGE_NOW".into(), NOW.into());
-    f.read_proposed();
-    // A hand recorded the wait first: its proposal, repository, time and head.
-    let earlier = "1111111111111111111111111111111111111111";
-    f.show_part_holding(json!({
-        "weforge.wait.proposal": PROPOSAL,
-        "weforge.wait.repository": f.repo.display().to_string(),
-        "weforge.wait.since": "2026-11-19T01:00:00Z",
-        "weforge.wait.heads": earlier,
-    }));
-    // Only what is missing is written: the build, and the tested commit added
-    // to the heads the hand held.
-    let missing = vec![
-        ("weforge.wait.build", ROOT.to_string()),
-        ("weforge.wait.heads", format!("{earlier} {}", f.tested)),
-    ];
-    f.expect_record(&missing);
-    f.state("open");
-
-    let output = f.run(&["build", ROOT, "--rig", RIG]);
-
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert_eq!(stdout(&output), [waits_line()]);
-    let mut expected = f.proposed_calls();
-    expected.push(f.record_call(&missing));
-    expected.push(f.forge_call(&["state", PROPOSAL, "--fetch"]));
-    assert_eq!(f.calls(), expected);
-}
-
-#[test]
-fn a_discard_writes_no_record() {
-    let mut f = Fixture::merged();
-    f.env.insert("WEFORGE_NOW".into(), NOW.into());
-    f.read_proposed();
-    f.state_discarded("open");
-    f.forge(
-        &["delete", PROPOSAL],
-        &json!({"deleted": true}).to_string(),
-        0,
-    );
-    f.default_branch();
-    f.convoy("open");
-    f.gc(&["convoy", "--rig", RIG, "close", CONVOY], "", 0);
-
-    let output = f.run(&["build", ROOT, "--rig", RIG, "--discard"]);
-
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    let lines = stdout(&output);
-    line_at(&lines, &format!("removed: proposal {PROPOSAL}"));
-    assert!(
-        !lines.iter().any(|line| line.starts_with("waits:")),
-        "{lines:#?}"
-    );
-    // The part is neither read nor written: the withdrawal follows the helper
-    // at once, as it does for a build that recorded no reason.
-    let calls = f.calls();
-    assert_eq!(calls[2], f.forge_call(&["state", PROPOSAL]));
-    assert_eq!(calls[3], f.forge_call(&["delete", PROPOSAL]));
-    assert!(
-        !calls
-            .iter()
-            .any(|(tool, args)| tool == "gc" && args.contains(&"update".to_string())),
-        "{calls:#?}"
-    );
-}
-
-#[test]
 fn a_merge_at_an_owner_commit_records_pushed() {
     let mut f = Fixture::merged();
     f.env.insert("WEFORGE_NOW".into(), NOW.into());
     let (owner, merge) = f.owner_pushed();
     f.read_records();
     // The forge says the proposal merged at the owner's commit, which holds the
-    // tested commit and is none of the factory's heads (the part records none,
-    // so the tested commit alone is the head), and checks that do not matter.
+    // tested commit, and checks that do not matter.
     let state = json!({
         "status": "merged",
         "head": owner,
@@ -1563,7 +1298,7 @@ fn a_merge_at_an_owner_commit_records_pushed() {
     f.forge(&["state", PROPOSAL, "--fetch"], &state, 0);
     let head = json!({"branch": "main", "head": merge}).to_string();
     f.forge(&["default-branch"], &head, 0);
-    // The part is read once, for its heads and its status.
+    // The part is read once, for its record and its status.
     f.show_part("open");
     f.convoy("open");
     f.nobody_works();
@@ -1859,8 +1594,8 @@ fn the_checkout_is_levelled_with_the_merged_commit_as_today() {
 #[test]
 fn replaced_history_is_kept_by_a_ref_before_anything_is_removed() {
     let mut f = Fixture::merged();
-    // The owner replaced the history: the merged head holds none of the
-    // heads, and the default branch lacks the tested commit.
+    // The owner replaced the history: neither the merged head nor the default
+    // branch holds the tested commit.
     let theirs = f.commit_on(&f.first.clone(), "theirs.txt");
     let merge = f.land(&theirs, &[&f.first.clone(), &theirs]);
     f.read_records();
@@ -1882,72 +1617,10 @@ fn replaced_history_is_kept_by_a_ref_before_anything_is_removed() {
         .unwrap();
     assert!(kept < first_removal, "{lines:#?}");
     line_at(&lines, &format!("closed: part {PART}"));
-    // The ref holds the newest head, which the delivery branch's removal
+    // The ref holds the tested commit, which the delivery branch's removal
     // would otherwise have lost.
     assert_eq!(git(&f.repo, &["rev-parse", &name]), tested);
     assert!(!f.branches().contains(&BRANCH.to_string()));
-}
-
-#[test]
-fn a_merge_of_an_earlier_head_leaves_the_part_open() {
-    let mut f = Fixture::merged();
-    // The factory's heads are two: an earlier one and the tested commit. The
-    // owner merged the earlier one.
-    let earlier = f.commit_on(&f.first.clone(), "round-one.txt");
-    let merge = f.land(&earlier, &[&f.first.clone(), &earlier]);
-    f.read_records();
-    f.merged_as(&earlier, &merge, &merge);
-    let name = format!("refs/weforge/replaced/{PART}");
-    let mut record = vec![("weforge.close.replaced", name.clone())];
-    record.extend(Fixture::merge_facts(&merge, &earlier, "yes"));
-    let heads = format!("{earlier} {}", f.tested);
-    f.rest_of_close(
-        json!({"weforge.wait.heads": heads}),
-        &record,
-        &["closed", "closed"],
-        false,
-    );
-
-    let output = f.run(&["build", ROOT, "--rig", RIG]);
-
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    let lines = stdout(&output);
-    line_at(&lines, &format!("kept: ref {name}"));
-    line_at(
-        &lines,
-        &format!("recorded: part {PART} weforge.close.merged_commit"),
-    );
-    assert!(
-        !lines.iter().any(|line| line.starts_with("closed: part")),
-        "{lines:#?}"
-    );
-    assert_eq!(git(&f.repo, &["rev-parse", &name]), f.tested);
-}
-
-#[test]
-fn a_merge_of_the_newest_head_closes_the_part() {
-    let mut f = Fixture::merged();
-    let earlier = f.commit_on(&f.first.clone(), "round-one.txt");
-    f.read_records();
-    let (tested, merged) = (f.tested.clone(), f.merged.clone());
-    f.merged_as(&tested, &merged, &merged);
-    let record = Fixture::merge_facts(&merged, &tested, "yes");
-    f.rest_of_close(
-        json!({"weforge.wait.heads": format!("{earlier} {tested}")}),
-        &record,
-        &["closed", "closed"],
-        true,
-    );
-
-    let output = f.run(&["build", ROOT, "--rig", RIG]);
-
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    let lines = stdout(&output);
-    line_at(&lines, &format!("closed: part {PART}"));
-    assert!(
-        !lines.iter().any(|line| line.starts_with("kept:")),
-        "{lines:#?}"
-    );
 }
 
 /// A close of the merged build that finds `sessions` and `beads` at work.

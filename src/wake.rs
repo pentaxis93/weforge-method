@@ -366,10 +366,6 @@ impl Wake<'_> {
         Ok(beads)
     }
 
-    pub(crate) fn sweep_key(&self, case: &str, identity: &str) -> String {
-        format!("weforge.wake.{case}.{}", digest(identity))
-    }
-
     /// Mail `to`, notifying it, and return gc's reply.
     pub(crate) fn send(
         &self,

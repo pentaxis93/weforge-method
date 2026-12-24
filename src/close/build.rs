@@ -4,9 +4,7 @@
 //!
 //! The close proves before it removes. Without `--discard` the build's
 //! proposal must read merged on its forge, whatever head it merged at and
-//! whatever its checks did; a refusal changes nothing. A build whose publish
-//! ended at `proposed` first leaves the wait's record on its part, and while
-//! its proposal is open it stops there with `waits:` and removes nothing.
+//! whatever its checks did; a refusal changes nothing.
 //! At a merge the close keeps by a ref the history the merge does not hold,
 //! records how the merge differs from what was tested, and leaves what an open
 //! session or an open task names. After that each step skips what is already
@@ -24,7 +22,6 @@ use crate::forge::project::{self, Forge};
 use crate::hand::Stop;
 use crate::merged;
 use crate::stop::rig_for_root;
-use crate::wait::{self, Record};
 
 use super::{
     Busy, Env, Gc, Guard, Handled, Level, argv, bring_level_mode, call, call_json, delete_branch,
@@ -124,17 +121,7 @@ struct Proof {
     default_head: Option<String>,
     /// Whether the default branch holds the merged commit.
     held: bool,
-    /// The factory's heads, the newest last.
-    heads: Vec<String>,
     tested: String,
-}
-
-/// What the close made of the merge before it removed anything.
-struct Settled {
-    /// The part may close: the merged head holds the newest head, or none.
-    closes: bool,
-    /// The merge was recorded on the part by this run.
-    recorded: bool,
 }
 
 fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
@@ -222,33 +209,14 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
         }
     };
 
-    // A build that ended at its proposal leaves the wait's record before it
-    // reads the forge, so that a forge that will not answer, or an owner who
-    // merged first, still finds the wait recorded. A discard writes none: a
-    // record the Mayor removed must not return.
-    let waits = !args.discard
-        && helper
-            .as_ref()
-            .and_then(|helper| meta(helper, "gc.build.publish_reason"))
-            == Some("proposed");
-
     // The proof, and the withdrawal of an open proposal under --discard.
     let mut merge = None;
     let mut forge_branch = ForgeBranch::None;
     let mut part_bead = None;
-    let mut held_heads = None;
     if proposal.is_none() {
         say("gone: proposal (none recorded)");
     }
     if let Some(proposal) = &proposal {
-        if waits {
-            let part = part.as_deref().unwrap_or_default();
-            let tested = tested.as_deref().unwrap_or_default();
-            let (bead, heads) =
-                leave_record(&gc, env, &repo, &args.build_root, proposal, part, tested)?;
-            part_bead = Some(bead);
-            held_heads = Some(heads);
-        }
         // The proof reads the merged head, which an owner's own revision may
         // be: `--fetch` brings it into the repository before `holds`. A
         // discard proves nothing and reads the status alone.
@@ -257,14 +225,6 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
             read.push(OsStr::new("--fetch"));
         }
         let state = forge(env, &repo, &read)?;
-        if waits && state["status"].as_str() == Some("open") {
-            // The owner has not merged: the work waits and nothing is removed.
-            say(&format!(
-                "waits: part {}: proposal {proposal}",
-                part.as_deref().unwrap_or_default()
-            ));
-            return Ok(false);
-        }
         if args.discard {
             if state["status"].as_str() == Some("open") {
                 forge(env, &repo, &[OsStr::new("delete"), OsStr::new(proposal)])?;
@@ -293,7 +253,7 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
         .map_err(|error| error.to_string());
 
     // What a merge needs read before any step changes anything: the part, for
-    // the factory's heads; the convoy, for the build's own members; and who
+    // the merge it may record already; the convoy, for the build's own members; and who
     // works where, for the worktrees a session or a task still names.
     let mut proof = None;
     let mut convoy_read = None;
@@ -301,17 +261,7 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
     if let Some(merge) = merge {
         let tested = tested.clone().unwrap_or_default();
         let part_id = part.as_deref().unwrap_or_default();
-        let bead = match part_bead.take() {
-            Some(bead) => bead,
-            None => gc.show(part_id)?,
-        };
-        let heads = held_heads.unwrap_or_else(|| Record::read(&bead).heads);
-        let heads = if heads.is_empty() {
-            vec![tested.clone()]
-        } else {
-            heads
-        };
-        part_bead = Some(bead);
+        part_bead = Some(gc.show(part_id)?);
         convoy_read = convoy.as_deref().map(|convoy| read_members(&gc, convoy));
         let members = match &convoy_read {
             Some(Ok((_, members))) => members.iter().map(|member| member.id.clone()).collect(),
@@ -331,7 +281,6 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
             merged: merge,
             default_head,
             held,
-            heads,
             tested,
         });
     }
@@ -451,62 +400,16 @@ fn read_busy(env: &Env, city: &Path, here: &Path, rig: &str, own: &Own) -> Resul
     Ok(busy)
 }
 
-/// Write the wait's record on the build's part from the helper's values: the
-/// proposal, the repository, the time, the build and the tested commit among
-/// the heads, each only where the part holds none. A record already there, a
-/// hand's among them, is kept as it is. Returns the part as it was read and the
-/// heads the record now holds.
-fn leave_record(
-    gc: &Gc,
-    env: &Env,
-    repo: &Path,
-    build: &str,
-    proposal: &str,
-    part: &str,
-    tested: &str,
-) -> Result<(Value, Vec<String>), Stop> {
-    if !wait::is_commit(tested) {
-        return Err(Stop::Refused(format!(
-            "the tested commit {tested:?} is not a full commit"
-        )));
-    }
-    let bead = gc.show(part)?;
-    let record = Record::read(&bead);
-    // A closed part with no record has had its wait ended. A build's root
-    // closing late must not write it back, or the merge would be told again.
-    if record.proposal.is_none() && bead["status"] == "closed" {
-        return Ok((bead, vec![tested.to_string()]));
-    }
-    let since = clock::now(env).map_err(|error| Stop::Failed(error.to_string()))?;
-    let mut writes = record.writes(proposal, repo, &since, tested)?;
-    if record.build.is_none() {
-        let at = writes
-            .iter()
-            .position(|(key, _)| *key == wait::HEADS)
-            .unwrap_or(writes.len());
-        writes.insert(at, (wait::BUILD, build.to_string()));
-    }
-    let mut heads = record.heads;
-    if !heads.iter().any(|head| head == tested) {
-        heads.push(tested.to_string());
-    }
-    if !writes.is_empty() {
-        update_part(gc, part, &writes)?;
-    }
-    Ok((bead, heads))
-}
-
 /// `bd update <part> --set-metadata ...` in the rig's store, as every other call
 /// of the close does.
 fn update_part(gc: &Gc, part: &str, writes: &[(&str, String)]) -> Result<(), Stop> {
-    let mut args: Vec<String> = wait::update_args(part, writes, &[])
-        .into_iter()
-        .map(|arg| arg.to_string_lossy().into_owned())
-        .collect();
-    args.splice(
-        1..1,
-        ["--rig".to_string(), gc.rig.unwrap_or_default().to_string()],
-    );
+    let rig = gc.rig.unwrap_or_default();
+    let mut args: Vec<String> = ["bd", "--rig", rig, "update", part]
+        .map(String::from)
+        .to_vec();
+    for (key, value) in writes {
+        args.extend(["--set-metadata".into(), format!("{key}={value}")]);
+    }
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     gc.call(&args)?;
     Ok(())
@@ -650,8 +553,8 @@ impl Plan<'_> {
         // What the merge does not hold is kept by a ref, and the merge is
         // recorded on the part, before anything is removed: a failure here
         // removes nothing.
-        let settled = match self.settle() {
-            Ok(settled) => settled,
+        let recorded = match self.settle() {
+            Ok(recorded) => recorded,
             Err(error) => {
                 fail("merge", error);
                 return true;
@@ -751,7 +654,7 @@ impl Plan<'_> {
         }
         match self.part_id(first_member.as_deref()) {
             Ok(Some(part)) => {
-                if let Err(error) = self.finish_part(&part, settled.as_ref()) {
+                if let Err(error) = self.finish_part(&part, recorded) {
                     fail("part", error);
                 }
             }
@@ -1085,32 +988,29 @@ impl Plan<'_> {
     }
 
     /// Keep by a ref the history the merge does not hold, then record the merge
-    /// on the part. `None` where the close did not prove the merge itself.
-    fn settle(&self) -> Result<Option<Settled>, Stop> {
+    /// on the part. Whether this run recorded it, or `None` where the close did
+    /// not prove the merge itself.
+    fn settle(&self) -> Result<Option<bool>, Stop> {
         let (Some(proof), Some(part), Some(bead)) = (&self.proof, &self.part, &self.part_bead)
         else {
             return Ok(None);
         };
         let env = self.env;
         let merged = &proof.merged;
-        let newest = proof.heads.last().map(String::as_str).unwrap_or_default();
-        let head_holds = |commit: &str| merged::holds(env, &self.repo, &merged.head, commit);
-        let default_holds = |commit: &str| {
-            proof
+        let proven = merged::holds(env, &self.repo, &merged.head, &proof.tested)
+            || proof
                 .default_head
                 .as_deref()
-                .is_some_and(|head| merged::holds(env, &self.repo, head, commit))
-        };
-        let proven = |commit: &str| head_holds(commit) || default_holds(commit);
+                .is_some_and(|head| merged::holds(env, &self.repo, head, &proof.tested));
 
         // The ref for history the merge replaced, written before anything is
         // removed.
         let mut writes: Vec<(&str, String)> = Vec::new();
-        if !proven(&proof.tested) && !proven(newest) {
+        if !proven {
             let name = format!("refs/weforge/replaced/{part}");
             let present = self.git_output(&["rev-parse", "--verify", "--quiet", &name], &[1])?;
             if present.stdout.trim().is_empty() {
-                self.git_output(&["update-ref", &name, newest], &[])?;
+                self.git_output(&["update-ref", &name, &proof.tested], &[])?;
             }
             say(&format!("kept: ref {name}"));
             if meta(bead, "weforge.close.replaced") != Some(name.as_str()) {
@@ -1122,7 +1022,7 @@ impl Plan<'_> {
         let held = proof.held;
         let as_tested = if merged.head.is_empty() {
             "unread"
-        } else if !proof.heads.contains(&merged.head) {
+        } else if merged.head != proof.tested {
             "pushed"
         } else if !held {
             "unread"
@@ -1156,11 +1056,7 @@ impl Plan<'_> {
         if !writes.is_empty() {
             update_part(&self.gc(), part, &writes)?;
         }
-        // The part closes where the merged head holds the newest head, or none
-        // of them (the ref keeps that work); a head held that is not the newest
-        // is a round's work the merge does not hold.
-        let closes = head_holds(newest) || !proof.heads.iter().any(|head| head_holds(head));
-        Ok(Some(Settled { closes, recorded }))
+        Ok(Some(recorded))
     }
 
     /// The tree of `commit`.
@@ -1199,7 +1095,7 @@ impl Plan<'_> {
 
     /// Close the part when none of its tasks is open and the build is merged,
     /// else record the merge on it (or, under `--discard`, leave it).
-    fn finish_part(&self, part: &str, settled: Option<&Settled>) -> Result<(), Stop> {
+    fn finish_part(&self, part: &str, recorded: Option<bool>) -> Result<(), Stop> {
         if let Some(handled) = self.handled {
             handled.part(part);
         }
@@ -1220,7 +1116,7 @@ impl Plan<'_> {
             return Ok(());
         }
         let open = gc.has_open_child(part)?;
-        if !open && settled.is_none_or(|settled| settled.closes) {
+        if !open {
             if self.dry {
                 say(&format!("would-close: part {part}"));
                 return Ok(());
@@ -1230,9 +1126,9 @@ impl Plan<'_> {
             say(&format!("closed: part {part}"));
             return Ok(());
         }
-        if let Some(settled) = settled {
+        if let Some(recorded) = recorded {
             // The merge is on the part already, written before the removals.
-            let line = if settled.recorded { "recorded" } else { "gone" };
+            let line = if recorded { "recorded" } else { "gone" };
             say(&format!("{line}: part {part} weforge.close.merged_commit"));
             return Ok(());
         }

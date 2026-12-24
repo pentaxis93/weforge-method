@@ -27,7 +27,7 @@ use crate::channel;
 use crate::charge::{Phase, is_hand_alias, session_phase};
 use crate::clock::Utc;
 use crate::standing::GRACE;
-use crate::wait::Record;
+use crate::wait;
 use crate::workflow::{StoreRead, rig_of};
 
 /// The person's address, whose mail is read at the person's pace and is never
@@ -341,11 +341,10 @@ fn class_of(bead: &Value) -> Option<Class> {
 /// - a workflow's root or step, which the pool and the parks cases read;
 /// - on a deferred bead, the date at which bd returns it to open; nothing else
 ///   returns a deferred bead;
-/// - on a bead in another status, the wait's record, where a hand's wait names
-///   one only on a held bead, since the sweep reads it from a hand's beads; in
-///   the city's scope an
-///   escalation with its proposal, which the watchdog attends; and on a
-///   blocked bead a due date, which the dated case reads.
+/// - on a held bead in another status, a hand's wait, since the sweep reads it
+///   from a hand's beads; in the city's scope an escalation with its proposal,
+///   which the watchdog attends; and on a blocked bead a due date, which the
+///   dated case reads.
 fn names_its_wait(bead: &Value, in_city: bool, live: &HashSet<&str>) -> bool {
     let metadata = &bead["metadata"];
     let dated = |key: &str| text(bead, key).is_some_and(|at| Utc::parse(at).is_ok());
@@ -362,11 +361,9 @@ fn names_its_wait(bead: &Value, in_city: bool, live: &HashSet<&str>) -> bool {
         && labels(bead).any(|label| label == "escalation")
         && text(metadata, channel::PROPOSAL)
             .is_some_and(|held| serde_json::from_str::<channel::message::Proposal>(held).is_ok());
-    let record = Record::parse(bead).0;
     let held = text(bead, "assignee").is_some();
     escalation
-        || record.proposal.is_some()
-        || record.on.is_some() && held
+        || wait::waits_on(bead).is_some() && held
         || bead["status"] == "blocked" && dated("due_at")
 }
 
@@ -764,11 +761,6 @@ mod tests {
             ("blocked", blocked_on("closed"), Class::Blocked),
             (
                 "blocked",
-                json!({"metadata": {"weforge.wait.proposal": "two\nlines"}}),
-                Class::Blocked,
-            ),
-            (
-                "blocked",
                 json!({"labels": ["escalation"],
                     "metadata": {"weforge.escalation.waits": false}}),
                 Class::Blocked,
@@ -817,10 +809,6 @@ mod tests {
             ("in_progress", blocked_on("wf-open")),
             ("blocked", json!({"due_at": "2026-11-12T00:00:00Z"})),
             ("deferred", json!({"defer_until": "2026-11-12T00:00:00Z"})),
-            (
-                "blocked",
-                json!({"metadata": {"weforge.wait.proposal": "p-1"}}),
-            ),
             (
                 "blocked",
                 json!({"assignee": "rig/hand", "metadata": {"weforge.wait.on": "owner"}}),

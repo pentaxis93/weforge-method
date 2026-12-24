@@ -1,9 +1,8 @@
 //! The reader of builds that ended. It reads the event log from a cursor of its
 //! own, for each `bead.closed` that may end a build, and mails the Mayor once
-//! for a merge, for one failure of a build, and for a build that stopped at its
-//! proposal.
+//! for a merge and for one failure of a build.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::ops::ControlFlow;
 use std::path::Path;
@@ -13,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::sweep::listing;
-use super::{MAIL_BOUND, MAYOR, Wake, digest, gc_line, load, save, text};
+use super::{MAYOR, Wake, digest, gc_line, load, save, text};
 use crate::process::{self, Ended};
 use crate::workflow::{self, StoreRead, rig_of};
 
@@ -48,9 +47,6 @@ struct State {
     last_mail: BTreeMap<String, String>,
     #[serde(default, skip_serializing)]
     nudged_mail: BTreeMap<String, String>,
-    /// The mail keys of the proposals told of.
-    #[serde(default)]
-    proposed: BTreeSet<String>,
 }
 
 impl State {
@@ -118,7 +114,6 @@ impl Wake<'_> {
                     None => rigs.insert(self.rigs()?),
                 };
                 incident |= match end {
-                    End::Proposed => self.proposed_end(bead, listing, state)?,
                     End::Merged => self.ended(bead, seq, true, listing, state)?,
                     End::Failed => self.ended(bead, seq, false, listing, state)?,
                 };
@@ -340,58 +335,6 @@ impl Wake<'_> {
         self.follow(&sent, label)?;
         Ok(text(&sent, "id").unwrap_or_default().to_owned())
     }
-
-    /// A build that ended at its proposal, which waits for its owner: run the
-    /// close, which writes the wait's record on the part where the build's
-    /// pointer did not, and mail the Mayor once. The helper's root and the
-    /// build's root both report it, and the mail's key is the proposal's, so
-    /// whichever is read first mails and the other folds.
-    ///
-    /// A close that fails holds nothing back: the Mayor is told of it in the
-    /// mail, since an event kept for a retry would hold every later close behind
-    /// a forge or a store that goes on failing.
-    fn proposed_end(&self, bead: &Value, rigs: &Value, state: &mut State) -> Result<bool, String> {
-        let build = text(&bead["metadata"], "weforge.publish.caller_root")
-            .or_else(|| text(bead, "id"))
-            .ok_or("build root has no ID")?;
-        let (store, rig) = rig_of(build, rigs)?;
-        let label = format!("build-proposed {rig}");
-        let args: Vec<OsString> = vec![
-            "--city".into(),
-            self.city.as_os_str().to_owned(),
-            "build".into(),
-            build.into(),
-        ];
-        let closed = self.call("weforge-close", &args, None, MAIL_BOUND);
-        let proposal = text(&bead["metadata"], "weforge.forge.propose.id").unwrap_or(build);
-        let dedup = format!("weforge.wake.closed.proposed.{}", digest(proposal));
-        if state.proposed.contains(&dedup) {
-            println!("folded: {label}");
-            return Ok(true);
-        }
-        let slug = workflow::slug(self, bead, rigs)?;
-        let subject = format!(
-            "{}: a proposal waits for the operator's merge in {rig}",
-            slug.as_deref().unwrap_or("wake")
-        );
-        let said = match &closed {
-            Ok(out) if out.lines().any(|line| line.starts_with("waits: part ")) => {
-                "ended at its reviewed proposal, which waits for the operator's merge."
-            }
-            Ok(_) => {
-                "ended at its proposal, which reads merged already; the patrol mails the merge."
-            }
-            Err(reason) => {
-                eprintln!("wake: the close of a build at its proposal failed: {reason}");
-                "ended at its reviewed proposal, and gc weforge-method close build failed for it. \
-                 Run it for that build, so that the proposal is watched."
-            }
-        };
-        let said = format!("A build in {rig} {said}");
-        self.tell_of_build(&dedup, &subject, &said, store, slug.as_deref(), &label)?;
-        state.proposed.insert(dedup);
-        Ok(true)
-    }
 }
 
 /// What a read of the events after a cursor gave: the events, in order, and why
@@ -424,7 +367,6 @@ impl Read {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum End {
     Merged,
-    Proposed,
     Failed,
 }
 
@@ -434,8 +376,7 @@ enum End {
 /// A build merges when its root closes in success. A publish helper's root is a
 /// build end too, when it merges after its build's root closed failed on a park:
 /// that build's root never closes again, so the helper's close is the only word
-/// of it. A root that closes in success recording `proposed` ended at its
-/// proposal, whether it is the build's or the helper's.
+/// of it.
 fn closed_of(event: &Value) -> Option<(&Value, End)> {
     if event["type"] != "bead.closed" {
         return None;
@@ -452,7 +393,6 @@ fn closed_of(event: &Value) -> Option<(&Value, End)> {
         && metadata.get("gc.attempt").is_none()
         && (metadata["gc.kind"] == "workflow" || metadata.get("gc.root_bead_id").is_some());
     let end = match (merged, failed) {
-        (true, _) if metadata["gc.build.publish_reason"] == "proposed" => End::Proposed,
         (true, _) => End::Merged,
         (_, true) => End::Failed,
         _ => return None,

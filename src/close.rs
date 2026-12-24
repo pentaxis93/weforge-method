@@ -8,11 +8,10 @@
 //! leaves and why, and removes work that will never merge only when `--discard`
 //! says someone decided it. Its lines, one each on standard output: `removed:`,
 //! `closed:`, `recorded:`, `moved:`, `gone:` for a thing already absent,
-//! `left:` with a reason, `kept:` for history a ref keeps, `waiting:`, `waits:`
-//! for a build whose proposal waits for its owner, `returned:` and `detached:`; in a dry run
-//! of the sweep `would-remove:`, `would-close:`, `would-record:` and
-//! `would-move:` in place of the first four, and `untracked:` for litter that
-//! shows in a checkout.
+//! `left:` with a reason, `kept:` for history a ref keeps, `waiting:`,
+//! `returned:` and `detached:`; in a dry run of the sweep `would-remove:`,
+//! `would-close:`, `would-record:` and `would-move:` in place of the first
+//! four, and `untracked:` for litter that shows in a checkout.
 //!
 //! Exit 0 done; 1 a command it ran failed, after every later step has run; 2 a
 //! refusal or invalid arguments, before anything is changed.

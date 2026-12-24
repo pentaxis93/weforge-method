@@ -126,8 +126,7 @@ exception is that the skills for a hand's own delivery and for issues still
 reach Radicle directly.
 
 The contract's verbs are `default-branch`, `state`, `propose`, `merge`,
-`delete`, `push-ref`, `delete-ref`, `branches`, `comments`, `comment`, `review`
-and `reviews`. `state` reports the proposal's `base`, `title` and `description`,
+`delete`, `push-ref`, `delete-ref`, `branches`, `review` and `reviews`. `state` reports the proposal's `base`, `title` and `description`,
 and on GitHub its branch and its checks in `ci`, which `--wait` waits for;
 `merge --head` holds the merge to the tested head and refuses unfinished or
 failed checks. `delete-ref` deletes one ref, only while the forge still holds
@@ -137,8 +136,8 @@ GitHub those the App made. There are two adapters. Radicle's serves every verb.
 GitHub's acts as the factory's App, from the settings
 `.config/weforge/github.toml` under the running account's home and the token
 `weforge-github-token` leaves (its own calls with the App's JWT are by `curl`,
-which the minter's unit and account need), and does not yet serve `comments`, `comment`,
-`review`, `reviews` or `default-branch --owner`.
+which the minter's unit and account need), and does not yet serve `review` or
+`reviews`.
 
 The pack's `do-work` formula is the gascity pack's with its `prepare-worktree`
 step's prompt replaced. A task blocked on another task of its convoy starts its
@@ -249,25 +248,6 @@ publish evidence, and the sweep's `--dry-run` changes nothing. When a rig is rem
 and then `gc weforge-method close sweep`, which removes what the rig's scope
 left running. The [command's help](../commands/close/help.md) holds the details,
 the lines it prints and its exit codes.
-
-A proposal that waits for its owner is a state of the work and not a failure.
-`weforge-wait`, run as `gc weforge-method wait`, writes the wait's record on the
-bead the work belongs to, for a hand's or the Mayor's proposal:
-
-    gc weforge-method wait <bead> --proposal <id> --head <commit> [--repo <path>] [--city <path>]
-
-It writes the proposal, the repository and the time where the bead holds no
-record, adds the head, and changes nothing else, so a second run writes nothing.
-The [command's help](../commands/wait/help.md) holds the details and exit codes.
-
-The Mayor answers what was written on a waiting proposal with:
-
-    gc weforge-method answer <bead> --body-file <file> --entries <key>[,<key>...] [--city <path>]
-
-It writes the comment on the proposal, and only once the forge took it records
-the entries it covers, so that none is marked as answered by an answer never
-written. The [command's help](../commands/answer/help.md) says what a failure
-leaves.
 
 An installed factory moves at its owner's command alone, by `gc weforge-method
 upgrade` ([help](../commands/upgrade/help.md), [delivery](delivery.md#upgrade)).

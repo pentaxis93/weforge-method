@@ -198,12 +198,11 @@ Proposing alone is not terminal publication: only the merged check can certify
 ## Record the build's review on the proposal
 
 The proposal is what its owner reads before merging, so in every city it
-carries the factory's review itself, and not only a description of it. Where the
-city's factory does not merge, the merged check ends the build only at a
-proposal that carries it. Where the delivery worktree's `.weforge/config.toml`
-names `github`, record none and go on: the GitHub adapter has no `review` or
-`reviews` yet, and a call would park every publish there. On a Radicle project,
-record it after each `propose`, new or with `--id`:
+carries the factory's review itself, and not only a description of it. Where
+the delivery worktree's `.weforge/config.toml` names `github`, record none and
+go on: the GitHub adapter has no `review` or `reviews` yet, and a call would
+park every publish there. On a Radicle project, record it after each `propose`,
+new or with `--id`:
 
 1. Write the review's summary into a body file: the review section of the
    checked evidence file at `weforge.publish.evidence_path`, saying who reviewed

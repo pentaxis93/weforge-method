@@ -507,11 +507,14 @@ impl SenderPlace {
     }
 }
 
-/// The lines of a git stand-in by which a call the sender makes of GitHub, at
-/// `address` after `options` arguments, is made of `remote` instead.
-pub fn at_remote(options: usize, address: &str, remote: &Path) -> String {
+/// The lines of a git stand-in, a program `git` in `bin`, by which a call the
+/// sender makes of GitHub, at `address` after `options` arguments, is made of
+/// `remote` instead. Git puts its own programs first on its hook's `PATH`, so
+/// the sender's `receive-pack` is told that they are in `bin`.
+pub fn at_remote(options: usize, address: &str, remote: &Path, bin: &Path) -> String {
     format!(
-        r#"if [ "$1" = -c ] && [ "$2" = "credential.helper=" ]; then
+        r#"case "$*" in *receive-pack*) export GIT_EXEC_PATH='{bin}' ;; esac
+if [ "$1" = -c ] && [ "$2" = "credential.helper=" ]; then
   shift {options}
   n=$#; i=0
   while [ $i -lt $n ]; do
@@ -521,6 +524,7 @@ pub fn at_remote(options: usize, address: &str, remote: &Path) -> String {
   done
 fi
 "#,
-        remote = remote.display()
+        remote = remote.display(),
+        bin = bin.display(),
     )
 }

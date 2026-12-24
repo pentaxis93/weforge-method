@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::{self, BufRead, BufReader, Write};
-use std::net::Shutdown;
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -90,22 +90,13 @@ pub(crate) struct Update<'a> {
 }
 
 /// What the sender is asked, one line of JSON: the adapter writes it and the
-/// sender reads it.
+/// sender reads it. After a push's line comes git's own protocol, the sender
+/// being the receiving end.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase", deny_unknown_fields)]
 pub(crate) enum SenderRequest {
     Push {
         repository: String,
-        #[serde(rename = "ref")]
-        r: String,
-        new: String,
-        lease: Lease,
-    },
-    Delete {
-        repository: String,
-        #[serde(rename = "ref")]
-        r: String,
-        lease: String,
     },
     Call {
         repository: String,
@@ -115,15 +106,10 @@ pub(crate) enum SenderRequest {
     },
 }
 
-/// What a push to the sender is leased on: nothing, the ref's absence or the
-/// commit it holds.
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub(crate) enum Lease {
-    None,
-    Absent,
-    Held(String),
-}
+/// What begins the sender's word on a push, among what git prints of the far
+/// end: the project's check refused it, or the sender failed.
+pub(crate) const REFUSED: &str = "outbound-check: ";
+pub(crate) const FAILED: &str = "weforge-github-send: ";
 
 /// One field of a REST call: a string, or a boolean or number.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -744,11 +730,12 @@ impl GitHub {
     }
 
     /// Change one ref at GitHub: by git here, or on a machine with a sender by
-    /// handing the sender the change and what it brings. The inner error is
+    /// the same git command with the sender as the far end. The inner error is
     /// git's own, as [`GitHub::git_remote`] gives it.
     fn push_remote(&self, update: &Update) -> Result<std::result::Result<Output, CommandError>> {
-        let Some(socket) = self.sender()? else {
-            let mut args = vec!["push".to_string()];
+        let push = |options: &[&str], address: String| {
+            let mut args: Vec<String> = options.iter().map(|option| option.to_string()).collect();
+            args.push("push".into());
             if let Some(expected) = update.lease {
                 args.push(format!(
                     "--force-with-lease={}:{}",
@@ -756,55 +743,65 @@ impl GitHub {
                     expected.unwrap_or_default()
                 ));
             }
-            args.push(self.address.clone());
+            args.push(address);
             args.push(format!("{}:{}", update.new.unwrap_or_default(), update.r));
-            return self.git_remote(&args);
+            self.git_remote(&args)
+        };
+        let Some(socket) = self.sender()? else {
+            return push(&[], self.address.clone());
         };
         let repository = format!("{}/{}", self.owner, self.name);
-        let r = update.r.to_string();
-        let (request, new) = match update.new {
-            Some(new) => {
-                // The object the name names, a tag's own where it is a tag, so
-                // that the sender refuses what is no commit.
-                let new = self.git(&["rev-parse", "--verify", "--end-of-options", new])?;
-                let lease = match update.lease {
-                    None => Lease::None,
-                    Some(None) => Lease::Absent,
-                    Some(Some(held)) => Lease::Held(held.into()),
-                };
-                let push = SenderRequest::Push {
-                    repository,
-                    r,
-                    new: new.clone(),
-                    lease,
-                };
-                (push, Some(new))
-            }
-            None => {
-                let Some(Some(lease)) = update.lease else {
-                    return failed("a deletion takes the commit it deletes");
-                };
-                let lease = lease.into();
-                let delete = SenderRequest::Delete {
-                    repository,
-                    r,
-                    lease,
-                };
-                (delete, None)
-            }
+        let stream = self.hand(&socket, &SenderRequest::Push { repository })?;
+        let descriptor = stream.as_raw_fd();
+        // SAFETY: fcntl(2) lets git inherit a descriptor that `stream` holds open.
+        if unsafe { libc::fcntl(descriptor, libc::F_SETFD, 0) } == -1 {
+            return failed("the sender's socket could not be handed to git");
+        }
+        let allowed = ["-c", "protocol.fd.allow=always"];
+        let pushed = push(&allowed, format!("fd::{descriptor}"))?;
+        let Err(error) = &pushed else {
+            return Ok(pushed);
         };
-        let output = self.hand(&socket, &request, new.as_deref())?;
-        Ok(match output.status {
-            0 => Ok(output),
-            status => Err(CommandError {
-                program: "git".into(),
-                status,
-                output: format!("{}{}", output.stdout, output.stderr),
-            }),
-        })
+        let said = |begins: &str| {
+            let mut lines = error.output.lines();
+            lines.find_map(|line| Some(line.strip_prefix("remote: ")?.strip_prefix(begins)?.trim()))
+        };
+        if let Some(message) = said(REFUSED) {
+            return Err(outbound_check(message));
+        }
+        if let Some(why) = said(FAILED) {
+            return Err(self.sender_failed(&socket, why));
+        }
+        // Git came to no word on the ref, or the sender's git took no pack.
+        if error.status == 128 || error.output.contains("(unpacker error)") {
+            return Err(self.sender_failed(&socket, error.output.trim()));
+        }
+        Ok(pushed)
     }
 
-    /// Hand the sender a call that writes.
+    /// The error of a sender that failed, or the refusal that explains it:
+    /// that the installation lacks the repository.
+    fn sender_failed(&self, socket: &Path, why: &str) -> ForgeError {
+        match self.require_installed() {
+            Err(absent @ ForgeError::RefusedWith { .. }) => absent,
+            _ => ForgeError::Failed(format!("the sender at {}: {why}", socket.display())),
+        }
+    }
+
+    /// Connect to the sender and give it a request's line.
+    fn hand(&self, socket: &Path, request: &SenderRequest) -> Result<UnixStream> {
+        let mut stream = UnixStream::connect(socket).map_err(|error| {
+            let at = socket.display();
+            ForgeError::Failed(format!("the sender at {at} cannot be reached: {error}"))
+        })?;
+        // A sender that answers before it has read everything closes its end,
+        // and the write fails: its answer is what says why.
+        let _ = stream.write_all(format!("{}\n", json!(request)).as_bytes());
+        Ok(stream)
+    }
+
+    /// Hand the sender a call that writes, and give what `gh` gave it. A
+    /// refusal of the project's check is `outbound-check`.
     fn hand_call(&self, socket: &Path, request: &Request) -> Result<Output> {
         // The sender's table has strings alone.
         let fields = request
@@ -820,47 +817,11 @@ impl GitHub {
             path: request.path.clone(),
             fields,
         };
-        self.hand(socket, &call, None)
-    }
-
-    /// Send the sender one request, after its line the pack of the history of
-    /// `pack` where one is given, and give what the program that sent gave. A
-    /// refusal of the project's check is `outbound-check`; the sender's own
-    /// error is one here too, unless the installation lacks the repository.
-    fn hand(&self, socket: &Path, request: &SenderRequest, pack: Option<&str>) -> Result<Output> {
-        let at = socket.display();
-        let mut stream = UnixStream::connect(socket).map_err(|error| {
-            ForgeError::Failed(format!("the sender at {at} cannot be reached: {error}"))
-        })?;
-        // A sender that answers before it has read everything closes its end,
-        // and the write fails: its answer is what says why.
-        let written = stream.write_all(format!("{}\n", json!(request)).as_bytes());
-        let mut packed = Ok(());
-        if let (Ok(()), Some(new)) = (written, pack) {
-            let args = ["pack-objects", "--revs", "--stdout", "-q"].map(OsString::from);
-            let out = stream.try_clone().map_err(|error| {
-                ForgeError::Failed(format!("the sender at {at} cannot be written to: {error}"))
-            })?;
-            packed = process::run_onto(
-                OsStr::new("git"),
-                &args,
-                &self.repo,
-                &self.env,
-                format!("{new}\n").as_bytes(),
-                out.into(),
-            );
-        }
-        let _ = stream.shutdown(Shutdown::Write);
-        let mut line = Vec::new();
+        let mut line = String::new();
         // What closes after its line with input unread resets the connection,
         // so the line is judged, not the read.
-        let _ = BufReader::new(stream).read_until(b'\n', &mut line);
-        let answer: Value = match line.pop() {
-            Some(b'\n') => serde_json::from_slice(&line).unwrap_or_default(),
-            _ => {
-                return failed(format!("the sender at {at} closed without an answer"));
-            }
-        };
+        let _ = BufReader::new(self.hand(socket, &call)?).read_line(&mut line);
+        let answer: Value = serde_json::from_str(&line).unwrap_or_default();
         if let (Some(status), Some(stdout), Some(stderr)) = (
             answer["status"].as_i64(),
             answer["stdout"].as_str(),
@@ -872,31 +833,24 @@ impl GitHub {
                 stderr: redact(stderr, &self.token),
             });
         }
-        if answer["refused"] == "outbound-check"
-            && let Some(message) = answer["message"].as_str()
-        {
-            return Err(ForgeError::RefusedWith {
-                reason: "outbound-check".into(),
-                message: message.into(),
-            });
+        if let ("outbound-check", Some(message)) = (
+            answer["refused"].as_str().unwrap_or_default(),
+            answer["message"].as_str(),
+        ) {
+            return Err(outbound_check(message));
         }
-        let Some(error) = answer["error"].as_str() else {
-            return failed(format!(
-                "the sender at {at} gave no answer that can be read"
-            ));
-        };
-        if let Err(absent @ ForgeError::RefusedWith { .. }) = self.require_installed() {
-            return Err(absent);
-        }
-        // A pack git could not make is why the sender could not take it.
-        let git = packed.err().map_or(String::new(), |why| format!("; {why}"));
-        failed(format!("the sender: {error}{git}"))
+        let why = answer["error"].as_str().unwrap_or("it gave no answer");
+        Err(self.sender_failed(socket, why))
     }
 
-    /// Push, classifying a rejection.
+    /// Push, classifying a rejection. The sender pushes under a lease of its
+    /// own on what it fetched, so that one gone stale is a target that moved.
     fn push(&self, update: &Update) -> Result<Output> {
         match self.push_remote(update)? {
             Ok(output) => Ok(output),
+            Err(error) if error.output.contains("stale info") => {
+                Err(ForgeError::Refused("target-moved".into()))
+            }
             Err(error) => {
                 self.refused_reach(&error)?;
                 Err(classify_push(error))
@@ -1363,6 +1317,14 @@ impl GitHub {
             return failed("push succeeded but the forge did not confirm the replaced ref");
         }
         Ok(json!({"announced": true, "replaced": lease}))
+    }
+}
+
+/// The project's check refused what the sender was handed.
+fn outbound_check(message: &str) -> ForgeError {
+    ForgeError::RefusedWith {
+        reason: "outbound-check".into(),
+        message: message.into(),
     }
 }
 

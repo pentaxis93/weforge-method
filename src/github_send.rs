@@ -1,22 +1,23 @@
 //! The sender: the one way a session's write reaches GitHub on a machine that
-//! has one. It takes one request a connection, runs the project's check on
-//! every byte it would send and sends those bytes itself, or nothing. What a
+//! has one. It takes one request a connection and runs the project's check on
+//! what it would send. A call it makes itself; a push it gives to git's own
+//! `receive-pack`, whose hook ([`hook`]) asks the check and sends it on. What a
 //! check prints is never read, and neither an answer nor the journal quotes the
 //! request. `docs/delivery.md` says how a check is placed and asked.
 
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::io::{self, BufRead, Read};
-use std::os::fd::AsRawFd;
-use std::os::unix::fs::PermissionsExt;
+use std::io::{BufRead, Read};
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use serde_json::json;
 
 use crate::clock::Utc;
-use crate::forge::github::{self, Answer, Field, Lease, SenderRequest, read_answer};
+use crate::forge::github::{self, Answer, Field, SenderRequest, read_answer};
 use crate::forge::{self, check_ref, is_full_sha};
 use crate::github_token::{send_dir, send_token_file};
 use crate::process::{self, Output};
@@ -35,26 +36,18 @@ const ACCOUNT: &str = "weforge-github-send";
 /// The most bytes of a request's line.
 const LINE: usize = 1 << 20;
 
-impl SenderRequest {
-    /// Its kind, as the journal names it.
-    fn kind(&self) -> &'static str {
-        match self {
-            SenderRequest::Push { .. } => "push",
-            SenderRequest::Delete { .. } => "delete",
-            SenderRequest::Call { .. } => "call",
-        }
-    }
+/// The largest pack git takes, which is the largest GitHub does.
+const PACK: &str = "receive.maxInputSize=2g";
 
-    fn repository(&self) -> &str {
-        match self {
-            SenderRequest::Push { repository, .. }
-            | SenderRequest::Delete { repository, .. }
-            | SenderRequest::Call { repository, .. } => repository,
-        }
-    }
-}
+/// The variables that tell the check, and the hook, the repository's name and
+/// number.
+const REPOSITORY: &str = "WEFORGE_REPOSITORY";
+const NUMBER: &str = "WEFORGE_REPOSITORY_ID";
 
-/// The sender's one answer.
+/// The file in a mirror in which the hook leaves the journal its verdict.
+const VERDICT: &str = "verdict";
+
+/// What came of a write.
 #[derive(Debug, Clone)]
 pub enum Reply {
     /// What the program that sent gave.
@@ -65,8 +58,8 @@ pub enum Reply {
 }
 
 impl Reply {
-    /// The answer's one line.
-    pub fn line(&self) -> String {
+    /// The answer's one line, to a call.
+    fn line(&self) -> String {
         let answer = match self {
             Reply::Ran(output) => json!({
                 "status": output.status,
@@ -80,24 +73,23 @@ impl Reply {
         };
         format!("{answer}\n")
     }
-}
 
-fn sha(sha: &str, part: &str) -> Result<(), String> {
-    if is_full_sha(sha) {
-        Ok(())
-    } else {
-        Err(format!("{part} is no full commit SHA"))
+    /// Its word in the journal.
+    fn verdict(&self) -> &'static str {
+        match self {
+            Reply::Ran(_) => "passed",
+            Reply::Refused(_) => "refused",
+            Reply::Error(_) => "error",
+        }
     }
 }
 
-const NO_TAG: &str = "the sender pushes and deletes no tag";
-
-/// The ref a push or a deletion writes: a full name, and no tag's, since the
-/// check's design sends none.
+/// The ref a push writes: a full name, and no tag's, since the check's design
+/// sends none.
 fn reference(r: &str) -> Result<(), String> {
     check_ref(r).map_err(|_| "the ref is not a ref's full name")?;
     if r.split('/').nth(1) == Some("tags") {
-        return Err(NO_TAG.into());
+        return Err("the sender pushes and deletes no tag".into());
     }
     Ok(())
 }
@@ -118,29 +110,6 @@ fn repository(named: &str) -> Result<(), String> {
     } else {
         Err("the repository is not <owner>/<name>".into())
     }
-}
-
-/// The request `line` holds, its repository, ref and commits as they must be.
-/// No error quotes it.
-fn parse(line: &str) -> Result<SenderRequest, String> {
-    let request: SenderRequest =
-        serde_json::from_str(line).map_err(|_| "the request is none the sender takes")?;
-    repository(request.repository())?;
-    match &request {
-        SenderRequest::Push { r, new, lease, .. } => {
-            reference(r)?;
-            sha(new, "new")?;
-            if let Lease::Held(held) = lease {
-                sha(held, "the lease")?;
-            }
-        }
-        SenderRequest::Delete { r, lease, .. } => {
-            reference(r)?;
-            sha(lease, "the lease")?;
-        }
-        SenderRequest::Call { .. } => {}
-    }
-    Ok(request)
 }
 
 /// The row of a call in the table, or an error outside it, which names the
@@ -303,8 +272,8 @@ impl Sender {
     fn check_env(&self, repository: &str, id: u64) -> HashMap<OsString, OsString> {
         let mut env = self.env.clone();
         env.remove(OsStr::new("GH_TOKEN"));
-        env.insert("WEFORGE_REPOSITORY".into(), repository.into());
-        env.insert("WEFORGE_REPOSITORY_ID".into(), id.to_string().into());
+        env.insert(REPOSITORY.into(), repository.into());
+        env.insert(NUMBER.into(), id.to_string().into());
         env
     }
 
@@ -333,92 +302,128 @@ impl Sender {
         Err(format!("the project's check failed on {part}: {why}"))
     }
 
-    /// Ask the check about one ref's change in `mirror`, as [`Sender::check`]
-    /// does.
-    fn check_update(
-        &self,
-        mirror: &Mirror,
-        repository: &str,
-        id: u64,
-        update: [&str; 3],
-        part: &str,
-    ) -> Result<Option<Reply>, String> {
-        // Git takes a branch's full name for a tag GitHub advertises under it.
-        if mirror.held(&format!("refs/tags/{}", update[2]))? != ZEROS {
-            return Err(NO_TAG.into());
-        }
-        let mut env = self.check_env(repository, id);
-        for name in [
-            "GIT_DIR",
-            "GIT_OBJECT_DIRECTORY",
-            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-        ] {
-            let value = mirror.local[OsStr::new(name)].clone();
-            env.insert(name.into(), value);
-        }
-        let [old, new, r] = update;
-        let line = format!("{old} {new} {r}\n");
-        self.check(id, &["push"], line.as_bytes(), &env, part)
+    /// Run git on the repository `env` names, which it does not leave, and give
+    /// what it says where it succeeds.
+    fn git(&self, env: &HashMap<OsString, OsString>, args: &[&str]) -> Result<String, String> {
+        let owned: Vec<OsString> = args.iter().map(OsString::from).collect();
+        process::run(OsStr::new("git"), &owned, &self.home, env, &[])
+            .map(|output| output.stdout.trim().to_string())
+            .map_err(|_| format!("git {} failed on what was handed over", args[0]))
     }
 
-    /// Take the pack left of `input`, check the push in quarantine and send it
-    /// from there.
-    fn push(
-        &self,
-        repository: &str,
-        id: u64,
-        r: &str,
-        new: &str,
-        lease: &Lease,
-        input: &mut dyn BufRead,
-    ) -> Result<Reply, String> {
-        let mirror = Mirror::open(self, repository, id)?;
-        mirror.take_pack(input)?;
-        if mirror.git(&["cat-file", "-t", new])? != "commit" {
-            return Err("new is no commit".into());
-        }
-        // A check that loses a failed listing in a pipe would see nothing to
-        // refuse.
-        mirror.git(&[
-            "rev-list",
-            "--objects",
+    /// Run a git command that reaches GitHub, with the adapter's options and
+    /// following no redirect.
+    fn reach(&self, env: &HashMap<OsString, OsString>, args: &[&str]) -> Result<Output, String> {
+        let owned: Vec<OsString> = github::REMOTE_OPTIONS
+            .iter()
+            .chain(&["-c", "http.followRedirects=false"])
+            .chain(args)
+            .map(OsString::from)
+            .collect();
+        let all: Vec<i32> = (1..=255).collect();
+        process::run(OsStr::new("git"), &owned, &self.home, env, &all)
+            .map(|output| self.redacted(output))
+            .map_err(|_| "git could not run".into())
+    }
+
+    /// Bring the mirror `dir` to what GitHub holds now, with this program as
+    /// its hook: false where GitHub's refs could not be fetched into it. They
+    /// are kept as the namespace `github`, so that no name among them means
+    /// anything to a git that reads the mirror.
+    fn fetch(&self, dir: &Path, repository: &str) -> Result<bool, String> {
+        let mut env = self.env.clone();
+        env.insert("GIT_DIR".into(), dir.into());
+        self.git(&env, &["init", "--quiet", "--bare"])?;
+        // Renamed into place: git takes a push where it finds no hook.
+        let hooks = dir.join("hooks");
+        let new = hooks.join("new");
+        let _ = fs::remove_file(&new);
+        fs::create_dir_all(&hooks)
+            .and_then(|()| std::env::current_exe())
+            .and_then(|program| symlink(program, &new))
+            .and_then(|()| fs::rename(&new, hooks.join(HOOK)))
+            .map_err(|_| "the mirror's hook could not be put in place")?;
+        let fetch = [
+            "-c",
+            UPKEEP,
+            "fetch",
             "--quiet",
-            new,
-            "--not",
-            "--glob=refs/github/*",
-        ])?;
-        let old = mirror.held(r)?;
-        if let Some(refused) =
-            self.check_update(&mirror, repository, id, [&old, new, r], "the push")?
-        {
-            return Ok(refused);
-        }
-        self.same(repository, id)?;
-        let lease = match lease {
-            Lease::None => None,
-            Lease::Absent => Some(format!("--force-with-lease={r}:")),
-            Lease::Held(held) => Some(format!("--force-with-lease={r}:{held}")),
-        };
-        let update = format!("{new}:{r}");
-        let mut args = vec!["push"];
-        args.extend(lease.as_deref());
-        args.extend([mirror.address.as_str(), update.as_str()]);
-        Ok(Reply::Ran(self.redacted(mirror.reach(&args)?)))
+            "--no-tags",
+            "--prune",
+            &address(repository),
+            "+refs/*:refs/namespaces/github/refs/*",
+        ];
+        Ok(self.reach(&env, &fetch)?.status == 0)
     }
 
-    /// Check the deletion of `r`, and make it under the lease on `lease`.
-    fn delete(&self, repository: &str, id: u64, r: &str, lease: &str) -> Result<Reply, String> {
-        let mirror = Mirror::open(self, repository, id)?;
-        if let Some(refused) =
-            self.check_update(&mirror, repository, id, [lease, ZEROS, r], "the deletion")?
-        {
+    /// Let git take the push that is on standard input into the mirror of
+    /// repository `id`, and give the verdict its hook left.
+    fn receive(&self, repository: &str, id: u64) -> Result<String, String> {
+        let mirrors = self.home.join("mirror");
+        let _lock = fs::create_dir_all(&mirrors)
+            .and_then(|()| fs::File::create(mirrors.join(format!("{id}.lock"))))
+            .and_then(|file| file.lock().map(|()| file))
+            .map_err(|_| "the mirror could not be locked")?;
+        let dir = mirrors.join(format!("{id}.git"));
+        // The mirror is a cache: one that a killed run broke is made again.
+        if !self.fetch(&dir, repository).unwrap_or(false) {
+            let _ = fs::remove_dir_all(&dir);
+            if !self.fetch(&dir, repository)? {
+                return Err("GitHub's refs could not be fetched".into());
+            }
+        }
+        let verdict = dir.join(VERDICT);
+        let _ = fs::remove_file(&verdict);
+        // What git says outside the protocol may quote the push.
+        Command::new("git")
+            .args(["-c", PACK, "-c", "receive.fsckObjects=true", "-c", UPKEEP])
+            .arg("receive-pack")
+            .arg(&dir)
+            .envs(self.check_env(repository, id))
+            .env("GIT_NAMESPACE", "github")
+            .stderr(Stdio::null())
+            .status()
+            .map_err(|_| "git could not run")?;
+        Ok(fs::read_to_string(verdict).unwrap_or_else(|_| "nothing sent".into()))
+    }
+
+    /// Ask the check about the one update `line` holds, which git has in
+    /// quarantine, and make it at GitHub under a lease on the commit it was
+    /// checked against.
+    fn update(&self, repository: &str, id: u64, line: &str) -> Result<Reply, String> {
+        let [old, new, r] = line.splitn(3, ' ').collect::<Vec<_>>()[..] else {
+            return Err("git gave its hook no update".into());
+        };
+        reference(r)?;
+        let mut env = self.check_env(repository, id);
+        let dir = std::env::current_dir().map_err(|_| "the mirror is gone")?;
+        env.insert("GIT_DIR".into(), dir.into());
+        // The quarantine, which a deletion has none of.
+        for name in ["GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"] {
+            env.extend(std::env::var_os(name).map(|value| (name.into(), value)));
+        }
+        let commit = |name: &str| if name == ZEROS { "" } else { name }.to_string();
+        if new != ZEROS {
+            if self.git(&env, &["cat-file", "-t", new])? != "commit" {
+                return Err("what is pushed is no commit".into());
+            }
+            // A check that loses a failed listing in a pipe would see nothing
+            // to refuse, and git lets a shallow push through to its hook.
+            self.git(
+                &env,
+                &["rev-list", "--objects", "--quiet", new, "--not", "--all"],
+            )?;
+        }
+        let asked = format!("{line}\n");
+        if let Some(refused) = self.check(id, &["push"], asked.as_bytes(), &env, "the push")? {
             return Ok(refused);
         }
         self.same(repository, id)?;
-        let leased = format!("--force-with-lease={r}:{lease}");
-        let update = format!(":{r}");
-        let args = ["push", &leased, &mirror.address, &update];
-        Ok(Reply::Ran(self.redacted(mirror.reach(&args)?)))
+        env.extend(self.env.clone());
+        let lease = format!("--force-with-lease={r}:{}", commit(old));
+        let update = format!("{}:{r}", commit(new));
+        let push = ["push", &lease, &address(repository), &update];
+        Ok(Reply::Ran(self.reach(&env, &push)?))
     }
 
     /// Check every value of a call of the table, then make it.
@@ -452,178 +457,14 @@ impl Sender {
 /// A commit's name that stands for none, as git writes it to a hook.
 const ZEROS: &str = "0000000000000000000000000000000000000000";
 
-/// The sender's mirror of one repository, locked for as long as this or a git
-/// it started lives, and the quarantine that holds what a push brought, which
-/// goes with it.
-struct Mirror {
-    dir: PathBuf,
-    quarantine: PathBuf,
-    address: String,
-    /// The environment of the git that reaches GitHub.
-    remote: HashMap<OsString, OsString>,
-    /// The environment of every other git, without the token.
-    local: HashMap<OsString, OsString>,
-    lock: fs::File,
-}
+/// The name under which git runs this program as a mirror's hook.
+pub const HOOK: &str = "pre-receive";
 
-impl Drop for Mirror {
-    fn drop(&mut self) {
-        // What stays is removed by the next run, and was never sent.
-        let _ = fs::remove_dir_all(&self.quarantine);
-    }
-}
+/// Git's own upkeep of a mirror ends within the run, under its lock.
+const UPKEEP: &str = "maintenance.autoDetach=false";
 
-impl Mirror {
-    /// Lock the mirror of repository `id`, bring it to what GitHub holds now
-    /// and open a quarantine beside it.
-    fn open(sender: &Sender, repository: &str, id: u64) -> Result<Mirror, String> {
-        let mirrors = sender.home.join("mirror");
-        let made = |path: &Path| {
-            fs::create_dir_all(path).map_err(|_| "a directory of the mirror could not be made")
-        };
-        made(&mirrors)?;
-        let lock = fs::File::options()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(mirrors.join(format!("{id}.lock")))
-            .and_then(|file| file.lock().map(|()| file))
-            .map_err(|_| "the mirror could not be locked")?;
-        let dir = mirrors.join(format!("{id}.git"));
-        let quarantine = dir.join(format!("objects/incoming-{}", std::process::id()));
-
-        let mut remote = sender.env.clone();
-        remote.insert("GIT_DIR".into(), dir.clone().into());
-        let mut local = remote.clone();
-        local.remove(OsStr::new("GH_TOKEN"));
-        let mut mirror = Mirror {
-            dir: dir.clone(),
-            quarantine: quarantine.clone(),
-            address: format!("https://github.com/{repository}.git"),
-            remote,
-            local,
-            lock,
-        };
-
-        made(&dir)?;
-        unlock(&dir).map_err(|_| "what a dead run left could not be removed")?;
-        // Harmless where it stands, and whole again where a run died in it.
-        mirror.git(&["init", "--quiet", "--bare"])?;
-        // Git's upkeep ends within this run, under its lock.
-        mirror.git(&["config", "gc.autoDetach", "false"])?;
-        mirror.git(&["config", "maintenance.autoDetach", "false"])?;
-        for entry in fs::read_dir(dir.join("objects")).map_err(|_| "the mirror has no objects")? {
-            let entry = entry.map_err(|_| "the mirror could not be read")?;
-            if entry.file_name().to_string_lossy().starts_with("incoming-") {
-                fs::remove_dir_all(entry.path())
-                    .map_err(|_| "what a dead run left could not be removed")?;
-            }
-        }
-        let fetch = [
-            "fetch",
-            "--quiet",
-            "--no-tags",
-            "--prune",
-            &mirror.address,
-            "+refs/*:refs/github/*",
-        ];
-        if mirror.reach(&fetch)?.status != 0 {
-            return Err("GitHub's refs could not be fetched".into());
-        }
-
-        made(&quarantine.join("pack"))?;
-        let mirrored = dir.join("objects");
-        for env in [&mut mirror.remote, &mut mirror.local] {
-            env.insert("GIT_OBJECT_DIRECTORY".into(), quarantine.clone().into());
-            env.insert(
-                "GIT_ALTERNATE_OBJECT_DIRECTORIES".into(),
-                mirrored.clone().into(),
-            );
-        }
-        Ok(mirror)
-    }
-
-    /// Run `program`, which starts one git, with the descriptor of the
-    /// mirror's lock handed on to it. The lock then holds while that git or
-    /// anything it started lives, although the sender is gone, and no other
-    /// program the sender starts is given it.
-    fn locked<T>(&self, program: impl FnOnce() -> T) -> Result<T, String> {
-        let hand = |flags: libc::c_int| {
-            // SAFETY: fcntl(2) sets a flag of a descriptor that `lock` holds open.
-            match unsafe { libc::fcntl(self.lock.as_raw_fd(), libc::F_SETFD, flags) } {
-                -1 => Err("the mirror's lock could not be handed on".to_string()),
-                _ => Ok(()),
-            }
-        };
-        hand(0)?;
-        let ran = program();
-        hand(libc::FD_CLOEXEC)?;
-        Ok(ran)
-    }
-
-    /// What a git command that stays in the mirror says, where it succeeds.
-    fn git(&self, args: &[&str]) -> Result<String, String> {
-        let owned: Vec<OsString> = args.iter().map(OsString::from).collect();
-        self.locked(|| process::run(OsStr::new("git"), &owned, &self.dir, &self.local, &[]))?
-            .map(|output| output.stdout.trim().to_string())
-            .map_err(|_| format!("git {} failed on what was handed over", args[0]))
-    }
-
-    /// Run a git command that reaches GitHub, with the adapter's options and
-    /// following no redirect.
-    fn reach(&self, args: &[&str]) -> Result<Output, String> {
-        let owned: Vec<OsString> = github::REMOTE_OPTIONS
-            .iter()
-            .chain(&["-c", "http.followRedirects=false"])
-            .chain(args)
-            .map(OsString::from)
-            .collect();
-        let all: Vec<i32> = (1..=255).collect();
-        self.locked(|| process::run(OsStr::new("git"), &owned, &self.dir, &self.remote, &all))?
-            .map_err(|_| "git could not run".into())
-    }
-
-    /// Take the pack that is left of `input` into the quarantine.
-    fn take_pack(&self, input: &mut dyn BufRead) -> Result<(), String> {
-        let args = ["index-pack", "--stdin", "--strict"].map(OsString::from);
-        let program = OsStr::new("git");
-        match self.locked(|| process::run_fed(program, &args, &self.dir, &self.local, input))? {
-            Ok(true) => Ok(()),
-            _ => Err("the pack could not be taken".into()),
-        }
-    }
-
-    /// What GitHub holds at `r`, as of the fetch.
-    fn held(&self, r: &str) -> Result<String, String> {
-        let mirrored = format!("refs/github/{}", r.strip_prefix("refs/").unwrap_or(r));
-        let listed = self.git(&[
-            "for-each-ref",
-            "--format=%(objectname) %(refname)",
-            &mirrored,
-        ])?;
-        Ok(listed
-            .lines()
-            .filter_map(|line| line.split_once(' '))
-            .find(|(_, name)| *name == mirrored)
-            .map_or(ZEROS, |(commit, _)| commit)
-            .to_string())
-    }
-}
-
-/// Remove git's lock files under `dir`, which only a git that died in one of
-/// its writes can have left: the caller holds the mirror's own lock, which
-/// every git that writes there holds as long as it lives. No ref's name ends
-/// so.
-fn unlock(dir: &Path) -> io::Result<()> {
-    for entry in fs::read_dir(dir)? {
-        let entry = entry?;
-        if entry.file_type()?.is_dir() {
-            unlock(&entry.path())?;
-        } else if entry.path().extension().is_some_and(|end| end == "lock") {
-            fs::remove_file(entry.path())?;
-        }
-    }
-    Ok(())
+fn address(repository: &str) -> String {
+    format!("https://github.com/{repository}.git")
 }
 
 /// The request's line, of which no more than [`LINE`] bytes are read.
@@ -639,17 +480,10 @@ fn line(input: &mut dyn BufRead) -> Result<String, String> {
     String::from_utf8(line).map_err(|_| "the request is not UTF-8".into())
 }
 
-/// Take the one request on `input`, and say in `kind` and `number` what it
-/// was about as far as it is read.
-fn take(
-    input: &mut dyn BufRead,
-    kind: &mut &'static str,
-    number: &mut Option<u64>,
-) -> Result<Reply, String> {
-    let request = parse(&line(input)?)?;
-    *kind = request.kind();
+/// The sender, and the number of `repository`, for which it has a check.
+fn sender(repository: &str, number: &mut Option<u64>) -> Result<(Sender, u64), String> {
     let sender = Sender::new()?;
-    let id = sender.number(request.repository())?;
+    let id = sender.number(repository)?;
     *number = Some(id);
     let runnable = fs::metadata(check_file(&sender.home, id))
         .is_ok_and(|file| file.is_file() && file.permissions().mode() & 0o111 != 0);
@@ -658,41 +492,83 @@ fn take(
             "there is no check the sender can run for repository {id}; nothing is sent"
         ));
     }
-    match &request {
-        SenderRequest::Call {
+    Ok((sender, id))
+}
+
+/// Take the one request on `input`, which is standard input: what is still to
+/// be answered, and the journal's line, which holds the repository's number,
+/// the kind and the verdict, and nothing of what the request holds.
+pub fn serve(input: &mut dyn BufRead) -> (String, String) {
+    let request = line(input).and_then(|line| {
+        let request: SenderRequest =
+            serde_json::from_str(&line).map_err(|_| "the request is none the sender takes")?;
+        let (SenderRequest::Push { repository: named }
+        | SenderRequest::Call {
+            repository: named, ..
+        }) = &request;
+        repository(named).map(|()| request)
+    });
+    let mut number = None;
+    let (kind, verdict, answer) = match request {
+        Err(error) => ("-", "error".into(), Reply::Error(error).line()),
+        Ok(SenderRequest::Push { repository }) => {
+            match sender(&repository, &mut number)
+                .and_then(|(sender, id)| sender.receive(&repository, id))
+            {
+                Ok(verdict) => ("push", verdict, String::new()),
+                // Git's own form of an error in place of the refs it waits for.
+                Err(error) => {
+                    let answer = format!("{:04x}ERR {error}", error.len() + 8);
+                    ("push", "error".into(), answer)
+                }
+            }
+        }
+        Ok(SenderRequest::Call {
             repository,
             method,
             path,
             fields,
-        } => sender.call(repository, id, method, path, fields),
-        SenderRequest::Push {
-            repository,
-            r,
-            new,
-            lease,
-        } => sender.push(repository, id, r, new, lease, input),
-        SenderRequest::Delete {
-            repository,
-            r,
-            lease,
-        } => sender.delete(repository, id, r, lease),
-    }
-}
-
-/// Take the one request on `input` and answer it; the answer, and the
-/// journal's line for it: the repository's number, the kind and the verdict,
-/// and nothing of what the request holds.
-pub fn serve(input: &mut dyn BufRead) -> (Reply, String) {
-    let (mut kind, mut number) = ("-", None);
-    let reply = take(input, &mut kind, &mut number).unwrap_or_else(Reply::Error);
-    let verdict = match &reply {
-        Reply::Ran(_) => "passed",
-        Reply::Refused(_) => "refused",
-        Reply::Error(_) => "error",
+        }) => {
+            let reply = sender(&repository, &mut number)
+                .and_then(|(sender, id)| sender.call(&repository, id, &method, &path, &fields))
+                .unwrap_or_else(Reply::Error);
+            ("call", reply.verdict().into(), reply.line())
+        }
     };
     let number = number.map_or("-".to_string(), |number| number.to_string());
     (
-        reply,
+        answer,
         format!("weforge-github-send: repository {number}, {kind}, {verdict}"),
     )
+}
+
+/// The hook of the sender's mirrors: whether git may take the push, whose
+/// updates are on `input`, which is so once it is at GitHub. What it says
+/// reaches the session.
+pub fn hook(input: &mut dyn BufRead) -> bool {
+    let named = |name: &str| std::env::var(name).map_err(|_| "git ran the hook by itself");
+    let reply = line(input)
+        .and_then(|line| {
+            if !input.fill_buf().is_ok_and(|rest| rest.is_empty()) {
+                return Err("a push through the sender writes one ref".into());
+            }
+            let id = named(NUMBER)?.parse().map_err(|_| "no number")?;
+            Sender::new()?.update(&named(REPOSITORY)?, id, &line)
+        })
+        .unwrap_or_else(Reply::Error);
+    let _ = fs::write(VERDICT, reply.verdict());
+    match reply {
+        Reply::Ran(output) => {
+            eprint!("{}{}", output.stdout, output.stderr);
+            output.status == 0
+        }
+        Reply::Refused(message) => {
+            eprintln!("{}{message}", github::REFUSED);
+            false
+        }
+        Reply::Error(error) => {
+            eprintln!("{}{error}", github::FAILED);
+            false
+        }
+    }
 }

@@ -5,7 +5,6 @@ use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::ops::ControlFlow;
-use std::os::fd::OwnedFd;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -339,81 +338,6 @@ pub fn run_silent(
         _ => return Err("its input could not be written"),
     }
     status.code().ok_or("a signal ended it")
-}
-
-/// Run `program` in `cwd` with exactly `env`, what is left of `input` streamed
-/// to its standard input and both its outputs discarded unread, and give
-/// whether it exited 0. A program that closes its input early is judged by its
-/// status; an input that cannot be read is an error.
-pub fn run_fed(
-    program: &OsStr,
-    args: &[OsString],
-    cwd: &Path,
-    env: &HashMap<OsString, OsString>,
-    input: &mut dyn Read,
-) -> Result<bool, &'static str> {
-    let mut child = command(program, env)
-        .args(args)
-        .current_dir(cwd)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|_| "it could not be started")?;
-    let mut pipe = child.stdin.take().expect("piped standard input");
-    let copied = std::io::copy(input, &mut pipe);
-    drop(pipe);
-    let status = child.wait().map_err(|_| "it could not be waited for")?;
-    match copied {
-        Ok(_) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => {}
-        Err(_) => return Err("its input could not be copied"),
-    }
-    Ok(status.success())
-}
-
-/// Run `program` in `cwd` with exactly `env`, `input`, which is short, on its
-/// standard input and `out` as its standard output. One that a signal ends, as
-/// it ends one whose reader went away, is no error: the reader has its own
-/// word. A status but 0 is one, with its standard error.
-pub fn run_onto(
-    program: &OsStr,
-    args: &[OsString],
-    cwd: &Path,
-    env: &HashMap<OsString, OsString>,
-    input: &[u8],
-    out: OwnedFd,
-) -> Result<(), CommandError> {
-    let name = program.to_string_lossy().into_owned();
-    let failed = |status: i32, output: String| CommandError {
-        program: name.clone(),
-        status,
-        output,
-    };
-    let mut child = command(program, env)
-        .args(args)
-        .current_dir(cwd)
-        .stdin(Stdio::piped())
-        .stdout(out)
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|error| failed(-1, error.to_string()))?;
-    // A program that exits without reading its input is not an error here.
-    let _ = child
-        .stdin
-        .take()
-        .expect("piped standard input")
-        .write_all(input);
-    let output = child
-        .wait_with_output()
-        .map_err(|error| failed(-1, error.to_string()))?;
-    match output.status.code() {
-        None | Some(0) => Ok(()),
-        Some(code) => Err(failed(
-            code,
-            String::from_utf8_lossy(&output.stderr).into_owned(),
-        )),
-    }
 }
 
 /// How a program read by [`run_lines`] came to an end.

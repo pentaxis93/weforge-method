@@ -3037,7 +3037,7 @@ impl Sending {
             env["WEFORGE_GITHUB_SEND"].clone(),
         );
         // The adapter's options, and that no redirect is followed.
-        let shim = at_remote(remote_options() + 2, ADDRESS, &world.remote);
+        let shim = at_remote(remote_options() + 2, ADDRESS, &world.remote, &h.bin);
         support::stand_in(
             &h.bin.join("git"),
             &format!("{shim}exec '{}' \"$@\"\n", real_git().display()),
@@ -3311,54 +3311,43 @@ fn a_stale_lease_through_the_sender_is_a_stale_lease() {
     assert_eq!(result.status, 3, "{payload}");
     assert_eq!(payload, json!({"refused": "stale-lease", "held": next}));
     assert_eq!(world.branch("refs/dolt/data"), next);
+    // And without a lease, a target that moved.
+    let on = world.git(&world.f.repo, &["rev-parse", &next]);
+    world.git(&world.f.repo, &["checkout", "-q", "--detach", &on]);
+    let ours = world.committed("ours", BOT_EMAIL);
+    world.git(&world.f.repo, &["update-ref", "refs/dolt/data", &ours]);
+    sending.check(&format!(
+        "env -u GIT_DIR -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES \
+         '{}' -C '{}' update-ref refs/dolt/data {head}",
+        real_git().display(),
+        world.remote.display()
+    ));
+    let (_, payload) = sending.run(|| world.f.run(&["push-ref", "refs/dolt/data"]));
+    assert_eq!(payload, json!({"refused": "target-moved"}));
+    assert_eq!(world.branch("refs/dolt/data"), head);
     sent_nothing_itself(&world);
 }
 
+/// Its owner is told what to mend, which a refusal would not say; what GitHub
+/// itself refuses is refused as without a sender.
 #[test]
-fn a_file_that_is_not_text_arrives_whole() {
+fn a_push_the_sender_could_not_check_is_an_error_and_one_github_refuses_a_refusal() {
     let mut world = Real::new();
     let mut sending = Sending::new(&mut world);
     world.change(BOT_EMAIL);
-    let bytes: Vec<u8> = (0..300_000u32)
-        .map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8)
-        .collect();
-    fs::write(world.f.repo.join("bytes"), &bytes).unwrap();
-    let head = world.committed("more", BOT_EMAIL);
-    world.git(&world.f.repo, &["add", "bytes"]);
-    world.git(&world.f.repo, &["commit", "-q", "-m", "bytes"]);
-    let blob = world.git(&world.f.repo, &["rev-parse", "HEAD:bytes"]);
     world.git(&world.f.repo, &["update-ref", "refs/dolt/data", "HEAD"]);
-    sending.run(|| world.f.ok(&["push-ref", "refs/dolt/data"]));
-    assert_ne!(world.branch("refs/dolt/data"), head);
-    let held = Command::new(real_git())
-        .arg("-C")
-        .arg(&world.remote)
-        .args(["cat-file", "blob", &blob])
-        .output()
-        .unwrap();
-    assert_eq!(held.stdout, bytes);
-}
-
-#[test]
-fn an_answer_that_comes_before_the_pack_is_sent_whole_is_read() {
-    let mut world = Real::new();
-    let mut sending = Sending::new(&mut world);
-    world.change(BOT_EMAIL);
-    // More than a socket holds, and bytes that do not pack small.
-    let mut state = 1u64;
-    let bytes: Vec<u8> = (0..4_000_000)
-        .map(|_| {
-            state ^= state << 13;
-            state ^= state >> 7;
-            state ^= state << 17;
-            state as u8
-        })
-        .collect();
-    fs::write(world.f.repo.join("bytes"), &bytes).unwrap();
-    world.git(&world.f.repo, &["add", "bytes"]);
-    world.git(&world.f.repo, &["commit", "-q", "-m", "bytes"]);
-    world.git(&world.f.repo, &["update-ref", "refs/dolt/data", "HEAD"]);
-    // No check in place: the sender answers without reading the pack.
+    sending.check("exit 2");
+    world.f.installation(&["octo-owner/scratch"]);
+    let error = sending.run(|| world.f.error(&["push-ref", "refs/dolt/data"]));
+    assert!(error.starts_with("the sender at "), "{error}");
+    assert!(error.contains("check failed on the push"), "{error}");
+    sending.check("exit 0");
+    let hook = world.remote.join("hooks/pre-receive");
+    fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    support::stand_in(&hook, "exit 1\n");
+    let (_, payload) = sending.run(|| world.f.run(&["push-ref", "refs/dolt/data"]));
+    assert_eq!(payload, json!({"refused": "rejected"}));
+    // No check in place: the sender answers before git has said anything.
     fs::remove_dir_all(sending.home.join("checks")).unwrap();
     world.f.installation(&["octo-owner/scratch"]);
     let error = sending.run(|| world.f.error(&["push-ref", "refs/dolt/data"]));

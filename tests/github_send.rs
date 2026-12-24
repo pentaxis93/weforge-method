@@ -1,5 +1,5 @@
 //! The sender, run as the socket runs it: one request on its standard input,
-//! one line back. `gh` is the test double and the project's check a script
+//! and after a push's line git's own protocol. `gh` is the test double and the project's check a script
 //! that writes down what it was asked. No test reaches GitHub.
 // The calls a test expects are written as lists, borrowed where one is asked for.
 #![allow(clippy::useless_vec)]
@@ -8,8 +8,10 @@ mod support;
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
+use std::os::fd::OwnedFd;
 use std::os::unix::fs::PermissionsExt;
+use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
@@ -131,21 +133,23 @@ impl Sender {
         self.number_of(REPOSITORY, ID);
     }
 
+    /// The sender's program, about to run with its answers in place.
+    fn program(&self) -> Command {
+        fs::write(
+            &self.fixtures,
+            serde_json::to_string(&self.answers).unwrap(),
+        )
+        .unwrap();
+        let mut program = Command::new(env!("CARGO_BIN_EXE_weforge-github-send"));
+        program.env_clear().envs(&self.env).stderr(Stdio::piped());
+        program
+    }
+
     fn send_bytes(&mut self, input: &[u8]) -> Sent {
-        let answers: serde_json::Map<String, Value> = self
-            .answers
-            .iter()
-            .map(|(key, list)| (key.clone(), Value::Array(list.clone())))
-            .collect();
-        fs::write(&self.fixtures, Value::Object(answers).to_string()).unwrap();
-        let env: HashMap<OsString, OsString> =
-            self.env.iter().map(|(k, v)| (k.into(), v.into())).collect();
-        let mut child = Command::new(env!("CARGO_BIN_EXE_weforge-github-send"))
-            .env_clear()
-            .envs(env)
+        let mut child = self
+            .program()
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
             .spawn()
             .expect("the sender ran");
         // It may answer before it has read everything.
@@ -562,15 +566,8 @@ fn no_error_quotes_the_request() {
     let lines = [
         word.to_string(),
         format!("{{\"{word}\": 1}}"),
-        json!({"delete": {"repository": word}}).to_string(),
-        json!({"push": {"repository": "o/n", "ref": word, "new": HEAD, "lease": "none"}})
-            .to_string(),
-        json!({"push": {"repository": "o/n", "ref": "refs/heads/x", "new": word, "lease": "none"}})
-            .to_string(),
-        json!({"push": {"repository": "o/n", "ref": "refs/heads/x", "new": HEAD, "lease": word}})
-            .to_string(),
-        json!({"delete": {"repository": "o/n", "ref": "refs/heads/x", "lease": word}}).to_string(),
-        json!({"delete": {"repository": "o/n", word: word}}).to_string(),
+        json!({"push": {"repository": word}}).to_string(),
+        json!({"push": {"repository": "o/n", word: word}}).to_string(),
         json!({"call": {"repository": "o/n", "method": word, "path": word,
             "fields": [[word, word]]}})
         .to_string(),
@@ -674,48 +671,22 @@ fn a_missing_or_expired_token_is_an_error_naming_the_minter() {
 
 #[test]
 fn a_malformed_request_or_too_long_a_line_is_an_error_before_github_is_asked() {
-    let push = json!({"repository": REPOSITORY, "ref": "refs/heads/x", "new": HEAD,
-        "lease": "none"});
-    let delete = json!({"repository": REPOSITORY, "ref": "refs/heads/x", "lease": HEAD});
-    let with = |operation: &str, body: &Value, key: &str, value: Value| {
-        let mut body = body.clone();
-        body[key] = value;
-        json!({ operation: body }).to_string()
-    };
-    let without = |operation: &str, body: &Value, key: &str| {
-        let mut body = body.clone();
-        body.as_object_mut().unwrap().remove(key);
-        json!({ operation: body }).to_string()
-    };
+    let push = json!({"repository": REPOSITORY});
     let call = |fields: Value| {
         json!({"call": {"repository": REPOSITORY, "method": "POST", "path": PULLS,
             "fields": fields}})
         .to_string()
     };
-    let twice = delete
-        .to_string()
-        .replacen('{', r#"{"ref":"refs/heads/y","#, 1);
     let mut lines = vec![
         "{}".to_string(),
         json!([REPOSITORY, push]).to_string(),
-        json!({ "merge": delete }).to_string(),
-        json!({"push": push, "delete": delete}).to_string(),
-        format!("{{\"delete\": {delete}, \"delete\": {delete}}}"),
-        format!("{{\"delete\": {twice}}}"),
-        format!("{{\"delete\": {delete}}} {{}}"),
-        with("delete", &delete, "force", json!(true)),
-        with("delete", &delete, "lease", json!("")),
-        with("delete", &delete, "lease", Value::Null),
-        without("delete", &delete, "lease"),
-        without("delete", &delete, "repository"),
-        without("push", &push, "lease"),
-        with("push", &push, "lease", Value::Null),
-        with("push", &push, "lease", json!("")),
-        with("push", &push, "lease", json!({"held": "ba7a"})),
-        with("push", &push, "new", json!("")),
-        with("push", &push, "new", json!(HEAD.to_uppercase())),
-        with("push", &push, "ref", json!("heads/x")),
-        with("push", &push, "ref", json!("refs/heads/x y")),
+        json!({ "merge": push }).to_string(),
+        json!({"push": push, "call": push}).to_string(),
+        format!("{{\"push\": {push}, \"push\": {push}}}"),
+        format!("{{\"push\": {push}}} {{}}"),
+        r#"{"push": {"repository": "a/b", "repository": "c/d"}}"#.to_string(),
+        json!({"push": {}}).to_string(),
+        json!({"push": {"repository": REPOSITORY, "force": true}}).to_string(),
         call(json!([["title"]])),
         call(json!([["title", "a", "b"]])),
         call(json!([["title", 1]])),
@@ -724,7 +695,7 @@ fn a_malformed_request_or_too_long_a_line_is_an_error_before_github_is_asked() {
     for repository in [
         "owner", "a/b/c", "../b", "a/..", "a/.", "/b", "a/", "a b/c", "a/b?x", "a/{repo}",
     ] {
-        lines.push(with("delete", &delete, "repository", json!(repository)));
+        lines.push(json!({"push": {"repository": repository}}).to_string());
     }
     let mut s = Sender::new();
     for line in lines {
@@ -757,7 +728,8 @@ fn as_the_sender_s_account_a_place_named_by_the_environment_is_refused() {
     }
 }
 
-// The pushes, over real git: a bare repository stands for GitHub.
+// The pushes, over real git: a bare repository stands for GitHub. The session's
+// end is this file's own, which sends what an honest git would not.
 
 /// The address the sender's git reaches.
 const ADDRESS: &str = "https://github.com/octo-owner/scratch.git";
@@ -819,20 +791,9 @@ impl Pushes {
   printf '%s\n' "$@" > '{reached}'/$n.args
   printf '%s' "$GH_TOKEN" > '{reached}'/$n.token ;;
 esac
-{at_remote}if [ "$1" = fetch ] && mv '{orphan}' '{orphan}.taken' 2>/dev/null; then
-  kill -KILL $PPID
-  i=0
-  while [ ! -e '{orphan}.release' ] && [ $i -lt 600 ]; do sleep 0.05; i=$((i+1)); done
-  exit 0
-fi
-if [ -e '{unlisted}' ] && [ "$1 $2 $3" = "rev-list --objects --quiet" ]; then
-  exit 128
-fi
-exec '{git}' "$@"
+{at_remote}exec '{git}' "$@"
 "#,
-                unlisted = root.join("unlisted").display(),
-                orphan = root.join("orphan").display(),
-                at_remote = at_remote(OPTIONS.len(), ADDRESS, &remote),
+                at_remote = at_remote(OPTIONS.len(), ADDRESS, &remote, &s.h.bin),
                 reached = reached.display(),
                 git = real_git().display(),
             ),
@@ -914,17 +875,6 @@ exec '{git}' "$@"
             .success()
     }
 
-    fn quarantines(&self) -> Vec<String> {
-        fs::read_dir(self.mirror().join("objects"))
-            .map(|entries| {
-                entries
-                    .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
-                    .filter(|name| name.starts_with("incoming-"))
-                    .collect()
-            })
-            .unwrap_or_default()
-    }
-
     /// Put in place a check that writes down what it is asked and what it can
     /// read of it, and then does `then`.
     fn reads(&self, then: &str) {
@@ -934,9 +884,10 @@ exec '{git}' "$@"
             &format!(
                 r#"n=$(ls '{asked}' | grep -c args)
 echo "$*" > '{asked}'/$n.args
+env > '{asked}'/$n.env
 cat > '{asked}'/$n.input
 read -r old new ref < '{asked}'/$n.input
-git rev-list --objects "$new" --not --glob='refs/github/*' 2>/dev/null > '{asked}'/$n.list
+git rev-list --objects "$new" --not --all 2>/dev/null > '{asked}'/$n.list
 cut -d' ' -f1 '{asked}'/$n.list | git cat-file --batch 2>/dev/null > '{asked}'/$n.batch
 {then}
 "#
@@ -966,7 +917,9 @@ cut -d' ' -f1 '{asked}'/$n.list | git cat-file --batch 2>/dev/null > '{asked}'/$
 
     /// A pack of exactly `objects`.
     fn pack_exactly(&self, objects: &[&str]) -> Vec<u8> {
-        let input = objects.join("\n") + "\n";
+        let input = objects
+            .iter()
+            .fold(String::new(), |all, one| all + one + "\n");
         let out = self.git_output(
             &self.work,
             &["pack-objects", "--stdout", "-q"],
@@ -976,433 +929,376 @@ cut -d' ' -f1 '{asked}'/$n.list | git cat-file --batch 2>/dev/null > '{asked}'/$
         out.stdout
     }
 
-    /// Send the push of `new` to `r`, with `pack` after its line.
-    fn push_pack(&mut self, r: &str, new: &str, lease: Option<&str>, pack: &[u8]) -> Sent {
+    /// Push as a session's git does, but with nothing checked on the way:
+    /// `commands` are the packets before the flush, and `pack` what follows.
+    fn say(&mut self, commands: &[String], pack: &[u8]) -> Sent {
         self.s.numbered();
-        let lease = match lease {
-            None => json!("none"),
-            Some("") => json!("absent"),
-            Some(held) => json!({ "held": held }),
-        };
-        let request =
-            json!({"push": {"repository": REPOSITORY, "ref": r, "new": new, "lease": lease}});
-        let mut input = format!("{request}\n").into_bytes();
-        input.extend_from_slice(pack);
-        self.s.send_bytes(&input)
+        let (mut ours, theirs) = UnixStream::pair().unwrap();
+        let input = OwnedFd::from(theirs);
+        let output = input.try_clone().unwrap();
+        let child = self
+            .s
+            .program()
+            .stdin(input)
+            .stdout(output)
+            .spawn()
+            .unwrap();
+        let line = json!({"push": {"repository": REPOSITORY}});
+        ours.write_all(format!("{line}\n").as_bytes()).unwrap();
+        // The refs it advertises, to their flush, or its error.
+        let mut answer = Vec::new();
+        loop {
+            let mut size = [0; 4];
+            if ours.read_exact(&mut size).is_err() {
+                break;
+            }
+            let size = usize::from_str_radix(std::str::from_utf8(&size).unwrap(), 16).unwrap();
+            if size == 0 {
+                let mut said = String::new();
+                for command in commands {
+                    said += &format!("{:04x}{command}", command.len() + 4);
+                }
+                let _ = ours.write_all(format!("{said}0000").as_bytes());
+                let _ = ours.write_all(pack);
+                let _ = ours.shutdown(std::net::Shutdown::Write);
+                answer.clear();
+                let _ = ours.read_to_end(&mut answer);
+                break;
+            }
+            answer.resize(size - 4, 0);
+            ours.read_exact(&mut answer).unwrap();
+        }
+        let output = child.wait_with_output().unwrap();
+        Sent {
+            status: output.status.code().unwrap_or(-1),
+            reply: Value::Null,
+            answer: String::from_utf8_lossy(&answer).into_owned(),
+            journal: String::from_utf8(output.stderr).unwrap(),
+        }
     }
 
-    /// Send the push of `new` to `r` with its whole history, as the adapter
-    /// does.
-    fn push(&mut self, r: &str, new: &str, lease: Option<&str>) -> Sent {
+    /// Push `new` to `r` with `pack`, saying that `r` holds `old`.
+    fn push_pack(&mut self, r: &str, old: &str, new: &str, pack: &[u8]) -> Sent {
+        self.say(&[update(old, new, r)], pack)
+    }
+
+    /// Push `new` to `r` with its whole history.
+    fn push(&mut self, r: &str, new: &str) -> Sent {
+        let old = Some(self.at(r)).filter(|old| !old.is_empty());
         let pack = self.pack_of(&[new]);
-        self.push_pack(r, new, lease, &pack)
+        self.push_pack(r, &old.unwrap_or(ZEROS.into()), new, &pack)
     }
 
-    fn delete(&mut self, r: &str, lease: &str) -> Sent {
-        self.s.numbered();
-        self.s
-            .send(&json!({"delete": {"repository": REPOSITORY, "ref": r, "lease": lease}}))
+    fn delete(&mut self, r: &str, old: &str) -> Sent {
+        self.push_pack(r, old, ZEROS, b"")
+    }
+
+    /// The journal's one line for a push of `verdict`.
+    fn journal(verdict: &str) -> String {
+        format!("weforge-github-send: repository {ID}, push, {verdict}\n")
     }
 }
 
-/// The exit status of the program that sent.
-fn status(sent: &Sent) -> i64 {
-    sent.reply["status"]
-        .as_i64()
-        .unwrap_or_else(|| panic!("nothing was sent: {}", sent.answer))
+/// One update's packet, with what a session's git asks of the answer.
+fn update(old: &str, new: &str, r: &str) -> String {
+    format!("{old} {new} {r}\0 report-status side-band-64k")
 }
 
-fn nothing_sent(p: &Pushes, sent: &Sent, r: &str) {
-    assert!(sent.reply["error"].is_string(), "{}", sent.answer);
-    assert_eq!(p.at(r), "", "{}", sent.answer);
-    assert!(p.quarantines().is_empty(), "{:?}", p.quarantines());
+/// That git told the session that `r` was written.
+fn sent(sent: &Sent, r: &str) {
+    assert!(
+        sent.answer.contains(&format!("ok {r}\n")),
+        "{}",
+        sent.answer
+    );
+    assert_eq!(sent.journal, Pushes::journal("passed"));
 }
+
+/// That `r` stands at GitHub as it did, at `held`, and what the answer says.
+fn not_sent(sent: &Sent, p: &Pushes, r: &str, held: &str, says: &str) {
+    assert!(
+        !sent.answer.contains(&format!("ok {r}\n")),
+        "{}",
+        sent.answer
+    );
+    assert!(sent.answer.contains(says), "{says}: {}", sent.answer);
+    assert_eq!(p.at(r), held, "{}", sent.answer);
+}
+
+const TOPIC: &str = "refs/heads/topic";
 
 #[test]
-fn a_push_is_checked_in_quarantine_and_sent_from_it() {
+fn a_push_is_checked_in_quarantine_and_sent() {
     let mut p = Pushes::new();
     let base = p.head();
     let held = p.git(&p.work, &["rev-parse", "HEAD:base"]);
+    p.commit("gone", "text that was removed");
+    p.git(&p.work, &["rm", "-q", "gone"]);
     let new = p.commit("added", "added text");
     let tree = p.git(&p.work, &["rev-parse", "HEAD^{tree}"]);
     let blob = p.git(&p.work, &["rev-parse", "HEAD:added"]);
-    let sent = p.push("refs/heads/topic", &new, None);
-    assert_eq!(status(&sent), 0, "{}", sent.answer);
+    sent(&p.push(TOPIC, &new), TOPIC);
     assert_eq!(p.read(0, "args"), "push\n");
-    assert_eq!(
-        p.read(0, "input"),
-        format!("{ZEROS} {new} refs/heads/topic\n")
-    );
+    assert_eq!(p.read(0, "input"), format!("{ZEROS} {new} {TOPIC}\n"));
     let list = p.read(0, "list");
     for object in [&new, &tree, &blob] {
         assert!(list.contains(object.as_str()), "{object}: {list}");
     }
-    // What GitHub holds is not listed as new.
+    // What GitHub holds is not listed as new, and what a later commit of the
+    // push removed is.
     assert!(!list.contains(&base) && !list.contains(&held), "{list}");
     assert!(p.read(0, "batch").contains("added text"));
-    assert_eq!(p.at("refs/heads/topic"), new);
-    assert!(!p.mirrored(&new), "the mirror took the objects");
-    assert!(p.quarantines().is_empty(), "{:?}", p.quarantines());
-    assert_eq!(
-        sent.journal,
-        format!("weforge-github-send: repository {ID}, push, passed\n")
-    );
+    assert!(p.read(0, "batch").contains("text that was removed"));
+    assert!(!p.read(0, "env").contains("GH_TOKEN"));
+    assert_eq!(p.at(TOPIC), new);
     // A second push of the same ref names what GitHub holds there.
     let next = p.commit("next", "next");
-    let sent = p.push("refs/heads/topic", &next, None);
-    assert_eq!(status(&sent), 0, "{}", sent.answer);
-    assert_eq!(
-        p.read(1, "input"),
-        format!("{new} {next} refs/heads/topic\n")
-    );
-    assert_eq!(p.at("refs/heads/topic"), next);
+    sent(&p.push(TOPIC, &next), TOPIC);
+    assert_eq!(p.read(1, "input"), format!("{new} {next} {TOPIC}\n"));
+    assert_eq!(p.at(TOPIC), next);
 }
 
 #[test]
-fn a_refused_push_leaves_nothing_at_github_or_in_the_mirror() {
+fn a_refused_push_leaves_nothing_and_nobody_is_told_what_the_check_said() {
     let mut p = Pushes::new();
     let new = p.commit("added", "added text");
-    p.reads("exit 1");
-    let sent = p.push("refs/heads/topic", &new, None);
-    assert_eq!(
-        sent.reply,
-        json!({"refused": "outbound-check", "message": "the project's check refused the push"}),
-        "{}",
-        sent.answer
-    );
-    assert_eq!(p.at("refs/heads/topic"), "");
-    assert!(!p.mirrored(&new));
-    assert!(p.quarantines().is_empty());
+    p.reads("echo matched-word; echo matched-word >&2; exit 1");
+    let refused = p.push(TOPIC, &new);
+    let says = "outbound-check: the project's check refused the push\n";
+    not_sent(&refused, &p, TOPIC, "", says);
     assert!(
-        sent.journal.ends_with("push, refused\n"),
+        !refused.answer.contains("matched-word"),
         "{}",
-        sent.journal
+        refused.answer
     );
+    assert_eq!(refused.journal, Pushes::journal("refused"));
+    assert!(!p.mirrored(&new));
 }
 
 #[test]
-fn the_check_can_read_a_file_that_a_later_commit_of_the_push_removed() {
-    let mut p = Pushes::new();
-    p.commit("gone", "text that was removed");
-    p.git(&p.work, &["rm", "-q", "gone"]);
-    p.git(&p.work, &["commit", "-q", "-m", "remove it"]);
-    let new = p.head();
-    let sent = p.push("refs/heads/topic", &new, None);
-    assert_eq!(status(&sent), 0, "{}", sent.answer);
-    assert!(p.read(0, "batch").contains("text that was removed"));
-}
-
-#[test]
-fn only_the_commit_the_check_was_given_is_pushed_though_the_pack_holds_more() {
+fn only_what_the_check_was_given_is_pushed_and_what_else_came_is_new_when_it_is() {
     let mut p = Pushes::new();
     let new = p.commit("added", "added text");
     p.git(&p.work, &["checkout", "-q", "-b", "other", "main~1"]);
     let other = p.commit("unasked", "nobody was asked about this");
     let pack = p.pack_of(&[&new, &other]);
-    let sent = p.push_pack("refs/heads/topic", &new, None, &pack);
-    assert_eq!(status(&sent), 0, "{}", sent.answer);
-    assert_eq!(p.at("refs/heads/topic"), new);
+    sent(&p.push_pack(TOPIC, ZEROS, &new, &pack), TOPIC);
     let there = p.git_output(&p.remote, &["cat-file", "-e", &other], b"");
     assert!(!there.status.success(), "GitHub got what was not asked");
+    // The mirror may hold it now, and the check is asked about it all the same.
+    let r = "refs/heads/other";
+    let none = p.pack_exactly(&[]);
+    sent(&p.push_pack(r, ZEROS, &other, &none), r);
+    assert!(p.read(1, "batch").contains("nobody was asked about this"));
 }
 
 #[test]
-fn a_broken_pack_and_one_whose_commit_or_parent_neither_it_nor_the_mirror_holds_send_nothing() {
+fn a_pack_without_what_is_pushed_or_its_history_is_not_put_to_the_check() {
     let mut p = Pushes::new();
-    let parent = p.commit("first", "first");
+    p.commit("first", "first");
     let new = p.commit("second", "second");
     let whole = p.pack_of(&[&new]);
     let tree = p.git(&p.work, &["rev-parse", "HEAD^{tree}"]);
-    let objects: Vec<String> = p
-        .git(&p.work, &["ls-tree", "-r", "HEAD"])
-        .lines()
-        .filter_map(|line| line.split_whitespace().nth(2).map(String::from))
-        .collect();
-    let mut without_parent: Vec<&str> = objects.iter().map(String::as_str).collect();
+    let files = p.git(&p.work, &["ls-tree", "-r", "--object-only", "HEAD"]);
+    let mut without_parent: Vec<&str> = files.lines().collect();
     without_parent.extend([new.as_str(), tree.as_str()]);
+    let without_parent = p.pack_exactly(&without_parent);
+    let plain = vec![update(ZEROS, &new, TOPIC)];
+    // Git takes it from a session that says its history is cut there.
+    let shallow = vec![format!("shallow {new}"), plain[0].clone()];
     let cases = [
-        ("nothing", Vec::new()),
-        ("no pack", b"not a pack at all".to_vec()),
-        ("cut short", whole[..whole.len() - 30].to_vec()),
-        ("another commit's", p.pack_of(&["main~2"])),
-        ("without its parent", p.pack_exactly(&without_parent)),
+        ("nothing", &plain, Vec::new()),
+        ("no pack", &plain, b"not a pack at all".to_vec()),
+        ("cut short", &plain, whole[..whole.len() - 30].to_vec()),
+        ("another commit's", &plain, p.pack_of(&["main~2"])),
+        ("without its parent", &plain, without_parent.clone()),
+        ("shallow", &shallow, without_parent),
     ];
-    assert_ne!(parent, new);
-    for (name, pack) in cases {
-        let sent = p.push_pack("refs/heads/topic", &new, None, &pack);
-        assert!(sent.reply["error"].is_string(), "{name}: {}", sent.answer);
-        assert_eq!(p.at("refs/heads/topic"), "", "{name}");
-        assert!(p.quarantines().is_empty(), "{name}");
+    for (name, commands, pack) in cases {
+        let answered = p.say(commands, &pack);
+        not_sent(&answered, &p, TOPIC, "", "");
         assert!(p.s.askings().is_empty(), "{name}: the check was asked");
     }
 }
 
 #[test]
-fn a_pack_that_leaves_out_what_the_mirror_holds_is_still_checked_whole() {
-    let mut p = Pushes::new();
-    // A branch GitHub held, which the mirror fetched, and which is gone.
-    p.git(&p.work, &["checkout", "-q", "-b", "deleted"]);
-    let held = p.commit("once-public", "once public");
-    p.publish("refs/heads/deleted");
-    p.git(&p.work, &["checkout", "-q", "-b", "topic", "main"]);
-    let first = p.commit("first", "first");
-    assert_eq!(status(&p.push("refs/heads/topic", &first, None)), 0);
-    assert!(p.mirrored(&held));
-    p.git(&p.remote, &["update-ref", "-d", "refs/heads/deleted"]);
-    p.git(&p.work, &["checkout", "-q", "deleted"]);
-    let new = p.commit("on-top", "on top");
-    let exclude = format!("^{held}");
-    let pack = p.pack_of(&[&new, &exclude]);
-    let sent = p.push_pack("refs/heads/again", &new, None, &pack);
-    assert_eq!(status(&sent), 0, "{}", sent.answer);
-    // What GitHub holds no longer is new again, whoever sent it here.
-    let list = p.read(1, "list");
-    assert!(list.contains(&held), "{list}");
-    assert!(p.read(1, "batch").contains("once public"));
-    assert_eq!(p.at("refs/heads/again"), new);
-}
-
-#[test]
-fn a_new_that_is_a_tag_a_tree_or_a_file_is_an_error() {
-    let mut p = Pushes::new();
-    let commit = p.commit("added", "added text");
-    p.git(&p.work, &["tag", "-a", "-m", "a tag's words", "v1"]);
-    let tag = p.git(&p.work, &["rev-parse", "v1"]);
-    let tree = p.git(&p.work, &["rev-parse", "HEAD^{tree}"]);
-    let blob = p.git(&p.work, &["rev-parse", "HEAD:added"]);
-    assert_ne!(tag, commit);
-    for new in [tag, tree, blob] {
-        let pack = p.pack_of(&[&commit, &new]);
-        let sent = p.push_pack("refs/heads/topic", &new, None, &pack);
-        nothing_sent(&p, &sent, "refs/heads/topic");
-        assert!(p.s.askings().is_empty(), "{new}");
-    }
-}
-
-/// Pushing a tag is no part of the check's design, so a lightweight one is
-/// refused as an annotated one is, and no tag GitHub holds is deleted.
-#[test]
-fn no_tag_is_pushed_or_deleted_though_the_check_would_pass_it() {
+fn a_tag_and_what_is_no_commit_are_not_pushed_though_the_check_would_pass_them() {
     let mut p = Pushes::new();
     let held = p.head();
     p.publish("refs/tags/held");
-    let new = p.commit("added", "added text");
-    let answer = json!({"error": "the sender pushes and deletes no tag"});
-    for r in ["refs/tags/v1", "refs/tags/release/v1"] {
-        let sent = p.push(r, &new, None);
-        assert_eq!(sent.reply, answer, "{r}");
-        assert_eq!(p.at(r), "", "{r}");
+    let commit = p.commit("added", "added text");
+    p.git(&p.work, &["tag", "-a", "-m", "a tag's words", "v1"]);
+    for name in ["v1", "HEAD^{tree}", "HEAD:added"] {
+        let new = p.git(&p.work, &["rev-parse", name]);
+        let pack = p.pack_of(&[&commit, &new]);
+        let answered = p.push_pack(TOPIC, ZEROS, &new, &pack);
+        not_sent(
+            &answered,
+            &p,
+            TOPIC,
+            "",
+            "weforge-github-send: what is pushed is no commit",
+        );
+        assert_eq!(answered.journal, Pushes::journal("error"));
     }
-    let sent = p.push("refs/tags/held", &new, Some(&held));
-    assert_eq!(sent.reply, answer);
-    let sent = p.delete("refs/tags/held", &held);
-    assert_eq!(sent.reply, answer);
-    assert_eq!(p.at("refs/tags/held"), held);
+    let says = "weforge-github-send: the sender pushes and deletes no tag";
+    for r in ["refs/tags/v1", "refs/tags/release/v1"] {
+        not_sent(&p.push(r, &commit), &p, r, "", says);
+    }
+    let r = "refs/tags/held";
+    not_sent(&p.push(r, &commit), &p, r, &held, says);
+    not_sent(&p.delete(r, &held), &p, r, &held, says);
     assert!(p.s.askings().is_empty(), "the check was asked");
-    assert!(!p.mirror().exists(), "a mirror was made");
     // A branch may be named like a tag's place.
-    let sent = p.push("refs/heads/tags/v1", &new, None);
-    assert_eq!(status(&sent), 0, "{}", sent.answer);
+    let r = "refs/heads/tags/v1";
+    sent(&p.push(r, &commit), r);
 }
 
+/// The check may read `<old>`, which is the session's word until GitHub holds
+/// the ref to it.
 #[test]
-fn a_lease_on_absence_and_a_stale_lease_answer_as_git_does() {
+fn a_push_that_says_the_ref_holds_what_it_does_not_is_not_sent() {
     let mut p = Pushes::new();
     let base = p.head();
     let new = p.commit("added", "added text");
-    let sent = p.push("refs/heads/topic", &new, Some(""));
-    assert_eq!(status(&sent), 0, "{}", sent.answer);
-    // There now, so a lease on its absence is stale.
+    sent(&p.push(TOPIC, &new), TOPIC);
     p.git(&p.work, &["checkout", "-q", "-b", "other", &base]);
     let other = p.commit("other", "other");
-    for lease in [Some(""), Some(base.as_str())] {
-        let sent = p.push("refs/heads/topic", &other, lease);
-        assert_ne!(status(&sent), 0, "{}", sent.answer);
-        let stderr = sent.reply["stderr"].as_str().unwrap();
-        assert!(stderr.contains("stale info"), "{stderr}");
-        assert_eq!(p.at("refs/heads/topic"), new);
+    let pack = p.pack_of(&[&other]);
+    for old in [ZEROS, &base, &other] {
+        let answered = p.push_pack(TOPIC, old, &other, &pack);
+        not_sent(&answered, &p, TOPIC, &new, "stale info");
+        not_sent(&p.delete(TOPIC, old), &p, TOPIC, &new, "");
     }
-    // Without a lease git refuses what is no descendant.
-    let sent = p.push("refs/heads/topic", &other, None);
-    assert_ne!(status(&sent), 0, "{}", sent.answer);
-    let stderr = sent.reply["stderr"].as_str().unwrap();
-    assert!(stderr.contains("rejected"), "{stderr}");
-    // And with the lease that holds, it replaces.
-    let sent = p.push("refs/heads/topic", &other, Some(&new));
-    assert_eq!(status(&sent), 0, "{}", sent.answer);
-    assert_eq!(p.at("refs/heads/topic"), other);
+    // One that says what it holds replaces it.
+    sent(&p.push_pack(TOPIC, &new, &other, &pack), TOPIC);
+    assert_eq!(p.at(TOPIC), other);
 }
 
 #[test]
-fn a_deletion_is_checked_by_its_ref_and_leased() {
+fn a_deletion_is_put_to_the_check() {
     let mut p = Pushes::new();
     let new = p.commit("added", "added text");
-    p.publish("refs/heads/topic");
+    p.publish(TOPIC);
     p.reads("exit 1");
-    let sent = p.delete("refs/heads/topic", &new);
-    assert_eq!(
-        sent.reply,
-        json!({"refused": "outbound-check", "message": "the project's check refused the deletion"}),
-        "{}",
-        sent.answer
-    );
-    assert_eq!(p.at("refs/heads/topic"), new);
+    let refused = p.delete(TOPIC, &new);
+    not_sent(&refused, &p, TOPIC, &new, "outbound-check: ");
     p.reads("exit 0");
-    let sent = p.delete("refs/heads/topic", &p.head().replace(&new[..4], "0000"));
-    assert_ne!(status(&sent), 0, "{}", sent.answer);
-    assert_eq!(p.at("refs/heads/topic"), new);
-    let sent = p.delete("refs/heads/topic", &new);
-    assert_eq!(status(&sent), 0, "{}", sent.answer);
-    assert_eq!(p.at("refs/heads/topic"), "");
-    let last = 2;
-    assert_eq!(
-        p.read(last, "input"),
-        format!("{new} {ZEROS} refs/heads/topic\n")
-    );
-    assert!(p.quarantines().is_empty());
-    assert!(
-        sent.journal.ends_with("delete, passed\n"),
-        "{}",
-        sent.journal
-    );
+    sent(&p.delete(TOPIC, &new), TOPIC);
+    assert_eq!(p.at(TOPIC), "");
+    assert_eq!(p.read(1, "input"), format!("{new} {ZEROS} {TOPIC}\n"));
 }
 
 #[test]
-fn a_quarantine_a_dead_run_left_is_removed_by_the_next() {
+fn a_push_of_two_refs_is_not_put_to_the_check() {
     let mut p = Pushes::new();
     let new = p.commit("added", "added text");
-    assert_eq!(status(&p.push("refs/heads/topic", &new, None)), 0);
-    let left = p.mirror().join("objects/incoming-1/pack");
-    fs::create_dir_all(&left).unwrap();
-    fs::write(left.join("tmp_pack_x"), "half a pack").unwrap();
-    let next = p.commit("next", "next");
-    assert_eq!(status(&p.push("refs/heads/topic", &next, None)), 0);
-    assert!(p.quarantines().is_empty(), "{:?}", p.quarantines());
-}
-
-#[test]
-fn the_locks_a_killed_run_left_in_the_mirror_stop_no_later_push() {
-    let mut p = Pushes::new();
-    let new = p.commit("added", "added text");
-    assert_eq!(status(&p.push("refs/heads/topic", &new, None)), 0);
-    // What a run killed inside git's own writes leaves.
-    for lock in [
-        "config.lock",
-        "packed-refs.lock",
-        "refs/github/heads/topic.lock",
-        "refs/github/heads/main.lock",
-    ] {
-        let lock = p.mirror().join(lock);
-        fs::create_dir_all(lock.parent().unwrap()).unwrap();
-        fs::write(lock, "").unwrap();
-    }
-    p.publish("refs/heads/main");
-    let next = p.commit("next", "next");
-    let sent = p.push("refs/heads/topic", &next, None);
-    assert_eq!(status(&sent), 0, "{}", sent.answer);
-    assert_eq!(p.at("refs/heads/topic"), next);
-}
-
-/// A git that writes the mirror may outlive the sender that started it, and
-/// holds the mirror's lock until it ends, so that no later sender takes its
-/// lock files for a dead run's.
-#[test]
-fn a_git_that_outlives_its_sender_keeps_the_mirror_locked() {
-    let mut p = Pushes::new();
-    let new = p.commit("added", "added text");
-    assert_eq!(status(&p.push("refs/heads/topic", &new, None)), 0);
-    let orphan = p.s.h.root.path().canonicalize().unwrap().join("orphan");
-    fs::write(&orphan, "").unwrap();
-    let next = p.commit("next", "next");
-    let killed = p.push("refs/heads/topic", &next, None);
-    assert_eq!(killed.answer, "", "the sender was not killed");
-    // The orphan runs until it is released.
-    let lock = fs::File::open(p.mirror().with_extension("lock")).unwrap();
-    let held = lock.try_lock();
-    fs::write(orphan.with_extension("release"), "").unwrap();
-    assert!(
-        matches!(held, Err(fs::TryLockError::WouldBlock)),
-        "{held:?}"
-    );
-    lock.lock().unwrap();
-    drop(lock);
-    let sent = p.push("refs/heads/topic", &next, None);
-    assert_eq!(status(&sent), 0, "{}", sent.answer);
-}
-
-/// The mirror's lock is for the programs that write it: what a check leaves
-/// running holds no repository locked.
-#[test]
-fn the_check_is_not_handed_the_mirror_s_lock() {
-    let mut p = Pushes::new();
-    let new = p.commit("added", "added text");
-    let listed = p.s.asked.join("descriptors");
-    p.reads(&format!("ls -l /proc/$$/fd > '{}'", listed.display()));
-    assert_eq!(status(&p.push("refs/heads/topic", &new, None)), 0);
-    let listed = fs::read_to_string(listed).unwrap();
-    assert!(listed.contains("->"), "{listed}");
-    assert!(!listed.contains(&format!("{ID}.lock")), "{listed}");
-}
-
-/// Git takes a branch's full name for a tag GitHub advertises under it, where
-/// it holds one, so neither a push nor a deletion of that name is made.
-#[test]
-fn a_branch_name_github_advertises_as_a_tag_is_neither_pushed_nor_deleted() {
-    let mut p = Pushes::new();
-    let held = p.head();
-    let tag = "refs/tags/refs/heads/topic";
-    p.publish(tag);
-    let new = p.commit("added", "added text");
-    let answer = json!({"error": "the sender pushes and deletes no tag"});
-    for lease in [None, Some(held.as_str())] {
-        let sent = p.push("refs/heads/topic", &new, lease);
-        assert_eq!(sent.reply, answer, "{}", sent.answer);
-    }
-    let sent = p.delete("refs/heads/topic", &held);
-    assert_eq!(sent.reply, answer, "{}", sent.answer);
-    assert_eq!(p.at(tag), held);
-    assert_eq!(p.at("refs/heads/topic"), "");
+    let commands = [
+        update(ZEROS, &new, TOPIC),
+        format!("{ZEROS} {new} refs/heads/second"),
+    ];
+    let pack = p.pack_of(&[&new]);
+    let answered = p.say(&commands, &pack);
+    not_sent(&answered, &p, TOPIC, "", "writes one ref");
+    assert_eq!(p.at("refs/heads/second"), "");
     assert!(p.s.askings().is_empty(), "the check was asked");
-    assert!(p.quarantines().is_empty(), "{:?}", p.quarantines());
+}
+
+/// Git shows another object under a commit's name where `refs/replace` says so.
+#[test]
+fn no_ref_github_holds_changes_what_the_check_reads() {
+    let mut p = Pushes::new();
+    let base = p.head();
+    let new = p.commit("added", "added text");
+    let r = format!("refs/replace/{new}");
+    p.git(&p.work, &["checkout", "-q", &base]);
+    p.publish(&r);
+    sent(&p.push(TOPIC, &new), TOPIC);
+    assert!(p.read(0, "batch").contains("added text"));
 }
 
 #[test]
-fn a_failed_check_sends_nothing_and_removes_the_quarantine() {
+fn a_mirror_that_a_killed_run_broke_is_made_again() {
+    let mut p = Pushes::new();
+    let new = p.commit("added", "added text");
+    sent(&p.push(TOPIC, &new), TOPIC);
+    for broken in ["refs/namespaces/github/refs/heads/topic.lock", "HEAD"] {
+        fs::write(p.mirror().join(broken), "").unwrap();
+        let next = p.commit(&broken.replace('/', "-"), "next");
+        p.publish("refs/heads/main");
+        p.git(&p.work, &["commit", "-q", "--allow-empty", "-m", "on"]);
+        assert_ne!(p.head(), next);
+        p.git(&p.remote, &["update-ref", TOPIC, "main"]);
+        let head = p.head();
+        sent(&p.push(TOPIC, &head), TOPIC);
+        assert_eq!(p.at(TOPIC), head);
+    }
+}
+
+#[test]
+fn pushes_at_the_same_time_all_arrive() {
+    let p = Pushes::new();
+    let new = p.commit("added", "added text");
+    let root = p.s.h.root.path();
+    let names = ["one", "two", "three", "four"];
+    // Each with answers of its own, since the double takes them from a file.
+    let mut pushes: Vec<Pushes> = names
+        .iter()
+        .map(|name| {
+            let mut s = Sender {
+                h: Harness::new(),
+                home: p.s.home.clone(),
+                token_file: p.s.token_file.clone(),
+                asked: p.s.asked.clone(),
+                fixtures: root.join(format!("{name}.json")),
+                answers: BTreeMap::new(),
+                env: p.s.env.clone(),
+            };
+            let fixtures = s.fixtures.display().to_string();
+            s.env.insert("STUB_FIXTURE".into(), fixtures);
+            let [remote, work, reached] = [&p.remote, &p.work, &p.reached].map(PathBuf::clone);
+            Pushes {
+                s,
+                remote,
+                work,
+                reached,
+            }
+        })
+        .collect();
+    std::thread::scope(|scope| {
+        for (push, name) in pushes.iter_mut().zip(names) {
+            let (r, new) = (format!("refs/heads/{name}"), &new);
+            scope.spawn(move || sent(&push.push(&r, new), &r));
+        }
+    });
+    for name in names {
+        assert_eq!(p.at(&format!("refs/heads/{name}")), new);
+    }
+}
+
+#[test]
+fn a_failed_check_sends_nothing() {
     for then in ["exit 2", "kill -KILL $$", "sleep 30"] {
         let mut p = Pushes::new();
         p.s.env
             .insert("WEFORGE_OUTBOUND_CHECK_TIMEOUT".into(), "2".into());
         let new = p.commit("added", "added text");
         p.reads(then);
-        let sent = p.push("refs/heads/topic", &new, None);
-        nothing_sent(&p, &sent, "refs/heads/topic");
+        let answered = p.push(TOPIC, &new);
+        let says = "weforge-github-send: the project's check failed on the push: ";
+        not_sent(&answered, &p, TOPIC, "", says);
+        assert_eq!(answered.journal, Pushes::journal("error"));
     }
 }
 
 #[test]
-fn a_push_whose_new_objects_git_cannot_list_is_not_put_to_the_check() {
+fn a_push_without_a_check_is_answered_as_git_reads_an_error() {
     let mut p = Pushes::new();
     let new = p.commit("added", "added text");
-    fs::write(p.s.h.root.path().join("unlisted"), "").unwrap();
-    let sent = p.push("refs/heads/topic", &new, None);
-    nothing_sent(&p, &sent, "refs/heads/topic");
-    assert!(p.s.askings().is_empty(), "the check was asked");
-}
-
-#[test]
-fn a_refused_ref_s_name_is_not_in_the_journal() {
-    let mut p = Pushes::new();
-    let new = p.commit("added", "added text");
-    p.reads("exit 1");
-    for (kind, sent) in [
-        ("push", p.push("refs/heads/a-made-up-word", &new, None)),
-        ("delete", p.delete("refs/heads/a-made-up-word", &new)),
-    ] {
-        assert_eq!(sent.reply["refused"], "outbound-check", "{}", sent.answer);
-        assert!(!sent.journal.contains("made-up"), "{}", sent.journal);
-        assert!(!sent.answer.contains("made-up"), "{}", sent.answer);
-        assert!(sent.journal.contains(kind), "{}", sent.journal);
-    }
+    fs::remove_file(p.s.check_file(ID)).unwrap();
+    let answered = p.push(TOPIC, &new);
+    not_sent(&answered, &p, TOPIC, "", "ERR there is no check");
+    assert_eq!(answered.journal, Pushes::journal("error"));
 }
 
 #[test]
@@ -1410,8 +1306,7 @@ fn every_git_call_that_reaches_github_carries_decision_9_s_options_no_redirect_a
  {
     let mut p = Pushes::new();
     let new = p.commit("added", "added text");
-    assert_eq!(status(&p.push("refs/heads/topic", &new, None)), 0);
-    assert_eq!(status(&p.delete("refs/heads/topic", &new)), 0);
+    sent(&p.push(TOPIC, &new), TOPIC);
     let calls: Vec<(Vec<String>, String)> = (0..)
         .map_while(|n| {
             let args = fs::read_to_string(p.reached.join(format!("{n}.args"))).ok()?;
@@ -1419,11 +1314,10 @@ fn every_git_call_that_reaches_github_carries_decision_9_s_options_no_redirect_a
             Some((args.lines().map(String::from).collect(), token))
         })
         .collect();
-    let verbs: Vec<&str> = calls
-        .iter()
-        .map(|(args, _)| args[OPTIONS.len()].as_str())
-        .collect();
-    assert_eq!(verbs, ["fetch", "push", "fetch", "push"]);
+    let fetch = ["-c", "maintenance.autoDetach=false", "fetch"];
+    assert_eq!(calls[0].0[OPTIONS.len()..][..3], fetch);
+    assert_eq!(calls[1].0[OPTIONS.len()], "push");
+    assert_eq!(calls.len(), 2);
     for (args, token) in &calls {
         assert_eq!(args[..OPTIONS.len()], OPTIONS, "{args:?}");
         assert_eq!(token, TOKEN);

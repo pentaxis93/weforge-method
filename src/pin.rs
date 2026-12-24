@@ -969,6 +969,13 @@ fn finish_in_city(ctx: &Ctx) -> Result<(), Stop> {
 /// led in ahead of it. Routes that cannot be led in stop the move.
 fn move_running(ctx: &Ctx, progress: &Progress) -> Result<(), Stop> {
     let policy = |error: String| Stop::Failed(format!("policy: {error}"));
+    // Routes that a run stopped short led in are put right first, so that a
+    // move that fails puts back routes the pack here loads with.
+    if lead::left(&ctx.city)
+        && let Err(Stop::Failed(error) | Stop::Refused(error)) = apply_policy(ctx)
+    {
+        say(&error);
+    }
     let led = progress
         .routes
         .as_deref()

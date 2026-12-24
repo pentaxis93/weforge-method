@@ -100,13 +100,26 @@ impl City {
             supervisor,
         };
         city.gc_stand_in(&city.h.bin.join("gc"));
-        // `observe <point>` keeps the first load of the city at each point.
+        // `observe <point>` keeps the first load of the city at each point, and
+        // kills the mover there where the file `kill` names the point. The
+        // reload `weforge-policy` asks for is the point `apply`.
         let (gc, at) = (city.gc.display(), city.root.display());
         stand_in(
             &city.root.join("observe"),
             &format!(
-                "unset GIT_DIR GIT_INDEX_FILE\ncd '{at}'\n[ -e $1.err ] || \
-                 '{gc}' --city city config show --json >$1.json 2>$1.err || rm $1.json\n"
+                r#"unset GIT_DIR GIT_INDEX_FILE
+cd '{at}'
+at=$1 mover= p=$$
+while [ "$p" -gt 1 ] && [ -z "$mover" ]; do
+    case $(cat /proc/$p/comm) in
+    weforge-policy) at=apply ;;
+    weforge-pin | weforge-upgrade) mover=$p ;;
+    esac
+    read -r _ _ _ p _ </proc/$p/stat
+done
+[ -e $at.err ] || '{gc}' --city city config show --json >$at.json 2>$at.err || rm $at.json
+if [ -n "$mover" ] && [ "$(cat kill 2>/dev/null)" = $at ]; then rm kill; kill -9 $mover; fi
+"#
             ),
         );
         pack(&city.path, &["mayor"]);
@@ -201,9 +214,23 @@ esac
         let city = self.path.display().to_string();
         let policy = env!("CARGO_BIN_EXE_weforge-policy");
         self.succeeds(policy, &["apply", "--city", &city]);
-        for kind in ["json", "err"] {
-            fs::remove_file(self.root.join("reload").with_extension(kind)).unwrap();
+        self.forget();
+    }
+
+    /// Forget every load kept so far.
+    fn forget(&self) {
+        for point in ["reload", "moved", "apply", "end"] {
+            for kind in ["json", "err"] {
+                let _ = fs::remove_file(self.root.join(point).with_extension(kind));
+            }
         }
+    }
+
+    /// What the city loads now, as [`City::loaded`] gives it.
+    fn loads(&self) -> Option<Vec<String>> {
+        self.forget();
+        self.succeeds(&self.root.join("observe").display().to_string(), &["end"]);
+        self.loaded("end")
     }
 
     /// The names of the agents the city loaded at `point`, each on its route,
@@ -239,8 +266,7 @@ esac
     fn ends_with(&self, names: &[&str]) {
         let fragment = fs::read_to_string(&self.fragment).unwrap();
         assert!(!fragment.contains("Led in ahead"), "{fragment}");
-        self.succeeds(&self.root.join("observe").display().to_string(), &["end"]);
-        assert_eq!(self.loaded("end").unwrap(), names);
+        assert_eq!(self.loads().unwrap(), names);
     }
 
     fn git(&self, dir: &str, args: &[&str]) -> String {
@@ -381,8 +407,9 @@ fn factories(gc: PathBuf, old: &[&str], new: &[&str]) -> (City, String) {
         &city.h.bin.join("nix-env"),
         &format!(
             "[ \"$3\" = --set ] || exit 0\n\
-             if [ -e '{root}/kill' ]; then rm '{root}/kill'; kill -9 $PPID; exit 0; fi\n\
-             ln -sfn \"$4\" \"$2\"; '{root}/observe' moved\n"
+             n=$(($(ls -d \"$2\"-*-link | wc -l) + 1))\n\
+             ln -s \"$4\" \"$2-$n-link\"; ln -sfn \"$2-$n-link\" \"$2\"\n\
+             '{root}/observe' moved\n"
         ),
     );
     for tool in ["nix-store", "flock", "systemctl"] {
@@ -413,14 +440,17 @@ fn an_upgrade_that_adds_an_agent_never_loads_it_or_its_namesake_unrouted() {
     city.ends_with(&["liaison", "mayor", "mayor"]);
 }
 
-/// The checks ahead of a move refuse a pack that drops a routed agent, and
-/// they are stood in for here: the switch itself holds for one too.
+/// A rollback makes no check that would refuse a pack that drops a routed
+/// agent, and until the switch that agent still runs.
 #[test]
-fn a_switch_that_drops_an_agent_keeps_it_routed_until_it() {
+fn a_rollback_that_drops_an_agent_keeps_it_routed_until_the_switch() {
     let Some(gc) = real_gc() else { return };
-    let (city, target) = factories(gc, &["liaison", "scribe"], &["liaison"]);
-
+    let (city, target) = factories(gc, &["liaison"], &["liaison", "scribe"]);
     let output = upgrade(&city, &target);
+    assert_eq!(output.status.code(), Some(0), "{}", said(&output));
+    city.forget();
+
+    let output = upgrade(&city, "--rollback");
 
     assert_eq!(output.status.code(), Some(0), "{}", said(&output));
     assert_eq!(
@@ -433,19 +463,54 @@ fn a_switch_that_drops_an_agent_keeps_it_routed_until_it() {
     city.ends_with(&["liaison", "mayor"]);
 }
 
+/// Kill the mover at `point`, and say what the city loads after it.
+fn killed(city: &City, point: &str, run: impl Fn() -> Output) -> Option<Vec<String>> {
+    write(&city.root.join("kill"), point);
+    let output = run();
+    assert_eq!(output.status.code(), None, "{point}: {}", said(&output));
+    city.loads()
+}
+
+/// A mover killed at each step leaves a city that loads right or is refused,
+/// and the next run ends its move.
 #[test]
-fn an_upgrade_killed_before_its_switch_is_mended_by_the_next_run() {
+fn a_move_killed_at_any_step_is_ended_by_the_next_run() {
     let Some(gc) = real_gc() else { return };
-    let (city, target) = factories(gc, &["liaison"], &["liaison", "scribe"]);
-    write(&city.root.join("kill"), "");
-    assert!(!upgrade(&city, &target).status.success());
-    // The routes led in name an agent the installed pack lacks, so the city
-    // does not load, and neither does a read of its store.
-    assert_eq!(city.loaded("reload"), None);
+    // Before the pack moves it lacks the agent the routes led in name.
+    for (point, loads) in [("reload", false), ("moved", true), ("apply", true)] {
+        let city = pinned(gc.clone());
+        let all = ["liaison", "mayor", "mayor"];
+        let left = killed(&city, point, || pin(&city));
+        assert_eq!(left.is_some(), loads, "{point}");
+        let output = pin(&city);
+        assert_eq!(output.status.code(), Some(0), "{point}: {}", said(&output));
+        city.ends_with(&all);
 
-    let output = upgrade(&city, &target);
+        let (city, target) = factories(gc.clone(), &["liaison"], &all[..2]);
+        let left = killed(&city, point, || upgrade(&city, &target));
+        assert_eq!(left.is_some(), loads, "{point}");
+        let output = upgrade(&city, &target);
+        assert_eq!(output.status.code(), Some(0), "{point}: {}", said(&output));
+        city.ends_with(&all);
+    }
+}
 
-    assert_eq!(output.status.code(), Some(0), "{}", said(&output));
-    assert!(said(&output).contains("mending: the routes of city"));
-    city.ends_with(&["liaison", "mayor", "scribe"]);
+/// The next run may not be able to move the pack: the city then has the routes
+/// of the pack it still runs.
+#[test]
+fn a_pin_killed_before_its_move_leaves_a_city_that_loads_where_the_next_cannot_move() {
+    let Some(gc) = real_gc() else { return };
+    let city = pinned(gc);
+    assert_eq!(killed(&city, "reload", || pin(&city)), None);
+    // A change of the city's own keeps its checkout from the merge.
+    let lock = city.path.join("packs.lock");
+    let text = fs::read_to_string(&lock).unwrap();
+    write(&lock, &format!("{text}\n# held\n"));
+
+    let output = pin(&city);
+
+    let said = said(&output);
+    assert_eq!(output.status.code(), Some(1), "{said}");
+    assert!(said.contains("cannot move to"), "{said}");
+    city.ends_with(&["liaison", "mayor"]);
 }

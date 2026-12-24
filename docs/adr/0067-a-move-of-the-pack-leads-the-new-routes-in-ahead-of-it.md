@@ -47,8 +47,9 @@ move, in `weforge-pin` and in `weforge-upgrade`, a rollback and an upgrade alike
    failed, the old fragment is put back.
 4. `apply` runs. Where it fails the move fails: it is not reported as done.
 
-A run killed between the writes leaves a fragment that says it was led in, and
-the next run of either program ends in an `apply`.
+A run killed between the writes leaves a fragment that says it was led in. The
+next run of either program applies the routes of the pack it finds before it
+moves anything, and ends in an `apply`.
 
 ## Consequences
 
@@ -62,7 +63,9 @@ then fails and is to be run again.
 
 A move that drops an agent the fragment routes fails the check of the scratch
 copy, which loads the old fragment with the new pack, and nothing moves. That
-limit is older than this decision, which does not mend it.
+limit is older than this decision, which does not mend it. A rollback makes no
+such check, so it can drop an agent, and the old entries of step 2 keep that
+agent on its route until the switch.
 
 A city whose `city.toml` includes no fragment, or whose table holds no
 `[policy]`, moves as it did.

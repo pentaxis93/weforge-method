@@ -346,7 +346,8 @@ fn prompts(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<()
 /// City records each and announces none.
 fn sessions(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), String> {
     // Each with what a letter may call it: none where it has no alias, for the
-    // name Gas City makes for such a session holds a store ID.
+    // name Gas City makes for such a session holds a store ID; and with its
+    // record.
     let mut found: Vec<(&str, Option<&str>, &Value, &str, &str)> = Vec::new();
     for record in reads.records()? {
         let metadata = &record["metadata"];
@@ -369,7 +370,7 @@ fn sessions(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(
             ),
             _ => continue,
         };
-        found.push((alias, text(metadata, "alias"), metadata, case, words));
+        found.push((alias, text(metadata, "alias"), record, case, words));
     }
     let episodes = wake.list(
         &[
@@ -398,15 +399,25 @@ fn sessions(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(
             let record = reads
                 .records()?
                 .iter()
-                .map(|record| &record["metadata"])
-                .find(|metadata| text(metadata, "session_name") == Some(name));
-            let metadata = record.unwrap_or(&Value::Null);
-            let called = text(metadata, "alias");
-            found.push((name, called, metadata, "failing", "keeps failing to start"));
+                .find(|record| text(&record["metadata"], "session_name") == Some(name));
+            let record = record.unwrap_or(&Value::Null);
+            let called = text(&record["metadata"], "alias");
+            found.push((name, called, record, "failing", "keeps failing to start"));
         }
     }
-    for (name, called, metadata, case, words) in found {
+    for (name, called, record, case, words) in found {
+        let metadata = &record["metadata"];
         out.stopped.insert(name.to_owned());
+        out.stopped.extend(
+            [
+                text(record, "id"),
+                text(metadata, "alias"),
+                text(metadata, "session_name"),
+            ]
+            .into_iter()
+            .flatten()
+            .map(str::to_owned),
+        );
         let (who, read) = match called {
             Some(called) => (format!("session {called}"), "session peek <alias>"),
             None => (
@@ -571,6 +582,24 @@ impl OfHand<'_> {
     }
 }
 
+/// Whether `told` holds the hand a bead assigns to `alias`, listed as
+/// `listed`. With no session listed, a name without its rig is also the hand a
+/// rig lists under it.
+fn holds_hand(told: &HashSet<String>, alias: &str, listed: Option<&str>) -> bool {
+    if told.contains(alias) {
+        return true;
+    }
+    match listed {
+        Some(listed) => told.contains(listed),
+        None => {
+            !alias.contains('/')
+                && told
+                    .iter()
+                    .any(|name| name.split_once('/').is_some_and(|(_, rest)| rest == alias))
+        }
+    }
+}
+
 /// Each hand that is quiet, has no running session or can be woken, and each
 /// whose charge cannot be read, as a fault of the charging. A hand is found by
 /// the beads assigned to its alias, and judged on each by the record there. A
@@ -587,6 +616,8 @@ fn hands(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), 
         .filter_map(|bead| text(bead, "id"))
         .collect();
     out.state.charges.retain(|id, _| open.contains(id.as_str()));
+    // What was told of before this case, of which it says nothing more.
+    let before = out.stopped.clone();
     // Each session some bead's assignment names, waiting or not.
     let mut holding = HashSet::new();
     for bead in &beads.all {
@@ -596,10 +627,11 @@ fn hands(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), 
         let session = hand_session(sessions, alias);
         let listed = session.and_then(|session| text(session, "alias"));
         holding.extend(listed);
+        let told = holds_hand(&before, alias, listed);
         if let Some(on) = wait::waits_on(bead) {
             // Nobody else notices a hand that waits on its owner with no
             // session, as one may after the city starts.
-            if on == wait::On::Owner && session.is_none() {
+            if on == wait::On::Owner && session.is_none() && !told {
                 out.tell(
                     format!("hand:owner:{alias}"),
                     format!("wake: hand {alias} waits on its owner with no session"),
@@ -612,8 +644,7 @@ fn hands(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), 
         }
         let record = recorded(wake, bead, alias, rigs, &mut out.state.charges)?;
         // Told of as stopped, it is told of no second stop.
-        let stopped =
-            out.stopped.contains(alias) || listed.is_some_and(|name| out.stopped.contains(name));
+        let stopped = holds_hand(&out.stopped, alias, listed);
         // Taken up: in progress or blocked, or started and not set aside.
         let claimed = match text(bead, "status") {
             Some("in_progress" | "blocked") => true,
@@ -686,7 +717,7 @@ fn hands(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), 
                 }
             },
         };
-        let uncharged = record.is_none().then(|| {
+        let uncharged = (record.is_none() && !told).then(|| {
             (
                 "uncharged",
                 "has no charge's record the sweep can read".into(),
@@ -803,7 +834,17 @@ fn work(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), S
             _ => continue,
         };
         unattended.insert(key.clone());
-        if !out.state.unattended.contains(&key) || out.told(&key) {
+        let names = [
+            Some(assignee),
+            alias,
+            session.and_then(|session| text(session, "session_name")),
+            session.and_then(|session| text(session, "id")),
+        ];
+        let stopped = names
+            .into_iter()
+            .flatten()
+            .any(|name| out.stopped.contains(name));
+        if stopped || !out.state.unattended.contains(&key) || out.told(&key) {
             continue;
         }
         let Some(id) = step else {

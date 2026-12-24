@@ -723,6 +723,103 @@ fn a_failing_start_is_told_by_the_alias_of_its_record_and_never_by_its_name() {
     }
 }
 
+/// Gives `city` the one session record `record` and a start-failure count of
+/// three for the session `name`.
+fn failing_to_start(city: &mut City, name: &str, record: Value) {
+    city.records = vec![record];
+    let episodes = json!([{"metadata":{"startup_health_session_name":name,
+        "startup_health_consecutive":"3"}}]);
+    city.answer_instead(
+        &[
+            "bd",
+            "list",
+            "--json",
+            "-n",
+            "0",
+            "--type",
+            "startup-health-episode",
+            "--status",
+            "open",
+        ],
+        json!({"stdout":episodes.to_string()}),
+    );
+}
+
+#[test]
+fn a_hand_told_of_as_failing_to_start_is_told_of_by_no_later_case() {
+    let (alias, name) = (format!("{RIG}.alpha"), "s-wf-wisp-abc");
+    // With no session and a charge it reads, with none, waiting on its owner,
+    // and listed under a rig while its bead was assigned before the prefix.
+    for (bead, listed) in [
+        ("charged", alias.clone()),
+        ("uncharged", alias.clone()),
+        ("owner", alias.clone()),
+        ("charged", format!("rig/{alias}")),
+    ] {
+        let mut city = City::new();
+        city.hand("alpha", "alone", 30);
+        city.sessions.clear();
+        match bead {
+            "uncharged" => city.comments[0].1 = json!([]),
+            "owner" => city.beads[0]["metadata"]["weforge.wait.on"] = json!("owner"),
+            _ => {}
+        }
+        failing_to_start(
+            &mut city,
+            name,
+            json!({"id":"wf-wisp-abc", "metadata":{"session_name":name,
+                "alias":listed, "template":"weforge-method/weforge-method.hand"}}),
+        );
+        let run = city.run();
+        success(&run.output);
+        assert_eq!(
+            run.letter().subject,
+            format!("wake: session {listed} keeps failing to start"),
+            "{bead}: {}",
+            run.letter().body
+        );
+    }
+}
+
+#[test]
+fn a_pool_worker_told_of_as_failing_to_start_is_told_of_by_no_later_case() {
+    // It holds work it does not run, its lease run out, and has left its mail,
+    // which names it by its ID where the listing gives no other name.
+    let name = "s-wf-wisp-abc";
+    let mut city = City::new();
+    city.sessions.push(
+        json!({"id":"wf-wisp-abc", "template":"weforge-method/claude",
+            "closed":false, "state":"failed-create", "created_at":at(60)}),
+    );
+    city.beads.push(
+        json!({"id":"wm-work", "status":"in_progress", "assignee":"wf-wisp-abc",
+            "updated_at":at(60), "lease_expires_at":at(30), "metadata":{}}),
+    );
+    city.mail.push(
+        json!({"id":"m-1", "assignee":"wf-wisp-abc", "created_at":at(60),
+            "status":"open", "metadata":{}}),
+    );
+    failing_to_start(
+        &mut city,
+        name,
+        json!({"id":"wf-wisp-abc", "metadata":{"session_name":name,
+            "template":"weforge-method/claude"}}),
+    );
+    let run = city.run();
+    success(&run.output);
+    assert_eq!(
+        run.letter().subject,
+        "wake: a session of weforge-method/claude with no alias on record keeps failing to start",
+        "{}",
+        run.letter().body
+    );
+    // The stranded case waits for a second run.
+    city.minute += 5;
+    let run = city.run();
+    success(&run.output);
+    run.quiet();
+}
+
 /// Gas City names a session with no alias after a bead, and mail is public.
 #[test]
 fn a_session_with_no_alias_is_told_without_the_name_gas_city_made_for_it() {

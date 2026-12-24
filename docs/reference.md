@@ -440,93 +440,78 @@ claim; gc's orphan sweep and lease recovery release claims.
 The city's watch is Gas City's: the controller and programs notice, and the
 Mayor judges ([ADR 0049](adr/0049-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md)). The city runs no patrol agent.
 Work that stops reaches the Mayor through `weforge-wake` and three city-scoped
-orders. `wake-closed` reads `bead.closed` and mails when a build merges,
-including a resumed publish that merges after its park closed the build
-failed, or a workflow fails outside a retry attempt; the failed closes of one close of a
-build's root fold into one mail, read or not, and only a root closed again is
-a new failure. A session that dies is restarted by the controller, and no order listens for
-a crash. Every five minutes, `wake-sweep` mails for a charged hand that has not started, is quiet
-or is gone, a hand with no charge's record it can read, a blocked step no lane mailed, or a
-health check that is down. The sweep reads a hand from the bead
-assigned to its alias and from the charge's record on that bead. The Mayor
-records no other mark of a charge. A hand that works alone and waits on what the store records,
-an open bead that blocks its bead, an unmet entry of its bead's
-`weforge.wait.for` or its bead's blocked status, is waiting, not
-quiet, so that the Mayor answers a wait on a person once, by recording it; a
-bead whose proposal waits for its owner, or whose record says that its hand
-waits on its owner or the liaison (`gc weforge-method wait --on`), is reported
-by no case. A suspended
-hand whose beads name their waits is told of by no case while one is unmet, and
-once all are met the Mayor is told that it can be woken. It also tells
-a waiting prompt to its owner, the Mayor's for a session that works alone and the liaison's otherwise, and reports a session
-that does not come back, and a stalled step or a stranded worker whose work is
-unattended, no running worker holding it and its lease run out, at two runs in
-a row ([ADR 0041](adr/0041-a-pool-worker-keeps-its-turn-while-a-command-runs-and-the-wake-tells-only-of-unattended-work.md)).
-A mail holds one key for its condition, with no time in it: it is not sent
-again while its mail is open, and comes again after it has been read and closed
-while the condition stands. The sweep also tells the Mayor, once for each
-start of the controller, whether the city came back whole, and `wake-doctor`,
-every 30 minutes, tells it each failing check of `gc doctor` that bears on the
-watch. `gc weforge-method prompt list` and `prompt answer` read and answer a
-waiting prompt; no program answers one. A hand with no readable record is reported once, as uncharged, and
-stops no other report. Every five minutes the
-sweep also nudges an idle standing session, the Mayor or the liaison, once for
-the mail from others it has left unread for two minutes, so that a mail that
-arrived during a turn opens a turn once the session is idle. A session's last
-activity is its pane's, which the keys of a nudge set too, so the wake reads it
-apart from nudges: an activity that falls at one of the sweep's own nudges,
-which it records, or at the latest nudge that gc records as delivered
-(`last_nudge_delivered_at`), and that is more than 30 seconds old, is passed
-over for the last activity seen before it. A nudge of the sweep's that gc typed
-without seeing the session turn busy counts as made. A nudge gc typed and never
-saw delivered is recorded nowhere where another program made it, or where gc
-queued the sweep's and typed it later, and reads as the session's own
-activity. If a later
-sweep finds the liaison still idle and owing the same mail a turn after
-15 minutes, it alerts the Mayor. A fresh session can leave a nudge queued
-until its first turn. The sweep never restarts the liaison. Three cases tell the
-Mayor of what would otherwise be lost in silence, and act on nothing
-([ADR 0053](adr/0053-mail-no-session-takes-and-a-wait-that-names-nothing-are-told-to-the-mayor-by-the-wake-s-sweep.md)).
-A session that holds work, a hand or any session assigned an open bead, and
-that is in no turn is told of once its unread mail is fifteen minutes old,
-unless a person works in it. Unread mail older than the quiet limit at an
-address no open session can receive at, but a person's, is told as one
-condition with its count, and so are the beads that wait on nothing a reader
-watches: `blocked` or `deferred` with nothing named that ends the wait, or in
-progress with no assignee. Each of the three repeats no
-oftener than every six hours. `gc weforge-method lost` lists that mail and those
-beads one by one ([help](../commands/lost/help.md)). A bead assigned
-to a hand that no session has claimed is reported once the quiet limit has
-passed, and a bead a hand claimed whose session is closed marks the hand as
-gone. A hand whose record the sweep cannot read is treated as a person's until
-the Mayor writes the record. The health checks are read through the channel's carrier
-with a read-only key, when configured. A person makes that key in the
-Healthchecks project's settings, and `[wake] checks_key` in `weforge.toml` names
-its file, which only the account that runs the city can read (mode `0400`).
-Check the file's owner and mode with `stat` and never print it. The key works
-once `gc doctor --check weforge-method:settings-valid` passes, since an invalid
-file holds no key, and `gc events --type order.skipped` names no scope `checks`
-for the next run of `wake-sweep`.
-Each wake names the slug, rig and case
-and points to where the Mayor reads the details. `wake-closed`
-runs on a condition, `weforge-wake closed --due`, which passes
-when an event after the wake's cursor is one to report and moves the cursor
-past those that are not: Gas City dispatches clock-driven orders, its event
-orders among them, four a tick in rotation, and a passing condition is outside
-that budget, so the mail follows within a tick or two. Gas City's own rotation
-of the events log keeps the wake's place; a log replaced by hand, numbered
-again from below the cursor, is read from after its first event, passing by
-what was recorded before the last event the wake handled. The city may take Gas City's
-rotation at any `[events.rotation] max_size_bytes` and keep its archives for
-as long as it likes. The order is
+orders ([ADR 0068](adr/0068-the-watch-tells-what-became-true-in-one-letter-and-names-what-stands-every-six-hours.md)).
+
+`wake-sweep` runs every five minutes. It tells of:
+
+- a hand that works alone and is quiet past the quiet limit, waiting on nothing
+  the store records and running no command it started, or running one for four
+  hours; a hand with no running session; a suspended hand whose waits are all
+  met; a hand that waits on its owner and has no session; and a hand with no
+  charge's record it can read. It reads a hand from the bead assigned to its
+  alias and from the charge's record on that bead, and treats one whose record
+  it cannot read as a person's;
+- a session in quarantine, held for a rate limit, stopped on a provider's error
+  or failing to start;
+- a waiting prompt, to the Mayor for a session that works alone and to the
+  liaison otherwise;
+- a blocked step no lane mailed, and pool work that two runs in a row find
+  unattended, no running worker holding it and its lease run out;
+- a dated check or an item of the liaison's come due, and work whose last wait
+  is met;
+- a health check that is down, and a credit pool latched on a 402;
+- mail a session holding work has left unread for fifteen minutes, and counts of
+  the mail no session will take and of the beads that wait on nothing, which
+  `gc weforge-method lost` lists
+  ([help](../commands/lost/help.md));
+- a case of its own that three runs in a row could not judge.
+
+Each is told when it becomes true, in one letter to each reader for all that a
+run finds new; once anything told is six hours old, the letter names all that
+still stands. Letters name slugs, rigs and aliases and say where to read the
+rest, and no store ID. The sweep also nudges an idle Mayor or liaison, once, for
+mail from others it has left unread for two minutes, restarts a Mayor whose turn
+has been owed for fifteen, tells the Mayor of a liaison that owes one that long,
+and starts the Wheel's entry hands where the city names its checkouts: on a
+sealing and its working's two closes, or for a song that answers a face on the
+two closes alone. It acts on nothing else.
+
+A session's last activity is its pane's, which the keys of a nudge set too, so
+the sweep reads it apart from nudges: an activity that falls at one of its own
+nudges, or at the latest nudge gc records as delivered, and is more than 30
+seconds old, is passed over for the activity seen before it. A nudge gc typed
+and never saw delivered reads as the session's own activity. A fresh session can
+leave a nudge queued until its first turn.
+
+The health checks are read with a read-only key, when configured. A person makes
+that key in the Healthchecks project's settings, and `[wake] checks_key` in
+`weforge.toml` names its file, which only the account that runs the city can read
+(mode `0400`). Check the file's owner and mode with `stat` and never print it.
+The key works once `gc doctor --check weforge-method:settings-valid` passes, and
+a run that cannot read the checks says so on its `skipped: check:` line.
+
+`wake-closed` reads `bead.closed` and mails when a build merges, including a
+resumed publish that merges after its park closed the build failed, when a
+workflow fails outside a retry attempt, and when a build stops at its proposal.
+The failed closes of one close of a build's root fold into one mail. It runs on a
+condition, `weforge-wake closed --due`, which passes when an event after its
+cursor is one to report and moves the cursor past those that are not: Gas City
+dispatches clock-driven orders, its event orders among them, four a tick in
+rotation, and a passing condition is outside that budget. Gas City's rotation of
+the events log keeps its place, and after a log replaced by hand the reader goes
+on from the new head. It is
 a departure the city keeps, with its reason and what would retire it in
-[the ledger](upstream/departures.md)
-([ADR 0024](adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md), amended by
-[ADR 0049](adr/0049-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md)).
+[the ledger](upstream/departures.md).
+
+`wake-doctor`, every 30 minutes, tells each failing check of `gc doctor` that
+bears on the watch, a builds reader that has stopped, and a scratch share 70
+percent full. A session that dies is restarted by the controller, and no order
+listens for a crash. `gc weforge-method prompt list` and `prompt answer` read and
+answer a waiting prompt; no program answers one.
 
 The queue of work is what can start, in order, and what every other open feature
 that nobody works on waits for. The capacity card opens with it, and the sweep
-reads it to tell the Mayor, once, of each piece whose last wait is met. The
+reads it to tell the Mayor of each piece whose last wait is met. The
 order between a plan's parts is a wait recorded on the part: `gc weforge-method
 derive` writes it from the plan, and `gc weforge-method wait --for` by hand
 ([help](../commands/wait/help.md)). A part with no recorded order is shown so and

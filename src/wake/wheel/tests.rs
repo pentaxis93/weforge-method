@@ -1,6 +1,15 @@
+use std::time::Instant;
+
+use serde_json::Value;
+
+use super::super::sweep::State;
+use super::super::{Env, MAYOR};
 use super::*;
 
 const BLOB: &str = "db8334e41b0f12973d797a714a0d871aa6261e20";
+
+/// What a run of the case would tell: a key, its reader and its line.
+type Said = (String, String, String);
 
 #[test]
 fn field_notes_close_belongs_to_the_public_draft() {
@@ -232,26 +241,32 @@ esac
         env: &env,
         deadline: Instant::now() + CALL_BOUND,
     };
-    let mut sweep = Sweep {
+    let mut reads = Reads {
         now: Utc::parse("2026-12-17T09:30:00Z").unwrap(),
         quiet: 900,
         rigs: Ok(Value::Null),
         sessions: Ok(Vec::new()),
         beads: Err("unused".into()),
         mail: Err("unused".into()),
-        open: Ok(HashSet::new()),
-        liaison_open: Ok(HashSet::new()),
-        unread: HashMap::new(),
-        case: Cell::new("wheel-entries"),
-        due: RefCell::new(Vec::new()),
+        records: Err("unused".into()),
     };
     let mut state = State::default();
-    let state_path = city.join("sweep.json");
-    super::sweep(&wake, &sweep, &mut state, &state_path).unwrap();
-    let mail = sweep.due.take();
-    assert_eq!(mail.len(), 1);
-    assert_eq!(mail[0].to, LIAISON);
-    assert!(mail[0].body.contains("Field Notes close is due"));
+    // Whether a run of the case succeeds, and whom it would tell what.
+    let run = |reads: &Reads, state: &mut State| {
+        let mut out = Out::new(state);
+        let done = super::sweep(&wake, reads, &mut out, city).is_ok();
+        let told: Vec<(String, String)> = out
+            .notices
+            .into_iter()
+            .filter_map(|notice| notice.says.map(|says| (says.to, says.line)))
+            .collect();
+        (done, told)
+    };
+    let (done, told) = run(&reads, &mut state);
+    assert!(done);
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0].0, LIAISON);
+    assert!(told[0].1.contains("Field Notes close is due"));
     assert!(!city.join("created").exists());
 
     // A close on disk does not count until the working's pushed ref advances.
@@ -265,17 +280,19 @@ esac
         .unwrap();
     assert!(blob.status.success());
     fs::write(working.join("field-notes.closed"), blob.stdout).unwrap();
-    super::sweep(&wake, &sweep, &mut state, &state_path).unwrap();
-    assert_eq!(sweep.due.take().len(), 1);
+    let (done, told) = run(&reads, &mut state);
+    assert!(done);
+    assert_eq!(told.len(), 1);
     assert!(!city.join("created").exists());
 
     publish_record();
-    assert!(super::sweep(&wake, &sweep, &mut state, &state_path).is_err());
+    let (done, told) = run(&reads, &mut state);
+    assert!(!done);
     let charge = fs::read_to_string(city.join("charge")).unwrap();
     assert!(charge.contains(archive.to_str().unwrap()));
     assert!(charge.contains("Casting: 5-trial"));
     assert!(!city.join("started").exists());
-    assert_eq!(sweep.due.take()[0].to, MAYOR);
+    assert_eq!(told[0].0, MAYOR);
 
     // A bad charge for an earlier archive cannot stop this hand's retry.
     let broken = repo.join("workings/6-broken");
@@ -289,16 +306,17 @@ esac
     publish_record();
     let bad_archive = inbox.join("sealing-20261217T102543Z-ffffffffffff.tar");
     fs::write(&bad_archive, "").unwrap();
-    assert!(super::sweep(&wake, &sweep, &mut state, &state_path).is_err());
+    let (done, told) = run(&reads, &mut state);
+    assert!(!done);
     assert!(city.join("started").exists());
-    assert_eq!(sweep.due.take()[0].to, MAYOR);
+    assert_eq!(told[0].0, MAYOR);
     fs::remove_file(bad_archive).unwrap();
 
-    sweep.sessions = Ok(vec![
+    reads.sessions = Ok(vec![
         serde_json::json!({"alias":"weforge-method.wheel-entry-5-trial","closed":false,"state":"active"}),
     ]);
-    super::sweep(&wake, &sweep, &mut state, &state_path).unwrap();
-    assert!(sweep.due.take().is_empty());
+    let (done, told) = run(&reads, &mut state);
+    assert!(done && told.is_empty());
     assert_eq!(
         fs::read_to_string(city.join("attempts")).unwrap(),
         "launch\nlaunch\n"
@@ -306,11 +324,358 @@ esac
 
     let newer = inbox.join("sealing-20261217T102543Z-aaaaaaaaaaaa.tar");
     fs::write(&newer, "").unwrap();
-    super::sweep(&wake, &sweep, &mut state, &state_path).unwrap();
-    let mail = sweep.due.take();
-    assert_eq!(mail.len(), 1);
-    assert_eq!(mail[0].to, MAYOR);
-    assert!(mail[0].body.contains("A different sealing"));
+    let (done, told) = run(&reads, &mut state);
+    assert!(done);
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0].0, MAYOR);
+    assert!(told[0].1.contains("A different sealing"));
     assert!(archive.exists() && newer.exists());
     assert_eq!(fs::read_to_string(city.join("charge")).unwrap(), charge);
+}
+
+#[test]
+fn a_titles_directory_drops_diacritics_and_writes_and() {
+    assert_eq!(title_directory("Salt & Void"), "salt-and-void");
+    assert_eq!(title_directory("Prāṇa"), "prana");
+    // The same letters, written as a letter and its mark.
+    assert_eq!(title_directory("Pra\u{304}n\u{323}a"), "prana");
+    assert_eq!(title_directory("Śūnyatā's  Door!"), "sunyata-s-door");
+    // A fraction is neither a letter nor a digit.
+    assert_eq!(title_directory("Night ½ Light 9"), "night-light-9");
+    assert_eq!(title_directory(" — Rest, and Rise… "), "rest-and-rise");
+}
+
+/// A city whose Wheel and circle checkouts are one repository, with an empty
+/// sealing inbox and a `gc` that keeps one bead for each entry slug.
+struct City {
+    temp: tempfile::TempDir,
+    env: Env,
+    reads: Reads,
+}
+
+const KEPT_BEADS: &str = r#"
+shift 2
+root=${0%/bin/gc}
+case "$1 $2" in
+'bd list')
+    slug=$6
+    case " $* " in *" wheel-entry-0-twice "*) printf '%s\n' '[{},{}]'; exit ;; esac
+    if test -f "$root/$slug.closed"; then
+        printf '[{"id":"%s","status":"closed"}]\n' "$slug"
+    elif test -f "$root/$slug.assignee"; then
+        printf '[{"id":"%s","status":"open","assignee":"%s"}]\n' "$slug" "$(cat "$root/$slug.assignee")"
+    elif test -f "$root/$slug.bead"; then
+        printf '[{"id":"%s","status":"open"}]\n' "$slug"
+    else
+        printf '%s\n' '[]'
+    fi
+    ;;
+'bd create')
+    slug=${5#wheel-entry,}
+    test ! -f "$root/$slug.bead"
+    touch "$root/$slug.bead"
+    printf '%s\n' "$slug"
+    ;;
+'bd comments')
+    if test "$3" = add; then
+        test ! -f "$root/$4.charge"
+        printf '%s\n' "$5" > "$root/$4.charge"
+    elif test -f "$root/$3.charge"; then
+        jq -Rs '[{text: ., created_at: "2026-12-17T09:30:00Z"}]' "$root/$3.charge"
+    else
+        printf '%s\n' '[]'
+    fi
+    ;;
+'bd update') printf '%s' "$5" > "$root/$3.assignee" ;;
+'weforge-method hand') printf '%s\n' "$4" >> "$root/hands" ;;
+*) exit 7 ;;
+esac
+"#;
+
+impl City {
+    fn new() -> Self {
+        let temp = tempfile::tempdir().unwrap();
+        let city = temp.path();
+        for directory in ["record/workings", "in", "bin"] {
+            fs::create_dir_all(city.join(directory)).unwrap();
+        }
+        let script = |name: &str, body: &str| {
+            crate::stand_in::stand_in(
+                &city.join("bin").join(name),
+                &format!("#!/bin/sh\nset -eu\n{body}"),
+            );
+        };
+        script("gc", KEPT_BEADS);
+        script(
+            "tar",
+            "printf '%s\\n' sitting-20261217T092543Z/packages/trial.apk\n",
+        );
+        let mut env: Env = std::env::vars_os().collect();
+        let mut command_path = vec![city.join("bin")];
+        command_path.extend(std::env::split_paths(env.get(OsStr::new("PATH")).unwrap()));
+        env.insert("PATH".into(), std::env::join_paths(command_path).unwrap());
+        env.insert(WORKINGS.into(), city.join("record").into_os_string());
+        env.insert(WHEEL.into(), city.join("record").into_os_string());
+        env.insert(INBOX.into(), city.join("in").into_os_string());
+        let city = Self {
+            temp,
+            env,
+            reads: Reads {
+                now: Utc::parse("2026-12-17T09:30:00Z").unwrap(),
+                quiet: 900,
+                rigs: Ok(Value::Null),
+                sessions: Ok(Vec::new()),
+                beads: Err("unused".into()),
+                mail: Err("unused".into()),
+                records: Err("unused".into()),
+            },
+        };
+        city.git(&["init", "-q"]);
+        city.git(&["config", "user.name", "Fixture"]);
+        city.git(&["config", "user.email", "fixture@example.invalid"]);
+        city
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.temp.path().join(name)
+    }
+
+    fn git(&self, args: &[&str]) {
+        let output = std::process::Command::new("git")
+            .current_dir(self.path("record"))
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
+    /// Commit the checkout and move the refs the sweep reads to it.
+    fn push(&self) {
+        self.git(&["add", "-A"]);
+        self.git(&["commit", "-qm", "Update the synthetic record"]);
+        self.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+        self.git(&["update-ref", "refs/remotes/rad/main", "HEAD"]);
+    }
+
+    fn write(&self, file: &str, content: &str) {
+        let file = self.path("record").join(file);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, content).unwrap();
+    }
+
+    fn working(&self, casting: &str, metadata: &str) {
+        self.write(&format!("workings/{casting}/working.toml"), metadata);
+    }
+
+    fn close_notes(&self, casting: &str) {
+        self.write(&format!("workings/{casting}/field-notes.closed"), "none\n");
+    }
+
+    /// One run of the case: its result, and whom it would tell what.
+    fn run(&mut self) -> (Result<(), String>, Vec<Said>) {
+        let wake = Wake {
+            city: self.temp.path(),
+            env: &self.env,
+            deadline: Instant::now() + CALL_BOUND,
+        };
+        let mut state = State::default();
+        let mut out = Out::new(&mut state);
+        let result = super::sweep(&wake, &self.reads, &mut out, self.temp.path());
+        let told = out.notices.into_iter().filter_map(|notice| {
+            let says = notice.says?;
+            Some((notice.key, says.to, says.line))
+        });
+        (result, told.collect())
+    }
+
+    /// A run that does its work and has nothing to tell.
+    fn quiet_run(&mut self) {
+        let (result, told) = self.run();
+        result.unwrap();
+        assert!(told.is_empty(), "told: {told:?}");
+    }
+
+    /// The slugs of the hands started so far, in order.
+    fn hands(&self) -> Vec<String> {
+        fs::read_to_string(self.path("hands"))
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    }
+
+    fn running(&mut self, slugs: &[&str]) {
+        self.reads.sessions = Ok(slugs
+            .iter()
+            .map(|slug| {
+                serde_json::json!({"alias": format!("weforge-method.{slug}"), "closed": false, "state": "active"})
+            })
+            .collect());
+    }
+}
+
+/// An answering working whose wear is closed, as the circle writes one.
+const ANSWER: &str = "number = 5\nanswers = \"Trial\"\nstage = \"wearing\"\n\
+    wear_closed = 2026-12-25\n\n[song]\ntitle = \"Prāṇa & the Tide\"\n";
+
+const WORN: &str = "number = 5\nanswers = \"Trial\"\nstage = \"wearing\"\n\n\
+    [song]\ntitle = \"Prāṇa & the Tide\"\n";
+
+#[test]
+fn an_answering_working_starts_one_hand_on_its_two_closes_with_no_archive() {
+    let mut city = City::new();
+    city.working("5-trial-2", ANSWER);
+    // A face with both closes waits for its sealing.
+    city.working("5-trial", "face = \"Trial\"\nwear_closed = 2026-12-17\n");
+    city.close_notes("5-trial");
+    // A published answer is done with.
+    city.working("5-trial-3", &ANSWER.replace("wearing", "published"));
+    city.close_notes("5-trial-3");
+    city.push();
+
+    // Before the Field Notes close nothing is due, so nothing is told.
+    city.quiet_run();
+    city.close_notes("5-trial-2");
+    // A close on disk does not count until the pushed ref advances.
+    city.quiet_run();
+    assert!(city.hands().is_empty());
+
+    city.push();
+    city.quiet_run();
+    assert_eq!(city.hands(), ["wheel-entry-5-trial-2"]);
+    let charge = fs::read_to_string(city.path("wheel-entry-5-trial-2.charge")).unwrap();
+    assert!(charge.starts_with(
+        "Charge for weforge-method.wheel-entry-5-trial-2\nWorks: alone\nCharge: below\n"
+    ));
+    assert!(charge.contains("Casting: 5-trial-2"));
+    assert!(charge.contains("answers"));
+    assert!(charge.contains("has no sealing"));
+    assert!(!charge.contains("Archive:"));
+
+    city.running(&["wheel-entry-5-trial-2"]);
+    city.quiet_run();
+    assert_eq!(city.hands().len(), 1);
+
+    // A hand that is gone is started again on the same bead and charge, as
+    // where the Mayor made them before the sweep did.
+    city.running(&[]);
+    city.quiet_run();
+    assert_eq!(city.hands().len(), 2);
+
+    // A closed bead ends the matter, and there is no archive to tell of.
+    fs::write(city.path("wheel-entry-5-trial-2.closed"), "").unwrap();
+    city.quiet_run();
+    assert_eq!(city.hands().len(), 2);
+}
+
+#[test]
+fn a_sealing_and_an_answer_each_start_their_own_hand() {
+    let mut city = City::new();
+    city.working("5-trial-2", ANSWER);
+    city.close_notes("5-trial-2");
+    city.working("5-trial", "face = \"Trial\"\nwear_closed = 2026-12-17\n");
+    city.close_notes("5-trial");
+    city.push();
+    fs::write(
+        city.path("in/sealing-20261217T092543Z-9c060f201ab8.tar"),
+        "",
+    )
+    .unwrap();
+
+    city.quiet_run();
+
+    let mut hands = city.hands();
+    hands.sort();
+    assert_eq!(hands, ["wheel-entry-5-trial", "wheel-entry-5-trial-2"]);
+    let sealed = fs::read_to_string(city.path("wheel-entry-5-trial.charge")).unwrap();
+    assert!(sealed.contains("Archive: "));
+}
+
+#[test]
+fn closed_notes_with_an_open_wear_tell_the_liaison_while_they_stand() {
+    let mut city = City::new();
+    city.working("5-trial-2", WORN);
+    city.push();
+    city.quiet_run();
+
+    city.close_notes("5-trial-2");
+    city.push();
+    let (result, told) = city.run();
+    result.unwrap();
+    // One key for as long as it holds, so the run's ledger tells it once and
+    // then with what else still stands.
+    let [(key, to, line)] = &told[..] else {
+        panic!("told: {told:?}");
+    };
+    assert_eq!(key, "wheel:close:5-trial-2");
+    assert_eq!(to, LIAISON);
+    assert!(line.contains("workings/5-trial-2"));
+    assert!(line.contains("wear close is due"));
+    assert!(city.hands().is_empty());
+
+    // A close that no longer holds is not told.
+    city.write("workings/5-trial-2/field-notes.closed", "stale\n");
+    city.push();
+    city.quiet_run();
+}
+
+#[test]
+fn an_answer_whose_entry_the_wheel_holds_is_told_and_not_carried() {
+    let mut city = City::new();
+    city.working("5-trial-2", ANSWER);
+    city.close_notes("5-trial-2");
+    city.write("entries/5-prana-and-the-tide/entry.toml", "number = 5\n");
+    city.push();
+
+    let (result, told) = city.run();
+
+    result.unwrap();
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0].1, MAYOR);
+    assert!(told[0].2.contains("already has an entry"));
+    assert!(told[0].2.contains("workings/5-trial-2"));
+    assert!(city.hands().is_empty());
+    assert!(!city.path("wheel-entry-5-trial-2.bead").exists());
+}
+
+#[test]
+fn an_answer_the_sweep_cannot_carry_stops_no_other() {
+    let mut city = City::new();
+    // No song title, so no entry directory to test.
+    city.working("0-bare", "answers = \"Trial\"\nwear_closed = 2026-12-25\n");
+    // Two beads hold its slug.
+    city.working("0-twice", ANSWER);
+    city.working("1-whole", ANSWER);
+    for casting in ["0-bare", "0-twice", "1-whole"] {
+        city.close_notes(casting);
+    }
+    city.push();
+
+    let (result, told) = city.run();
+
+    assert!(result.is_err());
+    assert_eq!(city.hands(), ["wheel-entry-1-whole"]);
+    assert_eq!(told.len(), 2);
+    for ((_, to, line), casting) in told.iter().zip(["0-bare", "0-twice"]) {
+        assert_eq!(to, MAYOR);
+        assert!(line.contains(&format!("workings/{casting}")));
+    }
+}
+
+#[test]
+fn an_unreadable_inbox_holds_no_answer_back() {
+    let mut city = City::new();
+    city.working("5-trial-2", ANSWER);
+    city.close_notes("5-trial-2");
+    city.push();
+    fs::remove_dir(city.path("in")).unwrap();
+
+    let (result, _) = city.run();
+
+    assert!(result.unwrap_err().contains("sealing inbox"));
+    assert_eq!(city.hands(), ["wheel-entry-5-trial-2"]);
 }

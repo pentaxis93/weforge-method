@@ -53,3 +53,27 @@ are available on main. Existing manual entry hands finish first. The
 first sealing after deployment supplies the live check: with Field
 Notes open it yields a reminder, and the operator's recorded close
 leads to a single entry hand without a carry request.
+
+## Amended 2026-12-24: a song that answers a face
+
+A song made later for a closed face is a working of its own: its metadata
+holds `answers`, the face's name, and no `face`. It has no face, so nothing
+is sealed, and a sweep that waits for an archive never starts its entry. Its
+design, escapewheel.org's
+`docs/superpowers/specs/2026-12-23-answering-song-design.md`, has the close
+of its Field Notes be the word to publish.
+
+So on every sweep, with an archive in the exchange or none, the case reads
+the same ref for such workings. One that is not published, with its wear and
+Field Notes closed, gets the same charge and hand under its casting, with no
+archive named. Closed notes with an open wear are told to the liaison. Before
+the notes close nothing is due, and a closed charge ends the matter. The
+entry it would already have is looked for at `entries/<number>-<directory>`,
+the directory made from the song's title as the Wheel's craft makes one from
+a face's name. Dropping diacritics takes Unicode decomposition, so the
+programs depend on `unicode-normalization`; a table of accented letters kept
+here would miss those nobody thought of. A face's name keeps the conversion
+the sealing's kit applies to it, since that names the package matched.
+
+A bead the Mayor has made by hand for such an entry, under the labels the
+sweep gives one, is found, and no second hand starts.

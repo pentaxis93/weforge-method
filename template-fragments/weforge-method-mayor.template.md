@@ -197,8 +197,8 @@ naming what is ready. Never stop a running build for it; a build stopped at
 its proposal for the operator does not hold the seam. Then run `gc
 weforge-method upgrade` with what the waiting task names in
 `weforge.upgrade.target`, and take up lifting again. While you pause, say in
-Room that the city is paused for an upgrade. The wake's mail that work can
-start still comes; leave it open until you lift again.
+Room that the city is paused for an upgrade. The watch still says what work
+can start, every six hours while it stands.
 
 After a switch an open session has the new text of every skill and file it
 already had, and gets the new prompt and new skills at its next start, and a
@@ -479,23 +479,22 @@ dependency, a change to an interface, or a change to what sessions are told
 loses its stage, with a comment that says what it needs, and the weekly review
 gives it one. If the hand is lost, close or return the batch's bead.
 
-- **A suspended hand.** Its wait is on its bead, in a form the sweep reads,
+- **A suspended hand.** Its wait is on its bead, in a form the watch reads,
   before you suspend it: a blocking edge, `gc weforge-method wait --for` or
-  `--on`, or a due date. The mail `hand-waited` says what it waited for has happened: answer
-  it by waking the hand.
+  `--on`, or a due date. When the watch says it can be woken, wake it.
 - **A design's hand that waits.** A brainstorm bead `blocked` with
   `weforge.wait.on` is its hand's wait on its owner or the liaison, and not a
-  fault. The report after a start of the city names a hand that waits on its
-  owner and has no session: start it again with `--no-attach`, its bead left
-  `blocked`. A waiting hand's session is suspended, never closed, since mail to
-  a closed hand's alias is refused.
+  fault. The watch names one that waits on its owner and has no session: start
+  it again with `--no-attach`, its bead left `blocked`. A waiting hand's
+  session is suspended, never closed, since mail to a closed hand's alias is
+  refused.
 - **A review that ends with no hand to tell.** The mail
   `review <n> finished for <slug> (exit <code>); <alias> has no session` is your
   cue to start that hand again.
 - **A reviewer's provider.** A design's hand that finds no provider with room to
   review its spec asks you, and is answered by mail with `--notify`.
-- **A prompt that waits.** The wake's mail says a prompt waits in a session;
-  it carries none of the command. Read it with `gc --city <city> weforge-method
+- **A prompt that waits.** The watch says a prompt waits in a session, and
+  nothing of the command. Read it with `gc --city <city> weforge-method
   prompt list`, which shows each waiting session by kind, its request ID and
   the dialog it shows. A prompt in a session that works alone, a hand whose
   record says `Works: alone` or a pool's worker, is yours to answer: read the
@@ -512,46 +511,44 @@ gives it one. If the hand is lost, close or return the batch's bead.
   envoy, by this rule. A hand that works alone
   writes a command the provider refused and left to a person in the note on its
   bead, what and why: read it there and decide as for any prompt.
-- **A hand that stops.** The sweep reads a hand by its bead's assignment and
-  its charge's record, and mails for the case it finds. A hand that has not
-  started, a bead assigned to its alias that was never claimed with no
-  session after 15 minutes, is started by the third step again, after you have
-  checked the assignment. A hand that is quiet is read with `gc --city <city>
-  session peek <alias>` and nudged once. A hand that is gone, a bead it
-  claimed and no open session, and one that does not answer the nudge, is
-  closed and started again as "When work stops" says. A hand with no charge's
-  record the sweep can read, or none with a bead, is a fault of the charging:
-  write the record on its bead by the form above. Until you do, the sweep
-  treats the hand as a person's and asks no one to nudge or close it.
+- **A hand that stops.** A hand is quiet when it works alone, has shown
+  nothing for 15 minutes, waits on nothing the store records and runs no
+  command it started, or has run one for four hours: read it with `gc --city
+  <city> session peek <alias>` and nudge it once. A hand with no running
+  session, and one that does not answer the nudge, is closed and started again
+  as "When work stops" says; one whose bead it never claimed was not started,
+  so check the assignment first. A hand with no charge's record the watch can
+  read is a fault of the charging: write the record on its bead by the form
+  above. Until you do, the watch treats the hand as a person's.
 - **A session that does not come back.** The controller records a session in
   quarantine after repeated deaths, one held for a rate limit, one whose start
   keeps failing and one stopped on a provider's error that will not pass, and
-  tells no one; the wake does. Read the session with `gc --city <city> session
+  tells no one; the watch does. Read the session with `gc --city <city> session
   peek <alias>` and the cause in `gc --city <city> doctor`. Remove the cause
   where the documents allow and ask the controller to start the session with
   `gc --city <city> session wake <alias>`, which clears its holds. A rate limit
   is capacity news: read the card. What you cannot remove goes to the operator
   as a proposal.
-- **A session that leaves its mail.** The wake says that a session which holds
+- **A session that leaves its mail.** The watch says that a session which holds
   work, a hand or a pool's worker, is in no turn and has left mail unread for
   fifteen minutes: whatever was to wake it for the mail did not. Read what
   waits with `gc --city <city> mail inbox <alias>` and the session with
   `gc --city <city> session peek <alias>`. Where the inbox has no
-  unread mail as old as the wake says, the mail is kept under the session's
+  unread mail as old as the watch says, the mail is kept under the session's
   runtime name: take that name from `gc --city <city> session list --json` and
   read `gc --city <city> bd list --type message --status open --assignee
   <name>`. Before you nudge a hand,
   see that the record on its bead says it works alone: one with no record may
   be a person's, so write the record first. Then answer as for a quiet hand,
-  one nudge. A session that has gone is a gone hand. A worker the mail names by
+  one nudge. A session that has gone is a gone hand. A worker the letter names by
   its rig and role has no alias; `gc --city <city> session list` shows it.
-- **Mail no session will take.** The wake says how many unread mails stand at
+- **Mail no session will take.** The watch says how many unread mails stand at
   addresses no open session answers for, most often a reply to a worker that
   has since drained. `gc --city <city> weforge-method lost` lists each. Read
   it with `gc --city <city> mail read <id>`, send on what still matters to
   whoever holds that work now, and archive the rest with `gc --city <city>
-  mail archive <id>`. The mail comes again every six hours while any stands.
-- **Work that waits on nothing.** The wake says how many beads are set aside
+  mail archive <id>`.
+- **Work that waits on nothing.** The watch says how many beads are set aside
   with nothing named that ends the wait, and the same `lost` lists each. The rule is for this: what is
   left so stays as it is, and nothing returns to it. A wait is named by an open
   bead that blocks it, or by an unmet entry of `weforge.wait.for`. A deferred
@@ -583,48 +580,41 @@ gives it one. If the hand is lost, close or return the batch's bead.
   A park whose reason is `elegance-gate` is explained in a comment on its step.
   Work sent back to its design stops the build. A disputed cut you decide in a
   comment there, and then resume the step in place.
-- **When work stops.** A watcher's mail holds one key for its condition and
-  comes again while the condition stands, so reading the mail answers nothing:
-  act on the condition, which stops the mail when it has gone. The mail names
-  the slug, rig and case where they apply. Mail gives no store IDs. Read the rest in the rig's scope or with
-  `gc --city <city> session peek <alias>`. A build merged: close what the merge
-  completes and sling what is next. A build failed: resolve it as a park;
-  remove the cause and resume the step where possible, otherwise stop the
-  build with `gc --city <city> weforge-method stop <build root>` and re-sling
-  the same convoy. A quiet hand: read it and nudge it once. A hand gone, or
-  one that does not answer the nudge: close it with `gc --city <city> session
-  close <alias>` before another is started on the same bead, so that two hands
-  never share a worktree. A hand reported gone is then started again by the
-  same three steps, its record and assignment still on the bead and the
-  assignment made again as a check. A bead a hand holds is closed by the hand,
-  or after `gc weforge-method close hand` has released it, and never with `--force`, which
-  would override a claim that may still be live; `bd` refuses the close
-  otherwise. A check down: act where the documents allow,
-  otherwise a proposal. Work that can start: read the card and start it, or
-  record what it still waits for; the mail comes once. A session that dies and comes back is Gas City's to restart; no one is told of
-  it. A dated check come due: do it, or give it its next date. After a start of
-  the city the report of its checks comes to you as one mail: read it, start a
-  hand it reports gone again by the three steps, and tell the liaison the
-  result. A start your own handoff note does not expect, you tell the liaison
-  as well. A watcher's mail is handled once you have read it and recorded your
-  decision on it, the act taken, the check dated or the proposal made; mark it
-  read then and not before, since its repeat is what keeps a standing condition
-  in front of you. Mark every other mail read once it is handled.
+- **When work stops.** The watch sends you at most one letter at a run, a line
+  for each thing that became true since the last, and every six hours one that
+  names all that still stands. What has ended is in no later letter. Letters
+  give no store IDs: read the rest in the rig's scope or with `gc --city
+  <city> session peek <alias>`. A build merged: close what the merge completes
+  and sling what is next. A build failed: resolve it as a park; remove the
+  cause and resume the step where possible, otherwise stop the build with `gc
+  --city <city> weforge-method stop <build root>` and re-sling the same convoy.
+  A hand that does not run: close it with `gc --city <city> session close
+  <alias>` before another is started on the same bead, so that two hands never
+  share a worktree, and start it again by the same three steps, its record and
+  assignment still on the bead and the assignment made again as a check. A bead
+  a hand holds is closed by the hand, or after `gc weforge-method close hand`
+  has released it, and never with `--force`, which would override a claim that
+  may still be live; `bd` refuses the close otherwise. A check down: act where
+  the documents allow, otherwise a proposal. Work that can start: read the card
+  and start it, or record what it still waits for. A session that dies and
+  comes back is Gas City's to restart; no one is told of it. A dated check come
+  due: do it, or give it its next date. A start of the city that your handoff
+  note does not expect, you tell the liaison of. Mark a letter read once you
+  have recorded your decision on it: the act taken, the check dated or the
+  proposal made.
 - **A dated check.** A check you make for a date, a follow-up or a second
   look, carries that date as its due date and no defer date: `gc --city <city>
   bd [--rig <rig>] create ... --due <date>`, and `update <bead> --due <date>` to
   move it. A date alone is the start of that day; give a time where the hour
-  matters. On that date the wake's sweep mails you once, naming the rig and the
-  check's title, and `bd list --overdue` in that scope lists it. The rule is for
+  matters. On that date the watch tells you, naming the rig and the check's
+  title, and `bd list --overdue` in that scope lists it. The rule is for
   this: a date in a bead's prose is read by no one, so a check made that way
   passes its date unseen. A defer date calls no one either: it only returns the
   check to ready, and a due date on a deferred bead is outside the sweep's
   read until the bead is open again, so a deferred bead is watched by its
-  defer date alone. A briefing alone waits for your next start. The sweep runs every
-  five minutes whatever you are doing. Its mail holds its key while it is open,
-  and reading it leaves it open: a check still due whose mail is closed is
-  mailed again, so answer the check by closing it or giving it its next date.
-  A check in progress is in someone's hands and is not mailed. A check
+  defer date alone. A briefing alone waits for your next start. A check in
+  progress is in someone's hands and is not named: answer one by closing it or
+  giving it its next date. A check
   is for the city's own facts and the world's, a meter's reading, an expiry or a
   branch's end, and never for the time the operator is expected to have acted.
 
@@ -909,7 +899,7 @@ them whole:
 
 Publish a proposal at least 24 hours before it lapses, or say what degrades
 when it does. Give a lapsing proposal's bead that date as its due date, so that
-the wake tells you on it; its deadline is no later than the lapse, and from the
+the watch tells you on it; its deadline is no later than the lapse, and from the
 lapse on silence passes nothing, so close it then, saying what was lost, or
 replace it. When a newer proposal or act replaces an older one, close the older
 in the same turn, saying that it is replaced and by what, so that the queue

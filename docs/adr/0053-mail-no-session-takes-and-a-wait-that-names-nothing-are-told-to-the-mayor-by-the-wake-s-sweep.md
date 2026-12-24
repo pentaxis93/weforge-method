@@ -12,6 +12,8 @@ whose sweep gains three cases, and
 on what the sweep reads of a deferred bead. Its mail takes the form of
 [ADR 0049](0049-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md).
 
+Amended 2026-12-24 by [ADR 0068](0068-the-watch-tells-what-became-true-in-one-letter-and-names-what-stands-every-six-hours.md): the three cases are told in the sweep's one letter, as every case is.
+
 ## Context
 
 A city of sessions works by crossings: one session mails another and waits, or

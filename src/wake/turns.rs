@@ -1,0 +1,136 @@
+//! The turn a standing session is owed. A mail that arrives while its
+//! recipient is in a turn is queued by Gas City and may wait long after the turn
+//! ends, so a turn is owed for the unread mail from others that came after the
+//! session's last activity (`standing::owed`). At 2 minutes owed an idle
+//! standing session is nudged once for a mail. At 15 minutes the Mayor is
+//! restarted, once for the oldest owed mail, unless it is attached, waits on a
+//! prompt or the prompts could not be read, for a restart would end what a
+//! person or a prompt holds open. The liaison's conversation belongs to the
+//! operator, so the Mayor is told of it instead.
+
+use std::collections::HashMap;
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use super::ledger::nudge;
+use super::sweep::{Out, Reads};
+use super::{LIAISON, MAYOR, Wake, is_unread, last_active, text};
+use crate::standing::{self, GRACE};
+
+/// How long a turn is owed before the Mayor is restarted or told of.
+pub(super) const RESTART_AFTER: u64 = 15 * 60;
+
+#[derive(Default, Serialize, Deserialize)]
+pub(super) struct Turns {
+    /// The IDs of the unread mail a nudge covered, by standing session's name.
+    #[serde(default)]
+    owed: HashMap<String, Vec<String>>,
+    /// The IDs of the mail the Mayor was restarted for, so that one mail costs
+    /// the Mayor one restart.
+    #[serde(default)]
+    restarted: Vec<String>,
+}
+
+pub(super) fn turns(
+    wake: &Wake<'_>,
+    reads: &Reads,
+    out: &mut Out,
+    path: &Path,
+) -> Result<(), String> {
+    let sessions = reads.sessions()?;
+    let mut failed = Vec::new();
+    for name in standing::NAMES {
+        let Some(session) = standing::running(sessions, name) else {
+            continue;
+        };
+        if let Err(reason) = turn(wake, reads, out, path, name, session) {
+            failed.push(format!("the owed turn of {name}: {reason}"));
+        }
+    }
+    match failed.is_empty() {
+        true => Ok(()),
+        false => Err(failed.join("; ")),
+    }
+}
+
+fn turn(
+    wake: &Wake<'_>,
+    reads: &Reads,
+    out: &mut Out,
+    path: &Path,
+    name: &'static str,
+    session: &Value,
+) -> Result<(), String> {
+    let activity = out.state.ledger.activity(name);
+    activity.see(session);
+    let idle = last_active(session)
+        .map(|at| activity.since(session, at, reads.now))
+        .is_some_and(|at| reads.now.since(at).max(0) as u64 > GRACE);
+    if !idle {
+        return Ok(());
+    }
+    // In the shape of `gc mail inbox <name> --json`, which the same read of the
+    // open mail gives.
+    let inbox: Vec<Value> = reads
+        .mail()?
+        .iter()
+        .filter(|row| text(row, "assignee") == Some(name) && is_unread(row))
+        .map(|row| {
+            json!({"id": row["id"], "from": row["metadata"]["from"],
+                "created_at": row["created_at"], "read": false})
+        })
+        .collect();
+    let owed = standing::owed(session, &json!({ "messages": inbox }), activity, reads.now)?;
+    let ids = owed.as_ref().map_or(&[][..], |owed| &owed.ids[..]);
+    // A mail no longer owed is read, gone or seen, and is forgotten.
+    let covered = out.state.turns.owed.entry(name.to_owned()).or_default();
+    covered.retain(|id| ids.contains(id));
+    if name == MAYOR {
+        out.state.turns.restarted.retain(|id| ids.contains(id));
+    }
+    let Some(owed) = owed else {
+        return Ok(());
+    };
+    let stuck = owed.age >= RESTART_AFTER && covered.contains(&owed.oldest_id);
+    let fresh: Vec<String> = owed
+        .ids
+        .iter()
+        .zip(&owed.ages)
+        .filter(|(id, age)| **age > GRACE && !covered.contains(id))
+        .map(|(id, _)| id.clone())
+        .collect();
+    if !fresh.is_empty() {
+        let words = format!(
+            "You have {} unread mail. Read it with gc mail inbox.",
+            fresh.len()
+        );
+        nudge(wake, out.state, path, name, &words)?;
+        println!("nudged: {name}: {} unread mail", fresh.len());
+        let covered = out.state.turns.owed.entry(name.to_owned()).or_default();
+        covered.extend(fresh);
+    }
+    if name == LIAISON && stuck {
+        out.tell(
+            format!("turn:{}", owed.oldest_id),
+            "wake: the liaison has not taken its turn".into(),
+            "The liaison still owes a turn after a nudge and 15 minutes of unread mail.".into(),
+            "Check its pane and whether it took a first turn after a restart.".into(),
+        );
+    }
+    if name == MAYOR
+        && owed.age >= RESTART_AFTER
+        && !out.state.turns.restarted.contains(&owed.oldest_id)
+        && session["attached"] != true
+        && out
+            .waiting
+            .as_ref()
+            .is_some_and(|waiting| text(session, "id").is_some_and(|id| !waiting.contains(id)))
+    {
+        wake.gc(&["session", "reset", MAYOR])?;
+        out.state.turns.restarted.push(owed.oldest_id.clone());
+        println!("restarted: {MAYOR}: a turn owed {} minutes", owed.age / 60);
+    }
+    Ok(())
+}

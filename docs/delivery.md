@@ -304,6 +304,15 @@ runs neither a fetch nor a checkout there. Babbie's inward archive
 directory is `/var/lib/device-tasks/sealing/in`. A test city can set
 `WEFORGE_WAKE_SEALING_INBOX` to an isolated inbox.
 
+The case also starts the entry of a working that answers a face, one whose
+`working.toml` holds `answers` in place of `face`. It has no sealing: every
+sweep reads the pushed record for it, and starts its hand once its wear
+close and its Field Notes close are both there. Where the notes are closed
+and the wear is not, the liaison is told. After both closes, look for one
+`wheel-entry` bead whose charge names the casting and no archive, and its
+city hand. Where the Wheel already holds its entry and no bead exists, the
+sweep makes neither and tells the Mayor.
+
 Finish any manual entry hands before enabling the case. Check the inward
 directory and confirm that each archive still there is unclaimed and due
 to start an entry. Resolve any leftover from a manual hand before

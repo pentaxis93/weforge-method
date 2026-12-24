@@ -7,30 +7,118 @@
 //! request ID; the options come from the session's own pending interaction, and
 //! the command the prompt asks about from the pane, since the API gives only a
 //! line that describes it. The kind of each session is the one the sweep tells
-//! a prompt by (`Wake::kind_of`), so the two cannot disagree on who owns a
-//! prompt.
+//! a prompt by ([`kind_of`]), so the two cannot disagree on who owns a prompt.
 //!
 //! The command changes nothing of the wake: it takes no lock, reads and writes
 //! no state, and mails no one.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use serde_json::{Value, json};
 
-use super::{
-    BUDGET, CALL_BOUND, Env, Fault, State, Wake, city_of, hand_session, is_hand_alias,
-    standing_name, text,
-};
+use super::sweep::{Recorded, recorded};
+use super::{BUDGET, CALL_BOUND, Env, Fault, LIAISON, MAYOR, Wake, city_of, standing_name, text};
+use crate::charge::{hand_session, is_hand_alias};
 use crate::supervisor_api::Api;
-use crate::workflow::StoreRead;
-
-/// The time a listing or an answer is given: a read of the sessions, one of the
-/// API for each waiting session and a peek at each pane.
-const BOUND: Duration = BUDGET;
 
 /// The lines of a session's pane the list shows.
 const PANE_LINES: &str = "40";
+
+/// What a session that waits on a prompt is, which says whom the prompt is told
+/// to (Decision 18's table) and what `prompt list` calls it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Kind {
+    Mayor,
+    Liaison,
+    /// A hand whose charge's record says it works alone.
+    HandAlone,
+    /// A hand whose charge's record says a person works in it.
+    HandWithPerson,
+    /// A hand with no bead, or whose record cannot be read.
+    HandUncharged,
+    PoolWorker,
+}
+
+impl Kind {
+    /// The name `prompt list` prints.
+    fn name(self) -> &'static str {
+        match self {
+            Kind::Mayor => "mayor",
+            Kind::Liaison => "liaison",
+            Kind::HandAlone => "hand-alone",
+            Kind::HandWithPerson => "hand-with-person",
+            Kind::HandUncharged => "hand-uncharged",
+            Kind::PoolWorker => "pool-worker",
+        }
+    }
+
+    /// Whom a prompt in such a session is told to: the Mayor for a session that
+    /// works alone and for the liaison's; the liaison for the Mayor's own and
+    /// for a hand a person works in or that has no readable record, whose prompt
+    /// only the operator answers.
+    pub(super) fn owner(self) -> &'static str {
+        match self {
+            Kind::Liaison | Kind::HandAlone | Kind::PoolWorker => MAYOR,
+            Kind::Mayor | Kind::HandWithPerson | Kind::HandUncharged => LIAISON,
+        }
+    }
+}
+
+/// What the session `session` is: a standing session by its name; a hand by its
+/// beads' records of its charge (a hand with no bead, or with a record that
+/// cannot be read, is treated as a person's); any other is a pool worker.
+pub(super) fn kind_of(
+    wake: &Wake<'_>,
+    session: &Value,
+    sessions: &[Value],
+    beads: &[Value],
+    rigs: &Value,
+    charges: &mut HashMap<String, Recorded>,
+) -> Result<Kind, String> {
+    match standing_name(session) {
+        Some(LIAISON) => return Ok(Kind::Liaison),
+        Some(_) => return Ok(Kind::Mayor),
+        None if !text(session, "alias").is_some_and(is_hand_alias) => return Ok(Kind::PoolWorker),
+        None => {}
+    }
+    let mut kind = Kind::HandUncharged;
+    for bead in beads {
+        let Some(assignee) = text(bead, "assignee").filter(|alias| is_hand_alias(alias)) else {
+            continue;
+        };
+        let held = hand_session(sessions, assignee).and_then(|row| text(row, "id"));
+        if held.is_none() || held != text(session, "id") {
+            continue;
+        }
+        match recorded(wake, bead, assignee, rigs, charges)? {
+            Some((true, _)) => kind = Kind::HandAlone,
+            Some((false, _)) => return Ok(Kind::HandWithPerson),
+            None => return Ok(Kind::HandUncharged),
+        }
+    }
+    Ok(kind)
+}
+
+/// The sessions that wait on a prompt, as the supervisor lists them.
+pub(super) fn pending(api: &Api, wake: &Wake<'_>) -> Result<Vec<Value>, String> {
+    let left = wake.deadline.saturating_duration_since(Instant::now());
+    let (status, body) = api
+        .get(
+            &format!("/v0/city/{}/pending", api.city()),
+            CALL_BOUND.min(left),
+        )
+        .map_err(|error| error.to_string())?;
+    if status != 200 {
+        return Err(format!("the supervisor's pending list answered {status}"));
+    }
+    let list: Value = serde_json::from_str(&body).map_err(|_| "the pending list is not JSON")?;
+    list["items"]
+        .as_array()
+        .cloned()
+        .ok_or_else(|| "the pending list holds no items".into())
+}
 
 /// What the command is asked.
 pub enum Prompt {
@@ -51,7 +139,9 @@ pub fn run(command: Prompt, city: Option<PathBuf>, env: &Env) -> i32 {
         let wake = Wake {
             city: &city,
             env,
-            deadline: Instant::now() + BOUND,
+            // A read of the sessions, one of the API for each waiting session
+            // and a peek at each pane.
+            deadline: Instant::now() + BUDGET,
         };
         match command {
             Prompt::List { json } => list(&wake, json),
@@ -88,36 +178,19 @@ struct Waiting {
 
 fn list(wake: &Wake<'_>, json: bool) -> Result<(), Fault> {
     let api = Api::for_city(wake.city, wake.env).map_err(|error| error.to_string())?;
-    let (status, body) = api
-        .get(&format!("/v0/city/{}/pending", api.city()), CALL_BOUND)
-        .map_err(|error| error.to_string())?;
-    if status != 200 {
-        return Err(format!("the supervisor's pending list answered {status}").into());
-    }
-    let pending: Value =
-        serde_json::from_str(&body).map_err(|_| "the pending list is not JSON".to_owned())?;
-    let items = pending["items"]
-        .as_array()
-        .ok_or_else(|| "the pending list holds no items".to_owned())?;
+    let items = pending(&api, wake)?;
     // The session list is read when a prompt waits; a city with none reads
     // nothing else.
-    let rows = if items.is_empty() {
-        Vec::new()
-    } else {
-        wake.json(&["session", "list", "--json"])
-            .and_then(|sessions| {
-                sessions["sessions"]
-                    .as_array()
-                    .cloned()
-                    .ok_or_else(|| "gc session list did not return sessions".to_owned())
-            })?
+    let rows = match items.is_empty() {
+        true => Vec::new(),
+        false => wake.sessions()?,
     };
-    let mut state = State::default();
+    let mut charges = HashMap::new();
     // The rigs and their beads are read once, and only for a hand.
     let mut hands: Option<(Value, Vec<Value>)> = None;
     let null = Value::Null;
     let mut waiting = Vec::new();
-    for item in items {
+    for item in &items {
         let (Some(id), Some(request)) = (text(item, "session_id"), text(item, "request_id")) else {
             continue;
         };
@@ -127,16 +200,14 @@ fn list(wake: &Wake<'_>, json: bool) -> Result<(), Fault> {
         let (alias, kind) = match row.and_then(|row| Some((row, text(row, "alias")?))) {
             Some((row, alias)) => {
                 if standing_name(row).is_none() && is_hand_alias(alias) && hands.is_none() {
-                    let rigs = crate::rigs::listing_or(wake.city, || {
-                        wake.json(&["rig", "list", "--json"])
-                    })?;
+                    let rigs = wake.rigs()?;
                     let beads = wake.open_beads(&rigs)?.all;
                     hands = Some((rigs, beads));
                 }
                 let (rigs, beads) = hands
                     .as_ref()
                     .map_or((&null, &[][..]), |(rigs, beads)| (rigs, beads.as_slice()));
-                let kind = wake.kind_of(alias, row, &rows, beads, rigs, &mut state)?;
+                let kind = kind_of(wake, row, &rows, beads, rigs, &mut charges)?;
                 (alias, kind.name())
             }
             None => (id, "unknown"),
@@ -210,14 +281,7 @@ fn answer(wake: &Wake<'_>, alias: &str, action: &str, request: &str) -> Result<(
             "the action must be approve or deny, not {action}"
         )));
     }
-    let sessions = wake
-        .json(&["session", "list", "--json"])
-        .and_then(|sessions| {
-            sessions["sessions"]
-                .as_array()
-                .cloned()
-                .ok_or_else(|| "gc session list did not return sessions".to_owned())
-        })?;
+    let sessions = wake.sessions()?;
     let id = hand_session(&sessions, alias)
         .and_then(|row| text(row, "id"))
         .ok_or_else(|| format!("no open session has the alias {alias}"))?;

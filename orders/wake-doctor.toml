@@ -1,7 +1,7 @@
 # Upstream runs its doctor only when someone asks. This order asks every 30
-# minutes for the checks that bear on the watch, and mails the Mayor once for
-# each that fails, under a key of its own, so that a failing check is one open
-# mail and a passing doctor mails nothing. It adds two checks of its own: the
+# minutes for the checks that bear on the watch, and tells the Mayor of each
+# that fails, and every six hours of those that still do. A passing doctor mails
+# nothing. It adds two checks of its own: the
 # wake of finished builds, whose cursor stands while the event log moves, is
 # not running, and no check of upstream's reads a condition order; and the
 # share holding the environment's scratch directory is 70 percent full or more,

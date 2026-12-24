@@ -14,6 +14,8 @@ Amended 2026-12-22 by [ADR 0053](0053-mail-no-session-takes-and-a-wait-that-name
 
 Amended 2026-12-22 by [ADR 0055](0055-ready-means-startable-and-no-open-change-is-passed-over.md): the sweep's cases for a meter's room give way to one mail for each piece of work whose last wait is met.
 
+Amended 2026-12-24 by [ADR 0068](0068-the-watch-tells-what-became-true-in-one-letter-and-names-what-stands-every-six-hours.md): one letter to each reader replaces one key for each condition, and what stands is named again every six hours.
+
 ## Context
 
 On the night of 9 to 10 November, three failures that were not parks reached

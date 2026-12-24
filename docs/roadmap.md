@@ -158,32 +158,15 @@ merge and delivery.
   hour) and the orders.
 - The wake: `weforge-wake` and three city-scoped orders. The city's watch is
   Gas City's: the controller and programs notice, the Mayor judges, and the city
-  runs no patrol agent ([ADR 0049](adr/0049-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md)). `wake-closed` mails
-  for a build that merges or fails outside a retry attempt. A session that
-  dies is restarted by the controller, and no order listens for a crash. The
-  five-minute `wake-sweep` covers a
-  charged hand that has not started, is quiet or is gone, read from its
-  assignment and the charge's record, a charge it cannot read, a session that
-  does not come back, a waiting prompt, a blocked step no lane mailed, a down
-  health check and a dated check whose due date has come, and tells the Mayor
-  once of each piece of work whose last wait is met. A mail holds one key for its
-  condition and comes again while the condition stands; a build's failed closes
-  fold into the mail of its root's close. The sweep's cases only judge; the
-  run then sends what they found, each case's first mail before any case's
-  second, nudges each recipient once, and leaves to the next run what its
-  time does not allow. The sweep also nudges an idle Mayor or liaison, once, for mail from others it has
-  left unread for two minutes, so that a mail that arrived during a turn opens
-  a turn once the session is idle, and restarts a Mayor whose turn has been
-  owed for 15 minutes. It mails the Mayor once for each start of the controller,
-  and `wake-doctor` mails it each failing check of `gc doctor` that bears on
-  the watch, every 30 minutes. The sweep tells the Mayor of mail that a session
-  holding work leaves unread, of mail no session will take and of
-  work that waits on nothing that can be checked, and acts on none
-  of it; `gc weforge-method lost` lists the last two
-  ([ADR 0053](adr/0053-mail-no-session-takes-and-a-wait-that-names-nothing-are-told-to-the-mayor-by-the-wake-s-sweep.md)). `gc weforge-method prompt` reads and answers a
-  waiting prompt. The Mayor's fragment describes the response and the charge's
-  record ([ADR 0024](adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md), amended by
-  [ADR 0049](adr/0049-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md)).
+  runs no patrol agent ([ADR 0049](adr/0049-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md)).
+  The five-minute `wake-sweep` tells of work and sessions that have stopped, of
+  what has come due and of what would be lost in silence, in one letter to each
+  reader, and names what still stands every six hours
+  ([ADR 0068](adr/0068-the-watch-tells-what-became-true-in-one-letter-and-names-what-stands-every-six-hours.md)).
+  `wake-closed` mails for a build that merges, fails or stops at its proposal,
+  and `wake-doctor` for a failing check of `gc doctor` that bears on the watch.
+  [The reference](reference.md) says each case, and the Mayor's fragment what the
+  Mayor does about it.
 - The queue of work: what can start, in order, and what every other open feature
   that nobody works on waits for
   ([ADR 0055](adr/0055-ready-means-startable-and-no-open-change-is-passed-over.md)).

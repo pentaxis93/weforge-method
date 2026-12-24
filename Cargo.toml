@@ -135,6 +135,7 @@ regex = "1"
 libc = "0.2"
 toml = "0.8"
 toml_edit = "0.22"
+unicode-normalization = "0.1"
 
 [dev-dependencies]
 tempfile = "3"

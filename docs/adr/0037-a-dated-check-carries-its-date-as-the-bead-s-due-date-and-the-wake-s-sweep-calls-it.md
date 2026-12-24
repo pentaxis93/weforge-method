@@ -13,6 +13,8 @@ Amended 2026-12-22 by [ADR 0053](0053-mail-no-session-takes-and-a-wait-that-name
 It supersedes and amends no record. It adds a case to the wake's sweep of
 [ADR 0024](0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md).
 
+Amended 2026-12-24 by [ADR 0068](0068-the-watch-tells-what-became-true-in-one-letter-and-names-what-stands-every-six-hours.md): a dated check is told in the sweep's one letter and named again every six hours while it is due.
+
 ## Context
 
 A Mayor makes checks for later dates: a second assessment of a session's work,

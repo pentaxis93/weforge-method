@@ -9,6 +9,8 @@ Proposed
 Amends [ADR 0049](0049-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md)
 on when the sweep tells of a stalled step and a stranded worker.
 
+Amended 2026-12-24 by [ADR 0068](0068-the-watch-tells-what-became-true-in-one-letter-and-names-what-stands-every-six-hours.md): the sweep reads no events, and tells of pool work that two runs find unattended.
+
 ## Context
 
 From 2026-11-28 the wake's sweep mailed the Mayor for each

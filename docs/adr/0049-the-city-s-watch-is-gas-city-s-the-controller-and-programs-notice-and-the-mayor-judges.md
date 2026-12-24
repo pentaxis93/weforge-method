@@ -20,6 +20,8 @@ for the condition that tells the Mayor of an order that keeps failing.
 
 Amended 2026-12-11 by [ADR 0041](0041-a-pool-worker-keeps-its-turn-while-a-command-runs-and-the-wake-tells-only-of-unattended-work.md): the sweep tells of a stalled step or a stranded worker only when its work is unattended at two runs in a row, and a pool worker keeps its turn while a command runs.
 
+Amended 2026-12-24 by [ADR 0068](0068-the-watch-tells-what-became-true-in-one-letter-and-names-what-stands-every-six-hours.md): one letter to each reader replaces one key for each condition, and the report at a start of the city goes.
+
 ## Context
 
 A session or a piece of work in the city can stop at any moment, and much of

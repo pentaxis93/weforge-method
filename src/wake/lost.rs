@@ -15,14 +15,18 @@ use std::time::Instant;
 
 use serde_json::{Value, json};
 
+use super::sweep::quiet_limit;
+use super::turns::RESTART_AFTER;
 use super::{
-    BUDGET, Beads, Env, Fault, GRACE, Phase, RESTART_AFTER, Wake, assigned_to, blocked_by, city_of,
-    is_hand_alias, is_unread, last_active, quiet_limit, session_phase, standing_name, text,
+    BUDGET, Beads, Env, Fault, Wake, age_of, assigned_to, city_of, is_unread, last_active,
+    standing_name, text,
 };
-use crate::capacity::pipeline::{change_slug, labels};
+use crate::capacity::pipeline::{change_slug, edges, labels};
 use crate::capacity::queue::Rows;
 use crate::channel;
+use crate::charge::{Phase, is_hand_alias, session_phase};
 use crate::clock::Utc;
+use crate::standing::GRACE;
 use crate::wait::Record;
 use crate::workflow::{StoreRead, rig_of};
 
@@ -366,12 +370,6 @@ fn names_its_wait(bead: &Value, in_city: bool, live: &HashSet<&str>) -> bool {
         || bead["status"] == "blocked" && dated("due_at")
 }
 
-/// The seconds from the time at `key` to `now`, none where it is no time.
-fn age_of(row: &Value, key: &str, now: Utc) -> Option<u64> {
-    let at = Utc::parse(text(row, key)?).ok()?;
-    Some(now.since(at).max(0) as u64)
-}
-
 /// An age as the mail and the listing give it, in its largest whole unit.
 pub(super) fn age_words(seconds: u64) -> String {
     match seconds {
@@ -379,6 +377,10 @@ pub(super) fn age_words(seconds: u64) -> String {
         3_600..86_400 => format!("{}h", seconds / 3_600),
         _ => format!("{}d", seconds / 86_400),
     }
+}
+
+fn blocked_by(bead: &Value, open: &HashSet<&str>) -> bool {
+    edges(bead, "blocks").any(|on| open.contains(on))
 }
 
 /// The sweep's order, and the variable that sets its quiet limit.
@@ -411,9 +413,9 @@ pub fn run(json: bool, city: Option<PathBuf>, env: &Env) -> i32 {
 fn list(wake: &Wake<'_>, as_json: bool) -> Result<(), Fault> {
     let now = Utc::now(wake.env).map_err(|_| "cannot read the current UTC time".to_owned())?;
     let limit = limit_of(wake)?;
-    let rigs = crate::rigs::listing_or(wake.city, || wake.json(&["rig", "list", "--json"]))?;
+    let rigs = wake.rigs()?;
     let beads = wake.open_beads(&rigs)?;
-    let mail = wake.open_messages()?;
+    let mail = wake.messages(&[])?;
     let records = wake.session_records()?;
     let found = letters(&mail, &mailboxes(&records), now, limit);
     let waiting = waits(&beads, now, limit, &Rows::new(beads.rows(), false, now));
@@ -557,8 +559,8 @@ fn successors(
 
 #[cfg(test)]
 mod tests {
-    use super::super::Stores;
     use super::*;
+    use crate::capacity::pipeline::Stores;
 
     const NOW: &str = "2026-11-11T06:00:00Z";
     const LIMIT: u64 = 900;

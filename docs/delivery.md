@@ -530,10 +530,12 @@ signal alone does not mean the reading has finished.
 
 Resume the order by setting `WEFORGE_BENCHMARK = "on"` in that same table
 once the supervisor is up, its start-up completion sweep has ended and what
-was delivered is seen to be in place. After a restart of the supervisor, Gas
-City writes `completions sweep: reason=startup` to the supervisor's log when
-that sweep ends, so look for a line written since the restart; an installed
-factory's log is `journalctl --user -u weforge-factory.service`. The proof
+was delivered is seen to be in place. Only a supervisor whose `supervisor.toml`
+names an `[events.export]` runs that sweep; without one there is nothing to wait
+for. With one, Gas City writes `completions sweep: reason=startup` to the
+supervisor's log when the sweep ends, so look for a line written since the
+restart; an installed factory's log is
+`journalctl --user -u weforge-factory.service`. The proof
 depends on how the city takes the pack. In a city pinned through
 `packs.lock`, `weforge-pin --check --city <city>` prints `level:`. In a city
 of an installed factory, `gc supervisor status` answers, the installed

@@ -2054,9 +2054,11 @@ fn a_closed_change_s_scratch_is_removed_and_no_other() {
         scratch.join("old-feature.log"),
     ];
     fs::write(&removed[2], "a log\n").unwrap();
-    // The publish evidence of a closed feature, and of an open one.
+    // The publish evidence of a closed feature, of an open one, and of a
+    // publish still under way whose slug continues a closed one's.
     let evidence = f.city.join(".gc/runtime/packs/weforge-method/evidence");
-    let publish = ["held-change", "live-change"].map(|slug| evidence.join(slug));
+    let publish =
+        ["held-change", "live-change", "old-feature-mend"].map(|slug| evidence.join(slug));
     for dir in &publish {
         fs::create_dir_all(dir.join("deep")).unwrap();
         fs::write(dir.join("deep/file"), "what was proved\n").unwrap();
@@ -2088,6 +2090,9 @@ fn a_closed_change_s_scratch_is_removed_and_no_other() {
     // An open task works below `task-change`.
     f.open.push(json!({"id": "t-1", "status": "open",
         "metadata": {"work_dir": tasked.join("deep").display().to_string()}}));
+    f.open
+        .push(json!({"id": "t-2", "status": "open", "metadata": {
+        "weforge.publish.evidence_path": publish[2].join("deep/file").display().to_string()}}));
 
     f.reads();
     f.scratch(&city, &rig);
@@ -2116,16 +2121,21 @@ fn a_closed_change_s_scratch_is_removed_and_no_other() {
         &lines,
         &format!("left: scratch {}: a process works in it", named.display()),
     );
-    line_at(
-        &lines,
-        &format!("left: scratch {}: an open task names it", tasked.display()),
-    );
+    for path in [&tasked, &publish[2]] {
+        line_at(
+            &lines,
+            &format!("left: scratch {}: an open task names it", path.display()),
+        );
+    }
     line_at(
         &lines,
         &format!("removed: scratch {}", publish[0].display()),
     );
     assert!(!publish[0].exists());
-    for path in kept.iter().chain([&held, &named, &tasked, &publish[1]]) {
+    for path in kept
+        .iter()
+        .chain([&held, &named, &tasked, &publish[1], &publish[2]])
+    {
         assert!(
             path.join("deep/file").exists(),
             "{} was removed",
@@ -2137,7 +2147,7 @@ fn a_closed_change_s_scratch_is_removed_and_no_other() {
         .iter()
         .filter(|line| line.contains("scratch "))
         .collect();
-    assert_eq!(said.len(), 7, "{said:#?}");
+    assert_eq!(said.len(), 8, "{said:#?}");
 }
 
 #[test]

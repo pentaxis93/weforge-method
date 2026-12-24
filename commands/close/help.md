@@ -332,8 +332,9 @@ wake's doctor run mails the Mayor when it is 70 percent full.
 
 It never removes a worktree or a feature's scratch that an open session names
 (`gc session list`: its `work_dir` or its `worker_dir`, the directory its
-process works in) or an open bead names by `work_dir` or, where a session
-claimed it, `gc.work_dir`, or that a running process works in, or anything
+process works in) or an open bead names by `work_dir`, by `gc.work_dir` where a
+session claimed it, or by the `weforge.publish.evidence_path` of a publish still
+under way, or that a running process works in, or anything
 holding a commit the default branch lacks, and says so with `left:`. A session
 or bead names a worktree when its directory is the worktree or lies inside it.
 A process works in a path when its working directory, its program, a file it

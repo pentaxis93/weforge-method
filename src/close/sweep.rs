@@ -1612,12 +1612,15 @@ impl Repo {
     }
 }
 
-/// Add to `busy` where the open beads of `list` were claimed: a claim records
-/// its session's directory as `gc.work_dir`.
+/// Add to `busy` where the open beads of `list` were claimed, since a claim
+/// records its session's directory as `gc.work_dir`, and the evidence file of a
+/// publish still under way, whose helper root need not carry the slug.
 fn add_claims(busy: &mut Busy, list: &Value) {
     for bead in list.as_array().into_iter().flatten() {
-        if let Some(dir) = meta(bead, "gc.work_dir") {
-            busy.tasks.insert(real(Path::new(dir)));
+        for key in ["gc.work_dir", "weforge.publish.evidence_path"] {
+            if let Some(path) = meta(bead, key) {
+                busy.tasks.insert(real(Path::new(path)));
+            }
         }
     }
 }

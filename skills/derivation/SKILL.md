@@ -356,13 +356,12 @@ names, since those are the snapshot whose gaps the review exists to find. It is
 read-only.
 
 **Whoever briefs it**, in the city the design's desk, chooses only the
-reviewer's provider: the one the city's route gives a spec's review, or
-another where that one's family is excluded. The designer's family is
+reviewer's provider: the one that `gc weforge-method policy room critique`
+names, with an `--author` for each excluded family. The designer's family is
 excluded, and so is the briefer's own once it has revised the design beyond
-what a review asked, since it is then an author of what is reviewed. The
-model and the effort come from the city's model policy, the one place that
-sets them. Where more than one provider is left, or none, the briefer asks
-the Mayor, since the city's meters are the Mayor's to read.
+what a review asked, since it is then an author of what is reviewed. The model
+and the effort come from the city's model policy, the one place that sets them.
+Where no provider has room, the briefer asks the Mayor.
 
 Give the reviewer the spec, the brief, the operator's decisions as recorded
 (the standing decisions among them), the session's own record where one

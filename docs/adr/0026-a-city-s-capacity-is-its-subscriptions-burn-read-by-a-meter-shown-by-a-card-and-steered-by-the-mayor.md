@@ -10,12 +10,14 @@ Amended 2026-12-22 by [ADR 0052](0052-which-model-does-a-kind-of-work-is-a-city-
 
 Amended 2026-12-22 by [ADR 0055](0055-ready-means-startable-and-no-open-change-is-passed-over.md): the hold is no longer a lever, since a piece that should wait records what it waits for, and the card opens with the work that can start.
 
+Amended 2026-12-24: an allowance is a stock to spend until its reset, so the card says what is left and measures no pace.
+
 ## Context
 
 A count of slots does not say how much work a city can carry. Its providers
 have subscription windows, its machine has limits, and its work burns those
 subscriptions at different rates. A queue can wait while a subscription has
-room, or work can reach its wall while another provider has points to spare.
+room, or work can reach its wall while another provider has points left.
 The Mayor needs the work in flight and the recorded gauges together to decide
 what to start, hold or move. A count of builds the machine carries at once is
 a slot count of the same kind: it guesses at the machine where the host can be
@@ -29,15 +31,23 @@ principle: a program reports what it can know and the Mayor acts on it.
 
 A provider can also cap one model's use at a share of the same subscription,
 and gauge that share as a meter of its own. Such a meter is part of the
-provider's capacity, not capacity beside it: what it has left is not spare, and
-the city presses no work toward it. Shown beside the provider's meter with
-points of its own to spare, it reads as a second subscription with room to
+provider's capacity, not capacity beside it, and the city presses no work toward
+it. Shown beside the provider's meter with points of its own left, it reads as a second subscription with room to
 fill. Leaving it off the card loses what it records. The table therefore
 declares such a meter within the meter it is part of, with the one use the city
 puts it to, and the card shows it under that meter as a share of its own cap,
-with its purpose and reset. The containing meter supplies the allowance's
-forecast and points to spare. The card warns when a contained meter is
-projected to exceed its own cap, since that can stop work before reset.
+with its purpose and reset. The containing meter says what the allowance has
+left.
+
+The card first measured each meter against a straight line to its reset, with a
+target, a band above and below it, and a word for each side. A meter under the
+line read as having room and one over it as having none, whatever was left. So
+reviews were moved off a fuller account onto an emptier one, which ran dry the
+same night, and an account with plenty left was held back. The operator asks no
+steady speed of an allowance (2026-12-24): work goes where there is room, no
+account runs dry while another that could do the work has some, and none of it
+hangs on somebody reading a card. So the line, its bands and its words are gone,
+and a program answers which provider has room.
 
 The card first showed each meter's newest reading in the meter's record, which
 the meter takes hourly, and marked one old only after the table's freshness
@@ -64,7 +74,7 @@ A city's capacity is its subscriptions' burn and what its machine can carry,
 with no count of slots or builds. The Mayor steers it from a card. The pack
 supplies `weforge-capacity`, whose `meter`, `card`, `route` and `models`
 commands read one city table, `capacity.toml`, tracked in that city's
-repository. The table names the target, pace bands, freshness, providers and
+repository. The table names the freshness, providers and
 readers, the Mayor's provider and a brainstorm's cost, and declares each
 meter that is part of another's capacity, with its use.
 Capacity classes name each provider's models. Groups name the roles that
@@ -84,8 +94,8 @@ without a reader can be named with `none`, and the card says it has no gauge.
 A hosted city on an account that is already metered names that provider's
 reader `none` and can use the main city's card for a single active job within
 a fixed first-job allowance, with the main city's Mayor able to suspend that
-rig through the hosted city's normal control path; the account's target and
-the order of priority stay those of weforge-commons' ADR 0027.
+rig through the hosted city's normal control path; the order of priority stays
+that of weforge-commons' ADR 0027.
 
 The meter appends the time, provider, meter, used percentage, reset and, where
 known, window length and gauge time to `readings.jsonl`. A failure records
@@ -108,30 +118,40 @@ reader to the endpoint's new shape; no guessed reading substitutes for it.
 rig's scope once, together with the table, readings and routes, and reads each
 provider's meter itself, with the reader the meter runs, alongside the stores
 and within a bound of seconds, since someone waits for the card. From these it
-reports queues, the pipeline and each line's progress, burn against each
-window, routes, and what is running (builds by rig, hands and brainstorms) with
+reports queues, the pipeline and each line's progress, what each meter has left
+and until when, routes, and what is running (builds by rig, hands and brainstorms) with
 no limit on it, in text or JSON. What the card shows of a meter is that meter
 as it is when the card is read, or the card says it is not, and from when. Only
 the card's own reading can be the meter now, and only where its gauge is from
 within minutes of the card's time and its window has not reset since; any other
-reading, the record's newest among them, is shown as of its time with nothing
-worked from it. A read that fails or runs past its bound shows its kind beside
-the record's last reading. The record's readings supply the day's rate of the
-card's projection, drawn across twelve hours at least so that a reading's own
-error of about a point moves it by a few points (more early in the week, when
-most of the window is still to come), where the wake and the route tool keep
-their hour, and never a meter's present. Beside what is running it reports the
+reading, the record's newest among them, is shown as of its time with no
+forecast. A meter with nothing left is the exception: it is used up until its
+reset whatever its reading's age, since use does not fall before then and an
+account nobody runs on reports nothing. A read that fails or runs past its bound shows its kind beside
+the record's last reading. The card makes one forecast, since it is a fact to
+plan by: where the last day's use leads if it went on, the hour the meter would
+be used up or what it would leave at its reset. The record's readings supply
+that use, drawn across twelve hours at least so that a reading's own error of
+about a point moves it little, and counted from a reset pressed inside the
+window where the readings fall. They never supply a meter's present. Beside what is running it reports the
 machine's reading from the host: its load against its cores, its available
 memory, and whether a Nix build is running in its store. It writes nothing; the
 meter alone writes the record, which the wake's sweep and the route tool read
 for a meter's room by the table's freshness limit. The Mayor supplies the
-heading and Room judgement. Burn projects from the window's rate and the recent
-day's rate; early, stale and missing gauges remain explicit rather than
-pretending to be projections. A meter within another shows its used share of
-its own cap and its use, indented under the meter it is part of. The JSON
-also gives the elapsed fraction and carries the cap warning as `over`.
-A provider's shorter window that can stop its work alone, as Gemini's five
-hours beside its week, is declared within the provider's meter in the same way.
+heading and Room judgement. Stale and missing gauges remain explicit. A meter
+within another shows its used share of its own cap and its use, indented under
+the meter it is part of. A provider's shorter window that can stop its work
+alone, as Gemini's five hours beside its week, is declared within the
+provider's meter in the same way, and shown only when it is nearly used up.
+
+`policy room` answers which provider takes a kind of work now, of another family
+than its authors', by the same readings: the one with the most left. A session
+that needs a reviewer asks it, and the route tool chooses a build's providers by
+the same measure. A Codex run past the account's allowance is paid from its
+credits, which the city never spends, so `policy run` and the hand command ask
+the account itself before they start one and refuse it while the answer says
+ordinary use is not allowed. Where there is no answer the run goes on, since
+most runs are within the allowance.
 
 A provider can be capacity the city reads and does not spend. Gemini's quota
 serves the operator's own work first: the city shows it so that what it runs
@@ -162,22 +182,14 @@ written routes in place for recovery.
 The Mayor has three levers. Lift starts a queued line's plan or slings its
 build. Hold or push waits at a part's close or slings its successor. Swap
 moves a group to another provider with room, using the route tool. A running
-build is never stopped for pace; a hold takes effect at a part's close. The
+build is never stopped to save an allowance; a hold takes effect at a part's close. The
 Mayor's own provider's points have an order: the Mayor's running first, the
 operator's sessions next, and convoy work and hands last. The latter yield
 first by swapping where a proven route exists, or waiting where none does.
-The Mayor opens a brainstorm when its provider's meter has the table's
-brainstorm cost to spare, and looks more closely first when that meter
-projects above the behind band or the meter within it for design is near its
-cap. It starts no new work on its own provider after its target is reached
-with time left before reset. The wake's sweep reports room left unused, and
-the Mayor decides what to lift
-([ADR 0024](0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md)).
-The wake can report room for design when its recorded readings put a
-design meter in the `behind` band and the enclosing allowance has room in
-its current window. The enclosing meter's use and projection must both be
-below its target and cap. The mail names that allowance as the source of
-room for design.
+The Mayor opens a brainstorm when its provider has the table's brainstorm cost
+left, and looks more closely first when that account would be used up before its
+reset or the meter within it for design is near its cap. It starts no new work
+on its own provider once that is used up.
 
 The `models-current` doctor check warns when a provider offers a newer model
 in a family, the resolved configuration names a model outside the table, or
@@ -189,8 +201,9 @@ model is a route act under ADR 0027, not an automatic upgrade.
 The Mayor can choose work from each meter's burn, read when the card runs and
 dated where it cannot be, and from progress, without a second
 controller or a patch to city configuration for each swap. A hold or swap
-reason names the meter and its word, never its figures, because the store is
-public. The card's facts do not themselves decide how hard the city runs.
+reason names the meter and whether it has room, never its figures, because the
+store is public. The card's facts do not themselves decide how hard the city
+runs.
 
 The city must supply its table and include an already rendered routes
 fragment. The readings and routes directory must survive pack pin moves.

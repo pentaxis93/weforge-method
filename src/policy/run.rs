@@ -28,6 +28,9 @@ pub fn run(
     }
     validate_arguments(provider, arguments)?;
     may_give(env, kind)?;
+    if provider == "codex" {
+        super::room::codex_allows(env)?;
+    }
     let alias = env.get(OsStr::new("GC_ALIAS"));
     let now = Utc::now(env).map_err(|error| error.to_string())?;
     // The audit joins the line written here to the one session this starts:

@@ -422,9 +422,6 @@ fn no_program_is_usage() {
 /// table is cut to what the launcher reads: the classes with their efforts,
 /// the policy, and two kinds' tiers.
 const POLICY_TABLE: &str = r#"dir = "state"
-target = 95
-ahead = 97
-behind = 90
 stale_hours = 2
 mayor_provider = "claude"
 brainstorm_cost = 2
@@ -463,9 +460,6 @@ tier = "middleweight"
 
 /// A city of today's shape: no `[policy]`.
 const TODAY_TABLE: &str = r#"dir = "state"
-target = 95
-ahead = 97
-behind = 90
 stale_hours = 2
 mayor_provider = "claude"
 brainstorm_cost = 2

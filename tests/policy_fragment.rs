@@ -21,9 +21,6 @@ use weforge_method::policy::resolve::Move;
 
 /// Task 1.1's table of the new shape, as `tests/policy.rs` holds it.
 const POLICY_TABLE: &str = r#"dir = "state"
-target = 95
-ahead = 97
-behind = 90
 stale_hours = 2
 mayor_provider = "claude"
 meters = { "claude:Fable" = { within = "claude", use = "design" } }
@@ -89,9 +86,6 @@ formula = "the dog's orders"
 
 /// A table of today's shape: groups of roles, no `[policy]`.
 const TODAY_TABLE: &str = r#"dir = "state"
-target = 95
-ahead = 97          # a projection above it is ahead
-behind = 90         # a projection below it is behind
 stale_hours = 2
 mayor_provider = "claude"
 meters = { "claude:Fable" = { within = "claude", use = "design" } }

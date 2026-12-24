@@ -4,6 +4,7 @@ use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs;
 use std::io::{self, Read, Write};
+use std::ops::ControlFlow;
 use std::os::fd::FromRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::net::UnixStream;
@@ -12,12 +13,12 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::Env;
 use super::readings::Reading;
 use crate::clock::Utc;
-use crate::process::run_bounded;
+use crate::process::{run_bounded, run_lines};
 
 /// Safe failure kinds shared by the meter and model-list reader.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -495,6 +496,57 @@ fn claude(
     } else {
         Ok(readings)
     }
+}
+
+/// Codex's allowance is used up, and a run would be paid from the account's
+/// credits, until the reset its answer gives.
+pub struct CodexUsedUp {
+    pub until: Option<Utc>,
+}
+
+/// Ask Codex itself, which runs no agent and spends nothing, whether its
+/// account still allows ordinary use. No answer is `None`, as one that allows
+/// it is.
+pub fn codex_used_up(env: &Env) -> Option<CodexUsedUp> {
+    let asked = [
+        json!({"id": 1, "method": "initialize", "params": {
+            "clientInfo": {"name": "weforge-method", "version": env!("CARGO_PKG_VERSION")}
+        }}),
+        json!({"method": "initialized"}),
+        json!({"id": 2, "method": "account/rateLimits/read"}),
+    ]
+    .map(|line| format!("{line}\n"))
+    .concat();
+    let mut answer = None;
+    // It answers only while its input stays open, and never ends by itself.
+    run_lines(
+        OsStr::new("codex"),
+        &[OsString::from("app-server")],
+        Path::new("/"),
+        env,
+        asked.as_bytes(),
+        Duration::from_secs(10),
+        |line| match serde_json::from_str::<Value>(line) {
+            Ok(value) if value["id"] == 2 => {
+                answer = Some(value);
+                ControlFlow::Break(())
+            }
+            _ => ControlFlow::Continue(()),
+        },
+    )
+    .ok()?;
+    let result = &answer?["result"];
+    if result["ordinaryUsageAllowed"] != false {
+        return None;
+    }
+    let until = ["primary", "secondary"]
+        .iter()
+        .map(|window| &result["rateLimits"][window])
+        .filter(|window| window["usedPercent"].as_u64() >= Some(100))
+        .filter_map(|window| window["resetsAt"].as_u64())
+        .max()
+        .map(Utc);
+    Some(CodexUsedUp { until })
 }
 
 fn codex(env: &Env, provider: &str, now: Utc) -> Result<Vec<Reading>, Failure> {

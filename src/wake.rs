@@ -3466,6 +3466,7 @@ impl Wake<'_> {
             &args,
             self.city,
             self.env,
+            b"",
             bound,
             |line| {
                 if line.trim().is_empty() {

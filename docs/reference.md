@@ -549,8 +549,9 @@ has a second shape, marked by `[policy]`, in which the classes carry each
 provider's effort and the kinds of work, from a fixed vocabulary, carry their
 tier, reason, tie, roles and formula. The `weforge-policy` program runs as
 `gc weforge-method policy`: `policy show` prints
-what each kind runs on and `policy resolve <kind>` turns one into a provider,
-model and effort. A city's policy takes effect when its table holds `[policy]`;
+what each kind runs on, `policy resolve <kind>` turns one into a provider,
+model and effort, and `policy room <kind> --author <family>` names the provider
+of another family with the most left to take it. A city's policy takes effect when its table holds `[policy]`;
 in a table of today's shape `policy` says the city has no policy yet. In the
 new shape `route show` lists each convoy kind's tier, each provider's model at
 it with its proof, and each rig's assignment; `route set` is refused, because
@@ -599,7 +600,8 @@ its model and effort, keeps a lower choice and refuses a higher or unknown
 one. Every session may give research, implement, review or critique work; the
 Mayor or a person at a terminal may give any kind. A shell command that directly
 starts another harness is refused with the route through
-`gc weforge-method policy run <kind> --provider <provider> -- <arguments>`.
+`gc weforge-method policy run <kind> --provider <provider> -- <arguments>`,
+which starts no Codex run that would be paid from credits.
 An ordinary session's workflow cannot name a model or effort above research.
 Session starts, the model that ran and model switches are recorded. A hook
 that cannot answer lets the call through and reports the failure; in a city

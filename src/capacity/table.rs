@@ -154,9 +154,6 @@ pub struct Within {
 #[derive(Debug, Deserialize)]
 pub struct Table {
     pub dir: PathBuf,
-    pub target: u32,
-    pub ahead: u32,
-    pub behind: u32,
     pub stale_hours: u64,
     pub mayor_provider: String,
     pub brainstorm_cost: u32,

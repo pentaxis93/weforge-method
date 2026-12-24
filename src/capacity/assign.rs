@@ -2,17 +2,18 @@
 //! part belongs to, chosen by the meters' room and the proven models; or which
 //! provider the city's upkeep runs on.
 
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde_json::Value;
 
 use super::Env;
-use super::burn::{self, Row};
+use super::burn::{self, Room};
 use super::harness;
 use super::readings;
 use super::routes::{self, Assignment, Gc, Usable};
-use super::table::{Class, Table, provider_of};
+use super::table::{Class, Table};
 use crate::clock::Utc;
 use crate::policy::resolve::{self, Move};
 use crate::policy::tier_name;
@@ -28,63 +29,27 @@ pub struct Request {
     pub reason: Option<String>,
 }
 
-/// A provider's room, as its own meters say: the least spare of them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Room {
-    /// Every meter has a fresh reading, and the least spare among them.
-    Known(i64),
-    /// Every meter is fresh, and none has a pace yet to say what is spare.
-    Early,
-    /// A meter has no fresh reading.
-    Stale,
-}
-
-impl Room {
-    /// The order providers are chosen in: most room first, then a provider
-    /// whose room is not known yet, then one with no fresh reading, and last
-    /// a provider with no room, which is chosen only where no other can take
-    /// the kind.
-    fn rank(self) -> (u8, i64) {
-        match self {
-            Self::Known(spare) if spare > 0 => (0, -spare),
-            Self::Early => (1, 0),
-            Self::Stale => (2, 0),
-            Self::Known(spare) => (3, -spare),
-        }
-    }
-
-    fn has_room(self) -> bool {
-        self.rank().0 < 3
-    }
-
-    /// The word the form prints for a provider, never its figures.
-    fn word(self) -> &'static str {
-        match self {
-            Self::Known(spare) if spare > 0 => "has room",
-            Self::Known(_) => "no room",
-            Self::Early => "early",
-            Self::Stale => "stale",
-        }
+/// The order providers are chosen in: most left first, then one with no recent
+/// reading, and last one that is used up, which is chosen only where no other
+/// can take the kind.
+fn rank(room: Room) -> (u8, Reverse<u32>) {
+    match room {
+        Room::Left(points, _) => (0, Reverse(points)),
+        Room::Unread => (1, Reverse(0)),
+        Room::UsedUp(_) => (2, Reverse(0)),
     }
 }
 
-/// A provider's room from the meter rows `burn::rows` worked out: a meter
-/// declared within another is left out.
-fn room_of(rows: &[Row], provider: &str) -> Room {
-    let own: Vec<_> = rows
-        .iter()
-        .filter(|row| provider_of(&row.meter) == provider && row.within.is_none())
-        .collect();
-    if own.is_empty()
-        || own
-            .iter()
-            .any(|row| !matches!(row.state, burn::State::Fresh | burn::State::Early))
-    {
-        return Room::Stale;
-    }
-    match own.iter().filter_map(|row| row.spare).min() {
-        Some(spare) => Room::Known(spare),
-        None => Room::Early,
+fn has_room(room: Room) -> bool {
+    !matches!(room, Room::UsedUp(_))
+}
+
+/// The word the form prints for a provider, never its figures.
+fn room_word(room: Room) -> &'static str {
+    match room {
+        Room::Left(..) => "has room",
+        Room::Unread => "stale",
+        Room::UsedUp(_) => "no room",
     }
 }
 
@@ -201,9 +166,9 @@ fn choose(
     let implementers = allowed(can_implement, named.0);
     let reviewers = allowed(can_review, named.1);
     for with_room_only in [true, false] {
-        let usable = |provider: &String| !with_room_only || rooms[provider].has_room();
+        let usable = |provider: &String| !with_room_only || has_room(rooms[provider]);
         let mut order: Vec<_> = rooms.keys().filter(|p| usable(p)).collect();
-        order.sort_by_key(|provider| (rooms[*provider].rank(), provider.as_str()));
+        order.sort_by_key(|provider| (rank(rooms[*provider]), provider.as_str()));
         let position = |provider: &String| order.iter().position(|p| *p == provider);
         let mut best: Option<((usize, usize, usize), &String, &String)> = None;
         for implementer in implementers.iter().filter(|p| usable(p)) {
@@ -237,7 +202,7 @@ fn choose(
                 .map(|other| {
                     let reason = if !can_implement.contains(other) && !can_review.contains(other) {
                         "can take neither kind".to_owned()
-                    } else if !rooms[other].has_room() {
+                    } else if !has_room(rooms[other]) {
                         "has no room".to_owned()
                     } else {
                         "cannot take the other kind".to_owned()
@@ -405,11 +370,11 @@ pub fn run(table: &Table, city: &Path, env: &Env, request: Request) -> Result<bo
         .providers
         .keys()
         .filter(|provider| ctx.providers.names.contains(*provider))
-        .map(|provider| (provider.clone(), room_of(&rows, provider)))
+        .map(|provider| (provider.clone(), burn::room(&rows, provider, now)))
         .collect();
     let meters: Vec<String> = rooms
         .iter()
-        .map(|(provider, room)| format!("meter: {provider} {}", room.word()))
+        .map(|(provider, room)| format!("meter: {provider} {}", room_word(*room)))
         .collect();
 
     // A rig with an assigned build running keeps its assignment.
@@ -470,14 +435,14 @@ pub fn run(table: &Table, city: &Path, env: &Env, request: Request) -> Result<bo
                     .as_deref()
                     .is_none_or(|name| name == p.as_str())
             })
-            .filter(|p| rooms[*p].has_room())
+            .filter(|p| has_room(rooms[*p]))
             .chain(candidates.iter().filter(|p| {
                 request
                     .upkeep
                     .as_deref()
                     .is_none_or(|name| name == p.as_str())
             }))
-            .min_by_key(|p| (!rooms[*p].has_room(), rooms[*p].rank(), p.as_str()))
+            .min_by_key(|p| (!has_room(rooms[*p]), rank(rooms[*p]), p.as_str()))
             .cloned();
         provider.map(|provider| Choice {
             implement: provider.clone(),
@@ -506,7 +471,7 @@ pub fn run(table: &Table, city: &Path, env: &Env, request: Request) -> Result<bo
     } else {
         named.0.is_none() || named.1.is_none()
     };
-    if needs_choosing && rooms.values().all(|room| *room == Room::Stale) {
+    if needs_choosing && rooms.values().all(|room| *room == Room::Unread) {
         for line in &meters {
             println!("{line}");
         }

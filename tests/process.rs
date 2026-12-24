@@ -22,6 +22,7 @@ fn sh(script: &str, timeout: Duration, stop_at: Option<&str>) -> (Vec<String>, E
         &["-c".into(), script.into()],
         Path::new("/"),
         &env,
+        b"",
         timeout,
         |line| {
             lines.push(line.to_owned());
@@ -88,6 +89,7 @@ fn a_stream_faster_than_its_reader_still_ends_at_its_time() {
         &[],
         Path::new("/"),
         &env,
+        b"",
         Duration::from_secs(1),
         |_| {
             std::thread::sleep(Duration::from_millis(1));
@@ -155,4 +157,27 @@ fn a_silent_program_that_ends_after_its_time_is_a_failure_however_late_it_is_see
         Duration::from_millis(100),
     );
     assert_eq!(verdict, Err("it outlived its time"));
+}
+
+#[test]
+fn input_is_held_open_while_the_lines_are_read() {
+    let env: HashMap<OsString, OsString> = std::env::var_os("PATH")
+        .map(|path| ("PATH".into(), path))
+        .into_iter()
+        .collect();
+    let mut lines = Vec::new();
+    let read = run_lines(
+        OsStr::new("sh"),
+        &["-c".into(), "cat; echo closed".into()],
+        Path::new("/"),
+        &env,
+        b"asked\n",
+        Duration::from_millis(500),
+        |line| {
+            lines.push(line.to_owned());
+            ControlFlow::Continue(())
+        },
+    )
+    .unwrap();
+    assert_eq!((lines, read.ended), (vec!["asked".into()], Ended::TimedOut));
 }

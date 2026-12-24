@@ -11,9 +11,6 @@ use support::Harness;
 
 /// A table of the new shape: kinds with tiers, two providers.
 const TABLE: &str = r#"dir = "state"
-target = 95
-ahead = 97
-behind = 90
 stale_hours = 2
 mayor_provider = "claude"
 meters = { "claude:Fable" = { within = "claude", use = "design" } }
@@ -354,8 +351,7 @@ const TABLE_ROLES: [&str; 18] = [
 #[test]
 fn of_two_providers_the_one_with_more_room_implements_and_the_other_reviews() {
     let mut a = Assign::new();
-    // Five days into a seven-day window, Claude at 20% projects to 28% and
-    // Codex at 60% to 84%: Claude has the room.
+    // Claude has 80 points left and Codex 40.
     a.meter("claude", 20);
     a.meter("codex", 60);
     a.proofs(&["implement=claude-sonnet-5-5@high review=gpt-6.1-terra@high"]);
@@ -654,8 +650,8 @@ fn with_no_fresh_reading_the_mayor_may_still_name_the_providers() {
 #[test]
 fn a_provider_with_no_room_is_not_chosen_while_another_can_take_the_kind() {
     let mut a = Assign::new();
-    // Claude, ten days' pace in five, projects past the target: no room.
-    a.meter("claude", 90);
+    // Claude is used up.
+    a.meter("claude", 100);
     a.meter("codex", 20);
     a.proofs(&["implement=gpt-6.1-terra@high review=gpt-6.1-terra@high"]);
     a.comment(

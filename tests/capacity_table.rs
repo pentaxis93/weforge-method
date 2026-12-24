@@ -12,9 +12,6 @@ use weforge_method::capacity::table::{self, Class, Shape};
 use weforge_method::clock::Utc;
 
 const TABLE: &str = r#"dir = "state"
-target = 95
-ahead = 97          # a projection above it is ahead
-behind = 90         # a projection below it is behind
 stale_hours = 2
 mayor_provider = "claude"
 meters = { "claude:Fable" = { within = "claude", use = "design" } }
@@ -76,9 +73,6 @@ effort = { claude = "high", codex = "high" }
 /// class entry holds its effort, `[policy]` holds the two settings, and kinds
 /// stand where the groups stood.
 const POLICY_TABLE: &str = r#"dir = "state"
-target = 95
-ahead = 97
-behind = 90
 stale_hours = 2
 mayor_provider = "claude"
 meters = { "claude:Fable" = { within = "claude", use = "design" } }

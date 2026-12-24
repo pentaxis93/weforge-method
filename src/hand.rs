@@ -16,7 +16,7 @@ use serde_json::Value;
 use crate::capacity::table::{self, Shape, Table};
 use crate::charge::{self, Works};
 use crate::policy::resolve::{self, Move, Resolved};
-use crate::policy::{CODEX_HAND, HAND, KINDS, hands, tier_name};
+use crate::policy::{CODEX_HAND, HAND, KINDS, hands, room, tier_name};
 use crate::{identity, litter, process};
 
 type Env = HashMap<OsString, OsString>;
@@ -420,6 +420,9 @@ fn plan_start(
             "kind {kind} resolves to {}, which has no hand template",
             resolved.provider
         )));
+    }
+    if resolved.provider == "codex" {
+        room::codex_allows(env).map_err(Stop::Refused)?;
     }
     Ok(Started {
         existing: None,

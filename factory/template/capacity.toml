@@ -3,11 +3,7 @@
 # work. Edit it and run `gc weforge-method policy apply`, which writes
 # routes.toml from it.
 dir = ".gc/weforge-capacity"
-# Each meter's burn target, the projections above and below it that are
-# called ahead and behind, and the age at which a reading is stale.
-target = 95
-ahead = 97
-behind = 90
+# The age at which a reading is stale.
 stale_hours = 2
 mayor_provider = "@provider@"
 brainstorm_cost = 2

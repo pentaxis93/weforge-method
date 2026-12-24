@@ -91,9 +91,6 @@ impl MeterTest {
             city.join("capacity.toml"),
             format!(
                 r#"dir = "state"
-target = 95
-ahead = 97
-behind = 90
 stale_hours = 2
 mayor_provider = "claude"
 meters = {{ "claude:Fable" = {{ within = "claude", use = "design" }} }}

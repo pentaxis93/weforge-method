@@ -683,9 +683,6 @@ fn a_forge_failure_exits_one_and_makes_no_worktree() {
 /// holds, cut to what a hand reads: the four classes with their efforts, the
 /// policy and the tiers the kinds take.
 const POLICY_TABLE: &str = r#"dir = "state"
-target = 95
-ahead = 97
-behind = 90
 stale_hours = 2
 mayor_provider = "claude"
 brainstorm_cost = 2
@@ -724,9 +721,6 @@ why = "After a detailed plan, a middleweight model is plenty."
 
 /// A table of today's shape: groups of roles, no `[policy]`.
 const TODAY_TABLE: &str = r#"dir = "state"
-target = 95
-ahead = 97
-behind = 90
 stale_hours = 2
 mayor_provider = "claude"
 brainstorm_cost = 2
@@ -757,12 +751,28 @@ impl Fixture {
     /// Make the city one of the new shape: its table, and the provider Gas
     /// City gives an agent that names none.
     fn policy_city(&self) {
+        self.codex_allows(true);
         fs::write(self.city.join("capacity.toml"), POLICY_TABLE).unwrap();
         fs::write(
             self.city.join("city.toml"),
             "[workspace]\nname = \"test\"\nprovider = \"claude\"\n",
         )
         .unwrap();
+    }
+
+    /// Codex's own word on whether its account allows ordinary use. It stands
+    /// in for the machine's `codex`, which no test may reach.
+    fn codex_allows(&self, allowed: bool) {
+        let answer = json!({"id": 2, "result": {
+            "ordinaryUsageAllowed": allowed,
+            "rateLimits": {"primary": {"usedPercent": 100, "resetsAt": 1_798_322_246}}
+        }});
+        support::stand_in(
+            &self.h.bin.join("codex"),
+            &format!(
+                "while read -r line; do case \"$line\" in *rateLimits/read*) echo '{answer}' ;; esac; done\n"
+            ),
+        );
     }
 
     /// The stores' answer to the beads a rig hand's alias holds, open, in
@@ -1368,6 +1378,40 @@ fn the_charge_and_policy_choose_the_provider_for_a_new_hand() {
         assert_eq!(entry["provider"], provider);
         assert_eq!(entry["works"], json!(works));
     }
+}
+
+#[test]
+fn a_codex_hand_is_not_started_while_codex_is_used_up() {
+    let mut f = Fixture::new();
+    f.policy_city();
+    f.codex_allows(false);
+    fs::write(
+        f.city.join("city.toml"),
+        "[workspace]\nname = \"test\"\nprovider = \"codex\"\n",
+    )
+    .unwrap();
+    f.rigs();
+    f.sessions(json!([]));
+    f.beads(json!([{"id": "wm-1", "labels": ["phase:build"], "comment_count": 1}]));
+    let comments = json!([{
+        "created_at": "2026-11-20T00:00:00Z",
+        "text": "Charge for rig/weforge-method.x\nWorks: alone\nCharge: below\nTry it."
+    }]);
+    f.gc(
+        &["bd", "--rig", "rig", "comments", "wm-1", "--json"],
+        &comments.to_string(),
+        0,
+    );
+
+    let output = f.run(&["rig", SLUG, "--no-attach"]);
+
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("codex is used up until Sat 21:57Z"),
+        "{}",
+        stderr(&output)
+    );
+    made_nothing(&f);
 }
 
 #[test]

@@ -234,7 +234,7 @@ fn the_briefing_opens_with_the_card() {
         "given again",
         "in a reply",
         "a line's stage",
-        "a meter's word",
+        "a meter's room",
         "a route",
         "has changed",
         "whenever the operator asks",

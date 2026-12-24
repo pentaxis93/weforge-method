@@ -29,9 +29,6 @@ const CURL: [&str; 14] = [
 ];
 const CONFIG: &str = "[providers.codex.option_defaults]\nmodel = 'gpt-6.1-sol'\n\n[[agent]]\nname = 'superpowers.implementer'\nprovider = 'claude'\noption_defaults = { model = 'claude-sonnet-5-5' }\n";
 const TABLE: &str = r#"dir = "state"
-target = 95
-ahead = 97
-behind = 90
 stale_hours = 2
 mayor_provider = "claude"
 meters = { "claude:Fable" = { within = "claude", use = "design" } }

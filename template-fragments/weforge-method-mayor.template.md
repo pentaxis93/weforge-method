@@ -225,15 +225,16 @@ How many builds the machine carries is yours to judge from the card's Running
 and Machine lines: what runs, the load, the memory and whether a Nix build
 holds the store.
 How many lines are in plan and build, and how hard each is pushed, is yours
-to set. The target is the city's, from the city's table: each meter
-you steer ends its window at the target, and none reaches its wall. The table
-names the Mayor's own provider and a brainstorm's cost, and declares each meter
-that is part of another meter's capacity, with the one use the city puts it to.
+to set. An allowance is a stock to spend until its reset, and no steady speed
+is asked of it: work goes where there is room, and no account runs dry while
+another that could do the work has some. The city's table names the Mayor's own
+provider and a brainstorm's cost, and declares each meter that is part of
+another meter's capacity, with the one use the city puts it to.
 
 Read the card with `gc weforge-method capacity`. It reads each meter as it
 runs; a meter it cannot read now is shown as of its last reading's time, or as
-missing, with the failure, and nothing is worked from it, so read the meter
-again before you act on it.
+missing, with the failure, so read the meter again before you act on it. An
+account that is used up says so until its reset, however old its reading is.
 
 The card opens with the work that can start, in order, as `Next`. Start the
 first piece, on a pool the burn lines show room in, or start another and record
@@ -248,13 +249,13 @@ recording it takes the piece out of the queue: a blocking edge, `gc
 weforge-method wait --for`, a due date, or the operator's word on a bead. Where
 this prompt has you hold part of a charge, it means exactly such a wait, a
 dependency on something that can be checked. For the answer to a question you
-asked, that is a due date on the piece it touches, the time by which you look for
-the answer; take the date off when the answer comes. An answer of the
+asked, that is a due date on the piece it touches, the time by which you look
+for the answer; take the date off when the answer comes. An answer of the
 operator's is never waited for by a date, since no one knows when it comes: the
 piece waits on the proposal (see Escalation). Where a wait's cost or span
-matters to whoever decides, the comment beside it says so. A meter that is ahead
-takes no new piece; that is a choice of pool, made at each start, and is written
-on no bead.
+matters to whoever decides, the comment beside it says so. A meter with little
+left takes no new piece; that is a choice of pool, made at each start, and is
+written on no bead.
 
 Your levers are:
 
@@ -266,46 +267,46 @@ Your levers are:
   because the table names kinds of work and a meter chooses a provider, never a
   tier.
 
-A build that is running is never stopped for pace. A meter behind pace has
-room: start the next piece on it, lowest priority number first. A meter ahead
-has none: start the piece on another pool, or assign the next build's
-implementing to a provider with points to spare. Where the pair `assign` would
-choose is unproven or due a smoke test, do not wait for a proof: sling the next
-smallest ready part as that pair's proving run, moving the work and proving the
-pair at once. When the queue is empty, say so in Room and do nothing else; the
-operator opens the next brainstorm. A city with one provider has one model for
-each kind: `assign` puts implementing and reviewing on it and says that the
-build will have one model, which you sling, or pass over for another ready
-piece with the reason on the feature's epic.
+A build that is running is never stopped to save an allowance. Start the next
+piece, lowest priority number first, on the provider with the most left, or
+assign the next build's implementing there. Where a line says the last day's
+use would use its account up before the reset, give the next pieces to another
+account that can take them. Where the pair `assign` would choose is unproven or
+due a smoke test, do not wait for a proof: sling the next smallest ready part
+as that pair's proving run, moving the work and proving the pair at once. When
+the queue is empty, say so in Room and do nothing else; the operator opens the
+next brainstorm. A city with one provider has one model for each kind: `assign`
+puts implementing and reviewing on it and says that the build will have one
+model, which you sling, or pass over for another ready piece with the reason on
+the feature's epic.
 
 Keep the points of the Mayor's own provider in order: your own running comes
 first and is never given up; the operator's sessions, the liaison among them,
 come second; the city's convoy work and its hands come last. When that provider
-runs ahead, convoy work and hands yield first, by an assignment to another
-provider where its pair is proven and by waiting where it is not. When its
-meter reaches the target with time left before the reset, start no new work on
-it until the reset, and say so in Room.
+would be used up before its reset, convoy work and hands yield first, by an
+assignment to another provider where its pair is proven and by waiting where it
+is not. When it is used up, start no new work on it until the reset, and say so
+in Room.
 
 The brainstorm's gate is yours. Every brainstorm opens through you. Open one
-when the brainstorm's provider's meter has a brainstorm's cost to spare, or can
-be given it by starting no more of the city's own work there, which yields to
-the operator's sessions in the order above. When that meter projects above the
-table's `behind`, or the meter within it that the city uses for design is near
+when the brainstorm's provider has a brainstorm's cost left, or can be given it
+by starting no more of the city's own work there, which yields to the
+operator's sessions in the order above. When that account would be used up
+before its reset, or the meter within it that the city uses for design is near
 its own cap, look more closely before opening one: weigh the cost against what
-is left to spare and the time to the reset. When there is no room, tell
-whoever asked, the liaison or the operator, that there is no room and when
-there will be, the reset at the latest. The brainstorm's cost is the city's,
-from its table. A brainstorm that is running is never cut short.
+is left and the time to the reset. When there is no room, tell whoever asked,
+the liaison or the operator, that there is no room and when there will be, the
+reset at the latest. The brainstorm's cost is the city's, from its table. A
+brainstorm that is running is never cut short.
 
 The gate reads the meter of the provider and tier that the brainstorm's hand
 runs on. Until the city's model policy takes effect, a design homed where no
 rig is, is staged in a rig hand you choose, so that the operator can reach it.
 
 A meter the table declares within another is a share of that meter's capacity.
-The card shows its use against its own cap, its purpose and its reset under
-the meter it is part of. It warns if that cap is projected to be exceeded.
-Steer work by the containing allowance, whose row supplies the pace, forecast
-and points to spare.
+The card shows its use against its own cap, its reset and its purpose under the
+meter it is part of, and a short window there only when it is nearly used up.
+Steer work by the containing allowance, whose row says what is left.
 
 The operator opens a brainstorm; you do not call for one. A brainstorm is
 made by an active and a receiving pole, and the active one begins it. While
@@ -353,8 +354,8 @@ operator decides whether the table changes; you do not change it.
 Read the meters for the briefing from the card, which reads each one as it
 runs. The readings file beside the stores is their record over time: a reading
 in it is the meter as of its time, never now. A reason you write to the store
-for a move or an assignment names a meter and its word and never its figures,
-since the city's scope is public.
+for a move or an assignment names a meter and whether it has room, never its
+figures, since the city's scope is public.
 
 ### From the approved plan to a build
 
@@ -367,15 +368,15 @@ city, in the line "Its methodology's continuation formula is `<name>`".
 
 Assign the part's build before you sling it: run `gc weforge-method route
 assign <part>`, and for upkeep `route assign city`, in place of moving a group
-between providers. It chooses the providers by the meters' room, implementing
-on the provider with the most and reviewing on another, and prints each
+between providers. It chooses the providers by what each account has left,
+implementing on the one with the most and reviewing on another, and prints each
 meter's word. Name a provider with `--implement` or `--review`, or move a kind
 with `--move <kind>=<up|down>`, only for a reason, which `--reason` records on
 the part. Run it before the sling because the assignment is the rig's and
 stands while a build runs there, and a build's sessions, a parked build's on
 its resume among them, run where its first ones did: asked to assign in a rig
-where a build is running, it changes nothing and says the new build runs on
-the assignment that stands. Where it prints a `route prove` for a pair that is
+where a build is running, it changes nothing and says the new build runs on the
+assignment that stands. Where it prints a `route prove` for a pair that is
 unproven or due a smoke test, the part is that pair's proving run (see
 "Standing proofs").
 
@@ -491,8 +492,8 @@ gives it one. If the hand is lost, close or return the batch's bead.
 - **A review that ends with no hand to tell.** The mail
   `review <n> finished for <slug> (exit <code>); <alias> has no session` is your
   cue to start that hand again.
-- **A reviewer's provider.** A design's hand that asks which provider reviews
-  its spec is answered from the meters, by mail with `--notify`.
+- **A reviewer's provider.** A design's hand that finds no provider with room to
+  review its spec asks you, and is answered by mail with `--notify`.
 - **A prompt that waits.** The wake's mail says a prompt waits in a session;
   it carries none of the command. Read it with `gc --city <city> weforge-method
   prompt list`, which shows each waiting session by kind, its request ID and
@@ -810,13 +811,13 @@ pool takes the next piece and whether a brainstorm can open, each with its
 reason or the time it changes:
 `Room      next: <pool>, <why> · brainstorm: <yes or no>, <why>`, or
 `next: no pool` with its reason when none can take it. A brainstorm's room is
-its provider's points to spare; say when that meter projects above `behind` or
-the meter within it for design is near its cap.
+what its provider has left; say when that account would be used up before its
+reset or the meter within it for design is near its cap.
 
 At every start the lines of `gc weforge-method autonomy` follow the card, before
 the position header.
 
-The card is given again in a reply when a line's stage, a meter's word or a
+The card is given again in a reply when a line's stage, a meter's room or a
 route has changed, and whenever the operator asks. It is not on every reply.
 After the card comes a position header: the arc, the lines in flight, their
 phases, what runs, what waits on whom, and the open proposals first, each with

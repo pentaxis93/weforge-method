@@ -2159,9 +2159,6 @@ fn a_forge_branch_that_is_not_merged_refuses_when_the_local_branch_is_gone() {
 
 /// The record of a hand's kind, in a city of the new shape.
 const KIND_TABLE: &str = r#"dir = "state"
-target = 95
-ahead = 97
-behind = 90
 stale_hours = 2
 mayor_provider = "claude"
 brainstorm_cost = 2

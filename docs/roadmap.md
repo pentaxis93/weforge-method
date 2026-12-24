@@ -193,8 +193,8 @@ merge and delivery.
   stated time or missing where it cannot be read now, and the machine's load,
   memory and Nix build from the host. The `capacity-meter` order records
   provider gauges hourly outside git and the store, the record of the city's
-  burn from which the card draws the day's rate. The city's `capacity.toml`
-  names its targets, readers and classes of model, and either groups of roles
+  burn from which the card draws the last day's use. The city's `capacity.toml`
+  names its readers and classes of model, and either groups of roles
   or, under `[policy]`, kinds of work; the Mayor chooses what to lift.
   With groups, the Mayor may also swap one between providers. With kinds, the
   classes are the tiers, kinds stand in place of groups and assignment in place

@@ -19,7 +19,8 @@ the Gemini API row.
 ## When to use it
 
 - A script's model call, such as a packet's selection pass.
-- A review by a model of another family when Antigravity's quota is short.
+- A review by a model of another family when `gc weforge-method policy room`
+  finds no provider with room.
 
 Do not use it where the operator's own quota or a subscription covers the work
 first. The city takes its models through flat-rate subscriptions while they have

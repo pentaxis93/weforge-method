@@ -13,9 +13,6 @@ use weforge_method::policy::record;
 use weforge_method::policy::resolve::Move;
 
 const POLICY_TABLE: &str = r#"dir = "state"
-target = 95
-ahead = 97
-behind = 90
 stale_hours = 2
 mayor_provider = "claude"
 brainstorm_cost = 2

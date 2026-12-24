@@ -10,6 +10,7 @@ tier for a particular piece of work, with a recorded reason.
 ```sh
 gc weforge-method policy show [--city <path>]
 gc weforge-method policy resolve <kind> [--provider <provider>] [--city <path>]
+gc weforge-method policy room <kind> --author <family> [--author <family>] [--city <path>]
 gc weforge-method policy move <kind> <up|down> --reason <text> [--city <path>]
 gc weforge-method policy admit [--city <path>]
 gc weforge-method policy run <kind> --provider <provider> [--city <path>] -- <arguments>
@@ -148,6 +149,22 @@ keeps the models named. A script naming neither is passed through.
 `PreModelSwitch` records the session's `from_model` and `to_model` and returns
 no decision.
 
+## Room
+
+`room` says which provider takes work of a kind now: of the providers with a
+model at the kind's tier, of another family than its `--author`s', the one whose
+account has the most left. A family is named by its account, `claude`, `codex`
+or `gemini`. It prints one line and exits `0`:
+
+```text
+antigravity gemini-4-neon-high: 38% left until Tue 04:42Z
+```
+
+It goes by the hourly meter's readings. A provider whose reading is missing, or
+older than the table's `stale_hours`, is named on standard error, and the answer
+comes from the rest. Before it names Codex it asks Codex itself, as `run` does.
+Where no provider has room it exits `1` and names the next reset.
+
 ## Run
 
 `run` starts a second harness on the named kind's model and effort at the
@@ -183,6 +200,12 @@ setting, pack hooks and agent types, and `--dangerously-bypass-hook-trust` so
 those hooks can run. That flag also lets project hooks in the session's
 directory run without a trust hash. Policy options precede user arguments,
 including a Codex subcommand such as `exec`.
+
+Before a Codex run, `run` asks Codex's app-server for the account's limits,
+which runs no agent. Where the answer says ordinary use is not allowed, the
+allowance is used up and a run would be paid from the account's credits, so
+`run` refuses and says until when. Where no answer comes within ten seconds, the
+run goes on.
 
 A legacy table starts no harness and exits `2`, reporting that the city has
 no policy. A refused launch exits `1`; after a successful replacement, the
@@ -595,7 +618,7 @@ except that a table that cannot
 be read whole is `2` as for the others, and a table of today's shape is the
 warning `no-policy`, `1`.
 
-`show`, `resolve`, `check` and `moves` only read the city's configuration; `apply`
-writes the fragment and asks gc to reload. `move` writes the move history, and
-`moves` records there the lapse of expired moves.
+`show`, `resolve`, `room`, `check` and `moves` only read the city's
+configuration; `apply` writes the fragment and asks gc to reload. `move` writes
+the move history, and `moves` records there the lapse of expired moves.
 `admit` and `run` write policy events and consume the Mayor's pending moves.

@@ -6499,9 +6499,6 @@ fn a_seeded_cursor_records_its_time_so_that_a_later_restart_repeats_nothing() {
 }
 
 const METER_TABLE: &str = r#"dir = "capacity"
-target = 95
-ahead = 97
-behind = 90
 stale_hours = 2
 mayor_provider = "claude"
 meters = { "claude:Fable" = { within = "claude", use = "design" } }

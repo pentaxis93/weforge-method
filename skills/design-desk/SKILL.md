@@ -156,11 +156,11 @@ it: mail to a closed hand is refused.
 model; its model and effort are not. The excluded families are the designer's
 (Google on the `app` and `pinch` routes, and on the `in-city` route that of the
 model that ran it) and, once you have revised the design beyond what a review
-asked, your own. Take the provider the city's route gives a review,
-or the one the kind is tied to, unless its family is excluded. Where it is
-excluded and exactly one provider remains, take that one. Where more than one
-remains, or none, ask the Mayor by mail with `--notify`, naming the excluded
-families, and wait as section 5 says: the meters are the Mayor's to read.
+asked, your own. Take the provider that `gc weforge-method policy room critique
+--city "$CITY"` names, with `--author <family>` for each excluded family, by the
+name of its account; it lists those names where it does not know one. Where it
+says none has room, ask the Mayor by mail with `--notify`, naming the excluded
+families, and wait as section 5 says.
 
 **Model and effort.** In a city whose `capacity.toml` holds `[policy]`,
 `weforge-method.harnesses` says which providers are started through the pack

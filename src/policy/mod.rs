@@ -21,6 +21,7 @@ pub mod program;
 pub mod record;
 pub mod records;
 pub mod resolve;
+pub mod room;
 pub mod run;
 pub mod shadow;
 pub mod shell;

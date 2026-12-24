@@ -79,14 +79,18 @@ The rest reports facts from these sources:
   provider. A row with no time is the meter now: the card read it itself, its
   gauge's own time is within five minutes of the card's, which is when it is
   put together after its reads, and its window resets after both. Claude's and
-  Gemini's gauges answer for the moment they are read. It shows used points,
-  the window gone, the projection at reset and points to spare, worked at the
-  gauge's time. The projection blends the window's rate with the day's, which
-  runs from the record's reading of up to a day before, twelve hours before at
-  the least. A row that is not the meter now shows `as of` with the time its
-  points are from, its date too where it is six days or more before the card's
-  or ahead of it, or `as of an unknown time` where a Codex report gives none,
-  and nothing worked from them. Codex's meter is the newest report in its ten
+  Gemini's gauges answer for the moment they are read. It shows how much is
+  used, how much is left and until when, then where the last day's use leads if
+  it went on: `used up by <time>` where that is before the reset, or else
+  `<points>% unused then`. That use runs from the record's reading of up to a
+  day before, twelve hours before at the least, or from the first reading after
+  a reset pressed since; with none, the row gives no forecast. A row that is not
+  the meter now shows `as of` with the time its points are from, its date too
+  where it is six days or more before the card's or ahead of it, or `as of an
+  unknown time` where a Codex report gives none, and no forecast. A meter with
+  nothing left shows `used up until <time>`, however old its reading is, since
+  use does not fall before the reset; for Codex it adds that a run would be
+  paid, from the account's credits. Codex's meter is the newest report in its ten
   most recently written session files, so a Codex idle for a while reads as of
   its last report, and a window whose reset had passed when it was read reads
   `0%` as of its reset (one that resets while the card reads shows its report
@@ -99,18 +103,17 @@ The rest reports facts from these sources:
   reading; a `missing` row says the same after `missing:`. No reading from the
   record stands in for a meter's present. Gemini's reader answers from one of
   two snapshots about half a point apart, and percents are whole, so a point
-  between two reads is not burn: the card draws the day's rate across twelve
-  hours at least, where such a point moves the projection by a few points
-  (more early in the week), and reads a fall in use as no burn. Times are UTC.
+  between two reads is not burn: the card reads a fall of one or two points as
+  no use, and a greater one inside a window as a reset pressed there. Times are
+  UTC.
   A meter the table declares within another (`[meters."<meter>"]`, with
   `within` and `use`) shares the enclosing meter's allowance. The card indents
   the contained meter as
-  `of it, <name> <used>% of its cap · <use> only · resets <time>`.
-  It adds `projected over cap` if the meter is forecast to exceed its own cap.
-  The enclosing meter's row gives the pace, forecast and points to spare for
-  the allowance. Where the enclosing meter has no row, the line names it in
-  place of `it`. The purpose appears when the table supplies one. An old
-  reading shows `as of <time>` in place of the warning and reset.
+  `of it, <name> <used>% of its cap until <time> · <use> only`, with the same
+  forecast and `as of`. Where the enclosing meter has no row, the line names it
+  in place of `it`. The purpose appears when the table supplies one. A contained
+  meter whose window is shorter than a day, as Gemini's five hours, is shown
+  only from 80% used; `--json` always gives it.
 - `Routes`: each group's city model by its capacity class name, plus the standing
   alternate's display name on another provider and its current proof status.
   `set apart` counts role, rig and proof entries
@@ -146,10 +149,9 @@ readable scopes still appear. The queue names beads by their IDs; nothing below
 it prints one.
 
 The card decides nothing. The Mayor opens a brainstorm when the brainstorm's
-provider's meter has a brainstorm's cost to spare, the table's
-`brainstorm_cost`; when that meter projects above the table's `behind`, or the
-meter within it for design is near its cap, the Mayor looks more closely
-before opening one.
+provider has a brainstorm's cost left, the table's `brainstorm_cost`; when that
+account would be used up before its reset, or the meter within it for design is
+near its cap, the Mayor looks more closely before opening one.
 
 A table that still names a meter with the retired `gated` key is read as that
 meter within its provider's, with no use, and every command warns on standard
@@ -176,16 +178,13 @@ warning says to remove it.
   wait on one line, `what` lists their names in sorted order, `since` is the
   oldest wait and `declined` records whether any was declined. `notes`
   combines their stable codes, without duplicates, as listed below.
-- `burn`: rows with `label`, `meter`, `state`, `percent`, `gone` (a fraction),
-  `projection`, `spare`, `word`, `within`, `use`, `resets_at`, `as_of`, and
-  `failure`. States are `fresh`, `early`, `old`, `missing`, and `no_gauge`:
-  `fresh` and `early` are the meter now, and `old` is a meter shown as of
-  `as_of`, the time its points are from (null where its gauge gives none), with
-  nothing worked from them. A failure's `since` is the card's own time where
+- `burn`: rows with `label`, `meter`, `state`, `percent`, `left`, `used_up_by`
+  (a time) or `unused` (points), `within`, `use`, `resets_at`, `as_of`, and
+  `failure`. States are `fresh`, `old`, `missing`, and `no_gauge`: `fresh` is
+  the meter now, and `old` is a meter shown as of `as_of`, the time its points
+  are from (null where its gauge gives none), with no forecast. A failure's `since` is the card's own time where
   its read is the first to fail. A meter within another names that meter in
-  `within` and its purpose in `use`. Its `projection` and `spare` are null,
-  and its `word` is `over` if it is forecast to exceed its own cap and null
-  otherwise. Other meters have null `within` and `use`. A failure has `kind`
+  `within` and its purpose in `use`. Other meters have null `within` and `use`. A failure has `kind`
   and `since`. Times use the UTC ISO format.
 - `routes`: `group`, `model` (the city model's capacity class name), `alternate`
   (its display name), `proven` for the alternate, and `set_apart`. A single

@@ -66,15 +66,16 @@ as the Mayor's lever, and `assign` stands in its place.
 rig its id's prefix names; `city` assigns upkeep, and names its provider with
 `--upkeep` where no reading is fresh. Where the Mayor names a provider with
 `--implement`, `--review` or `--upkeep`, or a one-tier move with `--move`,
-`--reason` is required. Otherwise the providers are chosen by the meters' room:
-implement on the provider with most room, review on another, both on one where
-the city holds one provider, and nothing chosen, with the Mayor asked to name
-the providers (for the city, the upkeep provider), where no meter is fresh. A
-rig whose assigned build is running keeps its assignment. Only then are the chosen models read through their
-standing: where one is unproven or due a smoke test, `assign` prints the
-`route prove` to run for that pair and changes nothing. Otherwise it writes the
-assignment to the routes state and the fragment, comments on the part, and
-reloads softly. It is refused in a table of today's shape.
+`--reason` is required. Otherwise the providers are chosen by what each account
+has left: implement on the provider with the most, review on another, both on
+one where the city holds one provider, and nothing chosen, with the Mayor asked
+to name the providers (for the city, the upkeep provider), where no meter is
+fresh. A rig whose assigned build is running keeps its assignment. Only then
+are the chosen models read through their standing: where one is unproven or due
+a smoke test, `assign` prints the `route prove` to run for that pair and
+changes nothing. Otherwise it writes the assignment to the routes state and the
+fragment, comments on the part, and reloads softly. It is refused in a table of
+today's shape.
 
 The card's `Routes` line shows the same tiers, standings and assignments; see
 the [capacity help](../capacity/help.md).

@@ -5,7 +5,7 @@
 use crate::clock::Utc;
 
 use super::readings::Reading;
-use super::table::Table;
+use super::table::{Table, provider_of};
 
 /// How far from the card's time a live reading's gauge may be and still be
 /// the meter as it is now. A gauge answers within seconds of its read;
@@ -13,13 +13,15 @@ use super::table::Table;
 /// session renews within minutes.
 pub const NOW_SECONDS: u64 = 300;
 
-/// The least time the card draws a day's rate across. A reading is exact to
+/// The least time the last day's use is drawn across. A reading is exact to
 /// about a point (agy answers from one of two snapshots about half a point
-/// apart, and percents are whole); across an hour, as the record's rule
-/// allows, a point's error can move a projection by tens of points, and
-/// across twelve hours by a few, more early in the week, when most of the
-/// window is still to come.
-pub const DAY_RATE_SECONDS: u64 = 12 * 3600;
+/// apart, and percents are whole), and across an hour a point's error would
+/// move a forecast by tens of points.
+const DAY_RATE_SECONDS: u64 = 12 * 3600;
+
+/// The most a meter falls between two readings by their own error. A greater
+/// fall inside one window is a reset pressed there.
+const READING_ERROR: u32 = 2;
 
 /// The rule by which a row's reading is judged current.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,7 +38,6 @@ enum Age {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
     Fresh,
-    Early,
     Old,
     Missing,
     NoGauge,
@@ -73,15 +74,13 @@ pub struct Row {
     pub meter: String,
     pub state: State,
     pub percent: Option<u32>,
-    /// Fraction of the window elapsed at the time of `as_of`, from zero to one.
-    pub gone: Option<f64>,
-    pub projection: Option<i64>,
-    pub spare: Option<i64>,
-    pub word: Option<String>,
+    pub forecast: Option<Forecast>,
     /// The meter this one is part of, when the table declares it within one.
     pub within: Option<String>,
     /// The one use the city puts a meter within another to.
     pub purpose: Option<String>,
+    /// The window is shorter than a day.
+    pub short: bool,
     pub resets_at: Option<Utc>,
     /// The time the percent is from: for [`rows`] the successful meter run's,
     /// independent of the gauge's timestamp; for [`current`] the gauge's own,
@@ -93,6 +92,76 @@ pub struct Row {
     /// The row is a credit pool's, whether or not a reading gave it figures:
     /// a pool the gate has not yet answered is still a pool.
     pub is_credit: bool,
+}
+
+/// Where the last day's use leads, if it went on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Forecast {
+    /// The meter is used up at this time, before its reset.
+    UsedUp(Utc),
+    /// These points are left unused at its reset.
+    Unused(u32),
+}
+
+impl Row {
+    /// The points left.
+    pub fn left(&self) -> Option<u32> {
+        self.percent.map(|percent| 100_u32.saturating_sub(percent))
+    }
+
+    /// The reset until which the meter is used up. It holds however old the
+    /// reading is, since use does not fall before the reset: Codex reports
+    /// nothing while nobody runs it.
+    pub fn used_up(&self, now: Utc) -> Option<Utc> {
+        self.resets_at
+            .filter(|reset| *reset > now && self.left() == Some(0))
+    }
+}
+
+/// What a provider's account can still take.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Room {
+    /// The points left, and the reset they last until, where it is known.
+    Left(u32, Option<Utc>),
+    UsedUp(Utc),
+    /// A meter has no reading, or none recent enough to go by.
+    Unread,
+}
+
+/// The name of the account, and so of its meter, that a provider's work is
+/// drawn from: Antigravity is the provider that runs on Gemini's.
+pub fn account(provider: &str) -> &str {
+    match provider {
+        "antigravity" => "gemini",
+        other => other,
+    }
+}
+
+/// A provider's room: the least its account's meters have left. A short window
+/// within a meter stops all its work once used up; a longer one, such as one
+/// model's share, does not.
+pub fn room(rows: &[Row], provider: &str, now: Utc) -> Room {
+    let own = || {
+        rows.iter().filter(|row| {
+            provider_of(&row.meter) == account(provider) && (row.within.is_none() || row.short)
+        })
+    };
+    if let Some(until) = own().filter_map(|row| row.used_up(now)).max() {
+        return Room::UsedUp(until);
+    }
+    let whole: Vec<_> = own().filter(|row| row.within.is_none()).collect();
+    if whole.iter().any(|row| {
+        row.state != State::Fresh
+            || row.resets_at.is_some_and(|reset| reset <= now)
+            || row.left() == Some(0)
+    }) {
+        return Room::Unread;
+    }
+    whole
+        .iter()
+        .filter_map(|row| Some((row.left()?, row.resets_at)))
+        .min()
+        .map_or(Room::Unread, |(left, until)| Room::Left(left, until))
 }
 
 /// Return each observed meter and a fallback for a provider with no readings.
@@ -205,14 +274,6 @@ fn rows_by(table: &Table, readings: &[Reading], live: Option<&[Reading]>, now: U
             result.push(row);
             continue;
         }
-        // Under the card's rule the longest window is among the meters read
-        // now, so an old reading of a meter a read left out takes no word
-        // from one it gave.
-        let longest = meters
-            .values()
-            .filter(|meter| age == Age::Record || meter.current(table, now, age))
-            .filter_map(|meter| meter.window)
-            .max();
         let mut meters: Vec<_> = meters.into_values().collect();
         meters.sort_by_key(|meter| {
             let within = table.meters.get(meter.meter);
@@ -232,7 +293,7 @@ fn rows_by(table: &Table, readings: &[Reading], live: Option<&[Reading]>, now: U
             result.push(row);
         } else {
             for meter in meters {
-                let mut row = burn(table, readings, meter, longest, now, age);
+                let mut row = burn(table, readings, meter, now, age);
                 row.failure = failure.clone();
                 result.push(row);
             }
@@ -248,14 +309,6 @@ impl Age {
         match self {
             Self::Record => Some(at),
             Self::Now => gauge_at,
-        }
-    }
-
-    /// The least time, in seconds, a day's rate is drawn across.
-    fn day_span(self) -> u64 {
-        match self {
-            Self::Record => 3600,
-            Self::Now => DAY_RATE_SECONDS,
         }
     }
 
@@ -319,12 +372,10 @@ fn empty_row(meter: &str) -> Row {
         meter: meter.into(),
         state: State::Missing,
         percent: None,
-        gone: None,
-        projection: None,
-        spare: None,
-        word: None,
+        forecast: None,
         within: None,
         purpose: None,
+        short: false,
         resets_at: None,
         as_of: None,
         failure: None,
@@ -471,55 +522,40 @@ fn live_failure(
     })
 }
 
-fn burn(
-    table: &Table,
-    readings: &[Reading],
-    meter: Meter<'_>,
-    longest: Option<u64>,
-    now: Utc,
-    age: Age,
-) -> Row {
+fn burn(table: &Table, readings: &[Reading], meter: Meter<'_>, now: Utc, age: Age) -> Row {
     let mut row = empty_row(meter.meter);
     let within = table.meters.get(meter.meter);
     row.within = within.map(|part| part.within.clone());
     row.purpose = within.and_then(|part| part.purpose.clone());
+    row.short = meter.window.is_some_and(|window| window < 86_400);
     row.state = State::Fresh;
     row.percent = Some(meter.percent);
     row.resets_at = meter.reset;
     row.as_of = meter.when;
-    // Nothing is worked from a reading that is not current against now.
+    // Nothing is forecast from a reading that is not current against now.
     let current = meter.current(table, now, age);
     let Some(when) = meter.when.filter(|_| current) else {
         row.state = State::Old;
         return row;
     };
-    let (Some(reset), Some(window)) = (meter.reset, meter.window) else {
-        return row;
-    };
-    if window == 0 {
-        return row;
-    }
-    let Some(start) = reset.0.checked_sub(window) else {
-        return row;
-    };
-    let Some(elapsed) = when.0.checked_sub(start) else {
-        return row;
-    };
-    let Some(remaining) = reset.0.checked_sub(when.0) else {
-        return row;
-    };
-    let gone = elapsed as f64 / window as f64;
-    row.gone = Some(gone);
-    let is_longest = Some(window) == longest;
-    if gone < 0.1 {
-        row.state = State::Early;
-        row.word = is_longest.then(|| "early".into());
-        return row;
-    }
-    let window_rate = meter.percent as f64 / elapsed as f64;
-    // The day's rate is drawn across the rule's span at least, so that a
-    // reading's own error of about a point moves it less.
-    let oldest = readings
+    row.forecast = meter
+        .reset
+        .and_then(|reset| forecast(readings, &meter, when, reset, age));
+    row
+}
+
+/// Where the use of the day before `when` leads by `reset`: drawn from the
+/// window's oldest reading in that day, or, where a reset was pressed since,
+/// from the first reading after it.
+fn forecast(
+    readings: &[Reading],
+    meter: &Meter<'_>,
+    when: Utc,
+    reset: Utc,
+    age: Age,
+) -> Option<Forecast> {
+    let remaining = reset.0.checked_sub(when.0)?;
+    let mut day: Vec<(Utc, u32)> = readings
         .iter()
         .filter_map(|reading| match reading {
             Reading::Meter {
@@ -536,102 +572,31 @@ fn burn(
             }
             _ => None,
         })
-        .min_by_key(|(then, _)| *then);
-    let day_rate = match oldest {
-        Some((then, percent)) if elapsed >= 86_400 && when.0 - then.0 >= age.day_span() => {
-            let rate = (f64::from(meter.percent) - f64::from(percent)) / (when.0 - then.0) as f64;
-            // Use within a window never falls; a fall is a reading's error.
-            if age == Age::Now { rate.max(0.0) } else { rate }
-        }
-        _ => window_rate,
-    };
-    let projection = (f64::from(meter.percent) + (window_rate + day_rate) / 2.0 * remaining as f64)
-        .round() as i64;
-    row.projection = Some(projection);
-    // A meter within another is a share of that one's capacity, not capacity
-    // beside it: it has a pace and a word of its own, but nothing to spare.
-    row.spare = within
-        .is_none()
-        .then(|| i64::from(table.target).saturating_sub(projection));
-    row.word = if projection > 100 {
-        Some("over")
-    } else if !is_longest {
-        None
-    } else if projection > i64::from(table.ahead) {
-        Some("ahead")
-    } else if projection < i64::from(table.behind) {
-        Some("behind")
-    } else {
-        Some("on pace")
+        .collect();
+    day.sort_by_key(|(then, _)| *then);
+    day.push((when, meter.percent));
+    let start = day
+        .windows(2)
+        .rposition(|pair| pair[0].1 > pair[1].1 + READING_ERROR)
+        .map_or(0, |fall| fall + 1);
+    let (then, percent) = day[start];
+    let span = when.0 - then.0;
+    let left = 100_u32.saturating_sub(meter.percent);
+    if span < DAY_RATE_SECONDS || left == 0 {
+        return None;
     }
-    .map(String::from);
-    row
+    let used = u64::from(meter.percent.saturating_sub(percent));
+    Some(if used * remaining > u64::from(left) * span {
+        Forecast::UsedUp(when.plus(u64::from(left) * span / used))
+    } else {
+        let more = (used * remaining) as f64 / span as f64;
+        Forecast::Unused((f64::from(left) - more).round() as u32)
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_projection_blends_the_window_s_rate_and_the_day_s() {
-        let table: Table = toml::from_str(
-            r#"
-dir = "unused"
-target = 95
-ahead = 97
-behind = 90
-stale_hours = 2
-mayor_provider = "claude"
-brainstorm_cost = 2
-classes = {}
-groups = {}
-[providers.claude]
-reader = "claude-oauth-usage"
-[meters."claude:Fable"]
-within = "claude"
-use = "design"
-"#,
-        )
-        .unwrap();
-        let now = Utc::parse("2026-11-11T14:00:00Z").unwrap();
-        let reset = Utc::parse("2026-11-13T14:00:00Z").unwrap();
-        let readings = [
-            Reading::Meter {
-                at: Utc::parse("2026-11-10T14:00:00Z").unwrap(),
-                provider: "claude".into(),
-                meter: "claude".into(),
-                percent: 60,
-                resets_at: Some(reset),
-                window_seconds: Some(7 * 86_400),
-                gauge_at: None,
-            },
-            Reading::Meter {
-                at: now,
-                provider: "claude".into(),
-                meter: "claude".into(),
-                percent: 70,
-                resets_at: Some(reset),
-                window_seconds: Some(7 * 86_400),
-                gauge_at: None,
-            },
-        ];
-
-        let result = rows(&table, &readings, now);
-
-        assert_eq!(result.len(), 1, "one burn row for the recorded meter");
-        let row = &result[0];
-        assert_eq!(row.label, "Claude");
-        assert_eq!(row.meter, "claude");
-        assert_eq!(row.state, State::Fresh);
-        assert_eq!(row.percent, Some(70));
-        assert!((row.gone.unwrap() - 5.0 / 7.0).abs() < 1e-10);
-        assert_eq!(row.projection, Some(94));
-        assert_eq!(row.spare, Some(1));
-        assert_eq!(row.word.as_deref(), Some("on pace"));
-        assert_eq!(row.resets_at, Some(reset));
-        assert_eq!(row.as_of, Some(now));
-        assert_eq!(row.failure, None);
-    }
 
     const DAY: u64 = 86_400;
     const WEEK: u64 = 7 * DAY;
@@ -641,9 +606,6 @@ use = "design"
         toml::from_str(
             r#"
 dir = "unused"
-target = 95
-ahead = 97
-behind = 90
 stale_hours = 2
 mayor_provider = "claude"
 brainstorm_cost = 2
@@ -690,121 +652,7 @@ use = "design"
     }
 
     fn no_computation(row: &Row) {
-        assert_eq!(row.gone, None);
-        assert_eq!(row.projection, None);
-        assert_eq!(row.spare, None);
-        assert_eq!(row.word, None);
-    }
-
-    #[test]
-    fn the_first_day_has_one_rate() {
-        let now = START.plus(DAY / 2);
-        let row = only(
-            &[
-                weekly("claude", DAY / 2, 7),
-                weekly("claude", DAY / 2 - 3600, 1),
-            ],
-            now,
-        );
-        // Before the early threshold, even the single rate is withheld.
-        assert_eq!(row.state, State::Early);
-        let now = START.plus(DAY - 1);
-        let row = only(
-            &[weekly("claude", DAY - 1, 14), weekly("claude", DAY / 2, 1)],
-            now,
-        );
-        assert_eq!(row.projection, Some(98));
-    }
-
-    #[test]
-    fn a_day_of_readings_younger_than_an_hour_uses_the_window_s_rate() {
-        let now = START.plus(5 * DAY);
-        let row = only(
-            &[
-                weekly("claude", 5 * DAY - 3599, 69),
-                weekly("claude", 5 * DAY, 70),
-            ],
-            now,
-        );
-        assert_eq!(row.projection, Some(98));
-    }
-
-    #[test]
-    fn under_a_tenth_of_the_window_is_early() {
-        let early = WEEK / 10 - 1;
-        let row = only(&[weekly("claude", early, 10)], START.plus(early));
-        assert_eq!(row.state, State::Early);
-        assert_eq!(row.projection, None);
-        assert_eq!(row.spare, None);
-        assert_eq!(row.word.as_deref(), Some("early"));
-        let row = only(&[weekly("claude", WEEK / 10, 10)], START.plus(WEEK / 10));
-        assert_eq!(row.state, State::Fresh);
-        assert_eq!(row.projection, Some(100));
-    }
-
-    #[test]
-    fn the_bands_choose_the_word() {
-        for (projection, word) in [
-            (101, "over"),
-            (98, "ahead"),
-            (97, "on pace"),
-            (90, "on pace"),
-            (89, "behind"),
-        ] {
-            let row = only(&[weekly("claude", WEEK, projection)], START.plus(WEEK));
-            assert_eq!(row.projection, Some(i64::from(projection)));
-            assert_eq!(row.word.as_deref(), Some(word));
-            assert_eq!(row.spare, Some(95 - i64::from(projection)));
-        }
-    }
-
-    #[test]
-    fn the_bands_and_target_come_from_the_table() {
-        let mut table = table();
-        table.target = 80;
-        table.ahead = 85;
-        table.behind = 75;
-        let result = rows(&table, &[weekly("claude", WEEK, 86)], START.plus(WEEK));
-        assert_eq!(result[0].word.as_deref(), Some("ahead"));
-        assert_eq!(result[0].spare, Some(-6));
-    }
-
-    #[test]
-    fn a_meter_within_another_has_its_own_word() {
-        let row = only(&[weekly("claude:Fable", 5 * DAY, 70)], START.plus(5 * DAY));
-        assert_eq!(row.label, "Fable");
-        assert_eq!(row.state, State::Fresh);
-        assert_eq!(row.percent, Some(70));
-        assert_eq!(row.within.as_deref(), Some("claude"));
-        assert_eq!(row.purpose.as_deref(), Some("design"));
-        assert!((row.gone.unwrap() - 5.0 / 7.0).abs() < 1e-10);
-        // Five days in at 70%, the pace carries it past the ahead band.
-        assert_eq!(row.word.as_deref(), Some("ahead"));
-        // Halfway with little used, it reads behind, as a top-level meter does:
-        // the word is what lets the wake's sweep tell its room.
-        let row = only(&[weekly("claude:Fable", WEEK / 2, 1)], START.plus(WEEK / 2));
-        assert_eq!(row.word.as_deref(), Some("behind"));
-        // Early in the window it is early, and over when it will pass its cap.
-        let row = only(&[weekly("claude:Fable", DAY / 2, 1)], START.plus(DAY / 2));
-        assert_eq!(row.state, State::Early);
-        assert_eq!(row.word.as_deref(), Some("early"));
-        let row = only(&[weekly("claude:Fable", 5 * DAY, 90)], START.plus(5 * DAY));
-        assert_eq!(row.word.as_deref(), Some("over"));
-    }
-
-    #[test]
-    fn it_still_adds_no_spare() {
-        // Its share is part of the one it is within: the word is its own, but
-        // it has no room to add beside that one's.
-        for (elapsed, percent) in [(5 * DAY, 70), (WEEK / 2, 1), (5 * DAY, 90)] {
-            let row = only(
-                &[weekly("claude:Fable", elapsed, percent)],
-                START.plus(elapsed),
-            );
-            assert_eq!(row.spare, None);
-            assert_eq!(row.within.as_deref(), Some("claude"));
-            assert_eq!(row.purpose.as_deref(), Some("design"));
-        }
+        assert_eq!(row.forecast, None);
     }
 
     #[test]
@@ -827,49 +675,6 @@ use = "design"
     }
 
     #[test]
-    fn a_shorter_window_shows_only_over() {
-        let now = START.plus(5 * DAY);
-        for (percent, word) in [(49, None), (51, Some("over"))] {
-            let result = rows(
-                &table(),
-                &[
-                    weekly("claude", 5 * DAY, 70),
-                    reading("claude:short", now, percent, now.plus(DAY / 2), DAY),
-                ],
-                now,
-            );
-            assert_eq!(result[1].projection, Some(i64::from(percent) * 2));
-            assert_eq!(result[1].word.as_deref(), word);
-        }
-        let result = rows(
-            &table(),
-            &[
-                weekly("claude", 5 * DAY, 70),
-                reading("claude:short", now, 1, now.plus(DAY - 1), DAY),
-            ],
-            now,
-        );
-        assert_eq!(result[1].state, State::Early);
-        assert_eq!(result[1].word, None);
-    }
-
-    #[test]
-    fn the_longest_window_gets_the_bands_even_when_it_is_not_the_main_meter() {
-        let now = START.plus(5 * DAY);
-        let result = rows(
-            &table(),
-            &[
-                weekly("claude:weekly", 5 * DAY, 70),
-                reading("claude", now, 49, now.plus(DAY / 2), DAY),
-            ],
-            now,
-        );
-        assert_eq!(result[0].meter, "claude");
-        assert_eq!(result[0].word, None);
-        assert_eq!(result[1].word.as_deref(), Some("ahead"));
-    }
-
-    #[test]
     fn a_reset_moved_by_a_second_is_the_same_window() {
         let now = START.plus(5 * DAY);
         let row = only(
@@ -879,7 +684,7 @@ use = "design"
             ],
             now,
         );
-        assert_eq!(row.projection, Some(94));
+        assert_eq!(row.forecast, Some(Forecast::Unused(10)));
     }
 
     #[test]
@@ -892,13 +697,13 @@ use = "design"
             ],
             now,
         );
-        assert_eq!(row.projection, Some(98));
+        assert_eq!(row.forecast, None);
     }
 
     #[test]
     fn reset_tolerance_is_sixty_seconds_inclusive() {
         let now = START.plus(5 * DAY);
-        for (drift, expected) in [(60, 94), (61, 98)] {
+        for (drift, expected) in [(60, Some(Forecast::Unused(10))), (61, None)] {
             let row = only(
                 &[
                     reading(
@@ -912,36 +717,8 @@ use = "design"
                 ],
                 now,
             );
-            assert_eq!(row.projection, Some(expected));
+            assert_eq!(row.forecast, expected);
         }
-    }
-
-    #[test]
-    fn day_history_includes_exactly_twenty_four_hours_and_one_hour() {
-        let now = START.plus(5 * DAY);
-        let row = only(
-            &[
-                weekly("claude", 5 * DAY - 3600, 69),
-                weekly("claude", 5 * DAY, 70),
-            ],
-            now,
-        );
-        assert_eq!(row.projection, Some(108));
-        let row = only(
-            &[
-                weekly("claude", 4 * DAY - 1, 1),
-                weekly("claude", 4 * DAY, 60),
-                weekly("claude", 5 * DAY, 70),
-            ],
-            now,
-        );
-        assert_eq!(row.projection, Some(94));
-        // At exactly the first day, both rates apply.
-        let row = only(
-            &[weekly("claude", DAY / 2, 1), weekly("claude", DAY, 14)],
-            START.plus(DAY),
-        );
-        assert_eq!(row.projection, Some(134));
     }
 
     #[test]
@@ -999,7 +776,6 @@ use = "design"
         no_computation(&row);
         let row = only(&history[..2], at.plus(600));
         assert_eq!(row.state, State::Fresh);
-        assert_eq!(row.projection, Some(98));
         assert_eq!(row.failure.unwrap().kind, "unauthorized");
     }
 
@@ -1071,28 +847,18 @@ use = "design"
     }
 
     #[test]
-    fn a_reading_without_reset_or_window_has_no_computation() {
+    fn a_reading_without_a_reset_has_no_computation_and_no_room_once_full() {
         let now = START.plus(5 * DAY);
-        for (reset, window) in [
-            (None, Some(WEEK)),
-            (Some(START.plus(WEEK)), None),
-            (Some(START.plus(WEEK)), Some(0)),
-        ] {
-            let mut reading = weekly("claude", 5 * DAY, 0);
-            if let Reading::Meter {
-                resets_at,
-                window_seconds,
-                ..
-            } = &mut reading
-            {
-                *resets_at = reset;
-                *window_seconds = window;
+        for (percent, expected) in [(0, Room::Left(100, None)), (100, Room::Unread)] {
+            let mut reading = weekly("claude", 5 * DAY, percent);
+            if let Reading::Meter { resets_at, .. } = &mut reading {
+                *resets_at = None;
             }
             let row = only(&[reading], now);
             assert_eq!(row.state, State::Fresh);
-            assert_eq!(row.percent, Some(0));
-            assert_eq!(row.resets_at, reset);
+            assert_eq!(row.percent, Some(percent));
             no_computation(&row);
+            assert_eq!(room(&[row], "claude", now), expected);
         }
     }
 
@@ -1132,8 +898,7 @@ use = "design"
         assert_eq!(row.state, State::Fresh);
         assert_eq!(row.as_of, Some(now));
         assert_eq!(row.percent, Some(70));
-        assert_eq!(row.projection, Some(94));
-        assert_eq!(row.spare, Some(1));
+        assert_eq!(row.forecast, Some(Forecast::Unused(10)));
     }
 
     #[test]
@@ -1161,11 +926,9 @@ use = "design"
         assert_eq!(row.state, State::Old);
         assert_eq!(row.as_of, Some(START.plus(5 * DAY - 3600)));
         no_computation(&row);
-        // Within the limit the window's figures are worked at the gauge's time.
         let row = only_now(&[], &[gauged("claude", 5 * DAY, 5 * DAY - 60, 70)], now);
         assert_eq!(row.state, State::Fresh);
         assert_eq!(row.as_of, Some(START.plus(5 * DAY - 60)));
-        assert!((row.gone.unwrap() - (5.0 * 86_400.0 - 60.0) / WEEK as f64).abs() < 1e-10);
         // A gauge from ahead of the card's time by more is not now either.
         let row = only_now(
             &[],
@@ -1226,34 +989,8 @@ use = "design"
             &[gauged("claude", 5 * DAY, 5 * DAY, 70)],
             now,
         );
-        let alone = only_now(&[], &[gauged("claude", 5 * DAY, 5 * DAY, 70)], now);
         assert_eq!(row.state, State::Fresh);
-        assert_eq!(row.projection, alone.projection);
-    }
-
-    #[test]
-    fn an_old_reading_of_a_meter_the_read_left_out_takes_no_word_from_one_it_gave() {
-        // The record's month-old reading of a meter within Claude has a
-        // window longer than the one the card reads now.
-        let now = START.plus(5 * DAY);
-        let longer = reading(
-            "claude:Fable",
-            START.plus(DAY),
-            20,
-            START.plus(WEEK + DAY),
-            WEEK + DAY,
-        );
-        let rows = current(
-            &table(),
-            &[longer],
-            &[gauged("claude", 5 * DAY, 5 * DAY, 70)],
-            now,
-        );
-        let claude = rows.iter().find(|row| row.meter == "claude").unwrap();
-        assert_eq!(claude.state, State::Fresh);
-        assert!(claude.word.is_some(), "{claude:?}");
-        let fable = rows.iter().find(|row| row.meter == "claude:Fable").unwrap();
-        assert_eq!(fable.state, State::Old);
+        assert_eq!(row.forecast, None);
     }
 
     #[test]
@@ -1337,33 +1074,6 @@ use = "design"
     }
 
     #[test]
-    fn a_snapshot_s_point_does_not_swing_the_projection() {
-        // agy answers from one of two snapshots; a point between two reads an
-        // hour apart moves the projection by about that point, not by tens.
-        let now = START.plus(5 * DAY);
-        let history = [gauged("claude", 5 * DAY - 3600, 5 * DAY - 3600, 70)];
-        let low = only_now(&history, &[gauged("claude", 5 * DAY, 5 * DAY, 70)], now);
-        let high = only_now(&history, &[gauged("claude", 5 * DAY, 5 * DAY, 71)], now);
-        assert_eq!(low.projection, Some(98));
-        assert_eq!(high.projection, Some(99));
-    }
-
-    #[test]
-    fn the_card_draws_the_day_s_rate_across_twelve_hours_at_least() {
-        let now = START.plus(5 * DAY);
-        let live = [gauged("claude", 5 * DAY, 5 * DAY, 70)];
-        let at = |seconds| [gauged("claude", seconds, seconds, 69)];
-        let row = only_now(&at(5 * DAY - DAY_RATE_SECONDS), &live, now);
-        assert_eq!(row.projection, Some(86));
-        let row = only_now(&at(5 * DAY - DAY_RATE_SECONDS + 1), &live, now);
-        assert_eq!(row.projection, Some(98));
-        // A reading below the record's is its own error, not a fall in use.
-        let history = [gauged("claude", 4 * DAY, 4 * DAY, 71)];
-        let row = only_now(&history, &live, now);
-        assert_eq!(row.projection, Some(84));
-    }
-
-    #[test]
     fn rows_follow_provider_order_with_the_main_meter_first_and_latest_run_selected() {
         let mut table = table();
         table.providers.insert(
@@ -1388,6 +1098,118 @@ use = "design"
             ["claude", "claude:Fable", "codex", "codex:secondary"]
         );
         assert_eq!(result[0].percent, Some(70));
-        assert_eq!(result[0].projection, Some(94));
+        assert_eq!(result[0].forecast, Some(Forecast::Unused(10)));
+    }
+
+    #[test]
+    fn the_last_day_s_use_says_when_the_meter_is_used_up_or_what_it_leaves() {
+        let now = START.plus(5 * DAY);
+        let live = [gauged("claude", 5 * DAY, 5 * DAY, 70)];
+        // Two days are left. A reading more than a day old says nothing of the
+        // last day, and one under twelve hours old is too near to draw from.
+        for (ago, percent, expected) in [
+            (DAY, 60, Some(Forecast::Unused(10))),
+            (DAY, 40, Some(Forecast::UsedUp(now.plus(DAY)))),
+            // Used up at the reset itself is not before it.
+            (DAY, 55, Some(Forecast::Unused(0))),
+            (DAY + 1, 40, None),
+            (DAY_RATE_SECONDS, 69, Some(Forecast::Unused(26))),
+            (DAY_RATE_SECONDS - 1, 69, None),
+            // A point's fall is a reading's error.
+            (DAY, 71, Some(Forecast::Unused(30))),
+        ] {
+            let then = 5 * DAY - ago;
+            let row = only_now(&[gauged("claude", then, then, percent)], &live, now);
+            assert_eq!(row.forecast, expected, "{percent}% {ago}s ago");
+        }
+    }
+
+    #[test]
+    fn use_counts_from_a_reset_pressed_inside_the_window() {
+        // 97% before the press and 2% after it: 48 points in 21 hours since.
+        let now = START.plus(5 * DAY);
+        let hours = |ago: u64, percent| {
+            let then = 5 * DAY - ago * 3600;
+            gauged("claude", then, then, percent)
+        };
+        let live = [hours(0, 50)];
+        let row = only_now(&[hours(22, 97), hours(21, 2), hours(10, 20)], &live, now);
+        assert_eq!(
+            row.forecast,
+            Some(Forecast::UsedUp(now.plus(50 * 21 * 3600 / 48)))
+        );
+        // Too soon after it there is no forecast, not one from before it.
+        let row = only_now(&[hours(20, 90), hours(3, 40)], &live, now);
+        assert_eq!(row.forecast, None);
+    }
+
+    fn at(text: &str) -> Utc {
+        Utc::parse(text).unwrap()
+    }
+
+    /// The city's three accounts, as the meter read them at `now`.
+    fn accounts(now: Utc, claude: u32, codex: u32, gemini: u32, five_hour: u32) -> Vec<Row> {
+        let table: Table = toml::from_str(
+            r#"
+dir = "unused"
+stale_hours = 2
+mayor_provider = "claude"
+brainstorm_cost = 2
+classes = {}
+groups = {}
+providers = { claude = { reader = "none" }, codex = { reader = "none" }, gemini = { reader = "none" }, antigravity = { reader = "none" } }
+[meters."claude:Fable"]
+within = "claude"
+use = "design"
+[meters."gemini:Five-hour"]
+within = "gemini"
+"#,
+        )
+        .unwrap();
+        let friday = at("2026-12-25T14:00:00Z");
+        rows(
+            &table,
+            &[
+                reading("claude", now, claude, friday, WEEK),
+                reading("claude:Fable", now, 100, friday, WEEK),
+                reading("codex", now, codex, at("2026-12-26T21:57:26Z"), WEEK),
+                reading("gemini", now, gemini, at("2026-12-29T04:42:02Z"), WEEK),
+                reading("gemini:Five-hour", now, five_hour, now.plus(3600), 5 * 3600),
+            ],
+            now,
+        )
+    }
+
+    #[test]
+    fn a_provider_s_room_is_what_its_account_has_left() {
+        let now = at("2026-12-23T05:43:31Z");
+        let gemini = Some(at("2026-12-29T04:42:02Z"));
+        let rows = accounts(now, 9, 69, 40, 11);
+        // One model's share used up does not stop the others.
+        assert!(matches!(room(&rows, "claude", now), Room::Left(91, _)));
+        assert!(matches!(room(&rows, "codex", now), Room::Left(31, _)));
+        assert_eq!(room(&rows, "antigravity", now), Room::Left(60, gemini));
+        // The five hours used up stop all of it until they are over.
+        let rows = accounts(now, 9, 69, 40, 100);
+        assert_eq!(
+            room(&rows, "antigravity", now),
+            Room::UsedUp(now.plus(3600))
+        );
+        // A reading three hours old is no room to go by, but a meter used up
+        // stays so until its reset, past which nothing is known.
+        let rows = accounts(now, 9, 100, 40, 11);
+        let rows = |later| {
+            let mut rows = rows.clone();
+            for row in &mut rows {
+                row.state = State::Old;
+            }
+            (room(&rows, "claude", later), room(&rows, "codex", later))
+        };
+        let reset = at("2026-12-26T21:57:26Z");
+        assert_eq!(
+            rows(now.plus(3 * 3600)),
+            (Room::Unread, Room::UsedUp(reset))
+        );
+        assert_eq!(rows(reset), (Room::Unread, Room::Unread));
     }
 }

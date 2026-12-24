@@ -25,9 +25,6 @@ const AGENT: &str = "weforge-method/superpowers.implementer";
 const ALIAS: &str = "weforge-method/superpowers.implementer-1";
 
 const POLICY: &str = r#"dir = "state"
-target = 95
-ahead = 97
-behind = 90
 stale_hours = 2
 mayor_provider = "claude"
 brainstorm_cost = 2

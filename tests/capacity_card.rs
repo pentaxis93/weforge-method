@@ -11,9 +11,6 @@ use std::process::{Command, Output};
 use support::Harness;
 
 const TABLE: &str = r#"dir = "state"
-target = 95
-ahead = 97
-behind = 90
 stale_hours = 2
 mayor_provider = "claude"
 meters = { "claude:Fable" = { within = "claude", use = "design" } }
@@ -390,7 +387,9 @@ fn the_card_has_the_spec_s_blocks_in_order() {
             "Next", "Queues", "Pipeline", "Burn", "Routes", "Running", "Machine"
         ]
     );
-    assert!(text.contains("Burn      used now / window gone → at reset · to spare"));
+    assert!(
+        text.contains("Burn      used · left until the reset · where the last day's use leads")
+    );
     assert!(
         text.contains(
             "Running   builds 0 · hands 0 · brainstorms 0\n\
@@ -430,7 +429,7 @@ fn the_card_has_the_spec_s_blocks_in_order() {
     // cap and its purpose.
     assert_eq!(
         burn.lines().nth(2).unwrap(),
-        "    of it, Fable  70% of its cap · design only · resets Sat 12:00Z"
+        "    of it, Fable  70% of its cap until Sat 12:00Z · design only"
     );
     assert_eq!(
         city.gc_calls().len(),
@@ -486,10 +485,9 @@ fn the_json_holds_the_same_facts() {
         "meter",
         "state",
         "percent",
-        "gone",
-        "projection",
-        "spare",
-        "word",
+        "left",
+        "used_up_by",
+        "unused",
         "resets_at",
         "as_of",
         "failure",
@@ -498,9 +496,7 @@ fn the_json_holds_the_same_facts() {
     }
     assert_eq!(burn["label"], "Claude");
     assert_eq!(burn["percent"], 70);
-    assert_eq!(burn["projection"], 98);
-    assert_eq!(burn["spare"], -3);
-    assert_eq!(burn["word"], "ahead");
+    assert_eq!(burn["left"], 30);
     assert_eq!(burn["within"], Value::Null);
     assert_eq!(burn["use"], Value::Null);
     let fable = &data["burn"][1];
@@ -509,9 +505,6 @@ fn the_json_holds_the_same_facts() {
     assert_eq!(fable["percent"], 70);
     assert_eq!(fable["within"], "claude");
     assert_eq!(fable["use"], "design");
-    assert_eq!(fable["projection"], Value::Null);
-    assert_eq!(fable["word"], Value::Null);
-    assert_eq!(fable["spare"], Value::Null);
     assert_eq!(data["routes"][0]["model"], "heavyweight");
     assert_eq!(data["routes"][0]["alternate"], "Sonnet");
     assert_eq!(data["routes"][0]["proven"], false);
@@ -623,17 +616,18 @@ fn a_meter_that_cannot_be_read_now_shows_the_record_s_last_as_of_its_time() {
         if args.is_empty() {
             let row = burn_row(&text, "Claude");
             assert!(
-                row.ends_with("70%  as of Thu 08:00Z · unreachable now"),
+                row.ends_with(
+                    "70% used · 30% left until Sat 12:00Z · as of Thu 08:00Z · unreachable now"
+                ),
                 "{row}"
             );
-            assert!(!row.contains('→') && !row.contains("ahead"), "{row}");
         } else {
             let value: Value = serde_json::from_str(&text).unwrap();
             let row = &value["burn"][0];
             assert_eq!(row["state"], "old");
             assert_eq!(row["as_of"], "2026-11-12T08:00:00Z");
             assert_eq!(row["failure"], json!({"kind": "unreachable", "since": NOW}));
-            for key in ["gone", "projection", "spare", "word"] {
+            for key in ["used_up_by", "unused"] {
                 assert!(row[key].is_null(), "computed {key}");
             }
         }
@@ -658,7 +652,10 @@ fn a_reading_of_an_hour_ago_is_not_shown_as_now() {
     .unwrap();
     city.claude_answers(json!({"stdout": "{}\n500", "code": 22}));
     let row = burn_row(&successful(city.card(&[])), "Claude");
-    assert_eq!(row, "  Claude   40%  as of Thu 11:00Z · http-500 now");
+    assert_eq!(
+        row,
+        "  Claude   40% used · 60% left until Sat 12:00Z · as of Thu 11:00Z · http-500 now"
+    );
 }
 
 #[test]
@@ -701,18 +698,22 @@ fn a_reading_a_week_old_is_shown_with_its_date() {
     city.claude_answers(json!({"stdout": "{}\n500", "code": 22}));
     let row = burn_row(&successful(city.card(&[])), "Claude");
     assert!(
-        row.ends_with("40%  as of 2026-11-04 Wed 12:00Z · http-500 now"),
+        row.ends_with("40% used · as of 2026-11-04 Wed 12:00Z · http-500 now"),
         "{row}"
     );
 }
 
 #[test]
 fn a_meter_read_now_is_shown_now_whatever_the_record_holds() {
-    // The record's newest reading says 40%, an hour ago; the read now says
-    // 80%, and the card's figures are the read's, worked against now, with
-    // the day's rate from the record's reading of a day ago.
-    let city = CardCity::new();
-    let readings: Vec<_> = [("2026-11-11T12:00:00Z", 60), ("2026-11-12T11:00:00Z", 40)]
+    // The record's newest reading says 79%, an hour ago; the read now says
+    // 80%, and the card's figures are the read's, with the last day's use
+    // drawn from the record's reading of a day ago.
+    for (a_day_ago, leads) in [(60, "used up by Fri 12:00Z"), (75, "10% unused then")] {
+        let city = CardCity::new();
+        let readings: Vec<_> = [
+            ("2026-11-11T12:00:00Z", a_day_ago),
+            ("2026-11-12T11:00:00Z", 79),
+        ]
         .into_iter()
         .map(|(at, percent)| {
             json!({"at":at, "provider":"claude", "meter":"claude", "percent":percent,
@@ -720,17 +721,18 @@ fn a_meter_read_now_is_shown_now_whatever_the_record_holds() {
             .to_string()
         })
         .collect();
-    fs::write(
-        city.city.join("state/readings.jsonl"),
-        readings.join("\n") + "\n",
-    )
-    .unwrap();
-    city.claude_now(&[(None, 80)]);
-    let row = burn_row(&successful(city.card(&[])), "Claude");
-    assert_eq!(
-        row,
-        "  Claude   80% / 71% → 116% · -21   over      resets Sat 12:00Z"
-    );
+        fs::write(
+            city.city.join("state/readings.jsonl"),
+            readings.join("\n") + "\n",
+        )
+        .unwrap();
+        city.claude_now(&[(None, 80)]);
+        let row = burn_row(&successful(city.card(&[])), "Claude");
+        assert_eq!(
+            row,
+            format!("  Claude   80% used · 20% left until Sat 12:00Z · {leads}")
+        );
+    }
 }
 
 #[test]
@@ -743,7 +745,7 @@ fn a_read_that_runs_past_its_bound_shows_as_a_timeout() {
     let row = burn_row(&successful(output), "Claude");
     // The record's reading, even one of the card's own second, is not the
     // meter now: it is shown as of its time, beside the read that timed out.
-    assert!(row.ends_with("%  as of Thu 12:00Z · timeout now"), "{row}");
+    assert!(row.ends_with(" · as of Thu 12:00Z · timeout now"), "{row}");
 }
 
 #[test]
@@ -753,11 +755,22 @@ fn codex_s_newest_report_is_shown_as_of_its_time() {
     let city = CardCity::new();
     city.codex_now(76, "2026-11-12T10:30:00Z");
     let row = burn_row(&successful(city.card(&[])), "Codex");
-    assert_eq!(row, "  Codex    76%  as of Thu 10:30Z");
+    assert_eq!(
+        row,
+        "  Codex    76% used · 24% left until Sat 12:00Z · as of Thu 10:30Z"
+    );
     let city = CardCity::new();
     city.codex_now(76, "2026-11-12T11:58:00Z");
     let row = burn_row(&successful(city.card(&[])), "Codex");
-    assert!(row.starts_with("  Codex    76% / 71% →"), "{row}");
+    assert_eq!(row, "  Codex    76% used · 24% left until Sat 12:00Z");
+    // Used up, it stays so until its reset, however old its last report is.
+    let city = CardCity::new();
+    city.codex_now(100, "2026-11-12T10:30:00Z");
+    let row = burn_row(&successful(city.card(&[])), "Codex");
+    assert_eq!(
+        row,
+        "  Codex   used up until Sat 12:00Z, and a run would be paid · as of Thu 10:30Z"
+    );
 }
 
 fn closed_proof() -> Value {
@@ -1052,7 +1065,7 @@ fn the_card_writes_nothing_even_with_no_state_directory() {
     let before = fs::read(city.city.join("capacity.toml")).unwrap();
     let text = successful(city.card(&[]));
     // With no record, the card's own reads are the meters now.
-    assert!(text.contains("  Claude   70% / 71%"), "{text}");
+    assert!(text.contains("  Claude   70% used · 30% left"), "{text}");
     assert!(!text.contains("as of"), "{text}");
     assert!(!city.city.join("state").exists());
     assert_eq!(fs::read(city.city.join("capacity.toml")).unwrap(), before);
@@ -1277,23 +1290,6 @@ fn invalid_route_state_is_reported_and_never_replaced() {
 }
 
 #[test]
-fn burn_words_and_reset_times_keep_the_spec_s_columns() {
-    let city = CardCity::new();
-    city.claude_now(&[(None, 65), (Some("Fable"), 70)]);
-    let text = successful(city.card(&[]));
-    let columns: Vec<_> = text
-        .lines()
-        .filter(|line| !line.starts_with("    of "))
-        .filter_map(|line| line.find("resets ").map(|at| line[..at].chars().count()))
-        .collect();
-    assert_eq!(columns.len(), 2);
-    assert!(
-        columns.iter().all(|column| *column == columns[0]),
-        "unaligned resets: {text}"
-    );
-}
-
-#[test]
 fn a_table_that_still_names_a_gated_meter_shows_it_within_its_provider_and_warns() {
     // A city's table drops `gated` after the program that retires it is
     // installed; between the two the meter reads as within its provider's,
@@ -1310,7 +1306,7 @@ fn a_table_that_still_names_a_gated_meter_shows_it_within_its_provider_and_warns
     let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
     let text = successful(output);
     assert!(
-        text.contains("\n    of it, Fable  70% of its cap · resets Sat 12:00Z\n"),
+        text.contains("\n    of it, Fable  70% of its cap until Sat 12:00Z\n"),
         "{text}"
     );
     assert!(
@@ -1322,57 +1318,42 @@ fn a_table_that_still_names_a_gated_meter_shows_it_within_its_provider_and_warns
 }
 
 #[test]
-fn gemini_shows_its_week_with_its_five_hours_under_it_and_no_route() {
+fn gemini_shows_its_week_and_its_five_hours_only_when_nearly_used_up() {
     // Gemini holds no model: its line is a meter alone, with no route, and
     // no harness of its is read, so the card warns of none.
-    let city = CardCity::new();
-    let path = city.city.join("capacity.toml");
-    let table = fs::read_to_string(&path).unwrap().replace(
-        "meters = { \"claude:Fable\" = { within = \"claude\", use = \"design\" } }",
-        "meters = { \"claude:Fable\" = { within = \"claude\", use = \"design\" }, \
-         \"gemini:Five-hour\" = { within = \"gemini\" } }",
-    ) + "[providers.gemini]\nreader = \"agy-usage\"\n";
-    fs::write(&path, table).unwrap();
-    let path = city.city.join("state/readings.jsonl");
-    let mut readings = fs::read_to_string(&path).unwrap();
-    for (meter, percent, reset, window) in [
-        ("gemini", 50, "2026-11-14T12:00:00Z", 604800),
-        ("gemini:Five-hour", 30, "2026-11-12T14:00:00Z", 18000),
+    for (five_hour, line) in [
+        (79, None),
+        (
+            80,
+            Some("    of it, Five-hour  80% of its cap until Thu 14:00Z"),
+        ),
+        (100, Some("    of it, Five-hour  used up until Thu 14:00Z")),
     ] {
-        readings.push_str(
-            &json!({"at":"2026-11-12T12:00:00Z", "provider":"gemini", "meter":meter,
-                "percent":percent, "resets_at":reset, "window_seconds":window,
-                "gauge_at":"2026-11-12T12:00:00Z"})
-            .to_string(),
+        let city = CardCity::new();
+        let path = city.city.join("capacity.toml");
+        let table = fs::read_to_string(&path).unwrap().replace(
+            "meters = { \"claude:Fable\" = { within = \"claude\", use = \"design\" } }",
+            "meters = { \"claude:Fable\" = { within = \"claude\", use = \"design\" }, \
+             \"gemini:Five-hour\" = { within = \"gemini\" } }",
+        ) + "[providers.gemini]\nreader = \"agy-usage\"\n";
+        fs::write(&path, table).unwrap();
+        city.gemini_now((50, RESET), (five_hour, "2026-11-12T14:00:00Z"));
+        let output = city.card(&[]);
+        let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+        let text = successful(output);
+        let gemini: Vec<_> = text
+            .lines()
+            .skip_while(|row| !row.starts_with("  Gemini"))
+            .take_while(|row| !row.starts_with("Routes"))
+            .collect();
+        let week = "  Gemini   50% used · 50% left until Sat 12:00Z";
+        assert_eq!(
+            gemini,
+            [Some(week), line].into_iter().flatten().collect::<Vec<_>>()
         );
-        readings.push('\n');
+        assert!(!text.contains("gemini's harness"), "{text}");
+        assert!(!stderr.contains("gemini"), "{stderr}");
     }
-    fs::write(&path, readings).unwrap();
-    city.gemini_now((50, RESET), (30, "2026-11-12T14:00:00Z"));
-    let output = city.card(&[]);
-    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
-    let text = successful(output);
-    let burn: Vec<_> = text
-        .split("Burn      ")
-        .nth(1)
-        .unwrap()
-        .split("Routes")
-        .next()
-        .unwrap()
-        .lines()
-        .skip(1)
-        .collect();
-    assert_eq!(burn.len(), 5, "{text}");
-    assert_eq!(
-        burn[3],
-        "  Gemini   50% / 71% →  70% ·  25   behind    resets Sat 12:00Z"
-    );
-    assert_eq!(
-        burn[4],
-        "    of it, Five-hour  30% of its cap · resets Thu 14:00Z"
-    );
-    assert!(!text.contains("gemini's harness"), "{text}");
-    assert!(!stderr.contains("gemini"), "{stderr}");
 }
 
 #[test]
@@ -1389,66 +1370,15 @@ fn a_meter_within_one_with_no_row_names_the_whole_it_is_part_of() {
     city.claude_now(&[(Some("Fable"), 70)]);
     let text = successful(city.card(&[]));
     assert!(
-        text.contains("\n    of Claude, Fable  70% of its cap · design only · resets Sat 12:00Z\n"),
+        text.contains("\n    of Claude, Fable  70% of its cap until Sat 12:00Z · design only\n"),
         "{text}"
     );
 }
 
 #[test]
-fn a_contained_meter_shows_its_cap_and_the_allowance_shows_spare() {
-    let now = "2026-11-13T06:00:00Z";
-    let body = json!({
-        "limits": [
-            {"kind": "weekly_all", "percent": 79, "resets_at": RESET},
-            {"kind": "weekly_scoped", "percent": 45, "resets_at": RESET,
-             "scope": {"model": {"display_name": "Fable"}}}
-        ],
-        "seven_day_breakdown": {"window_started_at": "2026-11-07T12:00:00Z", "as_of": now}
-    });
-    for (target, spare) in [(95, -1), (100, 4)] {
-        let city = CardCity::new();
-        fs::write(city.city.join("state/readings.jsonl"), "").unwrap();
-        city.claude_answers(json!({"stdout": format!("{body}\n200")}));
-        fs::write(
-            city.city.join("capacity.toml"),
-            TABLE.replace("target = 95", &format!("target = {target}")),
-        )
-        .unwrap();
-        let text = successful(city.card_with(&[], &[("WEFORGE_NOW", now)]));
-        let claude = burn_row(&text, "Claude");
-        assert!(
-            claude.contains(&format!("79% / 82% →  96% · {spare:>3}")),
-            "{claude}"
-        );
-        assert_eq!(
-            burn_row(&text, "of it, Fable").trim(),
-            "of it, Fable  45% of its cap · design only · resets Sat 12:00Z"
-        );
-    }
-}
-
-#[test]
-fn a_contained_meter_warns_when_it_projects_over_its_cap() {
-    let city = CardCity::new();
-    city.claude_now(&[(None, 65), (Some("Fable"), 90)]);
-    let text = successful(city.card(&[]));
-    assert_eq!(
-        burn_row(&text, "of it, Fable").trim(),
-        "of it, Fable  90% of its cap · projected over cap · design only · resets Sat 12:00Z"
-    );
-    let json_city = CardCity::new();
-    json_city.claude_now(&[(None, 65), (Some("Fable"), 90)]);
-    let data: Value = serde_json::from_str(&successful(json_city.card(&["--json"]))).unwrap();
-    let fable = &data["burn"][1];
-    assert_eq!(fable["word"], "over");
-    assert_eq!(fable["projection"], Value::Null);
-    assert_eq!(fable["spare"], Value::Null);
-}
-
-#[test]
 fn a_meter_within_another_keeps_out_of_the_burn_columns_and_shows_an_old_reading_as_of() {
     // A label longer than every top-level one moves no column, and an old
-    // reading is shown with its time in place of its reset.
+    // reading is shown with its time.
     let city = CardCity::new();
     let path = city.city.join("capacity.toml");
     let table = fs::read_to_string(&path)
@@ -1474,7 +1404,7 @@ fn a_meter_within_another_keeps_out_of_the_burn_columns_and_shows_an_old_reading
     let text = successful(city.card(&[]));
     assert!(
         text.contains(
-            "\n    of it, Longer than any  40% of its cap as of Thu 08:00Z · design only\n"
+            "\n    of it, Longer than any  40% of its cap until Sat 12:00Z · design only · as of Thu 08:00Z\n"
         ),
         "{text}"
     );
@@ -1850,9 +1780,6 @@ fn a_credit_reading_after_a_failure_clears_it_and_one_before_does_not() {
     let table: table::Table = toml::from_str(
         r#"
 dir = "unused"
-target = 95
-ahead = 97
-behind = 90
 stale_hours = 2
 mayor_provider = "claude"
 brainstorm_cost = 2
@@ -1977,18 +1904,17 @@ fn an_existing_rows_json_is_what_it_was_but_for_its_kind() {
             [
                 "as_of",
                 "failure",
-                "gone",
                 "kind",
                 "label",
+                "left",
                 "meter",
                 "percent",
-                "projection",
                 "resets_at",
-                "spare",
                 "state",
+                "unused",
                 "use",
-                "within",
-                "word"
+                "used_up_by",
+                "within"
             ],
             "{row}"
         );

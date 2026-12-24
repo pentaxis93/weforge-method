@@ -12,9 +12,6 @@ use weforge_method::{
 };
 
 const POLICY: &str = r#"dir = "state"
-target = 95
-ahead = 97
-behind = 90
 stale_hours = 2
 mayor_provider = "claude"
 brainstorm_cost = 2
@@ -389,6 +386,7 @@ fn run_refuses_a_provider_missing_the_kinds_tier() {
         ),
     )
     .unwrap();
+    codex_answers(&city, "");
     let output = city.run("implement", "codex", Some("liaison"), &[]);
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     assert!(String::from_utf8_lossy(&output.stderr).contains("no model on codex"));
@@ -488,5 +486,52 @@ fn a_session_id_is_given_only_to_a_claude_print_run_that_begins_one() {
             usize::from(named.is_some()),
             "{argv:?}"
         );
+    }
+}
+
+/// `codex` as a stand-in whose app-server gives `answer`, and whose any other
+/// start leaves `argv`.
+fn codex_answers(city: &City, answer: &str) {
+    stand_in(
+        &city.h.bin.join("codex"),
+        &format!(
+            r#"
+if [ "$1" != app-server ]; then printf '%s\n' "$@" > "$RUN_ARGV"; exit 7; fi
+while read -r line; do case "$line" in *rateLimits/read*) printf '%s\n' '{{"method":"notice"}}' '{answer}' ;; esac; done
+"#
+        ),
+    );
+}
+
+#[test]
+fn a_codex_run_is_refused_while_its_account_allows_no_ordinary_use() {
+    let limits =
+        r#""rateLimits":{"primary":{"usedPercent":100,"resetsAt":1798322246},"secondary":null}"#;
+    let city = City::new();
+    codex_answers(
+        &city,
+        &format!(r#"{{"id":2,"result":{{"ordinaryUsageAllowed":false,{limits}}}}}"#),
+    );
+    let output = city.run("review", "codex", Some("liaison"), &["exec", "p"]);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(
+        stderr.contains("codex is used up until Sat 21:57Z, and a run would be paid"),
+        "{stderr}"
+    );
+    assert!(!city.h.root.path().join("argv").exists());
+    assert!(!city.h.root.path().join("state/policy.jsonl").exists());
+    // Another harness is not held by it, and where Codex allows the run or
+    // gives no answer the run goes on.
+    let output = city.run("review", "claude", Some("liaison"), &["-p", "p"]);
+    assert_eq!(output.status.code(), Some(7), "{output:?}");
+    for answer in [
+        format!(r#"{{"id":2,"result":{{"ordinaryUsageAllowed":true,{limits}}}}}"#),
+        format!(r#"{{"id":2,"result":{{"ordinaryUsageAllowed":null,{limits}}}}}"#),
+        r#"{"id":2,"error":{"code":-32600,"message":"authentication required"}}"#.to_owned(),
+    ] {
+        codex_answers(&city, &answer);
+        let output = city.run("review", "codex", Some("liaison"), &["exec", "p"]);
+        assert_eq!(output.status.code(), Some(7), "{answer}: {output:?}");
     }
 }

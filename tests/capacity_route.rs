@@ -12,9 +12,6 @@ use weforge_method::capacity::routes::{self, Usable};
 use weforge_method::capacity::table;
 
 const TABLE: &str = r#"dir = "state"
-target = 95
-ahead = 97          # a projection above it is ahead
-behind = 90         # a projection below it is behind
 stale_hours = 2
 mayor_provider = "claude"
 meters = { "claude:Fable" = { within = "claude", use = "design" } }
@@ -157,9 +154,6 @@ exec "$ROUTE_DOUBLE" "$@"
 
 /// A table of the new shape: kinds with tiers, no groups.
 const KINDS_TABLE: &str = r#"dir = "state"
-target = 95
-ahead = 97
-behind = 90
 stale_hours = 2
 mayor_provider = "claude"
 meters = { "claude:Fable" = { within = "claude", use = "design" } }

@@ -27,7 +27,17 @@ through the paid Gemini API, `gemini-api.md`.
 
 ## Every run
 
-- First see whether the city's policy routes the run. In a city whose
+- For a review, first ask which provider takes it, naming the family that wrote
+  the work (`claude`, `codex` or `gemini`):
+
+  ```sh
+  gc weforge-method policy room review --author claude
+  ```
+
+  It answers with the provider and model of another family whose account has the
+  most left, and until when; `antigravity` runs through agy. Where it says that
+  none has room, wait for the reset it names or ask the Mayor.
+- See whether the city's policy routes the run. In a city whose
   `capacity.toml` holds `[policy]`, the pack's shell hook refuses a command
   that starts `claude` or `codex` directly. It passes a help or version query
   only when the flag comes first, as `codex --help`, and refuses

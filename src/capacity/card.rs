@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use super::Env;
-use super::burn::{self, Row};
+use super::burn::{self, Forecast, Row};
 use super::harness::{self, Harness};
 use super::machine::{self, Machine};
 use super::pipeline::{self, Pipeline, Reason, Stage, Stores};
@@ -17,7 +17,7 @@ use super::queue::{Queue, Rows};
 use super::readers;
 use super::readings::{self, Reading};
 use super::routes::{self, State, Usable};
-use super::table::{Class, Shape, Table};
+use super::table::{Class, Shape, Table, provider_of};
 use crate::clock::Utc;
 use crate::process;
 use crate::workflow::{self, StoreRead};
@@ -386,7 +386,6 @@ pub fn json(card: &Card) -> Value {
             .map(|row| {
                 let state = match row.state {
                     burn::State::Fresh => "fresh",
-                    burn::State::Early => "early",
                     burn::State::Old => "old",
                     burn::State::Missing => "missing",
                     burn::State::NoGauge => "no_gauge",
@@ -395,17 +394,20 @@ pub fn json(card: &Card) -> Value {
                 let failure = row.failure.as_ref().map(
                     |failure| json!({"kind": failure.kind, "since": failure.since.to_string()}),
                 );
-                let has_own_allowance = row.within.is_none();
+                let (used_up_by, unused) = match row.forecast {
+                    Some(Forecast::UsedUp(at)) => (Some(at.to_string()), None),
+                    Some(Forecast::Unused(points)) => (None, Some(points)),
+                    None => (None, None),
+                };
                 let mut burn = json!({
                     "label": row.label,
                     "kind": if row.is_credit { "credit" } else { "window" },
                     "meter": row.meter,
                     "state": state,
                     "percent": row.percent,
-                    "gone": row.gone,
-                    "projection": row.projection.filter(|_| has_own_allowance),
-                    "spare": row.spare.filter(|_| has_own_allowance),
-                    "word": row.word.as_deref().filter(|word| has_own_allowance || *word == "over"),
+                    "left": row.left(),
+                    "used_up_by": used_up_by,
+                    "unused": unused,
                     "within": row.within,
                     "use": row.purpose,
                     "resets_at": row.resets_at.map(|at| at.to_string()),
@@ -572,7 +574,7 @@ fn progress(line: &pipeline::Line) -> String {
     result.join(" · ")
 }
 
-fn time(at: Utc) -> String {
+pub(crate) fn time(at: Utc) -> String {
     let weekday = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"][(at.0 / 86400 % 7) as usize];
     let iso = at.to_string();
     format!("{weekday} {}Z", &iso[11..16])
@@ -638,8 +640,8 @@ fn month_day(at: Utc) -> String {
     format!("{} {day}", names[month - 1])
 }
 
-/// A credit pool's line: what the ledger estimates is left and the pace it
-/// is spent at, or the word for a pool before its key or after its 402. The
+/// A credit pool's line: what the ledger estimates is left and the daily rate
+/// it is spent at, or the word for a pool before its key or after its 402. The
 /// word for a missing key follows the reading's basis, not its age, so an old
 /// no-key reading still says so, and not a balance of zero.
 fn credit_text(row: &Row, credit: &burn::CreditBurn, now: Utc) -> String {
@@ -700,35 +702,39 @@ fn burn_text(row: &Row, now: Utc) -> String {
             ),
         };
     };
-    let mut result = format!("{percent:>3}%");
+    let until = row.resets_at.filter(|reset| *reset > now);
+    let mut result = if let Some(until) = row.used_up(now) {
+        let paid = if provider_of(&row.meter) == "codex" {
+            ", and a run would be paid"
+        } else {
+            ""
+        };
+        format!("used up until {}{paid}", time(until))
+    } else {
+        let left = row.left().unwrap_or_default();
+        match until {
+            Some(until) => format!("{percent:>3}% used · {left}% left until {}", time(until)),
+            None => format!("{percent:>3}% used"),
+        }
+    };
+    result.push_str(&tail(row, now));
+    result
+}
+
+/// What every meter's line ends with: the time of a reading that is not the
+/// meter now, where the last day's use leads, and a failed read.
+fn tail(row: &Row, now: Utc) -> String {
+    let mut result = String::new();
     if row.state == burn::State::Old {
         match row.as_of {
-            Some(at) => result.push_str(&format!("  as of {}", past(at, now))),
-            None => result.push_str("  as of an unknown time"),
+            Some(at) => result.push_str(&format!(" · as of {}", past(at, now))),
+            None => result.push_str(" · as of an unknown time"),
         }
-    } else {
-        if let Some(gone) = row.gone {
-            result.push_str(&format!(" / {:>2}%", (gone * 100.0).round() as i64));
-        }
-        if let Some(projected) = row.projection {
-            result.push_str(&format!(" → {projected:>3}%"));
-        } else if row.gone.is_some() {
-            result.push_str("       ");
-        }
-        if let Some(spare) = row.spare {
-            result.push_str(&format!(" · {spare:>3}"));
-        } else if row.gone.is_some() {
-            result.push_str("      ");
-        }
-        if let Some(word) = &row.word {
-            result.push_str(&format!("   {word:<7}"));
-        } else if row.gone.is_some() {
-            result.push_str("          ");
-        }
-        match row.resets_at {
-            Some(at) => result.push_str(&format!("   resets {}", time(at))),
-            None => result.push_str("   resets unknown"),
-        }
+    }
+    match row.forecast {
+        Some(Forecast::UsedUp(at)) => result.push_str(&format!(" · used up by {}", time(at))),
+        Some(Forecast::Unused(points)) => result.push_str(&format!(" · {points}% unused then")),
+        None => {}
     }
     if let Some(failure) = &row.failure {
         result.push_str(&format!(" · {}", failure_text(failure, now)));
@@ -736,33 +742,29 @@ fn burn_text(row: &Row, now: Utc) -> String {
     result
 }
 
-/// A meter within another shows its cap usage, cap warning, purpose and reset.
+/// A short window within a meter, such as Gemini's five hours, is shown only
+/// from this many points used until its reset.
+const NEARLY_USED_UP: u32 = 80;
+
+fn shown(row: &Row, now: Utc) -> bool {
+    row.within.is_none()
+        || !row.short
+        || (row.percent >= Some(NEARLY_USED_UP) && row.resets_at.is_some_and(|reset| reset > now))
+}
+
+/// A meter within another shows its use against its own cap, and its purpose.
 fn within_text(row: &Row, now: Utc) -> String {
-    let mut result = match row.percent {
-        Some(percent) => format!("{percent}% of its cap"),
-        None => "missing".into(),
+    let until = row.resets_at.filter(|reset| *reset > now).map(time);
+    let mut result = match (row.used_up(now), row.percent, until) {
+        (Some(reset), _, _) => format!("used up until {}", time(reset)),
+        (None, Some(percent), Some(until)) => format!("{percent}% of its cap until {until}"),
+        (None, Some(percent), None) => format!("{percent}% of its cap"),
+        (None, None, _) => "missing".into(),
     };
-    if row.state == burn::State::Old {
-        match row.as_of {
-            Some(at) => result.push_str(&format!(" as of {}", past(at, now))),
-            None => result.push_str(" as of an unknown time"),
-        }
-    }
-    if row.word.as_deref() == Some("over") {
-        result.push_str(" · projected over cap");
-    }
     if let Some(purpose) = &row.purpose {
         result.push_str(&format!(" · {purpose} only"));
     }
-    if row.state != burn::State::Old {
-        match row.resets_at {
-            Some(at) => result.push_str(&format!(" · resets {}", time(at))),
-            None => result.push_str(" · resets unknown"),
-        }
-    }
-    if let Some(failure) = &row.failure {
-        result.push_str(&format!(" · {}", failure_text(failure, now)));
-    }
+    result.push_str(&tail(row, now));
     result
 }
 
@@ -868,7 +870,7 @@ pub fn text(card: &Card) -> String {
             out.push('\n');
         }
     }
-    out.push_str("Burn      used now / window gone → at reset · to spare\n");
+    out.push_str("Burn      used · left until the reset · where the last day's use leads\n");
     let label_width = card
         .burn
         .iter()
@@ -877,7 +879,7 @@ pub fn text(card: &Card) -> String {
         .max()
         .unwrap_or(0);
     let mut above = None;
-    for row in &card.burn {
+    for row in card.burn.iter().filter(|row| shown(row, card.at)) {
         if let Some(within) = &row.within {
             // Under the meter it is part of, `it` is that meter; where that
             // meter has no row, the line names it.

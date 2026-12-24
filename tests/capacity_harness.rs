@@ -206,9 +206,6 @@ fn current_collects_readable_harnesses_and_warns_for_the_rest() {
     h.link("codex");
     let table: table::Table = toml::from_str(
         r#"dir = "state"
-target = 95
-ahead = 97
-behind = 90
 stale_hours = 2
 mayor_provider = "claude"
 brainstorm_cost = 2

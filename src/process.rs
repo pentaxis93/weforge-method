@@ -358,8 +358,9 @@ pub struct Lines {
     pub stderr: String,
 }
 
-/// Run `program` as [`run_bounded`] does, with no input, and hand each line of
-/// its standard output to `line` as it arrives, until `line` breaks, the
+/// Run `program` as [`run_bounded`] does, with `input`, which is short, on its
+/// standard input, held open until it ends, and hand each line of its standard
+/// output to `line` as it arrives, until `line` breaks, the
 /// program exits or the timeout passes. A program that has not exited is then
 /// killed with its whole process group. A last line without its newline is not
 /// handed on, for the program may have been cut off inside it. For a program
@@ -369,6 +370,7 @@ pub fn run_lines(
     args: &[OsString],
     cwd: &Path,
     env: &HashMap<OsString, OsString>,
+    input: &[u8],
     timeout: Duration,
     mut line: impl FnMut(&str) -> ControlFlow<()>,
 ) -> Result<Lines, CommandError> {
@@ -377,7 +379,7 @@ pub fn run_lines(
         .args(args)
         .current_dir(cwd)
         .process_group(0)
-        .stdin(Stdio::null())
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -386,6 +388,9 @@ pub fn run_lines(
             status: -1,
             output: error.to_string(),
         })?;
+    // A program that exits without reading its input is not an error here.
+    let mut stdin = child.stdin.take().expect("piped standard input");
+    let _ = stdin.write_all(input);
     let lines = split(child.stdout.take().expect("piped standard output"));
     let stderr = collect(child.stderr.take().expect("piped standard error"));
     let ended = loop {

@@ -18,9 +18,6 @@ use weforge_method::policy::resolve::{Move, resolve};
 
 /// Task 1.1's table of the new shape (`tests/capacity_table.rs`).
 const POLICY_TABLE: &str = r#"dir = "state"
-target = 95
-ahead = 97
-behind = 90
 stale_hours = 2
 mayor_provider = "claude"
 meters = { "claude:Fable" = { within = "claude", use = "design" } }
@@ -86,9 +83,6 @@ formula = "the dog's orders"
 
 /// A table of today's shape, as `tests/capacity_models.rs` writes it.
 const TODAY_TABLE: &str = r#"dir = "state"
-target = 95
-ahead = 97
-behind = 90
 stale_hours = 2
 mayor_provider = "claude"
 brainstorm_cost = 2
@@ -605,9 +599,6 @@ fn check_warns_of_a_city_with_no_policy_and_exits_one() {
 fn check_table(second: &str, roles: &str) -> String {
     format!(
         r#"dir = "state"
-target = 95
-ahead = 97
-behind = 90
 stale_hours = 2
 mayor_provider = "claude"
 brainstorm_cost = 2

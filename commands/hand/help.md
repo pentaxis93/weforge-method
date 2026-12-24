@@ -76,7 +76,8 @@ A charge that says `Works: with a person` takes the kind's tier on Claude so
 the person can reach the hand by name in Remote Control. Claude also keeps
 Remote Control available when there is no readable charge. The Mayor's tier
 move is applied on the selected provider. The command supports Claude and
-Codex.
+Codex. While Codex's allowance is used up it refuses a new Codex hand, whose
+work would be paid from credits, and says until when.
 
 The command writes the move's reason and `weforge.policy.moved` mark on the
 bead in its own store. It records the kind, provider, charge's working

@@ -45,9 +45,6 @@ fn sweep_reminds_then_resumes_one_charge_from_the_pushed_close() {
 /// The tables are cut to what `takes_kind` reads: one of the new shape, and
 /// one of today's, which Babbie's city held when the wake first named a kind.
 const POLICY_TABLE: &str = r#"dir = "state"
-target = 95
-ahead = 97
-behind = 90
 stale_hours = 2
 mayor_provider = "claude"
 brainstorm_cost = 2
@@ -68,9 +65,6 @@ why = "After a detailed plan, a middleweight model is plenty."
 "#;
 
 const TODAY_TABLE: &str = r#"dir = "state"
-target = 95
-ahead = 97
-behind = 90
 stale_hours = 2
 mayor_provider = "claude"
 brainstorm_cost = 2

@@ -51,9 +51,6 @@ const READ_OUTSIDE_THE_ALLOW_LIST: &str = "oldname_gamma";
 /// The city's `capacity.toml` in today's shape, with the middleweight models
 /// the selector's tests name.
 const GROUPS_TABLE: &str = r#"dir = "state"
-target = 95
-ahead = 97
-behind = 90
 stale_hours = 2
 mayor_provider = "claude"
 brainstorm_cost = 2
@@ -4267,9 +4264,6 @@ fn policy_table(tie: Option<&str>) -> String {
     });
     format!(
         r#"dir = "state"
-target = 95
-ahead = 97
-behind = 90
 stale_hours = 2
 mayor_provider = "claude"
 brainstorm_cost = 2

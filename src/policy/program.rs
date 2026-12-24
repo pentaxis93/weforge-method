@@ -63,6 +63,16 @@ pub enum Command {
     /// List the moves made, how the work of each ended, and a count by kind
     /// and direction.
     Moves,
+    /// Print the provider with the most left to take work of a kind now, of
+    /// another family than its authors'.
+    Room {
+        /// A kind of work.
+        kind: String,
+        /// A family that wrote the work, by its account: claude, codex or
+        /// gemini. May be given more than once.
+        #[arg(long = "author", required = true)]
+        authors: Vec<String>,
+    },
     /// Print one kind's provider, model and effort.
     Resolve {
         /// A kind of work.
@@ -103,7 +113,7 @@ pub fn run(args: Args, env: &Env) -> i32 {
         return found.code();
     }
     if table.shape() == Shape::Groups {
-        if matches!(args.command, Command::Run { .. }) {
+        if matches!(args.command, Command::Run { .. } | Command::Room { .. }) {
             eprintln!("the city has no policy yet: capacity.toml is in today's shape");
             return 2;
         }
@@ -184,6 +194,18 @@ pub fn run(args: Args, env: &Env) -> i32 {
             }
         }
         Command::Apply => apply(&table, &city, env),
+        Command::Room { kind, authors } => {
+            match super::room::room(&table, &city, env, &kind, &authors) {
+                Ok(line) => {
+                    println!("{line}");
+                    0
+                }
+                Err(error) => {
+                    eprintln!("policy: {error}");
+                    1
+                }
+            }
+        }
         Command::Check => unreachable!("check is answered before the shape is read"),
         Command::Resolve { kind, provider } => {
             match resolve(&table, &city, &kind, provider.as_deref(), None) {

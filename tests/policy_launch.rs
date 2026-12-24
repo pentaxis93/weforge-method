@@ -17,9 +17,6 @@ use weforge_method::policy::fragment::{self, Providers};
 /// A table of the new shape with three providers, its kinds tied as a city's
 /// are, and no `[launch]`: the caller appends one.
 const TABLE: &str = r#"dir = "state"
-target = 100
-ahead = 100
-behind = 90
 stale_hours = 2
 mayor_provider = "claude"
 brainstorm_cost = 2
@@ -514,7 +511,7 @@ fn a_class_whose_effort_contradicts_its_models_id_is_refused() {
 
 #[test]
 fn a_launch_in_a_table_of_todays_shape_is_refused() {
-    let text = "dir = \"state\"\ntarget = 95\nahead = 97\nbehind = 90\nstale_hours = 2\n\
+    let text = "dir = \"state\"\nstale_hours = 2\n\
                 mayor_provider = \"claude\"\nbrainstorm_cost = 2\nclasses = {}\ngroups = {}\n\
                 [providers.claude]\nreader = \"claude-oauth-usage\"\n\
                 [launch]\nprovider = \"claude\"\n";

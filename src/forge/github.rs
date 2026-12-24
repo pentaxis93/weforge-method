@@ -753,8 +753,7 @@ impl GitHub {
         let repository = format!("{}/{}", self.owner, self.name);
         let stream = self.hand(&socket, &SenderRequest::Push { repository })?;
         let descriptor = stream.as_raw_fd();
-        // SAFETY: fcntl(2) lets git inherit a descriptor that `stream` holds open.
-        if unsafe { libc::fcntl(descriptor, libc::F_SETFD, 0) } == -1 {
+        if process::inherited(&stream, true).is_err() {
             return failed("the sender's socket could not be handed to git");
         }
         let allowed = ["-c", "protocol.fd.allow=always"];

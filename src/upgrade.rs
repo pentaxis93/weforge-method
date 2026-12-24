@@ -582,7 +582,7 @@ impl Account {
             .write(true)
             .open(&path)
             .map_err(failed)?;
-        inherited(&file, true).map_err(failed)?;
+        process::inherited(&file, true).map_err(failed)?;
         let args = argv![
             "--nonblock",
             "--conflict-exit-code",
@@ -590,7 +590,7 @@ impl Account {
             file.as_raw_fd().to_string()
         ];
         let taken = call(&self.env, &self.state, "flock", &args, &[HELD_ELSEWHERE]);
-        inherited(&file, false).map_err(failed)?;
+        process::inherited(&file, false).map_err(failed)?;
         Ok((taken?.status != HELD_ELSEWHERE).then_some(file))
     }
 
@@ -1310,16 +1310,6 @@ fn noted(failures: &mut Vec<String>, outcome: Result<(), Stop>) -> bool {
         failures.push(message);
     }
     done
-}
-
-/// Let a program started from here inherit `file`, or no longer.
-fn inherited(file: &File, on: bool) -> io::Result<()> {
-    let flags = if on { 0 } else { libc::FD_CLOEXEC };
-    // SAFETY: fcntl(2) on a descriptor `file` holds open, with integers alone.
-    if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_SETFD, flags) } == -1 {
-        return Err(io::Error::last_os_error());
-    }
-    Ok(())
 }
 
 /// The commit a worktree of the city would hold the whole of, when the city is

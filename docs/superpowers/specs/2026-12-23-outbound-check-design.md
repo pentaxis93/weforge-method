@@ -123,7 +123,11 @@ mirror. The name is the content's hash, the objects are where no session can
 write, and no checkout of a session's is opened: git's manual calls most
 commands unsafe in an untrusted `.git` and advises taking untrusted objects by
 a push into quarantine (tried with git 2.54). A text stays in memory between
-the check and `gh`. The mirror is a cache of what GitHub holds.
+the check and `gh`. The mirror is a cache of what GitHub holds. Every program
+of a run holds the mirror's lock, and each start removes git's temporary files
+from the mirrors whose lock is free, and a push from the one it takes, so that
+no killed run's quarantine stays.
+A push over 2 GB, the most GitHub takes, is refused by git.
 
 **7. Two tokens.** GitHub's call for an installation token takes
 `permissions`; its page says the token cannot exceed the App's and may hold

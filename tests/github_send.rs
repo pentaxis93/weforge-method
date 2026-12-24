@@ -16,7 +16,7 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
-use support::{Harness, SenderPlace, at_remote, stand_in};
+use support::{Harness, SenderPlace, at_remote, stand_in, stand_in_script};
 use weforge_method::github_send::{place_named, row};
 
 /// A stand-in for the sender's token: it authenticates nowhere.
@@ -1268,6 +1268,143 @@ fn a_mirror_that_a_killed_run_broke_is_made_again() {
         sent(&p.push(TOPIC, &head), TOPIC);
         assert_eq!(p.at(TOPIC), head);
     }
+}
+
+/// Whether git's temporary files are in the mirror.
+fn leavings(p: &Pushes) -> bool {
+    fs::read_dir(p.mirror().join("objects"))
+        .unwrap()
+        .any(|entry| {
+            let name = entry.unwrap().file_name();
+            name.to_string_lossy().starts_with("tmp_")
+        })
+}
+
+/// The parent of the check's parent, the hook, is git's receiver, and its
+/// parent the sender.
+const RECEIVER: &str = "receiver=$(cut -d' ' -f4 /proc/$PPID/stat)";
+
+#[test]
+fn what_a_killed_run_took_in_is_gone_at_the_next_start() {
+    let mut p = Pushes::new();
+    let new = p.commit("added", "added text");
+    p.reads(&format!("{RECEIVER}; kill -KILL $receiver $PPID"));
+    let answered = p.push(TOPIC, &new);
+    not_sent(&answered, &p, TOPIC, "", "");
+    assert!(leavings(&p), "the kill left nothing to clear");
+    // The check outlived the others by a moment.
+    let lock = |id: &str| {
+        let file = fs::File::create(p.s.home.join(format!("mirror/{id}.lock"))).unwrap();
+        file.lock().unwrap();
+        file
+    };
+    drop(lock(&ID.to_string()));
+    // Another repository's mirror, which no run holds, and one that a run does.
+    drop(lock("77"));
+    let held = lock("78");
+    let [free, held_pack] = ["77", "78"].map(|id| {
+        let pack = p.s.home.join(format!("mirror/{id}.git/objects/pack"));
+        fs::create_dir_all(&pack).unwrap();
+        fs::write(pack.join("pack-whole.pack"), "").unwrap();
+        fs::write(pack.join("pack-whole.keep"), "").unwrap();
+        fs::write(pack.join("tmp_pack_cut"), "").unwrap();
+        pack
+    });
+
+    // The next start is for a call, which takes no mirror.
+    p.s.numbered();
+    p.s.send(&call("GET", "nowhere", &[]));
+
+    assert!(!leavings(&p));
+    assert!(!free.join("tmp_pack_cut").exists());
+    assert!(!free.join("pack-whole.keep").exists());
+    assert!(free.join("pack-whole.pack").exists());
+    assert!(held_pack.join("tmp_pack_cut").exists(), "a run holds it");
+    drop(held);
+}
+
+#[test]
+fn a_mirror_is_held_until_the_last_program_of_a_killed_run_is_gone() {
+    let mut p = Pushes::new();
+    let new = p.commit("added", "added text");
+    let [killed, go] = ["killed", "go"].map(|name| p.s.h.root.path().join(name));
+    p.reads(&format!(
+        "{RECEIVER}; sender=$(cut -d' ' -f4 /proc/$receiver/stat); kill -KILL $sender
+while grep -q ') [^Z] ' /proc/$sender/stat; do sleep 0.01; done; echo > '{}'
+while [ ! -e '{}' ]; do sleep 0.05; done; exit 1",
+        killed.display(),
+        go.display()
+    ));
+    let mirror = p.mirror();
+    std::thread::scope(|scope| {
+        let push = scope.spawn(|| p.push(TOPIC, &new));
+        while !killed.exists() {
+            assert!(!push.is_finished(), "the check was not asked");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let lock = fs::File::open(mirror.with_extension("lock")).unwrap();
+        let free = lock.try_lock().is_ok();
+        fs::write(&go, "").unwrap();
+        assert!(!free, "the receiver still runs");
+        assert_ne!(push.join().unwrap().status, 0);
+        lock.lock().unwrap();
+    });
+}
+
+/// A push that waits for the mirror while the run that holds it is killed.
+#[test]
+fn what_a_killed_run_took_in_is_gone_for_the_push_that_waited() {
+    let mut p = Pushes::new();
+    let new = p.commit("added", "added text");
+    sent(&p.push(TOPIC, &new), TOPIC);
+    let next = p.commit("next", "next text");
+    let mirror = p.mirror();
+    let lock = fs::File::open(mirror.with_extension("lock")).unwrap();
+    lock.lock().unwrap();
+    // The sender's lock is a second open of the file, and its wait is listed.
+    let waits = || {
+        let locks = fs::read_to_string("/proc/locks").unwrap();
+        let inode = format!(
+            ":{} ",
+            std::os::unix::fs::MetadataExt::ino(&lock.metadata().unwrap())
+        );
+        locks
+            .lines()
+            .any(|line| line.contains("->") && line.contains(&inode))
+    };
+    std::thread::scope(|scope| {
+        let push = scope.spawn(|| p.push(TOPIC, &next));
+        while !waits() {
+            assert!(!push.is_finished(), "it did not wait");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        fs::create_dir(mirror.join("objects/tmp_objdir-incoming-killed")).unwrap();
+        lock.unlock().unwrap();
+        sent(&push.join().unwrap(), TOPIC);
+    });
+    assert!(!leavings(&p));
+}
+
+#[test]
+fn a_push_over_the_size_limit_is_refused_with_its_reason_and_leaves_nothing() {
+    let mut p = Pushes::new();
+    let new = p.commit("added", "added text");
+    // The sender's own limit, made small.
+    let git = p.s.h.bin.join("git");
+    let script = fs::read_to_string(stand_in_script(&git)).unwrap();
+    let small = r#"n=$#; i=0
+while [ $i -lt $n ]; do
+  a=$1; shift
+  [ "$a" = receive.maxInputSize=2g ] && a=receive.maxInputSize=64
+  set -- "$@" "$a"; i=$((i+1))
+done
+"#;
+    stand_in(&git, &format!("{small}{script}"));
+    let answered = p.push(TOPIC, &new);
+    let says = "pack exceeds maximum allowed size";
+    not_sent(&answered, &p, TOPIC, "", says);
+    assert!(p.s.askings().is_empty(), "the check was asked");
+    assert!(!leavings(&p));
 }
 
 #[test]

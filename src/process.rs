@@ -3,8 +3,9 @@
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::ops::ControlFlow;
+use std::os::fd::AsRawFd;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -567,6 +568,16 @@ pub fn run_attached(
         status: -1,
         output: "killed by a signal".into(),
     })
+}
+
+/// Let a program started from here inherit `file`, or no longer.
+pub(crate) fn inherited(file: &impl AsRawFd, on: bool) -> io::Result<()> {
+    let flags = if on { 0 } else { libc::FD_CLOEXEC };
+    // SAFETY: fcntl(2) on a descriptor `file` holds open, with integers alone.
+    if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_SETFD, flags) } == -1 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
 }
 
 #[cfg(test)]

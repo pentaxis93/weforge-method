@@ -356,15 +356,33 @@ impl Sender {
         Ok(self.reach(&env, &fetch)?.status == 0)
     }
 
+    /// Clear every mirror that no run holds now.
+    fn clear(&self) {
+        for lock in entries(&self.home.join("mirror")) {
+            if lock.extension() == Some(OsStr::new("lock"))
+                && let Ok(file) = fs::File::open(&lock)
+                && file.try_lock().is_ok()
+            {
+                clear(&lock.with_extension("git"));
+            }
+        }
+    }
+
     /// Let git take the push that is on standard input into the mirror of
-    /// repository `id`, and give the verdict its hook left.
+    /// repository `id`, and give the verdict its hook left. Every program of
+    /// the run holds the mirror's lock, so that it is free once all are gone.
     fn receive(&self, repository: &str, id: u64) -> Result<String, String> {
         let mirrors = self.home.join("mirror");
         let _lock = fs::create_dir_all(&mirrors)
             .and_then(|()| fs::File::create(mirrors.join(format!("{id}.lock"))))
-            .and_then(|file| file.lock().map(|()| file))
+            .and_then(|file| {
+                file.lock()?;
+                process::inherited(&file, true)?;
+                Ok(file)
+            })
             .map_err(|_| "the mirror could not be locked")?;
         let dir = mirrors.join(format!("{id}.git"));
+        clear(&dir);
         // The mirror is a cache: one that a killed run broke is made again.
         if !self.fetch(&dir, repository).unwrap_or(false) {
             let _ = fs::remove_dir_all(&dir);
@@ -463,6 +481,29 @@ pub const HOOK: &str = "pre-receive";
 /// Git's own upkeep of a mirror ends within the run, under its lock.
 const UPKEEP: &str = "maintenance.autoDetach=false";
 
+/// The paths directly under `dir`, none where it cannot be read.
+fn entries(dir: &Path) -> impl Iterator<Item = PathBuf> {
+    let read = fs::read_dir(dir).into_iter().flatten().flatten();
+    read.map(|entry| entry.path())
+}
+
+/// Remove from `mirror`, whose lock is held, what git had there for the time of
+/// a run that was killed: its temporary files, and the marks that keep a pack.
+fn clear(mirror: &Path) {
+    let left = |path: &PathBuf| {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        name.starts_with("tmp_") || name.starts_with(".tmp-") || name.ends_with(".keep")
+    };
+    for place in entries(&mirror.join("objects")) {
+        if left(&place) {
+            let _ = fs::remove_dir_all(&place).or_else(|_| fs::remove_file(&place));
+        }
+        for file in entries(&place).filter(left) {
+            let _ = fs::remove_file(file);
+        }
+    }
+}
+
 fn address(repository: &str) -> String {
     format!("https://github.com/{repository}.git")
 }
@@ -492,6 +533,7 @@ fn sender(repository: &str, number: &mut Option<u64>) -> Result<(Sender, u64), S
             "there is no check the sender can run for repository {id}; nothing is sent"
         ));
     }
+    sender.clear();
     Ok((sender, id))
 }
 

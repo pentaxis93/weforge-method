@@ -963,6 +963,7 @@ cut -d' ' -f1 '{asked}'/$n.list | git cat-file --batch 2>/dev/null > '{asked}'/$
                 let _ = ours.shutdown(std::net::Shutdown::Write);
                 answer.clear();
                 let _ = ours.read_to_end(&mut answer);
+                answer = heard(&answer);
                 break;
             }
             answer.resize(size - 4, 0);
@@ -997,6 +998,24 @@ cut -d' ' -f1 '{asked}'/$n.list | git cat-file --batch 2>/dev/null > '{asked}'/$
     fn journal(verdict: &str) -> String {
         format!("weforge-github-send: repository {ID}, push, {verdict}\n")
     }
+}
+
+/// What the packets of an answer hold: git's report and then what the far end
+/// said, which comes in as many packets as it was written in.
+fn heard(mut packets: &[u8]) -> Vec<u8> {
+    let (mut report, mut said) = (Vec::new(), Vec::new());
+    while let Some((size, rest)) = packets.split_at_checked(4) {
+        let size = usize::from_str_radix(std::str::from_utf8(size).unwrap(), 16).unwrap();
+        let (packet, rest) = rest.split_at(size.saturating_sub(4));
+        match packet.split_first() {
+            Some((1, text)) => report.extend(text),
+            Some((_, text)) => said.extend(text),
+            None => {}
+        }
+        packets = rest;
+    }
+    report.append(&mut said);
+    report
 }
 
 /// One update's packet, with what a session's git asks of the answer.
@@ -1119,6 +1138,22 @@ fn a_pack_without_what_is_pushed_or_its_history_is_not_put_to_the_check() {
         not_sent(&answered, &p, TOPIC, "", "");
         assert!(p.s.askings().is_empty(), "{name}: the check was asked");
     }
+    // Nor is a commit git finds malformed.
+    let text = format!("tree {tree}\n\nno author\n");
+    let hash = [
+        "hash-object",
+        "-t",
+        "commit",
+        "-w",
+        "--stdin",
+        "--literally",
+    ];
+    let made = p.git_output(&p.work, &hash, text.as_bytes()).stdout;
+    let new = String::from_utf8(made).unwrap().trim().to_string();
+    let pack = p.pack_of(&[&new]);
+    let answered = p.push_pack(TOPIC, ZEROS, &new, &pack);
+    not_sent(&answered, &p, TOPIC, "", "unpacker error");
+    assert!(p.s.askings().is_empty(), "the check was asked");
 }
 
 #[test]

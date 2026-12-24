@@ -10,7 +10,11 @@ Status: derived alone on 2026-12-23 from the Mayor's charge and the finding it
 names, against weforge-method at 9d07cf25. It amends
 `2026-11-11-github-adapter-design.md` and is built by parts 11 and 12 of
 `docs/superpowers/plans/2026-11-12-github-adapter.md`, whose "The review's
-round" records its reviews by a model of another family.
+round" records its reviews by a model of another family. On 2026-12-24 the push
+was given to git's own `receive-pack`, before any machine had a sender;
+Decisions 2, 3, 4 and 6 say what stands since, and
+[ADR 0059](../../adr/0059-what-a-city-writes-to-github-passes-the-project-s-own-check-in-an-account-the-sessions-are-not.md)
+why.
 
 ## Intent
 
@@ -52,10 +56,10 @@ declaration, whose store every account reads.
 **2. The calling contract is git's `pre-receive`, with one mode added.**
 
 - `check push`: standard input is `<old> SP <new> SP <ref> LF`, forty zeros
-  for a ref created or deleted, in a git repository (`GIT_DIR` and the object
-  variables set) where `<new>`, a commit, is readable and everything GitHub
-  held when the sender last asked is under `refs/github/`. What is new is
-  `git rev-list --objects <new> --not --glob='refs/github/*'`: commits, with
+  for a ref created or deleted, in a git repository (`GIT_DIR` and, for a push
+  that brings objects, the object variables set) where `<new>`, a commit, is
+  readable and whose refs are what GitHub held when the push began. What is new
+  is `git rev-list --objects <new> --not --all`: commits, with
   their messages; trees, whose entries are every file's name; and files, of
   every commit on the way and not the tip's alone. The path beside an object
   is a hint only.
@@ -80,22 +84,22 @@ systemd starts the program once per connection, so no daemon of the
 factory's stands. Turned down: *the minter's own account*, which would parse
 a session's bytes beside the App's key; *`sudo`*, the usual way to run one
 program as another account, which gains nothing under `no_new_privs` and is
-left off the sessions' path on purpose; *a gate repository with the check as
-its real hook*, the convention, whose refs would be a second state to hold
-equal to GitHub's.
+left off the sessions' path on purpose.
 
 **4. The request** is one JSON line of at most 1 MiB, no key twice, holding
-the repository and exactly one of three; after a push comes the pack, to the
-end of the stream:
+one of two:
 
 ```json
-{"repository": "<owner>/<name>", "push": {"ref": "refs/…", "new": "<sha>", "lease": null | "" | "<sha>"}}
-{"repository": "<owner>/<name>", "delete": {"ref": "refs/…", "lease": "<sha>"}}
-{"repository": "<owner>/<name>", "call": {"method": "POST", "path": "repos/…", "fields": [["title", "…"]]}}
+{"push": {"repository": "<owner>/<name>"}}
+{"call": {"repository": "<owner>/<name>", "method": "POST", "path": "repos/…", "fields": [["title", "…"]]}}
 ```
 
-The answer is one JSON line: `{"status", "stdout", "stderr"}` of the child
-that sent, the token taken out, which the adapter turns back into what git or
+After a push's line the session's git and the sender's `git receive-pack` speak
+git's own protocol over the socket, a deletion among it; a sender that cannot
+begin answers with that protocol's error, and what the hook says of a refusal
+or a failure comes among git's own words, from which the adapter takes it. The
+answer to a call is one JSON line: `{"status", "stdout", "stderr"}` of the
+child that sent, the token taken out, which the adapter turns back into what
 `gh` would have given it; or `{"refused": "outbound-check", "message"}`; or
 `{"error"}`.
 
@@ -108,17 +112,18 @@ name, and every value is sent as a literal string. Every value goes to `check
 text`, so no call is made without the check's word. A verb built later adds
 its row with its task.
 
-**6. What is checked is what is sent.** A push carries the whole history of
-`<new>`. Under a lock the sender fetches GitHub's refs into a mirror of its
-own (`+refs/*:refs/github/*`), takes the pack with `git index-pack --stdin
---strict` into a quarantine directory as `receive-pack` does, requires
-`<new>` to be a commit, runs the check, and pushes `<new>:<ref>` from that
-quarantine, following no redirect; then removes it. The name is the
-content's hash, the objects are where no session can write, and no checkout
-of a session's is opened: git's manual calls most commands unsafe in an
-untrusted `.git` and advises taking untrusted objects by a push into
-quarantine (tried with git 2.54). A text stays in memory between the check
-and `gh`. The mirror is a cache of what GitHub holds.
+**6. What is checked is what is sent.** Under a lock the sender fetches
+GitHub's refs into a mirror of its own, in the namespace `github`, and runs
+`git receive-pack` on it, which takes the push into quarantine and finds it
+whole. The mirror's `pre-receive` hook, which is the sender's program, takes
+one ref a push, requires `<new>` to be a commit whose history is there, runs
+the check, and pushes `<new>:<ref>` from that quarantine under a lease on
+`<old>`, following no redirect. Only then does git take the push into the
+mirror. The name is the content's hash, the objects are where no session can
+write, and no checkout of a session's is opened: git's manual calls most
+commands unsafe in an untrusted `.git` and advises taking untrusted objects by
+a push into quarantine (tried with git 2.54). A text stays in memory between
+the check and `gh`. The mirror is a cache of what GitHub holds.
 
 **7. Two tokens.** GitHub's call for an installation token takes
 `permissions`; its page says the token cannot exceed the App's and may hold

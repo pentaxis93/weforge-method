@@ -27,8 +27,8 @@ Turned down:
 - the check run by the account that holds the App's key, which would parse a
   session's bytes beside the key;
 - `sudo`, which gains nothing for a session that may get no new privileges;
-- a repository that stands between, with the check as its hook, whose refs
-  would be a second state to hold equal to GitHub's;
+- a pack taken by the sender's own code into a quarantine of its own, which was
+  built first and does again, in more code, what git's `receive-pack` does;
 - a relay of any call, since GitHub's API writes files from encoded text.
 
 ## Decision
@@ -36,15 +36,24 @@ Turned down:
 Where a machine has a sender, the city's account holds a token that can only
 read, and every write goes to `weforge-github-send`, which runs as an account
 of its own, runs the project's check on exactly what it was handed, and sends
-that itself or nothing. A push is taken as a pack into quarantine, checked
-there and pushed from there. No tag is pushed or deleted, the design naming
-none: the sender refuses `refs/tags` and every ref under it, and a ref `<r>`
-for which GitHub advertised `refs/tags/<r>`, which git would take `<r>` for,
-when the sender fetched. A tag of that shape appearing between the fetch and
-the push would not be seen: that rests on GitHub, which lets no tag name begin
-with `refs/`. The calls are a closed table, and a verb that writes adds its
-row. What the check prints is never read. A machine without a sender behaves
-as before.
+that itself or nothing.
+
+A session pushes with git to a mirror the sender keeps of the repository, and
+the check is asked in that mirror's `pre-receive` hook, where git holds the
+push in quarantine. The hook then pushes to GitHub, and git takes the push into
+the mirror only once GitHub has. The mirror's refs are fetched anew before each
+push and decide nothing: the push to GitHub is leased on the commit the session
+said the ref holds, so GitHub's own ref decides, and a push whose ref moved, or
+that named it falsely, is not sent. The refs are kept in a namespace, so that
+none of their names, `refs/replace` among them, changes what a git in the
+mirror reads.
+
+A push writes one ref. No tag is pushed or deleted, the design naming none: the
+sender refuses `refs/tags` and every ref under it. Git would take a branch's
+full name for a tag of that name; that none is there rests on GitHub, which
+lets no tag name begin with `refs/`. The calls are a closed table, and a verb
+that writes adds its row. What the check prints is never read. A machine
+without a sender behaves as before.
 
 [The runbook](../delivery.md#a-machine-with-a-sender) holds what such a machine
 has, the contract between the pack and its module, and what a check is asked.

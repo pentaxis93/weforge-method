@@ -2161,6 +2161,10 @@ The Mayor's, with a hand. Part 8 delivered as Tasks 5.1 and 5.3 deliver part 4.
 
 ### Part 11: weforge-method, the outbound check
 
+Built on 2026-12-23. On 2026-12-24 git's own `receive-pack` took the place of
+what Tasks 11.3 and 11.4 say of a push's pack, quarantine and deletion; the spec
+says what stands.
+
 The check's spec is `docs/superpowers/specs/2026-12-23-outbound-check-design.md`
 (weforge-method); its Decisions 1 to 8 bind every task of parts 11 and 12 as
 this plan's Decisions do, and each brief names it by that path.

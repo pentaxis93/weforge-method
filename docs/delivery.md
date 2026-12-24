@@ -429,9 +429,10 @@ A machine that holds one has, beside the minter, whose account is
 - in the city's account, a token that can only read. Every push, deletion and
   call that writes goes to the socket.
 
-The sender pushes and deletes no tag, nor a ref `<r>` for which GitHub
-advertises `refs/tags/<r>`, and refuses either before the check is asked
-anything.
+The sender pushes and deletes no tag, and refuses one before the check is asked
+anything. A session's push goes to it as to any git repository, one ref a push
+and at most the 2 GiB GitHub takes, and is at GitHub before the session is told
+that it was taken.
 
 **Placing a check.** The hand that deploys the machine places it, through the
 deploy's own admin login; no session of a city can. The check is the executable
@@ -444,10 +445,11 @@ check that passes.
 mode added, and with `WEFORGE_REPOSITORY` and `WEFORGE_REPOSITORY_ID` set:
 
 - `check push` reads `<old> <new> <ref>` on its standard input, `<new>` forty
-  zeros for a deletion, which brings nothing to list. `GIT_DIR` and the object
-  variables are set, and what GitHub held when the sender asked is under
-  `refs/github/`. What is new is listed by
-  `git rev-list --objects <new> --not --glob='refs/github/*'`: commits, which
+  zeros for a deletion, which brings nothing to list. `GIT_DIR` and, where
+  something is brought, the object variables are set, and the repository's refs
+  are what GitHub held when the push began. `<old>` is what the session said
+  the ref holds; where GitHub holds another commit there, nothing is sent. What
+  is new is listed by `git rev-list --objects <new> --not --all`: commits, which
   hold the message, the names and addresses of author and committer and any
   further header; trees, which hold every file's and directory's name; and
   files, with their content, of every commit on the way and not the tip's

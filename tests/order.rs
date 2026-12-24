@@ -49,14 +49,11 @@ fn the_order_runs_the_bridge_on_a_cooldown() {
     assert_eq!(order["no_work_gate"].as_bool(), Some(true));
     assert_eq!(order["trigger"].as_str(), Some("cooldown"));
     assert_eq!(order["interval"].as_str(), Some("15m"));
-    assert!(
-        order.get("timeout").is_none(),
-        "upstream's exec default applies"
-    );
+    assert_eq!(order["timeout"].as_str(), Some("20m"));
     assert_eq!(order["exec"].as_str(), Some("weforge-bridge"));
 
     let harness = Harness::new();
-    for name in ["bd", "gc", "git", "forge"] {
+    for name in ["bd", "gc", "forge"] {
         harness.link(name);
     }
     let base = fs::canonicalize(harness.root.path()).unwrap();
@@ -67,17 +64,35 @@ fn the_order_runs_the_bridge_on_a_cooldown() {
         let name = root.file_name().unwrap().to_string_lossy().into_owned();
         let remote = format!("git+file://{}", hubs.join(format!("{name}.git")).display());
         fs::create_dir_all(root.join(".beads")).unwrap();
-        fs::create_dir_all(root.join(".git")).unwrap();
-        fs::write(
-            root.join(".beads/metadata.json"),
-            json!({"dolt_mode": "proxied-server"}).to_string(),
-        )
-        .unwrap();
         fs::write(
             root.join(".beads/stub.json"),
             json!({"sync.remote": remote, "origin": remote}).to_string(),
         )
         .unwrap();
+        // Real git: the scope's repository, and its hub with a branch.
+        let hub = hubs.join(format!("{name}.git"));
+        let git = |args: &[&str]| {
+            let output = Command::new("git").args(args).output().unwrap();
+            assert!(output.status.success(), "git {args:?}: {output:?}");
+            String::from_utf8(output.stdout).unwrap()
+        };
+        let (root, hub) = (root.display().to_string(), hub.display().to_string());
+        git(&["init", "-q", &root]);
+        git(&["init", "-q", "--bare", "-b", "main", &hub]);
+        let tree = git(&["-C", &hub, "mktree"]);
+        let commit = git(&[
+            "-C",
+            &hub,
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=test@example.test",
+            "commit-tree",
+            tree.trim(),
+            "-m",
+            "seed",
+        ]);
+        git(&["-C", &hub, "update-ref", "refs/heads/main", commit.trim()]);
     }
     let mut env = harness.env();
     let built = Path::new(env!("CARGO_BIN_EXE_weforge-bridge"))

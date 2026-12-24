@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::Parser;
-use weforge_method::bridge::{self, Args};
+use weforge_method::bridge;
 
 #[derive(Parser)]
 #[command(
@@ -18,23 +18,11 @@ struct Cli {
     city: Option<PathBuf>,
     #[arg(long, default_value = "~/.local/share/weforge/beads/hubs")]
     hubs: PathBuf,
-    /// Publish and push nothing; remove the spool files no process holds and
-    /// rotate the logs in each scope's Dolt directory, as the run does after
-    /// its push
-    #[arg(long)]
-    tidy_only: bool,
 }
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    let env = bridge::current_env();
-    let status = bridge::run(
-        Args {
-            city: cli.city,
-            hubs: cli.hubs,
-            tidy_only: cli.tidy_only,
-        },
-        &env,
-    );
+    let env = std::env::vars_os().collect();
+    let status = bridge::run(cli.city, &cli.hubs, &env);
     ExitCode::from(u8::try_from(status).unwrap_or(1))
 }

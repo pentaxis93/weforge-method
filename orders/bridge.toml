@@ -4,11 +4,13 @@
 # publish_stores = ["<scope>"]
 # That publishes the whole scope, every comment in it, to the forge's seeds.
 # Without the line nothing is published; every scope still syncs to its own hub.
-# The interval is upstream dolt-remotes-patrol's, and the timeout is upstream's
-# default for an exec order: five minutes.
+# The interval is upstream dolt-remotes-patrol's. The timeout is longer than an
+# exec order's five minutes: Dolt now and then sends a hub most of a store again,
+# which has taken over seven, and a push that is cut off starts over.
 [order]
 scope = "city"
 no_work_gate = true
 trigger = "cooldown"
 interval = "15m"
+timeout = "20m"
 exec = 'weforge-bridge'

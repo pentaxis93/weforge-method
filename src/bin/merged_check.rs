@@ -2,7 +2,7 @@
 
 use std::process::ExitCode;
 
-use weforge_method::{bridge, merged, version};
+use weforge_method::{merged, version};
 
 fn main() -> ExitCode {
     let mut arguments = std::env::args_os().skip(1);
@@ -12,7 +12,7 @@ fn main() -> ExitCode {
         println!("{}", version::line("weforge-merged-check"));
         return ExitCode::SUCCESS;
     }
-    match merged::check(&bridge::current_env()) {
+    match merged::check(&std::env::vars_os().collect()) {
         Ok(()) => {
             println!("proposal merged; publish gate passed");
             ExitCode::SUCCESS

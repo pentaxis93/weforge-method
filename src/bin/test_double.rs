@@ -3,7 +3,7 @@
 //! and by the environment of the test that runs it:
 //!
 //! - `STUB_FIXTURE` set: answers mode. Strict canned answers popped per call.
-//! - `STUB_RIGS` set: bridge mode. A stateful model of `bd`, `gc`, `git`, `forge`.
+//! - `STUB_RIGS` set: bridge mode. A stateful model of `bd`, `gc` and `forge`.
 //! - `FIXTURE` set: publish mode. `gc bd show` and `forge state` answers.
 //!
 //! Unknown commands fail so that a misspelled or unsafe operation cannot pass.
@@ -530,8 +530,6 @@ fn bridge(program: &str, args: &[String]) {
                     _,
                     "-m",
                     _,
-                    "--dedup",
-                    _,
                 ] if *c == city => println!("Sent message to mayor"),
                 _ => die(&format!("AssertionError: {args:?}")),
             }
@@ -541,7 +539,6 @@ fn bridge(program: &str, args: &[String]) {
             fs::write(&state_file, Value::Object(state).to_string())
                 .unwrap_or_else(|error| die(&format!("cannot write stub.json: {error}")));
         }
-        "git" => bridge_git(&root, args, &state),
         "forge" | "weforge-forge" => bridge_forge(&root, &root_name, args),
         other => die(&format!("AssertionError: {other}")),
     }
@@ -549,12 +546,38 @@ fn bridge(program: &str, args: &[String]) {
 
 /// The scope's Dolt commit last pushed to its hub, unless the test set another.
 const DOLT_HEAD: &str = "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0";
-/// The hub's head fetched into the scope's repository, and the first commit of its chain.
-const HUB_HEAD: &str = "1111111111111111111111111111111111111111";
-const CHAIN_ROOT: &str = "2222222222222222222222222222222222222222";
 
 fn state_str<'a>(state: &'a Map<String, Value>, key: &str, default: &'a str) -> &'a str {
     state.get(key).and_then(Value::as_str).unwrap_or(default)
+}
+
+/// What `git` prints for `args` in `repo`, which must succeed.
+fn git(repo: &Path, args: &[&str]) -> String {
+    let output = std::process::Command::new("git")
+        .args([
+            "-c",
+            "user.name=double",
+            "-c",
+            "user.email=double@example.invalid",
+        ])
+        .args(args)
+        .current_dir(repo)
+        .output()
+        .unwrap_or_else(|error| die(&format!("git: {error}")));
+    check(output.status.success(), || {
+        format!("git {args:?}: {}", String::from_utf8_lossy(&output.stderr))
+    });
+    String::from_utf8_lossy(&output.stdout).trim().to_string()
+}
+
+/// What a Dolt push leaves in its hub: a new history under `refs/dolt/data`,
+/// with no parent, as Dolt writes it when it cuts one.
+fn push_to(hub: &Path) {
+    git(hub, &["show-ref", "--verify", "-q", "refs/heads/main"]);
+    let tree = git(hub, &["mktree"]);
+    let stamp = format!("{:?}", std::time::SystemTime::now());
+    let commit = git(hub, &["commit-tree", &tree, "-m", &stamp]);
+    git(hub, &["update-ref", "refs/dolt/data", &commit]);
 }
 
 /// A plain push or a leased replace of `refs/dolt/data`, answered as
@@ -635,19 +658,23 @@ fn bridge_bd(root: &Path, args: &[String], state: &mut Map<String, Value>) {
             state.insert("origin".into(), json!(url.replace("''", "'")));
         }
         ["dolt", "commit", "-m", "Commit gc's configuration"] => {}
-        // The question the bridge puts to a store after a tidy removed files.
-        ["sql", "SELECT 1"] => println!("1"),
         ["sql", "CALL DOLT_PUSH('origin', 'main')"] => {
-            // The fixture's preset hubs are not created; a hub the bridge made must be seeded.
-            let url = origin.unwrap_or_else(|| die("KeyError: 'origin'"));
-            let hub = PathBuf::from(url.strip_prefix("git+file://").unwrap_or(url));
-            if hub.exists() {
-                check(hub.join("refs/heads/main").exists(), || {
-                    "hub has no seed branch".into()
-                });
-                fs::create_dir_all(hub.join("refs/dolt")).expect("refs/dolt");
-                fs::write(hub.join("refs/dolt/data"), "dolt-history").expect("refs/dolt/data");
+            // A test sets `waits_for` to hold this push until another scope's
+            // hub has been pushed to.
+            if let Some(other) = state.get("waits_for").and_then(Value::as_str) {
+                let pushed = Path::new(other).join("refs/dolt/data");
+                let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+                while !pushed.exists() {
+                    check(std::time::Instant::now() < until, || {
+                        format!("{other} was not pushed to while this push ran")
+                    });
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
             }
+            let url = origin.unwrap_or_else(|| die("KeyError: 'origin'"));
+            let hub = url.strip_prefix("git+file://").unwrap_or(url);
+            // The two characters the tests' hub paths have encoded.
+            push_to(Path::new(&hub.replace("%27", "'").replace("%20", " ")));
         }
         ["sql", "--json", query]
             if *query
@@ -658,146 +685,14 @@ fn bridge_bd(root: &Path, args: &[String], state: &mut Map<String, Value>) {
                 json!([{"hash": state_str(state, "dolt_head", DOLT_HEAD)}])
             );
         }
-        ["sql", "--json", query] if query.starts_with("SELECT COUNT(*) AS n FROM dolt_log('") => {
+        ["sql", "--json", query] if query.starts_with("SELECT 1 FROM dolt_log('") => {
             let head = state_str(state, "dolt_head", DOLT_HEAD);
-            let asked =
-                format!("SELECT COUNT(*) AS n FROM dolt_log('{head}') WHERE commit_hash = '");
+            let asked = format!("SELECT 1 FROM dolt_log('{head}') WHERE commit_hash = '");
             check(query.starts_with(&asked) && query.ends_with('\''), || {
                 format!("history asked of {query}, not of {head}")
             });
             let holds = state.get("holds").and_then(Value::as_bool).unwrap_or(true);
-            println!("{}", json!([{"n": if holds { 1 } else { 0 }}]));
-        }
-        _ => die(&format!("AssertionError: {args:?}")),
-    }
-}
-
-fn bridge_git(root: &Path, args: &[String], state: &Map<String, Value>) {
-    let mut work = root.to_path_buf();
-    let mut a: Vec<&str> = args.iter().map(String::as_str).collect();
-    if a.first() == Some(&"-C") && a.len() >= 2 {
-        work = PathBuf::from(a[1]);
-        a.drain(..2);
-    }
-    match a.as_slice() {
-        ["config", "--local", "--get", key] => {
-            let path = root.join(".beads/stub-hub-config.json");
-            let config = if path.exists() {
-                read_json(&path)
-            } else {
-                json!({})
-            };
-            match config[work.display().to_string()][key].as_str() {
-                Some(value) => println!("{value}"),
-                None => exit(1),
-            }
-        }
-        ["config", "--local", key, value] => {
-            let path = root.join(".beads/stub-hub-config.json");
-            let mut config = if path.exists() {
-                read_json(&path)
-            } else {
-                json!({})
-            };
-            config[work.display().to_string()][key] = json!(value);
-            fs::write(path, config.to_string()).expect("hub config");
-        }
-        ["count-objects", "-v"] => {
-            println!(
-                "count: {}",
-                state.get("loose").and_then(Value::as_u64).unwrap_or(0)
-            );
-            println!(
-                "packs: {}",
-                state.get("packs").and_then(Value::as_u64).unwrap_or(1)
-            );
-        }
-        ["gc", "--quiet"] => {}
-        ["for-each-ref", "--format=%(refname)", "refs/heads/"] => {
-            let refs = state
-                .get("hub_branches")
-                .cloned()
-                .unwrap_or(json!(["refs/heads/main"]));
-            for name in refs.as_array().expect("hub branches") {
-                println!("{}", name.as_str().expect("ref name"));
-            }
-        }
-        ["cat-file", "-e", name] => {
-            if state.get("missing_ref").and_then(Value::as_str) == Some(name) {
-                eprintln!("missing object for {name}");
-                exit(1);
-            }
-        }
-        ["init", "--bare", "-b", "main", hub, ..] => {
-            let hub = PathBuf::from(hub);
-            check(!hub.exists(), || {
-                format!("FileExistsError: {}", hub.display())
-            });
-            fs::create_dir_all(&hub).expect("hub directory");
-            fs::write(hub.join("HEAD"), "ref: refs/heads/main\n").expect("HEAD");
-            fs::create_dir_all(hub.join("refs/heads")).expect("refs/heads");
-        }
-        ["init", "-q", "-b", "main"] => {
-            fs::create_dir(work.join(".git"))
-                .unwrap_or_else(|error| die(&format!("FileExistsError: {error}")));
-        }
-        ["config", "user.email"] => match var("STUB_GIT_EMAIL") {
-            Some(email) => println!("{email}"),
-            None => exit(1),
-        },
-        [
-            "commit",
-            "-q",
-            "--allow-empty",
-            "-m",
-            "Start the planning hub",
-        ]
-        | [
-            "-c",
-            "user.name=WeForge beads bridge",
-            "-c",
-            "user.email=beads-bridge@localhost.invalid",
-            "commit",
-            "-q",
-            "--allow-empty",
-            "-m",
-            "Start the planning hub",
-        ] => {
-            fs::write(work.join(".git/seed"), "seed")
-                .unwrap_or_else(|error| die(&format!("cannot seed: {error}")));
-        }
-        ["push", "-q", hub, "main"] => {
-            check(work.join(".git/seed").exists(), || "no seed commit".into());
-            let hub = PathBuf::from(hub);
-            let failed = hub.join(".stub-seed-failed");
-            if var("STUB_FAIL_SEED_ONCE").as_deref() == Some(&*hub.display().to_string())
-                && !failed.exists()
-            {
-                fs::write(&failed, "").expect("seed marker");
-                eprintln!("injected seed push failure");
-                exit(1);
-            }
-            check(!hub.join("refs/heads/main").exists(), || {
-                "seed push would replace existing main".into()
-            });
-            fs::write(hub.join("refs/heads/main"), "seed").expect("seed branch");
-        }
-        ["show-ref", "--verify", "--quiet", "refs/heads/main"] => {
-            exit(if work.join("refs/heads/main").is_file() {
-                0
-            } else {
-                1
-            });
-        }
-        ["fetch", _, "+refs/dolt/data:refs/dolt/data"] => {}
-        ["rev-parse", "--verify", "refs/dolt/data"] => {
-            println!("{}", state_str(state, "hub_head", HUB_HEAD));
-        }
-        ["rev-list", "--max-parents=0", "refs/dolt/data"] => {
-            println!("{}", state_str(state, "chain_root", CHAIN_ROOT));
-        }
-        ["rev-parse", "--path-format=absolute", "--git-common-dir"] => {
-            println!("{}", work.join(".git").display());
+            println!("{}", if holds { json!([{"1": 1}]) } else { json!([]) });
         }
         _ => die(&format!("AssertionError: {args:?}")),
     }

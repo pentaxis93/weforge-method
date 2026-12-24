@@ -328,7 +328,7 @@ struct Bridge {
 impl Bridge {
     fn new() -> Bridge {
         let h = Harness::new();
-        for name in ["bd", "gc", "git", "forge"] {
+        for name in ["bd", "gc", "forge"] {
             h.link(name);
         }
         let base = h.root.path().to_path_buf();
@@ -359,7 +359,7 @@ impl Bridge {
 }
 
 #[test]
-fn bridge_mode_models_bd_gc_git_and_forge() {
+fn bridge_mode_models_bd_gc_and_forge() {
     let b = Bridge::new();
     let rig = b.rig.clone();
 
@@ -412,100 +412,6 @@ fn bridge_mode_models_bd_gc_git_and_forge() {
     assert_ne!(b.at(&rig, "bd", &["sql", &add]).status, 0);
     // An unknown bd command fails.
     assert_ne!(b.at(&rig, "bd", &["nonsense"]).status, 0);
-
-    // git creates a bare hub, seeds it once, and refuses to replace main.
-    let hub_arg = hub.display().to_string();
-    assert_eq!(
-        b.at(&rig, "git", &["init", "--bare", "-b", "main", &hub_arg])
-            .status,
-        0
-    );
-    assert_eq!(
-        fs::read_to_string(hub.join("HEAD")).unwrap(),
-        "ref: refs/heads/main\n"
-    );
-    let work = b.h.root.path().join("seed");
-    fs::create_dir(&work).unwrap();
-    let w = work.display().to_string();
-    assert_eq!(
-        b.at(&rig, "git", &["-C", &w, "init", "-q", "-b", "main"])
-            .status,
-        0
-    );
-    assert_ne!(
-        b.at(&rig, "git", &["-C", &w, "push", "-q", &hub_arg, "main"])
-            .status,
-        0,
-        "pushing before the seed commit is refused"
-    );
-    let commit = [
-        "-C",
-        &w,
-        "-c",
-        "user.name=WeForge beads bridge",
-        "-c",
-        "user.email=beads-bridge@localhost.invalid",
-        "commit",
-        "-q",
-        "--allow-empty",
-        "-m",
-        "Start the planning hub",
-    ];
-    assert_eq!(b.at(&rig, "git", &commit).status, 0);
-    assert_eq!(
-        b.at(&rig, "git", &["-C", &w, "push", "-q", &hub_arg, "main"])
-            .status,
-        0
-    );
-    assert!(hub.join("refs/heads/main").is_file());
-    assert_ne!(
-        b.at(&rig, "git", &["-C", &w, "push", "-q", &hub_arg, "main"])
-            .status,
-        0
-    );
-    assert_eq!(
-        b.at(
-            &rig,
-            "git",
-            &[
-                "-C",
-                &hub_arg,
-                "show-ref",
-                "--verify",
-                "--quiet",
-                "refs/heads/main"
-            ]
-        )
-        .status,
-        0
-    );
-    assert_eq!(
-        b.at(
-            &rig,
-            "git",
-            &[
-                "-C",
-                &w,
-                "show-ref",
-                "--verify",
-                "--quiet",
-                "refs/heads/main"
-            ]
-        )
-        .status,
-        1
-    );
-
-    // DOLT_PUSH writes refs/dolt/data into an existing, seeded hub.
-    assert_eq!(
-        b.at(&rig, "bd", &["sql", "CALL DOLT_PUSH('origin', 'main')"])
-            .status,
-        0
-    );
-    assert_eq!(
-        fs::read_to_string(hub.join("refs/dolt/data")).unwrap(),
-        "dolt-history"
-    );
 
     // forge insists on --repo <cwd> push-ref refs/dolt/data, with or without a
     // full-commit lease, and answers as the forge contract does by default.
@@ -579,7 +485,7 @@ fn bridge_mode_models_bd_gc_git_and_forge() {
 }
 
 #[test]
-fn bridge_mode_injects_failures_and_one_seed_push_failure() {
+fn bridge_mode_injects_failures() {
     let b = Bridge::new();
     let mut env = b.env.clone();
     env.insert(
@@ -599,32 +505,6 @@ fn bridge_mode_injects_failures_and_one_seed_push_failure() {
             .status,
         0
     );
-
-    let hub = b.h.root.path().join("hub.git");
-    let hub_arg = hub.display().to_string();
-    b.at(&b.rig, "git", &["init", "--bare", "-b", "main", &hub_arg]);
-    b.at(&b.rig, "git", &["init", "-q", "-b", "main"]);
-    let commit = [
-        "-c",
-        "user.name=WeForge beads bridge",
-        "-c",
-        "user.email=beads-bridge@localhost.invalid",
-        "commit",
-        "-q",
-        "--allow-empty",
-        "-m",
-        "Start the planning hub",
-    ];
-    b.at(&b.rig, "git", &commit);
-    let mut env = b.env.clone();
-    env.insert("STUB_FAIL_SEED_ONCE".into(), hub_arg.clone());
-    let push = ["push", "-q", hub_arg.as_str(), "main"];
-    let first = call(&b.h, "git", &push, &b.rig, &env);
-    assert_eq!(
-        (first.status, first.stderr.as_str()),
-        (1, "injected seed push failure\n")
-    );
-    assert_eq!(call(&b.h, "git", &push, &b.rig, &env).status, 0);
 }
 
 #[test]

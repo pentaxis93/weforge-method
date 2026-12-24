@@ -126,6 +126,6 @@ fn the_bridges_queries_read_dolt_as_the_bridge_expects() {
     store.commit_and_push(2);
     let new = store.pushed();
     assert_ne!(new, old);
-    assert_eq!(store.sql(&history_query(&new, &old))[0]["n"], 1);
-    assert_eq!(store.sql(&history_query(&old, &new))[0]["n"], 0);
+    assert_eq!(store.sql(&history_query(&new, &old)).len(), 1);
+    assert_eq!(store.sql(&history_query(&old, &new)).len(), 0);
 }
